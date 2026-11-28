@@ -1,0 +1,106 @@
+# SPEC: 61_memory_management
+# spec/61 §4.1: a string the runtime hands out and later frees must survive in the program.
+# The pipeline observer's StepRun strings belong to the runtime and are released when the
+# observer returns.  The program keeps them in every way it can: a global (`set:`), a model
+# field (`set:` on a member), a field of a `new:` box, and a local declared from one and pushed
+# in a model.  Before the fix the global and the fields held the runtime's pointer and read
+# freed memory afterwards.
+# Under valgrind (tests/run_memory_sanitizers.sh) any such read is an "Invalid read".
+# Expected exit code: 0
+
+- model:
+    name: Seen
+    fields:
+      - [key, string]
+      - [bind, string]
+
+- def:
+    name: tiny_step
+    return: i32
+    body:
+      - return: 0
+
+- decl: [g_key, string, ""]
+- decl: [g_seen, Seen]
+- decl: [g_built, list<Seen>]
+- decl: [g_boxed, string, ""]
+- decl: [g_keys, list<string>]
+- decl: [g_by_name, map<string:string>]
+
+- def:
+    name: watch
+    args: [[run, ref<StepRun>]]
+    body:
+      - set: [g_key, run.step_key]
+      - set: [g_seen.key, run.step_key]
+      - set: [g_seen.bind, run.bindings]
+      - decl: [local_key, string, run.step_key]
+      - decl: [one, Seen]
+      - set: [one.key, local_key]
+      - set: [one.bind, run.bindings]
+      - call: [g_built.push, one]
+      - decl: [box, ptr<Seen>, { new: Seen, key: run.step_key }]
+      - set: [g_boxed, box.key]
+      - call: [free, box]
+      - call: [g_keys.push, run.step_key]
+      - call: [g_by_name.set, run.name, run.step_key]
+
+- def:
+    name: expect
+    args: [[what, string], [cond, i32]]
+    return: i32
+    body:
+      - if:
+          condition: { eq: [cond, 1] }
+          then: [{ print: ["  ok   ${what}"] }, { return: 0 }]
+      - print: ["  FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: main
+    static_off: ["str_cmp"]
+    return: i32
+    body:
+      - decl: [fails, i32, 0]
+      - decl: [stp, step, { call: [step.new] }]
+      - call: [stp.set_name, "tiny"]
+      - call: [stp.set_body, { call: [sys.bundle, "tiny_step", { context: true }] }]
+      - call: [stp.set_cache, CacheClass.pure]
+      - call: [stp.use_arg, "mode"]
+      - decl: [stg, stage, { call: [stage.new] }]
+      - call: [stg.set_name, "only"]
+      - call: [stg.add_step, stp]
+      - decl: [modes, list<string>]
+      - call: [modes.push, "a_mode_name_well_beyond_the_small_string_buffer"]
+      - decl: [pipe, pipeline, { call: [pipeline.new] }]
+      - call: [pipe.set_name, "escape"]
+      - call: [pipe.add_param, "mode", modes]
+      - call: [pipe.add_stage, stg]
+      - call: [io.remove_all, "logs/runtime_string_escape_store"]
+      - call: [pipe.set_store, "logs/runtime_string_escape_store"]
+      - decl: [rc_run, i32, { call: [pipe.run, watch] }]
+      - set: [fails, { +: [fails, { call: [expect, "the run succeeds", { eq: [rc_run, 0] }] }] }]
+      # Churn the heap so freed runtime buffers get reused before we read.
+      - decl: [idx, i32, 0]
+      - decl: [churn, list<string>]
+      - while:
+          condition: { lt: [idx, 200] }
+          body:
+            - call: [churn.push, "churn-${idx}-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [fails, { +: [fails, { call: [expect, "global kept the key (${g_key.len} chars)", { eq: [g_key.len, 64] }] }] }]
+      - set: [fails, { +: [fails, { call: [expect, "model field kept the key", { eq: [g_seen.key, g_key] }] }] }]
+      - set: [fails, { +: [fails, { call: [expect, "model field kept the binding (${g_seen.bind})", { eq: [g_seen.bind, "mode=a_mode_name_well_beyond_the_small_string_buffer"] }] }] }]
+      - decl: [first, Seen, { at: [g_built, 0] }]
+      - set: [fails, { +: [fails, { call: [expect, "a model filled from a local kept the key", { eq: [first.key, g_key] }] }] }]
+      - set: [fails, { +: [fails, { call: [expect, "and the binding", { eq: [first.bind, g_seen.bind] }] }] }]
+      - set: [fails, { +: [fails, { call: [expect, "a new: box field held the key", { eq: [g_boxed, g_key] }] }] }]
+      - decl: [pushed, string, { at: [g_keys, 0] }]
+      - set: [fails, { +: [fails, { call: [expect, "a list kept the pushed key", { eq: [pushed, g_key] }] }] }]
+      - decl: [mapped, string, { call: [g_by_name.get, "tiny"] }]
+      - set: [fails, { +: [fails, { call: [expect, "a map kept key and value (${mapped.len})", { eq: [mapped, g_key] }] }] }]
+      - if:
+          condition: { neq: [fails, 0] }
+          then: [{ print: ["runtime_string_escape FAIL (${fails})"] }, { return: 1 }]
+      - print: ["runtime_string_escape PASS"]
+      - return: 0

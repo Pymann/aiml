@@ -48,6 +48,9 @@ void    aiml_str_assign_move(char** dst, char* next);
 // managed buffer, a literal, or the immortal "" (incref no-ops on the latter two). Immutable
 // strings make sharing observationally identical to copying (no dup).
 int32_t aiml_str_assign_share(char** dst, char* src);
+// spec/61 §4.1: a reference the caller owns — the same buffer (incref) when `s` is managed,
+// otherwise a managed copy.  Never the foreign pointer itself.
+char*   aiml_str_share(char* s);
 // TAKE: read the slot value and null the slot (ownership handed to the caller). Used at a
 // committed move-out point so the slot's scope-drop / next decref-old is a null no-op.
 char*   aiml_str_take_local(char** src);

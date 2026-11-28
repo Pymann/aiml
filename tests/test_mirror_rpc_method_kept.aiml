@@ -1,0 +1,102 @@
+# SPEC: 44_5_mirror,61_memory_management
+# spec/61 §4.1: `rpc_event.method` is a string of the runtime, freed with the event on the
+# next poll_rpc.  A program that keeps it — a global, a model field, a list — must still read
+# it afterwards.  Found in cosmosd (2026-11-28): a global set from rpc.method shared the
+# runtime's malloc'd buffer under memV3 and segfaulted once a large allocation reused the page.
+# Expected exit code: 0
+
+- model:
+    name: NetDummy
+    sync: [hits]
+    fields:
+      - [hits, i32]
+
+- model:
+    name: Kept
+    fields:
+      - [method, string]
+
+- decl: [g_method, string, ""]
+- decl: [g_kept, Kept]
+- decl: [g_methods, list<string>]
+- decl: [g_received, i32, 0]
+
+- def:
+    name: rpc_host
+    args: []
+    body:
+      - decl: [sess, mirror_session]
+      - set: [sess, { call: [mirror.listen, "ws://127.0.0.1:19917"] }]
+      - decl: [dummy, NetDummy]
+      - decl: [nid, i32, { call: [sess.register, dummy] }]
+      - decl: [tick, i32, 0]
+      - while:
+          condition: { and: [{ lt: [tick, 200] }, { eq: [g_received, 0] }] }
+          body:
+            - call: [sess.update]
+            - decl: [rpc_ev, rpc_event, { call: [sess.poll_rpc] }]
+            - if:
+                condition: { neq: [rpc_ev.method, ""] }
+                then:
+                  - set: [g_method, rpc_ev.method]
+                  - set: [g_kept.method, rpc_ev.method]
+                  - call: [g_methods.push, rpc_ev.method]
+                  - set: [g_received, 1]
+            - call: [time.sleep_ms, 10]
+            - set: [tick, { +: [tick, 1] }]
+      # The next poll frees the event the method came from.
+      - decl: [after, rpc_event, { call: [sess.poll_rpc] }]
+      - call: [sess.close]
+
+- def:
+    name: expect
+    args: [[what, string], [cond, i32]]
+    return: i32
+    body:
+      - if:
+          condition: { eq: [cond, 1] }
+          then: [{ print: ["  ok   ${what}"] }, { return: 0 }]
+      - print: ["  FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: main
+    static_off: ["str_cmp"]
+    return: i32
+    body:
+      - decl: [fails, i32, 0]
+      - decl: [want, string, "a_method_name_long_enough_to_live_in_its_own_heap_block"]
+      - decl: [host_th, thread_handle, { spawn: [rpc_host] }]
+      - call: [time.sleep_ms, 80]
+      - decl: [client, mirror_session, { call: [mirror.connect_timeout, "ws://127.0.0.1:19917", 2000] }]
+      - call: [time.sleep_ms, 120]
+      - call: [client.update]
+      - decl: [var_ev, mirror_event, { call: [client.next_event] }]
+      - decl: [tries, i32, 0]
+      - while:
+          condition: { and: [{ lt: [tries, 100] }, { eq: [g_received, 0] }] }
+          body:
+            - call: [client.send_rpc, var_ev.net_id, want, 7]
+            - call: [client.update]
+            - call: [time.sleep_ms, 20]
+            - set: [tries, { +: [tries, 1] }]
+      - call: [host_th.join]
+      - call: [client.close]
+      # Churn the heap so a freed method buffer is reused before it is read.
+      - decl: [idx, i32, 0]
+      - decl: [churn, list<string>]
+      - while:
+          condition: { lt: [idx, 300] }
+          body:
+            - call: [churn.push, "churn-${idx}-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [fails, { +: [fails, { call: [expect, "the host received the rpc", { eq: [g_received, 1] }] }] }]
+      - set: [fails, { +: [fails, { call: [expect, "a global kept rpc.method (${g_method.len} chars)", { eq: [g_method, want] }] }] }]
+      - set: [fails, { +: [fails, { call: [expect, "a model field kept it", { eq: [g_kept.method, want] }] }] }]
+      - decl: [first, string, { at: [g_methods, 0] }]
+      - set: [fails, { +: [fails, { call: [expect, "a list kept it", { eq: [first, want] }] }] }]
+      - if:
+          condition: { neq: [fails, 0] }
+          then: [{ print: ["test_mirror_rpc_method_kept FAIL (${fails})"] }, { return: 1 }]
+      - print: ["test_mirror_rpc_method_kept PASS"]
+      - return: 0

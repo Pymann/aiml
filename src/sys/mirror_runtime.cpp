@@ -764,14 +764,16 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
             rpc_receive_object_call(s, from_peer, net_id, f);
             return;
         }
-        char* method = (char*)malloc(f.method_len + 1);
+        /* spec/61 §4.1: `rpc.method` is a `string` the program may keep (a global, a field) —
+         * so it is a managed string, and the event holds one reference that
+         * aiml_free_rpc_event releases.  A plain malloc here was shared by pointer under
+         * memV3 and dangled after the next poll_rpc freed it (seen in cosmosd). */
+        char* method = aiml_str_ndup(f.method, f.method_len);
         if (!method) return;
-        memcpy(method, f.method, f.method_len);
-        method[f.method_len] = '\0';
         uint8_t* blob = nullptr;
         if (f.blob_len > 0) {
             blob = (uint8_t*)malloc(f.blob_len);
-            if (!blob) { free(method); return; }
+            if (!blob) { aiml_str_decref(method); return; }
             memcpy(blob, f.blob, f.blob_len);
         }
         auto* ev = new AimlRpcEvent();
@@ -1482,11 +1484,12 @@ int32_t aiml_mirror_session_snapshot_error(void* session, int32_t net_id) {
 static AimlMirrorEvent s_empty_mirror_event = { "", nullptr, 0, 0 };
 static AimlRpcEvent    s_empty_rpc_event    = { "", 0, 0, 0, nullptr, 0, 0, 0, 0 };
 
-/* Free a consumed RPC event: method string + payload blob (both malloc'd) + the
- * heap event itself.  Never touches the static empty sentinel. */
+/* Free a consumed RPC event: the event's reference to the method string (managed,
+ * spec/61 §4.1 — a copy the program kept stays alive), the payload blob (malloc'd) and
+ * the heap event itself.  Never touches the static empty sentinel. */
 static void aiml_free_rpc_event(AimlRpcEvent* ev) {
     if (!ev || ev == &s_empty_rpc_event) return;
-    if (ev->method)   free((void*)ev->method);
+    if (ev->method)   aiml_str_decref((char*)ev->method);   /* the event's reference (§4.1) */
     if (ev->arg_blob) free((void*)ev->arg_blob);
     delete ev;
 }
