@@ -173,11 +173,30 @@ extern "C" void aiml_str_assign_move(char** dst, char* next) {
 // self-assignment `set:[x,x]` (src == old) is a safe no-op (rc +1 then −1). A literal / immortal
 // src has no header → incref is a no-op (still shared safely). Distinct from aiml_str_assign_copy
 // (which dups): this is the immutable-string share of §4, used only under AIML_MEM_V3.
+// spec/61 §4.1: only a MANAGED string (STRN header) can be shared — its reference keeps it
+// alive.  A string without one is memory somebody else owns: a literal, or a buffer of the
+// runtime (rpc.method, a c_str(), a scratch buffer) that it frees or rewrites on its own
+// schedule.  Sharing that pointer left the slot dangling (cosmosd: a global set from
+// rpc.method, freed by the next poll_rpc).  Such a source is COPIED into a managed string.
+// Literals are copied too: a header-less pointer cannot be told apart safely.
+static inline bool str_is_managed(const char* s) {
+    if (!s || (uintptr_t)s < sizeof(AimlStrHeader) || !header_readable(s)) return false;
+    const AimlStrHeader* hdr = (const AimlStrHeader*)(s - sizeof(AimlStrHeader));
+    return hdr->magic == AIML_STR_MAGIC;
+}
+
+extern "C" char* aiml_str_share(char* s) {
+    if (!s) return s;
+    if (str_is_managed(s)) { aiml_str_incref(s); return s; }
+    return aiml_str_dup(s);
+}
+
 extern "C" int32_t aiml_str_assign_share(char** dst, char* src) {
     if (!dst) return 0;
-    aiml_str_incref(src);              // acquire a shared reference BEFORE releasing old
+    char* next = aiml_str_share(src);  // acquire (shared or copied) BEFORE releasing old
+    if (!next && src) return 0;         // allocation failure → slot unchanged
     char* old = *dst;
-    *dst = src;
+    *dst = next;
     aiml_str_decref(old);             // safe even if old == src (net rc unchanged)
     return 1;
 }

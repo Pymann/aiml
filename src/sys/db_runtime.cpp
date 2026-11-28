@@ -2854,7 +2854,9 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, 
     for (int32_t i = 0; i < actual_k; i++) {
         AimlVecResult* r = (AimlVecResult*)malloc(sizeof(AimlVecResult));
         // strdup instead of c_str() — result must not dangle if the VecStore reallocs
-        r->id    = strdup(vs->ids[scores[i].second].c_str());
+        // spec/61 §4.1: a managed string — the result model's drop releases it, and a
+        // program that keeps the id shares it (strdup leaked and could not be shared).
+        r->id    = aiml_str_dup(vs->ids[scores[i].second].c_str());
         r->score = scores[i].first;
         memset(r->_pad, 0, 4);
         list->data[i] = r;

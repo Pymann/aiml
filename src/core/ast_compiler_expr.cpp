@@ -272,8 +272,11 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
                  bool ownedTemp = false;
                  for (auto& fr : ctx.stmtTempStack) for (llvm::Value* t : fr) if (t == initVal) ownedTemp = true;
                  if (ownedTemp) consumeStringTemp(initVal);
-                 else ctx.builder.CreateCall(ctx.getFunction("aiml_str_incref", ctx.builder.getVoidTy(),
-                          {llvm::PointerType::get(ctx.context, 0)}), { initVal });
+                 else {   // spec/61 §4.1: share a managed source, copy a foreign one
+                     auto* i8pS = llvm::PointerType::get(ctx.context, 0);
+                     initVal = ctx.builder.CreateCall(ctx.getFunction("aiml_str_share", i8pS, {i8pS}),
+                                                      { initVal }, "ctor_field_share");
+                 }
              }
              ctx.builder.CreateStore(initVal, fieldPtr);
              // spec/61 §6.2: an owning ptr<T> member takes the box over — the local it came

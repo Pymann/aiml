@@ -326,6 +326,33 @@ Rules:
 #   "Ada" (static, no rc) → their drops are no-ops; "Ada" is never freed (§4.6).
 ```
 
+### 4.1 Strings the runtime hands out
+
+Rule 2 shares by reference count, so it needs a reference count: only a **managed** buffer (one
+with the rc header) can be shared.  A `string` the program receives from the runtime — a member of
+a runtime struct (`rpc_event.method`, `StepRun.step_key`), the result of a getter
+(`http_request.path`, `input.clipboard_get`) — is one of two kinds:
+
+1. **Managed.**  The runtime allocated it as a string (`aiml_str_alloc`/`aiml_str_dup`) and holds
+   one reference, which it gives up with a decref — never with `free`.  A program that keeps the
+   string (a global, a model field, a local that outlives the event) holds a reference of its own,
+   so the runtime releasing its reference frees nothing the program still uses.  **Every string the
+   runtime frees or rewrites later is of this kind** — a buffer the runtime `free`s, a `c_str()` of
+   a temporary, a reused scratch buffer may not be typed `string`.
+2. **Static.**  A literal or other storage that lives for the process and never changes.
+
+Where a string without a header reaches an assignment (`set:`, a `decl:` initializer, a model
+field, a constructor field), it is **copied** into a managed buffer instead of shared: a header-less
+pointer cannot be told apart safely from a runtime buffer, and a shared pointer to one dangles once
+the runtime frees it.  A string **literal** written in the source is the exception the compiler can
+see: it is static (rule 6) and is stored as is.
+
+*Why both halves:* the copy makes the program safe against any runtime getter that still returns
+borrowed memory; the managed runtime strings make sharing work without a copy where the runtime
+hands out many strings (one per RPC, one per step).  Found in cosmosd (2026-11-28): a global set
+from `rpc.method` under `AIML_MEM_V3` shared the pointer, the next `poll_rpc` freed the event, and a
+large later allocation reused the page — a segfault far from the cause.
+
 *Rationale:* strings are copied constantly (keys, labels, ids); deep-copying each assignment
 (the C++ `std::string` cost) or each read (Python) is wasteful, and immutability makes sharing
 observationally identical to copying. Strings are **one** of the rc-by-default classes — the

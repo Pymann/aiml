@@ -1267,14 +1267,24 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     // Serialised (F62-100): the order is then not
                     // the source order, but every call is on its own.
                     if (observer) {
+                        // spec/61 §4.1: the strings are managed copies, so an observer that
+                        // keeps one (a global, a field) holds a reference of its own; the
+                        // runtime's reference goes when the call returns.  c_str() of the
+                        // loop's locals dangled as soon as the iteration ended.
                         AimlStepRun ev{};
-                        ev.name      = st.name.c_str();
-                        ev.bindings  = btxt.c_str();
-                        ev.step_key  = key.c_str();
+                        char* nameS = aiml_str_dup(st.name.c_str());
+                        char* bindS = aiml_str_dup(btxt.c_str());
+                        char* keyS  = aiml_str_dup(key.c_str());
+                        ev.name      = nameS;
+                        ev.bindings  = bindS;
+                        ev.step_key  = keyS;
                         ev.lane      = lane_idx;
                         ev.reused    = reused;
                         ev.exit_code = rc;
                         observer(&ev);
+                        aiml_str_decref(nameS);
+                        aiml_str_decref(bindS);
+                        aiml_str_decref(keyS);
                     }
 
                     // F62-55: a pause requested from outside takes effect AFTER

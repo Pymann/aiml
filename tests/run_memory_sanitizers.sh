@@ -173,6 +173,10 @@ probe "model into two list<Model> containers / at->push: deep-copy per insert, n
     "$AIML_BIN" -r tests/_mem_sanitize/model_into_two_containers.aiml
 probe "string field from a borrow incref'd (9rooms deck-editor UAF): no-init source dropped, library string survives" "sfs" \
     "$AIML_BIN" -r tests/_mem_sanitize/string_field_share_uaf.aiml
+probe "runtime strings kept by the program (spec/61 §4.1): StepRun strings in a global, fields, a box, a list and a map survive the runtime's release, no UAF" "rse" \
+    "$AIML_BIN" -r tests/_mem_sanitize/runtime_string_escape.aiml
+probe "rpc.method kept past the next poll_rpc (spec/61 §4.1; cosmosd memV3 segfault): global, field and list hold their own reference" "rmk" \
+    "$AIML_BIN" -r tests/test_mirror_rpc_method_kept.aiml
 probe "map.put moves a DECLARED string key (9rooms mana_choice): put consumes the key's drop, map keeps its key" "mpk" \
     "$AIML_BIN" -r tests/_mem_sanitize/map_put_declared_key.aiml
 probe "leak-probe A (model deep-copy, N=200)" "pa" \
