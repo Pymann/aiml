@@ -12126,7 +12126,7 @@ void registerBuiltins(CompilerContext& ctx) {
             const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
             auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::Value* s = args.empty()
-                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalStringPtr(""))
+                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString(""))
                 : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_input_is_key_name",
                 ctx.builder.getInt32Ty(), {i8p}), {s}));
@@ -12186,7 +12186,7 @@ void registerBuiltins(CompilerContext& ctx) {
             const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
             auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::Value* str = args.empty()
-                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalStringPtr(""))
+                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString(""))
                 : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_os_text",
                 ctx.builder.getInt32Ty(), {i8p}), {str}));
