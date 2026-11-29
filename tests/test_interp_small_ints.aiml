@@ -1,0 +1,42 @@
+# SPEC: 09_1_string_expansions
+# `${x}` of an i8, u8, i16 or u16 is the number, signed or unsigned as its type says.  Before
+# 2026-11-29 every i8 printed as `true`/`false` (bools are stored as i8) and an i16 was widened
+# without its sign (-5 printed as 65531).  A bool still prints as true/false.
+# Expected exit code: 0
+
+- decl: [glob_small, i8, -7, { const: true }]
+
+- model:
+    name: Holder
+    fields:
+      - [tiny, i8]
+      - [flag, bool]
+
+- def:
+    name: tiny_value
+    return: i8
+    body:
+      - return: 42
+
+- def:
+    name: main
+    static_off: ["str_cmp"]
+    return: i32
+    body:
+      - decl: [loc_i8, i8, 100]
+      - decl: [neg_i8, i8, -5]
+      - decl: [loc_u8, u8, 200]
+      - decl: [neg_i16, i16, -5]
+      - decl: [big_u16, u16, 60000]
+      - decl: [yes_flag, bool, true]
+      - decl: [box, Holder]
+      - set: [box.tiny, 9]
+      - set: [box.flag, false]
+      - decl: [from_call, i8, { call: [tiny_value] }]
+      - decl: [got, string, "${loc_i8} ${neg_i8} ${loc_u8} ${neg_i16} ${big_u16} ${yes_flag} ${glob_small} ${box.tiny} ${box.flag} ${from_call}"]
+      - decl: [want, string, "100 -5 200 -5 60000 true -7 9 false 42"]
+      - if:
+          condition: { eq: [got, want] }
+          then: [{ print: ["test_interp_small_ints PASS"] }, { return: 0 }]
+      - print: ["test_interp_small_ints FAIL: '${got}'"]
+      - return: 1

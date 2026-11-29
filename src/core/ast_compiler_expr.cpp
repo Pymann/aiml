@@ -107,8 +107,19 @@ IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
         } else if (ty->isIntegerTy(32)) {
             strVal = StringUtils::intToString(ctx, val);
         } else if (ty->isIntegerTy(16)) {
+            // spec/09_1 §2: signed unless the declared type is unsigned (-5 printed as 65531).
+            const bool unsignedTy = declaredTypeOfExpr(part.get()).rfind("u", 0) == 0;
             strVal = StringUtils::intToString(ctx,
-                ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty()));
+                unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
+                           : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
+        } else if (ty->isIntegerTy(8) && (declaredTypeOfExpr(part.get()) == "i8" ||
+                                          declaredTypeOfExpr(part.get()) == "u8")) {
+            // spec/09_1 §2: an i8/u8 is a number.  A bool is stored as an i8 too, so only
+            // the declared type tells them apart; without one an i8 stays a bool.
+            const bool unsignedTy = declaredTypeOfExpr(part.get()) == "u8";
+            strVal = StringUtils::intToString(ctx,
+                unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
+                           : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
         } else if (ty->isIntegerTy(8)) {
             // bool (u8) — show as "true" / "false"
             llvm::Value* cond     = ctx.builder.CreateICmpNE(val, ctx.builder.getInt8(0));

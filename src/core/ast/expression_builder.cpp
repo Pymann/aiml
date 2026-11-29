@@ -367,6 +367,13 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
         return nullptr;
     }
 
+    // spec/05: a unary operator with its operand written without a list —
+    // `{ not: flag }`, `{ not: { eq: [a, b] } }`, `{ -: x }` — is that operator, not a
+    // one-entry dictionary.  Read as a dictionary, an `if:` with it vanished silently.
+    if (args.size() == 1 && (op == "not" || op == "!" || op == "bnot" || op == "-")) {
+        return std::make_unique<UnaryExpr>(op, std::move(args[0]));
+    }
+
     // No sequence: dict-style map {key1: val1, key2: val2, ...}
     // op = first key, args = [val1, key2, val2, key3, val3, ...]
     if (!op.empty() && !args.empty()) {

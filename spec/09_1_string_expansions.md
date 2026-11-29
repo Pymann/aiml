@@ -17,7 +17,11 @@ Strings can contain one or more expansion blocks.
 If the content inside `${...}` is a scalar value (e.g., a variable name or literal), it is resolved and converted to a string.
 
 - **Variables**: The value of the variable is retrieved.
-- **Integers (i32, i64)**: Converted to string representation (e.g., `10` -> `"10"`).
+- **Integers (i8, u8, i16, u16, i32, i64)**: Converted to their decimal representation
+  (e.g., `10` -> `"10"`), signed or unsigned as the declared type says: an `i8` of `-5` is
+  `"-5"`, a `u16` of `60000` is `"60000"`.  (Until 2026-11-29 every `i8` printed as
+  `true`/`false`, because a `bool` is stored as an `i8`, and an `i16` lost its sign.)
+- **Booleans**: `"true"` / `"false"`.
 - **Strings (ptr<i8>)**: Used directly.
 - **Pointers**: Currently treated as C-strings if compatible, otherwise behavior is undefined (might print address or crash if not a valid string pointer).
 
