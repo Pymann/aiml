@@ -14,6 +14,7 @@ out again (`ufo layer apply`), so a venv is built once and then only moved aroun
   bin/<tool>                     installed tools: cosmos · kontor · ufo (§6)
   lib/libaiml.so                 the runtime library AOT programs link against
   lib/aiml/aiml.packages.json    the venv's package table (spec/21 §3.1)
+  lib/aiml-builtin/<name>/…      the aiml libraries that come with the compiler (F68-139)
   lib/aiml/aiml.installed.json   what `install` placed, and where it came from (§6; only
                                  once something is installed)
   lib/aiml/<package>/…           installed packages, one directory each
@@ -707,6 +708,15 @@ aiml-<version>-linux-x86_64/
   links it against the **packaged** archive (not `out/`) with the line of F68-92 and the emsdk
   named in `emsdk.version`, and runs it with that emsdk's node; the exit code must be 42, like
   the native smoke test.
+- **F68-139** *(2026-11-29)* **Libraries that come with the compiler.**  Every directory
+  `lib/<name>/` of the aiml repository (today `lib/ui_test/`, spec/44_9 §6.1) is packaged into the
+  release as `lib/aiml-builtin/<name>/` (`tools/ci/package_release.sh`).  `aiml venv <dir>` copies
+  the `aiml-builtin/` next to the runtime it takes into `<dir>/lib/aiml-builtin/` and enters each
+  library in the venv's table as `<name>` with the path `../aiml-builtin/<name>` and the release's
+  version — so a program built with the venv writes `- import: "@ui_test/ui_test.aiml"`.
+  `aiml venv update` (§10) replaces them with the new release's.  An entry of that name that
+  points elsewhere (a tool installed under it, F68-54) is left alone.  A runtime without
+  `aiml-builtin/` (a build tree) brings none; there the file is imported by its path.
 - **F68-94** `aiml venv <dir>` copies `lib/wasm32/` along when the runtime it takes has a
   `wasm32/` directory next to it (the release layout and a venv made from a venv), so
   `$AIML_VENV/lib/wasm32` is where a project finds it.  Without one, nothing is copied and

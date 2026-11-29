@@ -152,16 +152,21 @@ later.  A scenario is an ordinary aiml program run by JIT, under `xvfb-run` in C
   frames for the X server to deliver it.  Without XTEST `open` marks the run skipped: `finish`
   reports it and returns 0.  Any other channel name fails.
 
+- **Delivery**: the library is part of every release and every venv made from one, as
+  `@ui_test` (spec/68 F68-139) — `- import: "@ui_test/ui_test.aiml"` in any project.  Inside the
+  aiml repository it is imported by its path, `lib/ui_test/ui_test.aiml`.
+
 Tests: `tests/test_ui_test_post.aiml`, `tests/test_ui_test_os.aiml` (skip without XTEST),
 `tests/test_ui_test_neg_wrong_widget.aiml`, `tests/test_ui_test_neg_no_hit.aiml` (both red by
-design, `# Expected exit code: 1`), `tests/test_input_os_text_scroll.aiml`.
+design, `# Expected exit code: 1`), `tests/test_input_os_text_scroll.aiml`; the delivery in
+`tests/venv/run.sh` (F68-139).
 
 ## 7. Status
 
 Format: defined here. Prerequisites **implemented and verified**: `input.post_*`,
 `.child_rect_*`, `engine.prefab_trace_hits`, `engine.prefab_last_hit`, `engine.window_pos` and
 `input.os_*` (evidence in `/spec/44_0_input.md` §8.5). The driver (§6) exists as the library
-`lib/ui_test` (§6.1) with both channels; delivery as `@ui_test` and the YAML layer follow.
+`lib/ui_test` (§6.1) with both channels, delivered as `@ui_test`; the YAML layer follows.
 
 The driver gets **one** switch for the channel: the same steps run either via
 `input.post_*` (fast, headless, parallelisable) or via `input.os_*` (the real chain, its
