@@ -11525,6 +11525,24 @@ void registerBuiltins(CompilerContext& ctx) {
 #undef PREFAB_RECT_METHOD
 
         // child_focused(child_name) → i32 (1 if text_input child has focus)
+        // spec/44_6: child_visible(name) → 1/0 (raises on an unknown name, like the others);
+        // has_child(name) → 1/0, the one that never raises.
+        ci.builtinMethods["child_visible"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(
+                ctx.getFunction("aiml_prefab_child_visible", i32, {i8p, i8p}), {base, name}));
+        };
+        ci.builtinMethods["has_child"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(
+                ctx.getFunction("aiml_prefab_has_child", i32, {i8p, i8p}), {base, name}));
+        };
         ci.builtinMethods["child_focused"] = [](CompilerContext& ctx, llvm::Value* base,
             AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
             auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -12095,6 +12113,16 @@ void registerBuiltins(CompilerContext& ctx) {
             ctx.builder.CreateCall(ctx.getFunction(cName, \
                 ctx.builder.getVoidTy(), {i8p}), {s}); \
             return nullptr; \
+        };
+        // spec/44_0 §8.2: is_key_name(name) → 1/0 — post_key_* only warn on an unknown name.
+        inp.builtinFuncs["is_key_name"] = [](CompilerContext& ctx,
+            const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            llvm::Value* s = args.empty()
+                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalStringPtr(""))
+                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_input_is_key_name",
+                ctx.builder.getInt32Ty(), {i8p}), {s}));
         };
         INP_POST_STR("post_key_down", "aiml_input_post_key_down")
         INP_POST_STR("post_key_up",   "aiml_input_post_key_up")

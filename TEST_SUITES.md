@@ -49,6 +49,11 @@ Display tests need **both** an X display and a TTY (`run_all_tests.sh` checks
 how two of them stayed broken for months (§4). `Xvfb :99 -screen 0 1280x1024x24`
 plus `script -qec` satisfies both.
 
+GUI scenarios are display tests too: `tests/test_ui_test_*.aiml` drive a real window through
+the library `lib/ui_test` (spec/44_9 §6.1) — `test_ui_test_post` green, the two
+`test_ui_test_neg_*` red by design (`# Expected exit code: 1`).  A project of its own imports
+the library the same way and runs under the same `xvfb-run -a script` line.
+
 ## 2. How a test declares what it expects
 
 In the test's own header, read by `run_all_tests.sh`:

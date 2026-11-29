@@ -707,6 +707,7 @@ the person running it, and several tests can run in parallel.
 | `input.post_key_repeat(name: string)` | Repeat a held key: queues `key_repeat`, sets the state, leaves the press latch alone. |
 | `input.post_key_down(name: string)` | Press a key.  `name` uses the canonical names of §5 (`"lctrl"`, `"Left"`, `"a"`).  Sets the current state **and** the press latch. |
 | `input.post_key_up(name: string)` | Release a key: clears the current state **and** sets the release latch. |
+| `input.is_key_name(name: string) -> i32` | `1` if `name` is a key name `post_key_*` accept, else `0` (2026-11-29).  `post_key_*` only warn on an unknown name, so a driver checks first and fails the step (spec/44_9 §3). |
 | `input.post_text(s: string)` | Queue `s` as character input for the focused `text_input` — one `char` event per code point, as typing would. |
 | `input.post_mouse_move_pending(x: f32, y: f32)` | like `post_mouse_move`, but writes into the **event layer** (§8.3a) |
 | `input.post_mouse_down_pending(btn: i32)` | like `post_mouse_down`, event layer |
@@ -718,7 +719,8 @@ platform adapters.
 
 All calls are no-ops when input was never initialised (`input.init`), and
 `post_key_*` is a no-op for an unknown key name (it reports via `log.warn`
-rather than failing, so a scenario with a typo is diagnosable).
+rather than failing, so a scenario with a typo is diagnosable).  A driver that must turn red on
+a typo asks `input.is_key_name` first — `lib/ui_test` does (spec/44_9 §6).
 
 ### 8.3 Frame contract
 

@@ -1,0 +1,77 @@
+# SPEC: 44_9_ui_testing,44_0_input,44_6_prefabs
+# lib/ui_test (spec/44_9 §6) on channel "post": the scene of test_input_injection_click
+# driven through the library — click, hit trace, miss, focus + text, key, visibility,
+# checkbox and a screenshot.  The 24 calls of choreography there are one call per step here.
+# Requires: display
+# Expected exit code: 0
+
+- import: "lib/ui_test/ui_test.aiml"
+
+- prefab:
+    name: ClickScene
+    width: 400
+    height: 300
+    children:
+      - { name: ok_btn, type: button, x: 120, y: 100, width: 160, height: 40,
+          label: "OK", bg_color: 0x2A4A6AFF, color: 0xFFFFFFFF, font_size: 14 }
+      - { name: name_input, type: text_input, x: 20, y: 200, width: 360, height: 28,
+          bg_color: 0x202020FF, color: 0xFFFFFFFF, font_size: 12 }
+      - { name: hint_label, type: label, x: 20, y: 20, width: 200, height: 20,
+          label: "hint", color: 0xFFFFFFFF, font_size: 12 }
+
+- def:
+    name: app_frame
+    body:
+      - call: [engine.draw_scene]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [win, window_handle, { call: [engine.create_window, 400, 300, "ui_test"] }]
+      - if: { condition: { eq: [win, null] }, then: [{ print: ["FAIL create_window"] }, { return: 1 }] }
+      - call: [gl.init]
+      - call: [ui.init]
+      - call: [engine.prefab_scene_init, 400, 300]
+      - call: [input.init, win]
+      - decl: [font, ui_font, { call: [ui.load_font_default, 12.0] }]
+      - if: { condition: { neq: [font, null] }, then: [{ call: [engine.prefab_set_font, font] }] }
+      - decl: [scene, prefab_instance, { call: [engine.instantiate, "ClickScene"] }]
+      - call: [scene.set_pos, 0.0, 0.0]
+
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, win, "post", app_frame] }]
+      - call: [drv.click, scene, "ok_btn"]
+      - call: [drv.expect_hit, "ClickScene[0]/ok_btn"]
+      - call: [drv.expect_only_hit, "ClickScene[0]/ok_btn"]
+      - call: [drv.click_at, 8.0, 8.0]
+      - call: [drv.expect_miss]
+      - call: [drv.expect_no_hit, "ClickScene[0]/ok_btn"]
+      - call: [drv.focus, scene, "name_input"]
+      - call: [drv.expect_focused, scene, "name_input"]
+      - call: [drv.type, "hallo"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_text, scene, "name_input", "hallo"]
+      - call: [drv.expect_contains, scene, "name_input", "all"]
+      - call: [drv.key, "lctrl+a"]
+      - call: [drv.expect_visible, scene, "hint_label", 1]
+      - call: [scene.set_child_visible, "hint_label", 0]
+      - call: [drv.wait_for_visible, scene, "hint_label", 0, 500]
+      - call: [drv.wait_for_text, scene, "name_input", "hal", 500]
+      - call: [io.mkdir_all, "logs"]
+      - call: [drv.screenshot, "logs/ui_test_post.png"]
+      - decl: [verdict, i32, { call: [drv.finish] }]
+      - if:
+          condition: { neq: [verdict, 0] }
+          then: [{ return: 1 }]
+      - if:
+          condition: { le: [{ call: [io.file_size, "logs/ui_test_post.png"] }, 100] }
+          then: [{ print: ["FAIL screenshot is empty"] }, { return: 1 }]
+      - if:
+          condition: { neq: [{ call: [scene.has_child, "no_such_child"] }, 0] }
+          then: [{ print: ["FAIL has_child of an unknown child is not 0"] }, { return: 1 }]
+      - if:
+          condition: { neq: [{ call: [input.is_key_name, "Retrun"] }, 0] }
+          then: [{ print: ["FAIL is_key_name accepts a typo"] }, { return: 1 }]
+      - call: [engine.destroy_window, win]
+      - print: ["PASS ui_test_post"]
+      - return: 0
