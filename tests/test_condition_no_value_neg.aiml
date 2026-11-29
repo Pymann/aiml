@@ -1,0 +1,16 @@
+# SPEC: 05_logic
+# A condition that yields no value is a compile error (spec/05 Operator Arity).  Here a
+# two-key dictionary: before 2026-11-29 the `if:` was dropped and the program printed "after"
+# and returned 0.
+# Expected exit code: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [flag, bool, false]
+      - if:
+          condition: { flag: true, other: false }
+          then: [{ print: ["then"] }]
+      - print: ["after"]
+      - return: 0

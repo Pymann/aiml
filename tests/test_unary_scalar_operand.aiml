@@ -1,0 +1,44 @@
+# SPEC: 04_1_precedence,05_logic
+# A unary operator takes its operand with or without a list: `{ not: flag }` is
+# `{ not: [flag] }`.  Before 2026-11-29 the form without a list was read as a dictionary
+# literal, and an `if:` with it as its condition vanished silently — neither branch ran.
+# Expected exit code: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [hits, i32, 0]
+      - decl: [flag, bool, false]
+      - decl: [left_num, i32, 3]
+      - decl: [right_num, i32, 4]
+      - if:
+          condition: { not: flag }
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+          else: [{ set: [hits, { -: [hits, 100] }] }]
+      - if:
+          condition: { not: { eq: [left_num, right_num] } }
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+      - if:
+          condition: { "!": flag }
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+      - decl: [negated, i32, { -: left_num }]
+      - if:
+          condition: { eq: [negated, -3] }
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+      - decl: [inverted, i32, { bnot: left_num }]
+      - if:
+          condition: { eq: [inverted, -4] }
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+      - decl: [rounds, i32, 0]
+      - while:
+          condition: { not: { eq: [rounds, 3] } }
+          body: [{ set: [rounds, { +: [rounds, 1] }] }]
+      - if:
+          condition: { eq: [rounds, 3] }
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+      - if:
+          condition: { eq: [hits, 6] }
+          then: [{ print: ["test_unary_scalar_operand PASS"] }, { return: 0 }]
+      - print: ["test_unary_scalar_operand FAIL (hits=${hits})"]
+      - return: 1

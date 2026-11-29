@@ -6149,7 +6149,11 @@ void Compiler::visitIfStmt(IfStmt* ifStmt) {
     if (!ifStmt->condition) return;
     
     IRValue* condVal = visitExpression(ifStmt->condition.get());
-    if (!condVal) return;
+    if (!condVal) {   // spec/05: never drop the statement silently
+        LOG_ERROR(ctx.fmtLoc(ifStmt->condition->sourceNode) +
+                  "the condition of `if:` yields no value — a dictionary or an unknown operator? (spec/05)");
+        return;
+    }
     
     condVal = conditionToI1(ctx, condVal, "to_bool");
     // spec/61 (T1c): free the condition's owned-string temps before branching (the boolean is already
@@ -6203,7 +6207,11 @@ void Compiler::visitWhileStmt(WhileStmt* whileStmt) {
     ctx.ir_gen->setInsertPoint(loopBB);
     addTempResetPoint(ctx);
     IRValue* condVal = visitExpression(whileStmt->condition.get());
-    if (!condVal) return;
+    if (!condVal) {   // spec/05: never drop the loop silently
+        LOG_ERROR(ctx.fmtLoc(whileStmt->condition->sourceNode) +
+                  "the condition of `while:` yields no value — a dictionary or an unknown operator? (spec/05)");
+        return;
+    }
     
     condVal = conditionToI1(ctx, condVal, "while_cond_bool");
     // spec/61 (T1c): free the while-condition's owned-string temps each iteration (evaluated here in
