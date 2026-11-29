@@ -831,6 +831,8 @@ real one.
 | `input.os_mouse_down(btn)` / `input.os_mouse_up(btn)` | Press / release. `btn` is the **canonical** index from §2 (`0`=left, `1`=right, `2`=middle); the adapter translates to X11's Button1/3/2. |
 | `input.os_key_down(name)` / `input.os_key_up(name)` | Press / release a key by the §5 name. |
 | `input.os_pointer_x()` / `input.os_pointer_y()` | Where the pointer actually is — the check that a move arrived before clicking. |
+| `input.os_text(s) -> i32` | Type `s` through the X server, one code point at a time, Unicode included (2026-11-29). A character on the keyboard map is pressed (with Shift on level 1); one that is not gets a free keycode **borrowed** for it (`XChangeKeyboardMapping`), which keeps that KeySym for the rest of the session — the client reads the map when it processes the event, after the call has returned. Returns the number of characters sent. |
+| `input.os_scroll(dx, dy)` | Scroll through the X server: buttons 4/5 (`dy > 0` up, as `post_scroll`) and 6/7 (`dx > 0` right), one click per whole step. |
 
 **Coordinates are screen coordinates**, while `.child_rect_*` gives **window** pixels. The caller
 adds the window origin (`engine.window_pos`), because only the caller knows which window a rect
@@ -863,4 +865,4 @@ failure.
 Proven by `tests/test_input_injection_click.aiml` (in-process, desktop),
 `tests/test_input_injection_wasm.aiml` (in-process, browser code path under node),
 `tools/run_browser_test.sh` running the former in headless Chrome (in-process, real browser) and
-`tests/test_input_injection_os.aiml` (XTEST on Xvfb).
+`tests/test_input_injection_os.aiml` and `tests/test_input_os_text_scroll.aiml` (XTEST on Xvfb).

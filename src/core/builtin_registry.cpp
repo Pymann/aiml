@@ -12181,6 +12181,30 @@ void registerBuiltins(CompilerContext& ctx) {
                 ctx.builder.getVoidTy(), {i8p}), {str}); \
             return nullptr; \
         };
+        // spec/44_0 §8.5: os_text(s) → i32 characters sent; os_scroll(dx, dy).
+        inp.builtinFuncs["os_text"] = [](CompilerContext& ctx,
+            const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            llvm::Value* str = args.empty()
+                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalStringPtr(""))
+                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_os_text",
+                ctx.builder.getInt32Ty(), {i8p}), {str}));
+        };
+        inp.builtinFuncs["os_scroll"] = [](CompilerContext& ctx,
+            const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+            auto* f32 = ctx.builder.getFloatTy();
+            auto num = [&](size_t i) -> llvm::Value* {
+                if (args.size() <= i) return llvm::ConstantFP::get(f32, 0.0);
+                llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
+                if (v->getType()->isIntegerTy()) return ctx.builder.CreateSIToFP(v, f32);
+                if (v->getType()->isDoubleTy()) return ctx.builder.CreateFPTrunc(v, f32);
+                return v;
+            };
+            ctx.builder.CreateCall(ctx.getFunction("aiml_os_scroll",
+                ctx.builder.getVoidTy(), {f32, f32}), {num(0), num(1)});
+            return nullptr;
+        };
         INP_OS_STR("os_key_down", "aiml_os_key_down")
         INP_OS_STR("os_key_up",   "aiml_os_key_up")
 #undef INP_OS_STR
