@@ -4618,6 +4618,22 @@ void aiml_prefab_set_child_visible(void* inst, const char* child_name, int32_t v
     if (ch) ch->visible = (v != 0);
 }
 
+/* spec/44_6: the getter to set_child_visible.  1 visible, 0 hidden; an unknown name
+ * raises like every scene method that goes through find_child. */
+int32_t aiml_prefab_child_visible(void* inst, const char* child_name) {
+    PrefabChild* ch = find_child(inst, child_name);
+    return (ch && ch->visible) ? 1 : 0;   // ch null only with AIML_PREFAB_LENIENT
+}
+
+/* spec/44_6: 1 if the instance has a child of that name, 0 otherwise — the one question
+ * about a name that does NOT raise, so a test driver can fail a step instead of aborting
+ * (spec/44_9 §2.1). */
+int32_t aiml_prefab_has_child(void* inst_p, const char* child_name) {
+    auto* inst = (AimlPrefabInstance*)inst_p;
+    if (!inst || !child_name) return 0;
+    return inst->child_index.count(child_name) ? 1 : 0;
+}
+
 void aiml_prefab_set_child_font_size(void* inst, const char* child_name, float size_px) {
     PrefabChild* ch = find_child(inst, child_name);
     if (ch) ch->font_size = size_px;

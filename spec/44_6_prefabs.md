@@ -196,6 +196,8 @@ Opaque handle (`i8*`) to a live prefab instance.
 | `.set_texture(child, tex)` | `(string, gl_texture) -> void` | Set texture of a sprite or textured rect child |
 | `.set_color(child, color)` | `(string, i32) -> void` | Set color of a child (label text color, rect fill color) |
 | `.set_child_visible(child, v)` | `(string, i32) -> void` | Visibility of a child |
+| `.child_visible(child)` | `(string) -> i32` | The child's own visibility flag: `1` visible, `0` hidden (2026-11-29). An unknown name raises, as with every child method. |
+| `.has_child(child)` | `(string) -> i32` | `1` if the instance has a child of that name, else `0` — the one question about a name that does **not** raise, so a test driver fails a step instead of aborting (spec/44_9 §2.1). |
 | `.set_compact(child, on)` | `(string, i32) -> void` | (container) Enable/disable compacting layout — hidden rows take no space (see §5c). |
 | `.focus(child)` | `(string) -> void` | (text_input) Give this input keyboard focus programmatically (e.g. re-focus the chat box after the Send button stole focus). No-op if the child isn't a `text_input`. |
 | `.scroll_to_end(child)` | `(string) -> void` | (textbox / scrollable container) Pin the child to its bottom (newest line / last row) and re-arm a textbox's `tail` follow. |

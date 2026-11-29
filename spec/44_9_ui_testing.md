@@ -113,11 +113,51 @@ failure, not as an empty pass.
 The driver MUST set `engine.prefab_trace_hits(1)` and keep the frame order from §8.3
 (inject after the frame's input update, before the app update).
 
+### 6.1 The library `lib/ui_test` (2026-11-29)
+
+The driver exists as an aiml library first; the YAML format of §2–§4 becomes a thin layer on it
+later.  A scenario is an ordinary aiml program run by JIT, under `xvfb-run` in CI:
+
+```yaml
+- import: "lib/ui_test/ui_test.aiml"
+# app_frame: the application's work of one frame (read input, update, draw)
+- decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, win, "post", app_frame] }]
+- call: [drv.click, scene, "run_btn"]
+- call: [drv.expect_hit, "AgentsScene[0]/run_btn"]
+- call: [drv.focus, scene, "cmd_input"]
+- call: [drv.type, "echo hallo"]
+- call: [drv.key, "Return"]
+- call: [drv.wait_for_text, scene, "out_box", "hallo", 5000]
+- call: [drv.screenshot, "shots/agents.png"]
+- return: { call: [drv.finish] }     # 0 = all green, 1 = at least one failure
+```
+
+- **Steps** (§3): `move`, `click`, `press`, `release` (scene, child); `click_at`, `move_at` (x, y);
+  `drag` (scene, from, to — press, 8 moves, release); `scroll` (scene, child, dy); `focus`;
+  `type`; `key` (`"lctrl+c"`: all down in one frame, up in reverse in the next); `wait_frames`;
+  `wait_for_text` / `wait_for_visible` (…, timeout_ms); `screenshot` (path).
+- **Checks** (§4): `expect_hit`, `expect_no_hit`, `expect_only_hit`, `expect_miss` against the
+  last press's hit trace; `expect_text`, `expect_contains`, `expect_checked`, `expect_visible`,
+  `expect_focused` against the widget.
+- **What it enforces**: every frame is `engine.swap` → injection → `app_frame()` →
+  `engine.update_hover(cursor)` (spec/44_0 §8.3); press and release never share a frame (§8.4);
+  a widget that is not there (`.has_child`) and an unknown key name (`input.is_key_name`) fail
+  the step instead of passing quietly; a failed step is counted and printed with its number and
+  condition, and the scenario goes on; `finish` fails a run in which no press resolved a hit.
+- **The hit trace** (`engine.prefab_last_hit()`) is a runtime buffer that the next press
+  overwrites; the library copies it after every release (spec/61 §4.1).
+- **Channels**: `"post"` (input.post_*) is implemented.  `"os"` (XTEST, spec/44_0 §8.5) is the
+  second step; until it exists `open` with `"os"` makes `finish` report a skip and return 0.
+
+Tests: `tests/test_ui_test_post.aiml`, `tests/test_ui_test_neg_wrong_widget.aiml`,
+`tests/test_ui_test_neg_no_hit.aiml` (both red by design, `# Expected exit code: 1`).
+
 ## 7. Status
 
 Format: defined here. Prerequisites **implemented and verified**: `input.post_*`,
 `.child_rect_*`, `engine.prefab_trace_hits`, `engine.prefab_last_hit`, `engine.window_pos` and
-`input.os_*` (evidence in `/spec/44_0_input.md` §8.5). Only the driver (§6) is still open.
+`input.os_*` (evidence in `/spec/44_0_input.md` §8.5). The driver (§6) exists as the library
+`lib/ui_test` (§6.1) with the channel `"post"`; the channel `"os"` and the YAML layer follow.
 
 The driver gets **one** switch for the channel: the same steps run either via
 `input.post_*` (fast, headless, parallelisable) or via `input.os_*` (the real chain, its

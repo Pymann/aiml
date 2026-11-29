@@ -352,6 +352,8 @@ int32_t     aiml_prefab_child_clicked(void* inst, const char* child_name);
 int32_t     aiml_prefab_child_contains(void* inst, const char* child_name, float sx, float sy);
 /* Returns 1 if a child has keyboard focus (text_input). */
 int32_t     aiml_prefab_child_focused(void* inst, const char* child_name);
+int32_t     aiml_prefab_child_visible(void* inst, const char* child_name);   // 1/0, raises on an unknown name
+int32_t     aiml_prefab_has_child(void* inst, const char* child_name);
 /* Returns the toggle state of a checkbox child (1 = checked). */
 int32_t     aiml_prefab_child_checked(void* inst, const char* child_name);
 /* Set the toggle state of a checkbox child (0/1). Does not fire callbacks. */
