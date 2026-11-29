@@ -27,6 +27,7 @@
 #include <vector>
 
 #include <yaml-cpp/yaml.h>
+#include <regex>
 
 extern char** environ;
 
@@ -356,6 +357,7 @@ struct Config {
     std::vector<Pin> pins;
     std::vector<std::string> sources, linkerFlags, libraries, libraryPaths, assets;
     std::vector<std::string> includes, defines;
+    std::vector<std::string> aimlDefines;   // spec/72 F72-1: --define=<name>=<JSON>
     std::string compiler, linker, script, mapFile;
     std::vector<std::string> compilerFlags, warnings;
     std::string langStd, optimization = "0";
@@ -478,7 +480,57 @@ std::string firstLine(const fs::path& file) {
     return line.substr(at);
 }
 
-Config load(const std::string& file) {
+// spec/72 F72-1: a define's value as JSON — what `--define` reads back.
+std::string toJson(const YAML::Node& n) {
+    if (!n || n.IsNull()) return "null";
+    if (n.IsSequence()) {
+        std::string out = "[";
+        for (size_t i = 0; i < n.size(); ++i) out += (i ? "," : "") + toJson(n[i]);
+        return out + "]";
+    }
+    if (n.IsMap()) {
+        std::string out = "{";
+        bool first = true;
+        for (auto it = n.begin(); it != n.end(); ++it) {
+            out += (first ? "" : ",") + toJson(YAML::Node(it->first.Scalar())) + ":" + toJson(it->second);
+            first = false;
+        }
+        return out + "}";
+    }
+    const std::string& s = n.Scalar();
+    if (n.Tag() != "!") {   // plain: a bool or a number stays as it is
+        static const std::regex num(R"(^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$)");
+        if (s == "true" || s == "false" || s == "null" || std::regex_match(s, num)) return s;
+    }
+    std::string out = "\"";
+    for (char c : s) {
+        if (c == '"' || c == '\\') out += '\\';
+        if (c == '\n') { out += "\\n"; continue; }
+        out += c;
+    }
+    return out + "\"";
+}
+
+// F68-135: `src` laid over `dst` — objects key by key at every depth, the rest replaced.
+void mergeInto(YAML::Node dst, const YAML::Node& src) {
+    for (auto it = src.begin(); it != src.end(); ++it) {
+        const std::string key = it->first.Scalar();
+        YAML::Node here = dst[key];
+        if (here && here.IsMap() && it->second.IsMap()) mergeInto(here, it->second);
+        else dst[key] = YAML::Clone(it->second);
+    }
+}
+
+// F68-135: the configuration with its `extends` chain resolved.
+YAML::Node loadMerged(const std::string& file, std::vector<std::string>& chain) {
+    std::error_code ec;
+    const std::string canon = fs::weakly_canonical(fs::absolute(file), ec).string();
+    if (std::find(chain.begin(), chain.end(), canon) != chain.end()) {
+        std::string ring;
+        for (const auto& c : chain) ring += c + " -> ";
+        refuse("extends forms a cycle: " + ring + canon + " (spec/68 F68-135)");
+    }
+    chain.push_back(canon);
     YAML::Node d;
     try {
         d = YAML::LoadFile(file);   // JSON is YAML
@@ -486,6 +538,27 @@ Config load(const std::string& file) {
         refuse(file + ": " + e.what());
     }
     if (!d.IsMap()) refuse(file + " is no project file");
+    const std::string parent = scalar(d["extends"]);
+    if (parent.empty()) return d;
+    const fs::path base = fs::path(file).parent_path() / parent;
+    if (!fs::is_regular_file(base, ec))
+        refuse(file + ": extends '" + parent + "', which is not there (" + base.string() + ")");
+    YAML::Node merged = YAML::Clone(loadMerged(base.string(), chain));
+    merged.remove("extends");                      // neither is inherited
+    merged.remove("abstract");
+    YAML::Node own = YAML::Clone(d);
+    own.remove("extends");
+    mergeInto(merged, own);
+    return merged;
+}
+
+bool isAbstract(const YAML::Node& d) { return d["abstract"] && scalar(d["abstract"]) == "true"; }
+
+Config load(const std::string& file) {
+    std::vector<std::string> chain;
+    YAML::Node d = loadMerged(file, chain);
+    if (isAbstract(d))
+        refuse(file + " is abstract — build a configuration that extends it (spec/68 F68-136)");
     Config c;
     c.file = file;
     c.name = scalar(d["name"]);
@@ -605,6 +678,7 @@ Config load(const std::string& file) {
         for (const auto& kv : d["defines"]) {
             std::string k = kv.first.as<std::string>(), v = scalar(kv.second);
             c.defines.push_back(v.empty() ? "-D" + k : "-D" + k + "=" + v);
+            c.aimlDefines.push_back("--define=" + k + "=" + toJson(kv.second));   // spec/72 F72-1
         }
     c.inCwd = flag(d["artifact_in_cwd"], false);
     if (d["env"] && d["env"].IsMap())
@@ -1160,7 +1234,7 @@ void buildOne(const std::string& file, int jobsArg) {
                 cmd.push_back(roots);
             }
             cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
-            cmd.insert(cmd.end(), c.defines.begin(), c.defines.end());
+            cmd.insert(cmd.end(), c.aimlDefines.begin(), c.aimlDefines.end());   // spec/72 F72-1
             run(cmd, c.env, file + ": compiling " + src);
         }
         // F68-83: the aiml directory was emptied, so every object in it is ours.
@@ -1214,7 +1288,8 @@ void buildOne(const std::string& file, int jobsArg) {
 bool isProjectFile(const fs::path& file) {
     try {
         YAML::Node d = YAML::LoadFile(file.string());
-        return d.IsMap() && scalar(d["$schema"]).rfind(kSchema, 0) == 0;
+        // F68-136: an abstract configuration exists to be extended, --all leaves it out.
+        return d.IsMap() && scalar(d["$schema"]).rfind(kSchema, 0) == 0 && !isAbstract(d);
     } catch (const std::exception&) {
         return false;
     }
@@ -1256,6 +1331,26 @@ int command(int argc, char** argv) {
         configs = found;
     }
     if (configs.empty()) configs.push_back("exodus.json");
+    {   // F68-137: one name, one build — checked before anything is built.
+        std::map<std::string, std::string> byName;
+        for (const std::string& file : configs) {
+            std::error_code ec;
+            if (!fs::is_regular_file(file, ec)) continue;   // reported below
+            try {
+                const std::string name = load(file).name;
+                auto [it, fresh] = byName.emplace(name, file);
+                if (!fresh) {
+                    std::cerr << "aiml build: " << it->second << " and " << file << " are both named '"
+                              << name << "' — they would build into the same out/" << name
+                              << "/ (spec/68 F68-137)" << std::endl;
+                    return 1;
+                }
+            } catch (const Failure& f) {
+                std::cerr << "aiml build: " << f.what << std::endl;
+                return 1;
+            }
+        }
+    }
     for (const std::string& file : configs) {
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) {

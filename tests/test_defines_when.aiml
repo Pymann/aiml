@@ -1,0 +1,37 @@
+# SPEC: 72_build_defines
+# spec/72 F72-11..13: `when:` chooses top-level declarations.  The branch taken becomes part of
+# the file (here: the function `pick` and a nested `when:`); the branch not taken is not read —
+# its imports name files that do not exist.
+# Expected exit code: 0
+
+- decl: [use_fast, bool, true, { const: true }]
+- decl: [variant_name, string, "fast", { const: true }]
+
+- when:
+    condition: use_fast
+    then:
+      - def:
+          name: pick
+          return: i32
+          body:
+            - return: 1
+      - when:
+          condition: { neq: [variant_name, "fast"] }
+          then:
+            - import: "does/not/exist.aiml"
+          else:
+            - def: { name: nested_pick, return: i32, body: [{ return: 10 }] }
+    else:
+      - import: "does/not/exist_either.aiml"
+      - def: { name: pick, return: i32, body: [{ return: 2 }] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [total, i32, { +: [{ call: [pick] }, { call: [nested_pick] }] }]
+      - if:
+          condition: { eq: [total, 11] }
+          then: [{ print: ["test_defines_when PASS"] }, { return: 0 }]
+      - print: ["test_defines_when FAIL (total=${total})"]
+      - return: 1

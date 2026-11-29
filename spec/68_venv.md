@@ -400,7 +400,8 @@ aiml build [-c <config.json>]… [--all]
   `version`, `license`, `pre_compilation`, `pre_linkage` and `post_linkage` (F68-87).  For C/C++
   sources also `compiler.flags`, `compiler.lang_standard`, `optimization`, `debug`, `warnings` and
   `werror` (F68-111).  For an `.aiml` source exodus passed none of these on, so they do not reach
-  the aiml compiler.  `jobs` and `-j <n>` set how many compiles run at once (F68-112).  Every other
+  the aiml compiler — except `defines`, which since 2026-11-29 reach every `.aiml` compile as
+  `--define <name>=<JSON value>` (spec/72 F72-1).  `jobs` and `-j <n>` set how many compiles run at once (F68-112).  Every other
   field (`misra_*`, `clang_*`, `architecture`, `src_pattern_for_headers`, …) is read by no build
   step and ignored.  `compiler.version` and the `version` of each `dependencies` entry are read as
   pins (§7.5, F68-114); the rest of `dependencies` is not used by the build.
@@ -653,6 +654,31 @@ Tests: `tests/build/run.sh` — a configuration whose pin admits the running com
 a line; one whose pin excludes it builds and prints exactly one `version-mismatch` line; `eq`
 with `lt`, an unknown key, an empty range and `1.0-rc1` are each refused naming the key; `v1.0.2.7`
 equals `1.0.2.7`; `1.0.10` is greater than `1.0.9`; a `git-<sha>` compiler mismatches every pin.
+
+### 7.6 Variants of one configuration — `extends` and `abstract` (decided 2026-11-29)
+
+Two builds of one program (spec/72 §3: with and without a licence check) differ in a define and a
+name.  Copying the whole configuration for that makes two files that drift; a variant says only how
+it differs.
+
+- **F68-135** **`extends`** names another configuration, relative to the directory of the file
+  that says it.  The other one is read first (and its own `extends` before it), then this file is
+  laid over it: an object (`defines`, `linker`, `compiler`, `env`, …) is merged key by key, at
+  every depth; everything else — a string, a number, a list such as `sources` or
+  `apt_packages` — is **replaced** by this file's value.  A chain is allowed, a cycle is an error
+  that names the files.  `extends` and `abstract` themselves are not inherited.
+- **F68-136** **`abstract: true`** marks a configuration that exists to be extended.  `--all`
+  skips it; `-c` on it is an error (`<file> is abstract — build a configuration that extends it`).
+- **F68-137** **One name, one build.**  Two configurations of one `aiml build` call that end up
+  with the same `name` are an error before anything is built: both would build into
+  `out/<name>/` and write the same artifact.
+- **F68-138** **Only `aiml build` resolves `extends`.**  A tool that reads a configuration for
+  something else — exodus itself, `exodus pkg install` for `dependencies` — sees the file as
+  written; a variant that needs a package of its own therefore names it in the base, or the package
+  is installed for both.
+
+Tests: `tests/build_extends/run.sh` (merge of objects, replacement of lists, chain, cycle,
+`abstract` with `-c` and `--all`, the same name twice, defines reaching the program).
 
 ## 8. The wasm32 runtime in the release (decided 2026-11-25)
 

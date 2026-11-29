@@ -554,7 +554,7 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         if (ctx.getLLVMType(varName) || varName == "string" || varName == "i32" || varName == "i64" || varName == "u8" || varName == "f32" || varName == "f64")
             return ctx.ir_gen->getInt32(0);
 
-        LOG_ERROR(ctx.fmtLoc(var->sourceNode) + "Undefined variable: " + baseName);
+        LOG_ERROR(ctx.fmtLoc(var->sourceNode) + "Undefined variable: " + baseName + " (no global, no define)");   // spec/72 F72-6
         return nullptr;
     }
     

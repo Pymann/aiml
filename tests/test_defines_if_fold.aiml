@@ -1,0 +1,43 @@
+# SPEC: 72_build_defines
+# spec/72 F72-10: an `if:` whose condition is made of literals and `const` globals with a literal
+# value is decided while compiling.  Only the branch taken is compiled — the other one calls
+# functions that do not exist and must not stop the build.  A condition on a global that is not
+# `const` stays an ordinary `if:`.
+# Expected exit code: 0
+
+- decl: [feature_on, bool, true, { const: true }]
+- decl: [feature_off, bool, false, { const: true }]
+- decl: [edition, string, "pro", { const: true }]
+- decl: [level, i32, 2, { const: true }]
+- decl: [mutable_flag, bool, true]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [hits, i32, 0]
+      - if:
+          condition: feature_off
+          then: [{ call: [function_that_is_not_there] }]
+      - if:
+          condition: { not: [feature_on] }
+          then: [{ call: [another_missing_function] }]
+          else: [{ set: [hits, { +: [hits, 1] }] }]
+      - if:
+          condition: { and: [feature_on, { eq: [edition, "pro"] }] }
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+          else: [{ call: [third_missing_function] }]
+      - if:
+          condition: { or: [feature_off, { neq: [level, 2] }] }
+          then: [{ call: [fourth_missing_function] }]
+          else: [{ set: [hits, { +: [hits, 1] }] }]
+      # Not const: decided at run time, both branches compiled (and valid).
+      - if:
+          condition: mutable_flag
+          then: [{ set: [hits, { +: [hits, 1] }] }]
+          else: [{ set: [hits, { -: [hits, 100] }] }]
+      - if:
+          condition: { eq: [hits, 4] }
+          then: [{ print: ["test_defines_if_fold PASS"] }, { return: 0 }]
+      - print: ["test_defines_if_fold FAIL (hits=${hits})"]
+      - return: 1

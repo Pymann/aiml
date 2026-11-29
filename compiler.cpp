@@ -2,6 +2,7 @@
 #include "src/core/clearance_flow.h"
 #include "src/core/clearance_writedown.h"
 #include "src/core/pipeline_expand.h"
+#include "src/core/build_defines.h"
 #include "exec_impl.h"
 #include "src/core/builtin_registry.h"
 #include "src/core/asset_scanner.h"
@@ -967,7 +968,20 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
             try {
                 logAimlFileSizeDiagnostic(path, seenFileSizeDiagnostics.get());
                 logAimlDeclCountDiagnostic(path);
-                YAML::Parser parser(fin);
+                // spec/72: the header read sees the same declarations as the import's
+                // own compile — defines applied, `when:` chosen.
+                std::stringstream rawImp;
+                rawImp << fin.rdbuf();
+                std::string impText;
+                bool impChanged = false;
+                if (!aiml::applyBuildConstants(rawImp.str(), path, impText, impChanged)) {
+                    ctx.headerOnlyMode = prevHeaderOnly;
+                    ctx.currentSourceFile = prevSrcFile;
+                    ctx.currentNamespace = prevNs;
+                    return;
+                }
+                std::istringstream impIn(impText);
+                YAML::Parser parser(impIn);
                 parser.HandleNextDocument(subBuilder);
                 auto subProg = subBuilder.takeProgram();
                 if (subProg) {
@@ -1121,6 +1135,14 @@ void AIMLCompiler::reportPhaseTimes() const {
 
 void AIMLCompiler::compile(const std::string& filename, const std::string& outputFilename) {
     LOG_DEBUG("Compiling " + filename);
+    // spec/72 F72-8: when the OUTERMOST compile ends (imports compile in nested ones), the
+    // defines no file named are reported.
+    static thread_local int compileDepth = 0;
+    struct DefinesGuard {
+        int& depth;
+        explicit DefinesGuard(int& d) : depth(d) { ++depth; }
+        ~DefinesGuard() { if (--depth == 0) aiml::definesReportUnread(); }
+    } definesGuard{compileDepth};
     // §11.2: total covers the whole compile() duration, including work that belongs to no
     // phase (clearance flow, diagnostics, imports via sub-compilers).
     // As a guard, so that EVERY return path counts -- compile() has many.
@@ -1218,7 +1240,18 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         if (probe.is_open()) {
             std::stringstream raw;
             raw << probe.rdbuf();
-            const std::string rawText = raw.str();
+            std::string rawText = raw.str();
+            // spec/72: defines and `when:` first — what they choose may be a pipeline.
+            {
+                std::string constText;
+                bool constChanged = false;
+                if (!aiml::applyBuildConstants(rawText, filename, constText, constChanged)) return;
+                if (constChanged) {
+                    rawText = std::move(constText);
+                    expandedSource = rawText;
+                    usedExpansion = true;
+                }
+            }
             if (aiml::sourceHasPipelineDecl(rawText)) {
                 if (aiml::expandPipelineDeclarations(rawText, filename, expandedSource)) {
                     usedExpansion = true;
@@ -1255,6 +1288,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         }
 
         auto programAST = astBuilder.takeProgram();
+        aiml::foldConstantIfs(programAST.get());   // spec/72 F72-10
         phaseParseMs += phaseNowMs() - phaseParseStart;
 
         // --parse-only (spec/70 F70-91): the front-end pass ends here.
@@ -1736,8 +1770,14 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
     // pipeline could only be compiled via a file (spec/62 §20.1).
     std::string yaml_expanded;
     const std::string* use_source = &yaml_source_in;
-    if (aiml::sourceHasPipelineDecl(yaml_source_in)) {
-        if (aiml::expandPipelineDeclarations(yaml_source_in, "<memory>", yaml_expanded))
+    std::string yaml_consts;   // spec/72: `when:` and defines, as for a file
+    {
+        bool constChanged = false;
+        if (!aiml::applyBuildConstants(yaml_source_in, "<memory>", yaml_consts, constChanged)) return;
+        if (constChanged) use_source = &yaml_consts;
+    }
+    if (aiml::sourceHasPipelineDecl(*use_source)) {
+        if (aiml::expandPipelineDeclarations(*use_source, "<memory>", yaml_expanded))
             use_source = &yaml_expanded;
         else
             return;   // the rewrite has already said what was wrong
@@ -1783,6 +1823,7 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
         parser.HandleNextDocument(astBuilder);
 
         auto programAST = astBuilder.takeProgram();
+        aiml::foldConstantIfs(programAST.get());   // spec/72 F72-10
         if (programAST) {
             // Assign sourceNodes (zip raw sequence with AST declarations)
             if (rawSeq.IsSequence()) {
@@ -4006,6 +4047,8 @@ std::string AIMLCompiler::computeImportCacheKey(const std::string& sourcePath,
     }
 
     keyText << "library_mode=" << (libMode ? 1 : 0) << "\n";
+    // spec/72 F72-9: two variants never share an object.
+    keyText << "defines=" << aiml::definesKey() << "\n";
     // spec/29_2 §12: no key without the compiler's revision — an empty
     // key makes checkCache() fail and thereby switches the cache off.
     const std::string comp_rev = compilerBinaryRev(compilerPath);
@@ -4034,6 +4077,12 @@ bool AIMLCompiler::checkCache(const std::string& sourcePath,
         return false;
     }
     outCacheKey = computeImportCacheKey(sourcePath, libMode);
+    {   // spec/72 F72-8: a cached import still counts as a reader of the defines it names.
+        std::ifstream rin(sourcePath);
+        std::stringstream rtext;
+        rtext << rin.rdbuf();
+        aiml::definesNoteReader(rtext.str());
+    }
     if (outCacheKey.empty()) return false;
     outObjPath = keyedObjectPath(cacheRevDir(compilerPath), sourcePath, outCacheKey);
     return fs::exists(outObjPath);
