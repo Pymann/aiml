@@ -9,6 +9,7 @@
 #include "logger.h"
 #include "src/core/venv.h"
 #include "src/core/build.h"
+#include "src/core/build_defines.h"
 #include <filesystem>
 
 
@@ -94,6 +95,17 @@ int main(int argc, char** argv) {
             if (targetTriple == "wasm32") targetTriple = "wasm32-unknown-emscripten";
         } else if (arg == "-o" && i + 1 < argc) {
             outputFile = argv[++i];
+        } else if (arg == "--define" || arg.rfind("--define=", 0) == 0) {
+            // spec/72 F72-1: <name>=<JSON value>, as often as needed (the last one wins).
+            std::string spec;
+            if (arg == "--define") {
+                if (i + 1 >= argc) { std::cerr << "--define wants <name>=<value>" << std::endl; return 1; }
+                spec = argv[++i];
+            } else {
+                spec = arg.substr(strlen("--define="));
+            }
+            std::string err;
+            if (!aiml::definesAdd(spec, err)) { std::cerr << err << std::endl; return 1; }
         } else if (arg.rfind("--asset-roots=", 0) == 0) {
             // Asset Registry (spec/22, backlog 2026-06-07): scan these roots
             // (dirs or single files) at compile-start, register stems by kind.
@@ -113,6 +125,7 @@ int main(int argc, char** argv) {
     if (inputFile.empty()) {
         std::cerr << "Usage: aiml <input.aiml> [-o output.o|output.ll] [--log-level DEBUG|INFO|WARN|ERROR] [-r]\n"
                      "       aiml <input.aiml> --check | --parse-only | --phase-times | --no-cache   (spec/70 §11.3)\n"
+                     "       aiml <input.aiml> --define <name>=<JSON value> ...   (spec/72)\n"
                      "       aiml venv <dir> [--runtime <libaiml.so>]\n"
                      "       aiml build [-c <config.json>]... [--all]" << std::endl;
         return 1;
