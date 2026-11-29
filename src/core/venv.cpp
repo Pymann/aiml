@@ -499,6 +499,42 @@ int fail(const std::string& msg) {
     return 1;
 }
 
+fs::path tableFile(const fs::path& root);
+
+// F68-139: the aiml libraries that come with the compiler (`lib/aiml-builtin/<name>/` of a
+// release, from the repository's `lib/<name>/`) are placed into the venv the same way and are
+// entered into its package table as `@<name>` — `- import: "@ui_test/ui_test.aiml"`.  An entry
+// of that name that is not a built-in one (a tool installed under it) is left alone.
+bool placeBuiltinLibs(const fs::path& srcLib, const fs::path& root, const std::string& version,
+                      std::string& err) {
+    std::error_code ec;
+    const fs::path from = srcLib / "aiml-builtin";
+    if (!fs::is_directory(from, ec)) return true;            // a runtime without any: nothing
+    const fs::path to = root / "lib" / "aiml-builtin";
+    Table table = readTable(tableFile(root));
+    using fs::perms;
+    const perms data = perms::owner_read | perms::owner_write | perms::group_read | perms::others_read;
+    for (const auto& lib : fs::directory_iterator(from, ec)) {
+        if (!lib.is_directory(ec)) continue;
+        const std::string name = lib.path().filename().string();
+        const std::string rel = "../aiml-builtin/" + name;
+        auto have = table.find(name);
+        if (have != table.end() && have->second["path"] != rel) continue;   // not ours
+        if (fs::equivalent(lib.path(), to / name, ec)) continue;           // a venv from itself
+        fs::remove_all(to / name, ec);
+        for (auto it = fs::recursive_directory_iterator(lib.path(), ec);
+             !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            const fs::path dst = to / name / fs::relative(it->path(), lib.path(), ec);
+            fs::create_directories(dst.parent_path(), ec);
+            if (!installFile(it->path(), dst, data, err)) return false;
+        }
+        table[name]["path"] = rel;
+        if (!version.empty()) table[name]["version"] = version;
+    }
+    return writeTable(tableFile(root), table, err);
+}
+
 // ── §6 verbs ──────────────────────────────────────────────────────────────
 
 fs::path tableFile(const fs::path& root) { return root / "lib" / "aiml" / "aiml.packages.json"; }
@@ -1832,6 +1868,8 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
         if (!installFile(src, dst, (f == "bin/aiml" || isExec) ? exec : data, err)) return fail(err);
     }
     if (fs::is_empty(root / "lib" / "wasm32", ec)) fs::remove(root / "lib" / "wasm32", ec);
+    // F68-139: the built-in libraries of the new release replace those of the old one.
+    if (!placeBuiltinLibs(rel / "lib", root, tag, err)) return fail(err);
 
     // The previous update's files that this release no longer has.
     size_t dropped = 0;
@@ -1924,6 +1962,8 @@ int createVenv(const fs::path& root, const std::string& runtimeArg) {
         return fail(err);
     fs::path table = tableFile(root);
     if (!fs::exists(table, ec) && !writeText(table, "{\"packages\": {}}\n", err)) return fail(err);
+    // F68-139: the built-in libraries of the runtime we take come along, as @<name>.
+    if (!placeBuiltinLibs(runtime.parent_path(), root, firstLine(stamp), err)) return fail(err);
     if (!writeText(root / "env", envText(root.string()), err)) return fail(err);
 
     std::cout << "venv " << root.string() << "\n  use it with: . " << root.string() << "/env"

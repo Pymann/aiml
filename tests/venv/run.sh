@@ -97,6 +97,33 @@ printf 'archive' > "$REL/lib/wasm32/libaiml_wasm.a"; printf '3.1.74\n' > "$REL/l
 out=$("$REL/bin/aiml" venv "$WORK/vw" 2>&1); rc=$?
 check "lib/wasm32 next to the runtime comes along into the venv (F68-94)" \
   '[ $rc -eq 0 ] && cmp -s "$REL/lib/wasm32/libaiml_wasm.a" "$WORK/vw/lib/wasm32/libaiml_wasm.a" && cmp -s "$REL/lib/wasm32/emsdk.version" "$WORK/vw/lib/wasm32/emsdk.version"'
+
+# F68-139: the built-in aiml libraries of a release become @<name> in the venv.
+mkdir -p "$REL/lib/aiml-builtin/ui_test"
+cp "$ROOT/lib/ui_test/ui_test.aiml" "$REL/lib/aiml-builtin/ui_test/ui_test.aiml"
+printf '9.9.9\n' > "$REL/lib/aiml.version"
+rm -rf "$WORK/vb"; "$REL/bin/aiml" venv "$WORK/vb" >/dev/null 2>&1; rc=$?
+check "a release's built-in library is placed and entered as @ui_test (F68-139)" \
+  '[ $rc -eq 0 ] && cmp -s "$ROOT/lib/ui_test/ui_test.aiml" "$WORK/vb/lib/aiml-builtin/ui_test/ui_test.aiml" && grep -q "\"ui_test\": {\"path\": \"../aiml-builtin/ui_test\", \"version\": \"9.9.9\"}" "$WORK/vb/lib/aiml/aiml.packages.json"'
+mkdir -p "$WORK/uiproj"
+cat > "$WORK/uiproj/use.aiml" <<'EOT'
+- import: "@ui_test/ui_test.aiml"
+- def:
+    name: frame_noop
+    body:
+      - return: []
+- def:
+    name: main
+    return: i32
+    body:
+      - return: 0
+EOT
+OUTB=$(cd "$WORK/uiproj" && "$WORK/vb/bin/aiml" --check use.aiml 2>&1); rcb=$?
+check "a program in that venv imports @ui_test/ui_test.aiml (F68-139)" \
+  '[ $rcb -eq 0 ] && ! printf "%s" "$OUTB" | grep -q "^error"'
+"$WORK/vb/bin/aiml" venv "$WORK/vb2" >/dev/null 2>&1
+check "a venv made from that venv has it too (F68-139)" \
+  '[ -f "$WORK/vb2/lib/aiml-builtin/ui_test/ui_test.aiml" ] && grep -q "aiml-builtin/ui_test" "$WORK/vb2/lib/aiml/aiml.packages.json"'
 check "and on to a venv made from that venv (F68-94)" \
   '"$WORK/vw/bin/aiml" venv "$WORK/vw2" >/dev/null 2>&1 && [ -f "$WORK/vw2/lib/wasm32/libaiml_wasm.a" ]'
 mv "$VENV" "$WORK/moved"; MOVED="$WORK/moved"
@@ -656,6 +683,8 @@ EOT
         echo "$tag" > "$RELD/$n/lib/aiml.version"
         echo "bundled $tag" > "$RELD/$n/lib/libbundled.so.1"
         echo "wasm $tag" > "$RELD/$n/lib/wasm32/libaiml_wasm.a"
+        mkdir -p "$RELD/$n/lib/aiml-builtin/ui_test"                 # F68-139
+        echo "# ui_test of $tag" > "$RELD/$n/lib/aiml-builtin/ui_test/ui_test.aiml"
         [ -n "${2:-}" ] && echo "only $tag" > "$RELD/$n/lib/$2"
         mkdir -p "$SRV/dl/$tag"
         tar -C "$RELD" -czf "$SRV/dl/$tag/$n.tar.gz" "$n"
@@ -678,6 +707,8 @@ EOT
     VU="$WORK/vu"; "$AIML" venv "$VU" > /dev/null 2>&1
     echo "v1.0.2.8" > "$VU/lib/aiml.version"
     "$AIML" venv "$VU" asset install ui_more --path "$WORK/ui_more.tar.gz" > /dev/null 2>&1
+    # An entry somebody else put there must survive the update untouched.
+    printf '{"packages": {\n  "keepme": {"path": "keepme", "sha256": "abc"}\n}}\n' > "$VU/lib/aiml/aiml.packages.json"
     cp "$VU/lib/aiml/aiml.packages.json" "$WORK/packages.before"
     out=$("$AIML" venv "$VU" update --check 2>&1); rc=$?
     check "--check names the newest release of the venv's major (F68-131/132)" \
@@ -690,10 +721,17 @@ EOT
     check "bin/aiml, the runtime, the bundled and the wasm32 files are the release's (F68-133)" \
       'cmp -s "$RELD/aiml-v1.0.10.0-linux-x86_64/bin/aiml" "$VU/bin/aiml" && [ "$(cat "$VU/lib/libbundled.so.1")" = "bundled v1.0.10.0" ] && [ -f "$VU/lib/libnew_only.so.1" ] && [ "$(cat "$VU/lib/wasm32/libaiml_wasm.a")" = "wasm v1.0.10.0" ]'
     check "aiml --version says it (F68-117)" '"$VU/bin/aiml" --version | grep -q "v1.0.10.0"'
+    check "the built-in libraries are the release's too (F68-139)" \
+      '[ "$(cat "$VU/lib/aiml-builtin/ui_test/ui_test.aiml")" = "# ui_test of v1.0.10.0" ] && grep -q "\"ui_test\": {\"path\": \"../aiml-builtin/ui_test\", \"version\": \"v1.0.10.0\"}" "$VU/lib/aiml/aiml.packages.json"'
     check "the record names version, source, digest and files (F68-133)" \
       'grep -q "\"version\": \"v1.0.10.0\"" "$VU/lib/aiml/aiml.release.json" && grep -q "github:Pymann/aiml" "$VU/lib/aiml/aiml.release.json" && grep -q "sha256:" "$VU/lib/aiml/aiml.release.json" && grep -q "lib/libnew_only.so.1" "$VU/lib/aiml/aiml.release.json"'
+    # Every entry of the table stays as it was; the release's built-in libraries are added
+    # (F68-139) — one package per line, the trailing comma aside.
+    entries_kept() { sed -n 's/^  \("[^"]*": {.*}\),\{0,1\}$/\1/p' "$1" | sort > "$1.entries"
+                     sed -n 's/^  \("[^"]*": {.*}\),\{0,1\}$/\1/p' "$2" | sort > "$2.entries"
+                     [ -s "$1.entries" ] && [ -z "$(comm -23 "$1.entries" "$2.entries")" ]; }
     check "the tables and the asset packages stay (F68-133)" \
-      'cmp -s "$WORK/packages.before" "$VU/lib/aiml/aiml.packages.json" && [ -f "$VU/assets/ui_more/x/hammer.png" ] && grep -q ui_more "$VU/lib/aiml/aiml.assets.json"'
+      'entries_kept "$WORK/packages.before" "$VU/lib/aiml/aiml.packages.json" && [ -f "$VU/assets/ui_more/x/hammer.png" ] && grep -q ui_more "$VU/lib/aiml/aiml.assets.json"'
     check "the download stayed in the cache (F68-132)" \
       '[ -f "$WORK/cache/venv_update/v1.0.10.0/aiml-v1.0.10.0-linux-x86_64.tar.gz" ] && [ -z "$(find "$VU" -name "*.tar.gz")" ]'
     out=$("$AIML" venv "$VU" update 2>&1); rc=$?
