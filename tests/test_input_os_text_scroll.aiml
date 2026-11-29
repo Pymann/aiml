@@ -1,0 +1,91 @@
+# SPEC: 44_0_input
+# spec/44_0 §8.5: input.os_text and input.os_scroll go through the X server (XTEST) like the
+# rest of input.os_*.  os_text types Unicode too — a character the keyboard map has no key for
+# gets a borrowed keycode — so "Grüße" arrives as five characters, not as "Gre".  os_scroll
+# sends wheel clicks (buttons 4/5), whole steps, and the application sees them as scrolling.
+# Without XTEST (Wayland, no display) the test reports a skip and passes.
+# Requires: display
+# Expected exit code: 0
+
+- prefab:
+    name: OsTextScene
+    width: 400
+    height: 300
+    children:
+      - { name: text_box, type: text_input, x: 20, y: 120, width: 360, height: 28,
+          bg_color: 0x202020FF, color: 0xFFFFFFFF, font_size: 12 }
+
+- def:
+    name: main
+    static_off: ["str_cmp"]
+    return: i32
+    body:
+      - if:
+          condition: { neq: [{ call: [input.os_available] }, 1] }
+          then:
+            - print: ["SKIP input_os_text_scroll — XTEST not available"]
+            - return: 0
+      - decl: [win, window_handle, { call: [engine.create_window, 400, 300, "ostext"] }]
+      - if: { condition: { eq: [win, null] }, then: [{ print: ["FAIL create_window"] }, { return: 1 }] }
+      - call: [gl.init]
+      - call: [ui.init]
+      - call: [engine.prefab_scene_init, 400, 300]
+      - call: [input.init, win]
+      - decl: [scene, prefab_instance, { call: [engine.instantiate, "OsTextScene"] }]
+      - call: [scene.set_pos, 0.0, 0.0]
+      - decl: [warm, i32, 0]
+      - while:
+          condition: { lt: [warm, 10] }
+          body:
+            - call: [engine.swap, win]
+            - set: [warm, { +: [warm, 1] }]
+      # The pointer over the window, so that it has the keyboard and the wheel.
+      - decl: [wpos, ivec2, { call: [engine.window_pos, win] }]
+      - call: [input.os_mouse_move, { +: [{ cast: [wpos.x, f32] }, 200.0] }, { +: [{ cast: [wpos.y, f32] }, 134.0] }]
+      - call: [scene.focus, "text_box"]
+      - call: [engine.swap, win]
+
+      - decl: [sent, i32, { call: [input.os_text, "Hi Grüße!"] }]
+      - if:
+          condition: { neq: [sent, 9] }
+          then: [{ print: ["FAIL os_text sent ${sent} characters, expected 9"] }, { return: 1 }]
+      - decl: [tries, i32, 0]
+      - decl: [typed, string, ""]
+      - while:
+          condition: { and: [{ lt: [tries, 60] }, { neq: [typed, "Hi Grüße!"] }] }
+          body:
+            - call: [engine.swap, win]
+            - call: [engine.update_hover, 200.0, 134.0]
+            - set: [typed, { call: [scene.text_value, "text_box"] }]
+            - set: [tries, { +: [tries, 1] }]
+      - if:
+          condition: { neq: [typed, "Hi Grüße!"] }
+          then: [{ print: ["FAIL os_text: the field holds '${typed}' after ${tries} frames"] }, { return: 1 }]
+
+      - call: [input.os_scroll, 0.0, 3.0]
+      - decl: [seen_up, f32, 0.0]
+      - set: [tries, 0]
+      - while:
+          condition: { and: [{ lt: [tries, 60] }, { lt: [seen_up, 3.0] }] }
+          body:
+            - call: [engine.swap, win]
+            - set: [seen_up, { +: [seen_up, { call: [input.mouse_scroll_y] }] }]
+            - set: [tries, { +: [tries, 1] }]
+      - if:
+          condition: { neq: [seen_up, 3.0] }
+          then: [{ print: ["FAIL os_scroll up: the application saw ${seen_up}, expected 3"] }, { return: 1 }]
+      - call: [input.os_scroll, 0.0, -2.0]
+      - decl: [seen_down, f32, 0.0]
+      - set: [tries, 0]
+      - while:
+          condition: { and: [{ lt: [tries, 60] }, { gt: [seen_down, -2.0] }] }
+          body:
+            - call: [engine.swap, win]
+            - set: [seen_down, { +: [seen_down, { call: [input.mouse_scroll_y] }] }]
+            - set: [tries, { +: [tries, 1] }]
+      - if:
+          condition: { neq: [seen_down, -2.0] }
+          then: [{ print: ["FAIL os_scroll down: the application saw ${seen_down}, expected -2"] }, { return: 1 }]
+      - call: [engine.destroy_window, win]
+      - print: ["PASS input_os_text_scroll"]
+      - return: 0

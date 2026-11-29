@@ -146,18 +146,22 @@ later.  A scenario is an ordinary aiml program run by JIT, under `xvfb-run` in C
   condition, and the scenario goes on; `finish` fails a run in which no press resolved a hit.
 - **The hit trace** (`engine.prefab_last_hit()`) is a runtime buffer that the next press
   overwrites; the library copies it after every release (spec/61 §4.1).
-- **Channels**: `"post"` (input.post_*) is implemented.  `"os"` (XTEST, spec/44_0 §8.5) is the
-  second step; until it exists `open` with `"os"` makes `finish` report a skip and return 0.
+- **Channels**: `"post"` (input.post_*) and `"os"` (input.os_*, XTEST on a display of its own,
+  spec/44_0 §8.5) run the same steps.  On `"os"` the window origin is added to every position,
+  the application's own cursor drives `update_hover`, and each injection is followed by four
+  frames for the X server to deliver it.  Without XTEST `open` marks the run skipped: `finish`
+  reports it and returns 0.  Any other channel name fails.
 
-Tests: `tests/test_ui_test_post.aiml`, `tests/test_ui_test_neg_wrong_widget.aiml`,
-`tests/test_ui_test_neg_no_hit.aiml` (both red by design, `# Expected exit code: 1`).
+Tests: `tests/test_ui_test_post.aiml`, `tests/test_ui_test_os.aiml` (skip without XTEST),
+`tests/test_ui_test_neg_wrong_widget.aiml`, `tests/test_ui_test_neg_no_hit.aiml` (both red by
+design, `# Expected exit code: 1`), `tests/test_input_os_text_scroll.aiml`.
 
 ## 7. Status
 
 Format: defined here. Prerequisites **implemented and verified**: `input.post_*`,
 `.child_rect_*`, `engine.prefab_trace_hits`, `engine.prefab_last_hit`, `engine.window_pos` and
 `input.os_*` (evidence in `/spec/44_0_input.md` §8.5). The driver (§6) exists as the library
-`lib/ui_test` (§6.1) with the channel `"post"`; the channel `"os"` and the YAML layer follow.
+`lib/ui_test` (§6.1) with both channels; delivery as `@ui_test` and the YAML layer follow.
 
 The driver gets **one** switch for the channel: the same steps run either via
 `input.post_*` (fast, headless, parallelisable) or via `input.os_*` (the real chain, its

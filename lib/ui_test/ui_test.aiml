@@ -11,7 +11,9 @@
 # and a click is three frames (move, press, release) — press and release never share a frame.
 # A failed step does not stop the scenario: it is counted and printed with its number and
 # condition, and `finish` returns the exit code.  A scenario in which no click ever resolved a
-# hit fails (spec/44_9 §6).  Channel "post" injects inside the process (input.post_*).
+# hit fails (spec/44_9 §6).  Channel "post" injects inside the process (input.post_*), channel
+# "os" through the X server (input.os_*, XTEST — on a display of its own, spec/44_0 §8.5); the
+# steps are the same.  Without XTEST an "os" run reports a skip and finish returns 0.
 - namespace: ui_test
 
 - class:
@@ -24,6 +26,7 @@
       - [fails, i32, 0, { access: public }]
       - [hits, i32, 0, { access: public }]
       - [skipped, i32, 0, { access: public }]
+      - [os_mode, i32, 0]
       - [cur_x, f32, 0.0]
       - [cur_y, f32, 0.0]
       - [last_hit, string, ""]
@@ -53,7 +56,26 @@
             # A fn<> member is called through a local (`<.app_frame` would be read as a method).
             - decl: [frame_fn, fn<>, <.app_frame]
             - call: [frame_fn]
-            - call: [engine.update_hover, <.cur_x, <.cur_y]
+            # Through the X server the application's own cursor is the truth.
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then: [{ call: [engine.update_hover, { call: [input.mouse_pos_x] }, { call: [input.mouse_pos_y] }] }]
+                else: [{ call: [engine.update_hover, <.cur_x, <.cur_y] }]
+
+      # An event through the X server arrives a few frames later: let them run.
+      - def:
+          name: settle
+          body:
+            - if:
+                condition: { neq: [<.os_mode, 1] }
+                then: [{ return: [] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 4] }
+                body:
+                  - call: [<.begin_frame]
+                  - call: [<.end_frame]
+                  - set: [idx, { +: [idx, 1] }]
 
       # A widget that is not there fails the step (spec/44_9 §2.1) — the getters alone
       # would answer -1 / 0 / "" and a typo would pass.
@@ -91,29 +113,45 @@
                 then: [{ set: [<.hits, { +: [<.hits, 1] }] }]
 
       # ── pointer ─────────────────────────────────────────────────────────
+      # Window pixels in; for "os" the window's origin is added (XTEST wants screen
+      # coordinates, spec/44_0 §8.5).
       - def:
           name: move_at
           args: [[pos_x, f32], [pos_y, f32]]
           body:
-            - call: [<.begin_frame]
-            - call: [input.post_mouse_move, pos_x, pos_y]
             - set: [<.cur_x, pos_x]
             - set: [<.cur_y, pos_y]
+            - call: [<.begin_frame]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then:
+                  - decl: [wpos, ivec2, { call: [engine.window_pos, <.win] }]
+                  - call: [input.os_mouse_move, { +: [{ cast: [wpos.x, f32] }, pos_x] }, { +: [{ cast: [wpos.y, f32] }, pos_y] }]
+                else: [{ call: [input.post_mouse_move, pos_x, pos_y] }]
             - call: [<.end_frame]
+            - call: [<.settle]
 
       - def:
           name: down_frame
           body:
             - call: [<.begin_frame]
-            - call: [input.post_mouse_down, 0]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then: [{ call: [input.os_mouse_down, 0] }]
+                else: [{ call: [input.post_mouse_down, 0] }]
             - call: [<.end_frame]
+            - call: [<.settle]
 
       - def:
           name: up_frame
           body:
             - call: [<.begin_frame]
-            - call: [input.post_mouse_up, 0]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then: [{ call: [input.os_mouse_up, 0] }]
+                else: [{ call: [input.post_mouse_up, 0] }]
             - call: [<.end_frame]
+            - call: [<.settle]
             - call: [<.note_hit]
 
       - def:
@@ -206,8 +244,12 @@
                 then:
                   - call: [<.move_at, { call: [<.mid_x, scene, child] }, { call: [<.mid_y, scene, child] }]
                   - call: [<.begin_frame]
-                  - call: [input.post_scroll, 0.0, delta_y]
+                  - if:
+                      condition: { eq: [<.os_mode, 1] }
+                      then: [{ call: [input.os_scroll, 0.0, delta_y] }]
+                      else: [{ call: [input.post_scroll, 0.0, delta_y] }]
                   - call: [<.end_frame]
+                  - call: [<.settle]
 
       # ── keyboard ────────────────────────────────────────────────────────
       - def:
@@ -225,8 +267,16 @@
           body:
             - call: [<.step, "type"]
             - call: [<.begin_frame]
-            - call: [input.post_text, text]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then:
+                  - decl: [sent, i32, { call: [input.os_text, text] }]
+                  - if:
+                      condition: { neq: [sent, text.len] }
+                      then: [{ call: [<.fail, "type: only ${sent} characters of '${text}' could be sent"] }]
+                else: [{ call: [input.post_text, text] }]
             - call: [<.end_frame]
+            - call: [<.settle]
 
       # "Return", "lctrl+c": all keys down in one frame, up in reverse order in the next.
       # An unknown name fails the step — post_key_* would only warn.
@@ -252,17 +302,25 @@
             - while:
                 condition: { lt: [idx, names.len] }
                 body:
-                  - call: [input.post_key_down, { at: [names, idx] }]
+                  - if:
+                      condition: { eq: [<.os_mode, 1] }
+                      then: [{ call: [input.os_key_down, { at: [names, idx] }] }]
+                      else: [{ call: [input.post_key_down, { at: [names, idx] }] }]
                   - set: [idx, { +: [idx, 1] }]
             - call: [<.end_frame]
+            - call: [<.settle]
             - call: [<.begin_frame]
             - set: [idx, { -: [names.len, 1] }]
             - while:
                 condition: { ge: [idx, 0] }
                 body:
-                  - call: [input.post_key_up, { at: [names, idx] }]
+                  - if:
+                      condition: { eq: [<.os_mode, 1] }
+                      then: [{ call: [input.os_key_up, { at: [names, idx] }] }]
+                      else: [{ call: [input.post_key_up, { at: [names, idx] }] }]
                   - set: [idx, { -: [idx, 1] }]
             - call: [<.end_frame]
+            - call: [<.settle]
 
       - def:
           name: wait_frames
@@ -482,8 +540,17 @@
       - set: [drv.app_frame, app_frame]
       - call: [engine.prefab_trace_hits, 1]
       - if:
+          condition: { eq: [channel, "os"] }
+          then:
+            # No XTEST (Wayland, no display): the run is a skip, not a failure (spec/44_0 §8.5).
+            - if:
+                condition: { eq: [{ call: [input.os_available] }, 1] }
+                then: [{ set: [drv.os_mode, 1] }]
+                else: [{ set: [drv.skipped, 1] }]
+            - return: drv
+      - if:
           condition: { neq: [channel, "post"] }
           then:
-            # "os" (XTEST) is step 2 of the plan; until then it is not available.
-            - set: [drv.skipped, 1]
+            - set: [drv.fails, 1]
+            - print: ["  FAIL ui_test.open: unknown channel '${channel}' — \"post\" or \"os\""]
       - return: drv
