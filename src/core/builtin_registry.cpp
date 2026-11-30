@@ -1187,6 +1187,50 @@ void registerBuiltins(CompilerContext& ctx) {
         }
         const auto& o = ctx.exeOpts;
         auto ptrOr = [&](llvm::Value* v) { return v ? ctx.builder.CreateBitCast(v, i8p) : nul; };
+        if (o.model && ctx.classes.count("ExeOptions")) {
+            // spec/62 F62-27/F62-29: the options as a value — every field a runtime
+            // value, the literal options of the call on top (F62-61).
+            const auto& ci = ctx.classes.at("ExeOptions");
+            llvm::StructType* sty = llvm::cast<llvm::StructType>(ci.type);
+            auto field = [&](const char* name) -> llvm::Value* {
+                auto it = ci.members.find(name);
+                if (it == ci.members.end()) return nullptr;
+                return ctx.builder.CreateStructGEP(sty, o.model, it->second.index);
+            };
+            auto loadStr = [&](const char* name) -> llvm::Value* {
+                llvm::Value* p = field(name);
+                if (!p) return nul;
+                return ctx.builder.CreateBitCast(ctx.builder.CreateLoad(ci.members.at(name).type, p), i8p);
+            };
+            auto loadI32 = [&](const char* name, int32_t dflt) -> llvm::Value* {
+                llvm::Value* p = field(name);
+                if (!p) return ctx.builder.getInt32(dflt);
+                llvm::Value* v = ctx.builder.CreateLoad(ci.members.at(name).type, p);
+                return v->getType()->isIntegerTy(32) ? v : ctx.builder.CreateIntCast(v, i32, false);
+            };
+            llvm::Value* envPtr = nul;
+            if (llvm::Value* p = field("env")) {
+                llvm::Type* et = ci.members.at("env").type;
+                envPtr = et->isStructTy() ? ctx.builder.CreateBitCast(p, i8p)
+                                          : ctx.builder.CreateBitCast(ctx.builder.CreateLoad(et, p), i8p);
+            }
+            llvm::Value* cwd    = o.cwd        ? ptrOr(o.cwd)        : loadStr("cwd");
+            llvm::Value* env    = o.env        ? ptrOr(o.env)        : envPtr;
+            llvm::Value* shell  = o.shellSet   ? ctx.builder.getInt32(o.shell ? 1 : 0)   : loadI32("shell", 0);
+            llvm::Value* tmo    = o.timeout    ? o.timeout           : loadI32("timeout", -1);
+            llvm::Value* cap    = o.captureSet ? ctx.builder.getInt32(o.capture ? 1 : 0) : loadI32("capture", 0);
+            llvm::Value* sin    = o.stdinPath  ? ptrOr(o.stdinPath)  : loadStr("stdin");
+            llvm::Value* sout   = o.stdoutPath ? ptrOr(o.stdoutPath) : loadStr("stdout");
+            llvm::Value* serr   = o.stderrPath ? ptrOr(o.stderrPath) : loadStr("stderr");
+            llvm::Value* det    = o.detachSet  ? ctx.builder.getInt32(o.detach ? 1 : 0)  : loadI32("detach", 0);
+            llvm::Value* stf    = o.statusFile ? ptrOr(o.statusFile) : loadStr("status_file");
+            // An env from the model that is empty means "inherit" (a model has no unset).
+            llvm::Value* envFromModel = ctx.builder.getInt32(o.env ? 0 : 1);
+            llvm::Function* fm = ctx.getFunction("aiml_process_spawn_opts", i8p,
+                {i8p, i8p, i8p, i32, i32, i32, i8p, i8p, i8p, i32, i8p, i32});
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(fm, {
+                argvList, cwd, env, shell, tmo, cap, sin, sout, serr, det, stf, envFromModel}));
+        }
         llvm::Function* f = ctx.getFunction("aiml_process_spawn", i8p,
             {i8p, i8p, i8p, i32, i32, i32, i8p, i8p, i8p, i32, i8p});
         return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {
@@ -2973,6 +3017,8 @@ void registerBuiltins(CompilerContext& ctx) {
         // spec/62 §5.5 / §13.5g
         stepInfo.builtinMethods["set_per"]   = mkI32("aiml_step_set_per");
         stepInfo.builtinMethods["add_need"]  = mkStr("aiml_step_add_need");
+        stepInfo.builtinMethods["add_output"] = mkStr("aiml_step_add_output");   // spec/62 F62-168
+        stepInfo.builtinMethods["use_host"] = mkStr("aiml_step_use_host");       // spec/62 F62-7, §8
         // spec/62 §9: set_resolve(fn) — fn is a function name, we need
         // its address (as with pipeline.run(observer)).
         stepInfo.builtinMethods["set_resolve"] = [](CompilerContext& ctx, llvm::Value* base,
@@ -3043,7 +3089,10 @@ void registerBuiltins(CompilerContext& ctx) {
         stageInfo.builtinMethods["base"]       = mkAttrStr("aiml_stage_attr", "base");
         stageInfo.builtinMethods["requires"]   = mkAttrStr("aiml_stage_attr", "requires");
         stageInfo.builtinMethods["shares"]     = mkAttrStr("aiml_stage_attr", "shares");
+        stageInfo.builtinMethods["secrets"]    = mkAttrStr("aiml_stage_attr", "secrets");
         stageInfo.builtinMethods["command"]    = mkAttrStr("aiml_stage_attr", "command");
+        stageInfo.builtinMethods["cache"]      = mkAttrStr("aiml_stage_attr", "cache");
+        stageInfo.builtinMethods["resolve"]    = mkAttrStr("aiml_stage_attr", "resolve");
         stageInfo.builtinMethods["cpu_cores"]  = mkAttrI32("aiml_stage_limit", "cpu");
         stageInfo.builtinMethods["mem_mb"]     = mkAttrI32("aiml_stage_limit", "mem");
         stageInfo.builtinMethods["pids_max"]   = mkAttrI32("aiml_stage_limit", "pids");
@@ -3119,6 +3168,7 @@ void registerBuiltins(CompilerContext& ctx) {
         pipeInfo.builtinMethods["lifecycle"]     = mkGetI32("aiml_pipeline_lifecycle");
         pipeInfo.builtinMethods["set_parallel"]  = mkI32("aiml_pipeline_set_parallel");
         pipeInfo.builtinMethods["set_workspace_root"] = mkStr("aiml_pipeline_set_workspace_root");
+        pipeInfo.builtinMethods["set_store"] = mkStr("aiml_pipeline_set_store");   // spec/62 F62-24
         pipeInfo.builtinMethods["release"]       = mkStr("aiml_pipeline_release");
         pipeInfo.builtinMethods["request_pause"] = [](CompilerContext& ctx, llvm::Value* base,
             AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
@@ -3245,6 +3295,20 @@ void registerBuiltins(CompilerContext& ctx) {
         ctx.namespaces["step"].builtinFuncs["host"]      = mkStrRet("aiml_step_host", true);
         ctx.namespaces["step"].builtinFuncs["workspace"] = mkStrRet("aiml_step_workspace", false);
         ctx.namespaces["step"].builtinFuncs["need_result"] = mkStrRet("aiml_step_need_result", true);
+        // spec/62 F62-8: the results of a `per: lane` need in a `per: once` step,
+        // one per lane in lane order — a list<string>, filled by the runtime.
+        ctx.namespaces["step"].builtinFuncs["need_results"] =
+            [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* ptrTy = llvm::PointerType::get(ctx.context, 0);
+                llvm::Value* name = args.empty()
+                    ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalStringPtr(""))
+                    : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
+                llvm::Value* lst = freshStringList(ctx, "need_results");
+                ctx.builder.CreateCall(ctx.getFunction("aiml_step_need_results_fill", ctx.builder.getInt32Ty(),
+                                                       {i8p, ptrTy}), {name, lst});
+                return ctx.ir_gen->wrap(lst);
+            };
         // spec/62 F62-118: a number is published in decimal — what is recorded
         // is the serialised form, and that is text.
         ctx.namespaces["step"].builtinFuncs["set_result"] =
@@ -3253,8 +3317,14 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (args.empty()) return nullptr;
                 llvm::Value* raw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
                 if (raw && raw->getType()->isIntegerTy()) {
-                    llvm::Value* narrow = ctx.builder.CreateSExtOrTrunc(raw, ctx.builder.getInt32Ty());
-                    raw = StringUtils::intToString(ctx, narrow);
+                    // 64-bit values stay 64-bit: an i64 result of 5000000001 was
+                    // published as 705032705 until 2026-11-27 (spec/62 F62-33).
+                    if (raw->getType()->getIntegerBitWidth() > 32) {
+                        raw = StringUtils::int64ToString(ctx, raw);
+                    } else {
+                        llvm::Value* narrow = ctx.builder.CreateSExtOrTrunc(raw, ctx.builder.getInt32Ty());
+                        raw = StringUtils::intToString(ctx, narrow);
+                    }
                 }
                 ctx.builder.CreateCall(ctx.getFunction("aiml_step_set_result",
                     llvm::Type::getVoidTy(ctx.context), {i8p}), {raw});
@@ -11455,6 +11525,24 @@ void registerBuiltins(CompilerContext& ctx) {
 #undef PREFAB_RECT_METHOD
 
         // child_focused(child_name) → i32 (1 if text_input child has focus)
+        // spec/44_6: child_visible(name) → 1/0 (raises on an unknown name, like the others);
+        // has_child(name) → 1/0, the one that never raises.
+        ci.builtinMethods["child_visible"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(
+                ctx.getFunction("aiml_prefab_child_visible", i32, {i8p, i8p}), {base, name}));
+        };
+        ci.builtinMethods["has_child"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(
+                ctx.getFunction("aiml_prefab_has_child", i32, {i8p, i8p}), {base, name}));
+        };
         ci.builtinMethods["child_focused"] = [](CompilerContext& ctx, llvm::Value* base,
             AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
             auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -12026,6 +12114,16 @@ void registerBuiltins(CompilerContext& ctx) {
                 ctx.builder.getVoidTy(), {i8p}), {s}); \
             return nullptr; \
         };
+        // spec/44_0 §8.2: is_key_name(name) → 1/0 — post_key_* only warn on an unknown name.
+        inp.builtinFuncs["is_key_name"] = [](CompilerContext& ctx,
+            const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            llvm::Value* s = args.empty()
+                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalStringPtr(""))
+                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_input_is_key_name",
+                ctx.builder.getInt32Ty(), {i8p}), {s}));
+        };
         INP_POST_STR("post_key_down", "aiml_input_post_key_down")
         INP_POST_STR("post_key_up",   "aiml_input_post_key_up")
         INP_POST_STR("post_key_repeat", "aiml_input_post_key_repeat")
@@ -12076,6 +12174,30 @@ void registerBuiltins(CompilerContext& ctx) {
             ctx.builder.CreateCall(ctx.getFunction(cName, \
                 ctx.builder.getVoidTy(), {i8p}), {str}); \
             return nullptr; \
+        };
+        // spec/44_0 §8.5: os_text(s) → i32 characters sent; os_scroll(dx, dy).
+        inp.builtinFuncs["os_text"] = [](CompilerContext& ctx,
+            const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            llvm::Value* str = args.empty()
+                ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalStringPtr(""))
+                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_os_text",
+                ctx.builder.getInt32Ty(), {i8p}), {str}));
+        };
+        inp.builtinFuncs["os_scroll"] = [](CompilerContext& ctx,
+            const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+            auto* f32 = ctx.builder.getFloatTy();
+            auto num = [&](size_t i) -> llvm::Value* {
+                if (args.size() <= i) return llvm::ConstantFP::get(f32, 0.0);
+                llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
+                if (v->getType()->isIntegerTy()) return ctx.builder.CreateSIToFP(v, f32);
+                if (v->getType()->isDoubleTy()) return ctx.builder.CreateFPTrunc(v, f32);
+                return v;
+            };
+            ctx.builder.CreateCall(ctx.getFunction("aiml_os_scroll",
+                ctx.builder.getVoidTy(), {f32, f32}), {num(0), num(1)});
+            return nullptr;
         };
         INP_OS_STR("os_key_down", "aiml_os_key_down")
         INP_OS_STR("os_key_up",   "aiml_os_key_up")

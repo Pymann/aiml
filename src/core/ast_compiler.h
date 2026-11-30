@@ -234,6 +234,7 @@ private:
     // for diagnostics.
     bool borrowReadInfo(Expr* value, std::string& meth, std::string& recv);
     bool isContainerBorrowRead(Expr* value);
+    bool isRuntimeStructMemberRead(Expr* value);   // spec/61 §4.1
     IRValue* visitUnary(UnaryExpr* unary);
     IRValue* visitSpawn(SpawnExpr* spawn);
 

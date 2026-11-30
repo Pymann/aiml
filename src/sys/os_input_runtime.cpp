@@ -16,9 +16,12 @@
  * (engine.window_pos_x/y).  This conversion deliberately stays with the
  * caller: only the caller knows which window an area refers to. */
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <vector>
 
 #if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 
@@ -89,9 +92,140 @@ KeySym keysym_for(const char* name) {
     return XStringToKeysym(name);
 }
 
+/* ── text (spec/44_0 §8.5, 2026-11-29) ────────────────────────────────────────
+ * One code point at a time.  Its KeySym: Latin-1 is the code point itself, everything else
+ * 0x01000000 | cp (X11's Unicode KeySyms).  If the keyboard map has a keycode for it on level 0
+ * or 1 (the latter with Shift), that one is pressed.  Otherwise a keycode without any KeySym is
+ * borrowed and given this one (XChangeKeyboardMapping) — and it KEEPS it: the client reads the
+ * mapping when it processes the event, which is after this call has returned, so putting it
+ * back at once would turn the character into nothing.  That is why os_* belongs on a display
+ * of its own (see the header).  A borrowed keycode serves the same KeySym again; when no free
+ * keycode is left the oldest borrowed one is given the new KeySym. */
+struct Borrow { KeyCode kc; KeySym ks; };
+std::vector<Borrow> g_borrowed;
+std::vector<KeyCode> g_spare;
+bool g_spare_scanned = false;
+
+void scan_spare() {
+    if (g_spare_scanned) return;
+    g_spare_scanned = true;
+    int lo = 0, hi = 0;
+    XDisplayKeycodes(g_dpy, &lo, &hi);
+    int per = 0;
+    KeySym* map = XGetKeyboardMapping(g_dpy, (KeyCode)lo, hi - lo + 1, &per);
+    if (!map) return;
+    for (int kc = lo; kc <= hi; ++kc) {
+        bool empty = true;
+        for (int j = 0; j < per; ++j) if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; }
+        if (empty) g_spare.push_back((KeyCode)kc);
+    }
+    XFree(map);
+}
+
+/* The keycode that produces `ks`, and whether Shift is needed.  0 = none could be made. */
+KeyCode keycode_for(KeySym ks, bool& shift) {
+    shift = false;
+    KeyCode kc = XKeysymToKeycode(g_dpy, ks);
+    if (kc) {
+        int per = 0;
+        KeySym* syms = XGetKeyboardMapping(g_dpy, kc, 1, &per);
+        if (syms) {
+            const bool lvl0 = per > 0 && syms[0] == ks;
+            const bool lvl1 = per > 1 && syms[1] == ks;
+            XFree(syms);
+            if (lvl0) return kc;
+            if (lvl1) { shift = true; return kc; }
+        }
+    }
+    for (const auto& b : g_borrowed) if (b.ks == ks) return b.kc;
+    scan_spare();
+    KeyCode use = 0;
+    if (!g_spare.empty()) {
+        use = g_spare.back();
+        g_spare.pop_back();
+    } else if (!g_borrowed.empty()) {
+        use = g_borrowed.front().kc;                 // the oldest one
+        g_borrowed.erase(g_borrowed.begin());
+    } else {
+        return 0;
+    }
+    KeySym both[2] = {ks, ks};
+    XChangeKeyboardMapping(g_dpy, use, 2, both, 1);
+    XSync(g_dpy, False);
+    g_borrowed.push_back({use, ks});
+    return use;
+}
+
+/* UTF-8 → code points; an invalid byte is skipped. */
+std::vector<uint32_t> code_points(const char* s) {
+    std::vector<uint32_t> out;
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(s);
+    while (*p) {
+        uint32_t cp = 0;
+        int more = 0;
+        if (*p < 0x80) { cp = *p; }
+        else if ((*p & 0xE0) == 0xC0) { cp = *p & 0x1F; more = 1; }
+        else if ((*p & 0xF0) == 0xE0) { cp = *p & 0x0F; more = 2; }
+        else if ((*p & 0xF8) == 0xF0) { cp = *p & 0x07; more = 3; }
+        else { ++p; continue; }
+        ++p;
+        bool ok = true;
+        for (int i = 0; i < more; ++i, ++p) {
+            if ((*p & 0xC0) != 0x80) { ok = false; break; }
+            cp = (cp << 6) | (*p & 0x3F);
+        }
+        if (ok) out.push_back(cp);
+    }
+    return out;
+}
+
+KeySym keysym_of(uint32_t cp) {
+    if (cp == '\n' || cp == '\r') return XK_Return;
+    if (cp == '\t') return XK_Tab;
+    if ((cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF)) return (KeySym)cp;
+    return (KeySym)(0x01000000u | cp);
+}
+
 } // namespace
 
 extern "C" int32_t aiml_os_input_available(void) { return ensure_display() ? 1 : 0; }
+
+/* spec/44_0 §8.5: `s` typed through the X server, Unicode included.  Returns the number of
+ * characters sent (a character no keycode could be made for is left out and reported). */
+extern "C" int32_t aiml_os_text(const char* s) {
+    if (!s || !ensure_display()) return 0;
+    const KeyCode shiftKc = XKeysymToKeycode(g_dpy, XK_Shift_L);
+    int32_t sent = 0;
+    for (uint32_t cp : code_points(s)) {
+        bool shift = false;
+        KeyCode kc = keycode_for(keysym_of(cp), shift);
+        if (!kc) { fprintf(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
+        if (shift && shiftKc) XTestFakeKeyEvent(g_dpy, shiftKc, True, 0);
+        XTestFakeKeyEvent(g_dpy, kc, True, 0);
+        XTestFakeKeyEvent(g_dpy, kc, False, 0);
+        if (shift && shiftKc) XTestFakeKeyEvent(g_dpy, shiftKc, False, 0);
+        ++sent;
+    }
+    XFlush(g_dpy);
+    return sent;
+}
+
+/* spec/44_0 §8.5: scroll through the X server — buttons 4/5 (vertical: dy > 0 is up, as in
+ * input.post_scroll) and 6/7 (horizontal: dx > 0 is right), one click per whole step. */
+extern "C" void aiml_os_scroll(float dx, float dy) {
+    if (!ensure_display()) return;
+    auto clicks = [](unsigned int button, int count) {
+        for (int i = 0; i < count; ++i) {
+            XTestFakeButtonEvent(g_dpy, button, True, 0);
+            XTestFakeButtonEvent(g_dpy, button, False, 0);
+        }
+    };
+    const int vy = (int)std::lround(std::fabs(dy));
+    const int vx = (int)std::lround(std::fabs(dx));
+    if (dy > 0) clicks(4, vy); else if (dy < 0) clicks(5, vy);
+    if (dx > 0) clicks(6, vx); else if (dx < 0) clicks(7, vx);
+    XFlush(g_dpy);
+}
 
 extern "C" void aiml_os_mouse_move(int32_t root_x, int32_t root_y) {
     if (!ensure_display()) return;
@@ -165,6 +299,8 @@ extern "C" void    aiml_os_mouse_down(int32_t) {}
 extern "C" void    aiml_os_mouse_up(int32_t) {}
 extern "C" void    aiml_os_key_down(const char*) {}
 extern "C" void    aiml_os_key_up(const char*) {}
+extern "C" int32_t aiml_os_text(const char*) { return 0; }
+extern "C" void    aiml_os_scroll(float, float) {}
 extern "C" int32_t aiml_os_pointer_x(void) { return -1; }
 extern "C" int32_t aiml_os_pointer_y(void) { return -1; }
 

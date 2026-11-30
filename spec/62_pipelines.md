@@ -1,13 +1,4 @@
-# 62 - Pipelines: Matrix, Reuse, Parallelism [PROPOSAL]
-
-> **Note — `for:` does not exist in aiml.** Two examples below (§11, §13) walk a
-> list with `- for: [x, xs]`. There is no such statement: the compiler rejects
-> the key by name (`unknown statement 'for'`). A collection is walked with
-> `while` over an index, or with an `iterator<T>` — see
-> [06_loops.md](06_loops.md) and [54_iterators.md](54_iterators.md). Those two
-> examples are left as written until this chapter is implemented; as they stand
-> they are not valid aiml, and the §11 one iterates a `reports` it never
-> declares.
+# 62 - Pipelines: Matrix, Reuse, Parallelism
 
 ## 1. Goal
 
@@ -220,6 +211,12 @@ steps would otherwise repeat, and it is the unit of **locality**.
 - **F62-58** Attributes resolve **pipeline → stage → step, innermost wins**: `per`, `args`, `host`,
   `cache`, `on_fail`, `timeout`, `retry`, `exec_defaults`.  `params` exists only on the pipeline
   (it defines the matrix) and `runs_on` only on a stage (F62-60).
+- **F62-58a** *(implemented 2026-11-27)*  What a step does not say it takes from its stage, and the
+  stage from the pipeline: `per` (stage), `args` (stage; a `per: once` step takes none, F62-115),
+  `host` (stage, pipeline), `cache` (stage, pipeline), `on_fail` and `retry` (stage), `timeout`
+  (stage, pipeline — on the stage it stays the stage's limit as well, §18.1a) and `exec_defaults`
+  (merged field by field over all three, F62-61).  `needs` on a stage is added to every step of
+  it (F62-111).
 - **F62-59** `args` on a stage is the set **in scope**.  A step that declares its own `args` selects
   a subset, which is the precise option and the one that pays (§5.2); a step that declares none
   inherits the stage's whole set, which is the convenient option and costs reuse.  The spec states
@@ -245,6 +242,10 @@ reading the pipeline instead of by comparing resolved labels.
   every `sys.exe` in scope: `decl: [o, ExeOptions]` yields the effective defaults rather than an
   empty model, and a call overrides field by field.  Resolution follows F62-58, so a pipeline sets
   what holds everywhere and a stage or step narrows it.
+- **F62-61a** *In scope* is the step's body as written, nested blocks included — not a helper it
+  calls, which is ordinary code with ordinary defaults.  Each field's value is source text: a name
+  (`workspace`, `host_env`, an axis) or a literal; a path literal is quoted.  A field that is not
+  one of `ExeOptions` is an error (F62-65).
 - **F62-62** `exec_defaults` is how F62-30 and F62-31 are met in practice.  Requiring every call to
   pass `cwd: workspace` and `env: host_env` was boilerplate in every step of every pipeline — and
   boilerplate whose omission silently broke a `pure` claim rather than failing.  Declared once per
@@ -319,6 +320,9 @@ Two arguments are appended by the compiler after the declared ones:
 | `workspace` | `string` | absolute path of the lane's workspace directory (§4.3) |
 | `host_env` | `map<string:string>` | exactly the names declared in `host:`, nothing else |
 
+A host value is read from the environment of the process that runs the step — locally the `aiml`
+process, under cosmos the executor — when the step is about to run, and it enters the key (§8).
+
 - **F62-32** The five-argument limit (`spec/49` §15) applies to the **declared** `args`; the two
   appended ones do not count.  The limit keeps its meaning — a step depending on more than five
   axes is a design problem — while the lane context is not an axis.
@@ -332,7 +336,9 @@ Two arguments are appended by the compiler after the declared ones:
   the parent environment by default, which would make every variable of the calling shell an
   undeclared input and a `pure` claim void.  Checked where the call's options are statically
   visible; a warning otherwise, because with `ExeOptions` as a value (F62-27) the field can be set
-  anywhere.
+  anywhere.  In the declared form a `sys.exe` in a pure step's body is an error when neither its
+  bag nor the effective `exec_defaults` (F62-61) sets `env`, and a warning when it takes its
+  options from a value.
 - **F62-26** *Superseded by F62-31*, which says the same thing but places the duty where it can be
   checked.
 
@@ -368,6 +374,13 @@ cannot be built per lane, passed to a helper, stored beside its step or hashed a
   `context.h`), so the name is not a new one.  It can be declared,
   built, passed and reused like any other model; a map literal at the call site stays valid as
   shorthand for constructing one.
+- **F62-27a** *(implemented 2026-11-27)*  `ExeOptions` is declared by the compiler, as an ordinary
+  `model` appended to any source that names it and does not declare it — so a bundle carries it
+  like every other model (`spec/29` §3.3).  `sys.exe(argv, opts)` takes such a value; a literal
+  bag on the same call overrides its fields one by one (`sys.exe(argv, opts, {capture: false})`).
+  A model has no "unset", so the one reading of a default that a bag does not need: an **empty**
+  `env` from a value means *inherit* (`spec/23`'s default), exactly as an `env` that is not
+  given.  An empty environment on purpose is written as a literal bag.
 
 | Field | Type | Meaning (`spec/23` §5.1) |
 |---|---|---|
@@ -446,8 +459,10 @@ whole pipeline, which is what fan-in and fan-out need:
 ```
 
 - **F62-8** A `per: once` step that `needs` a `per: lane` step receives the results of **all**
-  lanes of that step.  A `per: lane` step that `needs` a `per: once` step receives its single
-  result.  Both directions are ordinary dependencies; no separate join syntax exists.
+  lanes of that step — and depends on all of them: its key carries the keys of every lane of the
+  need, in lane order, as one component (§8), so a matrix that gains or changes a lane makes it run
+  again.  A `per: lane` step that `needs` a `per: once` step receives its single result.  Both
+  directions are ordinary dependencies; no separate join syntax exists.
 - **F62-9** `needs` may only name steps declared earlier, and step names are unique within the
   pipeline.  Together with F62-8 this makes the graph a DAG by construction, so no cycle check at
   run time is needed.
@@ -476,10 +491,20 @@ other five.  One pipeline-wide switch cannot express both, so the decision sits 
     from both "clean" and "failed" (§5.7).  This is the explicit form of "tolerate", visible in the
     status rather than hidden in the body.
 - **F62-40** `timeout` bounds the **whole step**, including every process it starts and the time
-  between them.  On expiry the step's children are killed (`process.kill()` kills a detached job's
-  whole group, `spec/23` §5.2) and the step counts as failed.  This is not the same as
-  `ExeOptions.timeout`, which bounds one child: a step that starts forty compilers needs a bound
-  on the step.
+  between them.  On expiry the step's children are killed — every process the body started with
+  `sys.exe` and all their descendants (found through `/proc/<pid>/task/*/children`), a detached
+  job with its monitor — and the step counts as failed.  A process the body starts **after** the
+  expiry is killed as soon as it is started, so a body that loops over `sys.exe` comes to an end.
+  A child the body has already waited for is no longer killed — its pid may belong to another
+  process by then — and a descendant that outlived its parent (reparented to init) is out of
+  reach: the tree is followed from the children the body still holds.
+  This is not the same as `ExeOptions.timeout`, which bounds one child: a step that starts forty
+  compilers needs a bound on the step.
+- **F62-40a** What cannot be killed is the body's own code: it is JIT code in the lane's thread, and
+  no thread of a process can be stopped from outside without leaving its locks and its memory in
+  an unknown state.  A body that waits for its children returns once they are killed; a body that
+  computes without a child runs until it returns and then fails as expired.  Both are logged with
+  what happened — how many processes were killed, or that there were none to kill.
 - **F62-41** `retry: n` runs the body up to `n` times, stopping at the first attempt that does not
   throw.  `retry > 1` together with `cache: pure` is an **error**: a pure step depends only on
   hashed inputs, so a second attempt must fail identically, and asking for one states a
@@ -551,6 +576,22 @@ supplies `workspace` and `host_env` as arguments (§5.2).
   `pending | running | succeeded | failed | skipped`, in which `running` and `failed` are not
   alternatives of the same kind and for which no aggregation rule can be stated.  Two enums, read
   together: a step is `running`, and when it is `done` it has its colour.
+
+- **F62-47** **Magenta means a version incompatibility** (decided 2026-11-26).  It is the first of
+  the six values whose meaning is fixed (§16 item 6): a step is magenta when something it built or
+  ran was made against a version outside its pin — `aiml build` says so with a
+  `version-mismatch` line (aiml spec/68 F68-118), and a host that sees the line in a step's output
+  marks the step magenta.  A body can set it itself with `set_status(StepStatus.magenta)`.
+  Magenta is not a failure: the step ran and its result stands; what it says is "this worked
+  against something it was not pinned to" — the signal the person who maintains the pin needs,
+  and one a red step would drown.
+- **F62-48** **A lane and a pipeline show every colour that occurred, not one.**  The aggregate of
+  F62-43 still exists and still answers "did anything fail" at a glance, but it is no longer all a
+  lane or pipeline carries: next to it stands the **set** of the colours its steps ended in.  A
+  pipeline that is green overall and had one magenta step is shown green **and** magenta, so a
+  version incompatibility is never hidden by a precedence order that ranks it below success or
+  failure.  The set is a set, not a count and not a mixture: it says which signals are present,
+  F62-43 says which one decides.
 
 ### 5.8 Where a stage runs — and what travels there
 
@@ -732,8 +773,13 @@ One key per (step, lane).  `sha256` over canonical material, each component leng
 `<byte-length>:<value>`, concatenated without a separator:
 
 ```
-<step_source_hash> <lane_bindings> <input_keys> <host_values> <resolve_output>
+<step_source_hash> <class> <lane_bindings> <input_keys> <host_values> <resolve_output>
 ```
+
+The **step key** is the lowercase hex sha256 of that material; `input_keys` are the step keys of
+the needs, and the local store names an entry by it (F62-24).  A list component is its count
+followed by its entries, each length-prefixed; `<class>` is the reuse class as its number
+(`opaque` 0, `resolved` 1, `pure` 2 — F62-15).
 
 - `step_source_hash` — hash of the step's body **as written**, before parameter substitution.
 - `lane_bindings` — the bindings of the parameters the step **declared** in `args` (§5.2), sorted
@@ -741,7 +787,7 @@ One key per (step, lane).  `sha256` over canonical material, each component leng
   axis is reused across it.
 - `input_keys` — the keys of the steps named in `needs`, sorted.  A changed input changes the key
   transitively, which is what makes a chain of steps behave like a stack of layers.
-- `host_values` — the values of the names in `host:`, sorted, count included.
+- `host_values` — the names in `host:` with their values, sorted, as `name=value`, count included.
 - `resolve_output` — the probe's output (§9), empty for `pure` and `opaque`.
 
 Length prefixing rather than a separator character, because any separator can occur inside a value:
@@ -755,6 +801,17 @@ well.
   the body is hashed **as written**, it contains the identifier `workspace`, never a machine path.
 - **F62-37** A cache entry holds the step's **return value** beside its output tree (F62-34), so a
   hit reproduces both.  Without the value a reused step would be invisible to its own successors.
+- **F62-168** **`outputs:` — the output tree.**  A step lists what it leaves for its successors:
+  `outputs: [build/app, "build/**/*.so", reports/]` — paths and globs (`*`, `?`, `[..]`, `**` for any
+  number of directories) relative to its (lane, stage) workspace; a directory stands for every
+  file below it.  After a successful run each pattern must match at least one file, else the step
+  **fails** naming the pattern (a missing output is a broken step, not an empty tree).  Each file
+  goes into the store's `blobs/` under the sha256 of its content, once, and the entry records
+  `(sha256, mode, path)` per file beside the result (F62-37).  A **hit** writes the files back into
+  the workspace before the successors run, so a reused step leaves the same tree a run would; a
+  blob that is gone makes the hit a miss, and the step runs.  The output tree is a result, **not
+  key material**: it is what the key's inputs produced (§8).  A symbolic link is stored as the file
+  it points to.  Without `outputs:` a step's files stay where they are and nothing is stored.
 - **F62-15** The reuse class is part of the key material.  `pure` and `resolved` with identical
   bodies are not the same step: the class is part of the claim, not a switch on the side.
 
@@ -852,6 +909,59 @@ because there is no shell to split them.  A list-valued input is built in the bo
 (`argv.extend`) like any other list.  Where a pipe or a glob is genuinely wanted, `shell: true` is
 available — and in a `resolve:` it costs nothing in soundness, because a probe is never reused.
 
+### 9.1 `cache:` and `resolve:` on the stage — the weakest step decides
+
+A stage is the host's `PipelineStage` (F62-57), and a host reuses **stages**: cosmos keeps one
+layer per stage and skips a stage whose key it has seen (cosmos `doc/spec/96` §96.6).  So the
+reuse class has to be readable on the stage, and it has to mean the same thing whether the stage
+carries one `run:` line or a list of steps.
+
+- **F62-159** `cache:` resolves pipeline → stage → step, innermost wins (F62-58).  A step without
+  its own `cache:` takes the stage's, a stage without one takes the pipeline's, and the default
+  stays `opaque` (§7).
+- **F62-160** `resolve:` may stand on a stage.  Its form follows the stage:
+  - on a stage with `run:` it is a **shell line** (a string), because the stage's command is one.
+    It is the probe of §9 with the same contract: it runs before the key, every time, on the
+    executor; its trimmed stdout is the address; a non-zero exit fails the stage, it never
+    degrades to "run anyway".
+  - on a stage with `steps:` it is a **body** (a list) and the default probe for every step in it
+    that is `resolved` and declares no `resolve:` of its own (innermost wins).
+  `resolve:` is not inherited from the pipeline and is an unknown key there (F62-65): a probe
+  belongs to what it probes.
+- **F62-161 The weakest step decides.**  The class of a stage with `steps:` is the **weakest**
+  effective class of its steps, ordered `opaque` < `resolved` < `pure`.  One `opaque` step makes
+  the whole stage `opaque`; one `resolved` step in an otherwise `pure` stage makes it `resolved`.
+  A stage with `run:` has its own effective class (F62-159).
+- **F62-162** A stage is reused as a whole only when its class is not `opaque`.  Its key covers
+  the keys of all its steps, so the probe output of every `resolved` step moves it.  The steps
+  before an `opaque` step stay reusable **one by one** (§8): their keys do not depend on what
+  comes after them.  What is lost is only skipping the stage as a unit.
+- **F62-163** F62-16 holds for the stage as well, with the effective class: a `resolved` stage
+  with `run:` needs a `resolve:` line, a `pure` one must not carry one.  A string `resolve:` on a
+  stage with `steps:`, or a body on a stage with `run:`, is an error — not a guess at what was
+  meant.
+- **F62-164** The readers return the **resolved** values (§20.3): `stg.cache` is the class after
+  F62-159 and F62-161, `stg.resolve` the probe line of a `run:` stage ("" otherwise).  A host
+  computes neither itself; otherwise it would be a second parser (§20.1).
+
+```yaml
+    cache: pure                         # pipeline default (F62-159)
+    steps:
+      - stage:
+          name: quellen
+          cache: resolved
+          resolve: "git ls-remote https://example.org/app.git refs/heads/main"
+          run: "git clone --depth 1 https://example.org/app.git /ws/app"
+      - stage:
+          name: bauen                   # inherits pure from the pipeline
+          run: "make -C /ws/app -j8"
+      - stage:
+          name: pruefen                 # stg.cache == opaque: `zeit` is opaque (F62-161)
+          steps:
+            - step: { name: build, return: i32, body: [...] }          # pure, reusable alone
+            - step: { name: zeit, cache: opaque, return: i32, body: [...] }
+```
+
 ## 10. Static Checks
 
 Extends `spec/49_static_analysis.md`.  Errors unless stated otherwise.  F62-1…F62-5 (parameters),
@@ -860,6 +970,7 @@ F62-8/F62-9 (graph) and F62-13 (workspaces) are checks as well and are stated wh
 ### 10.1 Structure
 
 - **F62-16** `cache: resolved` requires a non-empty `resolve:`; `cache: pure` must not carry one.
+  The same holds for a stage with `run:` (F62-163).
 - **F62-7** Every `${NAME}` interpolated in a step or `resolve:` body must resolve to a declared
   parameter or to a name listed in `host:`.  This closes the blind-key hole of §1.1 item 3 at
   compile time, and it is the check that makes an untyped environment unnecessary.
@@ -954,7 +1065,7 @@ and verify mode reports divergence over time (cosmos `doc/spec/96` §96.5).
       - [jobs,     i32,    [8]]
     exclude:
       - { arch: arm64, compiler: gcc }
-    parallel: auto
+    parallel: 4
     steps:
       - stage:
           name: sources
@@ -965,104 +1076,107 @@ and verify mode reports divergence over time (cosmos `doc/spec/96` §96.5).
           steps:
             - step:
                 name: clone
-                args: []
                 return: string           # the commit that was checked out
                 resolve:
-                  - decl: [argv, list<string>,
-                           ["git", "ls-remote", "${REPO_URL}", "refs/heads/main"]]
-                  - decl: [p, process, { call: [sys.exe, argv] }]
+                  - decl: [argv, list<string>, ["git", "ls-remote", "${REPO_URL}", "refs/heads/main"]]
+                  - decl: [proc, process, { call: [sys.exe, argv, { capture: true }] }]
                   - if:
-                      condition: { neq: [{ call: [p.wait] }, 0] }
-                      then: [{ call: [fail_pipeline, "ls-remote fehlgeschlagen"] }]
-                  - return: p.stdout_buffer
+                      condition: { neq: [{ call: [proc.wait] }, 0] }
+                      then: [{ call: [step.fail_pipeline, "ls-remote failed"] }]
+                  - return: { call: [proc.stdout_buffer] }
                 body:
-                  - decl: [argv, list<string>,
-                           ["git", "clone", "--depth", "1", "${REPO_URL}", "src"]]
-                  - decl: [p, process, { call: [sys.exe, argv] }]
+                  - decl: [argv, list<string>, ["git", "clone", "--depth", "1", "${REPO_URL}", "src"]]
+                  - decl: [proc, process, { call: [sys.exe, argv] }]
                   - if:
-                      condition: { neq: [{ call: [p.wait] }, 0] }
-                      then: [{ call: [fail_pipeline, p.stderr_buffer] }]
+                      condition: { neq: [{ call: [proc.wait] }, 0] }
+                      then: [{ call: [step.fail_pipeline, { call: [proc.stderr_buffer] }] }]
                   - return: { call: [read_head, workspace] }
 
       - stage:
           name: compile
-          needs: [sources]
-          runs_on: "${arch}"             # the matrix axis picks the node
-          args: [[arch, string], [compiler, string], [mode, string]]
+          needs: [clone]                 # every step of the stage gets ${clone}
+          agent: "${arch}"               # the matrix axis picks the node (§18.5)
+          args: [arch, compiler, mode]
           cache: pure
           on_fail: lane                  # one broken column must not stop the rest
           timeout: 3600000
+          host: [CC_WRAPPER, PATH]
           exec_defaults: { cwd: workspace, env: host_env, capture: true }
-          host: [CC_WRAPPER]
           steps:
             - step:
                 name: configure
+                assert_pure: true        # a program runs; someone vouches (F62-22)
                 return: string           # the build directory
                 body:
                   - decl: [bdir, string, "build-${arch}-${compiler}-${mode}"]
-                  - decl: [argv, list<string>,
-                           ["cmake", "-S", "src", "-B", bdir,
-                            "-DCMAKE_C_COMPILER=${compiler}", "-DARCH=${arch}",
-                            "-DCMAKE_BUILD_TYPE=${mode}"]]
-                  - decl: [p, process, { call: [sys.exe, argv] }]
+                  - decl: [argv, list<string>, ["cmake", "-S", "../sources/src", "-B", bdir,
+                                                "-DCMAKE_C_COMPILER=${compiler}", "-DARCH=${arch}",
+                                                "-DCMAKE_BUILD_TYPE=${mode}"]]
+                  - decl: [proc, process, { call: [sys.exe, argv] }]
                   - if:
-                      condition: { neq: [{ call: [p.wait] }, 0] }
-                      then: [{ call: [fail_lane, p.stderr_buffer] }]
+                      condition: { neq: [{ call: [proc.wait] }, 0] }
+                      then: [{ call: [step.fail_lane, { call: [proc.stderr_buffer] }] }]
                   - return: bdir
 
             - step:
                 name: build
-                args: [[mode, string], [jobs, i32]]    # narrower than the stage
+                needs: [configure]       # ${configure} is the build directory
+                args: [mode, jobs]       # narrower than the stage
+                assert_pure: true
                 return: BuildReport
+                outputs: ["build-*/service"]
                 body:
-                  - decl: [argv, list<string>, ["cmake", "--build", bdir, "-j", "${jobs}"]]
-                  - decl: [o, ExeOptions]              # = the stage's exec_defaults
-                  - set: [o.timeout, 1800000]
-                  - decl: [p, process, { call: [sys.exe, argv, o] }]
-                  - decl: [rc, i32, { call: [p.wait] }]
+                  - decl: [argv, list<string>, ["cmake", "--build", configure, "-j", "${jobs}"]]
+                  - decl: [opts, ExeOptions]           # = the stage's exec_defaults
+                  - set: [opts.timeout, 1800000]
+                  - decl: [proc, process, { call: [sys.exe, argv, opts] }]
+                  - decl: [code, i32, { call: [proc.wait] }]
                   - if:
-                      condition: { eq: [rc, 2] }
-                      then: [{ call: [set_status, StepStatus.yellow] }]
+                      condition: { eq: [code, 2] }
+                      then: [{ call: [step.set_status, StepStatus.yellow] }]
                   - if:
-                      condition: { gt: [rc, 2] }
-                      then: [{ call: [fail_lane, "rc=${rc}: ${p.stderr_buffer}"] }]
+                      condition: { gt: [code, 2] }
+                      then: [{ call: [step.fail_lane, "rc=${code}"] }]
                   - decl: [rep, BuildReport]
-                  - set: [rep.artifact, "${bdir}/service"]
-                  - set: [rep.warnings, { call: [count_warnings, p.stdout_buffer] }]
+                  - set: [rep.artifact, "${configure}/service"]
+                  - set: [rep.warnings, { call: [count_warnings, { call: [proc.stdout_buffer] }] }]
                   - return: rep
 
       - stage:
           name: publish
           per: once
-          needs: [compile]               # receives list<BuildReport>, one per lane
-          pause_before: true             # someone looks before this goes out
+          needs: [build]                 # per: once over a per-lane step: list<BuildReport>
           host: [STATUS_URL]
           steps:
             - step:
                 name: report
-                args: []
+                pause_before: true       # someone looks before this goes out (§5.9)
                 return: i32
                 body:
                   - decl: [total, i32, 0]
-                  # `for:` does not exist — see spec/06; not valid aiml as written
-                  - for: [rep, reports]
-                    body: [{ set: [total, { +: [total, rep.warnings] }] }]
-                  - call: [log.info, "Matrix fertig, ${total} Warnungen"]
+                  - decl: [idx, i32, 0]
+                  - while:
+                      condition: { lt: [idx, build.len] }
+                      body:
+                        - decl: [rep, BuildReport, { at: [build, idx] }]
+                        - set: [total, { +: [total, rep.warnings] }]
+                        - set: [idx, { +: [idx, 1] }]
+                  - call: [log.info, "matrix done, ${total} warnings"]
                   - decl: [argv, list<string>, ["curl", "-fsS", "-X", "POST", "${STATUS_URL}"]]
-                  - decl: [p, process, { call: [sys.exe, argv] }]
-                  - return: { call: [p.wait] }
+                  - decl: [proc, process, { call: [sys.exe, argv] }]
+                  - return: { call: [proc.wait] }
 ```
-
 Six lanes (8 minus the two excluded).  Four things are worth reading off this example:
 
 **The stage carries what the steps would repeat.**  `exec_defaults` gives every `sys.exe` below it
-`cwd: workspace` and `env: host_env`, so `decl: [o, ExeOptions]` in `build` already holds them and
+`cwd: workspace` and `env: host_env`, so `decl: [opts, ExeOptions]` in `build` already holds them and
 only `timeout` has to be set.  `configure` passes no options at all and still runs in the right
 directory with the right environment — the correct thing is the default thing (F62-62).
 
 **Reuse is finer than the matrix.**  The `compile` stage has `[arch, compiler, mode]` in scope;
 `build` narrows to `[mode, jobs]`, because what it needs of `arch` and `compiler` is already inside
-the `bdir` it receives, and that value reaches the key through `input_keys` (§8).  Raising `jobs`
+the build directory it receives from `configure`, and that value reaches the key through
+`input_keys` (§8).  Raising `jobs`
 therefore re-runs `build` and leaves every `configure` result in place.
 
 **The expensive boundary is visible.**  `sources` and `publish` run wherever the run started;
@@ -1071,7 +1185,7 @@ are exactly the two places where an output tree may have to travel (F62-48) — 
 source rather than inferred from resolved labels.
 
 **Failure reach and status are explicit.**  `compile` declares `on_fail: lane`, so a broken column
-leaves the other five running; `build` treats `rc == 2` as a tolerable outcome with its own status
+leaves the other five running; `build` treats a return code of 2 as a tolerable outcome with its own status
 and anything worse as a lane failure; `clone` calls `fail_pipeline`, because a matrix without
 sources is pointless.  `publish` waits for a release before it runs (§5.9).
 
@@ -1107,10 +1221,23 @@ a remote run execute the same code rather than two implementations kept in agree
 
 ### 12.2 Where the local store lives
 
-- **F62-24** The local store sits in `.aiml_pipeline/` beside the pipeline file: `blobs/` for
-  content plus a persistent KV for `step_key → result`.  Overridable with `AIML_PIPELINE_STORE`.
-  Project-local rather than in the user's cache directory, because a pipeline belongs to a project
-  and a cache one cannot find is a cache one cannot delete.
+- **F62-24** The local store sits in `store/` of the workspace root — `.aiml_pipeline/store/` of the
+  **working directory** unless `workspace_root` says otherwise — beside the workspaces (§4.3), with
+  `blobs/` for content (the output trees, F62-168) and `kv/` for `step_key → (status, result, output manifest)`, one file per key named by the sha256 of the
+  key material.  An entry written since 2026-11-27 is `aiml-step-entry-2` (with the manifest of
+  F62-168); `aiml-step-entry-1` entries, which have none, are still read.  `AIML_PIPELINE_STORE` names another directory; `pipe.set_store(dir)` does so for one
+  pipeline value (a test that counts hits isolates itself with it).  Project-local rather than in
+  the user's cache directory, because a pipeline belongs to a project and a cache one cannot find is
+  a cache one cannot delete.  *"Beside the pipeline file"*, as this said until 2026-11-27, is not
+  what a run can know: the compiled code does not carry its source's path, and an AOT binary runs
+  far from it.
+- **F62-24a** **What a later process finds.**  A cacheable step's successful result (F62-92) is
+  written to the store when the step ends, and looked up there when the step's key is not in the
+  pipeline value's memory — so a second `aiml build_matrix.aiml` reuses what the first one built,
+  which is the point of §1 locally.  An entry is written next to its name and renamed into place,
+  so a run that dies halfway leaves no torn entry; an entry that cannot be read (truncated, another
+  format) is a **miss** with a warning, never an error and never a hit.  `opaque` steps are never
+  written (§7).  The store is never pruned by a run; deleting the directory is the reset.
 
 ### 12.3 The same key locally and remotely
 
@@ -1349,10 +1476,15 @@ it can **publish** its result, just as it already sets its status (F62-90).
 ```
 
 - **F62-118** Results are **strings** — the serialised form (F62-34).  `step.set_result`
-  also takes a number and writes it in decimal; what is read is always a string.  Reason: the
-  value must be **recordable** next to the key, and what is recorded is
-  serialised.  A model goes through the same channel via `sys.serialize`/`sys.deserialize` (`spec/29`);
-  that the author writes this today and not the compiler is what remains of the gap.
+  also takes a number and writes it in decimal (64-bit values as 64-bit); what is read is always
+  a string.  Reason: the value must be **recordable** next to the key, and what is recorded is
+  serialised.  In the composed form a model goes through the channel via
+  `sys.serialize`/`sys.deserialize` (`spec/29`) written by the author; the declared form does
+  that itself (F62-121).
+- **F62-118a** `step.need_results(name)` → `list<string>`: in a `per: once` step, the results of a
+  `per: lane` need, **one per lane in lane order** (F62-8).  A lane that produced none — it failed
+  or was skipped — contributes no element.  `step.need_result` on such a need is an error (there
+  is no single value), and so is `step.need_results` on a need that has one.
 - **F62-119** `step.need_result(name)` is an **error** if `name` is not in the `needs` of the
   calling step — not an empty string.  The same reasoning as for F62-106:
   a result that affects the body without being in the key via `needs` (`input_keys`,
@@ -1365,12 +1497,20 @@ it can **publish** its result, just as it already sets its status (F62-90).
   the most.
 - **F62-121** In the **declared** form the compiler publishes: from
   `return: <type>` a wrapper body is made that calls the written body and puts its result into the
-  channel.  The author therefore still writes `- return: rep` (§5.3) and does not need to know anything
-  about `set_result`; F62-33 is thus **fulfilled** in the declared form, as far as the type is a
-  string or a number.  Conversely, the results of the `needs` appear as **local
-  names equal to the step name** (like the axes, F62-109) — that is why one writes `${clone}` and
-  means what `clone` published.  A name that is both an axis and a `needs` would be
-  bound twice in the body and is an **error**, not a precedence rule.
+  channel — a string or an integer as it is, **any other type serialised** (`sys.serialize`,
+  `spec/29`).  The author therefore still writes `- return: rep` (§5.3) and does not need to know
+  anything about `set_result`.  Conversely, the results of the `needs` appear as **local names
+  equal to the step name** (like the axes, F62-109), **with the type the needed step declares**:
+  `${clone}` is the string `clone` returned, `build.warnings` a field of the `BuildReport` `build`
+  returned (read back with `sys.deserialize`).  A `per: once` step that needs a `per: lane` step
+  gets a `list<T>` under that name, one element per lane in lane order (F62-8, F62-118a).  F62-33 is
+  thus **fulfilled** in the declared form, for every type `spec/29` serialises.  A name that is
+  both an axis and a `needs` would be bound twice in the body and is an **error**, not a
+  precedence rule.
+- **F62-121a** The body travels as a bundle (`sys.bundle`, §5.8), so the types it uses must travel
+  with it.  A **model** the body declares or returns is part of the bundle like a class
+  (`spec/29` §3.3) — until 2026-11-27 it was not, and a step returning a model failed at run time
+  with "Unknown Type".
 
 - **F62-117** If a `per: once` step fails with `on_fail: lane`, exactly the steps that
   (transitively) need it are **skipped** — they do not start.  Steps that do not
@@ -1575,12 +1715,14 @@ probe, and a function `demo()` that composes `pipeline`/`stage`/`step` and retur
   name resolution falls into type resolution in this situation.  That is a separate defect
   (it confuses name and type) and not a property of F62-7; it should be fixed without the
   statement here depending on it.
-- **F62-111** What the rewrite does **not yet** cover and therefore does not pretend to handle:
-  `outputs:` (§16 item 5), `runs_on` (§5.8) and `per`/`needs` **on a stage** (they apply only
-  on the step).  These fields are **rejected** during rewriting, not ignored — a
-  silently discarded `needs:` would be a pipeline that runs in the wrong order and
-  reports green while doing so.  `per:` and `needs:` on the **step** are carried (§13.5g); the
-  **data flow** of the `needs` values (F62-33), on the other hand, is not — see F62-113.
+- **F62-111** What the rewrite does **not** cover is **rejected** during rewriting, never ignored —
+  a silently discarded field would be a pipeline that runs differently from what it says and
+  reports green while doing so.  That is `runs_on` (renamed `agent:`, §18.5) and `outputs:` **on
+  a stage** (an output belongs to the step that writes it; on a stage it would not say which step
+  that is).  Carried since 2026-11-27: `per:` and `needs:` **on a stage** — `per` is inherited by
+  the stage's steps, innermost wins (F62-58); `needs` is added to every step of the stage, so a
+  stage names once what all its steps depend on (only steps of **earlier** stages, F62-9) — and
+  `outputs:` on a step (F62-168).  The data flow of the `needs` values is carried too (F62-121).
 
 ### 13.6 Generating pipelines as source text — the third way
 
@@ -1596,13 +1738,15 @@ to the start of the run (§13.3), this one does not.
     return: { type: string, lifetime: producer }
     body:
       - decl: [src, string, "- pipeline:\n    name: generated\n    steps:\n"]
-      # `for:` does not exist — see spec/06; not valid aiml as written
-      - for: [row, rows]
-        body:
-          - set: [src, "${src}      - stage:\n          name: ${row.name}\n"]
-          - set: [src, "${src}          runs_on: \"${row.label}\"\n          steps:\n"]
-          - set: [src, "${src}            - step:\n                name: run\n"]
-          - set: [src, "${src}                body: [...]\n"]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, rows.len] }
+          body:
+            - decl: [row, StageRow, { at: [rows, idx] }]
+            - set: [src, "${src}      - stage:\n          name: ${row.name}\n"]
+            - set: [src, "${src}          agent: \"${row.label}\"\n          steps:\n"]
+            - set: [src, "${src}            - step: { name: run_${row.name}, return: i32, body: [{ return: 0 }] }\n"]
+            - set: [idx, { +: [idx, 1] }]
       - return: src
 
 - def:
@@ -1681,11 +1825,14 @@ The language defines the form, the parameter space, the classification, the key 
    generated code is the only executor and the host's classes shrink to storage and coordination,
    or the generated code stays thin and calls a host-provided interface.  Decide before implementing
    F62-23; building both and reconciling later is how the two drift apart.
-5. **`outputs:` per step.**  Capturing the whole lane workspace is always correct but transfers
-   more than needed; globs are cheaper and can miss a file a later step needs.  Not in this draft.
+5. **`outputs:` per step.**  *Decided 2026-11-27*, F62-168: paths and globs, relative to the
+   workspace.  Capturing the whole workspace would always be correct but stores and transfers
+   more than needed; a declared list can miss a file a later step needs — and says so, because a
+   pattern that matches nothing fails the step.
 6. **What the six statuses mean, and their precedence order.**  F62-42 fixes that there are six
    and what they are called; the meanings are open, and the aggregation order of F62-43 follows
-   from them.  The obvious reading treats the three primaries as facets that combine — failure,
+   from them.  Decided so far: magenta = version incompatibility (F62-47), and lanes and
+   pipelines carry the set of occurred colours next to the aggregate (F62-48).  The obvious reading treats the three primaries as facets that combine — failure,
    success, and "did not run" — which would make the mixtures "succeeded without running" (a cache
    hit), "failed without running" (a replayed failure) and "failure and success at once".  That
    reading is consistent and is *not* adopted here, because the naming should be settled once
@@ -1969,6 +2116,41 @@ Two questions that previously were packed into one word (`runs_on:`) or not aske
   wants fallback writes two stages and says which applies when — then the intent is in
   the pipeline and not in the server's mood (cosmos `doc/spec/110` F110-124).
 
+### 18.6 `secrets:` — a credential for a stage
+
+A stage that checks out a private repository, publishes a package or signs an artefact needs a
+credential.  The pipeline names it; the host knows what the name stands for.
+
+```yaml
+- pipeline:
+    name: publish
+    secrets:
+      - { name: gh_token, env: GH_TOKEN }
+    steps:
+      - stage:
+          name: upload
+          secrets:
+            - { name: deploy, env: DEPLOY }
+          run: 'curl -u "$DEPLOY_USER:$DEPLOY_PASSWORD" -T out.tgz https://repo.example/'
+```
+
+- **F62-165** A secret is a **NAME** bound to an **environment name**, never a value.  The same
+  reason as F62-136: a pipeline is user input and lives in a repository, and what is in a
+  versioned file is published.  An entry is `{ name, env }` and nothing else — a `value:` is an
+  error, not an ignored key (F62-65).  `env` is `[A-Z_][A-Z0-9_]*`, because the host may derive
+  further names from it (`DEPLOY_USER`, `DEPLOY_PASSWORD` for a username/password secret); names
+  that belong to the executor (`PATH`, `HOME`, `TMPDIR`, `COSMOS_*`, `LD_*`, …) are refused.
+  What a kind of secret is and how it reaches the step is the host's (cosmos `doc/spec/115`).
+- **F62-166** `secrets:` of the pipeline and of the stage **add up**; the same `env:` in both
+  places means the stage wins.  The same rule as F62-138.  The reader `stg.secrets` gives the
+  resolved list as `name:ENV,…`.
+- **F62-167** A stage with secrets is **opaque** (F62-64, case 3: deliberately not key material).
+  The value cannot be key material — the key would carry it into every store it travels to — and
+  without it a layer built with one credential would be handed to a run that has another.  An
+  inherited `cache:` falls to `opaque`, for the stage and its steps; a `cache: pure` or
+  `resolved` said on such a stage or one of its steps is an error, because it claims a reuse that
+  cannot be true.  The composed form reads `opaque` as well.
+
 ### 18.2 `requires:` — what the environment must bring along
 
 The same pipeline runs locally and in a container.  Locally the machine decides whether `git`, `gcc`
@@ -2024,7 +2206,7 @@ Exactly then an order arises that nobody wrote down:
   The run that works for ten minutes and then fails at the last stage because its image
   never existed is the most expensive way to find out.
 
-## 19. Implementation status (2026-10-11)
+## 19. Implementation status (2026-11-27)
 
 This spec describes more than runs today.  So that it makes no promises the code does not
 keep, this section states what **measurably** works and what is open.  Every line names the test
@@ -2053,30 +2235,32 @@ looks.
 | `image:`/`push:` rejected locally, with the way (§18.1 F62-124/132) | **at RUN time** (F62-124a), not at compile time | `tests/test_pipeline_local_refuses.aiml` |
 | `image:` as a dispatch criterion (§18, F62-66/67) | cosmos `step_scheduler`, `rt_launcher` | cosmos `test/test_step_dispatch.aiml` |
 | `push: oci:<path>` + derived order (F62-122/129) | cosmos `push_worker`, `cluster_bootstrap` | cosmos `test/test_step_dispatch.aiml` + `doc/spec/110` §110.30 (measurement) |
+| Persistent step store, across processes (§12.2, F62-24/24a) | `store_load`/`store_save` | `tests/pipeline_store/run.sh` |
+| Typed data flow: models through the result channel (F62-33/34, F62-118a) | `pipeline_expand` + `sys.serialize` | `tests/test_pipeline_typed_flow.aiml`, `tests/test_bundle_model.aiml` |
+| Fan-in: `per: once` over a `per: lane` step, `list<T>` (F62-8, F62-121a) | `need_results`, lane-ordered `input_keys` | `tests/test_pipeline_fanin_key.aiml` |
+| `timeout` enforced: the step's process tree is killed (F62-40/40a) | `StepWatch`, `aiml_step_note_child` | `tests/test_pipeline_timeout_kill.aiml` |
+| `outputs:`, the output tree in `blobs/`, restored on a hit (F62-168) | `capture_outputs`/`restore_outputs` | `tests/test_pipeline_outputs.aiml` |
+| Stage `per`/`needs`, inheritance pipeline → stage → step (F62-58a, F62-111) | `pipeline_expand` | `tests/test_pipeline_stage_inherit.aiml`, `tests/pipeline_declared_neg/run.sh` |
+| `ExeOptions` as a built-in model, runtime `shell`/`capture`/`detach` (F62-27/27a/29) | `injectBuiltinModels`, `aiml_process_spawn_opts` | `tests/test_exe_options.aiml` |
+| `exec_defaults`, `host_env`, host values in the key (F62-61, §5.2, §8) | `pipeline_expand`, `step_key` | `tests/test_pipeline_exec_defaults.aiml` |
+| The examples of §11 and §13.6 compile | — | `tests/pipeline_spec_examples/run.sh` |
+
 
 ### Open, with reasons
 
-- **Data flow for user-defined TYPES (rest of F62-33/F62-34).**  Strings and numbers flow
-  (§13.5h, F62-121): the result channel goes through the runtime instead of through the return value of the
-  JIT function, because the latter cannot be retrieved (measured,
-  `tests/test_bundle_exec_semantics.aiml`).  Today the author has to send a **model** through the same
-  channel themselves with `sys.serialize`/`sys.deserialize`; that the compiler does not take this
-  over is the remaining part.  `list<T>` across the lanes (F62-8, fan-in) is therefore also still
-  missing.
-- **`runs_on` and real transport to a node (§5.8).**  The bundle demonstrably travels
-  over a connection (`tests/bundle_socket`), but the pipeline itself selects no node;
-  `runs_on` is rejected.
-- **`outputs:` and the output tree (§16 item 5).**  The workspace exists but is
-  neither hashed nor transferred — today the cache holds only the exit code, not the tree.
-  That is the biggest gap between this spec and cosmos `doc/spec/96`.
-- **Enforcing the time limit (F62-40).**  `timeout` is **detected**, not enforced: the body
-  runs to completion, after which the step counts as failed, and the log says so explicitly.  Killing
-  children needs the handle on the body's child processes, which the isolated context does not
-  hand out today.
+What remains open is the **host's** part, not the language's: this chapter fixes the form, the key,
+the classes, the store format and the local executor, and all of it runs.
+
+- **`agent:` and real transport to a node (§5.8, §18.5).**  The bundle demonstrably travels
+  over a connection (`tests/bundle_socket`), and `agent:` is carried as a stage attribute that a
+  reader sees (§20), but a local run selects no node — that is the host's scheduler (cosmos).
+- **Moving an output tree between nodes (F62-48).**  Locally the tree lies in the store and is
+  restored from there (F62-168); shipping blobs to another node is the host's transport.
 - ~~Concurrent compilation (F62-99)~~ — **measured and decided** (F62-99): threads
   bring nothing for isolated compilation (8 threads ~1030 ms versus single-threaded ~960 ms for
   the same 24 compilations); the lock stays.
-- **Container URL and push (§17), 3D display.**  Target picture, none of it implemented.
+- **Container URL and push (§17), 3D display.**  Target picture for the host; locally `image:` and
+  `push:` are refused with the way (F62-124a).
 - **The meaning of the six colours (§16 item 6).**  Deliberately open; the precedence order exists
   as a provisional table in one place (F62-93).
 
@@ -2167,16 +2351,19 @@ All **read-only**; a value that has been read does not change the pipeline.
 | `stg.base` | string | **ON WHAT** — `run:<run>` \| `job:<id>` |
 | `stg.requires` | string | `git,gcc>=13,lib:yaml-cpp` (§18.2, F62-126) |
 | `stg.shares` | string | `name:/target:mode,…` (§18.1b, F62-136) |
+| `stg.secrets` | string | `name:ENV,…` (§18.6, F62-165/166) — names, never values |
 | `stg.cpu_cores` / `stg.mem_mb` / `stg.pids_max` | i32 | limits, 0 = host default (§18.1a) |
 | `stg.timeout_ms` | i32 | 0 = executor default (F62-40) |
 | `stg.command` | string | `run:` — the command of slice 1 (cosmos F103-1) |
+| `stg.cache` | string | reuse class after F62-159/161/167: `pure` \| `resolved` \| `opaque` |
+| `stg.resolve` | string | the probe line of a `run:` stage (F62-160), otherwise empty |
 | `stg.step_count` / `stg.step_at(i)` | i32 / step | the steps of the stage (§5) |
 
 | Step | returns | Meaning |
 |---|---|---|
 | `stp.name` | string | |
 | `stp.needs_count` / `stp.need_at(i)` | i32 / string | `needs:` (§5.1) |
-| `stp.cache` | string | reuse class (§7) |
+| `stp.cache` | string | reuse class (§7), inherited after F62-159 |
 | `stp.per` | string | `lane` \| `once` (§5.5) |
 | `stp.command` | string | `run:` on the step, otherwise empty |
 

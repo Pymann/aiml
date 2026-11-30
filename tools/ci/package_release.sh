@@ -4,6 +4,8 @@
 #   aiml-<version>-linux-x86_64/
 #     bin/aiml
 #     lib/libaiml.so
+#     lib/aiml.version          the version this was packaged as (spec/68 F68-117)
+#     lib/aiml-builtin/<name>/  the aiml libraries of the repository, e.g. ui_test (F68-139)
 #     lib/<shared libraries the two resolve from __exodus_cache/>
 #     lib/wasm32/libaiml_wasm.a, lib/wasm32/emsdk.version   (spec/68 §8)
 #
@@ -22,6 +24,14 @@ mkdir -p "$STAGE/bin" "$STAGE/lib" "$OUT"
 
 cp out/aiml/aiml "$STAGE/bin/aiml"
 cp out/libaiml/libaiml.so "$STAGE/lib/libaiml.so"
+echo "$VERSION" > "$STAGE/lib/aiml.version"    # spec/68 F68-117: `aiml --version`, the pins of `aiml build`
+# spec/68 F68-139: the aiml libraries of the repository (lib/<name>/) come with the compiler,
+# so `aiml venv` enters them as @<name> (`- import: "@ui_test/ui_test.aiml"`).
+for builtin in lib/*/; do
+    [ -d "$builtin" ] || continue
+    mkdir -p "$STAGE/lib/aiml-builtin"
+    cp -r "$builtin" "$STAGE/lib/aiml-builtin/$(basename "$builtin")"
+done
 cp LICENSE THIRD_PARTY.md "$STAGE/"
 
 # Belongs to the target system, for one of two reasons.

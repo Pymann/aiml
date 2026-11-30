@@ -59,7 +59,13 @@ The first (and only) element of the list is the condition.
 
 Logical and comparison operators have fixed arity.
 
-- Unary operators: `!`, `?`, `&` — exactly 1 operand
+- Unary operators: `!`, `not`, `bnot`, `-` (one operand), `?`, `&` — exactly 1 operand.  The
+  operand may be written with or without a list: `{ not: flag }` is `{ not: [flag] }`, and
+  `{ not: { eq: [a, b] } }` is `{ not: [{ eq: [a, b] }] }` (2026-11-29; before, the form without
+  a list was read as a dictionary literal).
+- A condition of `if:` or `while:` that yields no value — a dictionary literal, an operator the
+  compiler does not know — is a compile error.  Until 2026-11-29 such an `if:` was dropped
+  silently, neither branch ran.
 - Logical operators: `and`, `&&`, `or`, `||` — 2 or more operands (left fold, short-circuit;
   spec/04_1). Implemented 01.11.2026; before that the compiler rejected more than two.
 - Comparison operators: `eq`, `neq`, `lt`, `gt`, `le`, `lte`, `ge`, `gte`, `peq`, `pneq` — exactly 2 operands

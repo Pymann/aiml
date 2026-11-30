@@ -16,13 +16,25 @@
 #include "../../logger.h"
 #include "../../exec_impl.h"
 #include "../core/path_runtime.h"
+#include "sha256.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <fnmatch.h>
+#include <sys/stat.h>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <unistd.h>
 #include <chrono>
+#include <condition_variable>
+#include <csignal>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <tuple>
 #include <map>
 #include <set>
 #include <string>
@@ -58,12 +70,61 @@ struct CurStep {
     std::string                        result;
     bool                               result_set = false;
     std::map<std::string, std::string> need_results;
+    // F62-8: a `per: once` step's view of a `per: lane` need — one result per
+    // lane, in lane order.  Read with step.need_results; need_result on it is an
+    // error (there is no single value).
+    std::map<std::string, std::vector<std::string>> need_lists;
     bool        status_set    = false;
     int32_t     status        = -1;
     int         fail_reach    = -1;   // -1 none, 0 lane, 1 pipeline
     std::string fail_msg;
 };
 thread_local CurStep g_cur;
+
+// ── F62-40: the step's time limit, enforced on its processes ─────────────
+//
+// Every process the body starts (sys.exe → aiml_process_spawn) is noted here
+// while a watched step runs on this thread.  The watchdog kills them, with all
+// their descendants, when the limit is reached; a process noted after that is
+// killed at once.  The body's own code is not interrupted (F62-40a).
+struct StepWatch {
+    std::mutex              mu;
+    std::condition_variable cv;
+    bool                    done    = false;
+    bool                    expired = false;
+    std::vector<pid_t>      pids;
+    int                     killed  = 0;
+};
+thread_local std::shared_ptr<StepWatch> g_watch;
+
+void collect_tree(pid_t root, std::vector<pid_t>& out, int depth = 0) {
+    if (root <= 0 || depth > 64) return;
+    out.push_back(root);
+    std::error_code ec;
+    const std::string taskDir = "/proc/" + std::to_string(root) + "/task";
+    for (auto it = std::filesystem::directory_iterator(taskDir, ec);
+         !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        std::ifstream in(it->path() / "children");
+        long kid;
+        while (in >> kid) collect_tree(static_cast<pid_t>(kid), out, depth + 1);
+    }
+}
+
+// SIGKILL a process and everything below it.  The tree is read first and the
+// processes are stopped (SIGSTOP) before they are killed, so a parent cannot
+// start a new child between the walk and the kill.
+int kill_tree(pid_t root) {
+    std::vector<pid_t> all;
+    collect_tree(root, all);
+    for (pid_t p : all) ::kill(p, SIGSTOP);
+    std::vector<pid_t> again;               // what appeared meanwhile
+    collect_tree(root, again);
+    for (pid_t p : again)
+        if (std::find(all.begin(), all.end(), p) == all.end()) { ::kill(p, SIGSTOP); all.push_back(p); }
+    int n = 0;
+    for (pid_t p : all) if (::kill(p, SIGKILL) == 0) ++n;
+    return n;
+}
 
 // spec/62 F62-93: the precedence order of F62-43 — PROVISIONAL until §16
 // item 6 fixes the meanings.  It is in ONE place here, so that
@@ -93,6 +154,8 @@ struct PStep {
     int32_t               pause_before = 0;   // deklariertes Tor (F62-54)
     int32_t               per = 0;            // 0 = lane, 1 = once (§5.5)
     std::vector<std::string> needs;            // only earlier steps (F62-9)
+    std::vector<std::string> outputs;          // F62-168: paths and globs in the workspace
+    std::vector<std::string> hosts;            // F62-7: the names of `host:`, sorted
 };
 
 struct PStage {
@@ -106,7 +169,12 @@ struct PStage {
     std::string        base;         // WORAUF: run:<lauf> | job:<kennung> (F62-144)
     std::string        requires_on;  // "git,gcc>=13" (§18.2, F62-126)
     std::string        shares;       // "name:/target:mode,…" (§18.1b, F62-136)
+    std::string        secrets;      // "name:ENV,…" (§18.6, F62-165)
     std::string        command;      // `run:` — the command of slice 1
+    // spec/62 §9.1: the stage's class after F62-159/161 and the probe line
+    // of a run: stage (F62-160).  Resolved by the rewrite, as above.
+    std::string        cache = "opaque";
+    std::string        resolve;
     int32_t            cpu_cores = 0;   // 0 = host default, NOT unlimited
     int32_t            mem_mb    = 0;
     int32_t            pids_max  = 0;
@@ -146,9 +214,186 @@ struct PPipeline {
     // be in it (F62-120/F62-37): otherwise a reused
     // step would be invisible to its own successors.  Deliberately plain;
     // the real layer cache is with the host (cosmos spec/96).
-    struct CacheEntry { int32_t rc = 0; std::string result; };
+    // F62-168: `outputs` is the manifest of the output tree, one
+    // "<sha256>\t<mode octal>\t<path>\n" per file; "" = the step declares none.
+    struct CacheEntry { int32_t rc = 0; std::string result; std::string outputs; };
     std::map<std::string, CacheEntry> cache;
+    // F62-24: the persistent store behind `cache` — "" = <workspace_root>/store,
+    // unless AIML_PIPELINE_STORE names another one.
+    std::string store_dir;
 };
+
+// ── F62-24/24a: the step store on disk ────────────────────────────────────
+//
+// kv/<step key = sha256 of the key material>:
+//   "aiml-step-entry-2\n<rc>\n<length>\n<result bytes>\n<length>\n<output manifest>".
+// Written beside its name and renamed into place, so a run that dies halfway
+// leaves no torn entry; read back only when every part is as written.
+
+std::string store_root(const PPipeline& p) {
+    if (!p.store_dir.empty()) return p.store_dir;
+    const char* env = std::getenv("AIML_PIPELINE_STORE");
+    if (env && *env) return env;
+    return p.workspace_root + "/store";
+}
+
+// The key IS the sha256 of the key material (§8), so it names its file as it is.
+std::string store_name(const std::string& key) { return key; }
+
+// 1 = found, 0 = not there, -1 = there but unreadable (a miss, said once).
+int store_load(const std::string& root, const std::string& key, PPipeline::CacheEntry& out) {
+    std::string file = root + "/kv/" + store_name(key);
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return 0;
+    std::string magic, rcLine, lenLine;
+    if (!std::getline(in, magic) || (magic != "aiml-step-entry-1" && magic != "aiml-step-entry-2") ||
+        !std::getline(in, rcLine) || !std::getline(in, lenLine))
+        return -1;
+    try {
+        out.rc = std::stoi(rcLine);
+        size_t len = static_cast<size_t>(std::stoull(lenLine));
+        std::string body(len, '\0');
+        if (len) in.read(&body[0], static_cast<std::streamsize>(len));
+        if (static_cast<size_t>(in.gcount()) != len && len) return -1;
+        out.result = body;
+        out.outputs.clear();
+        if (magic == "aiml-step-entry-2") {          // F62-168: the manifest follows
+            std::string nl, olen;
+            if (!std::getline(in, nl) || !std::getline(in, olen)) return -1;
+            size_t on = static_cast<size_t>(std::stoull(olen));
+            std::string man(on, '\0');
+            if (on) in.read(&man[0], static_cast<std::streamsize>(on));
+            if (on && static_cast<size_t>(in.gcount()) != on) return -1;
+            out.outputs = man;
+        }
+    } catch (const std::exception&) {
+        return -1;
+    }
+    return 1;
+}
+
+void store_save(const std::string& root, const std::string& key, const PPipeline::CacheEntry& e) {
+    std::error_code ec;
+    std::filesystem::create_directories(root + "/kv", ec);
+    std::string file = root + "/kv/" + store_name(key);
+    std::string tmp = file + ".tmp." + std::to_string(::getpid()) + "." +
+                      std::to_string(std::hash<std::thread::id>()(std::this_thread::get_id()));
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            LOG_WARNING("pipeline store: cannot write " + tmp + " — the result stays in memory only (F62-24a)");
+            return;
+        }
+        out << "aiml-step-entry-2\n" << e.rc << "\n" << e.result.size() << "\n";
+        out.write(e.result.data(), static_cast<std::streamsize>(e.result.size()));
+        out << "\n" << e.outputs.size() << "\n";
+        out.write(e.outputs.data(), static_cast<std::streamsize>(e.outputs.size()));
+        if (!out) {
+            std::filesystem::remove(tmp, ec);
+            return;
+        }
+    }
+    std::filesystem::rename(tmp, file, ec);
+    if (ec) std::filesystem::remove(tmp, ec);
+}
+
+// ── F62-168: the output tree ──────────────────────────────────────────────
+
+void glob_into(const std::filesystem::path& base, const std::filesystem::path& rel,
+               const std::vector<std::string>& segs, size_t i, std::set<std::string>& out) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path here = base / rel;
+    if (i == segs.size()) {
+        if (fs::is_regular_file(here, ec)) { out.insert(rel.lexically_normal().generic_string()); return; }
+        if (fs::is_directory(here, ec))                  // a directory: every file below it
+            for (auto it = fs::recursive_directory_iterator(here, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+                if (fs::is_regular_file(it->path(), ec))
+                    out.insert(fs::relative(it->path(), base, ec).lexically_normal().generic_string());
+        return;
+    }
+    const std::string& seg = segs[i];
+    if (seg == "**") {
+        glob_into(base, rel, segs, i + 1, out);
+        if (!fs::is_directory(here, ec)) return;
+        for (auto& ent : fs::directory_iterator(here, ec))
+            if (ent.is_directory(ec)) glob_into(base, rel / ent.path().filename(), segs, i, out);
+        return;
+    }
+    if (seg.find_first_of("*?[") == std::string::npos) { glob_into(base, rel / seg, segs, i + 1, out); return; }
+    if (!fs::is_directory(here, ec)) return;
+    for (auto& ent : fs::directory_iterator(here, ec)) {
+        const std::string name = ent.path().filename().string();
+        if (fnmatch(seg.c_str(), name.c_str(), FNM_PERIOD) == 0) glob_into(base, rel / name, segs, i + 1, out);
+    }
+}
+
+// After a successful run: the files the patterns name, into the blobs, and
+// their manifest.  false = a pattern matched nothing (`bad` names it).
+bool capture_outputs(const std::vector<std::string>& patterns, const std::string& ws,
+                     const std::string& store, bool keep, std::string& manifest, std::string& bad) {
+    namespace fs = std::filesystem;
+    std::set<std::string> files;
+    for (const auto& pat : patterns) {
+        std::vector<std::string> segs;
+        std::stringstream ss(pat);
+        std::string seg;
+        while (std::getline(ss, seg, '/')) if (!seg.empty() && seg != ".") segs.push_back(seg);
+        std::set<std::string> hit;
+        glob_into(ws, fs::path(), segs, 0, hit);
+        if (hit.empty()) { bad = pat; return false; }
+        files.insert(hit.begin(), hit.end());
+    }
+    if (!keep) return true;                       // checked, nothing to store (opaque)
+    std::error_code ec;
+    fs::create_directories(store + "/blobs", ec);
+    for (const auto& rel : files) {
+        const std::string src = ws + "/" + rel;
+        std::ifstream in(src, std::ios::binary);
+        std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        char* hex = aiml_sha256_hex(data.data(), static_cast<int32_t>(data.size()));
+        std::string sum = hex ? hex : "";
+        if (hex) aiml_str_decref(hex);
+        const std::string blob = store + "/blobs/" + sum;
+        if (!fs::exists(blob, ec)) {
+            const std::string tmp = blob + ".tmp." + std::to_string(::getpid());
+            { std::ofstream out(tmp, std::ios::binary); out.write(data.data(), static_cast<std::streamsize>(data.size())); }
+            fs::rename(tmp, blob, ec);
+            if (ec) fs::remove(tmp, ec);
+        }
+        struct stat sb {};
+        unsigned mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 07777) : 0644;
+        char modeTxt[8];
+        std::snprintf(modeTxt, sizeof modeTxt, "%o", mode);
+        manifest += sum + "\t" + modeTxt + "\t" + rel + "\n";
+    }
+    return true;
+}
+
+// On a hit: the files back into the workspace.  false = a blob is gone.
+bool restore_outputs(const std::string& manifest, const std::string& ws, const std::string& store) {
+    namespace fs = std::filesystem;
+    std::istringstream lines(manifest);
+    std::string line;
+    std::error_code ec;
+    std::vector<std::tuple<std::string, unsigned, std::string>> todo;
+    while (std::getline(lines, line)) {
+        size_t a = line.find('\t'), b = line.find('\t', a == std::string::npos ? a : a + 1);
+        if (a == std::string::npos || b == std::string::npos) return false;
+        const std::string sum = line.substr(0, a), rel = line.substr(b + 1);
+        unsigned mode = static_cast<unsigned>(std::strtoul(line.substr(a + 1, b - a - 1).c_str(), nullptr, 8));
+        if (!fs::is_regular_file(store + "/blobs/" + sum, ec)) return false;
+        todo.emplace_back(sum, mode, rel);
+    }
+    for (const auto& [sum, mode, rel] : todo) {
+        const fs::path dst = fs::path(ws) / rel;
+        fs::create_directories(dst.parent_path(), ec);
+        fs::copy_file(store + "/blobs/" + sum, dst, fs::copy_options::overwrite_existing, ec);
+        if (ec) return false;
+        ::chmod(dst.c_str(), mode);
+    }
+    return true;
+}
 
 // Lane = a complete binding of all axes.
 using Bindings = std::map<std::string, std::string>;
@@ -177,20 +422,31 @@ std::string bind_text(const Bindings& b) {
 
 // Key of a (step, lane): bundle address + DECLARED bindings,
 // length-prefixed as in spec/62 §8 — a separator can occur in the value.
-std::string step_key(const PStep& st, const Bindings& bind, const std::string& resolved) {
+// §8: sha256 over the canonical material, every component length-prefixed,
+//   <step_source_hash> <class> <lane_bindings> <input_keys> <host_values> <resolve_output>
+// — a list with its count first, each entry sorted.  The class sits beside the source
+// hash, because it is part of the claim about that source (F62-15).
+std::string step_key(const PStep& st, const Bindings& bind, const std::vector<std::string>& inputKeys,
+                     const std::map<std::string, std::string>& hostValues, const std::string& resolved) {
     std::string mat;
+    auto part = [&mat](const std::string& v) { mat += std::to_string(v.size()) + ":" + v; };
     const char* bundle_id = aiml_code_id(st.body);
-    std::string bid = bundle_id ? bundle_id : "";
-    mat += std::to_string(bid.size()) + ":" + bid;
-    mat += std::to_string(st.cache) + ":c";
-    for (const auto& axis : st.args) {               // already sorted (std::set-like)
+    part(bundle_id ? bundle_id : "");
+    part(std::to_string(st.cache));
+    part(std::to_string(st.args.size()));
+    for (const auto& axis : st.args) {               // already sorted (use_arg)
         auto it = bind.find(axis);
-        std::string pair = axis + "=" + (it == bind.end() ? "" : it->second);
-        mat += std::to_string(pair.size()) + ":" + pair;
+        part(axis + "=" + (it == bind.end() ? "" : it->second));
     }
-    // Probe result: empty for pure/opaque, otherwise the resolved address (§9).
-    mat += std::to_string(resolved.size()) + ":" + resolved;
-    return mat;
+    part(std::to_string(inputKeys.size()));
+    for (const auto& k : inputKeys) part(k);         // sorted by the caller
+    part(std::to_string(hostValues.size()));
+    for (const auto& [name, val] : hostValues) part(name + "=" + val);   // std::map: sorted
+    part(resolved);                                  // empty for pure/opaque (§9)
+    char* hex = aiml_sha256_hex(mat.data(), static_cast<int32_t>(mat.size()));
+    std::string key = hex ? hex : "";
+    if (hex) aiml_str_decref(hex);
+    return key;
 }
 
 } // namespace
@@ -266,6 +522,18 @@ void aiml_step_set_pause_before(void* st, int32_t on) {
 void aiml_step_set_per(void* st, int32_t per) {
     if (st && per >= 0 && per <= 1) static_cast<PStep*>(st)->per = per;
 }
+void aiml_step_use_host(void* s, const char* name) {   // F62-7, §8 host_values
+    if (!s || !name || !*name) return;
+    auto* st = static_cast<PStep*>(s);
+    for (const auto& have : st->hosts) if (have == name) return;
+    st->hosts.push_back(name);
+    std::sort(st->hosts.begin(), st->hosts.end());
+}
+
+void aiml_step_add_output(void* st, const char* pattern) {   // F62-168
+    if (st && pattern && *pattern) static_cast<PStep*>(st)->outputs.push_back(pattern);
+}
+
 void aiml_step_add_need(void* st, const char* name) {
     if (st && name && *name) static_cast<PStep*>(st)->needs.push_back(name);
 }
@@ -358,6 +626,10 @@ void aiml_pipeline_set_parallel(void* p, int32_t n) {
     if (p && n >= 0) static_cast<PPipeline*>(p)->parallel = n;
 }
 
+void aiml_pipeline_set_store(void* p, const char* dir) {   // F62-24
+    if (p && dir) static_cast<PPipeline*>(p)->store_dir = dir;
+}
+
 void aiml_pipeline_set_workspace_root(void* p, const char* root) {
     if (p && root && *root) static_cast<PPipeline*>(p)->workspace_root = root;
 }
@@ -399,6 +671,13 @@ char* aiml_step_need_result(const char* name) {
     if (!g_cur.active) { LOG_ERROR("step.need_result: no running step"); return aiml_str_alloc(0); }
     std::string key = name ? name : "";
     auto it = g_cur.need_results.find(key);
+    if (it == g_cur.need_results.end() && g_cur.need_lists.count(key)) {
+        LOG_ERROR("step.need_result('" + key + "'): '" + key + "' runs per lane and this step "
+                  "once — it has one result per lane; read them with step.need_results (spec/62 F62-8)");
+        g_cur.fail_reach = 0;
+        g_cur.fail_msg   = "step.need_result('" + key + "') of a per-lane step in a per-once step";
+        return aiml_str_alloc(0);
+    }
     if (it == g_cur.need_results.end()) {
         LOG_ERROR("step.need_result('" + key + "'): this step is not in the needs — "
                   "its result would take effect without being in the key "
@@ -410,6 +689,64 @@ char* aiml_step_need_result(const char* name) {
     char* out = aiml_str_alloc(it->second.size());
     if (!it->second.empty()) memcpy(out, it->second.data(), it->second.size());
     return out;
+}
+
+// F62-8: the results of a `per: lane` need, one per lane in lane order, for a
+// `per: once` step.  A lane that produced none (it failed) contributes nothing.
+int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
+    struct ListRaw { int32_t size; int32_t capacity; void** data; };
+    std::string key = name ? name : "";
+    if (!g_cur.active) { LOG_ERROR("step.need_results: no running step"); return 0; }
+    auto it = g_cur.need_lists.find(key);
+    if (it == g_cur.need_lists.end()) {
+        LOG_ERROR("step.need_results('" + key + "'): " +
+                  (g_cur.need_results.count(key)
+                       ? std::string("there is one result, not one per lane — read it with step.need_result")
+                       : std::string("this step is not in the needs (spec/62 F62-119)")) +
+                  " (spec/62 F62-8)");
+        g_cur.fail_reach = 0;
+        g_cur.fail_msg   = "step.need_results('" + key + "')";
+        return 0;
+    }
+    auto* list = static_cast<ListRaw*>(list_ptr);
+    if (!list) return 0;
+    int32_t n = 0;
+    for (const auto& one : it->second) {
+        if (list->size >= list->capacity) {
+            int32_t cap = list->capacity > 0 ? list->capacity * 2 : 8;
+            void** nd = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
+            if (!nd) break;
+            list->data = nd;
+            list->capacity = cap;
+        }
+        char* s = aiml_str_alloc(one.size());
+        if (!one.empty()) memcpy(s, one.data(), one.size());
+        list->data[list->size++] = s;
+        ++n;
+    }
+    return n;
+}
+
+// F62-40: called by aiml_process_spawn for every process it starts.
+void aiml_step_note_child(int64_t pid, int64_t monitor) {
+    std::shared_ptr<StepWatch> w = g_watch;
+    if (!w) return;
+    std::lock_guard<std::mutex> lk(w->mu);
+    for (int64_t p : {pid, monitor}) {
+        if (p <= 0 || std::find(w->pids.begin(), w->pids.end(), static_cast<pid_t>(p)) != w->pids.end())
+            continue;
+        w->pids.push_back(static_cast<pid_t>(p));
+        if (w->expired) w->killed += kill_tree(static_cast<pid_t>(p));   // after the limit: at once
+    }
+}
+
+// F62-40: a reaped child's pid can be given to another process — the watchdog
+// must not kill that one.
+void aiml_step_forget_child(int64_t pid) {
+    std::shared_ptr<StepWatch> w = g_watch;
+    if (!w || pid <= 0) return;
+    std::lock_guard<std::mutex> lk(w->mu);
+    w->pids.erase(std::remove(w->pids.begin(), w->pids.end(), static_cast<pid_t>(pid)), w->pids.end());
 }
 
 char* aiml_step_workspace(void) {
@@ -600,6 +937,11 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
         std::map<std::pair<std::string, int32_t>, std::string> resultOf;
     };
     RunState state;
+    // F62-8: how often each step runs — a `per: once` successor of a `per: lane`
+    // step depends on all its lanes.
+    std::map<std::string, int32_t> perOf;
+    for (const auto& stg : pp->stages)
+        for (const auto& st : stg.steps) perOf[st.name] = st.per;
 
     // One pass over a SELECTION of steps.  `lane_idx == -1` means
     // `per: once`: a pass without lane bindings (§5.5).
@@ -660,23 +1002,41 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 // into the own key (§8) — that way a change further up
                 // propagates transitively downwards, and a chain of
                 // steps behaves like a stack of layers.
-                std::string inputKeys;
+                std::vector<std::string> ks;
                 if (!st.needs.empty()) {
-                    std::vector<std::string> ks;
                     {
                         std::lock_guard<std::mutex> g(state.mu);
                         for (const auto& need : st.needs) {
+                            // F62-8: a `per: once` step that needs a `per: lane`
+                            // one depends on EVERY lane of it — all their keys, in
+                            // lane order, as one component.  A lane without a key
+                            // (it did not get there) is an empty part of it.
+                            if (lane_idx == -1 && perOf.count(need) && perOf[need] == 0) {
+                                std::string all;
+                                for (size_t li = 0; li < lanes.size(); ++li) {
+                                    auto it = state.keyOf.find({need, static_cast<int32_t>(li)});
+                                    const std::string k = it != state.keyOf.end() ? it->second : std::string();
+                                    all += std::to_string(k.size()) + ":" + k;
+                                }
+                                ks.push_back(all);
+                                continue;
+                            }
                             auto it = state.keyOf.find({need, lane_idx});
                             if (it == state.keyOf.end())
                                 it = state.keyOf.find({need, -1});
                             ks.push_back(it != state.keyOf.end() ? it->second : std::string());
                         }
                     }
-                    std::sort(ks.begin(), ks.end());   // §8: sortiert
-                    for (const auto& k : ks)
-                        inputKeys += std::to_string(k.size()) + ":" + k;
+                    std::sort(ks.begin(), ks.end());   // §8: sorted
                 }
-                std::string key = step_key(st, bind, resolved) + inputKeys;
+                // §8 / F62-7: the values of the names in `host:` — from the environment of
+                // the process that runs the step, the host.
+                std::map<std::string, std::string> hostValues;
+                for (const auto& hn : st.hosts) {
+                    const char* hv = std::getenv(hn.c_str());
+                    hostValues[hn] = hv ? hv : "";
+                }
+                std::string key = step_key(st, bind, ks, hostValues, resolved);
                 {
                     std::lock_guard<std::mutex> g(state.mu);
                     state.keyOf[{st.name, lane_idx}] = key;
@@ -686,14 +1046,44 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 int     reach  = st.on_fail;
 
                 bool hit = false;
-                std::string hitResult;
+                std::string hitResult, hitOutputs;
+                // F62-168: the (lane, stage) workspace, where a hit writes its tree back.
+                std::string ws_here = pp->workspace_root;
+                if (!ws_here.empty() && ws_here[0] != '/') {
+                    char cwdbuf[4096];
+                    if (getcwd(cwdbuf, sizeof(cwdbuf))) ws_here = std::string(cwdbuf) + "/" + ws_here;
+                }
+                ws_here += "/" + pp->name + "/" + (btxt.empty() ? std::string("_") : btxt) + "/" + stg.name;
                 if (st.cache != 0) {
                     std::lock_guard<std::mutex> g(state.mu);
                     auto it = pp->cache.find(key);
+                    if (it == pp->cache.end()) {
+                        // F62-24a: what an earlier process recorded.
+                        PPipeline::CacheEntry onDisk;
+                        int found = store_load(store_root(*pp), key, onDisk);
+                        if (found == 1) it = pp->cache.emplace(key, onDisk).first;
+                        else if (found < 0)
+                            LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
+                                        "': the stored entry is unreadable — a miss, the step runs "
+                                        "(spec/62 F62-24a)");
+                    }
                     if (it != pp->cache.end()) {
                         hit       = true;
                         rc        = it->second.rc;
                         hitResult = it->second.result;
+                        hitOutputs = it->second.outputs;
+                    }
+                }
+                // F62-168: the tree goes back before any successor runs — outside
+                // the lock, so that other lanes are not held up by the copying.
+                if (hit && !hitOutputs.empty()) {
+                    aiml_io_mkdir_all(ws_here.c_str());
+                    if (!restore_outputs(hitOutputs, ws_here, store_root(*pp))) {
+                        LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
+                                    "': a file of its output tree is gone from the store — a miss, "
+                                    "the step runs (spec/62 F62-168)");
+                        hit = false;
+                        rc  = 0;
                     }
                 }
                 if (hit) {   // opaque never hits (§7)
@@ -727,6 +1117,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         g_cur = CurStep{};
                         g_cur.active    = true;
                         g_cur.bindings  = bind;
+                        g_cur.host      = hostValues;
                         g_cur.workspace = ws;
                         for (const auto& axis : st.args) g_cur.declared.insert(axis);
                         // §13.5h: only the DECLARED needs are readable —
@@ -734,6 +1125,14 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         {
                             std::lock_guard<std::mutex> g(state.mu);
                             for (const auto& need : st.needs) {
+                                if (lane_idx == -1 && perOf.count(need) && perOf[need] == 0) {
+                                    auto& lst = g_cur.need_lists[need];      // F62-8
+                                    for (size_t li = 0; li < lanes.size(); ++li) {
+                                        auto rit = state.resultOf.find({need, static_cast<int32_t>(li)});
+                                        if (rit != state.resultOf.end()) lst.push_back(rit->second);
+                                    }
+                                    continue;
+                                }
                                 auto rit = state.resultOf.find({need, lane_idx});
                                 if (rit == state.resultOf.end())
                                     rit = state.resultOf.find({need, -1});
@@ -742,9 +1141,38 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                             }
                         }
                         auto t0 = std::chrono::steady_clock::now();
+                        // F62-40: the watchdog of this attempt.
+                        std::shared_ptr<StepWatch> watch;
+                        std::thread watchdog;
+                        if (st.timeout_ms > 0) {
+                            watch = std::make_shared<StepWatch>();
+                            g_watch = watch;
+                            const int32_t limit_ms = st.timeout_ms;
+                            watchdog = std::thread([watch, limit_ms]() {
+                                std::unique_lock<std::mutex> lk(watch->mu);
+                                if (watch->cv.wait_for(lk, std::chrono::milliseconds(limit_ms),
+                                                       [&]() { return watch->done; }))
+                                    return;
+                                watch->expired = true;
+                                for (pid_t p : watch->pids) watch->killed += kill_tree(p);
+                            });
+                        }
                         {
                             std::lock_guard<std::mutex> g(state.compile_mu);
                             rc = aiml_exec_code(st.body);
+                        }
+                        bool expired = false;
+                        int  killedN = 0;
+                        if (watch) {
+                            {
+                                std::lock_guard<std::mutex> lk(watch->mu);
+                                watch->done = true;
+                                expired = watch->expired;
+                                killedN = watch->killed;
+                            }
+                            watch->cv.notify_all();
+                            watchdog.join();
+                            g_watch.reset();
                         }
                         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                                            std::chrono::steady_clock::now() - t0).count();
@@ -761,12 +1189,16 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         // a finding and not an interruption — a
                         // difference that must be in the log, so that nobody
                         // relies on an interruption.
-                        if (st.timeout_ms > 0 && elapsed > st.timeout_ms) {
+                        if (expired || (st.timeout_ms > 0 && elapsed > st.timeout_ms)) {
                             LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name +
-                                      "' exceeded the time limit (" + std::to_string(elapsed) +
-                                      " ms > " + std::to_string(st.timeout_ms) +
-                                      " ms) — the run was NOT interrupted (§5.6, F62-40)");
-                            if (rc == 0) rc = -4;
+                                      "' exceeded the time limit of " + std::to_string(st.timeout_ms) +
+                                      " ms (ran " + std::to_string(elapsed) + " ms) — " +
+                                      (killedN > 0
+                                           ? std::to_string(killedN) + " process(es) of the step killed"
+                                           : std::string("it started no process that could be killed; "
+                                                         "its own code ran to its end")) +
+                                      " (spec/62 F62-40/40a)");
+                            rc = -4;
                         }
                         // What the body itself said (F62-90).  g_cur is
                         // thread-local, so every lane only sees its own.
@@ -791,6 +1223,17 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                                         "' attempt " + std::to_string(attempt) + " of " +
                                         std::to_string(st.retry) + " ended with " + std::to_string(rc));
                     }
+                    // F62-168: the output tree of a successful run — every pattern
+                    // must match, and what it matches goes into the store.
+                    std::string manifest;
+                    if (rc == 0 && !st.outputs.empty()) {
+                        std::string bad;
+                        if (!capture_outputs(st.outputs, ws, store_root(*pp), st.cache != 0, manifest, bad)) {
+                            LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name + "': the output '" +
+                                      bad + "' matches no file in " + ws + " (spec/62 F62-168)");
+                            rc = -7;
+                        }
+                    }
                     std::lock_guard<std::mutex> g(state.mu);
                     if (rc == 0) ++pp->ran;
                     // §7 / F62-92: ONLY a successful attempt is recorded.
@@ -801,7 +1244,9 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         entry.rc = rc;
                         auto rit = state.resultOf.find({st.name, lane_idx});
                         if (rit != state.resultOf.end()) entry.result = rit->second;
+                        entry.outputs = manifest;
                         pp->cache[key] = entry;
+                        store_save(store_root(*pp), key, entry);   // F62-24a
                     }
                 }
 
@@ -822,14 +1267,24 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     // Serialised (F62-100): the order is then not
                     // the source order, but every call is on its own.
                     if (observer) {
+                        // spec/61 §4.1: the strings are managed copies, so an observer that
+                        // keeps one (a global, a field) holds a reference of its own; the
+                        // runtime's reference goes when the call returns.  c_str() of the
+                        // loop's locals dangled as soon as the iteration ended.
                         AimlStepRun ev{};
-                        ev.name      = st.name.c_str();
-                        ev.bindings  = btxt.c_str();
-                        ev.step_key  = key.c_str();
+                        char* nameS = aiml_str_dup(st.name.c_str());
+                        char* bindS = aiml_str_dup(btxt.c_str());
+                        char* keyS  = aiml_str_dup(key.c_str());
+                        ev.name      = nameS;
+                        ev.bindings  = bindS;
+                        ev.step_key  = keyS;
                         ev.lane      = lane_idx;
                         ev.reused    = reused;
                         ev.exit_code = rc;
                         observer(&ev);
+                        aiml_str_decref(nameS);
+                        aiml_str_decref(bindS);
+                        aiml_str_decref(keyS);
                     }
 
                     // F62-55: a pause requested from outside takes effect AFTER
@@ -973,7 +1428,10 @@ static std::string* stage_text(PStage* g, const std::string& key) {
     if (key == "base")       return &g->base;
     if (key == "requires")   return &g->requires_on;
     if (key == "shares")     return &g->shares;
+    if (key == "secrets")    return &g->secrets;
     if (key == "command")    return &g->command;
+    if (key == "cache")      return &g->cache;
+    if (key == "resolve")    return &g->resolve;
     return nullptr;
 }
 
@@ -1014,6 +1472,17 @@ void aiml_stage_set_limit(void* g, const char* key, int32_t value) {
 
 char* aiml_stage_attr(void* g, const char* key) {
     if (!g || !key) return aiml_str_alloc(0);
+    // F62-161: a stage with steps is as reusable as its weakest step.
+    // Computed from the steps, so the composed form (§13.3) reads the same
+    // as the declared one — there is no rewrite there to resolve it.
+    auto* stg = static_cast<PStage*>(g);
+    // F62-167: a stage with secrets is opaque, in the composed form too.
+    if (std::string(key) == "cache" && !stg->secrets.empty()) return str_out("opaque");
+    if (std::string(key) == "cache" && !stg->steps.empty()) {
+        int32_t weakest = 2;
+        for (const auto& one : stg->steps) weakest = std::min(weakest, one.cache);
+        return str_out(weakest == 2 ? "pure" : (weakest == 1 ? "resolved" : "opaque"));
+    }
     std::string* slot = stage_text(static_cast<PStage*>(g), key);
     return str_out(slot ? *slot : std::string());
 }

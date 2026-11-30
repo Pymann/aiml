@@ -15,6 +15,8 @@
 #include "../../logger.h"
 
 #include <algorithm>
+#include <regex>
+#include <cctype>
 #include <array>
 #include <map>
 #include <set>
@@ -30,8 +32,9 @@ namespace {
 // Fields that the rewrite does NOT YET cover.  They are rejected and
 // not ignored (F62-111): a silently discarded `needs:` would be
 // a pipeline that runs in the wrong order and reports green while doing so.
-const char* kUnsupportedStepFields[] = { "outputs" };
-const char* kUnsupportedStageFields[] = { "needs", "per", "outputs" };
+// F62-111: what the rewrite rejects by name.  `outputs` belongs to the step that
+// writes it (F62-168); on a stage it would not say which step that is.
+const char* kUnsupportedStageFields[] = { "outputs" };
 
 // Fields that require a RUNTIME (spec/62 §18.1 F62-124).  They are
 // not called "not covered yet", because that would be the wrong information:
@@ -44,6 +47,45 @@ const RuntimeField kRuntimeFields[] = {
     { "image", "a root file system" },
     { "push",  "a place to which an image is written" },
 };
+
+// F62-33/F62-8: how the result of `need` appears in the body — a local name equal
+// to the step name, with the producer's type.  Text and i32 as written; every other
+// type in its serialised form (spec/29), read back with sys.deserialize.  `fanIn`:
+// a `per: once` step needs a `per: lane` one and gets a list over the lanes.
+std::string needBinding(const std::string& need, const std::string& type, bool fanIn) {
+    auto convert = [&](const std::string& target, const std::string& text,
+                       const std::string& indent) -> std::string {
+        if (type == "string") return indent + "- decl: [" + target + ", string, " + text + "]\n";
+        if (type == "i32")
+            return indent + "- decl: [" + target + ", i32, { call: [" + text + ".parse_i32] }]\n";
+        return indent + "- decl: [" + target + ", " + type + ", { call: [sys.deserialize, " + text +
+               ", \"" + type + "\"] }]\n";
+    };
+    if (!fanIn) {
+        if (type == "string")
+            return "      - decl: [" + need + ", string, { call: [step.need_result, \"" + need + "\"] }]\n";
+        std::string raw = "__nd_" + need;
+        return "      - decl: [" + raw + ", string, { call: [step.need_result, \"" + need + "\"] }]\n" +
+               convert(need, raw, "      ");
+    }
+    std::string texts = "__nl_" + need, idx = "__ni_" + need, one = "__ne_" + need;
+    std::string out = "      - decl: [" + texts + ", list<string>, { call: [step.need_results, \"" + need + "\"] }]\n";
+    if (type == "string") return out + "      - decl: [" + need + ", list<string>, " + texts + "]\n";
+    out += "      - decl: [" + need + ", list<" + type + ">]\n";
+    out += "      - decl: [" + idx + ", i32, 0]\n";
+    out += "      - while:\n";
+    out += "          condition: { lt: [" + idx + ", " + texts + ".len] }\n";
+    out += "          body:\n";
+    out += "            - decl: [" + one + "_txt, string, { at: [" + texts + ", " + idx + "] }]\n";
+    if (type == "i32")
+        out += "            - decl: [" + one + ", i32, { call: [" + one + "_txt.parse_i32] }]\n";
+    else
+        out += "            - decl: [" + one + ", " + type + ", { call: [sys.deserialize, " + one +
+               "_txt, \"" + type + "\"] }]\n";
+    out += "            - call: [" + need + ".push, " + one + "]\n";
+    out += "            - set: [" + idx + ", { +: [" + idx + ", 1] }]\n";
+    return out;
+}
 
 // How a field that needs a runtime is reported.
 std::string runtimeFieldMessage(const std::string& where, const std::string& pname,
@@ -82,6 +124,89 @@ std::string bodyBlock(const YAML::Node& seq, const std::string& pad) {
     return out;
 }
 
+// spec/62 §5.4 (F62-27): the fields of ExeOptions — spec/23 §5.1's options, no more.
+const char* kExeFields[] = {
+    "cwd", "env", "shell", "timeout", "capture", "stdin", "stdout", "stderr", "detach", "status_file",
+};
+
+// F62-61/F62-58: `exec_defaults` field by field, pipeline → stage → step, innermost
+// wins.  The values stay source text (a name like `workspace`, or a literal).
+void mergeExecDefaults(const YAML::Node& node, std::vector<std::pair<std::string, std::string>>& into,
+                       const std::string& where, const std::string& pname, const std::string& level,
+                       bool& ok) {
+    if (!node) return;
+    if (!node.IsMap()) {
+        LOG_ERROR(where + ": pipeline '" + pname + "': `exec_defaults:` on the " + level +
+                  " is a map of ExeOptions fields (spec/62 F62-61)");
+        ok = false;
+        return;
+    }
+    for (auto it = node.begin(); it != node.end(); ++it) {
+        const std::string key = it->first.Scalar();
+        bool known = false;
+        for (const char* f : kExeFields) if (key == f) known = true;
+        if (!known) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': `exec_defaults:` on the " + level +
+                      " names '" + key + "', which is no field of ExeOptions (spec/62 F62-27)");
+            ok = false;
+            continue;
+        }
+        std::string val = it->second.IsScalar() ? it->second.Scalar() : flowOf(it->second);
+        if (it->second.IsScalar() && (key == "cwd" || key == "stdin" || key == "stdout" ||
+                                      key == "stderr" || key == "status_file") &&
+            it->second.Tag() == "!")             // a quoted literal stays a literal
+            val = "\"" + val + "\"";
+        bool replaced = false;
+        for (auto& kv : into) if (kv.first == key) { kv.second = val; replaced = true; }
+        if (!replaced) into.emplace_back(key, val);
+    }
+}
+
+// F62-61: inside a step that has exec_defaults, `decl: [o, ExeOptions]` starts from
+// them — the declaration gets the defaults as its initial value.  Nested blocks too:
+// they are the same scope for this purpose.
+void seedExeOptionDecls(YAML::Node node) {
+    if (node.IsSequence()) {
+        for (auto child : node) seedExeOptionDecls(child);
+        return;
+    }
+    if (!node.IsMap()) return;
+    for (auto it = node.begin(); it != node.end(); ++it) {
+        YAML::Node val = it->second;
+        if (it->first.Scalar() == "decl" && val.IsSequence() && val.size() == 2 &&
+            val[1].IsScalar() && val[1].Scalar() == "ExeOptions") {
+            val.push_back("__exec_defaults");
+            continue;
+        }
+        seedExeOptionDecls(val);
+    }
+}
+
+// F62-31: how a `sys.exe` in a body passes `env`.  0 = it does, 1 = it does not,
+// 2 = through a value whose fields the source does not show.  The worst over the body.
+int exeEnvVerdict(const YAML::Node& node, bool defaultsHaveEnv) {
+    int worst = 0;
+    if (node.IsSequence()) {
+        for (const auto& c : node) worst = std::max(worst, exeEnvVerdict(c, defaultsHaveEnv));
+        return worst;
+    }
+    if (!node.IsMap()) return 0;
+    for (auto it = node.begin(); it != node.end(); ++it) {
+        const YAML::Node& val = it->second;
+        if (it->first.Scalar() == "call" && val.IsSequence() && val.size() >= 2 &&
+            val[0].IsScalar() && val[0].Scalar() == "sys.exe") {
+            int here = defaultsHaveEnv ? 0 : 1;
+            for (size_t i = 2; i < val.size(); ++i) {
+                if (val[i].IsMap()) { if (val[i]["env"]) here = 0; }
+                else if (val[i].IsScalar() && here == 1) here = 2;   // a model value
+            }
+            worst = std::max(worst, here);
+        }
+        worst = std::max(worst, exeEnvVerdict(val, defaultsHaveEnv));
+    }
+    return worst;
+}
+
 std::string scalarOr(const YAML::Node& node, const std::string& fallback) {
     return (node && node.IsScalar()) ? node.Scalar() : fallback;
 }
@@ -113,12 +238,23 @@ const OldName kOldNames[] = {
 const char* kPipelineKeys[] = {
     "name", "params", "exclude", "parallel", "workspace_root", "steps", "host",
     "agent", "steplayer", "image", "base", "requires", "shares", "resources",
-    "timeout", "push", "runtime",
+    "timeout", "push", "runtime", "cache", "secrets", "exec_defaults",
 };
 const char* kStageKeys[] = {
     "name", "steps", "run", "args", "host", "cache", "on_fail", "timeout",
     "retry", "exec_defaults", "agent", "steplayer", "image", "base",
-    "requires", "shares", "resources",
+    "requires", "shares", "resources", "resolve", "secrets", "per", "needs",
+};
+
+// F62-65: what a step may say.  Anything else is an error — a typo must not
+// fall back to a default quietly.  The stage-only attributes (where a stage
+// runs, what it is built from) are named as such (F62-60).
+const char* kStepKeys[] = {
+    "name", "per", "cache", "args", "return", "body", "needs", "host", "on_fail",
+    "timeout", "retry", "pause_before", "resolve", "assert_pure", "outputs", "exec_defaults",
+};
+const char* kStageOnlyKeys[] = {
+    "agent", "steplayer", "image", "base", "requires", "shares", "resources", "secrets", "push",
 };
 
 bool knownKey(const std::string& key, const char* const* list, size_t n) {
@@ -182,6 +318,114 @@ std::string sharesOf(const YAML::Node& node, const std::string& where,
     return out;
 }
 
+// `secrets:` → "name:ENV,…" (spec/62 §18.6, F62-165).  The NAME is a name,
+// never a value: what it stands for is known to the host, as for `shares:`.
+// ENV is the environment name the step sees; the host may derive more names
+// from it (ENV_USER, ENV_PASSWORD, …), so it is a plain identifier.
+bool envNameOk(const std::string& env) {
+    if (env.empty()) return false;
+    if (!(std::isupper((unsigned char)env[0]) || env[0] == '_')) return false;
+    for (char ch : env)
+        if (!(std::isupper((unsigned char)ch) || std::isdigit((unsigned char)ch) || ch == '_'))
+            return false;
+    return true;
+}
+
+bool envNameReserved(const std::string& env) {
+    static const char* kTaken[] = {"PATH", "HOME", "TMPDIR", "LANG", "TZ", "SHELL", "USER",
+                                   "PWD", "IFS", "ENV", "BASH_ENV"};
+    for (const char* one : kTaken) if (env == one) return true;
+    return env.rfind("COSMOS_", 0) == 0 || env.rfind("LD_", 0) == 0;
+}
+
+std::string secretsOf(const YAML::Node& node, const std::string& where,
+                      const std::string& pname, const std::string& level, bool& ok) {
+    if (!node) return std::string();
+    if (!node.IsSequence()) {
+        LOG_ERROR(where + ": pipeline '" + pname + "': " + level + " field 'secrets' is a "
+                  "list of { name, env } (spec/62 §18.6)");
+        ok = false;
+        return std::string();
+    }
+    std::string out;
+    for (const auto& row : node) {
+        if (!row.IsMap()) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': " + level + " field 'secrets' is a "
+                      "list of { name, env } (spec/62 §18.6)");
+            ok = false;
+            continue;
+        }
+        for (const auto& kv : row) {
+            const std::string key = kv.first.Scalar();
+            if (key != "name" && key != "env") {
+                LOG_ERROR(where + ": pipeline '" + pname + "': secret entry has '" + key +
+                          "' — an entry is { name, env } (spec/62 §18.6, F62-65)");
+                ok = false;
+            }
+        }
+        const std::string name = (row["name"] && row["name"].IsScalar()) ? row["name"].Scalar() : "";
+        const std::string env  = (row["env"]  && row["env"].IsScalar())  ? row["env"].Scalar()  : "";
+        if (name.empty() || env.empty()) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': " + level + " field 'secrets' needs "
+                      "'name' and 'env' per entry (spec/62 §18.6 F62-165)");
+            ok = false;
+            continue;
+        }
+        if (name.find_first_of("/:,= \t") != std::string::npos) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': secret 'name: " + name + "' is not a "
+                      "name — a secret is named, the host knows its value (spec/62 F62-165)");
+            ok = false;
+            continue;
+        }
+        if (!envNameOk(env)) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': secret '" + name + "' has 'env: " +
+                      env + "' — an environment name is [A-Z_][A-Z0-9_]* (spec/62 F62-165)");
+            ok = false;
+            continue;
+        }
+        if (envNameReserved(env)) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': secret '" + name + "' has 'env: " +
+                      env + "' — that name belongs to the executor (spec/62 F62-165)");
+            ok = false;
+            continue;
+        }
+        if (!out.empty()) out += ",";
+        out += name + ":" + env;
+    }
+    return out;
+}
+
+// The ENV of a secret line ("name:ENV" → "ENV").
+std::string secretEnv(const std::string& row) {
+    size_t cut = row.find(':');
+    return cut == std::string::npos ? row : row.substr(cut + 1);
+}
+
+// Secrets add up; with the same ENV the stage wins (F62-166).
+std::string mergeSecrets(const std::string& at_pipe, const std::string& at_stage) {
+    if (at_stage.empty()) return at_pipe;
+    if (at_pipe.empty())  return at_stage;
+    std::vector<std::string> mine;
+    std::stringstream in(at_stage);
+    std::string row;
+    while (std::getline(in, row, ',')) if (!row.empty()) mine.push_back(row);
+    std::string out;
+    std::stringstream pin(at_pipe);
+    while (std::getline(pin, row, ',')) {
+        if (row.empty()) continue;
+        bool taken = false;
+        for (const auto& own : mine) if (secretEnv(own) == secretEnv(row)) taken = true;
+        if (taken) continue;
+        if (!out.empty()) out += ",";
+        out += row;
+    }
+    for (const auto& own : mine) {
+        if (!out.empty()) out += ",";
+        out += own;
+    }
+    return out;
+}
+
 // The target of a share line ("name:target:mode" → "target").
 std::string shareDest(const std::string& row) {
     size_t first = row.find(':');
@@ -241,6 +485,17 @@ std::string textAt(const YAML::Node& node, const char* key) {
     return node[key].Scalar();
 }
 
+// spec/62 §7: the order of the reuse classes, weakest first (F62-161).
+int cacheRank(const std::string& cls) {
+    if (cls == "pure") return 2;
+    if (cls == "resolved") return 1;
+    return 0;
+}
+
+bool cacheKnown(const std::string& cls) {
+    return cls == "pure" || cls == "resolved" || cls == "opaque";
+}
+
 // A value that goes as a LITERAL into generated source text is ESCAPED.
 // Without that the literal ends in the middle of the value and the rest is aiml — with a
 // SUBMITTED pipeline (cosmos doc/spec/96) that would be injected code.
@@ -265,8 +520,15 @@ std::string yamlQuoted(const std::string& value) {
 // A line `stage_N.set_attr "key" "value"`, only if there is something.
 std::string attrLine(const std::string& var, const char* key, const std::string& value) {
     if (value.empty()) return std::string();
-    return "      - call: [" + var + ".set_attr, \"" + std::string(key) + "\", \"" +
-           yamlQuoted(value) + "\"]\n";
+    // An attribute is a template the host fills per lane (`agent: "${arch}"`, F62-49): it
+    // is stored as written, not interpolated in the generated constructor.  aiml has no
+    // escape for `${`, so the `$` comes from a variable (`__dollar`, declared there).
+    std::string text = yamlQuoted(value), kept;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '$' && i + 1 < text.size() && text[i + 1] == '{') { kept += "${__dollar}"; continue; }
+        kept += text[i];
+    }
+    return "      - call: [" + var + ".set_attr, \"" + std::string(key) + "\", \"" + kept + "\"]\n";
 }
 
 std::string limitLine(const std::string& var, const char* key, int32_t value) {
@@ -284,6 +546,31 @@ bool isIdent(const std::string& name) {
 }
 
 } // namespace
+
+bool injectBuiltinModels(const std::string& text, std::string& out) {
+    if (text.find("ExeOptions") == std::string::npos) return false;
+    static const std::regex declared(R"((^|\n)\s*-?\s*model:\s*\n\s*name:\s*["']?ExeOptions["']?\s*(\n|$))");
+    static const std::regex inlineDecl(R"(model:\s*\{[^}]*name:\s*["']?ExeOptions\b)");
+    if (std::regex_search(text, declared) || std::regex_search(text, inlineDecl)) return false;
+    out = text;
+    if (!out.empty() && out.back() != '\n') out += "\n";
+    // Every field is spec/23 §5.1's, with its default (F62-27).  `env` empty = inherit,
+    // as an unset option does — a model has no "unset".
+    out += "- model:\n"
+           "    name: ExeOptions\n"
+           "    fields:\n"
+           "      - [cwd, string, \"\"]\n"
+           "      - [env, map<string:string>]\n"
+           "      - [shell, bool, false]\n"
+           "      - [timeout, i32, -1]\n"
+           "      - [capture, bool, false]\n"
+           "      - [stdin, string, \"\"]\n"
+           "      - [stdout, string, \"\"]\n"
+           "      - [stderr, string, \"\"]\n"
+           "      - [detach, bool, false]\n"
+           "      - [status_file, string, \"\"]\n";
+    return true;
+}
 
 bool sourceHasPipelineDecl(const std::string& text) {
     // Cheap and before parsing: only a top-level declaration
@@ -388,7 +675,15 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         const std::string headLayer     = textAt(pl, "steplayer");
         const std::string headRequires  = csvOf(pl["requires"]);
         const std::string headShares    = sharesOf(pl["shares"], where, pname, "pipeline", ok);
+        const std::string headSecrets   = secretsOf(pl["secrets"], where, pname, "pipeline", ok);
         const int32_t     headTimeout   = numAt(pl, "timeout");
+        // F62-159: the pipeline's `cache:` is the default of every stage.
+        const std::string headCache     = scalarOr(pl["cache"], "opaque");
+        if (!cacheKnown(headCache)) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': `cache: " + headCache +
+                      "` — there are `pure`, `resolved` and `opaque` (spec/62 §7)");
+            ok = false;
+        }
         const YAML::Node  headRes       = pl["resources"];
         const int32_t     headCpu       = numAt(headRes, "cpu");
         const int32_t     headPids      = numAt(headRes, "pids");
@@ -456,6 +751,11 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         // steps.  Here at compile time, so that the author finds out
         // before a run notices (the runtime checks it as well).
         std::set<std::string> declaredSteps;
+        // F62-33/F62-8: what each earlier step returns and how often it runs —
+        // a successor binds the value with the producer's type, and a `per: once`
+        // successor of a `per: lane` step gets a list over the lanes.
+        struct Produced { std::string type; std::string per; };
+        std::map<std::string, Produced> producedBy;
 
         ctor += "      - decl: [pipe_obj, pipeline, { call: [pipeline.new] }]\n";
         ctor += "      - call: [pipe_obj.set_name, \"" + pname + "\"]\n";
@@ -514,9 +814,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 const YAML::Node stg = stWrap["stage"] ? stWrap["stage"] : stWrap;
                 for (const char* bad : kUnsupportedStageFields) {
                     if (stg[bad]) {
-                        LOG_ERROR(where + ": pipeline '" + pname + "': stage field '" + bad +
-                                  "' is not covered yet and is therefore rejected "
-                                  "(spec/62 F62-111)");
+                        LOG_ERROR(where + ": pipeline '" + pname + "': `" + bad +
+                                  ":` on a stage does not say which step writes it — it belongs "
+                                  "on the step (spec/62 F62-111, F62-168)");
                         ok = false;
                     }
                 }
@@ -561,6 +861,41 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 const std::string sname = scalarOr(stg["name"], "stage" + std::to_string(stageNo));
                 const std::string svar  = "stage_" + std::to_string(stageNo);
                 declaredStages.insert(sname);
+                // F62-58/F62-111: `per` on the stage is inherited by its steps
+                // (innermost wins); `needs` is added to every step of it — only
+                // steps of EARLIER stages, which F62-9 checks as for a step.
+                const std::string stagePer = scalarOr(stg["per"], "lane");
+                if (stagePer != "lane" && stagePer != "once") {
+                    LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                              "': per is 'lane' or 'once', not '" + stagePer + "' (spec/62 §5.5)");
+                    ok = false;
+                }
+                // F62-58: what the stage says for its steps, the pipeline's where
+                // the stage says nothing.
+                std::vector<std::pair<std::string, std::string>> stageExec;
+                mergeExecDefaults(pl["exec_defaults"], stageExec, where, pname, "pipeline", ok);
+                mergeExecDefaults(stg["exec_defaults"], stageExec, where, pname, "stage '" + sname + "'", ok);
+                const YAML::Node stageHost = stg["host"] ? stg["host"] : pl["host"];
+                std::vector<std::string> stageNeeds;
+                if (stg["needs"]) {
+                    if (!stg["needs"].IsSequence()) {
+                        LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                                  "': `needs:` is a list of step names (spec/62 F62-111)");
+                        ok = false;
+                    } else {
+                        for (const auto& nd : stg["needs"]) {
+                            const std::string need = nd.Scalar();
+                            if (!declaredSteps.count(need)) {
+                                LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                                          "' needs '" + need + "' — that is no step of an earlier "
+                                          "stage (spec/62 F62-9, F62-111)");
+                                ok = false;
+                                continue;
+                            }
+                            stageNeeds.push_back(need);
+                        }
+                    }
+                }
                 // A stage carries ONE command or STEPS, never both
                 // (cosmos F106-11): otherwise it cannot be decided what runs first
                 // and what determines the outcome.
@@ -584,8 +919,67 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 if (stReq.empty()) stReq = headRequires;
                 const std::string stShares =
                     mergeShares(headShares, sharesOf(stg["shares"], where, pname, "stage", ok));
+                const std::string stSecrets =
+                    mergeSecrets(headSecrets, secretsOf(stg["secrets"], where, pname, "stage", ok));
                 int32_t stTimeout = numAt(stg, "timeout");
                 if (stTimeout == 0) stTimeout = headTimeout;
+
+                // ── reuse (spec/62 §9.1) ─────────────────────────────────
+                // F62-159: stage beats pipeline.  F62-160: `resolve:` takes the
+                // form of the stage — a line beside `run:`, a body beside
+                // `steps:`.  The stage's class is fixed after its steps
+                // (F62-161), so `stCacheEff` starts at the declared one.
+                // F62-167: a stage with secrets is opaque.  Inherited, the
+                // class falls to opaque; said on the stage, it is an error —
+                // the author claims a reuse that cannot be true.
+                const std::string stCache =
+                    scalarOr(stg["cache"], stSecrets.empty() ? headCache : std::string("opaque"));
+                if (!stSecrets.empty() && stCache != "opaque") {
+                    LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                              "' binds secrets and says `cache: " + stCache + "` — a stage "
+                              "with secrets is opaque (spec/62 F62-167)");
+                    ok = false;
+                }
+                if (!cacheKnown(stCache)) {
+                    LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                              "': `cache: " + stCache + "` — there are `pure`, `resolved` "
+                              "and `opaque` (spec/62 §7)");
+                    ok = false;
+                }
+                const YAML::Node stResolve = stg["resolve"];
+                std::string stProbe;   // the line of a run: stage
+                if (stResolve && stg["run"]) {
+                    if (!stResolve.IsScalar() || stResolve.Scalar().empty()) {
+                        LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                                  "': beside `run:` the probe is a shell line — `resolve: \"<command>\"` "
+                                  "(spec/62 F62-160/163)");
+                        ok = false;
+                    } else {
+                        stProbe = stResolve.Scalar();
+                    }
+                } else if (stResolve && !stResolve.IsSequence()) {
+                    LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                              "': beside `steps:` the probe is a body (a list), the default of "
+                              "its `resolved` steps (spec/62 F62-160/163)");
+                    ok = false;
+                }
+                if (stg["run"]) {
+                    // F62-163 = F62-16 on the stage, with the EFFECTIVE class.
+                    if (stCache == "resolved" && stProbe.empty() && !stResolve) {
+                        LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                                  "' is `resolved` but has no `resolve:` — the key would hold "
+                                  "nothing that moves with the name (spec/62 F62-16/163)");
+                        ok = false;
+                    }
+                    if (stCache == "pure" && stResolve) {
+                        LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                                  "' is `pure` and carries a `resolve:` — a probe belongs to "
+                                  "`resolved` (spec/62 F62-16/163)");
+                        ok = false;
+                    }
+                }
+                std::string stCacheEff = stCache;
+                bool sawStep = false;
                 const YAML::Node stRes = stg["resources"];
                 int32_t stCpu  = numAt(stRes, "cpu");
                 if (stCpu == 0) stCpu = headCpu;
@@ -627,7 +1021,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 ctor += attrLine(svar, "base",      stBase);
                 ctor += attrLine(svar, "requires",  stReq);
                 ctor += attrLine(svar, "shares",    stShares);
+                ctor += attrLine(svar, "secrets",   stSecrets);
                 ctor += attrLine(svar, "command",   textAt(stg, "run"));
+                ctor += attrLine(svar, "resolve",   stProbe);
                 ctor += limitLine(svar, "cpu",     stCpu);
                 ctor += limitLine(svar, "mem",     stMem);
                 ctor += limitLine(svar, "pids",    stPids);
@@ -637,17 +1033,29 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 if (stg["steps"] && stg["steps"].IsSequence()) {
                     for (const auto& spWrap : stg["steps"]) {
                         const YAML::Node sp = spWrap["step"] ? spWrap["step"] : spWrap;
-                        for (const char* bad : kUnsupportedStepFields) {
-                            if (sp[bad]) {
-                                LOG_ERROR(where + ": pipeline '" + pname + "': step field '" + bad +
-                                          "' is not covered yet and is therefore rejected "
-                                          "(spec/62 F62-111)");
+                        // F62-65: every key of a step is one it may have.
+                        if (sp.IsMap()) {
+                            for (auto kit = sp.begin(); kit != sp.end(); ++kit) {
+                                const std::string key = kit->first.Scalar();
+                                if (knownKey(key, kStepKeys, sizeof(kStepKeys) / sizeof(kStepKeys[0])))
+                                    continue;
+                                bool oldName = false;
+                                for (const OldName& on : kOldNames) if (key == on.old_key) oldName = true;
+                                if (oldName) continue;                      // reported with its new name below
+                                if (knownKey(key, kStageOnlyKeys, sizeof(kStageOnlyKeys) / sizeof(kStageOnlyKeys[0])))
+                                    LOG_ERROR(where + ": pipeline '" + pname + "': `" + key +
+                                              ":` is an attribute of the stage, not of a step — the "
+                                              "steps of a stage share where it runs (spec/62 F62-60)");
+                                else
+                                    LOG_ERROR(where + ": pipeline '" + pname + "': unknown key `" + key +
+                                              ":` on a step (spec/62 F62-65)");
                                 ok = false;
                             }
                         }
                         const std::string stepName =
                             scalarOr(sp["name"], "step" + std::to_string(stepNo));
-                        const std::string cache = scalarOr(sp["cache"], "opaque");
+                        // F62-159: step beats stage beats pipeline.
+                        const std::string cache = scalarOr(sp["cache"], stCache);
                         if (cache != "pure" && cache != "resolved" && cache != "opaque") {
                             LOG_ERROR(where + ": pipeline '" + pname + "': step '" + stepName +
                                       "': `cache: " + cache + "` — there are `pure`, `resolved` "
@@ -655,7 +1063,24 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                             ok = false;
                             continue;
                         }
-                        const std::string perMode = scalarOr(sp["per"], "lane");
+                        if (!stSecrets.empty() && cache != "opaque") {
+                            LOG_ERROR(where + ": pipeline '" + pname + "': step '" + stepName +
+                                      "' says `cache: " + cache + "` in a stage that binds "
+                                      "secrets — such a stage is opaque (spec/62 F62-167)");
+                            ok = false;
+                        }
+                        // F62-161: the weakest step decides the stage.
+                        if (!sawStep || cacheRank(cache) < cacheRank(stCacheEff)) stCacheEff = cache;
+                        sawStep = true;
+                        // F62-160: the stage's body is the probe of a
+                        // `resolved` step that brings none of its own.
+                        // (A default YAML::Node is a defined null and tests TRUE,
+                        // so "none" is a flag here, not an empty node.)
+                        const bool inheritProbe = !sp["resolve"] && cache == "resolved" &&
+                                                  stResolve && stResolve.IsSequence();
+                        const bool hasProbe = sp["resolve"] || inheritProbe;
+                        const YAML::Node spResolve = inheritProbe ? stResolve : sp["resolve"];
+                        const std::string perMode = scalarOr(sp["per"], stagePer);
                         if (perMode != "lane" && perMode != "once") {
                             LOG_ERROR(where + ": pipeline '" + pname + "': step '" + stepName +
                                       "': per is 'lane' or 'once', not '" + perMode +
@@ -681,7 +1106,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                       "(spec/62 F62-9)");
                             ok = false;
                         }
-                        std::vector<std::string> needNames;
+                        std::vector<std::string> needNames = stageNeeds;   // F62-111
                         if (sp["needs"] && sp["needs"].IsSequence()) {
                             for (const auto& nd : sp["needs"]) {
                                 const std::string need = nd.Scalar();
@@ -692,7 +1117,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                     ok = false;
                                     continue;
                                 }
-                                needNames.push_back(need);
+                                if (std::find(needNames.begin(), needNames.end(), need) == needNames.end())
+                                    needNames.push_back(need);
                             }
                         }
                         const std::string fnBase = "__pl_" + pname + "_" +
@@ -703,9 +1129,15 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         // variables in the body (F62-109).
                         std::string prelude;
                         std::vector<std::string> declaredArgs;
-                        if (sp["args"] && sp["args"].IsSequence()) {
-                            for (const auto& a : sp["args"]) {
-                                const std::string axis = a.Scalar();
+                        // F62-59: a step without `args:` has the stage's whole set — a
+                        // `per: once` step has no lane and so no axes (F62-115).
+                        const YAML::Node argsNode =
+                            sp["args"] ? sp["args"] : (perMode == "lane" ? stg["args"] : YAML::Node());
+                        if (argsNode && argsNode.IsSequence()) {
+                            for (const auto& a : argsNode) {
+                                // `[name, type]` as on a stage (§5.0) or just the name.
+                                const std::string axis =
+                                    a.IsSequence() && a.size() > 0 ? a[0].Scalar() : a.Scalar();
                                 if (!axisNames.count(axis)) {
                                     LOG_ERROR(where + ": pipeline '" + pname + "': step '" +
                                               stepName + "' uses the axis '" + axis +
@@ -740,8 +1172,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                             }
                         }
                         std::vector<std::string> hostNames;
-                        if (sp["host"] && sp["host"].IsSequence()) {
-                            for (const auto& h : sp["host"]) {
+                        const YAML::Node hostNode = sp["host"] ? sp["host"] : stageHost;   // F62-58
+                        if (hostNode && hostNode.IsSequence()) {
+                            for (const auto& h : hostNode) {
                                 const std::string hname = h.Scalar();
                                 // F62-17: host carries NAMES, never name=value — a
                                 // value in the source text would be a secret in the source text.
@@ -772,12 +1205,47 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                 ok = false;
                                 continue;
                             }
-                            prelude += "      - decl: [" + need +
-                                       ", string, { call: [step.need_result, \"" + need + "\"] }]\n";
+                            const Produced prod = producedBy.count(need) ? producedBy[need]
+                                                                         : Produced{"string", "lane"};
+                            const bool fanIn = (perMode == "once" && prod.per == "lane");
+                            prelude += needBinding(need, prod.type, fanIn);
                         }
                         prelude += "      - decl: [workspace, string, { call: [step.workspace] }]\n";
+                        // §5.2: host_env — exactly the names declared in `host:`,
+                        // nothing else, as the environment a pure step passes (F62-31).
+                        prelude += "      - decl: [host_env, map<string:string>]\n";
+                        for (const auto& hn : hostNames)
+                            prelude += "      - call: [host_env.put, \"" + hn + "\", " + hn + "]\n";
+                        // F62-61: the effective exec_defaults, as a value in the body.
+                        std::vector<std::pair<std::string, std::string>> stepExec = stageExec;
+                        mergeExecDefaults(sp["exec_defaults"], stepExec, where, pname,
+                                          "step '" + stepName + "'", ok);
+                        bool execEnv = false;
+                        if (!stepExec.empty()) {
+                            prelude += "      - decl: [__exec_defaults, ExeOptions]\n";
+                            for (const auto& [field, val] : stepExec) {
+                                prelude += "      - set: [__exec_defaults." + field + ", " + val + "]\n";
+                                if (field == "env") execEnv = true;
+                            }
+                        }
+                        // F62-31: a pure step passes env; where the call shows its options,
+                        // that is checked here, otherwise it is said.
+                        if (cache == "pure" && sp["body"]) {
+                            const int verdict = exeEnvVerdict(sp["body"], execEnv);
+                            if (verdict == 1) {
+                                LOG_ERROR(where + ": pipeline '" + pname + "': step '" + stepName +
+                                          "' is pure, and a sys.exe in it inherits the environment — "
+                                          "pass `env: host_env`, or set it in exec_defaults (spec/62 F62-31)");
+                                ok = false;
+                            } else if (verdict == 2) {
+                                LOG_WARNING(where + ": pipeline '" + pname + "': step '" + stepName +
+                                            "' is pure, and a sys.exe in it takes its options from a "
+                                            "value — whether it sets env is not visible here (spec/62 F62-31)");
+                            }
+                        }
 
                         const std::string retType = scalarOr(sp["return"], "i32");
+                        producedBy[stepName] = Produced{retType, perMode};
                         helpers += "- def:\n";
                         helpers += "    name: " + fnBase + "_body\n";
                         helpers += "    return: " + retType + "\n";
@@ -796,8 +1264,11 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                        "': environment incomplete —${__missing_env} (requires:, spec/62 §18.2)\"]\n";
                             helpers += "            - throw: \"requires: environment incomplete —${__missing_env}\"\n";
                         }
-                        if (sp["body"] && sp["body"].IsSequence())
-                            helpers += bodyBlock(sp["body"], "      ");
+                        if (sp["body"] && sp["body"].IsSequence()) {
+                            YAML::Node body = YAML::Clone(sp["body"]);
+                            if (!stepExec.empty()) seedExeOptionDecls(body);
+                            helpers += bodyBlock(body, "      ");
+                        }
                         else
                             helpers += "      - return: 0\n";
                         helpers += "\n";
@@ -807,18 +1278,27 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         // (§13.5h).  The author keeps writing `- return: rep`
                         // and needs to know nothing about set_result.  Only for types
                         // the channel carries: string or number (F62-118).
-                        const bool publishable =
+                        // F62-33/34: any other type goes through the channel in its
+                        // serialised form (spec/29) — the author writes `return: rep`
+                        // for a model as for a string, and the successor gets the model.
+                        const bool asText =
                             (retType == "string" || retType == "i32" || retType == "i64" ||
                              retType == "u32" || retType == "u64");
                         std::string bundledFn = fnBase + "_body";
-                        if (publishable) {
+                        if (retType != "void") {
                             helpers += "- def:\n";
                             helpers += "    name: " + fnBase + "_pub\n";
                             helpers += "    return: i32\n";
                             helpers += "    body:\n";
                             helpers += "      - decl: [pub_val, " + retType + ", { call: [" +
                                        fnBase + "_body] }]\n";
-                            helpers += "      - call: [step.set_result, pub_val]\n";
+                            if (asText) {
+                                helpers += "      - call: [step.set_result, pub_val]\n";
+                            } else {
+                                helpers += "      - decl: [pub_txt, string, { call: [sys.serialize, pub_val, \"" +
+                                           retType + "\"] }]\n";
+                                helpers += "      - call: [step.set_result, pub_txt]\n";
+                            }
                             helpers += "      - return: 0\n";
                             helpers += "\n";
                             bundledFn = fnBase + "_pub";
@@ -830,13 +1310,13 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         if (assertPure) bundleOpts += ", assert_pure: true";
                         bundleOpts += " }";
 
-                        if (sp["resolve"] && sp["resolve"].IsSequence()) {
+                        if (hasProbe && spResolve.IsSequence()) {
                             helpers += "- def:\n";
                             helpers += "    name: " + fnBase + "_resolve\n";
                             helpers += "    return: { type: string, lifetime: producer }\n";
                             helpers += "    body:\n";
                             helpers += prelude;
-                            helpers += bodyBlock(sp["resolve"], "      ");
+                            helpers += bodyBlock(spResolve, "      ");
                             helpers += "\n";
                         }
 
@@ -849,33 +1329,63 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         ctor += "      - call: [" + pvar + ".set_cache, CacheClass." + cache + "]\n";
                         for (const auto& axis : declaredArgs)
                             ctor += "      - call: [" + pvar + ".use_arg, \"" + axis + "\"]\n";
-                        if (sp["resolve"])
+                        for (const auto& hn : hostNames)
+                            ctor += "      - call: [" + pvar + ".use_host, \"" + hn + "\"]\n";
+                        if (hasProbe)
                             ctor += "      - call: [" + pvar + ".set_resolve, " + fnBase +
                                     "_resolve]\n";
-                        if (sp["on_fail"]) {
-                            std::string reach = sp["on_fail"].Scalar();
+                        const YAML::Node onFail = sp["on_fail"] ? sp["on_fail"] : stg["on_fail"];   // F62-58
+                        if (onFail) {
+                            std::string reach = onFail.Scalar();
                             // F62-94: `continue` is a keyword in aiml, the
                             // enum value is called `proceed`.  The same concept, two
                             // spellings — this is where the rewrite happens.
                             if (reach == "continue") reach = "proceed";
                             ctor += "      - call: [" + pvar + ".set_on_fail, OnFail." + reach + "]\n";
                         }
-                        if (sp["timeout"])
+                        // F62-58: a step without its own `timeout:` has the stage's, the
+                        // stage the pipeline's (the stage's also stays its limit, §18.3).
+                        const YAML::Node tmoNode =
+                            sp["timeout"] ? sp["timeout"] : (stg["timeout"] ? stg["timeout"] : pl["timeout"]);
+                        if (tmoNode && tmoNode.IsScalar())
                             ctor += "      - call: [" + pvar + ".set_timeout, " +
-                                    sp["timeout"].Scalar() + "]\n";
-                        if (sp["retry"])
+                                    tmoNode.Scalar() + "]\n";
+                        const YAML::Node retryNode = sp["retry"] ? sp["retry"] : stg["retry"];   // F62-58
+                        if (retryNode)
                             ctor += "      - call: [" + pvar + ".set_retry, " +
-                                    sp["retry"].Scalar() + "]\n";
+                                    retryNode.Scalar() + "]\n";
                         if (sp["pause_before"] && sp["pause_before"].Scalar() == "true")
                             ctor += "      - call: [" + pvar + ".set_pause_before, 1]\n";
                         if (perMode == "once")
                             ctor += "      - call: [" + pvar + ".set_per, Per.once]\n";
                         for (const auto& need : needNames)
                             ctor += "      - call: [" + pvar + ".add_need, \"" + need + "\"]\n";
+                        // F62-168: the output tree.
+                        if (sp["outputs"]) {
+                            if (!sp["outputs"].IsSequence()) {
+                                LOG_ERROR(where + ": pipeline '" + pname + "': step '" + stepName +
+                                          "': `outputs:` is a list of paths and globs (spec/62 F62-168)");
+                                ok = false;
+                            } else {
+                                for (const auto& o : sp["outputs"]) {
+                                    const std::string pat = o.Scalar();
+                                    if (pat.empty() || pat[0] == '/' || pat.find("..") != std::string::npos) {
+                                        LOG_ERROR(where + ": pipeline '" + pname + "': step '" + stepName +
+                                                  "': the output '" + pat + "' must lie in the workspace — "
+                                                  "relative, without '..' (spec/62 F62-168)");
+                                        ok = false;
+                                        continue;
+                                    }
+                                    ctor += "      - call: [" + pvar + ".add_output, \"" + yamlQuoted(pat) + "\"]\n";
+                                }
+                            }
+                        }
                         ctor += "      - call: [" + svar + ".add_step, " + pvar + "]\n";
                         ++stepNo;
                     }
                 }
+                // F62-164: the reader returns the resolved class.
+                ctor += attrLine(svar, "cache", stCacheEff);
                 ctor += "      - call: [pipe_obj.add_stage, " + svar + "]\n";
                 ++stageNo;
             }
@@ -900,6 +1410,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         result += "    name: " + fname + "\n";
         result += "    return: pipeline\n";
         result += "    body:\n";
+        if (ctor.find("${__dollar}") != std::string::npos)
+            result += "      - decl: [__dollar, string, \"$\"]\n";
         result += ctor;
         result += "\n";
     }

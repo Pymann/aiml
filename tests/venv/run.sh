@@ -97,6 +97,33 @@ printf 'archive' > "$REL/lib/wasm32/libaiml_wasm.a"; printf '3.1.74\n' > "$REL/l
 out=$("$REL/bin/aiml" venv "$WORK/vw" 2>&1); rc=$?
 check "lib/wasm32 next to the runtime comes along into the venv (F68-94)" \
   '[ $rc -eq 0 ] && cmp -s "$REL/lib/wasm32/libaiml_wasm.a" "$WORK/vw/lib/wasm32/libaiml_wasm.a" && cmp -s "$REL/lib/wasm32/emsdk.version" "$WORK/vw/lib/wasm32/emsdk.version"'
+
+# F68-139: the built-in aiml libraries of a release become @<name> in the venv.
+mkdir -p "$REL/lib/aiml-builtin/ui_test"
+cp "$ROOT/lib/ui_test/ui_test.aiml" "$REL/lib/aiml-builtin/ui_test/ui_test.aiml"
+printf '9.9.9\n' > "$REL/lib/aiml.version"
+rm -rf "$WORK/vb"; "$REL/bin/aiml" venv "$WORK/vb" >/dev/null 2>&1; rc=$?
+check "a release's built-in library is placed and entered as @ui_test (F68-139)" \
+  '[ $rc -eq 0 ] && cmp -s "$ROOT/lib/ui_test/ui_test.aiml" "$WORK/vb/lib/aiml-builtin/ui_test/ui_test.aiml" && grep -q "\"ui_test\": {\"path\": \"../aiml-builtin/ui_test\", \"version\": \"9.9.9\"}" "$WORK/vb/lib/aiml/aiml.packages.json"'
+mkdir -p "$WORK/uiproj"
+cat > "$WORK/uiproj/use.aiml" <<'EOT'
+- import: "@ui_test/ui_test.aiml"
+- def:
+    name: frame_noop
+    body:
+      - return: []
+- def:
+    name: main
+    return: i32
+    body:
+      - return: 0
+EOT
+OUTB=$(cd "$WORK/uiproj" && "$WORK/vb/bin/aiml" --check use.aiml 2>&1); rcb=$?
+check "a program in that venv imports @ui_test/ui_test.aiml (F68-139)" \
+  '[ $rcb -eq 0 ] && ! printf "%s" "$OUTB" | grep -q "^error"'
+"$WORK/vb/bin/aiml" venv "$WORK/vb2" >/dev/null 2>&1
+check "a venv made from that venv has it too (F68-139)" \
+  '[ -f "$WORK/vb2/lib/aiml-builtin/ui_test/ui_test.aiml" ] && grep -q "aiml-builtin/ui_test" "$WORK/vb2/lib/aiml/aiml.packages.json"'
 check "and on to a venv made from that venv (F68-94)" \
   '"$WORK/vw/bin/aiml" venv "$WORK/vw2" >/dev/null 2>&1 && [ -f "$WORK/vw2/lib/wasm32/libaiml_wasm.a" ]'
 mv "$VENV" "$WORK/moved"; MOVED="$WORK/moved"
@@ -246,6 +273,69 @@ check "install --all without a source is refused (F68-66)" \
   '[ $rc -ne 0 ] && echo "$out" | grep -q -- "--kontor"'
 out=$("$AIML" venv "$V2" remove gibtsnicht 2>&1); rc=$?
 check "removing something that is not installed is refused" '[ $rc -ne 0 ]'
+
+echo "── install --all --path (F68-68) ──"
+ALLD="$WORK/alltools"; mkdir -p "$ALLD/a-werkzeug" "$ALLD/b-zweites" "$ALLD/c-nix"
+cp -r "$TOOL/." "$ALLD/a-werkzeug/"; rm -rf "$ALLD/a-werkzeug/out" "$ALLD/a-werkzeug/werkzeug"
+cp "$TOOL/hallo.aiml" "$ALLD/b-zweites/"
+sed 's|"name": "werkzeug"|"name": "zweites"|' "$TOOL/exodus.json" > "$ALLD/b-zweites/exodus.json"
+printf '{ "name": "zweites", "version": "1.0.0", "programs": ["zweites"] }\n' > "$ALLD/b-zweites/aiml.tool.json"
+printf 'kein werkzeug\n' > "$ALLD/c-nix/README"
+VALL="$WORK/vall"; "$AIML" venv "$VALL" > /dev/null 2>&1
+out=$("$AIML" venv "$VALL" install --all --path "$ALLD" 2>&1); rc=$?
+check "install --all --path installs every tool in the directory (F68-68)" \
+  '[ $rc -eq 0 ] && [ -x "$VALL/bin/werkzeug" ] && [ -x "$VALL/bin/zweites" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -6
+check "a directory without aiml.tool.json is skipped with a line (F68-68)" 'echo "$out" | grep -q "c-nix"'
+check "the closing line counts installed, skipped and failed (F68-68)" \
+  'echo "$out" | tail -1 | grep -q "2 installed" && echo "$out" | tail -1 | grep -q "1 skipped" && echo "$out" | tail -1 | grep -q "0 failed"'
+out=$("$AIML" venv "$VALL" install --all --path "$ALLD/b-zweites" 2>&1); rc=$?
+check "a directory that is a tool itself is that one tool (F68-68)" '[ $rc -eq 0 ] && echo "$out" | tail -1 | grep -q "1 installed"'
+
+echo "── libraries from apt packages land in the venv (F68-58, F68-58a) ──"
+if command -v dpkg-deb >/dev/null && command -v ldd >/dev/null && [ -x /usr/bin/python3 ]; then
+    DEBS="$WORK/debs"; PKR="$WORK/pk_rt"; mkdir -p "$DEBS" "$PKR/usr/lib/x86_64-linux-gnu" "$PKR/DEBIAN"
+    printf 'int fakez(int x) { return x + 1; }\n' > "$WORK/fz.c"
+    cc -shared -fPIC -Wl,-soname,libfakez.so.1 "$WORK/fz.c" -o "$PKR/usr/lib/x86_64-linux-gnu/libfakez.so.1.0"
+    ln -s libfakez.so.1.0 "$PKR/usr/lib/x86_64-linux-gnu/libfakez.so.1"
+    ln -s libfakez.so.1 "$PKR/usr/lib/x86_64-linux-gnu/libfakez.so"
+    printf 'Package: libfakez1\nVersion: 2.0-1\nArchitecture: amd64\nMaintainer: t <t@t>\nDescription: t\n' > "$PKR/DEBIAN/control"
+    dpkg-deb --root-owner-group --build "$PKR" "$DEBS/libfakez1_2.0-1_amd64.deb" > /dev/null
+    DIG=$(sha256sum "$DEBS/libfakez1_2.0-1_amd64.deb" | cut -d' ' -f1)
+    PORT=$(/usr/bin/python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    (cd "$DEBS" && exec /usr/bin/python3 -m http.server "$PORT" --bind 127.0.0.1 > /dev/null 2>&1) & HSRV=$!
+    for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 0.1; done
+    LT="$WORK/libtool"; mkdir -p "$LT"
+    printf 'int fakez(int x);\nint main(void) { return fakez(6); }\n' > "$LT/main.c"
+    cat > "$LT/exodus.json" <<EOT
+{
+    "\$schema": "exodus.project.config-1.0",
+    "name": "fzprog", "version": "1.0.0", "output_type": "executable",
+    "sources": ["main.c"],
+    "apt_packages": [{ "name": "libfakez1", "version": "2.0-1", "arch": "amd64", "digest": "$DIG" }],
+    "compiler": { "name": "cc", "flags": [] },
+    "linker": { "name": "cc", "flags": ["-Wl,-rpath,\$ORIGIN/../lib"], "libraries": ["fakez"],
+                "library_paths": ["__exodus_cache/apt/libfakez1/amd64/2.0-1/payload/usr/lib/x86_64-linux-gnu"] },
+    "artifact_in_cwd": true
+}
+EOT
+    printf '{ "name": "fzprog", "version": "1.0.0", "programs": ["fzprog"] }\n' > "$LT/aiml.tool.json"
+    V7="$WORK/v7"; "$AIML" venv "$V7" > /dev/null 2>&1
+    out=$(AIML_DEB_URL="http://127.0.0.1:$PORT" "$AIML" venv "$V7" install fzprog --path "$LT" 2>&1); rc=$?
+    kill $HSRV 2>/dev/null; wait $HSRV 2>/dev/null
+    check "a tool with an apt package installs, no root (F68-58)" '[ $rc -eq 0 ] && [ -x "$V7/bin/fzprog" ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -6
+    check "the library it loads from the cache is in <venv>/lib under its SONAME, as a file (F68-58a)" \
+      '[ -f "$V7/lib/libfakez.so.1" ] && [ ! -L "$V7/lib/libfakez.so.1" ]'
+    check "libc is not copied (F68-58a)" '[ ! -e "$V7/lib/libc.so.6" ]'
+    check "the record lists the library (F68-58a)" 'grep -q "lib/libfakez.so.1" "$V7/lib/aiml/aiml.installed.json"'
+    rm -rf "$LT/__exodus_cache" "$AIML_CACHE/venv_tools/fzprog"
+    check "the program runs with the cache gone, from \$ORIGIN/../lib (F68-58a)" 'env -i "$V7/bin/fzprog"; [ $? -eq 7 ]'
+    out=$("$AIML" venv "$V7" remove fzprog 2>&1); rc=$?
+    check "remove takes the library out again (F68-58a)" '[ $rc -eq 0 ] && [ ! -e "$V7/lib/libfakez.so.1" ] && [ -f "$V7/lib/libaiml.so" ]'
+else
+    echo "  skip apt libraries into the venv (no dpkg-deb, ldd or python3)"
+fi
 
 echo "── install from a git repository (F68-50/51/52) ──"
 if command -v git > /dev/null 2>&1; then
@@ -455,6 +545,223 @@ else
     else
         echo "  skip publish (no git)"
     fi
+
+    echo "── §9: asset packages ──"
+    AV="$WORK/va"; "$AIML" venv "$AV" > /dev/null 2>&1
+    AP="$WORK/apkg/ui_icons"; mkdir -p "$AP/icons" "$AP/data"
+    cp tests/_asset_fixtures/basic/resources/textures/hammer.png "$AP/icons/"
+    printf '{"level": 7}\n' > "$AP/data/balance.json"
+    GEN="$SRV/generic/ui_icons"
+    apub() {  # apub <token> <version> [extra…] — publish $AP as ui_icons
+        local tok="$1" ver="$2"; shift 2
+        KONTOR_TOKEN="$tok" "$AIML" venv "$AV" asset publish ui_icons --version "$ver" --path "$AP" --kontor "$URL" "$@" 2>&1
+    }
+    out=$(env -u KONTOR_TOKEN "$AIML" venv "$AV" asset publish ui_icons --version 1.0.0 --path "$AP" --kontor "$URL" 2>&1); rc=$?
+    check "asset publish without a token is refused before the network (F68-125)" '[ $rc -ne 0 ] && echo "$out" | grep -q KONTOR_TOKEN && [ ! -e "$GEN" ]'
+    # one bad name at a time: refused, named, nothing sent (F68-122/124/125)
+    refused() {  # refused <label> <needle> — publish must fail naming <needle>, store untouched
+        out=$(apub stub-writer 1.0.0); rc=$?; needle="$2"
+        check "publish refuses $1, naming it, nothing sent (F68-125)" \
+          '[ $rc -ne 0 ] && echo "$out" | grep -qF -- "$needle" && [ ! -e "$GEN" ]'
+    }
+    cp "$AP/icons/hammer.png" "$AP/icons/Axe.png";           refused "an uppercase file name (F68-122)" "icons/Axe.png"; rm "$AP/icons/Axe.png"
+    mkdir -p "$AP/sub-dir"; cp "$AP/icons/hammer.png" "$AP/sub-dir/saw.png"; refused "a '-' in a directory (F68-122)" "sub-dir"; rm -r "$AP/sub-dir"
+    cp "$AP/icons/hammer.png" "$AP/icons/big__axe.png";      refused "a double underscore (F68-122)" "icons/big__axe.png"; rm "$AP/icons/big__axe.png"
+    cp "$AP/icons/hammer.png" "$AP/icons/hammer.PNG";        refused "an uppercase extension (F68-122)" "icons/hammer.PNG"; rm "$AP/icons/hammer.PNG"
+    echo x > "$AP/icons/notes.bak";                          refused "an extension that is no asset kind (F68-124)" "icons/notes.bak"; rm "$AP/icons/notes.bak"
+    ln -s hammer.png "$AP/icons/link.png";                   refused "a symbolic link (F68-124)" "icons/link.png"; rm "$AP/icons/link.png"
+    mkdir -p "$AP/other"; cp "$AP/icons/hammer.png" "$AP/other/hammer.jpg"
+    refused "a stem twice in one kind (F68-123)" "other/hammer.jpg"
+    check "and names the first one too (F68-123)" 'echo "$out" | grep -qF "icons/hammer.png"'
+    rm -r "$AP/other"
+    out=$(KONTOR_TOKEN=stub-writer "$AIML" venv "$AV" asset publish Ui-Icons --version 1.0.0 --path "$AP" --kontor "$URL" 2>&1); rc=$?
+    check "a package name that is no snake_case is refused (F68-122)" '[ $rc -ne 0 ] && echo "$out" | grep -q "Ui-Icons"'
+
+    out=$(apub stub-writer 1.0.0); rc=$?
+    check "asset publish puts <name>.tar.gz into kontor's generic store (F68-120/125)" \
+      '[ $rc -eq 0 ] && [ -f "$GEN/1.0.0/ui_icons.tar.gz" ] && echo "$out" | grep -q "sha256:"'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+    check "with the X-Checksum-Sha256 of the bytes it sent (F68-125)" \
+      '[ "$(cat "$GEN/1.0.0/ui_icons.tar.gz.sha256" 2>/dev/null)" = "$(sha256sum "$GEN/1.0.0/ui_icons.tar.gz" | cut -d" " -f1)" ]'
+    check "the archive's root is the package, no wrapper directory (F68-120)" \
+      'tar -tzf "$GEN/1.0.0/ui_icons.tar.gz" | grep -qx "icons/hammer.png" && tar -tzf "$GEN/1.0.0/ui_icons.tar.gz" | grep -qx "data/balance.json"'
+    cp "$GEN/1.0.0/ui_icons.tar.gz" "$WORK/assets_first.tgz"
+    out=$(apub stub-writer 1.0.0); rc=$?
+    check "a version kontor has is not published again (F68-125)" '[ $rc -ne 0 ] && echo "$out" | grep -q "already"'
+    out=$(apub stub-writer 1.0.0 --overwrite); rc=$?
+    check "--overwrite replaces it, and the bytes are reproducible (F68-125)" \
+      '[ $rc -eq 0 ] && echo "$out" | grep -q "^replaced" && cmp -s "$WORK/assets_first.tgz" "$GEN/1.0.0/ui_icons.tar.gz"'
+
+    out=$("$AIML" venv "$AV" asset install ui_icons --kontor "$URL" --version 1.0.0 2>&1); rc=$?
+    check "asset install from kontor lands in <venv>/assets/<name>/ (F68-121/126)" \
+      '[ $rc -eq 0 ] && [ -f "$AV/assets/ui_icons/icons/hammer.png" ] && [ -f "$AV/assets/ui_icons/data/balance.json" ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+    check "the record names source, version and digest (F68-126)" \
+      'grep -q "\"source\": \"kontor:$URL\"" "$AV/lib/aiml/aiml.assets.json" && grep -q "\"version\": \"1.0.0\"" "$AV/lib/aiml/aiml.assets.json" && grep -q "sha256:$(sha256sum "$GEN/1.0.0/ui_icons.tar.gz" | cut -d" " -f1)" "$AV/lib/aiml/aiml.assets.json"'
+    check "the blob was fetched into the cache, not into the venv (F68-126)" \
+      '[ -f "$WORK/cache/venv_assets/ui_icons/1.0.0/ui_icons.tar.gz" ] && [ -z "$(find "$AV" -name "*.tar.gz")" ]'
+    out=$("$AIML" venv "$AV" asset install ui_icons --kontor "$URL" --version 1.0.0 2>&1); rc=$?
+    check "the same digest again is a no-op (F68-126)" '[ $rc -eq 0 ] && echo "$out" | grep -q "installed already"'
+
+    # a program finds the package's assets by stem — no --asset-roots (F68-121/128)
+    mkdir -p "$WORK/aprog" "$WORK/elsewhere/much/deeper"
+    cat > "$WORK/aprog/useassets.aiml" <<'EOT'
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [tex, gl_texture, { call: [gl.tex, "hammer"] }]
+      - if:
+          condition: { eq: [tex, null] }
+          then:
+            - print: ["FAIL hammer"]
+            - call: [sys.exit, 1]
+      - decl: [cfg, string, { call: [io.read_asset, "balance"] }]
+      - print: ["balance ${cfg}"]
+      - return: 0
+EOT
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" useassets.aiml 2>&1); rc=$?
+    check "the JIT finds a texture and a data asset of the package by stem (F68-121)" \
+      '[ $rc -eq 0 ] && echo "$out" | grep -q "balance {\"level\": 7}"'
+    [ $rc -eq 0 ] || echo "$out" | grep -v "no owner" | tail -3
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" useassets.aiml -o "$WORK/aprog/useassets.o" 2>&1); rc=$?
+    if [ $rc -eq 0 ] && g++ -o "$WORK/aprog/useassets" "$WORK/aprog/useassets.o" -L"$AV/lib" -laiml \
+         "-Wl,-rpath,$AV/lib" -lpthread -ldl 2> "$WORK/alink.err"; then
+        out=$(cd "$WORK/elsewhere/much/deeper" && "$WORK/aprog/useassets" 2>&1); rc=$?
+        check "an AOT program finds them from another directory: absolute paths (F68-128)" \
+          '[ $rc -eq 0 ] && echo "$out" | grep -q "balance {\"level\": 7}"'
+        check "the object registers the package's files by absolute path (F68-128)" \
+          'grep -qaF "$AV/assets/ui_icons/icons/hammer.png" "$WORK/aprog/useassets.o"'
+    else
+        bad "compile/link the AOT asset program (rc=$rc)"; echo "$out" | tail -3; head -3 "$WORK/alink.err"
+    fi
+    mkdir -p "$WORK/aprog/own"; cp "$AP/icons/hammer.png" "$WORK/aprog/own/hammer.png"
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" --asset-roots=own useassets.aiml 2>&1); rc=$?
+    check "a stem in the project and in a package is the duplicate of spec/44_7 (F68-121)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "duplicate stem"'
+
+    # a second package that clashes with the installed one
+    AQ="$WORK/apkg/ui_more"; mkdir -p "$AQ/x"; cp "$AP/icons/hammer.png" "$AQ/x/hammer.png"
+    out=$(KONTOR_TOKEN=stub-writer "$AIML" venv "$AV" asset publish ui_more --version 1.0.0 --path "$AQ" --kontor "$URL" 2>&1); rc=$?
+    check "publish refuses a stem an installed package has, naming it (F68-123/125)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "ui_icons" && [ ! -e "$SRV/generic/ui_more" ]'
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$AQ" -czf "$WORK/ui_more.tar.gz" x
+    out=$("$AIML" venv "$AV" asset install ui_more --path "$WORK/ui_more.tar.gz" 2>&1); rc=$?
+    check "install refuses it too, naming both packages, nothing placed (F68-123/126)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "ui_icons" && echo "$out" | grep -q "ui_more" && [ ! -e "$AV/assets/ui_more" ]'
+
+    # the update: 1.1.0 drops balance.json and brings golem.png
+    rm "$AP/data/balance.json"; rmdir "$AP/data"; cp tests/_asset_fixtures/basic/resources/textures/golem.png "$AP/icons/"
+    out=$(apub stub-writer 1.1.0); rc=$?
+    out=$("$AIML" venv "$AV" asset install ui_icons --kontor "$URL" --version 1.1.0 2>&1); rc=$?
+    check "another version is the update, no file of the old one left (F68-121/126)" \
+      '[ $rc -eq 0 ] && [ -f "$AV/assets/ui_icons/icons/golem.png" ] && [ ! -e "$AV/assets/ui_icons/data" ] && grep -q "\"version\": \"1.1.0\"" "$AV/lib/aiml/aiml.assets.json"'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+    BADT="$WORK/badtree"; mkdir -p "$BADT/icons"; cp "$AP/icons/hammer.png" "$BADT/icons/Hammer.png"
+    tar --sort=name --mtime=@0 -C "$BADT" -czf "$WORK/ui_icons_bad.tar.gz" icons
+    out=$("$AIML" venv "$AV" asset install ui_icons --path "$WORK/ui_icons_bad.tar.gz" 2>&1); rc=$?
+    check "a refused archive leaves the installed version in use (F68-122/126)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "icons/Hammer.png" && [ -f "$AV/assets/ui_icons/icons/golem.png" ] && grep -q "\"version\": \"1.1.0\"" "$AV/lib/aiml/aiml.assets.json" && [ -z "$(ls -A "$AV/assets" | grep -v "^ui_icons$")" ]'
+    out=$("$AIML" venv "$AV" asset list 2>&1); rc=$?
+    check "asset list names version, source and digest (F68-127)" \
+      '[ $rc -eq 0 ] && echo "$out" | grep -q "ui_icons 1.1.0" && echo "$out" | grep -q "kontor:$URL" && echo "$out" | grep -q "sha256:"'
+    out=$("$AIML" venv "$AV" asset remove ui_icons 2>&1); rc=$?
+    check "asset remove takes the directory and the record (F68-127)" \
+      '[ $rc -eq 0 ] && [ ! -e "$AV/assets/ui_icons" ] && ! grep -q ui_icons "$AV/lib/aiml/aiml.assets.json"'
+    out=$("$AIML" venv "$AV" asset install ui_more --path "$WORK/ui_more.tar.gz" 2>&1); rc=$?
+    check "with ui_icons gone, ui_more installs from a local archive (F68-126)" \
+      '[ $rc -eq 0 ] && [ -f "$AV/assets/ui_more/x/hammer.png" ] && grep -q "\"source\": \"path:$WORK/ui_more.tar.gz\"" "$AV/lib/aiml/aiml.assets.json"'
+
+    echo "── §10: aiml venv update ──"
+    # GitHub's release API, as files the stub serves (F68-130)
+    RELD="$WORK/rel"; mkdir -p "$RELD" "$SRV/repos/Pymann/aiml" "$SRV/dl"
+    mkrel() {  # mkrel <tag> [extra lib] — a release tarball as package_release.sh makes one
+        local tag="$1" n="aiml-$1-linux-x86_64"
+        rm -rf "$RELD/$n"; mkdir -p "$RELD/$n/bin" "$RELD/$n/lib/wasm32"
+        cp "$AIML" "$RELD/$n/bin/aiml"
+        cp "$(dirname "$AIML")/../libaiml/libaiml.so" "$RELD/$n/lib/libaiml.so"
+        echo "$tag" > "$RELD/$n/lib/aiml.version"
+        echo "bundled $tag" > "$RELD/$n/lib/libbundled.so.1"
+        echo "wasm $tag" > "$RELD/$n/lib/wasm32/libaiml_wasm.a"
+        mkdir -p "$RELD/$n/lib/aiml-builtin/ui_test"                 # F68-139
+        echo "# ui_test of $tag" > "$RELD/$n/lib/aiml-builtin/ui_test/ui_test.aiml"
+        [ -n "${2:-}" ] && echo "only $tag" > "$RELD/$n/lib/$2"
+        mkdir -p "$SRV/dl/$tag"
+        tar -C "$RELD" -czf "$SRV/dl/$tag/$n.tar.gz" "$n"
+        (cd "$SRV/dl/$tag" && sha256sum "$n.tar.gz" > "$n.tar.gz.sha256")
+    }
+    mkrel v1.0.3.0; mkrel v1.0.10.0 libnew_only.so.1; mkrel v1.0.9.9; mkrel v2.0.0.2; mkrel v1.0.2.4
+    echo "0000000000000000000000000000000000000000000000000000000000000000  aiml-v1.0.9.9-linux-x86_64.tar.gz" \
+      > "$SRV/dl/v1.0.9.9/aiml-v1.0.9.9-linux-x86_64.tar.gz.sha256"
+    asset() { printf '{"name":"%s","browser_download_url":"%s/dl/%s/%s"}' "$2" "$URL" "$1" "$2"; }
+    rel() {  # rel <tag> <draft> <prerelease>
+        local n="aiml-$1-linux-x86_64.tar.gz"
+        printf '{"tag_name":"%s","draft":%s,"prerelease":%s,"assets":[%s,%s]}' "$1" "$2" "$3" \
+          "$(asset "$1" "$n")" "$(asset "$1" "$n.sha256")"
+    }
+    printf '[%s,%s,%s,%s,%s,%s,{"tag_name":"git-abc1234","draft":false,"prerelease":false,"assets":[]}]\n' \
+      "$(rel v2.0.0.2 false true)" "$(rel v1.0.11.0 true false)" "$(rel v1.0.10.0 false false)" \
+      "$(rel v1.0.9.9 false false)" "$(rel v1.0.3.0 false false)" "$(rel v1.0.2.8 false false)" \
+      > "$SRV/repos/Pymann/aiml/releases"
+    export AIML_GITHUB_API="$URL"
+    VU="$WORK/vu"; "$AIML" venv "$VU" > /dev/null 2>&1
+    echo "v1.0.2.8" > "$VU/lib/aiml.version"
+    "$AIML" venv "$VU" asset install ui_more --path "$WORK/ui_more.tar.gz" > /dev/null 2>&1
+    # An entry somebody else put there must survive the update untouched.
+    printf '{"packages": {\n  "keepme": {"path": "keepme", "sha256": "abc"}\n}}\n' > "$VU/lib/aiml/aiml.packages.json"
+    cp "$VU/lib/aiml/aiml.packages.json" "$WORK/packages.before"
+    out=$("$AIML" venv "$VU" update --check 2>&1); rc=$?
+    check "--check names the newest release of the venv's major (F68-131/132)" \
+      '[ $rc -eq 0 ] && echo "$out" | grep -q "v1.0.2.8 → v1.0.10.0" && [ ! -d "$WORK/cache/venv_update/v1.0.10.0" ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+    out=$("$AIML" venv "$VU" update 2>&1); rc=$?
+    check "update takes v1.0.10.0: no draft, no other major, 10 > 9 (F68-131)" \
+      '[ $rc -eq 0 ] && [ "$(cat "$VU/lib/aiml.version")" = v1.0.10.0 ] && echo "$out" | grep -q "v1.0.2.8 → v1.0.10.0"'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+    check "bin/aiml, the runtime, the bundled and the wasm32 files are the release's (F68-133)" \
+      'cmp -s "$RELD/aiml-v1.0.10.0-linux-x86_64/bin/aiml" "$VU/bin/aiml" && [ "$(cat "$VU/lib/libbundled.so.1")" = "bundled v1.0.10.0" ] && [ -f "$VU/lib/libnew_only.so.1" ] && [ "$(cat "$VU/lib/wasm32/libaiml_wasm.a")" = "wasm v1.0.10.0" ]'
+    check "aiml --version says it (F68-117)" '"$VU/bin/aiml" --version | grep -q "v1.0.10.0"'
+    check "the built-in libraries are the release's too (F68-139)" \
+      '[ "$(cat "$VU/lib/aiml-builtin/ui_test/ui_test.aiml")" = "# ui_test of v1.0.10.0" ] && grep -q "\"ui_test\": {\"path\": \"../aiml-builtin/ui_test\", \"version\": \"v1.0.10.0\"}" "$VU/lib/aiml/aiml.packages.json"'
+    check "the record names version, source, digest and files (F68-133)" \
+      'grep -q "\"version\": \"v1.0.10.0\"" "$VU/lib/aiml/aiml.release.json" && grep -q "github:Pymann/aiml" "$VU/lib/aiml/aiml.release.json" && grep -q "sha256:" "$VU/lib/aiml/aiml.release.json" && grep -q "lib/libnew_only.so.1" "$VU/lib/aiml/aiml.release.json"'
+    # Every entry of the table stays as it was; the release's built-in libraries are added
+    # (F68-139) — one package per line, the trailing comma aside.
+    entries_kept() { sed -n 's/^  \("[^"]*": {.*}\),\{0,1\}$/\1/p' "$1" | sort > "$1.entries"
+                     sed -n 's/^  \("[^"]*": {.*}\),\{0,1\}$/\1/p' "$2" | sort > "$2.entries"
+                     [ -s "$1.entries" ] && [ -z "$(comm -23 "$1.entries" "$2.entries")" ]; }
+    check "the tables and the asset packages stay (F68-133)" \
+      'entries_kept "$WORK/packages.before" "$VU/lib/aiml/aiml.packages.json" && [ -f "$VU/assets/ui_more/x/hammer.png" ] && grep -q ui_more "$VU/lib/aiml/aiml.assets.json"'
+    check "the download stayed in the cache (F68-132)" \
+      '[ -f "$WORK/cache/venv_update/v1.0.10.0/aiml-v1.0.10.0-linux-x86_64.tar.gz" ] && [ -z "$(find "$VU" -name "*.tar.gz")" ]'
+    out=$("$AIML" venv "$VU" update 2>&1); rc=$?
+    check "again: up to date, nothing done (F68-131)" '[ $rc -eq 0 ] && echo "$out" | grep -q "up to date"'
+    out=$("$AIML" venv "$VU" update --version v1.0.3.0 2>&1); rc=$?
+    check "--version takes an older release back, the newer one's library goes (F68-131/133)" \
+      '[ $rc -eq 0 ] && [ "$(cat "$VU/lib/aiml.version")" = v1.0.3.0 ] && [ ! -e "$VU/lib/libnew_only.so.1" ] && [ "$(cat "$VU/lib/libbundled.so.1")" = "bundled v1.0.3.0" ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+    out=$("$AIML" venv "$VU" update --version v2.0.0.2 2>&1); rc=$?
+    check "another major is refused: a new venv, not an update (F68-131)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "major" && [ "$(cat "$VU/lib/aiml.version")" = v1.0.3.0 ]'
+    out=$("$AIML" venv "$VU" update --version v1.0.9.9 2>&1); rc=$?
+    check "a wrong .sha256 is refused, both sums named, nothing changed (F68-132)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "0000000000000000" && [ "$(cat "$VU/lib/aiml.version")" = v1.0.3.0 ]'
+    VB="$WORK/vb"; "$AIML" venv "$VB" > /dev/null 2>&1; rm -f "$VB/lib/aiml.version"
+    out=$("$AIML" venv "$VB" update 2>&1); rc=$?
+    check "a venv without a released version is refused without --version (F68-131)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q -- "--version"'
+    out=$("$AIML" venv "$VB" update --version v1.0.10.0 2>&1); rc=$?
+    check "and --version takes it to a release (F68-131)" '[ $rc -eq 0 ] && [ "$(cat "$VB/lib/aiml.version")" = v1.0.10.0 ]'
+    # kontor's generic store: the venv layout, no wrapper (F68-130/132)
+    mkdir -p "$SRV/generic/aiml/v1.0.10.0" "$RELD/kv"
+    cp -r "$RELD/aiml-v1.0.10.0-linux-x86_64/bin" "$RELD/aiml-v1.0.10.0-linux-x86_64/lib" "$RELD/kv/"
+    echo "# aiml venv" > "$RELD/kv/env"
+    tar -C "$RELD/kv" -czf "$SRV/generic/aiml/v1.0.10.0/aiml-x86_64-linux.tar.gz" bin lib env
+    out=$("$AIML" venv "$VU" update --kontor "$URL" --version v1.0.10.0 2>&1); rc=$?
+    check "an update from kontor's generic store (F68-130)" \
+      '[ $rc -eq 0 ] && [ "$(cat "$VU/lib/aiml.version")" = v1.0.10.0 ] && grep -q "kontor:$URL" "$VU/lib/aiml/aiml.release.json" && [ -f "$VU/env" ] && head -1 "$VU/env" | grep -q "^# aiml venv —"'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+    unset AIML_GITHUB_API
     kill $STUB 2>/dev/null
 fi
 

@@ -106,8 +106,19 @@ IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
         } else if (ty->isIntegerTy(32)) {
             strVal = StringUtils::intToString(ctx, val);
         } else if (ty->isIntegerTy(16)) {
+            // spec/09_1 §2: signed unless the declared type is unsigned (-5 printed as 65531).
+            const bool unsignedTy = declaredTypeOfExpr(part.get()).rfind("u", 0) == 0;
             strVal = StringUtils::intToString(ctx,
-                ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty()));
+                unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
+                           : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
+        } else if (ty->isIntegerTy(8) && (declaredTypeOfExpr(part.get()) == "i8" ||
+                                          declaredTypeOfExpr(part.get()) == "u8")) {
+            // spec/09_1 §2: an i8/u8 is a number.  A bool is stored as an i8 too, so only
+            // the declared type tells them apart; without one an i8 stays a bool.
+            const bool unsignedTy = declaredTypeOfExpr(part.get()) == "u8";
+            strVal = StringUtils::intToString(ctx,
+                unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
+                           : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
         } else if (ty->isIntegerTy(8)) {
             // bool (u8) — show as "true" / "false"
             llvm::Value* cond     = ctx.builder.CreateICmpNE(val, ctx.builder.getInt8(0));
@@ -272,8 +283,11 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
                  bool ownedTemp = false;
                  for (auto& fr : ctx.stmtTempStack) for (llvm::Value* t : fr) if (t == initVal) ownedTemp = true;
                  if (ownedTemp) consumeStringTemp(initVal);
-                 else ctx.builder.CreateCall(ctx.getFunction("aiml_str_incref", ctx.builder.getVoidTy(),
-                          {llvm::PointerType::get(ctx.context, 0)}), { initVal });
+                 else {   // spec/61 §4.1: share a managed source, copy a foreign one
+                     auto* i8pS = llvm::PointerType::get(ctx.context, 0);
+                     initVal = ctx.builder.CreateCall(ctx.getFunction("aiml_str_share", i8pS, {i8pS}),
+                                                      { initVal }, "ctor_field_share");
+                 }
              }
              ctx.builder.CreateStore(initVal, fieldPtr);
              // spec/61 §6.2: an owning ptr<T> member takes the box over — the local it came
@@ -551,7 +565,7 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         if (ctx.getLLVMType(varName) || varName == "string" || varName == "i32" || varName == "i64" || varName == "u8" || varName == "f32" || varName == "f64")
             return ctx.ir_gen->getInt32(0);
 
-        LOG_ERROR(ctx.fmtLoc(var->sourceNode) + "Undefined variable: " + baseName);
+        LOG_ERROR(ctx.fmtLoc(var->sourceNode) + "Undefined variable: " + baseName + " (no global, no define)");   // spec/72 F72-6
         return nullptr;
     }
     

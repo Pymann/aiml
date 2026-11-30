@@ -10,6 +10,7 @@
 #include <iostream>
 #include <cstdlib>   // std::getenv (AIML_SIZETRACE)
 #include <cstring>   // strlen (bareTypeName)
+#include <set>
 #include <vector>
 #include <llvm/TargetParser/Triple.h>
 
@@ -2721,12 +2722,15 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 if (iv && iv->getType()->isPointerTy() && !ownedTemp) {
                     llvm::Type* i8p = llvm::PointerType::get(ctx.context, 0);
                     if (ctx.memV3) {
-                        // spec/61 §4: SHARE the borrow (incref) — the slot owns a shared ref, freed
-                        // by its scope-drop decref. Immutable → same content, no dup.
-                        llvm::Function* inc = ctx.getFunction("aiml_str_incref",
-                            ctx.builder.getVoidTy(), {i8p});
-                        ctx.builder.CreateCall(inc, { iv });
-                        // initVal stays `iv` (the shared buffer)
+                        // spec/61 §4: SHARE the borrow — the slot owns a shared ref, freed by its
+                        // scope-drop decref.  §4.1: a source without a header (a buffer of the
+                        // runtime) is copied instead, so the slot never holds foreign memory.
+                        bool initIsLiteral = false;
+                        if (auto* lit = dynamic_cast<LiteralExpr*>(decl->initialValue.get())) initIsLiteral = lit->type == "string";
+                        if (!initIsLiteral) {   // a literal is static (rule 6): kept as is
+                            llvm::Function* sh = ctx.getFunction("aiml_str_share", i8p, {i8p});
+                            initVal = ctx.ir_gen->wrap(ctx.builder.CreateCall(sh, { iv }, "managed_share"));
+                        }
                     } else {
                         llvm::Function* dup = ctx.getFunction("aiml_str_dup", i8p, {i8p});
                         initVal = ctx.ir_gen->wrap(ctx.builder.CreateCall(dup, { iv }, "managed_dup"));
@@ -3153,6 +3157,24 @@ bool Compiler::borrowReadInfo(Expr* value, std::string& meth, std::string& recv)
         || rt.rfind("TimeSeries<", 0) == 0 || rt == "VecStore";
     if (!borrowSource) { meth.clear(); recv.clear(); return false; }
     return true;
+}
+
+// spec/61 §4.1: `x.field` where x is a struct the RUNTIME fills and owns (it is handed to the
+// program by reference, a field is a borrow of the runtime's string).
+bool Compiler::isRuntimeStructMemberRead(Expr* value) {
+    static const std::set<std::string> kRuntimeStructs = {
+        "StepRun", "rpc_event", "mirror_event", "zip_entry", "tar_entry", "VecResult",
+    };
+    auto* ve = dynamic_cast<VariableExpr*>(value);
+    if (!ve) return false;
+    const size_t dot = ve->name.find('.');
+    if (dot == std::string::npos || ve->name.find('.', dot + 1) != std::string::npos) return false;
+    Symbol* sym = resolveVariable(ve->name.substr(0, dot));
+    if (!sym) return false;
+    std::string tn = sym->typeName;
+    for (const char* wrap : {"ref<", "ptr<"})
+        if (tn.rfind(wrap, 0) == 0 && tn.back() == '>') tn = tn.substr(std::strlen(wrap), tn.size() - std::strlen(wrap) - 1);
+    return kRuntimeStructs.count(tn) > 0;
 }
 
 bool Compiler::isContainerBorrowRead(Expr* value) {
@@ -4077,7 +4099,11 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             llvm::Value* slot   = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
             if (newRaw && newRaw->getType()->isPointerTy()) {
                 llvm::Type* i8p = llvm::PointerType::get(ctx.context, 0);
-                if (rhsWasOwnedStringTemp) {
+                // spec/61 §4 rule 6: a string LITERAL is static and never freed — the slot can
+                // hold it as is (a move without a reference); only a runtime source needs §4.1.
+                bool rhsIsLiteral = false;
+                if (auto* lit = dynamic_cast<LiteralExpr*>(setStmt->value.get())) rhsIsLiteral = lit->type == "string";
+                if (rhsWasOwnedStringTemp || rhsIsLiteral) {
                     llvm::Function* mv = ctx.getFunction("aiml_str_assign_move",
                         ctx.builder.getVoidTy(), {i8p->getPointerTo(), i8p});
                     ctx.builder.CreateCall(mv, { slot, newRaw });
@@ -4702,15 +4728,22 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 // temp, so they keep their incref and 322e0a0 stays intact.
                 bool borrowReadSrc = isContainerBorrowRead(setStmt->value.get())
                     && !rhsWasOwnedStringTemp;
+                // spec/61 §4.1: a string member of a RUNTIME struct (`run.step_key`,
+                // `ev.method`) belongs to the runtime, which releases its reference itself —
+                // the field must take its own, or the runtime's release frees the field's
+                // string (and a later drop of the field releases the runtime's).
+                if (!borrowReadSrc && !rhsWasOwnedStringTemp)
+                    borrowReadSrc = isRuntimeStructMemberRead(setStmt->value.get());
                 if (finalTypeName == "string"
                     && ((dynamic_cast<VariableExpr*>(setStmt->value.get())
                          && (memberDeepCopy || srcIsManagedString || ctx.isRefcountModel(sym->typeName)))
                         || borrowReadSrc)) {
                     llvm::Value* sv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
                     if (sv && sv->getType()->isPointerTy()) {
+                        // spec/61 §4.1: share a managed source, copy a foreign one.
                         llvm::Type* i8p = llvm::PointerType::get(ctx.context, 0);
-                        llvm::Function* inc = ctx.getFunction("aiml_str_incref", ctx.builder.getVoidTy(), {i8p});
-                        ctx.builder.CreateCall(inc, { sv });
+                        llvm::Function* sh = ctx.getFunction("aiml_str_share", i8p, {i8p});
+                        val = ctx.ir_gen->wrap(ctx.builder.CreateCall(sh, { sv }, "field_share"));
                     }
                 }
                 // spec/61 §7.0: a bare string LITERAL source is a raw .rodata pointer (no refcount
@@ -6116,7 +6149,11 @@ void Compiler::visitIfStmt(IfStmt* ifStmt) {
     if (!ifStmt->condition) return;
     
     IRValue* condVal = visitExpression(ifStmt->condition.get());
-    if (!condVal) return;
+    if (!condVal) {   // spec/05: never drop the statement silently
+        LOG_ERROR(ctx.fmtLoc(ifStmt->condition->sourceNode) +
+                  "the condition of `if:` yields no value — a dictionary or an unknown operator? (spec/05)");
+        return;
+    }
     
     condVal = conditionToI1(ctx, condVal, "to_bool");
     // spec/61 (T1c): free the condition's owned-string temps before branching (the boolean is already
@@ -6170,7 +6207,11 @@ void Compiler::visitWhileStmt(WhileStmt* whileStmt) {
     ctx.ir_gen->setInsertPoint(loopBB);
     addTempResetPoint(ctx);
     IRValue* condVal = visitExpression(whileStmt->condition.get());
-    if (!condVal) return;
+    if (!condVal) {   // spec/05: never drop the loop silently
+        LOG_ERROR(ctx.fmtLoc(whileStmt->condition->sourceNode) +
+                  "the condition of `while:` yields no value — a dictionary or an unknown operator? (spec/05)");
+        return;
+    }
     
     condVal = conditionToI1(ctx, condVal, "while_cond_bool");
     // spec/61 (T1c): free the while-condition's owned-string temps each iteration (evaluated here in

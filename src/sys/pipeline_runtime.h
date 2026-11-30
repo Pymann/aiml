@@ -37,6 +37,8 @@ void    aiml_step_set_per(void* step, int32_t per);
 // input_keys (F62-114) — order and failure reach, no data flow
 // (F62-113).
 void    aiml_step_add_need(void* step, const char* name);
+void    aiml_step_add_output(void* step, const char* pattern);   // spec/62 F62-168
+void    aiml_step_use_host(void* step, const char* name);        // spec/62 F62-7, §8
 
 // spec/62 §5.7 / F62-90: the body sets its own outcome.  Effect only
 // while a step is running (thread-local, lanes may run in threads).
@@ -53,6 +55,9 @@ char*   aiml_step_host(const char* name);
 // may be read (F62-119).
 void    aiml_step_set_result(const char* value);
 char*   aiml_step_need_result(const char* name);
+int32_t aiml_step_need_results_fill(const char* name, void* list);   // F62-8: one per lane
+void    aiml_step_note_child(int64_t pid, int64_t monitor);          // F62-40: sys.exe reports its children
+void    aiml_step_forget_child(int64_t pid);                         // F62-40: reaped, pid may be reused
 
 void*   aiml_stage_new(void);
 void    aiml_stage_set_name(void* stage, const char* name);
@@ -101,6 +106,7 @@ void    aiml_pipeline_set_parallel(void* pipe, int32_t n);
 // spec/62 §4.3: one workspace per (lane, stage).  Not key material
 // (F62-107) — otherwise no hit would survive moving the project.
 void    aiml_pipeline_set_workspace_root(void* pipe, const char* root);
+void    aiml_pipeline_set_store(void* pipe, const char* dir);    // spec/62 F62-24
 
 // ── spec/62 §20: reading what was compiled ──────────────────────────────────
 //

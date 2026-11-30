@@ -14,9 +14,13 @@ out again (`ufo layer apply`), so a venv is built once and then only moved aroun
   bin/<tool>                     installed tools: cosmos · kontor · ufo (§6)
   lib/libaiml.so                 the runtime library AOT programs link against
   lib/aiml/aiml.packages.json    the venv's package table (spec/21 §3.1)
+  lib/aiml-builtin/<name>/…      the aiml libraries that come with the compiler (F68-139)
   lib/aiml/aiml.installed.json   what `install` placed, and where it came from (§6; only
                                  once something is installed)
   lib/aiml/<package>/…           installed packages, one directory each
+  lib/aiml/aiml.assets.json      the asset packages `asset install` placed (§9)
+  lib/aiml/aiml.release.json     the release `update` placed (§10; only once updated)
+  assets/<name>/…                asset packages, one directory each, the venv's asset root (§9)
   env                            the environment, for `. <venv>/env`
 ```
 
@@ -122,6 +126,7 @@ aiml venv <dir> install <name> --git <url> [--ref <tag|branch|commit>]
 aiml venv <dir> install <name> --path <dir>
 aiml venv <dir> install <name> --kontor <url> [--version <v>]      (§6.1)
 aiml venv <dir> install --all --kontor <url>                       (§6.1, F68-66)
+aiml venv <dir> install --all --path <dir>                         (F68-68)
 aiml venv <dir> publish [<name>] [--path <dir>] --kontor <url> [--overwrite]   (§6.3)
 aiml venv <dir> list
 aiml venv <dir> remove <name>
@@ -197,9 +202,24 @@ aiml venv <dir> remove <name>
 - **F68-57** **Installing again is the update.**  The same name at the same commit with the same
   file list is a no-op (it says so and exits 0).  A different commit replaces: the old files are
   removed first, so a renamed program leaves nothing behind.
-- **F68-58** `install` **does not touch the system.**  No apt, no `/etc`, no `sudo`.  A tool that
-  needs system libraries (cosmos needs libldap and xmlsec1) says so in its own project; the venv
-  layer sits on a base image that has them (cosmos doc/spec/111 §111.10).
+- **F68-58** `install` **does not touch the system, and brings the libraries itself**
+  (revised 2026-11-26).  No apt run as root, no `/etc`, no `sudo` — but a tool that needs system
+  libraries no longer needs a base image that has them.  It pins them as `apt_packages` in its
+  project (cosmos: libldap, xmlsec1); its build fetches them into the build cache (F68-100, the
+  user's own cache, no root), and the install places every shared library a built program or
+  library **loads from that cache** into `<venv>/lib/` (F68-58a).
+- **F68-58a** **Which libraries.**  After the build, the install asks the loader which libraries
+  each placed program and library resolves (`ldd`), and copies those whose path lies inside the
+  build cache (`$EXODUS_CACHE`, else the tree's `__exodus_cache`) into `<venv>/lib/` under the name
+  the program asks for (its SONAME), the real file, not the link.  A library the loader finds
+  in the system stays the system's.  The loader and libc (`ld-linux*`, `libc.so.6`, `libm`,
+  `libpthread`, `libdl`, `librt`) are never copied: they belong to the system's loader, and a libc
+  that does not match it does not start.  The copies are files of the install: the record
+  (F68-56) lists them, `remove` deletes them, and an update replaces them.  A file of that name
+  that another install placed already stays and is shared; one that a different install placed
+  with **different bytes** ends the install naming both tools.  With F68-55's
+  `RUNPATH $ORIGIN/../lib` the program finds them in the venv, also on a machine without the
+  cache.  No `ldd` (a libc without it) → nothing is copied, and the install says so in one line.
 - **F68-59** The installed tools travel **with the venv**: `push:` of the venv stage (F68-40) and
   `ufo layer apply` (F68-41) carry `bin/`, `lib/` and the two tables, so a venv layer is a
   toolbox, not just a compiler.
@@ -250,6 +270,13 @@ toolbox: the venv, and a URL.
   and a 9rooms in there must not stop the install of cosmos.  A build that fails is a failure, and
   the command ends non-zero after reporting; the closing line counts installed, skipped and
   failed.
+- **F68-68** **`install --all --path <dir>` installs every tool in a directory.**  `<dir>` itself,
+  if it carries an `aiml.tool.json`; otherwise each directory directly inside it, sorted by name,
+  that carries one — the local counterpart of F68-66, for a checkout of several tool repositories
+  next to each other.  A directory inside it without `aiml.tool.json` is skipped with a line.  Each
+  tool is installed as `install <name> --path <its directory>` (F68-50) under the `name` of its
+  `aiml.tool.json`; a failure is reported and the next tool is installed, and the closing line
+  counts installed, skipped and failed (exit 1 when one failed).
 - **F68-67** **What this is not.**  No signature is checked: whoever may write to that kontor
   decides what its name serves, and TLS is what protects the way there.  No mirror list, no
   downgrade protection, no "latest" that moves — `list` records the digest that was installed, and
@@ -344,10 +371,12 @@ written again by the admin, the next version beside it, and an install of what w
 ## 7. Building — `aiml build` (decided 2026-11-25)
 
 A tool used to be built by exodus, a Python build tool, so a venv that could install had to have
-Python and exodus next to it.  exodus is the build system of **aiml itself** (171 pinned apt
-packages, C++ sources, wasm); what an aiml **tool** needs from it is two steps — compile the entry
-file, link the objects — and those the compiler does itself now.  exodus stays for the build of
-aiml; nothing in a venv needs it.
+Python and exodus next to it.  What an aiml **tool** needs from it is two steps — compile the entry
+file, link the objects — and those the compiler does itself.  Since 2026-11-26 `aiml build` also
+does what exodus did for **aiml itself**: it fetches the pinned apt packages (§7.2) and git
+packages (§7.3), compiles C and C++ sources and archives static libraries (§7.4), so the
+compiler, its runtime and its wasm32 runtime build from their own project files without exodus
+and without Python.
 
 ```
 aiml build [-c <config.json>]… [--all]
@@ -360,38 +389,49 @@ aiml build [-c <config.json>]… [--all]
   carries that `$schema`, sorted by file name.  Every path in it is relative to the **working
   directory** (exodus' `source_root: "."`), also for a file in a subdirectory
   (cosmos `runtime/exodus-rt.json`).
-- **F68-81** **What is read**: `name`, `output_type` (`executable` or `shared_lib`), `sources`
-  (`.aiml` files and glob patterns of them, and `.o` files taken as they are), `compiler.name`,
-  `search_paths` (`-I`) and `defines` (`-D`) as exodus passed them, `linker.name` (default `cc`), `linker.flags`, `linker.libraries`, `linker.library_paths`, `linker.rpath`
-  (default `true`), `artifact_in_cwd`, `asset_directories` and `env`.  `version`, `license`,
-  `pre_compilation`, `pre_linkage` and `post_linkage` (F68-87).
-  `optimization`, `debug`, `warnings`, `jobs`, `compiler.flags` and `compiler.lang_standard` are
-  accepted and
-  ignored: for an `.aiml` source exodus passed none of them on either, so ignoring them builds the
-  same binary.
-- **F68-82** **What is refused, by name**: `output_type` `static_lib`, C/C++ sources,
-  `apt_packages`, `git_packages`, a hook that is no `.aiml` file (F68-87) and any path containing
-  `__exodus_cache` — those are the build system of aiml and of the wasm client, not of a tool, and
-  a build that silently skipped them would build something else.  The message says „needs
-  exodus".  `output_type: wasm` is no longer among them (F68-88, 2026-11-25); its emsdk comes from
-  the environment like the native linker does, so `git_packages` stays refused there too.  A tool whose `configs` (F68-53) avoid them installs; `--all` over a directory that has
-  one of them fails, as `exodus build --all` would without emsdk.
+- **F68-81** **What is read**: `name`, `output_type` (`executable`, `shared_lib`, `static_lib`,
+  `wasm`), `sources` (`.aiml` and C/C++ files and glob patterns of them — `**` matches any number
+  of directories, as in exodus; a pattern that matches nothing adds nothing, as in exodus, only a
+  path that is not there and a configuration left with no source at all are errors — and `.o`
+  files taken as they are), `compiler.name`,
+  `search_paths` (`-I`) and `defines` (`-D`) as exodus passed them, `linker.name` (default `cc`,
+  `ar` for `static_lib`), `linker.flags`, `linker.libraries`, `linker.library_paths`,
+  `linker.rpath` (default `true`), `linker.script` (`-T`), `linker.map_file` (`-Wl,-Map=`),
+  `artifact_in_cwd`, `asset_directories`, `env`, `apt_packages` (§7.2), `git_packages` (§7.3),
+  `version`, `license`, `pre_compilation`, `pre_linkage` and `post_linkage` (F68-87).  For C/C++
+  sources also `compiler.flags`, `compiler.lang_standard`, `optimization`, `debug`, `warnings` and
+  `werror` (F68-111).  For an `.aiml` source exodus passed none of these on, so they do not reach
+  the aiml compiler — except `defines`, which since 2026-11-29 reach every `.aiml` compile as
+  `--define <name>=<JSON value>` (spec/72 F72-1).  `jobs` and `-j <n>` set how many compiles run at once (F68-112).  Every other
+  field (`misra_*`, `clang_*`, `architecture`, `src_pattern_for_headers`, …) is read by no build
+  step and ignored.  `compiler.version` and the `version` of each `dependencies` entry are read as
+  pins (§7.5, F68-114); the rest of `dependencies` is not used by the build.
+- **F68-82** **What is refused, by name** (revised 2026-11-26): `conan_packages` that are not
+  empty, a hook that is no `.aiml` file (F68-87), and a source that is neither `.aiml`, `.o`, nor
+  C/C++ (`.c`, `.cc`, `.cpp`, `.cxx`).  A build that silently skipped them would build something
+  else; the message names the field.  `apt_packages` (§7.2), `git_packages` (§7.3), C/C++ sources
+  and `output_type: static_lib` (§7.4) and paths into `__exodus_cache` (F68-101) were refused
+  until 2026-11-26 with „needs exodus" and are built now.
 - **F68-83** **Compile**: for each `.aiml` source,
   `<compiler> <source> -o <build>/<source without .aiml>.o [--asset-roots=<dirs>]` with
   `<build> = out/<name>/` (exodus' `build_root`).  The compiler writes the objects of the modules
   the source imports next to that object (`<dir>_<file>_aiml.o`); the build directory is emptied
   first, so every `.o` in it belongs to this build and **all of them are linked**.  Incremental
   work is the compiler's object cache (`$AIML_CACHE`, spec/29_2 §12), not a second one here.
+  A configuration with C/C++ sources keeps its build directory instead (F68-112); its `.aiml`
+  sources then compile into `<build>/aiml/`, which is emptied the same way and all of whose
+  objects are linked.
 - **F68-84** **Link**: `<linker> <objects> -o <output> [-shared] <linker.flags>
   -L<path>… [-Wl,-rpath,<path>]… -l<lib>…`, in that order, as exodus did — so a RUNPATH that
   starts with `$ORIGIN` from `linker.flags` stays first (F68-55).  An rpath entry containing `:`
-  is left out (it would split the RUNPATH).  The output is `<name>` (`lib<name>.so` for
-  `shared_lib`, a `lib` prefix not doubled) in the working directory with `artifact_in_cwd`, else
-  in `<build>`.  The linker stays an external program — `g++`/`cc`, whatever `linker.name`
+  goes through a colon-free alias (F68-102).  The output is `<name>` (`lib<name>.so` for
+  `shared_lib`, `lib<name>.a` for `static_lib` (F68-113), a `lib` prefix not doubled) in the
+  working directory with `artifact_in_cwd`, else in `<build>`.  `linker.script` adds
+  `-T<script>` and `linker.map_file` `-Wl,-Map=<file>` after the flags.  The linker stays an external program — `g++`/`cc`, whatever `linker.name`
   says — and missing → exit 1, named.
-- **F68-85** **Placeholders** are those of F68-23 and nothing else: `$AIML_VENV`, then `$AIML`,
-  in every compiler/linker name, flag, path and `env` value; `$ORIGIN` reaches the linker as those
-  seven characters.  An unresolvable placeholder ends the build naming `. <venv>/env`.  `env`
+- **F68-85** **Placeholders** are those of F68-23 and `__exodus_cache` (F68-101), nothing else:
+  `$AIML_VENV`, then `$AIML`, in every compiler/linker name, flag, path and `env` value; `$ORIGIN`
+  reaches the linker as those seven characters.  An unresolvable placeholder ends the build naming `. <venv>/env`.  `env`
   is set for the compile and the link.
 - **F68-86** **No shell.**  Every command is run with its arguments as given (the `runProg` of
   §6), so nothing in a configuration is interpreted.  Each command is printed before it runs.
@@ -435,9 +475,98 @@ its wasm tests) build without exodus too.
   another version ends the build naming both („built with emsdk 3.1.74, but emcc is 4.0.1 —
   activate emsdk 3.1.74").  An archive and an emcc of different versions do not link reliably
   (§8), and a mismatch found by the linker an hour later names neither.  A linker that cannot be
-  run ends the build the same way, naming `$EMCC`.  The emsdk itself is the environment's
-  (`. <emsdk>/emsdk_env.sh`, or `$EMCC`): a build that cloned one, as exodus' `git_packages` did,
-  would put a compiler into every project's tree.
+  run ends the build the same way, naming `$EMCC`.  The emsdk is the environment's
+  (`. <emsdk>/emsdk_env.sh`, or `$EMCC`) or a `git_packages` entry of the configuration (§7.3,
+  since 2026-11-26) whose path `linker.name` names — aiml's own `exodus-wasm-runtime.json` pins
+  emsdk that way.
+
+### 7.2 apt packages — `apt_packages` (decided 2026-11-26)
+
+What `exodus pkg install` and `tools/ci/fetch_pinned_debs.py` did for the pinned Ubuntu packages,
+the build does itself, before anything is compiled — in the user's own cache, without root.
+
+- **F68-100** **The cache is exodus'.**  An entry `{ "name", "version", "arch", "digest",
+  "required" }` is a `.deb` at `<cache>/apt/<name>/<arch>/<version>/_download/` and its unpacked
+  content at `…/payload/`.  `<cache>` is `$EXODUS_CACHE`, else `<working directory>/__exodus_cache`
+  — the directory exodus fills, so either tool uses what the other fetched.  A package whose
+  `payload/` exists next to a `.deb` with the pinned digest is used as it is, nothing is fetched.
+- **F68-100a** **Fetching** (every package not present, before the `pre_compilation` hook):
+  `apt-get download <name>:<arch>=<version>` in `_download/` where `apt-get` is on `PATH` — it reads
+  the mirror index and needs no root; when it finds nothing (Ubuntu drops superseded point
+  releases from the index), the permanent copy `<base>/<name>_<version>_<arch>.deb`, then
+  `…_all.deb`, with the runtime's own HTTP client (proxy from the environment, redirects).  The
+  version in the file name is without its epoch (`1:18.1.3-1ubuntu1` → `18.1.3-1ubuntu1`).
+  `<base>` is `$AIML_DEB_URL`, else `https://launchpad.net/ubuntu/+archive/primary/+files`.  The
+  `.deb` is unpacked with `dpkg-deb -x`, else (no dpkg) with `ar x` and `tar -xf data.tar.*`.
+- **F68-100b** **The digest decides.**  The sha256 of the `.deb` must be the pinned `digest`; a
+  different one ends the build naming both sums — nothing unverified is unpacked.  A fetch goes
+  to a directory of its own and replaces the cached entry only once it is verified and unpacked:
+  a cached entry whose `.deb` is not the pinned one is fetched again, and if that fails the build
+  ends and the cache is **left as it was** (exodus' cache holds such entries; they are not this
+  build's to delete).  An entry without `digest` is used, and one line names the sum to pin.
+  The build **does not write its configuration** (`exodus pkg install` wrote `digest` back): a
+  build whose file changes under it could not be read from that file.
+- **F68-100c** **`required: false`**: a package that cannot be fetched is skipped with a line.
+  A required one ends the build, naming the package and both places it looked.
+- **F68-100d** **Links across packages.**  A `-dev` package's `libfoo.so → libfoo.so.1` points into
+  its runtime package, which is unpacked into another payload, so the link is broken.  Once every
+  package is present, a broken link in a payload of the configuration whose target's file name is
+  a file in another of its payloads is made to point there (absolute); one whose target is in
+  none of them is removed, with a line naming it — the runtime package is missing from the
+  configuration (exodus' rule).
+- **F68-100e** **Paths are the configuration's.**  The `search_paths` and `library_paths` that
+  name payload directories are written in the configuration (`exodus pkg install` put them
+  there); the build adds no path of its own, and it resolves no `Depends:` — the configuration
+  pins every package it needs, so two builds of one file fetch the same packages.
+- **F68-101** **`__exodus_cache`** in a compiler or linker name, a flag, a path or an `env` value
+  becomes the absolute `<cache>`, as exodus' `_expand_cache` did.  It may also name a file of a
+  git package (F68-107).
+- **F68-102** **A colon in an rpath.**  Debian versions with an epoch put a `:` into a cache path
+  (`…/libllvm18/amd64/1:18.1.3-1ubuntu1/…`), and `:` separates RUNPATH entries.  Such a
+  `library_paths` entry gets the alias `<cache>/rpath/<its path below the cache, ':' written as
+  %3a>`, a symlink to the real directory, and the rpath takes the alias.  A colon path outside the
+  cache cannot be aliased and is left out of the rpath with a line.
+
+### 7.3 git packages — `git_packages` (decided 2026-11-26)
+
+- **F68-105** **Where.**  An entry `{ "name", "repo", "ref", "digest", "setup_commands",
+  "required" }` is a clone at `<cache>/git/<name>/<commit>/`.  With a `digest` (a commit) whose
+  directory exists, nothing is fetched.  Otherwise `git clone --depth 1 [--branch <ref>] <repo>`
+  (`ref` `HEAD` or empty: the default branch); when a `digest` is pinned and the clone is at
+  another commit, `git fetch --depth 1 origin <digest>` and `git checkout --detach <digest>`
+  follow, and a commit that cannot be fetched ends the build naming both.  Without `digest` one
+  line names the commit to pin.  `git` comes from `PATH`; missing → named.
+- **F68-106** **`setup_commands`** run in the clone, in order, each an argv without a shell
+  (F68-86) — after the clone, and again in a later build only while they have not all succeeded
+  once (a marker `.aiml_setup_done` in the clone says they have).  A failing command ends the build
+  naming it (`required: false`: the package is skipped with a line).
+- **F68-107** **`current`.**  `<cache>/git/<name>/current` is a link to the commit directory, so a
+  configuration says `__exodus_cache/git/emsdk/current/upstream/emscripten/em++` without the
+  commit (exodus' link).
+- **F68-108** Git packages are fetched after the apt packages and before the `pre_compilation`
+  hook, in the order given.
+
+### 7.4 C and C++ sources, static libraries (decided 2026-11-26)
+
+- **F68-110** **Sources** with the extension `.c`, `.cc`, `.cpp` or `.cxx` are compiled with
+  `compiler.name` (default `cc`) to `<build>/<source path, extension replaced by .o>`.
+- **F68-111** **The compile line is exodus':**  `<compiler> <compiler.flags> -c <source> -o <object>
+  -MMD -MP [-std=c++<lang_standard> | -std=c<lang_standard>] -O<optimization> [-g] -W<w>…
+  [-Werror] -I<search_path>… -D<define>…`, with exodus' defaults (`optimization` `"0"`, `debug`
+  true, `warnings` `["all", "extra"]`, `werror` false).  `-std` is `c++…` for `.cc`, `.cpp`,
+  `.cxx` and `c…` for `.c`.
+- **F68-112** **Incremental and parallel.**  A configuration with C/C++ sources keeps its build
+  directory.  An object is compiled again when it is missing, or older than its source, than the
+  configuration file, than the compiler (when `compiler.name` is a path), or than a file its
+  `.d` names, or when a file the `.d` names is gone; otherwise one line says it is up to date.
+  `-j <n>` (or `jobs`; default: the number of processors) compiles run at once.  The first
+  failure lets the running compiles finish, links nothing and ends the build naming the source.
+  The link takes the sources' objects in source order, then the objects of `.aiml` sources
+  (F68-83).
+- **F68-113** **`output_type: static_lib`** is `<linker> rcs <output> <objects>` with `linker.name`
+  (default `ar`; `emar` for wasm32 objects).  The archive is removed first, so a source that left
+  the configuration leaves no member behind.  No flags, libraries or rpath — an archive links
+  nothing.
 
 Tests: `tests/build/run.sh` — an executable and a shared library from one `.aiml` file that
 imports a module (the side object is linked), `-c` several times and `--all` by `$schema`, a
@@ -448,8 +577,109 @@ order with their variables, a hook's file seen by the compile, a failing hook en
 missing hook and a `.py` hook refused; for wasm (F68-88/89) against a stand-in emcc the compile
 line, the `.ll` of module and import on the link line, `--preload-file`, no rpath, an emcc of
 another emsdk refused, a native object and `git_packages` refused — and, where the CI has emsdk
-and the wasm32 runtime, a real build that node runs with the module's output and exit code.  `tests/venv/run.sh`
-installs with `PATH` free of exodus and Python.
+and the wasm32 runtime, a real build that node runs with the module's output and exit code.
+§7.2–§7.4: C and C++ sources with `lang_standard`, defines and include paths, a second build that
+compiles nothing, a touched header that compiles its source again, a `static_lib` linked into a
+program, `-j`; apt packages from a local archive over HTTP (`$AIML_DEB_URL`): fetched and unpacked
+into exodus' layout, the digest checked (a wrong one refused, nothing unpacked), a cached package
+not fetched again, a `-dev` link repaired across payloads, an optional package that is not there
+skipped, a colon path aliased in the RUNPATH; a git package from a local repository at a pinned
+commit with its setup command run once, `current`, and its file used through `__exodus_cache`.
+`tests/venv/run.sh` installs with `PATH` free of exodus and Python, `install --all --path` over a
+directory of tools (one without `aiml.tool.json` skipped), and a tool whose library comes from an
+apt package: the library lands in `<venv>/lib/`, the program runs with the cache deleted, and
+`remove` takes the library out again.
+
+### 7.5 Version pins — `compiler.version` and `dependencies[].version` (decided 2026-11-26)
+
+A tool is built against one aiml and works next to certain versions of its neighbours (ufo,
+kontor).  Until now that knowledge lived outside the repository: in a CI variable that falls back
+to the newest release, or nowhere.  A green build then proves nothing about the aiml it will meet
+in a venv, and an incompatibility is found by whoever runs it next.  The pin belongs into the
+build configuration, versioned with the code it describes, and a mismatch must be said at once,
+not after an hour of compiling.
+
+```json
+"compiler": {
+  "name": "$AIML",
+  "version": { "ge": "1.0.2.7", "lt": "1.1" }
+},
+"dependencies": [
+  { "name": "ufo",    "version": { "eq": "0.1.0" } },
+  { "name": "kontor", "version": { "ge": "0.1.0", "lt": "0.2" } }
+]
+```
+
+- **F68-114** **No new file, no new format.**  The pin lives in the exodus project file the tool
+  already has (F68-80): `compiler.version` for the compiler, `version` of a `dependencies` entry
+  for a neighbour.  The format keeps its `$schema` (`exodus.project.config-1.0`): both keys are
+  optional, a file without them builds exactly as before.  Only the configuration that builds the
+  tool's main program needs a pin; a repository with many configurations (cosmos) pins in that
+  one, and the others build unchecked.
+- **F68-115** **A range is an object of comparisons**, the keywords of aiml's own comparisons:
+  `eq`, `gt`, `ge`, `lt`, `le`.  Several keys hold together (and): `{ "ge": "1.0.2.7", "lt":
+  "1.1" }` is a range.  `eq` stands alone — `eq` next to another key is an error, and so is a
+  range that admits nothing (`{ "gt": "2", "lt": "1" }`).  A bare string is **not** shorthand for
+  `eq`: a pin is always written as what it is.  An unknown key is an error naming it (`"gte"` must
+  not become a pin that never applies).
+- **F68-116** **Comparison is numeric, segment by segment.**  A version is dot-separated
+  non-negative integers; a leading `v` is dropped, so the tag `v1.0.2.7` and `1.0.2.7` are the same
+  version.  A missing segment counts as 0: `lt: "1.1"` means below `1.1.0.0`, and `1.0.10` is
+  greater than `1.0.9`.  Anything else in a pin (`1.0-rc1`, `latest`, a sha) is an error in the
+  configuration; it is not compared as text.
+- **F68-117** **The compiler knows its version.**  The release carries it — `aiml --version` prints
+  the version the package step was given (`v1.0.2.7`), and the venv's runtime directory carries
+  the same line as `lib/aiml.version`, copied by `aiml venv` like `wasm32/` (F68-94).  A build
+  from a commit (`git-<sha>`, F68-90's packaging of untagged runs) has **no comparable version**:
+  every pin on it counts as a mismatch, with that reason, so a pin is never silently satisfied by
+  a build nobody released.
+- **F68-118** **A mismatch warns at once and does not stop the build.**  `aiml build` checks the
+  pins of a configuration **before compiling anything** (as F68-89 does for emsdk) and writes one
+  line per mismatch to stderr, in a fixed form that a host can recognise:
+
+  ```
+  aiml: version-mismatch compiler aiml 1.0.3.0 not in {ge 1.0.2.7, lt 1.1} (exodus-cosmosd.json)
+  aiml: version-mismatch dependency ufo 0.2.0 not in {eq 0.1.0} (exodus-cosmosd.json)
+  ```
+
+  The build goes on and its exit code is unaffected: an incompatibility is a **signal**, not a
+  failure — the pin may be stale, and a tool that builds and passes its tests against a newer aiml
+  is information, not breakage.  What a host does with the line is the host's: cosmos marks the
+  step magenta (spec/62 F62-47).  A dependency is checked against the version installed in the
+  active venv (`aiml venv <dir> list`); one that is not installed is a mismatch with that reason.
+- **F68-119** **exodus reads the same keys.**  exodus' model accepts `compiler.version` and a range
+  as `Dependency.version`, with the rules of F68-115 and F68-116, and warns the same way.  Two readers
+  of one format must not disagree on what a pin means.
+
+Tests: `tests/build/run.sh` — a configuration whose pin admits the running compiler builds without
+a line; one whose pin excludes it builds and prints exactly one `version-mismatch` line; `eq`
+with `lt`, an unknown key, an empty range and `1.0-rc1` are each refused naming the key; `v1.0.2.7`
+equals `1.0.2.7`; `1.0.10` is greater than `1.0.9`; a `git-<sha>` compiler mismatches every pin.
+
+### 7.6 Variants of one configuration — `extends` and `abstract` (decided 2026-11-29)
+
+Two builds of one program (spec/72 §3: with and without a licence check) differ in a define and a
+name.  Copying the whole configuration for that makes two files that drift; a variant says only how
+it differs.
+
+- **F68-135** **`extends`** names another configuration, relative to the directory of the file
+  that says it.  The other one is read first (and its own `extends` before it), then this file is
+  laid over it: an object (`defines`, `linker`, `compiler`, `env`, …) is merged key by key, at
+  every depth; everything else — a string, a number, a list such as `sources` or
+  `apt_packages` — is **replaced** by this file's value.  A chain is allowed, a cycle is an error
+  that names the files.  `extends` and `abstract` themselves are not inherited.
+- **F68-136** **`abstract: true`** marks a configuration that exists to be extended.  `--all`
+  skips it; `-c` on it is an error (`<file> is abstract — build a configuration that extends it`).
+- **F68-137** **One name, one build.**  Two configurations of one `aiml build` call that end up
+  with the same `name` are an error before anything is built: both would build into
+  `out/<name>/` and write the same artifact.
+- **F68-138** **Only `aiml build` resolves `extends`.**  A tool that reads a configuration for
+  something else — exodus itself, `exodus pkg install` for `dependencies` — sees the file as
+  written; a variant that needs a package of its own therefore names it in the base, or the package
+  is installed for both.
+
+Tests: `tests/build_extends/run.sh` (merge of objects, replacement of lists, chain, cycle,
+`abstract` with `-c` and `--all`, the same name twice, defines reaching the program).
 
 ## 8. The wasm32 runtime in the release (decided 2026-11-25)
 
@@ -478,6 +708,15 @@ aiml-<version>-linux-x86_64/
   links it against the **packaged** archive (not `out/`) with the line of F68-92 and the emsdk
   named in `emsdk.version`, and runs it with that emsdk's node; the exit code must be 42, like
   the native smoke test.
+- **F68-139** *(2026-11-29)* **Libraries that come with the compiler.**  Every directory
+  `lib/<name>/` of the aiml repository (today `lib/ui_test/`, spec/44_9 §6.1) is packaged into the
+  release as `lib/aiml-builtin/<name>/` (`tools/ci/package_release.sh`).  `aiml venv <dir>` copies
+  the `aiml-builtin/` next to the runtime it takes into `<dir>/lib/aiml-builtin/` and enters each
+  library in the venv's table as `<name>` with the path `../aiml-builtin/<name>` and the release's
+  version — so a program built with the venv writes `- import: "@ui_test/ui_test.aiml"`.
+  `aiml venv update` (§10) replaces them with the new release's.  An entry of that name that
+  points elsewhere (a tool installed under it, F68-54) is left alone.  A runtime without
+  `aiml-builtin/` (a build tree) brings none; there the file is imported by its path.
 - **F68-94** `aiml venv <dir>` copies `lib/wasm32/` along when the runtime it takes has a
   `wasm32/` directory next to it (the release layout and a venv made from a venv), so
   `$AIML_VENV/lib/wasm32` is where a project finds it.  Without one, nothing is copied and
@@ -486,3 +725,154 @@ aiml-<version>-linux-x86_64/
 Tests: packaging itself (F68-90, F68-91, F68-93) in CI; `tests/venv/run.sh` for F68-94 — a
 release-shaped directory with `lib/wasm32/` gives a venv with the same two files, one without it
 gives a venv without `lib/wasm32/`.
+
+## 9. Asset packages — `aiml venv <dir> asset …` (decided 2026-11-26)
+
+Assets (spec/44_7) that a project does not keep in its own repository — a texture set, a sound
+bank, a font family — come into a venv as **asset packages**: blobs in kontor's generic store,
+fetched by name and version like a tool (§6.1), and found by every compile and every run of the
+venv's compiler without a line in the project's configuration.
+
+```
+aiml venv <dir> asset install <name> --kontor <url> --version <v>
+aiml venv <dir> asset install <name> --path <archive.tar.gz>
+aiml venv <dir> asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]
+aiml venv <dir> asset list
+aiml venv <dir> asset remove <name>
+```
+
+```
+<venv>/assets/                   the one asset root of the venv (F68-121)
+  <name>/…                       one directory per asset package, as its archive has it
+<venv>/lib/aiml/aiml.assets.json what `asset install` placed, and where it came from (F68-126)
+```
+
+- **F68-120** **What an asset package is.**  One `tar.gz` in kontor's **generic** store at
+  `<url>/generic/<name>/<version>/<name>.tar.gz` — not `/exodus/…`, because an asset package is
+  no project: it has no `exodus.json`, nothing is built from it, and it only carries files.  The
+  archive's root **is** the package: `icons/hammer.png` in the archive is
+  `<venv>/assets/<name>/icons/hammer.png` (no wrapper directory, unlike F68-62).  It holds
+  directories and regular files of the kinds of spec/44_7 and nothing else.
+- **F68-121** **One root, one directory per package.**  Every package lies in
+  `<venv>/assets/<name>/`, and `<venv>/assets` is the venv's **one** asset root: the compiler of
+  the venv (F68-31: found from its own image, not from `AIML_VENV`) adds it to the roots of
+  `--asset-roots` on every compile and every JIT run, when the directory exists.  The scanner
+  walks it recursively, so lookup stays by stem (`gl.tex("hammer")`) and the directory a file
+  lies in means nothing to the code; the directory per package is for the venv — an update
+  replaces it and a removal deletes it, with no file list to keep and no file of an older
+  version left behind to be found.  Project assets and venv assets are one store: a stem in both
+  is the duplicate error of spec/44_7 at compile time.
+- **F68-122** **Names are snake_case — every one.**  The package name is `[a-z][a-z0-9]*(_[a-z0-9]+)*`;
+  every directory in the archive and every file's stem is `[a-z0-9]+(_[a-z0-9]+)*` (lowercase
+  letters and digits in words joined by single underscores: no uppercase, no `-`, no space, no
+  leading, trailing or double `_`).  A file is `<stem>.<ext>` with exactly one dot and an
+  extension spelled in lowercase as spec/44_7 lists it.  The version is
+  `[0-9A-Za-z][0-9A-Za-z.+_-]*`.  The scanner merely warns about and skips an uppercase name
+  (spec/44_7); a package with one is **refused as a whole**, naming every offending path, because
+  a package that loses files on the way into the store is not the package that was published.
+- **F68-123** **No duplicates.**  A stem is unique **per kind** (spec/44_7's stores: texture,
+  audio, shader, font, data, mesh) — within the package (`icons/hammer.png` and
+  `items/hammer.webp` are two textures `hammer`) and across all packages of the venv.  The same
+  stem in two kinds (`golem.png`, `golem.ogg`) is allowed, as in spec/44_7.  A duplicate is
+  refused naming both paths and, across packages, both packages; nothing is placed.
+- **F68-124** **What else is refused**: an empty package, a symbolic link, a hard link that
+  unpacks as a second name, any entry that is not a directory or a regular file, a file whose
+  extension is no asset kind (spec/44_7's "warn + skip" is for a project's working tree, not for
+  a package), and everything the untar of spec/33_2 §3.7a refuses (an absolute path, `..`).
+- **F68-125** **The rules hold when publishing.**  `asset publish` checks F68-122 to F68-124 on
+  `--path <dir>` **before it touches the network**, and F68-123 also against the other packages
+  installed in `<dir>`'s venv, so a package that cannot be installed is never published.  The
+  archive is reproducible as in F68-72 (sorted, mtime 0, owner 0:0, `gzip -n`), its root the
+  directory's content.  A version that kontor has (`GET` answers `200`) is refused as in F68-73 —
+  kontor's generic store replaces on `PUT`, so the refusal is the client's — unless
+  `--overwrite`.  The `PUT` carries `$KONTOR_TOKEN` as in F68-74 and `X-Checksum-Sha256`, so
+  kontor stores exactly the bytes that were checked.  The line names files, bytes and digest.
+- **F68-126** **Installing.**  `--kontor`: the blob is streamed into
+  `$AIML_CACHE/venv_assets/<name>/<version>/<name>.tar.gz` (F68-52: nothing is fetched inside the
+  venv), `--path`: that archive is taken as it is.  It is unpacked into a staging directory in
+  the same cache, checked (F68-122 to F68-124, F68-123 against every **other** installed
+  package), and only then moved into place: the new tree is renamed to `<venv>/assets/<name>`,
+  the old one, if any, is removed after that — a failed install leaves the old version in use.
+  The record `lib/aiml/aiml.assets.json` holds per name `source` (`kontor:<url>` or
+  `path:<archive>`), `version` and `digest` (`sha256:` over the archive).  The same name with the
+  same digest again is a no-op; another version or digest is the update.  A name that is also an
+  installed tool's or that the venv's package table uses is no conflict: assets have a root of
+  their own.
+- **F68-127** **`asset list`** prints per package name, version, source, digest and the number
+  of files; **`asset remove <name>`** deletes `<venv>/assets/<name>/` and its record.  Neither
+  touches the cache.
+- **F68-128** **Where the stores point.**  A compiled program (AOT and wasm32) registers its
+  assets at start-up (spec/44_7 "Persistent paths"); a file of the venv's asset root is
+  registered by its **absolute** path, a project file cwd-relative as before — the venv's files
+  do not move with the working directory.  For `output_type: wasm`, `aiml build` preloads the
+  venv's asset root under the same absolute path (`--preload-file=<root>@<root>`), next to the
+  `asset_directories` (F68-88).
+- **F68-129** **What this is not.**  No dependency between packages, no "latest" (the version is
+  always named), no partial install, no per-project selection — every package of the venv is in
+  every compile of that venv's compiler; a project that must not see one uses another venv.
+
+Tests: `tests/venv/run.sh` §9 against `tests/venv/kontor_stub.aiml` (which also serves and takes
+`/generic/<name>/<version>/<file>`): publish refused without a token, with an uppercase file, a
+`-` in a directory, a double `_`, an unknown extension, a symbolic link, a duplicate stem within
+the package and one against an installed package — each before anything is sent, the stub's
+store unchanged; a published version refused a second time and replaced with `--overwrite`;
+install from kontor and from a local archive into `<venv>/assets/<name>/`, the record, the same
+digest a no-op, an update without a file of the old version left, a refused archive leaving the
+old version in place, `list` and `remove`; and a program that finds a texture and a data asset
+of a package by stem, through the JIT and as an AOT program run from another directory, without
+`--asset-roots`.
+
+## 10. Updating the venv's aiml — `aiml venv <dir> update` (decided 2026-11-26)
+
+A venv made from a release (F68-117: it carries `lib/aiml.version`) is brought to the newest
+release **of the same major** without being made again: the tools, the tables and the asset
+packages stay, the compiler and the runtime change.
+
+```
+aiml venv <dir> update [--check] [--version <v>] [--github <owner>/<repo>]
+aiml venv <dir> update --kontor <url> --version <v>
+```
+
+- **F68-130** **Where releases come from.**  By default the GitHub releases of `Pymann/aiml` —
+  where the CI publishes them (F68-90) — read through the API at `$AIML_GITHUB_API` (default
+  `https://api.github.com`, so a host or a test can point elsewhere); `--github` names another
+  repository.  The listing carries `$GITHUB_TOKEN` or else `$GH_TOKEN` as a Bearer token when one
+  is set (rate limits, a private fork) — only the listing, never a download that may be redirected
+  to another host.  `--kontor <url> --version <v>` takes kontor's generic store instead:
+  `generic/aiml/<v>/aiml-x86_64-linux.tar.gz`, the venv layout the CI files there; kontor has no
+  listing of it, so the version is always named.
+- **F68-131** **The major stays.**  The venv's version is the line in `lib/aiml.version`
+  (F68-117), its major the first segment.  The candidates are the releases that are no draft
+  (pre-releases count: the v2 line is published as pre-releases) whose tag is a version in the
+  sense of F68-116 with the same major; the newest wins, compared as F68-116 compares.  Not newer
+  than the venv → `up to date`, nothing done.  `--version <v>` names one release — also an older
+  one, which is how an update is taken back — and it must have the venv's major: another major is
+  a new venv, not an update.  A venv without a released version (made from a build tree, or a
+  `git-<sha>` build) is refused without `--version`, which then says which major it gets.
+- **F68-132** **Fetched and checked in the cache.**  The asset `aiml-<tag>-linux-x86_64.tar.gz`
+  and its `.sha256` are streamed into `$AIML_CACHE/venv_update/<tag>/` (F68-52); the archive's
+  sha256 must be the one the `.sha256` names, else nothing is changed and both are named.  It
+  must unpack to one directory with `bin/aiml`, `lib/libaiml.so` and a `lib/aiml.version` that says
+  the tag; from kontor the venv layout (`bin/`, `lib/`) without a wrapper.  `--check` stops before
+  the download and says which release the update would take.
+- **F68-133** **What is replaced.**  `bin/aiml` and every file directly in the release's `lib/` and
+  `lib/wasm32/` (the runtime, the bundled libraries, `aiml.version`, the wasm32 runtime) are written
+  as in F68-12, next to their target and renamed into place — the compiler that runs the update
+  is replaced under it without harm.  `lib/aiml/` (the package table and the records), the installed
+  tools in `bin/` and their libraries, `assets/` and `env` stay as they are.  The record
+  `lib/aiml/aiml.release.json` names the version, the source, the digest and the files; a file the
+  previous update placed that the new release no longer has is removed, unless a tool's record
+  (F68-56) lists it.  A release file that a tool's record lists **with other bytes** is refused before
+  anything is written, naming both (F68-58a's rule).
+- **F68-134** **Tools are not rebuilt.**  Within a major the runtime keeps its interface, so a tool
+  built against the old one runs against the new one; `install <name>` again rebuilds it with the
+  new compiler when that is wanted.  The closing line names the old and the new version.
+
+Tests: `tests/venv/run.sh` §10 against `tests/venv/kontor_stub.aiml` as a stand-in for the GitHub
+API and kontor: releases of two majors, a draft, a tag that is no version and a newer patch with
+two-digit segments; `--check`; the update to the newest of the venv's major with `bin/aiml`,
+`lib/aiml.version`, a bundled library and the record in place and the tables, a tool and an asset
+package untouched, `aiml --version` saying the new version; a second update a no-op; `--version`
+back to an older release removing the library only the newer one had; another major refused; a
+wrong `.sha256` refused with nothing changed; a venv without a released version refused, and taken
+to a release with `--version`; and an update from kontor's generic store.

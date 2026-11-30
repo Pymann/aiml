@@ -12,6 +12,8 @@
 // `publish [<name>] [--path <dir>] --kontor <url>` puts a tool's sources into
 // kontor, where `install --kontor` finds them (§6.3).
 // `list` and `remove` work off the record the install leaves behind.
+// `asset install|publish|list|remove` handles asset packages: blobs in kontor's
+// generic store, placed under <venv>/assets/<name>/ (§9).
 #pragma once
 #include <string>
 #include <vector>
@@ -26,6 +28,10 @@ extern const char* const kMarker;
 // "" when it is in none (F68-31).
 std::string ownRoot();
 
+// <venv>/assets of that venv when the directory exists, else "" — the asset root
+// every compile of this compiler adds to its --asset-roots (spec/68 F68-121).
+std::string ownAssetRoot();
+
 // `aiml venv <dir> [--runtime <libaiml.so>]` — args after "venv".  Prints
 // what it did or why not; returns the process exit code.
 int command(int argc, char** argv);
@@ -36,6 +42,14 @@ int command(int argc, char** argv);
 // Shared with `aiml build` (spec/68 §7, F68-86).
 int runProgram(const std::vector<std::string>& args, const std::string& cwd,
                const std::vector<std::string>& env, std::string* out);
+
+// GET `url` (redirects, proxy from the environment, TLS) into `toFile`; false with
+// `err` set unless the answer was 200.  Shared with `aiml build`'s apt fetch
+// (spec/68 F68-100a).
+bool download(const std::string& url, const std::string& toFile, std::string& err);
+
+// The sha256 of a file as 64 hex digits, "" when it cannot be read.
+std::string sha256File(const std::string& path);
 
 }  // namespace venv
 }  // namespace aiml

@@ -559,6 +559,13 @@ extern "C" void aiml_input_post_focus_lost(void) {
     if (!g_input) return;
     glfw_focus_cb(nullptr, 0);
 }
+/* spec/44_0 §8.2: is `name` a key name post_key_* accept?  1/0.  post_key_* only warn on
+ * an unknown name, so a scenario checks first (spec/44_9 §3: a typo must turn red). */
+extern "C" int32_t aiml_input_is_key_name(const char* name) {
+    if (!name || !*name) return 0;
+    int k = key_name_to_glfw(name);
+    return (k >= 0 && k < AIML_MAX_KEYS) ? 1 : 0;
+}
 extern "C" void aiml_input_post_key_down(const char* name) {
     if (!g_input || !name) return;
     int k = key_name_to_glfw(name);
@@ -1993,6 +2000,9 @@ extern "C" void aiml_input_post_scroll(float dx, float dy) {
     g_b->scroll_this_x += dx;
     g_b->scroll_this_y += dy;
 }
+extern "C" int32_t aiml_input_is_key_name(const char* name) {   /* spec/44_0 §8.2 */
+    return (name && *name && name_to_slot(name) >= 0) ? 1 : 0;
+}
 extern "C" void aiml_input_post_key_down(const char* name) {
     if (!g_b || !name) return;
     int slot = name_to_slot(name);
@@ -2238,6 +2248,7 @@ void aiml_input_post_mouse_up_pending  (int32_t) {}
 void aiml_input_post_touch_cancel(void)   {}
 void aiml_input_post_focus_lost(void)     {}
 void aiml_input_post_scroll    (float, float) {}
+int32_t aiml_input_is_key_name(const char*) { return 0; }
 void aiml_input_post_key_down  (const char*) {}
 void aiml_input_post_key_up    (const char*) {}
 void aiml_input_post_key_repeat(const char*) {}

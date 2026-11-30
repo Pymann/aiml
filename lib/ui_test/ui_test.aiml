@@ -1,0 +1,556 @@
+# lib/ui_test/ui_test.aiml — the driver of spec/44_9: GUI scenarios as ordinary aiml.
+#
+#   - import: "lib/ui_test/ui_test.aiml"
+#   - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, win, "post", app_frame] }]
+#   - call: [drv.click, scene, "run_btn"]
+#   - call: [drv.expect_hit, "AgentsScene[0]/run_btn"]
+#   - return: { call: [drv.finish] }
+#
+# The frame choreography lives here, once (spec/44_0 §8.3/§8.4): every frame is
+#   engine.swap  →  the injection  →  app_frame()  →  engine.update_hover(cursor)
+# and a click is three frames (move, press, release) — press and release never share a frame.
+# A failed step does not stop the scenario: it is counted and printed with its number and
+# condition, and `finish` returns the exit code.  A scenario in which no click ever resolved a
+# hit fails (spec/44_9 §6).  Channel "post" injects inside the process (input.post_*), channel
+# "os" through the X server (input.os_*, XTEST — on a display of its own, spec/44_0 §8.5); the
+# steps are the same.  Without XTEST an "os" run reports a skip and finish returns 0.
+- namespace: ui_test
+
+- class:
+    name: UiTest
+    members:
+      - [win, window_handle]
+      - [channel, string, "post"]
+      - [app_frame, fn<>]
+      - [steps, i32, 0, { access: public }]
+      - [fails, i32, 0, { access: public }]
+      - [hits, i32, 0, { access: public }]
+      - [skipped, i32, 0, { access: public }]
+      - [os_mode, i32, 0]
+      - [cur_x, f32, 0.0]
+      - [cur_y, f32, 0.0]
+      - [last_hit, string, ""]
+    methods:
+      # ── bookkeeping ─────────────────────────────────────────────────────
+      - def:
+          name: step
+          args: [[what, string]]
+          body:
+            - set: [<.steps, { +: [<.steps, 1] }]
+
+      - def:
+          name: fail
+          args: [[what, string]]
+          body:
+            - set: [<.fails, { +: [<.fails, 1] }]
+            - print: ["  FAIL step ${<.steps}: ${what}"]
+
+      - def:
+          name: begin_frame
+          body:
+            - call: [engine.swap, <.win]
+
+      - def:
+          name: end_frame
+          body:
+            # A fn<> member is called through a local (`<.app_frame` would be read as a method).
+            - decl: [frame_fn, fn<>, <.app_frame]
+            - call: [frame_fn]
+            # Through the X server the application's own cursor is the truth.
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then: [{ call: [engine.update_hover, { call: [input.mouse_pos_x] }, { call: [input.mouse_pos_y] }] }]
+                else: [{ call: [engine.update_hover, <.cur_x, <.cur_y] }]
+
+      # An event through the X server arrives a few frames later: let them run.
+      - def:
+          name: settle
+          body:
+            - if:
+                condition: { neq: [<.os_mode, 1] }
+                then: [{ return: [] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 4] }
+                body:
+                  - call: [<.begin_frame]
+                  - call: [<.end_frame]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # A widget that is not there fails the step (spec/44_9 §2.1) — the getters alone
+      # would answer -1 / 0 / "" and a typo would pass.
+      - def:
+          name: has
+          args: [[scene, prefab_instance], [child, string]]
+          return: i32
+          body:
+            - if:
+                condition: { eq: [{ call: [scene.has_child, child] }, 1] }
+                then: [{ return: 1 }]
+            - call: [<.fail, "widget '${child}' not found"]
+            - return: 0
+
+      - def:
+          name: mid_x
+          args: [[scene, prefab_instance], [child, string]]
+          return: f32
+          body:
+            - return: { +: [{ call: [scene.child_rect_x, child] }, { /: [{ call: [scene.child_rect_w, child] }, 2.0] }] }
+
+      - def:
+          name: mid_y
+          args: [[scene, prefab_instance], [child, string]]
+          return: f32
+          body:
+            - return: { +: [{ call: [scene.child_rect_y, child] }, { /: [{ call: [scene.child_rect_h, child] }, 2.0] }] }
+
+      - def:
+          name: note_hit
+          body:
+            - set: [<.last_hit, { call: [engine.prefab_last_hit] }]
+            - if:
+                condition: { gt: [<.last_hit.len, 0] }
+                then: [{ set: [<.hits, { +: [<.hits, 1] }] }]
+
+      # ── pointer ─────────────────────────────────────────────────────────
+      # Window pixels in; for "os" the window's origin is added (XTEST wants screen
+      # coordinates, spec/44_0 §8.5).
+      - def:
+          name: move_at
+          args: [[pos_x, f32], [pos_y, f32]]
+          body:
+            - set: [<.cur_x, pos_x]
+            - set: [<.cur_y, pos_y]
+            - call: [<.begin_frame]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then:
+                  - decl: [wpos, ivec2, { call: [engine.window_pos, <.win] }]
+                  - call: [input.os_mouse_move, { +: [{ cast: [wpos.x, f32] }, pos_x] }, { +: [{ cast: [wpos.y, f32] }, pos_y] }]
+                else: [{ call: [input.post_mouse_move, pos_x, pos_y] }]
+            - call: [<.end_frame]
+            - call: [<.settle]
+
+      - def:
+          name: down_frame
+          body:
+            - call: [<.begin_frame]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then: [{ call: [input.os_mouse_down, 0] }]
+                else: [{ call: [input.post_mouse_down, 0] }]
+            - call: [<.end_frame]
+            - call: [<.settle]
+
+      - def:
+          name: up_frame
+          body:
+            - call: [<.begin_frame]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then: [{ call: [input.os_mouse_up, 0] }]
+                else: [{ call: [input.post_mouse_up, 0] }]
+            - call: [<.end_frame]
+            - call: [<.settle]
+            - call: [<.note_hit]
+
+      - def:
+          name: move
+          args: [[scene, prefab_instance], [child, string]]
+          body:
+            - call: [<.step, "move"]
+            - if:
+                condition: { eq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ call: [<.move_at, { call: [<.mid_x, scene, child] }, { call: [<.mid_y, scene, child] }] }]
+
+      - def:
+          name: click_at
+          args: [[pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.step, "click_at"]
+            - call: [<.move_at, pos_x, pos_y]
+            - call: [<.down_frame]
+            - call: [<.up_frame]
+
+      - def:
+          name: click
+          args: [[scene, prefab_instance], [child, string]]
+          body:
+            - call: [<.step, "click"]
+            - if:
+                condition: { eq: [{ call: [<.has, scene, child] }, 1] }
+                then:
+                  - call: [<.move_at, { call: [<.mid_x, scene, child] }, { call: [<.mid_y, scene, child] }]
+                  - call: [<.down_frame]
+                  - call: [<.up_frame]
+
+      - def:
+          name: press
+          args: [[scene, prefab_instance], [child, string]]
+          body:
+            - call: [<.step, "press"]
+            - if:
+                condition: { eq: [{ call: [<.has, scene, child] }, 1] }
+                then:
+                  - call: [<.move_at, { call: [<.mid_x, scene, child] }, { call: [<.mid_y, scene, child] }]
+                  - call: [<.down_frame]
+
+      - def:
+          name: release
+          args: [[scene, prefab_instance], [child, string]]
+          body:
+            - call: [<.step, "release"]
+            - if:
+                condition: { eq: [{ call: [<.has, scene, child] }, 1] }
+                then:
+                  - call: [<.move_at, { call: [<.mid_x, scene, child] }, { call: [<.mid_y, scene, child] }]
+                  - call: [<.up_frame]
+
+      # Press, then at least 8 moves (beyond the drag threshold), then release.
+      - def:
+          name: drag
+          args: [[scene, prefab_instance], [from_child, string], [to_child, string]]
+          body:
+            - call: [<.step, "drag"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, from_child] }, 1] }
+                then: [{ return: [] }]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, to_child] }, 1] }
+                then: [{ return: [] }]
+            - decl: [from_x, f32, { call: [<.mid_x, scene, from_child] }]
+            - decl: [from_y, f32, { call: [<.mid_y, scene, from_child] }]
+            - decl: [to_x, f32, { call: [<.mid_x, scene, to_child] }]
+            - decl: [to_y, f32, { call: [<.mid_y, scene, to_child] }]
+            - call: [<.move_at, from_x, from_y]
+            - call: [<.down_frame]
+            - decl: [idx, i32, 1]
+            - while:
+                condition: { le: [idx, 8] }
+                body:
+                  - decl: [frac, f32, { /: [{ cast: [idx, f32] }, 8.0] }]
+                  - call: [<.move_at, { +: [from_x, { "*": [{ -: [to_x, from_x] }, frac] }] },
+                                      { +: [from_y, { "*": [{ -: [to_y, from_y] }, frac] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.up_frame]
+
+      - def:
+          name: scroll
+          args: [[scene, prefab_instance], [child, string], [delta_y, f32]]
+          body:
+            - call: [<.step, "scroll"]
+            - if:
+                condition: { eq: [{ call: [<.has, scene, child] }, 1] }
+                then:
+                  - call: [<.move_at, { call: [<.mid_x, scene, child] }, { call: [<.mid_y, scene, child] }]
+                  - call: [<.begin_frame]
+                  - if:
+                      condition: { eq: [<.os_mode, 1] }
+                      then: [{ call: [input.os_scroll, 0.0, delta_y] }]
+                      else: [{ call: [input.post_scroll, 0.0, delta_y] }]
+                  - call: [<.end_frame]
+                  - call: [<.settle]
+
+      # ── keyboard ────────────────────────────────────────────────────────
+      - def:
+          name: focus
+          args: [[scene, prefab_instance], [child, string]]
+          body:
+            - call: [<.step, "focus"]
+            - if:
+                condition: { eq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ call: [scene.focus, child] }]
+
+      - def:
+          name: type
+          args: [[text, string]]
+          body:
+            - call: [<.step, "type"]
+            - call: [<.begin_frame]
+            - if:
+                condition: { eq: [<.os_mode, 1] }
+                then:
+                  - decl: [sent, i32, { call: [input.os_text, text] }]
+                  - if:
+                      condition: { neq: [sent, text.len] }
+                      then: [{ call: [<.fail, "type: only ${sent} characters of '${text}' could be sent"] }]
+                else: [{ call: [input.post_text, text] }]
+            - call: [<.end_frame]
+            - call: [<.settle]
+
+      # "Return", "lctrl+c": all keys down in one frame, up in reverse order in the next.
+      # An unknown name fails the step — post_key_* would only warn.
+      - def:
+          name: key
+          args: [[combo, string]]
+          body:
+            - call: [<.step, "key"]
+            - decl: [names, list<string>, { call: [combo.split, "+"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - decl: [one, string, { at: [names, idx] }]
+                  - if:
+                      condition: { neq: [{ call: [input.is_key_name, one] }, 1] }
+                      then:
+                        - call: [<.fail, "unknown key name '${one}' in '${combo}'"]
+                        - return: []
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.begin_frame]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - if:
+                      condition: { eq: [<.os_mode, 1] }
+                      then: [{ call: [input.os_key_down, { at: [names, idx] }] }]
+                      else: [{ call: [input.post_key_down, { at: [names, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.end_frame]
+            - call: [<.settle]
+            - call: [<.begin_frame]
+            - set: [idx, { -: [names.len, 1] }]
+            - while:
+                condition: { ge: [idx, 0] }
+                body:
+                  - if:
+                      condition: { eq: [<.os_mode, 1] }
+                      then: [{ call: [input.os_key_up, { at: [names, idx] }] }]
+                      else: [{ call: [input.post_key_up, { at: [names, idx] }] }]
+                  - set: [idx, { -: [idx, 1] }]
+            - call: [<.end_frame]
+            - call: [<.settle]
+
+      - def:
+          name: wait_frames
+          args: [[count, i32]]
+          body:
+            - call: [<.step, "wait_frames"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - call: [<.begin_frame]
+                  - call: [<.end_frame]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # ── checks against the hit trace (spec/44_9 §4) ─────────────────────
+      - def:
+          name: expect_hit
+          args: [[addr, string]]
+          body:
+            - call: [<.step, "expect_hit"]
+            - if:
+                condition: { lt: [{ call: [<.last_hit.index_of, addr] }, 0] }
+                then: [{ call: [<.fail, "expect_hit '${addr}': the last press hit '${<.last_hit}'"] }]
+
+      - def:
+          name: expect_no_hit
+          args: [[addr, string]]
+          body:
+            - call: [<.step, "expect_no_hit"]
+            - if:
+                condition: { ge: [{ call: [<.last_hit.index_of, addr] }, 0] }
+                then: [{ call: [<.fail, "expect_no_hit '${addr}': the last press hit it ('${<.last_hit}')"] }]
+
+      - def:
+          name: expect_only_hit
+          args: [[addr, string]]
+          body:
+            - call: [<.step, "expect_only_hit"]
+            - if:
+                condition: { neq: [<.last_hit, addr] }
+                then: [{ call: [<.fail, "expect_only_hit '${addr}': the last press hit '${<.last_hit}'"] }]
+
+      - def:
+          name: expect_miss
+          body:
+            - call: [<.step, "expect_miss"]
+            - if:
+                condition: { gt: [<.last_hit.len, 0] }
+                then: [{ call: [<.fail, "expect_miss: the last press hit '${<.last_hit}'"] }]
+
+      # ── checks against widget state ─────────────────────────────────────
+      - def:
+          name: expect_text
+          args: [[scene, prefab_instance], [child, string], [want, string]]
+          body:
+            - call: [<.step, "expect_text"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ return: [] }]
+            - decl: [got, string, { call: [scene.text_value, child] }]
+            - if:
+                condition: { neq: [got, want] }
+                then: [{ call: [<.fail, "expect_text ${child}: '${got}', expected '${want}'"] }]
+
+      - def:
+          name: expect_contains
+          args: [[scene, prefab_instance], [child, string], [needle, string]]
+          body:
+            - call: [<.step, "expect_contains"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ return: [] }]
+            - decl: [got, string, { call: [scene.text_value, child] }]
+            - if:
+                condition: { lt: [{ call: [got.index_of, needle] }, 0] }
+                then: [{ call: [<.fail, "expect_contains ${child}: '${got}' does not contain '${needle}'"] }]
+
+      - def:
+          name: expect_checked
+          args: [[scene, prefab_instance], [child, string], [want, i32]]
+          body:
+            - call: [<.step, "expect_checked"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ return: [] }]
+            - decl: [got, i32, { call: [scene.is_checked, child] }]
+            - if:
+                condition: { neq: [got, want] }
+                then: [{ call: [<.fail, "expect_checked ${child}: ${got}, expected ${want}"] }]
+
+      - def:
+          name: expect_visible
+          args: [[scene, prefab_instance], [child, string], [want, i32]]
+          body:
+            - call: [<.step, "expect_visible"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ return: [] }]
+            - decl: [got, i32, { call: [scene.child_visible, child] }]
+            - if:
+                condition: { neq: [got, want] }
+                then: [{ call: [<.fail, "expect_visible ${child}: ${got}, expected ${want}"] }]
+
+      - def:
+          name: expect_focused
+          args: [[scene, prefab_instance], [child, string]]
+          body:
+            - call: [<.step, "expect_focused"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ return: [] }]
+            - if:
+                condition: { neq: [{ call: [scene.child_focused, child] }, 1] }
+                then: [{ call: [<.fail, "expect_focused ${child}: it does not have the focus"] }]
+
+      # ── waiting (frames run until the condition holds or the time is up) ─
+      - def:
+          name: wait_for_text
+          args: [[scene, prefab_instance], [child, string], [needle, string], [timeout_ms, i64]]
+          body:
+            - call: [<.step, "wait_for_text"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ return: [] }]
+            - decl: [started, i64, { call: [time.now] }]
+            - while:
+                condition: { lt: [{ -: [{ call: [time.now] }, started] }, timeout_ms] }
+                body:
+                  - decl: [got, string, { call: [scene.text_value, child] }]
+                  - if:
+                      condition: { ge: [{ call: [got.index_of, needle] }, 0] }
+                      then: [{ return: [] }]
+                  - call: [<.begin_frame]
+                  - call: [<.end_frame]
+            - call: [<.fail, "wait_for_text ${child}: no '${needle}' within ${timeout_ms} ms"]
+
+      - def:
+          name: wait_for_visible
+          args: [[scene, prefab_instance], [child, string], [want, i32], [timeout_ms, i64]]
+          body:
+            - call: [<.step, "wait_for_visible"]
+            - if:
+                condition: { neq: [{ call: [<.has, scene, child] }, 1] }
+                then: [{ return: [] }]
+            - decl: [started, i64, { call: [time.now] }]
+            - while:
+                condition: { lt: [{ -: [{ call: [time.now] }, started] }, timeout_ms] }
+                body:
+                  - if:
+                      condition: { eq: [{ call: [scene.child_visible, child] }, want] }
+                      then: [{ return: [] }]
+                  - call: [<.begin_frame]
+                  - call: [<.end_frame]
+            - call: [<.fail, "wait_for_visible ${child}: not ${want} within ${timeout_ms} ms"]
+
+      # ── image ───────────────────────────────────────────────────────────
+      - def:
+          name: screenshot
+          args: [[path, string]]
+          body:
+            - call: [<.step, "screenshot"]
+            - decl: [width, i32, { call: [engine.window_size_x, <.win] }]
+            - decl: [height, i32, { call: [engine.window_size_y, <.win] }]
+            - decl: [pixels, buffer<u8>, { call: [gl.read_rgba8, 0, 0, width, height] }]
+            - decl: [png, buffer]
+            - call: [png.alloc, { +: [{ "*": [{ "*": [width, height] }, 5] }, 1024] }]
+            - decl: [written, i32, { call: [png.encode_png, pixels, width, height] }]
+            - if:
+                condition: { le: [written, 0] }
+                then:
+                  - call: [<.fail, "screenshot ${path}: encoding failed (${written})"]
+                  - return: []
+            - decl: [out, file_handle, { call: [io.open, path, "wb"] }]
+            - if:
+                condition: { eq: [out, null] }
+                then:
+                  - call: [<.fail, "screenshot ${path}: cannot open the file"]
+                  - return: []
+            - decl: [put, i32, { call: [png.write_to, out] }]
+            - call: [io.close, out]
+            - if:
+                condition: { neq: [put, written] }
+                then: [{ call: [<.fail, "screenshot ${path}: wrote ${put} of ${written} bytes"] }]
+
+      # ── the end ─────────────────────────────────────────────────────────
+      - def:
+          name: finish
+          return: i32
+          body:
+            - if:
+                condition: { eq: [<.skipped, 1] }
+                then:
+                  - print: ["ui_test SKIP: channel '${<.channel}' is not available here"]
+                  - return: 0
+            - if:
+                condition: { eq: [<.hits, 0] }
+                then:
+                  - set: [<.fails, { +: [<.fails, 1] }]
+                  - print: ["  FAIL no press resolved a hit — a scenario that never clicks does not pass (spec/44_9 §6)"]
+            - if:
+                condition: { gt: [<.fails, 0] }
+                then:
+                  - print: ["ui_test FAIL: ${<.fails} of ${<.steps} steps failed, ${<.hits} hits"]
+                  - return: 1
+            - print: ["ui_test PASS: ${<.steps} steps, ${<.hits} hits"]
+            - return: 0
+
+- def:
+    name: open
+    static_off: ["str_cmp"]
+    args: [[win, window_handle], [channel, string], [app_frame, fn<>]]
+    return: ptr<ui_test.UiTest>
+    body:
+      - decl: [drv, ptr<ui_test.UiTest>, { new: ui_test.UiTest }]
+      - set: [drv.win, win]
+      - set: [drv.channel, channel]
+      - set: [drv.app_frame, app_frame]
+      - call: [engine.prefab_trace_hits, 1]
+      - if:
+          condition: { eq: [channel, "os"] }
+          then:
+            # No XTEST (Wayland, no display): the run is a skip, not a failure (spec/44_0 §8.5).
+            - if:
+                condition: { eq: [{ call: [input.os_available] }, 1] }
+                then: [{ set: [drv.os_mode, 1] }]
+                else: [{ set: [drv.skipped, 1] }]
+            - return: drv
+      - if:
+          condition: { neq: [channel, "post"] }
+          then:
+            - set: [drv.fails, 1]
+            - print: ["  FAIL ui_test.open: unknown channel '${channel}' — \"post\" or \"os\""]
+      - return: drv

@@ -1,0 +1,37 @@
+# SPEC: 44_9_ui_testing
+# lib/ui_test (spec/44_9 §6): a scenario in which no press resolved a hit fails, even when
+# every check it made passed — it never clicked anything.
+# Requires: display
+# Expected exit code: 1
+
+- import: "lib/ui_test/ui_test.aiml"
+
+- prefab:
+    name: ClickScene
+    width: 400
+    height: 300
+    children:
+      - { name: ok_btn, type: button, x: 120, y: 100, width: 160, height: 40,
+          label: "OK", bg_color: 0x2A4A6AFF, color: 0xFFFFFFFF, font_size: 14 }
+
+- def:
+    name: app_frame
+    body:
+      - call: [engine.draw_scene]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [win, window_handle, { call: [engine.create_window, 400, 300, "ui_test"] }]
+      - if: { condition: { eq: [win, null] }, then: [{ print: ["FAIL create_window"] }, { return: 1 }] }
+      - call: [gl.init]
+      - call: [ui.init]
+      - call: [engine.prefab_scene_init, 400, 300]
+      - call: [input.init, win]
+      - decl: [scene, prefab_instance, { call: [engine.instantiate, "ClickScene"] }]
+      - call: [scene.set_pos, 0.0, 0.0]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, win, "post", app_frame] }]
+      - call: [drv.click_at, 5.0, 5.0]
+      - call: [drv.expect_miss]
+      - return: { call: [drv.finish] }
