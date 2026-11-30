@@ -75,6 +75,23 @@ validates that the stems it was promised actually exist.
   tool and an editor surface a missing asset exactly as they surface a type error.  Because it
   prevents compilation, a missing asset can never reach a release or a kontor upload.
 
+## 3b. Unused assets are reported as info
+
+- **F74-12** **An asset no one uses is reported — info, not an error.**  The flip side of the used
+  set: an asset present in a scanned root (spec/44_7) that nothing references — no string-literal
+  `gl.tex("stem")`, no `uses_assets` folder or manifest covering it — is reported at **info**
+  severity (spec/49), one line per asset, naming the file and its kind.  It never fails the build:
+  an unused asset is a hint ("ship less, or you forgot to wire it up"), not a defect, and a project
+  may legitimately carry assets it does not reference yet.
+- **F74-13** **Why info and why it pairs with the decorator.**  Without `uses_assets`, every
+  dynamically-addressed asset would look unused (no literal names it), so the report would be all
+  noise; the decorator is what makes "unused" meaningful — it tells the analysis which
+  dynamically-reached assets are, in fact, used.  The info list is therefore the raw material for a
+  later asset tree-shake (F74-7): what it names is what a shake would drop.  *(Open question: on by
+  default, or behind a flag / `--check`?  Draft: on under `--check` and as info in a normal build,
+  quiet enough to ignore, like an unread-define warning (spec/72); never in a release build, which
+  is non-interactive.)*
+
 ## 4. Effect, and what it is not
 
 - **F74-7** **Used, validated, depended-on.**  The decorator's three effects: the named assets count
@@ -102,6 +119,7 @@ A folder form marks its textures used and ignores a `.json` beside them (F74-3/4
 compiles when every listed stem resolves; a manifest with three missing stems fails the build and
 **all three** are named (F74-10), with **no object or artifact emitted**; a `<path>` that does not
 exist, or lies outside every asset root, is refused (F74-2/F74-10); the errors appear in the
-`--check` machine-readable output (F74-11); the declared path appears in the `.d` so a rebuild is
-triggered (F74-7); and behaviour of a program is byte-identical with and without the decorator when
-all assets are present (F74-8).
+`--check` machine-readable output (F74-11); an asset nothing references is reported at info and does
+**not** fail the build, while one covered by `uses_assets` is not reported (F74-12/13); the declared
+path appears in the `.d` so a rebuild is triggered (F74-7); and behaviour of a program is
+byte-identical with and without the decorator when all assets are present (F74-8).
