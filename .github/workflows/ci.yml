@@ -263,8 +263,8 @@ jobs:
           name: aiml-linux-x86_64
           path: dist/*
 
-      # The same bundle into kontor's GENERIC store, as a venv (bin/ lib/ env) keyed
-      # on the COMMIT. Two reasons it is not /exodus/<name>/<version>/package: there
+      # For a release, the same bundle into kontor's GENERIC store, as a venv
+      # (bin/ lib/ env) keyed on the COMMIT of the tag and on the tag. Two reasons it is not /exodus/<name>/<version>/package: there
       # name and version must match the manifest, and aiml carries ONE version across
       # all commits, so every build would overwrite the last and a second upload of a
       # version is 409 anyway. Consumers (dc_traincorp, chart) already read exactly
@@ -275,7 +275,10 @@ jobs:
       # a build that is otherwise green. The release asset above is the primary
       # artifact; kontor is the cache that saves everyone else the LLVM build.
       - name: Put the bundle into kontor
-        if: always() && steps.package.outcome == 'success'
+        # Only a release fills kontor (2026-11-30): a v* tag, which always runs in full
+        # (§4.1) — the same condition as the Release step below.  Pushes to a branch,
+        # pull requests and manual runs store nothing.
+        if: always() && steps.package.outcome == 'success' && startsWith(github.ref, 'refs/tags/v') && steps.select.outputs.scope == 'full'
         continue-on-error: true
         env:
           KONTOR_URL: ${{ secrets.KONTOR_URL }}
