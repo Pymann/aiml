@@ -41,7 +41,7 @@ FULL = [
 # src/core/venv.* and src/core/build.* are `aiml venv` and `aiml build`: what
 # they do is tested by these two drivers, and no compiled program runs their code.
 TOOL_DRIVERS = {
-    r"^src/core/(venv|build)\.(cpp|h)$": [r"^tests/venv/", r"^tests/build/"],
+    r"^src/core/(venv|build)\.(cpp|h)$": [r"^tests/venv/", r"^tests/build/", r"^tests/build_extends/"],
 }
 
 NOTHING = [
