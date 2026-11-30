@@ -368,6 +368,7 @@ struct Config {
     std::map<std::string, std::string> hooks;   // stage → .aiml file
     std::vector<AptPkg> apt;
     std::vector<GitPkg> git;
+    std::string entrypoint;   // spec/75: a launch script, run by `aiml build --run` after the build
 };
 
 // F68-116: dot-separated non-negative integers, a leading `v` dropped.  false for
@@ -684,6 +685,7 @@ Config load(const std::string& file) {
     if (d["env"] && d["env"].IsMap())
         for (const auto& kv : d["env"])
             c.env.push_back(kv.first.as<std::string>() + "=" + expand(scalar(kv.second)));
+    c.entrypoint = expand(scalar(d["entrypoint"]));   // spec/75 F75-1
     return c;
 }
 
@@ -1297,6 +1299,30 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
     }
 }
 
+// spec/75 — run a configuration's entrypoint after a successful build.  Under the
+// venv env (`. $AIML_VENV/env`, F75-2) so $AIML/$AIML_VENV/PATH are set; args are
+// forwarded (F75-4) and the script's exit code becomes ours.  A path-form entrypoint
+// (the string names a file) is run as `sh <script>`, otherwise the string is an inline
+// sh snippet.  spawnWait inherits this process's environment, so $AIML_VENV reaches sh.
+int runEntrypoint(const Config& c, const std::vector<std::string>& args) {
+    const std::string src =
+        "if [ -n \"$AIML_VENV\" ] && [ -f \"$AIML_VENV/env\" ]; then . \"$AIML_VENV/env\"; fi; ";
+    std::error_code ec;
+    const bool isPath = fs::is_regular_file(c.entrypoint, ec);
+    std::vector<std::string> cmd = {"sh", "-c"};
+    if (isPath) {
+        cmd.push_back(src + "p=\"$1\"; shift; exec sh \"$p\" \"$@\"");
+        cmd.push_back("aiml-entrypoint");   // $0
+        cmd.push_back(c.entrypoint);        // $1, shifted off before the script sees "$@"
+    } else {
+        cmd.push_back(src + c.entrypoint);
+        cmd.push_back("aiml-entrypoint");   // $0
+    }
+    for (const std::string& a : args) cmd.push_back(a);
+    say("running entrypoint of " + c.name);
+    return spawnWait(cmd, c.env, "", false);
+}
+
 bool isProjectFile(const fs::path& file) {
     try {
         YAML::Node d = YAML::LoadFile(file.string());
@@ -1308,7 +1334,7 @@ bool isProjectFile(const fs::path& file) {
 }
 
 int usage() {
-    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [--strip]   (spec/68 §7)" << std::endl;
+    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [--strip] [--run [-- args...]]   (spec/68 §7, spec/75)" << std::endl;
     return 1;
 }
 
@@ -1316,13 +1342,16 @@ int usage() {
 
 int command(int argc, char** argv) {
     std::vector<std::string> configs;
-    bool all = false, strip = false;
+    bool all = false, strip = false, run = false;
+    std::vector<std::string> fwd;   // spec/75 F75-4: args after `--`, forwarded to the entrypoint
     int jobs = 0;
     for (int i = 0; i < argc; ++i) {
         std::string arg = argv[i];
         if ((arg == "-c" || arg == "--config") && i + 1 < argc) configs.push_back(argv[++i]);
         else if (arg == "--all") all = true;
         else if (arg == "--strip") strip = true;                         // F68-152
+        else if (arg == "--run") run = true;                             // spec/75 F75-3
+        else if (arg == "--") { for (int k = i + 1; k < argc; ++k) fwd.push_back(argv[k]); break; }
         else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {   // F68-112
             try { jobs = std::stoi(argv[++i]); } catch (const std::exception&) { return usage(); }
         }
@@ -1375,6 +1404,22 @@ int command(int argc, char** argv) {
         } catch (const Failure& f) {
             std::cerr << "aiml build: " << f.what << std::endl;
             return 1;
+        }
+    }
+    // spec/75 F75-3: after every build has succeeded, run each configuration's
+    // entrypoint on request; the first non-zero exit code is ours (F75-4).
+    if (run) {
+        for (const std::string& file : configs) {
+            Config c;
+            try { c = load(file); } catch (const Failure& f) {
+                std::cerr << "aiml build: " << f.what << std::endl; return 1;
+            }
+            if (c.entrypoint.empty()) {
+                std::cerr << "aiml build --run: " << file << " has no entrypoint (spec/75 F75-3)" << std::endl;
+                return 1;
+            }
+            int rc = runEntrypoint(c, fwd);
+            if (rc != 0) return rc;
         }
     }
     return 0;

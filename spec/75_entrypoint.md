@@ -1,6 +1,11 @@
 # venv entrypoint — a launch script built, run and published with the tool (draft 2026-11-30)
 
-Status: **draft**, not yet decided.
+Status: **draft**, not yet decided.  Partially implemented: §1 (the `entrypoint` config field)
+and §2/§2 running — `aiml build --run` runs it after a successful build under the venv env,
+forwards `-- args`, and propagates its exit code (F75-1..5) — are in.  §3 (the fixed installed
+location, the install-record marker and the consumer-side `aiml venv <dir> run`, F75-6/7) is not
+yet built; a path-form entrypoint already travels with the tool publish (F75-6), so the remaining
+work is where it lands and how the consumer launches it.
 
 The case: a built aiml tool is rarely one bare binary a user runs by hand.  It is started a
 particular way — environment set, flags passed, a server brought up, a data dir prepared first.
