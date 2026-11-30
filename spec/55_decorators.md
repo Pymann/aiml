@@ -30,6 +30,8 @@ liberally without spamming compile errors.
 | Name    | Wraps               | Effect                                           |
 |---------|---------------------|--------------------------------------------------|
 | `vocab` | `return: string`    | Wraps every `- return: <expr>` with `aiml_vocab_lookup(<expr>)` so the value is translated into the currently-selected language before it reaches the caller.  See `/spec/44_8_vocab.md`. |
+| `obfuscate` | whole body      | Marks the function for the obfuscation passes (spec/73).  Unlike `vocab` it does not wrap the return value — it tags the body so a build with `--obfuscate >= 2` applies opaque-branch and control-flow obfuscation to it.  A no-op at obfuscate level 0 (the default). |
+| `no_obfuscate` | whole body   | Opts the function out of obfuscation, even when a configuration glob (`obfuscate_scope`, spec/73 F73-3) would otherwise include it. |
 
 Future built-ins may include `cache`, `log`, `deprecated`, `trace`.
 

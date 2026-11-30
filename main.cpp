@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <cstring>
+#include <cstdlib>
 #include "compiler.h"
 #include "src/core/asset_scanner.h"   // AssetScanner::all_stores() → write asset deps into the .d
 #include "logger.h"
@@ -47,6 +48,10 @@ int main(int argc, char** argv) {
     bool noCacheFlag = false;  // F70-92: forbid __aiml_cache for this run
     bool reportPrefabs = false;
     bool checkOnly = false;   // --check: only check, report machine-readably (spec/49)
+    // spec/73: code obfuscation switches.
+    int      obfuscateLevel   = 0;
+    uint64_t obfuscateSeed    = 0;
+    int      obfuscateDensity = 2;
     std::string reportFilter;
     std::string targetTriple;
     std::string assetRoots;  // raw comma-separated string, parsed in compile()
@@ -106,6 +111,15 @@ int main(int argc, char** argv) {
             }
             std::string err;
             if (!aiml::definesAdd(spec, err)) { std::cerr << err << std::endl; return 1; }
+        } else if (arg == "--obfuscate" && i + 1 < argc) {
+            // spec/73 F73-1: --obfuscate <0..2>.
+            obfuscateLevel = std::atoi(argv[++i]);
+        } else if (arg == "--obfuscate-seed" && i + 1 < argc) {
+            // spec/73 F73-4: hex seed for reproducible, diverse builds.
+            obfuscateSeed = std::strtoull(argv[++i], nullptr, 16);
+        } else if (arg == "--obfuscate-density" && i + 1 < argc) {
+            std::string d = argv[++i];
+            obfuscateDensity = (d == "low") ? 1 : (d == "high") ? 3 : 2;  // default medium
         } else if (arg.rfind("--asset-roots=", 0) == 0) {
             // Asset Registry (spec/22, backlog 2026-06-07): scan these roots
             // (dirs or single files) at compile-start, register stems by kind.
@@ -170,6 +184,12 @@ int main(int argc, char** argv) {
     compiler.phaseTimes = phaseTimes;
     compiler.parseOnly   = parseOnly;
     if (noCacheFlag) compiler.noCache = true;
+    // spec/73: obfuscation forces --no-cache off? no — it joins the cache key
+    // (F73-30) via definesKey below; here we just hand the options to the compiler.
+    compiler.obfuscateLevel   = obfuscateLevel;
+    compiler.obfuscateSeed    = obfuscateSeed;
+    compiler.obfuscateDensity = obfuscateDensity;
+    if (obfuscateLevel > 0) compiler.noCache = true;  // first cut: never serve a cached plain object for an obfuscated build (F73-30)
 
     if (parseOnly) {
         // --parse-only (spec/70 F70-91): only the front-end pass.  compile()

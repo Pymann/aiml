@@ -3,6 +3,7 @@
 #include <cctype>   // std::isdigit (classgroup constructor literals)
 #include "ast_compiler.h"
 #include "asset_use_check.h"   // spec/74: validate `decorator: [{ uses_assets: [...] }]`
+#include "obfuscate.h"         // spec/73: opaque-branch pass for `decorator: [obfuscate]`
 #include "yaml_dump.h"
 #include "ast_builder.h"
 #include "ownership_analyzer.h"   // spec/61 §4: per-function ownership plan
@@ -7439,6 +7440,19 @@ void Compiler::visitFunction(FunctionDecl* func) {
     // spec/74: validate this function's uses_assets decorators once the body is compiled
     // (not during a header-only import scan).  A missing asset fails the build (F74-10).
     if (!ctx.headerOnlyMode) AIML::AST::checkUsesAssets(*func);
+
+    // spec/73 §2: the function body is fully built here.  A function that opts
+    // in with `decorator: [obfuscate]` (and does not opt out with
+    // `no_obfuscate`) gets the opaque-branch pass, at level >= 2.  The predicate
+    // is a provable identity, so behaviour is unchanged (F73-18).
+    if (ctx.obfuscateLevel >= 2 && llvmFunc && !llvmFunc->isDeclaration()) {
+        const auto& decs = func->decorators;
+        bool wants = std::find(decs.begin(), decs.end(), "obfuscate")    != decs.end();
+        bool skips = std::find(decs.begin(), decs.end(), "no_obfuscate") != decs.end();
+        if (wants && !skips)
+            aiml::obfuscateFunction(*llvmFunc, ctx.module(), ctx.context,
+                                    ctx.obfuscateSeed, ctx.obfuscateLevel, ctx.obfuscateDensity);
+    }
 
     // Restore insertion point and symbol table (function-local vars don't leak)
     ctx.symbol_table = savedSymbols;
