@@ -114,6 +114,10 @@ bool installFile(const fs::path& src, const fs::path& dst, fs::perms mode, std::
 }
 
 bool writeText(const fs::path& dst, const std::string& text, std::string& err) {
+    // The records of a venv live in lib/aiml/, which the release package does
+    // not ship (F68-126): it is this venv's state, not the release's.
+    std::error_code dec;
+    if (!dst.parent_path().empty()) fs::create_directories(dst.parent_path(), dec);
     fs::path tmp = dst;
     tmp += ".tmp." + std::to_string(getpid());
     {
@@ -1257,6 +1261,7 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
 // lose files of, or trip over, never gets into kontor or into a venv.
 
 fs::path assetDir(const fs::path& root) { return root / "assets"; }
+fs::path recordsDir(const fs::path& root) { return root / "lib" / "aiml"; }
 fs::path assetRecordFile(const fs::path& root) { return root / "lib" / "aiml" / "aiml.assets.json"; }
 
 struct AssetRecord {
@@ -1568,12 +1573,17 @@ int cmdAssetInstall(const fs::path& root, const std::string& name, const std::st
     // Into the venv beside the root (not under assets/, where a compile would
     // see it), then renamed into place; the old tree goes after that.
     fs::path pid = std::to_string(getpid());
-    fs::path incoming = root / "lib" / "aiml" / (".asset_new." + pid.string());
-    fs::path outgoing = root / "lib" / "aiml" / (".asset_old." + pid.string());
+    fs::create_directories(recordsDir(root), ec);
+    if (ec) return fail("cannot create " + recordsDir(root).string() + ": " + ec.message());
+    fs::path incoming = recordsDir(root) / (".asset_new." + pid.string());
+    fs::path outgoing = recordsDir(root) / (".asset_old." + pid.string());
     fs::remove_all(incoming, ec);
+    // Cleared, so the branch below reports THIS call: a leftover `ec` printed
+    // "cannot copy the package into <venv>: Success" -- errno 0 for a failure.
+    ec.clear();
     fs::copy(stage, incoming, fs::copy_options::recursive, ec);
     cleanup();
-    if (ec) { fs::remove_all(incoming, ec); return fail("cannot copy the package into " + root.string() + ": " + ec.message()); }
+    if (ec) { std::error_code e2; fs::remove_all(incoming, e2); return fail("cannot copy the package into " + root.string() + ": " + ec.message()); }
     fs::create_directories(assetDir(root), ec);
     bool hadOld = fs::exists(target, ec);
     if (hadOld) {

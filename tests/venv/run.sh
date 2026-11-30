@@ -603,6 +603,25 @@ else
     out=$("$AIML" venv "$AV" asset install ui_icons --kontor "$URL" --version 1.0.0 2>&1); rc=$?
     check "the same digest again is a no-op (F68-126)" '[ $rc -eq 0 ] && echo "$out" | grep -q "installed already"'
 
+    # A venv unpacked from the RELEASE package has no `lib/aiml/`: that
+    # directory holds the records of this one venv (packages, installed tools,
+    # assets, release), and tools/ci/package_release.sh rightly ships none of
+    # them.  The install stages into `lib/aiml/` and has to create it.  Every
+    # other case here builds the venv with `aiml venv <dir>`, which makes the
+    # directory -- so the gap stayed invisible until datacreatures hit it on
+    # 2026-11-30 with "cannot copy the package into <venv>: Success".
+    #
+    # In a venv of its OWN: removing the directory from $AV would take the
+    # ground from every §9 case after this one, and a failure here would be
+    # reported eleven times over.
+    AVR="$WORK/vrelease"
+    "$AIML" venv "$AVR" > /dev/null 2>&1
+    rm -rf "$AVR/lib/aiml"
+    out=$("$AIML" venv "$AVR" asset install ui_icons --kontor "$URL" --version 1.0.0 2>&1); rc=$?
+    check "asset install into a venv without lib/aiml, as the release is unpacked (F68-126)" \
+      '[ $rc -eq 0 ] && [ -f "$AVR/assets/ui_icons/icons/hammer.png" ] && [ -f "$AVR/lib/aiml/aiml.assets.json" ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+
     # a program finds the package's assets by stem — no --asset-roots (F68-121/128)
     mkdir -p "$WORK/aprog" "$WORK/elsewhere/much/deeper"
     cat > "$WORK/aprog/useassets.aiml" <<'EOT'

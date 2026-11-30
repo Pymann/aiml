@@ -795,7 +795,10 @@ aiml venv <dir> asset remove <name>
   the old one, if any, is removed after that — a failed install leaves the old version in use.
   The record `lib/aiml/aiml.assets.json` holds per name `source` (`kontor:<url>` or
   `path:<archive>`), `version` and `digest` (`sha256:` over the archive).  The same name with the
-  same digest again is a no-op; another version or digest is the update.  A name that is also an
+  same digest again is a no-op; another version or digest is the update.  `lib/aiml/` is
+  **created when it is needed**: it holds the records of this one venv, so the release package
+  ships it no more than it ships `aiml.installed.json`, and a venv unpacked from that package
+  does not have it.  A name that is also an
   installed tool's or that the venv's package table uses is no conflict: assets have a root of
   their own.
 - **F68-127** **`asset list`** prints per package name, version, source, digest and the number
