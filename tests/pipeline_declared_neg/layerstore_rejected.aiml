@@ -1,0 +1,12 @@
+# SPEC: 62_pipelines §18.7
+# F62-170: `layerstore:` is `host`, `kontor` or `kontor:<repo>`; anything else
+# is an error, never a quiet fallback to the agent's disk.
+# Requires: driver
+- pipeline:
+    name: falscher_ort
+    layerstore: "s3:bucket"
+    steps:
+      - stage:
+          name: eins
+          steps:
+            - step: { name: erster, return: i32, body: [{ return: 0 }] }

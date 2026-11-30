@@ -7,6 +7,7 @@
 #   * precedence resolved: stage beats pipeline (F62-151)
 #   * `shares:` add up (F62-138)
 #   * `steplayer` derived: with `image:` it is `own` (F110-125)
+#   * `layerstore` inherited, and a stage's own beats it (§18.7)
 #   * the distributed keys COMPILE (F62-124a) — rejection only happens
 #     at the local run, see tests/test_pipeline_local_refuses.aiml
 # Expected exit code: 0
@@ -16,6 +17,7 @@
     agent: x86_64
     image: ubuntu-base
     base: "job:vorlauf"
+    layerstore: kontor
     timeout: 60000
     requires: [git, gcc]
     resources: { cpu: 4, mem: "2G", pids: 512 }
@@ -32,6 +34,7 @@
       - stage:
           name: pruefen
           agent: arm64
+          layerstore: "kontor:team/steps"
           timeout: 1000
           resources: { cpu: 2 }
           requires: [ctest]
@@ -94,6 +97,7 @@
       - set: [bad, { +: [bad, { call: [expect_str, "it inherits image", { call: [stg.image] }, "ubuntu-base"] }] }]
       - set: [bad, { +: [bad, { call: [expect_str, "steplayer comes from image (F110-125)", { call: [stg.steplayer] }, "own"] }] }]
       - set: [bad, { +: [bad, { call: [expect_str, "it inherits base", { call: [stg.base] }, "job:vorlauf"] }] }]
+      - set: [bad, { +: [bad, { call: [expect_str, "it inherits layerstore (§18.7)", { call: [stg.layerstore] }, "kontor"] }] }]
       - set: [bad, { +: [bad, { call: [expect_str, "it inherits requires as one line", { call: [stg.requires] }, "git,gcc"] }] }]
       - set: [bad, { +: [bad, { call: [expect_str, "it inherits shares", { call: [stg.shares] }, "quellen:/mnt/quellen:ro"] }] }]
       - set: [bad, { +: [bad, { call: [expect_str, "its command", { call: [stg.command] }, "make -j4"] }] }]
@@ -115,6 +119,7 @@
       - set: [bad, { +: [bad, { call: [expect, "its cpu beats the pipeline's", { eq: [{ call: [stg.cpu_cores] }, 2] }] }] }]
       - set: [bad, { +: [bad, { call: [expect, "mem stays inherited", { eq: [{ call: [stg.mem_mb] }, 2048] }] }] }]
       - set: [bad, { +: [bad, { call: [expect_str, "its requires beats the pipeline's", { call: [stg.requires] }, "ctest"] }] }]
+      - set: [bad, { +: [bad, { call: [expect_str, "its layerstore beats the pipeline's", { call: [stg.layerstore] }, "kontor:team/steps"] }] }]
       # F62-138: shares ADD UP — pipeline first, then the stage.
       - set: [bad, { +: [bad, { call: [expect_str, "shares add up", { call: [stg.shares] }, "quellen:/mnt/quellen:ro,artefakte:/mnt/out:rw"] }] }]
       - return: bad

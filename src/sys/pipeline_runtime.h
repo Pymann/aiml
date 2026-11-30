@@ -112,7 +112,7 @@ void    aiml_pipeline_set_store(void* pipe, const char* dir);    // spec/62 F62-
 //
 // Written by the rewrite (`pipeline_expand`), read by a
 // host.  ONE key name per field, so that spec, rewrite and reader do not
-// drift apart: "name", "agent", "steplayer", "image", "base",
+// drift apart: "name", "agent", "steplayer", "layerstore", "image", "base",
 // "requires", "shares", "command" as text; "cpu", "mem", "pids", "timeout"
 // as a number (0 = host default, NOT unlimited).
 //

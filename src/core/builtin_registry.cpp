@@ -3108,6 +3108,7 @@ void registerBuiltins(CompilerContext& ctx) {
         stageInfo.builtinMethods["name"]       = mkAttrStr("aiml_stage_attr", "name");
         stageInfo.builtinMethods["agent"]      = mkAttrStr("aiml_stage_attr", "agent");
         stageInfo.builtinMethods["steplayer"]  = mkAttrStr("aiml_stage_attr", "steplayer");
+        stageInfo.builtinMethods["layerstore"] = mkAttrStr("aiml_stage_attr", "layerstore");
         stageInfo.builtinMethods["image"]      = mkAttrStr("aiml_stage_attr", "image");
         stageInfo.builtinMethods["base"]       = mkAttrStr("aiml_stage_attr", "base");
         stageInfo.builtinMethods["requires"]   = mkAttrStr("aiml_stage_attr", "requires");

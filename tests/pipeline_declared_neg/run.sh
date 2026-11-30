@@ -30,6 +30,9 @@ want old_name_rejected.aiml   "agent:"
 want unknown_key_rejected.aiml "unknown key"
 want stages_key_rejected.aiml "steps:"
 want steplayer_rejected.aiml  "steplayer"
+# spec/62 §18.7: where a kept stage layer lives.
+want layerstore_rejected.aiml "layerstore"
+want layerstore_on_step.aiml  "attribute of the stage"
 # spec/62 §9.1: the probe on the stage (F62-160/163).
 want stage_resolve_missing.aiml   "no \`resolve:\`"
 want stage_resolve_form.aiml      "shell line"

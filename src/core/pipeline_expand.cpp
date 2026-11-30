@@ -238,12 +238,13 @@ const OldName kOldNames[] = {
 const char* kPipelineKeys[] = {
     "name", "params", "exclude", "parallel", "workspace_root", "steps", "host",
     "agent", "steplayer", "image", "base", "requires", "shares", "resources",
-    "timeout", "push", "runtime", "cache", "secrets", "exec_defaults",
+    "timeout", "push", "runtime", "cache", "secrets", "exec_defaults", "layerstore",
 };
 const char* kStageKeys[] = {
     "name", "steps", "run", "args", "host", "cache", "on_fail", "timeout",
     "retry", "exec_defaults", "agent", "steplayer", "image", "base",
     "requires", "shares", "resources", "resolve", "secrets", "per", "needs",
+    "layerstore",
 };
 
 // F62-65: what a step may say.  Anything else is an error — a typo must not
@@ -255,7 +256,24 @@ const char* kStepKeys[] = {
 };
 const char* kStageOnlyKeys[] = {
     "agent", "steplayer", "image", "base", "requires", "shares", "resources", "secrets", "push",
+    "layerstore",
 };
+
+// spec/62 §18.7: `host`, `kontor` or `kontor:<repo>`; "" = the host decides.
+// A repo is a registry path: lowercase, digits, `._-/`, no `..`, no edge `/`.
+bool layerStoreOk(const std::string& v) {
+    if (v.empty() || v == "host" || v == "kontor") return true;
+    if (v.rfind("kontor:", 0) != 0) return false;
+    const std::string repo = v.substr(7);
+    if (repo.empty() || repo.front() == '/' || repo.back() == '/') return false;
+    if (repo.find("..") != std::string::npos || repo.find("//") != std::string::npos) return false;
+    for (char c : repo) {
+        const bool fine = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                          c == '.' || c == '_' || c == '-' || c == '/';
+        if (!fine) return false;
+    }
+    return true;
+}
 
 bool knownKey(const std::string& key, const char* const* list, size_t n) {
     for (size_t i = 0; i < n; ++i) if (key == list[i]) return true;
@@ -673,6 +691,13 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         const std::string headImage     = textAt(pl, "image");
         const std::string headBase      = textAt(pl, "base");
         const std::string headLayer     = textAt(pl, "steplayer");
+        const std::string headStore     = textAt(pl, "layerstore");
+        if (!layerStoreOk(headStore)) {
+            LOG_ERROR(where + ": pipeline '" + pname + "': `layerstore: " + headStore +
+                      "` — allowed are `host` (the agent's disk) and `kontor` or "
+                      "`kontor:<repo>` (the host's registry) (spec/62 §18.7)");
+            ok = false;
+        }
         const std::string headRequires  = csvOf(pl["requires"]);
         const std::string headShares    = sharesOf(pl["shares"], where, pname, "pipeline", ok);
         const std::string headSecrets   = secretsOf(pl["secrets"], where, pname, "pipeline", ok);
@@ -1015,8 +1040,21 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                     stLayer = stImage.empty() ? "none" : "own";
                 }
 
+                // `layerstore:` — WHERE a kept stage layer lives (§18.7).  Not
+                // key material (F62-64 case 3): the same layer in another
+                // store is the same layer.
+                std::string stStore = textAt(stg, "layerstore");
+                if (stStore.empty()) stStore = headStore;
+                if (!layerStoreOk(stStore)) {
+                    LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
+                              "': `layerstore: " + stStore + "` — allowed are `host` and "
+                              "`kontor` or `kontor:<repo>` (spec/62 §18.7)");
+                    ok = false;
+                }
+
                 ctor += attrLine(svar, "agent",     stAgent);
                 ctor += attrLine(svar, "steplayer", stLayer);
+                ctor += attrLine(svar, "layerstore", stStore);
                 ctor += attrLine(svar, "image",     stImage);
                 ctor += attrLine(svar, "base",      stBase);
                 ctor += attrLine(svar, "requires",  stReq);
