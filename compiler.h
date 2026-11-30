@@ -192,6 +192,12 @@ public:
     // would be worthless.  parseOnly stops after the parse/AST pass.
     bool parseOnly = false;
     bool phaseTimes = false;
+
+    // spec/73: code obfuscation, set from the command line (--obfuscate,
+    // --obfuscate-seed, --obfuscate-density) and copied into each CompilerContext.
+    int      obfuscateLevel   = 0;
+    uint64_t obfuscateSeed    = 0;
+    int      obfuscateDensity = 2;
     double phaseParseMs = 0.0;    // stream parse AND AST build: one pass (§11.2)
     double phaseReparseMs = 0.0;  // config load + sourceNode tree: the two additional parses
     double phaseIrMs = 0.0;       // registerTypes / synthesize* / astCompiler.compile
