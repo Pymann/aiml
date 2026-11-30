@@ -49,14 +49,31 @@ validates that the stems it was promised actually exist.
 - **F74-5** **The list is itself an asset, and names stems of `<kind>`.**  When `<path>` is a file
   rather than a folder, it is a manifest: a `data` asset (spec/44_7, `io.read_asset`) with one stem
   per line.  `uses_assets: [texture, "deck.list"]` says every stem in `deck.list` must exist in the
-  texture store — i.e. its word-stems should resolve as, e.g., `png` (F74-2).  A stem in the list
-  with no matching texture is a **compile error** naming the manifest and the missing stem, the same
-  class of error as a bad literal in `gl.tex` (spec/44_7 §errors).  The listed stems are marked used;
-  the manifest file itself counts as a used `data` asset.
+  texture store — i.e. its word-stems should resolve as, e.g., `png` (F74-2).  The listed stems are
+  marked used; the manifest file itself counts as a used `data` asset.
 - **F74-6** **Why a list and not only a folder.**  A folder says "anything here may be used"; a
   manifest says "exactly these, and they must be present."  The manifest is the stronger promise —
   it catches a renamed or deleted asset at compile time — and it lets the used set be a subset of a
   shared folder.
+
+## 3a. Missing assets fail the build
+
+- **F74-10** **A declared asset that is not there is a compile error, and no output is produced.**
+  This is the core guarantee of the decorator: what a function declares it uses must exist at
+  compile time, or compilation stops.  Concretely:
+  - a `<path>` (folder or manifest) that does not exist, or lies outside every asset root, ends the
+    build (F74-2);
+  - in the manifest form (F74-5), every stem that has no matching asset of `<kind>` is reported —
+    **all** of them, each naming the manifest, the line and the missing stem, not just the first —
+    and compilation fails.  This is the same class of error as a bad string literal in `gl.tex`
+    (spec/44_7 §errors), raised to the whole declared set.
+  - *(Open question, F74-4a: a folder form that resolves to zero assets of `<kind>` — empty or all
+    of another kind.  Treat as an error ("declared used, nothing there") or a warning?  Draft: error,
+    for the same reason — a declaration that matches nothing is almost certainly a wrong path.)*
+- **F74-11** **Reported like every other static-analysis error.**  The messages go through the
+  normal diagnostic path (spec/49) — location first, machine-readable under `--check` — so a build
+  tool and an editor surface a missing asset exactly as they surface a type error.  Because it
+  prevents compilation, a missing asset can never reach a release or a kontor upload.
 
 ## 4. Effect, and what it is not
 
@@ -82,7 +99,9 @@ validates that the stems it was promised actually exist.
 ## 6. Tests (to write before the implementation)
 
 A folder form marks its textures used and ignores a `.json` beside them (F74-3/4); a manifest form
-compiles when every listed stem resolves and fails with a named error when one does not (F74-5); a
-path outside every asset root is refused (F74-2); the declared path appears in the `.d` so a rebuild
-is triggered (F74-7); and behaviour of a program is byte-identical with and without the decorator
-(F74-8).
+compiles when every listed stem resolves; a manifest with three missing stems fails the build and
+**all three** are named (F74-10), with **no object or artifact emitted**; a `<path>` that does not
+exist, or lies outside every asset root, is refused (F74-2/F74-10); the errors appear in the
+`--check` machine-readable output (F74-11); the declared path appears in the `.d` so a rebuild is
+triggered (F74-7); and behaviour of a program is byte-identical with and without the decorator when
+all assets are present (F74-8).
