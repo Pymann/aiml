@@ -28,6 +28,28 @@ const char* AssetScanner::kind_name(AssetKind k) {
     return "unknown";
 }
 
+AssetKind AssetScanner::kind_from_name(const std::string& name) {
+    std::string n = name;
+    for (char& c : n) c = (char)std::tolower((unsigned char)c);
+    if (n == "texture") return AssetKind::Texture;
+    if (n == "audio")   return AssetKind::Audio;
+    if (n == "shader")  return AssetKind::Shader;
+    if (n == "font")    return AssetKind::Font;
+    if (n == "data")    return AssetKind::Data;
+    if (n == "mesh")    return AssetKind::Mesh;
+    // spec/74 F74-2 (open): accept a bare extension (png, ogg, …) as a synonym.
+    return classify("x." + n);
+}
+
+std::string AssetScanner::resolve_under_root(const std::string& rel) const {
+    std::error_code ec;
+    for (const auto& root : roots_canonical_) {
+        fs::path cand = fs::path(root) / rel;
+        if (fs::exists(cand, ec)) return fs::weakly_canonical(cand, ec).string();
+    }
+    return "";
+}
+
 AssetKind AssetScanner::classify(const std::string& filename) {
     auto dot = filename.find_last_of('.');
     if (dot == std::string::npos) return AssetKind::Unknown;

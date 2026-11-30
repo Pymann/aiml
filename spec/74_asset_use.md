@@ -1,6 +1,9 @@
 # Asset-use decorator — declaring dynamically-addressed assets (draft 2026-11-30)
 
-Status: **draft**, not yet decided.
+Status: **draft**, not yet decided.  Partially implemented: §1 (the parameterised decorator
+parses), §2/§3 (folder and manifest forms resolve) and §3a (a missing path, an empty-of-kind folder
+and a manifest stem with no asset each fail the build, all reported) are in; §3b (unused-asset info),
+the mark-used / tree-shake hook (F74-7) and the `.d` build dependency (F74-7) are not yet built.
 
 The case: the asset registry (spec/44_7) knows an asset is *used* only when the code names its
 stem as a string literal — `gl.tex("golem")` — which the compiler checks against the store.  A
