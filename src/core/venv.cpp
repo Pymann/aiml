@@ -2,12 +2,17 @@
 #include "venv.h"
 
 #include <dlfcn.h>
+#include <sys/stat.h>
+#include <zlib.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -137,6 +142,7 @@ int usage() {
                  "                                       | --kontor <url> [--version <v>])\n"
                  "       aiml venv <dir> install --all --kontor <url>\n"
                  "       aiml venv <dir> publish [<name>] [--path <dir>] --kontor <url> [--overwrite]\n"
+                 "       aiml venv <dir> publish --oci --kontor <url> [--tag <t>]... [--repo <r>] [--strip]\n"
                  "       aiml venv <dir> list | remove <name>\n"
                  "       aiml venv <dir> asset install <name> (--kontor <url> --version <v> | --path <archive.tar.gz>)\n"
                  "       aiml venv <dir> asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]\n"
@@ -605,7 +611,7 @@ int cmdRemove(const fs::path& root, const std::string& name) {
 bool httpCall(const std::string& method, const std::string& url, const fs::path& bodyFile,
               const fs::path& toFile, int32_t& status, std::string& body, std::string& err,
               const std::vector<std::pair<std::string, std::string>>& headers = {},
-              bool kontorAuth = true) {
+              bool kontorAuth = true, int32_t timeoutMs = 120000) {
     status = 0;
     void* u = aiml_url_parse(url.c_str());
     if (!u) { err = "not a URL: " + url; return false; }
@@ -619,7 +625,7 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
         aiml_http_map_put(aiml_http_client_get_headers(req), h.first.c_str(), h.second.c_str());
     if (!bodyFile.empty()) aiml_http_client_set_body_file(req, bodyFile.string().c_str());
     if (!toFile.empty()) aiml_http_client_set_download_to(req, toFile.string().c_str());
-    aiml_http_client_set_timeout(req, 120000);
+    aiml_http_client_set_timeout(req, timeoutMs);
     void* resp = aiml_http_client_send(req);
     if (!resp) {
         char* why = aiml_http_last_error();
@@ -1719,6 +1725,396 @@ bool fetchTo(const std::string& url, const fs::path& file, std::string& err) {
     return true;
 }
 
+// ── §11: the venv as OCI layers in kontor (publish --oci, update --kontor) ──
+//
+// A release bundle is ~136 MB, and 58 of its 62 files — the bundled third-party
+// libraries (LLVM, ICU, …) — do not change between two releases.  One tar.gz
+// over everything is one blob, so kontor's content store found nothing to share
+// and every release went up in full.  As an OCI image with two layers
+//
+//   libs   lib/lib*.so* that are not aiml's own (libaiml*.so)
+//   aiml   everything else: bin/aiml, lib/libaiml.so, lib/wasm32/, built-ins, env
+//
+// the libraries are one blob that the next release finds in kontor already.
+// Two things make that hold (F68-150, F68-151):
+//   - a layer is reproducible: entries sorted by path, owner 0:0 without
+//     names, every mtime SOURCE_DATE_EPOCH (else 0), ustar + pax, gzip without
+//     a name or time — the same content gives the same digest on any machine;
+//   - every blob is asked for with HEAD first, and only a missing one is sent.
+// `--strip` (F68-152) removes the debug information from the ELF files of the
+// `aiml` layer (strip --strip-debug, $STRIP) — copies only, the venv is not
+// touched; symbols stay, so -rdynamic lookups and backtraces keep working.
+
+struct OciBlob {
+    std::string hex, diffId, title, mediaType;
+    uint64_t size = 0;
+    fs::path path;
+};
+
+int64_t fixedMtime() {
+    const char* raw = std::getenv("SOURCE_DATE_EPOCH");
+    if (!raw || !*raw) return 0;
+    char* end = nullptr;
+    long long v = std::strtoll(raw, &end, 10);
+    return (end && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
+}
+
+void tarOctal(char* field, size_t width, uint64_t value) {
+    std::string digits;
+    do { digits.insert(digits.begin(), static_cast<char>('0' + (value & 7))); value >>= 3; } while (value);
+    if (digits.size() > width - 1) digits = std::string(width - 1, '7');   // only pax can say more
+    std::string padded = std::string(width - 1 - digits.size(), '0') + digits;
+    std::memcpy(field, padded.data(), width - 1);
+    field[width - 1] = '\0';
+}
+
+bool tarWrite(std::ofstream& out, const char* data, size_t len) {
+    out.write(data, static_cast<std::streamsize>(len));
+    size_t pad = (512 - len % 512) % 512;
+    static const char zeros[512] = {0};
+    if (pad) out.write(zeros, static_cast<std::streamsize>(pad));
+    return static_cast<bool>(out);
+}
+
+void tarHeader(char* h, const std::string& name, char type, uint32_t mode, uint64_t size,
+               int64_t mtime, const std::string& link) {
+    std::memset(h, 0, 512);
+    std::memcpy(h, name.data(), std::min<size_t>(name.size(), 100));
+    tarOctal(h + 100, 8, mode);
+    tarOctal(h + 108, 8, 0);
+    tarOctal(h + 116, 8, 0);
+    tarOctal(h + 124, 12, size);
+    tarOctal(h + 136, 12, static_cast<uint64_t>(mtime));
+    h[156] = type;
+    std::memcpy(h + 157, link.data(), std::min<size_t>(link.size(), 100));
+    std::memcpy(h + 257, "ustar", 6);
+    std::memcpy(h + 263, "00", 2);
+    std::memset(h + 148, ' ', 8);
+    unsigned sum = 0;
+    for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(h[i]);
+    char chk[8];
+    std::snprintf(chk, sizeof chk, "%06o", sum);
+    std::memcpy(h + 148, chk, 7);
+    h[155] = ' ';
+}
+
+std::string paxRecord(const std::string& key, const std::string& value) {
+    std::string body = " " + key + "=" + value + "\n";
+    size_t len = body.size() + 1;
+    while (std::to_string(len).size() + body.size() != len) ++len;
+    return std::to_string(len) + body;
+}
+
+// One layer entry: `rel` inside the image, read from `src` (a stripped copy or
+// the venv's own file).
+struct LayerEntry {
+    std::string rel;
+    fs::path src;
+};
+
+bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, std::string& err) {
+    std::ofstream out(tarFile, std::ios::binary | std::ios::trunc);
+    if (!out) { err = "cannot write " + tarFile.string(); return false; }
+    const int64_t mtime = fixedMtime();
+    char h[512];
+    for (const LayerEntry& e : entries) {
+        struct stat st;
+        if (lstat(e.src.c_str(), &st) != 0) { err = "cannot stat " + e.src.string(); return false; }
+        std::string name = e.rel, link;
+        char type;
+        uint64_t size = 0;
+        if (S_ISDIR(st.st_mode)) { type = '5'; name += "/"; }
+        else if (S_ISLNK(st.st_mode)) {
+            type = '2';
+            std::error_code ec;
+            link = fs::read_symlink(e.src, ec).string();
+            if (ec) { err = "cannot read the link " + e.src.string(); return false; }
+        } else if (S_ISREG(st.st_mode)) { type = '0'; size = static_cast<uint64_t>(st.st_size); }
+        else { err = e.src.string() + ": neither file, directory nor symlink"; return false; }
+        std::string pax;
+        if (name.size() > 100) pax += paxRecord("path", name);
+        if (link.size() > 100) pax += paxRecord("linkpath", link);
+        if (size > 077777777777ULL) pax += paxRecord("size", std::to_string(size));
+        if (!pax.empty()) {
+            tarHeader(h, "PaxHeaders/entry", 'x', 0644, pax.size(), mtime, "");
+            out.write(h, 512);
+            tarWrite(out, pax.data(), pax.size());
+        }
+        tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 07777), size, mtime, link);
+        out.write(h, 512);
+        if (type == '0') {
+            std::ifstream in(e.src, std::ios::binary);
+            if (!in) { err = "cannot read " + e.src.string(); return false; }
+            std::vector<char> buf(1 << 20);
+            uint64_t left = size;
+            while (left > 0) {
+                size_t want = static_cast<size_t>(std::min<uint64_t>(left, buf.size()));
+                in.read(buf.data(), static_cast<std::streamsize>(want));
+                if (static_cast<size_t>(in.gcount()) != want) { err = e.src.string() + " changed while it was read"; return false; }
+                out.write(buf.data(), static_cast<std::streamsize>(want));
+                left -= want;
+            }
+            size_t pad = (512 - size % 512) % 512;
+            static const char zeros[512] = {0};
+            if (pad) out.write(zeros, static_cast<std::streamsize>(pad));
+        }
+    }
+    std::memset(h, 0, 512);
+    out.write(h, 512);
+    out.write(h, 512);
+    out.close();
+    if (!out) { err = "cannot write " + tarFile.string(); return false; }
+    return true;
+}
+
+// gzip without a file name and with mtime 0 (zlib's own header), level 6.
+bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
+    std::ifstream in(src, std::ios::binary);
+    std::ofstream out(dst, std::ios::binary | std::ios::trunc);
+    if (!in || !out) { err = "cannot gzip " + src.string(); return false; }
+    z_stream zs;
+    std::memset(&zs, 0, sizeof zs);
+    if (deflateInit2(&zs, 6, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { err = "zlib"; return false; }
+    std::vector<char> inBuf(1 << 20), outBuf(1 << 20);
+    int flush = Z_NO_FLUSH;
+    do {
+        in.read(inBuf.data(), static_cast<std::streamsize>(inBuf.size()));
+        zs.avail_in = static_cast<uInt>(in.gcount());
+        zs.next_in = reinterpret_cast<Bytef*>(inBuf.data());
+        flush = in.eof() ? Z_FINISH : Z_NO_FLUSH;
+        do {
+            zs.avail_out = static_cast<uInt>(outBuf.size());
+            zs.next_out = reinterpret_cast<Bytef*>(outBuf.data());
+            deflate(&zs, flush);
+            out.write(outBuf.data(), static_cast<std::streamsize>(outBuf.size() - zs.avail_out));
+        } while (zs.avail_out == 0);
+    } while (flush != Z_FINISH);
+    deflateEnd(&zs);
+    out.close();
+    if (!out) { err = "cannot write " + dst.string(); return false; }
+    return true;
+}
+
+bool isElf(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    char magic[4] = {0};
+    in.read(magic, 4);
+    return in.gcount() == 4 && magic[0] == 0x7f && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F';
+}
+
+// The layer blob of `entries` in `dir` (named by its sha256).
+bool makeLayer(const std::vector<LayerEntry>& entries, const fs::path& dir, const std::string& title,
+               OciBlob& blob, std::string& err) {
+    fs::path tar = dir / (title + ".tar");
+    if (!writeTar(entries, tar, err)) return false;
+    blob.diffId = "sha256:" + sha256File(tar.string());
+    fs::path gz = dir / (title + ".tar.gz");
+    if (!gzipFile(tar, gz, err)) return false;
+    std::error_code ec;
+    fs::remove(tar, ec);
+    blob.hex = sha256File(gz.string());
+    if (blob.hex.empty()) { err = "cannot read back " + gz.string(); return false; }
+    blob.size = static_cast<uint64_t>(fs::file_size(gz, ec));
+    blob.path = gz;
+    blob.title = title;
+    blob.mediaType = "application/vnd.oci.image.layer.v1.tar+gzip";
+    return true;
+}
+
+bool jsonBlob(const std::string& text, const fs::path& dir, const std::string& mediaType, OciBlob& blob,
+              std::string& err) {
+    fs::path tmp = dir / "json.tmp";
+    if (!writeText(tmp, text, err)) return false;
+    blob.hex = sha256File(tmp.string());
+    blob.path = dir / blob.hex;
+    std::error_code ec;
+    fs::rename(tmp, blob.path, ec);
+    if (ec) { err = "cannot place " + blob.path.string(); return false; }
+    blob.size = text.size();
+    blob.mediaType = mediaType;
+    return true;
+}
+
+// The two layers of a venv (F68-150): which file goes where.
+bool libsLayerFile(const std::string& rel) {
+    if (rel.rfind("lib/", 0) != 0 || rel.find('/', 4) != std::string::npos) return false;
+    std::string name = rel.substr(4);
+    return name.rfind("lib", 0) == 0 && name.find(".so") != std::string::npos && name.rfind("libaiml", 0) != 0;
+}
+
+// HEAD, then a monolithic upload (POST …/uploads/?digest=) when it is missing.
+// `sent` is 1 when bytes went up, 0 when the registry had the blob.
+bool pushBlob(const std::string& base, const std::string& repo, const OciBlob& blob, int& sent,
+              std::string& err) {
+    int32_t status = 0;
+    std::string body;
+    const std::string digest = "sha256:" + blob.hex;
+    if (!httpCall("HEAD", base + "/v2/" + repo + "/blobs/" + digest, {}, {}, status, body, err)) return false;
+    if (status == 200) { sent = 0; return true; }
+    if (status != 404) { err = "HEAD " + digest + ": HTTP " + std::to_string(status); return false; }
+    if (!httpCall("POST", base + "/v2/" + repo + "/blobs/uploads/?digest=" + digest, blob.path, {}, status, body,
+                  err, {{"Content-Type", "application/octet-stream"}}, true, 1800000))
+        return false;
+    if (status != 201 && status != 202) {
+        err = "upload " + blob.title + " " + digest + ": HTTP " + std::to_string(status) + " " + kontorMessage(body);
+        return false;
+    }
+    sent = 1;
+    return true;
+}
+
+int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vector<std::string> tags,
+                  const std::string& repoArg, bool strip) {
+    if (kontorUrl.empty()) return fail("publish --oci needs --kontor <url>");
+    std::string version = firstLine(root / "lib" / "aiml.version");
+    if (tags.empty()) {
+        if (version.empty()) return fail("no --tag and no lib/aiml.version to name the image by (F68-150)");
+        tags.push_back(version);
+    }
+    for (const std::string& t : tags) {
+        bool ok = !t.empty() && t.size() <= 128 && (std::isalnum(static_cast<unsigned char>(t[0])) || t[0] == '_');
+        for (char ch : t) ok = ok && (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '.' || ch == '-');
+        if (!ok) return fail("'" + t + "' is no OCI tag ([A-Za-z0-9_][A-Za-z0-9._-]{0,127})");
+    }
+    const std::string repo = repoArg.empty() ? "aiml" : repoArg;
+    const std::string base = kontorBase(kontorUrl);
+    std::error_code ec;
+    fs::path work = cacheRoot() / "venv_oci" / std::to_string(getpid());
+    fs::remove_all(work, ec);
+    fs::create_directories(work / "strip", ec);
+    if (ec) return fail("cannot make " + work.string() + ": " + ec.message());
+    std::string err;
+
+    std::vector<std::string> rels;
+    for (auto it = fs::recursive_directory_iterator(root, ec); it != fs::recursive_directory_iterator();
+         it.increment(ec)) {
+        if (ec) return fail("cannot walk " + root.string() + ": " + ec.message());
+        rels.push_back(fs::relative(it->path(), root, ec).generic_string());
+    }
+    std::sort(rels.begin(), rels.end());
+    std::vector<LayerEntry> libs, own;
+    bool libsDir = false;
+    size_t stripped = 0;
+    for (const std::string& rel : rels) {
+        fs::path src = root / rel;
+        if (libsLayerFile(rel)) {
+            if (!libsDir) { libs.push_back({"lib", root / "lib"}); libsDir = true; }
+            libs.push_back({rel, src});
+            continue;
+        }
+        fs::file_status st = fs::symlink_status(src, ec);
+        if (strip && fs::is_regular_file(st) && isElf(src)) {
+            fs::path copy = work / "strip" / std::to_string(stripped);
+            const char* tool = std::getenv("STRIP");
+            int code = runProg({tool && *tool ? tool : "strip", "--strip-debug", "-o", copy.string(), src.string()},
+                               {}, {}, nullptr);
+            if (code != 0) return fail("strip " + rel + " exited " + std::to_string(code) + " (F68-152)");
+            fs::permissions(copy, fs::status(src, ec).permissions(), ec);
+            std::cout << "stripped " << rel << ": " << fs::file_size(src, ec) << " → " << fs::file_size(copy, ec)
+                      << " bytes" << std::endl;
+            src = copy;
+            ++stripped;
+        }
+        own.push_back({rel, src});
+    }
+    if (own.empty()) return fail(root.string() + " is empty");
+
+    std::vector<OciBlob> layers;
+    if (!libs.empty()) {
+        OciBlob b;
+        if (!makeLayer(libs, work, "libs", b, err)) return fail(err);
+        layers.push_back(b);
+    }
+    {
+        OciBlob b;
+        if (!makeLayer(own, work, "aiml", b, err)) return fail(err);
+        layers.push_back(b);
+    }
+    std::ostringstream cfg;
+    cfg << "{\"architecture\":\"amd64\",\"config\":{},\"created\":\"1970-01-01T00:00:00Z\",\"os\":\"linux\","
+           "\"rootfs\":{\"diff_ids\":[";
+    for (size_t i = 0; i < layers.size(); ++i) cfg << (i ? "," : "") << "\"" << layers[i].diffId << "\"";
+    cfg << "],\"type\":\"layers\"}}";
+    OciBlob config;
+    if (!jsonBlob(cfg.str(), work, "application/vnd.oci.image.config.v1+json", config, err)) return fail(err);
+    std::ostringstream man;
+    man << "{\"schemaVersion\":2,\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\","
+        << "\"config\":{\"mediaType\":\"" << config.mediaType << "\",\"digest\":\"sha256:" << config.hex
+        << "\",\"size\":" << config.size << "},\"layers\":[";
+    for (size_t i = 0; i < layers.size(); ++i)
+        man << (i ? "," : "") << "{\"mediaType\":\"" << layers[i].mediaType << "\",\"digest\":\"sha256:"
+            << layers[i].hex << "\",\"size\":" << layers[i].size
+            << ",\"annotations\":{\"org.opencontainers.image.title\":\"" << layers[i].title << "\"}}";
+    man << "]";
+    if (!version.empty())
+        man << ",\"annotations\":{\"org.opencontainers.image.version\":\"" << jsonEscape(version) << "\"}";
+    man << "}";
+    OciBlob manifest;
+    if (!jsonBlob(man.str(), work, "application/vnd.oci.image.manifest.v1+json", manifest, err)) return fail(err);
+
+    uint64_t sentBytes = 0;
+    std::vector<OciBlob> all = {config};
+    all.insert(all.end(), layers.begin(), layers.end());
+    for (OciBlob& b : all) {
+        if (b.title.empty()) b.title = "config";
+        int sent = 0;
+        if (!pushBlob(base, repo, b, sent, err)) return fail(err);
+        std::cout << (sent ? "sent   " : "there  ") << b.title << " sha256:" << b.hex << " (" << b.size
+                  << " bytes)" << std::endl;
+        if (sent) sentBytes += b.size;
+    }
+    for (const std::string& t : tags) {
+        int32_t status = 0;
+        std::string body;
+        if (!httpCall("PUT", base + "/v2/" + repo + "/manifests/" + t, manifest.path, {}, status, body, err,
+                      {{"Content-Type", manifest.mediaType}}))
+            return fail(err);
+        if (status != 201 && status != 200)
+            return fail("PUT " + repo + ":" + t + ": HTTP " + std::to_string(status) + " " + kontorMessage(body));
+        std::cout << "tagged " << repo << ":" << t << " → sha256:" << manifest.hex << std::endl;
+    }
+    std::cout << "published " << root.string() << " as " << base << "/" << repo << " (" << layers.size()
+              << " layers, " << sentBytes << " bytes sent)" << std::endl;
+    fs::remove_all(work, ec);
+    return 0;
+}
+
+// update --kontor, first choice (F68-153): the image `aiml:<tag>`, its layers
+// unpacked in order into `tree`.  false = not there / not usable; the generic
+// bundle is tried next.  `digest` = the manifest's sha256 when true.
+bool fetchOci(const std::string& base, const std::string& tag, const fs::path& at, const fs::path& tree,
+              std::string& digest, std::string& why) {
+    std::error_code ec;
+    fs::path manFile = at / "manifest.json";
+    int32_t status = 0;
+    std::string body, err;
+    if (!httpCall("GET", base + "/v2/aiml/manifests/" + tag, {}, manFile, status, body, err,
+                  {{"Accept", "application/vnd.oci.image.manifest.v1+json"}}, false)) { why = err; return false; }
+    if (status != 200) { why = "aiml:" + tag + ": HTTP " + std::to_string(status); return false; }
+    std::vector<std::string> digests;
+    try {
+        YAML::Node man = YAML::LoadFile(manFile.string());
+        for (const auto& l : man["layers"]) digests.push_back(l["digest"].as<std::string>());
+    } catch (const std::exception& e) { why = "aiml:" + tag + ": " + e.what(); return false; }
+    if (digests.empty()) { why = "aiml:" + tag + " has no layers"; return false; }
+    fs::remove_all(tree, ec);
+    fs::create_directories(tree, ec);
+    for (const std::string& d : digests) {
+        if (d.rfind("sha256:", 0) != 0 || d.size() != 71 || !allHex(d.substr(7))) { why = "bad digest " + d; return false; }
+        // One blob cache for every tag: a layer an earlier update fetched is not fetched again.
+        fs::path blob = cacheRoot() / "venv_oci_blobs" / (d.substr(7) + ".tar.gz");
+        fs::create_directories(blob.parent_path(), ec);
+        if (sha256File(blob.string()) != d.substr(7)) {
+            if (!httpCall("GET", base + "/v2/aiml/blobs/" + d, {}, blob, status, body, err, {}, false)) { why = err; return false; }
+            if (status != 200) { why = d + ": HTTP " + std::to_string(status); return false; }
+            if (sha256File(blob.string()) != d.substr(7)) { why = d + ": the bytes do not match"; return false; }
+        }
+        if (aiml_compress_untar(blob.string().c_str(), tree.string().c_str()) != 0) { why = d + ": not a tar.gz"; return false; }
+    }
+    digest = sha256File(manFile.string());
+    return true;
+}
+
 int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::string& githubRepo,
               const std::string& kontorUrl, bool checkOnly) {
     std::error_code ec;
@@ -1788,8 +2184,22 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
     fs::create_directories(at, ec);
     if (ec) return fail("cannot make " + at.string() + ": " + ec.message());
     fs::path archive = at / (kontorUrl.empty() ? "aiml-" + tag + "-linux-x86_64.tar.gz" : "aiml-x86_64-linux.tar.gz");
+    fs::path tree = at / "tree";
+    std::string hex;
+    bool fromOci = false;
+    if (!kontorUrl.empty()) {                              // F68-153: the image first
+        std::string why;
+        fromOci = fetchOci(kontorBase(kontorUrl), tag, at, tree, hex, why);
+        if (fromOci) {
+            source += " (oci aiml:" + tag + ")";
+            archive = at / "manifest.json";
+        } else {
+            std::cout << "no image aiml:" << tag << " in kontor (" << why << ") — the generic bundle" << std::endl;
+        }
+    }
+    if (!fromOci) {
     if (!fetchTo(archiveUrl, archive, err)) return fail(err);
-    std::string hex = sha256File(archive.string());
+    hex = sha256File(archive.string());
     if (hex.empty()) return fail("cannot read back " + archive.string());
     if (!sumUrl.empty()) {
         fs::path sumFile = at / (archive.filename().string() + ".sha256");
@@ -1800,11 +2210,11 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
             return fail(archive.filename().string() + " has sha256 " + hex + ", its .sha256 says " + want +
                         " — nothing changed (F68-132)");
     }
-    fs::path tree = at / "tree";
     fs::remove_all(tree, ec);
     fs::create_directories(tree, ec);
     if (aiml_compress_untar(archive.string().c_str(), tree.string().c_str()) != 0)
         return fail(archive.string() + ": not a readable tar.gz (F68-132)");
+    }
     fs::path rel = tree;
     if (kontorUrl.empty()) {
         std::vector<fs::path> top;
@@ -1992,10 +2402,16 @@ int command(int argc, char** argv) {
     std::string dirArg, runtimeArg, verb, name, sub;
     std::string gitUrl, ref, pathArg, kontorUrl, versionArg;
     bool all = false, overwrite = false, checkOnly = false;
-    std::string githubRepo;
+    std::string githubRepo, repoArg;
+    std::vector<std::string> tags;
+    bool oci = false, strip = false;
     for (int i = 0; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--runtime" && i + 1 < argc) runtimeArg = argv[++i];
+        else if (arg == "--oci") oci = true;                                // §11
+        else if (arg == "--strip") strip = true;
+        else if (arg == "--tag" && i + 1 < argc) tags.push_back(argv[++i]);
+        else if (arg == "--repo" && i + 1 < argc) repoArg = argv[++i];
         else if (arg == "--git" && i + 1 < argc) gitUrl = argv[++i];
         else if (arg == "--ref" && i + 1 < argc) ref = argv[++i];
         else if (arg == "--path" && i + 1 < argc) pathArg = argv[++i];
@@ -2027,6 +2443,10 @@ int command(int argc, char** argv) {
     // §6 works ON a venv, so there has to be one.
     if (!isVenv(root))
         return fail(root.string() + " is not a venv — create it with `aiml venv " + dirArg + "`");
+    if (verb == "publish" && oci)                          // §11: the venv itself as OCI layers
+        return all || overwrite || !name.empty() || !pathArg.empty() ? usage()
+                                                                     : cmdPublishOci(root, kontorUrl, tags, repoArg, strip);
+    if (oci || strip || !tags.empty() || !repoArg.empty()) return usage();
     if (overwrite && verb != "publish" && !(verb == "asset" && sub == "publish"))
         return usage();                                    // F68-76/F68-125: publish only
     if (verb == "asset") {                                 // §9

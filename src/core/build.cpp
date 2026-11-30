@@ -1162,7 +1162,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
     return objects;
 }
 
-void buildOne(const std::string& file, int jobsArg) {
+void buildOne(const std::string& file, int jobsArg, bool strip) {
     say("building " + file);
     Config c = load(file);
     checkPins(c);                                               // §7.5: warn at once, build on
@@ -1283,6 +1283,18 @@ void buildOne(const std::string& file, int jobsArg) {
     run(cmd, c.env, file + ": linking " + outName);
     hook("post_linkage");
     say("built " + output.string());
+    // F68-152: `--strip` takes the debug information out of the artifact
+    // (strip --strip-debug, $STRIP).  Symbols stay: -rdynamic lookups, dlsym and
+    // backtraces with function names keep working.  Without the flag the
+    // artifact keeps everything, so debug builds and valgrind gates do not change.
+    if (strip && (c.outputType == "executable" || c.outputType == "shared_lib")) {
+        const char* tool = std::getenv("STRIP");
+        std::error_code sec;
+        const auto before = fs::file_size(output, sec);
+        run({tool && *tool ? tool : "strip", "--strip-debug", output.string()}, c.env, file + ": stripping " + outName);
+        say("stripped " + output.string() + ": " + std::to_string(before) + " → " +
+            std::to_string(fs::file_size(output, sec)) + " bytes");
+    }
 }
 
 bool isProjectFile(const fs::path& file) {
@@ -1296,7 +1308,7 @@ bool isProjectFile(const fs::path& file) {
 }
 
 int usage() {
-    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>]   (spec/68 §7)" << std::endl;
+    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [--strip]   (spec/68 §7)" << std::endl;
     return 1;
 }
 
@@ -1304,12 +1316,13 @@ int usage() {
 
 int command(int argc, char** argv) {
     std::vector<std::string> configs;
-    bool all = false;
+    bool all = false, strip = false;
     int jobs = 0;
     for (int i = 0; i < argc; ++i) {
         std::string arg = argv[i];
         if ((arg == "-c" || arg == "--config") && i + 1 < argc) configs.push_back(argv[++i]);
         else if (arg == "--all") all = true;
+        else if (arg == "--strip") strip = true;                         // F68-152
         else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {   // F68-112
             try { jobs = std::stoi(argv[++i]); } catch (const std::exception&) { return usage(); }
         }
@@ -1358,7 +1371,7 @@ int command(int argc, char** argv) {
             return 1;
         }
         try {
-            buildOne(file, jobs);
+            buildOne(file, jobs, strip);
         } catch (const Failure& f) {
             std::cerr << "aiml build: " << f.what << std::endl;
             return 1;

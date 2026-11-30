@@ -876,3 +876,49 @@ package untouched, `aiml --version` saying the new version; a second update a no
 back to an older release removing the library only the newer one had; another major refused; a
 wrong `.sha256` refused with nothing changed; a venv without a released version refused, and taken
 to a release with `--version`; and an update from kontor's generic store.
+
+## 11. The venv as OCI layers in kontor (decided 2026-11-30)
+
+A release bundle is ~136 MB, and 58 of its 62 files, the bundled third-party libraries (LLVM,
+ICU, openssl, …), are the same in two releases in a row.  One tar.gz over everything is one blob,
+so kontor's content store could share nothing and every release went up in full.  Measured on
+v1.0.2.10 → v1.0.2.11: the libraries are 73 MB of the gzip'd bundle, `bin/aiml` and
+`lib/libaiml.so` (with their DWARF) the rest.
+
+```
+aiml build [-c <config.json>]… [--strip]
+aiml venv <dir> publish --oci --kontor <url> [--tag <t>]… [--repo <r>] [--strip]
+aiml venv <dir> update --kontor <url> --version <v>          (F68-153: the image first)
+```
+
+- **F68-150** **Two layers.**  `publish --oci` puts the venv itself into kontor's OCI registry as
+  the image `<repo>:<tag>` (`<repo>` default `aiml`, `<tag>` default the line in
+  `lib/aiml.version`; `--tag` repeatable, e.g. the commit, the release and `latest`).  Layer `libs`
+  holds the files directly in `lib/` named `lib*.so*` that are not aiml's own (`libaiml*`); layer
+  `aiml` holds everything else (`bin/`, `lib/libaiml.so`, `lib/wasm32/`, the built-ins, `env`).  The
+  libraries change with an apt pin, the rest with every commit.  The token is `$KONTOR_TOKEN`
+  (F68-63).
+- **F68-151** **Nothing twice.**  A layer is reproducible: entries sorted by path, owner 0:0
+  without names, every mtime `$SOURCE_DATE_EPOCH` (else 0), ustar with pax records where ustar
+  cannot say it, gzip without a name or a time.  The same files give the same digest on any
+  machine.  Every blob is asked for with `HEAD /v2/<repo>/blobs/<digest>` first and only sent
+  (`POST …/blobs/uploads/?digest=`) when kontor does not have it; each line of the output says
+  `sent` or `there`.  A release whose libraries did not change sends the `aiml` layer and the
+  config; a second tag sends nothing but the manifest.
+- **F68-152** **`--strip`.**  `aiml build --strip` runs `strip --strip-debug` (`$STRIP`) on the
+  executable or shared library it built; `publish --oci --strip` does it on copies of the ELF
+  files of the `aiml` layer, the venv stays as it is.  Symbols stay, so `-rdynamic` lookups,
+  `dlsym` and backtraces with function names work; DWARF goes (`bin/aiml` 102 → 33 MB,
+  `libaiml.so` 104 → 35 MB).  Without the flag nothing is stripped, so builds that need the debug
+  information (valgrind gates, a debugger) keep it.
+- **F68-153** **Reading it back.**  `update --kontor <url> --version <v>` asks for the image
+  `aiml:<v>` first: the manifest, then each layer by its digest, checked against it and unpacked
+  in order; a layer already in `$AIML_CACHE/venv_oci_blobs/` with the right digest is not fetched
+  again.  No image (404, an older kontor) → the generic bundle of F68-130, as before.  The record
+  names the manifest's digest and `(oci aiml:<v>)` in its source.  After that, F68-132's checks
+  and F68-133's placing are the same for both.
+
+Tests: run by hand against a real kontor (2026-11-30, v1.0.2.10 then v1.0.2.11, both with
+`--strip`): the first publish sent 87.7 MB in three blobs, the second 15.7 MB (`libs` there), the
+`latest` tag 0 bytes; `update --kontor` took v1.0.2.11 from the image, and a missing tag fell back
+to the generic store.  `tests/venv/run.sh` does not cover §11 yet: its kontor stub has no `/v2/`.
