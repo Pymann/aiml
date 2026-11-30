@@ -1,0 +1,10 @@
+# SPEC: 62_pipelines §18.7
+# F62-171: `layerstore:` belongs to the stage — a step has no layer of its own.
+# Requires: driver
+- pipeline:
+    name: schritt_ort
+    steps:
+      - stage:
+          name: eins
+          steps:
+            - step: { name: erster, layerstore: kontor, return: i32, body: [{ return: 0 }] }

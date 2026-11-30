@@ -165,6 +165,7 @@ struct PStage {
     // applied the precedence (stage beats pipeline, F62-151).  A
     // reader recomputes nothing, otherwise it is a second parser (§20.1).
     std::string        steplayer;    // `own` | `none` (§18.5, F110-124/125)
+    std::string        layerstore;   // "" | `host` | `kontor[:<repo>]` (§18.7)
     std::string        image;        // WORIN (F62-66)
     std::string        base;         // WORAUF: run:<lauf> | job:<kennung> (F62-144)
     std::string        requires_on;  // "git,gcc>=13" (§18.2, F62-126)
@@ -1424,6 +1425,7 @@ static std::string* stage_text(PStage* g, const std::string& key) {
     if (key == "name")       return &g->name;
     if (key == "agent")      return &g->runs_on;
     if (key == "steplayer")  return &g->steplayer;
+    if (key == "layerstore") return &g->layerstore;
     if (key == "image")      return &g->image;
     if (key == "base")       return &g->base;
     if (key == "requires")   return &g->requires_on;

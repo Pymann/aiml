@@ -2151,6 +2151,36 @@ credential.  The pipeline names it; the host knows what the name stands for.
   `resolved` said on such a stage or one of its steps is an error, because it claims a reuse that
   cannot be true.  The composed form reads `opaque` as well.
 
+### 18.7 `layerstore:` — where a kept stage layer lives
+
+A stage whose class is not `opaque` is kept as a layer after it succeeded, and the next run with
+the same key takes the layer instead of running the stage (§7, §8).  Where that layer is kept is a
+choice of the pipeline: on the disk of the agent that ran it, or in a registry that every agent of
+the host reaches, so that a layer one agent built is a hit on all the others.
+
+```yaml
+- pipeline:
+    name: bauen
+    layerstore: kontor              # every stage keeps its layers in the host's kontor
+    steps:
+      - stage: { name: deps, cache: pure, image: ubuntu-base, run: "apt-get install -y gcc" }
+      - stage: { name: lokal, layerstore: host, cache: pure, image: ubuntu-base, run: "make" }
+      - stage: { name: team, layerstore: "kontor:team/steps", cache: pure, image: ubuntu-base, run: "make test" }
+```
+
+- **F62-169** `layerstore:` is `host` (the agent's own disk), `kontor` (the registry the host
+  has configured, in its default repository) or `kontor:<repo>` (the same registry, another
+  repository: lowercase letters, digits, `._-/`).  It stands on the pipeline or on a stage, and
+  the stage wins (F62-151); without either the host decides.  The reader `stg.layerstore` gives
+  the resolved value.  The pipeline names WHERE, never WITH WHAT: the address of the registry and
+  its credentials are the host's (cosmos `doc/spec/96` §96.6), for the reason of F62-165.
+- **F62-170** Any other value is an **error**, never a quiet fallback to the agent's disk
+  (F62-65): a typo would otherwise turn a shared cache into a private one without anyone noticing.
+- **F62-171** `layerstore:` is a stage attribute (F62-60): the steps of a stage share its layer.
+  It is **not key material** (F62-64, case 3): the same layer in another store is the same layer,
+  and the key already says what it holds.  Moving a pipeline from `host` to `kontor` therefore
+  loses no hit that the new store already has.
+
 ### 18.2 `requires:` — what the environment must bring along
 
 The same pipeline runs locally and in a container.  Locally the machine decides whether `git`, `gcc`
@@ -2347,6 +2377,7 @@ All **read-only**; a value that has been read does not change the pipeline.
 | `stg.name` | string | |
 | `stg.agent` | string | **WHO** — label or agent id (F110-127) |
 | `stg.steplayer` | string | **WHETHER** — `own` \| `none` (§18.5, F110-124) |
+| `stg.layerstore` | string | **WHERE IT IS KEPT** — `host` \| `kontor` \| `kontor:<repo>`, "" = the host decides (§18.7) |
 | `stg.image` | string | **IN WHAT** — image or `oci:<path>` (F62-66) |
 | `stg.base` | string | **ON WHAT** — `run:<run>` \| `job:<id>` |
 | `stg.requires` | string | `git,gcc>=13,lib:yaml-cpp` (§18.2, F62-126) |
