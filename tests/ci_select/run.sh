@@ -26,8 +26,8 @@ out=$(sel src/core/venv.cpp)
 check "aiml venv alone: partial, no valgrind, no AOT" \
   '[ "$(val "$out" scope)" = partial ] && [ "$(val "$out" valgrind)" = false ] && [ "$(val "$out" aot)" = false ]'
 re=$(val "$out" corpus)
-check "and the corpus is the venv and build drivers, nothing else" \
-  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/venv/run.sh " ]'
+check "and the corpus is the venv and build drivers (with build_extends), nothing else" \
+  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/build_extends/run.sh tests/venv/run.sh " ]'
 out=$(sel src/core/build.h tests/venv/kontor_stub.aiml)
 re=$(val "$out" corpus)
 check "aiml build and a venv fixture: the same two drivers" \
@@ -78,7 +78,7 @@ check "the AOT script: the AOT smoke tests" '[ "$(val "$out" aot)" = true ] && [
 out=$(sel src/core/venv.cpp tests/test_input_cursor.aiml spec/44_0_input.md)
 re=$(val "$out" corpus)
 check "needs add up" \
-  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/test_input_cursor.aiml tests/venv/run.sh " ]'
+  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/build_extends/run.sh tests/test_input_cursor.aiml tests/venv/run.sh " ]'
 out=$(sel tests/venv/run.sh src/core/venv.cpp src/core/ast_compiler.cpp)
 check "one file that needs everything makes it full" '[ "$(val "$out" scope)" = full ] && [ "$(val "$out" corpus)" = all ]'
 out=$(printf '#full a v* tag\n' | python3 tools/ci/select_tests.py 2>/dev/null)
