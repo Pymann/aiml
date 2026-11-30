@@ -45,14 +45,23 @@ successful build, and that travels inside the published bundle so the program ar
 
 ## 3. Published with the tool
 
-- **F75-6** **The entrypoint is packed into the kontor bundle.**  `aiml venv <dir> publish`
-  (spec/68 §6.3) and the OCI form (§11) include the entrypoint script in what they send, at a known
-  location in the bundle (e.g. `<root>/entrypoint`, beside `env`), and the bundle's metadata records
-  that it has one.  A path-form entrypoint is already a tracked file, so F68-72 (`git ls-files`)
-  carries it; this point makes the launcher's **location in the installed layout** fixed, not left
-  to the repository's own tree.
-- **F75-7** **A pulled tool is runnable.**  After `aiml venv <dir> install …` / `update` from kontor
-  (spec/68 §6.1, §11) brings the program down, the consumer starts it the same way the author did —
+- **F75-6** **It already travels with a tool publish — the spec only fixes where it lands.**
+  `aiml venv <dir> publish` (spec/68 §6.3) sends the configuration to kontor **twice**: the manifest
+  on its own (`PUT /exodus/<name>/<version>/exodus.json`, F68-71) and inside the package, which is
+  `git ls-files` of the repository (F68-72).  So the `entrypoint` field — it lives in the build
+  configuration — and a path-form entrypoint script (a tracked file) are *already* in kontor; this
+  feature adds no upload step.  What the spec fixes is the **installed layout**: on install (§6.1)
+  the tool's package unpacks under `lib/aiml/<name>/`, so the entrypoint is found at its configured
+  path there, and the install record (F68-56) notes the configuration has one.  A project with no
+  `exodus.json` (cosmos: many config files, `aiml.tool.json` as the manifest, F68-71) keeps the
+  `entrypoint` in whichever build-config file it builds from; that file is tracked too, so it is in
+  the package the same way.
+- **F75-6a** **Not the §11 release bundle.**  The OCI/venv release of spec/68 §11 is the compiler,
+  runtime and libraries — no project, no `exodus.json`, no entrypoint.  The entrypoint belongs to a
+  published *tool/program* (§6.3), not to the compiler release; §11 is untouched by this feature.
+- **F75-7** **A pulled tool is runnable.**  After `aiml venv <dir> install <name> --kontor …`
+  (spec/68 §6.1) brings the program down and builds it, the consumer starts it the same way the
+  author did —
   `aiml venv <dir> run` (name to settle) activates `env` and runs the packed entrypoint with any
   forwarded arguments.  This is the point of the feature: the way to start the tool travels with the
   tool, instead of living in a repository the consumer may not have.
