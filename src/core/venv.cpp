@@ -1568,12 +1568,21 @@ int cmdAssetInstall(const fs::path& root, const std::string& name, const std::st
     // Into the venv beside the root (not under assets/, where a compile would
     // see it), then renamed into place; the old tree goes after that.
     fs::path pid = std::to_string(getpid());
+    // spec/68 F68-126a: `aiml venv <dir>` makes lib/aiml/, but a venv unpacked from the release
+    // tarball has none (it carries lib/aiml.version, lib/aiml-builtin/, lib/wasm32/, not lib/aiml/)
+    // -- and that is how CI consumes the compiler.  Create it before staging into it, else the
+    // fs::copy below fails with ENOENT on exactly the venv §9 exists for.
+    fs::create_directories(root / "lib" / "aiml", ec);
+    if (ec) return fail("cannot create " + (root / "lib" / "aiml").string() + ": " + ec.message());
     fs::path incoming = root / "lib" / "aiml" / (".asset_new." + pid.string());
     fs::path outgoing = root / "lib" / "aiml" / (".asset_old." + pid.string());
     fs::remove_all(incoming, ec);
     fs::copy(stage, incoming, fs::copy_options::recursive, ec);
     cleanup();
-    if (ec) { fs::remove_all(incoming, ec); return fail("cannot copy the package into " + root.string() + ": " + ec.message()); }
+    // Keep the copy's own error: the cleanup remove_all below would otherwise overwrite `ec`
+    // (a successful remove sets it to 0) and the message would read "Success" for a failure.
+    if (ec) { std::string why = ec.message(); std::error_code e2; fs::remove_all(incoming, e2);
+              return fail("cannot copy the package into " + root.string() + ": " + why); }
     fs::create_directories(assetDir(root), ec);
     bool hadOld = fs::exists(target, ec);
     if (hadOld) {

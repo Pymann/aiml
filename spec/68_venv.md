@@ -798,6 +798,13 @@ aiml venv <dir> asset remove <name>
   same digest again is a no-op; another version or digest is the update.  A name that is also an
   installed tool's or that the venv's package table uses is no conflict: assets have a root of
   their own.
+- **F68-126a** **It creates `lib/aiml/` if the venv has none.**  `aiml venv <dir>` makes `lib/aiml/`
+  (§1), but a venv unpacked straight from a release tarball does not have it — the archive carries
+  `lib/aiml.version`, `lib/aiml-builtin/` and `lib/wasm32/`, not `lib/aiml/` — and that is exactly
+  how CI consumes the compiler (fetch from kontor, then its assets).  `asset install` therefore
+  creates `lib/aiml/` before it stages the package into it; without this it failed on the
+  release-consumed venv, the case §9 exists for.  The other writers of `lib/aiml/` (the package
+  table, the install record, the asset record, the release record) create it the same way.
 - **F68-127** **`asset list`** prints per package name, version, source, digest and the number
   of files; **`asset remove <name>`** deletes `<venv>/assets/<name>/` and its record.  Neither
   touches the cache.
@@ -820,7 +827,8 @@ install from kontor and from a local archive into `<venv>/assets/<name>/`, the r
 digest a no-op, an update without a file of the old version left, a refused archive leaving the
 old version in place, `list` and `remove`; and a program that finds a texture and a data asset
 of a package by stem, through the JIT and as an AOT program run from another directory, without
-`--asset-roots`.
+`--asset-roots`.  F68-126a: an `asset install` into a venv assembled by unpacking the release
+tarball (no `lib/aiml/`, as CI consumes it) succeeds and places the record.
 
 ## 10. Updating the venv's aiml — `aiml venv <dir> update` (decided 2026-11-26)
 

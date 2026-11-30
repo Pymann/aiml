@@ -672,6 +672,17 @@ EOT
     check "with ui_icons gone, ui_more installs from a local archive (F68-126)" \
       '[ $rc -eq 0 ] && [ -f "$AV/assets/ui_more/x/hammer.png" ] && grep -q "\"source\": \"path:$WORK/ui_more.tar.gz\"" "$AV/lib/aiml/aiml.assets.json"'
 
+    # F68-126a: a venv unpacked straight from the release tarball has no lib/aiml/ (only
+    # lib/aiml.version, lib/aiml-builtin/, lib/wasm32/) -- the way CI consumes the compiler.
+    # Before the fix, asset install failed there ("cannot copy the package into <venv>: Success").
+    RV="$WORK/vrel"; "$AIML" venv "$RV" > /dev/null 2>&1
+    rm -rf "$RV/lib/aiml"      # make the venv look tarball-unpacked
+    check "a release-style venv has no lib/aiml/ (mirrors the tarball)" '[ ! -e "$RV/lib/aiml" ]'
+    out=$("$AIML" venv "$RV" asset install ui_more --path "$WORK/ui_more.tar.gz" 2>&1); rc=$?
+    check "asset install creates lib/aiml/ and succeeds on a tarball-unpacked venv (F68-126a)" \
+      '[ $rc -eq 0 ] && [ -f "$RV/assets/ui_more/x/hammer.png" ] && [ -f "$RV/lib/aiml/aiml.assets.json" ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
+
     echo "── §10: aiml venv update ──"
     # GitHub's release API, as files the stub serves (F68-130)
     RELD="$WORK/rel"; mkdir -p "$RELD" "$SRV/repos/Pymann/aiml" "$SRV/dl"
