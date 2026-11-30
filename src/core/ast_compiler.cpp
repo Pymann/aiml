@@ -3,6 +3,7 @@
 #include "serialize_impl.h"
 #include <cctype>   // std::isdigit (classgroup constructor literals)
 #include "ast_compiler.h"
+#include "asset_use_check.h"   // spec/74: validate `decorator: [{ uses_assets: [...] }]`
 #include "yaml_dump.h"
 #include "ast_builder.h"
 #include "ownership_analyzer.h"   // spec/61 §4: per-function ownership plan
@@ -7433,6 +7434,10 @@ void Compiler::visitFunction(FunctionDecl* func) {
             ctx.ir_gen->createRet(ctx.ir_gen->wrap(llvm::UndefValue::get(unwrappedRetTy)));
         }
     }
+
+    // spec/74: validate this function's uses_assets decorators once the body is compiled
+    // (not during a header-only import scan).  A missing asset fails the build (F74-10).
+    if (!ctx.headerOnlyMode) AIML::AST::checkUsesAssets(*func);
 
     // Restore insertion point and symbol table (function-local vars don't leak)
     ctx.symbol_table = savedSymbols;

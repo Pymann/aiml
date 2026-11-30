@@ -156,6 +156,60 @@ public:
     }
 };
 
+// spec/74 — the `decorator` list, where an entry is either a bare name
+// (vocab, obfuscate → func->decorators) or a single-key map with an argument
+// list (`{ uses_assets: [<kind>, <path>] }` → func->assetUses).  Reuses the
+// existing decorator syntax (spec/55) rather than a new top-level key.
+class DecoratorListBuilder : public StateHandler {
+    std::vector<std::string>* names_;
+    std::vector<FunctionDecl::AssetUse>* uses_;
+    int depth = 1;             // the outer list's `[` was consumed by FunctionBuilder
+    bool inMap = false;        // inside a `{ name: [...] }` entry
+    bool expectKey = false;    // next scalar in the map is its key
+    bool inArgs = false;       // inside the entry's argument list
+    std::string mapKey;
+    std::vector<std::string> argv;
+public:
+    DecoratorListBuilder(Builder* b, std::vector<std::string>* names,
+                         std::vector<FunctionDecl::AssetUse>* uses)
+        : StateHandler(b), names_(names), uses_(uses) {}
+
+    bool OnSequenceStart() override {
+        if (inMap) { inArgs = true; return true; }   // the entry's argument list
+        depth++;
+        return true;
+    }
+    bool OnSequenceEnd() override {
+        if (inArgs) { inArgs = false; return true; }
+        depth--;
+        if (depth == 0) builder->popState();
+        return true;
+    }
+    bool OnMapStart() override { inMap = true; expectKey = true; return true; }
+    bool OnMapEnd() override {
+        // Finalise one parameterised entry.
+        if (mapKey == "uses_assets") {
+            if (argv.size() == 2) {
+                uses_->push_back({argv[0], argv[1]});
+            } else {
+                LOG_ERROR(builder->fmtLoc() + "decorator uses_assets takes [<kind>, <path>] "
+                          "(spec/74 F74-1), got " + std::to_string(argv.size()) + " argument(s)");
+            }
+        } else {
+            LOG_ERROR(builder->fmtLoc() + "unknown parameterised decorator '" + mapKey +
+                      "' (spec/55; the only one is uses_assets, spec/74)");
+        }
+        inMap = false; expectKey = false; mapKey.clear(); argv.clear();
+        return true;
+    }
+    bool OnScalar(const std::string& value, const std::string&) override {
+        if (!inMap) { names_->push_back(value); return true; }   // a bare-name decorator
+        if (expectKey) { mapKey = value; expectKey = false; return true; }
+        argv.push_back(value);                                    // an argument of the entry
+        return true;
+    }
+};
+
 bool FunctionBuilder::OnSequenceStart() {
     if (currentKey == "body") {
         builder->pushState(std::make_unique<BlockBuilder>(builder));
@@ -174,8 +228,9 @@ bool FunctionBuilder::OnSequenceStart() {
         return true;
     } else if (currentKey == "decorator" || currentKey == "decorators") {
         /* Both keys accepted — plural is standard-python; singular is what
-         * the spec draft used.  Parsed identically into func->decorators. */
-        builder->pushState(std::make_unique<StringListBuilder>(builder, &func->decorators));
+         * the spec draft used.  Bare names → func->decorators; a map entry
+         * `{ uses_assets: [kind, path] }` → func->assetUses (spec/74). */
+        builder->pushState(std::make_unique<DecoratorListBuilder>(builder, &func->decorators, &func->assetUses));
         expectingKey = true;
         expectingValue = false;
         return true;

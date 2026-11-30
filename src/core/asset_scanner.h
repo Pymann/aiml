@@ -58,6 +58,12 @@ public:
     size_t                              count(AssetKind kind) const;
     static AssetKind                    classify(const std::string& filename);
     static const char*                  kind_name(AssetKind kind);
+    // spec/74: a kind named on a `uses_assets` decorator — "texture".."mesh",
+    // or a bare extension like "png" as a synonym (mapped via classify).  Unknown → Unknown.
+    static AssetKind                    kind_from_name(const std::string& name);
+    // spec/74: resolve a decorator path (relative) against the scan roots.  Returns the
+    // absolute path if `<root>/<rel>` exists under some root, else "".
+    std::string                         resolve_under_root(const std::string& rel) const;
 
     // Runtime-side: insert an already-known (stem, path) entry.  Used by
     // the compiler-emitted aiml_asset_runtime_register call sequence so
