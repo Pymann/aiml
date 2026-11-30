@@ -340,6 +340,11 @@ public:
     // registry currently: "vocab" (wraps string returns with vocab.lookup).
     // Empty list = no decoration.  See /spec/55_decorators.md.
     std::vector<std::string> decorators;
+    // spec/74 — a parameterised decorator `decorator: [{ uses_assets: [<kind>, <path>] }]`
+    // declares assets this function reaches by a run-time-built stem.  kind is a spec/44_7
+    // asset kind, path a folder or a manifest file under an asset root.
+    struct AssetUse { std::string kind; std::string path; };
+    std::vector<AssetUse> assetUses;
     // spec/66 §2 — endpoint annotations.  Only meaningful on a `def` inside a
     // `- service:`; the service pass reads them, an ordinary def ignores them.
     std::vector<std::string> http;    // [verb, path]; empty = no REST transport
