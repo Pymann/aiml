@@ -7,7 +7,7 @@
 namespace aiml {
 namespace build {
 
-// `aiml build [-c <config.json>]… [--all]` — args after "build".  Prints each
+// `aiml build [-c <config.json>]… [--all] [--strip]` — args after "build".  Prints each
 // command before it runs; returns the process exit code.
 int command(int argc, char** argv);
 

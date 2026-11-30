@@ -251,16 +251,14 @@ jobs:
       # used to run before the corpus, so a v* tag drafted a release and
       # uploaded an artifact while the tests had not been asked yet -- the one
       # build whose verification matters most was the one that published first.
-      # The bundle ships without DWARF (exodus build --strip, strip --strip-debug):
-      # bin/aiml 102 -> 33 MB, libaiml.so 104 -> 35 MB.  Symbols stay, so -rdynamic
-      # lookups and backtraces with function names keep working.  It runs AFTER the
-      # gates on purpose: valgrind and the leak gates above report with line
-      # numbers from the debug information.  Nothing is rebuilt, the artifacts are
-      # up to date; exodus strips them in place.
+      # The bundle ships without DWARF: bin/aiml 102 -> 33 MB, libaiml.so 104 -> 35 MB
+      # (spec/68 F68-152, the same `strip --strip-debug` as `aiml build --strip`;
+      # aiml itself is built by the steps above, so the artifacts are stripped in
+      # place here).  Symbols stay, so -rdynamic lookups and backtraces with function
+      # names keep working.  It runs AFTER the gates on purpose: valgrind and the leak
+      # gates above report with line numbers from the debug information.
       - name: Strip the release artifacts
-        run: |
-          exodus build -c exodus.json --strip
-          exodus build -c exodus2.json --strip
+        run: strip --strip-debug out/aiml/aiml out/libaiml/libaiml.so
 
       - name: Package
         id: package
@@ -330,29 +328,17 @@ jobs:
                  -X PUT -T "$work/package.tar.gz" "$ziel"
             echo "stored: generic/aiml/${key}/ ($(stat -c%s "$work/package.tar.gz") B)"
           done
-          # The same venv as an OCI image with two layers (exodus oci push): `libs`,
-          # the bundled third-party libraries (LLVM, ICU, ...; ~73 MB, they change
-          # with a pin, not with a commit), and `aiml`, everything else.  Layers are
-          # reproducible (fixed mtime, sorted, 0:0) and exodus asks kontor with HEAD
-          # before each blob, so a release whose libraries did not change uploads
-          # only the `aiml` layer.  The generic file above stays until every
-          # consumer reads the image (cosmos first, .github/ci/setup-aiml.sh).
-          mkdir -p "$work/oci/libs/lib" "$work/oci/aiml"
-          cp -a "$work/venv/." "$work/oci/aiml/"
-          for so in "$work/oci/aiml/lib/"lib*.so*; do
-            case "$(basename "$so")" in
-              libaiml*.so) ;;                       # ours: changes every commit
-              *) mv "$so" "$work/oci/libs/lib/" ;;
-            esac
-          done
-          printf '%s\n' "$KONTOR_CA" > "$work/oci-ca.crt"
-          oci_targets=()
-          for key in "${keys[@]}"; do oci_targets+=("$KONTOR_URL/aiml:${key}"); done
-          EXODUS_OCI_TOKEN="$KONTOR_TOKEN" EXODUS_OCI_CA="$work/oci-ca.crt" \
-            exodus oci push "${oci_targets[@]}" \
-              --layer "libs=$work/oci/libs" --layer "aiml=$work/oci/aiml" \
-              --annotation "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --annotation "org.opencontainers.image.version=$GITHUB_REF_NAME"
+          # The same venv as an OCI image with two layers (spec/68 §11, F68-150):
+          # `libs`, the bundled third-party libraries (LLVM, ICU, ...; ~73 MB, they
+          # change with a pin, not with a commit), and `aiml`, everything else.  The
+          # layers are reproducible and the venv asks kontor with HEAD before each blob,
+          # so a release whose libraries did not change sends only the `aiml` layer.
+          # The compiler just built does it.  The generic file above stays until every
+          # consumer reads the image (cosmos first, `aiml venv update --kontor` too).
+          oci_tags=()
+          for key in "${keys[@]}"; do oci_tags+=(--tag "$key"); done
+          KONTOR_TOKEN="$KONTOR_TOKEN" AIML_WSS_CA="$work/ca.crt" \
+            "$work/venv/bin/aiml" venv "$work/venv" publish --oci --kontor "$KONTOR_URL" "${oci_tags[@]}"
           rm -rf "$work"
 
       - name: Release
