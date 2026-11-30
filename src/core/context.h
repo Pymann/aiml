@@ -551,6 +551,15 @@ namespace AIML {
     // spec/61_memory_management.
     bool memV3 = true;
 
+    // spec/73: code obfuscation, copied from the compiler options at ctx setup.
+    // obfuscateLevel 0 = off (default), 1 = data, 2 = + opaque branches on marked
+    // functions.  density 1/2/3 = low/medium/high.  seed drives the per-site
+    // randomness (0 = pick a fixed default).  A function opts in with
+    // `decorator: [obfuscate]` and out with `decorator: [no_obfuscate]` (spec/55).
+    int      obfuscateLevel   = 0;
+    uint64_t obfuscateSeed    = 0;
+    int      obfuscateDensity = 2;
+
     // spec/04_1 §3 + §7a: the type a written-out real literal is BUILT in, set by the context
     // that is about to consume it (an f64 decl, return, parameter or store).  nullptr = no
     // context, and an untyped real literal is f32 (spec/10).  Without this an f64 initialiser

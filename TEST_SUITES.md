@@ -16,7 +16,7 @@ the current state.
 
 | Runner | What it covers | Size | Gates? |
 |--------|----------------|------|--------|
-| `run_all_tests.sh` | the corpus: every `tests/*.aiml` plus the 23 `tests/*/run.sh` drivers | 1092 entries | **no** — see §5 |
+| `run_all_tests.sh` | the corpus: every `tests/*.aiml` plus the 24 `tests/*/run.sh` drivers | 1092 entries | **no** — see §5 |
 | `run_aot_tests.sh` | AOT smoke: compile to an object, link, run | 3 cases | yes (its own exit code) |
 | `run_wasm_tests.sh` | the Emscripten path under node | 12 cases | yes |
 | `tests/run_memory_sanitizers.sh` | valgrind memcheck: **memory safety only**, leaks are counted but not judged | 111 probes | yes |

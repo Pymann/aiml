@@ -4,6 +4,7 @@
 #include "src/core/clearance_writedown.h"
 #include "src/core/pipeline_expand.h"
 #include "src/core/build_defines.h"
+#include "src/core/obfuscate.h"
 #include "exec_impl.h"
 #include "src/core/builtin_registry.h"
 #include "src/core/asset_scanner.h"
@@ -1201,6 +1202,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
 
     ctx.compilerPath = compilerPath;
     ctx.libraryMode = libraryMode;
+    ctx.obfuscateLevel = obfuscateLevel; ctx.obfuscateSeed = obfuscateSeed; ctx.obfuscateDensity = obfuscateDensity;
     ctx.reportPrefabs = reportPrefabsMode;   // --prefab-report: collect wiring facts
     ctx.ir_gen = AIML::createLLVMGenerator(ctx);
 
@@ -1800,6 +1802,7 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
     CompilerContext& ctx = *static_cast<CompilerContext*>(compiler_ctx_);
 
     ctx.compilerPath = compilerPath;
+    ctx.obfuscateLevel = obfuscateLevel; ctx.obfuscateSeed = obfuscateSeed; ctx.obfuscateDensity = obfuscateDensity;
     ctx.ir_gen = AIML::createLLVMGenerator(ctx);
     ctx.currentSourceFile = "<memory>";
     // The caller's wish applies to THIS fresh context (§15).
