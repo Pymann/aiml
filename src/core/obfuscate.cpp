@@ -41,41 +41,91 @@ static llvm::GlobalVariable* opaqueState(llvm::Module& M, llvm::LLVMContext& C, 
 // tangle that evaluates to zero for every input but that naive simplifiers cannot
 // reduce and a solver must grind through.
 //
-// Foundation identity, exact for any fixed-width bitvectors a, b:
-//     a + b  ==  (a ^ b) + ((a & b) << 1)
-// so  z0 = (a + b) - ((a ^ b) + ((a & b) << 1))  is always 0.  Each extra depth
-// level folds in another copy of the identity over the running (non-constant) z and
-// a fresh constant, keeping the value 0 while growing the expression.  Inputs derive
-// from the volatile x (F73-12), so nothing folds to a constant 0 at compile time.
-static llvm::Value* mbaZero(llvm::IRBuilder<>& b, llvm::Value* a, llvm::Value* bb,
-                            int depth, std::mt19937_64& rng) {
-    auto* i64 = a->getType();
-    auto one  = llvm::ConstantInt::get(i64, 1);
-    auto id0 = [&](llvm::Value* x, llvm::Value* y) -> llvm::Value* {   // == 0
-        llvm::Value* s  = b.CreateAdd(x, y);
-        llvm::Value* xr = b.CreateXor(x, y);
-        llvm::Value* an = b.CreateShl(b.CreateAnd(x, y), one);
-        return b.CreateSub(s, b.CreateAdd(xr, an));
-    };
-    llvm::Value* z = id0(a, bb);
-    if (depth < 1) depth = 1;
-    for (int k = 1; k < depth; ++k) {
-        llvm::Value* c = llvm::ConstantInt::get(i64, (uint64_t)rng());
-        z = b.CreateAdd(z, id0(c, z));   // id0(c,z) == 0, so z stays 0
+// Stage 4 — a value provably 0 at run time, with RANDOMISED STRUCTURE.  A fixed
+// identity (stage 2/3) is a single peephole a source-informed attacker matches and
+// deletes; worse, because its value is independent of any input, the attacker can pin
+// the scaffold global to a constant and let -O2 fold it all away.  Stage 4 answers both:
+//
+//  (1) z is composed from a family of zero-*templates* and zero-preserving *combinators*
+//      chosen by the seed, so the structure differs per site and no finite pattern set
+//      matches — the attacker must run a general algebraic/MBA simplifier.  It is correct
+//      BY CONSTRUCTION: each template is an exact bitvector identity and each combinator
+//      maps 0 -> 0, so z == 0 for all operand values, whatever structure is drawn (no
+//      solver needed to trust it, and behaviour is always preserved, F73-18).
+//  (2) operands are drawn from a pool that includes genuine runtime values (function
+//      arguments, the live value being entangled), so pinning the global no longer makes
+//      the expression constant-foldable.
+static llvm::Value* polyPick(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
+                             std::mt19937_64& rng) {
+    auto* i64 = llvm::Type::getInt64Ty(b.getContext());
+    unsigned k = (unsigned)(rng() % (pool.size() + 2));
+    if (k < pool.size()) return pool[k];
+    return llvm::ConstantInt::get(i64, (uint64_t)rng());   // else a random constant
+}
+// One exact zero-identity over two drawn operands.
+static llvm::Value* zeroTemplate(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
+                                 std::mt19937_64& rng) {
+    auto* i64 = llvm::Type::getInt64Ty(b.getContext());
+    auto one = llvm::ConstantInt::get(i64, 1);
+    auto allOnes = llvm::ConstantInt::get(i64, ~0ULL);
+    llvm::Value* a = polyPick(b, pool, rng);
+    llvm::Value* y = polyPick(b, pool, rng);
+    switch (rng() % 5) {
+      case 0:  // (a+y) - ((a^y) + ((a&y)<<1))
+        return b.CreateSub(b.CreateAdd(a, y),
+                 b.CreateAdd(b.CreateXor(a, y), b.CreateShl(b.CreateAnd(a, y), one)));
+      case 1:  // (a|y) - (a&y) - (a^y)
+        return b.CreateSub(b.CreateSub(b.CreateOr(a, y), b.CreateAnd(a, y)), b.CreateXor(a, y));
+      case 2:  // (a+y) - (a|y) - (a&y)
+        return b.CreateSub(b.CreateSub(b.CreateAdd(a, y), b.CreateOr(a, y)), b.CreateAnd(a, y));
+      case 3:  // (a-y) - (a + ~y + 1)        [ -y == ~y + 1 ]
+        return b.CreateSub(b.CreateSub(a, y),
+                 b.CreateAdd(b.CreateAdd(a, b.CreateXor(y, allOnes)), one));
+      default: // (a<<1) - (a + a)
+        return b.CreateSub(b.CreateShl(a, one), b.CreateAdd(a, a));
     }
-    return z;
+}
+// A structurally-random expression equal to 0; `steps` grows it (and the diversity).
+static llvm::Value* polyZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
+                             int steps, std::mt19937_64& rng) {
+    auto* i64 = llvm::Type::getInt64Ty(b.getContext());
+    llvm::Value* z = zeroTemplate(b, pool, rng);
+    if (steps < 1) steps = 1;
+    for (int k = 0; k < steps; ++k) {
+        switch (rng() % 6) {
+          case 0: z = b.CreateAdd(z, zeroTemplate(b, pool, rng)); break;  // 0 + 0
+          case 1: z = b.CreateSub(z, zeroTemplate(b, pool, rng)); break;  // 0 - 0
+          case 2: z = b.CreateXor(z, zeroTemplate(b, pool, rng)); break;  // 0 ^ 0
+          case 3: z = b.CreateMul(z, polyPick(b, pool, rng));     break;  // 0 * u
+          case 4: z = b.CreateAnd(z, polyPick(b, pool, rng));     break;  // 0 & u
+          default: z = b.CreateShl(z, llvm::ConstantInt::get(i64, 1 + (rng() % 31))); break; // 0 << k
+        }
+    }
+    return z;   // == 0, by construction
 }
 
-// An always-false predicate: (mbaZero != 0).  prodOut is a non-constant value for the
-// decoy to consume.  depth scales with the density knob (F73-17).
-static llvm::Value* opaquePredicate(llvm::IRBuilder<>& b, llvm::Value* x, int depth,
-                                    std::mt19937_64& rng, llvm::Value*& prodOut) {
-    auto* i64 = x->getType();
-    // second input derived from x so the whole tangle is non-constant (F73-12)
-    llvm::Value* bb = b.CreateXor(x, llvm::ConstantInt::get(i64, (uint64_t)rng() | 1), "obf.b");
-    llvm::Value* z  = mbaZero(b, x, bb, depth, rng);
-    prodOut = b.CreateAdd(z, x, "obf.prod");   // == x at run time, non-constant
+// An always-false predicate: (polyZero != 0).  prodOut is a non-constant value for the
+// decoy to consume.  steps scales with the density knob (F73-17).
+static llvm::Value* opaquePredicate(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
+                                    int steps, std::mt19937_64& rng, llvm::Value*& prodOut) {
+    auto* i64 = llvm::Type::getInt64Ty(b.getContext());
+    llvm::Value* z = polyZero(b, pool, steps, rng);
+    prodOut = b.CreateAdd(z, polyPick(b, pool, rng), "obf.prod");        // non-constant
     return b.CreateICmpNE(z, llvm::ConstantInt::get(i64, 0), "obf.p");   // always false
+}
+
+// i64-typed values that dominate the whole function: its integer arguments, widened to
+// i64.  These are genuine runtime inputs for the operand pool (defeats global pinning).
+static std::vector<llvm::Value*> runtimePool(llvm::Function& F, llvm::IRBuilder<>& b) {
+    auto* i64 = llvm::Type::getInt64Ty(F.getContext());
+    std::vector<llvm::Value*> pool;
+    for (auto& a : F.args())
+        if (a.getType()->isIntegerTy()) {
+            unsigned bw = a.getType()->getIntegerBitWidth();
+            if (bw == 64) pool.push_back(&a);
+            else if (bw >= 8 && bw < 64) pool.push_back(b.CreateZExt(&a, i64));
+        }
+    return pool;
 }
 
 // spec/73 §2, stage 3 (entanglement).  A pruned opaque branch leaves the live code
@@ -108,8 +158,11 @@ static void entangleFunction(llvm::Function& F, llvm::LLVMContext& C,
         llvm::IRBuilder<> b(ip);
         llvm::LoadInst* x = b.CreateLoad(i64, g, "ent.x");
         x->setVolatile(true);
-        llvm::Value* bb = b.CreateXor(x, llvm::ConstantInt::get(i64, (uint64_t)rng() | 1), "ent.b");
-        llvm::Value* z  = mbaZero(b, x, bb, depth, rng);           // == 0
+        // Operand pool: runtime args + the scaffold load.  NOT I itself — z feeds
+        // (v = I + z) and the RAUW below would turn a use of I inside z into a cycle.
+        std::vector<llvm::Value*> pool = runtimePool(F, b);
+        pool.push_back(x);
+        llvm::Value* z  = polyZero(b, pool, depth, rng);           // == 0, by construction
         if (I->getType() != i64) z = b.CreateTrunc(z, I->getType(), "ent.z");
         llvm::Value* sum = b.CreateAdd(I, z, "ent.v");             // == I
         I->replaceAllUsesWith(sum);
@@ -166,10 +219,12 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
             llvm::IRBuilder<> b(uncond);
             llvm::LoadInst* x = b.CreateLoad(i64, g, "obf.x");
             x->setVolatile(true);
-            // MBA depth scales with density (F73-17): low=2, medium=3, high=5.
-            int mbaDepth = (density >= 3) ? 5 : (density <= 1) ? 2 : 3;
+            // steps scale with density (F73-17): low=2, medium=3, high=5.
+            int steps = (density >= 3) ? 5 : (density <= 1) ? 2 : 3;
+            std::vector<llvm::Value*> pool = runtimePool(F, b);   // runtime args ...
+            pool.push_back(x);                                    // ... + the scaffold load
             llvm::Value* prod = nullptr;
-            llvm::Value* pred = opaquePredicate(b, x, mbaDepth, rng, prod);   // always false
+            llvm::Value* pred = opaquePredicate(b, pool, steps, rng, prod);   // always false
 
             // Cold decoy — looks like real work, touches nothing observable
             // (F73-15a): arithmetic over the live value, left in a volatile

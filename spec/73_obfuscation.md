@@ -82,6 +82,27 @@ cannot fold away, guarding a block that therefore never runs (or, F73-14, runs t
   constant 0 at compile time.  Measured effect: where stage 1 was symbolically stripped in ~8 s with
   every real path recovered, the depth-5 MBA form exhausts an angr+z3 budget (60 s / 3000 steps)
   after 14 steps with no path recovered — a bounded symbolic attacker does not finish.
+- **F73-12b** **Polymorphic zero + runtime operands (stage 4), against a source-informed attacker.**
+  A single fixed identity (stage 2/3) has two weaknesses once the attacker has the compiler source:
+  it is one peephole to match, and — because its value is independent of any input — the attacker can
+  pin the scaffold global to any constant and let `-O2` fold the whole thing away (measured: stage 3
+  collapses to the plain function in ~0.3 s).  Stage 4 answers both.  The always-zero value is no
+  longer one identity but a *structurally random* composition: a family of zero-templates (five exact
+  bitvector identities) combined by zero-preserving combinators (`+ - ^` of two zeros, `* & <<` of a
+  zero), the choices drawn from the seed so the shape differs per site.  It stays correct by
+  construction — every node is 0 for all operands, so behaviour is preserved with no solver needed
+  (F73-13/F73-18).  Operands are drawn from a pool that includes genuine runtime values (integer
+  function arguments), so pinning the global no longer makes it constant-foldable.  Measured on the
+  same function: the pin-the-global + `-O2` attack that reduced stage 3 to the 8-instruction plain
+  form leaves stage 4 at 61 instructions.
+  **Honest ceiling.**  The template/combinator set is finite and, with the source, known: a determined
+  attacker can implement those ~11 rewrite rules and fold any composition of them (bounded one-time
+  effort, then seconds of CPU per binary).  Stage 4 raises the attacker's cost from "a stock optimiser,
+  no custom code" to "implement the known rule set" — it does not make deobfuscation compute-bound.
+  Doing that against a source-informed attacker needs an *unbounded / parameterised* identity family
+  (randomly generated zero-identities, not a fixed set), which is research-grade and still not
+  unbreakable; it is deliberately left as future work, and remains out of scope against an attacker
+  who has the compiler source — for whom software obfuscation buys time, not secrecy (§3, F73-20).
 - **F73-13** **The invariant must be true, or it is a miscompile.**  The compiler may insert an
   opaque branch only from an invariant it can prove, from the same facts the optimizer already
   establishes (type, nullness, range, sentinel values).  A predicate that *could* be true for some
