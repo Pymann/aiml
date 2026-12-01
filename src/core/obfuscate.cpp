@@ -33,19 +33,48 @@ static llvm::GlobalVariable* opaqueState(llvm::Module& M, llvm::LLVMContext& C, 
         llvm::ConstantInt::get(i64, seed ? seed : 0x9E3779B97F4A7C15ULL), name);
 }
 
-// p = ((x * (x+1)) & 1) == 1.  x*(x+1) is the product of two consecutive
-// integers, hence even, so the low bit is 0 and p is false for every x.  The
-// correlation between x and x+1 is exactly what an independent known-bits pass
-// cannot see, so the branch is never folded away (F73-13).  x is a value the
-// block already has in hand once loaded; no further load is added (F73-12).
-static llvm::Value* opaquePredicate(llvm::IRBuilder<>& b, llvm::Value* x,
-                                    llvm::Value*& prodOut) {
+// spec/73 §2, stage 2 (MBA).  The stage-1 predicate ((x*(x+1))&1)==1 is a *known*
+// identity an SMT solver proves UNSAT in one step, so a symbolic deobfuscator prunes
+// the branch at only a constant cost (see the decompile-cost measurement).  To make
+// that attacker work harder the predicate is now a mixed boolean-arithmetic (MBA)
+// tangle that evaluates to zero for every input but that naive simplifiers cannot
+// reduce and a solver must grind through.
+//
+// Foundation identity, exact for any fixed-width bitvectors a, b:
+//     a + b  ==  (a ^ b) + ((a & b) << 1)
+// so  z0 = (a + b) - ((a ^ b) + ((a & b) << 1))  is always 0.  Each extra depth
+// level folds in another copy of the identity over the running (non-constant) z and
+// a fresh constant, keeping the value 0 while growing the expression.  Inputs derive
+// from the volatile x (F73-12), so nothing folds to a constant 0 at compile time.
+static llvm::Value* mbaZero(llvm::IRBuilder<>& b, llvm::Value* a, llvm::Value* bb,
+                            int depth, std::mt19937_64& rng) {
+    auto* i64 = a->getType();
+    auto one  = llvm::ConstantInt::get(i64, 1);
+    auto id0 = [&](llvm::Value* x, llvm::Value* y) -> llvm::Value* {   // == 0
+        llvm::Value* s  = b.CreateAdd(x, y);
+        llvm::Value* xr = b.CreateXor(x, y);
+        llvm::Value* an = b.CreateShl(b.CreateAnd(x, y), one);
+        return b.CreateSub(s, b.CreateAdd(xr, an));
+    };
+    llvm::Value* z = id0(a, bb);
+    if (depth < 1) depth = 1;
+    for (int k = 1; k < depth; ++k) {
+        llvm::Value* c = llvm::ConstantInt::get(i64, (uint64_t)rng());
+        z = b.CreateAdd(z, id0(c, z));   // id0(c,z) == 0, so z stays 0
+    }
+    return z;
+}
+
+// An always-false predicate: (mbaZero != 0).  prodOut is a non-constant value for the
+// decoy to consume.  depth scales with the density knob (F73-17).
+static llvm::Value* opaquePredicate(llvm::IRBuilder<>& b, llvm::Value* x, int depth,
+                                    std::mt19937_64& rng, llvm::Value*& prodOut) {
     auto* i64 = x->getType();
-    llvm::Value* xp1  = b.CreateAdd(x, llvm::ConstantInt::get(i64, 1), "obf.xp1");
-    llvm::Value* prod = b.CreateMul(x, xp1, "obf.prod");
-    prodOut = prod;
-    llvm::Value* lob  = b.CreateAnd(prod, llvm::ConstantInt::get(i64, 1), "obf.lob");
-    return b.CreateICmpEQ(lob, llvm::ConstantInt::get(i64, 1), "obf.p");
+    // second input derived from x so the whole tangle is non-constant (F73-12)
+    llvm::Value* bb = b.CreateXor(x, llvm::ConstantInt::get(i64, (uint64_t)rng() | 1), "obf.b");
+    llvm::Value* z  = mbaZero(b, x, bb, depth, rng);
+    prodOut = b.CreateAdd(z, x, "obf.prod");   // == x at run time, non-constant
+    return b.CreateICmpNE(z, llvm::ConstantInt::get(i64, 0), "obf.p");   // always false
 }
 
 void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
@@ -90,8 +119,10 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
             llvm::IRBuilder<> b(uncond);
             llvm::LoadInst* x = b.CreateLoad(i64, g, "obf.x");
             x->setVolatile(true);
+            // MBA depth scales with density (F73-17): low=2, medium=3, high=5.
+            int mbaDepth = (density >= 3) ? 5 : (density <= 1) ? 2 : 3;
             llvm::Value* prod = nullptr;
-            llvm::Value* pred = opaquePredicate(b, x, prod);   // always false
+            llvm::Value* pred = opaquePredicate(b, x, mbaDepth, rng, prod);   // always false
 
             // Cold decoy — looks like real work, touches nothing observable
             // (F73-15a): arithmetic over the live value, left in a volatile

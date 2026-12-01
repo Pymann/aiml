@@ -71,6 +71,17 @@ cannot fold away, guarding a block that therefore never runs (or, F73-14, runs t
   field (`len >= 0`), a type/vtable pointer, and a function or data address (unknown statically under
   ASLR).  Forbidden: a predicate over fresh constants only (`5 > 7`, `x*2 == x+x`) — those an SMT
   solver folds in one step, which is the failure this feature exists to avoid.
+- **F73-12a** **The predicate is MBA-encoded (stage 2), to resist a solver.**  A predicate that is
+  a *known* identity — the stage-1 `((x*(x+1))&1)==1` — an SMT solver proves false in one step, so a
+  symbolic deobfuscator prunes the branch at only a constant cost (the decompile-cost measurement
+  showed ~2–3×).  So the predicate is built as a mixed boolean-arithmetic (MBA) tangle instead: from
+  the exact bitvector identity `a + b == (a ^ b) + ((a & b) << 1)`, a depth-nested expression that
+  evaluates to 0 for every input (hence the branch is still always-false, F73-13) but that naive
+  simplifiers cannot reduce and a solver must grind through.  The depth scales with density (F73-17:
+  low 2, medium 3, high 5).  Inputs derive from the volatile value of F73-12, so nothing folds to a
+  constant 0 at compile time.  Measured effect: where stage 1 was symbolically stripped in ~8 s with
+  every real path recovered, the depth-5 MBA form exhausts an angr+z3 budget (60 s / 3000 steps)
+  after 14 steps with no path recovered — a bounded symbolic attacker does not finish.
 - **F73-13** **The invariant must be true, or it is a miscompile.**  The compiler may insert an
   opaque branch only from an invariant it can prove, from the same facts the optimizer already
   establishes (type, nullness, range, sentinel values).  A predicate that *could* be true for some
