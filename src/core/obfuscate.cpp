@@ -85,17 +85,62 @@ static llvm::Value* zeroTemplate(llvm::IRBuilder<>& b, std::vector<llvm::Value*>
         return b.CreateSub(b.CreateShl(a, one), b.CreateAdd(a, a));
     }
 }
+// Stage 5 — a PARAMETERISED linear-MBA zero: a random integer combination of bitwise
+// basis functions that is identically 0.  Unlike the fixed templates, the coefficients
+// are arbitrary, so the result is not a named identity a finite peephole set can match;
+// a source-informed attacker must run a general linear-MBA simplifier (null-space
+// analysis) to see it is zero.  Correct by construction AND verified at compile time:
+// over the basis {x, y, x&y, x|y, x^y} the truth-table columns (rows 00,01,10,11) are
+//   x=[0,0,1,1]  y=[0,1,0,1]  x&y=[0,0,0,1]  x|y=[0,1,1,1]  x^y=[0,1,1,0]
+// and two independent null relations are
+//   R1 =  x + y - 2(x&y) - (x^y)        -> [ 1, 1,-2, 0,-1]
+//   R2 = (x|y) + (x&y) - x - y          -> [-1,-1, 1, 1, 0]
+// Any integer alpha*R1 + beta*R2 is identically 0; we verify sum c_i*col_i == 0 on every
+// row before emitting, and fall back to a plain template if (somehow) it does not hold.
+static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
+                                  std::mt19937_64& rng) {
+    static const int col[5][4] = {{0,0,1,1},{0,1,0,1},{0,0,0,1},{0,1,1,1},{0,1,1,0}};
+    static const int R1[5] = { 1, 1,-2, 0,-1};
+    static const int R2[5] = {-1,-1, 1, 1, 0};
+    long a = (long)(rng() % 9) - 4, be = (long)(rng() % 9) - 4;        // [-4,4]
+    if (a == 0 && be == 0) a = 1;
+    long c[5];
+    for (int i = 0; i < 5; ++i) c[i] = a * R1[i] + be * R2[i];
+    // verify identically zero on every truth-table row
+    for (int r = 0; r < 4; ++r) {
+        long s = 0; for (int i = 0; i < 5; ++i) s += c[i] * col[i][r];
+        if (s != 0) return zeroTemplate(b, pool, rng);                 // safety net
+    }
+    auto* i64 = llvm::Type::getInt64Ty(b.getContext());
+    llvm::Value* x = polyPick(b, pool, rng);
+    llvm::Value* y = polyPick(b, pool, rng);
+    llvm::Value* e[5] = { x, y, b.CreateAnd(x, y), b.CreateOr(x, y), b.CreateXor(x, y) };
+    llvm::Value* acc = llvm::ConstantInt::get(i64, 0);
+    for (int i = 0; i < 5; ++i) {
+        if (c[i] == 0) continue;
+        llvm::Value* term = b.CreateMul(e[i], llvm::ConstantInt::get(i64, (uint64_t)(int64_t)c[i]));
+        acc = b.CreateAdd(acc, term);
+    }
+    return acc;   // == 0, verified
+}
+
+// A zero sub-expression: a fixed template or a parameterised linear-MBA zero (stage 5).
+static llvm::Value* someZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
+                             std::mt19937_64& rng) {
+    return (rng() % 2) ? linearMbaZero(b, pool, rng) : zeroTemplate(b, pool, rng);
+}
+
 // A structurally-random expression equal to 0; `steps` grows it (and the diversity).
 static llvm::Value* polyZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
                              int steps, std::mt19937_64& rng) {
     auto* i64 = llvm::Type::getInt64Ty(b.getContext());
-    llvm::Value* z = zeroTemplate(b, pool, rng);
+    llvm::Value* z = someZero(b, pool, rng);
     if (steps < 1) steps = 1;
     for (int k = 0; k < steps; ++k) {
         switch (rng() % 6) {
-          case 0: z = b.CreateAdd(z, zeroTemplate(b, pool, rng)); break;  // 0 + 0
-          case 1: z = b.CreateSub(z, zeroTemplate(b, pool, rng)); break;  // 0 - 0
-          case 2: z = b.CreateXor(z, zeroTemplate(b, pool, rng)); break;  // 0 ^ 0
+          case 0: z = b.CreateAdd(z, someZero(b, pool, rng)); break;  // 0 + 0
+          case 1: z = b.CreateSub(z, someZero(b, pool, rng)); break;  // 0 - 0
+          case 2: z = b.CreateXor(z, someZero(b, pool, rng)); break;  // 0 ^ 0
           case 3: z = b.CreateMul(z, polyPick(b, pool, rng));     break;  // 0 * u
           case 4: z = b.CreateAnd(z, polyPick(b, pool, rng));     break;  // 0 & u
           default: z = b.CreateShl(z, llvm::ConstantInt::get(i64, 1 + (rng() % 31))); break; // 0 << k

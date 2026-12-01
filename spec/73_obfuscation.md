@@ -99,10 +99,23 @@ cannot fold away, guarding a block that therefore never runs (or, F73-14, runs t
   attacker can implement those ~11 rewrite rules and fold any composition of them (bounded one-time
   effort, then seconds of CPU per binary).  Stage 4 raises the attacker's cost from "a stock optimiser,
   no custom code" to "implement the known rule set" — it does not make deobfuscation compute-bound.
-  Doing that against a source-informed attacker needs an *unbounded / parameterised* identity family
-  (randomly generated zero-identities, not a fixed set), which is research-grade and still not
-  unbreakable; it is deliberately left as future work, and remains out of scope against an attacker
-  who has the compiler source — for whom software obfuscation buys time, not secrecy (§3, F73-20).
+  Doing that against a source-informed attacker needs an *unbounded / parameterised* identity family.
+- **F73-12c** **Parameterised linear-MBA zero (stage 5, prototype).**  Instead of a fixed template, a
+  zero node can be a random integer combination of bitwise basis functions — over `{x, y, x&y, x|y,
+  x^y}`, any `alpha*(x+y-2(x&y)-(x^y)) + beta*((x|y)+(x&y)-x-y)` is identically 0.  The coefficients
+  are arbitrary, so the result is not a named identity a finite peephole set matches; recognising it
+  as zero needs general linear-MBA (null-space) analysis.  It is verified identically zero on every
+  truth-table row at compile time and falls back to a fixed template otherwise, so it can never
+  miscompile.  Measured (same function, after `opt -O2`): plain 8, stage-4 134, stage-5 246 as
+  compiled; after the pin-the-global attack, plain 8, stage-4 61, stage-5 94 — the arbitrary
+  coefficients resist the stock optimiser's reassociation where the fixed templates partly folded.
+  **Remaining ceiling.**  This is *linear* MBA, which dedicated simplifiers (MBA-Blast, GAMBA, SiMBA)
+  crack by exactly that null-space analysis.  So stage 5 forces a source-informed attacker from "a
+  stock optimiser" past "11 hand rules" to "deploy a real MBA simplifier" — a further step of their
+  time, still not a wall and still not compute-bound.  Non-linear/permutation MBA raises it again and
+  is itself under active attack in the literature.  The honest bottom line is unchanged: against an
+  attacker who holds the compiler source, software obfuscation buys time, not secrecy (§3, F73-20);
+  real secrecy needs a hardware enclave or a server split.
 - **F73-13** **The invariant must be true, or it is a miscompile.**  The compiler may insert an
   opaque branch only from an invariant it can prove, from the same facts the optimizer already
   establishes (type, nullness, range, sentinel values).  A predicate that *could* be true for some
