@@ -91,6 +91,19 @@ cannot fold away, guarding a block that therefore never runs (or, F73-14, runs t
   the live block's result by a different instruction sequence.  Then "the branch never fires" does
   not let an attacker dismiss it, because both arms look like real work.  Still zero observable
   effect, since the result is equal by construction.
+- **F73-14a** **Entanglement — the obfuscation on the live path (stage 3).**  The branches of
+  F73-10..13 are *dead* code; a deobfuscator that proves a predicate dead can delete the whole guarded
+  block without touching the real program — a cheaper attack than full solving.  Entanglement denies
+  it: a live integer value `v` is rewritten to `v + z`, where `z` is a fresh MBA-zero (F73-12a).  At
+  run time `z == 0`, so `v + z == v` and behaviour is unchanged (F73-18); but the real result now
+  flows through the MBA computation, so a tool cannot remove it without first proving `z == 0` — the
+  same hard problem the predicate poses, now on code that cannot simply be pruned as dead.  Implemented
+  with the standard replace-all-uses idiom (fix the self-reference afterwards); site count and MBA
+  depth scale with density (F73-17).  Measured: the symbolic budget is already exhausted at stage 2,
+  so this does not lower the solver's path count further — its value is structural, resisting the
+  dead-branch-elimination attack that stage 1/2 leave open.  Correctness verified across i8/i16/i32/i64,
+  loops, nested branches and inter-function calls, every density and seed: output byte-identical to the
+  plain build.
 - **F73-15** **What the cold block contains.**  The decoy is *synthesized to look like the function
   around it*, never a fixed marker — a fixed body (an `abort`, a constant store, one repeated shape)
   is the signature an attacker strips in one pass, so it is forbidden.  The compiler builds the decoy

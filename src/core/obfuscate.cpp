@@ -15,6 +15,7 @@
 #include <string>
 #include <random>
 #include <functional>
+#include <algorithm>
 
 namespace aiml {
 
@@ -77,6 +78,46 @@ static llvm::Value* opaquePredicate(llvm::IRBuilder<>& b, llvm::Value* x, int de
     return b.CreateICmpNE(z, llvm::ConstantInt::get(i64, 0), "obf.p");   // always false
 }
 
+// spec/73 §2, stage 3 (entanglement).  A pruned opaque branch leaves the live code
+// untouched, so a solver that proves the predicate dead can drop it safely.  To deny
+// that, weave the MBA-zero into the live dataflow: for a live integer value v, replace
+// it with (v + z) where z is a fresh MBA-zero (F73-12a) — identical at run time (z==0,
+// F73-13), but now the real result depends on the MBA computation, so a tool cannot
+// remove it without first proving z==0.  Standard RAUW idiom with the self-reference
+// fixed up afterwards.
+static void entangleFunction(llvm::Function& F, llvm::LLVMContext& C,
+                             std::mt19937_64& rng, llvm::GlobalVariable* g,
+                             int depth, int maxSites) {
+    auto* i64 = llvm::Type::getInt64Ty(C);
+    std::vector<llvm::Instruction*> cands;
+    for (auto& BB : F)
+        for (auto& I : BB) {
+            if (llvm::isa<llvm::PHINode>(I) || I.isTerminator() || I.isEHPad()) continue;
+            llvm::Type* t = I.getType();
+            if (!t->isIntegerTy()) continue;
+            unsigned bw = t->getIntegerBitWidth();
+            if (bw < 8 || bw > 64 || I.use_empty()) continue;
+            cands.push_back(&I);
+        }
+    std::shuffle(cands.begin(), cands.end(), rng);
+    int n = 0;
+    for (llvm::Instruction* I : cands) {
+        if (n >= maxSites) break;
+        llvm::Instruction* ip = I->getNextNode();   // I is not a PHI/terminator
+        if (!ip) continue;
+        llvm::IRBuilder<> b(ip);
+        llvm::LoadInst* x = b.CreateLoad(i64, g, "ent.x");
+        x->setVolatile(true);
+        llvm::Value* bb = b.CreateXor(x, llvm::ConstantInt::get(i64, (uint64_t)rng() | 1), "ent.b");
+        llvm::Value* z  = mbaZero(b, x, bb, depth, rng);           // == 0
+        if (I->getType() != i64) z = b.CreateTrunc(z, I->getType(), "ent.z");
+        llvm::Value* sum = b.CreateAdd(I, z, "ent.v");             // == I
+        I->replaceAllUsesWith(sum);
+        llvm::cast<llvm::Instruction>(sum)->setOperand(0, I);      // undo the self-reference
+        ++n;
+    }
+}
+
 void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
                        uint64_t seed, int level, int density) {
     if (level < 2 || F.isDeclaration()) return;
@@ -84,6 +125,12 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
     std::mt19937_64 rng(seed ^ std::hash<std::string>{}(F.getName().str()));
     auto* i64 = llvm::Type::getInt64Ty(C);
     llvm::GlobalVariable* g = opaqueState(M, C, seed);
+
+    // spec/73 F73-14/stage 3: entangle the MBA-zero into live values first, on the
+    // still-simple CFG.  Site count scales with density (low 2 / medium 4 / high 8).
+    int entDepth = (density >= 3) ? 5 : (density <= 1) ? 2 : 3;
+    int entSites = (density >= 3) ? 8 : (density <= 1) ? 2 : 4;
+    entangleFunction(F, C, rng, g, entDepth, entSites);
 
     // Snapshot eligible blocks: only plain branch/return terminators, no EH
     // pads (F73-18 — never touch unwinding).
