@@ -11351,6 +11351,55 @@ void registerBuiltins(CompilerContext& ctx) {
             return ctx.ir_gen->wrap(rv);
         };
 
+        // spec/44_6 §5c "Trees" — tree_row(child, idx, key, depth, has_children),
+        // tree_open(child, key) → i32, set_tree_open(child, key, open),
+        // tree_toggled(child) → i32 (clicked row or -1; reading clears it).
+        ci.builtinMethods["tree_row"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* a[5];
+            for (int j = 0; j < 5; ++j)
+                a[j] = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[j].get())));
+            for (int j : {1, 3, 4})
+                if (a[j]->getType() != i32) a[j] = ctx.builder.CreateIntCast(a[j], i32, true);
+            ctx.builder.CreateCall(ctx.getFunction("aiml_prefab_tree_row",
+                ctx.builder.getVoidTy(), {i8p, i8p, i32, i8p, i32, i32}),
+                {base, a[0], a[1], a[2], a[3], a[4]});
+            return nullptr;
+        };
+        ci.builtinMethods["tree_open"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            llvm::Value* key  = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[1].get())));
+            llvm::Value* rv = ctx.builder.CreateCall(
+                ctx.getFunction("aiml_prefab_tree_open", i32, {i8p, i8p, i8p}), {base, name, key});
+            return ctx.ir_gen->wrap(rv);
+        };
+        ci.builtinMethods["set_tree_open"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            llvm::Value* key  = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[1].get())));
+            llvm::Value* v    = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[2].get())));
+            if (v->getType() != i32) v = ctx.builder.CreateIntCast(v, i32, false);
+            ctx.builder.CreateCall(ctx.getFunction("aiml_prefab_set_tree_open",
+                ctx.builder.getVoidTy(), {i8p, i8p, i8p, i32}), {base, name, key, v});
+            return nullptr;
+        };
+        ci.builtinMethods["tree_toggled"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            llvm::Value* rv = ctx.builder.CreateCall(
+                ctx.getFunction("aiml_prefab_tree_toggled", i32, {i8p, i8p}), {base, name});
+            return ctx.ir_gen->wrap(rv);
+        };
+
         // container_row(child_name, idx) → prefab_instance — the spawned row
         // instance at that index (or null if out of range).  Enables AIML
         // code to iterate rows and call set_text / set_texture etc. on each.

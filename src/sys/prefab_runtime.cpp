@@ -247,6 +247,9 @@ struct PrefabChildDef {
      * visible rows re-pack contiguously from the container origin each frame.
      * Lets AIML filter a list purely via set_visible without leaving gaps. */
     bool        compact = false;
+    /* container `tree: true` (spec/44_6 §5c): rows form a tree, see PrefabChild. */
+    bool        tree = false;
+    float       indent = 16.0f;
     /* spec/44_6: a child may be declared hidden and revealed later via
      * set_visible.  Declaring the start state beats instantiating visible and
      * hiding it in the first frame — that shows one frame of the wrong thing. */
@@ -448,6 +451,21 @@ struct PrefabChild {
     /* container compaction (copied from PrefabChildDef; may also be toggled at
      * runtime via aiml_prefab_container_set_compact).  See PrefabChildDef. */
     bool        compact = false;
+    /* container `tree: true` (spec/44_6 §5c "Trees").  Row k's place in the
+     * tree comes from tree_row(child, k, key, depth, has_children); the open
+     * state is kept by KEY, not by index, so it survives rows being inserted
+     * above (children loaded on demand).  The runtime owns row visibility:
+     * descendants of a closed row are hidden, and like `compact` the visible
+     * rows are packed — indented by (depth + 1) * indent, the first step
+     * holding the arrow.  tree_shown = rows left visible by the collapse
+     * (the scrollbar counts these, not every spawned row). */
+    struct TreeRow { std::string key; int32_t depth = 0; bool parent = false; };
+    bool        tree = false;
+    float       indent = 16.0f;
+    std::vector<TreeRow> tree_rows;
+    std::unordered_map<std::string, bool> tree_open;
+    int32_t     tree_toggled = -1;
+    int32_t     tree_shown = 0;
     bool        scrollable = false;  /* container: engine-managed row window + visible scrollbar (track+thumb, wheel+drag) */
     bool        tail = false;         /* textbox: stick to bottom as content grows (chat) */
     bool        wrap = true;          /* spec/44_6 §5f: false = scroll sideways instead of wrapping */
@@ -1535,6 +1553,8 @@ static std::vector<PrefabChildDef> parse_children_json(const char* json) {
             else if (key == "layout")        cd.layout = parse_json_string(p);
             else if (key == "gap")           cd.gap = (float)parse_json_number(p);
             else if (key == "compact")       cd.compact = (parse_json_number(p) != 0);
+            else if (key == "tree")          cd.tree = (parse_json_number(p) != 0);
+            else if (key == "indent")        cd.indent = (float)parse_json_number(p);
             else if (key == "visible")       cd.visible = (parse_json_number(p) != 0);
             else if (key == "scrollable")    cd.scrollable = (parse_json_number(p) != 0);
             else if (key == "tail")          cd.tail = (parse_json_number(p) != 0);
@@ -1596,6 +1616,20 @@ static float g_render_scale_x = 1.0f, g_render_scale_y = 1.0f;
 // (pointer stride), not inline {size,cap,data} structs — same rule as aiml_cascade_persist_row.
 static void* cascade_row_handle(void* outer_data, int32_t idx) {
     return outer_data ? *(void**)((char*)outer_data + (size_t)idx * sizeof(void*)) : nullptr;
+}
+
+/* spec/44_6 §5c "Trees": rows a scrollbar counts.  A tree hides the
+ * descendants of closed rows, so its scrollbar runs over what is left. */
+static int container_total(const PrefabChild& ch) {
+    return ch.tree ? (int)ch.tree_shown : (int)ch.spawned.size();
+}
+static const PrefabChild::TreeRow& tree_row_at(const PrefabChild& ch, size_t k) {
+    static const PrefabChild::TreeRow none;
+    return k < ch.tree_rows.size() ? ch.tree_rows[k] : none;
+}
+static bool tree_is_open(const PrefabChild& ch, const std::string& key) {
+    auto it = ch.tree_open.find(key);
+    return it != ch.tree_open.end() && it->second;
 }
 
 static void container_sync(AimlPrefabInstance* inst) {
@@ -1720,6 +1754,28 @@ static void container_sync(AimlPrefabInstance* inst) {
          * and then packed like `compact`.  visible = floor(extent / row_pitch).
          * (Overrides AIML row-visibility — for filtered lists keep AIML
          * pagination instead.) */
+        /* ── Tree collapse (spec/44_6 §5c "Trees") ────────────────────────
+         * A row is hidden when an ancestor is closed: walking the rows in
+         * order, `closed_depth` is the depth of the nearest closed row above;
+         * every deeper row after it is its descendant.  The engine owns row
+         * visibility here, as with `scrollable`. */
+        std::vector<char> tree_vis;
+        if (ch.tree) {
+            tree_vis.assign(ch.spawned.size(), 1);
+            int32_t closed_depth = -1;
+            int32_t shown = 0;
+            for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                const PrefabChild::TreeRow& tr = tree_row_at(ch, k);
+                bool vis = true;
+                if (closed_depth >= 0 && tr.depth > closed_depth) vis = false;
+                else closed_depth = -1;
+                if (vis && tr.parent && !tree_is_open(ch, tr.key)) closed_depth = tr.depth;
+                tree_vis[k] = vis ? 1 : 0;
+                if (ch.spawned[k]) ch.spawned[k]->visible = vis;
+                if (vis) ++shown;
+            }
+            ch.tree_shown = shown;
+        }
         if (ch.scrollable && !ch.spawned.empty()) {
             bool sflow_h = (ch.layout == "hflow");
             AimlPrefabInstance* r0 = ch.spawned[0];
@@ -1727,19 +1783,25 @@ static void container_sync(AimlPrefabInstance* inst) {
             float extent = sflow_h ? ch.width : ch.height;
             int   visible = (pitch > 0.0f) ? (int)(extent / pitch) : (int)ch.spawned.size();
             if (visible < 1) visible = 1;
-            int total   = (int)ch.spawned.size();
+            int total   = container_total(ch);
             int max_off = total > visible ? total - visible : 0;
             if (ch.scroll_offset > max_off) ch.scroll_offset = max_off;
             if (ch.scroll_offset < 0)       ch.scroll_offset = 0;
-            for (int k = 0; k < total; ++k) {
+            /* `pos` counts the rows the tree left visible (all rows without
+             * a tree); the window is taken over those. */
+            int pos = 0;
+            for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                bool in_tree = !ch.tree || tree_vis[k];
                 if (ch.spawned[k])
-                    ch.spawned[k]->visible = (k >= ch.scroll_offset && k < ch.scroll_offset + visible);
+                    ch.spawned[k]->visible = in_tree && (pos >= ch.scroll_offset && pos < ch.scroll_offset + visible);
+                if (in_tree) ++pos;
             }
         }
-        if (ch.compact || ch.scrollable) {
+        if (ch.compact || ch.scrollable || ch.tree) {
             bool cflow_h = (ch.layout == "hflow");
             int slot = 0;
-            for (AimlPrefabInstance* row : ch.spawned) {
+            for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                AimlPrefabInstance* row = ch.spawned[k];
                 if (!row || !row->visible) continue;
                 /* Don't fight an active drag: the row being dragged keeps its
                  * cursor-following position (set by the drag handler).  We still
@@ -1748,11 +1810,14 @@ static void container_sync(AimlPrefabInstance* inst) {
                  * frame → the dragged card snaps back into the grid and never
                  * follows the pointer. */
                 if (g_scene && g_scene->dragged == row) { ++slot; continue; }
+                /* A tree row steps right by its depth plus one step for
+                 * the arrow column (drawn by the container, see render). */
+                float tree_dx = ch.tree ? (float)(tree_row_at(ch, k).depth + 1) * ch.indent : 0.0f;
                 if (cflow_h) {
                     row->x = ch.x + slot * (row->def->width  + ch.gap);
                     row->y = ch.y;
                 } else {
-                    row->x = ch.x;
+                    row->x = ch.x + tree_dx;
                     row->y = ch.y + slot * (row->def->height + ch.gap);
                 }
                 ++slot;
@@ -3360,7 +3425,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 float extent = cflow_h ? ch.width : ch.height;
                 int   visible = (pitch > 0.0f) ? (int)(extent / pitch) : (int)ch.spawned.size();
                 if (visible < 1) visible = 1;
-                int total = (int)ch.spawned.size();
+                int total = container_total(ch);
                 if (total > visible) {
                     float sb_w    = 6.0f * sx;
                     float sb_x    = cx + cw - sb_w - 2.0f * sx;
@@ -3381,6 +3446,41 @@ static void render_instance(AimlPrefabInstance* inst) {
                     rotate_batch_verts(sb, 0, rot_cx, rot_cy, rot);
                     flush_batch(sb);
                 }
+            }
+            /* spec/44_6 §5c "Trees": the arrow column.  Every visible row
+             * that has children gets a triangle left of it, pointing right
+             * when closed and down when open.  Drawn as a plain triangle, so
+             * it needs no glyph from the font. */
+            if (ch.tree && !ch.spawned.empty()) {
+                DrawBatch ab; ab.tex = s->white_tex; ab.mode = 0;
+                uint32_t acol = rgba32_to_gl(ch.color ? ch.color : 0xC8D2E0FFu, alpha);
+                bool any = false;
+                for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                    AimlPrefabInstance* row = ch.spawned[k];
+                    if (!row || !row->visible || !row->def) continue;
+                    const PrefabChild::TreeRow& tr = tree_row_at(ch, k);
+                    if (!tr.parent) continue;
+                    float rh   = row->def->height;
+                    float side = std::min(ch.indent, rh) * 0.55f;
+                    if (side < 5.0f) side = 5.0f;
+                    float ax = (float)tr.depth * ch.indent + (ch.indent - side) * 0.5f;
+                    float ay = (row->y - ch.y) + (rh - side) * 0.5f;
+                    bool open = tree_is_open(ch, tr.key);
+                    /* one triangle: ▸ when closed, ▾ when open */
+                    float px[3], py[3];
+                    if (open) { px[0] = ax; py[0] = ay + side * 0.2f;
+                                px[1] = ax + side; py[1] = ay + side * 0.2f;
+                                px[2] = ax + side * 0.5f; py[2] = ay + side * 0.85f; }
+                    else      { px[0] = ax + side * 0.2f; py[0] = ay;
+                                px[1] = ax + side * 0.85f; py[1] = ay + side * 0.5f;
+                                px[2] = ax + side * 0.2f; py[2] = ay + side; }
+                    for (int j = 0; j < 3; ++j) {
+                        PrefabVertex v = {cx + px[j] * sx, cy + py[j] * sy, 0.5f, 0.5f, acol, 0,0, 0,0, 0};
+                        ab.verts.push_back(v);
+                    }
+                    any = true;
+                }
+                if (any) { rotate_batch_verts(ab, 0, rot_cx, rot_cy, rot); flush_batch(ab); }
             }
             break;
         }
@@ -4046,6 +4146,8 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
         child.layout        = cd.layout;
         child.gap           = cd.gap;
         child.compact       = cd.compact;
+        child.tree          = cd.tree;
+        child.indent        = cd.indent;
         child.scrollable    = cd.scrollable;
         child.tail          = cd.tail;
         child.wrap          = cd.wrap;
@@ -4661,6 +4763,38 @@ void* aiml_prefab_container_row(void* inst, const char* child_name, int32_t idx)
     if (!ch) return nullptr;
     if (idx < 0 || idx >= (int32_t)ch->spawned.size()) return nullptr;
     return (void*)ch->spawned[idx];
+}
+
+/* spec/44_6 §5c "Trees": place row `idx` of a `tree: true` container.
+ * `key` names the row's node and keys its open state, so the state
+ * survives rows being inserted above it; `depth` is 0 for a root;
+ * `has_children` gives the row an arrow.  Rows not described stay roots. */
+void aiml_prefab_tree_row(void* inst, const char* child_name, int32_t idx,
+                          const char* key, int32_t depth, int32_t has_children) {
+    PrefabChild* ch = find_child(inst, child_name);
+    if (!ch || idx < 0) return;
+    if ((size_t)idx >= ch->tree_rows.size()) ch->tree_rows.resize((size_t)idx + 1);
+    PrefabChild::TreeRow& tr = ch->tree_rows[(size_t)idx];
+    tr.key    = key ? key : "";
+    tr.depth  = depth < 0 ? 0 : depth;
+    tr.parent = (has_children != 0);
+}
+int32_t aiml_prefab_tree_open(void* inst, const char* child_name, const char* key) {
+    PrefabChild* ch = find_child(inst, child_name);
+    return (ch && tree_is_open(*ch, key ? key : "")) ? 1 : 0;
+}
+void aiml_prefab_set_tree_open(void* inst, const char* child_name, const char* key, int32_t open) {
+    PrefabChild* ch = find_child(inst, child_name);
+    if (ch) ch->tree_open[key ? key : ""] = (open != 0);
+}
+/* The row whose arrow was clicked since the last call, or -1.  Reading
+ * clears it, like child_clicked. */
+int32_t aiml_prefab_tree_toggled(void* inst, const char* child_name) {
+    PrefabChild* ch = find_child(inst, child_name);
+    if (!ch) return -1;
+    int32_t k = ch->tree_toggled;
+    ch->tree_toggled = -1;
+    return k;
 }
 
 /* Bar/gauge: update the current value (fill = value/max of width). */
@@ -6778,7 +6912,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                     float extent = cflow_h ? ch.width : ch.height;
                     int   visible = (pitch > 0.0f) ? (int)(extent / pitch) : (int)ch.spawned.size();
                     if (visible < 1) visible = 1;
-                    int total   = (int)ch.spawned.size();
+                    int total   = container_total(ch);
                     int max_off = total > visible ? total - visible : 0;
                     if (total > visible) {
                         float scx = (ch.width  > 0.0f) ? bw / ch.width  : 1.0f;
@@ -6803,6 +6937,27 @@ void aiml_prefab_update_hover(float mx, float my) {
                             if (frac < 0.0f) frac = 0.0f;
                             if (frac > 1.0f) frac = 1.0f;
                             ch.scroll_offset = (int)(frac * (float)max_off + 0.5f);
+                        }
+                    }
+                }
+                /* spec/44_6 §5c "Trees": a click in a row's arrow column
+                 * opens or closes it.  The column lies left of the row
+                 * (rows are indented past it), so no row takes this click. */
+                if (ch.tree && mb_released && over && !ch.sb_dragging) {
+                    float tsx = (ch.width  > 0.0f) ? bw / ch.width  : 1.0f;
+                    float tsy = (ch.height > 0.0f) ? bh / ch.height : 1.0f;
+                    for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                        AimlPrefabInstance* row = ch.spawned[k];
+                        if (!row || !row->visible || !row->def) continue;
+                        const PrefabChild::TreeRow& tr = tree_row_at(ch, k);
+                        if (!tr.parent) continue;
+                        float ax0 = bx + (float)tr.depth * ch.indent * tsx;
+                        float ay0 = by + (row->y - ch.y) * tsy;
+                        if (mx >= ax0 && mx < ax0 + ch.indent * tsx
+                            && my >= ay0 && my < ay0 + row->def->height * tsy) {
+                            ch.tree_open[tr.key] = !tree_is_open(ch, tr.key);
+                            ch.tree_toggled = (int32_t)k;
+                            break;
                         }
                     }
                 }

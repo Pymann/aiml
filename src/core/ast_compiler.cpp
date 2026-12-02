@@ -1024,7 +1024,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
         // reading — a wrong name silently returns a default value
         "child_clicked", "text_value", "child_focused", "is_checked",
         "dropdown_value", "dropdown_index", "dropdown_enum",
-        "get_slider_value", "selection", "container_row_count"
+        "get_slider_value", "selection", "container_row_count",
+        "tree_row", "set_tree_open", "tree_open", "tree_toggled"
     };
     // Is `e` exactly `engine.instantiate("<literal>")`?  Yields the prefab name.
     auto asInstantiate = [&](Expr* e, std::string& outName) -> bool {
@@ -1459,7 +1460,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
         auto classifyOp = [](const std::string& op) -> const char* {
             if (op=="set_text"||op=="set_texture"||op=="set_dropdown_options"||
                 op=="set_dropdown_index"||op=="set_dropdown_selected"||op=="bind_list"||
-                op=="set_bg_tex"||op=="set_bg"||op=="set_compact") return "content";
+                op=="set_bg_tex"||op=="set_bg"||op=="set_compact"||
+                op=="tree_row"||op=="set_tree_open") return "content";
             if (op=="set_visible"||op=="set_child_visible"||op=="set_alpha") return "visibility";
             if (op=="set_pos"||op=="set_pos_rel"||op=="set_z"||op=="set_size_w"||
                 op=="set_size_h"||op=="set_scale") return "motion";
@@ -6482,6 +6484,8 @@ void Compiler::visitTopLevel(Node* node) {
                 "\"layout\":\"" + escape_json(c.layout) + "\","
                 "\"gap\":" + std::to_string(c.gap) + ","
                 "\"compact\":" + std::string(c.compact ? "1" : "0") + ","
+                "\"tree\":" + std::string(c.tree ? "1" : "0") + ","
+                "\"indent\":" + std::to_string(c.indent) + ","
                 "\"cascade_type\":\"" + escape_json(c.cascade_type) + "\","
                 "\"payload_spawn\":\"" + escape_json(c.payload_spawn) + "\","
                 "\"cascade_flow\":\"" + escape_json(c.cascade_flow) + "\","

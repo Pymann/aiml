@@ -764,6 +764,13 @@ struct PrefabChildInfo {
     // space; visible rows re-pack contiguously from the origin each frame.
     bool compact = false;
 
+    // `tree: <bool>` — container only (spec/44_6 §5c "tree"): the rows form
+    // a tree; the runtime indents each row by its depth, draws an open/close
+    // arrow before rows that have children and hides the descendants of
+    // closed rows.  `indent: <px>` is the step per depth (default 16).
+    bool  tree = false;
+    float indent = 16.0f;
+
     // `cascade_type: <CascadeName>` — for type=cascade / type=dropdown widgets:
     // populate options from the registered cascade metadata and drive
     // reactive payload sub-widgets when the selection changes.

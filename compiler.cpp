@@ -3419,6 +3419,10 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_border_color",           (void*)(intptr_t)aiml_prefab_set_border_color);
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_child_visible",          (void*)(intptr_t)aiml_prefab_set_child_visible);
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_container_set_compact",      (void*)(intptr_t)aiml_prefab_container_set_compact);
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_row",                   (void*)(intptr_t)aiml_prefab_tree_row);
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_open",                  (void*)(intptr_t)aiml_prefab_tree_open);
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_tree_open",              (void*)(intptr_t)aiml_prefab_set_tree_open);
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_toggled",               (void*)(intptr_t)aiml_prefab_tree_toggled);
     llvm::sys::DynamicLibrary::AddSymbol("aiml_note_thrown_message",               (void*)(intptr_t)aiml_note_thrown_message);
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child",                      (void*)(intptr_t)aiml_prefab_child);
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_dock_x",                     (void*)(intptr_t)aiml_prefab_dock_x);

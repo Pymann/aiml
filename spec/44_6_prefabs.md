@@ -60,7 +60,7 @@ and overrides the prefab value for this one instance (in both directions).
 | `dropdown` | Single-choice selector. Options come from a pipe-separated `options:` string ("A\|B\|C") **or** from an `enum: TypeName` binding (labels auto-derived from the enum members). Click opens a popup list; selection is stored as an index. Read the label with `dropdown_value`, the index with `dropdown_index`, and — for an `enum:`-bound dropdown — the true enum member value with `dropdown_enum` (see §5b). |
 | `bar` | Progress/gauge. A rounded track (`bg_color` + `border_*` + `corner_radius`) with a fill (`fill_color`) sized `value/max` of the width. Update at runtime via `set_bar_value` / `set_bar_max` / `set_bar_fill`. |
 | `slider` | Interactive horizontal slider. Same track + fill as `bar`, with a drag-handle knob centered on the value-position. Mouse press inside the track grabs the handle; while held, cursor-x maps linearly to a value in `[min, max]`. Fires `on_change` whenever the value changes. Reads via `get_slider_value(child)`, writes via `set_slider_value`/`set_slider_min`/`set_slider_max`. The handle uses `fill_color` (or white if absent) with `hover_color`/`active_color` tints. |
-| `container` | Dynamic list spawner. Bound to a `list<T>` on the instance's model via `bind_list:`; spawns one instance of `spawn: <Prefab>` per element and keeps the count synced with `.len`. `layout:` (`vflow`/`hflow`) + `gap:` control placement; `compact:` re-packs only visible rows; `scrollable:` gives it a **native scrollbar** (mouse wheel + draggable thumb, engine-windowed). See §5c. |
+| `container` | Dynamic list spawner. Bound to a `list<T>` on the instance's model via `bind_list:`; spawns one instance of `spawn: <Prefab>` per element and keeps the count synced with `.len`. `layout:` (`vflow`/`hflow`) + `gap:` control placement; `compact:` re-packs only visible rows; `scrollable:` gives it a **native scrollbar** (mouse wheel + draggable thumb, engine-windowed); `tree:` makes the rows a collapsible tree (explorer style). See §5c. |
 | `textbox` | Multi-line, scrollable, read-only text area (chat logs, event logs). Wraps on width and on `\n`/`\|`; native scrollbar (mouse wheel + draggable thumb). Text can be **selected with the mouse and copied** (`Ctrl+A`/`Ctrl+C`), but not edited. `tail: true` sticks the view to the bottom as content grows. Set the whole text at once with `set_text`. See §5f. |
 
 ### Child Style Fields
@@ -199,6 +199,9 @@ Opaque handle (`i8*`) to a live prefab instance.
 | `.child_visible(child)` | `(string) -> i32` | The child's own visibility flag: `1` visible, `0` hidden (2026-11-29). An unknown name raises, as with every child method. |
 | `.has_child(child)` | `(string) -> i32` | `1` if the instance has a child of that name, else `0` — the one question about a name that does **not** raise, so a test driver fails a step instead of aborting (spec/44_9 §2.1). |
 | `.set_compact(child, on)` | `(string, i32) -> void` | (container) Enable/disable compacting layout — hidden rows take no space (see §5c). |
+| `.tree_row(child, idx, key, depth, has_children)` | `(string, i32, string, i32, i32) -> void` | (tree container) Place row `idx` in the tree (see §5c "Trees"). |
+| `.tree_open(child, key)` / `.set_tree_open(child, key, open)` | `(string, string) -> i32` / `(string, string, i32) -> void` | (tree container) Read / set whether the node `key` is open. |
+| `.tree_toggled(child)` | `(string) -> i32` | (tree container) Row whose arrow was clicked since the last call, else `-1`. Reading clears it. |
 | `.focus(child)` | `(string) -> void` | (text_input) Give this input keyboard focus programmatically (e.g. re-focus the chat box after the Send button stole focus). No-op if the child isn't a `text_input`. |
 | `.scroll_to_end(child)` | `(string) -> void` | (textbox / scrollable container) Pin the child to its bottom (newest line / last row) and re-arm a textbox's `tail` follow. |
 | `.child(child_name)` | `(string) -> prefab_instance` | Child as its own instance for direct manipulation |
@@ -321,6 +324,8 @@ lists, ability chips) is built without manual add/remove bookkeeping.
 | `gap` | float | Pixel spacing between spawned rows. |
 | `compact` | bool | When `true`, **hidden rows take no layout space** — see below. Default `false`. |
 | `scrollable` | bool | When `true`, the engine windows the rows and draws a **native scrollbar** (mouse wheel + draggable thumb) — see "Native scrolling" below. Default `false`. |
+| `tree` | bool | When `true`, the rows form a **collapsible tree** with an arrow per parent row — see "Trees" below. Default `false`. |
+| `indent` | float | (tree) Pixels per tree level; also the width of the arrow column. Default `16`. |
 
 ```yaml
 - { name: lib_container, type: container, pos_x: 18, pos_y: 526,
@@ -396,6 +401,59 @@ The AIML side just binds the list and fills each row's text (per §5c) — it mu
 `scrollable` windows **every** spawned row, so it is for **unfiltered** lists;
 a filtered browser (where AIML hides non-matching rows) keeps its own paging.
 Jump to the last row with `scroll_to_end(child)`.
+
+### Trees — `tree: true`
+
+`tree: true` turns a `vflow` container into an explorer-style tree: rows that
+have children get an arrow, a click on the arrow opens or closes them, and the
+rows under a closed row disappear while the rest close up. The list stays flat;
+AIML only says where each row sits in the tree:
+
+| Method | Signature | Effect |
+|--------|-----------|--------|
+| `.tree_row(child, idx, key, depth, has_children)` | `(string, i32, string, i32, i32) -> void` | Row `idx` is node `key` at `depth` (`0` = root). `has_children = 1` gives it an arrow. |
+| `.tree_open(child, key)` | `(string, string) -> i32` | `1` if node `key` is open. Nodes start closed. |
+| `.set_tree_open(child, key, open)` | `(string, string, i32) -> void` | Open / close node `key` from code (e.g. "expand all", restore a saved state). |
+| `.tree_toggled(child)` | `(string) -> i32` | Index of the row whose arrow was clicked since the last call, else `-1`. Reading clears it — use it to load children lazily. |
+
+Rules:
+
+- The bound list is the tree in **depth-first order**: a node's descendants
+  follow it directly, each with a greater `depth`. A row the code never
+  described is a root without children.
+- A row is shown when no ancestor is closed. The engine owns row visibility,
+  as with `scrollable`, so AIML must not call `set_visible` on the rows.
+- Open state is kept by `key`, not by index, so inserting or removing rows
+  (lazy loading, refresh) keeps what the user had open. Use a stable key such
+  as a path.
+- Each row is indented by `(depth + 1) × indent`; the first `indent` pixels
+  in front of a row are its arrow column. The arrow is drawn by the
+  container as a triangle in the container's `color` (no glyph needed), pointing
+  right when closed and down when open.
+- Combines with `scrollable: true`: the window and the scrollbar run over the
+  rows the tree shows. `hflow` ignores `tree`'s indentation.
+
+```yaml
+- { name: files, type: container, x: 0, y: 40, width: 320, height: 480,
+    spawn: FileRow, layout: vflow, gap: 2, tree: true, indent: 14,
+    scrollable: true, color: 0x8796A8FF }
+```
+
+```yaml
+# per refresh: describe the rows (entries are in depth-first order)
+- decl: [i, i32, 0]
+- while:
+    condition: { lt: [i, <.entries.len] }
+    body:
+      - decl: [e, Entry, { call: [<.entries.get, i] }]
+      - call: [<.scene.tree_row, "files", i, <e.path, <e.depth, <e.is_dir]
+      - set: [i, { +: [i, 1] }]
+# per frame: react to clicks
+- decl: [t, i32, { call: [<.scene.tree_toggled, "files"] }]
+- if:
+    condition: { geq: [t, 0] }
+    then: [ { call: [load_children_if_needed, t] } ]
+```
 
 ---
 
