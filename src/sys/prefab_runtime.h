@@ -103,6 +103,12 @@ void* aiml_prefab_child      (void* inst, const char* child_name);
  * AIML code to iterate rows and drive set_text / set_texture / … on each. */
 int32_t aiml_prefab_container_row_count(void* inst, const char* child_name);
 void*   aiml_prefab_container_row      (void* inst, const char* child_name, int32_t idx);
+/* spec/44_6 §5c "Trees": rows of a `tree: true` container. */
+void    aiml_prefab_tree_row     (void* inst, const char* child_name, int32_t idx,
+                                  const char* key, int32_t depth, int32_t has_children);
+int32_t aiml_prefab_tree_open    (void* inst, const char* child_name, const char* key);
+void    aiml_prefab_set_tree_open(void* inst, const char* child_name, const char* key, int32_t open);
+int32_t aiml_prefab_tree_toggled (void* inst, const char* child_name);
 
 /* ── Phase 6f: cascade metadata ─────────────────────────────────────────
  * Register a cascade type so the widget-runtime can render a CHILD_CASCADE

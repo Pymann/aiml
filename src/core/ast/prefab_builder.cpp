@@ -142,6 +142,8 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
             else if (childKey == "layout")        currentChild.layout = value;
             else if (childKey == "gap")           currentChild.gap = strtof(value.c_str(), nullptr);
             else if (childKey == "compact")       currentChild.compact = (value == "true" || value == "1");
+            else if (childKey == "tree")          currentChild.tree = (value == "true" || value == "1");
+            else if (childKey == "indent")        currentChild.indent = strtof(value.c_str(), nullptr);
             else if (childKey == "cascade_type")  currentChild.cascade_type = value;
             else if (childKey == "payload_spawn") currentChild.payload_spawn = value;
             /* spec/44_6 §5h: cascade_flow and payload_scroll were only
