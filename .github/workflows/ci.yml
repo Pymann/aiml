@@ -128,19 +128,17 @@ jobs:
       - name: Exodus package setup
         run: exodus pkg install
 
-      - name: Build compiler
-        run: exodus build -c exodus.json -j "$(nproc)"
-
       # spec/76 (masterv2 only): hybrid ML-KEM TLS needs OpenSSL 3.5, which
-      # Ubuntu does not ship.  It is a from-source git package of exodus2.json
-      # only; pkg install reads ./exodus.json, so build it from a copy named
-      # exodus.json into the same $EXODUS_CACHE, before the runtime links it.
+      # Ubuntu does not ship.  Both the aiml executable (exodus.json) and the
+      # libaiml.so runtime (exodus2.json) link it from source as a git package,
+      # so build it into the shared $EXODUS_CACHE before either build.  pkg
+      # install reads ./exodus.json, so install from a copy that declares it.
       - name: Restore OpenSSL 3.5 (git)
         id: ossl35cache
         uses: actions/cache/restore@v4
         with:
           path: __exodus_cache/git
-          key: ossl35-git-${{ hashFiles('exodus2.json') }}
+          key: ossl35-git-${{ hashFiles('exodus.json', 'exodus2.json') }}
 
       - name: OpenSSL 3.5 package (from source)
         if: steps.ossl35cache.outputs.cache-hit != 'true'
@@ -155,6 +153,9 @@ jobs:
         with:
           path: __exodus_cache/git
           key: ${{ steps.ossl35cache.outputs.cache-primary-key }}
+
+      - name: Build compiler
+        run: exodus build -c exodus.json -j "$(nproc)"
 
       - name: Build runtime
         run: exodus build -c exodus2.json -j "$(nproc)"
