@@ -53,12 +53,17 @@ OpenSSL ≥ 3.5 is sufficient** for hybrid-PQ TLS on every aiml↔aiml connectio
 allowlisted network, so a `git_packages` entry can fetch and `./Configure && make` it — this
 introduces the first from-source dependency in the project.
 
-- **F76-4** **The xmlsec coupling is the break-risk.**  `xmlsec1-openssl` from apt is linked against
-  OpenSSL 3.0.  Two different libcrypto in one process is not safe, so once aiml links 3.5, the SAML
-  path must link the **same** 3.5.  Options, to decide: (a) build `xmlsec1` from source against the
-  new OpenSSL too; or (b) if SAML is optional for the shipping product, gate it behind a build flag
-  and drop the apt xmlsec from the default build.  This choice is the one thing the plan needs an
-  answer on before the build swap.
+- **F76-4** **The xmlsec coupling is likely a non-issue — same soname + ABI.**  OpenSSL keeps the
+  same shared-object soname across the whole 3.x series — the apt 3.0.13 ships `libcrypto.so.3` /
+  `libssl.so.3`, and a from-source 3.5 is again `libcrypto.so.3` — and OpenSSL guarantees ABI
+  compatibility *within* major 3 (opaque structs since 3.0).  So if aiml links/rpaths the 3.5
+  `libcrypto.so.3` and the apt `libssl` paths are **replaced** (not added alongside) so only one copy
+  is on the effective search path, the apt `xmlsec1-openssl` — which dynamically links the soname
+  `libcrypto.so.3` — transparently resolves to the 3.5 library at run time and runs against it
+  unchanged.  There is then no "two libcrypto in one process" problem and **xmlsec need not be
+  rebuilt**.  This is verified, not assumed, by the SAML verify test against the 3.5 link (Stage B).
+  Fallback only if that test fails: build `xmlsec1` from source (upstream has 1.3.13; apt is 1.2.39)
+  against the new OpenSSL.
 
 ## 4. Migration, staged — each stage verified before the next
 
@@ -69,8 +74,9 @@ introduces the first from-source dependency in the project.
   WebSocket paths); add a test that a 3.5↔3.5 handshake reports a hybrid group via
   `SSL_get0_group_name` / `SSL_get_negotiated_group`, and a test that a handshake against a
   classical-only peer still succeeds (fallback).  Do this on `exodus.json` (v1) first.
-- **F76-11** **Stage B — xmlsec.**  Resolve F76-4 (rebuild xmlsec against 3.5, or gate SAML).  Verify
-  the SAML verify test (`saml_runtime`) passes against the new link.
+- **F76-11** **Stage B — xmlsec.**  Expected to be a no-op beyond verification (F76-4): keep the apt
+  `xmlsec1-openssl`, confirm the SAML verify test (`saml_runtime`) passes against the 3.5 link.  Only
+  if it fails, build `xmlsec1` from source against 3.5.
 - **F76-12** **Stage C — mirror to v2.**  Apply the same build change to `exodus2.json`.  OpenSSL is
   independent of the LLVM-23 difference between the lines, so no interaction is expected; verify the
   v2 build and crypto tests the same way.
@@ -88,7 +94,6 @@ the granularity of a config revert.
 
 ## 6. Open questions (to settle before the build swap)
 
-- F76-4: rebuild `xmlsec1` from source against 3.5, or gate SAML out of the default build?
 - Pin policy: track `openssl-3.5.x` latest patch, or pin an exact tag and bump deliberately?
 - Build cost: OpenSSL from source lengthens CI; is a cached/prebuilt artifact wanted, or is the
   compile-time acceptable?
