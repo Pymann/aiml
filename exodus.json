@@ -1386,7 +1386,18 @@
         }
     ],
     "conan_packages": [],
-    "git_packages": [],
+    "git_packages": [
+        {
+            "name": "openssl",
+            "repo": "https://github.com/openssl/openssl.git",
+            "ref": "openssl-3.5.9",
+            "setup_commands": [
+                ["./Configure", "linux-x86_64", "shared", "no-docs", "no-tests"],
+                ["make", "-j", "4"]
+            ],
+            "required": true
+        }
+    ],
     "output_type": "executable",
     "asset_directories": [],
     "artifact_in_cwd": false,
@@ -1397,6 +1408,7 @@
     "source_root": ".",
     "build_root": "out",
     "search_paths": [
+        "__exodus_cache/git/openssl/current/include",
         "__exodus_cache/apt/libyaml-cpp-dev/amd64/0.8.0+dfsg-6build1/payload/usr/include",
         "__exodus_cache/apt/llvm-23-dev/amd64/1:23.1.6~++20261116013850+5b10d2d74929-1~exp1~20261116133903.98/payload/usr/include/llvm-23",
         "__exodus_cache/apt/llvm-23-dev/amd64/1:23.1.6~++20261116013850+5b10d2d74929-1~exp1~20261116133903.98/payload/usr/include/llvm-c-23",
@@ -1526,6 +1538,7 @@
             "xslt"
         ],
         "library_paths": [
+            "__exodus_cache/git/openssl/current",
             "__exodus_cache/apt/libyaml-cpp-dev/amd64/0.8.0+dfsg-6build1/payload/usr/lib/x86_64-linux-gnu",
             "__exodus_cache/apt/llvm-23-dev/amd64/1:23.1.6~++20261116013850+5b10d2d74929-1~exp1~20261116133903.98/payload/usr/lib/llvm-23/lib",
             "__exodus_cache/apt/libssl-dev/amd64/3.0.13-0ubuntu3.16/payload/usr/lib/x86_64-linux-gnu",
