@@ -1,0 +1,155 @@
+# SPEC: 44_6_prefabs,44_9_ui_testing
+# Container `tree: true` (spec/44_6 §5c "Trees"): rows under a closed node are
+# hidden and the rest close up, a click in a row's arrow column opens or closes
+# it, the open state is kept by key, and set_tree_open opens a node from code.
+# Requires: display
+# Expected exit code: 0
+
+- import: "lib/ui_test/ui_test.aiml"
+
+- prefab:
+    name: TreeRowChip
+    width: 200
+    height: 20
+    children:
+      - { name: row_fill, type: rect, x: 0, y: 0, width: 200, height: 20, bg_color: 0x16202EFF }
+
+- prefab:
+    name: TreeScene
+    width: 400
+    height: 300
+    children:
+      - { name: files, type: container, x: 10, y: 10, width: 300, height: 240,
+          bind_list: rows, spawn: TreeRowChip, layout: vflow, gap: 2,
+          tree: true, indent: 16, color: 0xDFE6EFFF }
+      - { name: done_btn, type: button, x: 320, y: 260, width: 70, height: 30,
+          label: "OK", bg_color: 0x2A4A6AFF, color: 0xFFFFFFFF, font_size: 12 }
+
+- model:
+    name: TreeStore
+    fields:
+      - [rows, list<list<i32>>]
+
+- def:
+    name: app_frame
+    body:
+      - call: [gl.clear_all, 0.04, 0.05, 0.08, 1.0]
+      - call: [engine.draw_scene]
+
+- def:
+    name: expect_rows
+    static_off: ["str_cmp"]
+    args: [[scene, prefab_instance], [want, string], [step, string]]
+    return: i32
+    body:
+      # want: one character per row, "1" visible, "0" hidden
+      - decl: [got, string, ""]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 5] }
+          body:
+            - decl: [row, prefab_instance, { call: [scene.container_row, "files", idx] }]
+            - decl: [vis, i32, { call: [row.get_visible] }]
+            - set: [got, "${got}${vis}"]
+            - set: [idx, { +: [idx, 1] }]
+      - if:
+          condition: { neq: [got, want] }
+          then: [{ print: ["FAIL ${step}: rows visible ${got}, expected ${want}"] }, { return: 1 }]
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [win, window_handle, { call: [engine.create_window, 400, 300, "tree"] }]
+      - if: { condition: { eq: [win, null] }, then: [{ print: ["FAIL create_window"] }, { return: 1 }] }
+      - call: [gl.init]
+      - call: [ui.init]
+      - call: [engine.prefab_scene_init, 400, 300]
+      - call: [input.init, win]
+      - decl: [font, ui_font, { call: [ui.load_font_default, 12.0] }]
+      - if: { condition: { neq: [font, null] }, then: [{ call: [engine.prefab_set_font, font] }] }
+
+      - decl: [store, ptr<TreeStore>, { new: TreeStore }]
+      - decl: [cnt, i32, 0]
+      - while:
+          condition: { lt: [cnt, 5] }
+          body:
+            - decl: [one, list<i32>]
+            - call: [one.push, cnt]
+            - call: [store.rows.push, one]
+            - set: [cnt, { +: [cnt, 1] }]
+
+      - decl: [scene, prefab_instance, { call: [engine.instantiate, "TreeScene"] }]
+      - call: [scene.set_pos, 0.0, 0.0]
+      - call: [scene.bind_list, store.rows]
+      - call: [engine.draw_scene]
+      # depth-first: a { x { 1 }, y }, b
+      - call: [scene.tree_row, "files", 0, "a",     0, 1]
+      - call: [scene.tree_row, "files", 1, "a/x",   1, 1]
+      - call: [scene.tree_row, "files", 2, "a/x/1", 2, 0]
+      - call: [scene.tree_row, "files", 3, "a/y",   1, 0]
+      - call: [scene.tree_row, "files", 4, "b",     0, 0]
+
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, win, "post", app_frame] }]
+      - call: [drv.wait_frames, 1]
+      - decl: [bad, i32, 0]
+      - set: [bad, { +: [bad, { call: [expect_rows, scene, "10001", "all closed"] }] }]
+      - decl: [row_b, prefab_instance, { call: [scene.container_row, "files", 4] }]
+      - decl: [b_ypos, f32, { call: [row_b.get_y] }]
+      - print: ["row b y=${b_ypos}"]
+      - if:
+          condition: { neq: [b_ypos, 32.0] }
+          then: [{ print: ["FAIL closed tree: row b should close up to y=32"] }, { set: [bad, { +: [bad, 1] }] }]
+
+      # click the arrow of "a" (column 0, row 0)
+      - call: [drv.click_at, 18.0, 20.0]
+      - call: [drv.wait_frames, 1]
+      - set: [bad, { +: [bad, { call: [expect_rows, scene, "11011", "a opened"] }] }]
+      - decl: [toggled, i32, { call: [scene.tree_toggled, "files"] }]
+      - if:
+          condition: { neq: [toggled, 0] }
+          then: [{ print: ["FAIL tree_toggled=${toggled}, expected 0"] }, { set: [bad, { +: [bad, 1] }] }]
+      - set: [toggled, { call: [scene.tree_toggled, "files"] }]
+      - if:
+          condition: { neq: [toggled, -1] }
+          then: [{ print: ["FAIL tree_toggled not cleared by reading"] }, { set: [bad, { +: [bad, 1] }] }]
+      - if:
+          condition: { neq: [{ call: [scene.tree_open, "files", "a"] }, 1] }
+          then: [{ print: ["FAIL tree_open a"] }, { set: [bad, { +: [bad, 1] }] }]
+      - decl: [row_ax, prefab_instance, { call: [scene.container_row, "files", 1] }]
+      - decl: [ax_xpos, f32, { call: [row_ax.get_x] }]
+      - print: ["row a/x x=${ax_xpos}"]
+      - if:
+          condition: { neq: [ax_xpos, 42.0] }
+          then: [{ print: ["FAIL depth 1 should indent to x=42"] }, { set: [bad, { +: [bad, 1] }] }]
+
+      # open "a/x" from code
+      - call: [scene.set_tree_open, "files", "a/x", 1]
+      - call: [drv.wait_frames, 1]
+      - set: [bad, { +: [bad, { call: [expect_rows, scene, "11111", "a/x opened by code"] }] }]
+      - call: [io.mkdir_all, "logs"]
+      - call: [drv.screenshot, "logs/prefab_tree_open.png"]
+
+      # a click right of the arrow column (on the row itself) toggles nothing
+      - call: [drv.click_at, 60.0, 20.0]
+      - call: [drv.wait_frames, 1]
+      - set: [bad, { +: [bad, { call: [expect_rows, scene, "11111", "click on row body"] }] }]
+
+      # close "a": all its descendants go, "a/x" stays open underneath
+      - call: [drv.click_at, 18.0, 20.0]
+      - call: [drv.wait_frames, 1]
+      - set: [bad, { +: [bad, { call: [expect_rows, scene, "10001", "a closed"] }] }]
+      - if:
+          condition: { neq: [{ call: [scene.tree_open, "files", "a/x"] }, 1] }
+          then: [{ print: ["FAIL a/x lost its open state"] }, { set: [bad, { +: [bad, 1] }] }]
+
+      - call: [drv.click, scene, "done_btn"]
+      - call: [drv.expect_hit, "TreeScene[0]/done_btn"]
+      - decl: [verdict, i32, { call: [drv.finish] }]
+      - call: [engine.destroy_window, win]
+      - if:
+          condition: { '||': [{ neq: [verdict, 0] }, { neq: [bad, 0] }] }
+          then: [{ return: 1 }]
+      - print: ["PASS prefab_tree"]
+      - return: 0
