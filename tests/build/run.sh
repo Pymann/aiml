@@ -202,8 +202,9 @@ check "a .py hook is refused: port it to an .aiml hook" '[ $rc -ne 0 ] && echo "
 echo "── wasm (F68-88, F68-89) ──"
 W="$WORK/wasm"; mkdir -p "$W/assets" "$W/fakeem" "$W/rt"; cp "$P/main.aiml" "$W/"; cp -r "$P/lib" "$W/"
 echo "shader" > "$W/assets/a.txt"
-# A stand-in emcc: names a version, writes down its arguments, leaves the three outputs.
-cat > "$W/fakeem/emcc" <<'EOT'
+# A stand-in em++ (F68-88 links wasm with the C++ driver): names a version,
+# writes down its arguments, leaves the three outputs.
+cat > "$W/fakeem/em++" <<'EOT'
 #!/bin/sh
 if [ "$1" = "--version" ]; then echo "emcc (Emscripten gcc/clang-like replacement) ${FAKE_EM_VERSION:-6.0.12} (abc)"; exit 0; fi
 printf '%s\n' "$@" > "$FAKE_EM_LOG"
@@ -211,7 +212,7 @@ out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
 b="${out%.html}"; : > "$out"; : > "$b.js"; : > "$b.wasm"
 EOT
-chmod +x "$W/fakeem/emcc"
+chmod +x "$W/fakeem/em++"
 : > "$W/rt/libaiml_wasm.a"; echo "6.0.12" > "$W/rt/emsdk.version"
 wcfg() {  # wcfg <file> <name> <source> [extra json, with leading comma]
 cat > "$1" <<EOT
@@ -232,7 +233,7 @@ wcfg "$W/exodus.json" probe main.aiml
 winv() { (cd "$W" && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_MEM_V3=1 FAKE_EM_VERSION="${FAKE_EM_VERSION:-6.0.12}" \
           PATH="$NOPY:$W/fakeem:$CLEANPATH" AIML_VENV="$VENV" AIML="$VENV/bin/aiml" "$VENV/bin/aiml" build "$@" 2>&1); }
 out=$(winv); rc=$?
-check "output_type wasm builds with emcc from PATH (F68-88)" '[ $rc -eq 0 ] && [ -f "$W/probe.html" ]'
+check "output_type wasm builds with em++ from PATH (F68-88)" '[ $rc -eq 0 ] && [ -f "$W/probe.html" ]'
 [ $rc -eq 0 ] || echo "$out" | tail -5
 check "the compile targets wasm32 with a main (F68-88)" 'echo "$out" | grep -q "main.aiml -o $W/out/probe/main.ll .*--target wasm32 --emit-main"'
 check "the module and its import are linked as .ll (F68-88)" \

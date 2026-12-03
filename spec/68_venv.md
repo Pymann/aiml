@@ -463,10 +463,12 @@ its wasm tests) build without exodus too.
   `--target wasm32 --emit-main` to `<build>/<source>.ll` (LLVM IR — emcc does not link native
   objects); the imports' IR lands next to it (`<dir>_<file>_aiml.ll`), and every `.ll` in the
   emptied build directory is linked, like the `.o` of F68-83.  A native `.o` source is refused.
-  The linker is `linker.name`, else `$EMCC`, else `emcc` from `PATH`.  The link line is
-  `<emcc> <.ll…> -o <name>.html --preload-file=<asset_directory>… <linker.flags> -L<path>…
+  The linker is `linker.name`, else `$EMCC`, else **`em++`** from `PATH` — the C++ driver, not
+  `emcc`: the runtime and the emitted code are C++-ABI, and since emsdk 6.0 `emcc` no longer links
+  C++ implicitly.  The link line is
+  `<em++> <.ll…> -o <name>.html --preload-file=<asset_directory>… <linker.flags> -L<path>…
   -l<lib>…` — no `-shared`, no `-Wl,-rpath` (a wasm module loads nothing at run time).  The
-  output is `<name>.html`, and emcc writes `<name>.js` and `<name>.wasm` beside it, in the working
+  output is `<name>.html`, and em++ writes `<name>.js` and `<name>.wasm` beside it, in the working
   directory with `artifact_in_cwd`, else in `<build>`.  The runtime is named like any library:
   `"library_paths": ["$AIML_VENV/lib/wasm32"], "libraries": ["aiml_wasm"]` (F68-94 puts it
   there), with the flags of F68-92.  Hooks (F68-87) run as for a native build.
