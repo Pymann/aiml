@@ -164,12 +164,12 @@
                 [
                     "./emsdk",
                     "install",
-                    "3.1.74"
+                    "6.0.12"
                 ],
                 [
                     "./emsdk",
                     "activate",
-                    "3.1.74"
+                    "6.0.12"
                 ]
             ],
             "required": true,

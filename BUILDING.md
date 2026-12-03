@@ -45,7 +45,7 @@ From the repository root:
 ```bash
 exodus pkg install          # the 171 apt packages of exodus.json
 exodus pkg install --all    # additionally the git packages of the other configs
-                            # (emsdk 3.1.74 and yaml-cpp 0.8.0 — only needed for
+                            # (emsdk 6.0.12 and yaml-cpp 0.8.0 — only needed for
                             # the wasm32 target; a large download)
 ```
 

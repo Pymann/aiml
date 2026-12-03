@@ -191,6 +191,32 @@ jobs:
       - name: Build wasm32 runtime (libaiml_wasm.a)
         run: exodus build -c exodus-wasm-runtime.json -j "$(nproc)"
 
+      # spec/68 F68-89a: the compiler writes LLVM 23 text IR for wasm32; the
+      # pinned emsdk's clang must be able to parse it (its LLVM major >= the
+      # compiler's).  This compiles the curated wasm tests' .ll with that exact
+      # clang -- the step that broke on v2 with emsdk 3.1.74 (clang 20).  -c
+      # only: no link, so undefined externals are fine; it catches ptrtoaddr,
+      # the new float spellings and captures(none) before a release can ship.
+      - name: wasm32 IR ↔ emsdk clang guard
+        run: |
+          CLANG=__exodus_cache/git/emsdk/current/upstream/bin/clang
+          "$CLANG" --version | head -1
+          fail=0 checked=0
+          while IFS= read -r t; do
+            case "$t" in ''|\#*) continue;; esac
+            [ -f "$t" ] || continue
+            ll="$RUNNER_TEMP/$(echo "$t" | tr /. __).ll"
+            if ! out/aiml/aiml "$t" -o "$ll" --target wasm32 --emit-main 2>"$ll.emit"; then
+              echo "::error::compiler failed to emit wasm32 IR for $t"; sed -n '1,4p' "$ll.emit"; fail=1; continue
+            fi
+            if ! "$CLANG" --target=wasm32-unknown-emscripten -c -O2 "$ll" -o /dev/null 2>"$ll.err"; then
+              echo "::error::emsdk clang rejected the wasm32 IR from $t (writer/reader LLVM mismatch)"; sed -n '1,6p' "$ll.err"; fail=1
+            fi
+            checked=$((checked+1))
+          done < tests/wasm_tests.list
+          echo "checked $checked wasm .ll file(s) against the pinned emsdk clang"
+          test "$checked" -gt 0 && test "$fail" -eq 0
+
       - name: Smoke test
         run: |
           set +e
