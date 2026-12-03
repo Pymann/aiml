@@ -32,7 +32,7 @@ BROWSER="${BROWSER:-google-chrome}"
 BUILD_DIR="${BROWSER_BUILD:-out/browser_tests/$NAME}"
 
 EMSDK_DIR=$(ls -d __exodus_cache/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
-EMCC="$EMSDK_DIR/emcc"
+EMCC="$EMSDK_DIR/em++"
 [[ -x "$EMCC" ]]              || { echo "ERROR: emcc not found" >&2; exit 3; }
 command -v "$BROWSER" >/dev/null || { echo "ERROR: $BROWSER not found" >&2; exit 3; }
 

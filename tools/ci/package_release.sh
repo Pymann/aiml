@@ -115,11 +115,13 @@ PY
     cp "$WASM_LIB" "$STAGE/lib/wasm32/libaiml_wasm.a"
     echo "$EMSDK_VERSION" > "$STAGE/lib/wasm32/emsdk.version"
     EMSDK_ROOT="${EXODUS_CACHE:-__exodus_cache}/git/emsdk/current"
-    EMCC="$EMSDK_ROOT/upstream/emscripten/emcc"
+    # em++, not emcc: aiml's wasm output is C++-ABI and since emsdk 6.0 emcc no
+    # longer links C++ implicitly (spec/68 F68-88, matches build.cpp's default).
+    EMCC="$EMSDK_ROOT/upstream/emscripten/em++"
     NODE="$(ls "$EMSDK_ROOT"/node/*/bin/node 2>/dev/null | head -1)"
-    [ -x "$EMCC" ] && [ -n "$NODE" ] || { echo "emsdk not found at $EMSDK_ROOT"; exit 1; }
+    [ -x "$EMCC" ] && [ -n "$NODE" ] || { echo "em++ not found at $EMSDK_ROOT"; exit 1; }
     "$EMCC" --version | head -1 | grep -qF "$EMSDK_VERSION" \
-        || { echo "emcc is not emsdk $EMSDK_VERSION: $("$EMCC" --version | head -1)"; exit 1; }
+        || { echo "em++ is not emsdk $EMSDK_VERSION: $("$EMCC" --version | head -1)"; exit 1; }
     wprobe="$(mktemp -d)"
     printf -- '- call: [sys.exit, 42]\n' > "$wprobe/exit42.aiml"
     (cd "$wprobe" && "$STAGE/bin/aiml" exit42.aiml --target wasm32 --emit-main -o exit42.ll)

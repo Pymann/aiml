@@ -22,7 +22,7 @@ fi
 # Resolve binaries.
 AIML_BIN="${AIML_BIN:-./out/aiml/aiml}"
 NODE=$(ls __exodus_cache/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
-EMCC=$(ls __exodus_cache/git/emsdk/*/upstream/emscripten/emcc 2>/dev/null | head -1)
+EMCC=$(ls __exodus_cache/git/emsdk/*/upstream/emscripten/em++ 2>/dev/null | head -1)
 if [[ ! -x "$AIML_BIN" ]]; then
     echo "ERROR: aiml binary missing at $AIML_BIN" >&2; exit 2
 fi
