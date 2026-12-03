@@ -657,11 +657,14 @@ Config load(const std::string& file) {
             c.pins.push_back(readPin(dep["version"], file, "dependency", dn));
         }
 
-    // F68-88: emscripten links a wasm build — $EMCC, else emcc from PATH.
+    // F68-88: emscripten links a wasm build — $EMCC, else em++ from PATH.  em++
+    // (not emcc) is the C++ driver: the runtime and the compiler's emitted code
+    // are C++-ABI, and since emsdk 6.0 emcc no longer links C++ implicitly
+    // (it errors "undefined C++ symbols — try em++ or -sDEFAULT_TO_CXX").
     std::string defaultLinker = "cc";
     if (wasm) {
         const char* em = std::getenv("EMCC");
-        defaultLinker = em && *em ? em : "emcc";
+        defaultLinker = em && *em ? em : "em++";
     }
     if (c.outputType == "static_lib") defaultLinker = "ar";     // F68-113
     c.linker = expand(scalar(link ? link["name"] : YAML::Node(), defaultLinker));
