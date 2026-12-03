@@ -472,13 +472,26 @@ its wasm tests) build without exodus too.
   there), with the flags of F68-92.  Hooks (F68-87) run as for a native build.
 - **F68-89** **One emsdk.**  When a library path holds `libaiml_wasm.a` **and** its
   `emsdk.version` (F68-90), the build asks the linker for `--version` before compiling anything;
-  another version ends the build naming both („built with emsdk 3.1.74, but emcc is 4.0.1 —
-  activate emsdk 3.1.74").  An archive and an emcc of different versions do not link reliably
+  another version ends the build naming both („built with emsdk 6.0.12, but emcc is 4.0.1 —
+  activate emsdk 6.0.12").  An archive and an emcc of different versions do not link reliably
   (§8), and a mismatch found by the linker an hour later names neither.  A linker that cannot be
   run ends the build the same way, naming `$EMCC`.  The emsdk is the environment's
   (`. <emsdk>/emsdk_env.sh`, or `$EMCC`) or a `git_packages` entry of the configuration (§7.3,
   since 2026-11-26) whose path `linker.name` names — aiml's own `exodus-wasm-runtime.json` pins
   emsdk that way.
+- **F68-89a** **The emsdk's clang must be able to read the compiler's IR** (decided 2026-12-03).
+  F68-88 hands emcc LLVM *text* IR, which emcc compiles with the emsdk's own clang.  Text IR is
+  not backward compatible: a clang whose LLVM major is **older** than the compiler's cannot parse
+  what the compiler prints — on masterv2 (compiler LLVM 23) emsdk 3.1.74's clang 20 rejected
+  `ptrtoaddr`, the new hex-float spelling (`f0x…`) and `captures(none)`.  So the pinned emsdk's
+  clang must be of the compiler's LLVM major **or newer**; a newer reader parses older IR (the
+  same way emsdk clang 20 read v1's LLVM-18 IR).  masterv2 therefore pins emsdk 6.0.12 (clang on
+  LLVM 24), not 3.1.74.  CI enforces it: right after the wasm32 runtime builds, it emits each
+  `tests/wasm_tests.list` entry as `--target wasm32` `.ll` and compiles it with the pinned emsdk's
+  clang (`-c`, no link), so a writer/reader LLVM-major mismatch fails in seconds rather than in a
+  shipped wasm release — the gap F68-89 could not see, since it only compares the runtime archive's
+  emsdk to the emcc, not the emsdk's clang to the compiler.  When the LLVM major moves
+  (TEST_SUITES.md §4.2) the emsdk pin moves with it.
 
 ### 7.2 apt packages — `apt_packages` (decided 2026-11-26)
 
@@ -692,7 +705,7 @@ different versions do not link reliably.
 ```
 aiml-<version>-linux-x86_64/
   lib/wasm32/libaiml_wasm.a      the wasm32 runtime
-  lib/wasm32/emsdk.version       one line: the emsdk version it was built with, e.g. 3.1.74
+  lib/wasm32/emsdk.version       one line: the emsdk version it was built with, e.g. 6.0.12
 ```
 
 - **F68-90** The release tarball (and the `aiml-linux-x86_64` CI artifact) carries

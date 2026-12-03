@@ -93,7 +93,7 @@ check "a venv-made venv takes its runtime from lib/ (F68-11)" \
 check "no lib/wasm32 without one next to the runtime (F68-94)" '[ ! -e "$WORK/v3/lib/wasm32" ]'
 REL="$WORK/release"; mkdir -p "$REL/bin" "$REL/lib/wasm32"
 cp "$VENV/bin/aiml" "$REL/bin/aiml"; cp "$VENV/lib/libaiml.so" "$REL/lib/libaiml.so"
-printf 'archive' > "$REL/lib/wasm32/libaiml_wasm.a"; printf '3.1.74\n' > "$REL/lib/wasm32/emsdk.version"
+printf 'archive' > "$REL/lib/wasm32/libaiml_wasm.a"; printf '6.0.12\n' > "$REL/lib/wasm32/emsdk.version"
 out=$("$REL/bin/aiml" venv "$WORK/vw" 2>&1); rc=$?
 check "lib/wasm32 next to the runtime comes along into the venv (F68-94)" \
   '[ $rc -eq 0 ] && cmp -s "$REL/lib/wasm32/libaiml_wasm.a" "$WORK/vw/lib/wasm32/libaiml_wasm.a" && cmp -s "$REL/lib/wasm32/emsdk.version" "$WORK/vw/lib/wasm32/emsdk.version"'

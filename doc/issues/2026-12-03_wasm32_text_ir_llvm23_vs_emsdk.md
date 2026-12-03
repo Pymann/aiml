@@ -1,7 +1,8 @@
 # AIML Issue: wasm32 builds fail on v2 — LLVM 23 text IR that emsdk 3.1.74 cannot read
 
 Date: 2026-12-03
-Status: investigated, not fixed
+Status: fixed (way 1) — emsdk pin moved 3.1.74 → 6.0.12 (clang on LLVM 24, reads the
+compiler's LLVM 23 IR), plus a CI guard (spec/68 F68-89a).  See the resolution note below.
 Area: compiler / wasm32 target (spec/68 F68-88, F68-89), LLVM 18 → 23 move of masterv2
 Severity: high — every `output_type: wasm` build with a v2 release fails
 
@@ -99,3 +100,25 @@ emsdk install 3.1.74 && emsdk activate 3.1.74
 * cosmos: E2E `run_wasm_probes.sh` (gridprobe, liveshape, rowids), and every
   `exodus-*.json` with `output_type: wasm` (`exodus-client.json` and others).
 * ufo: no wasm target, not affected.
+
+## Resolution (way 1)
+
+Chosen: **one LLVM on both sides** — move the emsdk pin up to a clang that can read the
+compiler's LLVM 23 IR.
+
+A twist found while picking the version: emsdk's clang tracks llvm `main`, which is already
+LLVM 24-dev, so there is no recently-released emsdk whose clang is *exactly* 23 (the "LLVM
+23.1.3" in emscripten's ChangeLog is the bundled libcxxabi/compiler-rt, not the clang).  That
+is fine, because the fix only needs clang **≥** the compiler's major: a newer reader parses
+older text IR (the same reason v1's LLVM-18 IR compiled under emsdk 3.1.74's clang 20).  The
+newest *named, installable* emsdk release, **6.0.12**, ships clang on LLVM 24, so that is the
+pin — reproducible and release-blessed, not a tip-of-tree hash.
+
+Changes:
+- `exodus-wasm-runtime.json`: emsdk `install`/`activate` `3.1.74` → `6.0.12`; the doc/test
+  references follow (`spec/68`, `BUILDING.md`, `tests/build/run.sh`, `tests/venv/run.sh`).
+- `spec/68` **F68-89a**: the pinned emsdk's clang must be of the compiler's LLVM major or
+  newer; the emsdk pin moves when the LLVM major moves.
+- CI: a `wasm32 IR ↔ emsdk clang` guard emits every `tests/wasm_tests.list` entry as
+  `--target wasm32` `.ll` and compiles it with the pinned emsdk's clang (`-c`, no link).  This
+  is the step the finding asked for; it fails a writer/reader LLVM-major mismatch in seconds.

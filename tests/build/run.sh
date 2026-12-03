@@ -205,14 +205,14 @@ echo "shader" > "$W/assets/a.txt"
 # A stand-in emcc: names a version, writes down its arguments, leaves the three outputs.
 cat > "$W/fakeem/emcc" <<'EOT'
 #!/bin/sh
-if [ "$1" = "--version" ]; then echo "emcc (Emscripten gcc/clang-like replacement) ${FAKE_EM_VERSION:-3.1.74} (abc)"; exit 0; fi
+if [ "$1" = "--version" ]; then echo "emcc (Emscripten gcc/clang-like replacement) ${FAKE_EM_VERSION:-6.0.12} (abc)"; exit 0; fi
 printf '%s\n' "$@" > "$FAKE_EM_LOG"
 out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
 b="${out%.html}"; : > "$out"; : > "$b.js"; : > "$b.wasm"
 EOT
 chmod +x "$W/fakeem/emcc"
-: > "$W/rt/libaiml_wasm.a"; echo "3.1.74" > "$W/rt/emsdk.version"
+: > "$W/rt/libaiml_wasm.a"; echo "6.0.12" > "$W/rt/emsdk.version"
 wcfg() {  # wcfg <file> <name> <source> [extra json, with leading comma]
 cat > "$1" <<EOT
 {
@@ -229,7 +229,7 @@ cat > "$1" <<EOT
 EOT
 }
 wcfg "$W/exodus.json" probe main.aiml
-winv() { (cd "$W" && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_MEM_V3=1 FAKE_EM_VERSION="${FAKE_EM_VERSION:-3.1.74}" \
+winv() { (cd "$W" && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_MEM_V3=1 FAKE_EM_VERSION="${FAKE_EM_VERSION:-6.0.12}" \
           PATH="$NOPY:$W/fakeem:$CLEANPATH" AIML_VENV="$VENV" AIML="$VENV/bin/aiml" "$VENV/bin/aiml" build "$@" 2>&1); }
 out=$(winv); rc=$?
 check "output_type wasm builds with emcc from PATH (F68-88)" '[ $rc -eq 0 ] && [ -f "$W/probe.html" ]'
@@ -242,7 +242,7 @@ check "flags, -L and -l as given, no rpath (F68-88)" \
   'grep -qx -- "-sASYNCIFY=1" "$W/emcc.args" && grep -qx -- "-L$W/rt" "$W/emcc.args" && grep -qx -- "-laiml_wasm" "$W/emcc.args" && ! grep -q rpath "$W/emcc.args"'
 out=$(FAKE_EM_VERSION=4.0.1 winv); rc=$?
 check "an emcc of another emsdk than the runtime's is refused, both named (F68-89)" \
-  '[ $rc -ne 0 ] && echo "$out" | grep -q "3.1.74" && echo "$out" | grep -q "4.0.1"'
+  '[ $rc -ne 0 ] && echo "$out" | grep -q "6.0.12" && echo "$out" | grep -q "4.0.1"'
 printf 'int x;\n' > "$W/x.c"; cc -c "$W/x.c" -o "$W/x.o" 2>/dev/null
 wcfg "$W/exodus-o.json" probe_o x.o
 out=$(winv -c exodus-o.json); rc=$?

@@ -106,6 +106,12 @@ jobs:
           NEW: ${{ steps.which.outputs.new }}
         run: |
           python3 tools/ci/llvm_bump.py rewrite --major "$NEW" --packages "$RUNNER_TEMP/Packages" $(git ls-files 'exodus*.json')
+          # NB: this moves only the apt LLVM toolchain.  The wasm32 emsdk pin in
+          # exodus-wasm-runtime.json is NOT derived from the LLVM major (emsdk
+          # versions are independent), so it is not rewritten here.  If this bump
+          # leaves the emsdk's clang older than LLVM $NEW, the "wasm32 IR <-> emsdk
+          # clang guard" in ci.yml fails on this PR (spec/68 F68-89a) -- then raise
+          # the emsdk install/activate version in exodus-wasm-runtime.json by hand.
           git diff --stat
           mkdir -p "$RUNNER_TEMP/report"
           git diff > "$RUNNER_TEMP/report/llvm-$NEW.patch"
