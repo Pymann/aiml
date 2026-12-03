@@ -23,7 +23,7 @@ AIML_WASM_DIR="${AIML_WASM:-out/aiml_wasm/aiml_wasm}"
 BUILD_DIR="${WASM_BUILD:-out/wasm_tests/$NAME}"
 
 EMSDK_DIR=$(ls -d __exodus_cache/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
-EMCC="$EMSDK_DIR/emcc"
+EMCC="$EMSDK_DIR/em++"
 NODE=$(ls __exodus_cache/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
 
 if [[ -z "$EMCC" || ! -x "$EMCC" ]]; then

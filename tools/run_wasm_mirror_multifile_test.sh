@@ -17,7 +17,7 @@ fi
 
 AIML_BIN="${AIML_BIN:-./out/aiml/aiml}"
 NODE=$(ls __exodus_cache/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
-EMCC=$(ls __exodus_cache/git/emsdk/*/upstream/emscripten/emcc 2>/dev/null | head -1)
+EMCC=$(ls __exodus_cache/git/emsdk/*/upstream/emscripten/em++ 2>/dev/null | head -1)
 
 LOG_DIR=$(mktemp -d -t wasm_mirror_mf_test.XXXXXX)
 SERVER_LOG="$LOG_DIR/server.log"
