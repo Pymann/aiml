@@ -147,6 +147,7 @@ int usage() {
                  "       aiml venv <dir> asset install <name> (--kontor <url> --version <v> | --path <archive.tar.gz>)\n"
                  "       aiml venv <dir> asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]\n"
                  "       aiml venv <dir> asset list | asset remove <name>\n"
+                 "       aiml venv <dir> deps fetch [--config <exodus.json>]... [--cache <dir>]\n"
                  "       aiml venv <dir> update [--check] [--version <v>] [--github <owner>/<repo>]\n"
                  "       aiml venv <dir> update --kontor <url> --version <v>" << std::endl;
     return 1;
@@ -2407,6 +2408,226 @@ std::string sha256File(const std::string& path) {
     return hex ? std::string(hex) : std::string();
 }
 
+// ── §12: fetching pinned apt packages — `aiml venv <dir> deps fetch` ────────
+// F68-154..158.  The exodus build cache pins each apt dependency by name,
+// arch, version and sha256.  `exodus pkg install` downloads with `apt-get
+// download`, which only sees versions still in the mirror index; Ubuntu drops
+// superseded point releases, so a pinned (older) version stops resolving.
+// This mirrors exodus's own fallback with the venv's own HTTP + sha256: try
+// the mirror, else Launchpad's permanent +files archive, then verify.
+
+// The newest .deb in a directory (there is at most one), or an empty path.
+fs::path firstDebIn(const fs::path& dir) {
+    std::error_code ec;
+    std::vector<fs::path> debs;
+    if (fs::is_directory(dir, ec))
+        for (const auto& e : fs::directory_iterator(dir, ec))
+            if (e.path().extension() == ".deb") debs.push_back(e.path());
+    std::sort(debs.begin(), debs.end());
+    return debs.empty() ? fs::path() : debs.front();
+}
+
+// F68-156: Launchpad keeps a permanent copy of every published .deb, including
+// the point releases Ubuntu drops from the mirror index.  The epoch (`N:`) is
+// not part of the filename; try the package's arch, then `all`.  kontorAuth is
+// off so KONTOR_TOKEN is never sent to launchpad.net.
+bool launchpadFetch(const std::string& name, const std::string& arch,
+                    const std::string& version, const fs::path& dl,
+                    std::string& err) {
+    std::string bare = version;
+    size_t colon = bare.find(':');
+    if (colon != std::string::npos) bare = bare.substr(colon + 1);
+    // F68-156: the +files base is overridable (a local mirror, or a test
+    // server) via AIML_LAUNCHPAD_BASE; it must end with a slash.
+    const char* baseEnv = std::getenv("AIML_LAUNCHPAD_BASE");
+    std::string base = (baseEnv && *baseEnv)
+                           ? std::string(baseEnv)
+                           : "https://launchpad.net/ubuntu/+archive/primary/+files/";
+    if (!base.empty() && base.back() != '/') base.push_back('/');
+    std::vector<std::string> arches = {arch};
+    if (arch != "all") arches.push_back("all");
+    for (const std::string& a : arches) {
+        std::string file = name + "_" + bare + "_" + a + ".deb";
+        std::string url = base + file;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            int32_t status = 0;
+            std::string body, e;
+            fs::path to = dl / file;
+            bool ok = httpCall("GET", url, {}, to, status, body, e, {},
+                               /*kontorAuth=*/false);
+            if (ok && status == 200) return true;
+            std::error_code ec;
+            fs::remove(to, ec);  // a 404 page or a partial file
+            if (ok && status == 404) break;  // not this arch; try the next
+        }
+    }
+    err = name + ":" + arch + "=" + version +
+          ": not in the mirror index and not on Launchpad";
+    return false;
+}
+
+// Fetch one pinned .deb into the exodus cache layout
+// apt/<name>/<arch>/<version>/{_download,payload}.  `how` is set to cached,
+// mirror or launchpad.  A pinned digest is verified; a mismatch is an error.
+bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
+                    const std::string& arch, const std::string& version,
+                    const std::string& digest, std::string& how,
+                    std::string& err) {
+    fs::path cdir = cache / "apt" / name / arch / version;
+    fs::path dl = cdir / "_download";
+    fs::path payload = cdir / "payload";
+    std::error_code ec;
+
+    if (fs::is_directory(payload, ec)) {
+        fs::path deb = firstDebIn(dl);
+        if (!deb.empty() &&
+            (digest.empty() || sha256File(deb.string()) == digest)) {
+            how = "cached";
+            return true;
+        }
+    }
+    fs::remove_all(cdir, ec);
+    fs::create_directories(dl, ec);
+    if (ec) { err = "cannot make " + dl.string() + ": " + ec.message(); return false; }
+
+    std::string out;
+    int rc = runProg({"apt-get", "download", name + ":" + arch + "=" + version},
+                     dl, {}, &out);
+    fs::path deb = firstDebIn(dl);
+    how = "mirror";
+    if (rc != 0 || deb.empty()) {
+        how = "launchpad";
+        if (!launchpadFetch(name, arch, version, dl, err)) {
+            fs::remove_all(cdir, ec);
+            return false;
+        }
+        deb = firstDebIn(dl);
+        if (deb.empty()) {
+            err = name + ":" + arch + "=" + version + ": nothing was downloaded";
+            fs::remove_all(cdir, ec);
+            return false;
+        }
+    }
+
+    std::string got = sha256File(deb.string());
+    if (!digest.empty() && got != digest) {
+        err = name + "=" + version + ": sha256 " + got + " != pinned " + digest;
+        fs::remove_all(cdir, ec);
+        return false;
+    }
+
+    fs::create_directories(payload, ec);
+    int xrc = runProg({"dpkg-deb", "-x", deb.string(), payload.string()}, {},
+                      {}, nullptr);
+    if (xrc == 127) {
+        err = "dpkg-deb is not on PATH (F68-157)";
+        fs::remove_all(cdir, ec);
+        return false;
+    }
+    if (xrc != 0) {
+        err = "dpkg-deb -x failed for " + deb.filename().string();
+        fs::remove_all(cdir, ec);
+        return false;
+    }
+    return true;
+}
+
+// F68-154: read the apt_packages of the given exodus configs (or every
+// exodus*.json in the venv when none is named) and fetch each pinned .deb.
+int cmdDepsFetch(const fs::path& root,
+                 const std::vector<std::string>& configArgs,
+                 const std::string& cacheArg) {
+    std::error_code ec;
+    fs::path cache;
+    if (!cacheArg.empty()) {
+        cache = fs::absolute(cacheArg, ec);
+    } else if (const char* env = std::getenv("EXODUS_CACHE"); env && *env) {
+        cache = fs::absolute(env, ec);
+    } else {
+        cache = root / "__exodus_cache";
+    }
+    fs::create_directories(cache, ec);
+    if (ec) return fail("cannot make the cache " + cache.string() + ": " + ec.message());
+
+    std::vector<fs::path> configs;
+    if (!configArgs.empty()) {
+        for (const std::string& c : configArgs) {
+            fs::path p = fs::absolute(c, ec);
+            if (!fs::is_regular_file(p, ec))
+                return fail("no such config: " + c);
+            configs.push_back(p);
+        }
+    } else {
+        for (const auto& ent : fs::directory_iterator(root, ec)) {
+            const fs::path& f = ent.path();
+            if (f.extension() == ".json" &&
+                f.filename().string().rfind("exodus", 0) == 0)
+                configs.push_back(f);
+        }
+        std::sort(configs.begin(), configs.end());
+        if (configs.empty())
+            return fail("no exodus*.json in " + root.string() +
+                        " — name one with --config (F68-154)");
+    }
+
+    // Collect unique pins (name, arch, version); keep a digest if any config
+    // gives one.
+    struct Pin { std::string name, arch, version, digest; };
+    std::map<std::string, Pin> pins;
+    for (const fs::path& cfg : configs) {
+        YAML::Node doc;
+        try {
+            doc = YAML::LoadFile(cfg.string());
+        } catch (const std::exception& e) {
+            return fail(cfg.string() + ": " + e.what());
+        }
+        YAML::Node apt = doc["apt_packages"];
+        if (!apt || !apt.IsSequence()) continue;
+        for (const auto& p : apt) {
+            if (!p["name"] || !p["version"]) continue;
+            Pin pin;
+            pin.name = p["name"].as<std::string>();
+            pin.arch = p["arch"] ? p["arch"].as<std::string>() : std::string("amd64");
+            pin.version = p["version"].as<std::string>();
+            pin.digest = p["digest"] ? p["digest"].as<std::string>() : std::string();
+            std::string key = pin.name + "\t" + pin.arch + "\t" + pin.version;
+            auto it = pins.find(key);
+            if (it == pins.end()) pins.emplace(key, pin);
+            else if (it->second.digest.empty()) it->second.digest = pin.digest;
+        }
+    }
+    if (pins.empty()) {
+        std::cout << "no apt_packages pinned in the given configs\n";
+        return 0;
+    }
+
+    int mirror = 0, launchpad = 0, cached = 0, errors = 0;
+    for (const auto& kv : pins) {
+        const Pin& pin = kv.second;
+        std::string how, err;
+        if (!fetchPinnedDeb(cache, pin.name, pin.arch, pin.version, pin.digest,
+                            how, err)) {
+            std::cerr << "ERROR: " << err << "\n";
+            ++errors;
+            continue;
+        }
+        if (how == "launchpad") {
+            ++launchpad;
+            std::cout << "launchpad: " << pin.name << "=" << pin.version << "\n";
+        } else if (how == "cached") {
+            ++cached;
+        } else {
+            ++mirror;
+        }
+    }
+    std::cout << pins.size() << " pinned packages -> " << cache.string() << ": "
+              << mirror << " mirror, " << launchpad << " launchpad, " << cached
+              << " cached";
+    if (errors) std::cout << ", " << errors << " failed";
+    std::cout << "\n";
+    return errors ? 1 : 0;
+}
+
 int command(int argc, char** argv) {
     std::string dirArg, runtimeArg, verb, name, sub;
     std::string gitUrl, ref, pathArg, kontorUrl, versionArg;
@@ -2414,6 +2635,8 @@ int command(int argc, char** argv) {
     std::string githubRepo, repoArg;
     std::vector<std::string> tags;
     bool oci = false, strip = false;
+    std::vector<std::string> configArgs;   // §12: --config (repeatable)
+    std::string cacheArg;                   // §12: --cache
     for (int i = 0; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--runtime" && i + 1 < argc) runtimeArg = argv[++i];
@@ -2430,10 +2653,12 @@ int command(int argc, char** argv) {
         else if (arg == "--overwrite") overwrite = true;
         else if (arg == "--check") checkOnly = true;                       // §10
         else if (arg == "--github" && i + 1 < argc) githubRepo = argv[++i];
+        else if (arg == "--config" && i + 1 < argc) configArgs.push_back(argv[++i]);  // §12
+        else if (arg == "--cache" && i + 1 < argc) cacheArg = argv[++i];              // §12
         else if (!arg.empty() && arg[0] != '-') {
             if (dirArg.empty()) dirArg = arg;
             else if (verb.empty()) verb = arg;
-            else if (verb == "asset" && sub.empty()) sub = arg;   // §9: asset <sub> [<name>]
+            else if ((verb == "asset" || verb == "deps") && sub.empty()) sub = arg;   // §9/§12: <verb> <sub> [<name>]
             else if (name.empty()) name = arg;
             else return usage();
         }
@@ -2458,6 +2683,13 @@ int command(int argc, char** argv) {
     if (oci || strip || !tags.empty() || !repoArg.empty()) return usage();
     if (overwrite && verb != "publish" && !(verb == "asset" && sub == "publish"))
         return usage();                                    // F68-76/F68-125: publish only
+    if ((!configArgs.empty() || !cacheArg.empty()) && verb != "deps")
+        return usage();                                    // §12: deps fetch only
+    if (verb == "deps") {                                  // §12
+        if (all || !name.empty()) return usage();
+        if (sub == "fetch") return cmdDepsFetch(root, configArgs, cacheArg);
+        return usage();
+    }
     if (verb == "asset") {                                 // §9
         if (all) return usage();
         if (sub == "install") return cmdAssetInstall(root, name, kontorUrl, versionArg, pathArg);
