@@ -945,3 +945,44 @@ Tests: run by hand against a real kontor (2026-11-30, v1.0.2.10 then v1.0.2.11, 
 `--strip`): the first publish sent 87.7 MB in three blobs, the second 15.7 MB (`libs` there), the
 `latest` tag 0 bytes; `update --kontor` took v1.0.2.11 from the image, and a missing tag fell back
 to the generic store.  `tests/venv/run.sh` does not cover §11 yet: its kontor stub has no `/v2/`.
+
+## 12. Fetching pinned apt packages — `aiml venv <dir> deps fetch` (decided 2026-12-06)
+
+The exodus build cache pins each apt dependency by name, arch, version and sha256.  `exodus pkg
+install` downloads them with `apt-get download`, which only finds versions still in the Ubuntu
+mirror **index**; Ubuntu drops superseded point releases from the index, so a pinned (older)
+version stops resolving.  Exodus itself now falls back to Launchpad's permanent archive, and this
+subcommand gives a venv the same capability over the compiler's own HTTP client and sha256, so a
+venv's native dependencies can be provisioned reproducibly without a one-off script.
+
+- **F68-154** **What it reads.**  `aiml venv <dir> deps fetch [--config <exodus.json>]… [--cache
+  <dir>]` reads the `apt_packages` of the named exodus config(s); with no `--config`, every
+  `exodus*.json` in the venv.  Each entry's `name`, `version` and `arch` (default `amd64`) and, if
+  present, `digest` (a bare sha256) make one pin; the same pin in several configs is fetched once,
+  and a digest from any of them is kept.  No config with any `apt_packages` → nothing to do, exit
+  0.  The command works on a venv (like the rest of §6), but fetches into the cache, not the venv.
+- **F68-155** **Where it writes.**  The cache is `--cache`, else `$EXODUS_CACHE`, else
+  `<venv>/__exodus_cache`.  Each package lands in the layout exodus reads,
+  `apt/<name>/<arch>/<version>/{_download,payload}`: the `.deb` in `_download`, its `dpkg-deb -x`
+  tree in `payload`.  A complete entry whose `.deb` matches the pin is left as a cache hit; one
+  that does not (or is incomplete) is refetched.
+- **F68-156** **Mirror, then Launchpad.**  `apt-get download <name>:<arch>=<version>` is tried
+  first; if it yields no `.deb`, the package is fetched from Launchpad's permanent archive,
+  `https://launchpad.net/ubuntu/+archive/primary/+files/<name>_<version>_<arch>.deb`, with the
+  epoch (`N:`) stripped from the filename and the arch tried first, then `all`; transient errors
+  retry, a 404 moves on.  The base is overridable with `AIML_LAUNCHPAD_BASE` (a local mirror, or a
+  test server).  `KONTOR_TOKEN` is never sent to it.
+- **F68-157** **Verification.**  The downloaded `.deb`'s sha256 is checked against the pin when
+  one is given; a mismatch is an error and the cache entry is removed, so a bad download is never
+  left behind or trusted.  `dpkg-deb` and `apt-get` are run with no shell (F68-53); a missing
+  `dpkg-deb` is named.
+- **F68-158** **The outcome.**  One line counts the pins by how they were had (mirror, launchpad,
+  cached) and names the cache; each Launchpad fetch is also named.  The exit code is non-zero if
+  any pin could not be had — neither in the mirror index nor on Launchpad, or a digest mismatch.
+
+This is the capability of the former CI helper `tools/ci/fetch_pinned_debs.py`, moved into the
+venv and (natively) into `exodus pkg install`; the CI script is retired once exodus ships it.
+
+Tests: `tests/venv_deps/run.sh` fakes `apt-get`/`dpkg-deb` on PATH and points `AIML_LAUNCHPAD_BASE`
+at a local server — mirror hit, cache hit, Launchpad fallback (epoch-stripped filename), and a
+digest mismatch.
