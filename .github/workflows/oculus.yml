@@ -34,8 +34,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus, branch claude/project-thread-1wicvu (2026-12-07): the newest
-  # state of Oculus, not on its main yet.
+  # Pymann/oculus main as of 2026-12-07.
   OCULUS_PINNED_REF: cd13caae5aafc58c4bd1777ace4ab0b1c3039640
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
@@ -43,7 +42,8 @@ jobs:
   analyze:
     name: Oculus analysis (Ubuntu 24.04)
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    # The JSON-frontend fallback took 2 h 15 min on 2026-12-07 (115 units).
+    timeout-minutes: 240
     permissions:
       contents: read
     steps:
