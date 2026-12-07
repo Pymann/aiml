@@ -952,9 +952,16 @@ void fetchPackages(const Config& c) {
 // F68-102: a ':' in a library path splits the RUNPATH; inside the cache it gets a
 // colon-free alias.  "" → leave the entry out.
 std::string rpathEntry(const std::string& dir) {
-    if (dir.find(':') == std::string::npos) return dir;
-    fs::path cache = cacheRoot();
-    fs::path real = fs::path(dir).lexically_normal();
+    // Absolute, always: `aiml venv` bundles a venv's third-party libraries by
+    // resolving the binary's RUNPATH with ldd (spec/68), and a tool run from any
+    // other directory cannot resolve a relative `__exodus_cache/...` entry -- the
+    // library is then silently left out of the venv (F68-102a).
+    std::error_code eca;
+    fs::path absDir = fs::absolute(fs::path(dir), eca).lexically_normal();
+    std::string abs = eca ? fs::path(dir).lexically_normal().string() : absDir.string();
+    if (abs.find(':') == std::string::npos) return abs;
+    fs::path cache = fs::absolute(cacheRoot(), eca).lexically_normal();
+    fs::path real = absDir;
     fs::path rel = real.lexically_relative(cache);
     if (rel.empty() || *rel.begin() == ".." || cache.string().find(':') != std::string::npos) {
         say("  " + dir + " contains ':' and lies outside the cache — not added to the rpath (spec/68 F68-102)");
