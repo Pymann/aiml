@@ -628,7 +628,9 @@ not after an hour of compiling.
 - **F68-114** **No new file, no new format.**  The pin lives in the exodus project file the tool
   already has (F68-80): `compiler.version` for the compiler, `version` of a `dependencies` entry
   for a neighbour.  The format keeps its `$schema` (`exodus.project.config-1.0`): both keys are
-  optional, a file without them builds exactly as before.  Only the configuration that builds the
+  optional, a file without them builds exactly as before.  A key present with a null value is the
+  same as an absent one — no pin (exodus writes `compiler.version: null` for an unpinned compiler,
+  and that builds, it is not read as an invalid pin).  Only the configuration that builds the
   tool's main program needs a pin; a repository with many configurations (cosmos) pins in that
   one, and the others build unchecked.
 - **F68-115** **A range is an object of comparisons**, the keywords of aiml's own comparisons:
