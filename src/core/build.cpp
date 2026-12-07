@@ -785,14 +785,35 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
             tried += ", " + url;
         }
     }
+    // F68-100e: kontor last.  A third-party pin (apt.llvm.org snapshots above all)
+    // falls out of both the mirror index and Launchpad's Ubuntu archive once it is
+    // superseded — but a release once fetched it and seeded kontor's generic store
+    // with it, a durable, content-addressed copy that every later build can read.
+    // venv::download carries KONTOR_TOKEN and verifies kontor's CA (AIML_WSS_CA).
+    // Addressed by the pin's sha256 (content-addressed): URL-safe where a Debian
+    // version is not (epoch ':', '~', '+'), and reusable — the same .deb is one
+    // blob across releases and configs.  A pin without a digest cannot be looked
+    // up this way (and the mirror/archive were its only sources anyway).
+    if (fromWhere.empty() && !p.digest.empty()) {
+        const char* kurl = std::getenv("AIML_KONTOR_URL");
+        if (!kurl || !*kurl) kurl = std::getenv("KONTOR_URL");
+        if (kurl && *kurl) {
+            std::string base = kurl;
+            while (!base.empty() && base.back() == '/') base.pop_back();
+            std::string url = base + "/generic/apt/" + p.name + "/" + p.arch + "/" + p.digest + ".deb";
+            std::string fname = p.name + "_" + p.arch + ".deb", err;
+            if (venv::download(url, (dl / fname).string(), err)) fromWhere = "kontor " + url;
+            else { fs::remove(dl / fname, ec); tried += ", " + url; }
+        }
+    }
     if (fromWhere.empty()) {
         fs::remove_all(work, ec);
         if (!p.required) {
             say("  apt " + what + " (optional) is not to be had — skipped (tried " + tried + ")" + keep);
             return false;
         }
-        refuse("the apt package " + what + " is neither in the mirror nor in the archive (tried " +
-               tried + ") — spec/68 F68-100c" + keep);
+        refuse("the apt package " + what + " is in neither the mirror, the archive nor kontor (tried " +
+               tried + ") — spec/68 F68-100c/100e" + keep);
     }
     fs::path deb = debsIn(dl).front();
     std::string got = venv::sha256File(deb.string());

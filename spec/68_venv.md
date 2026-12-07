@@ -522,7 +522,16 @@ the build does itself, before anything is compiled — in the user's own cache, 
   The build **does not write its configuration** (`exodus pkg install` wrote `digest` back): a
   build whose file changes under it could not be read from that file.
 - **F68-100c** **`required: false`**: a package that cannot be fetched is skipped with a line.
-  A required one ends the build, naming the package and both places it looked.
+  A required one ends the build, naming the package and every place it looked.
+- **F68-100e** **kontor last, content-addressed.**  A third-party pin — apt.llvm.org's dated LLVM
+  snapshots above all — drops out of both the mirror index and Launchpad's Ubuntu archive once a
+  newer snapshot supersedes it.  So after the mirror and the archive, and only for a pin that
+  carries a `digest`, the build asks kontor's generic store at `generic/apt/<name>/<arch>/<sha256>.deb`
+  when `AIML_KONTOR_URL` (or `KONTOR_URL`) is set: a release once fetched the `.deb` from upstream
+  and seeded kontor with it, a durable copy every later build can read.  The download carries
+  `KONTOR_TOKEN` and verifies kontor's CA (`AIML_WSS_CA`); the sha256 the key names is the pin's
+  own digest, so a wrong blob cannot pass F68-100b.  This is what lets `aiml build` provision a
+  frozen toolchain with no exodus and no apt.llvm.org.
 - **F68-100d** **Links across packages.**  A `-dev` package's `libfoo.so → libfoo.so.1` points into
   its runtime package, which is unpacked into another payload, so the link is broken.  Once every
   package is present, a broken link in a payload of the configuration whose target's file name is
