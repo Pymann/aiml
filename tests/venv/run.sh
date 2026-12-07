@@ -194,6 +194,20 @@ check "the program runs out of the venv" \
   'out2=$(env -i "$V2/bin/werkzeug" 2>&1); echo "$out2" | grep -q "werkzeug laeuft"'
 check "the package landed in lib/aiml and in the table (F68-54)" \
   '[ -f "$V2/lib/aiml/werkzeug/greet.aiml" ] && grep -q "\"werkzeug\"" "$V2/lib/aiml/aiml.packages.json"'
+
+# F68-126a, the other half: a venv unpacked from the release tarball has no
+# `lib/aiml/` -- that directory holds the records of THIS venv, so
+# tools/ci/package_release.sh rightly ships none of them.  `asset install`
+# creates it since 42f7f551; a TOOL install writes `lib/aiml/<name>/` and
+# `aiml.packages.json` and does not.  Its own venv, so a failure here reports
+# once instead of taking the ground from every case after it.
+VREL="$WORK/vrelease_tool"
+"$AIML" venv "$VREL" > /dev/null 2>&1
+rm -rf "$VREL/lib/aiml"
+out=$("$AIML" venv "$VREL" install werkzeug --path "$TOOL" 2>&1); rc=$?
+check "install into a venv without lib/aiml, as the release is unpacked (F68-126a)" \
+  '[ $rc -eq 0 ] && [ -f "$VREL/lib/aiml/werkzeug/greet.aiml" ] && [ -f "$VREL/lib/aiml/aiml.packages.json" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -3
 check "the record names source, commit and files (F68-56)" \
   '[ -f "$V2/lib/aiml/aiml.installed.json" ] && grep -q "path:" "$V2/lib/aiml/aiml.installed.json"'
 check "list prints it and marks a path install unreproducible" \
@@ -602,6 +616,17 @@ else
       '[ -f "$WORK/cache/venv_assets/ui_icons/1.0.0/ui_icons.tar.gz" ] && [ -z "$(find "$AV" -name "*.tar.gz")" ]'
     out=$("$AIML" venv "$AV" asset install ui_icons --kontor "$URL" --version 1.0.0 2>&1); rc=$?
     check "the same digest again is a no-op (F68-126)" '[ $rc -eq 0 ] && echo "$out" | grep -q "installed already"'
+
+    # The same shape for assets: the fix of 42f7f551 has no test, so it can go
+    # again unnoticed.  In a venv of its OWN -- taking `lib/aiml` from $AV
+    # would make one failure here report eleven times over.
+    AVR="$WORK/vrelease_asset"
+    "$AIML" venv "$AVR" > /dev/null 2>&1
+    rm -rf "$AVR/lib/aiml"
+    out=$("$AIML" venv "$AVR" asset install ui_icons --kontor "$URL" --version 1.0.0 2>&1); rc=$?
+    check "asset install into a venv without lib/aiml, as the release is unpacked (F68-126a)" \
+      '[ $rc -eq 0 ] && [ -f "$AVR/assets/ui_icons/icons/hammer.png" ] && [ -f "$AVR/lib/aiml/aiml.assets.json" ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -3
 
     # a program finds the package's assets by stem — no --asset-roots (F68-121/128)
     mkdir -p "$WORK/aprog" "$WORK/elsewhere/much/deeper"
