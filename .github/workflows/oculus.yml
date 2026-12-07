@@ -34,8 +34,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus main as of 2026-12-07 (oculus#2: Clang crash and timeout fixes, faster JSON path).
-  OCULUS_PINNED_REF: 51482f05c15c3d83ac99263b03b2736d8edb569d
+  # Pymann/oculus main as of 2026-12-07 (oculus#4: false positives found on AIML fixed).
+  OCULUS_PINNED_REF: 205afc2ae8e8ead46b6aa316d4f427ade8482660
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
 jobs:
@@ -160,13 +160,25 @@ jobs:
 
       # Bear records every compiler call of the build.  The vendored yyjson.cpp is
       # third-party code (THIRD_PARTY.md) and is left out of the analysis.
+      # The headers of the pinned packages in __exodus_cache are third-party code:
+      # -I becomes -isystem, so that Clang takes them as system headers and Oculus
+      # neither checks nor reports them.
       - name: Build AIML and record compile_commands.json
         run: |
           set -eu
           db="$RUNNER_TEMP/compdb"
           mkdir -p "$db"
           bear --output "$db/all.json" -- exodus build -c exodus.json -j "$(nproc)"
-          jq '[.[] | select(.file | endswith("src/core/yyjson.cpp") | not)]' "$db/all.json" > "$db/compile_commands.json"
+          jq '[.[] | select(.file | endswith("src/core/yyjson.cpp") | not)
+                   | if has("arguments") then
+                       .arguments as $a
+                       | .arguments = [range(0; $a | length) as $i
+                           | if $a[$i] == "-I" and (($a[$i + 1] // "") | test("__exodus_cache/")) then "-isystem"
+                             elif ($a[$i] | test("^-I.*__exodus_cache/")) then "-isystem" + $a[$i][2:]
+                             else $a[$i] end]
+                     else . end
+                   | if has("command") then .command |= gsub("-I ?(?<dir>[^ ]*__exodus_cache/)"; "-isystem \(.dir)") else . end]' \
+              "$db/all.json" > "$db/compile_commands.json"
           echo "$(jq length "$db/compile_commands.json") translation units"
           echo "COMPDB_DIR=$db" >> "$GITHUB_ENV"
 
