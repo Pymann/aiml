@@ -34,8 +34,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus main as of 2026-12-07.
-  OCULUS_PINNED_REF: cd13caae5aafc58c4bd1777ace4ab0b1c3039640
+  # Pymann/oculus main as of 2026-12-07 (oculus#2: Clang crash and timeout fixes, faster JSON path).
+  OCULUS_PINNED_REF: 51482f05c15c3d83ac99263b03b2736d8edb569d
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
 jobs:
