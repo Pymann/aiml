@@ -551,5 +551,38 @@ for bad in '"1.0.2.7"' '{ "eq": "1.0", "lt": "2" }' '{ "gte": "1.0" }' '{ "gt": 
       '[ $rc -ne 0 ] && echo "$out" | grep -q "version pin of compiler aiml"'
 done
 
+echo "── cdb: compile_commands.json for the C/C++ TUs (spec/68 §13) ──"
+CDB="$WORK/cdbproj"; mkdir -p "$CDB/src" "$CDB/include"
+printf 'int a() { return 1; }\n' > "$CDB/src/a.cpp"
+printf 'int b(void) { return 2; }\n' > "$CDB/src/b.c"
+cat > "$CDB/main.aiml" <<'EOT'
+- def:
+    name: main
+    return: i32
+    body: [ { return: 0 } ]
+EOT
+cat > "$CDB/exodus.json" <<EOT
+{ "\$schema": "exodus.project.config-1.0",
+  "name": "cdbproj", "version": "0.1.0", "output_type": "executable",
+  "sources": ["src/a.cpp", "src/b.c", "main.aiml"],
+  "search_paths": ["include"], "defines": { "FOO": "1" },
+  "compiler": { "name": "g++", "lang_standard": "17", "flags": [] },
+  "linker": { "name": "g++", "flags": [] }, "optimization": "2", "debug": false }
+EOT
+# cdb neither builds nor needs exodus/Python — the forbidding PATH proves it.
+out=$(cd "$CDB" && env -i HOME="$WORK" PATH="$NOPY:$CLEANPATH" AIML_CACHE="$AIML_CACHE" \
+        "$VENV/bin/aiml" venv "$VENV" cdb 2>&1); rc=$?
+check "cdb writes compile_commands.json (F68-159)" '[ $rc -eq 0 ] && [ -f "$CDB/compile_commands.json" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -5
+check "it is valid JSON" 'python3 -c "import json; json.load(open(\"$CDB/compile_commands.json\"))"'
+check "one entry per C/C++ TU, the .aiml excluded (F68-159)" \
+  'python3 -c "import json,os; d=json.load(open(\"$CDB/compile_commands.json\")); fs=sorted(os.path.basename(e[\"file\"]) for e in d); assert fs==[\"a.cpp\",\"b.c\"], fs"'
+check "arguments carry the search path and the define (F68-159)" \
+  'python3 -c "import json; d=json.load(open(\"$CDB/compile_commands.json\")); a=d[0][\"arguments\"]; assert any(x.startswith(\"-I\") for x in a); assert \"-DFOO=1\" in a; assert \"g++\" in a[0]"'
+check "each entry names its file and output object (F68-159)" \
+  'python3 -c "import json; d=json.load(open(\"$CDB/compile_commands.json\")); assert all(e.get(\"directory\") and e.get(\"file\") and e.get(\"output\") for e in d)"'
+check "cdb did not build (no objects) and ran neither exodus nor Python" \
+  '[ ! -e "$CDB/out/cdbproj/src/a.o" ] && ! echo "$out" | grep -q "must not run"'
+
 [ $fail -eq 0 ] && echo "build: PASS" || echo "build: FAIL"
 exit $fail
