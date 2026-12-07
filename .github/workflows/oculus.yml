@@ -176,16 +176,28 @@ jobs:
         run: |
           set -u
           mkdir -p oculus-report
+          scan() {   # scan <frontend>
+            "$OCULUS" -p "$COMPDB_DIR" --source-root "$GITHUB_WORKSPACE" --jobs "$(nproc)" -k \
+                --frontend "$1" --format html -o oculus-report/oculus-aiml.html \
+                --save-baseline oculus-report/oculus-aiml.json \
+                2> "oculus-report/oculus-stderr-$1.txt"
+          }
           rc=0
-          "$OCULUS" -p "$COMPDB_DIR" --source-root "$GITHUB_WORKSPACE" --jobs "$(nproc)" -k \
-              --format html -o oculus-report/oculus-aiml.html \
-              --save-baseline oculus-report/oculus-aiml.json \
-              2> oculus-report/oculus-stderr.txt || rc=$?
-          echo "oculus exit code $rc"
-          tail -n 30 oculus-report/oculus-stderr.txt
+          scan inproc || rc=$?
+          echo "oculus (inproc) exit code $rc"
+          tail -n 30 oculus-report/oculus-stderr-inproc.txt
+          # A crash of the in-process frontend takes the whole run with it; the JSON
+          # frontend parses each unit in a worker process of its own.
+          if [ "$rc" -gt 2 ]; then
+            echo "::warning::oculus crashed with the in-process frontend (exit $rc), again with --frontend json"
+            rc=0
+            scan json || rc=$?
+            echo "oculus (json) exit code $rc"
+            tail -n 30 oculus-report/oculus-stderr-json.txt
+          fi
           [ -s oculus-report/oculus-aiml.html ] || { echo "::error::oculus wrote no report (exit $rc)"; exit 1; }
           if [ "$rc" -ge 2 ]; then
-            echo "::warning::oculus exit $rc: some units were not checked, see oculus-stderr.txt in the artifact"
+            echo "::warning::oculus exit $rc: some units were not checked, see oculus-stderr-*.txt in the artifact"
           fi
           echo "OCULUS_RC=$rc" >> "$GITHUB_ENV"
 
