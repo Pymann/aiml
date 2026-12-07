@@ -128,6 +128,42 @@ jobs:
       - name: Exodus package setup
         run: exodus pkg install
 
+      # Phase 1 of retiring exodus + fetch_pinned_debs (spec/68 F68-100e): a
+      # masterv2 build seeds kontor's generic store with the pinned .debs it just
+      # provisioned, content-addressed by sha256, so a later self-build (`aiml
+      # build`, which falls back to kontor) can fetch a pin that apt.llvm.org has
+      # since dropped.  Best effort; a missing secret or a 409 never fails the build.
+      - name: Seed pinned debs into kontor
+        if: ${{ github.ref == 'refs/heads/masterv2' || startsWith(github.ref, 'refs/tags/v') }}
+        continue-on-error: true
+        env:
+          KONTOR_URL: ${{ secrets.KONTOR_URL }}
+          KONTOR_TOKEN: ${{ secrets.KONTOR_TOKEN }}
+          KONTOR_CA: ${{ secrets.KONTOR_CA }}
+        run: |
+          set -eu
+          if [ -z "${KONTOR_URL:-}" ] || [ -z "${KONTOR_TOKEN:-}" ] || [ -z "${KONTOR_CA:-}" ]; then
+            echo "KONTOR_* secrets missing -- no debs seeded."; exit 0
+          fi
+          ca="$(mktemp)"; printf '%s\n' "$KONTOR_CA" > "$ca"
+          base="${KONTOR_URL%/}"; seeded=0
+          while IFS= read -r deb; do
+            sum=$(sha256sum "$deb" | cut -d' ' -f1)
+            # __exodus_cache/apt/<name>/<arch>/<version>/_download/<file>.deb
+            rel="${deb#__exodus_cache/apt/}"; name="${rel%%/*}"
+            rest="${rel#*/}"; arch="${rest%%/*}"
+            code=$(curl --silent --show-error --max-time 600 --cacert "$ca" \
+                   -H "Authorization: Bearer $KONTOR_TOKEN" -H "X-Checksum-Sha256: $sum" \
+                   -o /dev/null -w '%{http_code}' \
+                   -X PUT -T "$deb" "$base/generic/apt/$name/$arch/$sum.deb" || echo 000)
+            case "$code" in
+              2*|409) seeded=$((seeded+1)) ;;
+              *) echo "::warning::seed $name ($arch) -> HTTP $code" ;;
+            esac
+          done < <(find __exodus_cache/apt -type f -name '*.deb' -path '*/_download/*')
+          rm -f "$ca"
+          echo "seeded $seeded deb(s) into kontor generic/apt/ (content-addressed by sha256)"
+
       # spec/76 (masterv2 only): hybrid ML-KEM TLS needs OpenSSL 3.5, which
       # Ubuntu does not ship.  Both the aiml executable (exodus.json) and the
       # libaiml.so runtime (exodus2.json) link it from source as a git package,
@@ -358,7 +394,7 @@ jobs:
         # Only a release fills kontor (2026-11-30): a v* tag, which always runs in full
         # (§4.1) — the same condition as the Release step below.  Pushes to a branch,
         # pull requests and manual runs store nothing.
-        if: always() && steps.package.outcome == 'success' && startsWith(github.ref, 'refs/tags/v') && steps.select.outputs.scope == 'full'
+        if: always() && steps.package.outcome == 'success' && ((startsWith(github.ref, 'refs/tags/v') && steps.select.outputs.scope == 'full') || github.ref == 'refs/heads/masterv2')
         continue-on-error: true
         env:
           KONTOR_URL: ${{ secrets.KONTOR_URL }}
@@ -391,6 +427,9 @@ jobs:
           # line (masterv2 -> v2.x, the spec/71 vocabulary) is filed under its name and
           # its commit, never as latest, so consumers of latest are not switched over.
           keys=("$GITHUB_SHA")
+          # A masterv2 push also files the bundle under a stable pointer, the seed
+          # the self-build (Phase 2) pulls to build the next compiler with.
+          if [[ "$GITHUB_REF" == refs/heads/masterv2 ]]; then keys+=("selfbuild-seed"); fi
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             keys+=("$GITHUB_REF_NAME")
             lage=$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$GITHUB_SHA" --jq .status 2>/dev/null || echo unknown)
