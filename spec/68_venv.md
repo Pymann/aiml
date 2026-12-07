@@ -550,6 +550,12 @@ the build does itself, before anything is compiled — in the user's own cache, 
   `library_paths` entry gets the alias `<cache>/rpath/<its path below the cache, ':' written as
   %3a>`, a symlink to the real directory, and the rpath takes the alias.  A colon path outside the
   cache cannot be aliased and is left out of the rpath with a line.
+- **F68-102a** **The rpath is absolute.**  Every rpath entry (the plain one and the colon alias) is
+  made absolute.  `aiml venv` fills a venv's `lib/` by resolving the binary's RUNPATH with `ldd`,
+  and a tool run from any directory but the checkout cannot resolve a relative `__exodus_cache/…`
+  entry: the library would be silently left out of the venv and the venv's aiml would fail to load
+  it.  (The release bundle is independent of this: `package_release` re-points every rpath to
+  `$ORIGIN`.)
 
 ### 7.3 git packages — `git_packages` (decided 2026-11-26)
 
