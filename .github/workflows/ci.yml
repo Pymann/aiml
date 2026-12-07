@@ -166,6 +166,24 @@ jobs:
       - name: Build wasm32 runtime (aiml build -c exodus-wasm-runtime.json)
         run: ${AIML} build -c exodus-wasm-runtime.json -j "$(nproc)"
 
+      # TEMP DIAGNOSTIC (remove before merge): why can't a venv made from the
+      # self-built aiml load libyaml-cpp.so.0.8?  Dumps the binary's RUNPATH, its
+      # ldd from a neutral CWD, and what `aiml venv` actually bundles.
+      - name: DIAG self-built aiml rpath + venv bundling
+        continue-on-error: true
+        run: |
+          echo "=== readelf -d out/aiml/aiml (RUNPATH/NEEDED) ==="
+          readelf -d out/aiml/aiml | grep -iE 'RPATH|RUNPATH|NEEDED' || true
+          echo "=== libyaml-cpp.so.0.8 in cache ==="
+          find __exodus_cache -name 'libyaml-cpp.so.0.8*' 2>/dev/null
+          echo "=== ldd out/aiml/aiml from /tmp (relative rpaths won't resolve here) ==="
+          ( cd /tmp && ldd "$GITHUB_WORKSPACE/out/aiml/aiml" 2>&1 | grep -iE 'yaml|not found|llvm|crypto' || true )
+          echo "=== make a venv and inspect it ==="
+          rm -rf /tmp/diagvenv
+          out/aiml/aiml venv /tmp/diagvenv 2>&1 | tail -20 || true
+          echo "--- /tmp/diagvenv/lib ---"; ls -l /tmp/diagvenv/lib 2>/dev/null | grep -iE 'yaml|total|\.so' | head -40 || true
+          echo "--- ldd the venv aiml ---"; ldd /tmp/diagvenv/bin/aiml 2>&1 | grep -iE 'yaml|not found' || true
+
       - name: Save pinned .deb cache
         if: steps.debcache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
