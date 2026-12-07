@@ -988,3 +988,30 @@ venv and (natively) into `exodus pkg install`; the CI script is retired once exo
 Tests: `tests/venv_deps/run.sh` fakes `apt-get`/`dpkg-deb` on PATH and points `AIML_LAUNCHPAD_BASE`
 at a local server — mirror hit, cache hit, Launchpad fallback (epoch-stripped filename), and a
 digest mismatch.
+
+## 13. A compilation database — `aiml venv <dir> cdb` (decided 2026-12-07)
+
+A clang compilation database (`compile_commands.json`) lets editors and tools — clangd above all —
+understand a project's C/C++ the way its build does.  The compiler already knows every command, so
+it writes the database from the same exodus project file `aiml build` reads (§7, F68-80); no second
+source of truth, no Python.
+
+- **F68-159** **What it does.**  `aiml venv <dir> cdb [--config <exodus.json>]… [-o <file>]` loads
+  each config exactly as `aiml build` does and writes a `compile_commands.json`: an array of
+  `{ directory, file, arguments, output }`, one entry per **C/C++** translation unit (`.c`, `.cc`,
+  `.cpp`, `.cxx`).  `.aiml` sources and `.o` inputs are left out — the database is for the C/C++
+  tooling that consumes it.  It does **not** build: nothing is compiled or linked.
+- **F68-160** **The command is the build's.**  Each entry's `arguments` is the exact command the
+  compiler would run for that unit (the same construction as the build, F68-86): the compiler, its
+  flags, `-c <abs source> -o <object>`, the language standard, optimization, warnings, the search
+  paths as `-I`, and the defines as `-D`.  `directory` is the working directory and `output` is the
+  object the build would produce (`out/<name>/<source>.o`, F68-83), so the database and a real build
+  never disagree.  `$AIML_VENV` resolves to `<dir>`.
+- **F68-161** **Defaults.**  Without `--config`, the one config is `exodus.json`; `--config` repeats
+  and several configs merge into one database.  Without `-o`/`--output`, the file is
+  `compile_commands.json` in the working directory.  One line reports how many translation units
+  were written.
+
+Tests: `tests/build/run.sh` writes a project with a `.cpp`, a `.c` and an `.aiml` source and runs
+`cdb` under a PATH that forbids exodus and Python — the database is valid JSON with an entry for
+each C/C++ unit (the `.aiml` excluded), carrying the search path and defines, and nothing is built.

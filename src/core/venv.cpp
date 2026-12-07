@@ -24,6 +24,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "asset_scanner.h"
+#include "build.h"   // spec/68 §13: `aiml venv <dir> cdb` → compile_commands.json
 
 namespace fs = std::filesystem;
 
@@ -148,6 +149,7 @@ int usage() {
                  "       aiml venv <dir> asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]\n"
                  "       aiml venv <dir> asset list | asset remove <name>\n"
                  "       aiml venv <dir> deps fetch [--config <exodus.json>]... [--cache <dir>]\n"
+                 "       aiml venv <dir> cdb [--config <exodus.json>]... [-o compile_commands.json]\n"
                  "       aiml venv <dir> update [--check] [--version <v>] [--github <owner>/<repo>]\n"
                  "       aiml venv <dir> update --kontor <url> --version <v>" << std::endl;
     return 1;
@@ -2635,8 +2637,9 @@ int command(int argc, char** argv) {
     std::string githubRepo, repoArg;
     std::vector<std::string> tags;
     bool oci = false, strip = false;
-    std::vector<std::string> configArgs;   // §12: --config (repeatable)
+    std::vector<std::string> configArgs;   // §12/§13: --config (repeatable)
     std::string cacheArg;                   // §12: --cache
+    std::string outputArg;                  // §13: cdb -o/--output
     for (int i = 0; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--runtime" && i + 1 < argc) runtimeArg = argv[++i];
@@ -2653,8 +2656,9 @@ int command(int argc, char** argv) {
         else if (arg == "--overwrite") overwrite = true;
         else if (arg == "--check") checkOnly = true;                       // §10
         else if (arg == "--github" && i + 1 < argc) githubRepo = argv[++i];
-        else if (arg == "--config" && i + 1 < argc) configArgs.push_back(argv[++i]);  // §12
+        else if (arg == "--config" && i + 1 < argc) configArgs.push_back(argv[++i]);  // §12/§13
         else if (arg == "--cache" && i + 1 < argc) cacheArg = argv[++i];              // §12
+        else if ((arg == "-o" || arg == "--output") && i + 1 < argc) outputArg = argv[++i];  // §13
         else if (!arg.empty() && arg[0] != '-') {
             if (dirArg.empty()) dirArg = arg;
             else if (verb.empty()) verb = arg;
@@ -2683,12 +2687,20 @@ int command(int argc, char** argv) {
     if (oci || strip || !tags.empty() || !repoArg.empty()) return usage();
     if (overwrite && verb != "publish" && !(verb == "asset" && sub == "publish"))
         return usage();                                    // F68-76/F68-125: publish only
-    if ((!configArgs.empty() || !cacheArg.empty()) && verb != "deps")
-        return usage();                                    // §12: deps fetch only
+    if (!cacheArg.empty() && verb != "deps") return usage();                  // §12: deps fetch only
+    if (!configArgs.empty() && verb != "deps" && verb != "cdb") return usage();  // §12/§13
+    if (!outputArg.empty() && verb != "cdb") return usage();                  // §13: cdb only
     if (verb == "deps") {                                  // §12
         if (all || !name.empty()) return usage();
         if (sub == "fetch") return cmdDepsFetch(root, configArgs, cacheArg);
         return usage();
+    }
+    if (verb == "cdb") {                                   // spec/68 §13: compile_commands.json
+        if (all || !name.empty() || !sub.empty()) return usage();
+        setenv("AIML_VENV", root.c_str(), 1);              // so $AIML_VENV in a config resolves
+        std::vector<std::string> configs = configArgs;
+        if (configs.empty()) configs.push_back("exodus.json");
+        return aiml::build::compileCommands(configs, outputArg.empty() ? "compile_commands.json" : outputArg);
     }
     if (verb == "asset") {                                 // §9
         if (all) return usage();

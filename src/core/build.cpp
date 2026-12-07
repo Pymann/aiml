@@ -1346,6 +1346,62 @@ int usage() {
 
 }  // namespace
 
+// spec/68 §13: `compile_commands.json` from the exodus project file(s).  A clang
+// compilation database is an array of { directory, file, arguments, output }; we emit
+// one entry per C/C++ translation unit, with the exact command `aiml build` would use
+// (cCompileLine), so the database and the real build never disagree.
+static std::string jsonString(const std::string& s) {
+    std::string o = "\"";
+    for (char ch : s)
+        switch (ch) {
+            case '"':  o += "\\\""; break;
+            case '\\': o += "\\\\"; break;
+            case '\n': o += "\\n";  break;
+            case '\r': o += "\\r";  break;
+            case '\t': o += "\\t";  break;
+            default:   o += ch;     break;
+        }
+    return o + "\"";
+}
+
+int compileCommands(const std::vector<std::string>& configs, const std::string& outPath) {
+    fs::path cwd = fs::current_path();
+    std::string body;
+    size_t units = 0;
+    for (const std::string& file : configs) {
+        std::error_code ec;
+        if (!fs::is_regular_file(file, ec)) {
+            std::cerr << "aiml venv cdb: " << file << " is not there" << std::endl;
+            return 1;
+        }
+        Config c;
+        try { c = load(file); }
+        catch (const Failure& f) { std::cerr << "aiml venv cdb: " << f.what << std::endl; return 1; }
+        // The objects land where `aiml build` puts them: out/<name>/<src>.o (F68-83).
+        fs::path dir = cwd / "out" / safeName(c.name);
+        for (const std::string& src : c.sources) {
+            if (!isCSource(fs::path(src).extension().string())) continue;   // clangd reads C/C++ only
+            fs::path obj = dir / fs::path(src).lexically_normal();
+            obj.replace_extension(".o");
+            std::vector<std::string> cmd = cCompileLine(c, src, obj);
+            body += body.empty() ? "" : ",\n";
+            body += "  {\n";
+            body += "    \"directory\": " + jsonString(cwd.string()) + ",\n";
+            body += "    \"file\": " + jsonString(fs::absolute(src).lexically_normal().string()) + ",\n";
+            body += "    \"output\": " + jsonString(obj.lexically_normal().string()) + ",\n";
+            body += "    \"arguments\": [";
+            for (size_t i = 0; i < cmd.size(); ++i) body += (i ? ", " : "") + jsonString(cmd[i]);
+            body += "]\n  }";
+            ++units;
+        }
+    }
+    std::ofstream os(outPath, std::ios::trunc);
+    if (os) os << "[\n" << body << (body.empty() ? "" : "\n") << "]\n";
+    if (!os) { std::cerr << "aiml venv cdb: cannot write " << outPath << std::endl; return 1; }
+    say("compile_commands.json: " + std::to_string(units) + " translation unit(s) → " + outPath);
+    return 0;
+}
+
 int command(int argc, char** argv) {
     std::vector<std::string> configs;
     bool all = false, strip = false, run = false;
