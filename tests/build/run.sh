@@ -105,6 +105,18 @@ out=$(inv "$P" --all); rc=$?
 check "--all builds what carries the \$schema, nothing else (F68-80)" \
   '[ $rc -eq 0 ] && [ -x "$P/hallo" ] && [ -f "$P/liboffer.so" ] && ! echo "$out" | grep -q "aiml.tool.json"'
 
+echo "── version pins: null is 'no pin', not an invalid pin (F68-115) ──"
+# exodus writes compiler.version: null for an unpinned compiler; it must build,
+# not be refused as "must be an object of eq/gt/ge/lt/le".
+CV=null cfg "$P/exodus-nullpin.json" nullpin executable main.aiml
+out=$(inv "$P" -c exodus-nullpin.json); rc=$?
+check "compiler.version: null builds (F68-115)" '[ $rc -eq 0 ] && [ -x "$P/nullpin" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -5
+cfg "$P/exodus-nulldep.json" nulldep executable main.aiml ', "dependencies": [{ "name": "libfoo", "version": null }]'
+out=$(inv "$P" -c exodus-nulldep.json); rc=$?
+check "a dependency with version: null is skipped, not refused (F68-115)" '[ $rc -eq 0 ] && [ -x "$P/nulldep" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -5
+
 echo "── stale objects, env, placeholders ──"
 touch "$P/out/hallo/stale_aiml.o"
 out=$(inv "$P"); rc=$?

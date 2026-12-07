@@ -647,11 +647,14 @@ Config load(const std::string& file) {
         try { c.jobs = d["jobs"].as<int>(); } catch (const std::exception&) {}
     }
     // F68-114: the pins.  compiler.version for the compiler, version of a dependency for
-    // a neighbour; the rest of `dependencies` is not the build's.
-    if (comp && comp["version"]) c.pins.push_back(readPin(comp["version"], file, "compiler", "aiml"));
+    // a neighbour; the rest of `dependencies` is not the build's.  A key that is absent
+    // or explicitly null is no pin (F68-115): exodus writes compiler.version: null when
+    // the compiler is unpinned, and yaml-cpp reports that null node as defined.
+    if (comp && comp["version"] && !comp["version"].IsNull())
+        c.pins.push_back(readPin(comp["version"], file, "compiler", "aiml"));
     if (d["dependencies"] && d["dependencies"].IsSequence())
         for (const auto& dep : d["dependencies"]) {
-            if (!dep.IsMap() || !dep["version"]) continue;
+            if (!dep.IsMap() || !dep["version"] || dep["version"].IsNull()) continue;
             std::string dn = scalar(dep["name"]);
             if (dn.empty()) refuse(file + ": a dependency with a version pin has no \"name\"");
             c.pins.push_back(readPin(dep["version"], file, "dependency", dn));
