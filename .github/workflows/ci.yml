@@ -72,8 +72,9 @@ jobs:
       # LLVM noble ships; a configuration moved to a newer LLVM by the
       # llvm-update workflow (TEST_SUITES.md §4.2) pins apt.llvm.org builds, so
       # that source is added when the pinned llvm-<N>-dev is not in the mirror.
-      # Harmless when it is not needed: fetch_pinned_debs.py still falls back
-      # to Launchpad for Ubuntu versions the mirror dropped.
+      # Harmless when it is not needed: `aiml build` falls back to Launchpad for
+      # Ubuntu versions the mirror dropped, and to kontor for apt.llvm.org snapshots
+      # that are gone upstream (F68-100e).
       - name: apt.llvm.org when the LLVM pins need it
         run: |
           m=$(python3 tools/ci/llvm_bump.py current exodus.json) || { echo "no LLVM toolchain pinned"; exit 0; }
@@ -82,7 +83,7 @@ jobs:
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
           echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$m main" | sudo tee /etc/apt/sources.list.d/llvm-$m.list
           sudo apt-get update -qq
-          apt-cache madison "llvm-$m-dev" | grep -F "| $v |" || echo "llvm-$m-dev $v is not in apt.llvm.org either -- fetch_pinned_debs.py tries Launchpad"
+          apt-cache madison "llvm-$m-dev" | grep -F "| $v |" || echo "llvm-$m-dev $v is not in apt.llvm.org either -- aiml build falls back to Launchpad, then kontor"
 
       - name: Restore pinned .deb cache
         id: debcache
@@ -92,31 +93,78 @@ jobs:
           key: apt-${{ hashFiles('exodus.json', 'exodus2.json', 'exodus-test.json', 'exodus-zim.json', 'exodus-wasm-runtime.json') }}
           restore-keys: apt-
 
-      # exodus is a private repository: github.token reaches only this one, so the
-      # clone pip makes is authenticated with the GH_TOKEN repository secret (a
-      # token of the owner that can read Pymann/exodus).  The token goes to git
-      # through its environment config (GIT_CONFIG_*), for this step only: it is
-      # on no command line, in no file and in no git config that later steps see.
-      - name: Install Exodus
-        env:
-          EXODUS_READ_TOKEN: ${{ secrets.GH_TOKEN }}
-        run: |
-          if [ -z "${EXODUS_READ_TOKEN:-}" ]; then
-            echo "::error::The GH_TOKEN secret is missing (or not given to this run, e.g. a pull request from a fork) -- exodus is private and cannot be installed without it."
-            exit 1
-          fi
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="url.https://x-access-token:${EXODUS_READ_TOKEN}@github.com/Pymann/exodus.insteadOf"
-          export GIT_CONFIG_VALUE_0="https://github.com/Pymann/exodus"
-          python3 -m venv "$RUNNER_TEMP/exvenv"
-          "$RUNNER_TEMP/exvenv/bin/pip" install -q "git+https://github.com/Pymann/exodus.git"
-          "$RUNNER_TEMP/exvenv/bin/exodus" --help > /dev/null
-          echo "$RUNNER_TEMP/exvenv/bin" >> "$GITHUB_PATH"
+      # spec/76 (masterv2): hybrid ML-KEM TLS needs OpenSSL 3.5 (Ubuntu ships none);
+      # spec/68 §8: the release carries the wasm32 runtime, built with emsdk.  Both
+      # are git packages that `aiml build` builds from source into __exodus_cache/git;
+      # these caches just save the rebuild.  Restored before the builds, saved after.
+      - name: Restore OpenSSL 3.5 (git)
+        id: ossl35cache
+        uses: actions/cache/restore@v4
+        with:
+          path: __exodus_cache/git
+          key: ossl35-git-${{ hashFiles('exodus.json', 'exodus2.json') }}
 
-      - name: Fetch pinned dependencies
+      - name: Restore emsdk (git)
+        id: emsdkcache
+        uses: actions/cache/restore@v4
+        with:
+          path: __exodus_cache/git
+          key: wasm-git-${{ hashFiles('exodus-wasm-runtime.json') }}
+
+      # aiml builds aiml (spec/68, phase 2).  A prebuilt compiler is pulled from
+      # kontor -- the `selfbuild-seed` bundle a masterv2 build published -- and it
+      # builds this one.  `aiml build` fetches the apt packages itself (mirror ->
+      # Launchpad -> kontor, F68-100e) and builds the git packages (OpenSSL, emsdk)
+      # from source, so no exodus, no fetch_pinned_debs, no Python in the build path.
+      - name: Seed aiml from kontor
+        env:
+          KONTOR_URL: ${{ secrets.KONTOR_URL }}
+          KONTOR_TOKEN: ${{ secrets.KONTOR_TOKEN }}
+          KONTOR_CA: ${{ secrets.KONTOR_CA }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/ci/fetch_pinned_debs.py exodus.json exodus2.json exodus-test.json exodus-zim.json exodus-wasm-runtime.json
+          set -euo pipefail
+          seed="$RUNNER_TEMP/seed"; mkdir -p "$seed"; ok=
+          if [ -n "${KONTOR_URL:-}" ] && [ -n "${KONTOR_CA:-}" ]; then
+            printf '%s\n' "$KONTOR_CA" > "$seed/ca.pem"
+            auth=(); [ -n "${KONTOR_TOKEN:-}" ] && auth=(-H "Authorization: Bearer ${KONTOR_TOKEN}")
+            if curl -fsS --retry 3 --max-time 1800 --cacert "$seed/ca.pem" "${auth[@]}" \
+                 -D "$seed/head" -o "$seed/bundle.tgz" \
+                 "${KONTOR_URL%/}/generic/aiml/selfbuild-seed/aiml-x86_64-linux.tar.gz"; then
+              want=$(tr -d '\r' < "$seed/head" | sed -n 's/^[Xx]-[Cc]hecksum-[Ss]ha256: *//p' | tail -1)
+              got=$(sha256sum "$seed/bundle.tgz" | cut -d' ' -f1)
+              if [ "$want" = "$got" ]; then
+                mkdir -p "$seed/venv"; tar -xzf "$seed/bundle.tgz" -C "$seed/venv"
+                [ -x "$seed/venv/bin/aiml" ] && ok=1 && echo "seed: kontor selfbuild-seed (sha256 $got)"
+              else
+                echo "::warning::seed bundle sha256 $got != kontor $want"
+              fi
+            fi
+          fi
+          if [ -z "$ok" ]; then
+            echo "kontor seed unavailable -- falling back to the newest v2 GitHub release"
+            tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq '[.[]|select(.tag_name|startswith("v2."))][0].tag_name')
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*-linux-x86_64.tar.gz' -O "$seed/bundle.tgz"
+            mkdir -p "$seed/venv"; tar -xzf "$seed/bundle.tgz" -C "$seed/venv" --strip-components=1
+            echo "::warning::seed is release $tag -- a seed older than the null-pin fix (#48) cannot self-build"
+          fi
+          test -x "$seed/venv/bin/aiml"
+          echo "AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
+          [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
+          [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
+          "$seed/venv/bin/aiml" --version || true
+
+      - name: Build compiler (aiml build -c exodus.json)
+        run: ${AIML} build -c exodus.json -j "$(nproc)"
+
+      - name: Build runtime (aiml build -c exodus2.json)
+        run: ${AIML} build -c exodus2.json -j "$(nproc)"
+
+      - name: Build ZIM support (aiml build -c exodus-zim.json)
+        run: ${AIML} build -c exodus-zim.json -j "$(nproc)"
+
+      - name: Build wasm32 runtime (aiml build -c exodus-wasm-runtime.json)
+        run: ${AIML} build -c exodus-wasm-runtime.json -j "$(nproc)"
 
       - name: Save pinned .deb cache
         if: steps.debcache.outputs.cache-hit != 'true'
@@ -125,14 +173,25 @@ jobs:
           path: __exodus_cache/apt
           key: ${{ steps.debcache.outputs.cache-primary-key }}
 
-      - name: Exodus package setup
-        run: exodus pkg install
+      - name: Save OpenSSL 3.5 (git)
+        if: steps.ossl35cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: __exodus_cache/git
+          key: ${{ steps.ossl35cache.outputs.cache-primary-key }}
 
-      # Phase 1 of retiring exodus + fetch_pinned_debs (spec/68 F68-100e): a
-      # masterv2 build seeds kontor's generic store with the pinned .debs it just
-      # provisioned, content-addressed by sha256, so a later self-build (`aiml
-      # build`, which falls back to kontor) can fetch a pin that apt.llvm.org has
-      # since dropped.  Best effort; a missing secret or a 409 never fails the build.
+      - name: Save emsdk (git)
+        if: steps.emsdkcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: __exodus_cache/git
+          key: ${{ steps.emsdkcache.outputs.cache-primary-key }}
+
+      # spec/68 F68-100e: seed kontor's generic store with the pinned .debs this
+      # build provisioned (content-addressed by sha256), so a later self-build and a
+      # tag release -- which has no masterv2 deb cache -- can fetch a pin apt.llvm.org
+      # has dropped.  After the builds, so freshly fetched debs are included.  Best
+      # effort; 409 = already there.
       - name: Seed pinned debs into kontor
         if: ${{ github.ref == 'refs/heads/masterv2' || startsWith(github.ref, 'refs/tags/v') }}
         continue-on-error: true
@@ -149,7 +208,6 @@ jobs:
           base="${KONTOR_URL%/}"; seeded=0
           while IFS= read -r deb; do
             sum=$(sha256sum "$deb" | cut -d' ' -f1)
-            # __exodus_cache/apt/<name>/<arch>/<version>/_download/<file>.deb
             rel="${deb#__exodus_cache/apt/}"; name="${rel%%/*}"
             rest="${rel#*/}"; arch="${rest%%/*}"
             code=$(curl --silent --show-error --max-time 600 --cacert "$ca" \
@@ -163,69 +221,6 @@ jobs:
           done < <(find __exodus_cache/apt -type f -name '*.deb' -path '*/_download/*')
           rm -f "$ca"
           echo "seeded $seeded deb(s) into kontor generic/apt/ (content-addressed by sha256)"
-
-      # spec/76 (masterv2 only): hybrid ML-KEM TLS needs OpenSSL 3.5, which
-      # Ubuntu does not ship.  Both the aiml executable (exodus.json) and the
-      # libaiml.so runtime (exodus2.json) link it from source as a git package,
-      # so build it into the shared $EXODUS_CACHE before either build.  pkg
-      # install reads ./exodus.json, so install from a copy that declares it.
-      - name: Restore OpenSSL 3.5 (git)
-        id: ossl35cache
-        uses: actions/cache/restore@v4
-        with:
-          path: __exodus_cache/git
-          key: ossl35-git-${{ hashFiles('exodus.json', 'exodus2.json') }}
-
-      - name: OpenSSL 3.5 package (from source)
-        if: steps.ossl35cache.outputs.cache-hit != 'true'
-        run: |
-          d="$RUNNER_TEMP/ossl35pkg"; mkdir -p "$d"
-          cp exodus2.json "$d/exodus.json"
-          (cd "$d" && exodus pkg install openssl)
-
-      - name: Save OpenSSL 3.5 (git)
-        if: steps.ossl35cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: __exodus_cache/git
-          key: ${{ steps.ossl35cache.outputs.cache-primary-key }}
-
-      - name: Build compiler
-        run: exodus build -c exodus.json -j "$(nproc)"
-
-      - name: Build runtime
-        run: exodus build -c exodus2.json -j "$(nproc)"
-
-      - name: Build ZIM support (libaiml_zim.so)
-        run: exodus build -c exodus-zim.json -j "$(nproc)"
-
-      # spec/68 §8: the release carries the wasm32 runtime.  emsdk and
-      # yaml-cpp are git packages of exodus-wasm-runtime.json only, so its
-      # packages are installed from a copy named exodus.json (pkg install
-      # reads that name); the cache is the same $EXODUS_CACHE.
-      - name: Restore emsdk
-        id: emsdkcache
-        uses: actions/cache/restore@v4
-        with:
-          path: __exodus_cache/git
-          key: wasm-git-${{ hashFiles('exodus-wasm-runtime.json') }}
-
-      - name: wasm32 packages (emsdk, yaml-cpp)
-        if: steps.emsdkcache.outputs.cache-hit != 'true'
-        run: |
-          d="$RUNNER_TEMP/wasmpkg"; mkdir -p "$d"
-          cp exodus-wasm-runtime.json "$d/exodus.json"
-          (cd "$d" && exodus pkg install)
-
-      - name: Save emsdk
-        if: steps.emsdkcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: __exodus_cache/git
-          key: ${{ steps.emsdkcache.outputs.cache-primary-key }}
-
-      - name: Build wasm32 runtime (libaiml_wasm.a)
-        run: exodus build -c exodus-wasm-runtime.json -j "$(nproc)"
 
       # spec/68 F68-89a: the compiler writes LLVM 23 text IR for wasm32; the
       # pinned emsdk's clang must be able to parse it (its LLVM major >= the

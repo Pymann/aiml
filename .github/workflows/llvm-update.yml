@@ -134,30 +134,54 @@ jobs:
             apt-
 
       # exodus is private: installed with the GH_TOKEN secret as in ci.yml.
-      - name: Install Exodus
+      # aiml builds aiml (spec/68, phase 2): pull a prebuilt compiler from kontor and
+      # provision + build the bumped toolchain with it -- no exodus, no Python.  The
+      # bumped LLVM is a current apt.llvm.org snapshot, so `aiml venv deps fetch`
+      # gets it via apt-get download (the repo is configured above); aiml build then
+      # builds the git packages (OpenSSL, emsdk) from source.
+      - name: Seed aiml from kontor
         if: steps.which.outputs.skip == 'false'
         env:
-          EXODUS_READ_TOKEN: ${{ secrets.GH_TOKEN }}
+          KONTOR_URL: ${{ secrets.KONTOR_URL }}
+          KONTOR_TOKEN: ${{ secrets.KONTOR_TOKEN }}
+          KONTOR_CA: ${{ secrets.KONTOR_CA }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "${EXODUS_READ_TOKEN:-}" ]; then
-            echo "::error::The GH_TOKEN secret is missing -- exodus is private and cannot be installed without it."
-            exit 1
+          set -euo pipefail
+          seed="$RUNNER_TEMP/seed"; mkdir -p "$seed"; ok=
+          if [ -n "${KONTOR_URL:-}" ] && [ -n "${KONTOR_CA:-}" ]; then
+            printf '%s\n' "$KONTOR_CA" > "$seed/ca.pem"
+            auth=(); [ -n "${KONTOR_TOKEN:-}" ] && auth=(-H "Authorization: Bearer ${KONTOR_TOKEN}")
+            if curl -fsS --retry 3 --max-time 1800 --cacert "$seed/ca.pem" "${auth[@]}" \
+                 -D "$seed/head" -o "$seed/bundle.tgz" \
+                 "${KONTOR_URL%/}/generic/aiml/selfbuild-seed/aiml-x86_64-linux.tar.gz"; then
+              want=$(tr -d '\r' < "$seed/head" | sed -n 's/^[Xx]-[Cc]hecksum-[Ss]ha256: *//p' | tail -1)
+              got=$(sha256sum "$seed/bundle.tgz" | cut -d' ' -f1)
+              if [ "$want" = "$got" ]; then
+                mkdir -p "$seed/venv"; tar -xzf "$seed/bundle.tgz" -C "$seed/venv"
+                [ -x "$seed/venv/bin/aiml" ] && ok=1
+              fi
+            fi
           fi
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="url.https://x-access-token:${EXODUS_READ_TOKEN}@github.com/Pymann/exodus.insteadOf"
-          export GIT_CONFIG_VALUE_0="https://github.com/Pymann/exodus"
-          python3 -m venv "$RUNNER_TEMP/exvenv"
-          "$RUNNER_TEMP/exvenv/bin/pip" install -q "git+https://github.com/Pymann/exodus.git"
-          echo "$RUNNER_TEMP/exvenv/bin" >> "$GITHUB_PATH"
+          if [ -z "$ok" ]; then
+            tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq '[.[]|select(.tag_name|startswith("v2."))][0].tag_name')
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*-linux-x86_64.tar.gz' -O "$seed/bundle.tgz"
+            mkdir -p "$seed/venv"; tar -xzf "$seed/bundle.tgz" -C "$seed/venv" --strip-components=1
+          fi
+          test -x "$seed/venv/bin/aiml"
+          echo "AIML_VENV=$seed/venv" >> "$GITHUB_ENV"
+          echo "AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
+          [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
+          [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
 
-      - name: Fetch the pinned packages
+      - name: Provision the bumped packages (aiml venv deps fetch), fix libnames
         if: steps.which.outputs.skip == 'false'
         env:
           NEW: ${{ steps.which.outputs.new }}
         run: |
-          python3 tools/ci/fetch_pinned_debs.py exodus.json exodus2.json exodus-test.json exodus-zim.json exodus-wasm-runtime.json
-          exodus pkg install
+          ${AIML} venv "$AIML_VENV" deps fetch \
+            --config exodus.json --config exodus2.json --config exodus-test.json \
+            --config exodus-zim.json --config exodus-wasm-runtime.json
           python3 tools/ci/llvm_bump.py libname --major "$NEW" --cache "$EXODUS_CACHE" $(git ls-files 'exodus*.json')
           git diff > "$RUNNER_TEMP/report/llvm-$NEW.patch"
 
@@ -172,32 +196,25 @@ jobs:
         if: steps.which.outputs.skip == 'false'
         run: |
           set -o pipefail
-          exodus build -c exodus.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-compiler.log"
+          ${AIML} build -c exodus.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-compiler.log"
 
       - name: Build runtime
         if: steps.which.outputs.skip == 'false'
         run: |
           set -o pipefail
-          exodus build -c exodus2.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-runtime.log"
+          ${AIML} build -c exodus2.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-runtime.log"
 
       - name: Build ZIM support (libaiml_zim.so)
         if: steps.which.outputs.skip == 'false'
         run: |
           set -o pipefail
-          exodus build -c exodus-zim.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-zim.log"
-
-      - name: wasm32 packages (emsdk, yaml-cpp)
-        if: steps.which.outputs.skip == 'false'
-        run: |
-          d="$RUNNER_TEMP/wasmpkg"; mkdir -p "$d"
-          cp exodus-wasm-runtime.json "$d/exodus.json"
-          (cd "$d" && exodus pkg install)
+          ${AIML} build -c exodus-zim.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-zim.log"
 
       - name: Build wasm32 runtime (libaiml_wasm.a)
         if: steps.which.outputs.skip == 'false'
         run: |
           set -o pipefail
-          exodus build -c exodus-wasm-runtime.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-wasm.log"
+          ${AIML} build -c exodus-wasm-runtime.json -j "$(nproc)" 2>&1 | tee "$RUNNER_TEMP/report/build-wasm.log"
 
       - name: Smoke test
         if: steps.which.outputs.skip == 'false'
