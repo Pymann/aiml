@@ -59,7 +59,7 @@ const AimlZimApi* module_api() {
             static const char* const rel[] = { "libaiml_zim.so",
                                                "../libaiml_zim/libaiml_zim.so" };
             for (size_t i = 0; i < sizeof(rel) / sizeof(rel[0]) && handle == nullptr; i++) {
-                char path[4096];
+                char path[4096]{};
                 size_t n = strlen(rel[i]) + 1;
                 if (dir + n > sizeof(path)) { continue; }
                 memcpy(path, info.dli_fname, dir);
@@ -206,7 +206,7 @@ extern "C" void aiml_zim_cache(int64_t clusters) {
     // Takes effect for archives opened later, so it is worth recording even before the module
     // is loaded: the module reads the same environment variable when it opens one.
     if (clusters < 1) { clusters = 1; }
-    char buf[32];
+    char buf[32]{};
     snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(clusters));
 #if !defined(__wasm__) && !defined(__EMSCRIPTEN__)
     setenv("ZIM_CLUSTERCACHE", buf, 1);

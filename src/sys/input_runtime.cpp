@@ -234,7 +234,7 @@ static int32_t key_name_to_glfw(const char* name) {
         {nullptr, -1}
     };
     /* lowercase the input for comparison */
-    char lower[32];
+    char lower[32]{};
     int32_t len = 0;
     for (; name[len] != 0 && len < 31; len++) {
         lower[len] = (name[len] >= 'A' && name[len] <= 'Z')

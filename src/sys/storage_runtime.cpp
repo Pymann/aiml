@@ -258,7 +258,7 @@ static void load_locked_unsafe() {
     g_loaded = true;
     FILE* const f = fopen(storage_file_path().c_str(), "r");
     if (f == nullptr) { return; }
-    char line[8192];
+    char line[8192]{};
     while (fgets(line, sizeof(line), f) != nullptr) {
         char* const tab = strchr(line, '\t');
         if (tab == nullptr) { continue; }

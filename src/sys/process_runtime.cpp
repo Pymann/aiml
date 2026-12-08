@@ -100,7 +100,7 @@ std::vector<std::string> env_strings(void* mapPtr, bool& has_env) {
 
 std::string absolute(const std::string& p) {
     if (p.empty() || p[0] == '/') { return p; }
-    char cwd[4096];
+    char cwd[4096]{};
     if (getcwd(cwd, sizeof(cwd)) == nullptr) { return p; }
     return std::string(cwd) + "/" + p;
 }
@@ -163,7 +163,7 @@ void drain(ProcessHandle* h, int32_t wait_ms) {
         wait_ms = 0;
         for (int32_t k = 0; k < n; ++k) {
             if (!((pf[k].revents & (POLLIN | POLLHUP | POLLERR)) != 0)) { continue; }
-            char buf[8192];
+            char buf[8192]{};
             const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
             if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
             else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; } else {

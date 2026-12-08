@@ -921,7 +921,7 @@ static GLuint compile_shader_src(GLenum type, const char* src) {
     glCompileShader(s);
     GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
-        char buf[512]; glGetShaderInfoLog(s, 512, nullptr, buf);
+        char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
         fprintf(stderr, "[prefab] shader error: %s\n", buf);
     }
     return s;
@@ -936,7 +936,7 @@ static GLuint create_prefab_shader() {
     glLinkProgram(p);
     GLint ok{}; glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (ok == 0) {
-        char buf[512]; glGetProgramInfoLog(p, 512, nullptr, buf);
+        char buf[512]{}; glGetProgramInfoLog(p, 512, nullptr, buf);
         fprintf(stderr, "[prefab] link error: %s\n", buf);
     }
     glDeleteShader(v);
@@ -2991,7 +2991,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                         if (ch.gutter) {
                             int32_t src_total = 1;
                             for (char dc : display) { if (dc == '\n') { ++src_total; } }
-                            char wbuf[16];
+                            char wbuf[16]{};
                             snprintf(wbuf, sizeof(wbuf), "%d ", src_total);
                             cgut = text_width_font(lf, wbuf) + 8.0F * sx;
                         }
@@ -3115,7 +3115,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                                          display[static_cast<size_t>(sb) - 1] == '\n');
                                     if (starts_src && li > 0) { ++src_line; }
                                     if (ch.gutter && starts_src) {
-                                        char nbuf[16];
+                                        char nbuf[16]{};
                                         snprintf(nbuf, sizeof(nbuf), "%d", src_line);
                                         const float nw = text_width_font(lf, nbuf);
                                         DrawBatch gb; gb.tex = lf->atlas_tex; gb.mode = 2;
@@ -4489,7 +4489,7 @@ static PrefabChild* find_child(void* p, const char* child_name) {
     for (auto& kv : inst->child_index) { if (!avail.empty()) { avail += ", "; } avail += kv.first; }
     const char* const pf = (inst->def != nullptr && !inst->def->name.empty()) ? inst->def->name.c_str() : "<unknown>";
     static const bool lenient = (getenv("AIML_PREFAB_LENIENT") != nullptr);
-    char msg[512];
+    char msg[512]{};
     snprintf(msg, sizeof(msg),
              "prefab widget child '%s' not found in prefab '%s' — valid children: %s",
              child_name, pf, avail.c_str());
@@ -5771,7 +5771,7 @@ static void render_one_connector(AimlConnector* c) {
  * reshuffle what the earlier part already rendered. */
 static void scene_frame_prologue(void) {
     /* Update projection to match current GL viewport (handles window resize) */
-    GLint vp[4];
+    GLint vp[4]{};
     glGetIntegerv(GL_VIEWPORT, vp);
     if (vp[2] != g_scene->screen_w || vp[3] != g_scene->screen_h) {
         g_scene->screen_w = vp[2];
@@ -6623,13 +6623,13 @@ void aiml_prefab_update_hover(float mx, float my) {
                 child_screen_bbox(inst, ch, bx, by, bw, bh);
                 if (s_press_x < bx || s_press_x >= bx + bw
                  || s_press_y < by || s_press_y >= by + bh) { continue; }
-                char addr[224];
+                char addr[224]{};
                 snprintf(addr, sizeof addr, "%s[%zu]/%s",
                     inst->def != nullptr ? inst->def->name.c_str() : "?", ii, ch.name.c_str());
                 if (!g_last_hits.empty()) { g_last_hits += "|"; }
                 g_last_hits += addr;
                 if (g_trace_hits) {
-                    char tbuf[320];
+                    char tbuf[320]{};
                     snprintf(tbuf, sizeof tbuf, "[prefab] hit %s at (%.1f,%.1f) kind=%d",
                              addr, s_press_x, s_press_y, static_cast<int>(ch.type));
                     aiml_log_info(tbuf, "prefab_runtime.cpp");
@@ -6637,7 +6637,7 @@ void aiml_prefab_update_hover(float mx, float my) {
             }
         }
         if (g_trace_hits && g_last_hits.empty()) {
-            char tbuf[128];
+            char tbuf[128]{};
             snprintf(tbuf, sizeof tbuf, "[prefab] miss at (%.1f,%.1f)",
                      s_press_x, s_press_y);
             aiml_log_info(tbuf, "prefab_runtime.cpp");
@@ -7499,7 +7499,7 @@ static GLuint material_get_or_compile(const char* shader_path) {
     glDeleteShader(v);
     glDeleteShader(f);
     if (ok == 0) {
-        char buf[512]; glGetProgramInfoLog(p, 512, nullptr, buf);
+        char buf[512]{}; glGetProgramInfoLog(p, 512, nullptr, buf);
         fprintf(stderr, "[material] link error for '%s': %s\n", shader_path, buf);
         /* A linked-but-failed program must NOT be used — glUseProgram on it
          * renders garbage/nothing and can wreck an unrelated widget that shares

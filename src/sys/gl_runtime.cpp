@@ -221,7 +221,7 @@ static GLuint compile_stage(GLenum type, const char* src) {
     GLint ok = 0;
     glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
-        char log[1024]; GLsizei len = 0;
+        char log[1024]{}; GLsizei len = 0;
         glGetShaderInfoLog(sh, sizeof(log), &len, log);
         fprintf(stderr, "[aiml_gl] shader compile error: %.*s\n", static_cast<int>(len), log);
         glDeleteShader(sh);
@@ -534,7 +534,7 @@ void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src) {
     GLint ok = 0;
     glGetProgramiv(prog, GL_LINK_STATUS, &ok);
     if (ok == 0) {
-        char log[1024]; GLsizei len = 0;
+        char log[1024]{}; GLsizei len = 0;
         glGetProgramInfoLog(prog, sizeof(log), &len, log);
         fprintf(stderr, "[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log);
         glDeleteProgram(prog);

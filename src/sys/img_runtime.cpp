@@ -140,7 +140,7 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
         png_put32(&out[pos + 8 + len], static_cast<uint32_t>(crc));
         pos += 12 + len;
     };
-    uint8_t ihdr[13];
+    uint8_t ihdr[13]{};
     png_put32(ihdr, static_cast<uint32_t>(width));
     png_put32(&ihdr[4], static_cast<uint32_t>(height));
     ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;   // 8-bit RGBA, no interlace

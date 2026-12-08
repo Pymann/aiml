@@ -5250,7 +5250,7 @@ static void warnIfIncomplete(CompilerContext& ctx, AIML::AST::CallExpr* call,
 static std::string fnv1a_hex(const std::string& s) {
     uint32_t h = 2166136261U;
     for (unsigned char c : s) { h ^= c; h *= 16777619U; }
-    char buf[9];
+    char buf[9]{};
     std::snprintf(buf, sizeof(buf), "%08x", h);
     return std::string(buf);
 }

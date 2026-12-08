@@ -189,7 +189,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
     // socket unusable -- gets a fresh socket dup2'ed onto s->fd, so the
     // descriptor tls.fd reported stays valid; the options tls.socket and
     // tls.set_timeout set are applied to it again.
-    char port_str[16];
+    char port_str[16]{};
     std::snprintf(port_str, sizeof(port_str), "%d", port);
 
     struct addrinfo hints{};

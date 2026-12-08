@@ -297,7 +297,7 @@ std::string xml_escape(const char* s) {
 }
 
 std::string random_id() {
-    unsigned char raw[20];
+    unsigned char raw[20]{};
     if (RAND_bytes(raw, sizeof(raw)) != 1) {
         for (auto& b : raw) { b = static_cast<unsigned char>(rand()); }
     }
@@ -311,7 +311,7 @@ std::string now_iso() {
     const time_t t = time(nullptr);
     struct tm g;
     gmtime_r(&t, &g);
-    char buf[32];
+    char buf[32]{};
     static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
     return buf;
 }

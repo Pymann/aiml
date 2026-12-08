@@ -179,14 +179,14 @@ extern "C" const char* aiml_path_temp_dir(void) {
 extern "C" const char* aiml_path_cwd(void) {
     try { return intern_str(fs::current_path().string()); }
     catch (...) {
-        char buf[PATH_MAX];
+        char buf[PATH_MAX]{};
         if (getcwd(buf, sizeof(buf)) != nullptr) { return intern_str(buf); }
         return g_empty_path;
     }
 }
 
 extern "C" const char* aiml_path_current_exe(void) {
-    char buf[PATH_MAX];
+    char buf[PATH_MAX]{};
     const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (n > 0) { buf[n] = '\0'; return intern_str(buf); }
     return g_empty_path;

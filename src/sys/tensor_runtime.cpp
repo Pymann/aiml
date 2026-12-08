@@ -2564,7 +2564,7 @@ static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len)
 }
 
 static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
-    unsigned char b[4];
+    unsigned char b[4]{};
     b[0] = static_cast<unsigned char>((v & 0xFF));
     b[1] = static_cast<unsigned char>(((v >> 8) & 0xFF));
     b[2] = static_cast<unsigned char>(((v >> 16) & 0xFF));
@@ -2597,7 +2597,7 @@ char* aiml_tensor_sha256(void* tv) {
         }
     }
 
-    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned char digest[EVP_MAX_MD_SIZE]{};
     uint32_t dlen = 0;
     ok = ok && EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
     EVP_MD_CTX_free(ctx);

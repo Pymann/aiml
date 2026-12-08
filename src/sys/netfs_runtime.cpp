@@ -140,7 +140,7 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
     FILE* const f = fopen(path, "r");
     if (f == nullptr) { set_error(std::string("cred_from_file: not readable: ") + path); return 0; }
     Cred c;
-    char line[1024];
+    char line[1024]{};
     while (fgets(line, sizeof(line), f) != nullptr) {
         std::string s(line);
         while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) { s.pop_back(); }
@@ -221,7 +221,7 @@ char* aiml_netfs_read_file(const char* rel) {
     const int32_t fd = g_smb.open(url.c_str(), 0 /*O_RDONLY*/, 0);
     if (fd < 0) { set_error("read_file: open failed for " + url); return aiml_str_alloc(0); }
     std::string data;
-    char buf[65536];
+    char buf[65536]{};
     for (;;) {
         const ssize_t n = g_smb.read(fd, buf, sizeof(buf));
         if (n <= 0) { break; }
