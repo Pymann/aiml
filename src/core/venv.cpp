@@ -204,7 +204,8 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
         return -1;
     }
     if (pid == 0) {
-        if (out != nullptr) { dup2(fds[1], 1); static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
+        // Without the redirect the child's output would not reach the caller: give up.
+        if (out != nullptr) { if (dup2(fds[1], 1) < 0) { _exit(127); } static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
         if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
         for (const std::string& kv : envAdd) {
             const size_t eq = kv.find('=');

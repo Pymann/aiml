@@ -314,7 +314,7 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
         if (fd < 0) { continue; }
         if (timeout_ms > 0) {
             // non-blocking connect with timeout
-            fcntl(fd, F_SETFL, O_NONBLOCK);
+            static_cast<void>(fcntl(fd, F_SETFL, O_NONBLOCK));
             ::connect(fd, p->ai_addr, p->ai_addrlen);
             struct timeval tv;
             tv.tv_sec  = timeout_ms / 1000;
@@ -330,7 +330,7 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
             if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &soerr_len) != 0 || soerr != 0) {
                 static_cast<void>(::close(fd)); fd = -1; continue;
             }
-            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+            static_cast<void>(fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK));
         } else {
             if (::connect(fd, p->ai_addr, p->ai_addrlen) < 0) {
                 static_cast<void>(::close(fd)); fd = -1; continue;
@@ -1987,7 +1987,7 @@ struct ConnGuard {
 static bool tls_accept_deadline(SSL* ssl, int32_t fd, int32_t timeout_ms) {
     auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     const int32_t fl = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fl | O_NONBLOCK));
     bool ok = false;
     for (;;) {
         ERR_clear_error();
@@ -2001,7 +2001,7 @@ static bool tls_accept_deadline(SSL* ssl, int32_t fd, int32_t timeout_ms) {
         struct pollfd pfd = { fd, ev, 0 };
         if (rem <= 0 || ::poll(&pfd, 1, static_cast<int>(rem)) <= 0) { break; }
     }
-    fcntl(fd, F_SETFL, fl);
+    static_cast<void>(fcntl(fd, F_SETFL, fl));
     return ok;
 }
 

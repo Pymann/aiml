@@ -251,17 +251,17 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         if (keep > 3) { close_range(3, keep - 1, 0); }
         close_range(keep + 1, ~0U, 0);
         const int32_t devnull = open("/dev/null", O_RDWR);
-        if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); if (devnull > 2) { static_cast<void>(close(devnull)); } }
+        if (devnull >= 0) { static_cast<void>(dup2(devnull, 0)); static_cast<void>(dup2(devnull, 1)); static_cast<void>(dup2(devnull, 2)); if (devnull > 2) { static_cast<void>(close(devnull)); } }
         const pid_t job = fork();
         if (job == 0) {
             setpgid(0, 0);
             default_signals_in_child();
             static_cast<void>(close(keep));
             const int32_t ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (ofd >= 0) { dup2(ofd, 1); if (ofd > 2) { static_cast<void>(close(ofd)); } }
+            if (ofd >= 0) { if (dup2(ofd, 1) < 0) { _exit(127); } if (ofd > 2) { static_cast<void>(close(ofd)); } }
             if (!err_abs.empty()) {
-                if (err_abs == out_abs) { dup2(1, 2); }
-                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { static_cast<void>(close(efd)); } } }
+                if (err_abs == out_abs) { if (dup2(1, 2) < 0) { _exit(127); } }
+                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { if (dup2(efd, 2) < 0) { _exit(127); } if (efd > 2) { static_cast<void>(close(efd)); } } }
             }
             if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
             execve(prog.c_str(), cargv.data(), envp);
@@ -294,7 +294,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         const int32_t code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
             const int32_t sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (sfd >= 0) { write_int(sfd, code); fsync(sfd); static_cast<void>(close(sfd)); rename(st_tmp.c_str(), st_abs.c_str()); }
+            if (sfd >= 0) { write_int(sfd, code); static_cast<void>(fsync(sfd)); static_cast<void>(close(sfd)); rename(st_tmp.c_str(), st_abs.c_str()); }
         }
         _exit(code & 0xff);
     }

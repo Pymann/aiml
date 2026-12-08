@@ -135,7 +135,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
     const pid_t pid = fork();
     if (pid < 0) { return; }
     if (pid == 0) {
-        dup2(in_p[0], 0); dup2(out_p[1], 1); dup2(err_p[1], 2);
+        if (dup2(in_p[0], 0) < 0 || dup2(out_p[1], 1) < 0 || dup2(err_p[1], 2) < 0) { _exit(127); }
         static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
         static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
         static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
@@ -320,7 +320,7 @@ void* serve_loop(void* arg) {
          * one session anyway. */
         ssh_set_blocking(s, 1);
         int32_t cfd = ssh_get_fd(s);
-        if (cfd >= 0) { fcntl(cfd, F_SETFD, fcntl(cfd, F_GETFD) | FD_CLOEXEC); }
+        if (cfd >= 0) { static_cast<void>(fcntl(cfd, F_SETFD, fcntl(cfd, F_GETFD) | FD_CLOEXEC)); }
         if (ssh_handle_key_exchange(s) == SSH_OK) { serve_session(srv, s); }
         else { fprintf(stderr, "[ssh] test server: key exchange failed: %s\n", ssh_get_error(s)); }
         ssh_disconnect(s);
@@ -554,7 +554,7 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
      * child inherits the listener — a surviving child kept the port occupied after the
      * server ended, and the next run found it taken. */
     const int32_t lfd = ssh_bind_get_fd(srv->b);
-    if (lfd >= 0) { fcntl(lfd, F_SETFD, fcntl(lfd, F_GETFD) | FD_CLOEXEC); }
+    if (lfd >= 0) { static_cast<void>(fcntl(lfd, F_SETFD, fcntl(lfd, F_GETFD) | FD_CLOEXEC)); }
     return srv;
 }
 

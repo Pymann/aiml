@@ -700,7 +700,7 @@ static int32_t hs_step(WsHs* h) {
         h->out_off += r;
     }
     int32_t fl = fcntl(ws->fd, F_GETFL, 0);
-    fcntl(ws->fd, F_SETFL, fl & ~O_NONBLOCK);
+    static_cast<void>(fcntl(ws->fd, F_SETFL, fl & ~O_NONBLOCK));
     /* A stalled sender must not stop the server.
      *
      * The read path is: `poll(fd, 0)` reports ONE byte, then
@@ -929,7 +929,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
 
     /* Switch to non-blocking so connect() returns immediately */
     const int32_t fl = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fl | O_NONBLOCK));
 
     int32_t rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
 
@@ -955,7 +955,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
     }
 
     /* Restore blocking mode for WS handshake read/write */
-    fcntl(fd, F_SETFL, fl & ~O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fl & ~O_NONBLOCK));
     return fd;
 }
 
@@ -1154,7 +1154,7 @@ extern "C" void* aiml_ws_server(const char* host, int32_t port) {
     std::call_once(g_ws_sigpipe_once, ws_ignore_sigpipe);
     const int32_t fd = tcp_server_fd(host, port);
     if (fd < 0) { return nullptr; }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK));
     return new AimlWs{fd, nullptr, nullptr, true, false};
 }
 
@@ -1175,7 +1175,7 @@ extern "C" void* aiml_wss_server(const char* host, int32_t port,
 
     const int32_t fd = tcp_server_fd(host, port);
     if (fd < 0) { SSL_CTX_free(ctx); return nullptr; }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK));
     // ctx stored in listener socket; used when accepting clients
     return new AimlWs{fd, nullptr, ctx, true, false};
 }
