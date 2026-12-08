@@ -130,16 +130,16 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
     memcpy(out, sig, 8);
     size_t pos = 8;
     auto chunk = [&](const char* type, const uint8_t* body, uint32_t len) {
-        png_put32(out + pos, len);
-        memcpy(out + pos + 4, type, 4);
-        if (len != 0) { memcpy(out + pos + 8, body, len); }
-        uLong crc = crc32(0L, out + pos + 4, len + 4);
-        png_put32(out + pos + 8 + len, static_cast<uint32_t>(crc));
+        png_put32(&out[pos], len);
+        memcpy(&out[pos + 4], type, 4);
+        if (len != 0) { memcpy(&out[pos + 8], body, len); }
+        uLong crc = crc32(0L, &out[pos + 4], len + 4);
+        png_put32(&out[pos + 8 + len], static_cast<uint32_t>(crc));
         pos += 12 + len;
     };
     uint8_t ihdr[13];
     png_put32(ihdr, static_cast<uint32_t>(width));
-    png_put32(ihdr + 4, static_cast<uint32_t>(height));
+    png_put32(&ihdr[4], static_cast<uint32_t>(height));
     ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;   // 8-bit RGBA, no interlace
     chunk("IHDR", ihdr, 13);
     chunk("IDAT", z.data(), static_cast<uint32_t>(zlen));

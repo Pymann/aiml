@@ -1878,21 +1878,21 @@ void tarHeader(char* h, const std::string& name, char type, uint32_t mode, uint6
                int64_t mtime, const std::string& link) {
     std::memset(h, 0, 512);
     std::memcpy(h, name.data(), std::min<size_t>(name.size(), 100));
-    tarOctal(h + 100, 8, mode);
-    tarOctal(h + 108, 8, 0);
-    tarOctal(h + 116, 8, 0);
-    tarOctal(h + 124, 12, size);
-    tarOctal(h + 136, 12, static_cast<uint64_t>(mtime));
+    tarOctal(&h[100], 8, mode);
+    tarOctal(&h[108], 8, 0);
+    tarOctal(&h[116], 8, 0);
+    tarOctal(&h[124], 12, size);
+    tarOctal(&h[136], 12, static_cast<uint64_t>(mtime));
     h[156] = type;
-    std::memcpy(h + 157, link.data(), std::min<size_t>(link.size(), 100));
-    std::memcpy(h + 257, "ustar", 6);
-    std::memcpy(h + 263, "00", 2);
-    std::memset(h + 148, ' ', 8);
+    std::memcpy(&h[157], link.data(), std::min<size_t>(link.size(), 100));
+    std::memcpy(&h[257], "ustar", 6);
+    std::memcpy(&h[263], "00", 2);
+    std::memset(&h[148], ' ', 8);
     uint32_t sum = 0;
     for (int32_t i = 0; i < 512; ++i) { sum += static_cast<unsigned char>(h[i]); }
     char chk[8];
     std::snprintf(chk, sizeof chk, "%06o", sum);
-    std::memcpy(h + 148, chk, 7);
+    std::memcpy(&h[148], chk, 7);
     h[155] = ' ';
 }
 

@@ -159,7 +159,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
             if (got > 0 && child_in_open) {
                 ssize_t off = 0;
                 while (off < got) {
-                    const ssize_t w = write(in_p[1], buf + off, static_cast<size_t>((got - off)));
+                    const ssize_t w = write(in_p[1], &buf[off], static_cast<size_t>((got - off)));
                     if (w <= 0) { break; }
                     off += w;
                 }

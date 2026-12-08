@@ -148,7 +148,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     n = backtrace(bt, kCaptureFrames + kSkipFrames);
     const int32_t start = (n > kSkipFrames) ? kSkipFrames : 0;
     int32_t cnt = n - start; if (cnt > kCaptureFrames) { cnt = kCaptureFrames; } if (cnt < 0) { cnt = 0; }
-    site = hash_frames(bt + start, cnt);
+    site = hash_frames(&bt[start], cnt);
 #else
     // WASM: no execinfo backtrace → capture a TEXTUAL callstack (emscripten builds it from a JS
     // Error stack; with the client's -g2 the frames carry function names). The site key is the FNV

@@ -284,7 +284,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
     s->capacity  = new_capacity;
 
     uint8_t* const base = static_cast<uint8_t*>(ptr);
-    s->data_ptr   = base + hdr_sz;
+    s->data_ptr   = &base[hdr_sz];
     s->active_ptr = base + hdr_sz + static_cast<size_t>(new_capacity) * s->elem_size;
 
     // Restore active bitmap at new position (zero-init, then copy back)
@@ -556,8 +556,8 @@ static std::unordered_map<std::string, AimlTimeSeries*>& g_non_persist_ts_by_nam
 static int32_t store_col_insert(AimlStore* s, const void* elem) {
     const uint8_t* const src = static_cast<const uint8_t*>(elem);
     for (int32_t i = 0; i < s->n_fields; i++) {
-        const uint8_t* const fsrc = src + s->col_field_offsets[i];
-        s->col_data[i].insert(s->col_data[i].end(), fsrc, fsrc + s->col_field_sizes[i]);
+        const uint8_t* const fsrc = &src[s->col_field_offsets[i]];
+        s->col_data[i].insert(s->col_data[i].end(), fsrc, &fsrc[s->col_field_sizes[i]]);
     }
     s->col_active.push_back(1);
     s->total++;
@@ -1478,10 +1478,10 @@ static uint64_t kv_idx_fingerprint(const uint8_t* base, size_t start, size_t end
     const uint64_t seed = static_cast<uint64_t>(len);
     mix(reinterpret_cast<const uint8_t*>(&seed), sizeof(seed));
     const size_t CH = 4096;
-    if (len <= 64 * 1024) { mix(base + start, len); return h; }
+    if (len <= 64 * 1024) { mix(&base[start], len); return h; }
     for (uint32_t i = 0; i < 16; i++) {
         const size_t off = start + static_cast<size_t>(((static_cast<uint64_t>(i) * static_cast<uint64_t>((len - CH))) / 15ULL));
-        mix(base + off, CH);
+        mix(&base[off], CH);
     }
     return h;
 }
@@ -1572,7 +1572,7 @@ static bool kv_idx_find(AimlKv* kv, const char* key, size_t key_len, AimlKvValue
     while (lo < hi) {
         const uint64_t mid = lo + (hi - lo) / 2;
         const AimlKvIdxEntry& e = kv->idx_entries[mid];
-        const int32_t c = kv_idx_cmp(kv->idx_keys + e.key_off, e.key_len, key, key_len);
+        const int32_t c = kv_idx_cmp(&kv->idx_keys[e.key_off], e.key_len, key, key_len);
         if (c == 0) { if (out != nullptr) { *out = AimlKvValueLoc{e.val_off, e.val_len}; } return true; }
         if (c < 0) { lo = mid + 1; } else { hi = mid; }
     }
@@ -1700,7 +1700,7 @@ static void kv_for_each_live(AimlKv* kv, F&& fn) {
     }
     for (uint64_t i = 0; i < kv->idx_count; i++) {
         const AimlKvIdxEntry& de = kv->idx_entries[i];
-        std::string key(kv->idx_keys + de.key_off, de.key_len);
+        std::string key(&kv->idx_keys[de.key_off], de.key_len);
         if (kv->index.find(key) != kv->index.end()) { continue; }  // Ueberlauf gewinnt
         fn(key, AimlKvValueLoc{de.val_off, de.val_len});
     }
@@ -1778,14 +1778,14 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
     while (p + 5 <= n) {
         const uint8_t op = base[p];
         uint32_t key_len{};
-        memcpy(&key_len, base + p + 1, 4);
+        memcpy(&key_len, &base[p + 1], 4);
         const size_t key_at = p + 5;
         if (key_len > n - key_at) { break; }   // abgeschnitten
         if (op == KV_WAL_SET || op == KV_WAL_SET_BLOB) {
             const size_t vb_at = key_at + key_len;
             if (vb_at + 4 > n) { break; }
             uint32_t val_bytes{};
-            memcpy(&val_bytes, base + vb_at, 4);
+            memcpy(&val_bytes, &base[vb_at], 4);
             const size_t value_offset = vb_at + 4;
             if (val_bytes > n - value_offset) { break; }
             std::string key(reinterpret_cast<const char*>(base) + key_at, key_len);
@@ -1969,7 +1969,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     //    overflow without tombstones.  That way every key lands exactly once.
     for (uint64_t i = 0; i < old_count; i++) {
         const AimlKvIdxEntry& e = old_ents[i];
-        std::string k(old_keys + e.key_off, e.key_len);
+        std::string k(&old_keys[e.key_off], e.key_len);
         if (old_index.find(k) != old_index.end()) { continue; }  // value or tombstone in the overflow
         const void* const old_val = static_cast<const char*>(old_mmap) + e.val_off;
         if (blob_only_save) {
@@ -2457,7 +2457,7 @@ extern "C" int32_t aiml_db_kv_keys_fill(void* kv_ptr, void* list_ptr) {
             std::unordered_map<std::string, bool> live;   // key -> live
             for (uint64_t i = 0; kv->idx_entries != nullptr && i < kv->idx_count; ++i) {
                 const AimlKvIdxEntry& e = kv->idx_entries[i];
-                live[std::string(kv->idx_keys + e.key_off, e.key_len)] = true;
+                live[std::string(&kv->idx_keys[e.key_off], e.key_len)] = true;
             }
             for (auto& e : kv->index) { live[e.first] = e.second.offset != KV_IDX_TOMB; }
             for (auto& e : live) { if (e.second) { keys.push_back(e.first); } }
@@ -2694,7 +2694,7 @@ static void iter_kv_advance(AimlIterator* it) {
     }
     while (it->dump_pos < kv->idx_count) {
         const AimlKvIdxEntry& de = kv->idx_entries[it->dump_pos++];
-        std::string key(kv->idx_keys + de.key_off, de.key_len);
+        std::string key(&kv->idx_keys[de.key_off], de.key_len);
         if (kv->index.find(key) != kv->index.end()) { continue; }  // Ueberlauf gewinnt
         it->cur_key = std::move(key);
         it->have    = true;
@@ -2817,12 +2817,12 @@ static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* em
     for (int32_t d = 0; d < vs->dims; d++) { norm += emb[d] * emb[d]; }
     const long at = vec_find(vs, id);
     if (at >= 0) {
-        std::copy(emb, emb + vs->dims, vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
+        std::copy(emb, &emb[vs->dims], vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
         vs->norms[static_cast<size_t>(at)] = sqrtf(norm);
         return;
     }
     vs->ids.push_back(id);
-    vs->embeddings.insert(vs->embeddings.end(), emb, emb + vs->dims);
+    vs->embeddings.insert(vs->embeddings.end(), emb, &emb[vs->dims]);
     vs->norms.push_back(sqrtf(norm));
 }
 
@@ -3378,7 +3378,7 @@ static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) 
     while (lo < hi) {
         const uint32_t mid = lo + (hi - lo) / 2;
         const AimlSidxVal& v = idx->dvals[mid];
-        const int32_t c = kv_idx_cmp(base + v.val_off, v.val_len, k.data(), k.size());
+        const int32_t c = kv_idx_cmp(&base[v.val_off], v.val_len, k.data(), k.size());
         if (c == 0) { return &v; }
         if (c < 0) { lo = mid + 1; } else { hi = mid; }
     }
@@ -3478,14 +3478,14 @@ static void sidx_materialize(AimlIndex* idx, const std::string& k) {
     if (idx->unique) {
         if (v->key_cnt > 0) {
             const AimlSidxKey& ke = idx->dkeys[v->key_first];
-            idx->map_unique[k].assign(base + ke.key_off, ke.key_len);
+            idx->map_unique[k].assign(&base[ke.key_off], ke.key_len);
         }
         return;
     }
     AimlIndexBucket& b = idx->map_1n[k];
     for (uint32_t i = 0; i < v->key_cnt; i++) {
         const AimlSidxKey& ke = idx->dkeys[v->key_first + i];
-        b.add(base + ke.key_off);                   // im Dump 0-terminiert
+        b.add(&base[ke.key_off]);                   // im Dump 0-terminiert
     }
 }
 
@@ -3508,11 +3508,11 @@ static void sidx_for_each(AimlIndex* idx, F&& fn) {
     const char* base = static_cast<const char*>(idx->dump);
     for (uint32_t i = 0; i < idx->dval_count; i++) {
         const AimlSidxVal& v = idx->dvals[i];
-        const std::string val(base + v.val_off, v.val_len);
+        const std::string val(&base[v.val_off], v.val_len);
         if (idx->owned.find(val) != idx->owned.end()) { continue; }   // Speicher gewinnt
         for (uint32_t j = 0; j < v.key_cnt; j++) {
             const AimlSidxKey& ke = idx->dkeys[v.key_first + j];
-            fn(val, base + ke.key_off, ke.key_len);
+            fn(val, &base[ke.key_off], ke.key_len);
         }
     }
 }
@@ -3832,7 +3832,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
     }
 
     auto extract_and_add = [&](const std::string& key, const uint8_t* row) {
-        const uint8_t* field = row + field_offset;
+        const uint8_t* field = &row[field_offset];
         switch (field_tag) {
             case AIML_IDX_FT_STRING: {
                 const char* p = *reinterpret_cast<const char* const*>(field);

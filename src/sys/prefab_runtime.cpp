@@ -1136,11 +1136,11 @@ static GLuint load_texture_cached(const char* path);
  * they agree on token boundaries. */
 static bool try_parse_icon_tok(const char* p, std::string* stem_out, const char** end_out) {
     if (p == nullptr || strncmp(p, "{icon:", 6) != 0) { return false; }
-    const char* const start = p + 6;
+    const char* const start = &p[6];
     const char* const end = strchr(start, '}');
     if (end == nullptr) { return false; }
     if (stem_out != nullptr) { stem_out->assign(start, static_cast<size_t>((end - start))); }
-    if (end_out != nullptr)  { *end_out = end + 1; }
+    if (end_out != nullptr)  { *end_out = &end[1]; }
     return true;
 }
 
@@ -4618,7 +4618,7 @@ void aiml_prefab_sync_from_model(void* inst_ptr) {
     uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
     for (auto& ch : inst->children) {
         if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
-        uint8_t* const fld = base + ch.bind_offset;
+        uint8_t* const fld = &base[ch.bind_offset];
         if (ch.bind_tag == 0) {            /* i32 → slider/bar */
             float v = static_cast<float>((*reinterpret_cast<int32_t*>(fld)));
             if (v < ch.slider_min) { v = ch.slider_min; }
@@ -4645,7 +4645,7 @@ void aiml_prefab_sync_to_model(void* inst_ptr) {
     uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
     for (auto& ch : inst->children) {
         if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
-        uint8_t* const fld = base + ch.bind_offset;
+        uint8_t* const fld = &base[ch.bind_offset];
         if (ch.bind_tag == 0) {            /* slider/bar → i32 (round to nearest) */
             const float v = ch.bar_value;
             *reinterpret_cast<int32_t*>(fld) = static_cast<int32_t>((v + (v >= 0.0F ? 0.5F : -0.5F)));
@@ -4750,7 +4750,7 @@ void aiml_prefab_set_color_runs(void* inst, const char* child_name,
     const int32_t* const src = static_cast<const int32_t*>(triples);
     if (src == nullptr || count <= 0) { return; }
     const int32_t n = (count / 3) * 3;
-    ch->color_runs.assign(src, src + n);
+    ch->color_runs.assign(src, &src[n]);
 }
 
 void aiml_prefab_clear_color_runs(void* inst, const char* child_name) {

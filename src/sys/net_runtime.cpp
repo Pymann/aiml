@@ -36,7 +36,7 @@ static AimlSocket* to_sock(void* p) { return static_cast<AimlSocket*>(p); }
 static int32_t send_all(int32_t fd, const char* buf, int32_t len) {
     int32_t sent = 0;
     while (sent < len) {
-        const int32_t n = static_cast<int>(::send(fd, buf + sent, static_cast<size_t>(len - sent), MSG_NOSIGNAL));
+        const int32_t n = static_cast<int>(::send(fd, &buf[sent], static_cast<size_t>(len - sent), MSG_NOSIGNAL));
         if (n <= 0) { return -1; }
         sent += n;
     }

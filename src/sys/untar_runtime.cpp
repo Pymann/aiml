@@ -42,7 +42,7 @@ public:
     bool read_full(unsigned char* buf, size_t n) {
         size_t got = 0;
         while (got < n) {
-            const long r = read(buf + got, n - got);
+            const long r = read(&buf[got], n - got);
             if (r <= 0) { return false; }
             got += static_cast<size_t>(r);
         }
@@ -189,7 +189,7 @@ private:
 class Rewound : public Input {
 public:
     Rewound(std::unique_ptr<Input> rest, const unsigned char* head, size_t n)
-        : rest_(std::move(rest)), head_(head, head + n) {}
+        : rest_(std::move(rest)), head_(head, &head[n]) {}
     long read(unsigned char* buf, size_t n) override {
         if (at_ < head_.size()) {
             size_t k = std::min(n, head_.size() - at_);
@@ -354,7 +354,7 @@ private:
 
     int32_t entry(const unsigned char* h) {
         const char type = static_cast<char>(h[156]);
-        uint64_t size = number(h + 124, 12);
+        uint64_t size = number(&h[124], 12);
         if (type == 'L' || type == 'K' || type == 'x' || type == 'g') {
             std::string data;
             if (!read_data(size, data)) { return kCorrupt; }
@@ -366,11 +366,11 @@ private:
             return kOk;                                     // 'g' (global) is skipped
         }
         std::string name = text(h, 100);
-        if (memcmp(h + 257, "ustar", 5) == 0) {
-            std::string prefix = text(h + 345, 155);
+        if (memcmp(&h[257], "ustar", 5) == 0) {
+            std::string prefix = text(&h[345], 155);
             if (!prefix.empty()) { name = prefix + "/" + name; }
         }
-        std::string link = text(h + 157, 100);
+        std::string link = text(&h[157], 100);
         if (!long_name_.empty()) { name = long_name_; }
         if (!long_link_.empty()) { link = long_link_; }
         if (!pax_path_.empty()) { name = pax_path_; }
@@ -379,8 +379,8 @@ private:
         long_name_.clear(); long_link_.clear(); pax_path_.clear(); pax_link_.clear();
         pax_has_size_ = false;
 
-        const mode_t mode = static_cast<mode_t>((number(h + 100, 8) & (S_IRWXU | S_IRWXG | S_IRWXO)));
-        struct timespec mtime = {static_cast<time_t>(number(h + 136, 12)), 0};
+        const mode_t mode = static_cast<mode_t>((number(&h[100], 8) & (S_IRWXU | S_IRWXG | S_IRWXO)));
+        struct timespec mtime = {static_cast<time_t>(number(&h[136], 12)), 0};
         const uint64_t padded = size + (512 - size % 512) % 512;
 
         std::vector<std::string> parts;

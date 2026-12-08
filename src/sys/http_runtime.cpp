@@ -71,10 +71,10 @@ static int32_t send_all_fd(int32_t fd, void* ssl, const char* buf, int32_t len) 
     while (sent < len) {
         int32_t n{};
         if (ssl != nullptr) {
-            n = SSL_write(static_cast<SSL*>(ssl), buf + sent, len - sent);
+            n = SSL_write(static_cast<SSL*>(ssl), &buf[sent], len - sent);
             if (n <= 0) { return -1; }
         } else {
-            n = static_cast<int>(::send(fd, buf + sent,
+            n = static_cast<int>(::send(fd, &buf[sent],
                                         static_cast<size_t>(len - sent), MSG_NOSIGNAL));
             if (n <= 0) { return -1; }
         }
@@ -102,8 +102,8 @@ static int32_t recv_n(int32_t fd, void* ssl, char* buf, int32_t n) {
     int32_t got = 0;
     while (got < n) {
         int32_t r{};
-        if (ssl != nullptr) { r = SSL_read(static_cast<SSL*>(ssl), buf + got, n - got); }
-        else     { r = static_cast<int>(::recv(fd, buf + got, static_cast<size_t>(n - got), 0)); }
+        if (ssl != nullptr) { r = SSL_read(static_cast<SSL*>(ssl), &buf[got], n - got); }
+        else     { r = static_cast<int>(::recv(fd, &buf[got], static_cast<size_t>(n - got), 0)); }
         if (r <= 0) { return got; }
         got += r;
     }
@@ -581,7 +581,7 @@ static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
         char* const colon = strchr(line, ':');
         if (colon == nullptr || headers == nullptr) { continue; }
         *colon = '\0';
-        const char* v = colon + 1;
+        const char* v = &colon[1];
         while (*v == ' ' || *v == '\t') { ++v; }
         aiml_http_map_put(headers, str_tolower(line).c_str(), v);
     }
@@ -1245,7 +1245,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         char* const colon = strchr(line, ':');
         if (colon != nullptr) {
             *colon = '\0';
-            const char* const k = line; const char* v = colon + 1;
+            const char* const k = line; const char* v = &colon[1];
             while (*v == ' ') { ++v; }
             std::string lk = str_tolower(k);
             aiml_http_map_put(req->req_headers, lk.c_str(), v);

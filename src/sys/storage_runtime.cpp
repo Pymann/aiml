@@ -261,7 +261,7 @@ static void load_locked_unsafe() {
         char* const tab = strchr(line, '\t');
         if (tab == nullptr) { continue; }
         *tab = '\0';
-        char* const val = tab + 1;
+        char* const val = &tab[1];
         const size_t vlen = strlen(val);
         if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
         g_storage_map()[line] = val;

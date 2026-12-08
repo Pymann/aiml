@@ -344,11 +344,11 @@ static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint32_t h[5] = { 0x67452301U, 0xEFCDAB89U, 0x98BADCFEU, 0x10325476U, 0xC3D2E1F0U };
 
     size_t i = 0;
-    for (; i + 64 <= len; i += 64) { sha1_compress(h, data + i); }
+    for (; i + 64 <= len; i += 64) { sha1_compress(h, &data[i]); }
 
     uint8_t blk[64] = {};
     const size_t rem = len - i;
-    memcpy(blk, data + i, rem);
+    memcpy(blk, &data[i], rem);
     blk[rem] = 0x80;
     if (rem >= 56) { sha1_compress(h, blk); memset(blk, 0, 64); }
 
@@ -406,7 +406,7 @@ static void ws_accept_key(const char* client_key, char out[29]) {
     size_t glen = sizeof(WS_GUID) - 1;
     uint8_t* cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
     memcpy(cat, client_key, klen);
-    memcpy(cat + klen, WS_GUID, glen);
+    memcpy(&cat[klen], WS_GUID, glen);
     uint8_t hash[20];
     sha1(cat, klen + glen, hash);
     free(cat);
@@ -543,10 +543,10 @@ static char* hdr_get(const char* hdrs, const char* name) {
     p += 2;
     while (*p != 0 && !(*p == '\r' && *(p+1) == '\n' && *(p+2) == '\0')) {
         if (strncasecmp(p, name, nlen) == 0 && p[nlen] == ':') {
-            const char* v = p + nlen + 1;
+            const char* v = &p[nlen + 1];
             while (*v == ' ' || *v == '\t') { v++; }
             const char* e = strstr(v, "\r\n");
-            if (e == nullptr) { e = v + strlen(v); }
+            if (e == nullptr) { e = &v[strlen(v)]; }
             while (e > v && (e[-1] == ' ' || e[-1] == '\t')) { e--; }
             const size_t vl = static_cast<size_t>((e - v));
             // Internal helper — caller uses plain free(), so keep raw malloc.
@@ -557,7 +557,7 @@ static char* hdr_get(const char* hdrs, const char* name) {
         }
         const char* const nl = strstr(p, "\r\n");
         if (nl == nullptr) { break; }
-        p = nl + 2;
+        p = &nl[2];
     }
     return nullptr;
 }
@@ -1336,7 +1336,7 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     int32_t n = len;
     int32_t rc = len;
     if (pos + n > dst->cap) { n = dst->cap - pos; rc = -2; }
-    if (n > 0) { memcpy(dst->data + pos, payload, static_cast<size_t>(n)); }
+    if (n > 0) { memcpy(&dst->data[pos], payload, static_cast<size_t>(n)); }
     free(payload);
     dst->wIdx = pos + n;
     dst->size = dst->wIdx;

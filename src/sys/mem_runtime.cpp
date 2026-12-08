@@ -51,7 +51,7 @@ void* aiml_sys_env(void) {
         if (eq == nullptr) { continue; }                       // skip malformed entries
         std::string key(entry, static_cast<size_t>((eq - entry)));
         m->keys[idx]   = aiml_str_dup(key.c_str());
-        m->values[idx] = aiml_str_dup(eq + 1);
+        m->values[idx] = aiml_str_dup(&eq[1]);
         ++idx;
     }
     m->size = idx;

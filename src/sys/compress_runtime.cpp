@@ -74,7 +74,7 @@ static AimlCompressBuffer* inflate_all(const uint8_t* comp, int32_t comp_size, i
             out      = tmp;
             out_size = new_size;
         }
-        zs.next_out  = out + zs.total_out;
+        zs.next_out  = &out[zs.total_out];
         zs.avail_out = static_cast<uInt>((out_size - static_cast<int32_t>(zs.total_out)));
         rc = inflate(&zs, Z_NO_FLUSH);
     } while (rc == Z_OK);
@@ -314,12 +314,12 @@ char* aiml_compress_lz4_decompress_str(AimlCompressBuffer* in) {
 #define USTAR_BLOCK 512
 
 static void compute_tar_checksum(char hdr[USTAR_BLOCK]) {
-    memset(hdr + 148, ' ', 8);
+    memset(&hdr[148], ' ', 8);
     uint32_t sum = 0;
     for (int i = 0; i < USTAR_BLOCK; i++) {
         sum += static_cast<unsigned char>(hdr[i]);
     }
-    snprintf(hdr + 148, 7, "%06o", sum);
+    snprintf(&hdr[148], 7, "%06o", sum);
     hdr[154] = '\0';
     hdr[155] = ' ';
 }
@@ -329,13 +329,13 @@ static void fill_ustar_header(char hdr[USTAR_BLOCK], const char* name,
                                time_t mtime, char type) {
     memset(hdr, 0, USTAR_BLOCK);
     strncpy(hdr,          name, 99);
-    snprintf(hdr + 100,  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
-    snprintf(hdr + 108,  8,  "%07o",    0U);  /* uid */
-    snprintf(hdr + 116,  8,  "%07o",    0U);  /* gid */
-    snprintf(hdr + 124,  12, "%011llo",  static_cast<unsigned long long>(size));
-    snprintf(hdr + 136,  12, "%011llo",  static_cast<unsigned long long>(static_cast<unsigned long>(mtime)));
+    snprintf(&hdr[100],  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
+    snprintf(&hdr[108],  8,  "%07o",    0U);  /* uid */
+    snprintf(&hdr[116],  8,  "%07o",    0U);  /* gid */
+    snprintf(&hdr[124],  12, "%011llo",  static_cast<unsigned long long>(size));
+    snprintf(&hdr[136],  12, "%011llo",  static_cast<unsigned long long>(static_cast<unsigned long>(mtime)));
     hdr[156] = type;
-    memcpy(hdr + 257, "ustar", 5);
+    memcpy(&hdr[257], "ustar", 5);
     hdr[263] = '0'; hdr[264] = '0';
     compute_tar_checksum(hdr);
 }
@@ -401,7 +401,7 @@ static void mkdir_p(const char* path) {
     snprintf(tmp, sizeof(tmp), "%s", path);
     size_t len = strlen(tmp);
     if (len > 0 && tmp[len - 1] == '/') { tmp[--len] = '\0'; }
-    for (char* p = tmp + 1; *p != 0; p++) {
+    for (char* p = &tmp[1]; *p != 0; p++) {
         if (*p == '/') {
             *p = '\0';
             mkdir(tmp, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));
@@ -425,7 +425,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         const size_t plen = static_cast<size_t>((slash - src));
         memcpy(base_root, src, plen);
         base_root[plen] = '\0';
-        snprintf(arc_name, sizeof(arc_name), "%s", slash + 1);
+        snprintf(arc_name, sizeof(arc_name), "%s", &slash[1]);
     } else {
         snprintf(base_root, sizeof(base_root), ".");
         snprintf(arc_name,  sizeof(arc_name),  "%s", src);
@@ -752,8 +752,8 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
 
         char name[101] = {};
         memcpy(name, hdr, 100);
-        const uint64_t sz   = static_cast<uint64_t>(strtoull(hdr + 124, nullptr, 8));
-        const uint32_t mode = static_cast<uint32_t>(strtoull(hdr + 100, nullptr, 8));
+        const uint64_t sz   = static_cast<uint64_t>(strtoull(&hdr[124], nullptr, 8));
+        const uint32_t mode = static_cast<uint32_t>(strtoull(&hdr[100], nullptr, 8));
         const char     type = hdr[156];
 
         AimlTarEntry* const e = static_cast<AimlTarEntry*>(malloc(sizeof(AimlTarEntry)));

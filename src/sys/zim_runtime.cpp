@@ -63,7 +63,7 @@ const AimlZimApi* module_api() {
                 size_t n = strlen(rel[i]) + 1;
                 if (dir + n > sizeof(path)) { continue; }
                 memcpy(path, info.dli_fname, dir);
-                memcpy(path + dir, rel[i], n);
+                memcpy(&path[dir], rel[i], n);
                 handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
             }
         }

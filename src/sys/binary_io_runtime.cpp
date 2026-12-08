@@ -220,7 +220,7 @@ extern "C" int32_t aiml_buffer_write_string(void* buf, const char* s) {
     if (n == 0) { return 0; }
     if (b->data == nullptr || b->write_idx < 0 || b->capacity < 0) { return -1; }
     if (static_cast<int64_t>(b->write_idx) + static_cast<int64_t>(n) > static_cast<int64_t>(b->capacity)) { return -1; }  // no silent truncation
-    memcpy(b->data + b->write_idx, s, n);
+    memcpy(&b->data[b->write_idx], s, n);
     b->write_idx += static_cast<int32_t>(n);
     if (b->write_idx > b->size) { b->size = b->write_idx; }
     return static_cast<int32_t>(n);

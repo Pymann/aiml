@@ -48,8 +48,8 @@ extern "C" void aiml_list_sort(void* listPtr, int32_t kind, int32_t descending) 
         case AIML_SORT_STRING: {
             char** const first = static_cast<char**>(list->data);
             auto less = [](const char* a, const char* b) { return std::strcmp(a != nullptr ? a : "", b != nullptr ? b : "") < 0; };
-            if (desc) { std::stable_sort(first, first + list->size, [&](const char* a, const char* b) { return less(b, a); }); }
-            else      { std::stable_sort(first, first + list->size, less); }
+            if (desc) { std::stable_sort(first, &first[list->size], [&](const char* a, const char* b) { return less(b, a); }); }
+            else      { std::stable_sort(first, &first[list->size], less); }
             break;
         }
         default: break;
@@ -160,7 +160,7 @@ extern "C" void* aiml_darr_new(int64_t count, int64_t elem_size) {
     char* const base = static_cast<char*>(std::malloc(16 + static_cast<size_t>(count) * static_cast<size_t>(elem_size)));
     if (base == nullptr) { return nullptr; }
     *reinterpret_cast<int64_t*>(base) = count;
-    return base + 16;
+    return &base[16];
 }
 
 extern "C" int32_t aiml_darr_len(const void* data) {

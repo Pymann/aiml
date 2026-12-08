@@ -73,7 +73,7 @@ extern "C" {
 void* aiml_bytes_slice(const uint8_t* data, int32_t size, int64_t off, int64_t n) {
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
     if (data == nullptr || !in_range(size, off, n)) { return make_hdr(nullptr, 0); }
-    return make_hdr(data + off, n);
+    return make_hdr(&data[off], n);
 }
 
 // bytes.concat(a, b)
@@ -85,7 +85,7 @@ void* aiml_bytes_concat(const uint8_t* a, int32_t alen, const uint8_t* b, int32_
     BufHdr* const h = make_hdr(nullptr, total);
     if (h == nullptr || h->data == nullptr) { return h; }
     if (alen != 0 && a) { memcpy(h->data, a, static_cast<size_t>(alen)); }
-    if (blen != 0 && b) { memcpy(h->data + alen, b, static_cast<size_t>(blen)); }
+    if (blen != 0 && b) { memcpy(&h->data[alen], b, static_cast<size_t>(blen)); }
     return h;
 }
 
@@ -98,14 +98,14 @@ int32_t aiml_bytes_u8(const uint8_t* data, int32_t size, int64_t idx) {
 // bytes.find(buf, byte, from) → first index ≥ from holding `byte`, or -1.
 int64_t aiml_bytes_find(const uint8_t* data, int32_t size, int32_t byte, int64_t from) {
     if (data == nullptr || from < 0 || from >= size) { return -1; }
-    const void* const hit = memchr(data + from, byte & 0xff, static_cast<size_t>(size - from));
+    const void* const hit = memchr(&data[from], byte & 0xff, static_cast<size_t>(size - from));
     return hit != nullptr ? static_cast<const uint8_t*>(hit) - data : -1;
 }
 
 // bytes.be32(buf, off) → unsigned 32-bit big-endian value, or -1 outside.
 int64_t aiml_bytes_be32(const uint8_t* data, int32_t size, int64_t off) {
     if (data == nullptr || !in_range(size, off, 4)) { return -1; }
-    const uint8_t* const p = data + off;
+    const uint8_t* const p = &data[off];
     return (static_cast<int64_t>(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
 }
 
@@ -166,9 +166,9 @@ void* aiml_bytes_from_string(const char* s) {
 char* aiml_bytes_text(const uint8_t* data, int32_t size, int64_t off, int64_t n) {
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
     if (data == nullptr || !in_range(size, off, n)) { return managed_str("", 0); }
-    const void* const nul = memchr(data + off, 0, static_cast<size_t>(n));
+    const void* const nul = memchr(&data[off], 0, static_cast<size_t>(n));
     if (nul != nullptr) { n = static_cast<const uint8_t*>(nul) - (data + off); }
-    return managed_str(reinterpret_cast<const char*>(data + off), static_cast<size_t>(n));
+    return managed_str(reinterpret_cast<const char*>(&data[off]), static_cast<size_t>(n));
 }
 
 // bytes.read_file(path) → whole file; empty when missing/unreadable (or > 2 GiB).
@@ -212,7 +212,7 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
     z_stream zs;
     memset(&zs, 0, sizeof(zs));
     if (inflateInit(&zs) != Z_OK) { return make_hdr(nullptr, 0); }
-    zs.next_in = const_cast<Bytef*>(data + off);
+    zs.next_in = const_cast<Bytef*>(&data[off]);
     zs.avail_in = static_cast<uInt>(size - off);
     size_t cap = 4096;
     size_t used = 0;
@@ -225,7 +225,7 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
             if (grown == nullptr) { free(out); out = nullptr; break; }
             out = grown; cap *= 2;
         }
-        zs.next_out = out + used;
+        zs.next_out = &out[used];
         zs.avail_out = static_cast<uInt>(cap - used);
         rc = inflate(&zs, Z_NO_FLUSH);
         used = cap - zs.avail_out;
@@ -247,7 +247,7 @@ int64_t aiml_bytes_crc32(const uint8_t* data, int32_t size, int64_t off, int64_t
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
     if (!in_range(size, off, n)) { return -1; }
     uLong c = crc32(0L, Z_NULL, 0);
-    if (n > 0 && data != nullptr) { c = crc32(c, data + off, static_cast<uInt>(n)); }
+    if (n > 0 && data != nullptr) { c = crc32(c, &data[off], static_cast<uInt>(n)); }
     return static_cast<int64_t>(c);
 }
 
@@ -255,7 +255,7 @@ int64_t aiml_bytes_crc32(const uint8_t* data, int32_t size, int64_t off, int64_t
 int32_t aiml_bytes_compare(const uint8_t* a, int32_t alen, int64_t aoff,
                            const uint8_t* b, int32_t blen, int64_t boff, int64_t n) {
     if (!in_range(alen, aoff, n) || !in_range(blen, boff, n) || (n > 0 && (a == nullptr || b == nullptr))) { return 2; }
-    int32_t r = n > 0 ? memcmp(a + aoff, b + boff, static_cast<size_t>(n)) : 0;
+    int32_t r = n > 0 ? memcmp(&a[aoff], &b[boff], static_cast<size_t>(n)) : 0;
     return r < 0 ? -1 : (r > 0 ? 1 : 0);
 }
 
@@ -297,11 +297,11 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
             }
             if (cp_len == 0) { cp_len = 0x10000; }
             if (!base || cp_off < 0 || cp_off + cp_len > base_len || w + cp_len > dst_size) { goto bad; }
-            memcpy(out + w, base + cp_off, static_cast<size_t>(cp_len));
+            memcpy(&out[w], &base[cp_off], static_cast<size_t>(cp_len));
             w += cp_len;
         } else if (op != 0) {
             if (pos + op > delta_len || w + op > dst_size) { goto bad; }
-            memcpy(out + w, delta + pos, op);
+            memcpy(&out[w], &delta[pos], op);
             pos += op; w += op;
         } else {
             goto bad;  // opcode 0 is reserved

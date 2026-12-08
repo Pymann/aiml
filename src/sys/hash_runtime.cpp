@@ -204,7 +204,7 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
     memcpy(buf + padlen - 8, &bits, 8); /* little-endian on LE host */
     for (size_t i = 0; i < padlen; i += 64) {
         uint32_t w[16];
-        memcpy(w, buf + i, 64);
+        memcpy(w, &buf[i], 64);
         rmd160_compress(h, w);
     }
     free(buf);
@@ -282,7 +282,7 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
     size_t off = 0;
     while (off + rate <= len) {
         for (size_t i = 0; i < rate/8; i++) {
-            uint64_t w{}; memcpy(&w, data + off + i*8, 8);
+            uint64_t w{}; memcpy(&w, &data[off + i*8], 8);
             A[i] ^= w;
         }
         keccak_f1600(A);
@@ -292,11 +292,11 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
     uint8_t last[136];
     const size_t rem = len - off;
     memset(last, 0, rate);
-    memcpy(last, data + off, rem);
+    memcpy(last, &data[off], rem);
     last[rem] ^= 0x01;
     last[rate - 1] ^= 0x80;
     for (size_t i = 0; i < rate/8; i++) {
-        uint64_t w{}; memcpy(&w, last + i*8, 8);
+        uint64_t w{}; memcpy(&w, &last[i*8], 8);
         A[i] ^= w;
     }
     keccak_f1600(A);

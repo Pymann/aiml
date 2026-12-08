@@ -226,7 +226,7 @@ extern "C" void aiml_ser_retain(void* obj, const void* nodes, int32_t n_nodes);
 static void aiml_free_iface_elem(char* slot, int32_t methodCount) {
     void* const obj = *reinterpret_cast<void**>(slot);
     if (obj == nullptr) { return; }
-    void** const vt = *reinterpret_cast<void***>(slot + sizeof(void*));
+    void** const vt = *reinterpret_cast<void***>(&slot[sizeof(void*)]);
     if (vt != nullptr && methodCount > 0 && vt[methodCount] != nullptr) {
         reinterpret_cast<void (*)(void*)>(vt[methodCount])(obj);
         return;
@@ -387,8 +387,8 @@ extern "C" void* aiml_list_handle_new() {
     char* const block = static_cast<char*>(calloc(1, 8 + sizeof(AimlListRaw)));
     if (block == nullptr) { return nullptr; }
     *reinterpret_cast<int32_t*>(block) = 1;   // rc = 1
-    aiml_trace_fre_log("LNEW", block + 8, 1);
-    return block + 8;                          // pointer at the AimlListRaw
+    aiml_trace_fre_log("LNEW", &block[8], 1);
+    return &block[8];                          // pointer at the AimlListRaw
 }
 extern "C" void aiml_list_handle_incref(void* h) {
     if (h == nullptr) { return; }
@@ -462,7 +462,7 @@ extern "C" void* aiml_buffer_handle_new() {
     char* const block = static_cast<char*>(calloc(1, 8 + sizeof(AimlBufRaw)));
     if (block == nullptr) { return nullptr; }
     *reinterpret_cast<int32_t*>(block) = 1;   // rc = 1
-    return block + 8;
+    return &block[8];
 }
 extern "C" void aiml_buffer_handle_incref(void* h) {
     if (h == nullptr) { return; }
@@ -554,8 +554,8 @@ extern "C" void* aiml_map_handle_new() {
     char* const block = static_cast<char*>(calloc(1, 8 + sizeof(AimlMapRaw)));
     if (block == nullptr) { return nullptr; }
     *reinterpret_cast<int32_t*>(block) = 1;   // rc = 1
-    aiml_trace_fre_log("MNEW", block + 8, 1);
-    return block + 8;
+    aiml_trace_fre_log("MNEW", &block[8], 1);
+    return &block[8];
 }
 extern "C" void aiml_map_handle_incref(void* h) {
     if (h == nullptr) { return; }
@@ -702,7 +702,7 @@ extern "C" char* aiml_str_replace(const char* s, const char* old_str, const char
         dst += chunk;
         memcpy(dst, new_str, new_len);
         dst += new_len;
-        p = hit + old_len;
+        p = &hit[old_len];
     }
     // aiml_str_alloc already writes the trailing \0 at out[out_len].
     return out;
@@ -751,7 +751,7 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
                 list->data = newData;
                 list->capacity = newCap;
             }
-            list->data[list->size++] = aiml_str_ndup(s + i, 1);
+            list->data[list->size++] = aiml_str_ndup(&s[i], 1);
         }
         return list->size;
     }
@@ -774,7 +774,7 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
         ++count;
 
         if (hit == nullptr) { break; }
-        p = hit + delim_len;
+        p = &hit[delim_len];
     }
     return count;
 }

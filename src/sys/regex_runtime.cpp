@@ -641,7 +641,7 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
 
 std::string group_text(const char* text, const std::vector<int>& caps, int32_t g) {
     if (static_cast<size_t>((2 * g + 1)) >= caps.size() || caps[static_cast<size_t>(2) * g] < 0 || caps[static_cast<size_t>(2) * g + 1] < 0) { return ""; }
-    return std::string(text + caps[static_cast<size_t>(2) * g], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
+    return std::string(&text[caps[static_cast<size_t>(2) * g]], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
 }
 
 }  // namespace
@@ -683,7 +683,7 @@ extern "C" int32_t aiml_regex_find_all_fill(const char* pattern, const char* tex
     const char* t = text != nullptr ? text : "";
     int32_t count = 0;
     each_match(*prog, t, strlen(t), [&](const std::vector<int>& caps) {
-        aiml_list_push_str_copy(list, t + caps[0], static_cast<size_t>((caps[1] - caps[0])));
+        aiml_list_push_str_copy(list, &t[caps[0]], static_cast<size_t>((caps[1] - caps[0])));
         ++count;
         return true;
     });
@@ -698,7 +698,7 @@ extern "C" char* aiml_regex_replace(const char* pattern, const char* text, const
     std::string out;
     size_t copied = 0;
     each_match(*prog, t, strlen(t), [&](const std::vector<int>& caps) {
-        out.append(t + copied, static_cast<size_t>(caps[0]) - copied);
+        out.append(&t[copied], static_cast<size_t>(caps[0]) - copied);
         for (const char* r = w; *r != 0; ++r) {
             if (*r == '$' && r[1] == '$') { out += '$'; ++r; continue; }
             if (*r == '$' && r[1] >= '0' && r[1] <= '9') { out += group_text(t, caps, r[1] - '0'); ++r; continue; }
@@ -707,7 +707,7 @@ extern "C" char* aiml_regex_replace(const char* pattern, const char* text, const
         copied = static_cast<size_t>(caps[1]);
         return true;
     });
-    out.append(t + copied);
+    out.append(&t[copied]);
     return aiml_str_ndup(out.data(), out.size());
 }
 
@@ -719,12 +719,12 @@ extern "C" int32_t aiml_regex_split_fill(const char* pattern, const char* text, 
     int32_t count = 0;
     size_t start = 0;
     each_match(*prog, t, len, [&](const std::vector<int>& caps) {
-        aiml_list_push_str_copy(list, t + start, static_cast<size_t>(caps[0]) - start);
+        aiml_list_push_str_copy(list, &t[start], static_cast<size_t>(caps[0]) - start);
         ++count;
         start = static_cast<size_t>(caps[1]);
         return true;
     });
-    aiml_list_push_str_copy(list, t + start, len - start);
+    aiml_list_push_str_copy(list, &t[start], len - start);
     return count + 1;
 }
 

@@ -322,7 +322,7 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
             cap = ncap;
             room = cap - len;
         }
-        const size_t rd = std::fread(buf + len, 1, room, f);
+        const size_t rd = std::fread(&buf[len], 1, room, f);
         len += rd;
         if (rd < room) { break; }          // EOF or error
     }

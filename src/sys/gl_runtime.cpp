@@ -175,7 +175,7 @@ static AimlGLBuffer* make_buffer(GLenum target, const AimlGLRawBuf* src, GLenum 
     b->capacity = src != nullptr ? src->size : 0;
     try {
         if (target == GL_ELEMENT_ARRAY_BUFFER && b->capacity != 0) {
-            b->indices.assign(src->data, src->data + b->capacity);
+            b->indices.assign(src->data, &src->data[b->capacity]);
         }
     } catch (const std::bad_alloc&) { delete b; return nullptr; }
     GlPufferZiel ziel(target);
