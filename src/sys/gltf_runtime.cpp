@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <mutex>
 #include <vector>
+#include "checked_alloc.h"
 
 extern "C" char* aiml_str_dup(const char* s);
 
@@ -73,7 +74,7 @@ static int32_t live_index(const T* elem, T* cgltf_data::*arr, cgltf_size cgltf_d
 /* ── Buffer helpers ──────────────────────────────────────────────────────── */
 
 static AimlGltfBuffer* make_buffer(uint32_t byte_count) {
-    AimlGltfBuffer* b = (AimlGltfBuffer*)malloc(sizeof(AimlGltfBuffer));
+    AimlGltfBuffer* b = (AimlGltfBuffer*)aiml_xmalloc(sizeof(AimlGltfBuffer));
     b->data       = byte_count ? (uint8_t*)malloc(byte_count) : nullptr;
     b->size       = (int32_t)byte_count;
     b->capacity   = (int32_t)byte_count;
@@ -270,7 +271,7 @@ extern "C" {
 /* ── Load / free ─────────────────────────────────────────────────────────── */
 
 void* aiml_gltf_load(const char* path) {
-    AimlGltfScene* s = (AimlGltfScene*)calloc(1, sizeof(AimlGltfScene));
+    AimlGltfScene* s = (AimlGltfScene*)aiml_xcalloc(1, sizeof(AimlGltfScene));
 
     cgltf_options opts = {};
     cgltf_result  rc   = cgltf_parse_file(&opts, path, &s->data);
@@ -365,7 +366,7 @@ void aiml_gltf_scene_images_fill(void* scene, void* list_ptr) {
     auto* lst = (AimlGltfListRaw*)list_ptr;
     if (!s || !s->data) return;
     for (cgltf_size i = 0; i < s->data->images_count; ++i) {
-        AimlGltfImageRef* ref = (AimlGltfImageRef*)malloc(sizeof(AimlGltfImageRef));
+        AimlGltfImageRef* ref = (AimlGltfImageRef*)aiml_xmalloc(sizeof(AimlGltfImageRef));
         ref->ptr  = &s->data->images[i];
         ref->data = s->data;
         list_push_ptr(lst, ref);
@@ -592,7 +593,7 @@ float aiml_gltf_mat_emissive_b(void* mat) {
 
 static AimlGltfTexRef* make_tex_ref(cgltf_texture* tex, cgltf_data* data) {
     if (!tex) return nullptr;
-    AimlGltfTexRef* r = (AimlGltfTexRef*)malloc(sizeof(AimlGltfTexRef));
+    AimlGltfTexRef* r = (AimlGltfTexRef*)aiml_xmalloc(sizeof(AimlGltfTexRef));
     r->ptr  = tex;
     r->data = data;
     return r;
@@ -704,7 +705,7 @@ void* aiml_gltf_tex_image(void* tex) {
     /* tex = cgltf_texture* */
     auto* t = (cgltf_texture*)tex;
     if (!t || !t->image) return nullptr;
-    AimlGltfImageRef* ref = (AimlGltfImageRef*)malloc(sizeof(AimlGltfImageRef));
+    AimlGltfImageRef* ref = (AimlGltfImageRef*)aiml_xmalloc(sizeof(AimlGltfImageRef));
     ref->ptr  = t->image;
     ref->data = nullptr; /* No scene backref from texture path — decode from URI if needed */
     return ref;

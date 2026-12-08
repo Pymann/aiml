@@ -18,6 +18,7 @@
 #include <openssl/evp.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include "checked_alloc.h"
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Internal struct
@@ -131,6 +132,9 @@ static void arena_init(size_t megabytes) {
 // Bump-allocate from arena. Returns nullptr if arena not active or no space.
 static float* arena_alloc(size_t n_floats, bool zero) {
     if (!g_arena.active) return nullptr;
+    // Larger than the whole arena: malloc fallback.  Also keeps the rounding below
+    // and n_floats * sizeof(float) from wrapping.
+    if (n_floats > g_arena.capacity) return nullptr;
     // Align to 16 floats (64 bytes) for SIMD/cache-line alignment
     size_t aligned = (n_floats + 15) & ~(size_t)15;
     if (g_arena.offset + aligned > g_arena.capacity) return nullptr;  // fallback to malloc
@@ -491,7 +495,7 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
         fprintf(stderr, "tensor.reshape: size mismatch %d vs %d\n", src->size, new_size);
         return tv;
     }
-    auto* t = (AimlTensor*)malloc(sizeof(AimlTensor));
+    auto* t = (AimlTensor*)aiml_xmalloc(sizeof(AimlTensor));
     t->data = src->data;  // shared!
     t->ndim = ndim;
     t->shape = (int*)malloc(ndim * sizeof(int));
@@ -1068,7 +1072,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
         int out_shape[3] = {B, S, dim};
         auto* out = alloc_tensor(out_shape, 3, false);
         int total = B * S;
-        int* int_ids = (int*)malloc(total * sizeof(int));
+        int* int_ids = (int*)aiml_xmalloc(total * sizeof(int));
         for (int i = 0; i < total; i++) int_ids[i] = (int)ids_t->data[i];
         for (int i = 0; i < total; i++) {
             int idx = int_ids[i];
@@ -1089,7 +1093,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
     // 1D case: ids_t is [S] → output [S, E]
     int out_shape[2] = {seq_len, dim};
     auto* out = alloc_tensor(out_shape, 2, false);
-    int* int_ids = (int*)malloc(seq_len * sizeof(int));
+    int* int_ids = (int*)aiml_xmalloc(seq_len * sizeof(int));
     for (int s = 0; s < seq_len; s++) int_ids[s] = (int)ids_t->data[s];
     for (int s = 0; s < seq_len; s++) {
         int idx = int_ids[s];
@@ -1123,7 +1127,7 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
     auto* out = alloc_tensor(out_shape, 1, false);
 
     // Build int targets from float tensor data
-    int* int_targets = (int*)malloc(batch_size * sizeof(int));
+    int* int_targets = (int*)aiml_xmalloc(batch_size * sizeof(int));
     for (int b = 0; b < batch_size; b++) {
         int_targets[b] = (int)tgt_t->data[b];
     }
@@ -1170,7 +1174,7 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
     int out_shape[1] = {1};
     auto* out = alloc_tensor(out_shape, 1, false);
 
-    int* int_targets = (int*)malloc(batch_size * sizeof(int));
+    int* int_targets = (int*)aiml_xmalloc(batch_size * sizeof(int));
     for (int b = 0; b < batch_size; b++) {
         int_targets[b] = (int)tgt_t->data[b];
     }
@@ -1299,7 +1303,7 @@ void* aiml_tensor_grad(void* tv) {
     auto* t = (AimlTensor*)tv;
     if (!t->grad) return nullptr;
     // Return a view tensor over the grad data
-    auto* g = (AimlTensor*)malloc(sizeof(AimlTensor));
+    auto* g = (AimlTensor*)aiml_xmalloc(sizeof(AimlTensor));
     g->data = t->grad;
     g->ndim = t->ndim;
     g->shape = (int*)malloc(t->ndim * sizeof(int));
@@ -2303,9 +2307,9 @@ static void mha_backward_single(
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                 S, E, E, 1.0f, dout_row, E, wo->data, E, 0.0f, d_cat, E);
 
-    float* d_Q = (float*)calloc(S * E, sizeof(float));
-    float* d_K = (float*)calloc(S * E, sizeof(float));
-    float* d_V = (float*)calloc(S * E, sizeof(float));
+    float* d_Q = (float*)aiml_xcalloc(S * E, sizeof(float));
+    float* d_K = (float*)aiml_xcalloc(S * E, sizeof(float));
+    float* d_V = (float*)aiml_xcalloc(S * E, sizeof(float));
 
     float* qh = (float*)alloca(S * D * sizeof(float));
     float* kh = (float*)alloca(S * D * sizeof(float));

@@ -86,3 +86,22 @@ so it still lists them; they are not re-fixed here.
 
 - A real `aiml build` of masterv2 with these files, to confirm the tree still
   compiles (expected: trivially yes) and tests pass.
+
+## Second pass (`oculus/fixes-3`): findings that are defects
+
+Every finding below was read in its code first; none was a false positive.
+
+| Rule | Findings | What was wrong | Fix |
+|------|---------:|----------------|-----|
+| OC-0422 | 43 | `malloc`/`calloc`/`realloc` result written through without a null test (out of memory = write through null) in 13 runtime files | `src/sys/checked_alloc.h`: `aiml_xmalloc`/`aiml_xcalloc`/`aiml_xrealloc` end the process with a message instead |
+| OC-0326 | 3 | dead stores: `was_down` in `aiml_input_action_pressed`, `isClass` in `buffer_impl.h`, `p = line_end` before `break` in the YAML tokenizer | removed (behaviour unchanged) |
+| OC-0010 | 2 | `return false` after `_exit(1)` in `db_runtime.cpp`; `(void)aimlName` after a `return` in `builtin_registry.cpp` | removed / moved before the `return` |
+| OC-0442 | 1 | `arena_alloc`: `n_floats + 15` and `n_floats * sizeof(float)` can wrap for a huge request, the capacity test then passes | requests larger than the arena go to the malloc fallback first |
+| OC-0270 | 1 | `pickLoc` returned a `const YAML::Node&` to its parameter, which a temporary can bind to | returns `YAML::Node` by value (a cheap handle) |
+| OC-0022 | 9 | `"\033[33m"`: the octal escape is not terminated (`log_runtime.cpp`) | `"\033" "[33m"` (same bytes) |
+
+Not changed, with reason: `OC-0445` (`aiml_math_ivec2_div` divides by an unchecked
+`s`) needs a decision what integer division by zero does in AIML; `OC-0424`
+(37 casts to a stricter alignment) are header-before-payload layouts whose
+alignment the allocator guarantees; `OC-0096` (120) is not undefined behaviour
+(`a[n++] = x` changes two different objects), it is a style rule.

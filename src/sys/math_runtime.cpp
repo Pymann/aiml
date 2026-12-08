@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <random>
+#include "checked_alloc.h"
 
 /* ── Helpers ──────────────────────────────────────────────────────────── */
 static inline float v3len(float x, float y, float z) { return sqrtf(x*x + y*y + z*z); }
@@ -368,7 +369,7 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
 }
 
 void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
-    AimlMathBuffer* buf = (AimlMathBuffer*)malloc(sizeof(AimlMathBuffer));
+    AimlMathBuffer* buf = (AimlMathBuffer*)aiml_xmalloc(sizeof(AimlMathBuffer));
     buf->size      = 16 * (int)sizeof(float);
     buf->capacity  = 16 * (int)sizeof(float);
     buf->read_idx  = 0;

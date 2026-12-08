@@ -1011,12 +1011,8 @@ int32_t aiml_input_action_down(const char* name) {
 }
 int32_t aiml_input_action_pressed(const char* name) {
     if (!g_input || !name) return 0;
-    bool was_down = false;
     for (auto& e : g_input->actions)
-        if (e.name == name) {
-            if (action_source_active_curr(e) && !action_source_active_prev(e)) return 1;
-            if (action_source_active_prev(e)) was_down = true;
-        }
+        if (e.name == name && action_source_active_curr(e) && !action_source_active_prev(e)) return 1;
     return 0;
 }
 int32_t aiml_input_action_released(const char* name) {

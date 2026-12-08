@@ -21,6 +21,7 @@ extern "C" void  aiml_buffer_handle_incref(void*);
 #include <unistd.h>
 #include <unordered_set>
 #include <pthread.h>
+#include "checked_alloc.h"
 
 // spec/61 Class 5: mirror of ChanImpl's __aiml_chan_struct (chan_impl.cpp) — keep in lockstep.
 struct AimlChanBlock {
@@ -1278,7 +1279,7 @@ extern "C" char* aiml_ser_encode(const void*         obj,
         // header) → storage/WAL layer unaffected; only guarded decode inspects it.
         int32_t total = data_len + 8;
         uint32_t fp = g_ser_rpc ? aiml_ser_rpc_fp(nodes, n_nodes) : aiml_ser_schema_fp(nodes, n_nodes);
-        char* blob = (char*)malloc((size_t)total + 4);
+        char* blob = (char*)aiml_xmalloc((size_t)total + 4);
         blob[0] = (char)( total        & 0xFF);
         blob[1] = (char)((total >>  8) & 0xFF);
         blob[2] = (char)((total >> 16) & 0xFF);
@@ -1289,7 +1290,7 @@ extern "C" char* aiml_ser_encode(const void*         obj,
         return blob;
     }
     // Un-guarded (WS/other): original [len(4)][payload].
-    char* blob = (char*)malloc((size_t)data_len + 4);
+    char* blob = (char*)aiml_xmalloc((size_t)data_len + 4);
     blob[0] = (char)( data_len        & 0xFF);
     blob[1] = (char)((data_len >>  8) & 0xFF);
     blob[2] = (char)((data_len >> 16) & 0xFF);

@@ -1141,7 +1141,6 @@ static bool kv_mmap_attach(AimlKv* kv) {
         "virt-fragmentation. Aborting to avoid silent data loss.\n",
         kv->wal_path.c_str(), target, hdr_aligned, errno);
     _exit(1);  // strict: no silent skip — the caller would otherwise ignore nullptr
-    return false;  // unreachable
 }
 
 // Grow via ftruncate + mremap(MREMAP_MAYMOVE).
