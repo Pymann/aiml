@@ -28,7 +28,7 @@ namespace AIML {
     }
 }
 
-    enum class AccessLevel { Public, Private, Protected };
+    enum class AccessLevel : int32_t { Public, Private, Protected };
     
     struct Symbol {
         // --- Legacy LLVM pointers (being phased out) ---

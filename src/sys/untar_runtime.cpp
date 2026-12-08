@@ -28,7 +28,7 @@
 
 namespace {
 
-enum Rc { kOk = 0, kArgs = -1, kOpen = -2, kCorrupt = -3, kUnsafe = -4, kWrite = -5 };
+enum Rc : int32_t { kOk = 0, kArgs = -1, kOpen = -2, kCorrupt = -3, kUnsafe = -4, kWrite = -5 };
 
 /* ── decompressing input stream ───────────────────────────────────────── */
 

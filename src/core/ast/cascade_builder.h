@@ -49,7 +49,7 @@ public:
 
 private:
     // Where in the YAML tree we currently are.
-    enum class Where {
+    enum class Where : int32_t {
         TopLevel,       // just entered cascade
         NodesSeq,       // inside nodes: [
         NodeItemMap,    // inside a single { name: {...} } item

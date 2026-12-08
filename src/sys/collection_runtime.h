@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // Element kinds for aiml_list_sort (the compiler maps the element type).
-enum AimlSortKind {
+enum AimlSortKind : int32_t {
     AIML_SORT_I8 = 1, AIML_SORT_U8, AIML_SORT_I16, AIML_SORT_U16, AIML_SORT_I32, AIML_SORT_U32,
     AIML_SORT_I64, AIML_SORT_U64, AIML_SORT_F32, AIML_SORT_F64, AIML_SORT_STRING
 };

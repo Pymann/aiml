@@ -9,7 +9,7 @@
 #include <vector>
 #include <cstring>
 
-enum class LogLevel {
+enum class LogLevel : int32_t {
     VERBOSE,
     DEBUG,
     INFO,

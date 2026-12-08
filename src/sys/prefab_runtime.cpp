@@ -123,7 +123,7 @@ struct AimlUIFont {
 
 /* ── Child types ─────────────────────────────────────────────────────────── */
 
-enum PrefabChildType {
+enum PrefabChildType : int32_t {
     CHILD_SPRITE     = 0,
     CHILD_LABEL      = 1,
     CHILD_RECT       = 2,
@@ -298,7 +298,7 @@ struct PrefabDef {
  *   uniform float     u_time;      // seconds since process start
  * ─────────────────────────────────────────────────────────────────────────── */
 
-enum MaterialUniformKind {
+enum MaterialUniformKind : int32_t {
     MU_FLOAT, MU_VEC2, MU_VEC3, MU_VEC4, MU_INT, MU_TEXTURE,
 };
 

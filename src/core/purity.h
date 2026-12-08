@@ -57,7 +57,7 @@ inline bool isMixedNamespace(const std::string& ns) {
 }
 
 // Result of classifying a single call in a pure body.
-enum class PurityVerdict {
+enum class PurityVerdict : int32_t {
     Allowed,        // pure, or log
     NeedsAssert,    // sys.exe — only with assert_pure (F62-22)
     IoConstOutside, // io with a constant absolute path (F62-19, error)

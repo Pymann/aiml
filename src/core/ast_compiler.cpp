@@ -1720,7 +1720,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
 // leaf semantics for `ref<T>` (WEAK_REF, redirected in a second phase) and `tensor` (TENSOR, cloned
 // via aiml_tensor_clone). Clone descriptors are cached/emitted under distinct global names so a
 // serialize of the same type never picks up a clone descriptor.
-enum class DescriptorPurpose { Existing, Clone };
+enum class DescriptorPurpose : int32_t { Existing, Clone };
 
 // Forward declarations for the §5.1 recursive-type registration emitted in __aiml_init (both are
 // file-static, defined further down after Compiler::compile).

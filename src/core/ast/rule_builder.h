@@ -34,7 +34,7 @@ public:
     std::unique_ptr<Node> finish() override;
 
 private:
-    enum class Seq { None, Before, After, On };
+    enum class Seq : int32_t { None, Before, After, On };
 
     std::unique_ptr<RuleDecl> node_;
     int32_t  mapDepth = 0;

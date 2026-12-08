@@ -807,7 +807,7 @@ struct PrefabChildInfo {
 };
 
 struct MaterialUniformInfo {
-    enum Kind { K_FLOAT, K_VEC2, K_VEC3, K_VEC4, K_INT, K_TEX } kind = K_FLOAT;
+    enum Kind : int32_t { K_FLOAT, K_VEC2, K_VEC3, K_VEC4, K_INT, K_TEX } kind = K_FLOAT;
     float       scalar  = 0.0F;
     int32_t     integer = 0;
     std::vector<float> vec;   // 2..4 elements for vecN

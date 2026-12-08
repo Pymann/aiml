@@ -13,7 +13,7 @@
 
 namespace AIML {
 
-enum class AssetKind {
+enum class AssetKind : int32_t {
     Texture,
     Audio,
     Shader,

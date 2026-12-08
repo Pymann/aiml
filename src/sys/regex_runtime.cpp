@@ -78,7 +78,7 @@ uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
 /* ── parser: pattern → AST ───────────────────────────────────────────── */
 
 struct Node {
-    enum Kind { Lit, Dot, Cls, Bol, Eol, WordB, NotWordB, Group, Concat, Alt, Repeat, Empty } kind = Empty;
+    enum Kind : int32_t { Lit, Dot, Cls, Bol, Eol, WordB, NotWordB, Group, Concat, Alt, Repeat, Empty } kind = Empty;
     uint32_t ch = 0;
     int32_t      cls = -1;
     int32_t      capture = -1;        // Group: capture index, -1 = none

@@ -143,7 +143,7 @@ static void aiml_install_crash_handler() {
 
 /* ── Internal structs ─────────────────────────────────────────────────────── */
 
-enum MirrorTransportType { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
+enum MirrorTransportType : int32_t { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
 
 struct AimlMirrorTransport {
     MirrorTransportType type = MT_TCP;
@@ -402,7 +402,7 @@ static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
 
 /* ── Packet parser (spec/44_5 §10) ────────────────────────────────────────── */
 
-enum PktParse { PKT_NEED_MORE, PKT_COMPLETE, PKT_INVALID };
+enum PktParse : int32_t { PKT_NEED_MORE, PKT_COMPLETE, PKT_INVALID };
 
 /* Total length of the packet at d (avail bytes).  framed = one WebSocket message carries exactly one
  * packet: a raw DELTA then spans the whole message, and NEED_MORE means a truncated frame. */
@@ -1701,7 +1701,7 @@ int32_t aiml_mirror_event_net_id(void* ev) {
 /* ── RPC (spec/44_5 §7) ───────────────────────────────────────────────────── */
 
 /* RPC kinds (v3 header) */
-enum { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CALL = 3 };
+enum : int32_t { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CALL = 3 };
 
 /* Receive-side queue limits per sender peer (AP4): overload disconnects THAT peer, visibly;
  * events of other consumers are never dropped to make room. */

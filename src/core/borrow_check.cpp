@@ -14,7 +14,7 @@
 namespace AIML { namespace AST {
 namespace {
 
-enum class St { Live, Moved, Freed };
+enum class St : int32_t { Live, Moved, Freed };
 
 // base name of a possibly-dotted/indexed target ("p.child" → "p", "p-0" → "p").
 static std::string baseName(const std::string& n) {

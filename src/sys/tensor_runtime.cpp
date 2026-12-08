@@ -43,7 +43,7 @@ struct AimlTensor {
 // Autograd — Compute Graph (global singleton)
 // ═══════════════════════════════════════════════════════════════════════════
 
-enum OpType {
+enum OpType : int32_t {
     OP_ADD, OP_SUB, OP_MUL, OP_MUL_SCALAR, OP_MATMUL,
     OP_RELU, OP_GELU, OP_TANH, OP_SOFTMAX, OP_EXP, OP_LOG,
     OP_LAYER_NORM, OP_EMBEDDING_LOOKUP, OP_CROSS_ENTROPY,
