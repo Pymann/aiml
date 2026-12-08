@@ -1,0 +1,238 @@
+name: Oculus
+
+# Static analysis of the AIML C++ sources with Oculus (Pymann/oculus).  The run
+# reports, it does not gate: findings never fail the job.  The HTML report and the
+# JSON report (usable later as an Oculus baseline) are uploaded as an artifact.
+#
+# How it works:
+#   1. Oculus is built from source at OCULUS_REF: the aiml v2 venv it pins comes from
+#      Kontor, the Clang shim is built against the newest stable LLVM.
+#   2. AIML is built with exodus (exodus.json, the compiler) under Bear, which
+#      records the compiler commands as compile_commands.json.
+#   3. Oculus runs over that compilation database.
+
+on:
+  push:
+    branches: [master, masterv2]
+  pull_request:
+    paths:
+      - "**.cpp"
+      - "**.cc"
+      - "**.c"
+      - "**.h"
+      - "exodus.json"
+      - ".github/workflows/oculus.yml"
+  workflow_dispatch:
+    inputs:
+      oculus_ref:
+        description: "Commit of Pymann/oculus to build (empty = the pinned one)"
+        required: false
+        default: ""
+
+concurrency:
+  group: oculus-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pymann/oculus main as of 2026-12-08 (oculus#5: findings in C-linkage functions of C++ files and of C++ libraries back, three more false positives fixed).
+  OCULUS_PINNED_REF: c53d24e7f63a1858f79b0ee2122bdd4346cc6bfb
+  EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
+
+jobs:
+  analyze:
+    name: Oculus analysis (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    # The JSON-frontend fallback took 2 h 15 min on 2026-12-07 (115 units).
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # Outside the workspace: exodus.json compiles every *.cpp below the root.
+      - name: Fetch Oculus
+        env:
+          OCULUS_REF: ${{ inputs.oculus_ref }}
+        run: |
+          set -eu
+          ref="${OCULUS_REF:-$OCULUS_PINNED_REF}"
+          dir="$RUNNER_TEMP/oculus"
+          git init -q "$dir"
+          git -C "$dir" remote add origin https://github.com/Pymann/oculus.git
+          git -C "$dir" fetch -q --depth 1 origin "$ref"
+          git -C "$dir" checkout -q FETCH_HEAD
+          echo "OCULUS_DIR=$dir" >> "$GITHUB_ENV"
+          echo "OCULUS_SHA=$(git -C "$dir" rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "Oculus at $(git -C "$dir" rev-parse HEAD)"
+
+      # The aiml v2 venv Oculus is built with: the AIML_PINNED_REF of Oculus's own CI,
+      # from Kontor's generic store (generic/aiml/<commit>/aiml-x86_64-linux.tar.gz).
+      - name: Install the aiml v2 venv from Kontor
+        env:
+          KONTOR_URL: ${{ secrets.AIML_KONTOR_URL || secrets.KONTOR_URL }}
+          KONTOR_TOKEN: ${{ secrets.AIML_KONTOR_TOKEN || secrets.KONTOR_TOKEN }}
+          KONTOR_CA: ${{ secrets.AIML_KONTOR_CA || secrets.KONTOR_CA }}
+        run: |
+          set -eu
+          missing=""
+          for v in KONTOR_URL KONTOR_TOKEN KONTOR_CA; do
+            [ -n "${!v:-}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Kontor not configured, missing:$missing (repo secrets KONTOR_* or AIML_KONTOR_*)"
+            exit 1
+          fi
+          ref="$(sed -n 's/^ *AIML_PINNED_REF: *\([0-9a-f]\{40\}\).*/\1/p' "$OCULUS_DIR/.github/workflows/ci.yml" | head -n 1)"
+          [ -n "$ref" ] || { echo "::error::no AIML_PINNED_REF in Oculus's ci.yml"; exit 1; }
+          work="$RUNNER_TEMP/kontor"
+          venv="$RUNNER_TEMP/aiml-venv"
+          mkdir -p "$work" "$venv"
+          printf '%s\n' "$KONTOR_CA" > "$work/ca.crt"
+          # No `curl -k`: the token must not go to a server we did not verify.
+          curl --silent --show-error --fail-with-body --max-time 600 \
+               --cacert "$work/ca.crt" \
+               -H "Authorization: Bearer $KONTOR_TOKEN" \
+               -o "$work/aiml.tar.gz" "${KONTOR_URL%/}/generic/aiml/${ref}/aiml-x86_64-linux.tar.gz"
+          tar -xzf "$work/aiml.tar.gz" -C "$venv"
+          rm -rf "$work"
+          test -x "$venv/bin/aiml"
+          echo "AIML_VENV=$venv" >> "$GITHUB_ENV"
+          echo "AIML=$venv/bin/aiml" >> "$GITHUB_ENV"
+          echo "installed aiml ${ref} into $venv"
+
+      # As in Oculus's CI: the shim links the static libraries of this LLVM.
+      - name: Install LLVM
+        run: |
+          set -eu
+          curl --silent --show-error --fail -o "$RUNNER_TEMP/llvm.sh" https://apt.llvm.org/llvm.sh
+          ver="$(sed -n 's/^CURRENT_LLVM_STABLE=\([0-9][0-9]*\).*/\1/p' "$RUNNER_TEMP/llvm.sh")"
+          [ -n "$ver" ] || { echo "::error::no CURRENT_LLVM_STABLE in llvm.sh"; exit 1; }
+          sudo bash "$RUNNER_TEMP/llvm.sh" "$ver"
+          sudo apt-get install -y "libclang-$ver-dev" "libclang-cpp$ver-dev" "llvm-$ver-dev" \
+              zlib1g-dev libzstd-dev libxml2-dev libtinfo-dev
+          echo "LLVM_CONFIG=/usr/lib/llvm-$ver/bin/llvm-config" >> "$GITHUB_ENV"
+
+      - name: Build Oculus
+        working-directory: ${{ env.OCULUS_DIR }}
+        run: |
+          set -eu
+          export PATH="$AIML_VENV/bin:$PATH"
+          worker/build.sh
+          aiml build
+          echo "OCULUS=$OCULUS_DIR/out/oculus/oculus" >> "$GITHUB_ENV"
+
+      # From here on the steps of AIML's own CI (ci.yml): pinned .debs, exodus, build.
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ python3-venv dpkg-dev bear jq
+
+      - name: Restore pinned .deb cache
+        uses: actions/cache/restore@v4
+        with:
+          path: __exodus_cache/apt
+          key: apt-${{ hashFiles('exodus.json', 'exodus2.json', 'exodus-test.json', 'exodus-zim.json', 'exodus-wasm-runtime.json') }}
+          restore-keys: apt-
+
+      # exodus is private: see the same step in ci.yml.
+      - name: Install Exodus
+        env:
+          EXODUS_READ_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          if [ -z "${EXODUS_READ_TOKEN:-}" ]; then
+            echo "::error::The GH_TOKEN secret is missing (or not given to this run, e.g. a pull request from a fork) -- exodus is private and cannot be installed without it."
+            exit 1
+          fi
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${EXODUS_READ_TOKEN}@github.com/Pymann/exodus.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/Pymann/exodus"
+          python3 -m venv "$RUNNER_TEMP/exvenv"
+          "$RUNNER_TEMP/exvenv/bin/pip" install -q "git+https://github.com/Pymann/exodus.git"
+          "$RUNNER_TEMP/exvenv/bin/exodus" --help > /dev/null
+          echo "$RUNNER_TEMP/exvenv/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch pinned dependencies
+        run: python3 tools/ci/fetch_pinned_debs.py exodus.json
+
+      - name: Exodus package setup
+        run: exodus pkg install
+
+      # Bear records every compiler call of the build.  The vendored yyjson.cpp is
+      # third-party code (THIRD_PARTY.md) and is left out of the analysis.
+      # The headers of the pinned packages in __exodus_cache are third-party code:
+      # -I becomes -isystem, so that Clang takes them as system headers and Oculus
+      # neither checks nor reports them.
+      - name: Build AIML and record compile_commands.json
+        run: |
+          set -eu
+          db="$RUNNER_TEMP/compdb"
+          mkdir -p "$db"
+          bear --output "$db/all.json" -- exodus build -c exodus.json -j "$(nproc)"
+          jq '[.[] | select(.file | endswith("src/core/yyjson.cpp") | not)
+                   | if has("arguments") then
+                       .arguments as $a
+                       | .arguments = [range(0; $a | length) as $i
+                           | if $a[$i] == "-I" and (($a[$i + 1] // "") | test("__exodus_cache/")) then "-isystem"
+                             elif ($a[$i] | test("^-I.*__exodus_cache/")) then "-isystem" + $a[$i][2:]
+                             else $a[$i] end]
+                     else . end
+                   | if has("command") then .command |= gsub("-I ?(?<dir>[^ ]*__exodus_cache/)"; "-isystem \(.dir)") else . end]' \
+              "$db/all.json" > "$db/compile_commands.json"
+          echo "$(jq length "$db/compile_commands.json") translation units"
+          echo "COMPDB_DIR=$db" >> "$GITHUB_ENV"
+
+      # Exit code of oculus: 0 no findings, 1 findings, 2 error (also: units that
+      # did not compile, which are then not checked).  Only a missing report fails.
+      - name: Run Oculus
+        run: |
+          set -u
+          mkdir -p oculus-report
+          scan() {   # scan <frontend>
+            "$OCULUS" -p "$COMPDB_DIR" --source-root "$GITHUB_WORKSPACE" --jobs "$(nproc)" -k \
+                --frontend "$1" --format html -o oculus-report/oculus-aiml.html \
+                --save-baseline oculus-report/oculus-aiml.json \
+                2> "oculus-report/oculus-stderr-$1.txt"
+          }
+          rc=0
+          scan inproc || rc=$?
+          echo "oculus (inproc) exit code $rc"
+          tail -n 30 oculus-report/oculus-stderr-inproc.txt
+          # A crash of the in-process frontend takes the whole run with it; the JSON
+          # frontend parses each unit in a worker process of its own.
+          if [ "$rc" -gt 2 ]; then
+            echo "::warning::oculus crashed with the in-process frontend (exit $rc), again with --frontend json"
+            rc=0
+            scan json || rc=$?
+            echo "oculus (json) exit code $rc"
+            tail -n 30 oculus-report/oculus-stderr-json.txt
+          fi
+          [ -s oculus-report/oculus-aiml.html ] || { echo "::error::oculus wrote no report (exit $rc)"; exit 1; }
+          if [ "$rc" -ge 2 ]; then
+            echo "::warning::oculus exit $rc: some units were not checked, see oculus-stderr-*.txt in the artifact"
+          fi
+          echo "OCULUS_RC=$rc" >> "$GITHUB_ENV"
+
+      - name: Summary
+        if: ${{ always() && hashFiles('oculus-report/oculus-aiml.json') != '' }}
+        run: |
+          set -eu
+          r=oculus-report/oculus-aiml.json
+          {
+            echo "## Oculus"
+            echo ""
+            echo "Oculus \`${OCULUS_SHA:0:12}\`, exit code ${OCULUS_RC:-?}: **$(jq '.findings | length' "$r") findings** in $(jq '[.findings[].file] | unique | length' "$r") files."
+            echo "The HTML report is in the artifact \`oculus-report\`."
+            echo ""
+            echo "| rule | findings |"
+            echo "|---|---:|"
+            jq -r '.findings | group_by(.rule) | map([.[0].rule, length]) | sort_by(-.[1]) | .[:25][] | "| \(.[0]) | \(.[1]) |"' "$r"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: ${{ always() && hashFiles('oculus-report/*') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: oculus-report
+          path: oculus-report/
+          retention-days: 30
