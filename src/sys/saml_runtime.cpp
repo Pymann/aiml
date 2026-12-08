@@ -204,7 +204,12 @@ bool scan_tree(xmlNodePtr n, std::set<std::string>& ids, std::string& why) {
 
 // xs:dateTime → epoch seconds.  "YYYY-MM-DDThh:mm:ss[.fff][Z|±hh:mm]"; -1 on error.
 long long parse_time(const std::string& s) {
-    int Y, M, D, h, m, sec;
+    int Y;
+    int M;
+    int D;
+    int h;
+    int m;
+    int sec;
     if (s.size() < 19 || sscanf(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) != 6) {
         return -1;
     }
@@ -216,7 +221,8 @@ long long parse_time(const std::string& s) {
     size_t p = 19;
     if (p < s.size() && s[p] == '.') { ++p; while (p < s.size() && isdigit(static_cast<unsigned char>(s[p]))) { ++p; } }
     if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
-        int oh = 0, om = 0;
+        int oh = 0;
+        int om = 0;
         if (sscanf(s.c_str() + p + 1, "%2d:%2d", &oh, &om) != 2) { return -1; }
         const long long off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
         epoch -= off;
@@ -449,8 +455,10 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     const xmlNodePtr respSig = child(resp, NS_DS, "Signature");
     const xmlNodePtr assSig = child(assertion, NS_DS, "Signature");
     if (!respSig && !assSig) { return fail("the response is not signed"); }
-    bool respOk = false, assOk = false;
-    std::string respWhy, assWhy;
+    bool respOk = false;
+    bool assOk = false;
+    std::string respWhy;
+    std::string assWhy;
     if (respSig) { respWhy = verify_enveloped(doc, resp, respSig, idp_cert_pem); respOk = respWhy.empty(); }
     if (assSig)  { assWhy  = verify_enveloped(doc, assertion, assSig, idp_cert_pem); assOk = assWhy.empty(); }
     // A present but invalid signature always fails — never fall back to the other one.
@@ -486,7 +494,8 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
         if (na < 0) { return fail("invalid NotOnOrAfter"); }
         if (now - skew >= na) { return fail("Assertion has expired"); }
     }
-    bool audienceOk = false, sawRestriction = false;
+    bool audienceOk = false;
+    bool sawRestriction = false;
     for (xmlNodePtr ar = conds->children; ar; ar = ar->next) {
         if (!is_el(ar, NS_A, "AudienceRestriction")) { continue; }
         sawRestriction = true;

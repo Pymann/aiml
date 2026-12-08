@@ -203,7 +203,8 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
     }
     std::vector<std::string> envStore;
     for (const auto& kv : env) { envStore.push_back(kv.first + "=" + kv.second); }
-    std::vector<char*> envp, argv;
+    std::vector<char*> envp;
+    std::vector<char*> argv;
     for (std::string& s : envStore) { envp.push_back(s.data()); }
     envp.push_back(nullptr);
     std::vector<std::string> argStore = args;
@@ -347,27 +348,47 @@ struct Pin {
 bool isCSource(const std::string& ext) { return ext == ".c" || ext == ".cc" || ext == ".cpp" || ext == ".cxx"; }
 
 struct AptPkg {
-    std::string name, version, arch, digest;
+    std::string name;
+    std::string version;
+    std::string arch;
+    std::string digest;
     bool required = true;
 };
 
 struct GitPkg {
-    std::string name, repo, ref, digest;
+    std::string name;
+    std::string repo;
+    std::string ref;
+    std::string digest;
     std::vector<std::vector<std::string>> setup;
     bool required = true;
 };
 
 struct Config {
-    std::string file, name, outputType;
+    std::string file;
+    std::string name;
+    std::string outputType;
     std::vector<Pin> pins;
-    std::vector<std::string> sources, linkerFlags, libraries, libraryPaths, assets;
-    std::vector<std::string> includes, defines;
+    std::vector<std::string> sources;
+    std::vector<std::string> linkerFlags;
+    std::vector<std::string> libraries;
+    std::vector<std::string> libraryPaths;
+    std::vector<std::string> assets;
+    std::vector<std::string> includes;
+    std::vector<std::string> defines;
     std::vector<std::string> aimlDefines;   // spec/72 F72-1: --define=<name>=<JSON>
-    std::string compiler, linker, script, mapFile;
-    std::vector<std::string> compilerFlags, warnings;
-    std::string langStd, optimization = "0";
-    bool debug = true, werror = false;
-    bool rpath = true, inCwd = false;
+    std::string compiler;
+    std::string linker;
+    std::string script;
+    std::string mapFile;
+    std::vector<std::string> compilerFlags;
+    std::vector<std::string> warnings;
+    std::string langStd;
+    std::string optimization = "0";
+    bool debug = true;
+    bool werror = false;
+    bool rpath = true;
+    bool inCwd = false;
     int jobs = 0;
     std::vector<std::string> env;   // K=V, expanded
     std::map<std::string, std::string> hooks;   // stage → .aiml file
@@ -401,7 +422,8 @@ bool parseVersion(std::string text, std::vector<unsigned long>& out) {
 int compareVersions(const std::vector<unsigned long>& a, const std::vector<unsigned long>& b) {
     const size_t n = std::max(a.size(), b.size());
     for (size_t i = 0; i < n; ++i) {
-        const unsigned long x = i < a.size() ? a[i] : 0, y = i < b.size() ? b[i] : 0;
+        const unsigned long x = i < a.size() ? a[i] : 0;
+        const unsigned long y = i < b.size() ? b[i] : 0;
         if (x != y) { return x < y ? -1 : 1; }
     }
     return 0;
@@ -459,8 +481,13 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
     if (pin.ops.empty()) { refuse(where + " is empty (spec/68 F68-115)"); }
     if (n["eq"] && pin.ops.size() > 1) { refuse(where + ": eq stands alone (spec/68 F68-115)"); }
     // Empty range: the highest lower bound against the lowest upper bound.
-    std::vector<unsigned long> lo, hi, w;
-    bool haveLo = false, haveHi = false, loStrict = false, hiStrict = false;
+    std::vector<unsigned long> lo;
+    std::vector<unsigned long> hi;
+    std::vector<unsigned long> w;
+    bool haveLo = false;
+    bool haveHi = false;
+    bool loStrict = false;
+    bool hiStrict = false;
     for (const auto& op : pin.ops) {
         parseVersion(op.second, w);
         if (op.first == "gt" || op.first == "ge") {
@@ -653,7 +680,8 @@ Config load(const std::string& file) {
         c.hooks[stage] = hook;
     }
 
-    YAML::Node comp = d["compiler"], link = d["linker"];
+    YAML::Node comp = d["compiler"];
+    YAML::Node link = d["linker"];
     bool hasC = false;
     for (const std::string& s : c.sources) { hasC = hasC || isCSource(fs::path(s).extension().string()); }
     c.compiler = expand(scalar(comp ? comp["name"] : YAML::Node(), hasC ? "cc" : "$AIML"));
@@ -708,7 +736,8 @@ Config load(const std::string& file) {
     for (const std::string& p : strings(d["search_paths"])) { c.includes.push_back("-I" + expand(p)); }
     if (d["defines"] && d["defines"].IsMap()) {
         for (const auto& kv : d["defines"]) {
-            std::string k = kv.first.as<std::string>(), v = scalar(kv.second);
+            std::string k = kv.first.as<std::string>();
+            std::string v = scalar(kv.second);
             c.defines.push_back(v.empty() ? "-D" + k : "-D" + k + "=" + v);
             c.aimlDefines.push_back("--define=" + k + "=" + toJson(kv.second));   // spec/72 F72-1
         }
@@ -812,7 +841,8 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
         if (p.arch != "all") { arches.push_back("all"); }
         for (const std::string& a : arches) {
             std::string fname = p.name + "_" + bare + "_" + a + ".deb";
-            std::string url = base + "/" + fname, err;
+            std::string url = base + "/" + fname;
+            std::string err;
             if (venv::download(url, (dl / fname).string(), err)) { fromWhere = url; break; }
             fs::remove(dl / fname, ec);
             tried += ", " + url;
@@ -834,7 +864,8 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
             std::string base = kurl;
             while (!base.empty() && base.back() == '/') { base.pop_back(); }
             std::string url = base + "/generic/apt/" + p.name + "/" + p.arch + "/" + p.digest + ".deb";
-            std::string fname = p.name + "_" + p.arch + ".deb", err;
+            std::string fname = p.name + "_" + p.arch + ".deb";
+            std::string err;
             if (venv::download(url, (dl / fname).string(), err)) { fromWhere = "kontor " + url; }
             else { fs::remove(dl / fname, ec); tried += ", " + url; }
         }
@@ -1009,7 +1040,8 @@ std::string rpathEntry(const std::string& dir) {
     }
     fs::path alias = cache / "rpath";
     for (const auto& part : rel) {
-        std::string s = part.string(), esc;
+        std::string s = part.string();
+        std::string esc;
         for (char ch : s) { esc += ch == ':' ? std::string("%3a") : std::string(1, ch); }
         alias /= esc;
     }
@@ -1099,7 +1131,8 @@ void checkPins(const Config& c) {
         haveRecord = true;
     }
     for (const Pin& pin : c.pins) {
-        std::string found, reason;
+        std::string found;
+        std::string reason;
         if (pin.kind == "compiler") {
             // The aiml compiler: c.compiler, unless C/C++ sources made that the C compiler.
             bool hasC = false;
@@ -1161,7 +1194,8 @@ std::vector<std::string> depfile(const fs::path& d) {
 
 // F68-112: compile again or not.
 bool upToDate(const fs::path& src, const fs::path& obj, const Config& c) {
-    bool have = false, e = false;
+    bool have = false;
+    bool e = false;
     auto objT = mtime(obj, have);
     if (!have) { return false; }
     if (mtime(src, e) > objT || !e) { return false; }
@@ -1250,7 +1284,9 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
     fs::path cwd = fs::current_path();
     fs::path dir = cwd / "out" / safeName(c.name);           // F68-83
 
-    std::vector<std::string> cSrcs, aimlSrcs, givenObjs;
+    std::vector<std::string> cSrcs;
+    std::vector<std::string> aimlSrcs;
+    std::vector<std::string> givenObjs;
     for (const std::string& src : c.sources) {
         std::string ext = fs::path(src).extension().string();
         if (ext == ".o") { givenObjs.push_back(fs::absolute(src).string()); }
@@ -1477,7 +1513,9 @@ int compileCommands(const std::vector<std::string>& configs, const std::string& 
 
 int command(int argc, char** argv) {
     std::vector<std::string> configs;
-    bool all = false, strip = false, run = false;
+    bool all = false;
+    bool strip = false;
+    bool run = false;
     std::vector<std::string> fwd;   // spec/75 F75-4: args after `--`, forwarded to the entrypoint
     int jobs = 0;
     for (int i = 0; i < argc; ++i) {

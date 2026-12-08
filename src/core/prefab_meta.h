@@ -15,13 +15,17 @@ struct ChildMeta {
     std::string loc;      // "file:line:column: " of the CHILD (spec/49 F49-100)
     std::string name;
     std::string type;
-    float pos_x = 0, pos_y = 0, width = 0, height = 0;
+    float pos_x = 0;
+    float pos_y = 0;
+    float width = 0;
+    float height = 0;
     bool visible = true;
 };
 
 struct Meta {
     std::string loc;      // location of the prefab declaration
-    float width = 0, height = 0;
+    float width = 0;
+    float height = 0;
     bool inputTransparent = false;
     bool draggable = false;
     std::vector<ChildMeta> children;

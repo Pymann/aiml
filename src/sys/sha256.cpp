@@ -39,8 +39,14 @@ void transform(Ctx* c, const uint8_t* d) {
         const uint32_t s1 = rotr(m[i-2],17) ^ rotr(m[i-2],19) ^ (m[i-2] >> 10);
         m[i] = m[i-16] + s0 + m[i-7] + s1;
     }
-    uint32_t a=c->state[0],b=c->state[1],cc=c->state[2],dd=c->state[3];
-    uint32_t e=c->state[4],f=c->state[5],g=c->state[6],h=c->state[7];
+    uint32_t a=c->state[0];
+    uint32_t b=c->state[1];
+    uint32_t cc=c->state[2];
+    uint32_t dd=c->state[3];
+    uint32_t e=c->state[4];
+    uint32_t f=c->state[5];
+    uint32_t g=c->state[6];
+    uint32_t h=c->state[7];
     for (uint32_t i = 0; i < 64; ++i) {
         const uint32_t S1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25);
         const uint32_t ch = (e & f) ^ (~e & g);

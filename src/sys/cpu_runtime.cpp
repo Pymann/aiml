@@ -46,7 +46,8 @@ int32_t read_physical(int32_t logical) {
     for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (have_mask && !CPU_ISSET(cpu, &set)) { continue; }
         char path[160];
-        long pkg = 0, core = -1;
+        long pkg = 0;
+        long core = -1;
         snprintf(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
         FILE* f = fopen(path, "r");
@@ -90,7 +91,8 @@ int32_t read_quota(int32_t logical) {
             }
         }
     }
-    long v1_quota = -1, v1_period = 0;
+    long v1_quota = -1;
+    long v1_period = 0;
     if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r")) {
         if (fscanf(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
         fclose(f);

@@ -711,7 +711,8 @@ void Compiler::checkFrameBlocking(Program* prog) {
         }
         std::string recv = fname.substr(0, dot);
         std::string rest = fname.substr(dot + 1);
-        std::string method = rest, midField;
+        std::string method = rest;
+        std::string midField;
         auto d2 = rest.rfind('.');
         if (d2 != std::string::npos) { midField = rest.substr(0, d2); method = rest.substr(d2 + 1); }
         std::string recvType;
@@ -1504,7 +1505,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
                 op=="child_contains"||op=="set_child_font_size") { return "interaction"; }
             return nullptr;
         };
-        std::string curClass, curDef;
+        std::string curClass;
+        std::string curDef;
         std::map<std::string, std::string> bwLocals;   // local var -> prefab (per method)
         // resolvePrefab: the prefab a value expression yields, if statically known
         // (literal instantiate, spawn-helper call, or a tracked local).
@@ -2564,7 +2566,8 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
                     if (!maskMatches(r->on, path[i])) { continue; }
                     if (!beforeMatches(r->before, prefix)) { continue; }
                     if (!afterMatches(r, suffix)) { continue; }
-                    int sc = specificity(r), w = r->weight;
+                    int sc = specificity(r);
+                    int w = r->weight;
                     if (!best || sc > bestScore || (sc == bestScore && w > bestWeight)) {
                         best = r; bestScore = sc; bestWeight = w; tie = false;
                     } else if (sc == bestScore && w == bestWeight) { tie = true; }
@@ -2825,7 +2828,8 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
             for (auto* r : rules) {
                 if (!maskMatches(r->on, onTok) || !beforeMatches(r->before, prefix) ||
                     !afterMatches(r, suffix)) { continue; }
-                int sc = specificity(r), w = r->weight;
+                int sc = specificity(r);
+                int w = r->weight;
                 if (!best || sc > bs || (sc == bs && w > bw)) { best = r; bs = sc; bw = w; tie = false; }
                 else if (sc == bs && w == bw) { tie = true; }
             }
@@ -3894,7 +3898,8 @@ void Compiler::checkClassGroups(Program* prog) {
                     LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': instance '" +
                               inst.instanceName + "' lists sees '" + s + "' twice.");
                 // Strip an optional `:Iface` suffix (interface-typed edge, §5.2).
-                std::string tpart = s, iface;
+                std::string tpart = s;
+                std::string iface;
                 const auto colon = tpart.find(':');
                 if (colon != std::string::npos) { iface = tpart.substr(colon + 1); tpart = tpart.substr(0, colon); }
                 if (!iface.empty() && !ctx.interfaces.count(iface) &&
@@ -3915,7 +3920,8 @@ void Compiler::checkClassGroups(Program* prog) {
                 }
                 // Cross-group `subgroup.instance` — must resolve to an EXPORTED
                 // instance of an embedded subgroup (spec/58 §6 encapsulation).
-                std::string sgName = tpart.substr(0, dot), tgt = tpart.substr(dot + 1);
+                std::string sgName = tpart.substr(0, dot);
+                std::string tgt = tpart.substr(dot + 1);
                 std::string sgType;
                 for (auto& sg : g->subgroups) { if (sg.first == sgName) { sgType = sg.second; } }
                 if (sgType.empty()) {
@@ -3927,7 +3933,8 @@ void Compiler::checkClassGroups(Program* prog) {
                 auto git = groupByName.find(sgType);
                 if (git == groupByName.end()) { continue; }   // unknown group already reported
                 ClassGroupDecl* const cg = git->second;
-                bool found = false, exported = cg->exports.empty();
+                bool found = false;
+                bool exported = cg->exports.empty();
                 for (auto& gi : cg->instances) { if (gi.instanceName == tgt) { found = true; } }
                 for (auto& e : cg->exports)     { if (e == tgt) { exported = true; } }
                 if (!found)
@@ -3938,7 +3945,8 @@ void Compiler::checkClassGroups(Program* prog) {
                               "' — '" + tgt + "' is not exported by group '" + sgType +
                               "' (spec/58 §6).");
             }
-            std::set<std::string> baseMethods, visited;
+            std::set<std::string> baseMethods;
+            std::set<std::string> visited;
             collectMethods(inst.className, baseMethods, visited);
             for (auto& fn : inst.functions) {
                 if (baseMethods.count(fn->name))
@@ -4033,7 +4041,8 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                 if (pit != portClassOf.end()) { memberName = s; baseType = pit->second; return true; }
                 return false;
             }
-            std::string sgName = s.substr(0, dot), tgt = s.substr(dot + 1);
+            std::string sgName = s.substr(0, dot);
+            std::string tgt = s.substr(dot + 1);
             std::string sgType = subgTypeOf(sgName);
             if (sgType.empty()) { return false; }
             auto git = groupByName.find(sgType);
@@ -4060,7 +4069,9 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                 // calls hit the base API.  Cross-group `subgroup.instance` targets
                 // resolve to the child's exported instance base.  Skip a dangling
                 // target (already reported) so synthesis never builds a `ptr<>`.
-                std::string mName, baseType, iface;
+                std::string mName;
+                std::string baseType;
+                std::string iface;
                 if (!resolveSees(s, mName, baseType, iface)) { continue; }
                 // If the base class already declares a member of this name, the
                 // classgroup WIRES that member (phase 1) instead of synthesizing a
@@ -4274,7 +4285,9 @@ void Compiler::synthesizeClassGroups(Program* prog) {
         for (auto& inst : g->instances) {
             if (inst.sees.empty()) { continue; }
             for (auto& s : inst.sees) {
-                std::string mName, baseType, iface;
+                std::string mName;
+                std::string baseType;
+                std::string iface;
                 if (!resolveSees(s, mName, baseType, iface)) { continue; }   // dangling — reported
                 // Access path to the concrete target instance (strip any :Iface).
                 std::string tpart = s;
@@ -4290,7 +4303,8 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                 } else {
                     // Cross-group: read the child's instance off the subgroup member
                     // through a one-level local.
-                    std::string sgName = tpart.substr(0, dot), tgt = tpart.substr(dot + 1);
+                    std::string sgName = tpart.substr(0, dot);
+                    std::string tgt = tpart.substr(dot + 1);
                     std::string local = "sc_" + sgName;
                     if (declaredSubgLocals.insert(local).second) {
                         body += "      - decl: [" + local + ", ptr<" + subgTypeOf(sgName) +
@@ -6553,7 +6567,8 @@ void Compiler::visitTopLevel(Node* node) {
             // ── Widget↔model binding (spec 44.6 §5d): resolve c.bind against
             //    the prefab's `binds:` model → field byte offset + type tag
             //    (0=i32, 1=f32, 2=string, 3=enum), baked into the child JSON. ──
-            int bindOffset = -1, bindTag = -1;
+            int bindOffset = -1;
+            int bindTag = -1;
             if (!c.bind.empty()) {
                 if (prefab->binds.empty()) {
                     LOG_ERROR(ctx.fmtLoc(prefab->sourceNode) + "prefab '" + prefab->name +

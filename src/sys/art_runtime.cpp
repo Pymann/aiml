@@ -319,7 +319,8 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
     if (!rgba) { return nullptr; }
     int64_t wh = aiml_img_decode(rgba, src->data, src->size);
     if (wh <= 0) { art_scratch_free(rgba); return nullptr; }
-    const int w = (int)(wh >> 32), h = (int)(uint32_t)wh;
+    const int w = (int)(wh >> 32);
+    const int h = (int)(uint32_t)wh;
     art_flip_rows((uint8_t*)rgba->data, w, h);   // match the engine's bottom-up convention
     void* const tex = aiml_gl_create_texture_raw(w, h, (const uint8_t*)rgba->data);
     art_scratch_free(rgba);
@@ -382,7 +383,8 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
-    const int sw = (int)(wh >> 32), sh = (int)(uint32_t)wh;
+    const int sw = (int)(wh >> 32);
+    const int sh = (int)(uint32_t)wh;
 
     // resize/crop → EXACT dw×dh RGBA
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
@@ -403,7 +405,8 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
 // pick_source stashes the FULL decoded RGBA so the editor can re-crop it live at
 // any pan offset (preview) and encode the final WebP once, at save.
 static AimlArtBuf* g_art_src = nullptr;   // full decoded RGBA of the picked image
-static int         g_art_src_w = 0, g_art_src_h = 0;
+static int g_art_src_w = 0;
+static int g_art_src_h = 0;
 
 // Open a file picker, decode the chosen image, and stash it as the pan source.
 // Returns 1 on success, 0 on cancel/failure.

@@ -167,8 +167,16 @@ static inline uint32_t rmd_fr(int r, uint32_t x, uint32_t y, uint32_t z) {
 }
 
 static void rmd160_compress(uint32_t* h, const uint32_t* w) {
-    uint32_t al=h[0],bl=h[1],cl=h[2],dl=h[3],el=h[4];
-    uint32_t ar=h[0],br=h[1],cr=h[2],dr=h[3],er=h[4];
+    uint32_t al=h[0];
+    uint32_t bl=h[1];
+    uint32_t cl=h[2];
+    uint32_t dl=h[3];
+    uint32_t el=h[4];
+    uint32_t ar=h[0];
+    uint32_t br=h[1];
+    uint32_t cr=h[2];
+    uint32_t dr=h[3];
+    uint32_t er=h[4];
     for (int i = 0; i < 80; i++) {
         const int r = i / 16;
         const uint32_t tl = ROL32(al + rmd_f(i, bl, cl, dl) + w[kRmdRL[i]] + kRmdKL[r], kRmdSL[i]) + el;
@@ -233,8 +241,11 @@ static const int kKeccakRotc[24] = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,2
 #define ROL64(x,n) (((x)<<(n))|((x)>>(64-(n))))
 
 static void keccak_f1600(uint64_t st[25]) {
-    int i, j, r;
-    uint64_t t, bc[5];
+    int i;
+    int j;
+    int r;
+    uint64_t t;
+    uint64_t bc[5];
     for (r = 0; r < 24; r++) {
         /* θ */
         for (i = 0; i < 5; i++) {
@@ -379,7 +390,8 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
 // (length itself is not secret for fixed-size tokens).
 int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
     if (!a || !b) { return (a == b) ? 1 : 0; }
-    size_t la = strlen(a), lb = strlen(b);
+    size_t la = strlen(a);
+    size_t lb = strlen(b);
     if (la != lb) { return 0; }
     return CRYPTO_memcmp(a, b, la) == 0 ? 1 : 0;
 }

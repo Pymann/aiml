@@ -44,7 +44,8 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
     if (!dst->data || dst->cap <= 0) { return 0; }
 
-    int w = 0, h = 0;
+    int w = 0;
+    int h = 0;
     uint8_t* rgba = nullptr;
     const bool is_webp = (src_len >= 12 &&
         memcmp(src_data, "RIFF", 4) == 0 &&
@@ -175,7 +176,10 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
     } else {
         // COVER-crop: crop rectangle of the source matching the target aspect,
         // positioned by panx/pany along the overflowing axis.
-        int cw, ch, cx, cy;
+        int cw;
+        int ch;
+        int cx;
+        int cy;
         if ((int64_t)sw * dh > (int64_t)sh * dw) {   // source is wider → crop width
             ch = sh; cw = (int)((int64_t)sh * dw / dh);
         } else {                                     // source is taller → crop height

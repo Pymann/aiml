@@ -89,7 +89,8 @@ protected:
     }
     std::unique_ptr<Input> raw_;
     std::vector<unsigned char> in_;
-    size_t pos_ = 0, len_ = 0;
+    size_t pos_ = 0;
+    size_t len_ = 0;
     bool eof_ = false;
 };
 
@@ -123,7 +124,8 @@ public:
     }
 private:
     z_stream z_;
-    bool ok_ = false, done_ = false;
+    bool ok_ = false;
+    bool done_ = false;
 };
 
 class XzInput : public Decoder {
@@ -152,7 +154,8 @@ public:
     }
 private:
     lzma_stream s_ = LZMA_STREAM_INIT;
-    bool ok_ = false, done_ = false;
+    bool ok_ = false;
+    bool done_ = false;
 };
 
 class ZstdInput : public Decoder {
@@ -275,7 +278,8 @@ std::string text(const unsigned char* field, size_t len) {
 }
 
 bool checksum_ok(const unsigned char* h) {
-    uint64_t want = number(h + 148, 8), sum = 0;
+    uint64_t want = number(h + 148, 8);
+    uint64_t sum = 0;
     for (int i = 0; i < 512; ++i) { sum += (i >= 148 && i < 156) ? ' ' : h[i]; }
     return sum == want;
 }
@@ -291,7 +295,8 @@ void pax_records(const std::string& data, std::string& path, std::string& link, 
         std::string rec = data.substr(space + 1, at + len - space - 2);   // without the "\n"
         const size_t eq = rec.find('=');
         if (eq != std::string::npos) {
-            std::string key = rec.substr(0, eq), value = rec.substr(eq + 1);
+            std::string key = rec.substr(0, eq);
+            std::string value = rec.substr(eq + 1);
             if (key == "path") { path = value; }
             else if (key == "linkpath") { link = value; }
             else if (key == "size") { size = strtoull(value.c_str(), nullptr, 10); has_size = true; }
@@ -326,7 +331,10 @@ private:
     Input& in_;
     int root_;
     bool seen_ = false;
-    std::string long_name_, long_link_, pax_path_, pax_link_;
+    std::string long_name_;
+    std::string long_link_;
+    std::string pax_path_;
+    std::string pax_link_;
     uint64_t pax_size_ = 0;
     bool pax_has_size_ = false;
     std::vector<DirTimes> dirs_;

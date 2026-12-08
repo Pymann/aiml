@@ -383,7 +383,8 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     if (!in) { return -1; }
     FILE* const out = std::fopen(dst, "ab");
     if (!out) { std::fclose(in); return -1; }
-    struct stat in_st {}, out_st {};
+    struct stat in_st {};
+    struct stat out_st {};
     if (::fstat(::fileno(in), &in_st) == 0 && ::fstat(::fileno(out), &out_st) == 0 &&
         in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino) {
         std::fclose(in); std::fclose(out); return -1;  // same file via another path

@@ -601,7 +601,8 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
         static const char* order[] = {"create", "content", "gauge", "motion", "visibility", "interaction"};
         for (const std::string& key : oit->second) {
             size_t tab = key.find('\t');
-            std::string cls = key.substr(0, tab), fld = key.substr(tab + 1);
+            std::string cls = key.substr(0, tab);
+            std::string fld = key.substr(tab + 1);
             out << "    owner: " << (cls.empty() ? "(global)" : cls) << "." << fld << "\n";
             auto fit = fieldOps.find(key);
             std::set<std::string> buckets;
@@ -651,7 +652,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             }
         }
     };
-    int total = 0, reached = 0, dead = 0;
+    int total = 0;
+    int reached = 0;
+    int dead = 0;
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
         ++total;
@@ -758,7 +761,8 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
         os << "\n==== COLLECTIONS (list<prefab_instance> fields) ====\n";
         for (auto& kv : colls) {
             const size_t tab = kv.first.find('\t');
-            std::string cls = kv.first.substr(0, tab), fld = kv.first.substr(tab + 1);
+            std::string cls = kv.first.substr(0, tab);
+            std::string fld = kv.first.substr(tab + 1);
             if (!filter.empty() && !icontains(cls, filter)) { continue; }
             os << (cls.empty() ? "" : cls + ".") << fld << "   element: "
                << (kv.second.elem.empty() ? "? (filled via helper/param — not resolved)" : kv.second.elem)
@@ -792,7 +796,8 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
         // a scene filter, so e.g. net_play_card is never hidden from a board view.
         for (auto& kv : actions) {
             const size_t tab = kv.first.find('\t');
-            std::string cls = kv.first.substr(0, tab), def = kv.first.substr(tab + 1);
+            std::string cls = kv.first.substr(0, tab);
+            std::string def = kv.first.substr(tab + 1);
             os << "  " << (cls.empty() ? "" : cls + ".") << def << "  ->  ";
             bool first = true;
             for (auto& n : kv.second) { if (!first) { os << ", "; } first = false; os << n; }
@@ -809,7 +814,8 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             std::vector<std::string> hs;
             for (auto& h : kv.second) {
                 const size_t tab = h.find('\t');
-                std::string cls = h.substr(0, tab), def = h.substr(tab + 1);
+                std::string cls = h.substr(0, tab);
+                std::string def = h.substr(tab + 1);
                 if (!filter.empty() && !icontains(cls, filter)) { continue; }
                 hs.push_back((cls.empty() ? "" : cls + ".") + def);
             }
@@ -827,7 +833,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     }
 
     // ── Interaction summary: buttons and drag-and-drop across the build ──
-    int btnTotal = 0, btnUnwired = 0, dragPrefabs = 0;
+    int btnTotal = 0;
+    int btnUnwired = 0;
+    int dragPrefabs = 0;
     std::vector<std::string> unwired;   // "Prefab.button" never polled anywhere
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
@@ -1738,7 +1746,8 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         std::string hint;
         try {
             std::ifstream hin(filename);
-            std::string line, hits;
+            std::string line;
+            std::string hits;
             int ln = 0;
             while (std::getline(hin, line)) {
                 ++ln;

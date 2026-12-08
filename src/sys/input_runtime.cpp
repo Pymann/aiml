@@ -29,8 +29,10 @@ struct AimlInputEvent {
     const char* key;        /* static string literal (AIML key name) */
     int32_t     btn;        /* mouse button index */
     int32_t     _pad;
-    float       pos_x, pos_y;
-    float       scroll_x, scroll_y;
+    float pos_x;
+    float pos_y;
+    float scroll_x;
+    float scroll_y;
     char        char_buf[8];    /* UTF-8 char for "text" events (NUL-terminated) */
 };
 
@@ -85,13 +87,18 @@ struct AimlInputState {
     uint8_t cancel_latch[AIML_MAX_MOUSE];   /* spec/44_0 §2.2: aborted press, NOT a release */
 
     /* Mouse position and delta */
-    double curr_pos_x, curr_pos_y;
-    double prev_pos_x, prev_pos_y;
-    float  delta_x, delta_y;
+    double curr_pos_x;
+    double curr_pos_y;
+    double prev_pos_x;
+    double prev_pos_y;
+    float delta_x;
+    float delta_y;
 
     /* Scroll accumulator (filled by callback; drained per frame) */
-    float  scroll_accum_x, scroll_accum_y;
-    float  scroll_this_x,  scroll_this_y;
+    float scroll_accum_x;
+    float scroll_accum_y;
+    float scroll_this_x;
+    float scroll_this_y;
 
     /* Gamepad (polled each frame) */
     GLFWgamepadstate curr_gamepad[AIML_MAX_GAMEPADS];
@@ -111,7 +118,8 @@ struct AimlInputState {
         SrcType     src;
         int         glfw_key;
         int         component;     /* mouse: 0=x, 1=y */
-        int         pad, axis_idx;
+        int pad;
+        int axis_idx;
         float       scale;
     };
     std::vector<AxisEntry> axes;
@@ -121,7 +129,8 @@ struct AimlInputState {
         SrcType     src;
         int         glfw_key;
         int         mouse_btn;
-        int         pad, btn_idx;
+        int pad;
+        int btn_idx;
     };
     std::vector<ActionEntry> actions;
 
@@ -132,10 +141,14 @@ struct AimlInputState {
         bool  started_this_frame; /* active became true this polling cycle */
         bool  ended_this_frame;   /* drag ended this polling cycle (release) */
         bool  cancelled_this_frame; /* drag aborted this polling cycle (no drop) */
-        float origin_x, origin_y; /* cursor pos when button pressed */
-        float start_x, start_y;   /* press point of the drag that STARTED this frame */
-        float end_x, end_y;       /* cursor pos at the release that ended the drag */
-        float acc_x, acc_y;       /* total delta from origin */
+        float origin_x;
+        float origin_y; /* cursor pos when button pressed */
+        float start_x;
+        float start_y;   /* press point of the drag that STARTED this frame */
+        float end_x;
+        float end_y;       /* cursor pos at the release that ended the drag */
+        float acc_x;
+        float acc_y;       /* total delta from origin */
     };
     ButtonDragState drag[AIML_MAX_MOUSE] = {};
     void*  drag_payload   = nullptr;
@@ -709,9 +722,11 @@ void aiml_input_update(void) {
 
     if (g_input->captured) {
         /* Re-center cursor so delta doesn't saturate */
-        int w, h;
+        int w;
+        int h;
         glfwGetWindowSize(g_input->window, &w, &h);
-        double cx = w * 0.5, cy = h * 0.5;
+        double cx = w * 0.5;
+        double cy = h * 0.5;
         glfwSetCursorPos(g_input->window, cx, cy);
         g_input->curr_pos_x = cx;
         g_input->curr_pos_y = cy;

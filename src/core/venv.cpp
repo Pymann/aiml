@@ -164,14 +164,19 @@ int usage() {
 
 // What a repository declares (F68-54).
 struct Manifest {
-    std::string name, version, package;
-    std::vector<std::string> programs, libraries;
+    std::string name;
+    std::string version;
+    std::string package;
+    std::vector<std::string> programs;
+    std::vector<std::string> libraries;
     std::vector<std::string> configs;   // empty: `build --all` (F68-53)
 };
 
 // What the venv remembers per installed tool (F68-56).
 struct Record {
-    std::string source, commit, version;
+    std::string source;
+    std::string commit;
+    std::string version;
     std::vector<std::string> files;   // relative to the venv
 };
 
@@ -758,14 +763,17 @@ int cmdInstallAll(const fs::path& root, const std::string& kontorUrl) {
         return fail("install --all needs a source: --kontor <url> (spec/68 F68-66) or --path <dir> "
                     "(F68-68)");
     }
-    std::string base = kontorBase(kontorUrl), err;
+    std::string base = kontorBase(kontorUrl);
+    std::string err;
     std::vector<std::pair<std::string, std::string>> projects;
     if (!kontorGraph(base, "", projects, err)) { return fail(err); }
     if (projects.empty()) {
         std::cout << "kontor at " << base << " holds no project" << std::endl;
         return 0;
     }
-    int installed = 0, skipped = 0, failed = 0;
+    int installed = 0;
+    int skipped = 0;
+    int failed = 0;
     for (const auto& p : projects) {
         // Looked at before installing, which fetches the archive a second
         // time: kontor may serve other bytes under the same version, so a
@@ -810,7 +818,9 @@ int cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
         }
         std::sort(tools.begin(), tools.end());
     }
-    int installed = 0, skipped = 0, failed = 0;
+    int installed = 0;
+    int skipped = 0;
+    int failed = 0;
     for (const fs::path& t : tools) {
         if (!fs::is_regular_file(t / "aiml.tool.json", ec)) {
             std::cout << "  - " << t.filename().string() << ": no aiml.tool.json — not an aiml tool"
@@ -844,7 +854,8 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
     fs::path recAt = recordFile(root);
     Records recs = readRecords(recAt);
 
-    std::string source, commit;
+    std::string source;
+    std::string commit;
     fs::path srcDir;
     std::error_code ec;
     if (!gitUrl.empty()) {
@@ -871,7 +882,9 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
         // F68-60…65.  The digest is only known once the bytes are here, so the
         // no-op of F68-57 comes after the fetch — it saves the build, which is
         // what costs.
-        std::string base = kontorBase(kontorUrl), err, version = wantVersion;
+        std::string base = kontorBase(kontorUrl);
+        std::string err;
+        std::string version = wantVersion;
         if (version.empty()) {
             std::vector<std::pair<std::string, std::string>> found;
             if (!kontorGraph(base, name, found, err)) { return fail(err); }
@@ -994,7 +1007,8 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
         cache = ec_env && *ec_env ? fs::weakly_canonical(fs::absolute(ec_env), ec)
                                   : fs::weakly_canonical(srcDir / "__exodus_cache", ec);
         std::map<std::string, fs::path> wanted;   // SONAME → real file
-        bool askedLdd = false, haveLdd = true;
+        bool askedLdd = false;
+        bool haveLdd = true;
         auto never = [](const std::string& so) {
             static const char* const kSystem[] = {"libc.so", "libm.so", "libpthread.so", "libdl.so",
                                                   "librt.so", "ld-linux", "linux-vdso", "libresolv.so",
@@ -1156,7 +1170,8 @@ bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::
         std::string rel = out.substr(at, end - at);
         at = end + 1;
         if (rel.empty()) { continue; }
-        fs::path from = repo / rel, to = stage / rel;
+        fs::path from = repo / rel;
+        fs::path to = stage / rel;
         fs::file_status st = fs::symlink_status(from, ec);
         if (!fs::exists(st)) { continue; }            // deleted in the tree, not yet in git
         fs::create_directories(to.parent_path(), ec);
@@ -1196,7 +1211,8 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
     // it must say the same name and version as aiml.tool.json.
     fs::path manifest = repo / "exodus.json";
     if (fs::is_regular_file(manifest, ec)) {
-        std::string en = jsonField(manifest, "name"), ev = jsonField(manifest, "version");
+        std::string en = jsonField(manifest, "name");
+        std::string ev = jsonField(manifest, "version");
         if (en != man.name || ev != man.version) {
             return fail("exodus.json says " + en + "@" + ev + ", aiml.tool.json says " +
                         man.name + "@" + man.version + " — one version, one name");
@@ -1309,7 +1325,9 @@ fs::path assetDir(const fs::path& root) { return root / "assets"; }
 fs::path assetRecordFile(const fs::path& root) { return root / "lib" / "aiml" / "aiml.assets.json"; }
 
 struct AssetRecord {
-    std::string source, version, digest;
+    std::string source;
+    std::string version;
+    std::string digest;
 };
 using AssetRecords = std::map<std::string, AssetRecord>;
 
@@ -1417,7 +1435,8 @@ void checkAssetTree(const fs::path& tree, bool inArchive, AssetIndex& index,
             problems.push_back(rel + ": a file is <stem>.<ext> with exactly one dot (F68-122)");
             continue;
         }
-        std::string stem = leaf.substr(0, dot), ext = leaf.substr(dot + 1);
+        std::string stem = leaf.substr(0, dot);
+        std::string ext = leaf.substr(dot + 1);
         const AIML::AssetKind kind = AIML::AssetScanner::classify(leaf);
         const bool lowerExt = std::none_of(ext.begin(), ext.end(), [](char c) { return std::isupper(static_cast<unsigned char>(c)); });
         if (kind == AIML::AssetKind::Unknown) {
@@ -1516,7 +1535,8 @@ int cmdAssetPublish(const fs::path& root, const std::string& name, const std::st
     if (ec) { return fail("cannot make " + work.string() + ": " + ec.message()); }
 
     int32_t status = 0;
-    std::string answer, err;
+    std::string answer;
+    std::string err;
     if (!httpCall("GET", url, {}, work / "existing", status, answer, err)) { return fail(err); }
     fs::remove(work / "existing", ec);
     if (status == 200 && !overwrite) {
@@ -1573,7 +1593,8 @@ int cmdAssetInstall(const fs::path& root, const std::string& name, const std::st
     }
     if (!version.empty() && !assetVersion(version)) { return fail("'" + version + "' is no version (F68-122)"); }
     std::error_code ec;
-    std::string err, source;
+    std::string err;
+    std::string source;
     fs::path archive;
     fs::path at = cacheRoot() / "venv_assets" / name / (version.empty() ? std::string("_path") : version);
     fs::create_directories(at, ec);
@@ -1737,7 +1758,9 @@ std::string firstLine(const fs::path& file) {
 fs::path releaseRecordFile(const fs::path& root) { return root / "lib" / "aiml" / "aiml.release.json"; }
 
 struct GithubRelease {
-    std::string tag, archiveUrl, sumUrl;
+    std::string tag;
+    std::string archiveUrl;
+    std::string sumUrl;
     std::vector<long> version;
 };
 
@@ -1818,7 +1841,10 @@ bool fetchTo(const std::string& url, const fs::path& file, std::string& err) {
 // touched; symbols stay, so -rdynamic lookups and backtraces keep working.
 
 struct OciBlob {
-    std::string hex, diffId, title, mediaType;
+    std::string hex;
+    std::string diffId;
+    std::string title;
+    std::string mediaType;
     uint64_t size = 0;
     fs::path path;
 };
@@ -1892,7 +1918,8 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
     for (const LayerEntry& e : entries) {
         struct stat st;
         if (lstat(e.src.c_str(), &st) != 0) { err = "cannot stat " + e.src.string(); return false; }
-        std::string name = e.rel, link;
+        std::string name = e.rel;
+        std::string link;
         char type;
         uint64_t size = 0;
         if (S_ISDIR(st.st_mode)) { type = '5'; name += "/"; }
@@ -1947,7 +1974,8 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
     z_stream zs;
     std::memset(&zs, 0, sizeof zs);
     if (deflateInit2(&zs, 6, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { err = "zlib"; return false; }
-    std::vector<char> inBuf(1 << 20), outBuf(1 << 20);
+    std::vector<char> inBuf(1 << 20);
+    std::vector<char> outBuf(1 << 20);
     int flush = Z_NO_FLUSH;
     do {
         in.read(inBuf.data(), static_cast<std::streamsize>(inBuf.size()));
@@ -2065,7 +2093,8 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         rels.push_back(fs::relative(it->path(), root, ec).generic_string());
     }
     std::sort(rels.begin(), rels.end());
-    std::vector<LayerEntry> libs, own;
+    std::vector<LayerEntry> libs;
+    std::vector<LayerEntry> own;
     bool libsDir = false;
     size_t stripped = 0;
     for (const std::string& rel : rels) {
@@ -2164,7 +2193,8 @@ bool fetchOci(const std::string& base, const std::string& tag, const fs::path& a
     std::error_code ec;
     fs::path manFile = at / "manifest.json";
     int32_t status = 0;
-    std::string body, err;
+    std::string body;
+    std::string err;
     if (!httpCall("GET", base + "/v2/aiml/manifests/" + tag, {}, manFile, status, body, err,
                   {{"Accept", "application/vnd.oci.image.manifest.v1+json"}}, false)) { why = err; return false; }
     if (status != 200) { why = "aiml:" + tag + ": HTTP " + std::to_string(status); return false; }
@@ -2219,7 +2249,10 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
                     std::to_string(curV[0]) + " — another major is a new venv, not an update (F68-131)");
     }
 
-    std::string tag, archiveUrl, sumUrl, source;
+    std::string tag;
+    std::string archiveUrl;
+    std::string sumUrl;
+    std::string source;
     if (kontorUrl.empty()) {
         std::string repo = githubRepo.empty() ? "Pymann/aiml" : githubRepo;
         std::vector<GithubRelease> rels;
@@ -2354,7 +2387,8 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
     const perms data = perms::owner_read | perms::owner_write | perms::group_read | perms::others_read;
     fs::create_directories(root / "lib" / "wasm32", ec);
     for (const std::string& f : files) {
-        fs::path src = rel / f, dst = root / f;
+        fs::path src = rel / f;
+        fs::path dst = root / f;
         fs::create_directories(dst.parent_path(), ec);
         if (fs::is_symlink(fs::symlink_status(src, ec))) {
             fs::path tmp = dst;
@@ -2537,7 +2571,8 @@ bool launchpadFetch(const std::string& name, const std::string& arch,
         std::string url = base + file;
         for (int attempt = 0; attempt < 3; ++attempt) {
             int32_t status = 0;
-            std::string body, e;
+            std::string body;
+            std::string e;
             fs::path to = dl / file;
             const bool ok = httpCall("GET", url, {}, to, status, body, e, {},
                                /*kontorAuth=*/false);
@@ -2690,10 +2725,14 @@ int cmdDepsFetch(const fs::path& root,
         return 0;
     }
 
-    int mirror = 0, launchpad = 0, cached = 0, errors = 0;
+    int mirror = 0;
+    int launchpad = 0;
+    int cached = 0;
+    int errors = 0;
     for (const auto& kv : pins) {
         const Pin& pin = kv.second;
-        std::string how, err;
+        std::string how;
+        std::string err;
         if (!fetchPinnedDeb(cache, pin.name, pin.arch, pin.version, pin.digest,
                             how, err)) {
             std::cerr << "ERROR: " << err << "\n";
@@ -2718,12 +2757,24 @@ int cmdDepsFetch(const fs::path& root,
 }
 
 int command(int argc, char** argv) {
-    std::string dirArg, runtimeArg, verb, name, sub;
-    std::string gitUrl, ref, pathArg, kontorUrl, versionArg;
-    bool all = false, overwrite = false, checkOnly = false;
-    std::string githubRepo, repoArg;
+    std::string dirArg;
+    std::string runtimeArg;
+    std::string verb;
+    std::string name;
+    std::string sub;
+    std::string gitUrl;
+    std::string ref;
+    std::string pathArg;
+    std::string kontorUrl;
+    std::string versionArg;
+    bool all = false;
+    bool overwrite = false;
+    bool checkOnly = false;
+    std::string githubRepo;
+    std::string repoArg;
     std::vector<std::string> tags;
-    bool oci = false, strip = false;
+    bool oci = false;
+    bool strip = false;
     std::vector<std::string> configArgs;   // §12/§13: --config (repeatable)
     std::string cacheArg;                   // §12: --cache
     std::string outputArg;                  // §13: cdb -o/--output

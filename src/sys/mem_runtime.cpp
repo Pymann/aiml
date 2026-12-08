@@ -91,7 +91,8 @@ int64_t aiml_sys_mem_usage(void) {
     // Read RSS from /proc/self/statm (field 1, in pages)
     FILE* const f = fopen("/proc/self/statm", "r");
     if (!f) { return 0; }
-    long pages_total = 0, pages_rss = 0;
+    long pages_total = 0;
+    long pages_rss = 0;
     if (fscanf(f, "%ld %ld", &pages_total, &pages_rss) < 2) {
         fclose(f);
         return 0;

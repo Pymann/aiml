@@ -130,9 +130,12 @@ void aiml_math_quat_axis_angle(const AimlVec3* axis, float angle, AimlQuat* o) {
 
 void aiml_math_quat_euler(float ex, float ey, float ez, AimlQuat* o) {
     /* XYZ order */
-    float cx=cosf(ex*0.5F), sx=sinf(ex*0.5F);
-    float cy=cosf(ey*0.5F), sy=sinf(ey*0.5F);
-    float cz=cosf(ez*0.5F), sz=sinf(ez*0.5F);
+    float cx=cosf(ex*0.5F);
+    float sx=sinf(ex*0.5F);
+    float cy=cosf(ey*0.5F);
+    float sy=sinf(ey*0.5F);
+    float cz=cosf(ez*0.5F);
+    float sz=sinf(ez*0.5F);
     o->x = sx*cy*cz + cx*sy*sz;
     o->y = cx*sy*cz - sx*cy*sz;
     o->z = cx*cy*sz + sx*sy*cz;
@@ -161,8 +164,13 @@ void aiml_math_quat_inverse(const AimlQuat* q, AimlQuat* o) {
 
 void aiml_math_quat_rotate_vec3(const AimlQuat* q, const AimlVec3* v, AimlVec3* o) {
     /* Rodrigues' rotation formula: q v q* */
-    const float qx=q->x, qy=q->y, qz=q->z, qw=q->w;
-    const float vx=v->x, vy=v->y, vz=v->z;
+    const float qx=q->x;
+    const float qy=q->y;
+    const float qz=q->z;
+    const float qw=q->w;
+    const float vx=v->x;
+    const float vy=v->y;
+    const float vz=v->z;
     const float tx = 2*(qy*vz - qz*vy);
     const float ty = 2*(qz*vx - qx*vz);
     const float tz = 2*(qx*vy - qy*vx);
@@ -194,11 +202,22 @@ void aiml_math_quat_slerp(const AimlQuat* a, const AimlQuat* b, float t, AimlQua
 }
 
 void aiml_math_quat_to_mat4(const AimlQuat* q, AimlMat4* o) {
-    const float x=q->x, y=q->y, z=q->z, w=q->w;
-    float x2=x*2,y2=y*2,z2=z*2;
-    float xx=x*x2, xy=x*y2, xz=x*z2;
-    float yy=y*y2, yz=y*z2, zz=z*z2;
-    float wx=w*x2, wy=w*y2, wz=w*z2;
+    const float x=q->x;
+    const float y=q->y;
+    const float z=q->z;
+    const float w=q->w;
+    float x2=x*2;
+    float y2=y*2;
+    float z2=z*2;
+    float xx=x*x2;
+    float xy=x*y2;
+    float xz=x*z2;
+    float yy=y*y2;
+    float yz=y*z2;
+    float zz=z*z2;
+    float wx=w*x2;
+    float wy=w*y2;
+    float wz=w*z2;
     /* column-major */
     o->m[0]=1-(yy+zz); o->m[1]=xy+wz;     o->m[2]=xz-wy;     o->m[3]=0;
     o->m[4]=xy-wz;     o->m[5]=1-(xx+zz); o->m[6]=yz+wx;     o->m[7]=0;
@@ -269,19 +288,22 @@ void aiml_math_mat4_translate(const AimlVec3* v, AimlMat4* o) {
 
 void aiml_math_mat4_rotate_x(float a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    float c=cosf(a), s=sinf(a);
+    float c=cosf(a);
+    float s=sinf(a);
     M(o,1,1)=c; M(o,1,2)=-s;
     M(o,2,1)=s; M(o,2,2)= c;
 }
 void aiml_math_mat4_rotate_y(float a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    float c=cosf(a), s=sinf(a);
+    float c=cosf(a);
+    float s=sinf(a);
     M(o,0,0)= c; M(o,0,2)=s;
     M(o,2,0)=-s; M(o,2,2)=c;
 }
 void aiml_math_mat4_rotate_z(float a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    float c=cosf(a), s=sinf(a);
+    float c=cosf(a);
+    float s=sinf(a);
     M(o,0,0)=c; M(o,0,1)=-s;
     M(o,1,0)=s; M(o,1,1)= c;
 }
@@ -319,7 +341,9 @@ void aiml_math_mat4_ortho(float l, float r, float b, float t, float nearZ, float
 
 void aiml_math_mat4_lookat(const AimlVec3* eye, const AimlVec3* center, const AimlVec3* up, AimlMat4* o) {
     /* f = normalize(center - eye) */
-    AimlVec3 f, s, u;
+    AimlVec3 f;
+    AimlVec3 s;
+    AimlVec3 u;
     f.x=center->x-eye->x; f.y=center->y-eye->y; f.z=center->z-eye->z; f._w=0;
     aiml_math_vec3_normalize(&f, &f);
     aiml_math_vec3_cross(&f, up, &s);

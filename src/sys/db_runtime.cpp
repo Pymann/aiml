@@ -1564,7 +1564,8 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
 // Binary search in the mapped dump -- no build-up, no allocation.
 static bool kv_idx_find(AimlKv* kv, const char* key, size_t key_len, AimlKvValueLoc* out) {
     if (!kv->idx_entries || kv->idx_count == 0) { return false; }
-    uint64_t lo = 0, hi = kv->idx_count;
+    uint64_t lo = 0;
+    uint64_t hi = kv->idx_count;
     while (lo < hi) {
         const uint64_t mid = lo + (hi - lo) / 2;
         const AimlKvIdxEntry& e = kv->idx_entries[mid];
@@ -3152,11 +3153,13 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
                 const uint8_t* fb = static_cast<const uint8_t*>(b) + ord_off;
                 int cmp = 0;
                 if (ord_sz == 4) {
-                    int32_t va, vb;
+                    int32_t va;
+                    int32_t vb;
                     memcpy(&va, fa, 4); memcpy(&vb, fb, 4);
                     cmp = (va < vb) ? -1 : (va > vb) ? 1 : 0;
                 } else if (ord_sz == 8) {
-                    int64_t va, vb;
+                    int64_t va;
+                    int64_t vb;
                     memcpy(&va, fa, 8); memcpy(&vb, fb, 8);
                     cmp = (va < vb) ? -1 : (va > vb) ? 1 : 0;
                 } else {
@@ -3273,11 +3276,14 @@ struct AimlSidxHeader {     // 64 Byte, natuerlich ausgerichtet
     uint64_t reserved;
 };
 struct AimlSidxVal {        // 16 Byte
-    uint32_t val_off, val_len;      // Stelle im Stringblock
-    uint32_t key_first, key_cnt;    // Fenster im Schluesselfeld
+    uint32_t val_off;
+    uint32_t val_len;      // Stelle im Stringblock
+    uint32_t key_first;
+    uint32_t key_cnt;    // Fenster im Schluesselfeld
 };
 struct AimlSidxKey {        // 8 Byte
-    uint32_t key_off, key_len;
+    uint32_t key_off;
+    uint32_t key_len;
 };
 
 struct AimlIndex {
@@ -3360,7 +3366,8 @@ static void sidx_detach(AimlIndex* idx) {
 static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) {
     if (!idx->loaded || idx->dval_count == 0) { return nullptr; }
     const char* const base = (const char*)idx->dump;
-    uint32_t lo = 0, hi = idx->dval_count;
+    uint32_t lo = 0;
+    uint32_t hi = idx->dval_count;
     while (lo < hi) {
         const uint32_t mid = lo + (hi - lo) / 2;
         const AimlSidxVal& v = idx->dvals[mid];

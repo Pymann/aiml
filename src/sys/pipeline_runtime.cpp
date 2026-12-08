@@ -247,7 +247,9 @@ int store_load(const std::string& root, const std::string& key, PPipeline::Cache
     std::string file = root + "/kv/" + store_name(key);
     std::ifstream in(file, std::ios::binary);
     if (!in) { return 0; }
-    std::string magic, rcLine, lenLine;
+    std::string magic;
+    std::string rcLine;
+    std::string lenLine;
     if (!std::getline(in, magic) || (magic != "aiml-step-entry-1" && magic != "aiml-step-entry-2") ||
         !std::getline(in, rcLine) || !std::getline(in, lenLine)) {
         return -1;
@@ -261,7 +263,8 @@ int store_load(const std::string& root, const std::string& key, PPipeline::Cache
         out.result = body;
         out.outputs.clear();
         if (magic == "aiml-step-entry-2") {          // F62-168: the manifest follows
-            std::string nl, olen;
+            std::string nl;
+            std::string olen;
             if (!std::getline(in, nl) || !std::getline(in, olen)) { return -1; }
             const size_t on = static_cast<size_t>(std::stoull(olen));
             std::string man(on, '\0');
@@ -385,9 +388,11 @@ bool restore_outputs(const std::string& manifest, const std::string& ws, const s
     std::error_code ec;
     std::vector<std::tuple<std::string, unsigned, std::string>> todo;
     while (std::getline(lines, line)) {
-        size_t a = line.find('\t'), b = line.find('\t', a == std::string::npos ? a : a + 1);
+        size_t a = line.find('\t');
+        size_t b = line.find('\t', a == std::string::npos ? a : a + 1);
         if (a == std::string::npos || b == std::string::npos) { return false; }
-        const std::string sum = line.substr(0, a), rel = line.substr(b + 1);
+        const std::string sum = line.substr(0, a);
+        const std::string rel = line.substr(b + 1);
         const unsigned mode = static_cast<unsigned>(std::strtoul(line.substr(a + 1, b - a - 1).c_str(), nullptr, 8));
         if (!fs::is_regular_file(store + "/blobs/" + sum, ec)) { return false; }
         todo.emplace_back(sum, mode, rel);
@@ -1058,7 +1063,8 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 int     reach  = st.on_fail;
 
                 bool hit = false;
-                std::string hitResult, hitOutputs;
+                std::string hitResult;
+                std::string hitOutputs;
                 // F62-168: the (lane, stage) workspace, where a hit writes its tree back.
                 std::string ws_here = pp->workspace_root;
                 if (!ws_here.empty() && ws_here[0] != '/') {

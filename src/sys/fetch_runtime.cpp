@@ -31,7 +31,8 @@ static std::string fetch_upper(const char* method) {
 }
 
 static std::string fetch_trim(const std::string& s) {
-    size_t a = 0, b = s.size();
+    size_t a = 0;
+    size_t b = s.size();
     while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r')) { ++a; }
     while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) { --b; }
     return s.substr(a, b - a);

@@ -49,7 +49,9 @@ struct Program {
     std::vector<Inst>      code;
     std::vector<CharClass> classes;
     int  groups = 1;           // including group 0 (the whole match)
-    bool icase = false, multiline = false, dotall = false;
+    bool icase = false;
+    bool multiline = false;
+    bool dotall = false;
 };
 
 uint32_t fold(uint32_t c) { return (c >= 'A' && c <= 'Z') ? c + 32 : c; }
@@ -80,7 +82,8 @@ struct Node {
     uint32_t ch = 0;
     int      cls = -1;
     int      capture = -1;        // Group: capture index, -1 = none
-    int      min = 0, max = 0;    // Repeat: max -1 = unbounded
+    int min = 0;
+    int max = 0;    // Repeat: max -1 = unbounded
     bool     greedy = true;
     std::vector<std::unique_ptr<Node>> kids;
 };
@@ -166,7 +169,8 @@ private:
     NodeP repetition() {
         NodeP atom_node = atom();
         if (done()) { return atom_node; }
-        int lo = 0, hi = 0;
+        int lo = 0;
+        int hi = 0;
         const char q = p_[pos_];
         if (q == '*')      { lo = 0; hi = -1; ++pos_; }
         else if (q == '+') { lo = 1; hi = -1; ++pos_; }
@@ -463,7 +467,8 @@ public:
     // The leftmost-first match starting at or after `from` (anchored: exactly at
     // `from`, and only one that ends at the end of the text).  caps[0..1] = span.
     bool run(size_t from, bool whole, std::vector<int>& out) {
-        std::vector<Thread> clist, nlist;
+        std::vector<Thread> clist;
+        std::vector<Thread> nlist;
         size_t& gen = ++gen_;                // fresh per run: marks of an earlier run never count
         bool matched = false;
         std::vector<int> empty((size_t)prog_.groups * 2, -1);
@@ -613,7 +618,8 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
     std::vector<int> caps;
     while (from <= len) {
         if (!vm.run(from, false, caps)) { break; }
-        int s = caps[0], e = caps[1];
+        int s = caps[0];
+        int e = caps[1];
         if (s == e && s == last_end) {                     // empty, abutting the previous match
             size_t n = 1;
             if ((size_t)s >= len) { break; }

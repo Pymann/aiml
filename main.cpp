@@ -215,7 +215,10 @@ int main(int argc, char** argv) {
         compiler.compile(inputFile, "/dev/null");
         int errs = 0;
         for (const auto& d : Logger::instance().diags()) {
-            std::string file = "-", line = "0", col = "0", msg = d.text;
+            std::string file = "-";
+            std::string line = "0";
+            std::string col = "0";
+            std::string msg = d.text;
             // spec/49 F49-100/F49-101: the location comes FIRST and in exactly one
             // form, "<file>:<line>[:<column>]: ".  That is why it is read here
             // ANCHORED and not searched for in the text.

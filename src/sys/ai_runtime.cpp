@@ -85,7 +85,8 @@ extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t 
 // ── triplet_loss: max(0, ||q-pos||² - ||q-neg||² + margin) ──
 extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const float* neg,
                                        float margin, int32_t dim) {
-    float dist_pos = 0.0F, dist_neg = 0.0F;
+    float dist_pos = 0.0F;
+    float dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
         const float dp = q[d] - pos[d];
         const float dn = q[d] - neg[d];
@@ -101,7 +102,8 @@ extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const fl
 extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const float* neg,
                                       float margin, int32_t dim, float* grad_out) {
     // Check if loss > 0 first
-    float dist_pos = 0.0F, dist_neg = 0.0F;
+    float dist_pos = 0.0F;
+    float dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
         const float dp = q[d] - pos[d];
         const float dn = q[d] - neg[d];

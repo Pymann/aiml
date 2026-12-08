@@ -596,7 +596,11 @@ struct ServiceEndpoint {
     // description model are known like any other declaration), the checks run
     // AFTER it (so models are registered).  The metadata the checks need is
     // therefore captured here while `fn` is still owned.
-    std::string name, verb, path, requestType, returnType;
+    std::string name;
+    std::string verb;
+    std::string path;
+    std::string requestType;
+    std::string returnType;
     std::vector<std::string> roles;
     std::vector<std::string> cli;   // §4.3 Unterkommando(s)
     bool hasRoles = false;
@@ -662,7 +666,10 @@ struct PrefabChildInfo {
     int src_col  = -1;
     std::string name;
     std::string type;      // "sprite", "label", "rect", "button", "text_input"
-    float x = 0, y = 0, width = 0, height = 0;
+    float x = 0;
+    float y = 0;
+    float width = 0;
+    float height = 0;
     float font_size = 12;
     uint32_t color = 0xFFFFFF;
     std::string texture;
@@ -818,7 +825,8 @@ public:
 class PrefabDecl : public Node {
 public:
     std::string name;
-    float width = 0, height = 0;
+    float width = 0;
+    float height = 0;
     std::string texture;
     bool draggable = false;
     /* spec/44_6: `input_transparent: true` on the prefab — then applies to EVERY

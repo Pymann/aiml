@@ -145,7 +145,8 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
         while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) { s.pop_back(); }
         const size_t eq = s.find('=');
         if (eq == std::string::npos) { continue; }
-        const std::string k = s.substr(0, eq), v = s.substr(eq + 1);
+        const std::string k = s.substr(0, eq);
+        const std::string v = s.substr(eq + 1);
         if      (k == "user" || k == "username") { c.user   = v; }
         else if (k == "password")                { c.pass   = v; }
         else if (k == "domain" || k == "workgroup") { c.domain = v; }

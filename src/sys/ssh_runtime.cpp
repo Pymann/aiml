@@ -59,14 +59,17 @@ struct AimlSshSession {
 struct AimlSshChannel {
     ssh_channel      c     = nullptr;
     AimlSshSession*  owner = nullptr;
-    std::string      out_buf, err_buf;
+    std::string out_buf;
+    std::string err_buf;
     bool             eof_seen = false;
     int              status   = -1;
 };
 
 struct AimlSshTestServer {
     ssh_bind     b = nullptr;
-    std::string  user, pass, fp;
+    std::string user;
+    std::string pass;
+    std::string fp;
     int          port = 0;
     volatile int running = 0;
     pthread_t    tid{};
@@ -124,7 +127,9 @@ std::string take(std::string& from, int32_t max_bytes) {
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
     if (!chan || !cmd) { return; }
-    int in_p[2], out_p[2], err_p[2];
+    int in_p[2];
+    int out_p[2];
+    int err_p[2];
     if (pipe(in_p) || pipe(out_p) || pipe(err_p)) { return; }
 
     const pid_t pid = fork();

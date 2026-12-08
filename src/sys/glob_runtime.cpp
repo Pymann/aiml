@@ -64,8 +64,10 @@ size_t match_class(const std::string& pat, size_t i, char c, bool& matched) {
 bool match_segment(const std::string& pat, const std::string& name) {
     if (name == "." || name == "..") { return pat == name; }
     if (!name.empty() && name[0] == '.' && (pat.empty() || pat[0] != '.')) { return false; }
-    size_t p = 0, n = 0;
-    size_t star_p = std::string::npos, star_n = 0;
+    size_t p = 0;
+    size_t n = 0;
+    size_t star_p = std::string::npos;
+    size_t star_n = 0;
     while (n < name.size()) {
         if (p < pat.size() && pat[p] == '*') {
             star_p = p++;
@@ -287,7 +289,8 @@ extern "C" int32_t aiml_glob_all_fill(const char* pattern, void* list) {
 
 // io.glob_match(pattern, text): the path text against the pattern, no filesystem.
 extern "C" int32_t aiml_glob_match(const char* pattern, const char* text) {
-    std::string pat = pattern ? pattern : "", path = text ? text : "";
+    std::string pat = pattern ? pattern : "";
+    std::string path = text ? text : "";
     if (pat.empty()) { return 0; }
     if ((pat[0] == '/') != (!path.empty() && path[0] == '/')) { return 0; }
     return match_from(split_segments(pat), 0, split_segments(path), 0) ? 1 : 0;

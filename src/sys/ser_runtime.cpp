@@ -25,7 +25,10 @@ extern "C" void  aiml_buffer_handle_incref(void*);
 // spec/61 Class 5: mirror of ChanImpl's __aiml_chan_struct (chan_impl.cpp) — keep in lockstep.
 struct AimlChanBlock {
     char    mutex[40]; char cond_put[48]; char cond_get[48];
-    int64_t capacity, size, head, tail;
+    int64_t capacity;
+    int64_t size;
+    int64_t head;
+    int64_t tail;
     void*   buffer;
     char    cond_taken[48];
     int64_t rc;
@@ -155,7 +158,8 @@ static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
     h = (h ^ (uint32_t)nd.elem_size) * 16777619U;
     switch (nd.kind) {
         case AIML_TD_STRUCT: {
-            int nf = nd.param1, first = nd.param2;
+            int nf = nd.param1;
+            int first = nd.param2;
             h = (h ^ (uint32_t)nf) * 16777619U;
             for (int i = 0; i < nf; i++) { aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1); }
             break;
@@ -426,7 +430,8 @@ static void enc(std::vector<uint8_t>& buf,
 
     case AIML_TD_STRUCT: {
         // fields are laid out at [param2 .. param2+param1) in ns[]
-        int nf = n.param1, fi = n.param2;
+        int nf = n.param1;
+        int fi = n.param2;
         for (int i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             enc(buf, fi + i, ns, nn, data + f.offset);
@@ -643,7 +648,8 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
     }
 
     case AIML_TD_STRUCT: {
-        int nf = n.param1, fi = n.param2;
+        int nf = n.param1;
+        int fi = n.param2;
         if (g_aiml_ser_debug && g_ser_depth <= 1) {
             fprintf(stderr, "[ser-DBG] STRUCT idx=%d nf=%d off=%d sz=%d pos=%d depth=%d\n",
                     idx, nf, n.offset, n.elem_size, pos, g_ser_depth);
@@ -850,7 +856,8 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
     }
 
     case AIML_TD_STRUCT: {
-        int nf = n.param1, fi = n.param2;
+        int nf = n.param1;
+        int fi = n.param2;
         for (int i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             fre(fi + i, ns, nn, data + f.offset);
@@ -1141,7 +1148,8 @@ static void ret(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
         break;
     }
     case AIML_TD_STRUCT: {
-        int nf = n.param1, fi = n.param2;
+        int nf = n.param1;
+        int fi = n.param2;
         for (int i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
         break;
     }
@@ -1225,7 +1233,8 @@ static void dump_walk(const uint8_t* data, int idx, const AimlTypeNode* ns, int 
         break;
     }
     case AIML_TD_STRUCT: {
-        int nf = n.param1, fi = n.param2;
+        int nf = n.param1;
+        int fi = n.param2;
         fprintf(stderr, "%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
         for (int i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
@@ -1393,7 +1402,8 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
     }
 
     case AIML_TD_STRUCT: {
-        int nf = n.param1, fi = n.param2;
+        int nf = n.param1;
+        int fi = n.param2;
         for (int i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             clw(fi + i, ns, nn, src + f.offset, dst + f.offset);
@@ -1657,7 +1667,8 @@ extern "C" int aiml_ser_decode_sized(const char* blob, size_t blob_size, void* o
     const uint8_t* const b = (const uint8_t*)blob;
     const uint32_t data_len = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
     if (data_len == 0 || data_len != blob_size - 4 || data_len > (uint32_t)INT32_MAX) { return -1; }
-    size_t start = 4, dlen = data_len;
+    size_t start = 4;
+    size_t dlen = data_len;
     if (data_len >= 8) {
         const uint32_t m = (uint32_t)b[4] | ((uint32_t)b[5] << 8) | ((uint32_t)b[6] << 16) | ((uint32_t)b[7] << 24);
         if (m == AIML_RPC_MAGIC) {
@@ -1808,7 +1819,8 @@ static void initEmptyContainers(int idx, const AimlTypeNode* ns, int nn, uint8_t
     const AimlTypeNode& n = ns[idx];
     switch ((AimlTDKind)n.kind) {
     case AIML_TD_STRUCT: {
-        int nf = n.param1, fi = n.param2;
+        int nf = n.param1;
+        int fi = n.param2;
         for (int i = 0; i < nf; i++) {
             initEmptyContainers(fi + i, ns, nn, data + ns[fi + i].offset);
         }

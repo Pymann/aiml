@@ -68,7 +68,10 @@ struct AimlGLBuffer {
 
 struct AimlGLAttrib {
     AimlGLBuffer* buffer = nullptr;
-    int32_t components = 0, stride = 0, offset = 0, divisor = 0;
+    int32_t components = 0;
+    int32_t stride = 0;
+    int32_t offset = 0;
+    int32_t divisor = 0;
     bool integer = false;
 };
 struct AimlGLVao {
@@ -116,7 +119,8 @@ struct AimlGLFramebuffer {
     GLuint fbo;
     GLuint color_tex;
     GLuint depth_rbo;
-    int    w, h;
+    int w;
+    int h;
     GLenum format = GL_RGBA8;
     bool   has_depth = true;
 };
@@ -333,7 +337,10 @@ int32_t aiml_gl_buffer_reserve_bytes(void* buf, int32_t capacity) {
             indices.resize(capacity, 0);
         }
     } catch (const std::bad_alloc&) { return 0; }
-    GLint read = 0, write = 0, vao = 0, array = 0;
+    GLint read = 0;
+    GLint write = 0;
+    GLint vao = 0;
+    GLint array = 0;
     glGetIntegerv(GL_COPY_READ_BUFFER_BINDING, &read);
     glGetIntegerv(GL_COPY_WRITE_BUFFER_BINDING, &write);
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
@@ -667,7 +674,8 @@ void* aiml_gl_load_texture(const char* path) {
     glBindTexture(GL_TEXTURE_2D, 0);
     return t;
 #else
-    int w = 0, h = 0;
+    int w = 0;
+    int h = 0;
     uint8_t* px = nullptr;
     if (is_webp) {
         px = WebPDecodeRGBA(bytes.data(), (size_t)flen, &w, &h);   // top-down
@@ -1092,7 +1100,8 @@ static int32_t gl_max_texture_size() {
 }
 
 static int32_t mip_levels(int32_t w, int32_t h) {
-    int32_t m = w > h ? w : h, n = 1;
+    int32_t m = w > h ? w : h;
+    int32_t n = 1;
     while (m > 1) { m >>= 1; ++n; }
     return n;
 }
@@ -1193,7 +1202,9 @@ static bool fb_storage(GLuint color, GLuint depth, int32_t w, int32_t h, GLenum 
 }
 
 struct GlBindSave {
-    GLint tex = 0, draw = 0, read = 0;
+    GLint tex = 0;
+    GLint draw = 0;
+    GLint read = 0;
     GlBindSave() {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
@@ -1208,7 +1219,9 @@ struct GlBindSave {
 
 /* Builds a complete fbo for (w,h,fmt,depth); all-or-nothing. */
 static bool fb_build(AimlGLFramebuffer* fb, int32_t w, int32_t h) {
-    GLuint color = 0, depth = 0, fbo = 0;
+    GLuint color = 0;
+    GLuint depth = 0;
+    GLuint fbo = 0;
     glGenTextures(1, &color);
     if (fb->has_depth) glGenRenderbuffers(1, &depth);
     bool ok = fb_storage(color, depth, w, h, fb->format);
@@ -1254,7 +1267,8 @@ void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, in
 void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
     if (!fbo) { return; }
     auto* const fb = (AimlGLFramebuffer*)fbo;
-    GLint draw = 0, units = 0;
+    GLint draw = 0;
+    GLint units = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
     if ((GLuint)draw == fb->fbo) {
@@ -1401,18 +1415,22 @@ static void read_target_size(int32_t* w, int32_t* h) {
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
 #ifndef AIML_WASM_BUILD
     if (rfb == 0) {
-        int fw = 0, fh = 0;
+        int fw = 0;
+        int fh = 0;
         if (void* win = glfwGetCurrentContext()) { glfwGetFramebufferSize(win, &fw, &fh); }
         *w = fw; *h = fh;
         return;
     }
-    GLint type = 0, name = 0;
+    GLint type = 0;
+    GLint name = 0;
     glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
     glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
     if (type == GL_TEXTURE) {
-        GLint prev = 0, tw = 0, th = 0;
+        GLint prev = 0;
+        GLint tw = 0;
+        GLint th = 0;
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
         glBindTexture(GL_TEXTURE_2D, (GLuint)name);
         glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
@@ -1430,13 +1448,15 @@ static void read_target_size(int32_t* w, int32_t* h) {
 /* Owned buffer<u8> of w*h*4 bytes, top row first; empty on invalid input. */
 void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
     auto* const out = (AimlGLRawBuf*)calloc(1, sizeof(AimlGLRawBuf));
-    int32_t lim_w = 0, lim_h = 0;
+    int32_t lim_w = 0;
+    int32_t lim_h = 0;
     read_target_size(&lim_w, &lim_h);
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || (int64_t)x + w > lim_w || (int64_t)y + h > lim_h) {
         fprintf(stderr, "[aiml_gl] read_rgba8: rectangle %d,%d %dx%d outside %dx%d\n", x, y, w, h, lim_w, lim_h);
         return out;
     }
-    size_t row = (size_t)w * 4, n = row * (size_t)h;
+    size_t row = (size_t)w * 4;
+    size_t n = row * (size_t)h;
     uint8_t* const px = (uint8_t*)malloc(n);
     uint8_t* const tmp = (uint8_t*)malloc(row);
     if (!px || !tmp) { free(px); free(tmp); return out; }

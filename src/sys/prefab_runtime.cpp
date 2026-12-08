@@ -116,7 +116,8 @@ struct AimlUIFont {
     float   line_height;
     float   ascent_px;
     float   scale;
-    int     atlas_w, atlas_h;
+    int atlas_w;
+    int atlas_h;
     float   baked_size_px;     /* size passed to stbtt_BakeFontBitmap */
 };
 
@@ -143,7 +144,10 @@ enum PrefabChildType {
 struct PrefabChildDef {
     std::string name;
     PrefabChildType type;
-    float x, y, width, height;
+    float x;
+    float y;
+    float width;
+    float height;
     float font_size;
     uint32_t color;                  /* legacy: sprite tint or rect solid fill */
     std::string texture_path;
@@ -268,7 +272,8 @@ struct PrefabChildDef {
 
 struct PrefabDef {
     std::string name;
-    float width, height;
+    float width;
+    float height;
     std::string texture_path;
     bool draggable;
     bool input_transparent = false;   /* spec/44_6: applies to every instance */
@@ -331,7 +336,10 @@ static std::string g_last_hits;
 struct PrefabChild {
     std::string name;
     PrefabChildType type;
-    float x, y, width, height;
+    float x;
+    float y;
+    float width;
+    float height;
     float font_size;
     uint32_t color;        /* RGBA packed i32 */
     GLuint texture;        /* 0 = no texture */
@@ -532,13 +540,15 @@ struct AimlPrefabInstance {
      * bind_model(); borrowed (caller-owned).  sync_from/to_model read/write
      * each bound child's field at bound_model + child.bind_offset. */
     void*  bound_model = nullptr;
-    float x, y;
+    float x;
+    float y;
     /* Per-instance width override — 0 means use def->width.  Cascade-payload
      * sync sets this on numeric text_input payloads so a "Value" chip can
      * be narrower than the generic AAFieldChip prefab (which also serves
      * wide enum dropdowns).                                                */
     float width_override = 0.0F;
-    float scale_x, scale_y;
+    float scale_x;
+    float scale_y;
     float rotation;
     int32_t z_order;
     float alpha;
@@ -563,8 +573,10 @@ struct AimlPrefabInstance {
 
     /* drag state */
     bool is_dragging;
-    float drag_offset_x, drag_offset_y;
-    float drag_origin_x, drag_origin_y;  /* position at drag start — for cancel_drag */
+    float drag_offset_x;
+    float drag_offset_y;
+    float drag_origin_x;
+    float drag_origin_y;  /* position at drag start — for cancel_drag */
 
     /* relative positioning: x,y stored as 0.0-1.0 ratios of screen */
     bool is_relative;
@@ -583,7 +595,8 @@ struct AimlPrefabInstance {
      * to this instance's world bounds (GL scissor) and shifted by scroll_x/y
      * (in local px). Turns a parent + nested content into a scroll container. */
     bool  clip_children = false;
-    float scroll_x = 0.0F, scroll_y = 0.0F;
+    float scroll_x = 0.0F;
+    float scroll_y = 0.0F;
 
     /* Connector anchor mode for lines attached to this instance:
      *   0 = center      (all lines meet the instance centre)
@@ -663,12 +676,15 @@ struct PrefabScene {
     bool input_owner_implicit = false;   /* taken by the runtime (open list) */
 
     /* shared rendering resources */
-    GLuint quad_vao, quad_vbo;
+    GLuint quad_vao;
+    GLuint quad_vbo;
     GLuint shader;
     GLuint white_tex;          /* 1×1 white pixel for rects */
     float  proj[16];           /* orthographic projection matrix */
-    int32_t screen_w, screen_h;
-    int32_t design_w, design_h;   /* original design resolution (from scene_init) */
+    int32_t screen_w;
+    int32_t screen_h;
+    int32_t design_w;
+    int32_t design_h;   /* original design resolution (from scene_init) */
 
     AimlUIFont* font;          /* base font (set via prefab_set_font) */
     std::unordered_map<int, AimlUIFont*> font_cache; /* key = round(font_size*10) */
@@ -966,10 +982,13 @@ static GLuint create_prefab_shader() {
  * ─────────────────────────────────────────────────────────────────────── */
 
 struct PrefabVertex {
-    float    x, y;
-    float    u, v;
+    float x;
+    float y;
+    float u;
+    float v;
     uint32_t rgba;
-    float    qw, qh;          /* quad width/height in pixels (SDF) */
+    float qw;
+    float qh;          /* quad width/height in pixels (SDF) */
     float    radius;          /* corner radius (SDF) */
     float    border_w;        /* border thickness (SDF) */
     uint32_t border_rgba;     /* border color (SDF) */
@@ -1199,7 +1218,9 @@ static std::vector<std::string> wrap_text_lines(AimlUIFont* font, const char* te
     std::string current_line;
     std::string current_word;
     std::string pending_ws;      /* whitespace seen before the next word, kept verbatim */
-    int32_t line_begin = 0, line_end = 0, word_begin = 0;
+    int32_t line_begin = 0;
+    int32_t line_end = 0;
+    int32_t word_begin = 0;
 
     auto flush_line = [&]() {
         lines.push_back(current_line);
@@ -1604,8 +1625,10 @@ static AimlUIFont* font_for_size_named(PrefabScene* s, const std::string& name, 
 
 /* Parent-transform applied to the instance currently being rendered. Set while
  * recursing into nested child instances; identity for top-level instances. */
-static float g_render_off_x = 0.0F, g_render_off_y = 0.0F;
-static float g_render_scale_x = 1.0F, g_render_scale_y = 1.0F;
+static float g_render_off_x = 0.0F;
+static float g_render_off_y = 0.0F;
+static float g_render_scale_x = 1.0F;
+static float g_render_scale_y = 1.0F;
 
 /* ── Phase 6d: container sync ────────────────────────────────────────────
  * For every CHILD_CONTAINER widget with a `spawn:` and the enclosing
@@ -2304,7 +2327,8 @@ static void render_instance(AimlPrefabInstance* inst) {
     cascade_payload_sync(inst);
     PrefabScene* const s = g_scene;
 
-    float ox, oy;
+    float ox;
+    float oy;
     get_actual_pos(inst, ox, oy);
     float sx = inst->scale_x;
     float sy = inst->scale_y;
@@ -2312,7 +2336,8 @@ static void render_instance(AimlPrefabInstance* inst) {
      * parent's g_render_scale already carries rel_scale, so we skip it here
      * to avoid the same double-scale that hit position math. */
     if (!inst->parent) {
-        float rsx, rsy;
+        float rsx;
+        float rsy;
         get_rel_scale(rsx, rsy);
         sx *= rsx;
         sy *= rsy;
@@ -2323,7 +2348,10 @@ static void render_instance(AimlPrefabInstance* inst) {
     sx *= g_render_scale_x;
     sy *= g_render_scale_y;
     /* World origin/scale of THIS instance — used to transform nested children. */
-    const float wox = ox, woy = oy, wsx = sx, wsy = sy;
+    const float wox = ox;
+    const float woy = oy;
+    const float wsx = sx;
+    const float wsy = sy;
     const float alpha = inst->alpha;
     const float rot = inst->rotation;
     /* Rotation center = center of the instance bounding box */
@@ -3139,7 +3167,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                                     const size_t n = ln.size();
                                     std::vector<uint32_t> cols(n, col);
                                     for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
-                                        int32_t rs = ch.color_runs[r], rl = ch.color_runs[r+1];
+                                        int32_t rs = ch.color_runs[r];
+                                        int32_t rl = ch.color_runs[r+1];
                                         const uint32_t rc = (uint32_t)ch.color_runs[r+2];
                                         const int32_t a = rs > sb ? rs : sb;
                                         const int32_t b = (rs + rl) < (sb + (int32_t)n) ? (rs + rl) : (sb + (int32_t)n);
@@ -3317,7 +3346,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                     const int32_t a = ch.tb_row_start[(size_t)r];
                     const int32_t b = ch.tb_row_start[(size_t)r + 1];
                     if (b <= a) { continue; }
-                    float xlo = -1.0F, xhi = -1.0F;
+                    float xlo = -1.0F;
+                    float xhi = -1.0F;
                     for (int32_t k = a; k < b; ++k) {
                         const int32_t by = ch.tb_caret_byte[(size_t)k];
                         if (by >= lo && by <= hi) {
@@ -3361,7 +3391,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                         if (n == 0) { ty += line_h; continue; }
                         std::vector<uint32_t> cols(n, col);
                         for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
-                            int32_t rs = ch.color_runs[r], rl = ch.color_runs[r+1];
+                            int32_t rs = ch.color_runs[r];
+                            int32_t rl = ch.color_runs[r+1];
                             const uint32_t rc = (uint32_t)ch.color_runs[r+2];
                             const int32_t a = rs > sb ? rs : sb;
                             const int32_t b = (rs + rl) < (sb + (int32_t)n) ? (rs + rl) : (sb + (int32_t)n);
@@ -3477,7 +3508,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                     float ay = (row->y - ch.y) + (rh - side) * 0.5F;
                     const bool open = tree_is_open(ch, tr.key);
                     /* one triangle: ▸ when closed, ▾ when open */
-                    float px[3], py[3];
+                    float px[3];
+                    float py[3];
                     if (open) { px[0] = ax; py[0] = ay + side * 0.2F;
                                 px[1] = ax + side; py[1] = ay + side * 0.2F;
                                 px[2] = ax + side * 0.5F; py[2] = ay + side * 0.85F; }
@@ -3877,8 +3909,10 @@ static void render_instance(AimlPrefabInstance* inst) {
      * If this instance is a clip/scroll container, scissor to its world
      * bounds and shift children by the scroll offset (local px). */
     if (!inst->child_instances.empty()) {
-        float s_ox = g_render_off_x, s_oy = g_render_off_y;
-        float s_sx = g_render_scale_x, s_sy = g_render_scale_y;
+        float s_ox = g_render_off_x;
+        float s_oy = g_render_off_y;
+        float s_sx = g_render_scale_x;
+        float s_sy = g_render_scale_y;
 
         const bool clipping = inst->clip_children;
         GLboolean prev_scissor = GL_FALSE;
@@ -3906,7 +3940,8 @@ static void render_instance(AimlPrefabInstance* inst) {
         }
         g_render_scale_x = wsx; g_render_scale_y = wsy;
         /* Parent's world bounds (used by the cull below). */
-        const float pbx = wox, pby = woy;
+        const float pbx = wox;
+        const float pby = woy;
         const float pbw = inst->def->width  * wsx;
         const float pbh = inst->def->height * wsy;
         for (auto* ci : inst->child_instances) {
@@ -3943,7 +3978,8 @@ static void render_instance(AimlPrefabInstance* inst) {
 
 struct PendingPrefab {
     std::string name;
-    float width, height;
+    float width;
+    float height;
     std::string texture_path;
     int32_t draggable;
     std::string children_json;
@@ -5535,7 +5571,10 @@ static void inst_world_transform(AimlPrefabInstance* in,
         float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy;
     }
     if (in->parent) {
-        float pwx, pwy, psx, psy;
+        float pwx;
+        float pwy;
+        float psx;
+        float psy;
         inst_world_transform(in->parent, pwx, pwy, psx, psy);
         wx = pwx + (lx - in->parent->scroll_x) * psx;
         wy = pwy + (ly - in->parent->scroll_y) * psy;
@@ -5551,7 +5590,8 @@ static void inst_world_transform(AimlPrefabInstance* in,
  * relative positioning, per-axis scale, and the full parent transform chain. */
 static void inst_bounds(AimlPrefabInstance* in,
                         float& x, float& y, float& w, float& h) {
-    float sx, sy;
+    float sx;
+    float sy;
     inst_world_transform(in, x, y, sx, sy);
     w = in->def->width * sx;
     h = in->def->height * sy;
@@ -5563,12 +5603,14 @@ static void inst_bounds(AimlPrefabInstance* in,
 static void connector_anchor_point(AimlPrefabInstance* in, float tx, float ty,
                                    int idx, int cnt, float& px, float& py) {
     float x, y, w, h; inst_bounds(in, x, y, w, h);
-    float cx = x + w * 0.5F, cy = y + h * 0.5F;
+    float cx = x + w * 0.5F;
+    float cy = y + h * 0.5F;
     if (in->connector_anchor == 0) {           /* center */
         px = cx; py = cy; return;
     }
     /* Decide which edge faces the partner (dominant axis of the delta). */
-    float dx = tx - cx, dy = ty - cy;
+    float dx = tx - cx;
+    float dy = ty - cy;
     const bool horizontal = fabsf(dx) >= fabsf(dy);
     /* Position along the facing edge: 0.5 for `edge` mode, spread for `distributed`. */
     float t = 0.5F;
@@ -5600,8 +5642,14 @@ static void connector_count_for(AimlPrefabInstance* in, int& total, int& mine,
 }
 
 static inline uint32_t lerp_rgba(uint32_t a, uint32_t b, float t) {
-    const float ar = (a >> 24) & 0xFF, ag = (a >> 16) & 0xFF, ab = (a >> 8) & 0xFF, aa = a & 0xFF;
-    const float br = (b >> 24) & 0xFF, bg = (b >> 16) & 0xFF, bb = (b >> 8) & 0xFF, ba = b & 0xFF;
+    const float ar = (a >> 24) & 0xFF;
+    const float ag = (a >> 16) & 0xFF;
+    const float ab = (a >> 8) & 0xFF;
+    const float aa = a & 0xFF;
+    const float br = (b >> 24) & 0xFF;
+    const float bg = (b >> 16) & 0xFF;
+    const float bb = (b >> 8) & 0xFF;
+    const float ba = b & 0xFF;
     const uint32_t r = (uint32_t)(ar + (br - ar) * t);
     const uint32_t g = (uint32_t)(ag + (bg - ag) * t);
     const uint32_t bl= (uint32_t)(ab + (bb - ab) * t);
@@ -5627,10 +5675,12 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
      * meets it at an angle.  Extending past the anchor by ≥ half-width lets
      * the (higher-z) prefab cover that slanted edge cleanly. */
     {
-        float dxe = x1 - x0, dye = y1 - y0;
+        float dxe = x1 - x0;
+        float dye = y1 - y0;
         const float dl  = sqrtf(dxe * dxe + dye * dye);
         if (dl > 1e-3F) {
-            float ex = dxe / dl, ey = dye / dl;
+            float ex = dxe / dl;
+            float ey = dye / dl;
             float overshoot = w * 0.5F + 2.0F;
             x0 -= ex * overshoot; y0 -= ey * overshoot;
             x1 += ex * overshoot; y1 += ey * overshoot;
@@ -5638,11 +5688,14 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
     }
 
     const int SEG = 24;
-    float mx = (x0 + x1) * 0.5F, my = (y0 + y1) * 0.5F;
+    float mx = (x0 + x1) * 0.5F;
+    float my = (y0 + y1) * 0.5F;
     /* Control point bowed perpendicular to the chord. */
-    float dx = x1 - x0, dy = y1 - y0;
+    float dx = x1 - x0;
+    float dy = y1 - y0;
     const float len = sqrtf(dx*dx + dy*dy);
-    float nx = 0.0F, ny = 0.0F;
+    float nx = 0.0F;
+    float ny = 0.0F;
     if (len > 1e-3F) { nx = -dy / len; ny = dx / len; }
     const float cxp = mx + nx * bow * len;
     const float cyp = my + ny * bow * len;
@@ -5653,7 +5706,10 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
      * outermost rim. */
     float aa = (half > 0.5F) ? (0.6F / half) : 0.3F;
 
-    float prevx = 0, prevy = 0, ptanx = 0, ptany = 0;
+    float prevx = 0;
+    float prevy = 0;
+    float ptanx = 0;
+    float ptany = 0;
     for (int i = 0; i <= SEG; ++i) {
         const float t  = (float)i / (float)SEG;
         float omt = 1.0F - t;
@@ -5664,17 +5720,23 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
         const float tgx = 2*omt*(cxp - x0) + 2*t*(x1 - cxp);
         const float tgy = 2*omt*(cyp - y0) + 2*t*(y1 - cyp);
         const float tl = sqrtf(tgx*tgx + tgy*tgy);
-        float n2x = 0, n2y = 0;
+        float n2x = 0;
+        float n2y = 0;
         if (tl > 1e-3F) { n2x = -tgy / tl; n2y = tgx / tl; }
         if (i > 0) {
             const uint32_t cp = lerp_rgba(c0, c1, (float)(i-1) / (float)SEG);
             const uint32_t cc = lerp_rgba(c0, c1, t);
             /* Quad between previous slice and this slice. */
-            float pax = prevx + ptanx * half, pay = prevy + ptany * half; /* prev +n */
-            float pbx = prevx - ptanx * half, pby = prevy - ptany * half; /* prev -n */
-            float cax = bxp + n2x * half,    cay = byp + n2y * half;       /* cur +n */
-            float cbx = bxp - n2x * half,    cby = byp - n2y * half;       /* cur -n */
-            float up = (float)(i-1) / (float)SEG, uc = t;
+            float pax = prevx + ptanx * half;
+            float pay = prevy + ptany * half; /* prev +n */
+            float pbx = prevx - ptanx * half;
+            float pby = prevy - ptany * half; /* prev -n */
+            float cax = bxp + n2x * half;
+            float cay = byp + n2y * half;       /* cur +n */
+            float cbx = bxp - n2x * half;
+            float cby = byp - n2y * half;       /* cur -n */
+            float up = (float)(i-1) / (float)SEG;
+            float uc = t;
             PrefabVertex pa = {pax, pay, up, 0.0F, cp, 0,0, aa, 0, hl};
             PrefabVertex pb = {pbx, pby, up, 1.0F, cp, 0,0, aa, 0, hl};
             PrefabVertex ca = {cax, cay, uc, 0.0F, cc, 0,0, aa, 0, hl};
@@ -5690,14 +5752,22 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
  * endpoints (resolved live from both instances). */
 static void render_one_connector(AimlConnector* c) {
     if (!c->visible || !c->from || !c->to) { return; }
-    int tf=0, mf=0, tt=0, mt=0;
+    int tf=0;
+    int mf=0;
+    int tt=0;
+    int mt=0;
     connector_count_for(c->from, tf, mf, c);
     connector_count_for(c->to,   tt, mt, c);
     float fbx, fby, fbw, fbh; inst_bounds(c->from, fbx, fby, fbw, fbh);
     float tbx, tby, tbw, tbh; inst_bounds(c->to,   tbx, tby, tbw, tbh);
-    float fcx = fbx + fbw*0.5F, fcy = fby + fbh*0.5F;
-    float tcx = tbx + tbw*0.5F, tcy = tby + tbh*0.5F;
-    float x0, y0, x1, y1;
+    float fcx = fbx + fbw*0.5F;
+    float fcy = fby + fbh*0.5F;
+    float tcx = tbx + tbw*0.5F;
+    float tcy = tby + tbh*0.5F;
+    float x0;
+    float y0;
+    float x1;
+    float y1;
     connector_anchor_point(c->from, tcx, tcy, mf, tf, x0, y0);
     connector_anchor_point(c->to,   fcx, fcy, mt, tt, x1, y1);
 
@@ -5902,7 +5972,10 @@ static void render_dropdown_popups(void) {
         for (auto& ch : inst->children) {
             if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open) { continue; }
             if (!ch.visible) { continue; }
-            float bx, by, bw, bh;
+            float bx;
+            float by;
+            float bw;
+            float bh;
             child_screen_bbox(inst, ch, bx, by, bw, bh);
             int n_opts = ch.options.empty() ? 0 : 1;
             for (char c : ch.options) { if (c == '|') { n_opts++; } }
@@ -5915,7 +5988,10 @@ static void render_dropdown_popups(void) {
             if (ch.scroll_offset < 0) { ch.scroll_offset = 0; }
             const int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
             const float row_h = bh;
-            float popup_x, popup_y, popup_w, popup_h;
+            float popup_x;
+            float popup_y;
+            float popup_w;
+            float popup_h;
             compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
             float sx = 1.0F; { float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; }
             /* Popup-Hintergrund */
@@ -6033,9 +6109,11 @@ void* aiml_prefab_hit_test(float mx, float my) {
         if (!claim_allows(inst)) { continue; }       /* spec/44_6: input claim */
         if (inst->parent) { continue; }  /* nested children: not hit-tested (local coords) */
 
-        float ax, ay;
+        float ax;
+        float ay;
         get_actual_pos(inst, ax, ay);
-        float sx = inst->scale_x, sy = inst->scale_y;
+        float sx = inst->scale_x;
+        float sy = inst->scale_y;
         { float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
         const float w = inst->def->width * sx;
         const float h = inst->def->height * sy;
@@ -6132,9 +6210,11 @@ static int32_t modal_block_z(float mx, float my, bool& found) {
         if (!inst || !inst->visible || inst->pending_delete) { continue; }
         if (!inst->input_blocking) { continue; }
         if (inst->parent) { continue; }   /* nested: own local coordinates */
-        float ax, ay;
+        float ax;
+        float ay;
         get_actual_pos(inst, ax, ay);
-        float sx = inst->scale_x, sy = inst->scale_y;
+        float sx = inst->scale_x;
+        float sy = inst->scale_y;
         { float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
         const float w = inst->def->width * sx;
         const float h = inst->def->height * sy;
@@ -6152,7 +6232,10 @@ static void child_screen_bbox(AimlPrefabInstance* inst, const PrefabChild& ch,
      * rows) get their true world-space bounds — otherwise a widget's
      * hit-box would be computed as if the row were at the top-left of the
      * window, and clicks on the visible dropdown would miss it. */
-    float wx, wy, sx, sy;
+    float wx;
+    float wy;
+    float sx;
+    float sy;
     inst_world_transform(inst, wx, wy, sx, sy);
     bx = wx + ch.x * sx;
     by = wy + ch.y * sy;
@@ -6362,7 +6445,8 @@ static void apply_text_events_to_focus() {
     auto sel_lo  = [&]() { return ch.sel_anchor < ch.cursor_pos ? ch.sel_anchor : ch.cursor_pos; };
     auto sel_hi  = [&]() { return ch.sel_anchor < ch.cursor_pos ? ch.cursor_pos : ch.sel_anchor; };
     auto del_sel = [&]() {
-        int32_t a = sel_lo(), b = sel_hi();
+        int32_t a = sel_lo();
+        int32_t b = sel_hi();
         ch.text.erase((size_t)a, (size_t)(b - a));
         ch.cursor_pos = a; ch.sel_anchor = a; changed = true;
     };
@@ -6513,7 +6597,8 @@ void aiml_prefab_update_hover(float mx, float my) {
     /* spec/44_6: a click = press + release inside the widget rect, independent of the instance —
      * a rebuild between press and release (board reload) must not swallow it. */
     static bool  s_press_valid = false;
-    static float s_press_x = 0.F, s_press_y = 0.F;
+    static float s_press_x = 0.F;
+    static float s_press_y = 0.F;
     if (mb_pressed) { s_press_valid = true; s_press_x = (float)mx; s_press_y = (float)my; }
 
     /* spec/44_6: hit trace.  Names EVERY widget whose area contains the press point
@@ -6538,7 +6623,10 @@ void aiml_prefab_update_hover(float mx, float my) {
             if (!claim_allows(inst)) { continue; }        /* spec/44_6: input claim */
             for (auto& ch : inst->children) {
                 if (!ch.visible) { continue; }
-                float bx, by, bw, bh;
+                float bx;
+                float by;
+                float bw;
+                float bh;
                 child_screen_bbox(inst, ch, bx, by, bw, bh);
                 if (s_press_x < bx || s_press_x >= bx + bw
                  || s_press_y < by || s_press_y >= by + bh) { continue; }
@@ -6597,12 +6685,18 @@ void aiml_prefab_update_hover(float mx, float my) {
         if (!inst->visible) { continue; }
         for (auto& ch : inst->children) {
             if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open || !ch.visible) { continue; }
-            float bx, by, bw, bh;
+            float bx;
+            float by;
+            float bw;
+            float bh;
             child_screen_bbox(inst, ch, bx, by, bw, bh);
             int n_opts = ch.options.empty() ? 0 : 1;
             for (char c : ch.options) { if (c == '|') { n_opts++; } }
             if (n_opts <= 0) { continue; }
-            float popup_x, popup_y, popup_w, popup_h;
+            float popup_x;
+            float popup_y;
+            float popup_w;
+            float popup_h;
             compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
             if (mx >= popup_x && mx < popup_x + popup_w
              && my >= popup_y && my < popup_y + popup_h) {
@@ -6660,9 +6754,15 @@ void aiml_prefab_update_hover(float mx, float my) {
                 continue;
             }
 
-            float bx, by, bw, bh;
+            float bx;
+            float by;
+            float bw;
+            float bh;
             child_screen_bbox(inst, ch, bx, by, bw, bh);
-            float hx = bx, hy = by, hw = bw, hh = bh;
+            float hx = bx;
+            float hy = by;
+            float hw = bw;
+            float hh = bh;
 #ifdef __EMSCRIPTEN__
             /* Touch hit-slop: a 20px design checkbox shrinks to a few screen
              * pixels on a phone (the 1280x720 board is scaled to fit) and is
@@ -7055,7 +7155,8 @@ void aiml_prefab_update_hover(float mx, float my) {
 
                 /* Scrollable text area: wheel over it + drag the thumb.  Line
                  * counts come from the render pass (tb_total / tb_visible). */
-                int total = ch.tb_total, visible = ch.tb_visible;
+                int total = ch.tb_total;
+                int visible = ch.tb_visible;
                 const int max_off = total > visible ? total - visible : 0;
                 if (max_off > 0) {
                     float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
@@ -7193,7 +7294,10 @@ void aiml_prefab_update_hover(float mx, float my) {
         if (!claim_allows(inst)) { continue; }   /* spec/44_6: input claim */
         for (auto& ch : inst->children) {
             if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open) { continue; }
-            float bx, by, bw, bh;
+            float bx;
+            float by;
+            float bw;
+            float bh;
             child_screen_bbox(inst, ch, bx, by, bw, bh);
             /* count the options */
             int n_opts = ch.options.empty() ? 0 : 1;
@@ -7203,7 +7307,10 @@ void aiml_prefab_update_hover(float mx, float my) {
             const int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
             /* row height: bound to the font, approx. box height */
             const float row_h = bh;
-            float popup_x, popup_y, popup_w, popup_h;
+            float popup_x;
+            float popup_y;
+            float popup_w;
+            float popup_h;
             compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
             const bool over_popup = (mx >= popup_x && mx < popup_x + popup_w
                             && my >= popup_y && my < popup_y + popup_h);
@@ -7688,7 +7795,10 @@ int32_t aiml_prefab_child_contains(void* inst_p, const char* child_name,
     if (!inst || !child_name) { return 0; }
     auto it = inst->child_index.find(child_name);
     if (it == inst->child_index.end()) { return 0; }
-    float bx, by, bw, bh;
+    float bx;
+    float by;
+    float bw;
+    float bh;
     child_screen_bbox(inst, inst->children[it->second], bx, by, bw, bh);
     return (sx >= bx && sx < bx + bw && sy >= by && sy < by + bh) ? 1 : 0;
 }
@@ -7784,7 +7894,10 @@ static bool prefab_drag_pick_at(float px, float py) {
         if (inst->pending_delete) { continue; }
         if (!claim_allows(inst)) { continue; }   /* spec/44_6: input claim */
         if (mod_found && effective_z(inst) < mod_z) { continue; }
-        float ax, ay, w, h;
+        float ax;
+        float ay;
+        float w;
+        float h;
         inst_bounds(inst, ax, ay, w, h);
         if (px >= ax && px <= ax + w && py >= ay && py <= ay + h) {
             inst->is_dragging = true;
@@ -7811,7 +7924,10 @@ static void prefab_drag_follow(float mx, float my) {
         d->x = tgt_wx / g_scene->screen_w;
         d->y = tgt_wy / g_scene->screen_h;
     } else if (d->parent) {
-        float pwx, pwy, psx, psy;
+        float pwx;
+        float pwy;
+        float psx;
+        float psy;
         inst_world_transform(d->parent, pwx, pwy, psx, psy);
         if (psx <= 0.0F) { psx = 1.0F; }
         if (psy <= 0.0F) { psy = 1.0F; }
@@ -7940,7 +8056,10 @@ void aiml_prefab_update_drag(float mx, float my, int32_t btn_down, int32_t btn_r
             d->x = tgt_wx / g_scene->screen_w;
             d->y = tgt_wy / g_scene->screen_h;
         } else if (d->parent) {
-            float pwx, pwy, psx, psy;
+            float pwx;
+            float pwy;
+            float psx;
+            float psy;
             inst_world_transform(d->parent, pwx, pwy, psx, psy);
             if (psx <= 0.0F) { psx = 1.0F; }
             if (psy <= 0.0F) { psy = 1.0F; }
@@ -8103,7 +8222,10 @@ void aiml_prefab_set_connector_anchor(void* p, int32_t mode) {
 void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
     auto* const inst = (AimlPrefabInstance*)p;
     if (!inst || inst->is_dragging) { return; }
-    float cx, cy, cw, ch;
+    float cx;
+    float cy;
+    float cw;
+    float ch;
     if (aiml_ui_grid_cell_rect(col, 0, colspan, 1, &cx, &cy, &cw, &ch) != 0) { return; }
     inst->x = cx;
     if (inst->def->width > 0) {
@@ -8114,7 +8236,10 @@ void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
 void aiml_prefab_dock_y(void* p, int32_t row, int32_t rowspan) {
     auto* const inst = (AimlPrefabInstance*)p;
     if (!inst || inst->is_dragging) { return; }
-    float cx, cy, cw, ch;
+    float cx;
+    float cy;
+    float cw;
+    float ch;
     if (aiml_ui_grid_cell_rect(0, row, 1, rowspan, &cx, &cy, &cw, &ch) != 0) { return; }
     inst->y = cy;
     if (inst->def->height > 0) {

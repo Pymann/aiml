@@ -52,7 +52,8 @@ bool scalar_is_number(const std::string& s) {
     if (s.empty()) { return false; }
     size_t i = (s[0] == '-' || s[0] == '+') ? 1 : 0;
     if (i >= s.size()) { return false; }
-    bool digit = false, dot = false;
+    bool digit = false;
+    bool dot = false;
     for (; i < s.size(); ++i) {
         if (s[i] >= '0' && s[i] <= '9') { digit = true; continue; }
         if (s[i] == '.' && !dot) { dot = true; continue; }

@@ -231,7 +231,9 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     std::vector<char*> cargv = cvec(argv);
     std::vector<char*> cenv = has_env ? cvec(envv) : std::vector<char*>();
     char* const* const envp = has_env ? cenv.data() : environ;
-    std::string out_abs = absolute(out_path), err_abs = absolute(err_path), st_abs = absolute(status_file);
+    std::string out_abs = absolute(out_path);
+    std::string err_abs = absolute(err_path);
+    std::string st_abs = absolute(status_file);
     std::string st_tmp = st_abs.empty() ? "" : st_abs + ".tmp";
     int report[2];
     if (pipe2(report, O_CLOEXEC) != 0) { return nullptr; }
@@ -268,7 +270,8 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         setpgid(job, job);
         int st = 0; bool timed_out = false;
         struct timespec start; clock_gettime(CLOCK_MONOTONIC, &start);
-        long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000, term_at = -1;
+        long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
+        long term_at = -1;
         for (;;) {
             const pid_t r = waitpid(job, &st, timeout >= 0 ? WNOHANG : 0);
             if (r == job) { break; }
@@ -576,7 +579,8 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
     while (start <= list.size()) {
         const size_t comma = list.find(',', start);
         std::string one = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
-        size_t a = one.find_first_not_of(" \t"), b = one.find_last_not_of(" \t");
+        size_t a = one.find_first_not_of(" \t");
+        size_t b = one.find_last_not_of(" \t");
         one = a == std::string::npos ? "" : one.substr(a, b - a + 1);
         if (one.rfind("SIG", 0) == 0) { one = one.substr(3); }
         if (!one.empty()) {

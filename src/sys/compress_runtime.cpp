@@ -444,7 +444,8 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         FILE* const f = fopen(src, "rb");
         if (!f) { gzclose(gz); return -4; }
         char buf[65536];
-        size_t total = 0, n;
+        size_t total = 0;
+        size_t n;
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
             gzwrite(gz, buf, (unsigned)n);
             total += n;
@@ -454,7 +455,8 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         if (pad > 0) { gzwrite(gz, zero_block, (unsigned)pad); }
 
     } else if (S_ISDIR(src_stat.st_mode)) {
-        StrVec dirs = {}, files = {};
+        StrVec dirs = {};
+        StrVec files = {};
         collect_entries(base_root, arc_name, &dirs, &files);
 
         /* Root directory entry */
@@ -482,7 +484,8 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             FILE* const f = fopen(full, "rb");
             if (!f) { continue; }
             char buf[65536];
-            size_t total = 0, n;
+            size_t total = 0;
+            size_t n;
             while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
                 gzwrite(gz, buf, (unsigned)n);
                 total += n;

@@ -1015,8 +1015,12 @@ namespace AIML {
         llvm::Value* stdoutPath = nullptr;
         llvm::Value* stderrPath = nullptr;
         llvm::Value* statusFile = nullptr;
-        bool shell = false, capture = false, detach = false;
-        bool shellSet = false, captureSet = false, detachSet = false;   // a literal said so
+        bool shell = false;
+        bool capture = false;
+        bool detach = false;
+        bool shellSet = false;
+        bool captureSet = false;
+        bool detachSet = false;   // a literal said so
         // spec/62 F62-27: an ExeOptions value — the call's own, or the step's
         // exec_defaults (F62-61).  A pointer to the model; literal options override it.
         llvm::Value* model = nullptr;

@@ -405,7 +405,8 @@ struct BorrowChecker {
             // spec/61 §8: direct method (Class_method) or interface method on a typed local
             const size_t dot = fn.rfind('.');
             if (dot != std::string::npos) {
-                std::string base = baseName(fn.substr(0, dot)), method = fn.substr(dot + 1);
+                std::string base = baseName(fn.substr(0, dot));
+                std::string method = fn.substr(dot + 1);
                 std::string t = declTypes.count(base) ? declTypes[base] : "";
                 if ((t.rfind("ptr<", 0) == 0 || t.rfind("ref<", 0) == 0 || t.rfind("shared<", 0) == 0) && t.back() == '>') {
                     t = t.substr(t.find('<') + 1, t.size() - t.find('<') - 2);

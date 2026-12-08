@@ -763,7 +763,9 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
         const uint8_t* const raw  = (const uint8_t*)ci->buffer_view->buffer->data
                               + ci->buffer_view->offset;
         const int len             = (int)ci->buffer_view->size;
-        int w = 0, h = 0, ch = 0;
+        int w = 0;
+        int h = 0;
+        int ch = 0;
         // glTF images are top-down.  Say so: stb's flip flag is global, and
         // whoever decoded last may have left it set (see gl_runtime).
         stbi_set_flip_vertically_on_load(0);
@@ -778,7 +780,9 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
 
     /* Case 2: URI file path */
     if (ci->uri) {
-        int w = 0, h = 0, ch = 0;
+        int w = 0;
+        int h = 0;
+        int ch = 0;
         stbi_set_flip_vertically_on_load(0);
         stbi_uc* const px = stbi_load(ci->uri, &w, &h, &ch, 4);
         if (!px) { return make_empty_buffer(); }
@@ -799,12 +803,16 @@ int32_t aiml_gltf_img_width(void* img) {
     if (ci->buffer_view && ci->buffer_view->buffer && ci->buffer_view->buffer->data) {
         const uint8_t* const raw = (const uint8_t*)ci->buffer_view->buffer->data
                              + ci->buffer_view->offset;
-        int w = 0, h = 0, ch = 0;
+        int w = 0;
+        int h = 0;
+        int ch = 0;
         stbi_info_from_memory(raw, (int)ci->buffer_view->size, &w, &h, &ch);
         return w;
     }
     if (ci->uri) {
-        int w = 0, h = 0, ch = 0;
+        int w = 0;
+        int h = 0;
+        int ch = 0;
         stbi_info(ci->uri, &w, &h, &ch);
         return w;
     }
@@ -818,12 +826,16 @@ int32_t aiml_gltf_img_height(void* img) {
     if (ci->buffer_view && ci->buffer_view->buffer && ci->buffer_view->buffer->data) {
         const uint8_t* const raw = (const uint8_t*)ci->buffer_view->buffer->data
                              + ci->buffer_view->offset;
-        int w = 0, h = 0, ch = 0;
+        int w = 0;
+        int h = 0;
+        int ch = 0;
         stbi_info_from_memory(raw, (int)ci->buffer_view->size, &w, &h, &ch);
         return h;
     }
     if (ci->uri) {
-        int w = 0, h = 0, ch = 0;
+        int w = 0;
+        int h = 0;
+        int ch = 0;
         stbi_info(ci->uri, &w, &h, &ch);
         return h;
     }
@@ -835,7 +847,9 @@ void* aiml_gltf_img_to_gl_texture(void* img) {
     if (!ref || !ref->ptr) { return nullptr; }
 
     cgltf_image* const ci = ref->ptr;
-    int w = 0, h = 0, ch = 0;
+    int w = 0;
+    int h = 0;
+    int ch = 0;
     stbi_uc* px = nullptr;
 
     // Top-down, like every glTF image -- not whatever the last decoder left
@@ -904,7 +918,8 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     auto read_key = [&](cgltf_size k, float* dst) {
         cgltf_accessor_read_float(s->output, cubic ? 3 * k + 1 : k, dst, (cgltf_size)nc);
     };
-    float t0 = 0.F, t1 = 0.F;
+    float t0 = 0.F;
+    float t1 = 0.F;
     cgltf_accessor_read_float(s->input, 0, &t0, 1);
     cgltf_accessor_read_float(s->input, cnt - 1, &t1, 1);
     if (cnt == 1 || t <= t0) { read_key(0, out); return true; }
@@ -915,10 +930,12 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
         cgltf_accessor_read_float(s->input, i, &ta, 1);
         if (ta <= t) { seg = i; } else { break; }
     }
-    float ta = 0.F, tb = 0.F;
+    float ta = 0.F;
+    float tb = 0.F;
     cgltf_accessor_read_float(s->input, seg, &ta, 1);
     cgltf_accessor_read_float(s->input, seg + 1, &tb, 1);
-    float va[4] = {}, vb[4] = {};
+    float va[4] = {};
+    float vb[4] = {};
     read_key(seg, va);
     read_key(seg + 1, vb);
     if (s->interpolation == cgltf_interpolation_type_step) {
@@ -930,13 +947,16 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
         double dot = 0.0;
         for (int c = 0; c < 4; ++c) { dot += (double)va[c] * vb[c]; }
         if (dot < 0.0) { for (int c = 0; c < 4; ++c) { vb[c] = -vb[c]; } dot = -dot; }
-        double wa = 1.0 - f, wb = f;
+        double wa = 1.0 - f;
+        double wb = f;
         if (dot < 0.9995) {
-            double th = acos(dot), st = sin(th);
+            double th = acos(dot);
+            double st = sin(th);
             wa = sin((1.0 - f) * th) / st;
             wb = sin(f * th) / st;
         }
-        double len = 0.0, q[4];
+        double len = 0.0;
+        double q[4];
         for (int c = 0; c < 4; ++c) { q[c] = wa * va[c] + wb * vb[c]; len += q[c] * q[c]; }
         len = len > 0.0 ? sqrt(len) : 1.0;
         for (int c = 0; c < 4; ++c) { out[c] = (float)(q[c] / len); }
@@ -947,7 +967,8 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
 }
 
 static void node_rest_vec(const cgltf_node* n, cgltf_animation_path_type path, float* out) {
-    float zero[4] = {0.F, 0.F, 0.F, 1.F}, one[3] = {1.F, 1.F, 1.F};
+    float zero[4] = {0.F, 0.F, 0.F, 1.F};
+    float one[3] = {1.F, 1.F, 1.F};
     if (path == cgltf_animation_path_type_translation) {
         memcpy(out, n && n->has_translation ? n->translation : zero, 3 * sizeof(float));
     }

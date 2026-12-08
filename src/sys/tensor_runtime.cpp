@@ -528,7 +528,8 @@ void* aiml_tensor_transpose(void* tv, int32_t d0, int32_t d1) {
     out->shape[d1] = src->shape[d0];
 
     if (src->ndim == 2) {
-        const int rows = src->shape[0], cols = src->shape[1];
+        const int rows = src->shape[0];
+        const int cols = src->shape[1];
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
                 out->data[c * rows + r] = src->data[r * cols + c];
@@ -536,7 +537,8 @@ void* aiml_tensor_transpose(void* tv, int32_t d0, int32_t d1) {
         }
     } else {
         // General n-dim transpose: compute strides, permute
-        std::vector<int> src_strides(src->ndim), out_strides(src->ndim);
+        std::vector<int> src_strides(src->ndim);
+        std::vector<int> out_strides(src->ndim);
         src_strides[src->ndim - 1] = 1;
         out_strides[src->ndim - 1] = 1;
         for (int i = src->ndim - 2; i >= 0; i--) {
@@ -585,7 +587,8 @@ void* aiml_tensor_slice(void* tv, int32_t dim, int32_t start, int32_t end) {
     out->is_param = 0;  // slice output = ephemeral
 
     // Compute strides
-    int outer = 1, inner = 1;
+    int outer = 1;
+    int inner = 1;
     for (int i = 0; i < dim; i++) { outer *= src->shape[i]; }
     for (int i = dim + 1; i < src->ndim; i++) { inner *= src->shape[i]; }
 
@@ -697,7 +700,9 @@ void* aiml_tensor_matmul(void* av, void* bv) {
 
     // 2D: [M x K] @ [K x N] -> [M x N]
     if (a->ndim == 2 && b->ndim == 2) {
-        const int M = a->shape[0], K = a->shape[1], N = b->shape[1];
+        const int M = a->shape[0];
+        const int K = a->shape[1];
+        const int N = b->shape[1];
         if (K != b->shape[0]) {
             fprintf(stderr, "tensor.matmul: shape mismatch [%d,%d] @ [%d,%d]\n",
                     a->shape[0], a->shape[1], b->shape[0], b->shape[1]);
@@ -745,7 +750,10 @@ void* aiml_tensor_matmul(void* av, void* bv) {
 
     // 3D batched: [B x M x K] @ [B x K x N] -> [B x M x N]
     if (a->ndim == 3 && b->ndim == 3 && a->shape[0] == b->shape[0]) {
-        const int batch = a->shape[0], M = a->shape[1], K = a->shape[2], N = b->shape[2];
+        const int batch = a->shape[0];
+        const int M = a->shape[1];
+        const int K = a->shape[2];
+        const int N = b->shape[2];
         if (batch <= 0 || M <= 0 || K <= 0 || N <= 0 || !a->data || !b->data) {
             fprintf(stderr, "[AIML] FATAL: tensor.matmul 3D: invalid batch=%d M=%d K=%d N=%d a=%p b=%p\n",
                     batch, M, K, N, (void*)a->data, (void*)b->data);
@@ -771,7 +779,10 @@ void* aiml_tensor_matmul(void* av, void* bv) {
 
     // 3D x 2D broadcast: [B x M x K] @ [K x N] -> [B x M x N]
     if (a->ndim == 3 && b->ndim == 2) {
-        const int B = a->shape[0], M = a->shape[1], K = a->shape[2], N = b->shape[1];
+        const int B = a->shape[0];
+        const int M = a->shape[1];
+        const int K = a->shape[2];
+        const int N = b->shape[1];
         if (K != b->shape[0]) {
             fprintf(stderr, "tensor.matmul: shape mismatch [%d,%d,%d] @ [%d,%d]\n",
                     B, M, K, b->shape[0], N);
@@ -831,7 +842,8 @@ void* aiml_tensor_sum(void* tv, int32_t dim) {
 
     auto* const out = alloc_tensor(out_shape.data(), (int)out_shape.size(), true);
 
-    int outer = 1, inner = 1;
+    int outer = 1;
+    int inner = 1;
     for (int i = 0; i < dim; i++) { outer *= t->shape[i]; }
     for (int i = dim + 1; i < t->ndim; i++) { inner *= t->shape[i]; }
     const int dim_size = t->shape[dim];
@@ -969,7 +981,8 @@ void* aiml_tensor_softmax(void* tv, int32_t dim) {
         for (int i = 0; i < t->size; i++) { out->data[i] /= sum; }
     } else if (t->ndim == 2 && dim == 1) {
         // Softmax per row: [rows x cols], softmax along cols (dim=1)
-        const int rows = t->shape[0], cols = t->shape[1];
+        const int rows = t->shape[0];
+        const int cols = t->shape[1];
         for (int r = 0; r < rows; r++) {
             float mx = t->data[r * cols];
             for (int c = 1; c < cols; c++) {
@@ -1069,7 +1082,8 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
 
     // Batched case: ids_t is [B, S] → output [B, S, E]
     if (ids_t->ndim == 2) {
-        const int B = ids_t->shape[0], S = ids_t->shape[1];
+        const int B = ids_t->shape[0];
+        const int S = ids_t->shape[1];
         int out_shape[3] = {B, S, dim};
         auto* const out = alloc_tensor(out_shape, 3, false);
         const int total = B * S;
@@ -1272,7 +1286,8 @@ void* aiml_tensor_argmax(void* tv, int32_t dim) {
 
     auto* const out = alloc_tensor(out_shape.data(), (int)out_shape.size(), false);
 
-    int outer = 1, inner = 1;
+    int outer = 1;
+    int inner = 1;
     for (int i = 0; i < dim; i++) { outer *= t->shape[i]; }
     for (int i = dim + 1; i < t->ndim; i++) { inner *= t->shape[i]; }
     const int dim_size = t->shape[dim];
@@ -1537,7 +1552,8 @@ static void backward_concat(GradNode& n) {
 
     if (a->ndim == 2 && dim == 1) {
         int rows = a->shape[0];
-        int a_cols = a->shape[1], b_cols = b->shape[1];
+        int a_cols = a->shape[1];
+        int b_cols = b->shape[1];
         int out_cols = a_cols + b_cols;
         if (a->requires_grad) {
             ensure_grad(a);
@@ -1568,7 +1584,9 @@ static void backward_matmul(GradNode& n) {
     float* og = n.output->grad;
 
     if (a->ndim == 2 && b->ndim == 2) {
-        int M = a->shape[0], K = a->shape[1], N = b->shape[1];
+        int M = a->shape[0];
+        int K = a->shape[1];
+        int N = b->shape[1];
         // ∂a = og @ b^T  (M x N) @ (N x K) = (M x K)
         if (a->requires_grad) {
             ensure_grad(a);
@@ -1593,7 +1611,10 @@ static void backward_matmul(GradNode& n) {
             for (int i = 0; i < b->size; i++) { b->grad[i] += g * a->data[i]; }
         }
     } else if (a->ndim == 3 && b->ndim == 3) {
-        int batch = a->shape[0], M = a->shape[1], K = a->shape[2], N = b->shape[2];
+        int batch = a->shape[0];
+        int M = a->shape[1];
+        int K = a->shape[2];
+        int N = b->shape[2];
         for (int bi = 0; bi < batch; bi++) {
             if (a->requires_grad) {
                 ensure_grad(a);
@@ -1616,7 +1637,10 @@ static void backward_matmul(GradNode& n) {
         // [B, M, K] @ [K, N] → [B, M, N]
         // ∂a[bi] = og[bi] @ b^T   [M,N] @ [N,K] = [M,K]
         // ∂b    = sum_bi a[bi]^T @ og[bi]   [K,M] @ [M,N] = [K,N]
-        int B = a->shape[0], M = a->shape[1], K = a->shape[2], N = b->shape[1];
+        int B = a->shape[0];
+        int M = a->shape[1];
+        int K = a->shape[2];
+        int N = b->shape[1];
         for (int bi = 0; bi < B; bi++) {
             if (a->requires_grad) {
                 ensure_grad(a);
@@ -1716,7 +1740,8 @@ static void backward_softmax(GradNode& n) {
             inp->grad[i] += sm[i] * (og[i] - dot);
         }
     } else if (inp->ndim == 2 && dim == 1) {
-        int rows = inp->shape[0], cols = inp->shape[1];
+        int rows = inp->shape[0];
+        int cols = inp->shape[1];
         for (int r = 0; r < rows; r++) {
             float dot = 0;
             for (int c = 0; c < cols; c++) {
@@ -1748,7 +1773,8 @@ static void backward_sum(GradNode& n) {
         float g = og[0];
         for (int i = 0; i < inp->size; i++) { inp->grad[i] += g; }
     } else {
-        int outer = 1, inner = 1;
+        int outer = 1;
+        int inner = 1;
         for (int i = 0; i < dim; i++) { outer *= inp->shape[i]; }
         for (int i = dim + 1; i < inp->ndim; i++) { inner *= inp->shape[i]; }
         int dim_size = inp->shape[dim];
@@ -1774,7 +1800,8 @@ static void backward_mean(GradNode& n) {
         for (int i = 0; i < inp->size; i++) { inp->grad[i] += g; }
     } else {
         float div = (float)inp->shape[dim];
-        int outer = 1, inner = 1;
+        int outer = 1;
+        int inner = 1;
         for (int i = 0; i < dim; i++) { outer *= inp->shape[i]; }
         for (int i = dim + 1; i < inp->ndim; i++) { inner *= inp->shape[i]; }
         int dim_size = inp->shape[dim];
@@ -1828,7 +1855,8 @@ static void backward_layer_norm(GradNode& n) {
 
         if (inp->requires_grad) {
             // dx = gamma * inv_std * (dout - mean(dout) - xhat * mean(dout * xhat))
-            float sum_dout = 0, sum_dout_xhat = 0;
+            float sum_dout = 0;
+            float sum_dout_xhat = 0;
             for (int i = 0; i < last_dim; i++) {
                 float d = grow[i] * gamma->data[i];
                 sum_dout += d;
@@ -1909,7 +1937,8 @@ static void backward_slice(GradNode& n) {
     int start = (int)n.scalar_arg;
     auto* out = n.output;
     float* og = out->grad;
-    int outer = 1, inner = 1;
+    int outer = 1;
+    int inner = 1;
     for (int i = 0; i < dim; i++) { outer *= src->shape[i]; }
     for (int i = dim + 1; i < src->ndim; i++) { inner *= src->shape[i]; }
     int slice_len = out->shape[dim];
@@ -2102,7 +2131,8 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
     if (a->ndim == 2) {
         const int rows = a->shape[0];
         if (dim == 1) {
-            const int a_cols = a->shape[1], b_cols = b->shape[1];
+            const int a_cols = a->shape[1];
+            const int b_cols = b->shape[1];
             for (int r = 0; r < rows; r++) {
                 memcpy(out->data + r * (a_cols + b_cols),
                        a->data + r * a_cols, a_cols * sizeof(float));
@@ -2125,10 +2155,13 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
         } else {
             // Fallback: element-by-element (slow but correct)
             // TODO: optimize for common 3D cases
-            int outer = 1, inner_a = 1, inner_b = 1;
+            int outer = 1;
+            int inner_a = 1;
+            int inner_b = 1;
             for (int i = 0; i < dim; i++) { outer *= a->shape[i]; }
             for (int i = dim + 1; i < a->ndim; i++) { inner_a *= a->shape[i]; inner_b *= b->shape[i]; }
-            const int a_dim = a->shape[dim], b_dim = b->shape[dim];
+            const int a_dim = a->shape[dim];
+            const int b_dim = b->shape[dim];
             const int out_dim = a_dim + b_dim;
             const int inner = inner_a; // same for a and b
             int o_idx = 0;
@@ -2280,7 +2313,8 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
 
     // Batched: x is [B, S, E]
     if (x->ndim == 3) {
-        const int B = x->shape[0], S = x->shape[1];
+        const int B = x->shape[0];
+        const int S = x->shape[1];
         mha_ensure_scratch(S, E);
         int out_shape[3] = {B, S, E};
         auto* const out = alloc_tensor(out_shape, 3, false);
@@ -2460,7 +2494,8 @@ static void backward_fused_mha(GradNode& node) {
 
     // Batched: x [B, S, E]
     if (x->ndim == 3) {
-        int B = x->shape[0], S = x->shape[1];
+        int B = x->shape[0];
+        int S = x->shape[1];
         for (int bi = 0; bi < B; bi++) {
             mha_backward_single(x->data + bi * S * E, dout + bi * S * E,
                                 need_dx ? x->grad + bi * S * E : nullptr,

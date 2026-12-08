@@ -6000,7 +6000,8 @@ void registerBuiltins(CompilerContext& ctx) {
 
             // order_by: compute field offset + size from Store element type
             // (extracted from ctx.dbQueryStoreType "Store<ElemType>", set by visitCall pre-parse)
-            int32_t ordOff = -1, ordSz = 0;
+            int32_t ordOff = -1;
+            int32_t ordSz = 0;
             if (!ctx.dbQueryOrderBy.empty() && !ctx.dbQueryStoreType.empty()) {
                 std::string tgt = ctx.dbQueryStoreType;
                 if (tgt.rfind("Store<", 0) == 0 && tgt.back() == '>') {
@@ -7507,7 +7508,8 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             // 2-scalar fallback
             auto g = [&](int i) { return args.size()>(size_t)i ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))) : llvm::ConstantFP::get(ctx.builder.getFloatTy(),0.0); };
-            llvm::Value* fa=g(0), *fb=g(1);
+            llvm::Value *fa=g(0);
+            llvm::Value *fb=g(1);
             return ctx.ir_gen->wrap(ctx.builder.CreateSelect(ctx.builder.CreateFCmpOLT(fa,fb), fa, fb));
         };
         math.builtinFuncs["max"] = [toF32, callListReduce, isListStruct]
@@ -7529,14 +7531,17 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             // 2-scalar fallback
             auto g = [&](int i) { return args.size()>(size_t)i ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))) : llvm::ConstantFP::get(ctx.builder.getFloatTy(),0.0); };
-            llvm::Value* fa=g(0), *fb=g(1);
+            llvm::Value *fa=g(0);
+            llvm::Value *fb=g(1);
             return ctx.ir_gen->wrap(ctx.builder.CreateSelect(ctx.builder.CreateFCmpOGT(fa,fb), fa, fb));
         };
 
         // clamp(x, lo, hi)
         math.builtinFuncs["clamp"] = [toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
             auto g = [&](int i) { return args.size()>(size_t)i ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))) : llvm::ConstantFP::get(ctx.builder.getFloatTy(),0.0); };
-            llvm::Value* x=g(0), *lo=g(1), *hi=g(2);
+            llvm::Value *x=g(0);
+            llvm::Value *lo=g(1);
+            llvm::Value *hi=g(2);
             llvm::Value* clamped = ctx.builder.CreateSelect(ctx.builder.CreateFCmpOLT(x,lo), lo,
                                    ctx.builder.CreateSelect(ctx.builder.CreateFCmpOGT(x,hi), hi, x));
             return ctx.ir_gen->wrap(clamped);
@@ -7545,7 +7550,9 @@ void registerBuiltins(CompilerContext& ctx) {
         // smoothstep(edge0, edge1, x)
         math.builtinFuncs["smoothstep"] = [toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
             auto g = [&](int i) { return args.size()>(size_t)i ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))) : llvm::ConstantFP::get(ctx.builder.getFloatTy(),0.0); };
-            llvm::Value* e0=g(0), *e1=g(1), *x=g(2);
+            llvm::Value *e0=g(0);
+            llvm::Value *e1=g(1);
+            llvm::Value *x=g(2);
             // t = clamp((x-e0)/(e1-e0), 0, 1)
             llvm::Value* range = ctx.builder.CreateFSub(e1, e0);
             llvm::Value* t = ctx.builder.CreateFDiv(ctx.builder.CreateFSub(x, e0), range);
@@ -14430,7 +14437,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* arg    = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[2].get())));
                 if (arg->getType() != i32 && arg->getType()->isIntegerTy()) { arg = ctx.builder.CreateIntCast(arg, i32, true); }
                 llvm::Value* nullp = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(i8p));
-                llvm::Value *obj = nullp, *nodes = nullp, *n = ctx.builder.getInt32(0);
+                llvm::Value *obj = nullp;
+                llvm::Value *nodes = nullp;
+                llvm::Value *n = ctx.builder.getInt32(0);
                 if (call->args.size() >= 4) {
                     RpcModelArg m;
                     if (!rpcModelArg(ctx, call->args[3].get(), m)) {
@@ -14527,7 +14536,8 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* s        = ctx.builder.CreateLoad(i8p, base, "sess_ptr");
                 llvm::Value* targetId = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
                 llvm::Value* method   = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[1].get())));
-                RpcModelArg req, out;
+                RpcModelArg req;
+                RpcModelArg out;
                 if (!rpcModelArg(ctx, call->args[2].get(), req)) {
                     LOG_ERROR(ctx.fmtLoc() + "send_and_await: 3rd arg must be a serializable model variable");
                     return ctx.ir_gen->getInt32(0);

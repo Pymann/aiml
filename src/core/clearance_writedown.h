@@ -152,7 +152,8 @@ inline int checkWritedown(const Program* prog) {
         if (!fn || !fn->body) { continue; }
         // Fresh maps per body: a local from another function has no say
         // here.  Global barriers come from `env`, not from `bound`.
-        std::map<std::string, int> bound, carried;
+        std::map<std::string, int> bound;
+        std::map<std::string, int> carried;
         for (const auto& g : env.globals) { bound[g.first] = g.second; }
         bad += walkBody(fn->body.get(), fn->name, env, bound, carried);
     }

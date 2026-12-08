@@ -925,7 +925,8 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
             for (int iter = 0; iter < 64 && !peer->dead; ++iter) {
                 /* read straight into the receive buffer — a 64 KiB stack chunk overflows the
                  * 64 KiB WASM stack */
-                const size_t kChunk = 65536, have = peer->rx.size();
+                const size_t kChunk = 65536;
+                const size_t have = peer->rx.size();
                 peer->rx.resize(have + kChunk);
                 ssize_t n = recv(peer->transport.tcp_fd, peer->rx.data() + have, kChunk, 0);
                 peer->rx.resize(have + (n > 0 ? (size_t)n : 0));
@@ -1040,7 +1041,8 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
         if (wildcard) {
             srv = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (srv >= 0) {
-                int opt = 1, no = 0;
+                int opt = 1;
+                int no = 0;
                 setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
                 setsockopt(srv, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
                 struct sockaddr_in6 a6{};
@@ -1053,7 +1055,8 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
             }
         }
         if (srv < 0) {
-            struct addrinfo hints{}, *res = nullptr;
+            struct addrinfo hints{};
+            struct addrinfo *res = nullptr;
             hints.ai_family   = AF_UNSPEC;
             hints.ai_socktype = SOCK_STREAM;
             hints.ai_flags    = AI_PASSIVE;
@@ -1138,7 +1141,8 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
          * AF_INET-only could not reach an IPv6-only host at all; stopping at the
          * first address would strand a host whose preferred (v6) address is
          * published but unanswered.  `ms` is the budget for the whole call. */
-        struct addrinfo hints{}, *res = nullptr;
+        struct addrinfo hints{};
+        struct addrinfo *res = nullptr;
         hints.ai_family   = AF_UNSPEC;
         hints.ai_socktype = SOCK_STREAM;
         std::string port_str = std::to_string(pu.port);
@@ -1794,7 +1798,8 @@ static int mirror_send_rpc_any(AimlMirrorSession* s, int32_t target, uint8_t kin
         fprintf(stderr, "[mirror] send_rpc: payload %u bytes over the 8 MiB frame limit — not sent\n", blob_len);
         return 0;
     }
-    std::vector<uint8_t> v2, v3;
+    std::vector<uint8_t> v2;
+    std::vector<uint8_t> v3;
     int sent = 0;
     for (auto* peer : s->peers) {
         if (!peer || peer->dead) { continue; }
@@ -1890,7 +1895,8 @@ int32_t aiml_mirror_object_call(void* obj, const char* method, void* args) {
     AimlMirrorRegistered* const reg = it->second;
     AimlMirrorRegistered::RpcMethod* const m = rpc_find_method(reg, method);
     if (!m || !m->nodes) { return 0; }
-    bool send, local;
+    bool send;
+    bool local;
     if (s->is_host) {   /* the host owns its objects */
         send  = (m->target == 2 || m->target == 3);
         local = (m->target != 3);

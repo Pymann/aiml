@@ -273,7 +273,8 @@ bool evalCond(const YAML::Node& cond, const ConstTable& tab, CVal& out, std::str
         }
         if (op == "eq" || op == "neq") {
             if (args.size() != 2) { err = "`" + op + "` takes two operands"; return false; }
-            CVal a, b;
+            CVal a;
+            CVal b;
             if (!evalCond(args[0], tab, a, err) || !evalCond(args[1], tab, b, err)) { return false; }
             bool comparable = true;
             const bool same = sameValue(a, b, comparable);
@@ -432,7 +433,8 @@ bool definesAdd(const std::string& spec, std::string& err) {
         err = "--define wants <name>=<value> (spec/72 F72-1), not '" + spec + "'";
         return false;
     }
-    const std::string name = spec.substr(0, eq), text = spec.substr(eq + 1);
+    const std::string name = spec.substr(0, eq);
+    const std::string text = spec.substr(eq + 1);
     if (!validName(name)) { err = "define '" + name + "': not an aiml identifier (spec/72 F72-2)"; return false; }
     if (name.size() < 3) {
         err = "define '" + name + "': a name shorter than 3 characters (spec/49 §23, spec/72 F72-2)";
@@ -513,7 +515,8 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
                 if (!item.IsMap() || !item["decl"] || !item["decl"].IsSequence()) { continue; }
                 const YAML::Node d = item["decl"];
                 if (d.size() < 2 || !d[0].IsScalar() || !d[1].IsScalar()) { continue; }
-                const std::string name = d[0].Scalar(), type = d[1].Scalar();
+                const std::string name = d[0].Scalar();
+                const std::string type = d[1].Scalar();
                 auto it = defs.find(name);
                 if (it == defs.end()) { continue; }
                 declared.insert(name);
@@ -595,7 +598,8 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
         return true;
     }
     if (auto* const bin = dynamic_cast<const BinaryExpr*>(e)) {
-        CVal a, b;
+        CVal a;
+        CVal b;
         if (!evalExpr(bin->lhs.get(), tab, a) || !evalExpr(bin->rhs.get(), tab, b)) { return false; }
         const std::string& op = bin->op;
         if (op == "and" || op == "&&" || op == "or" || op == "||") {

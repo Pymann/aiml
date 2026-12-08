@@ -206,7 +206,8 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 
     /* Initial viewport matches actual framebuffer (may differ from window size on HiDPI) */
     {
-        int fbw, fbh;
+        int fbw;
+        int fbh;
         glfwGetFramebufferSize(glfw, &fbw, &fbh);
         glViewport(0, 0, fbw, fbh);
     }
@@ -716,7 +717,8 @@ float aiml_engine_dpi(void) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     GLFWmonitor* const m = glfwGetPrimaryMonitor();
     if (m) {
-        float xs, ys;
+        float xs;
+        float ys;
         glfwGetMonitorContentScale(m, &xs, &ys);
         return xs;
     }

@@ -47,7 +47,10 @@ bool ensure_display() {
         fprintf(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
         return false;
     }
-    int ev = 0, err = 0, major = 0, minor = 0;
+    int ev = 0;
+    int err = 0;
+    int major = 0;
+    int minor = 0;
     if (!XTestQueryExtension(g_dpy, &ev, &err, &major, &minor)) {
         fprintf(stderr, "[os_input] XTEST extension not present\n");
         XCloseDisplay(g_dpy);
@@ -109,7 +112,8 @@ bool g_spare_scanned = false;
 void scan_spare() {
     if (g_spare_scanned) { return; }
     g_spare_scanned = true;
-    int lo = 0, hi = 0;
+    int lo = 0;
+    int hi = 0;
     XDisplayKeycodes(g_dpy, &lo, &hi);
     int per = 0;
     KeySym* const map = XGetKeyboardMapping(g_dpy, (KeyCode)lo, hi - lo + 1, &per);
@@ -273,8 +277,12 @@ extern "C" void aiml_os_key_up(const char* name) {
  * has arrived before clicking. */
 extern "C" int32_t aiml_os_pointer_x(void) {
     if (!ensure_display()) { return -1; }
-    Window root_ret, child_ret;
-    int rx = -1, ry = -1, wx = 0, wy = 0;
+    Window root_ret;
+    Window child_ret;
+    int rx = -1;
+    int ry = -1;
+    int wx = 0;
+    int wy = 0;
     unsigned int mask = 0;
     XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
                   &rx, &ry, &wx, &wy, &mask);
@@ -283,8 +291,12 @@ extern "C" int32_t aiml_os_pointer_x(void) {
 
 extern "C" int32_t aiml_os_pointer_y(void) {
     if (!ensure_display()) { return -1; }
-    Window root_ret, child_ret;
-    int rx = 0, ry = -1, wx = 0, wy = 0;
+    Window root_ret;
+    Window child_ret;
+    int rx = 0;
+    int ry = -1;
+    int wx = 0;
+    int wy = 0;
     unsigned int mask = 0;
     XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
                   &rx, &ry, &wx, &wy, &mask);

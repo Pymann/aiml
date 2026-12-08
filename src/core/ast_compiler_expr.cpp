@@ -1030,7 +1030,11 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         };
         const auto op = llvm::PointerType::get(ctx.context,0);
 
-        bool isVec2=(sn=="vec2"), isVec3=(sn=="vec3"), isVec4=(sn=="vec4"), isQuat=(sn=="quat"), isMat4=(sn=="mat4");
+        bool isVec2=(sn=="vec2");
+        bool isVec3=(sn=="vec3");
+        bool isVec4=(sn=="vec4");
+        bool isQuat=(sn=="quat");
+        bool isMat4=(sn=="mat4");
 
         if (isVec2 || isVec3 || isVec4 || isQuat) {
             // Check if rhs is f32/scalar (for scale/div)

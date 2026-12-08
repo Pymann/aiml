@@ -149,7 +149,8 @@ void* aiml_bytes_from_hex(const char* s) {
         return -1;
     };
     for (size_t i = 0; i < n / 2; ++i) {
-        int hi = val(s[2 * i]), lo = val(s[2 * i + 1]);
+        int hi = val(s[2 * i]);
+        int lo = val(s[2 * i + 1]);
         if (hi < 0 || lo < 0) { return make_hdr(nullptr, 0); }
         out[i] = static_cast<char>((hi << 4) | lo);
     }
@@ -213,7 +214,8 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
     if (inflateInit(&zs) != Z_OK) { return make_hdr(nullptr, 0); }
     zs.next_in = const_cast<Bytef*>(data + off);
     zs.avail_in = static_cast<uInt>(size - off);
-    size_t cap = 4096, used = 0;
+    size_t cap = 4096;
+    size_t used = 0;
     uint8_t* out = static_cast<uint8_t*>(malloc(cap));
     int rc = Z_OK;
     while (out) {
@@ -275,7 +277,8 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
         }
         return false;
     };
-    int64_t src_size = 0, dst_size = 0;
+    int64_t src_size = 0;
+    int64_t dst_size = 0;
     if (!varint(src_size) || !varint(dst_size)) { return make_hdr(nullptr, 0); }
     if (src_size != base_len || dst_size < 0 || dst_size > INT32_MAX) { return make_hdr(nullptr, 0); }
     uint8_t* const out = static_cast<uint8_t*>(malloc(dst_size ? static_cast<size_t>(dst_size) : 1));
@@ -284,7 +287,8 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
     while (pos < delta_len) {
         const uint8_t op = delta[pos++];
         if (op & 0x80) {
-            int64_t cp_off = 0, cp_len = 0;
+            int64_t cp_off = 0;
+            int64_t cp_len = 0;
             for (int i = 0; i < 4; ++i) {
                 if (op & (1 << i)) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
             }
@@ -493,7 +497,8 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
     gz_header hdr{};
     hdr.os = 3;   // Unix, independent of the host
     deflateSetHeader(&zs, &hdr);
-    std::vector<uint8_t> ibuf(1 << 16), obuf(1 << 16);
+    std::vector<uint8_t> ibuf(1 << 16);
+    std::vector<uint8_t> obuf(1 << 16);
     int64_t total = 0;
     bool bad = false;
     int flush = Z_NO_FLUSH;
@@ -527,9 +532,11 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
     if (!out) { fclose(in); return -1; }
     z_stream zs{};
     if (inflateInit2(&zs, 15 + 32) != Z_OK) { fclose(in); fclose(out); return -1; }
-    std::vector<uint8_t> ibuf(1 << 16), obuf(1 << 16);
+    std::vector<uint8_t> ibuf(1 << 16);
+    std::vector<uint8_t> obuf(1 << 16);
     int64_t total = 0;
-    bool bad = false, done = false;
+    bool bad = false;
+    bool done = false;
     while (!done && !bad) {
         const size_t got = fread(ibuf.data(), 1, ibuf.size(), in);
         if (ferror(in)) { bad = true; break; }

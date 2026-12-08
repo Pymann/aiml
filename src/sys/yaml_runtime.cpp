@@ -27,7 +27,8 @@ static char* copyString(const std::string& value) {
 // spec/60 §3/§8: live-handle registry — yaml.free really releases a document (spec/61 Class 4),
 // and a use of a freed/invalid handle is diagnosed instead of dereferencing freed memory.
 static std::mutex g_yamlMtx;
-static std::unordered_set<const void*> g_liveDocs, g_liveNodes;
+static std::unordered_set<const void*> g_liveDocs;
+static std::unordered_set<const void*> g_liveNodes;
 static void invalidHandle(const char* what, const void* raw) {
     fprintf(stderr, "[aiml] yaml: invalid or freed %s handle %p\n", what, raw);
 }

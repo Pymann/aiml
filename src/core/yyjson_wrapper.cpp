@@ -513,7 +513,8 @@ void* aiml_jr_parse(const char* json) {
     r->val = r->doc ? yyjson_doc_get_root(r->doc) : nullptr;
     if (!r->doc) {
         // line/column of the byte yyjson stopped at (1-based)
-        size_t line = 1, col = 1;
+        size_t line = 1;
+        size_t col = 1;
         for (size_t i = 0; i < err.pos && json[i]; ++i) {
             if (json[i] == '\n') { ++line; col = 1; } else { ++col; }
         }

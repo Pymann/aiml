@@ -70,7 +70,9 @@ std::string needBinding(const std::string& need, const std::string& type, bool f
         return "      - decl: [" + raw + ", string, { call: [step.need_result, \"" + need + "\"] }]\n" +
                convert(need, raw, "      ");
     }
-    std::string texts = "__nl_" + need, idx = "__ni_" + need, one = "__ne_" + need;
+    std::string texts = "__nl_" + need;
+    std::string idx = "__ni_" + need;
+    std::string one = "__ne_" + need;
     std::string out = "      - decl: [" + texts + ", list<string>, { call: [step.need_results, \"" + need + "\"] }]\n";
     if (type == "string") { return out + "      - decl: [" + need + ", list<string>, " + texts + "]\n"; }
     out += "      - decl: [" + need + ", list<" + type + ">]\n";
@@ -548,7 +550,8 @@ std::string attrLine(const std::string& var, const char* key, const std::string&
     // An attribute is a template the host fills per lane (`agent: "${arch}"`, F62-49): it
     // is stored as written, not interpolated in the generated constructor.  aiml has no
     // escape for `${`, so the `$` comes from a variable (`__dollar`, declared there).
-    std::string text = yamlQuoted(value), kept;
+    std::string text = yamlQuoted(value);
+    std::string kept;
     for (size_t i = 0; i < text.size(); ++i) {
         if (text[i] == '$' && i + 1 < text.size() && text[i + 1] == '{') { kept += "${__dollar}"; continue; }
         kept += text[i];

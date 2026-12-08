@@ -86,7 +86,8 @@ static FnTypeInfo parseFnType(const std::string& typeName) {
     std::string inner = typeName.substr(3, typeName.size() - 4);
 
     // Find the last ":" at angle-bracket depth 0 — that separates params from return type
-    int depth = 0, retSep = -1;
+    int depth = 0;
+    int retSep = -1;
     for (int i = 0; i < (int)inner.size(); ++i) {
         if      (inner[i] == '<') { ++depth; }
         else if (inner[i] == '>') { --depth; }
@@ -147,7 +148,8 @@ Compiler::ResolvedCallSignature Compiler::resolveCallSignature(const std::string
         return type;
     };
     size_t dot = name.find('.');
-    std::string root = name.substr(0, dot), type;
+    std::string root = name.substr(0, dot);
+    std::string type;
     if (root == "<" || root == "this") { type = ctx.currentClassKey(); }
     else if (auto* sym = resolveVariable(root)) { type = sym->typeName; }
     if (dot == std::string::npos) {
@@ -164,7 +166,8 @@ Compiler::ResolvedCallSignature Compiler::resolveCallSignature(const std::string
     const size_t last = name.rfind('.');
     while (dot < last) {
         const size_t next = name.find('.', dot + 1);
-        std::string field = name.substr(dot + 1, next - dot - 1), cls = unwrap(type);
+        std::string field = name.substr(dot + 1, next - dot - 1);
+        std::string cls = unwrap(type);
         type.clear();
         while (!cls.empty()) {
             auto ci = ctx.classes.find(cls);
@@ -176,7 +179,8 @@ Compiler::ResolvedCallSignature Compiler::resolveCallSignature(const std::string
         if (type.empty()) { return sig; }
         dot = next;
     }
-    std::string cls = unwrap(type), method = name.substr(last + 1);
+    std::string cls = unwrap(type);
+    std::string method = name.substr(last + 1);
     auto iface = ctx.interfaces.find(cls);
     if (iface != ctx.interfaces.end()) {
         for (const auto& m : iface->second.methods) { if (m.name == method) {
@@ -231,12 +235,14 @@ std::string Compiler::dottedPathType(const std::string& name) {
         return type;
     };
     size_t dot = name.find('.');
-    std::string root = name.substr(0, dot), type;
+    std::string root = name.substr(0, dot);
+    std::string type;
     if (root == "<" || root == "this") { type = ctx.currentClassKey(); }
     else if (auto* symbol = resolveVariable(root)) { type = symbol->typeName; }
     while (dot != std::string::npos) {
         const size_t next = name.find('.', dot + 1);
-        std::string field = name.substr(dot + 1, next - dot - 1), cls = unwrap(type);
+        std::string field = name.substr(dot + 1, next - dot - 1);
+        std::string cls = unwrap(type);
         type.clear();
         while (!cls.empty()) {
             auto ci = ctx.classes.find(cls);
@@ -1044,7 +1050,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                  if (dp == std::string::npos) {
                      if (Symbol* fs = resolveVariable(nm)) { ptrType = fs->typeName; }
                  } else {
-                     std::string base = nm.substr(0, dp), field = nm.substr(dp + 1);
+                     std::string base = nm.substr(0, dp);
+                     std::string field = nm.substr(dp + 1);
                      std::string cls;
                      if (base == "this" || base == "<") { cls = ctx.currentClassKey(); }
                      else if (Symbol* const bs = resolveVariable(base)) {
@@ -2340,7 +2347,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      if (dp == std::string::npos) {
                          if (auto* fi = resolveFunction(fn)) { argTy = fi->returnTypeName; }
                      } else {
-                         std::string recv = fn.substr(0, dp), meth = fn.substr(dp + 1);
+                         std::string recv = fn.substr(0, dp);
+                         std::string meth = fn.substr(dp + 1);
                          if ((meth == "get" || meth == "at" || meth == "first" || meth == "last")) {
                              if (Symbol* const rs = resolveVariable(recv)) {
                                  const std::string& rt = rs->typeName;
@@ -3557,7 +3565,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             }
             auto& ci       = ctx.classes[elemName];
             auto& pkMember = ci.members[ci.primaryKey];
-            int32_t keyOffset = 0, keySize = 0;
+            int32_t keyOffset = 0;
+            int32_t keySize = 0;
             if (ci.type) {
                 llvm::DataLayout dl(ctx.module().getDataLayout());
                 auto* const sl  = dl.getStructLayout(llvm::cast<llvm::StructType>(ci.type));
@@ -5209,7 +5218,8 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
         // Without it nobody checks anything — then `cache: pure` is a
         // claim without backing (F62-103 turns that into a runtime warning).
         {
-            bool wantPure = false, assertPure = false;
+            bool wantPure = false;
+            bool assertPure = false;
             if (call->args.size() >= 2) {
                 if (auto* const opts = dynamic_cast<DictLiteralExpr*>(call->args[1].get())) {
                     auto pit = opts->entries.find("pure");
@@ -5830,7 +5840,8 @@ llvm::Value* Compiler::convertNumericArg(llvm::Value* v, llvm::Type* expected, E
     llvm::Type* const actual = v->getType();
     if (actual == expected) { return v; }
     if (expected->isIntegerTy() && actual->isIntegerTy()) {
-        const unsigned want = expected->getIntegerBitWidth(), have = actual->getIntegerBitWidth();
+        const unsigned want = expected->getIntegerBitWidth();
+        const unsigned have = actual->getIntegerBitWidth();
         if (want < have) { return ctx.builder.CreateTrunc(v, expected, "arg_trunc"); }
         // signed sources sign-extend (-1 stays -1); bool and unsigned sources zero-extend
         bool unsignedSrc = actual->isIntegerTy(1);

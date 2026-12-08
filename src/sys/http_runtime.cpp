@@ -300,7 +300,8 @@ extern "C" char*    aiml_url_cred_pass(AimlUrlCredential* c) { return c ? c->pas
 static int tcp_connect(const char* host, int port, int timeout_ms) {
     char port_str[16];
     snprintf(port_str, sizeof(port_str), "%d", port);
-    struct addrinfo hints{}, *res;
+    struct addrinfo hints{};
+    struct addrinfo *res;
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(host, port_str, &hints, &res) != 0) { return -1; }
@@ -358,7 +359,8 @@ struct HttpTarget {
     int         port = 80;
     bool        explicit_port = false;
     std::string target = "/";      // origin-form: path + query
-    std::string user, pass;        // userinfo (used for proxy URLs only)
+    std::string user;
+    std::string pass;        // userinfo (used for proxy URLs only)
 };
 
 static HttpTarget target_of(const AimlUrl* u) {
@@ -494,7 +496,8 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
     std::string h = str_tolower(host);
     const size_t slash = e.find('/');
     if (slash != std::string::npos) {                       // IPv4 CIDR
-        struct in_addr net{}, ip{};
+        struct in_addr net{};
+        struct in_addr ip{};
         if (inet_pton(AF_INET, e.substr(0, slash).c_str(), &net) != 1) { return false; }
         if (inet_pton(AF_INET, h.c_str(), &ip) != 1) { return false; }
         const int bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
@@ -1044,7 +1047,8 @@ struct AimlHttpRoute {
 static bool match_pattern(const std::string& pattern, const std::string& path,
                            AimlHttpMap* params) {
     // Split both by '/'
-    std::vector<std::string> pp, rp;
+    std::vector<std::string> pp;
+    std::vector<std::string> rp;
     {
         std::istringstream ss(pattern);
         std::string seg;
@@ -1164,7 +1168,8 @@ static AimlHttpRequest* parse_http_request(int fd, void* ssl, int timeout_secs, 
     }
     while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { line[--n] = '\0'; }
 
-    char method[16] = {}, path_buf[4096] = {};
+    char method[16] = {};
+    char path_buf[4096] = {};
     sscanf(line, "%15s %4095s", method, path_buf);
     req->method = xstrdup(method);
 
@@ -1679,7 +1684,8 @@ static bool path_within_root(const std::string& root, const std::string& candida
     if (!rp_root) { return false; }
     char* const rp_cand = realpath(candidate.c_str(), nullptr);
     if (!rp_cand) { free(rp_root); return false; }
-    std::string r(rp_root), c(rp_cand);
+    std::string r(rp_root);
+    std::string c(rp_cand);
     free(rp_root); free(rp_cand);
     if (c == r) { return true; }                       // the root itself
     if (!r.empty() && r.back() != '/') { r += '/'; }
@@ -1810,13 +1816,16 @@ static void serve_file(AimlHttpResponse* resp,
     // ── Parse a single `Range: bytes=START-END` (START or END may be empty;
     // a "-N" suffix range means the last N bytes).  Multi-range is not
     // supported — we serve the whole file in that case.
-    size_t range_start = 0, range_end = (total > 0 ? total - 1 : 0);
-    bool is_range = false, unsatisfiable = false;
+    size_t range_start = 0;
+    size_t range_end = (total > 0 ? total - 1 : 0);
+    bool is_range = false;
+    bool unsatisfiable = false;
     if (range_header && total > 0) {
         const char* p = strstr(range_header, "bytes=");
         if (p && !strchr(range_header, ',')) {
             p += 6;
-            long long s = -1, e = -1;
+            long long s = -1;
+            long long e = -1;
             char* endp = nullptr;
             if (*p != '-') { s = strtoll(p, &endp, 10); p = endp; }
             if (*p == '-') { p++; if (*p && *p != ' ') { e = strtoll(p, &endp, 10); } }
@@ -2263,7 +2272,8 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
     if (wildcard) {
         fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (fd >= 0) {
-            int yes = 1, no = 0;
+            int yes = 1;
+            int no = 0;
             setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
             setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
             struct sockaddr_in6 a6{};
@@ -2276,7 +2286,8 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
     }
     if (fd < 0) {
         char ps[16]; snprintf(ps, sizeof(ps), "%d", port);
-        struct addrinfo hints{}, *res = nullptr;
+        struct addrinfo hints{};
+        struct addrinfo *res = nullptr;
         hints.ai_family   = AF_UNSPEC;
         hints.ai_socktype = SOCK_STREAM;
         hints.ai_flags    = AI_PASSIVE;

@@ -321,9 +321,14 @@ static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
         w[i] = rot32(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
     }
 
-    uint32_t a=h[0], b=h[1], c=h[2], d=h[3], e=h[4];
+    uint32_t a=h[0];
+    uint32_t b=h[1];
+    uint32_t c=h[2];
+    uint32_t d=h[3];
+    uint32_t e=h[4];
     for (int i = 0; i < 80; i++) {
-        uint32_t f, k;
+        uint32_t f;
+        uint32_t k;
         if      (i < 20) { f = (b & c) | (~b & d);          k = 0x5A827999U; }
         else if (i < 40) { f = b ^ c ^ d;                   k = 0x6ED9EBA1U; }
         else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDCU; }
@@ -366,7 +371,8 @@ static const char B64T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 
 // out must be at least ceil(len/3)*4 + 1 bytes
 static void b64_encode(const uint8_t* in, size_t len, char* out) {
-    size_t i = 0, j = 0;
+    size_t i = 0;
+    size_t j = 0;
     for (; i + 2 < len; i += 3) {
         out[j++] = B64T[(in[i]   >> 2) & 0x3F];
         out[j++] = B64T[((in[i]   & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)];
@@ -925,7 +931,8 @@ static int tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
         ::close(fd); return -1;
     } else {
         /* Wait for writable (connection complete) up to timeout_ms */
-        fd_set wfds, efds;
+        fd_set wfds;
+        fd_set efds;
         FD_ZERO(&wfds); FD_SET(fd, &wfds);
         FD_ZERO(&efds); FD_SET(fd, &efds);
         struct timeval tv;
@@ -957,7 +964,8 @@ static int tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
 static int tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 5000) {
     char ps[16];
     snprintf(ps, sizeof(ps), "%d", port);
-    struct addrinfo hints{}, *res = nullptr;
+    struct addrinfo hints{};
+    struct addrinfo *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(host, ps, &hints, &res) != 0 || !res) { return -1; }
@@ -1004,7 +1012,8 @@ static int tcp_server_fd(const char* host, int32_t port) {
     if (wildcard) {
         const int fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (fd >= 0) {
-            int yes = 1, no = 0;
+            int yes = 1;
+            int no = 0;
             setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
             setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
             struct sockaddr_in6 a6{};
@@ -1021,7 +1030,8 @@ static int tcp_server_fd(const char* host, int32_t port) {
 
     char ps[16];
     snprintf(ps, sizeof(ps), "%d", port);
-    struct addrinfo hints{}, *res = nullptr;
+    struct addrinfo hints{};
+    struct addrinfo *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags    = AI_PASSIVE;
@@ -1287,7 +1297,8 @@ extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
     int32_t len = 0;
     void* const payload = aiml_ws_recv_raw(conn, &len);
     if (!payload) { return 0; }                       // close / error
-    int32_t n = len, rc = len;
+    int32_t n = len;
+    int32_t rc = len;
     if (n > dst->cap) { n = dst->cap; rc = -2; }
     memcpy(dst->data, payload, (size_t)n);
     free(payload);
@@ -1310,7 +1321,8 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     if (!payload) { return 0; }
     int32_t pos = dst->wIdx;
     if (pos < 0) { pos = 0; }
-    int32_t n = len, rc = len;
+    int32_t n = len;
+    int32_t rc = len;
     if (pos + n > dst->cap) { n = dst->cap - pos; rc = -2; }
     if (n > 0) { memcpy(dst->data + pos, payload, (size_t)n); }
     free(payload);

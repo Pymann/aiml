@@ -32,7 +32,8 @@ namespace {
 // "CardService_collect_owned".  Emits an aiml_sizetrace() call per traced symbol
 // (variable decl / assignment / call result) printing size + address + type.
 static bool sizetrace_active(const std::string& fname) {
-    static bool inited = false, all = false;
+    static bool inited = false;
+    static bool all = false;
     static std::vector<std::string> tokens;
     if (!inited) {
         inited = true;
@@ -45,7 +46,8 @@ static bool sizetrace_active(const std::string& fname) {
                 while (pos <= v.size()) {
                     size_t c = v.find(',', pos); if (c == std::string::npos) { c = v.size(); }
                     std::string t = v.substr(pos, c - pos);
-                    size_t s = t.find_first_not_of(" \t"), e = t.find_last_not_of(" \t");
+                    size_t s = t.find_first_not_of(" \t");
+                    size_t e = t.find_last_not_of(" \t");
                     if (s != std::string::npos) { tokens.push_back(t.substr(s, e - s + 1)); }
                     pos = c + 1;
                 }
@@ -965,7 +967,11 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
 
     // Classify the initializer.
     Expr* const iv = decl->initialValue.get();
-    bool isShareVar = false, isCopy = false, isClone = false, isShareAt = false, isAdoptExpr = false;
+    bool isShareVar = false;
+    bool isCopy = false;
+    bool isClone = false;
+    bool isShareAt = false;
+    bool isAdoptExpr = false;
     if (iv) {
         if (auto* const ve = dynamic_cast<VariableExpr*>(iv)) {
             // A plain local (`a`) → resolveVariable + incref (isShareVar). A MEMBER access
@@ -1284,7 +1290,8 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
     // (`{at:[outer,i]}`, spec/61 §5.7 nested map) is a map FIELD/element handle → share via
     // visitExpression + incref (isShareMember). resolveVariable fails on a dotted name → null map →
     // crash on use (df8).
-    bool isShareVar = false, isShareMember = false;
+    bool isShareVar = false;
+    bool isShareMember = false;
     if (iv) {
         if (auto* const ve = dynamic_cast<VariableExpr*>(iv)) {
             if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
@@ -1295,7 +1302,8 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
             isShareMember = true;
         }
     }
-    bool isCopy = false, isClone = false;
+    bool isCopy = false;
+    bool isClone = false;
     if (iv) { if (auto* ce = dynamic_cast<CallExpr*>(iv)) {
         if (ce->functionName == "sys.copy")  { isCopy  = true; }
         if (ce->functionName == "sys.clone") { isClone = true; }
@@ -1466,7 +1474,8 @@ void Compiler::emitBufferHandleDecl(DeclStmt* decl) {
     Expr* const iv = decl->initialValue.get();
     // Plain local → resolveVariable + incref. Member (`obj.field`) / at-element → share via
     // visitExpression + incref (dotted name would give null via resolveVariable → crash; §5.7).
-    bool isShareVar = false, isShareMember = false;
+    bool isShareVar = false;
+    bool isShareMember = false;
     if (iv) {
         if (auto* const ve = dynamic_cast<VariableExpr*>(iv)) {
             if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
@@ -3238,13 +3247,15 @@ bool Compiler::isRuntimeStructMemberRead(Expr* value) {
 }
 
 bool Compiler::isContainerBorrowRead(Expr* value) {
-    std::string meth, recv;
+    std::string meth;
+    std::string recv;
     return borrowReadInfo(value, meth, recv);
 }
 
 bool Compiler::rejectPtrBindOfBorrow(Expr* value, const std::string& varName, const std::string& ptrType,
                                      const YAML::Node& where) {
-    std::string meth, recv;
+    std::string meth;
+    std::string recv;
     if (!borrowReadInfo(value, meth, recv)) { return false; }
     std::string inner = ptrType.substr(4, ptrType.size() - 5);
     LOG_ERROR(ctx.fmtLoc(where) + "'" + varName + "' binds a "
@@ -3355,7 +3366,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             tt = dottedPathType(tgt);
         }
         if (isContainer(tt)) {
-            std::string vt, shown;
+            std::string vt;
+            std::string shown;
             if (auto* const le = dynamic_cast<LiteralExpr*>(setStmt->value.get())) {
                 vt = le->type;
                 // A bare number literal carries no type here yet ("unknown") —
@@ -4998,7 +5010,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                             val = ctx.ir_gen->wrap(coerceFloatToIntegral(ctx, sv3, fty, finalTypeName));
                         }
                         else if (fty->isIntegerTy() && sty->isIntegerTy()) {
-                            const unsigned db = fty->getIntegerBitWidth(), sb = sty->getIntegerBitWidth();
+                            const unsigned db = fty->getIntegerBitWidth();
+                            const unsigned sb = sty->getIntegerBitWidth();
                             val = ctx.ir_gen->wrap(db < sb ? ctx.builder.CreateTrunc(sv3, fty, "fld_trunc")
                                 : sb == 1 ? ctx.builder.CreateZExt(sv3, fty, "fld_zext")
                                 : ctx.builder.CreateSExt(sv3, fty, "fld_sext"));
@@ -5889,7 +5902,8 @@ static bool aimlTraceSymbol(const std::string& name) {
     while (p <= s.size()) {
         const size_t c = s.find(',', p);
         std::string tok = s.substr(p, c == std::string::npos ? std::string::npos : c - p);
-        size_t a = tok.find_first_not_of(" \t"), b = tok.find_last_not_of(" \t");
+        size_t a = tok.find_first_not_of(" \t");
+        size_t b = tok.find_last_not_of(" \t");
         if (a != std::string::npos) { tok = tok.substr(a, b - a + 1); } else { tok.clear(); }
         if (tok == name) { return true; }
         if (c == std::string::npos) { break; }
