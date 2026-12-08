@@ -9,6 +9,8 @@
 #include <string>
 #include <type_traits>
 #include <vector>
+#include <mutex>
+#include <unordered_map>
 
 namespace {
 
@@ -87,8 +89,6 @@ extern "C" int32_t aiml_map_keys_fill(void* mapPtr, void* out) {
 // The maximum is kept in a side table keyed by the container's address, so no container
 // layout (and no serialized format) changes.  `aiml_cap_active` counts the entries: while it
 // is 0 — every program that never sets a capacity — the compiled checks skip the call.
-#include <mutex>
-#include <unordered_map>
 
 extern "C" { int32_t aiml_cap_active = 0; }
 

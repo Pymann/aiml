@@ -32,7 +32,7 @@ void tok_push(AimlI32ListRaw* l, int32_t v) {
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = cap;
     }
-    l->data[l->size++] = v;
+    l->data[l->size] = v; ++l->size;
 }
 void emit(AimlI32ListRaw* l, int32_t start, int32_t len, int32_t kind) {
     if (len <= 0) { return; }

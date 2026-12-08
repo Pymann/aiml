@@ -23,7 +23,6 @@
 // spec/61 §4: aiml-managed string dup (allocates an AimlStrHeader + rc so the string can be
 // decref'd). A list<string> element MUST be aiml-managed — libc strdup has no rc header, so the
 // list's teardown (aiml_str_decref) would read garbage 4 bytes before the pointer (invalid access).
-extern "C" char* aiml_str_dup(const char* s);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // .db file header (32 bytes, packed)
@@ -109,12 +108,6 @@ static const uint32_t KV_WAL_FLAG_TYPED = 1U << 0;
 // stores get by without mremap growth. On append overflow
 // `kv_mmap_grow` doubles the reserve via `ftruncate` + `mremap(MREMAP_MAYMOVE)`.
 static constexpr size_t KV_MMAP_RESERVE_INITIAL = static_cast<size_t>(16) * 1024 * 1024;
-
-// Maximum number of typed entries decoded at the same time in the cache.
-// A bounded LRU (step 7) prevents unbounded growth of
-// `decoded_cache`. Pointers from `kv.get` become invalid when their entry
-// drops out of the cache — documented in spec/migration/aiondb_kv_mmap_refactor.md.
-static constexpr size_t MAX_DECODED_LRU = 1024;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal C++ structs
@@ -336,7 +329,7 @@ static void wal_put(std::string& rec, const void* data, size_t n) {
     rec.append(static_cast<const char*>(data), n);
 }
 
-static void store_wal_write(AimlStore* s, uint8_t op, int32_t id, const void* data) {
+static void store_wal_write(const AimlStore* s, uint8_t op, int32_t id, const void* data) {
     SerGuardOn _sg_;
     if (s->wal_fd < 0) { return; }
     char* blob = nullptr;
@@ -1035,9 +1028,6 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     return 0;
 }
 
-extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr);
-extern "C" int32_t aiml_db_ts_checkpoint(void* ts_ptr);
-extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr);
 
 extern "C" int32_t aiml_db_checkpoint_all(void) {
     std::lock_guard<std::mutex> lock(g_db_mutex);
@@ -1069,7 +1059,7 @@ extern "C" int32_t aiml_db_checkpoint_all(void) {
 // as a class member read a record with a foreign layout).  AIML_DB_ALLOW_RETYPE=1
 // turns this into a warning -- for tools that deliberately read a store with
 // a different layout (migration, export).
-static void kv_guard_reopen(AimlKv* kv, const std::string& nm, int64_t val_size,
+static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val_size,
                             const AimlTypeNode* nodes, int32_t n_nodes) {
     if (kv == nullptr) { return; }
     const bool want_typed = (nodes != nullptr && n_nodes > 0);
@@ -1264,7 +1254,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
 }
 
 // Writes the current wal_used value into the header and syncs only the first page.
-static void kv_mmap_persist_used(AimlKv* kv) {
+static void kv_mmap_persist_used(const AimlKv* kv) {
     if (kv->wal_mmap == nullptr) { return; }
     AimlKvWalHeader* const hdr = static_cast<AimlKvWalHeader*>(kv->wal_mmap);
     hdr->wal_used = kv->wal_used;
@@ -1376,6 +1366,11 @@ static void kv_decoded_clear_all(AimlKv* kv) {
 // and the caller got a pointer into a freed slot (cai 2026-11-04:
 // SIGSEGV in enc <- aiml_ser_deep_copy, strlen on a released string).
 static void kv_decoded_lru_trim(AimlKv* kv) {
+    // Maximum number of typed entries decoded at the same time in the cache.
+    // A bounded LRU (step 7) prevents unbounded growth of
+    // `decoded_cache`. Pointers from `kv.get` become invalid when their entry
+    // drops out of the cache — documented in spec/migration/aiondb_kv_mmap_refactor.md.
+    static constexpr size_t MAX_DECODED_LRU = 1024;
     while (kv->decoded_cache.size() > MAX_DECODED_LRU
            && kv->decoded_lru.size() > 1) {
         const std::string old_key = kv->decoded_lru.back();
@@ -1599,7 +1594,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
 }
 
 // Binary search in the mapped dump -- no build-up, no allocation.
-static bool kv_idx_find(AimlKv* kv, const char* key, size_t key_len, AimlKvValueLoc* out) {
+static bool kv_idx_find(const AimlKv* kv, const char* key, size_t key_len, AimlKvValueLoc* out) {
     if (!kv->idx_entries || kv->idx_count == 0) { return false; }
     uint64_t lo = 0;
     uint64_t hi = kv->idx_count;
@@ -2514,7 +2509,7 @@ extern "C" int32_t aiml_db_kv_keys_fill(void* kv_ptr, void* list_ptr) {
         list->capacity = cap;
     }
     char** const out = static_cast<char**>(list->data);
-    for (const std::string& k : keys) { out[list->size++] = aiml_str_dup(k.c_str()); }
+    for (const std::string& k : keys) { out[list->size] = aiml_str_dup(k.c_str()); ++list->size; }
     return list->size;
 }
 
@@ -2829,7 +2824,7 @@ extern "C" void* aiml_db_vec_open(const char* name, int32_t dims) {
 // delete existed never have the bit set (ids are capped at 1 MiB).
 static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 
-static void vec_wal_write_insert(AimlVecStore* vs, const char* id, const float* emb) {
+static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float* emb) {
     if (vs->wal_fd < 0) { return; }
     uint32_t id_len = static_cast<uint32_t>(strlen(id));
     std::string rec;
@@ -2839,7 +2834,7 @@ static void vec_wal_write_insert(AimlVecStore* vs, const char* id, const float* 
     static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
 }
 
-static void vec_wal_write_delete(AimlVecStore* vs, const char* id) {
+static void vec_wal_write_delete(const AimlVecStore* vs, const char* id) {
     if (vs->wal_fd < 0) { return; }
     const uint32_t id_len = static_cast<uint32_t>(strlen(id));
     uint32_t tag = id_len | VEC_WAL_DELETE;

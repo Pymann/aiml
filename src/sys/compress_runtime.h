@@ -31,12 +31,12 @@ AimlCompressBuffer* aiml_compress_zstd   (const char* data, int32_t len, int32_t
 AimlCompressBuffer* aiml_compress_lz4    (const char* data, int32_t len);  /* no level */
 
 /* ── Decompress: AimlCompressBuffer* → AimlCompressBuffer* ─────────────── */
-AimlCompressBuffer* aiml_compress_gunzip          (AimlCompressBuffer* in);
-AimlCompressBuffer* aiml_compress_inflate         (AimlCompressBuffer* in);
-AimlCompressBuffer* aiml_compress_zlib_decompress (AimlCompressBuffer* in);
-AimlCompressBuffer* aiml_compress_brotli_decompress(AimlCompressBuffer* in);
-AimlCompressBuffer* aiml_compress_zstd_decompress (AimlCompressBuffer* in);
-AimlCompressBuffer* aiml_compress_lz4_decompress  (AimlCompressBuffer* in);
+AimlCompressBuffer* aiml_compress_gunzip          (const AimlCompressBuffer* in);
+AimlCompressBuffer* aiml_compress_inflate         (const AimlCompressBuffer* in);
+AimlCompressBuffer* aiml_compress_zlib_decompress (const AimlCompressBuffer* in);
+AimlCompressBuffer* aiml_compress_brotli_decompress(const AimlCompressBuffer* in);
+AimlCompressBuffer* aiml_compress_zstd_decompress (const AimlCompressBuffer* in);
+AimlCompressBuffer* aiml_compress_lz4_decompress  (const AimlCompressBuffer* in);
 
 /* ── Decompress to UTF-8 string: AimlCompressBuffer* → char* ────────────── */
 char* aiml_compress_gunzip_str           (AimlCompressBuffer* in);

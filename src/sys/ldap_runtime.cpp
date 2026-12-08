@@ -11,6 +11,7 @@
 //     login bypass.
 //   * search filters and DNs built from user input must go through
 //     escape_filter / escape_dn (RFC 4515 / RFC 4514).
+#include "string_runtime.h"
 #include "identity_runtime.h"
 
 #define LDAP_DEPRECATED 0
@@ -20,9 +21,6 @@
 #include <cstring>
 #include <string>
 
-extern "C" char* aiml_str_alloc(size_t len);
-extern "C" char* aiml_str_dup(const char* s);
-extern "C" char* aiml_str_ndup(const char* s, size_t len);
 
 namespace {
 
@@ -44,11 +42,11 @@ bool push_managed(void* list_ptr, char* s) {
         list->data = nd;
         list->capacity = newCap;
     }
-    list->data[list->size++] = s;
+    list->data[list->size] = s; ++list->size;
     return true;
 }
 
-void apply_timeouts(AimlLdap* h) {
+void apply_timeouts(const AimlLdap* h) {
     struct timeval tv;
     tv.tv_sec  = h->timeout_ms / 1000;
     tv.tv_usec = (h->timeout_ms % 1000) * 1000;

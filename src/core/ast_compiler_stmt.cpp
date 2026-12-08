@@ -326,7 +326,7 @@ static void registerStatementTemp(CompilerContext& ctx, llvm::Value* value,
     static_cast<void>(ctx.builder.CreateStore(stored, slot));
     frame.temps.push_back(temp);
 }
-static bool consumeStatementTemp(CompilerContext& ctx, llvm::Value* value, bool release) {
+static bool consumeStatementTemp(CompilerContext& ctx, const llvm::Value* value, bool release) {
     if (!ctx.lifetimeDropsEnabled || ctx.builder.GetInsertBlock() == nullptr) { return false; }
     for (auto& frame : ctx.statementTemps) {
         if (frame.function != ctx.builder.GetInsertBlock()->getParent()) { continue; }
@@ -447,7 +447,7 @@ void Compiler::consumeStringTemp(llvm::Value* v) {
 // spec/61 §7: is `v` an OWNED string temp (a fresh interpolation/producer result in the current
 // statement's temp list)? Such a value is MOVED into a managed string slot (stored as-is); anything
 // else assigned into a managed slot is a BORROW that is DUPLICATED. Query BEFORE consumeStringTemp.
-static bool inStringTempStack(CompilerContext& ctx, llvm::Value* v) {
+static bool inStringTempStack(CompilerContext& ctx, const llvm::Value* v) {
     if (!v) { return false; }
     for (auto& frame : ctx.stmtTempStack) {
         for (llvm::Value* t : frame) {
@@ -3186,7 +3186,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
 // human message on mismatch, "" when compatible.
 static std::string scalarStoreMismatch(CompilerContext& ctx,
                                        const std::string& typeName,
-                                       llvm::Value* sv) {
+                                       const llvm::Value* sv) {
     if (sv == nullptr || typeName.empty() || typeName == "any" || typeName == "path") { return ""; }
     if (typeName.rfind("ptr<", 0) == 0 || typeName.rfind("ref<", 0) == 0) { return ""; }
     if (typeName.rfind("list<", 0) == 0 || typeName.rfind("map<", 0) == 0 ||

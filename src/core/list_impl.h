@@ -76,7 +76,7 @@ namespace ListImpl {
     // M2: in-place ordering.  sortList = stable O(n log n) sort in the runtime (ascending or
     // descending); shuffle = Fisher-Yates via aiml_math_random_int.
     void reverse(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType);
-    void sortList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType,
+    void sortList(CompilerContext& ctx, llvm::Value* listPtr, const llvm::Type* elemType,
                   const std::string& elemTypeName, bool descending);
     void shuffle(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType);
 } // namespace ListImpl

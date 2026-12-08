@@ -31,7 +31,7 @@ std::set<std::string>& readers() {
     return r;
 }
 
-enum class Kind { Bool, Int, Float, String, List, Map, Null };
+enum class Kind : int32_t { Bool, Int, Float, String, List, Map, Null };
 
 Kind kindOf(const YAML::Node& n) {
     if (!n || n.IsNull()) { return Kind::Null; }

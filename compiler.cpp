@@ -1,3 +1,4 @@
+#include "src/sys/log_runtime.h"
 #include "compiler.h"
 #include "src/core/clearance_flow.h"
 #include "src/core/llvm_compat.h"
@@ -81,6 +82,9 @@
 #include "src/core/ast_builder.h"
 #include "src/core/ast_compiler.h"
 #include <unordered_set>
+#include <set>
+#include <llvm/Support/SHA256.h>
+#include <llvm/ADT/StringExtras.h>
 
 namespace {
 
@@ -211,7 +215,7 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
                 while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
-                    name += line[i++];
+                    name += line[i]; ++i;
                 }
                 if (!name.empty()) { out.push_back({name, pendingKind}); }
                 pendingKind.clear();
@@ -243,7 +247,7 @@ bool fileDeclaresMain(const std::string& path) {
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
                 while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
-                    name += line[i++];
+                    name += line[i]; ++i;
                 }
                 if (name == "main") { return true; }
                 inDef = false;
@@ -276,7 +280,7 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
             // `demo.lib.Holder`.  Classes are declared by their short name, so
             // a qualified instantiation is recorded under its last segment.
             while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_' || line[i] == '.')) {
-                name += line[i++];
+                name += line[i]; ++i;
             }
             while (!name.empty() && name.back() == '.') { name.pop_back(); }
             const size_t lastDot = name.rfind('.');
@@ -2611,8 +2615,6 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
 // Without this the exception would unwind out of runFunction() and std::terminate
 // the process (core dump, no diagnostic). The storage lives in the runtime
 // (src/sys/log_runtime.cpp), so that AOT and wasm32 targets link it in.
-extern "C" void        aiml_note_thrown_message(const char* msg);
-extern "C" const char* aiml_last_thrown_message(void);
 
 int32_t AIMLCompiler::jitRun() {
     // No program arguments: argv[0] only.
@@ -3937,16 +3939,6 @@ llvm::Function* AIMLCompiler::getPrintfPrototype(llvm::Module& module, llvm::IRB
     
     return llvm::Function::Create(printfType, llvm::Function::ExternalLinkage, "printf", module);
 }
-#include <iostream>
-#include <fstream>
-#include <sstream>
-#include <set>
-#include <filesystem>
-#include <unistd.h>
-#include <yaml-cpp/yaml.h>
-#include <llvm/Support/SHA256.h>
-#include <llvm/ADT/StringExtras.h>
-#include "compiler.h"
 
 namespace fs = std::filesystem;
 

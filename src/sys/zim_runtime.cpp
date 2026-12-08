@@ -9,6 +9,7 @@
 // Without the module every call reports a ZimError naming what is missing, rather than failing
 // as a null dereference somewhere in generated code.
 
+#include "string_runtime.h"
 #include "zim_runtime.h"
 
 #include <stdlib.h>
@@ -19,7 +20,6 @@
 #include <dlfcn.h>
 #endif
 
-extern "C" char* aiml_str_dup(const char* s);
 
 namespace {
 

@@ -4,19 +4,15 @@
 // one entry point covers text and binary (style guideline §1).  Decoding is
 // strict about the alphabet and lenient about padding and whitespace (line
 // breaks are common in PEM bodies and SAML POST values).
+#include "string_runtime.h"
 #include "identity_runtime.h"
 
 #include <cstdlib>
 #include <cstring>
 #include <string>
 
-extern "C" char* aiml_str_alloc(size_t len);
-extern "C" char* aiml_str_dup(const char* s);
 
 namespace {
-
-const char kStd[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const char kUrl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 struct BufHeader { int32_t size, cap, rIdx, wIdx; char* data; };
 
@@ -32,6 +28,8 @@ int32_t sextet(unsigned char c, bool url) {
 }
 
 std::string encode(const unsigned char* p, size_t n, bool url) {
+    static const char kStd[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static const char kUrl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     const char* const tbl = url ? kUrl : kStd;
     std::string out;
     out.reserve(((n + 2) / 3) * 4);
@@ -112,7 +110,7 @@ extern "C" void* aiml_b64_decode_buf(const char* s, int32_t url) {
     if (b->data == nullptr) { free(b); return nullptr; }
     if (!bytes.empty()) { memcpy(b->data, bytes.data(), bytes.size()); }
     b->data[bytes.size()] = '\0';
-    b->size = b->cap = b->wIdx = static_cast<int32_t>(bytes.size());
+    b->wIdx = static_cast<int32_t>(bytes.size()); b->cap = b->wIdx; b->size = b->cap;
     return b;
 }
 

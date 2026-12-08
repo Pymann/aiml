@@ -7,16 +7,16 @@
 #include <unordered_set>
 
 namespace {
-// Normalize symbol operators to their canonical word forms.
-// This is the single source of truth for operator spelling.
-static const std::unordered_map<std::string, std::string> kOpAlias = {
-    {"<",  "lt"}, {">",  "gt"},
-    {"<=", "lte"}, {">=", "gte"},
-};
 static const std::unordered_map<std::string, std::string> kDeprecatedOps = {
     {"==", "eq"}, {"!=", "neq"}, {"<>", "neq"},
 };
 inline std::string normalizeOp(const std::string& op) {
+    // Normalize symbol operators to their canonical word forms.
+    // This is the single source of truth for operator spelling.
+    static const std::unordered_map<std::string, std::string> kOpAlias = {
+        {"<",  "lt"}, {">",  "gt"},
+        {"<=", "lte"}, {">=", "gte"},
+    };
     auto it = kOpAlias.find(op);
     return (it != kOpAlias.end()) ? it->second : op;
 }
@@ -153,7 +153,7 @@ bool ExpressionBuilder::OnScalar(const std::string& value, const std::string& ta
         if (tag == "!" || value.find("${") != std::string::npos) {
             pendingListLiteral->elements.push_back(
                 value.find("${") != std::string::npos ? parseInterpolatedString(value)
-                                                      : std::unique_ptr<Expr>(new LiteralExpr(value, "string")));
+                                                      : std::make_unique<LiteralExpr>(value, "string"));
         }
         else if (value == "null") {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>("null", "null"));

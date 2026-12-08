@@ -39,7 +39,6 @@ namespace build {
 namespace {
 
 const char* const kSchema = "exodus.project.config";   // F68-80: "…-1.0"
-const char* const kLaunchpad = "https://launchpad.net/ubuntu/+archive/primary/+files";
 
 struct Failure {
     std::string what;
@@ -803,6 +802,7 @@ void unpackDeb(const fs::path& deb, const fs::path& payload, const std::string& 
 // directory of its own and replaces the cached entry only once it is verified and
 // unpacked: a failed fetch leaves the cache as it was (F68-100b).
 bool ensureApt(const AptPkg& p, const fs::path& cache) {
+    static const char* const kLaunchpad = "https://launchpad.net/ubuntu/+archive/primary/+files";
     const std::string what = p.name + ":" + p.arch + "=" + p.version;
     fs::path dir = cache / "apt" / p.name / p.arch / p.version;
     std::error_code ec;
@@ -1524,13 +1524,13 @@ int32_t command(int32_t argc, char** argv) {
     int32_t jobs = 0;
     for (int32_t i = 0; i < argc; ++i) {
         std::string arg = argv[i];
-        if ((arg == "-c" || arg == "--config") && i + 1 < argc) { configs.push_back(argv[++i]); }
+        if ((arg == "-c" || arg == "--config") && i + 1 < argc) { ++i; configs.push_back(argv[i]); }
         else if (arg == "--all") { all = true; }
         else if (arg == "--strip") { strip = true; }                         // F68-152
         else if (arg == "--run") { run = true; }                             // spec/75 F75-3
         else if (arg == "--") { for (int32_t k = i + 1; k < argc; ++k) { fwd.push_back(argv[k]); } break; }
         else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {   // F68-112
-            try { jobs = std::stoi(argv[++i]); } catch (const std::exception&) { return usage(); }
+            try { ++i; jobs = std::stoi(argv[i]); } catch (const std::exception&) { return usage(); }
         }
         else { return usage(); }
     }

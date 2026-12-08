@@ -82,3 +82,14 @@ void* aiml_engine_glfw_window(void* win_ptr);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of engine_runtime.cpp that compiled AIML code calls by name. */
+void aiml_rt_bump_frame(void);
+uint32_t aiml_rt_frame_counter(void);
+#ifdef __cplusplus
+}
+#endif
+

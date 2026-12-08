@@ -112,30 +112,30 @@ typedef struct AimlFsOptions {
  * url API
  * ════════════════════════════════════════════════════════════ */
 AimlUrl*  aiml_url_parse(const char* raw);
-char*     aiml_url_to_string(AimlUrl* u);
-int8_t    aiml_url_is_https(AimlUrl* u);
+char*     aiml_url_to_string(const AimlUrl* u);
+int8_t    aiml_url_is_https(const AimlUrl* u);
 /* member reads — return pointers directly (no copy) */
-char*     aiml_url_protocol(AimlUrl* u);
-char*     aiml_url_host(AimlUrl* u);
-char*     aiml_url_path(AimlUrl* u);
-char*     aiml_url_fragment(AimlUrl* u);
-int32_t   aiml_url_port(AimlUrl* u);
-void*     aiml_url_get_param(AimlUrl* u);   /* AimlHttpMap* */
-void*     aiml_url_credential(AimlUrl* u);  /* AimlUrlCredential* or NULL */
+char*     aiml_url_protocol(const AimlUrl* u);
+char*     aiml_url_host(const AimlUrl* u);
+char*     aiml_url_path(const AimlUrl* u);
+char*     aiml_url_fragment(const AimlUrl* u);
+int32_t   aiml_url_port(const AimlUrl* u);
+void*     aiml_url_get_param(const AimlUrl* u);   /* AimlHttpMap* */
+void*     aiml_url_credential(const AimlUrl* u);  /* AimlUrlCredential* or NULL */
 
 /* ══════════════════════════════════════════════════════════════
  * url_credential API
  * ════════════════════════════════════════════════════════════ */
-char*     aiml_url_cred_user(AimlUrlCredential* c);
-char*     aiml_url_cred_pass(AimlUrlCredential* c);
+char*     aiml_url_cred_user(const AimlUrlCredential* c);
+char*     aiml_url_cred_pass(const AimlUrlCredential* c);
 
 /* ══════════════════════════════════════════════════════════════
  * AimlHttpMap API (used internally + exposed for header/param access)
  * ════════════════════════════════════════════════════════════ */
 AimlHttpMap* aiml_http_map_new(void);
 void         aiml_http_map_put(AimlHttpMap* m, const char* key, const char* val);
-char*        aiml_http_map_get(AimlHttpMap* m, const char* key);
-int32_t      aiml_http_map_len(AimlHttpMap* m);
+char*        aiml_http_map_get(const AimlHttpMap* m, const char* key);
+int32_t      aiml_http_map_len(const AimlHttpMap* m);
 void         aiml_http_map_free(AimlHttpMap* m);
 
 /* ══════════════════════════════════════════════════════════════
@@ -267,3 +267,18 @@ void  aiml_fs_options_set_cache_max_age(void* opts, int32_t max_age);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of http_runtime.cpp that compiled AIML code calls by name. */
+char* aiml_http_req_client_ip(void* req_ptr);
+void aiml_http_server_set_timeout(void* srv_ptr, int32_t secs);
+void aiml_http_server_set_max_connections(void* srv_ptr, int32_t n);
+void aiml_http_server_set_rate_limit(void* srv_ptr, int32_t max_per_window, int32_t window_secs);
+void aiml_http_server_secure_headers(void* srv_ptr, int32_t hsts);
+void aiml_http_resp_set_cookie(void* resp, const char* name, const char* value, int32_t max_age, const char* same_site);
+#ifdef __cplusplus
+}
+#endif
+

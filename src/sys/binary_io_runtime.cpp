@@ -14,7 +14,7 @@ extern "C" void* aiml_io_open(const char* path, const char* mode) {
     size_t n = strlen(mode);
     if (n > sizeof(m) - 2) { return fopen(path, mode); }
     memcpy(m, mode, n);
-    if (memchr(mode, 'e', n) == nullptr) { m[n++] = 'e'; }
+    if (memchr(mode, 'e', n) == nullptr) { m[n] = 'e'; ++n; }
     m[n] = '\0';
     return fopen(path, m);
 }
@@ -40,7 +40,7 @@ extern "C" char* aiml_io_read_line(void* f) {
     ssize_t got = getline(&buf, &cap, static_cast<FILE*>(f));
     if (got < 0) { free(buf); return aiml_str_dup(""); }
     /* Cut off \r\n and \n — a line is its content, not its separator. */
-    while (got > 0 && (buf[got - 1] == '\n' || buf[got - 1] == '\r')) { buf[--got] = '\0'; }
+    while (got > 0 && (buf[got - 1] == '\n' || buf[got - 1] == '\r')) { --got; buf[got] = '\0'; }
     char* const out = aiml_str_dup(buf);
     free(buf);
     return out;
@@ -126,7 +126,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
     int32_t len = 0;
     int32_t c{};
     while (len < (int)sizeof(buf) - 1 && (c = fgetc(static_cast<FILE*>(f))) != EOF && c != '\0') {
-        buf[len++] = static_cast<char>(c);
+        buf[len] = static_cast<char>(c); ++len;
     }
     buf[len] = '\0';
     return strdup(buf);

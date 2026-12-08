@@ -115,14 +115,14 @@ static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
     /* Flush stderr BEFORE backtrace_symbols_fd, so we get at least frame count
      * even if symbol resolution itself faults. */
-    fsync(STDERR_FILENO);
+    static_cast<void>(fsync(STDERR_FILENO));
     backtrace_symbols_fd(bt, cnt, STDERR_FILENO);
-    fsync(STDERR_FILENO);
+    static_cast<void>(fsync(STDERR_FILENO));
     /* AIML_MODEL_TRACE: dump the whole model-lifetime ring so the alloc/free/UAF
      * history leading to this fault is visible (no-op when tracing is off). Not
      * strictly async-signal-safe, but the process is already dying. */
     aiml_trace_dump(nullptr, "SIGSEGV — full model-lifetime ring");
-    fsync(STDERR_FILENO);
+    static_cast<void>(fsync(STDERR_FILENO));
     struct sigaction sa = {};
     sa.sa_handler = SIG_DFL;
     sigaction(sig, &sa, nullptr);
@@ -143,7 +143,7 @@ static void aiml_install_crash_handler() {
 
 /* ── Internal structs ─────────────────────────────────────────────────────── */
 
-enum MirrorTransportType { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
+enum MirrorTransportType : int32_t { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
 
 struct AimlMirrorTransport {
     MirrorTransportType type = MT_TCP;
@@ -245,7 +245,7 @@ struct AimlMirrorSession {
 /* spec/44_5 §7.1: object → session for automatic object RPCs (an object routes in ONE session). */
 static std::mutex g_rpc_obj_mu;
 static std::unordered_map<void*, AimlMirrorSession*> g_rpc_obj_session;
-static void rpc_obj_forget(void* obj, AimlMirrorSession* s) {
+static void rpc_obj_forget(void* obj, const AimlMirrorSession* s) {
     std::lock_guard<std::mutex> lk(g_rpc_obj_mu);
     auto it = g_rpc_obj_session.find(obj);
     if (it != g_rpc_obj_session.end() && (s == nullptr || it->second == s)) { g_rpc_obj_session.erase(it); }
@@ -258,7 +258,7 @@ struct AimlMirrorPeer;
 static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent* ev);
 static AimlRpcEvent* rpc_take_at(AimlMirrorSession* s, size_t idx);
 struct RpcFields;
-static void rpc_receive_object_call(AimlMirrorSession* s, AimlMirrorPeer* from, int32_t net_id, const RpcFields& f);
+static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* from, int32_t net_id, const RpcFields& f);
 
 /* ── URL parsing ──────────────────────────────────────────────────────────── */
 
@@ -402,7 +402,7 @@ static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
 
 /* ── Packet parser (spec/44_5 §10) ────────────────────────────────────────── */
 
-enum PktParse { PKT_NEED_MORE, PKT_COMPLETE, PKT_INVALID };
+enum PktParse : int32_t { PKT_NEED_MORE, PKT_COMPLETE, PKT_INVALID };
 
 /* Total length of the packet at d (avail bytes).  framed = one WebSocket message carries exactly one
  * packet: a raw DELTA then spans the whole message, and NEED_MORE means a truncated frame. */
@@ -514,7 +514,7 @@ static PktParse mirror_packet_length(AimlMirrorSession* s, const uint8_t* d, siz
 
 /* ── Packet send helpers ──────────────────────────────────────────────────── */
 
-static void broadcast_pkt(AimlMirrorSession* s, const uint8_t* pkt, size_t pkt_len, AimlMirrorPeer* exclude) {
+static void broadcast_pkt(AimlMirrorSession* s, const uint8_t* pkt, size_t pkt_len, const AimlMirrorPeer* exclude) {
     for (auto* peer : s->peers) {
         if (peer == exclude) { continue; }
         mirror_send(peer, pkt, pkt_len);
@@ -560,7 +560,7 @@ static void send_delta_bytes(AimlMirrorPeer* peer, const std::vector<uint8_t>& p
 
 /* Encode a typed registration as a DELTA format 2 blob ([len][magic][fp][fields]); the caller
  * owns the returned blob.  nullptr if encoding fails or the blob exceeds the frame limit. */
-static char* encode_delta_blob(AimlMirrorRegistered* reg, size_t* blob_len) {
+static char* encode_delta_blob(const AimlMirrorRegistered* reg, size_t* blob_len) {
     char* const blob = aiml_ser_encode_wire(reg->obj_ptr, reg->ser_nodes, reg->ser_n);
     if (blob == nullptr) { return nullptr; }
     const size_t len = static_cast<size_t>(read_u32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
@@ -613,7 +613,7 @@ static void send_delta_to_peer(AimlMirrorPeer* peer, AimlMirrorRegistered* reg) 
     if (build_delta(reg, pkt, nullptr, nullptr)) { send_delta_bytes(peer, pkt); }
 }
 
-static void send_delta_pkt(AimlMirrorSession* s, AimlMirrorRegistered* reg, AimlMirrorPeer* exclude) {
+static void send_delta_pkt(AimlMirrorSession* s, AimlMirrorRegistered* reg, const AimlMirrorPeer* exclude) {
     std::vector<uint8_t> pkt;
     char* blob = nullptr; size_t len = 0;
     if (!build_delta(reg, pkt, &blob, &len)) { return; }
@@ -855,7 +855,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         auto* const peer = new AimlMirrorPeer();
         peer->transport.type   = MT_TCP;
         peer->transport.tcp_fd = client_fd;
-        peer->id = s->next_peer_id++;
+        peer->id = s->next_peer_id; ++s->next_peer_id;
         peer->ip = mirror_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr));
         s->peers.push_back(peer);
         mirror_send_hello(peer);
@@ -884,7 +884,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         auto* const peer = new AimlMirrorPeer();
         peer->transport.type   = s->listener.type;
         peer->transport.ws_ptr = ws_client;
-        peer->id = s->next_peer_id++;
+        peer->id = s->next_peer_id; ++s->next_peer_id;
         peer->ip = aiml_ws_peer_ip(ws_client);
         s->peers.push_back(peer);
         mirror_send_hello(peer);
@@ -1701,11 +1701,10 @@ int32_t aiml_mirror_event_net_id(void* ev) {
 /* ── RPC (spec/44_5 §7) ───────────────────────────────────────────────────── */
 
 /* RPC kinds (v3 header) */
-enum { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CALL = 3 };
+enum : int32_t { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CALL = 3 };
 
 /* Receive-side queue limits per sender peer (AP4): overload disconnects THAT peer, visibly;
  * events of other consumers are never dropped to make room. */
-static const size_t kMaxQueuedPerPeer      = 4096;
 static const size_t kMaxQueuedBytesPerPeer = static_cast<size_t>(64) << 20;
 
 static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
@@ -1713,6 +1712,7 @@ static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
 }
 
 static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent* ev) {
+    static const size_t kMaxQueuedPerPeer      = 4096;
     size_t& cnt = s->rpc_q_count[ev->peer_id];
     size_t& byt = s->rpc_q_bytes[ev->peer_id];
     const size_t b = rpc_ev_bytes(ev);
@@ -1753,7 +1753,7 @@ static AimlRpcEvent* rpc_take_matching(AimlMirrorSession* s, Pred pred) {
 static uint64_t rpc_new_request_id(AimlMirrorSession* s) {
     uint64_t id = s->next_request_id++;
     if (s->next_request_id == 0) { s->next_request_id = 1; }   /* 0 = push / no correlation */
-    while (s->outstanding.count(id) != 0 || id == 0) { id = s->next_request_id++; }
+    while (s->outstanding.count(id) != 0 || id == 0) { id = s->next_request_id; ++s->next_request_id; }
     return id;
 }
 
@@ -1860,7 +1860,7 @@ static void rpc_send_object_call(AimlMirrorSession* s, int32_t net_id, const cha
     }
 }
 
-static void rpc_execute(AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMethod* m,
+static void rpc_execute(const AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMethod* m,
                         const uint8_t* blob, uint32_t len) {
     if (reg->obj_ptr == nullptr || m->thunk == nullptr || m->args_size <= 0) { return; }
     void* const args = calloc(1, static_cast<size_t>(m->args_size));
@@ -1875,7 +1875,7 @@ static void rpc_execute(AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMeth
     free(args);
 }
 
-static void rpc_receive_object_call(AimlMirrorSession* s, AimlMirrorPeer* from, int32_t net_id, const RpcFields& f) {
+static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* from, int32_t net_id, const RpcFields& f) {
     auto it = s->by_net_id.find(net_id);
     std::string method(f.method, f.method_len);
     AimlMirrorRegistered::RpcMethod* const m = (it != s->by_net_id.end()) ? rpc_find_method(it->second, method.c_str()) : nullptr;

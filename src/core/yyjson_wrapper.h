@@ -123,3 +123,14 @@ void*    aiml_jr_val_sub     (void* rv, int32_t idx);           // sub-reader fo
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of yyjson_wrapper.cpp that compiled AIML code calls by name. */
+char* aiml_json_style_format(const char* json, int32_t pretty, const char* indent, const char* newline_str, int32_t bare, int32_t skip_empty);
+char* aiml_sys_json_error(void);
+#ifdef __cplusplus
+}
+#endif
+

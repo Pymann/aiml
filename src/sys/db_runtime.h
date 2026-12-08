@@ -175,3 +175,19 @@ int32_t aiml_db_ts_len(void* ts_ptr);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of db_runtime.cpp that compiled AIML code calls by name. */
+void* aiml_db_store_open_typed(const char* name, const char* type_name, int64_t elem_size, const AimlTypeNode* nodes, int32_t n_nodes);
+int32_t aiml_db_kv_open_count(void);
+char* aiml_db_kv_open_name(int32_t idx);
+char* aiml_db_kv_open_path(int32_t idx);
+int64_t aiml_db_kv_open_wal_used(int32_t idx);
+int64_t aiml_db_kv_open_entries(int32_t idx);
+int64_t aiml_db_kv_open_writes(int32_t idx);
+#ifdef __cplusplus
+}
+#endif
+

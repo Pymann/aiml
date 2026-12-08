@@ -92,24 +92,24 @@ extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) 
 
     // Non-blocking connect + poll (for timeout support)
     const int32_t flags = ::fcntl(fd, F_GETFL, 0);
-    ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    static_cast<void>(::fcntl(fd, F_SETFL, flags | O_NONBLOCK));
 
     int32_t rc = ::connect(fd, res->ai_addr, res->ai_addrlen);
     ::freeaddrinfo(res);
 
     if (rc == 0) {
-        ::fcntl(fd, F_SETFL, flags); // Connected immediately — restore blocking
+        static_cast<void>(::fcntl(fd, F_SETFL, flags)); // Connected immediately — restore blocking
         return 0;
     }
     if (errno != EINPROGRESS) {
-        ::fcntl(fd, F_SETFL, flags);
+        static_cast<void>(::fcntl(fd, F_SETFL, flags));
         return -1;
     }
 
     // Wait until writable or timeout
     struct pollfd pfd{ fd, POLLOUT, 0 };
     const int32_t ready = ::poll(&pfd, 1, s->timeout_ms);
-    ::fcntl(fd, F_SETFL, flags); // Restore blocking regardless of outcome
+    static_cast<void>(::fcntl(fd, F_SETFL, flags)); // Restore blocking regardless of outcome
 
     if (ready <= 0) { return -1; } // 0 = timeout, <0 = error
 

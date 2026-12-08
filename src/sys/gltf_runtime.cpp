@@ -10,6 +10,7 @@
  */
 
 #define CGLTF_IMPLEMENTATION
+#include "string_runtime.h"
 #include "../vendor/cgltf_third_party.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -26,7 +27,6 @@
 #include <vector>
 #include "checked_alloc.h"
 
-extern "C" char* aiml_str_dup(const char* s);
 
 /* ── Internal helpers ────────────────────────────────────────────────────── */
 
@@ -55,7 +55,7 @@ static void live_add(cgltf_data* d) {
     std::lock_guard<std::mutex> lk(g_live_mu);
     g_live.push_back(d);
 }
-static void live_remove(cgltf_data* d) {
+static void live_remove(const cgltf_data* d) {
     std::lock_guard<std::mutex> lk(g_live_mu);
     for (size_t i = 0; i < g_live.size(); ++i) {
         if (g_live[i] == d) { g_live.erase(g_live.begin() + static_cast<long>(i)); return; }
@@ -95,7 +95,7 @@ static void list_push_ptr(AimlGltfListRaw* lst, void* ptr) {
         lst->data     = static_cast<void**>(realloc(lst->data, static_cast<size_t>(new_cap) * sizeof(void*)));
         lst->capacity = new_cap;
     }
-    lst->data[lst->size++] = ptr;
+    lst->data[lst->size] = ptr; ++lst->size;
 }
 
 /* ── cgltf accessor → float buffer ──────────────────────────────────────── */
@@ -195,7 +195,7 @@ static const char* filter_str(int32_t f) {
 
 static void mat4_identity(float* m) {
     memset(m, 0, 16 * sizeof(float));
-    m[0] = m[5] = m[10] = m[15] = 1.F;
+    m[0] = 1.F; m[5] = 1.F; m[10] = 1.F; m[15] = 1.F;
 }
 
 static void node_local_matrix(const cgltf_node* n, float* m) {
@@ -992,7 +992,7 @@ void* aiml_gltf_anim_sample_local_matrix(void* anim, void* node, float t) {
             if (a == nullptr || !anim_sample_vec(a, n, paths[k], t, v)) { node_rest_vec(n, paths[k], v); }
             memcpy(dst[k], v, (k == 1 ? 4 : 3) * sizeof(float));
         }
-        tmp.has_translation = tmp.has_rotation = tmp.has_scale = 1;
+        tmp.has_translation = 1; tmp.has_rotation = 1; tmp.has_scale = 1;
     }
     node_local_matrix(&tmp, reinterpret_cast<float*>(b->data));
     return b;

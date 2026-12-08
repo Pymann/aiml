@@ -131,3 +131,17 @@ char*   aiml_tensor_sha256(void* tv);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of tensor_runtime.cpp that compiled AIML code calls by name. */
+void* aiml_tensor_grad_view(void* tv);
+void aiml_tensor_add_inplace(void* dstv, void* srcv);
+void aiml_tensor_scale_inplace(void* tv, float s);
+float aiml_tensor_l2_norm_sq(void* tv);
+float aiml_compute_clip_scale(float norm_sq, float clip_norm);
+#ifdef __cplusplus
+}
+#endif
+

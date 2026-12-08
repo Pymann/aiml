@@ -111,7 +111,7 @@ struct AimlInputState {
     std::deque<AimlInputEvent> events;
 
     /* Mapping tables */
-    enum SrcType { SRC_KEY, SRC_MOUSE, SRC_GAMEPAD };
+    enum SrcType : int32_t { SRC_KEY, SRC_MOUSE, SRC_GAMEPAD };
 
     struct AxisEntry {
         std::string name;

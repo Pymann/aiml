@@ -55,3 +55,13 @@ void aiml_io_read_f32_array_fill(void* f, int32_t n, void* list_ptr);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of binary_io_runtime.cpp that compiled AIML code calls by name. */
+void* aiml_io_open(const char* path, const char* mode);
+#ifdef __cplusplus
+}
+#endif
+

@@ -1,3 +1,4 @@
+#include "db_runtime.h"
 #include "ws_runtime.h"
 #include "string_runtime.h"
 #include "checked_alloc.h"
@@ -368,28 +369,27 @@ static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
 // Base64 encode  — no external dependency
 // ══════════════════════════════════════════════════════════════════════════════
 
-static const char B64T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
 // out must be at least ceil(len/3)*4 + 1 bytes
 static void b64_encode(const uint8_t* in, size_t len, char* out) {
+    static const char B64T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     size_t i = 0;
     size_t j = 0;
     for (; i + 2 < len; i += 3) {
-        out[j++] = B64T[(in[i]   >> 2) & 0x3F];
-        out[j++] = B64T[((in[i]   & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)];
-        out[j++] = B64T[((in[i+1] & 0x0F) << 2) | ((in[i+2] >> 6) & 0x03)];
-        out[j++] = B64T[ in[i+2] & 0x3F];
+        out[j] = B64T[(in[i]   >> 2) & 0x3F]; ++j;
+        out[j] = B64T[((in[i]   & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)]; ++j;
+        out[j] = B64T[((in[i+1] & 0x0F) << 2) | ((in[i+2] >> 6) & 0x03)]; ++j;
+        out[j] = B64T[ in[i+2] & 0x3F]; ++j;
     }
     if (i < len) {
-        out[j++] = B64T[(in[i] >> 2) & 0x3F];
+        out[j] = B64T[(in[i] >> 2) & 0x3F]; ++j;
         if (i + 1 < len) {
-            out[j++] = B64T[((in[i] & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)];
-            out[j++] = B64T[ (in[i+1] & 0x0F) << 2];
+            out[j] = B64T[((in[i] & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)]; ++j;
+            out[j] = B64T[ (in[i+1] & 0x0F) << 2]; ++j;
         } else {
-            out[j++] = B64T[(in[i] & 0x03) << 4];
-            out[j++] = '=';
+            out[j] = B64T[(in[i] & 0x03) << 4]; ++j;
+            out[j] = '='; ++j;
         }
-        out[j++] = '=';
+        out[j] = '='; ++j;
     }
     out[j] = '\0';
 }
@@ -500,7 +500,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     return done;
 }
 
-static int32_t ws_write_n(AimlWs* ws, const void* buf, int32_t n) {
+static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
         const int32_t r = ws->ssl
@@ -523,7 +523,7 @@ static char* read_http_head(AimlWs* ws) {
     while (pos < 8192) {
         char c{};
         if (ws_read_n(ws, &c, 1) < 0) { free(buf); return nullptr; }
-        buf[pos++] = c;
+        buf[pos] = c; ++pos;
         if (pos >= 4 && buf[pos-4]=='\r' && buf[pos-3]=='\n'
                      && buf[pos-2]=='\r' && buf[pos-1]=='\n') {
             buf[pos] = '\0';
@@ -700,7 +700,7 @@ static int32_t hs_step(WsHs* h) {
         h->out_off += r;
     }
     int32_t fl = fcntl(ws->fd, F_GETFL, 0);
-    fcntl(ws->fd, F_SETFL, fl & ~O_NONBLOCK);
+    static_cast<void>(fcntl(ws->fd, F_SETFL, fl & ~O_NONBLOCK));
     /* A stalled sender must not stop the server.
      *
      * The read path is: `poll(fd, 0)` reports ONE byte, then
@@ -746,7 +746,7 @@ static void ws_render_peer_ip(const struct sockaddr* sa, char* out, size_t out_l
 
 // Accept new connections, advance pending handshakes, drop failed/expired ones.
 // Caller holds p->mtx.
-static void ws_pump(AimlWs* srv, WsPending* p) {
+static void ws_pump(const AimlWs* srv, WsPending* p) {
     for (;;) {
         struct sockaddr_storage addr{};
         socklen_t len = sizeof(addr);
@@ -825,14 +825,14 @@ static void ws_pending_free(WsPending* p) {
 static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
                          const char* data, size_t len, bool masked) {
     uint8_t hdr[14]; int32_t hl = 0;
-    hdr[hl++] = 0x80 | opcode;          // FIN=1
+    hdr[hl] = 0x80 | opcode; ++hl;          // FIN=1
 
     const uint8_t mbit = masked ? 0x80 : 0;
-    if      (len < 126)   { hdr[hl++] = mbit | static_cast<uint8_t>(len); }
-    else if (len < 65536) { hdr[hl++] = mbit | 126;
-                            hdr[hl++] = (len >> 8) & 0xFF;
-                            hdr[hl++] =  len       & 0xFF; }
-    else                  { hdr[hl++] = mbit | 127;
+    if      (len < 126)   { hdr[hl] = mbit | static_cast<uint8_t>(len); ++hl; }
+    else if (len < 65536) { hdr[hl] = mbit | 126; ++hl;
+                            hdr[hl] = (len >> 8) & 0xFF; ++hl;
+                            hdr[hl] =  len       & 0xFF; ++hl; }
+    else                  { hdr[hl] = mbit | 127; ++hl;
                             for (int i = 7; i >= 0; i--) {
                                 hdr[hl++] = (len >> (i * 8)) & 0xFF;
                             } }
@@ -841,8 +841,8 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
     if (masked) {
         const uint32_t r = ws_next_mask();
         mk[0] = r; mk[1] = r >> 8; mk[2] = r >> 16; mk[3] = r >> 24;
-        hdr[hl++] = mk[0]; hdr[hl++] = mk[1];
-        hdr[hl++] = mk[2]; hdr[hl++] = mk[3];
+        hdr[hl] = mk[0]; ++hl; hdr[hl] = mk[1]; ++hl;
+        hdr[hl] = mk[2]; ++hl; hdr[hl] = mk[3]; ++hl;
     }
 
     if (ws_write_n(ws, hdr, hl) < 0) { return -1; }
@@ -929,7 +929,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
 
     /* Switch to non-blocking so connect() returns immediately */
     const int32_t fl = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fl | O_NONBLOCK));
 
     int32_t rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
 
@@ -955,7 +955,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
     }
 
     /* Restore blocking mode for WS handshake read/write */
-    fcntl(fd, F_SETFL, fl & ~O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fl & ~O_NONBLOCK));
     return fd;
 }
 
@@ -1154,7 +1154,7 @@ extern "C" void* aiml_ws_server(const char* host, int32_t port) {
     std::call_once(g_ws_sigpipe_once, ws_ignore_sigpipe);
     const int32_t fd = tcp_server_fd(host, port);
     if (fd < 0) { return nullptr; }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK));
     return new AimlWs{fd, nullptr, nullptr, true, false};
 }
 
@@ -1175,7 +1175,7 @@ extern "C" void* aiml_wss_server(const char* host, int32_t port,
 
     const int32_t fd = tcp_server_fd(host, port);
     if (fd < 0) { SSL_CTX_free(ctx); return nullptr; }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    static_cast<void>(fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK));
     // ctx stored in listener socket; used when accepting clients
     return new AimlWs{fd, nullptr, ctx, true, false};
 }
@@ -1347,7 +1347,6 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
 // No intermediate AIML buffer: resolves the blob's pointer in the mmap region
 // and streams it as one binary frame (mmap page → socket, no userspace copy).
 // Returns bytes sent, 0 if the key is absent/empty, -1 on error.
-extern "C" void* aiml_db_kv_get_blob(void* kv_ptr, const char* key, int32_t* out_size);
 extern "C" int32_t aiml_ws_send_kv_blob(void* conn, void* kv, const char* key) {
     if (conn == nullptr || kv == nullptr || key == nullptr) { return -1; }
     int32_t sz = 0;

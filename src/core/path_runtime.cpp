@@ -425,7 +425,7 @@ extern "C" int32_t aiml_io_list_dir_fill(const char* p, void* list_ptr) {
                 list->data = newData;
                 list->capacity = newCap;
             }
-            list->data[list->size++] = const_cast<char*>(interned);
+            list->data[list->size] = const_cast<char*>(interned); ++list->size;
             ++count;
         }
     } catch (...) { return count; }

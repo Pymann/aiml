@@ -21,3 +21,13 @@ char* aiml_sha256_hex(const void* data, int32_t len);
 char* aiml_sha256_file(const char* path);
 
 }
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of sha256.cpp that compiled AIML code calls by name. */
+char* aiml_hash_sha256(const char* s);
+#ifdef __cplusplus
+}
+#endif
+

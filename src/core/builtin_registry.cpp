@@ -235,7 +235,7 @@ static Symbol* rpcLookupSymbol(CompilerContext& ctx, const std::string& name) {
     auto it = ctx.symbol_table.find(vname);
     return it != ctx.symbol_table.end() ? &it->second : nullptr;
 }
-static llvm::Value* rpcSymbolStorage(CompilerContext& ctx, Symbol* sym) {
+static llvm::Value* rpcSymbolStorage(CompilerContext& ctx, const Symbol* sym) {
     return sym->alloca_inst != nullptr ? static_cast<llvm::Value*>(sym->alloca_inst)
                             : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
 }
@@ -460,7 +460,7 @@ static bool glVfxCall(const char* name) {
         || std::string(name) == "aiml_gl_vao_attrib_divisor"
         || std::string(name) == "aiml_gl_draw_elements_instanced";
 }
-static bool glVfxArg(CompilerContext& ctx, llvm::Value* value, char kind, const char* name) {
+static bool glVfxArg(CompilerContext& ctx, const llvm::Value* value, char kind, const char* name) {
     const bool ok = value != nullptr && ((kind == 'i' && value->getType()->isIntegerTy(32))
         || (kind == 'p' && value->getType()->isPointerTy())
         || (kind == 'b' && (value->getType()->isPointerTy() || value->getType() == ctx.getLLVMType("buffer"))));

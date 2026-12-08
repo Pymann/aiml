@@ -58,7 +58,7 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
     }
 }
 
-extern "C" char* aiml_http_map_get(AimlHttpMap* m, const char* key) {
+extern "C" char* aiml_http_map_get(const AimlHttpMap* m, const char* key) {
     if (m == nullptr || key == nullptr) { return nullptr; }
     for (int32_t i = 0; i < m->capacity; ++i) {
         if (m->occupied[i] != 0 && m->keys[i] != nullptr && strcmp(m->keys[i], key) == 0) {
@@ -68,7 +68,7 @@ extern "C" char* aiml_http_map_get(AimlHttpMap* m, const char* key) {
     return nullptr;
 }
 
-extern "C" int32_t aiml_http_map_len(AimlHttpMap* m) {
+extern "C" int32_t aiml_http_map_len(const AimlHttpMap* m) {
     return m != nullptr ? m->size : 0;
 }
 

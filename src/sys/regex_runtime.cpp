@@ -22,7 +22,6 @@ namespace {
 constexpr uint32_t kMaxCodePoint = 0x10FFFF;
 constexpr size_t   kMaxProgram   = 20000;   // instructions after expanding {n,m}
 constexpr int32_t      kMaxRepeat    = 1000;
-constexpr size_t   kCacheSize    = 64;
 
 /* ── program ─────────────────────────────────────────────────────────── */
 
@@ -78,7 +77,7 @@ uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
 /* ── parser: pattern → AST ───────────────────────────────────────────── */
 
 struct Node {
-    enum Kind { Lit, Dot, Cls, Bol, Eol, WordB, NotWordB, Group, Concat, Alt, Repeat, Empty } kind = Empty;
+    enum Kind : int32_t { Lit, Dot, Cls, Bol, Eol, WordB, NotWordB, Group, Concat, Alt, Repeat, Empty } kind = Empty;
     uint32_t ch = 0;
     int32_t      cls = -1;
     int32_t      capture = -1;        // Group: capture index, -1 = none
@@ -89,7 +88,7 @@ struct Node {
 };
 using NodeP = std::unique_ptr<Node>;
 
-NodeP make(Node::Kind k) { NodeP n(new Node); n->kind = k; return n; }
+NodeP make(Node::Kind k) { NodeP n = std::make_unique<Node>(); n->kind = k; return n; }
 
 class Parser {
 public:
@@ -151,7 +150,7 @@ private:
         auto number = [&](int& out) {
             size_t start = i;
             long v = 0;
-            while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i++] - '0'); }
+            while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i] - '0'); ++i; }
             out = static_cast<int>(v);
             return i > start;
         };
@@ -320,7 +319,7 @@ private:
                 else if (pos_ < p_.size() && p_[pos_] == '?') {
                     fail("only (?:…) groups are supported (flags go at the start)");
                     return g;
-                } else { g->capture = prog_.groups++; }
+                } else { g->capture = prog_.groups; ++prog_.groups; }
                 g->kids.push_back(alternation());
                 if (pos_ >= p_.size() || p_[pos_] != ')') { fail("missing )"); return g; }
                 ++pos_;
@@ -590,6 +589,7 @@ struct Compiled {
 thread_local std::vector<Compiled> g_cache;   // most recently used first
 
 std::shared_ptr<Program> compile(const char* pattern) {
+    static constexpr size_t   kCacheSize    = 64;
     std::string pat = pattern != nullptr ? pattern : "";
     for (size_t i = 0; i < g_cache.size(); ++i) {
         if (g_cache[i].pattern != pat) { continue; }

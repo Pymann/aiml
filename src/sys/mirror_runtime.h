@@ -155,3 +155,14 @@ int32_t     aiml_mirror_event_net_id(void* ev);  /* net_id (0 for peer_* events)
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of mirror_runtime.cpp that compiled AIML code calls by name. */
+void aiml_rt_set_phase(const char* p);
+const char* aiml_rt_rpc_phase(void);
+#ifdef __cplusplus
+}
+#endif
+

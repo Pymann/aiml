@@ -19,7 +19,7 @@ class Builder;
 //           return: i32
 //
 class ExternBuilder : public StateHandler {
-    enum class State {
+    enum class State : int32_t {
         OUTER,            // top level: waiting for "defs" key or outer MapEnd
         IN_DEFS,          // inside the defs sequence
         IN_DEF_OUTER_MAP, // inside { def: { … } } outer wrapper

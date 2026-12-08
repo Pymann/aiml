@@ -229,7 +229,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
             tcp_rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
         } else {
             const int32_t flags = ::fcntl(fd, F_GETFL, 0);
-            ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+            static_cast<void>(::fcntl(fd, F_SETFL, flags | O_NONBLOCK));
             tcp_rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
             if (tcp_rc != 0 && errno == EINPROGRESS) {
                 struct pollfd pfd{ fd, POLLOUT, 0 };
@@ -242,7 +242,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
                     tcp_rc = -1;
                 }
             }
-            ::fcntl(fd, F_SETFL, flags);
+            static_cast<void>(::fcntl(fd, F_SETFL, flags));
         }
     }
     ::freeaddrinfo(res);

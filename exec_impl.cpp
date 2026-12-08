@@ -243,7 +243,15 @@ static std::string parseStartCallFuncName(const char* sc) {
 // Two things are kept: the compiler (so that its engine and thus the
 // registered addresses stay alive) and the source text (so that per run only
 // the DECLARATIONS are repeated, not the bodies).
-static std::vector<std::unique_ptr<AIMLCompiler>> g_lib_compilers;
+// The compilers are never destroyed: their engines have to outlive every
+// caller of the registered addresses, and tearing an MCJIT down during static
+// destruction crashed the process at exit now and then (signal 11 inside
+// MCJIT::~MCJIT, seen in test_lib_load).  The operating system takes the
+// memory back at exit.
+static std::vector<std::unique_ptr<AIMLCompiler>>& lib_compilers() {
+    static auto* const compilers = new std::vector<std::unique_ptr<AIMLCompiler>>();
+    return *compilers;
+}
 static std::vector<std::string>                   g_lib_sources;
 
 // Helper: build YAML source text from the code_chunks of a bundle.
@@ -254,7 +262,7 @@ static std::vector<std::string>                   g_lib_sources;
 // (Exactly this bug made `sys.lib_load` register only ONE symbol,
 // although the bundle contained four functions.)  Instead, like
 // aiml_isolated_exec: parse every chunk and put it into ONE sequence.
-static std::string exec_chunks_to_yaml(ExecCode* code) {
+static std::string exec_chunks_to_yaml(const ExecCode* code) {
     ExecList* const cc = code != nullptr ? code->code_chunks : nullptr;
     if (cc == nullptr || cc->size == 0) { return std::string(); }
     try {
@@ -287,7 +295,7 @@ extern "C" int32_t aiml_lib_load(void* raw) {
     auto comp = std::make_unique<AIMLCompiler>();
     const int32_t n = comp->compileLibraryAndRegister(src);
     if (n < 0) { return -1; }
-    g_lib_compilers.push_back(std::move(comp));
+    lib_compilers().push_back(std::move(comp));
     g_lib_sources.push_back(src);
     return n;
 }

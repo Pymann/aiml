@@ -85,3 +85,32 @@ double aiml_str_parse_f64(const char* s);
 char* aiml_sys_format_fixed(double value, int32_t decimals);
 
 }
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of string_runtime.cpp that compiled AIML code calls by name. */
+void aiml_trace_fre_log(const char* tag, void* h, int32_t rc);
+void aiml_iface_elem_free(void* slot, int32_t methodCount);
+void aiml_list_free(void* list_ptr, int32_t elemKind, int64_t elemSize, void* serNodes, int32_t serNodesCount);
+void aiml_list_clear_elems(void* list_ptr, int32_t elemKind, int64_t elemSize, void* serNodes, int32_t serNodesCount);
+void aiml_list_pop_free(void* list_ptr, int32_t elemKind, int64_t elemSize, void* serNodes, int32_t serNodesCount);
+void* aiml_list_handle_new(void);
+void aiml_list_handle_incref(void* h);
+void aiml_list_handle_release(void* h, int32_t elemKind, int64_t elemSize, void* serNodes, int32_t serNodesCount);
+void* aiml_list_handle_copy(void* src, int64_t elemSize, int32_t elemKind);
+void aiml_list_retain_elems(void* list, int64_t elemSize, const void* nodes, int32_t n_nodes);
+void* aiml_buffer_handle_new(void);
+void aiml_buffer_handle_incref(void* h);
+void aiml_buffer_handle_release(void* h);
+void* aiml_buffer_handle_copy(void* src);
+void aiml_map_free(void* map_ptr, int32_t keyKind, int64_t keyStride, int32_t valKind, int64_t valStride, void* valNodes, int32_t valNodesCount);
+void* aiml_map_handle_new(void);
+void aiml_map_handle_incref(void* h);
+void aiml_map_handle_release(void* h, int32_t keyKind, int64_t keyStride, int32_t valKind, int64_t valStride, void* valNodes, int32_t valNodesCount);
+void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valStride, int32_t keyKind, int32_t valKind);
+char* aiml_index_message(int32_t index, int32_t len);
+#ifdef __cplusplus
+}
+#endif
+

@@ -19,6 +19,8 @@
 #  include <GL/gl.h>
 #endif
 
+#include "vocab_runtime.h"
+#include "input_runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +45,6 @@
 #include "log_runtime.h"   // F1-Debug: Drag-Pick-Diagnose
 
 /* ── Forward declarations from other runtimes ────────────────────────────── */
-extern "C" int32_t aiml_input_mouse_pressed(int32_t btn);
 
 
 /* Forward declarations for material helpers used by flush_batch and the
@@ -55,31 +56,9 @@ static void      material_apply_uniforms(Material* m, GLuint prog);
 static Material* material_find(const char* name);
 static void      register_material_def(const char* name, const char* shader_path,
                                        const char* uniforms_json);
-extern "C" int32_t aiml_input_mouse_released(int32_t btn);
-extern "C" int32_t aiml_input_mouse_cancelled(int32_t btn);
-extern "C" int32_t aiml_input_drag_started  (int32_t btn);
-extern "C" int32_t aiml_input_drag_ended    (int32_t btn);
-extern "C" int32_t aiml_input_drag_cancelled(int32_t btn);
-extern "C" float   aiml_input_drag_origin_x (int32_t btn);
-extern "C" float   aiml_input_drag_start_x  (int32_t btn);
-extern "C" float   aiml_input_drag_start_y  (int32_t btn);
-extern "C" float   aiml_input_drag_origin_y (int32_t btn);
-extern "C" int32_t aiml_input_mouse_button  (int32_t btn);
 extern "C" int32_t aiml_input_mouse_button(int32_t btn);
-extern "C" int32_t aiml_input_has_event(void);
-extern "C" void*   aiml_input_next_event(void);
-extern "C" const char* aiml_input_event_type(void* ev);
-extern "C" const char* aiml_input_event_key(void* ev);
-extern "C" const char* aiml_input_event_char_(void* ev);
-extern "C" float       aiml_input_mouse_pos_x(void);
-extern "C" float       aiml_input_mouse_pos_y(void);
-extern "C" float       aiml_input_mouse_scroll_y(void);
-extern "C" int32_t     aiml_input_drag_active(int32_t btn);
 extern "C" float       aiml_input_drag_origin_x(int32_t btn);
 extern "C" float       aiml_input_drag_origin_y(int32_t btn);
-extern "C" float       aiml_input_drag_delta_y(int32_t btn);
-extern "C" int32_t     aiml_input_key_pressed(const char* k);
-extern "C" int32_t     aiml_input_key_down(const char* k);
 extern "C" int32_t     aiml_input_mouse_button(int32_t b);
 extern "C" const char* aiml_input_clipboard_get(void);
 extern "C" void        aiml_input_clipboard_set(const char* s);
@@ -123,7 +102,7 @@ struct AimlUIFont {
 
 /* ── Child types ─────────────────────────────────────────────────────────── */
 
-enum PrefabChildType {
+enum PrefabChildType : int32_t {
     CHILD_SPRITE     = 0,
     CHILD_LABEL      = 1,
     CHILD_RECT       = 2,
@@ -298,7 +277,7 @@ struct PrefabDef {
  *   uniform float     u_time;      // seconds since process start
  * ─────────────────────────────────────────────────────────────────────────── */
 
-enum MaterialUniformKind {
+enum MaterialUniformKind : int32_t {
     MU_FLOAT, MU_VEC2, MU_VEC3, MU_VEC4, MU_INT, MU_TEXTURE,
 };
 
@@ -325,7 +304,6 @@ struct Material {
 struct AimlPrefabInstance;
 
 /* spec/44_6: hit trace, off by default (prefab.trace_hits). */
-extern "C" void aiml_log_info(const char* msg, const char* loc);
 static bool g_trace_hits = false;
 /* Last resolved hits, "|"-separated.  "" = the press hit nothing,
  * "?" = not collected (tracing off).  Collection only runs with active
@@ -785,12 +763,12 @@ static inline void get_rel_scale(float& rsx, float& rsy) {
  * or whatever scene_init was called with).  Rendering scales by
  * screen_w/design_w  so that the UI grows along on window resize/maximize.
  * is_relative=true: x,y as 0..1 ratios (legacy). */
-static inline void get_actual_pos(AimlPrefabInstance* inst,
+static inline void get_actual_pos(const AimlPrefabInstance* inst,
                                    float& ax, float& ay) {
     if (g_scene == nullptr) { ax = inst->x; ay = inst->y; return; }
     if (inst->is_relative) {
-        ax = inst->x * g_scene->screen_w;
-        ay = inst->y * g_scene->screen_h;
+        ax = inst->x * static_cast<float>(g_scene->screen_w);
+        ay = inst->y * static_cast<float>(g_scene->screen_h);
     } else if (inst->parent != nullptr) {
         /* Nested: local design coords.  The parent's render_instance already
          * folded rel_scale into g_render_scale_{x,y}; applying it again here
@@ -1167,7 +1145,7 @@ static uint32_t decode_utf8_char(const char*& p) {
     return 0;
 }
 
-static float text_width_font(AimlUIFont* font, const char* text) {
+static float text_width_font(const AimlUIFont* font, const char* text) {
     if (font == nullptr || text == nullptr) { return 0; }
     float w = 0;
     const char* p = text;
@@ -1312,8 +1290,6 @@ static void tb_build_caret_stops(AimlUIFont* font, const std::string& src,
     }
 }
 
-/* Forward-decl — vocab runtime lives in vocab_runtime.cpp. */
-extern "C" const char* aiml_vocab_lookup(const char* source);
 
 static void push_text_batch(DrawBatch& batch, AimlUIFont* font,
                             const char* text, float cx, float cy,
@@ -1392,10 +1368,10 @@ static void push_text_batch(DrawBatch& batch, AimlUIFont* font,
             const float gh = static_cast<float>((bc->y1 - bc->y0));
             const float x1 = x0 + gw;
             if (max_w > 0 && x1 > limit) { break; }
-            const float u0 = static_cast<float>(bc->x0) / font->atlas_w;
-            const float v0 = static_cast<float>(bc->y0) / font->atlas_h;
-            const float u1 = static_cast<float>(bc->x1) / font->atlas_w;
-            const float v1 = static_cast<float>(bc->y1) / font->atlas_h;
+            const float u0 = static_cast<float>(bc->x0) / static_cast<float>(font->atlas_w);
+            const float v0 = static_cast<float>(bc->y0) / static_cast<float>(font->atlas_h);
+            const float u1 = static_cast<float>(bc->x1) / static_cast<float>(font->atlas_w);
+            const float v1 = static_cast<float>(bc->y1) / static_cast<float>(font->atlas_h);
             push_quad(batch, x0, y0, gw, gh, u0, v0, u1, v1, rgba);
             x += bc->xadvance;
         }
@@ -1496,7 +1472,7 @@ static std::vector<PrefabChildDef> parse_children_json(const char* json) {
 
         PrefabChildDef cd;
         cd.type = CHILD_SPRITE;
-        cd.x = cd.y = cd.width = cd.height = 0;
+        cd.x = 0; cd.y = 0; cd.width = 0; cd.height = 0;
         cd.font_size = 12;
         cd.color = 0xFFFFFF;
         cd.anchor = "left";
@@ -2789,22 +2765,22 @@ static void render_instance(AimlPrefabInstance* inst) {
                 const float step_y = ny > 0 ? straight_y / static_cast<float>(ny) : fbs;
                 /* Top edge — natural orientation. */
                 for (int32_t i = 0; i < nx; ++i) {
-                    float tx = cx + R + (i + 0.5F) * step_x;
+                    float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
                     tile(tx, cy + fbs * 0.5F, 0.0F);
                 }
                 /* Bottom edge — rotated 180° so ornament faces outward. */
                 for (int32_t i = 0; i < nx; ++i) {
-                    float tx = cx + R + (i + 0.5F) * step_x;
+                    float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
                     tile(tx, cy + ch_h - fbs * 0.5F, 180.0F);
                 }
                 /* Left edge — rotated 270° (-90°): ornament runs down the side. */
                 for (int32_t i = 0; i < ny; ++i) {
-                    float ty = cy + R + (i + 0.5F) * step_y;
+                    float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
                     tile(cx + fbs * 0.5F, ty, 270.0F);
                 }
                 /* Right edge — rotated 90°. */
                 for (int32_t i = 0; i < ny; ++i) {
-                    float ty = cy + R + (i + 0.5F) * step_y;
+                    float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
                     tile(cx + cw - fbs * 0.5F, ty, 90.0F);
                 }
                 /* Four corner arcs — N tiles each, rotating 90°/N per step.
@@ -2831,7 +2807,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 };
                 for (const auto& c : corners) {
                     for (int32_t k = 0; k < corner_n; ++k) {
-                        float t   = (k + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
+                        float t   = (static_cast<float>(k) + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
                         float th  = c.base_theta + t * (pi_f * 0.5F);
                         const float px  = c.ax + arc_r * cosf(th);
                         const float py  = c.ay + arc_r * sinf(th);
@@ -4247,7 +4223,7 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
  * `focused_input_inst` dangled: it is STICKY (stays until the next
  * click elsewhere), so every further key press wrote into freed
  * memory. */
-static void scene_forget_instance(AimlPrefabInstance* inst) {
+static void scene_forget_instance(const AimlPrefabInstance* inst) {
     if (inst == nullptr || g_scene == nullptr) { return; }
     if (g_scene->dragged == inst) { g_scene->dragged = nullptr; }
     if (g_scene->drag_source == inst) { g_scene->drag_source = nullptr; }
@@ -4436,11 +4412,11 @@ namespace {
         if (entries == nullptr || idx < 0 || idx >= count) { return nullptr; }
         return static_cast<AimlPrefabInstance*>(entries[idx]);
     }
-    inline float layout_w(AimlPrefabInstance* pi) {
+    inline float layout_w(const AimlPrefabInstance* pi) {
         if (pi == nullptr || pi->def == nullptr) { return 0.0F; }
         return pi->def->width * pi->scale_x;
     }
-    inline float layout_h(AimlPrefabInstance* pi) {
+    inline float layout_h(const AimlPrefabInstance* pi) {
         if (pi == nullptr || pi->def == nullptr) { return 0.0F; }
         return pi->def->height * pi->scale_y;
     }
@@ -4960,7 +4936,7 @@ void aiml_prefab_register_cascade(const char* name, const char* nodes_json,
                 else if (c == '\\') { s += '\\'; }
                 else                { s += c; }
                 p += 2;
-            } else { s += *p++; }
+            } else { s += *p; ++p; }
         }
         if (*p == '"') { p++; }
         return s;
@@ -5281,7 +5257,7 @@ static void aiml_i32list_push(AimlI32ListRaw* l, int32_t v) {
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = newCap;
     }
-    l->data[l->size++] = v;
+    l->data[l->size] = v; ++l->size;
 }
 
 /* Fill `out_list` (a list<i32>) with the row indices of every `field_type`
@@ -5479,7 +5455,7 @@ static void casc_strlist_push(AimlStrListRaw* l, const std::string& s) {
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = nc;
     }
-    l->data[l->size++] = aiml_str_dup(s.c_str());
+    l->data[l->size] = aiml_str_dup(s.c_str()); ++l->size;
 }
 
 /* aiml_cascade_describe(cascade, opcodes, opc_len, out) → list<string>: the
@@ -5631,8 +5607,8 @@ static void connector_anchor_point(AimlPrefabInstance* in, float tx, float ty,
 }
 
 /* Per-instance counters for distributed anchoring (filled each frame). */
-static void connector_count_for(AimlPrefabInstance* in, int32_t& total, int32_t& mine,
-                                AimlConnector* self) {
+static void connector_count_for(const AimlPrefabInstance* in, int32_t& total, int32_t& mine,
+                                const AimlConnector* self) {
     total = 0; mine = -1;
     if (in->connector_anchor != 2) { return; }      /* only distributed needs ordering */
     for (auto* c : g_scene->connectors) {
@@ -5958,7 +5934,7 @@ static inline void compute_popup_rect(float bx, float by, float bw, float bh,
     const float row_h = bh;
     popup_x = bx;
     popup_w = bw;
-    popup_h = row_h * visible;
+    popup_h = row_h * static_cast<float>(visible);
     float scr_h = g_scene != nullptr ? static_cast<float>(g_scene->screen_h) : 0.0F;
     /* Below the box normally. Flip above only if it truly won't fit — and
      * only if flipping up actually gives more headroom. */
@@ -6030,7 +6006,7 @@ static void render_dropdown_popups(void) {
             for (int32_t r = 0; r < visible; ++r) {
                 const int32_t idx = ch.scroll_offset + r;
                 if (idx >= static_cast<int>(opts.size())) { break; }
-                const float ry = popup_y + r * row_h;
+                const float ry = popup_y + static_cast<float>(r) * row_h;
                 const bool row_hot = (mx >= popup_x && mx < popup_x + popup_w
                              && my >= ry && my < ry + row_h);
                 const bool row_sel = (idx == ch.selected_index);
@@ -7457,7 +7433,6 @@ int32_t aiml_prefab_was_clicked(void* inst, int32_t btn) {
  * shader. Programs are cached per file path so multiple materials that
  * share a shader incur only one compile. */
 
-extern "C" void* aiml_gl_load_texture(const char* path);
 
 static std::string read_text_file(const char* path) {
     if (path == nullptr) { return ""; }
@@ -7492,9 +7467,6 @@ static const char* MATERIAL_FRAG_PREAMBLE =
     "uniform float     u_time;\n"
     "out vec4 out_color;\n";
 
-/* Resolve a shader STEM → on-disk path for the current target (asset_runtime).
- * Declared here to avoid pulling in the whole asset_runtime.h. */
-extern "C" const char* aiml_asset_shader_path(const char* stem);
 
 static GLuint material_get_or_compile(const char* shader_path) {
     if (g_scene == nullptr || shader_path == nullptr || *shader_path == 0) { return 0; }
@@ -7606,7 +7578,7 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                         while (*p != 0 && *p != ']' && idx < 4) {
                             skip_ws(p);
                             if (*p == ',') { p++; continue; }
-                            u.floats[idx++] = static_cast<float>(parse_json_number(p));
+                            u.floats[idx] = static_cast<float>(parse_json_number(p)); ++idx;
                             skip_ws(p);
                         }
                         if (*p == ']') { p++; }
@@ -7951,8 +7923,8 @@ static void prefab_drag_follow(float mx, float my) {
     const float tgt_wx = mx - d->drag_offset_x;
     const float tgt_wy = my - d->drag_offset_y;
     if (d->is_relative && g_scene->screen_w > 0 && g_scene->screen_h > 0) {
-        d->x = tgt_wx / g_scene->screen_w;
-        d->y = tgt_wy / g_scene->screen_h;
+        d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
+        d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
     } else if (d->parent != nullptr) {
         float pwx;
         float pwy;
@@ -8083,8 +8055,8 @@ void aiml_prefab_update_drag(float mx, float my, int32_t btn_down, int32_t btn_r
         const float tgt_wx = mx - d->drag_offset_x;
         const float tgt_wy = my - d->drag_offset_y;
         if (d->is_relative && g_scene->screen_w > 0 && g_scene->screen_h > 0) {
-            d->x = tgt_wx / g_scene->screen_w;
-            d->y = tgt_wy / g_scene->screen_h;
+            d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
+            d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
         } else if (d->parent != nullptr) {
             float pwx;
             float pwy;

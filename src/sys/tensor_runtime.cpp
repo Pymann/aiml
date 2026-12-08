@@ -3,6 +3,7 @@
 // Schicht 2: Elementwise, Matmul (OpenBLAS), Reduction, Activations, Composite
 // Schicht 3: Autograd (Compute-Graph + Backward) — added in Chunk 2
 
+#include "db_runtime.h"
 #include "tensor_runtime.h"
 #include <cblas.h>
 #include <cstdlib>
@@ -43,7 +44,7 @@ struct AimlTensor {
 // Autograd — Compute Graph (global singleton)
 // ═══════════════════════════════════════════════════════════════════════════
 
-enum OpType {
+enum OpType : int32_t {
     OP_ADD, OP_SUB, OP_MUL, OP_MUL_SCALAR, OP_MATMUL,
     OP_RELU, OP_GELU, OP_TANH, OP_SOFTMAX, OP_EXP, OP_LOG,
     OP_LAYER_NORM, OP_EMBEDDING_LOOKUP, OP_CROSS_ENTROPY,
@@ -278,7 +279,7 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
     return t;
 }
 
-static bool needs_grad(AimlTensor* a, AimlTensor* b = nullptr) {
+static bool needs_grad(const AimlTensor* a, const AimlTensor* b = nullptr) {
     if (g_no_grad) { return false; }
     if (a != nullptr && a->requires_grad) { return true; }
     if (b != nullptr && b->requires_grad) { return true; }
@@ -1398,7 +1399,7 @@ void aiml_tensor_begin_graph(void) {
     if (false) {
         const size_t arena_kb = g_arena.active ? (g_arena.peak * sizeof(float)) / 1024 : 0;
         fprintf(stderr, "[GC] #%d freed=%d(%.1fMB) collected=%d(stale=%d) live=%zu params=%zu arena_peak=%zuKB\n",
-                bg_call, freed_count, freed_bytes / (1024.0*1024.0), collected, stale,
+                bg_call, freed_count, static_cast<double>(freed_bytes) / (1024.0*1024.0), collected, stale,
                 g_all_tensors.size(), g_all_tensors.size() - collected, arena_kb);
     }
 
@@ -1463,7 +1464,7 @@ void aiml_tensor_thread_cleanup(void) {
 
 // Helper: accumulate with broadcast reduce — when input is smaller than output,
 // sum the output gradient along the broadcast dimensions.
-static void accum_grad_broadcast(AimlTensor* input, float* og, int32_t out_size) {
+static void accum_grad_broadcast(AimlTensor* input, const float* og, int32_t out_size) {
     ensure_grad(input);
     const int32_t in_size = input->size;
     if (in_size == out_size) {
@@ -2177,12 +2178,12 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
             for (int32_t o = 0; o < outer; o++) {
                 for (int32_t d = 0; d < a_dim; d++) {
                     for (int32_t i = 0; i < inner; i++) {
-                        out->data[o_idx++] = a->data[(o * a_dim + d) * inner + i];
+                        out->data[o_idx] = a->data[(o * a_dim + d) * inner + i]; ++o_idx;
                     }
                 }
                 for (int d = 0; d < b_dim; d++) {
                     for (int i = 0; i < inner; i++) {
-                        out->data[o_idx++] = b->data[(o * b_dim + d) * inner + i];
+                        out->data[o_idx] = b->data[(o * b_dim + d) * inner + i]; ++o_idx;
                     }
                 }
             }
@@ -2378,7 +2379,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
 static void mha_backward_single(
         const float* x_row, const float* dout_row,
         float* d_x_row,  // may be nullptr if not needed
-        AimlTensor* wq, AimlTensor* wk, AimlTensor* wv, AimlTensor* wo,
+        const AimlTensor* wq, const AimlTensor* wk, const AimlTensor* wv, const AimlTensor* wo,
         int32_t S, int32_t E, int32_t n_heads,
         bool need_dx, bool need_dwq, bool need_dwk, bool need_dwv, bool need_dwo) {
     int32_t D = E / n_heads;
@@ -2635,10 +2636,6 @@ extern "C" float aiml_compute_clip_scale(float norm_sq, float clip_norm) {
 // Blob format: [ndim:i32][shape[0]:i32]...[shape[ndim-1]:i32][float data]
 // ═══════════════════════════════════════════════════════════════════════════
 
-// AionDB blob API (from db_runtime)
-extern "C" void  aiml_db_kv_set_blob(void* kv, const char* key, const void* data, int32_t size);
-extern "C" void* aiml_db_kv_get_blob(void* kv, const char* key, int32_t* out_size);
-extern "C" void* aiml_db_kv_open_persist(const char* name, int64_t val_size, const char* base_path);
 
 // Internal: get-or-create a persistent KV store by name (singleton-cached in db_runtime)
 static void* tensor_get_kv(const char* store_name) {
@@ -2694,7 +2691,6 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
 }
 
 // ── tensor.kv_evict: free in-memory map for a tensor store, keep WAL ──
-extern "C" void aiml_db_kv_evict(void* kv);
 
 void aiml_tensor_kv_evict(const char* store_name) {
     if (store_name == nullptr) { return; }

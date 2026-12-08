@@ -10,7 +10,7 @@ namespace MapImpl {
 
     llvm::StructType* getMapStructType(CompilerContext& ctx, llvm::Type* keyType, llvm::Type* valType);
     void initMap(CompilerContext& ctx, llvm::Value* mapPtr, llvm::Type* keyType, llvm::Type* valType, int32_t initialCapacity = 4);
-    llvm::Value* compareKeys(CompilerContext& ctx, llvm::Value* k1, llvm::Value* k2, llvm::Type* keyType);
+    llvm::Value* compareKeys(CompilerContext& ctx, llvm::Value* k1, llvm::Value* k2, const llvm::Type* keyType);
     llvm::Value* getSize(CompilerContext& ctx, llvm::Value* mapPtr, llvm::StructType* mapType);
     // relKind (spec/61 §5.5/§5.7 value release): 0 none, 1 aiml_ser_free_decoded(slot) (inline model fields /
     // container handle slot), 2 aiml_model_decref(value) (shared model), 3 owning ptr<T> box (fields + shell).

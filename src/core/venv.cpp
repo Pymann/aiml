@@ -1,4 +1,7 @@
 // venv.cpp — see venv.h (spec/68).
+#include "../sys/untar_runtime.h"
+#include "../sys/sha256.h"
+#include "../sys/http_runtime.h"
 #include "venv.h"
 
 #include <dlfcn.h>
@@ -28,28 +31,11 @@
 
 namespace fs = std::filesystem;
 
-// §6.1 borrows the runtime the compiler already links: the HTTP client of
+// §6.1 borrows the runtime the compiler already links (http_runtime.h,
+// untar_runtime.h, included above): the HTTP client of
 // spec/32_2 (binary-safe download, headers, redirects, TLS) and the untar of
 // spec/33_2 §3.7a.  A second HTTP client in the compiler, or a dependency on
 // curl, would be two ways of doing one thing.
-extern "C" {
-void*   aiml_url_parse(const char* raw);
-void*   aiml_http_new_request(const char* method, void* url);
-void*   aiml_http_client_get_headers(void* client);
-void    aiml_http_map_put(void* map, const char* key, const char* val);
-void    aiml_http_client_set_download_to(void* client, const char* path);
-void    aiml_http_client_set_body_file(void* client, const char* path);
-void    aiml_http_client_set_timeout(void* client, int32_t timeout_ms);
-void*   aiml_http_client_send(void* client);
-void    aiml_http_client_free(void* client);
-int32_t aiml_http_resp_status(void* resp);
-char*   aiml_http_resp_body(void* resp);
-void    aiml_http_resp_free(void* resp);
-char*   aiml_http_last_error(void);
-int32_t aiml_compress_untar(const char* src, const char* dst_dir);
-char*   aiml_sha256_file(const char* path);
-}
-
 namespace aiml {
 namespace venv {
 
@@ -204,7 +190,8 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
         return -1;
     }
     if (pid == 0) {
-        if (out != nullptr) { dup2(fds[1], 1); static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
+        // Without the redirect the child's output would not reach the caller: give up.
+        if (out != nullptr) { if (dup2(fds[1], 1) < 0) { _exit(127); } static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
         if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
         for (const std::string& kv : envAdd) {
             const size_t eq = kv.find('=');
@@ -637,11 +624,11 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     if (req == nullptr) { err = "cannot build a request for " + url; return false; }
     const char* const token = kontorAuth ? std::getenv("KONTOR_TOKEN") : nullptr;   // never to another host
     if (token != nullptr && *token) {
-        aiml_http_map_put(aiml_http_client_get_headers(req), "Authorization",
+        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
                           (std::string("Bearer ") + token).c_str());
     }
     for (const auto& h : headers) {
-        aiml_http_map_put(aiml_http_client_get_headers(req), h.first.c_str(), h.second.c_str());
+        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), h.first.c_str(), h.second.c_str());
     }
     if (!bodyFile.empty()) { aiml_http_client_set_body_file(req, bodyFile.string().c_str()); }
     if (!toFile.empty()) { aiml_http_client_set_download_to(req, toFile.string().c_str()); }
@@ -2535,7 +2522,7 @@ std::string sha256File(const std::string& path) {
 // the mirror, else Launchpad's permanent +files archive, then verify.
 
 // The newest .deb in a directory (there is at most one), or an empty path.
-fs::path firstDebIn(const fs::path& dir) {
+static fs::path firstDebIn(const fs::path& dir) {
     std::error_code ec;
     std::vector<fs::path> debs;
     if (fs::is_directory(dir, ec)) {
@@ -2551,9 +2538,9 @@ fs::path firstDebIn(const fs::path& dir) {
 // the point releases Ubuntu drops from the mirror index.  The epoch (`N:`) is
 // not part of the filename; try the package's arch, then `all`.  kontorAuth is
 // off so KONTOR_TOKEN is never sent to launchpad.net.
-bool launchpadFetch(const std::string& name, const std::string& arch,
-                    const std::string& version, const fs::path& dl,
-                    std::string& err) {
+static bool launchpadFetch(const std::string& name, const std::string& arch,
+                           const std::string& version, const fs::path& dl,
+                           std::string& err) {
     std::string bare = version;
     const size_t colon = bare.find(':');
     if (colon != std::string::npos) { bare = bare.substr(colon + 1); }
@@ -2590,10 +2577,10 @@ bool launchpadFetch(const std::string& name, const std::string& arch,
 // Fetch one pinned .deb into the exodus cache layout
 // apt/<name>/<arch>/<version>/{_download,payload}.  `how` is set to cached,
 // mirror or launchpad.  A pinned digest is verified; a mismatch is an error.
-bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
-                    const std::string& arch, const std::string& version,
-                    const std::string& digest, std::string& how,
-                    std::string& err) {
+static bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
+                           const std::string& arch, const std::string& version,
+                           const std::string& digest, std::string& how,
+                           std::string& err) {
     fs::path cdir = cache / "apt" / name / arch / version;
     fs::path dl = cdir / "_download";
     fs::path payload = cdir / "payload";
@@ -2655,9 +2642,9 @@ bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
 
 // F68-154: read the apt_packages of the given exodus configs (or every
 // exodus*.json in the venv when none is named) and fetch each pinned .deb.
-int32_t cmdDepsFetch(const fs::path& root,
-                 const std::vector<std::string>& configArgs,
-                 const std::string& cacheArg) {
+static int32_t cmdDepsFetch(const fs::path& root,
+                        const std::vector<std::string>& configArgs,
+                        const std::string& cacheArg) {
     std::error_code ec;
     fs::path cache;
     if (!cacheArg.empty()) {
@@ -2782,23 +2769,23 @@ int32_t command(int32_t argc, char** argv) {
     std::string outputArg;                  // §13: cdb -o/--output
     for (int32_t i = 0; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "--runtime" && i + 1 < argc) { runtimeArg = argv[++i]; }
+        if (arg == "--runtime" && i + 1 < argc) { ++i; runtimeArg = argv[i]; }
         else if (arg == "--oci") { oci = true; }                                // §11
         else if (arg == "--strip") { strip = true; }
-        else if (arg == "--tag" && i + 1 < argc) { tags.push_back(argv[++i]); }
-        else if (arg == "--repo" && i + 1 < argc) { repoArg = argv[++i]; }
-        else if (arg == "--git" && i + 1 < argc) { gitUrl = argv[++i]; }
-        else if (arg == "--ref" && i + 1 < argc) { ref = argv[++i]; }
-        else if (arg == "--path" && i + 1 < argc) { pathArg = argv[++i]; }
-        else if (arg == "--kontor" && i + 1 < argc) { kontorUrl = argv[++i]; }
-        else if (arg == "--version" && i + 1 < argc) { versionArg = argv[++i]; }
+        else if (arg == "--tag" && i + 1 < argc) { ++i; tags.push_back(argv[i]); }
+        else if (arg == "--repo" && i + 1 < argc) { ++i; repoArg = argv[i]; }
+        else if (arg == "--git" && i + 1 < argc) { ++i; gitUrl = argv[i]; }
+        else if (arg == "--ref" && i + 1 < argc) { ++i; ref = argv[i]; }
+        else if (arg == "--path" && i + 1 < argc) { ++i; pathArg = argv[i]; }
+        else if (arg == "--kontor" && i + 1 < argc) { ++i; kontorUrl = argv[i]; }
+        else if (arg == "--version" && i + 1 < argc) { ++i; versionArg = argv[i]; }
         else if (arg == "--all") { all = true; }
         else if (arg == "--overwrite") { overwrite = true; }
         else if (arg == "--check") { checkOnly = true; }                       // §10
-        else if (arg == "--github" && i + 1 < argc) { githubRepo = argv[++i]; }
-        else if (arg == "--config" && i + 1 < argc) { configArgs.push_back(argv[++i]); }  // §12/§13
-        else if (arg == "--cache" && i + 1 < argc) { cacheArg = argv[++i]; }              // §12
-        else if ((arg == "-o" || arg == "--output") && i + 1 < argc) { outputArg = argv[++i]; }  // §13
+        else if (arg == "--github" && i + 1 < argc) { ++i; githubRepo = argv[i]; }
+        else if (arg == "--config" && i + 1 < argc) { ++i; configArgs.push_back(argv[i]); }  // §12/§13
+        else if (arg == "--cache" && i + 1 < argc) { ++i; cacheArg = argv[i]; }              // §12
+        else if ((arg == "-o" || arg == "--output") && i + 1 < argc) { ++i; outputArg = argv[i]; }  // §13
         else if (!arg.empty() && arg[0] != '-') {
             if (dirArg.empty()) { dirArg = arg; }
             else if (verb.empty()) { verb = arg; }

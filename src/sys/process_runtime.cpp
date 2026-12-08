@@ -1,5 +1,6 @@
 // spec/23 §5: sys.exe / process — spawn options, capture, timeout, detach (durable monitor),
 // sys.process_attach. process is a Class-4 resource (spec/61): aiml_process_release at drop.
+#include "string_runtime.h"
 #include "process_runtime.h"
 #include "pipeline_runtime.h"
 #include "../../logger.h"
@@ -23,8 +24,6 @@
 #include <vector>
 
 extern char** environ;
-extern "C" char* aiml_str_dup(const char* s);
-extern "C" void aiml_str_decref(char* s);
 
 struct AimlList { int32_t size; int32_t capacity; void* data; };
 struct AimlMapRaw { int32_t size; int32_t capacity; uint8_t* occ; void* keys; void* vals; };
@@ -144,8 +143,8 @@ void default_signals_in_child() {   // async-signal-safe
 void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
     char buf[24]; int32_t n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
     char tmp[24]; int32_t t = 0;
-    do { tmp[t++] = static_cast<char>(('0' + u % 10)); u /= 10; } while (u != 0);
-    if (neg) { buf[n++] = '-'; }
+    do { tmp[t] = static_cast<char>(('0' + u % 10)); ++t; u /= 10; } while (u != 0);
+    if (neg) { buf[n] = '-'; ++n; }
     while (t != 0) { buf[n++] = tmp[--t]; }
     buf[n++] = '\n';
     const ssize_t w = write(fd, buf, n); (void)w;
@@ -155,7 +154,7 @@ void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
 void drain(ProcessHandle* h, int32_t wait_ms) {
     for (;;) {
         struct pollfd pf[2]; int32_t idx[2]; int32_t n = 0;
-        for (int32_t i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n++] = i; } }
+        for (int32_t i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n] = i; ++n; } }
         if (n == 0) { return; }
         const int32_t r = poll(pf, n, wait_ms);
         if (r <= 0) { return; }
@@ -251,17 +250,17 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         if (keep > 3) { close_range(3, keep - 1, 0); }
         close_range(keep + 1, ~0U, 0);
         const int32_t devnull = open("/dev/null", O_RDWR);
-        if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); if (devnull > 2) { static_cast<void>(close(devnull)); } }
+        if (devnull >= 0) { static_cast<void>(dup2(devnull, 0)); static_cast<void>(dup2(devnull, 1)); static_cast<void>(dup2(devnull, 2)); if (devnull > 2) { static_cast<void>(close(devnull)); } }
         const pid_t job = fork();
         if (job == 0) {
             setpgid(0, 0);
             default_signals_in_child();
             static_cast<void>(close(keep));
             const int32_t ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (ofd >= 0) { dup2(ofd, 1); if (ofd > 2) { static_cast<void>(close(ofd)); } }
+            if (ofd >= 0) { if (dup2(ofd, 1) < 0) { _exit(127); } if (ofd > 2) { static_cast<void>(close(ofd)); } }
             if (!err_abs.empty()) {
-                if (err_abs == out_abs) { dup2(1, 2); }
-                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { static_cast<void>(close(efd)); } } }
+                if (err_abs == out_abs) { if (dup2(1, 2) < 0) { _exit(127); } }
+                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { if (dup2(efd, 2) < 0) { _exit(127); } if (efd > 2) { static_cast<void>(close(efd)); } } }
             }
             if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
             execve(prog.c_str(), cargv.data(), envp);
@@ -294,7 +293,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         const int32_t code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
             const int32_t sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (sfd >= 0) { write_int(sfd, code); fsync(sfd); static_cast<void>(close(sfd)); rename(st_tmp.c_str(), st_abs.c_str()); }
+            if (sfd >= 0) { write_int(sfd, code); static_cast<void>(fsync(sfd)); static_cast<void>(close(sfd)); rename(st_tmp.c_str(), st_abs.c_str()); }
         }
         _exit(code & 0xff);
     }
@@ -377,10 +376,6 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
 
 }  // namespace
 
-extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, int32_t shell,
-                                    int32_t timeout, int32_t capture, const char* stdin_path,
-                                    const char* stdout_path, const char* stderr_path, int32_t detach,
-                                    const char* status_file);
 
 // spec/62 F62-27: sys.exe with an ExeOptions value.  The one difference to the option
 // bag: a model has no "unset", so an empty `env` from it means inherit (spec/23's default).
@@ -432,7 +427,7 @@ extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, 
 }
 
 // Legacy entry (pre spec/23 §5 option bag).
-extern "C" void* sys_exe_runtime(void* argvList, char* cwd, void*, bool, int32_t, bool) {
+extern "C" void* sys_exe_runtime(void* argvList, const char* cwd, void*, bool, int32_t, bool) {
     return aiml_process_spawn(argvList, cwd, nullptr, 0, -1, 0, nullptr, nullptr, nullptr, 0, nullptr);
 }
 

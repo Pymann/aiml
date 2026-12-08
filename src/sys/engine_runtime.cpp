@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <atomic>
+#include <cstdint>
+#include <exception>
 
 /* ── Platform includes ───────────────────────────────────────────────────── */
 
@@ -402,9 +404,6 @@ static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(v
  * has stalled.  aiml_rt_rpc_phase() (defined in mirror_runtime) then names the
  * blocking call the frame is stuck inside.  Defined outside the __EMSCRIPTEN__
  * guard so the symbols link on native too (harmless — never polled there). */
-#include <cstdint>
-#include <cstdio>
-#include <exception>
 extern "C" const char* aiml_rt_rpc_phase(void);   // breadcrumb (mirror_runtime)
 #if defined(__EMSCRIPTEN__)
 #  define AIML_RT_EXPORT EMSCRIPTEN_KEEPALIVE

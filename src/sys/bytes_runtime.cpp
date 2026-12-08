@@ -17,14 +17,23 @@
 //
 // Invalid ranges never read out of bounds: they yield an empty buffer / -1.
 
+#include "string_runtime.h"
+#include "bytes_runtime.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <zlib.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <sys/types.h>
+#include <sys/xattr.h>
+#include <unistd.h>
+#include <vector>
+#include <cerrno>
 
-extern "C" char* aiml_str_alloc(size_t len);
 
 namespace {
 
@@ -39,7 +48,7 @@ BufHdr* make_hdr(const uint8_t* src, int64_t len) {
         if (h->data == nullptr) { h->size = 0; return h; }
         if (src != nullptr) { memcpy(h->data, src, static_cast<size_t>(len)); }
     }
-    h->size = h->capacity = h->write_idx = static_cast<int32_t>(len);
+    h->write_idx = static_cast<int32_t>(len); h->capacity = h->write_idx; h->size = h->capacity;
     return h;
 }
 
@@ -48,7 +57,7 @@ BufHdr* adopt_hdr(uint8_t* data, int64_t len) {
     BufHdr* const h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
     if (h == nullptr) { free(data); return nullptr; }
     h->data = data;
-    h->size = h->capacity = h->write_idx = static_cast<int32_t>(len);
+    h->write_idx = static_cast<int32_t>(len); h->capacity = h->write_idx; h->size = h->capacity;
     return h;
 }
 
@@ -182,7 +191,7 @@ void* aiml_bytes_read_file(const char* path) {
     fseek(f, 0, SEEK_SET);
     BufHdr* const h = make_hdr(nullptr, len);
     if (h != nullptr && h->data && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
-        free(h->data); h->data = nullptr; h->size = h->capacity = h->write_idx = 0;
+        free(h->data); h->data = nullptr; h->size = 0; h->capacity = 0; h->write_idx = 0;
     }
     static_cast<void>(fclose(f));
     return h;
@@ -320,13 +329,6 @@ bad:
 // fsmeta.* — file metadata a byte-level snapshot of a filesystem needs
 // (layer tooling: ownership, mode bits, device nodes, xattrs, mtimes).
 // Nothing follows symlinks: every call acts on the link itself.
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/sysmacros.h>
-#include <sys/types.h>
-#include <sys/xattr.h>
-#include <unistd.h>
-#include <vector>
 
 extern "C" {
 
@@ -380,8 +382,8 @@ int32_t aiml_fsmeta_mknod(const char* p, int64_t mode, int64_t maj, int64_t min)
 int32_t aiml_fsmeta_set_mtime(const char* p, int64_t sec, int64_t nsec) {
     if (p == nullptr) { return -1; }
     struct timespec ts[2];
-    ts[0].tv_sec = ts[1].tv_sec = static_cast<time_t>(sec);
-    ts[0].tv_nsec = ts[1].tv_nsec = static_cast<long>(nsec);
+    ts[1].tv_sec = static_cast<time_t>(sec); ts[0].tv_sec = ts[1].tv_sec;
+    ts[1].tv_nsec = static_cast<long>(nsec); ts[0].tv_nsec = ts[1].tv_nsec;
     return utimensat(AT_FDCWD, p, ts, AT_SYMLINK_NOFOLLOW) == 0 ? 0 : -1;
 }
 
@@ -431,7 +433,6 @@ int32_t aiml_fsmeta_xattr_set(const char* p, const char* name, const uint8_t* da
 // File streaming (spec/68 addendum, 2026-10-28): what a tool that writes and
 // reads large archives needs without holding a file in memory — the OCI layer
 // code of ufo (layers of many GB).  All return -1 on any error.
-#include <cerrno>
 
 extern "C" {
 

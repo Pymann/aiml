@@ -512,7 +512,7 @@ namespace ListImpl {
         // Element equality (i1).  string → content; float → oeq; everything else
         // (int/enum/bool/ptr) → bitwise/identity eq.
         llvm::Value* emitElemEq(CompilerContext& ctx, llvm::Value* a, llvm::Value* b,
-                                llvm::Type* elemType, const std::string& elemTypeName) {
+                                const llvm::Type* elemType, const std::string& elemTypeName) {
             if (elemTypeName == "string") { return emitStrEq(ctx, a, b); }
             if (elemType->isFloatingPointTy()) { return ctx.builder.CreateFCmpOEQ(a, b); }
             return ctx.builder.CreateICmpEQ(a, b);
@@ -651,7 +651,7 @@ namespace ListImpl {
     }
 
     // spec/10 F10-20: a stable O(n log n) sort in the runtime (aiml_list_sort).
-    void sortList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType,
+    void sortList(CompilerContext& ctx, llvm::Value* listPtr, const llvm::Type* elemType,
                   const std::string& elemTypeName, bool descending) {
         int32_t kind = 0;
         if (elemTypeName == "string") { kind = AIML_SORT_STRING; }

@@ -78,7 +78,7 @@ std::string parse_string(const char*& p) {
             }
             p += 2;
         } else {
-            out += *p++;
+            out += *p; ++p;
         }
     }
     if (*p == '"') { ++p; }

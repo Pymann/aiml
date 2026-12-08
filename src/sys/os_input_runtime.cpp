@@ -16,6 +16,7 @@
  * (engine.window_pos_x/y).  This conversion deliberately stays with the
  * caller: only the caller knows which window an area refers to. */
 
+#include "os_input_runtime.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdio>

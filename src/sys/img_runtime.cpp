@@ -8,6 +8,7 @@
 // The browser (WASM) decodes WebP natively via createImageBitmap and encodes
 // via Canvas, so these are native-only; WASM gets no-op stubs.
 
+#include "img_runtime.h"
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>

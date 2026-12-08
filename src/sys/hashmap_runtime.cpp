@@ -10,6 +10,8 @@
 //         String values are stored as owned RC references (aiml_str_dup) and handed out as
 //         BORROWS (get) — a binding local increfs them, so they stay valid after a later put/remove.
 // A missing key reads as 0 / 0.0 / "" (immortal empty string), never as null.
+#include "string_runtime.h"
+#include "hashmap_runtime.h"
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -19,9 +21,6 @@
 #include <vector>
 #include <algorithm>
 
-extern "C" char* aiml_str_dup(const char* s);
-extern "C" void  aiml_str_decref(char* s);
-extern "C" char* aiml_str_empty(void);
 
 namespace {
 
@@ -204,7 +203,7 @@ extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_
         std::sort(keys.begin(), keys.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
         if (!reserve(list->size + static_cast<int32_t>(keys.size()))) { return list->size; }
         char** const out = static_cast<char**>(list->data);
-        for (const std::string* k : keys) { out[list->size++] = aiml_str_dup(k->c_str()); }
+        for (const std::string* k : keys) { out[list->size] = aiml_str_dup(k->c_str()); ++list->size; }
         return list->size;
     }
     std::vector<int64_t> keys;
@@ -213,8 +212,8 @@ extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_
     std::sort(keys.begin(), keys.end());
     if (!reserve(list->size + static_cast<int32_t>(keys.size()))) { return list->size; }
     for (int64_t k : keys) {
-        if (elem_size == 4) { static_cast<int32_t*>(list->data)[list->size++] = static_cast<int32_t>(k); }
-        else { static_cast<int64_t*>(list->data)[list->size++] = k; }
+        if (elem_size == 4) { static_cast<int32_t*>(list->data)[list->size] = static_cast<int32_t>(k); ++list->size; }
+        else { static_cast<int64_t*>(list->data)[list->size] = k; ++list->size; }
     }
     return list->size;
 }

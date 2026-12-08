@@ -12,6 +12,7 @@
 //     → matches code_impl.cpp getStructType() = { i8*, i8*, i8*, i8*, i8 }
 //     → on x86-64: offsets 0, 8, 16, 24, 32 (sizeof = 40 with 7 bytes padding)
 
+#include "code_runtime.h"
 #include <string>
 #include <set>
 #include <mutex>
@@ -52,7 +53,7 @@ static void aiml_list_push_borrow(AimlList* l, char* s) {
         l->capacity *= 2;
         l->data = static_cast<char**>(realloc(l->data, sizeof(char*) * l->capacity));
     }
-    l->data[l->size++] = s;  // borrowed pointer; caller keeps ownership
+    l->data[l->size] = s; ++l->size;  // borrowed pointer; caller keeps ownership
 }
 
 // ── Public C API ──────────────────────────────────────────────────────────────
@@ -122,7 +123,7 @@ extern "C" int32_t aiml_code_is_pure(void* raw) {
 // the socket test sent run_pipeline + lib_greet and lost run_pipeline.
 // An aiml program IS a sequence, so the sequence is also the right
 // serialisation (spec/29_2 §21).  exec_chunks_to_yaml does the same.
-static std::string chunks_as_sequence(AimlList* lst) {
+static std::string chunks_as_sequence(const AimlList* lst) {
     std::string out;
     if (lst == nullptr) { return out; }
     for (int32_t i = 0; i < lst->size; i++) {

@@ -6,7 +6,7 @@ extern "C" {
     void* aiml_process_spawn(void* argvList, const char* cwd, void* env, int32_t shell, int32_t timeout,
                              int32_t capture, const char* stdin_path, const char* stdout_path,
                              const char* stderr_path, int32_t detach, const char* status_file);
-    void* sys_exe_runtime(void* argvList, char* cwd, void* env, bool shell, int32_t timeout, bool capture);
+    void* sys_exe_runtime(void* argvList, const char* cwd, void* env, bool shell, int32_t timeout, bool capture);
     void* aiml_process_attach(int64_t pid, const char* status_file);
     bool aiml_process_running(void* handle);
     int32_t process_wait(void* handle);
@@ -25,3 +25,13 @@ extern "C" {
     // spec/23 §5.6: what the environment must bring along; "" = everything there.
     char* aiml_sys_require_tools(const char* spec);
 }
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of process_runtime.cpp that compiled AIML code calls by name. */
+void* aiml_process_spawn_opts(void* argvList, const char* cwd, void* env, int32_t shell, int32_t timeout, int32_t capture, const char* stdin_path, const char* stdout_path, const char* stderr_path, int32_t detach, const char* status_file, int32_t env_empty_inherits);
+#ifdef __cplusplus
+}
+#endif
+

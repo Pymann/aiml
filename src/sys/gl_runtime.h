@@ -63,10 +63,10 @@ void  aiml_gl_shader_uniform_f32       (void* shader, const char* name, float v)
 int32_t aiml_gl_shader_uniform_location(void* shader, const char* name);
 int32_t aiml_gl_shader_attrib_location (void* shader, const char* name);
 void  aiml_gl_shader_uniform_i32       (void* shader, const char* name, int32_t v);
-void  aiml_gl_shader_uniform_vec2      (void* shader, const char* name, float* v);
-void  aiml_gl_shader_uniform_vec3      (void* shader, const char* name, float* v);
-void  aiml_gl_shader_uniform_vec4      (void* shader, const char* name, float* v);
-void  aiml_gl_shader_uniform_mat4      (void* shader, const char* name, float* m);
+void  aiml_gl_shader_uniform_vec2      (void* shader, const char* name, const float* v);
+void  aiml_gl_shader_uniform_vec3      (void* shader, const char* name, const float* v);
+void  aiml_gl_shader_uniform_vec4      (void* shader, const char* name, const float* v);
+void  aiml_gl_shader_uniform_mat4      (void* shader, const char* name, const float* m);
 /* buf: AimlGltfBuffer* holding count*16 floats */
 void  aiml_gl_shader_uniform_mat4_array(void* shader, const char* name,
                                         void* buf, int32_t count);

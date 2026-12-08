@@ -19,6 +19,7 @@
 //     C14N without comments; digests and signatures to SHA-256/384/512 (RSA,
 //     ECDSA).  SHA-1 and XSLT are rejected.
 //   * Encrypted assertions are not supported and rejected explicitly.
+#include "string_runtime.h"
 #include "identity_runtime.h"
 
 #define XMLSEC_NO_SIZE_T 1
@@ -54,15 +55,11 @@
 #include <string>
 #include <vector>
 
-extern "C" char* aiml_str_alloc(size_t len);
-extern "C" char* aiml_str_dup(const char* s);
 extern "C" void* aiml_map_handle_new(void);
 
 namespace {
 
-const char* NS_P  = "urn:oasis:names:tc:SAML:2.0:protocol";
 const char* NS_A  = "urn:oasis:names:tc:SAML:2.0:assertion";
-const char* NS_DS = "http://www.w3.org/2000/09/xmldsig#";
 
 std::atomic<int> g_skew_seconds{120};
 std::once_flag   g_init_once;
@@ -419,6 +416,8 @@ extern "C" char* aiml_saml_authn_request_url(const char* idp_sso_url, const char
 extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const char* idp_cert_pem,
                                            const char* sp_entity_id, const char* acs_url,
                                            const char* expected_request_id) {
+    static const char* const NS_DS = "http://www.w3.org/2000/09/xmldsig#";
+    static const char* const NS_P  = "urn:oasis:names:tc:SAML:2.0:protocol";
     init_once();
     if (!g_init_ok) { return fail("xmlsec could not be initialised"); }
     if (saml_response_b64 == nullptr || *saml_response_b64 == 0) { return fail("empty SAMLResponse"); }

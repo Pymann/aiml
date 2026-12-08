@@ -307,7 +307,7 @@ static constexpr float SCROLLBAR_W = 10.0F;  /* scrollbar width in logical px */
 
 static uint32_t fnv1a(const char* s) {
     uint32_t h = 0x811c9dc5U;
-    while (*s != 0) { h ^= static_cast<uint8_t>(*s++); h *= 0x01000193U; }
+    while (*s != 0) { h ^= static_cast<uint8_t>(*s); ++s; h *= 0x01000193U; }
     return h;
 }
 
@@ -357,7 +357,7 @@ static void ensure_cmd(GLuint tex, int32_t image_mode) {
         c.offset     = static_cast<int>(g_ui->verts.size());
         c.count      = 0;
         c.image_mode = image_mode;
-        c.scissor[0] = c.scissor[1] = c.scissor[2] = c.scissor[3] = 0;
+        c.scissor[0] = 0; c.scissor[1] = 0; c.scissor[2] = 0; c.scissor[3] = 0;
         g_ui->cmds.push_back(c);
     }
 }
@@ -435,17 +435,17 @@ static void push_text(AimlUIFont* font, const char* text,
         const float x1 = x0 + (bc->x1 - bc->x0);
         const float y1 = y0 + (bc->y1 - bc->y0);
         if (x1 > limit) { break; } /* soft clip */
-        const float u0 = static_cast<float>(bc->x0) / font->atlas_w;
-        const float v0 = static_cast<float>(bc->y0) / font->atlas_h;
-        const float u1 = static_cast<float>(bc->x1) / font->atlas_w;
-        const float v1 = static_cast<float>(bc->y1) / font->atlas_h;
+        const float u0 = static_cast<float>(bc->x0) / static_cast<float>(font->atlas_w);
+        const float v0 = static_cast<float>(bc->y0) / static_cast<float>(font->atlas_h);
+        const float u1 = static_cast<float>(bc->x1) / static_cast<float>(font->atlas_w);
+        const float v1 = static_cast<float>(bc->y1) / static_cast<float>(font->atlas_h);
         push_quad(x0, y0, x1-x0, y1-y0, u0, v0, u1, v1, rgba, font->atlas_tex,
                   0, 0.0F, 0.0F, 0, false);  /* use_sdf=false: no SDF for text glyphs */
         x += bc->xadvance;
     }
 }
 
-static float text_width(AimlUIFont* font, const char* text) {
+static float text_width(const AimlUIFont* font, const char* text) {
     if (font == nullptr || text == nullptr) { return 0; }
     float w = 0;
     while (*text != 0) {
@@ -496,7 +496,7 @@ static void cell_advance(float item_w, float item_h, float* out_x, float* out_y)
 
 /* Push a new draw cmd that inherits tex/image_mode from the previous one but
  * sets a new scissor rect.  scissor[2]==0 means "disable scissor". */
-static void push_scissor_cmd(int32_t scissor[4]) {
+static void push_scissor_cmd(const int32_t scissor[4]) {
     if (g_ui->cmds.empty()) { return; }
     UiDrawCmd c = g_ui->cmds.back();
     c.offset = static_cast<int>(g_ui->verts.size());
@@ -554,7 +554,7 @@ static WidgetRect apply_widget_layout(float cell_x, float cell_y,
             out_scissor[2] = sw;
             out_scissor[3] = sh;
         } else {
-            out_scissor[0] = out_scissor[1] = out_scissor[2] = out_scissor[3] = 0;
+            out_scissor[0] = 0; out_scissor[1] = 0; out_scissor[2] = 0; out_scissor[3] = 0;
         }
     }
 
@@ -581,7 +581,7 @@ static bool widget_hot(uint32_t id, float x, float y, float w, float h) {
 
 /* Compute cell sizes from a buffer<f32>.
  * fixed_fraction < 1.0; flexible == 1.0 shares the remainder equally. */
-static void compute_sizes(AimlGLRawBuf* buf, float total, float gap,
+static void compute_sizes(const AimlGLRawBuf* buf, float total, float gap,
                           int32_t* n_out, float* offsets, float* sizes) {
     if (buf == nullptr || buf->data == nullptr || buf->size <= 0) {
         *n_out = 1;
@@ -711,7 +711,7 @@ static GLuint compile_shader(GLenum type, const char* src) {
 
 /* ── Font loading ─────────────────────────────────────────────────────────── */
 
-static AimlUIFont* bake_font(unsigned char* ttf_data, int32_t ttf_size, float size_px) {
+static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, float size_px) {
     AimlUIFont* f = new AimlUIFont();
     f->ttf_data      = static_cast<unsigned char*>(aiml_xmalloc(ttf_size));
     f->ttf_size      = ttf_size;
@@ -813,7 +813,7 @@ void aiml_ui_init(void) {
     g_ui->next_gap_v = 4.0F;
     strcpy(g_ui->next_align_h, "left");
     strcpy(g_ui->next_align_v, "top");
-    g_ui->hot = g_ui->active_w = g_ui->focused = 0;
+    g_ui->hot = 0; g_ui->active_w = 0; g_ui->focused = 0;
     g_ui->default_font = nullptr;
     g_ui->initialized  = true;
 }
@@ -887,7 +887,7 @@ void aiml_ui_end(void) {
         auto& pp = g_ui->pending_popup;
         g_ui->style_stack.push_back(pp.style);
         const int32_t   vis_count = (pp.n_opts > pp.max_visible) ? pp.max_visible : pp.n_opts;
-        const float popup_h   = pp.row_h * vis_count;
+        const float popup_h   = pp.row_h * static_cast<float>(vis_count);
         /* Flip upward if popup would exceed window bottom */
         float popup_y   = pp.by + pp.row_h;
         if (popup_y + popup_h > static_cast<float>(g_ui->win_h)) {
@@ -914,11 +914,11 @@ void aiml_ui_end(void) {
 
         /* Draw exactly vis_count rows, offset by scroll */
         const int32_t first_vis = static_cast<int>((pp.scroll_offset / pp.row_h));
-        const float row_offset = pp.scroll_offset - first_vis * pp.row_h;
+        const float row_offset = pp.scroll_offset - static_cast<float>(first_vis) * pp.row_h;
         for (int32_t vi = 0; vi < vis_count; vi++) {
             const int32_t i = first_vis + vi;
             if (i >= pp.n_opts) { break; }
-            const float ry = popup_y + vi * pp.row_h - row_offset;
+            const float ry = popup_y + static_cast<float>(vi) * pp.row_h - row_offset;
             bool  row_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
                                           pp.bx, ry, content_w, pp.row_h);
             const int32_t row_bg = (i == pp.current && !row_hot) ? pp.style.active_color
@@ -936,7 +936,7 @@ void aiml_ui_end(void) {
 
         /* Draw scrollbar for popup */
         if (needs_sb) {
-            const float total_content_h = pp.row_h * pp.n_opts;
+            const float total_content_h = pp.row_h * static_cast<float>(pp.n_opts);
             float max_scroll = fmaxf(0.0F, total_content_h - popup_h);
             const float sb_x = pp.bx + pp.bw - sb_w;
 
@@ -1102,7 +1102,7 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
 
     /* Scroll setup — consume pending_scroll */
     cs.scroll_id = 0;
-    cs.scroll_x = cs.scroll_y = false;
+    cs.scroll_x = false; cs.scroll_y = false;
     cs.orig_x = x; cs.orig_y = y;
     cs.orig_w = w; cs.orig_h = h;
 
@@ -1893,7 +1893,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         if (win_rows < 3) { win_rows = 3; }
         if (max_vis > win_rows) { max_vis = win_rows; }
         const int32_t   vis_count = (n_opts > max_vis) ? max_vis : n_opts;
-        const float popup_h   = row_h * vis_count;
+        const float popup_h   = row_h * static_cast<float>(vis_count);
         /* Flip upward if popup would exceed window bottom */
         float popup_y   = by + bh;
         if (popup_y + popup_h > static_cast<float>(g_ui->win_h)) {
@@ -1907,7 +1907,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         float& pp_scroll = g_ui->scroll_states[wid + 0x80000000U].offset_y;
 
         /* Clamp scroll */
-        float max_scroll = fmaxf(0.0F, row_h * n_opts - popup_h);
+        float max_scroll = fmaxf(0.0F, row_h * static_cast<float>(n_opts) - popup_h);
         if (pp_scroll > max_scroll) { pp_scroll = max_scroll; }
         if (pp_scroll < 0) { pp_scroll = 0; }
 
@@ -1929,11 +1929,11 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         }
         /* Determine which rows are visible */
         const int32_t first_vis = static_cast<int>((pp_scroll / row_h));
-        const float row_offset = pp_scroll - first_vis * row_h;
+        const float row_offset = pp_scroll - static_cast<float>(first_vis) * row_h;
         for (int32_t vi = 0; vi < vis_count && open; vi++) {
             const int32_t i = first_vis + vi;
             if (i >= n_opts) { break; }
-            const float ry = popup_y + vi * row_h - row_offset;
+            const float ry = popup_y + static_cast<float>(vi) * row_h - row_offset;
             bool row_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, bx, ry, bw - sb_w, row_h);
             if (row_hot && g_ui->mouse_released) {
                 LOG_DEBUG(std::string("[SPINBOX] id=") + id + " selected item " + std::to_string(i) + " (" + opts[i] + ")");
@@ -1950,7 +1950,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
             bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, popup_y, sb_w, popup_h);
             if (sb_hot && g_ui->mouse_pressed) { g_ui->active_w = sb_id; }
             if (g_ui->active_w == sb_id && g_ui->mouse_down) {
-                float visible_frac = fminf(1.0F, static_cast<float>(vis_count) / n_opts);
+                float visible_frac = fminf(1.0F, static_cast<float>(vis_count) / static_cast<float>(n_opts));
                 float thumb_h = fmaxf(lp(20.0F), popup_h * visible_frac);
                 float rel = (g_ui->mouse_y - popup_y - thumb_h * 0.5F) / (popup_h - thumb_h);
                 rel = fmaxf(0.0F, fminf(1.0F, rel));
@@ -2041,7 +2041,7 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
     float fval = (mx > mn) ? (value - mn) / (mx - mn) : 0.0F;
     float thumb_h = h * 0.85F;
     const float thumb_w = (thumb_tex != 0 && thumb_th > 0)
-                    ? thumb_h * (static_cast<float>(thumb_tw) / thumb_th)
+                    ? thumb_h * (static_cast<float>(thumb_tw) / static_cast<float>(thumb_th))
                     : h * 0.7F;
     const float tx = x + fval * (w - thumb_w);
     float ty = y + (h - thumb_h) * 0.5F;

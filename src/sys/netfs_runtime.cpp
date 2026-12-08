@@ -8,6 +8,7 @@
 // aiml program would have a build dependency on Samba, even if it never touches a
 // network drive.  If the library is missing, there is a clear message
 // instead of a link error on every build.
+#include "netfs_runtime.h"
 #include "string_runtime.h"
 
 #include <dlfcn.h>
