@@ -587,6 +587,7 @@ static int read_head(int fd, SSL* ssl, AimlHttpMap* headers) {
 static bool start_tls(const HttpTarget& t, HttpConn& c) {
     SSL_library_init();
     c.ctx = SSL_CTX_new(TLS_client_method());
+    if (c.ctx == nullptr) { client_fail(t.host + ": TLS: cannot create a context"); return false; }
     SSL_CTX_set_min_proto_version(c.ctx, TLS1_2_VERSION);
     SSL_CTX_set_default_verify_paths(c.ctx);
     const char* const https_ca = getenv("AIML_WSS_CA");           // shared client-TLS CA bundle
@@ -597,12 +598,14 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     const bool insecure = aiml_ws_client_insecure() != 0;
     SSL_CTX_set_verify(c.ctx, insecure ? SSL_VERIFY_NONE : SSL_VERIFY_PEER, nullptr);
     c.ssl = SSL_new(c.ctx);
-    SSL_set_fd(c.ssl, c.fd);
-    SSL_set_tlsext_host_name(c.ssl, t.host.c_str());
-    if (!insecure) {
+    if (c.ssl == nullptr) { client_fail(t.host + ": TLS: cannot create a session"); return false; }
+    bool ready = SSL_set_fd(c.ssl, c.fd) == 1 && SSL_set_tlsext_host_name(c.ssl, t.host.c_str()) == 1;
+    // A failed SSL_set1_host would leave the host name unchecked: give up instead.
+    if (ready && !insecure) {
         SSL_set_hostflags(c.ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
-        SSL_set1_host(c.ssl, t.host.c_str());
+        ready = SSL_set1_host(c.ssl, t.host.c_str()) == 1;
     }
+    if (!ready) { client_fail(t.host + ": TLS: cannot set up the session"); return false; }
     if (SSL_connect(c.ssl) > 0) { return true; }
     const long vr = SSL_get_verify_result(c.ssl);
     client_fail(t.host + ": TLS: " + (vr != X509_V_OK ? X509_verify_cert_error_string(vr) : "handshake failed"));

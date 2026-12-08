@@ -755,7 +755,10 @@ static void ws_pump(AimlWs* srv, WsPending* p) {
         ws_render_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr), c->ip, sizeof(c->ip));
         if (srv->ctx != nullptr) {
             c->ssl = SSL_new(srv->ctx);
-            SSL_set_fd(c->ssl, cfd);
+            if (c->ssl == nullptr || SSL_set_fd(c->ssl, cfd) != 1) {
+                if (c->ssl != nullptr) { SSL_free(c->ssl); }
+                ::close(cfd); delete c; continue;
+            }
         }
         p->hs.push_back(new WsHs{c, ws_mono_ms() + srv->hs_timeout_ms, srv->ctx != nullptr ? 0 : 1});
     }
@@ -1098,6 +1101,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     ws_set_rcv_timeout(fd, timeout_ms);
 
     SSL_CTX* const ctx = SSL_CTX_new(TLS_client_method());
+    if (ctx == nullptr) { ::close(fd); return nullptr; }
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
     SSL_CTX_set_default_verify_paths(ctx);
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
@@ -1114,15 +1118,18 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
         SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
     }
     SSL* const ssl = SSL_new(ctx);
-    SSL_set_fd(ssl, fd);
-    SSL_set_tlsext_host_name(ssl, host);
+    if (ssl == nullptr) {
+        SSL_CTX_free(ctx); ::close(fd); return nullptr;
+    }
+    bool ready = SSL_set_fd(ssl, fd) == 1 && SSL_set_tlsext_host_name(ssl, host) == 1;
     // Enforce hostname match against the cert (SAN/CN) under SSL_VERIFY_PEER.
-    if (!insecure) {
+    // A failed SSL_set1_host would leave the name unchecked: give up instead.
+    if (ready && !insecure) {
         SSL_set_hostflags(ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
-        SSL_set1_host(ssl, host);
+        ready = SSL_set1_host(ssl, host) == 1;
     }
 
-    if (SSL_connect(ssl) != 1) {
+    if (!ready || SSL_connect(ssl) != 1) {
         SSL_free(ssl); SSL_CTX_free(ctx); ::close(fd); return nullptr;
     }
     // ctx is no longer needed after connect; free it to save memory
