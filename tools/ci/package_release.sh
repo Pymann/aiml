@@ -98,7 +98,12 @@ echo "bundle smoke test exit code $rc"
 # spec/68 §8: the wasm32 runtime and the emsdk it was built with (F68-90/91),
 # proved by linking a program against the packaged copy (F68-93).
 # REQUIRE_WASM=1 (CI) makes a missing archive an error.
-WASM_LIB="out/aiml_wasm/aiml_wasm/libaiml_wasm.a"
+# `aiml build` lays the static lib out as out/<name>/<artifact>
+# (out/aiml_wasm/libaiml_wasm.a); the retired `exodus build` doubled the name
+# (out/aiml_wasm/aiml_wasm/...). Accept whichever exists so packaging follows
+# the self-built layout without breaking an exodus-built tree.
+WASM_LIB="out/aiml_wasm/libaiml_wasm.a"
+[ -f "$WASM_LIB" ] || WASM_LIB="out/aiml_wasm/aiml_wasm/libaiml_wasm.a"
 if [ -f "$WASM_LIB" ]; then
     EMSDK_VERSION="$(python3 - <<'PY'
 import json
