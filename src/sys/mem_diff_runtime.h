@@ -16,7 +16,7 @@ extern "C" {
 //             → write `file` locally (fopen; native servers, or WASM MEMFS).
 void aiml_memdiff_init_baked(const char* file, int32_t interval_seconds, const char* endpoint);
 // True once tracking has been activated by aiml_memdiff_init_baked.
-int  aiml_memdiff_enabled(void);
+int32_t  aiml_memdiff_enabled(void);
 // Record a freshly allocated block (data pointer + byte size) with its call-stack.
 void aiml_memdiff_record(void* ptr, size_t size);
 // Forget a block about to be freed (decrements its call-stack's live totals).

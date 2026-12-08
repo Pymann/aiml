@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include "../ast_nodes.h"
@@ -43,7 +44,7 @@ public:
 
 private:
     std::unique_ptr<ServiceDecl> node_;
-    int  depth = 0;              // map depth: 1 = service body, 2 = an endpoint element
+    int32_t  depth = 0;              // map depth: 1 = service body, 2 = an endpoint element
     bool expectingKey = true;
     std::string currentKey;
     bool inEndpoints = false;    // inside the `endpoints:` sequence

@@ -18,7 +18,7 @@ static char* map_strdup(const char* s) { return s != nullptr ? strdup(s) : nullp
 
 extern "C" AimlHttpMap* aiml_http_map_new(void) {
     AimlHttpMap* m = static_cast<AimlHttpMap*>(aiml_xcalloc(1, sizeof(AimlHttpMap)));
-    int init_cap = 8;
+    int32_t init_cap = 8;
     m->capacity = init_cap;
     m->occupied = static_cast<int8_t*>(calloc(init_cap, 1));
     m->keys     = static_cast<char**>(calloc(init_cap, sizeof(char*)));
@@ -27,7 +27,7 @@ extern "C" AimlHttpMap* aiml_http_map_new(void) {
 }
 
 static void map_grow(AimlHttpMap* m) {
-    const int new_cap = m->capacity * 2;
+    const int32_t new_cap = m->capacity * 2;
     m->occupied = static_cast<int8_t*>(realloc(m->occupied, new_cap));
     m->keys     = static_cast<char**>(realloc(m->keys, new_cap * sizeof(char*)));
     m->values   = static_cast<char**>(realloc(m->values, new_cap * sizeof(char*)));
@@ -38,7 +38,7 @@ static void map_grow(AimlHttpMap* m) {
 extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* val) {
     if (m == nullptr || key == nullptr) { return; }
     // Update existing
-    for (int i = 0; i < m->capacity; ++i) {
+    for (int32_t i = 0; i < m->capacity; ++i) {
         if (m->occupied[i] != 0 && m->keys[i] != nullptr && strcmp(m->keys[i], key) == 0) {
             free(m->values[i]);
             m->values[i] = map_strdup(val);
@@ -47,7 +47,7 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
     }
     // Insert new
     if (m->size >= m->capacity * 3 / 4) { map_grow(m); }
-    for (int i = 0; i < m->capacity; ++i) {
+    for (int32_t i = 0; i < m->capacity; ++i) {
         if (m->occupied[i] == 0) {
             m->occupied[i] = 1;
             m->keys[i]   = map_strdup(key);
@@ -60,7 +60,7 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
 
 extern "C" char* aiml_http_map_get(AimlHttpMap* m, const char* key) {
     if (m == nullptr || key == nullptr) { return nullptr; }
-    for (int i = 0; i < m->capacity; ++i) {
+    for (int32_t i = 0; i < m->capacity; ++i) {
         if (m->occupied[i] != 0 && m->keys[i] != nullptr && strcmp(m->keys[i], key) == 0) {
             return m->values[i];
         }
@@ -74,7 +74,7 @@ extern "C" int32_t aiml_http_map_len(AimlHttpMap* m) {
 
 extern "C" void aiml_http_map_free(AimlHttpMap* m) {
     if (m == nullptr) { return; }
-    for (int i = 0; i < m->capacity; ++i) {
+    for (int32_t i = 0; i < m->capacity; ++i) {
         if (m->occupied[i] != 0) { free(m->keys[i]); free(m->values[i]); }
     }
     free(m->occupied); free(m->keys); free(m->values); free(m);

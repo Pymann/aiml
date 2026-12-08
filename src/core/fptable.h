@@ -1,9 +1,10 @@
 #pragma once
+#include <stdint.h>
 #include "context.h"
 
 // Maximum number of hot-reloadable versions per function.
 // Defined outside AIML namespace so exec_impl.cpp can include this without pulling in AIML::.
-static constexpr int AIML_MAX_VERSIONS = 16;
+static constexpr int32_t AIML_MAX_VERSIONS = 16;
 
 namespace AIML {
 

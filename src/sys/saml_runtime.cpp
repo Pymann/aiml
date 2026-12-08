@@ -162,8 +162,8 @@ std::string text(xmlNodePtr n) {
     return b == std::string::npos ? "" : s.substr(b, e - b + 1);
 }
 
-int count_assertions(xmlNodePtr n) {
-    int c = 0;
+int32_t count_assertions(xmlNodePtr n) {
+    int32_t c = 0;
     for (; n != nullptr; n = n->next) {
         if (is_el(n, NS_A, "Assertion")) { ++c; }
         if (n->type == XML_ELEMENT_NODE) { c += count_assertions(n->children); }
@@ -228,6 +228,8 @@ long long parse_time(const std::string& s) {
         epoch -= off;
     } else if (p < s.size() && s[p] != 'Z') {
         return -1;
+    } else {
+        // No other case.
     }
     return epoch;
 }
@@ -238,14 +240,14 @@ std::string b64_decode_lenient(const char* in) {
     std::call_once(once, [] {
         memset(rev, -1, sizeof(rev));
         const char* a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        for (int i = 0; i < 64; ++i) { rev[static_cast<unsigned char>(a[i])] = static_cast<int8_t>(i); }
+        for (int32_t i = 0; i < 64; ++i) { rev[static_cast<unsigned char>(a[i])] = static_cast<int8_t>(i); }
     });
     std::string out;
     uint32_t acc = 0;
-    int bits = 0;
+    int32_t bits = 0;
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(in); *p != 0; ++p) {
         if (*p == '=' || *p == ' ' || *p == '\n' || *p == '\r' || *p == '\t') { continue; }
-        const int v = rev[*p];
+        const int32_t v = rev[*p];
         if (v < 0) { return std::string(); }
         acc = (acc << 6) | static_cast<uint32_t>(v);
         bits += 6;
@@ -402,7 +404,7 @@ extern "C" char* aiml_saml_authn_request_url(const char* idp_sso_url, const char
     zs.avail_in = static_cast<uInt>(xml.size());
     zs.next_out = out.data();
     zs.avail_out = static_cast<uInt>(out.size());
-    const int rc = deflate(&zs, Z_FINISH);
+    const int32_t rc = deflate(&zs, Z_FINISH);
     const size_t n = out.size() - zs.avail_out;
     deflateEnd(&zs);
     if (rc != Z_STREAM_END) { return aiml_str_alloc(0); }

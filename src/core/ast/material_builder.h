@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,7 +34,7 @@ class StateHandler;
 class MaterialBuilder : public StateHandler {
     std::unique_ptr<MaterialDecl> matNode;
 
-    int  mapDepth = 0;
+    int32_t  mapDepth = 0;
     bool expectingKey = false;
     std::string currentKey;
 

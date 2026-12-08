@@ -115,7 +115,7 @@ int32_t aiml_gl_mesh_set_attribute(void* mesh, int32_t location, int32_t compone
 
 void aiml_gl_draw_arrays      (void* vao, int32_t count);          /* GL_TRIANGLES */
 void aiml_gl_draw_elements    (void* vao, int32_t count);          /* GL_TRIANGLES, GL_UNSIGNED_INT */
-int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t index_count, int32_t instance_count);
+int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instances);
 void aiml_gl_draw_lines       (void* vao, int32_t count);          /* GL_LINES,     GL_UNSIGNED_INT */
 void aiml_gl_draw_arrays_mode (void* vao, int32_t mode, int32_t count);
 

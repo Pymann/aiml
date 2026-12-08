@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 // spec/65 — `level`/`grants` are checked in EVERY build (F65-17: an annotation
 // is never silently ignored, otherwise it rots).  Enforcement against HOST symbols
 // needs an export table (§5a) and is still pending; what already takes effect here is the
@@ -13,8 +14,8 @@
 namespace aiml {
 namespace clearance {
 
-constexpr int kAbsent = -1;    // no annotation — NOT the same as level 0
-constexpr int kMax    = 255;
+constexpr int32_t kAbsent = -1;    // no annotation — NOT the same as level 0
+constexpr int32_t kMax    = 255;
 
 // F65-20/F65-22: the session's clearance.  The HOST sets it; `AIML_CLEARANCE` is
 // the lever for probes.  A return of 0 means "no session" = trusted
@@ -26,13 +27,13 @@ constexpr int kMax    = 255;
 // users, and a clearance that is read once and remembered is not a property
 // of a SESSION but of the process.  `sys.exec` sets it for the duration of a run and
 // restores it afterwards.
-inline int& clearanceSlot() {
-    static int slot = -2;
+inline int32_t& clearanceSlot() {
+    static int32_t slot = -2;
     return slot;
 }
 
-inline int sessionClearance() {
-    int& slot = clearanceSlot();
+inline int32_t sessionClearance() {
+    int32_t& slot = clearanceSlot();
     if (slot != -2) { return slot; }
     slot = 0;
     const char* const v = std::getenv("AIML_CLEARANCE");
@@ -55,16 +56,16 @@ inline int sessionClearance() {
 // F65-36: set the clearance for ONE session.  May only TIGHTEN (higher number =
 // fewer rights), so that a call cannot take more than the process default.
 // The return value is the previous clearance, so that the caller can restore it.
-inline int pushSessionClearance(int requested) {
-    const int before = sessionClearance();
+inline int32_t pushSessionClearance(int32_t requested) {
+    const int32_t before = sessionClearance();
     if (requested >= 1 && requested <= kMax) {
-        int& slot = clearanceSlot();
+        int32_t& slot = clearanceSlot();
         slot = (before >= 1 && before > requested) ? before : requested;
     }
     return before;
 }
 
-inline void popSessionClearance(int previous) {
+inline void popSessionClearance(int32_t previous) {
     clearanceSlot() = previous;
 }
 
@@ -77,9 +78,9 @@ inline bool restricted() { return sessionClearance() >= 1; }
 // nobody (F65-22).  That is why "not set" is NOT 0 here, but "no default":
 // if it were 0, the environment could only switch the right off and never grant it, because the
 // tightening rule from F65-32 would then pin every value at the minimum.
-constexpr int kPolicyUnset = -1;
+constexpr int32_t kPolicyUnset = -1;
 
-inline int readEnvPolicy(const char* var) {
+inline int32_t readEnvPolicy(const char* var) {
     const char* const v = std::getenv(var);
     if (!v || !*v) { return kPolicyUnset; }
     std::string s = v;
@@ -94,39 +95,39 @@ inline int readEnvPolicy(const char* var) {
     return static_cast<int>(val);
 }
 
-inline int envCreateLevel() {
-    static int v = readEnvPolicy("AIML_CREATE_LEVEL");
+inline int32_t envCreateLevel() {
+    static int32_t v = readEnvPolicy("AIML_CREATE_LEVEL");
     return v;
 }
-inline int envReplaceLevel() {
-    static int v = readEnvPolicy("AIML_REPLACE_LEVEL");
+inline int32_t envReplaceLevel() {
+    static int32_t v = readEnvPolicy("AIML_REPLACE_LEVEL");
     return v;
 }
 
-inline int& createSlot() {
-    static int slot = (envCreateLevel() == kPolicyUnset) ? 0 : envCreateLevel();
+inline int32_t& createSlot() {
+    static int32_t slot = (envCreateLevel() == kPolicyUnset) ? 0 : envCreateLevel();
     return slot;
 }
-inline int& replaceSlot() {
-    static int slot = (envReplaceLevel() == kPolicyUnset) ? 0 : envReplaceLevel();
+inline int32_t& replaceSlot() {
+    static int32_t slot = (envReplaceLevel() == kPolicyUnset) ? 0 : envReplaceLevel();
     return slot;
 }
 
-inline int createLevel()  { return createSlot(); }
-inline int replaceLevel() { return replaceSlot(); }
+inline int32_t createLevel()  { return createSlot(); }
+inline int32_t replaceLevel() { return replaceSlot(); }
 
 // F65-26: the three values travel together, because they are three answers to ONE question.
-struct Policy { int clearance; int create; int replace; };
+struct Policy { int32_t clearance; int32_t create; int32_t replace; };
 
 // F65-32: the environment is the process default and may only TIGHTEN —
 // for the write rights that means downwards.  Without a default the session's wish applies.
-inline int tightenWrite(int envDefault, int requested) {
+inline int32_t tightenWrite(int32_t envDefault, int32_t requested) {
     if (requested < 0 || requested > kMax) { requested = 0; }
     return (envDefault == kPolicyUnset) ? requested
                                         : (envDefault < requested ? envDefault : requested);
 }
 
-inline Policy pushSessionPolicy(int clearance, int create, int replace) {
+inline Policy pushSessionPolicy(int32_t clearance, int32_t create, int32_t replace) {
     Policy before{ sessionClearance(), createSlot(), replaceSlot() };
     pushSessionClearance(clearance);
     createSlot()  = tightenWrite(envCreateLevel(),  create);
@@ -154,7 +155,7 @@ inline bool mayReplace() { return !restricted() || sessionClearance() <= replace
 // both meanings rejected the host's table as
 // self-certification for exactly that reason (measured 2026-10-17, `08_extern_admitted`).
 // Whoever merges the two again builds this bug back in.
-inline bool parseLevelSyntax(const std::string& text, const std::string& where, int& out) {
+inline bool parseLevelSyntax(const std::string& text, const std::string& where, int32_t& out) {
     if (text.empty()) {
         LOG_ERROR("invalid-level: empty `level:` at " + where +
                   " (spec/65 F65-4: integer 0..255)");
@@ -178,7 +179,7 @@ inline bool parseLevelSyntax(const std::string& text, const std::string& where, 
 }
 
 // F65-21 `invalid-level`: integer 0..255 — for annotations in the SOURCE.
-inline bool parseLevel(const std::string& text, const std::string& where, int& out) {
+inline bool parseLevel(const std::string& text, const std::string& where, int32_t& out) {
     // F65-27/F65-6: in a restricted session the level of a created
     // symbol IS the session's clearance.  The source may not set it itself —
     // otherwise a script grants itself its privilege in one line.
@@ -192,7 +193,7 @@ inline bool parseLevel(const std::string& text, const std::string& where, int& o
 }
 
 // F65-21 `invalid-grants`: syntax.  An identifier of its own, so that the diagnostic names the cause.
-inline bool parseGrants(const std::string& text, const std::string& where, int& out) {
+inline bool parseGrants(const std::string& text, const std::string& where, int32_t& out) {
     if (restricted()) {
         LOG_ERROR("clearance-self-certify: `grants:` at " + where +
                   " — a gateway is the host's policy (spec/65 F65-6/F65-27)");
@@ -217,7 +218,7 @@ inline bool parseGrants(const std::string& text, const std::string& where, int& 
 
 // F65-21 `invalid-grants`: needs a `level:` and must not EXCEED it —
 // a gateway may only drop privileges (spec/65 F65-10).
-inline bool checkGrants(int level, int grants, const std::string& where) {
+inline bool checkGrants(int32_t level, int32_t grants, const std::string& where) {
     if (grants == kAbsent) { return true; }
     if (level == kAbsent) {
         LOG_ERROR("invalid-grants: `grants:` without `level:` at " + where +

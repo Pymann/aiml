@@ -81,7 +81,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
     if (!insideMembers && !insideMethods && !insideModels && !insideImplements && !insideRules && !insideRpc) {
         if (currentKey == "name") { classNode->name = value; }
         else if (currentKey == "level") {   // spec/65 F65-19
-            int parsed = aiml::clearance::kAbsent;
+            int32_t parsed = aiml::clearance::kAbsent;
             if (aiml::clearance::parseLevel(value, "class " + classNode->name, parsed)) {
                 classNode->level = parsed;
             }
@@ -104,6 +104,8 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
         }
         else if (currentKey == "rpc") {
             if (!value.empty()) { classNode->rpcMethods.push_back(value); }
+        } else {
+            // No other case.
         }
     }
     else if (insideRpc) {
@@ -140,7 +142,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                     if (currentKey == "version") {
                         try { currentVersion = std::stoull(value); } catch(...) {}
                     } else if (currentKey == "level") {   // spec/65 F65-33
-                        int parsed = aiml::clearance::kAbsent;
+                        int32_t parsed = aiml::clearance::kAbsent;
                         if (aiml::clearance::parseLevel(value, "class member " + currentField, parsed)) {
                             currentLevel = parsed;
                         }
@@ -150,6 +152,8 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                         currentConst = (value == "true" || value == "1");
                     } else if (currentKey == "volatile") {
                         currentVolatile = (value == "true" || value == "1");
+                    } else {
+                        // No other case.
                     }
                     expectingKey = true;
                 } else {
@@ -159,6 +163,8 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                 return true;
             }
         }
+    } else {
+        // No other case.
     }
     
     if (!insideMembers && !insideMethods && !insideModels && !insideImplements && !insideRules && !insideRpc) { expectingKey = true; }
@@ -217,6 +223,8 @@ bool ClassBuilder::OnSequenceStart() {
             currentConst = false;
             currentVolatile = false;
         }
+    } else {
+        // No other case.
     }
     return true;
 }
@@ -253,6 +261,8 @@ bool ClassBuilder::OnSequenceEnd() {
         } else if (sequenceDepth == 0) {
             insideMembers = false;
             expectingKey = true;
+        } else {
+            // No other case.
         }
     } else if (insideRules) {
         insideRules = false;
@@ -269,6 +279,8 @@ bool ClassBuilder::OnSequenceEnd() {
     } else if (insideRpc) {
         insideRpc = false;
         expectingKey = true;
+    } else {
+        // No other case.
     }
     return true;
 }

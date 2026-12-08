@@ -43,29 +43,29 @@ void  aiml_prefab_register(const char* name, float width, float height,
 /* ── Instantiation / destruction ──────────────────────────────────────── */
 
 void* aiml_prefab_instantiate(const char* prefab_name);
-void  aiml_prefab_destroy    (void* inst);
-int32_t aiml_prefab_is_alive (void* inst);
+void  aiml_prefab_destroy    (void* p);
+int32_t aiml_prefab_is_alive (void* p);
 
 /* ── Transform (instance) ─────────────────────────────────────────────── */
 
-void  aiml_prefab_set_pos     (void* inst, float x, float y);
+void  aiml_prefab_set_pos     (void* p, float x, float y);
 /* Set position as ratio of screen (0.0-1.0). Automatically scales on resize. */
-void  aiml_prefab_set_pos_rel (void* inst, float rx, float ry);
-float aiml_prefab_get_x       (void* inst);
-float aiml_prefab_get_y       (void* inst);
-void  aiml_prefab_set_scale   (void* inst, float s);
-float aiml_prefab_get_scale   (void* inst);
-void  aiml_prefab_set_rotation(void* inst, float r);
-float aiml_prefab_get_rotation(void* inst);
-void  aiml_prefab_set_z       (void* inst, int32_t z);
-int32_t aiml_prefab_get_z     (void* inst);
-void  aiml_prefab_set_visible (void* inst, int32_t v);
-int32_t aiml_prefab_get_visible(void* inst);
-void  aiml_prefab_set_alpha   (void* inst, float a);
-float aiml_prefab_get_alpha   (void* inst);
-void  aiml_prefab_set_draggable(void* inst, int32_t d);
-float aiml_prefab_get_width   (void* inst);
-float aiml_prefab_get_height  (void* inst);
+void  aiml_prefab_set_pos_rel (void* p, float rx, float ry);
+float aiml_prefab_get_x       (void* p);
+float aiml_prefab_get_y       (void* p);
+void  aiml_prefab_set_scale   (void* p, float s);
+float aiml_prefab_get_scale   (void* p);
+void  aiml_prefab_set_rotation(void* p, float r);
+float aiml_prefab_get_rotation(void* p);
+void  aiml_prefab_set_z       (void* p, int32_t z);
+int32_t aiml_prefab_get_z     (void* p);
+void  aiml_prefab_set_visible (void* p, int32_t v);
+int32_t aiml_prefab_get_visible(void* p);
+void  aiml_prefab_set_alpha   (void* p, float a);
+float aiml_prefab_get_alpha   (void* p);
+void  aiml_prefab_set_draggable(void* p, int32_t d);
+float aiml_prefab_get_width   (void* p);
+float aiml_prefab_get_height  (void* p);
 
 /* Scene resize: only update screen dims + projection, design_w/h stays.
  * Called from the framebuffer size callback. */
@@ -98,7 +98,7 @@ void  aiml_prefab_set_child_font_size(void* inst, const char* child_name, float 
 /* Toggle compacting layout on a container child (hidden rows take no space). */
 void  aiml_prefab_container_set_compact(void* inst, const char* child_name, int32_t v);
 /* Get a child as a prefab_instance (for direct manipulation). */
-void* aiml_prefab_child      (void* inst, const char* child_name);
+void* aiml_prefab_child      (void* p, const char* child_name);
 /* Access spawned rows inside a container-widget (bind_list-driven).  Enables
  * AIML code to iterate rows and drive set_text / set_texture / … on each. */
 int32_t aiml_prefab_container_row_count(void* inst, const char* child_name);
@@ -226,10 +226,10 @@ int32_t aiml_prefab_was_clicked(void* inst, int32_t btn);
 
 /* Update drag state. Call once per frame with mouse state.
  * btn_down = mouse button currently held; btn_released = released this frame. */
-void  aiml_prefab_set_input_transparent(void* inst, int32_t on);   /* spec/44_6 click-through */
-int32_t aiml_prefab_get_input_transparent(void* inst);
-void  aiml_prefab_set_input_blocking(void* inst, int32_t on);      /* spec/44_6 modal */
-int32_t aiml_prefab_get_input_blocking(void* inst);
+void  aiml_prefab_set_input_transparent(void* p, int32_t t);   /* spec/44_6 click-through */
+int32_t aiml_prefab_get_input_transparent(void* p);
+void  aiml_prefab_set_input_blocking(void* p, int32_t t);      /* spec/44_6 modal */
+int32_t aiml_prefab_get_input_blocking(void* p);
 float aiml_prefab_text_width(const char* text);                    /* prefab font, incl. markup */
 /* spec/44_6 §5i: measured at a GIVEN size.  A prefab bakes one font PER size,
  * so advances are not proportional between sizes and a measurement must never
@@ -250,7 +250,7 @@ int32_t aiml_prefab_holds_input(void* p);
 int32_t aiml_prefab_input_claimed(void);
 void*   aiml_prefab_input_owner(void);
 /* Cancel active drag: restore position to drag_origin and clear dragged state. */
-void  aiml_prefab_cancel_drag(void* inst);
+void  aiml_prefab_cancel_drag(void* p);
 /* Cursor position in DESIGN coords (raw pixel / rel_scale). */
 float aiml_prefab_mouse_design_x(void);
 float aiml_prefab_mouse_design_y(void);
@@ -274,31 +274,31 @@ void  aiml_prefab_add_child(void* parent, void* child);
 void  aiml_prefab_remove_child(void* parent, void* child);
 
 /* Scroll viewport: clip nested children to this instance's bounds + scroll. */
-void  aiml_prefab_set_clip(void* inst, int32_t enabled);
-void  aiml_prefab_set_scroll(void* inst, float sx, float sy);
-float aiml_prefab_get_scroll_x(void* inst);
-float aiml_prefab_get_scroll_y(void* inst);
+void  aiml_prefab_set_clip(void* p, int32_t enabled);
+void  aiml_prefab_set_scroll(void* p, float sx, float sy);
+float aiml_prefab_get_scroll_x(void* p);
+float aiml_prefab_get_scroll_y(void* p);
 
 /* Give keyboard focus to a text_input child; pin a textbox/scrollable container
  * to its bottom (and re-arm textbox tail-follow). */
-void  aiml_prefab_set_focus(void* inst, const char* child_name);
-void  aiml_prefab_scroll_to_end(void* inst, const char* child_name);
+void  aiml_prefab_set_focus(void* inst_p, const char* child_name);
+void  aiml_prefab_scroll_to_end(void* inst_p, const char* child_name);
 
 /* ── Connectors (cables between two instances) ───────────────────────────── */
 
 /* Create a cable from `from` to `to`. Endpoints follow the instances each
  * frame. Returns an opaque AimlConnector* (or NULL). */
 void* aiml_prefab_connect(void* from, void* to);
-void  aiml_connector_set_colors(void* c, int32_t color0, int32_t color1);
-void  aiml_connector_set_highlight(void* c, int32_t hl);
-void  aiml_connector_set_width(void* c, float w);
-void  aiml_connector_set_bow(void* c, float bow);
-void  aiml_connector_set_visible(void* c, int32_t v);
-void  aiml_connector_set_z(void* c, int32_t z);
-void  aiml_connector_set_port(void* c, void* tex, float scale);
-void  aiml_connector_destroy(void* c);
+void  aiml_connector_set_colors(void* p, int32_t c0, int32_t c1);
+void  aiml_connector_set_highlight(void* p, int32_t hl);
+void  aiml_connector_set_width(void* p, float w);
+void  aiml_connector_set_bow(void* p, float bow);
+void  aiml_connector_set_visible(void* p, int32_t v);
+void  aiml_connector_set_z(void* p, int32_t z);
+void  aiml_connector_set_port(void* p, void* tex, float scale);
+void  aiml_connector_destroy(void* p);
 /* Anchor mode for cables touching this instance: 0=center,1=edge,2=distributed. */
-void  aiml_prefab_set_connector_anchor(void* inst, int32_t mode);
+void  aiml_prefab_set_connector_anchor(void* p, int32_t mode);
 
 /* ── Utility ──────────────────────────────────────────────────────────── */
 
@@ -306,8 +306,8 @@ void  aiml_prefab_set_connector_anchor(void* inst, int32_t mode);
  * dock_x: sets inst.x = cell_x, scale_x = cell_w / def.width
  * dock_y: sets inst.y = cell_y, scale_y = cell_h / def.height
  * Must be called while a ui.begin_grid is active. */
-void aiml_prefab_dock_x(void* inst, int32_t col, int32_t colspan);
-void aiml_prefab_dock_y(void* inst, int32_t row, int32_t rowspan);
+void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan);
+void aiml_prefab_dock_y(void* p, int32_t row, int32_t rowspan);
 
 /* Set the font used for label children. font = AimlUIFont* from ui.load_font(). */
 void aiml_prefab_set_font(void* font);
@@ -355,11 +355,11 @@ void        aiml_prefab_select_all(void* inst, const char* child_name);
 const char* aiml_prefab_selection(void* inst, const char* child_name);
 /* Returns 1 if a button child has been clicked this frame, 0 otherwise. */
 int32_t     aiml_prefab_child_clicked(void* inst, const char* child_name);
-int32_t     aiml_prefab_child_contains(void* inst, const char* child_name, float sx, float sy);
+int32_t     aiml_prefab_child_contains(void* inst_p, const char* child_name, float sx, float sy);
 /* Returns 1 if a child has keyboard focus (text_input). */
 int32_t     aiml_prefab_child_focused(void* inst, const char* child_name);
 int32_t     aiml_prefab_child_visible(void* inst, const char* child_name);   // 1/0, raises on an unknown name
-int32_t     aiml_prefab_has_child(void* inst, const char* child_name);
+int32_t     aiml_prefab_has_child(void* inst_p, const char* child_name);
 /* Returns the toggle state of a checkbox child (1 = checked). */
 int32_t     aiml_prefab_child_checked(void* inst, const char* child_name);
 /* Set the toggle state of a checkbox child (0/1). Does not fire callbacks. */
@@ -380,9 +380,9 @@ void        aiml_prefab_set_dropdown_options(void* inst, const char* child_name,
 /* Widget↔model binding (spec 44.6 §5d): attach a model instance to a prefab
  * whose children carry compiler-baked (bind_offset, bind_tag), then move each
  * bound field to/from its widget.  Sync with no model attached is a no-op. */
-void        aiml_prefab_bind_model(void* inst, void* model_ptr);
-void        aiml_prefab_sync_from_model(void* inst);
-void        aiml_prefab_sync_to_model(void* inst);
+void        aiml_prefab_bind_model(void* inst_ptr, void* model_ptr);
+void        aiml_prefab_sync_from_model(void* inst_ptr);
+void        aiml_prefab_sync_to_model(void* inst_ptr);
 
 #ifdef __cplusplus
 }

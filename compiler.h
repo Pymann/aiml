@@ -1,5 +1,6 @@
 // Compiler header
 #pragma once
+#include <stdint.h>
 #include <string>
 #include <vector>
 #include <set>
@@ -56,12 +57,12 @@ public:
     // Used by --emit-main mode to re-emit IR after generateEntryPoint() so a
     // single .ll file is self-contained for external toolchains (emcc, …).
     void saveModule(const std::string& outputFilename);
-    int jitRun();                       // JIT execution (dummy argv)
-    int jitRun(int argc, char** argv);  // JIT execution with real argv passed to AIML program
+    int32_t jitRun();                       // JIT execution (dummy argv)
+    int32_t jitRun(int32_t argc, char** argv);  // JIT execution with real argv passed to AIML program
 
     // Compile a complete AIML program from an in-memory YAML string (no file I/O).
     // Used by aiml_isolated_exec to run Code objects in a fresh LLVM context.
-    void compileFromString(const std::string& yaml_source);
+    void compileFromString(const std::string& yaml_source_in);
 
     // spec/29_2 §14a: ONE compiler, MANY bundles — the reusable
     // context.  Every call compiles into a FRESH module (the previous one has
@@ -72,13 +73,13 @@ public:
     //
     // The reason is the base cost: a fresh context costs ~96 ms,
     // regardless of how little it does (§15).
-    int execInContext(const std::string& yaml_source);
+    int32_t execInContext(const std::string& yaml_source);
     // spec/29_2 §14b (F29_2-…n): compile and link in, WITHOUT calling the
     // entry point — for a host that wants to check and read foreign source text
     // without running it (cosmos F96-28).
-    int loadInContext(const std::string& yaml_source);
+    int32_t loadInContext(const std::string& yaml_source);
   private:
-    int compileInContext(const std::string& yaml_source, bool run_entry);
+    int32_t compileInContext(const std::string& yaml_source, bool run_entry);
   public:
     // Address of a symbol defined in the context, 0 if unknown.
     uint64_t symbolAddress(const std::string& name) const;
@@ -98,7 +99,7 @@ public:
     void* contextState() const { return compiler_ctx_; }
 
     // Convenience: compileFromString + generateEntryPoint + jitRun.
-    int compileAndRun(const std::string& yaml_source);
+    int32_t compileAndRun(const std::string& yaml_source);
 
     // Compile yaml_source and return the address of funcName (0 on failure).
     // For classes/models (no callable function), returns 1 as a success sentinel.
@@ -108,7 +109,7 @@ public:
     // known process-wide as symbols.  The engine stays attached to this
     // compiler so that the addresses stay valid.
     // Returns: number of registered functions, -1 on error.
-    int compileLibraryAndRegister(const std::string& yaml_source);
+    int32_t compileLibraryAndRegister(const std::string& yaml_source);
 
     // Take over declarations only (headerOnlyMode): signatures become known,
     // bodies are NOT generated — that is the cheap part that is repeated per
@@ -195,9 +196,9 @@ public:
 
     // spec/73: code obfuscation, set from the command line (--obfuscate,
     // --obfuscate-seed, --obfuscate-density) and copied into each CompilerContext.
-    int      obfuscateLevel   = 0;
+    int32_t      obfuscateLevel   = 0;
     uint64_t obfuscateSeed    = 0;
-    int      obfuscateDensity = 2;
+    int32_t      obfuscateDensity = 2;
     double phaseParseMs = 0.0;    // stream parse AND AST build: one pass (§11.2)
     double phaseReparseMs = 0.0;  // config load + sourceNode tree: the two additional parses
     double phaseIrMs = 0.0;       // registerTypes / synthesize* / astCompiler.compile

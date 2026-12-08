@@ -86,12 +86,18 @@ void ControlFlowBuilder::receiveChildNode(std::unique_ptr<Node> node) {
         } else if (currentKey == "cond" || currentKey == "condition" || currentKey.empty()) {
             // currentKey.empty() handles the array form: if: [condition, true]
             condition = std::unique_ptr<Expr>(e);
+        } else {
+            // No other case.
         }
     } else if (auto b = dynamic_cast<BlockStmt*>(node.get()); b != nullptr) {
         b = dynamic_cast<BlockStmt*>(node.release());
         if (currentKey == "then") { thenBranch = std::unique_ptr<BlockStmt>(b); }
         else if (currentKey == "else") { elseBranch = std::unique_ptr<BlockStmt>(b); }
-        else if (currentKey == "body") { body = std::unique_ptr<BlockStmt>(b); }
+        else if (currentKey == "body") { body = std::unique_ptr<BlockStmt>(b); } else {
+            // No other case.
+        }
+    } else {
+        // No other case.
     }
     expectingKey = true; // Prepare for next key
 }
@@ -118,6 +124,8 @@ std::unique_ptr<Node> ControlFlowBuilder::finish() {
         retStmt->sourceLine = capturedLine;
         retStmt->sourceColumn = capturedColumn;
         return retStmt;
+    } else {
+        // No other case.
     }
     return nullptr;
 }

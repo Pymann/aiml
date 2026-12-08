@@ -38,7 +38,7 @@ bool RootState::OnMapEnd() {
 }
 
 class SkipBuilder : public StateHandler {
-    int depth = 0;
+    int32_t depth = 0;
 public:
     SkipBuilder(Builder* b) : StateHandler(b) {}
     bool OnMapStart() override { depth++; return true; }
@@ -154,6 +154,8 @@ bool RootState::OnScalar(const std::string& value, const std::string& tag) {
             // ABI value ("C") comes as the scalar on the same line.
             // Do NOT push yet — wait for the value in the branch below.
             return true;
+        } else {
+            // No other case.
         }
 
         // spec/49 §2a, applied to the TOP level: an unknown key

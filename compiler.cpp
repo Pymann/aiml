@@ -84,23 +84,23 @@
 
 namespace {
 
-constexpr int kAimlFileWarningLines = 1000;
-constexpr int kAimlFileErrorLines = 1500;
-constexpr int kAimlFunctionErrorLines = 301;
-constexpr int kAimlFunctionMaxArgs = 5;
+constexpr int32_t kAimlFileWarningLines = 1000;
+constexpr int32_t kAimlFileErrorLines = 1500;
+constexpr int32_t kAimlFunctionErrorLines = 301;
+constexpr int32_t kAimlFunctionMaxArgs = 5;
 // Per-file structural limit: how many top-level model/class/interface
 // declarations are allowed in a single AIML source file.  Forces module
 // splitting at the declaration-level instead of the file-line-level alone.
-constexpr int kAimlMaxModelsPerFile = 3;
+constexpr int32_t kAimlMaxModelsPerFile = 3;
 
 // Effective lines: ignores pure comment lines (`# ...`) and
 // completely empty lines.  Documentation is free, the limit only counts code.
 // A line with code + trailing comment (`set: [x, 1]  # note`) is
 // counted — that is code.
-int countFileLines(const std::string& path) {
+int32_t countFileLines(const std::string& path) {
     std::ifstream in(path);
     if (!in.is_open()) { return -1; }
-    int lines = 0;
+    int32_t lines = 0;
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
@@ -119,7 +119,7 @@ std::string canonicalizeDiagPath(const std::string& path);
 // patterns, which is robust enough because top-level list items always
 // start at column 0 with "- " followed by the keyword.
 // Returns {n_models, n_classes, n_interfaces}.
-struct DeclCounts { int models = 0; int classes = 0; int interfaces = 0; };
+struct DeclCounts { int32_t models = 0; int32_t classes = 0; int32_t interfaces = 0; };
 DeclCounts countTopLevelDeclsInFile(const std::string& path) {
     DeclCounts c;
     std::ifstream in(path);
@@ -148,7 +148,7 @@ static bool fileOptsOutOfStaticChecks(const std::string& path) {
     std::ifstream in(path);
     if (!in) { return false; }
     std::string line;
-    int scanned = 0;
+    int32_t scanned = 0;
     while (std::getline(in, line) && scanned++ < 20) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
         // Strip leading whitespace.
@@ -171,7 +171,7 @@ void logAimlDeclCountDiagnostic(const std::string& path) {
     }
     if (fileOptsOutOfStaticChecks(path)) { return; }
     DeclCounts c = countTopLevelDeclsInFile(path);
-    const int total = c.models + c.classes + c.interfaces;
+    const int32_t total = c.models + c.classes + c.interfaces;
     if (total > kAimlMaxModelsPerFile) {
         LOG_ERROR(path + ": file declares " + std::to_string(total) +
                   " top-level types (" + std::to_string(c.models) + " model, " +
@@ -218,6 +218,8 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
             } else if (!line.empty() && line[0] != ' ' && line[0] != '\t' && line[0] != '#') {
                 // Next top-level item arrived without `name:` — bail.
                 pendingKind.clear();
+            } else {
+                // No other case.
             }
         }
     }
@@ -247,6 +249,8 @@ bool fileDeclaresMain(const std::string& path) {
                 inDef = false;
             } else if (!line.empty() && line[0] != ' ' && line[0] != '\t' && line[0] != '#') {
                 inDef = false;
+            } else {
+                // No other case.
             }
         }
     }
@@ -353,7 +357,7 @@ void logAimlFileSizeDiagnostic(const std::string& path,
         std::lock_guard<std::mutex> lk(s_mu);
         if (!s_seen.insert(canonicalizeDiagPath(path)).second) { return; }
     }
-    const int lines = countFileLines(path);
+    const int32_t lines = countFileLines(path);
     if (lines < 0) { return; }
     if (lines >= kAimlFileErrorLines) {
         LOG_ERROR(path + ": AIML file too large (" + std::to_string(lines) +
@@ -361,23 +365,25 @@ void logAimlFileSizeDiagnostic(const std::string& path,
     } else if (lines >= kAimlFileWarningLines) {
         LOG_WARNING(path + ": AIML file large (" + std::to_string(lines) +
                     " lines). 1000+ lines should be split. (spec/49 §3)");
+    } else {
+        // No other case.
     }
 }
 
-int maxStmtSourceLine(const AIML::AST::Stmt* stmt);
+int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt);
 
-int maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
+int32_t maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
     if (block == nullptr) { return -1; }
-    int maxLine = block->sourceLine;
+    int32_t maxLine = block->sourceLine;
     for (const auto& stmt : block->statements) {
         maxLine = std::max(maxLine, maxStmtSourceLine(stmt.get()));
     }
     return maxLine;
 }
 
-int maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
+int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
     if (stmt == nullptr) { return -1; }
-    int maxLine = stmt->sourceLine;
+    int32_t maxLine = stmt->sourceLine;
     if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt); ifStmt != nullptr) {
         maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->thenBranch.get()));
         maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->elseBranch.get()));
@@ -388,6 +394,8 @@ int maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
         for (auto* cb : tryStmt->catchBodies()) {
             maxLine = std::max(maxLine, maxBlockSourceLine(cb));
         }
+    } else {
+        // No other case.
     }
     return maxLine;
 }
@@ -395,11 +403,11 @@ int maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
 // Count code lines (no pure comments, no empty ones) in the range
 // [startLine, endLine] of a file, inclusive.  Mirror image of
 // countFileLines, but for a subrange.  If the file is missing → raw span.
-int countCodeLinesInRange(const std::string& path, int startLine, int endLine) {
+int32_t countCodeLinesInRange(const std::string& path, int32_t startLine, int32_t endLine) {
     std::ifstream in(path);
     if (!in.is_open()) { return endLine - startLine + 1; }
-    int curLine = 0;
-    int count = 0;
+    int32_t curLine = 0;
+    int32_t count = 0;
     std::string line;
     while (std::getline(in, line)) {
         ++curLine;
@@ -420,9 +428,9 @@ void logAimlFunctionSizeDiagnostic(const std::string& path, const AIML::AST::Fun
     for (const auto& opt : func->staticOff) {
         if (opt == "lines") { return; }
     }
-    int endLine = maxBlockSourceLine(func->body.get());
+    int32_t endLine = maxBlockSourceLine(func->body.get());
     if (endLine < func->sourceLine) { endLine = func->sourceLine; }
-    int lines = countCodeLinesInRange(path, func->sourceLine, endLine);
+    int32_t lines = countCodeLinesInRange(path, func->sourceLine, endLine);
     if (lines >= kAimlFunctionErrorLines) {
         std::string key = "fn_lines|" + canonicalizeDiagPath(path) + "|" +
                           std::to_string(func->sourceLine) + "|" + func->name;
@@ -439,7 +447,7 @@ void logAimlFunctionArgCountDiagnostic(const std::string& path, const AIML::AST:
     for (const auto& opt : func->staticOff) {
         if (opt == "args") { return; }
     }
-    const int argc = static_cast<int>(func->args.size());
+    const int32_t argc = static_cast<int>(func->args.size());
     if (argc > kAimlFunctionMaxArgs) {
         std::string key = "fn_args|" + canonicalizeDiagPath(path) + "|" +
                           std::to_string(func->sourceLine) + "|" + func->name;
@@ -591,6 +599,8 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             c.attrs = (f.size() >= 7) ? f[6] : "";
             if (!c.spawnTgt.empty()) { spawnTargets.insert(c.spawnTgt); }
             P[f[1]].children.push_back(std::move(c));
+        } else {
+            // No other case.
         }
     }
     // Helper: render the behavioral "driven by" block for a prefab into `os`.
@@ -931,6 +941,8 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                 auto rel = abs.lexically_relative(cwd);
                 if (!rel.empty() && *rel.begin() != "..") { path = rel.string(); }
             } catch (...) {}
+        } else {
+            // No other case.
         }
 
         // One file, one spelling: collapse "dir/../" and "./" lexically.  Without this a file
@@ -1088,6 +1100,8 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                             sym.is_volatile    = d->is_volatile;
                             if (memV3HandleGlobal) { sym.is_byref_arg = true; }
                             ctx.symbol_table[d->varName] = sym;
+                        } else {
+                            // No other case.
                         }
                     }
                     // spec/58 §11: keep this imported AST alive for the rest of
@@ -1120,7 +1134,7 @@ static std::string bareOpKeyHint(const std::string& filename, const YAML::Except
     std::ifstream in(filename);
     if (!in) { return ""; }
     std::string line;
-    for (int i = 0; i <= e.mark.line && std::getline(in, line); ++i) {}
+    for (int32_t i = 0; i <= e.mark.line && std::getline(in, line); ++i) {}
     std::string op = AIML::AST::bareOperatorKey(line);
     if (op.empty()) { return ""; }
     const size_t a = line.find_first_not_of(" \t");
@@ -1163,9 +1177,9 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     LOG_DEBUG("Compiling " + filename);
     // spec/72 F72-8: when the OUTERMOST compile ends (imports compile in nested ones), the
     // defines no file named are reported.
-    static thread_local int compileDepth = 0;
+    static thread_local int32_t compileDepth = 0;
     struct DefinesGuard {
-        int& depth;
+        int32_t& depth;
         explicit DefinesGuard(int& d) : depth(d) { ++depth; }
         ~DefinesGuard() { if (--depth == 0) { aiml::definesReportUnread(); } }
     } definesGuard{compileDepth};
@@ -1374,6 +1388,8 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         logAimlFunctionSizeDiagnostic(filename, method.get());
                         logAimlFunctionArgCountDiagnostic(filename, method.get());
                     }
+                } else {
+                    // No other case.
                 }
             }
 
@@ -1749,7 +1765,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             std::ifstream hin(filename);
             std::string line;
             std::string hits;
-            int ln = 0;
+            int32_t ln = 0;
             while (std::getline(hin, line)) {
                 ++ln;
                 const size_t at = line.find("${");
@@ -1935,11 +1951,11 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
     entryPointName = ctx.config.entryPointName;
 }
 
-int AIMLCompiler::compileAndRun(const std::string& yaml_source) {
+int32_t AIMLCompiler::compileAndRun(const std::string& yaml_source) {
     // Remember the error count BEFORE compiling: the caller (e.g. an agent that
     // has already executed bundles) may already have counted errors; we are
     // only interested in the ones from THIS run.
-    const int errsBefore = Logger::instance().errorCount();
+    const int32_t errsBefore = Logger::instance().errorCount();
     compileFromString(yaml_source);
     generateEntryPoint();
     // spec/29_2 §17: without this check a bundle with
@@ -1958,7 +1974,7 @@ int AIMLCompiler::compileAndRun(const std::string& yaml_source) {
 // compileDeclarationsOnly) — their calls become external symbols that
 // MCJIT resolves via DynamicLibrary.  That is the difference between
 // "compile the library along with every step" and "compile once, call often".
-int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
+int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     compileFromString(yaml_source);
 
     llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
@@ -1977,7 +1993,7 @@ int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     eng->finalizeObject();
 
     CompilerContext* const c = static_cast<CompilerContext*>(compiler_ctx_);
-    int registered = 0;
+    int32_t registered = 0;
     std::string missed;
     if (c != nullptr) {
         for (const auto& kv : c->functions) {
@@ -2054,18 +2070,18 @@ void AIMLCompiler::addImportObjects(llvm::ExecutionEngine* eng) {
 
 void AIMLCompiler::setPackageTable(const std::string& path) { packageTable_ = path; }
 
-int AIMLCompiler::execInContext(const std::string& yaml_source) {
+int32_t AIMLCompiler::execInContext(const std::string& yaml_source) {
     return compileInContext(yaml_source, /*run_entry=*/true);
 }
 
 // spec/29_2 §14b (F29_2-…n): compile AND link in, without calling the
 // entry point.  A controller that accepts foreign source text
 // wants to check and read it — not run it (cosmos F96-28).
-int AIMLCompiler::loadInContext(const std::string& yaml_source) {
+int32_t AIMLCompiler::loadInContext(const std::string& yaml_source) {
     return compileInContext(yaml_source, /*run_entry=*/false);
 }
 
-int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entry) {
+int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entry) {
     // A fresh module, if the previous one has passed to its engine.
     // The CONTEXT is created anew by compileFromString anyway — that is why
     // the earlier bundles are DECLARED again here: their signatures
@@ -2086,7 +2102,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
     logger.setCollect(true);
     ctx_errors_.clear();
 
-    const int errsBefore = logger.errorCount();
+    const int32_t errsBefore = logger.errorCount();
     compileFromString(yaml_source);
     generateEntryPoint();
 
@@ -2364,7 +2380,7 @@ void AIMLCompiler::generateEntryPoint() {
             }
         };
         for (const auto& [kind, store] : AIML::AssetScanner::instance().all_stores()) {
-            const int kidx = kindIdx(kind);
+            const int32_t kidx = kindIdx(kind);
             if (kidx < 0) { continue; }
             for (const auto& [stem, entry] : store) {
                 std::error_code rel_ec;
@@ -2598,7 +2614,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
 extern "C" void        aiml_note_thrown_message(const char* msg);
 extern "C" const char* aiml_last_thrown_message(void);
 
-int AIMLCompiler::jitRun() {
+int32_t AIMLCompiler::jitRun() {
     // No program arguments: argv[0] only.
     static char* dummyArgv[] = { const_cast<char*>("aiml_jit"), nullptr };
     return jitRun(1, dummyArgv);
@@ -2611,7 +2627,7 @@ int AIMLCompiler::jitRun() {
 // and call main directly, so any imported function was an unresolved (null)
 // address and multi-file programs crashed as soon as they received arguments.
 // argc/argv must remain valid for the entire duration of execution.
-int AIMLCompiler::jitRun(int argc, char** argv) {
+int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     // EXTREMELY IMPORTANT: Load host process symbols so JIT can find malloc, printf, etc.
     LOG_DEBUG("LoadLibraryPermanently...");
     const bool loadFailed = llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
@@ -2659,7 +2675,7 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
                             return;
                         }
                         // Try versioned names: libfoo.so.9 … libfoo.so.1
-                        for (int v = 9; v >= 1; --v) {
+                        for (int32_t v = 9; v >= 1; --v) {
                             std::string vfull = full + "." + std::to_string(v);
                             if (!llvm::sys::DynamicLibrary::LoadLibraryPermanently(vfull.c_str(), &err)) {
                                 LOG_DEBUG("JIT: loaded " + vfull);
@@ -2686,1114 +2702,1114 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
             }
         }
         // Also expose dlopen/dlsym so sys.load_lib/load_sym work at JIT time
-        llvm::sys::DynamicLibrary::AddSymbol("dlopen",  jitSymbolAddress(dlopen));
-        llvm::sys::DynamicLibrary::AddSymbol("dlsym",   jitSymbolAddress(dlsym));
+        llvm::sys::DynamicLibrary::AddSymbol("dlopen",  jitSymbolAddress(&dlopen));
+        llvm::sys::DynamicLibrary::AddSymbol("dlsym",   jitSymbolAddress(&dlsym));
     }
     
     // Explicitly add malloc/free
-    llvm::sys::DynamicLibrary::AddSymbol("malloc", jitSymbolAddress(malloc));
-    llvm::sys::DynamicLibrary::AddSymbol("free", jitSymbolAddress(free));
-    llvm::sys::DynamicLibrary::AddSymbol("strlen", jitSymbolAddress(strlen));
-    llvm::sys::DynamicLibrary::AddSymbol("strcpy", jitSymbolAddress(strcpy));
-    llvm::sys::DynamicLibrary::AddSymbol("strcat", jitSymbolAddress(strcat));
-    llvm::sys::DynamicLibrary::AddSymbol("sprintf", jitSymbolAddress(sprintf));
-    llvm::sys::DynamicLibrary::AddSymbol("strcmp", jitSymbolAddress(strcmp));
-    llvm::sys::DynamicLibrary::AddSymbol("atoi",   jitSymbolAddress(atoi));
-    llvm::sys::DynamicLibrary::AddSymbol("fdopen", jitSymbolAddress(fdopen));
+    llvm::sys::DynamicLibrary::AddSymbol("malloc", jitSymbolAddress(&malloc));
+    llvm::sys::DynamicLibrary::AddSymbol("free", jitSymbolAddress(&free));
+    llvm::sys::DynamicLibrary::AddSymbol("strlen", jitSymbolAddress(&strlen));
+    llvm::sys::DynamicLibrary::AddSymbol("strcpy", jitSymbolAddress(&strcpy));
+    llvm::sys::DynamicLibrary::AddSymbol("strcat", jitSymbolAddress(&strcat));
+    llvm::sys::DynamicLibrary::AddSymbol("sprintf", jitSymbolAddress(&sprintf));
+    llvm::sys::DynamicLibrary::AddSymbol("strcmp", jitSymbolAddress(&strcmp));
+    llvm::sys::DynamicLibrary::AddSymbol("atoi",   jitSymbolAddress(&atoi));
+    llvm::sys::DynamicLibrary::AddSymbol("fdopen", jitSymbolAddress(&fdopen));
     
     // Trace runtime symbols (AIML_TRACE)
     aiml_trace_init();  // read AIML_TRACE env var now, before any JIT code runs
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace_init_baked", jitSymbolAddress(aiml_trace_init_baked));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace_active",     jitSymbolAddress(aiml_trace_active));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace",            jitSymbolAddress(aiml_trace));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace_format",     jitSymbolAddress(aiml_trace_format));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace_init_baked", jitSymbolAddress(&aiml_trace_init_baked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace_active",     jitSymbolAddress(&aiml_trace_active));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace",            jitSymbolAddress(&aiml_trace));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_trace_format",     jitSymbolAddress(&aiml_trace_format));
     // AIML_MEM_DIFF: resolve the compiler-baked activation + dump entry points for JIT (aiml -r).
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_memdiff_init_baked", jitSymbolAddress(aiml_memdiff_init_baked));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_diff",       jitSymbolAddress(aiml_sys_mem_diff));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_memdiff_init_baked", jitSymbolAddress(&aiml_memdiff_init_baked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_diff",       jitSymbolAddress(&aiml_sys_mem_diff));
 
     // sys.arg_dump runtime
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_arg_dump_impl", jitSymbolAddress(aiml_arg_dump_impl));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_arg_dump_impl2", jitSymbolAddress(aiml_arg_dump_impl2));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_arg_dump_impl", jitSymbolAddress(&aiml_arg_dump_impl));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_arg_dump_impl2", jitSymbolAddress(&aiml_arg_dump_impl2));
 
     // binary io runtime
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_open_binary", jitSymbolAddress(aiml_io_open_binary));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_close",       jitSymbolAddress(aiml_io_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_tell",        jitSymbolAddress(aiml_io_tell));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_seek",        jitSymbolAddress(aiml_io_seek));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_skip",        jitSymbolAddress(aiml_io_skip));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_eof",         jitSymbolAddress(aiml_io_eof));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_u8",     jitSymbolAddress(aiml_io_read_u8));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_bool",   jitSymbolAddress(aiml_io_read_bool));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_i32_le", jitSymbolAddress(aiml_io_read_i32_le));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_u32_le", jitSymbolAddress(aiml_io_read_u32_le));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_i64_le", jitSymbolAddress(aiml_io_read_i64_le));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_f32_le", jitSymbolAddress(aiml_io_read_f32_le));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_f64_le", jitSymbolAddress(aiml_io_read_f64_le));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_cstring",jitSymbolAddress(aiml_io_read_cstring));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_bytes",          jitSymbolAddress(aiml_io_read_bytes));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_at",             jitSymbolAddress(aiml_io_read_at));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_buf_free",            jitSymbolAddress(aiml_io_buf_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_f32_array_fill", jitSymbolAddress(aiml_io_read_f32_array_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_open_binary", jitSymbolAddress(&aiml_io_open_binary));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_close",       jitSymbolAddress(&aiml_io_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_tell",        jitSymbolAddress(&aiml_io_tell));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_seek",        jitSymbolAddress(&aiml_io_seek));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_skip",        jitSymbolAddress(&aiml_io_skip));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_eof",         jitSymbolAddress(&aiml_io_eof));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_u8",     jitSymbolAddress(&aiml_io_read_u8));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_bool",   jitSymbolAddress(&aiml_io_read_bool));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_i32_le", jitSymbolAddress(&aiml_io_read_i32_le));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_u32_le", jitSymbolAddress(&aiml_io_read_u32_le));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_i64_le", jitSymbolAddress(&aiml_io_read_i64_le));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_f32_le", jitSymbolAddress(&aiml_io_read_f32_le));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_f64_le", jitSymbolAddress(&aiml_io_read_f64_le));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_cstring",jitSymbolAddress(&aiml_io_read_cstring));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_bytes",          jitSymbolAddress(&aiml_io_read_bytes));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_at",             jitSymbolAddress(&aiml_io_read_at));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_buf_free",            jitSymbolAddress(&aiml_io_buf_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_f32_array_fill", jitSymbolAddress(&aiml_io_read_f32_array_fill));
 
     // Runtime Library Symbols
-    llvm::sys::DynamicLibrary::AddSymbol("time_now_ms", jitSymbolAddress(time_now_ms));
-    llvm::sys::DynamicLibrary::AddSymbol("time_mono_ms", jitSymbolAddress(time_mono_ms));
-    llvm::sys::DynamicLibrary::AddSymbol("time_sleep_ms", jitSymbolAddress(time_sleep_ms));
-    llvm::sys::DynamicLibrary::AddSymbol("sys_exe_runtime", jitSymbolAddress(sys_exe_runtime));
+    llvm::sys::DynamicLibrary::AddSymbol("time_now_ms", jitSymbolAddress(&time_now_ms));
+    llvm::sys::DynamicLibrary::AddSymbol("time_mono_ms", jitSymbolAddress(&time_mono_ms));
+    llvm::sys::DynamicLibrary::AddSymbol("time_sleep_ms", jitSymbolAddress(&time_sleep_ms));
+    llvm::sys::DynamicLibrary::AddSymbol("sys_exe_runtime", jitSymbolAddress(&sys_exe_runtime));
 
     // Memory limit / usage
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_limit", jitSymbolAddress(aiml_sys_mem_limit));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_usage", jitSymbolAddress(aiml_sys_mem_usage));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_limit", jitSymbolAddress(&aiml_sys_mem_limit));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_usage", jitSymbolAddress(&aiml_sys_mem_usage));
 
     // Path runtime symbols
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_intern",      jitSymbolAddress(aiml_path_intern));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_join",        jitSymbolAddress(aiml_path_join));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_parent",      jitSymbolAddress(aiml_path_parent));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_name",        jitSymbolAddress(aiml_path_name));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_stem",        jitSymbolAddress(aiml_path_stem));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_extension",   jitSymbolAddress(aiml_path_extension));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_root",        jitSymbolAddress(aiml_path_root));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_is_absolute", jitSymbolAddress(aiml_path_is_absolute));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_is_relative", jitSymbolAddress(aiml_path_is_relative));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_is_empty",    jitSymbolAddress(aiml_path_is_empty));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_depth",       jitSymbolAddress(aiml_path_depth));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_relative_to", jitSymbolAddress(aiml_path_relative_to));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_safe_join",   jitSymbolAddress(aiml_path_safe_join));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_to_string",   jitSymbolAddress(aiml_path_to_string));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_home",        jitSymbolAddress(aiml_path_home));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_temp_dir",    jitSymbolAddress(aiml_path_temp_dir));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_cwd",         jitSymbolAddress(aiml_path_cwd));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_current_exe", jitSymbolAddress(aiml_path_current_exe));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_config_dir",  jitSymbolAddress(aiml_path_config_dir));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_intern",      jitSymbolAddress(&aiml_path_intern));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_join",        jitSymbolAddress(&aiml_path_join));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_parent",      jitSymbolAddress(&aiml_path_parent));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_name",        jitSymbolAddress(&aiml_path_name));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_stem",        jitSymbolAddress(&aiml_path_stem));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_extension",   jitSymbolAddress(&aiml_path_extension));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_root",        jitSymbolAddress(&aiml_path_root));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_is_absolute", jitSymbolAddress(&aiml_path_is_absolute));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_is_relative", jitSymbolAddress(&aiml_path_is_relative));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_is_empty",    jitSymbolAddress(&aiml_path_is_empty));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_depth",       jitSymbolAddress(&aiml_path_depth));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_relative_to", jitSymbolAddress(&aiml_path_relative_to));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_safe_join",   jitSymbolAddress(&aiml_path_safe_join));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_to_string",   jitSymbolAddress(&aiml_path_to_string));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_home",        jitSymbolAddress(&aiml_path_home));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_temp_dir",    jitSymbolAddress(&aiml_path_temp_dir));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_cwd",         jitSymbolAddress(&aiml_path_cwd));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_current_exe", jitSymbolAddress(&aiml_path_current_exe));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_path_config_dir",  jitSymbolAddress(&aiml_path_config_dir));
     // YAML document symbols
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_parse", jitSymbolAddress(aiml_yaml_parse));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_parse_file", jitSymbolAddress(aiml_yaml_parse_file));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_error", jitSymbolAddress(aiml_yaml_error));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_free", jitSymbolAddress(aiml_yaml_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_root", jitSymbolAddress(aiml_yaml_root));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_kind", jitSymbolAddress(aiml_yaml_kind));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_size", jitSymbolAddress(aiml_yaml_size));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_scalar", jitSymbolAddress(aiml_yaml_scalar));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_line", jitSymbolAddress(aiml_yaml_line));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_column", jitSymbolAddress(aiml_yaml_column));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_dump", jitSymbolAddress(aiml_yaml_dump));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_item", jitSymbolAddress(aiml_yaml_item));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_key", jitSymbolAddress(aiml_yaml_key));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_value", jitSymbolAddress(aiml_yaml_value));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_get", jitSymbolAddress(aiml_yaml_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_parse", jitSymbolAddress(&aiml_yaml_parse));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_parse_file", jitSymbolAddress(&aiml_yaml_parse_file));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_error", jitSymbolAddress(&aiml_yaml_error));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_free", jitSymbolAddress(&aiml_yaml_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_root", jitSymbolAddress(&aiml_yaml_root));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_kind", jitSymbolAddress(&aiml_yaml_kind));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_size", jitSymbolAddress(&aiml_yaml_size));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_scalar", jitSymbolAddress(&aiml_yaml_scalar));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_line", jitSymbolAddress(&aiml_yaml_line));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_column", jitSymbolAddress(&aiml_yaml_column));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_dump", jitSymbolAddress(&aiml_yaml_dump));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_item", jitSymbolAddress(&aiml_yaml_item));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_key", jitSymbolAddress(&aiml_yaml_key));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_value", jitSymbolAddress(&aiml_yaml_value));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_yaml_get", jitSymbolAddress(&aiml_yaml_get));
 
     // IO / filesystem symbols
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_exists",     jitSymbolAddress(aiml_io_exists));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_is_dir",     jitSymbolAddress(aiml_io_is_dir));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_is_file",    jitSymbolAddress(aiml_io_is_file));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_file_size",  jitSymbolAddress(aiml_io_file_size));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_mkdir",      jitSymbolAddress(aiml_io_mkdir));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_mkdir_all",  jitSymbolAddress(aiml_io_mkdir_all));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_remove",     jitSymbolAddress(aiml_io_remove));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_remove_all", jitSymbolAddress(aiml_io_remove_all));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_rename",     jitSymbolAddress(aiml_io_rename));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_file",      jitSymbolAddress(aiml_io_read_file));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_write_file",     jitSymbolAddress(aiml_io_write_file));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_exists",     jitSymbolAddress(&aiml_io_exists));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_is_dir",     jitSymbolAddress(&aiml_io_is_dir));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_is_file",    jitSymbolAddress(&aiml_io_is_file));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_file_size",  jitSymbolAddress(&aiml_io_file_size));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_mkdir",      jitSymbolAddress(&aiml_io_mkdir));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_mkdir_all",  jitSymbolAddress(&aiml_io_mkdir_all));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_remove",     jitSymbolAddress(&aiml_io_remove));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_remove_all", jitSymbolAddress(&aiml_io_remove_all));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_rename",     jitSymbolAddress(&aiml_io_rename));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_read_file",      jitSymbolAddress(&aiml_io_read_file));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_write_file",     jitSymbolAddress(&aiml_io_write_file));
     // identity builtins (spec/67)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_encode", jitSymbolAddress(aiml_b64_encode));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_encode_str", jitSymbolAddress(aiml_b64_encode_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_decode_buf", jitSymbolAddress(aiml_b64_decode_buf));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_decode_str", jitSymbolAddress(aiml_b64_decode_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_open", jitSymbolAddress(aiml_ldap_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_start_tls", jitSymbolAddress(aiml_ldap_start_tls));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_bind", jitSymbolAddress(aiml_ldap_bind));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_search_dns_fill", jitSymbolAddress(aiml_ldap_search_dns_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_attr_values_fill", jitSymbolAddress(aiml_ldap_attr_values_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_error", jitSymbolAddress(aiml_ldap_error));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_set_timeout", jitSymbolAddress(aiml_ldap_set_timeout));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_close", jitSymbolAddress(aiml_ldap_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_escape_filter", jitSymbolAddress(aiml_ldap_escape_filter));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_escape_dn", jitSymbolAddress(aiml_ldap_escape_dn));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_authn_request_url", jitSymbolAddress(aiml_saml_authn_request_url));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_new_request_id", jitSymbolAddress(aiml_saml_new_request_id));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_verify_response", jitSymbolAddress(aiml_saml_verify_response));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_set_clock_skew", jitSymbolAddress(aiml_saml_set_clock_skew));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_write_file_buf", jitSymbolAddress(aiml_io_write_file_buf));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_append_from",    jitSymbolAddress(aiml_io_append_from));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_list_dir_fill",  jitSymbolAddress(aiml_io_list_dir_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_encode", jitSymbolAddress(&aiml_b64_encode));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_encode_str", jitSymbolAddress(&aiml_b64_encode_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_decode_buf", jitSymbolAddress(&aiml_b64_decode_buf));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_b64_decode_str", jitSymbolAddress(&aiml_b64_decode_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_open", jitSymbolAddress(&aiml_ldap_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_start_tls", jitSymbolAddress(&aiml_ldap_start_tls));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_bind", jitSymbolAddress(&aiml_ldap_bind));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_search_dns_fill", jitSymbolAddress(&aiml_ldap_search_dns_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_attr_values_fill", jitSymbolAddress(&aiml_ldap_attr_values_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_error", jitSymbolAddress(&aiml_ldap_error));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_set_timeout", jitSymbolAddress(&aiml_ldap_set_timeout));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_close", jitSymbolAddress(&aiml_ldap_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_escape_filter", jitSymbolAddress(&aiml_ldap_escape_filter));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ldap_escape_dn", jitSymbolAddress(&aiml_ldap_escape_dn));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_authn_request_url", jitSymbolAddress(&aiml_saml_authn_request_url));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_new_request_id", jitSymbolAddress(&aiml_saml_new_request_id));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_verify_response", jitSymbolAddress(&aiml_saml_verify_response));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_set_clock_skew", jitSymbolAddress(&aiml_saml_set_clock_skew));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_write_file_buf", jitSymbolAddress(&aiml_io_write_file_buf));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_append_from",    jitSymbolAddress(&aiml_io_append_from));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_list_dir_fill",  jitSymbolAddress(&aiml_io_list_dir_fill));
 
     // String builtins (lower, trim, replace, split)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_lower",         jitSymbolAddress(aiml_str_lower));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_trim",          jitSymbolAddress(aiml_str_trim));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_replace",       jitSymbolAddress(aiml_str_replace));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_split_fill",    jitSymbolAddress(aiml_str_split_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_parse_i32",    jitSymbolAddress(aiml_str_parse_i32));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_parse_f32",    jitSymbolAddress(aiml_str_parse_f32));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_parse_f64",    jitSymbolAddress(aiml_str_parse_f64));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_format_fixed", jitSymbolAddress(aiml_sys_format_fixed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_lower",         jitSymbolAddress(&aiml_str_lower));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_trim",          jitSymbolAddress(&aiml_str_trim));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_replace",       jitSymbolAddress(&aiml_str_replace));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_split_fill",    jitSymbolAddress(&aiml_str_split_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_parse_i32",    jitSymbolAddress(&aiml_str_parse_i32));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_parse_f32",    jitSymbolAddress(&aiml_str_parse_f32));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_parse_f64",    jitSymbolAddress(&aiml_str_parse_f64));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_format_fixed", jitSymbolAddress(&aiml_sys_format_fixed));
     // spec/61 §7 managed string-local assignment helpers (called only from generated code →
     // register + reference so they resolve in JIT and are not stripped from the binary).
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_empty",        jitSymbolAddress(aiml_str_empty));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_assign_copy",  jitSymbolAddress(aiml_str_assign_copy));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_assign_move",  jitSymbolAddress(aiml_str_assign_move));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_take_local",   jitSymbolAddress(aiml_str_take_local));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_empty",        jitSymbolAddress(&aiml_str_empty));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_assign_copy",  jitSymbolAddress(&aiml_str_assign_copy));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_assign_move",  jitSymbolAddress(&aiml_str_assign_move));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_str_take_local",   jitSymbolAddress(&aiml_str_take_local));
 
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_can_read",       jitSymbolAddress(aiml_io_can_read));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_can_write",      jitSymbolAddress(aiml_io_can_write));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_can_exec",       jitSymbolAddress(aiml_io_can_exec));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_can_read",       jitSymbolAddress(&aiml_io_can_read));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_can_write",      jitSymbolAddress(&aiml_io_can_write));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_io_can_exec",       jitSymbolAddress(&aiml_io_can_exec));
 
     // net namespace (POSIX sockets)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_socket",       jitSymbolAddress(aiml_net_socket));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_connect",      jitSymbolAddress(aiml_net_connect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_bind",         jitSymbolAddress(aiml_net_bind));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_listen",       jitSymbolAddress(aiml_net_listen));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_accept",       jitSymbolAddress(aiml_net_accept));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_send",         jitSymbolAddress(aiml_net_send));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_recv",         jitSymbolAddress(aiml_net_recv));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_send_string",  jitSymbolAddress(aiml_net_send_string));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_recv_string",  jitSymbolAddress(aiml_net_recv_string));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_close",        jitSymbolAddress(aiml_net_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_fd",           jitSymbolAddress(aiml_net_fd));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_set_timeout",  jitSymbolAddress(aiml_net_set_timeout));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_socket",       jitSymbolAddress(&aiml_net_socket));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_connect",      jitSymbolAddress(&aiml_net_connect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_bind",         jitSymbolAddress(&aiml_net_bind));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_listen",       jitSymbolAddress(&aiml_net_listen));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_accept",       jitSymbolAddress(&aiml_net_accept));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_send",         jitSymbolAddress(&aiml_net_send));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_recv",         jitSymbolAddress(&aiml_net_recv));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_send_string",  jitSymbolAddress(&aiml_net_send_string));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_recv_string",  jitSymbolAddress(&aiml_net_recv_string));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_close",        jitSymbolAddress(&aiml_net_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_fd",           jitSymbolAddress(&aiml_net_fd));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_net_set_timeout",  jitSymbolAddress(&aiml_net_set_timeout));
 
     // tls namespace (OpenSSL TLS sockets)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_socket",          jitSymbolAddress(aiml_tls_socket));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_connect",         jitSymbolAddress(aiml_tls_connect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_bind",            jitSymbolAddress(aiml_tls_bind));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_listen",          jitSymbolAddress(aiml_tls_listen));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_accept",          jitSymbolAddress(aiml_tls_accept));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_send",            jitSymbolAddress(aiml_tls_send));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_recv",            jitSymbolAddress(aiml_tls_recv));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_send_string",     jitSymbolAddress(aiml_tls_send_string));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_recv_string",     jitSymbolAddress(aiml_tls_recv_string));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_close",           jitSymbolAddress(aiml_tls_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_fd",              jitSymbolAddress(aiml_tls_fd));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_timeout",     jitSymbolAddress(aiml_tls_set_timeout));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_cert",        jitSymbolAddress(aiml_tls_set_cert));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_ca",          jitSymbolAddress(aiml_tls_set_ca));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_verify",      jitSymbolAddress(aiml_tls_set_verify));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_peer_cert_cn",    jitSymbolAddress(aiml_tls_peer_cert_cn));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_peer_cert_valid", jitSymbolAddress(aiml_tls_peer_cert_valid));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_socket",          jitSymbolAddress(&aiml_tls_socket));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_connect",         jitSymbolAddress(&aiml_tls_connect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_bind",            jitSymbolAddress(&aiml_tls_bind));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_listen",          jitSymbolAddress(&aiml_tls_listen));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_accept",          jitSymbolAddress(&aiml_tls_accept));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_send",            jitSymbolAddress(&aiml_tls_send));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_recv",            jitSymbolAddress(&aiml_tls_recv));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_send_string",     jitSymbolAddress(&aiml_tls_send_string));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_recv_string",     jitSymbolAddress(&aiml_tls_recv_string));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_close",           jitSymbolAddress(&aiml_tls_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_fd",              jitSymbolAddress(&aiml_tls_fd));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_timeout",     jitSymbolAddress(&aiml_tls_set_timeout));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_cert",        jitSymbolAddress(&aiml_tls_set_cert));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_ca",          jitSymbolAddress(&aiml_tls_set_ca));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_set_verify",      jitSymbolAddress(&aiml_tls_set_verify));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_peer_cert_cn",    jitSymbolAddress(&aiml_tls_peer_cert_cn));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tls_peer_cert_valid", jitSymbolAddress(&aiml_tls_peer_cert_valid));
 
     // ws/wss namespace (WebSocket — RFC 6455, from scratch)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_connect",      jitSymbolAddress(aiml_ws_connect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_wss_connect",     jitSymbolAddress(aiml_wss_connect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_server",       jitSymbolAddress(aiml_ws_server));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_wss_server",      jitSymbolAddress(aiml_wss_server));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_accept",       jitSymbolAddress(aiml_ws_accept));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_send",         jitSymbolAddress(aiml_ws_send));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_send_binary",  jitSymbolAddress(aiml_ws_send_binary));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_recv",         jitSymbolAddress(aiml_ws_recv));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_ping",         jitSymbolAddress(aiml_ws_ping));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_close",        jitSymbolAddress(aiml_ws_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_fd",              jitSymbolAddress(aiml_ws_fd));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_poll",            jitSymbolAddress(aiml_ws_poll));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_poll_listener",   jitSymbolAddress(aiml_ws_poll_listener));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_set_timeout",     jitSymbolAddress(aiml_ws_set_timeout));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_connect",      jitSymbolAddress(&aiml_ws_connect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_wss_connect",     jitSymbolAddress(&aiml_wss_connect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_server",       jitSymbolAddress(&aiml_ws_server));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_wss_server",      jitSymbolAddress(&aiml_wss_server));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_accept",       jitSymbolAddress(&aiml_ws_accept));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_send",         jitSymbolAddress(&aiml_ws_send));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_send_binary",  jitSymbolAddress(&aiml_ws_send_binary));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_recv",         jitSymbolAddress(&aiml_ws_recv));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_ping",         jitSymbolAddress(&aiml_ws_ping));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_close",        jitSymbolAddress(&aiml_ws_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_fd",              jitSymbolAddress(&aiml_ws_fd));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_poll",            jitSymbolAddress(&aiml_ws_poll));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_poll_listener",   jitSymbolAddress(&aiml_ws_poll_listener));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ws_set_timeout",     jitSymbolAddress(&aiml_ws_set_timeout));
 
     // db namespace (AionDB)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open",          jitSymbolAddress(aiml_db_store_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_insert",        jitSymbolAddress(aiml_db_store_insert));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_update",        jitSymbolAddress(aiml_db_store_update));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_get",           jitSymbolAddress(aiml_db_store_get));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_get_by_key",    jitSymbolAddress(aiml_db_store_get_by_key));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_delete",        jitSymbolAddress(aiml_db_store_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_len",           jitSymbolAddress(aiml_db_store_len));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open_persist",  jitSymbolAddress(aiml_db_store_open_persist));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open_typed_persist",jitSymbolAddress(aiml_db_store_open_typed_persist));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_checkpoint",    jitSymbolAddress(aiml_db_store_checkpoint));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_checkpoint_all",      jitSymbolAddress(aiml_db_checkpoint_all));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open_col",      jitSymbolAddress(aiml_db_store_open_col));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open",             jitSymbolAddress(aiml_db_kv_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_persist",     jitSymbolAddress(aiml_db_kv_open_persist));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed",        jitSymbolAddress(aiml_db_kv_open_typed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed_persist",jitSymbolAddress(aiml_db_kv_open_typed_persist));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_checkpoint",       jitSymbolAddress(aiml_db_kv_checkpoint));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_reload",           jitSymbolAddress(aiml_db_kv_reload));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_set",              jitSymbolAddress(aiml_db_kv_set));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_get",              jitSymbolAddress(aiml_db_kv_get));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_get_copy",         jitSymbolAddress(aiml_db_kv_get_copy));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ser_deep_copy",          jitSymbolAddress(aiml_ser_deep_copy));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_has",              jitSymbolAddress(aiml_db_kv_has));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_len",              jitSymbolAddress(aiml_db_kv_len));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_delete",           jitSymbolAddress(aiml_db_kv_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_clear",            jitSymbolAddress(aiml_db_kv_clear));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_evict",           jitSymbolAddress(aiml_db_kv_evict));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_set_path",           jitSymbolAddress(aiml_db_set_path));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_get_path",           jitSymbolAddress(aiml_db_get_path));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_set_blob",        jitSymbolAddress(aiml_db_kv_set_blob));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_get_blob",        jitSymbolAddress(aiml_db_kv_get_blob));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open",          jitSymbolAddress(&aiml_db_store_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_insert",        jitSymbolAddress(&aiml_db_store_insert));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_update",        jitSymbolAddress(&aiml_db_store_update));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_get",           jitSymbolAddress(&aiml_db_store_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_get_by_key",    jitSymbolAddress(&aiml_db_store_get_by_key));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_delete",        jitSymbolAddress(&aiml_db_store_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_len",           jitSymbolAddress(&aiml_db_store_len));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open_persist",  jitSymbolAddress(&aiml_db_store_open_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open_typed_persist",jitSymbolAddress(&aiml_db_store_open_typed_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_checkpoint",    jitSymbolAddress(&aiml_db_store_checkpoint));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_checkpoint_all",      jitSymbolAddress(&aiml_db_checkpoint_all));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_open_col",      jitSymbolAddress(&aiml_db_store_open_col));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open",             jitSymbolAddress(&aiml_db_kv_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_persist",     jitSymbolAddress(&aiml_db_kv_open_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed",        jitSymbolAddress(&aiml_db_kv_open_typed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed_persist",jitSymbolAddress(&aiml_db_kv_open_typed_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_checkpoint",       jitSymbolAddress(&aiml_db_kv_checkpoint));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_reload",           jitSymbolAddress(&aiml_db_kv_reload));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_set",              jitSymbolAddress(&aiml_db_kv_set));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_get",              jitSymbolAddress(&aiml_db_kv_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_get_copy",         jitSymbolAddress(&aiml_db_kv_get_copy));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ser_deep_copy",          jitSymbolAddress(&aiml_ser_deep_copy));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_has",              jitSymbolAddress(&aiml_db_kv_has));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_len",              jitSymbolAddress(&aiml_db_kv_len));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_delete",           jitSymbolAddress(&aiml_db_kv_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_clear",            jitSymbolAddress(&aiml_db_kv_clear));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_evict",           jitSymbolAddress(&aiml_db_kv_evict));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_set_path",           jitSymbolAddress(&aiml_db_set_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_get_path",           jitSymbolAddress(&aiml_db_get_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_set_blob",        jitSymbolAddress(&aiml_db_kv_set_blob));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_get_blob",        jitSymbolAddress(&aiml_db_kv_get_blob));
     // Secondary index (db_indexed)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_open_for_kv",  jitSymbolAddress(aiml_db_index_open_for_kv));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_lookup",       jitSymbolAddress(aiml_db_index_lookup));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_add",          jitSymbolAddress(aiml_db_index_add));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_remove",       jitSymbolAddress(aiml_db_index_remove));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_findings",     jitSymbolAddress(aiml_db_index_findings));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_finding",      jitSymbolAddress(aiml_db_index_finding));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_backfill",     jitSymbolAddress(aiml_db_index_backfill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_open_for_kv",  jitSymbolAddress(&aiml_db_index_open_for_kv));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_lookup",       jitSymbolAddress(&aiml_db_index_lookup));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_add",          jitSymbolAddress(&aiml_db_index_add));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_remove",       jitSymbolAddress(&aiml_db_index_remove));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_findings",     jitSymbolAddress(&aiml_db_index_findings));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_finding",      jitSymbolAddress(&aiml_db_index_finding));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_backfill",     jitSymbolAddress(&aiml_db_index_backfill));
     // Asset Registry (spec/22)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_texture",     jitSymbolAddress(aiml_asset_get_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_sfx",         jitSymbolAddress(aiml_asset_get_sfx));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_music",       jitSymbolAddress(aiml_asset_get_music));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_read_data",       jitSymbolAddress(aiml_asset_read_data));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_font",        jitSymbolAddress(aiml_asset_get_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_mesh_path",      jitSymbolAddress(aiml_asset_mesh_path));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_init_runtime",    jitSymbolAddress(aiml_asset_init_runtime));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_runtime_register",jitSymbolAddress(aiml_asset_runtime_register));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_texture",     jitSymbolAddress(&aiml_asset_get_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_sfx",         jitSymbolAddress(&aiml_asset_get_sfx));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_music",       jitSymbolAddress(&aiml_asset_get_music));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_read_data",       jitSymbolAddress(&aiml_asset_read_data));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_font",        jitSymbolAddress(&aiml_asset_get_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_mesh_path",      jitSymbolAddress(&aiml_asset_mesh_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_init_runtime",    jitSymbolAddress(&aiml_asset_init_runtime));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_runtime_register",jitSymbolAddress(&aiml_asset_runtime_register));
     // Iterator
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_create_kv",        jitSymbolAddress(aiml_iter_create_kv));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_next",             jitSymbolAddress(aiml_iter_next));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_has_next",         jitSymbolAddress(aiml_iter_has_next));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_reset",            jitSymbolAddress(aiml_iter_reset));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_free",             jitSymbolAddress(aiml_iter_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_open",            jitSymbolAddress(aiml_db_vec_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_open_persist",   jitSymbolAddress(aiml_db_vec_open_persist));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_set",             jitSymbolAddress(aiml_db_vec_set));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_delete",          jitSymbolAddress(aiml_db_vec_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_keys_fill",        jitSymbolAddress(aiml_db_kv_keys_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_search",          jitSymbolAddress(aiml_db_vec_search));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_checkpoint",     jitSymbolAddress(aiml_db_vec_checkpoint));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_len",             jitSymbolAddress(aiml_db_vec_len));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_open",             jitSymbolAddress(aiml_db_ts_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_open_persist",     jitSymbolAddress(aiml_db_ts_open_persist));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_checkpoint",       jitSymbolAddress(aiml_db_ts_checkpoint));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_append",           jitSymbolAddress(aiml_db_ts_append));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_at",               jitSymbolAddress(aiml_db_ts_at));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_range",            jitSymbolAddress(aiml_db_ts_range));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_len",              jitSymbolAddress(aiml_db_ts_len));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_total",         jitSymbolAddress(aiml_db_store_total));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_is_active",     jitSymbolAddress(aiml_db_store_is_active));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_get_ptr",       jitSymbolAddress(aiml_db_store_get_ptr));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_query",         jitSymbolAddress(aiml_db_store_query));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_create_kv",        jitSymbolAddress(&aiml_iter_create_kv));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_next",             jitSymbolAddress(&aiml_iter_next));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_has_next",         jitSymbolAddress(&aiml_iter_has_next));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_reset",            jitSymbolAddress(&aiml_iter_reset));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_free",             jitSymbolAddress(&aiml_iter_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_open",            jitSymbolAddress(&aiml_db_vec_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_open_persist",   jitSymbolAddress(&aiml_db_vec_open_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_set",             jitSymbolAddress(&aiml_db_vec_set));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_delete",          jitSymbolAddress(&aiml_db_vec_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_keys_fill",        jitSymbolAddress(&aiml_db_kv_keys_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_search",          jitSymbolAddress(&aiml_db_vec_search));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_checkpoint",     jitSymbolAddress(&aiml_db_vec_checkpoint));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_len",             jitSymbolAddress(&aiml_db_vec_len));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_open",             jitSymbolAddress(&aiml_db_ts_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_open_persist",     jitSymbolAddress(&aiml_db_ts_open_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_checkpoint",       jitSymbolAddress(&aiml_db_ts_checkpoint));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_append",           jitSymbolAddress(&aiml_db_ts_append));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_at",               jitSymbolAddress(&aiml_db_ts_at));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_range",            jitSymbolAddress(&aiml_db_ts_range));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_len",              jitSymbolAddress(&aiml_db_ts_len));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_total",         jitSymbolAddress(&aiml_db_store_total));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_is_active",     jitSymbolAddress(&aiml_db_store_is_active));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_get_ptr",       jitSymbolAddress(&aiml_db_store_get_ptr));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_store_query",         jitSymbolAddress(&aiml_db_store_query));
 
     // HTTP runtime
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_parse",              jitSymbolAddress(aiml_url_parse));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_to_string",          jitSymbolAddress(aiml_url_to_string));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_is_https",           jitSymbolAddress(aiml_url_is_https));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_protocol",           jitSymbolAddress(aiml_url_protocol));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_host",               jitSymbolAddress(aiml_url_host));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_path",               jitSymbolAddress(aiml_url_path));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_fragment",           jitSymbolAddress(aiml_url_fragment));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_port",               jitSymbolAddress(aiml_url_port));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_get_param",          jitSymbolAddress(aiml_url_get_param));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_credential",         jitSymbolAddress(aiml_url_credential));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_cred_user",          jitSymbolAddress(aiml_url_cred_user));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_cred_pass",          jitSymbolAddress(aiml_url_cred_pass));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_new",           jitSymbolAddress(aiml_http_map_new));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_put",           jitSymbolAddress(aiml_http_map_put));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_get",           jitSymbolAddress(aiml_http_map_get));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_len",           jitSymbolAddress(aiml_http_map_len));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_free",          jitSymbolAddress(aiml_http_map_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_get",               jitSymbolAddress(aiml_http_get));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_post",              jitSymbolAddress(aiml_http_post));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_put",               jitSymbolAddress(aiml_http_put));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_delete",            jitSymbolAddress(aiml_http_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_head",              jitSymbolAddress(aiml_http_head));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_new_request",       jitSymbolAddress(aiml_http_new_request));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_new",        jitSymbolAddress(aiml_http_client_new));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_send",       jitSymbolAddress(aiml_http_client_send));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_status",       jitSymbolAddress(aiml_http_resp_status));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_ok",           jitSymbolAddress(aiml_http_resp_ok));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_headers",      jitSymbolAddress(aiml_http_resp_headers));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_body",         jitSymbolAddress(aiml_http_resp_body));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_free",         jitSymbolAddress(aiml_http_resp_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_send",         jitSymbolAddress(aiml_http_resp_send));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_write",        jitSymbolAddress(aiml_http_resp_write));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_write_bytes",  jitSymbolAddress(aiml_http_resp_write_bytes));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_flush",        jitSymbolAddress(aiml_http_resp_flush));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_close",        jitSymbolAddress(aiml_http_resp_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_status",   jitSymbolAddress(aiml_http_resp_set_status));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_body",     jitSymbolAddress(aiml_http_resp_set_body));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_body_file", jitSymbolAddress(aiml_http_resp_set_body_file));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_body_bytes",jitSymbolAddress(aiml_http_resp_set_body_bytes));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_get_headers",  jitSymbolAddress(aiml_http_resp_get_headers));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_method",        jitSymbolAddress(aiml_http_req_method));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_path",          jitSymbolAddress(aiml_http_req_path));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body",          jitSymbolAddress(aiml_http_req_body));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body_path",     jitSymbolAddress(aiml_http_req_body_path));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body_len",      jitSymbolAddress(aiml_http_req_body_len));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_set_spool",  jitSymbolAddress(aiml_http_server_set_spool));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body_bytes",    jitSymbolAddress(aiml_http_req_body_bytes));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_set_max_body", jitSymbolAddress(aiml_http_server_set_max_body));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_to_handle",     jitSymbolAddress(aiml_http_map_to_handle));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_str_managed",       jitSymbolAddress(aiml_http_str_managed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_str_adopt",         jitSymbolAddress(aiml_http_str_adopt));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_url",           jitSymbolAddress(aiml_http_req_url));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_params",        jitSymbolAddress(aiml_http_req_params));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_cookies",       jitSymbolAddress(aiml_http_req_cookies));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_header",        jitSymbolAddress(aiml_http_req_header));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_cookie",        jitSymbolAddress(aiml_http_req_cookie));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_set_body",   jitSymbolAddress(aiml_http_client_set_body));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_set_timeout",jitSymbolAddress(aiml_http_client_set_timeout));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_set_stream", jitSymbolAddress(aiml_http_client_set_stream));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_get_headers",jitSymbolAddress(aiml_http_client_get_headers));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server",            jitSymbolAddress(aiml_http_server));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_tls",        jitSymbolAddress(aiml_http_server_tls));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_route",      jitSymbolAddress(aiml_http_server_route));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_use",        jitSymbolAddress(aiml_http_server_use));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_group",      jitSymbolAddress(aiml_http_server_group));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_set_header", jitSymbolAddress(aiml_http_server_set_header));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_start",      jitSymbolAddress(aiml_http_server_start));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_start_async",jitSymbolAddress(aiml_http_server_start_async));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_stop",       jitSymbolAddress(aiml_http_server_stop));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_filesystem", jitSymbolAddress(aiml_http_server_filesystem));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_route",       jitSymbolAddress(aiml_http_route_route));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_use",         jitSymbolAddress(aiml_http_route_use));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_group",       jitSymbolAddress(aiml_http_route_group));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_filesystem",  jitSymbolAddress(aiml_http_route_filesystem));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_new",         jitSymbolAddress(aiml_fs_options_new));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_set_index",   jitSymbolAddress(aiml_fs_options_set_index));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_set_spa",     jitSymbolAddress(aiml_fs_options_set_spa));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_set_cache_max_age",jitSymbolAddress(aiml_fs_options_set_cache_max_age));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_parse",              jitSymbolAddress(&aiml_url_parse));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_to_string",          jitSymbolAddress(&aiml_url_to_string));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_is_https",           jitSymbolAddress(&aiml_url_is_https));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_protocol",           jitSymbolAddress(&aiml_url_protocol));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_host",               jitSymbolAddress(&aiml_url_host));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_path",               jitSymbolAddress(&aiml_url_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_fragment",           jitSymbolAddress(&aiml_url_fragment));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_port",               jitSymbolAddress(&aiml_url_port));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_get_param",          jitSymbolAddress(&aiml_url_get_param));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_credential",         jitSymbolAddress(&aiml_url_credential));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_cred_user",          jitSymbolAddress(&aiml_url_cred_user));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_url_cred_pass",          jitSymbolAddress(&aiml_url_cred_pass));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_new",           jitSymbolAddress(&aiml_http_map_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_put",           jitSymbolAddress(&aiml_http_map_put));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_get",           jitSymbolAddress(&aiml_http_map_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_len",           jitSymbolAddress(&aiml_http_map_len));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_free",          jitSymbolAddress(&aiml_http_map_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_get",               jitSymbolAddress(&aiml_http_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_post",              jitSymbolAddress(&aiml_http_post));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_put",               jitSymbolAddress(&aiml_http_put));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_delete",            jitSymbolAddress(&aiml_http_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_head",              jitSymbolAddress(&aiml_http_head));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_new_request",       jitSymbolAddress(&aiml_http_new_request));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_new",        jitSymbolAddress(&aiml_http_client_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_send",       jitSymbolAddress(&aiml_http_client_send));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_status",       jitSymbolAddress(&aiml_http_resp_status));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_ok",           jitSymbolAddress(&aiml_http_resp_ok));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_headers",      jitSymbolAddress(&aiml_http_resp_headers));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_body",         jitSymbolAddress(&aiml_http_resp_body));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_free",         jitSymbolAddress(&aiml_http_resp_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_send",         jitSymbolAddress(&aiml_http_resp_send));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_write",        jitSymbolAddress(&aiml_http_resp_write));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_write_bytes",  jitSymbolAddress(&aiml_http_resp_write_bytes));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_flush",        jitSymbolAddress(&aiml_http_resp_flush));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_close",        jitSymbolAddress(&aiml_http_resp_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_status",   jitSymbolAddress(&aiml_http_resp_set_status));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_body",     jitSymbolAddress(&aiml_http_resp_set_body));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_body_file", jitSymbolAddress(&aiml_http_resp_set_body_file));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_set_body_bytes",jitSymbolAddress(&aiml_http_resp_set_body_bytes));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_resp_get_headers",  jitSymbolAddress(&aiml_http_resp_get_headers));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_method",        jitSymbolAddress(&aiml_http_req_method));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_path",          jitSymbolAddress(&aiml_http_req_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body",          jitSymbolAddress(&aiml_http_req_body));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body_path",     jitSymbolAddress(&aiml_http_req_body_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body_len",      jitSymbolAddress(&aiml_http_req_body_len));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_set_spool",  jitSymbolAddress(&aiml_http_server_set_spool));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_body_bytes",    jitSymbolAddress(&aiml_http_req_body_bytes));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_set_max_body", jitSymbolAddress(&aiml_http_server_set_max_body));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_to_handle",     jitSymbolAddress(&aiml_http_map_to_handle));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_str_managed",       jitSymbolAddress(&aiml_http_str_managed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_str_adopt",         jitSymbolAddress(&aiml_http_str_adopt));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_url",           jitSymbolAddress(&aiml_http_req_url));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_params",        jitSymbolAddress(&aiml_http_req_params));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_cookies",       jitSymbolAddress(&aiml_http_req_cookies));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_header",        jitSymbolAddress(&aiml_http_req_header));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_req_cookie",        jitSymbolAddress(&aiml_http_req_cookie));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_set_body",   jitSymbolAddress(&aiml_http_client_set_body));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_set_timeout",jitSymbolAddress(&aiml_http_client_set_timeout));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_set_stream", jitSymbolAddress(&aiml_http_client_set_stream));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_client_get_headers",jitSymbolAddress(&aiml_http_client_get_headers));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server",            jitSymbolAddress(&aiml_http_server));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_tls",        jitSymbolAddress(&aiml_http_server_tls));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_route",      jitSymbolAddress(&aiml_http_server_route));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_use",        jitSymbolAddress(&aiml_http_server_use));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_group",      jitSymbolAddress(&aiml_http_server_group));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_set_header", jitSymbolAddress(&aiml_http_server_set_header));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_start",      jitSymbolAddress(&aiml_http_server_start));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_start_async",jitSymbolAddress(&aiml_http_server_start_async));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_stop",       jitSymbolAddress(&aiml_http_server_stop));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_server_filesystem", jitSymbolAddress(&aiml_http_server_filesystem));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_route",       jitSymbolAddress(&aiml_http_route_route));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_use",         jitSymbolAddress(&aiml_http_route_use));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_group",       jitSymbolAddress(&aiml_http_route_group));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_route_filesystem",  jitSymbolAddress(&aiml_http_route_filesystem));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_new",         jitSymbolAddress(&aiml_fs_options_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_set_index",   jitSymbolAddress(&aiml_fs_options_set_index));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_set_spa",     jitSymbolAddress(&aiml_fs_options_set_spa));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_fs_options_set_cache_max_age",jitSymbolAddress(&aiml_fs_options_set_cache_max_age));
 
-    // llvm::sys::DynamicLibrary::AddSymbol("stderr", jitSymbolAddress(stderr)); // Removed to avoid macro issues for now
+    // llvm::sys::DynamicLibrary::AddSymbol("stderr", jitSymbolAddress(&stderr)); // Removed to avoid macro issues for now
 
     // ── tensor namespace (tensor_runtime.h) ─────────────────────────────
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_arena_init",       jitSymbolAddress(aiml_tensor_arena_init));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_arena_free",       jitSymbolAddress(aiml_tensor_arena_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_kv_evict",        jitSymbolAddress(aiml_tensor_kv_evict));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_zeros",            jitSymbolAddress(aiml_tensor_zeros));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_ones",             jitSymbolAddress(aiml_tensor_ones));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_randn",            jitSymbolAddress(aiml_tensor_randn));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_seed",             jitSymbolAddress(aiml_tensor_seed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_keep",             jitSymbolAddress(aiml_tensor_keep));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_from_data",        jitSymbolAddress(aiml_tensor_from_data));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_clone",            jitSymbolAddress(aiml_tensor_clone));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_free",             jitSymbolAddress(aiml_tensor_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_get_flat",         jitSymbolAddress(aiml_tensor_get_flat));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_set_flat",         jitSymbolAddress(aiml_tensor_set_flat));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_item",             jitSymbolAddress(aiml_tensor_item));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_shape",            jitSymbolAddress(aiml_tensor_shape));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_ndim",             jitSymbolAddress(aiml_tensor_ndim));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_size",             jitSymbolAddress(aiml_tensor_size));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_data_ptr",         jitSymbolAddress(aiml_tensor_data_ptr));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_reshape",          jitSymbolAddress(aiml_tensor_reshape));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_transpose",        jitSymbolAddress(aiml_tensor_transpose));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_slice",            jitSymbolAddress(aiml_tensor_slice));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_add",              jitSymbolAddress(aiml_tensor_add));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sub",              jitSymbolAddress(aiml_tensor_sub));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_mul",              jitSymbolAddress(aiml_tensor_mul));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_mul_scalar",       jitSymbolAddress(aiml_tensor_mul_scalar));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_neg",              jitSymbolAddress(aiml_tensor_neg));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_matmul",           jitSymbolAddress(aiml_tensor_matmul));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sum",              jitSymbolAddress(aiml_tensor_sum));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_mean",             jitSymbolAddress(aiml_tensor_mean));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_exp",              jitSymbolAddress(aiml_tensor_exp));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_log_op",           jitSymbolAddress(aiml_tensor_log_op));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_tanh_op",          jitSymbolAddress(aiml_tensor_tanh_op));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_relu",             jitSymbolAddress(aiml_tensor_relu));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_gelu",             jitSymbolAddress(aiml_tensor_gelu));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_softmax",          jitSymbolAddress(aiml_tensor_softmax));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_layer_norm",       jitSymbolAddress(aiml_tensor_layer_norm));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_embedding_lookup", jitSymbolAddress(aiml_tensor_embedding_lookup));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_cross_entropy",    jitSymbolAddress(aiml_tensor_cross_entropy));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_weighted_cross_entropy", jitSymbolAddress(aiml_tensor_weighted_cross_entropy));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fma_inplace",      jitSymbolAddress(aiml_tensor_fma_inplace));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fma_sq_inplace",  jitSymbolAddress(aiml_tensor_fma_sq_inplace));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fma_abs_inplace", jitSymbolAddress(aiml_tensor_fma_abs_inplace));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_abs",             jitSymbolAddress(aiml_tensor_abs));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sign",            jitSymbolAddress(aiml_tensor_sign));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_step",            jitSymbolAddress(aiml_tensor_step));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_argmax_scalar",    jitSymbolAddress(aiml_tensor_argmax_scalar));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_argmax",           jitSymbolAddress(aiml_tensor_argmax));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_set_requires_grad",jitSymbolAddress(aiml_tensor_set_requires_grad));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_requires_grad",    jitSymbolAddress(aiml_tensor_requires_grad));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_grad",             jitSymbolAddress(aiml_tensor_grad));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_zero_grad",        jitSymbolAddress(aiml_tensor_zero_grad));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_begin_graph",      jitSymbolAddress(aiml_tensor_begin_graph));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_backward",         jitSymbolAddress(aiml_tensor_backward));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_thread_cleanup",   jitSymbolAddress(aiml_tensor_thread_cleanup));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_no_grad_begin",    jitSymbolAddress(aiml_tensor_no_grad_begin));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_no_grad_end",      jitSymbolAddress(aiml_tensor_no_grad_end));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_adam_step",        jitSymbolAddress(aiml_tensor_adam_step));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_print",            jitSymbolAddress(aiml_tensor_print));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fill",             jitSymbolAddress(aiml_tensor_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sha256",           jitSymbolAddress(aiml_tensor_sha256));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_concat",           jitSymbolAddress(aiml_tensor_concat));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_causal_mask",      jitSymbolAddress(aiml_tensor_causal_mask));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_save",              jitSymbolAddress(aiml_tensor_save));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_load",              jitSymbolAddress(aiml_tensor_load));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_arena_init",       jitSymbolAddress(&aiml_tensor_arena_init));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_arena_free",       jitSymbolAddress(&aiml_tensor_arena_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_kv_evict",        jitSymbolAddress(&aiml_tensor_kv_evict));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_zeros",            jitSymbolAddress(&aiml_tensor_zeros));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_ones",             jitSymbolAddress(&aiml_tensor_ones));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_randn",            jitSymbolAddress(&aiml_tensor_randn));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_seed",             jitSymbolAddress(&aiml_tensor_seed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_keep",             jitSymbolAddress(&aiml_tensor_keep));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_from_data",        jitSymbolAddress(&aiml_tensor_from_data));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_clone",            jitSymbolAddress(&aiml_tensor_clone));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_free",             jitSymbolAddress(&aiml_tensor_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_get_flat",         jitSymbolAddress(&aiml_tensor_get_flat));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_set_flat",         jitSymbolAddress(&aiml_tensor_set_flat));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_item",             jitSymbolAddress(&aiml_tensor_item));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_shape",            jitSymbolAddress(&aiml_tensor_shape));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_ndim",             jitSymbolAddress(&aiml_tensor_ndim));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_size",             jitSymbolAddress(&aiml_tensor_size));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_data_ptr",         jitSymbolAddress(&aiml_tensor_data_ptr));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_reshape",          jitSymbolAddress(&aiml_tensor_reshape));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_transpose",        jitSymbolAddress(&aiml_tensor_transpose));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_slice",            jitSymbolAddress(&aiml_tensor_slice));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_add",              jitSymbolAddress(&aiml_tensor_add));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sub",              jitSymbolAddress(&aiml_tensor_sub));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_mul",              jitSymbolAddress(&aiml_tensor_mul));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_mul_scalar",       jitSymbolAddress(&aiml_tensor_mul_scalar));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_neg",              jitSymbolAddress(&aiml_tensor_neg));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_matmul",           jitSymbolAddress(&aiml_tensor_matmul));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sum",              jitSymbolAddress(&aiml_tensor_sum));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_mean",             jitSymbolAddress(&aiml_tensor_mean));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_exp",              jitSymbolAddress(&aiml_tensor_exp));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_log_op",           jitSymbolAddress(&aiml_tensor_log_op));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_tanh_op",          jitSymbolAddress(&aiml_tensor_tanh_op));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_relu",             jitSymbolAddress(&aiml_tensor_relu));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_gelu",             jitSymbolAddress(&aiml_tensor_gelu));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_softmax",          jitSymbolAddress(&aiml_tensor_softmax));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_layer_norm",       jitSymbolAddress(&aiml_tensor_layer_norm));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_embedding_lookup", jitSymbolAddress(&aiml_tensor_embedding_lookup));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_cross_entropy",    jitSymbolAddress(&aiml_tensor_cross_entropy));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_weighted_cross_entropy", jitSymbolAddress(&aiml_tensor_weighted_cross_entropy));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fma_inplace",      jitSymbolAddress(&aiml_tensor_fma_inplace));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fma_sq_inplace",  jitSymbolAddress(&aiml_tensor_fma_sq_inplace));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fma_abs_inplace", jitSymbolAddress(&aiml_tensor_fma_abs_inplace));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_abs",             jitSymbolAddress(&aiml_tensor_abs));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sign",            jitSymbolAddress(&aiml_tensor_sign));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_step",            jitSymbolAddress(&aiml_tensor_step));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_argmax_scalar",    jitSymbolAddress(&aiml_tensor_argmax_scalar));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_argmax",           jitSymbolAddress(&aiml_tensor_argmax));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_set_requires_grad",jitSymbolAddress(&aiml_tensor_set_requires_grad));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_requires_grad",    jitSymbolAddress(&aiml_tensor_requires_grad));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_grad",             jitSymbolAddress(&aiml_tensor_grad));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_zero_grad",        jitSymbolAddress(&aiml_tensor_zero_grad));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_begin_graph",      jitSymbolAddress(&aiml_tensor_begin_graph));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_backward",         jitSymbolAddress(&aiml_tensor_backward));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_thread_cleanup",   jitSymbolAddress(&aiml_tensor_thread_cleanup));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_no_grad_begin",    jitSymbolAddress(&aiml_tensor_no_grad_begin));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_no_grad_end",      jitSymbolAddress(&aiml_tensor_no_grad_end));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_adam_step",        jitSymbolAddress(&aiml_tensor_adam_step));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_print",            jitSymbolAddress(&aiml_tensor_print));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_fill",             jitSymbolAddress(&aiml_tensor_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_sha256",           jitSymbolAddress(&aiml_tensor_sha256));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_concat",           jitSymbolAddress(&aiml_tensor_concat));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_causal_mask",      jitSymbolAddress(&aiml_tensor_causal_mask));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_save",              jitSymbolAddress(&aiml_tensor_save));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_load",              jitSymbolAddress(&aiml_tensor_load));
 
     // ── math namespace C runtime ─────────────────────────────────────────
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_add",       jitSymbolAddress(aiml_math_vec2_add));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_sub",       jitSymbolAddress(aiml_math_vec2_sub));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_mul",       jitSymbolAddress(aiml_math_vec2_mul));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_scale",     jitSymbolAddress(aiml_math_vec2_scale));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_div",       jitSymbolAddress(aiml_math_vec2_div));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_neg",       jitSymbolAddress(aiml_math_vec2_neg));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_dot",       jitSymbolAddress(aiml_math_vec2_dot));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_length",    jitSymbolAddress(aiml_math_vec2_length));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_length_sq", jitSymbolAddress(aiml_math_vec2_length_sq));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_normalize", jitSymbolAddress(aiml_math_vec2_normalize));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_lerp",      jitSymbolAddress(aiml_math_vec2_lerp));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_distance",  jitSymbolAddress(aiml_math_vec2_distance));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_angle",     jitSymbolAddress(aiml_math_vec2_angle));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_perp",      jitSymbolAddress(aiml_math_vec2_perp));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_eq",        jitSymbolAddress(aiml_math_vec2_eq));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_add",       jitSymbolAddress(aiml_math_vec3_add));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_sub",       jitSymbolAddress(aiml_math_vec3_sub));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_mul",       jitSymbolAddress(aiml_math_vec3_mul));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_scale",     jitSymbolAddress(aiml_math_vec3_scale));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_div",       jitSymbolAddress(aiml_math_vec3_div));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_neg",       jitSymbolAddress(aiml_math_vec3_neg));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_dot",       jitSymbolAddress(aiml_math_vec3_dot));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_cross",     jitSymbolAddress(aiml_math_vec3_cross));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_length",    jitSymbolAddress(aiml_math_vec3_length));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_length_sq", jitSymbolAddress(aiml_math_vec3_length_sq));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_normalize", jitSymbolAddress(aiml_math_vec3_normalize));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_lerp",      jitSymbolAddress(aiml_math_vec3_lerp));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_distance",  jitSymbolAddress(aiml_math_vec3_distance));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_reflect",   jitSymbolAddress(aiml_math_vec3_reflect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_refract",   jitSymbolAddress(aiml_math_vec3_refract));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_eq",        jitSymbolAddress(aiml_math_vec3_eq));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_add",       jitSymbolAddress(aiml_math_vec4_add));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_sub",       jitSymbolAddress(aiml_math_vec4_sub));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_mul",       jitSymbolAddress(aiml_math_vec4_mul));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_scale",     jitSymbolAddress(aiml_math_vec4_scale));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_div",       jitSymbolAddress(aiml_math_vec4_div));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_neg",       jitSymbolAddress(aiml_math_vec4_neg));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_lerp",      jitSymbolAddress(aiml_math_vec4_lerp));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_eq",        jitSymbolAddress(aiml_math_vec4_eq));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_identity",     jitSymbolAddress(aiml_math_quat_identity));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_axis_angle",   jitSymbolAddress(aiml_math_quat_axis_angle));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_euler",        jitSymbolAddress(aiml_math_quat_euler));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_mul",          jitSymbolAddress(aiml_math_quat_mul));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_normalize",    jitSymbolAddress(aiml_math_quat_normalize));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_inverse",      jitSymbolAddress(aiml_math_quat_inverse));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_rotate_vec3",  jitSymbolAddress(aiml_math_quat_rotate_vec3));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_lerp",         jitSymbolAddress(aiml_math_quat_lerp));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_slerp",        jitSymbolAddress(aiml_math_quat_slerp));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_to_mat4",      jitSymbolAddress(aiml_math_quat_to_mat4));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_to_quat",      jitSymbolAddress(aiml_math_mat4_to_quat));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_identity",     jitSymbolAddress(aiml_math_mat4_identity));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_mul",          jitSymbolAddress(aiml_math_mat4_mul));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_mul_vec4",     jitSymbolAddress(aiml_math_mat4_mul_vec4));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_translate",    jitSymbolAddress(aiml_math_mat4_translate));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate",       jitSymbolAddress(aiml_math_mat4_rotate));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate_x",     jitSymbolAddress(aiml_math_mat4_rotate_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate_y",     jitSymbolAddress(aiml_math_mat4_rotate_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate_z",     jitSymbolAddress(aiml_math_mat4_rotate_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_scale",        jitSymbolAddress(aiml_math_mat4_scale));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_perspective",  jitSymbolAddress(aiml_math_mat4_perspective));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_ortho",        jitSymbolAddress(aiml_math_mat4_ortho));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_lookat",       jitSymbolAddress(aiml_math_mat4_lookat));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_inverse",      jitSymbolAddress(aiml_math_mat4_inverse));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_transpose",    jitSymbolAddress(aiml_math_mat4_transpose));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_to_buffer",    jitSymbolAddress(aiml_math_mat4_to_buffer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_get",          jitSymbolAddress(aiml_math_mat4_get));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_set",          jitSymbolAddress(aiml_math_mat4_set));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec2_add",         jitSymbolAddress(aiml_math_ivec2_add));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec2_div",         jitSymbolAddress(aiml_math_ivec2_div));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec2_to_vec2",     jitSymbolAddress(aiml_math_ivec2_to_vec2));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_to_ivec2",     jitSymbolAddress(aiml_math_vec2_to_ivec2));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec3_add",         jitSymbolAddress(aiml_math_ivec3_add));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_fmin_list",         jitSymbolAddress(aiml_math_fmin_list));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_fmax_list",         jitSymbolAddress(aiml_math_fmax_list));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_random_f32",        jitSymbolAddress(aiml_math_random_f32));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_random_int",        jitSymbolAddress(aiml_math_random_int));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_add",       jitSymbolAddress(&aiml_math_vec2_add));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_sub",       jitSymbolAddress(&aiml_math_vec2_sub));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_mul",       jitSymbolAddress(&aiml_math_vec2_mul));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_scale",     jitSymbolAddress(&aiml_math_vec2_scale));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_div",       jitSymbolAddress(&aiml_math_vec2_div));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_neg",       jitSymbolAddress(&aiml_math_vec2_neg));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_dot",       jitSymbolAddress(&aiml_math_vec2_dot));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_length",    jitSymbolAddress(&aiml_math_vec2_length));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_length_sq", jitSymbolAddress(&aiml_math_vec2_length_sq));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_normalize", jitSymbolAddress(&aiml_math_vec2_normalize));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_lerp",      jitSymbolAddress(&aiml_math_vec2_lerp));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_distance",  jitSymbolAddress(&aiml_math_vec2_distance));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_angle",     jitSymbolAddress(&aiml_math_vec2_angle));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_perp",      jitSymbolAddress(&aiml_math_vec2_perp));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_eq",        jitSymbolAddress(&aiml_math_vec2_eq));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_add",       jitSymbolAddress(&aiml_math_vec3_add));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_sub",       jitSymbolAddress(&aiml_math_vec3_sub));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_mul",       jitSymbolAddress(&aiml_math_vec3_mul));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_scale",     jitSymbolAddress(&aiml_math_vec3_scale));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_div",       jitSymbolAddress(&aiml_math_vec3_div));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_neg",       jitSymbolAddress(&aiml_math_vec3_neg));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_dot",       jitSymbolAddress(&aiml_math_vec3_dot));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_cross",     jitSymbolAddress(&aiml_math_vec3_cross));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_length",    jitSymbolAddress(&aiml_math_vec3_length));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_length_sq", jitSymbolAddress(&aiml_math_vec3_length_sq));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_normalize", jitSymbolAddress(&aiml_math_vec3_normalize));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_lerp",      jitSymbolAddress(&aiml_math_vec3_lerp));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_distance",  jitSymbolAddress(&aiml_math_vec3_distance));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_reflect",   jitSymbolAddress(&aiml_math_vec3_reflect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_refract",   jitSymbolAddress(&aiml_math_vec3_refract));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec3_eq",        jitSymbolAddress(&aiml_math_vec3_eq));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_add",       jitSymbolAddress(&aiml_math_vec4_add));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_sub",       jitSymbolAddress(&aiml_math_vec4_sub));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_mul",       jitSymbolAddress(&aiml_math_vec4_mul));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_scale",     jitSymbolAddress(&aiml_math_vec4_scale));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_div",       jitSymbolAddress(&aiml_math_vec4_div));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_neg",       jitSymbolAddress(&aiml_math_vec4_neg));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_lerp",      jitSymbolAddress(&aiml_math_vec4_lerp));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec4_eq",        jitSymbolAddress(&aiml_math_vec4_eq));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_identity",     jitSymbolAddress(&aiml_math_quat_identity));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_axis_angle",   jitSymbolAddress(&aiml_math_quat_axis_angle));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_euler",        jitSymbolAddress(&aiml_math_quat_euler));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_mul",          jitSymbolAddress(&aiml_math_quat_mul));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_normalize",    jitSymbolAddress(&aiml_math_quat_normalize));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_inverse",      jitSymbolAddress(&aiml_math_quat_inverse));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_rotate_vec3",  jitSymbolAddress(&aiml_math_quat_rotate_vec3));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_lerp",         jitSymbolAddress(&aiml_math_quat_lerp));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_slerp",        jitSymbolAddress(&aiml_math_quat_slerp));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_quat_to_mat4",      jitSymbolAddress(&aiml_math_quat_to_mat4));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_to_quat",      jitSymbolAddress(&aiml_math_mat4_to_quat));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_identity",     jitSymbolAddress(&aiml_math_mat4_identity));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_mul",          jitSymbolAddress(&aiml_math_mat4_mul));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_mul_vec4",     jitSymbolAddress(&aiml_math_mat4_mul_vec4));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_translate",    jitSymbolAddress(&aiml_math_mat4_translate));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate",       jitSymbolAddress(&aiml_math_mat4_rotate));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate_x",     jitSymbolAddress(&aiml_math_mat4_rotate_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate_y",     jitSymbolAddress(&aiml_math_mat4_rotate_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_rotate_z",     jitSymbolAddress(&aiml_math_mat4_rotate_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_scale",        jitSymbolAddress(&aiml_math_mat4_scale));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_perspective",  jitSymbolAddress(&aiml_math_mat4_perspective));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_ortho",        jitSymbolAddress(&aiml_math_mat4_ortho));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_lookat",       jitSymbolAddress(&aiml_math_mat4_lookat));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_inverse",      jitSymbolAddress(&aiml_math_mat4_inverse));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_transpose",    jitSymbolAddress(&aiml_math_mat4_transpose));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_to_buffer",    jitSymbolAddress(&aiml_math_mat4_to_buffer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_get",          jitSymbolAddress(&aiml_math_mat4_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_mat4_set",          jitSymbolAddress(&aiml_math_mat4_set));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec2_add",         jitSymbolAddress(&aiml_math_ivec2_add));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec2_div",         jitSymbolAddress(&aiml_math_ivec2_div));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec2_to_vec2",     jitSymbolAddress(&aiml_math_ivec2_to_vec2));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_vec2_to_ivec2",     jitSymbolAddress(&aiml_math_vec2_to_ivec2));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_ivec3_add",         jitSymbolAddress(&aiml_math_ivec3_add));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_fmin_list",         jitSymbolAddress(&aiml_math_fmin_list));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_fmax_list",         jitSymbolAddress(&aiml_math_fmax_list));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_random_f32",        jitSymbolAddress(&aiml_math_random_f32));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_math_random_int",        jitSymbolAddress(&aiml_math_random_int));
     // hash namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha256",         jitSymbolAddress(aiml_hash_sha256));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha512",         jitSymbolAddress(aiml_hash_sha512));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha3_256",       jitSymbolAddress(aiml_hash_sha3_256));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_keccak256",      jitSymbolAddress(aiml_hash_keccak256));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_ripemd160",      jitSymbolAddress(aiml_hash_ripemd160));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_blake2b",        jitSymbolAddress(aiml_hash_blake2b));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_blake2s",        jitSymbolAddress(aiml_hash_blake2s));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_md5",            jitSymbolAddress(aiml_hash_md5));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_crc32",          jitSymbolAddress(aiml_hash_crc32));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_hmac_sha256",    jitSymbolAddress(aiml_hash_hmac_sha256));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_hmac_sha512",    jitSymbolAddress(aiml_hash_hmac_sha512));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha256_raw",     jitSymbolAddress(aiml_hash_sha256_raw));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha512_raw",     jitSymbolAddress(aiml_hash_sha512_raw));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha3_256_raw",   jitSymbolAddress(aiml_hash_sha3_256_raw));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_keccak256_raw",  jitSymbolAddress(aiml_hash_keccak256_raw));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_ripemd160_raw",  jitSymbolAddress(aiml_hash_ripemd160_raw));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_blake2b_raw",    jitSymbolAddress(aiml_hash_blake2b_raw));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_hmac_sha256_raw",jitSymbolAddress(aiml_hash_hmac_sha256_raw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha256",         jitSymbolAddress(&aiml_hash_sha256));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha512",         jitSymbolAddress(&aiml_hash_sha512));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha3_256",       jitSymbolAddress(&aiml_hash_sha3_256));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_keccak256",      jitSymbolAddress(&aiml_hash_keccak256));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_ripemd160",      jitSymbolAddress(&aiml_hash_ripemd160));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_blake2b",        jitSymbolAddress(&aiml_hash_blake2b));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_blake2s",        jitSymbolAddress(&aiml_hash_blake2s));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_md5",            jitSymbolAddress(&aiml_hash_md5));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_crc32",          jitSymbolAddress(&aiml_hash_crc32));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_hmac_sha256",    jitSymbolAddress(&aiml_hash_hmac_sha256));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_hmac_sha512",    jitSymbolAddress(&aiml_hash_hmac_sha512));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha256_raw",     jitSymbolAddress(&aiml_hash_sha256_raw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha512_raw",     jitSymbolAddress(&aiml_hash_sha512_raw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_sha3_256_raw",   jitSymbolAddress(&aiml_hash_sha3_256_raw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_keccak256_raw",  jitSymbolAddress(&aiml_hash_keccak256_raw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_ripemd160_raw",  jitSymbolAddress(&aiml_hash_ripemd160_raw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_blake2b_raw",    jitSymbolAddress(&aiml_hash_blake2b_raw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_hash_hmac_sha256_raw",jitSymbolAddress(&aiml_hash_hmac_sha256_raw));
     // compress namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_gzip",                jitSymbolAddress(aiml_compress_gzip));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_gunzip",               jitSymbolAddress(aiml_compress_gunzip));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_gunzip_str",           jitSymbolAddress(aiml_compress_gunzip_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_deflate",              jitSymbolAddress(aiml_compress_deflate));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_inflate",              jitSymbolAddress(aiml_compress_inflate));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_inflate_str",          jitSymbolAddress(aiml_compress_inflate_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zlib",                 jitSymbolAddress(aiml_compress_zlib));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zlib_decompress",      jitSymbolAddress(aiml_compress_zlib_decompress));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zlib_decompress_str",  jitSymbolAddress(aiml_compress_zlib_decompress_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_brotli",               jitSymbolAddress(aiml_compress_brotli));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_brotli_decompress",    jitSymbolAddress(aiml_compress_brotli_decompress));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_brotli_decompress_str",jitSymbolAddress(aiml_compress_brotli_decompress_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zstd",                 jitSymbolAddress(aiml_compress_zstd));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zstd_decompress",      jitSymbolAddress(aiml_compress_zstd_decompress));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zstd_decompress_str",  jitSymbolAddress(aiml_compress_zstd_decompress_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_lz4",                  jitSymbolAddress(aiml_compress_lz4));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_lz4_decompress",       jitSymbolAddress(aiml_compress_lz4_decompress));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_lz4_decompress_str",   jitSymbolAddress(aiml_compress_lz4_decompress_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_tar_gz",               jitSymbolAddress(aiml_compress_tar_gz));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_untar_gz",             jitSymbolAddress(aiml_compress_untar_gz));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zip",                  jitSymbolAddress(aiml_compress_zip));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_unzip",                jitSymbolAddress(aiml_compress_unzip));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zip_entries_fill",     jitSymbolAddress(aiml_compress_zip_entries_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_gzip",                jitSymbolAddress(&aiml_compress_gzip));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_gunzip",               jitSymbolAddress(&aiml_compress_gunzip));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_gunzip_str",           jitSymbolAddress(&aiml_compress_gunzip_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_deflate",              jitSymbolAddress(&aiml_compress_deflate));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_inflate",              jitSymbolAddress(&aiml_compress_inflate));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_inflate_str",          jitSymbolAddress(&aiml_compress_inflate_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zlib",                 jitSymbolAddress(&aiml_compress_zlib));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zlib_decompress",      jitSymbolAddress(&aiml_compress_zlib_decompress));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zlib_decompress_str",  jitSymbolAddress(&aiml_compress_zlib_decompress_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_brotli",               jitSymbolAddress(&aiml_compress_brotli));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_brotli_decompress",    jitSymbolAddress(&aiml_compress_brotli_decompress));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_brotli_decompress_str",jitSymbolAddress(&aiml_compress_brotli_decompress_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zstd",                 jitSymbolAddress(&aiml_compress_zstd));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zstd_decompress",      jitSymbolAddress(&aiml_compress_zstd_decompress));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zstd_decompress_str",  jitSymbolAddress(&aiml_compress_zstd_decompress_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_lz4",                  jitSymbolAddress(&aiml_compress_lz4));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_lz4_decompress",       jitSymbolAddress(&aiml_compress_lz4_decompress));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_lz4_decompress_str",   jitSymbolAddress(&aiml_compress_lz4_decompress_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_tar_gz",               jitSymbolAddress(&aiml_compress_tar_gz));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_untar_gz",             jitSymbolAddress(&aiml_compress_untar_gz));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zip",                  jitSymbolAddress(&aiml_compress_zip));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_unzip",                jitSymbolAddress(&aiml_compress_unzip));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_zip_entries_fill",     jitSymbolAddress(&aiml_compress_zip_entries_fill));
 
     // ZIM archives (spec/33_2 §6)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_open",          jitSymbolAddress(aiml_zim_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_close",         jitSymbolAddress(aiml_zim_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_entry_count",   jitSymbolAddress(aiml_zim_entry_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_article_count", jitSymbolAddress(aiml_zim_article_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_scan_count",    jitSymbolAddress(aiml_zim_scan_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_uuid",          jitSymbolAddress(aiml_zim_uuid));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_metadata",      jitSymbolAddress(aiml_zim_metadata));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_checksum_ok",   jitSymbolAddress(aiml_zim_checksum_ok));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_by_path",       jitSymbolAddress(aiml_zim_by_path));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_by_title",      jitSymbolAddress(aiml_zim_by_title));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_resolve",       jitSymbolAddress(aiml_zim_resolve));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_str",           jitSymbolAddress(aiml_zim_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_content",       jitSymbolAddress(aiml_zim_content));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_content_str",   jitSymbolAddress(aiml_zim_content_str));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_scan",          jitSymbolAddress(aiml_zim_scan));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_cache",         jitSymbolAddress(aiml_zim_cache));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_last_code",     jitSymbolAddress(aiml_zim_last_code));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_last_message",  jitSymbolAddress(aiml_zim_last_message));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_tar_entries_fill",     jitSymbolAddress(aiml_compress_tar_entries_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_open",          jitSymbolAddress(&aiml_zim_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_close",         jitSymbolAddress(&aiml_zim_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_entry_count",   jitSymbolAddress(&aiml_zim_entry_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_article_count", jitSymbolAddress(&aiml_zim_article_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_scan_count",    jitSymbolAddress(&aiml_zim_scan_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_uuid",          jitSymbolAddress(&aiml_zim_uuid));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_metadata",      jitSymbolAddress(&aiml_zim_metadata));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_checksum_ok",   jitSymbolAddress(&aiml_zim_checksum_ok));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_by_path",       jitSymbolAddress(&aiml_zim_by_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_by_title",      jitSymbolAddress(&aiml_zim_by_title));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_resolve",       jitSymbolAddress(&aiml_zim_resolve));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_str",           jitSymbolAddress(&aiml_zim_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_content",       jitSymbolAddress(&aiml_zim_content));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_content_str",   jitSymbolAddress(&aiml_zim_content_str));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_scan",          jitSymbolAddress(&aiml_zim_scan));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_cache",         jitSymbolAddress(&aiml_zim_cache));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_last_code",     jitSymbolAddress(&aiml_zim_last_code));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_zim_last_message",  jitSymbolAddress(&aiml_zim_last_message));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_compress_tar_entries_fill",     jitSymbolAddress(&aiml_compress_tar_entries_fill));
     // ai (Spec 51 — native ML acceleration)
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_embedding_lookup",       jitSymbolAddress(aiml_ai_embedding_lookup));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_embedding_update",       jitSymbolAddress(aiml_ai_embedding_update));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_dot",                    jitSymbolAddress(aiml_ai_dot));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_bpe_train_merges",          jitSymbolAddress(aiml_bpe_train_merges));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_bpe_merge_result_free",     jitSymbolAddress(aiml_bpe_merge_result_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_encode_dense",           jitSymbolAddress(aiml_ai_encode_dense));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_encode_dense_weighted",  jitSymbolAddress(aiml_ai_encode_dense_weighted));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_triplet_loss",           jitSymbolAddress(aiml_ai_triplet_loss));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_triplet_grad",           jitSymbolAddress(aiml_ai_triplet_grad));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_sample_logits",          jitSymbolAddress(aiml_ai_sample_logits));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_embedding_lookup",       jitSymbolAddress(&aiml_ai_embedding_lookup));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_embedding_update",       jitSymbolAddress(&aiml_ai_embedding_update));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_dot",                    jitSymbolAddress(&aiml_ai_dot));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_bpe_train_merges",          jitSymbolAddress(&aiml_bpe_train_merges));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_bpe_merge_result_free",     jitSymbolAddress(&aiml_bpe_merge_result_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_encode_dense",           jitSymbolAddress(&aiml_ai_encode_dense));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_encode_dense_weighted",  jitSymbolAddress(&aiml_ai_encode_dense_weighted));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_triplet_loss",           jitSymbolAddress(&aiml_ai_triplet_loss));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_triplet_grad",           jitSymbolAddress(&aiml_ai_triplet_grad));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ai_sample_logits",          jitSymbolAddress(&aiml_ai_sample_logits));
     // gltf
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_load",                         jitSymbolAddress(aiml_gltf_load));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_valid",                  jitSymbolAddress(aiml_gltf_scene_valid));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_error",                  jitSymbolAddress(aiml_gltf_scene_error));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_free",                   jitSymbolAddress(aiml_gltf_scene_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_nodes_fill",             jitSymbolAddress(aiml_gltf_scene_nodes_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_meshes_fill",            jitSymbolAddress(aiml_gltf_scene_meshes_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_materials_fill",         jitSymbolAddress(aiml_gltf_scene_materials_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_animations_fill",        jitSymbolAddress(aiml_gltf_scene_animations_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_skins_fill",             jitSymbolAddress(aiml_gltf_scene_skins_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_images_fill",            jitSymbolAddress(aiml_gltf_scene_images_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_name",                    jitSymbolAddress(aiml_gltf_node_name));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_translation_x",           jitSymbolAddress(aiml_gltf_node_translation_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_translation_y",           jitSymbolAddress(aiml_gltf_node_translation_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_translation_z",           jitSymbolAddress(aiml_gltf_node_translation_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_x",              jitSymbolAddress(aiml_gltf_node_rotation_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_y",              jitSymbolAddress(aiml_gltf_node_rotation_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_z",              jitSymbolAddress(aiml_gltf_node_rotation_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_w",              jitSymbolAddress(aiml_gltf_node_rotation_w));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_scale_x",                 jitSymbolAddress(aiml_gltf_node_scale_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_scale_y",                 jitSymbolAddress(aiml_gltf_node_scale_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_scale_z",                 jitSymbolAddress(aiml_gltf_node_scale_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_mesh",                    jitSymbolAddress(aiml_gltf_node_mesh));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_skin",                    jitSymbolAddress(aiml_gltf_node_skin));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_children_fill",           jitSymbolAddress(aiml_gltf_node_children_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_world_matrix",            jitSymbolAddress(aiml_gltf_node_world_matrix));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mesh_name",                    jitSymbolAddress(aiml_gltf_mesh_name));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mesh_primitive_count",         jitSymbolAddress(aiml_gltf_mesh_primitive_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mesh_primitive",               jitSymbolAddress(aiml_gltf_mesh_primitive));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_node_count",             jitSymbolAddress(aiml_gltf_scene_node_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_node_at",                jitSymbolAddress(aiml_gltf_scene_node_at));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_image_count",            jitSymbolAddress(aiml_gltf_scene_image_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_image_at",               jitSymbolAddress(aiml_gltf_scene_image_at));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_positions",               jitSymbolAddress(aiml_gltf_prim_positions));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_normals",                 jitSymbolAddress(aiml_gltf_prim_normals));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_tangents",                jitSymbolAddress(aiml_gltf_prim_tangents));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_uvs",                     jitSymbolAddress(aiml_gltf_prim_uvs));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_colors",                  jitSymbolAddress(aiml_gltf_prim_colors));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_joints",                  jitSymbolAddress(aiml_gltf_prim_joints));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_weights",                 jitSymbolAddress(aiml_gltf_prim_weights));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_indices",                 jitSymbolAddress(aiml_gltf_prim_indices));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_vertex_count",            jitSymbolAddress(aiml_gltf_prim_vertex_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_index_count",             jitSymbolAddress(aiml_gltf_prim_index_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_material",                jitSymbolAddress(aiml_gltf_prim_material));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_name",                     jitSymbolAddress(aiml_gltf_mat_name));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_r",             jitSymbolAddress(aiml_gltf_mat_base_color_r));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_g",             jitSymbolAddress(aiml_gltf_mat_base_color_g));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_b",             jitSymbolAddress(aiml_gltf_mat_base_color_b));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_a",             jitSymbolAddress(aiml_gltf_mat_base_color_a));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_metallic",                 jitSymbolAddress(aiml_gltf_mat_metallic));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_roughness",                jitSymbolAddress(aiml_gltf_mat_roughness));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_r",               jitSymbolAddress(aiml_gltf_mat_emissive_r));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_g",               jitSymbolAddress(aiml_gltf_mat_emissive_g));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_b",               jitSymbolAddress(aiml_gltf_mat_emissive_b));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_texture",       jitSymbolAddress(aiml_gltf_mat_base_color_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_normal_texture",           jitSymbolAddress(aiml_gltf_mat_normal_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_metallic_roughness_texture",jitSymbolAddress(aiml_gltf_mat_metallic_roughness_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_texture",         jitSymbolAddress(aiml_gltf_mat_emissive_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_occlusion_texture",        jitSymbolAddress(aiml_gltf_mat_occlusion_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_alpha_mode",               jitSymbolAddress(aiml_gltf_mat_alpha_mode));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_alpha_cutoff",             jitSymbolAddress(aiml_gltf_mat_alpha_cutoff));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_double_sided",             jitSymbolAddress(aiml_gltf_mat_double_sided));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_image",                    jitSymbolAddress(aiml_gltf_tex_image));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_wrap_s",                   jitSymbolAddress(aiml_gltf_tex_wrap_s));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_wrap_t",                   jitSymbolAddress(aiml_gltf_tex_wrap_t));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_min_filter",               jitSymbolAddress(aiml_gltf_tex_min_filter));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_mag_filter",               jitSymbolAddress(aiml_gltf_tex_mag_filter));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_pixels_rgba",              jitSymbolAddress(aiml_gltf_img_pixels_rgba));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_width",                    jitSymbolAddress(aiml_gltf_img_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_height",                   jitSymbolAddress(aiml_gltf_img_height));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_to_gl_texture",            jitSymbolAddress(aiml_gltf_img_to_gl_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_name",                    jitSymbolAddress(aiml_gltf_anim_name));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_duration",                jitSymbolAddress(aiml_gltf_anim_duration));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_translation_x",    jitSymbolAddress(aiml_gltf_anim_sample_translation_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_translation_y",    jitSymbolAddress(aiml_gltf_anim_sample_translation_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_translation_z",    jitSymbolAddress(aiml_gltf_anim_sample_translation_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_x",       jitSymbolAddress(aiml_gltf_anim_sample_rotation_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_y",       jitSymbolAddress(aiml_gltf_anim_sample_rotation_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_z",       jitSymbolAddress(aiml_gltf_anim_sample_rotation_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_w",       jitSymbolAddress(aiml_gltf_anim_sample_rotation_w));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_skin_joint_count",             jitSymbolAddress(aiml_gltf_skin_joint_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_skin_inverse_bind_matrices",   jitSymbolAddress(aiml_gltf_skin_inverse_bind_matrices));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_skin_joints_fill",             jitSymbolAddress(aiml_gltf_skin_joints_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_to_gl_texture",            jitSymbolAddress(aiml_gltf_img_to_gl_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_to_gl_mesh",              jitSymbolAddress(aiml_gltf_prim_to_gl_mesh));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_load",                         jitSymbolAddress(&aiml_gltf_load));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_valid",                  jitSymbolAddress(&aiml_gltf_scene_valid));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_error",                  jitSymbolAddress(&aiml_gltf_scene_error));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_free",                   jitSymbolAddress(&aiml_gltf_scene_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_nodes_fill",             jitSymbolAddress(&aiml_gltf_scene_nodes_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_meshes_fill",            jitSymbolAddress(&aiml_gltf_scene_meshes_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_materials_fill",         jitSymbolAddress(&aiml_gltf_scene_materials_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_animations_fill",        jitSymbolAddress(&aiml_gltf_scene_animations_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_skins_fill",             jitSymbolAddress(&aiml_gltf_scene_skins_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_images_fill",            jitSymbolAddress(&aiml_gltf_scene_images_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_name",                    jitSymbolAddress(&aiml_gltf_node_name));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_translation_x",           jitSymbolAddress(&aiml_gltf_node_translation_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_translation_y",           jitSymbolAddress(&aiml_gltf_node_translation_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_translation_z",           jitSymbolAddress(&aiml_gltf_node_translation_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_x",              jitSymbolAddress(&aiml_gltf_node_rotation_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_y",              jitSymbolAddress(&aiml_gltf_node_rotation_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_z",              jitSymbolAddress(&aiml_gltf_node_rotation_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_rotation_w",              jitSymbolAddress(&aiml_gltf_node_rotation_w));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_scale_x",                 jitSymbolAddress(&aiml_gltf_node_scale_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_scale_y",                 jitSymbolAddress(&aiml_gltf_node_scale_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_scale_z",                 jitSymbolAddress(&aiml_gltf_node_scale_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_mesh",                    jitSymbolAddress(&aiml_gltf_node_mesh));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_skin",                    jitSymbolAddress(&aiml_gltf_node_skin));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_children_fill",           jitSymbolAddress(&aiml_gltf_node_children_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_node_world_matrix",            jitSymbolAddress(&aiml_gltf_node_world_matrix));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mesh_name",                    jitSymbolAddress(&aiml_gltf_mesh_name));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mesh_primitive_count",         jitSymbolAddress(&aiml_gltf_mesh_primitive_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mesh_primitive",               jitSymbolAddress(&aiml_gltf_mesh_primitive));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_node_count",             jitSymbolAddress(&aiml_gltf_scene_node_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_node_at",                jitSymbolAddress(&aiml_gltf_scene_node_at));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_image_count",            jitSymbolAddress(&aiml_gltf_scene_image_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_scene_image_at",               jitSymbolAddress(&aiml_gltf_scene_image_at));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_positions",               jitSymbolAddress(&aiml_gltf_prim_positions));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_normals",                 jitSymbolAddress(&aiml_gltf_prim_normals));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_tangents",                jitSymbolAddress(&aiml_gltf_prim_tangents));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_uvs",                     jitSymbolAddress(&aiml_gltf_prim_uvs));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_colors",                  jitSymbolAddress(&aiml_gltf_prim_colors));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_joints",                  jitSymbolAddress(&aiml_gltf_prim_joints));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_weights",                 jitSymbolAddress(&aiml_gltf_prim_weights));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_indices",                 jitSymbolAddress(&aiml_gltf_prim_indices));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_vertex_count",            jitSymbolAddress(&aiml_gltf_prim_vertex_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_index_count",             jitSymbolAddress(&aiml_gltf_prim_index_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_material",                jitSymbolAddress(&aiml_gltf_prim_material));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_name",                     jitSymbolAddress(&aiml_gltf_mat_name));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_r",             jitSymbolAddress(&aiml_gltf_mat_base_color_r));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_g",             jitSymbolAddress(&aiml_gltf_mat_base_color_g));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_b",             jitSymbolAddress(&aiml_gltf_mat_base_color_b));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_a",             jitSymbolAddress(&aiml_gltf_mat_base_color_a));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_metallic",                 jitSymbolAddress(&aiml_gltf_mat_metallic));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_roughness",                jitSymbolAddress(&aiml_gltf_mat_roughness));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_r",               jitSymbolAddress(&aiml_gltf_mat_emissive_r));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_g",               jitSymbolAddress(&aiml_gltf_mat_emissive_g));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_b",               jitSymbolAddress(&aiml_gltf_mat_emissive_b));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_base_color_texture",       jitSymbolAddress(&aiml_gltf_mat_base_color_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_normal_texture",           jitSymbolAddress(&aiml_gltf_mat_normal_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_metallic_roughness_texture",jitSymbolAddress(&aiml_gltf_mat_metallic_roughness_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_emissive_texture",         jitSymbolAddress(&aiml_gltf_mat_emissive_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_occlusion_texture",        jitSymbolAddress(&aiml_gltf_mat_occlusion_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_alpha_mode",               jitSymbolAddress(&aiml_gltf_mat_alpha_mode));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_alpha_cutoff",             jitSymbolAddress(&aiml_gltf_mat_alpha_cutoff));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_mat_double_sided",             jitSymbolAddress(&aiml_gltf_mat_double_sided));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_image",                    jitSymbolAddress(&aiml_gltf_tex_image));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_wrap_s",                   jitSymbolAddress(&aiml_gltf_tex_wrap_s));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_wrap_t",                   jitSymbolAddress(&aiml_gltf_tex_wrap_t));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_min_filter",               jitSymbolAddress(&aiml_gltf_tex_min_filter));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_tex_mag_filter",               jitSymbolAddress(&aiml_gltf_tex_mag_filter));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_pixels_rgba",              jitSymbolAddress(&aiml_gltf_img_pixels_rgba));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_width",                    jitSymbolAddress(&aiml_gltf_img_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_height",                   jitSymbolAddress(&aiml_gltf_img_height));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_to_gl_texture",            jitSymbolAddress(&aiml_gltf_img_to_gl_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_name",                    jitSymbolAddress(&aiml_gltf_anim_name));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_duration",                jitSymbolAddress(&aiml_gltf_anim_duration));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_translation_x",    jitSymbolAddress(&aiml_gltf_anim_sample_translation_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_translation_y",    jitSymbolAddress(&aiml_gltf_anim_sample_translation_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_translation_z",    jitSymbolAddress(&aiml_gltf_anim_sample_translation_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_x",       jitSymbolAddress(&aiml_gltf_anim_sample_rotation_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_y",       jitSymbolAddress(&aiml_gltf_anim_sample_rotation_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_z",       jitSymbolAddress(&aiml_gltf_anim_sample_rotation_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_anim_sample_rotation_w",       jitSymbolAddress(&aiml_gltf_anim_sample_rotation_w));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_skin_joint_count",             jitSymbolAddress(&aiml_gltf_skin_joint_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_skin_inverse_bind_matrices",   jitSymbolAddress(&aiml_gltf_skin_inverse_bind_matrices));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_skin_joints_fill",             jitSymbolAddress(&aiml_gltf_skin_joints_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_img_to_gl_texture",            jitSymbolAddress(&aiml_gltf_img_to_gl_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_to_gl_mesh",              jitSymbolAddress(&aiml_gltf_prim_to_gl_mesh));
     // gl
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_init",                           jitSymbolAddress(aiml_gl_init));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_viewport",                       jitSymbolAddress(aiml_gl_viewport));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_clear",                          jitSymbolAddress(aiml_gl_clear));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_clear_depth",                    jitSymbolAddress(aiml_gl_clear_depth));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_clear_all",                      jitSymbolAddress(aiml_gl_clear_all));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_depth_test",              jitSymbolAddress(aiml_gl_enable_depth_test));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_disable_depth_test",             jitSymbolAddress(aiml_gl_disable_depth_test));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_blend",                   jitSymbolAddress(aiml_gl_enable_blend));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_disable_blend",                  jitSymbolAddress(aiml_gl_disable_blend));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_cull_face",               jitSymbolAddress(aiml_gl_enable_cull_face));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_cull_back",                      jitSymbolAddress(aiml_gl_cull_back));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_cull_front",                     jitSymbolAddress(aiml_gl_cull_front));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_wireframe",                      jitSymbolAddress(aiml_gl_wireframe));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_polygon_offset",                 jitSymbolAddress(aiml_gl_polygon_offset));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_polygon_offset_fill",     jitSymbolAddress(aiml_gl_enable_polygon_offset_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_disable_polygon_offset_fill",    jitSymbolAddress(aiml_gl_disable_polygon_offset_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_buffer",                  jitSymbolAddress(aiml_gl_create_buffer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_buffer_dynamic",          jitSymbolAddress(aiml_gl_create_buffer_dynamic));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_index_buffer",            jitSymbolAddress(aiml_gl_create_index_buffer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_reserve_bytes", jitSymbolAddress(aiml_gl_buffer_reserve_bytes));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_update_range", jitSymbolAddress(aiml_gl_buffer_update_range));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_attrib_divisor", jitSymbolAddress(aiml_gl_vao_attrib_divisor));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_elements_instanced", jitSymbolAddress(aiml_gl_draw_elements_instanced));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_update",                  jitSymbolAddress(aiml_gl_buffer_update));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_delete",                  jitSymbolAddress(aiml_gl_buffer_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_vao",                     jitSymbolAddress(aiml_gl_create_vao));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_bind_vbo",                   jitSymbolAddress(aiml_gl_vao_bind_vbo));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_bind_ibo",                   jitSymbolAddress(aiml_gl_vao_bind_ibo));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_attrib",                     jitSymbolAddress(aiml_gl_vao_attrib));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_attrib_i",                   jitSymbolAddress(aiml_gl_vao_attrib_i));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_delete",                     jitSymbolAddress(aiml_gl_vao_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_compile_shader",                 jitSymbolAddress(aiml_gl_compile_shader));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_load_shader",                    jitSymbolAddress(aiml_gl_load_shader));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_use",                     jitSymbolAddress(aiml_gl_shader_use));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_f32",             jitSymbolAddress(aiml_gl_shader_uniform_f32));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_i32",             jitSymbolAddress(aiml_gl_shader_uniform_i32));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_vec2",            jitSymbolAddress(aiml_gl_shader_uniform_vec2));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_vec3",            jitSymbolAddress(aiml_gl_shader_uniform_vec3));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_vec4",            jitSymbolAddress(aiml_gl_shader_uniform_vec4));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_mat4",            jitSymbolAddress(aiml_gl_shader_uniform_mat4));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_mat4_array",      jitSymbolAddress(aiml_gl_shader_uniform_mat4_array));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_delete",                  jitSymbolAddress(aiml_gl_shader_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_load_texture",                   jitSymbolAddress(aiml_gl_load_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_texture",                 jitSymbolAddress(aiml_gl_create_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_set_wrap",               jitSymbolAddress(aiml_gl_texture_set_wrap));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_set_filter",             jitSymbolAddress(aiml_gl_texture_set_filter));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_gen_mipmaps",            jitSymbolAddress(aiml_gl_texture_gen_mipmaps));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_delete",                 jitSymbolAddress(aiml_gl_texture_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_bind_texture",                   jitSymbolAddress(aiml_gl_bind_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_arrays",                    jitSymbolAddress(aiml_gl_draw_arrays));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_elements",                  jitSymbolAddress(aiml_gl_draw_elements));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_lines",                     jitSymbolAddress(aiml_gl_draw_lines));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_arrays_mode",               jitSymbolAddress(aiml_gl_draw_arrays_mode));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_framebuffer",             jitSymbolAddress(aiml_gl_create_framebuffer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_bind_framebuffer",               jitSymbolAddress(aiml_gl_bind_framebuffer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_bind_default_framebuffer",       jitSymbolAddress(aiml_gl_bind_default_framebuffer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_framebuffer_color_texture",      jitSymbolAddress(aiml_gl_framebuffer_color_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_framebuffer_resize",             jitSymbolAddress(aiml_gl_framebuffer_resize));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_framebuffer_delete",             jitSymbolAddress(aiml_gl_framebuffer_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_init",                           jitSymbolAddress(&aiml_gl_init));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_viewport",                       jitSymbolAddress(&aiml_gl_viewport));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_clear",                          jitSymbolAddress(&aiml_gl_clear));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_clear_depth",                    jitSymbolAddress(&aiml_gl_clear_depth));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_clear_all",                      jitSymbolAddress(&aiml_gl_clear_all));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_depth_test",              jitSymbolAddress(&aiml_gl_enable_depth_test));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_disable_depth_test",             jitSymbolAddress(&aiml_gl_disable_depth_test));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_blend",                   jitSymbolAddress(&aiml_gl_enable_blend));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_disable_blend",                  jitSymbolAddress(&aiml_gl_disable_blend));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_cull_face",               jitSymbolAddress(&aiml_gl_enable_cull_face));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_cull_back",                      jitSymbolAddress(&aiml_gl_cull_back));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_cull_front",                     jitSymbolAddress(&aiml_gl_cull_front));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_wireframe",                      jitSymbolAddress(&aiml_gl_wireframe));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_polygon_offset",                 jitSymbolAddress(&aiml_gl_polygon_offset));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_enable_polygon_offset_fill",     jitSymbolAddress(&aiml_gl_enable_polygon_offset_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_disable_polygon_offset_fill",    jitSymbolAddress(&aiml_gl_disable_polygon_offset_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_buffer",                  jitSymbolAddress(&aiml_gl_create_buffer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_buffer_dynamic",          jitSymbolAddress(&aiml_gl_create_buffer_dynamic));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_index_buffer",            jitSymbolAddress(&aiml_gl_create_index_buffer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_reserve_bytes", jitSymbolAddress(&aiml_gl_buffer_reserve_bytes));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_update_range", jitSymbolAddress(&aiml_gl_buffer_update_range));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_attrib_divisor", jitSymbolAddress(&aiml_gl_vao_attrib_divisor));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_elements_instanced", jitSymbolAddress(&aiml_gl_draw_elements_instanced));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_update",                  jitSymbolAddress(&aiml_gl_buffer_update));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_buffer_delete",                  jitSymbolAddress(&aiml_gl_buffer_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_vao",                     jitSymbolAddress(&aiml_gl_create_vao));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_bind_vbo",                   jitSymbolAddress(&aiml_gl_vao_bind_vbo));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_bind_ibo",                   jitSymbolAddress(&aiml_gl_vao_bind_ibo));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_attrib",                     jitSymbolAddress(&aiml_gl_vao_attrib));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_attrib_i",                   jitSymbolAddress(&aiml_gl_vao_attrib_i));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_delete",                     jitSymbolAddress(&aiml_gl_vao_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_compile_shader",                 jitSymbolAddress(&aiml_gl_compile_shader));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_load_shader",                    jitSymbolAddress(&aiml_gl_load_shader));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_use",                     jitSymbolAddress(&aiml_gl_shader_use));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_f32",             jitSymbolAddress(&aiml_gl_shader_uniform_f32));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_i32",             jitSymbolAddress(&aiml_gl_shader_uniform_i32));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_vec2",            jitSymbolAddress(&aiml_gl_shader_uniform_vec2));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_vec3",            jitSymbolAddress(&aiml_gl_shader_uniform_vec3));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_vec4",            jitSymbolAddress(&aiml_gl_shader_uniform_vec4));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_mat4",            jitSymbolAddress(&aiml_gl_shader_uniform_mat4));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_mat4_array",      jitSymbolAddress(&aiml_gl_shader_uniform_mat4_array));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_delete",                  jitSymbolAddress(&aiml_gl_shader_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_load_texture",                   jitSymbolAddress(&aiml_gl_load_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_texture",                 jitSymbolAddress(&aiml_gl_create_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_set_wrap",               jitSymbolAddress(&aiml_gl_texture_set_wrap));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_set_filter",             jitSymbolAddress(&aiml_gl_texture_set_filter));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_gen_mipmaps",            jitSymbolAddress(&aiml_gl_texture_gen_mipmaps));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_texture_delete",                 jitSymbolAddress(&aiml_gl_texture_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_bind_texture",                   jitSymbolAddress(&aiml_gl_bind_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_arrays",                    jitSymbolAddress(&aiml_gl_draw_arrays));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_elements",                  jitSymbolAddress(&aiml_gl_draw_elements));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_lines",                     jitSymbolAddress(&aiml_gl_draw_lines));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_draw_arrays_mode",               jitSymbolAddress(&aiml_gl_draw_arrays_mode));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_framebuffer",             jitSymbolAddress(&aiml_gl_create_framebuffer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_bind_framebuffer",               jitSymbolAddress(&aiml_gl_bind_framebuffer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_bind_default_framebuffer",       jitSymbolAddress(&aiml_gl_bind_default_framebuffer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_framebuffer_color_texture",      jitSymbolAddress(&aiml_gl_framebuffer_color_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_framebuffer_resize",             jitSymbolAddress(&aiml_gl_framebuffer_resize));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_framebuffer_delete",             jitSymbolAddress(&aiml_gl_framebuffer_delete));
     // gl_mesh
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_mesh",                    jitSymbolAddress(aiml_gl_create_mesh));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_draw",                      jitSymbolAddress(aiml_gl_mesh_draw));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_draw_count",                jitSymbolAddress(aiml_gl_mesh_draw_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_index_count",               jitSymbolAddress(aiml_gl_mesh_index_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_delete",                    jitSymbolAddress(aiml_gl_mesh_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_set_attribute",             jitSymbolAddress(aiml_gl_mesh_set_attribute));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_create_mesh",                    jitSymbolAddress(&aiml_gl_create_mesh));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_draw",                      jitSymbolAddress(&aiml_gl_mesh_draw));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_draw_count",                jitSymbolAddress(&aiml_gl_mesh_draw_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_index_count",               jitSymbolAddress(&aiml_gl_mesh_index_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_delete",                    jitSymbolAddress(&aiml_gl_mesh_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_mesh_set_attribute",             jitSymbolAddress(&aiml_gl_mesh_set_attribute));
     // gltf prim.to_gl_mesh
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_to_gl_mesh",              jitSymbolAddress(aiml_gltf_prim_to_gl_mesh));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gltf_prim_to_gl_mesh",              jitSymbolAddress(&aiml_gltf_prim_to_gl_mesh));
     // engine namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_create_window",              jitSymbolAddress(aiml_engine_create_window));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_create_window_fullscreen",   jitSymbolAddress(aiml_engine_create_window_fullscreen));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_destroy_window",             jitSymbolAddress(aiml_engine_destroy_window));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_set_title",                  jitSymbolAddress(aiml_engine_set_title));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_maximize_window",            jitSymbolAddress(aiml_engine_maximize_window));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_window_size_x",              jitSymbolAddress(aiml_engine_window_size_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_window_size_y",              jitSymbolAddress(aiml_engine_window_size_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_make_current",               jitSymbolAddress(aiml_engine_make_current));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_set_vsync",                  jitSymbolAddress(aiml_engine_set_vsync));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_run",                        jitSymbolAddress(aiml_engine_run));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_running",                    jitSymbolAddress(aiml_engine_running));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_swap",                       jitSymbolAddress(aiml_engine_swap));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_quit",                       jitSymbolAddress(aiml_engine_quit));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_dt",                         jitSymbolAddress(aiml_engine_dt));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_time",                       jitSymbolAddress(aiml_engine_time));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_fps",                        jitSymbolAddress(aiml_engine_fps));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_frame",                      jitSymbolAddress(aiml_engine_frame));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_target_fps",                 jitSymbolAddress(aiml_engine_target_fps));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_platform",                   jitSymbolAddress(aiml_engine_platform));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_screen_size_x",              jitSymbolAddress(aiml_engine_screen_size_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_screen_size_y",              jitSymbolAddress(aiml_engine_screen_size_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_dpi",                        jitSymbolAddress(aiml_engine_dpi));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_is_mobile",                  jitSymbolAddress(aiml_engine_is_mobile));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_is_web",                     jitSymbolAddress(aiml_engine_is_web));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_glfw_window",                jitSymbolAddress(aiml_engine_glfw_window));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_register_input_update",      jitSymbolAddress(aiml_engine_register_input_update));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_create_window",              jitSymbolAddress(&aiml_engine_create_window));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_create_window_fullscreen",   jitSymbolAddress(&aiml_engine_create_window_fullscreen));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_destroy_window",             jitSymbolAddress(&aiml_engine_destroy_window));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_set_title",                  jitSymbolAddress(&aiml_engine_set_title));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_maximize_window",            jitSymbolAddress(&aiml_engine_maximize_window));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_window_size_x",              jitSymbolAddress(&aiml_engine_window_size_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_window_size_y",              jitSymbolAddress(&aiml_engine_window_size_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_make_current",               jitSymbolAddress(&aiml_engine_make_current));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_set_vsync",                  jitSymbolAddress(&aiml_engine_set_vsync));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_run",                        jitSymbolAddress(&aiml_engine_run));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_running",                    jitSymbolAddress(&aiml_engine_running));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_swap",                       jitSymbolAddress(&aiml_engine_swap));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_quit",                       jitSymbolAddress(&aiml_engine_quit));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_dt",                         jitSymbolAddress(&aiml_engine_dt));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_time",                       jitSymbolAddress(&aiml_engine_time));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_fps",                        jitSymbolAddress(&aiml_engine_fps));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_frame",                      jitSymbolAddress(&aiml_engine_frame));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_target_fps",                 jitSymbolAddress(&aiml_engine_target_fps));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_platform",                   jitSymbolAddress(&aiml_engine_platform));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_screen_size_x",              jitSymbolAddress(&aiml_engine_screen_size_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_screen_size_y",              jitSymbolAddress(&aiml_engine_screen_size_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_dpi",                        jitSymbolAddress(&aiml_engine_dpi));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_is_mobile",                  jitSymbolAddress(&aiml_engine_is_mobile));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_is_web",                     jitSymbolAddress(&aiml_engine_is_web));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_glfw_window",                jitSymbolAddress(&aiml_engine_glfw_window));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_register_input_update",      jitSymbolAddress(&aiml_engine_register_input_update));
     // prefab namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_scene_init",                 jitSymbolAddress(aiml_prefab_scene_init));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_register",                   jitSymbolAddress(aiml_prefab_register));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_instantiate",                jitSymbolAddress(aiml_prefab_instantiate));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_destroy",                    jitSymbolAddress(aiml_prefab_destroy));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_pos",                    jitSymbolAddress(aiml_prefab_set_pos));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_pos_rel",                jitSymbolAddress(aiml_prefab_set_pos_rel));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_x",                      jitSymbolAddress(aiml_prefab_get_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_y",                      jitSymbolAddress(aiml_prefab_get_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_scale",                  jitSymbolAddress(aiml_prefab_set_scale));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_scale",                  jitSymbolAddress(aiml_prefab_get_scale));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_rotation",               jitSymbolAddress(aiml_prefab_set_rotation));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_rotation",               jitSymbolAddress(aiml_prefab_get_rotation));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_z",                      jitSymbolAddress(aiml_prefab_set_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_z",                      jitSymbolAddress(aiml_prefab_get_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_visible",                jitSymbolAddress(aiml_prefab_set_visible));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_visible",                jitSymbolAddress(aiml_prefab_get_visible));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_alpha",                  jitSymbolAddress(aiml_prefab_set_alpha));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_alpha",                  jitSymbolAddress(aiml_prefab_get_alpha));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_draggable",              jitSymbolAddress(aiml_prefab_set_draggable));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_layout_hflow",               jitSymbolAddress(aiml_engine_layout_hflow));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_layout_vflow",               jitSymbolAddress(aiml_engine_layout_vflow));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_layout_stack",               jitSymbolAddress(aiml_engine_layout_stack));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_width",                  jitSymbolAddress(aiml_prefab_get_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_height",                 jitSymbolAddress(aiml_prefab_get_height));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_text",                   jitSymbolAddress(aiml_prefab_set_text));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_texture",                jitSymbolAddress(aiml_prefab_set_texture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_color",                  jitSymbolAddress(aiml_prefab_set_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bg_color",               jitSymbolAddress(aiml_prefab_set_bg_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_border_color",           jitSymbolAddress(aiml_prefab_set_border_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_child_visible",          jitSymbolAddress(aiml_prefab_set_child_visible));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_container_set_compact",      jitSymbolAddress(aiml_prefab_container_set_compact));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_row",                   jitSymbolAddress(aiml_prefab_tree_row));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_open",                  jitSymbolAddress(aiml_prefab_tree_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_tree_open",              jitSymbolAddress(aiml_prefab_set_tree_open));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_toggled",               jitSymbolAddress(aiml_prefab_tree_toggled));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_note_thrown_message",               jitSymbolAddress(aiml_note_thrown_message));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child",                      jitSymbolAddress(aiml_prefab_child));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_dock_x",                     jitSymbolAddress(aiml_prefab_dock_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_dock_y",                     jitSymbolAddress(aiml_prefab_dock_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_grid_cell_rect",                 jitSymbolAddress(aiml_ui_grid_cell_rect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_draw_scene",                 jitSymbolAddress(aiml_prefab_draw_scene));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_hit_test",                   jitSymbolAddress(aiml_prefab_hit_test));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_update_hover",               jitSymbolAddress(aiml_prefab_update_hover));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_hovered",                jitSymbolAddress(aiml_prefab_get_hovered));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_is_hovered",                 jitSymbolAddress(aiml_prefab_is_hovered));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_was_clicked",                jitSymbolAddress(aiml_prefab_was_clicked));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_update_drag",                jitSymbolAddress(aiml_prefab_update_drag));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_dragged",                jitSymbolAddress(aiml_prefab_get_dragged));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_cancel_drag",                jitSymbolAddress(aiml_prefab_cancel_drag));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_add_child",                  jitSymbolAddress(aiml_prefab_add_child));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_remove_child",               jitSymbolAddress(aiml_prefab_remove_child));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_clip",                   jitSymbolAddress(aiml_prefab_set_clip));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_scroll",                 jitSymbolAddress(aiml_prefab_set_scroll));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_focus",                  jitSymbolAddress(aiml_prefab_set_focus));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_scroll_to_end",              jitSymbolAddress(aiml_prefab_scroll_to_end));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_scroll_x",               jitSymbolAddress(aiml_prefab_get_scroll_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_scroll_y",               jitSymbolAddress(aiml_prefab_get_scroll_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bar_value",              jitSymbolAddress(aiml_prefab_set_bar_value));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bar_max",                jitSymbolAddress(aiml_prefab_set_bar_max));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bar_fill",               jitSymbolAddress(aiml_prefab_set_bar_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_slider_value",           jitSymbolAddress(aiml_prefab_get_slider_value));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_slider_value",           jitSymbolAddress(aiml_prefab_set_slider_value));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_slider_min",             jitSymbolAddress(aiml_prefab_set_slider_min));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_slider_max",             jitSymbolAddress(aiml_prefab_set_slider_max));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_connect",                    jitSymbolAddress(aiml_prefab_connect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_colors",              jitSymbolAddress(aiml_connector_set_colors));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_highlight",           jitSymbolAddress(aiml_connector_set_highlight));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_width",               jitSymbolAddress(aiml_connector_set_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_bow",                 jitSymbolAddress(aiml_connector_set_bow));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_visible",             jitSymbolAddress(aiml_connector_set_visible));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_z",                   jitSymbolAddress(aiml_connector_set_z));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_port",                jitSymbolAddress(aiml_connector_set_port));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_destroy",                 jitSymbolAddress(aiml_connector_destroy));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_connector_anchor",       jitSymbolAddress(aiml_prefab_set_connector_anchor));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_font",                   jitSymbolAddress(aiml_prefab_set_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_register_callback",          jitSymbolAddress(aiml_prefab_register_callback));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_material_register",                 jitSymbolAddress(aiml_material_register));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_material_register",                 jitSymbolAddress(aiml_material_register));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_text_value",                 jitSymbolAddress(aiml_prefab_text_value));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child_clicked",              jitSymbolAddress(aiml_prefab_child_clicked));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child_focused",              jitSymbolAddress(aiml_prefab_child_focused));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child_checked",              jitSymbolAddress(aiml_prefab_child_checked));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_checked",                jitSymbolAddress(aiml_prefab_set_checked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_scene_init",                 jitSymbolAddress(&aiml_prefab_scene_init));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_register",                   jitSymbolAddress(&aiml_prefab_register));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_instantiate",                jitSymbolAddress(&aiml_prefab_instantiate));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_destroy",                    jitSymbolAddress(&aiml_prefab_destroy));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_pos",                    jitSymbolAddress(&aiml_prefab_set_pos));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_pos_rel",                jitSymbolAddress(&aiml_prefab_set_pos_rel));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_x",                      jitSymbolAddress(&aiml_prefab_get_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_y",                      jitSymbolAddress(&aiml_prefab_get_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_scale",                  jitSymbolAddress(&aiml_prefab_set_scale));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_scale",                  jitSymbolAddress(&aiml_prefab_get_scale));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_rotation",               jitSymbolAddress(&aiml_prefab_set_rotation));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_rotation",               jitSymbolAddress(&aiml_prefab_get_rotation));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_z",                      jitSymbolAddress(&aiml_prefab_set_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_z",                      jitSymbolAddress(&aiml_prefab_get_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_visible",                jitSymbolAddress(&aiml_prefab_set_visible));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_visible",                jitSymbolAddress(&aiml_prefab_get_visible));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_alpha",                  jitSymbolAddress(&aiml_prefab_set_alpha));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_alpha",                  jitSymbolAddress(&aiml_prefab_get_alpha));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_draggable",              jitSymbolAddress(&aiml_prefab_set_draggable));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_layout_hflow",               jitSymbolAddress(&aiml_engine_layout_hflow));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_layout_vflow",               jitSymbolAddress(&aiml_engine_layout_vflow));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_engine_layout_stack",               jitSymbolAddress(&aiml_engine_layout_stack));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_width",                  jitSymbolAddress(&aiml_prefab_get_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_height",                 jitSymbolAddress(&aiml_prefab_get_height));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_text",                   jitSymbolAddress(&aiml_prefab_set_text));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_texture",                jitSymbolAddress(&aiml_prefab_set_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_color",                  jitSymbolAddress(&aiml_prefab_set_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bg_color",               jitSymbolAddress(&aiml_prefab_set_bg_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_border_color",           jitSymbolAddress(&aiml_prefab_set_border_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_child_visible",          jitSymbolAddress(&aiml_prefab_set_child_visible));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_container_set_compact",      jitSymbolAddress(&aiml_prefab_container_set_compact));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_row",                   jitSymbolAddress(&aiml_prefab_tree_row));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_open",                  jitSymbolAddress(&aiml_prefab_tree_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_tree_open",              jitSymbolAddress(&aiml_prefab_set_tree_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_tree_toggled",               jitSymbolAddress(&aiml_prefab_tree_toggled));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_note_thrown_message",               jitSymbolAddress(&aiml_note_thrown_message));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child",                      jitSymbolAddress(&aiml_prefab_child));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_dock_x",                     jitSymbolAddress(&aiml_prefab_dock_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_dock_y",                     jitSymbolAddress(&aiml_prefab_dock_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_grid_cell_rect",                 jitSymbolAddress(&aiml_ui_grid_cell_rect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_draw_scene",                 jitSymbolAddress(&aiml_prefab_draw_scene));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_hit_test",                   jitSymbolAddress(&aiml_prefab_hit_test));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_update_hover",               jitSymbolAddress(&aiml_prefab_update_hover));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_hovered",                jitSymbolAddress(&aiml_prefab_get_hovered));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_is_hovered",                 jitSymbolAddress(&aiml_prefab_is_hovered));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_was_clicked",                jitSymbolAddress(&aiml_prefab_was_clicked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_update_drag",                jitSymbolAddress(&aiml_prefab_update_drag));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_dragged",                jitSymbolAddress(&aiml_prefab_get_dragged));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_cancel_drag",                jitSymbolAddress(&aiml_prefab_cancel_drag));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_add_child",                  jitSymbolAddress(&aiml_prefab_add_child));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_remove_child",               jitSymbolAddress(&aiml_prefab_remove_child));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_clip",                   jitSymbolAddress(&aiml_prefab_set_clip));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_scroll",                 jitSymbolAddress(&aiml_prefab_set_scroll));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_focus",                  jitSymbolAddress(&aiml_prefab_set_focus));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_scroll_to_end",              jitSymbolAddress(&aiml_prefab_scroll_to_end));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_scroll_x",               jitSymbolAddress(&aiml_prefab_get_scroll_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_scroll_y",               jitSymbolAddress(&aiml_prefab_get_scroll_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bar_value",              jitSymbolAddress(&aiml_prefab_set_bar_value));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bar_max",                jitSymbolAddress(&aiml_prefab_set_bar_max));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bar_fill",               jitSymbolAddress(&aiml_prefab_set_bar_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_slider_value",           jitSymbolAddress(&aiml_prefab_get_slider_value));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_slider_value",           jitSymbolAddress(&aiml_prefab_set_slider_value));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_slider_min",             jitSymbolAddress(&aiml_prefab_set_slider_min));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_slider_max",             jitSymbolAddress(&aiml_prefab_set_slider_max));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_connect",                    jitSymbolAddress(&aiml_prefab_connect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_colors",              jitSymbolAddress(&aiml_connector_set_colors));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_highlight",           jitSymbolAddress(&aiml_connector_set_highlight));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_width",               jitSymbolAddress(&aiml_connector_set_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_bow",                 jitSymbolAddress(&aiml_connector_set_bow));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_visible",             jitSymbolAddress(&aiml_connector_set_visible));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_z",                   jitSymbolAddress(&aiml_connector_set_z));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_set_port",                jitSymbolAddress(&aiml_connector_set_port));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_connector_destroy",                 jitSymbolAddress(&aiml_connector_destroy));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_connector_anchor",       jitSymbolAddress(&aiml_prefab_set_connector_anchor));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_font",                   jitSymbolAddress(&aiml_prefab_set_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_register_callback",          jitSymbolAddress(&aiml_prefab_register_callback));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_material_register",                 jitSymbolAddress(&aiml_material_register));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_material_register",                 jitSymbolAddress(&aiml_material_register));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_text_value",                 jitSymbolAddress(&aiml_prefab_text_value));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child_clicked",              jitSymbolAddress(&aiml_prefab_child_clicked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child_focused",              jitSymbolAddress(&aiml_prefab_child_focused));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_child_checked",              jitSymbolAddress(&aiml_prefab_child_checked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_checked",                jitSymbolAddress(&aiml_prefab_set_checked));
     // storage namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_get",                       jitSymbolAddress(aiml_storage_get));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_set",                       jitSymbolAddress(aiml_storage_set));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_delete",                    jitSymbolAddress(aiml_storage_delete));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_has",                       jitSymbolAddress(aiml_storage_has));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_clear",                     jitSymbolAddress(aiml_storage_clear));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_host",                      jitSymbolAddress(aiml_storage_host));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_get",                       jitSymbolAddress(&aiml_storage_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_set",                       jitSymbolAddress(&aiml_storage_set));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_delete",                    jitSymbolAddress(&aiml_storage_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_has",                       jitSymbolAddress(&aiml_storage_has));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_clear",                     jitSymbolAddress(&aiml_storage_clear));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_storage_host",                      jitSymbolAddress(&aiml_storage_host));
     // input namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_type",                  jitSymbolAddress(aiml_input_event_type));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_key",                   jitSymbolAddress(aiml_input_event_key));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_btn",                   jitSymbolAddress(aiml_input_event_btn));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_pos_x",                 jitSymbolAddress(aiml_input_event_pos_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_pos_y",                 jitSymbolAddress(aiml_input_event_pos_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_scroll_x",              jitSymbolAddress(aiml_input_event_scroll_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_scroll_y",              jitSymbolAddress(aiml_input_event_scroll_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_char_",                 jitSymbolAddress(aiml_input_event_char_));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_init",                        jitSymbolAddress(aiml_input_init));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_update",                      jitSymbolAddress(aiml_input_update));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_set_capture",                 jitSymbolAddress(aiml_input_set_capture));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_key_down",                    jitSymbolAddress(aiml_input_key_down));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_key_pressed",                 jitSymbolAddress(aiml_input_key_pressed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_key_released",                jitSymbolAddress(aiml_input_key_released));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_pos_x",                 jitSymbolAddress(aiml_input_mouse_pos_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_pos_y",                 jitSymbolAddress(aiml_input_mouse_pos_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_delta_x",               jitSymbolAddress(aiml_input_mouse_delta_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_delta_y",               jitSymbolAddress(aiml_input_mouse_delta_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_button",                jitSymbolAddress(aiml_input_mouse_button));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_pressed",               jitSymbolAddress(aiml_input_mouse_pressed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_released",              jitSymbolAddress(aiml_input_mouse_released));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_scroll_x",              jitSymbolAddress(aiml_input_mouse_scroll_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_scroll_y",              jitSymbolAddress(aiml_input_mouse_scroll_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_connected",           jitSymbolAddress(aiml_input_gamepad_connected));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_axis",                jitSymbolAddress(aiml_input_gamepad_axis));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_button",              jitSymbolAddress(aiml_input_gamepad_button));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_pressed",             jitSymbolAddress(aiml_input_gamepad_pressed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_has_event",                   jitSymbolAddress(aiml_input_has_event));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_next_event",                  jitSymbolAddress(aiml_input_next_event));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_clear_events",                jitSymbolAddress(aiml_input_clear_events));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_axis",                    jitSymbolAddress(aiml_input_map_axis));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_axis_mouse",              jitSymbolAddress(aiml_input_map_axis_mouse));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_axis_gamepad",            jitSymbolAddress(aiml_input_map_axis_gamepad));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_action",                  jitSymbolAddress(aiml_input_map_action));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_action_mouse",            jitSymbolAddress(aiml_input_map_action_mouse));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_action_gamepad",          jitSymbolAddress(aiml_input_map_action_gamepad));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_unmap",                       jitSymbolAddress(aiml_input_unmap));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_clear_mappings",              jitSymbolAddress(aiml_input_clear_mappings));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_axis",                        jitSymbolAddress(aiml_input_axis));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_action_down",                 jitSymbolAddress(aiml_input_action_down));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_action_pressed",              jitSymbolAddress(aiml_input_action_pressed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_action_released",             jitSymbolAddress(aiml_input_action_released));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_delta_x",              jitSymbolAddress(aiml_input_event_delta_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_delta_y",              jitSymbolAddress(aiml_input_event_delta_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_active",                jitSymbolAddress(aiml_input_drag_active));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_started",               jitSymbolAddress(aiml_input_drag_started));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_ended",                 jitSymbolAddress(aiml_input_drag_ended));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_origin_x",              jitSymbolAddress(aiml_input_drag_origin_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_origin_y",              jitSymbolAddress(aiml_input_drag_origin_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_delta_x",               jitSymbolAddress(aiml_input_drag_delta_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_delta_y",               jitSymbolAddress(aiml_input_drag_delta_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_set_payload",           jitSymbolAddress(aiml_input_drag_set_payload));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_get_payload",           jitSymbolAddress(aiml_input_drag_get_payload));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_set_threshold",         jitSymbolAddress(aiml_input_drag_set_threshold));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_type",                  jitSymbolAddress(&aiml_input_event_type));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_key",                   jitSymbolAddress(&aiml_input_event_key));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_btn",                   jitSymbolAddress(&aiml_input_event_btn));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_pos_x",                 jitSymbolAddress(&aiml_input_event_pos_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_pos_y",                 jitSymbolAddress(&aiml_input_event_pos_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_scroll_x",              jitSymbolAddress(&aiml_input_event_scroll_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_scroll_y",              jitSymbolAddress(&aiml_input_event_scroll_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_char_",                 jitSymbolAddress(&aiml_input_event_char_));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_init",                        jitSymbolAddress(&aiml_input_init));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_update",                      jitSymbolAddress(&aiml_input_update));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_set_capture",                 jitSymbolAddress(&aiml_input_set_capture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_key_down",                    jitSymbolAddress(&aiml_input_key_down));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_key_pressed",                 jitSymbolAddress(&aiml_input_key_pressed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_key_released",                jitSymbolAddress(&aiml_input_key_released));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_pos_x",                 jitSymbolAddress(&aiml_input_mouse_pos_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_pos_y",                 jitSymbolAddress(&aiml_input_mouse_pos_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_delta_x",               jitSymbolAddress(&aiml_input_mouse_delta_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_delta_y",               jitSymbolAddress(&aiml_input_mouse_delta_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_button",                jitSymbolAddress(&aiml_input_mouse_button));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_pressed",               jitSymbolAddress(&aiml_input_mouse_pressed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_released",              jitSymbolAddress(&aiml_input_mouse_released));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_scroll_x",              jitSymbolAddress(&aiml_input_mouse_scroll_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_mouse_scroll_y",              jitSymbolAddress(&aiml_input_mouse_scroll_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_connected",           jitSymbolAddress(&aiml_input_gamepad_connected));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_axis",                jitSymbolAddress(&aiml_input_gamepad_axis));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_button",              jitSymbolAddress(&aiml_input_gamepad_button));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_gamepad_pressed",             jitSymbolAddress(&aiml_input_gamepad_pressed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_has_event",                   jitSymbolAddress(&aiml_input_has_event));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_next_event",                  jitSymbolAddress(&aiml_input_next_event));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_clear_events",                jitSymbolAddress(&aiml_input_clear_events));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_axis",                    jitSymbolAddress(&aiml_input_map_axis));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_axis_mouse",              jitSymbolAddress(&aiml_input_map_axis_mouse));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_axis_gamepad",            jitSymbolAddress(&aiml_input_map_axis_gamepad));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_action",                  jitSymbolAddress(&aiml_input_map_action));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_action_mouse",            jitSymbolAddress(&aiml_input_map_action_mouse));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_map_action_gamepad",          jitSymbolAddress(&aiml_input_map_action_gamepad));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_unmap",                       jitSymbolAddress(&aiml_input_unmap));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_clear_mappings",              jitSymbolAddress(&aiml_input_clear_mappings));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_axis",                        jitSymbolAddress(&aiml_input_axis));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_action_down",                 jitSymbolAddress(&aiml_input_action_down));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_action_pressed",              jitSymbolAddress(&aiml_input_action_pressed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_action_released",             jitSymbolAddress(&aiml_input_action_released));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_delta_x",              jitSymbolAddress(&aiml_input_event_delta_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_event_delta_y",              jitSymbolAddress(&aiml_input_event_delta_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_active",                jitSymbolAddress(&aiml_input_drag_active));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_started",               jitSymbolAddress(&aiml_input_drag_started));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_ended",                 jitSymbolAddress(&aiml_input_drag_ended));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_origin_x",              jitSymbolAddress(&aiml_input_drag_origin_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_origin_y",              jitSymbolAddress(&aiml_input_drag_origin_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_delta_x",               jitSymbolAddress(&aiml_input_drag_delta_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_delta_y",               jitSymbolAddress(&aiml_input_drag_delta_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_set_payload",           jitSymbolAddress(&aiml_input_drag_set_payload));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_get_payload",           jitSymbolAddress(&aiml_input_drag_get_payload));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_input_drag_set_threshold",         jitSymbolAddress(&aiml_input_drag_set_threshold));
     // audio namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_init",                              jitSymbolAddress(aiml_audio_init));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_shutdown",                          jitSymbolAddress(aiml_audio_shutdown));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_set_volume",                        jitSymbolAddress(aiml_audio_set_volume));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_load",                              jitSymbolAddress(aiml_audio_load));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_load_stream",                       jitSymbolAddress(aiml_audio_load_stream));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_create_group",                      jitSymbolAddress(aiml_audio_create_group));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_play",                        jitSymbolAddress(aiml_audio_sound_play));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_pause",                       jitSymbolAddress(aiml_audio_sound_pause));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_stop",                        jitSymbolAddress(aiml_audio_sound_stop));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_loop",                    jitSymbolAddress(aiml_audio_sound_set_loop));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_volume",                  jitSymbolAddress(aiml_audio_sound_set_volume));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_pitch",                   jitSymbolAddress(aiml_audio_sound_set_pitch));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_pan",                     jitSymbolAddress(aiml_audio_sound_set_pan));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_seek",                        jitSymbolAddress(aiml_audio_sound_seek));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_free",                        jitSymbolAddress(aiml_audio_sound_free));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_is_playing",                  jitSymbolAddress(aiml_audio_sound_is_playing));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_is_finished",                 jitSymbolAddress(aiml_audio_sound_is_finished));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_duration",                    jitSymbolAddress(aiml_audio_sound_duration));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_position",                    jitSymbolAddress(aiml_audio_sound_position));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_group",                   jitSymbolAddress(aiml_audio_sound_set_group));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_position",                jitSymbolAddress(aiml_audio_sound_set_position));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_velocity",                jitSymbolAddress(aiml_audio_sound_set_velocity));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_attenuation",             jitSymbolAddress(aiml_audio_sound_set_attenuation));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_spatialization",          jitSymbolAddress(aiml_audio_sound_set_spatialization));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_directional_attenuation", jitSymbolAddress(aiml_audio_sound_set_directional_attenuation));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_set_volume",                  jitSymbolAddress(aiml_audio_group_set_volume));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_pause_all",                   jitSymbolAddress(aiml_audio_group_pause_all));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_resume_all",                  jitSymbolAddress(aiml_audio_group_resume_all));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_stop_all",                    jitSymbolAddress(aiml_audio_group_stop_all));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_set_listener",                      jitSymbolAddress(aiml_audio_set_listener));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_set_listener_velocity",             jitSymbolAddress(aiml_audio_set_listener_velocity));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_init",                              jitSymbolAddress(&aiml_audio_init));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_shutdown",                          jitSymbolAddress(&aiml_audio_shutdown));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_set_volume",                        jitSymbolAddress(&aiml_audio_set_volume));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_load",                              jitSymbolAddress(&aiml_audio_load));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_load_stream",                       jitSymbolAddress(&aiml_audio_load_stream));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_create_group",                      jitSymbolAddress(&aiml_audio_create_group));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_play",                        jitSymbolAddress(&aiml_audio_sound_play));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_pause",                       jitSymbolAddress(&aiml_audio_sound_pause));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_stop",                        jitSymbolAddress(&aiml_audio_sound_stop));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_loop",                    jitSymbolAddress(&aiml_audio_sound_set_loop));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_volume",                  jitSymbolAddress(&aiml_audio_sound_set_volume));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_pitch",                   jitSymbolAddress(&aiml_audio_sound_set_pitch));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_pan",                     jitSymbolAddress(&aiml_audio_sound_set_pan));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_seek",                        jitSymbolAddress(&aiml_audio_sound_seek));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_free",                        jitSymbolAddress(&aiml_audio_sound_free));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_is_playing",                  jitSymbolAddress(&aiml_audio_sound_is_playing));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_is_finished",                 jitSymbolAddress(&aiml_audio_sound_is_finished));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_duration",                    jitSymbolAddress(&aiml_audio_sound_duration));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_position",                    jitSymbolAddress(&aiml_audio_sound_position));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_group",                   jitSymbolAddress(&aiml_audio_sound_set_group));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_position",                jitSymbolAddress(&aiml_audio_sound_set_position));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_velocity",                jitSymbolAddress(&aiml_audio_sound_set_velocity));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_attenuation",             jitSymbolAddress(&aiml_audio_sound_set_attenuation));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_spatialization",          jitSymbolAddress(&aiml_audio_sound_set_spatialization));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_sound_set_directional_attenuation", jitSymbolAddress(&aiml_audio_sound_set_directional_attenuation));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_set_volume",                  jitSymbolAddress(&aiml_audio_group_set_volume));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_pause_all",                   jitSymbolAddress(&aiml_audio_group_pause_all));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_resume_all",                  jitSymbolAddress(&aiml_audio_group_resume_all));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_group_stop_all",                    jitSymbolAddress(&aiml_audio_group_stop_all));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_set_listener",                      jitSymbolAddress(&aiml_audio_set_listener));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_audio_set_listener_velocity",             jitSymbolAddress(&aiml_audio_set_listener_velocity));
     // mirror namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_listen",                     jitSymbolAddress(aiml_mirror_listen));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_listen_max",                 jitSymbolAddress(aiml_mirror_listen_max));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_connect",                    jitSymbolAddress(aiml_mirror_connect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_connect_timeout",            jitSymbolAddress(aiml_mirror_connect_timeout));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_close",              jitSymbolAddress(aiml_mirror_session_close));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_update",             jitSymbolAddress(aiml_mirror_session_update));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_is_connected",       jitSymbolAddress(aiml_mirror_session_is_connected));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_peer_count",         jitSymbolAddress(aiml_mirror_session_peer_count));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_snapshot_revision",  jitSymbolAddress(aiml_mirror_session_snapshot_revision));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_snapshot_error",     jitSymbolAddress(aiml_mirror_session_snapshot_error));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register",            jitSymbolAddress(aiml_mirror_session_register));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register_id",         jitSymbolAddress(aiml_mirror_session_register_id));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register_typed",      jitSymbolAddress(aiml_mirror_session_register_typed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register_id_typed",   jitSymbolAddress(aiml_mirror_session_register_id_typed));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_unregister",         jitSymbolAddress(aiml_mirror_session_unregister));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_has_event",          jitSymbolAddress(aiml_mirror_session_has_event));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_next_event",         jitSymbolAddress(aiml_mirror_session_next_event));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_set_sync_rate",      jitSymbolAddress(aiml_mirror_session_set_sync_rate));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_sync_now",           jitSymbolAddress(aiml_mirror_session_sync_now));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_set_sync_mode",      jitSymbolAddress(aiml_mirror_session_set_sync_mode));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_set_rpc_target",     jitSymbolAddress(aiml_mirror_session_set_rpc_target));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_event_type",                 jitSymbolAddress(aiml_mirror_event_type));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_type_enum",                  jitSymbolAddress(aiml_mirror_type_enum));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_event_peer",                 jitSymbolAddress(aiml_mirror_event_peer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_event_net_id",               jitSymbolAddress(aiml_mirror_event_net_id));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_send_rpc",           jitSymbolAddress(aiml_mirror_session_send_rpc));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_send_rpc_model",     jitSymbolAddress(aiml_mirror_session_send_rpc_model));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_send_and_await",     jitSymbolAddress(aiml_mirror_session_send_and_await));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_rpc_event_decode_into",             jitSymbolAddress(aiml_rpc_event_decode_into));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_has_rpc",            jitSymbolAddress(aiml_mirror_session_has_rpc));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_next_rpc",           jitSymbolAddress(aiml_mirror_session_next_rpc));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_poll_event",         jitSymbolAddress(aiml_mirror_session_poll_event));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_poll_rpc",           jitSymbolAddress(aiml_mirror_session_poll_rpc));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_listen",                     jitSymbolAddress(&aiml_mirror_listen));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_listen_max",                 jitSymbolAddress(&aiml_mirror_listen_max));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_connect",                    jitSymbolAddress(&aiml_mirror_connect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_connect_timeout",            jitSymbolAddress(&aiml_mirror_connect_timeout));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_close",              jitSymbolAddress(&aiml_mirror_session_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_update",             jitSymbolAddress(&aiml_mirror_session_update));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_is_connected",       jitSymbolAddress(&aiml_mirror_session_is_connected));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_peer_count",         jitSymbolAddress(&aiml_mirror_session_peer_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_snapshot_revision",  jitSymbolAddress(&aiml_mirror_session_snapshot_revision));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_snapshot_error",     jitSymbolAddress(&aiml_mirror_session_snapshot_error));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register",            jitSymbolAddress(&aiml_mirror_session_register));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register_id",         jitSymbolAddress(&aiml_mirror_session_register_id));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register_typed",      jitSymbolAddress(&aiml_mirror_session_register_typed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_register_id_typed",   jitSymbolAddress(&aiml_mirror_session_register_id_typed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_unregister",         jitSymbolAddress(&aiml_mirror_session_unregister));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_has_event",          jitSymbolAddress(&aiml_mirror_session_has_event));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_next_event",         jitSymbolAddress(&aiml_mirror_session_next_event));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_set_sync_rate",      jitSymbolAddress(&aiml_mirror_session_set_sync_rate));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_sync_now",           jitSymbolAddress(&aiml_mirror_session_sync_now));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_set_sync_mode",      jitSymbolAddress(&aiml_mirror_session_set_sync_mode));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_set_rpc_target",     jitSymbolAddress(&aiml_mirror_session_set_rpc_target));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_event_type",                 jitSymbolAddress(&aiml_mirror_event_type));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_type_enum",                  jitSymbolAddress(&aiml_mirror_type_enum));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_event_peer",                 jitSymbolAddress(&aiml_mirror_event_peer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_event_net_id",               jitSymbolAddress(&aiml_mirror_event_net_id));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_send_rpc",           jitSymbolAddress(&aiml_mirror_session_send_rpc));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_send_rpc_model",     jitSymbolAddress(&aiml_mirror_session_send_rpc_model));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_send_and_await",     jitSymbolAddress(&aiml_mirror_session_send_and_await));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_rpc_event_decode_into",             jitSymbolAddress(&aiml_rpc_event_decode_into));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_has_rpc",            jitSymbolAddress(&aiml_mirror_session_has_rpc));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_next_rpc",           jitSymbolAddress(&aiml_mirror_session_next_rpc));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_poll_event",         jitSymbolAddress(&aiml_mirror_session_poll_event));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_mirror_session_poll_rpc",           jitSymbolAddress(&aiml_mirror_session_poll_rpc));
     // ui namespace
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_init",                           jitSymbolAddress(aiml_ui_init));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin",                          jitSymbolAddress(aiml_ui_begin));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end",                            jitSymbolAddress(aiml_ui_end));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin_grid",                     jitSymbolAddress(aiml_ui_begin_grid));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end_grid",                       jitSymbolAddress(aiml_ui_end_grid));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_gap",                        jitSymbolAddress(aiml_ui_set_gap));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin_cell",                     jitSymbolAddress(aiml_ui_begin_cell));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end_cell",                       jitSymbolAddress(aiml_ui_end_cell));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_align",                      jitSymbolAddress(aiml_ui_set_align));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_scroll",                     jitSymbolAddress(aiml_ui_set_scroll));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label",                          jitSymbolAddress(aiml_ui_label));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_colored",                  jitSymbolAddress(aiml_ui_label_colored));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_text_input",                     jitSymbolAddress(aiml_ui_text_input));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_text_area",                      jitSymbolAddress(aiml_ui_text_area));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button",                         jitSymbolAddress(aiml_ui_button));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_icon",                    jitSymbolAddress(aiml_ui_button_icon));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_checkbox",                       jitSymbolAddress(aiml_ui_checkbox));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_spinbox",                        jitSymbolAddress(aiml_ui_spinbox));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_toggle",                         jitSymbolAddress(aiml_ui_toggle));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_radio",                          jitSymbolAddress(aiml_ui_radio));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider",                         jitSymbolAddress(aiml_ui_slider));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_int",                     jitSymbolAddress(aiml_ui_slider_int));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_drag_f32",                       jitSymbolAddress(aiml_ui_drag_f32));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_bar",                   jitSymbolAddress(aiml_ui_progress_bar));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_bar_colored",           jitSymbolAddress(aiml_ui_progress_bar_colored));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_image",                          jitSymbolAddress(aiml_ui_image));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_image_sized",                    jitSymbolAddress(aiml_ui_image_sized));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_rect",                           jitSymbolAddress(aiml_ui_rect));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_rect_rounded",                   jitSymbolAddress(aiml_ui_rect_rounded));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_separator",                      jitSymbolAddress(aiml_ui_separator));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_spacer",                         jitSymbolAddress(aiml_ui_spacer));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_same_line",                      jitSymbolAddress(aiml_ui_same_line));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_newline",                        jitSymbolAddress(aiml_ui_newline));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin_notebook",                jitSymbolAddress(aiml_ui_begin_notebook));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_notebook_tab",                  jitSymbolAddress(aiml_ui_notebook_tab));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end_notebook",                  jitSymbolAddress(aiml_ui_end_notebook));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_notebook_remove_clicked",       jitSymbolAddress(aiml_ui_notebook_remove_clicked));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_push_style",                     jitSymbolAddress(aiml_ui_push_style));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_pop_style",                      jitSymbolAddress(aiml_ui_pop_style));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_default_style",              jitSymbolAddress(aiml_ui_set_default_style));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_copy_current_style",             jitSymbolAddress(aiml_ui_copy_current_style));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_load_font",                      jitSymbolAddress(aiml_ui_load_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_load_font_default",              jitSymbolAddress(aiml_ui_load_font_default));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_default_font",               jitSymbolAddress(aiml_ui_set_default_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_init",                           jitSymbolAddress(&aiml_ui_init));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin",                          jitSymbolAddress(&aiml_ui_begin));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end",                            jitSymbolAddress(&aiml_ui_end));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin_grid",                     jitSymbolAddress(&aiml_ui_begin_grid));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end_grid",                       jitSymbolAddress(&aiml_ui_end_grid));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_gap",                        jitSymbolAddress(&aiml_ui_set_gap));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin_cell",                     jitSymbolAddress(&aiml_ui_begin_cell));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end_cell",                       jitSymbolAddress(&aiml_ui_end_cell));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_align",                      jitSymbolAddress(&aiml_ui_set_align));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_scroll",                     jitSymbolAddress(&aiml_ui_set_scroll));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label",                          jitSymbolAddress(&aiml_ui_label));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_colored",                  jitSymbolAddress(&aiml_ui_label_colored));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_text_input",                     jitSymbolAddress(&aiml_ui_text_input));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_text_area",                      jitSymbolAddress(&aiml_ui_text_area));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button",                         jitSymbolAddress(&aiml_ui_button));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_icon",                    jitSymbolAddress(&aiml_ui_button_icon));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_checkbox",                       jitSymbolAddress(&aiml_ui_checkbox));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_spinbox",                        jitSymbolAddress(&aiml_ui_spinbox));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_toggle",                         jitSymbolAddress(&aiml_ui_toggle));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_radio",                          jitSymbolAddress(&aiml_ui_radio));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider",                         jitSymbolAddress(&aiml_ui_slider));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_int",                     jitSymbolAddress(&aiml_ui_slider_int));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_drag_f32",                       jitSymbolAddress(&aiml_ui_drag_f32));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_bar",                   jitSymbolAddress(&aiml_ui_progress_bar));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_bar_colored",           jitSymbolAddress(&aiml_ui_progress_bar_colored));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_image",                          jitSymbolAddress(&aiml_ui_image));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_image_sized",                    jitSymbolAddress(&aiml_ui_image_sized));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_rect",                           jitSymbolAddress(&aiml_ui_rect));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_rect_rounded",                   jitSymbolAddress(&aiml_ui_rect_rounded));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_separator",                      jitSymbolAddress(&aiml_ui_separator));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_spacer",                         jitSymbolAddress(&aiml_ui_spacer));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_same_line",                      jitSymbolAddress(&aiml_ui_same_line));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_newline",                        jitSymbolAddress(&aiml_ui_newline));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_begin_notebook",                jitSymbolAddress(&aiml_ui_begin_notebook));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_notebook_tab",                  jitSymbolAddress(&aiml_ui_notebook_tab));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_end_notebook",                  jitSymbolAddress(&aiml_ui_end_notebook));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_notebook_remove_clicked",       jitSymbolAddress(&aiml_ui_notebook_remove_clicked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_push_style",                     jitSymbolAddress(&aiml_ui_push_style));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_pop_style",                      jitSymbolAddress(&aiml_ui_pop_style));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_default_style",              jitSymbolAddress(&aiml_ui_set_default_style));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_copy_current_style",             jitSymbolAddress(&aiml_ui_copy_current_style));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_load_font",                      jitSymbolAddress(&aiml_ui_load_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_load_font_default",              jitSymbolAddress(&aiml_ui_load_font_default));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_set_default_font",               jitSymbolAddress(&aiml_ui_set_default_font));
     // Widget style preset factories
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_new",               jitSymbolAddress(aiml_ui_slider_style_new));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_new",               jitSymbolAddress(aiml_ui_button_style_new));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_new",                jitSymbolAddress(aiml_ui_label_style_new));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_new",             jitSymbolAddress(aiml_ui_progress_style_new));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_new",                jitSymbolAddress(aiml_ui_panel_style_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_new",               jitSymbolAddress(&aiml_ui_slider_style_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_new",               jitSymbolAddress(&aiml_ui_button_style_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_new",                jitSymbolAddress(&aiml_ui_label_style_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_new",             jitSymbolAddress(&aiml_ui_progress_style_new));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_new",                jitSymbolAddress(&aiml_ui_panel_style_new));
     // Slider style setters
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_thumb",         jitSymbolAddress(aiml_ui_slider_style_set_thumb));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_track",         jitSymbolAddress(aiml_ui_slider_style_set_track));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_color",         jitSymbolAddress(aiml_ui_slider_style_set_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_bg_color",      jitSymbolAddress(aiml_ui_slider_style_set_bg_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_hover_color",   jitSymbolAddress(aiml_ui_slider_style_set_hover_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_active_color",  jitSymbolAddress(aiml_ui_slider_style_set_active_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_border_color",  jitSymbolAddress(aiml_ui_slider_style_set_border_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_corner_radius", jitSymbolAddress(aiml_ui_slider_style_set_corner_radius));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_border_width",  jitSymbolAddress(aiml_ui_slider_style_set_border_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_font",          jitSymbolAddress(aiml_ui_slider_style_set_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_padding_x",     jitSymbolAddress(aiml_ui_slider_style_set_padding_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_padding_y",     jitSymbolAddress(aiml_ui_slider_style_set_padding_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_size_w",        jitSymbolAddress(aiml_ui_slider_style_set_size_w));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_size_h",        jitSymbolAddress(aiml_ui_slider_style_set_size_h));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_thumb",         jitSymbolAddress(&aiml_ui_slider_style_set_thumb));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_track",         jitSymbolAddress(&aiml_ui_slider_style_set_track));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_color",         jitSymbolAddress(&aiml_ui_slider_style_set_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_bg_color",      jitSymbolAddress(&aiml_ui_slider_style_set_bg_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_hover_color",   jitSymbolAddress(&aiml_ui_slider_style_set_hover_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_active_color",  jitSymbolAddress(&aiml_ui_slider_style_set_active_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_border_color",  jitSymbolAddress(&aiml_ui_slider_style_set_border_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_corner_radius", jitSymbolAddress(&aiml_ui_slider_style_set_corner_radius));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_border_width",  jitSymbolAddress(&aiml_ui_slider_style_set_border_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_font",          jitSymbolAddress(&aiml_ui_slider_style_set_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_padding_x",     jitSymbolAddress(&aiml_ui_slider_style_set_padding_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_padding_y",     jitSymbolAddress(&aiml_ui_slider_style_set_padding_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_size_w",        jitSymbolAddress(&aiml_ui_slider_style_set_size_w));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_slider_style_set_size_h",        jitSymbolAddress(&aiml_ui_slider_style_set_size_h));
     // Button style setters
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_bg",            jitSymbolAddress(aiml_ui_button_style_set_bg));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_hover",         jitSymbolAddress(aiml_ui_button_style_set_hover));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_active",        jitSymbolAddress(aiml_ui_button_style_set_active));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_color",         jitSymbolAddress(aiml_ui_button_style_set_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_bg_color",      jitSymbolAddress(aiml_ui_button_style_set_bg_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_hover_color",   jitSymbolAddress(aiml_ui_button_style_set_hover_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_active_color",  jitSymbolAddress(aiml_ui_button_style_set_active_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_border_color",  jitSymbolAddress(aiml_ui_button_style_set_border_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_corner_radius", jitSymbolAddress(aiml_ui_button_style_set_corner_radius));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_border_width",  jitSymbolAddress(aiml_ui_button_style_set_border_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_font",          jitSymbolAddress(aiml_ui_button_style_set_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_padding_x",     jitSymbolAddress(aiml_ui_button_style_set_padding_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_padding_y",     jitSymbolAddress(aiml_ui_button_style_set_padding_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_size_w",        jitSymbolAddress(aiml_ui_button_style_set_size_w));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_size_h",        jitSymbolAddress(aiml_ui_button_style_set_size_h));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_bg",            jitSymbolAddress(&aiml_ui_button_style_set_bg));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_hover",         jitSymbolAddress(&aiml_ui_button_style_set_hover));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_active",        jitSymbolAddress(&aiml_ui_button_style_set_active));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_color",         jitSymbolAddress(&aiml_ui_button_style_set_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_bg_color",      jitSymbolAddress(&aiml_ui_button_style_set_bg_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_hover_color",   jitSymbolAddress(&aiml_ui_button_style_set_hover_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_active_color",  jitSymbolAddress(&aiml_ui_button_style_set_active_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_border_color",  jitSymbolAddress(&aiml_ui_button_style_set_border_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_corner_radius", jitSymbolAddress(&aiml_ui_button_style_set_corner_radius));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_border_width",  jitSymbolAddress(&aiml_ui_button_style_set_border_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_font",          jitSymbolAddress(&aiml_ui_button_style_set_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_padding_x",     jitSymbolAddress(&aiml_ui_button_style_set_padding_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_padding_y",     jitSymbolAddress(&aiml_ui_button_style_set_padding_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_size_w",        jitSymbolAddress(&aiml_ui_button_style_set_size_w));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_button_style_set_size_h",        jitSymbolAddress(&aiml_ui_button_style_set_size_h));
     // Label style setters
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_color",          jitSymbolAddress(aiml_ui_label_style_set_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_bg_color",       jitSymbolAddress(aiml_ui_label_style_set_bg_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_hover_color",    jitSymbolAddress(aiml_ui_label_style_set_hover_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_active_color",   jitSymbolAddress(aiml_ui_label_style_set_active_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_border_color",   jitSymbolAddress(aiml_ui_label_style_set_border_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_corner_radius",  jitSymbolAddress(aiml_ui_label_style_set_corner_radius));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_border_width",   jitSymbolAddress(aiml_ui_label_style_set_border_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_font",           jitSymbolAddress(aiml_ui_label_style_set_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_padding_x",      jitSymbolAddress(aiml_ui_label_style_set_padding_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_padding_y",      jitSymbolAddress(aiml_ui_label_style_set_padding_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_size_w",         jitSymbolAddress(aiml_ui_label_style_set_size_w));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_size_h",         jitSymbolAddress(aiml_ui_label_style_set_size_h));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_color",          jitSymbolAddress(&aiml_ui_label_style_set_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_bg_color",       jitSymbolAddress(&aiml_ui_label_style_set_bg_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_hover_color",    jitSymbolAddress(&aiml_ui_label_style_set_hover_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_active_color",   jitSymbolAddress(&aiml_ui_label_style_set_active_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_border_color",   jitSymbolAddress(&aiml_ui_label_style_set_border_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_corner_radius",  jitSymbolAddress(&aiml_ui_label_style_set_corner_radius));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_border_width",   jitSymbolAddress(&aiml_ui_label_style_set_border_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_font",           jitSymbolAddress(&aiml_ui_label_style_set_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_padding_x",      jitSymbolAddress(&aiml_ui_label_style_set_padding_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_padding_y",      jitSymbolAddress(&aiml_ui_label_style_set_padding_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_size_w",         jitSymbolAddress(&aiml_ui_label_style_set_size_w));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_label_style_set_size_h",         jitSymbolAddress(&aiml_ui_label_style_set_size_h));
     // Progress style setters
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_fill",        jitSymbolAddress(aiml_ui_progress_style_set_fill));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_bg_tex",      jitSymbolAddress(aiml_ui_progress_style_set_bg_tex));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_color",       jitSymbolAddress(aiml_ui_progress_style_set_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_bg_color",    jitSymbolAddress(aiml_ui_progress_style_set_bg_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_hover_color", jitSymbolAddress(aiml_ui_progress_style_set_hover_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_active_color",jitSymbolAddress(aiml_ui_progress_style_set_active_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_border_color",jitSymbolAddress(aiml_ui_progress_style_set_border_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_corner_radius",jitSymbolAddress(aiml_ui_progress_style_set_corner_radius));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_border_width",jitSymbolAddress(aiml_ui_progress_style_set_border_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_font",        jitSymbolAddress(aiml_ui_progress_style_set_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_padding_x",   jitSymbolAddress(aiml_ui_progress_style_set_padding_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_padding_y",   jitSymbolAddress(aiml_ui_progress_style_set_padding_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_size_w",      jitSymbolAddress(aiml_ui_progress_style_set_size_w));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_size_h",      jitSymbolAddress(aiml_ui_progress_style_set_size_h));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_fill",        jitSymbolAddress(&aiml_ui_progress_style_set_fill));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_bg_tex",      jitSymbolAddress(&aiml_ui_progress_style_set_bg_tex));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_color",       jitSymbolAddress(&aiml_ui_progress_style_set_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_bg_color",    jitSymbolAddress(&aiml_ui_progress_style_set_bg_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_hover_color", jitSymbolAddress(&aiml_ui_progress_style_set_hover_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_active_color",jitSymbolAddress(&aiml_ui_progress_style_set_active_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_border_color",jitSymbolAddress(&aiml_ui_progress_style_set_border_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_corner_radius",jitSymbolAddress(&aiml_ui_progress_style_set_corner_radius));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_border_width",jitSymbolAddress(&aiml_ui_progress_style_set_border_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_font",        jitSymbolAddress(&aiml_ui_progress_style_set_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_padding_x",   jitSymbolAddress(&aiml_ui_progress_style_set_padding_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_padding_y",   jitSymbolAddress(&aiml_ui_progress_style_set_padding_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_size_w",      jitSymbolAddress(&aiml_ui_progress_style_set_size_w));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_progress_style_set_size_h",      jitSymbolAddress(&aiml_ui_progress_style_set_size_h));
     // Panel style setters
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_bg_tex",         jitSymbolAddress(aiml_ui_panel_style_set_bg_tex));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_color",          jitSymbolAddress(aiml_ui_panel_style_set_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_bg_color",       jitSymbolAddress(aiml_ui_panel_style_set_bg_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_hover_color",    jitSymbolAddress(aiml_ui_panel_style_set_hover_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_active_color",   jitSymbolAddress(aiml_ui_panel_style_set_active_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_border_color",   jitSymbolAddress(aiml_ui_panel_style_set_border_color));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_corner_radius",  jitSymbolAddress(aiml_ui_panel_style_set_corner_radius));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_border_width",   jitSymbolAddress(aiml_ui_panel_style_set_border_width));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_font",           jitSymbolAddress(aiml_ui_panel_style_set_font));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_padding_x",      jitSymbolAddress(aiml_ui_panel_style_set_padding_x));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_padding_y",      jitSymbolAddress(aiml_ui_panel_style_set_padding_y));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_size_w",         jitSymbolAddress(aiml_ui_panel_style_set_size_w));
-    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_size_h",         jitSymbolAddress(aiml_ui_panel_style_set_size_h));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_bg_tex",         jitSymbolAddress(&aiml_ui_panel_style_set_bg_tex));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_color",          jitSymbolAddress(&aiml_ui_panel_style_set_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_bg_color",       jitSymbolAddress(&aiml_ui_panel_style_set_bg_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_hover_color",    jitSymbolAddress(&aiml_ui_panel_style_set_hover_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_active_color",   jitSymbolAddress(&aiml_ui_panel_style_set_active_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_border_color",   jitSymbolAddress(&aiml_ui_panel_style_set_border_color));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_corner_radius",  jitSymbolAddress(&aiml_ui_panel_style_set_corner_radius));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_border_width",   jitSymbolAddress(&aiml_ui_panel_style_set_border_width));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_font",           jitSymbolAddress(&aiml_ui_panel_style_set_font));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_padding_x",      jitSymbolAddress(&aiml_ui_panel_style_set_padding_x));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_padding_y",      jitSymbolAddress(&aiml_ui_panel_style_set_padding_y));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_size_w",         jitSymbolAddress(&aiml_ui_panel_style_set_size_w));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_ui_panel_style_set_size_h",         jitSymbolAddress(&aiml_ui_panel_style_set_size_h));
     // libm scalar functions (resolved from libc.so at runtime, but AddSymbol ensures JIT finds them)
-    llvm::sys::DynamicLibrary::AddSymbol("sinf",   jitSymbolAddress(sinf));
-    llvm::sys::DynamicLibrary::AddSymbol("cosf",   jitSymbolAddress(cosf));
-    llvm::sys::DynamicLibrary::AddSymbol("tanf",   jitSymbolAddress(tanf));
-    llvm::sys::DynamicLibrary::AddSymbol("asinf",  jitSymbolAddress(asinf));
-    llvm::sys::DynamicLibrary::AddSymbol("acosf",  jitSymbolAddress(acosf));
-    llvm::sys::DynamicLibrary::AddSymbol("sqrtf",  jitSymbolAddress(sqrtf));
-    llvm::sys::DynamicLibrary::AddSymbol("logf",   jitSymbolAddress(logf));
-    llvm::sys::DynamicLibrary::AddSymbol("log2f",  jitSymbolAddress(log2f));
-    llvm::sys::DynamicLibrary::AddSymbol("floorf", jitSymbolAddress(floorf));
-    llvm::sys::DynamicLibrary::AddSymbol("ceilf",  jitSymbolAddress(ceilf));
-    llvm::sys::DynamicLibrary::AddSymbol("roundf", jitSymbolAddress(roundf));
-    llvm::sys::DynamicLibrary::AddSymbol("fabsf",  jitSymbolAddress(fabsf));
-    llvm::sys::DynamicLibrary::AddSymbol("atan2f", jitSymbolAddress(atan2f));
-    llvm::sys::DynamicLibrary::AddSymbol("powf",   jitSymbolAddress(powf));
-    llvm::sys::DynamicLibrary::AddSymbol("fmodf",  jitSymbolAddress(fmodf));
+    llvm::sys::DynamicLibrary::AddSymbol("sinf",   jitSymbolAddress(&sinf));
+    llvm::sys::DynamicLibrary::AddSymbol("cosf",   jitSymbolAddress(&cosf));
+    llvm::sys::DynamicLibrary::AddSymbol("tanf",   jitSymbolAddress(&tanf));
+    llvm::sys::DynamicLibrary::AddSymbol("asinf",  jitSymbolAddress(&asinf));
+    llvm::sys::DynamicLibrary::AddSymbol("acosf",  jitSymbolAddress(&acosf));
+    llvm::sys::DynamicLibrary::AddSymbol("sqrtf",  jitSymbolAddress(&sqrtf));
+    llvm::sys::DynamicLibrary::AddSymbol("logf",   jitSymbolAddress(&logf));
+    llvm::sys::DynamicLibrary::AddSymbol("log2f",  jitSymbolAddress(&log2f));
+    llvm::sys::DynamicLibrary::AddSymbol("floorf", jitSymbolAddress(&floorf));
+    llvm::sys::DynamicLibrary::AddSymbol("ceilf",  jitSymbolAddress(&ceilf));
+    llvm::sys::DynamicLibrary::AddSymbol("roundf", jitSymbolAddress(&roundf));
+    llvm::sys::DynamicLibrary::AddSymbol("fabsf",  jitSymbolAddress(&fabsf));
+    llvm::sys::DynamicLibrary::AddSymbol("atan2f", jitSymbolAddress(&atan2f));
+    llvm::sys::DynamicLibrary::AddSymbol("powf",   jitSymbolAddress(&powf));
+    llvm::sys::DynamicLibrary::AddSymbol("fmodf",  jitSymbolAddress(&fmodf));
 
     std::string errStr;
     if (!module_) {
@@ -3873,7 +3889,7 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
     LOG_DEBUG("Found main. Running...");
 
     // Explicitly add printf
-    llvm::sys::DynamicLibrary::AddSymbol("printf", jitSymbolAddress(printf));
+    llvm::sys::DynamicLibrary::AddSymbol("printf", jitSymbolAddress(&printf));
 
     LOG_DEBUG("Running main...");
 
@@ -4227,7 +4243,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     // Emit into a temp file and publish by rename only if the import (and its own
     // imports) compiled cleanly: a failed compile must never become a cache hit, and
     // concurrent runs only ever see complete objects (spec/37 §3).
-    const int errorsBefore = Logger::instance().errorCount();
+    const int32_t errorsBefore = Logger::instance().errorCount();
     subCompiler.compile(path, "/dev/null");
     if (!reportPrefabsMode && Logger::instance().errorCount() == errorsBefore) {
         const std::string tmpPath = objPath + ".tmp." + std::to_string(getpid());

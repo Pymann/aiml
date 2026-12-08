@@ -118,24 +118,23 @@ typedef struct {
     int32_t _pad;      // padding — must be 0
 } AimlTypeNode;
 
-int  aiml_ser_set_rpc(int on);   // spec/44_5: typed-RPC header on encode (save/restore)
-int  aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNode* nodes, int32_t n_nodes);
+int32_t  aiml_ser_set_rpc(int32_t on);   // spec/44_5: typed-RPC header on encode (save/restore)
+int32_t  aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNode* nodes, int32_t n_nodes);
 // spec/44_5 (AP1) size-aware decode for untrusted blobs (exact length, bounded nesting/allocation).
-int  aiml_ser_decode_sized(const char* blob, size_t blob_size, void* out,
+int32_t  aiml_ser_decode_sized(const char* blob, size_t blob_size, void* out,
                            const AimlTypeNode* nodes, int32_t n_nodes);
-int  aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, void* out, size_t out_size,
-                              const AimlTypeNode* nodes, int32_t n_nodes, int release_old);
-int  aiml_ser_rpc_blob_matches_sized(const char* blob, size_t blob_size,
+int32_t  aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, void* out, size_t out_size,
+                              const AimlTypeNode* nodes, int32_t n_nodes, int32_t release_old);
+int32_t  aiml_ser_rpc_blob_matches_sized(const char* blob, size_t blob_size,
                                      const AimlTypeNode* nodes, int32_t n_nodes);
 // spec/44_5 §10 DELTA format 2: wire-mode blob [len][RPC magic][structural fp][fields] (caller frees).
 char* aiml_ser_encode_wire(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes);
 // Transactional DELTA apply: 0 ok, -1 decode error, -2 missing magic / foreign fingerprint.
 // `out` must be a fully initialised model owned by the caller; its previous heap is released
 // only on success, on failure it is untouched.
-int   aiml_ser_decode_delta_tx(const char* blob, size_t blob_size, void* out, size_t out_size,
-                               const AimlTypeNode* nodes, int32_t n_nodes);
+int32_t   aiml_ser_decode_delta_tx(const char* blob, size_t len, void* out, size_t out_size, const AimlTypeNode* nodes, int32_t n_nodes);
 // 1 if the descriptor can travel as a DELTA (no recursive PTR_REF / weak / tensor / resource leaf).
-int   aiml_ser_wire_syncable(const AimlTypeNode* nodes, int32_t n_nodes);
+int32_t   aiml_ser_wire_syncable(const AimlTypeNode* nodes, int32_t n_nodes);
 
 
 // ── Encode ────────────────────────────────────────────────────────────────────
@@ -171,7 +170,7 @@ char*   aiml_ser_encode(const void*          obj,
 // use *out as a valid value and MUST NOT shadow-copy / memcpy from it; *out may hold
 // a PARTIALLY-decoded object, so the caller is responsible for releasing it with
 // aiml_ser_free_decoded() (then zero it) before reuse.
-int     aiml_ser_decode(const char*          blob,
+int32_t     aiml_ser_decode(const char*          blob,
                         void*                out,
                         const AimlTypeNode*  nodes,
                         int32_t              n_nodes);
@@ -239,10 +238,7 @@ void    aiml_clone_deep(void*                dst,
 // spec/61 §5.1: register a model type's descriptor under a runtime TYPE-ID, so the clone/free
 // walkers can follow an AIML_TD_PTR_REF (a recursive ptr<T> edge that the static descriptor could
 // not inline). Called once per referenced recursive type from the module-init prologue.
-void    aiml_ser_register_type(int32_t              type_id,
-                               const AimlTypeNode*  nodes,
-                               int32_t              n_nodes,
-                               int32_t              struct_size);
+void    aiml_ser_register_type(int32_t id, const AimlTypeNode* nodes, int32_t n, int32_t size);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -257,7 +253,7 @@ int32_t aiml_ser_encoded_size(const void*          obj,
 // incompatible struct layout) are refused with a clear diagnostic instead of
 // decoded as garbage.  OFF everywhere else (e.g. WS live messages).  Returns the
 // previous value so callers can save/restore (nesting-safe).  See ser_runtime.cpp.
-int     aiml_ser_set_guard(int on);
+int32_t     aiml_ser_set_guard(int32_t on);
 
 // spec/31 §6.10: the schema fingerprint of a descriptor (the same value that
 // protects every persistent KV blob).  Content-based, so equal for the same

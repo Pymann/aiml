@@ -58,7 +58,7 @@ std::string parse_string(const char*& p) {
                 case 'u': {
                     if (p[2] != 0 && p[3] != 0 && p[4] != 0 && p[5] != 0) {
                         char hex[5] = { p[2], p[3], p[4], p[5], 0 };
-                        const unsigned code = static_cast<unsigned>(std::strtoul(hex, nullptr, 16));
+                        const uint32_t code = static_cast<unsigned>(std::strtoul(hex, nullptr, 16));
                         /* UTF-8 encode (BMP only, no surrogate pairs) */
                         if (code < 0x80) {
                             out += static_cast<char>(code);
@@ -94,7 +94,7 @@ bool skip_value(const char*& p) {
     if (*p == '{' || *p == '[') {
         char open = *p;
         char close = (open == '{') ? '}' : ']';
-        int depth = 0;
+        int32_t depth = 0;
         do {
             if (*p == open)  { ++depth; }
             if (*p == close) { --depth; }

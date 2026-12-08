@@ -28,9 +28,9 @@ void*   aiml_ctx_compiler(void* handle);
 
 // Execute a bundle in the context (implemented in exec_impl.cpp, where the
 // path from the code object to the source text already exists).
-int32_t aiml_ctx_exec_code(void* handle, void* code_obj);
+int32_t aiml_ctx_exec_code(void* handle, void* raw);
 // Compile and link in, WITHOUT running (F29_2-…n).
-int32_t aiml_ctx_load_code(void* handle, void* code_obj);
+int32_t aiml_ctx_load_code(void* handle, void* raw);
 
 // After a run: write the bundle's types into the context's table.
 // `exec_impl.cpp` calls it directly after `execInContext` — without that

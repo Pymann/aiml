@@ -72,18 +72,20 @@ struct BorrowChecker {
     // sits.  Before, this said "main line 42: " -- a prose line without a
     // file name, so --check could fill in neither file nor line, and that
     // of all things for use-after-move, use-after-free and double free.
-    std::string loc(int line) const {
+    std::string loc(int32_t line) const {
         std::string out = ctx.currentSourceFile;
         if (line > 0 && !out.empty()) { out += ":" + std::to_string(line); }
         if (!out.empty()) { out += ": "; }
-        else if (line > 0) { out = "line " + std::to_string(line) + ": "; }
+        else if (line > 0) { out = "line " + std::to_string(line) + ": "; } else {
+            // No other case.
+        }
         if (!fnName.empty()) { out += "(in " + fnName + ") "; }
         return out;
     }
     bool tracked(const std::string& n) const { return ptrLocals.count(n) != 0; }
 
     std::set<std::string> reported;   // name|line|how — a loop re-pass must not repeat a diagnostic
-    void flagUse(const std::string& n, int line, const char* how) {
+    void flagUse(const std::string& n, int32_t line, const char* how) {
         std::string key = n + "|" + std::to_string(line) + "|" + how;
         auto it = state.find(n);
         const bool bad = (it != state.end() && (it->second == St::Moved || it->second == St::Freed));
@@ -122,7 +124,7 @@ struct BorrowChecker {
     }
 
     // Scan an expression for READS of tracked ptr locals in a bad state.
-    void scanUses(const Expr* e, int line) {
+    void scanUses(const Expr* e, int32_t line) {
         if (e == nullptr) { return; }
         if (auto* const v = dynamic_cast<const VariableExpr*>(e)) {
             std::string b = baseName(v->name);
@@ -191,7 +193,7 @@ struct BorrowChecker {
         return "";
     }
 
-    void markMoved(const std::string& n, int line) {
+    void markMoved(const std::string& n, int32_t line) {
         // Moving an already-dead ptr is itself a use of a dead value.
         flagUse(n, line, "moved again");
         state[n] = St::Moved;
@@ -202,7 +204,7 @@ struct BorrowChecker {
 
     void stmt(const Stmt* s) {
         if (auto* const d = dynamic_cast<const DeclStmt*>(s)) {
-            const int line = d->sourceLine;
+            const int32_t line = d->sourceLine;
             scanUses(d->initialValue.get(), line);
             // A ptr/shared target adopting a ptr source is a MOVE of the source (§6.2). A ref
             // target is a borrow (no move). {share: p} is lowered to the bare `p` before here.
@@ -234,7 +236,7 @@ struct BorrowChecker {
             return;
         }
         if (auto* const set = dynamic_cast<const SetStmt*>(s)) {
-            const int line = set->sourceLine;
+            const int32_t line = set->sourceLine;
             scanUses(set->value.get(), line);
             std::string tb = baseName(set->target);
             const bool plainTarget = (set->target.find_first_of(".-<") == std::string::npos);
@@ -268,7 +270,11 @@ struct BorrowChecker {
                     // Owning rebind, or an unknown slot (conservative: keep the legacy move so real
                     // owning aggregates not captured in declTypes still diagnose double ownership).
                     if (!src.empty() && src != tb) { markMoved(src, line); }
+                } else {
+                    // No other case.
                 }
+            } else {
+                // No other case.
             }
             // §5.4: re-binding a ref local (set:[r, {at:[C,i]}]) refreshes the borrow → Valid again.
             if (plainTarget && refBorrowOf.count(tb)) {
@@ -279,13 +285,13 @@ struct BorrowChecker {
             return;
         }
         if (auto* const st = dynamic_cast<const StoreStmt*>(s)) {
-            const int line = st->sourceLine;
+            const int32_t line = st->sourceLine;
             if (tracked(st->target)) { flagUse(st->target, line, "deref-write"); }
             scanUses(st->value.get(), line);
             return;
         }
         if (auto* const ix = dynamic_cast<const IdxStmt*>(s)) {
-            const int line = ix->sourceLine;
+            const int32_t line = ix->sourceLine;
             std::string cb = baseName(ix->container);
             if (tracked(cb)) { flagUse(cb, line, "indexed-write"); }
             for (auto& i : ix->indices) { scanUses(i.get(), line); }
@@ -293,7 +299,7 @@ struct BorrowChecker {
             return;
         }
         if (auto* const r = dynamic_cast<const RetStmt*>(s)) {
-            const int line = r->sourceLine;
+            const int32_t line = r->sourceLine;
             scanUses(r->value.get(), line);
             if (r->value) { std::string src = asPtrVar(r->value.get()); if (!src.empty()) { state[src] = St::Moved; } }
             // §8 (probe n10): a `borrows: <anchor>` function must return a borrow of THAT param.
@@ -313,7 +319,7 @@ struct BorrowChecker {
         }
         if (auto* const es = dynamic_cast<const ExprStmt*>(s)) { exprStmt(es->expr.get(), es->sourceLine); return; }
         if (auto* const i = dynamic_cast<const IfStmt*>(s)) {
-            const int line = i->sourceLine;
+            const int32_t line = i->sourceLine;
             scanUses(i->condition.get(), line);
             auto pre = state; auto preRef = refInvalid;
             run(i->thenBranch.get());
@@ -341,7 +347,7 @@ struct BorrowChecker {
             return;
         }
         if (auto* const w = dynamic_cast<const WhileStmt*>(s)) {
-            const int line = w->sourceLine;
+            const int32_t line = w->sourceLine;
             scanUses(w->condition.get(), line);
             auto pre = state; auto preRef = refInvalid;
             run(w->body.get());       // catch in-body violations (from the pre-loop state)
@@ -377,7 +383,7 @@ struct BorrowChecker {
     // EVERY call (statement, DeclStmt initializer, assignment RHS, return, nested argument) applies
     // its moves exactly once — previously only statement-level calls (exprStmt) did, so a move inside
     // an initializer (`decl:[x,T,{call:fn(p)}]`) went untracked (neg n12).
-    void applyCallEffects(const CallExpr& c, int line) {
+    void applyCallEffects(const CallExpr& c, int32_t line) {
         const std::string& fn = c.functionName;
         if (fn == "free") { return; }   // `free` is handled as a statement in exprStmt, not a move here
         const size_t dot = fn.rfind('.');
@@ -440,7 +446,7 @@ struct BorrowChecker {
         }
     }
 
-    void exprStmt(const Expr* e, int line) {
+    void exprStmt(const Expr* e, int32_t line) {
         if (e == nullptr) { return; }
         // `free: [p]` lowers to UnaryExpr("free", p) or CallExpr("free", [p]).
         const Expr* freeArg = nullptr;
@@ -561,7 +567,9 @@ void checkOwningCyclesMemV3(const ::CompilerContext& ctx) {
                         "(ptr/shared/container/nested) with no ref<T> to break it — this structure can "
                         "leak (the refcounts never reach 0). Make one back-edge a ref<T> (§5.2).");
                 }
-            } else if (color[v] == 0) { dfs(v); }
+            } else if (color[v] == 0) { dfs(v); } else {
+                // No other case.
+            }
         } }
         color[u] = 2; stack.pop_back();
     };

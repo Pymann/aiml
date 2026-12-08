@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,7 +19,7 @@ class InterfaceBuilder : public StateHandler {
     bool insideMethods = false;
 
     bool insideMethodDef = false;
-    int  methodDepth = 0;          // 1 = inside [name, ret, args]; 2 = inside the args sub-sequence; 3 = inside [name,type] arg pair
+    int32_t  methodDepth = 0;          // 1 = inside [name, ret, args]; 2 = inside the args sub-sequence; 3 = inside [name,type] arg pair
     MethodSignature currentMethod;
     std::pair<std::string,std::string> currentArg;  // accumulates [name, type] while methodDepth==3
     bool curArgGotName = false;

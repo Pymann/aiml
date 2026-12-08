@@ -110,7 +110,7 @@ struct AimlGLTexture { GLuint id; };
 struct AimlUIFont {
     stbtt_fontinfo info;
     unsigned char* ttf_data;   /* malloc'd copy */
-    int     ttf_size;          /* byte length of ttf_data */
+    int32_t     ttf_size;          /* byte length of ttf_data */
     GLuint  atlas_tex;
     stbtt_bakedchar cdata[224]; /* codepoints 32..255 (ASCII + Latin-1 Supplement) */
     float   line_height;
@@ -231,8 +231,8 @@ struct PrefabChildDef {
     /* Widget↔model binding (spec 44.6 §5d): field byte-offset + type tag
      * (0=i32, 1=f32, 2=string, 3=enum) baked by the compiler when the
      * enclosing prefab declares binds_model.  -1 = this child is not bound. */
-    int         bind_offset = -1;
-    int         bind_tag    = -1;
+    int32_t         bind_offset = -1;
+    int32_t         bind_tag    = -1;
     std::string bind_list;
     std::string spawn;
     std::string layout;
@@ -430,8 +430,8 @@ struct PrefabChild {
     /* Widget↔model binding (spec 44.6 §5d): field byte-offset + type tag
      * (0=i32, 1=f32, 2=string, 3=enum) baked by the compiler when the
      * enclosing prefab declares binds_model.  -1 = this child is not bound. */
-    int         bind_offset = -1;
-    int         bind_tag    = -1;
+    int32_t         bind_offset = -1;
+    int32_t         bind_tag    = -1;
     std::string bind_list;
     std::string spawn;
     std::string layout;
@@ -735,7 +735,7 @@ struct CascadeFieldMeta {
 };
 struct CascadeNodeMeta {
     std::string              name;
-    int                      id = -1;
+    int32_t                      id = -1;
     std::string              label;
     std::vector<CascadeFieldMeta> fields;
 };
@@ -1038,7 +1038,7 @@ static GLuint create_white_texture() {
 
 struct DrawBatch {
     GLuint tex;
-    int mode;              /* 0=solid, 1=rgba_texture, 2=font_atlas, 3=sdf-rounded-rect */
+    int32_t mode;              /* 0=solid, 1=rgba_texture, 2=font_atlas, 3=sdf-rounded-rect */
     std::vector<PrefabVertex> verts;
     /* If non-null, use this material's program + uniforms instead of the
      * default shader. The built-in uniforms (u_proj, u_tex, u_time, u_mode)
@@ -1161,7 +1161,9 @@ static uint32_t decode_utf8_char(const char*& p) {
     /* 3-/4-byte sequences: consume + drop.  Not covered by the current
      * 32..255 atlas anyway. */
     if ((b0 & 0xF0) == 0xE0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } }
-    else if ((b0 & 0xF8) == 0xF0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } if (*p != 0) { ++p; } }
+    else if ((b0 & 0xF8) == 0xF0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } if (*p != 0) { ++p; } } else {
+        // No other case.
+    }
     return 0;
 }
 
@@ -1637,7 +1639,7 @@ static void* cascade_row_handle(void* outer_data, int32_t idx) {
 
 /* spec/44_6 §5c "Trees": rows a scrollbar counts.  A tree hides the
  * descendants of closed rows, so its scrollbar runs over what is left. */
-static int container_total(const PrefabChild& ch) {
+static int32_t container_total(const PrefabChild& ch) {
     return ch.tree ? static_cast<int>(ch.tree_shown) : static_cast<int>(ch.spawned.size());
 }
 static const PrefabChild::TreeRow& tree_row_at(const PrefabChild& ch, size_t k) {
@@ -1678,7 +1680,7 @@ static void container_sync(AimlPrefabInstance* inst) {
             ch.last_bound_list_seen = static_cast<void*>(outer);
         }
 
-        int desired = outer->size;
+        int32_t desired = outer->size;
         if (desired < 0) { desired = 0; }
         /* Defensive cap: `outer` is a NON-OWNING raw pointer into an AIML list handle
          * (aiml_prefab_bind_list stores it as-is). If the bound list is freed/reassigned
@@ -1688,7 +1690,7 @@ static void container_sync(AimlPrefabInstance* inst) {
          * screen, std::vector<PrefabChild> __throw_bad_alloc). A legitimate bound list is
          * far below this cap; a value above it means a stale/garbage pointer, so render 0
          * rows and log once rather than crash the whole client. */
-        static const int kPrefabMaxSpawn = 100000;
+        static const int32_t kPrefabMaxSpawn = 100000;
         if (desired > kPrefabMaxSpawn) {
             fprintf(stderr, "[prefab] ERROR: container '%s' bind_list size=%d exceeds cap %d "
                     "(dangling/garbage bound_list — freed without rebind?) — spawning 0 rows\n",
@@ -1728,7 +1730,7 @@ static void container_sync(AimlPrefabInstance* inst) {
          * the caller's model and isn't reallocated when list.push grows the
          * inner data buffer.  Consumers (cascade_payload_sync) dereference
          * outer->data at ACCESS time so a mid-frame realloc is invisible.  */
-        for (int i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
+        for (int32_t i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
             if (ch.spawned[i] == nullptr) { continue; }
             ch.spawned[i]->bound_index = i;
             ch.spawned[i]->bound_list  = outer;
@@ -1741,7 +1743,7 @@ static void container_sync(AimlPrefabInstance* inst) {
          * value; cascade_payload_sync stamps a real id once it processes
          * the widget).  If we ran this every frame, we'd overwrite the
          * user's live click before the persist pass sees it. */
-        for (int i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
+        for (int32_t i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
             AimlPrefabInstance* const row = ch.spawned[i];
             if (row == nullptr) { continue; }
             for (auto& sub : row->children) {
@@ -1798,15 +1800,15 @@ static void container_sync(AimlPrefabInstance* inst) {
             AimlPrefabInstance* const r0 = ch.spawned[0];
             const float pitch  = sflow_h ? (r0->def->width + ch.gap) : (r0->def->height + ch.gap);
             const float extent = sflow_h ? ch.width : ch.height;
-            int   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
+            int32_t   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
             if (visible < 1) { visible = 1; }
-            const int total   = container_total(ch);
-            const int max_off = total > visible ? total - visible : 0;
+            const int32_t total   = container_total(ch);
+            const int32_t max_off = total > visible ? total - visible : 0;
             if (ch.scroll_offset > max_off) { ch.scroll_offset = max_off; }
             if (ch.scroll_offset < 0)       { ch.scroll_offset = 0; }
             /* `pos` counts the rows the tree left visible (all rows without
              * a tree); the window is taken over those. */
-            int pos = 0;
+            int32_t pos = 0;
             for (size_t k = 0; k < ch.spawned.size(); ++k) {
                 const bool in_tree = !ch.tree || tree_vis[k] != 0;
                 if (ch.spawned[k] != nullptr) {
@@ -1817,7 +1819,7 @@ static void container_sync(AimlPrefabInstance* inst) {
         }
         if (ch.compact || ch.scrollable || ch.tree) {
             const bool cflow_h = (ch.layout == "hflow");
-            int slot = 0;
+            int32_t slot = 0;
             for (size_t k = 0; k < ch.spawned.size(); ++k) {
                 AimlPrefabInstance* const row = ch.spawned[k];
                 if (row == nullptr || !row->visible) { continue; }
@@ -1858,7 +1860,7 @@ static void container_sync(AimlPrefabInstance* inst) {
  * as a node higher up in the chain gets changed. */
 /* Fwd-decl: enum member value → option index (defined below, near enum_value_at).
  * Used by the payload-seed load path to stay symmetric with collect()'s save. */
-static int enum_index_of_value(const std::string& enum_type, int value);
+static int32_t enum_index_of_value(const std::string& enum_type, int32_t value);
 
 /* Advance `pos` past exactly ONE value of `type` in the flat wire buffer.
  * Mirrors the recursive consumption in aiml_casc_collect_field_from / the
@@ -1869,8 +1871,8 @@ static int enum_index_of_value(const std::string& enum_type, int value);
  * the load path compute each field's TRUE wire offset instead of the old flat
  * `1 + f` (which drifted after any multi-slot field and never restored nested
  * Value/Duration sub-values). */
-static int casc_advance_value(const std::string& type,
-                              const int32_t* wire, int len, int pos) {
+static int32_t casc_advance_value(const std::string& type,
+                              const int32_t* wire, int32_t len, int32_t pos) {
     auto it = g_cascades.find(type);
     if (it == g_cascades.end()) {           /* enum / alias / primitive → 1 slot */
         return (pos >= 0 && pos < len) ? pos + 1 : -1;
@@ -1897,7 +1899,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
          * selected_index (user click).  Later this widens to reading the
          * bound cascade row's slot 0 so external mutation also triggers
          * a rebuild. */
-        const int opt_idx = ch.selected_index;
+        const int32_t opt_idx = ch.selected_index;
         const int32_t node_id = aiml_prefab_cascade_node_id_at(ch.cascade_type.c_str(), opt_idx);
 
         const bool respawn = (node_id != ch.last_node_id);
@@ -1958,7 +1960,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
 
         /* 2) Spawn one payload prefab per field of the current node (only on
          *    change — otherwise we just re-layout the existing instances). */
-        const int n_fields = aiml_prefab_cascade_field_count(ch.cascade_type.c_str(), node_id);
+        const int32_t n_fields = aiml_prefab_cascade_field_count(ch.cascade_type.c_str(), node_id);
         if (n_fields <= 0) { continue; }
         /* Reach the bound row now — we may need to seed newly-spawned
          * payload widgets with their previously-stored values so a bind-
@@ -1987,7 +1989,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
         /* Running wire offset of the field currently being spawned.  Starts one
          * past this node's tag; advances by each field's TRUE (recursive) span
          * so nested cascade fields don't drift the offsets of later siblings. */
-        int wire_fpos = (stored_wire != nullptr) ? wire_base + 1 : -1;
+        int32_t wire_fpos = (stored_wire != nullptr) ? wire_base + 1 : -1;
         /* SPAWN phase (only on node change): instantiate one payload prefab
          * per field of the newly-selected node, mutate its first child to the
          * appropriate widget kind, seed from the stored wire.  Positions are
@@ -1995,7 +1997,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
          * which runs every frame so nested-cascade expansion in siblings can
          * push subsequent siblings further right without an extra dirty flag. */
         if (respawn) {
-        for (int f = 0; f < n_fields; ++f) {
+        for (int32_t f = 0; f < n_fields; ++f) {
             void* const raw = aiml_prefab_instantiate(ch.payload_spawn.c_str());
             if (raw == nullptr) { break; }
             auto* const pi = static_cast<AimlPrefabInstance*>(raw);
@@ -2068,7 +2070,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
              * slot.  For a NESTED cascade we also hand the payload instance a
              * seed slice (seed_wire + seed_off) so its own cascade_payload_sync
              * restores its sub-field values recursively — mirror of collect(). */
-            const int this_off = wire_fpos;   /* -1 when there is no stored wire */
+            const int32_t this_off = wire_fpos;   /* -1 when there is no stored wire */
             if (stored_wire != nullptr && wire_fpos >= 0) {
                 wire_fpos = casc_advance_value(ftype != nullptr ? ftype : "",
                                                stored_wire, stored_size, wire_fpos);
@@ -2084,7 +2086,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                          * aiml_prefab_enum_value_at).  The old `sv - 1` assumed a
                          * contiguous 1-based layout and corrupted any enum whose value
                          * != index+1 (subset/non-0-based) — e.g. CardState on load. */
-                        const int ix = enum_index_of_value(w2.enum_type, static_cast<int>(sv));
+                        const int32_t ix = enum_index_of_value(w2.enum_type, static_cast<int>(sv));
                         if (ix >= 0) { w2.selected_index = ix; }
                     } else if (!w2.cascade_type.empty()) {
                         /* Nested cascade: the stored slot is the sub-node id (NOT
@@ -2106,10 +2108,14 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                     } else if (sv >= 1) {
                         /* Legacy cascade-node dropdown with no cascade_type. */
                         w2.selected_index = sv - 1;
+                    } else {
+                        // No other case.
                     }
                 } else if (w2.type == CHILD_TEXT_INPUT) {
                     char buf[16]; snprintf(buf, sizeof(buf), "%d", static_cast<int>(sv));
                     w2.text = buf;
+                } else {
+                    // No other case.
                 }
             }
             inst->child_instances.push_back(pi);
@@ -2375,7 +2381,7 @@ static void render_instance(AimlPrefabInstance* inst) {
         switch (ch.type) {
         case CHILD_SPRITE: {
             if (ch.texture == 0) { break; }
-            static int sprite_log_count = 0;
+            static int32_t sprite_log_count = 0;
             DrawBatch batch;
             batch.tex = ch.texture;
             batch.mode = 1;
@@ -2775,29 +2781,29 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * gap per edge; with ceil step=5.87 → 0.13 px overlap). */
                 float straight_x = cw   - 2.0F * R;
                 float straight_y = ch_h - 2.0F * R;
-                int nx = straight_x > 0.0F ? static_cast<int>(ceilf(straight_x / fbs)) : 0;
-                int ny = straight_y > 0.0F ? static_cast<int>(ceilf(straight_y / fbs)) : 0;
+                int32_t nx = straight_x > 0.0F ? static_cast<int>(ceilf(straight_x / fbs)) : 0;
+                int32_t ny = straight_y > 0.0F ? static_cast<int>(ceilf(straight_y / fbs)) : 0;
                 if (nx < 1) { nx = 1; }
                 if (ny < 1) { ny = 1; }
                 const float step_x = nx > 0 ? straight_x / static_cast<float>(nx) : fbs;
                 const float step_y = ny > 0 ? straight_y / static_cast<float>(ny) : fbs;
                 /* Top edge — natural orientation. */
-                for (int i = 0; i < nx; ++i) {
+                for (int32_t i = 0; i < nx; ++i) {
                     float tx = cx + R + (i + 0.5F) * step_x;
                     tile(tx, cy + fbs * 0.5F, 0.0F);
                 }
                 /* Bottom edge — rotated 180° so ornament faces outward. */
-                for (int i = 0; i < nx; ++i) {
+                for (int32_t i = 0; i < nx; ++i) {
                     float tx = cx + R + (i + 0.5F) * step_x;
                     tile(tx, cy + ch_h - fbs * 0.5F, 180.0F);
                 }
                 /* Left edge — rotated 270° (-90°): ornament runs down the side. */
-                for (int i = 0; i < ny; ++i) {
+                for (int32_t i = 0; i < ny; ++i) {
                     float ty = cy + R + (i + 0.5F) * step_y;
                     tile(cx + fbs * 0.5F, ty, 270.0F);
                 }
                 /* Right edge — rotated 90°. */
-                for (int i = 0; i < ny; ++i) {
+                for (int32_t i = 0; i < ny; ++i) {
                     float ty = cy + R + (i + 0.5F) * step_y;
                     tile(cx + cw - fbs * 0.5F, ty, 90.0F);
                 }
@@ -2809,7 +2815,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * tile stick out (see user screenshot). */
                 float arc_r   = R - fbs * 0.5F;
                 if (arc_r < 0.0F) { arc_r = 0.0F; }
-                int   corner_n = static_cast<int>(ceilf((pi_f * 0.5F * (arc_r + fbs * 0.5F)) / fbs));
+                int32_t   corner_n = static_cast<int>(ceilf((pi_f * 0.5F * (arc_r + fbs * 0.5F)) / fbs));
                 if (corner_n < 3) { corner_n = 3; }
                 struct Corner { float ax, ay, base_theta, base_deg; };
                 /* Order: top-left, top-right, bottom-right, bottom-left.
@@ -2824,7 +2830,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     { cx + R,          cy + ch_h - R,   pi_f * 0.5F,    180.0F },
                 };
                 for (const auto& c : corners) {
-                    for (int k = 0; k < corner_n; ++k) {
+                    for (int32_t k = 0; k < corner_n; ++k) {
                         float t   = (k + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
                         float th  = c.base_theta + t * (pi_f * 0.5F);
                         const float px  = c.ax + arc_r * cosf(th);
@@ -2860,7 +2866,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                             { -d,  0 },              {  d,  0 },
                             { -d,  d }, {  0,  d }, {  d,  d },
                         };
-                        for (int oi = 0; oi < 8; ++oi) {
+                        for (int32_t oi = 0; oi < 8; ++oi) {
                             push_text_batch(batch, lf, ch.text.c_str(),
                                             text_cx + offs[oi][0],
                                             text_cy + offs[oi][1],
@@ -2916,10 +2922,10 @@ static void render_instance(AimlPrefabInstance* inst) {
                     const GLboolean prev_sc = glIsEnabled(GL_SCISSOR_TEST);
                     GLint prev_box[4] = {0,0,0,0};
                     glGetIntegerv(GL_SCISSOR_BOX, prev_box);
-                    const int sxp = static_cast<int>(ceilf(text_start));
-                    const int syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h)));
-                    int swp = static_cast<int>(floorf(inner_w));
-                    int shp = static_cast<int>(floorf(ch_h));
+                    const int32_t sxp = static_cast<int>(ceilf(text_start));
+                    const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h)));
+                    int32_t swp = static_cast<int>(floorf(inner_w));
+                    int32_t shp = static_cast<int>(floorf(ch_h));
                     if (swp < 0) { swp = 0; }
                     if (shp < 0) { shp = 0; }
                     glEnable(GL_SCISSOR_TEST);
@@ -2984,7 +2990,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                          * follows the caret line.  The whole wrapped text is drawn
                          * shifted up by scroll_line*line_h; the scissor windows it. */
                         float vpad = 4.0F * sx;
-                        int visible_lines = static_cast<int>(floorf((ch_h - 2.0F * vpad) / line_h));
+                        int32_t visible_lines = static_cast<int>(floorf((ch_h - 2.0F * vpad) / line_h));
                         if (visible_lines < 1) { visible_lines = 1; }
                         /* ONE wrap computation for everything: drawing, cursor and
                          * click map.  Previously the PREFIX alone was wrapped
@@ -3008,7 +3014,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                          * whoever leaves it out at the cursor makes it jump. */
                         float cgut = 0.0F;
                         if (ch.gutter) {
-                            int src_total = 1;
+                            int32_t src_total = 1;
                             for (char dc : display) { if (dc == '\n') { ++src_total; } }
                             char wbuf[16];
                             snprintf(wbuf, sizeof(wbuf), "%d ", src_total);
@@ -3030,7 +3036,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                             }
                             all_rows.push_back(static_cast<int32_t>(all_cx.size()));
                         }
-                        int   caret_line = 0;
+                        int32_t   caret_line = 0;
                         float caret_lx   = 0.0F;
                         if (map_ok && !all_cx.empty()) {
                             size_t best = 0;
@@ -3050,7 +3056,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                             caret_lx   = pre_lines.empty() ? 0.0F
                                          : text_width_font(lf, pre_lines.back().c_str());
                         }
-                        int scroll_line = static_cast<int>(ch.text_scroll_y);
+                        int32_t scroll_line = static_cast<int>(ch.text_scroll_y);
                         /* Follow the cursor if it has MOVED (typing,
                          * arrow keys) — otherwise stay where the reader
                          * scrolled to.  Previously every frame pulled back to the
@@ -3065,7 +3071,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                             if (caret_line < scroll_line) { scroll_line = caret_line; }
                             if (caret_line >= scroll_line + visible_lines) { scroll_line = caret_line - visible_lines + 1; }
                         }
-                        int max_line = static_cast<int>(clines.size()) - visible_lines;
+                        int32_t max_line = static_cast<int>(clines.size()) - visible_lines;
                         if (max_line < 0) { max_line = 0; }
                         if (scroll_line > max_line) { scroll_line = max_line; }
                         if (scroll_line < 0) { scroll_line = 0; }
@@ -3086,7 +3092,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                         ch.tb_row_h = line_h;
                         if (map_ok && !all_rows.empty()) {
                             float crow_y = cy + vpad;
-                            for (int li = scroll_line;
+                            for (int32_t li = scroll_line;
                                  li < scroll_line + visible_lines && li + 1 < static_cast<int>(all_rows.size()); ++li) {
                                 ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
                                 ch.tb_row_y.push_back(crow_y);
@@ -3123,7 +3129,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                                 const std::vector<std::string>& dl = clines;
                                 const float gut_w = cgut;
                                 const float tx0 = text_start + gut_w;
-                                int src_line = 1;
+                                int32_t src_line = 1;
                                 for (size_t li = 0; li < dl.size(); ++li) {
                                     const float ly = top_y + static_cast<float>(li) * line_h;
                                     const int32_t sb = spans[li].first;
@@ -3213,7 +3219,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                           push_quad(tk, sb_x, track_y, sb_w, track_h, 0,0,1,1,
                                     rgba32_to_gl(0x101828A0, alpha));
                           rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
-                        const int max_l = ch.tb_total - ch.tb_visible;
+                        const int32_t max_l = ch.tb_total - ch.tb_visible;
                         float thumb_h = track_h * static_cast<float>(ch.tb_visible) / static_cast<float>(ch.tb_total);
                         if (thumb_h < 16.0F * sy) { thumb_h = 16.0F * sy; }
                         float frac = max_l > 0 ? ch.text_scroll_y / static_cast<float>(max_l) : 0.0F;
@@ -3270,12 +3276,12 @@ static void render_instance(AimlPrefabInstance* inst) {
                 ch.tb_content_w = inner_w;
                 ch.tb_off_x = 0.0F;
             }
-            const int   total   = static_cast<int>(lines.size());
+            const int32_t   total   = static_cast<int>(lines.size());
             const float line_h  = lf->line_height;
             float bar_room = (!ch.wrap) ? (8.0F * sy) : 0.0F;   /* room for the lower bar */
-            int   visible = (line_h > 0.0F) ? static_cast<int>(((ch_h - 2.0F * pad - bar_room) / line_h)) : total;
+            int32_t   visible = (line_h > 0.0F) ? static_cast<int>(((ch_h - 2.0F * pad - bar_room) / line_h)) : total;
             if (visible < 1) { visible = 1; }
-            const int   max_off = total > visible ? total - visible : 0;
+            const int32_t   max_off = total > visible ? total - visible : 0;
             ch.tb_total = total; ch.tb_visible = visible;    /* cache for the input pass */
             /* Tail-follow (chat): stick to bottom when we were already there. */
             if (ch.tail) {
@@ -3295,7 +3301,7 @@ static void render_instance(AimlPrefabInstance* inst) {
             ch.tb_row_h = line_h;
             {
                 float ty0 = cy + pad;
-                for (int li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
+                for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
                     ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
                     ch.tb_row_y.push_back(ty0);
                     const int32_t sb = (li < static_cast<int>(spans.size())) ? spans[static_cast<size_t>(li)].first  : 0;
@@ -3318,10 +3324,10 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * On the right the vertical bar stays free, at the bottom the
                  * horizontal one, if there is one. */
                 float bar_b = (!ch.wrap && ch.tb_content_w > inner_w) ? (8.0F * sy) : 0.0F;
-                int sxp = static_cast<int>(ceilf(cx + 1.0F * sx));
-                const int syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h - bar_b)));
-                int swp = static_cast<int>(floorf(cw - 2.0F * sx - 8.0F * sx));
-                int shp = static_cast<int>(floorf(ch_h - 2.0F * sy - bar_b));
+                int32_t sxp = static_cast<int>(ceilf(cx + 1.0F * sx));
+                const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h - bar_b)));
+                int32_t swp = static_cast<int>(floorf(cw - 2.0F * sx - 8.0F * sx));
+                int32_t shp = static_cast<int>(floorf(ch_h - 2.0F * sy - bar_b));
                 if (swp < 0) { swp = 0; }
                 if (shp < 0) { shp = 0; }
                 glEnable(GL_SCISSOR_TEST);
@@ -3333,8 +3339,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                 const int32_t hi = ch.sel_anchor < ch.cursor_pos ? ch.cursor_pos : ch.sel_anchor;
                 DrawBatch hb; hb.tex = s->white_tex; hb.mode = 0;
                 const uint32_t hc = rgba32_to_gl(0x3A5FA0FF, alpha);
-                const int rows = static_cast<int>(ch.tb_row_y.size());
-                for (int r = 0; r < rows; ++r) {
+                const int32_t rows = static_cast<int>(ch.tb_row_y.size());
+                for (int32_t r = 0; r < rows; ++r) {
                     const int32_t a = ch.tb_row_start[(size_t)r];
                     const int32_t b = ch.tb_row_start[(size_t)r + 1];
                     if (b <= a) { continue; }
@@ -3359,7 +3365,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 float ty = cy + pad;
                 if (ch.color_runs.empty()) {
                     DrawBatch tbx; tbx.tex = lf->atlas_tex; tbx.mode = 2;
-                    for (int li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
+                    for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
                         /* Without wrapping the line may extend past the edge —
                          * the scissor below cuts it off. */
                         push_text_batch(tbx, lf, lines[li].c_str(), cx + pad - ch.tb_off_x, ty,
@@ -3376,7 +3382,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                      * a text box just as much.  Same logic as in the
                      * text_input path: determine the colour per byte, then
                      * draw same-coloured neighbours in one go. */
-                    for (int li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
+                    for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
                         const std::string& ln = lines[static_cast<size_t>(li)];
                         const int32_t sb = (li < static_cast<int>(spans.size())) ? static_cast<int32_t>(spans[static_cast<size_t>(li)].first) : 0;
                         const size_t n = ln.size();
@@ -3456,9 +3462,9 @@ static void render_instance(AimlPrefabInstance* inst) {
                 AimlPrefabInstance* const r0 = ch.spawned[0];
                 const float pitch  = cflow_h ? (r0->def->width + ch.gap) : (r0->def->height + ch.gap);
                 const float extent = cflow_h ? ch.width : ch.height;
-                int   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
+                int32_t   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
                 if (visible < 1) { visible = 1; }
-                const int total = container_total(ch);
+                const int32_t total = container_total(ch);
                 if (total > visible) {
                     float sb_w    = 6.0F * sx;
                     float sb_x    = cx + cw - sb_w - 2.0F * sx;
@@ -3508,7 +3514,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     else      { px[0] = ax + side * 0.2F; py[0] = ay;
                                 px[1] = ax + side * 0.85F; py[1] = ay + side * 0.5F;
                                 px[2] = ax + side * 0.2F; py[2] = ay + side; }
-                    for (int j = 0; j < 3; ++j) {
+                    for (int32_t j = 0; j < 3; ++j) {
                         PrefabVertex v = {cx + px[j] * sx, cy + py[j] * sy, 0.5F, 0.5F, acol, 0,0, 0,0, 0};
                         ab.verts.push_back(v);
                     }
@@ -3647,7 +3653,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 /* Aktuelle Option ermitteln. */
                 std::string current;
                 if (!ch.options.empty()) {
-                    int idx = 0;
+                    int32_t idx = 0;
                     size_t start = 0;
                     for (size_t p = 0; p <= ch.options.size(); ++p) {
                         if (p == ch.options.size() || ch.options[p] == '|') {
@@ -3807,7 +3813,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     float min_size = target_size * 0.4F;
                     float cur_size = target_size;
                     AimlUIFont* fitf = lf;
-                    for (int fit_it = 0; fit_it < 6; ++fit_it) {
+                    for (int32_t fit_it = 0; fit_it < 6; ++fit_it) {
                         const float tw = text_width_font(fitf, ch.text.c_str());
                         if (tw <= fit_w) { break; }               /* fits on one line */
                         cur_size = cur_size * (fit_w / tw) * 0.96F;  /* margin against rounding */
@@ -3833,7 +3839,7 @@ static void render_instance(AimlPrefabInstance* inst) {
             const char* valign = "";
             auto it = inst->child_index.find(ch.name);
             if (it != inst->child_index.end() && inst->def != nullptr) {
-                const int idx = it->second;
+                const int32_t idx = it->second;
                 if (idx >= 0 && idx < static_cast<int>(inst->def->children.size())) {
                     anchor = inst->def->children[idx].anchor.c_str();
                     valign = inst->def->children[idx].valign.c_str();
@@ -3868,6 +3874,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                 text_cx = cx + text_w * 0.5F;
             } else if (anchor != nullptr && strcmp(anchor, "right") == 0) {
                 text_cx = cx + text_w;
+            } else {
+                // No other case.
             }
             /* Optional outline pass — before the main text is drawn.
              * 8-sample ring at ±outline_px in outline_color, then the text on top.
@@ -3881,7 +3889,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     { -d,  0 },              {  d,  0 },
                     { -d,  d }, {  0,  d }, {  d,  d },
                 };
-                for (int oi = 0; oi < 8; ++oi) {
+                for (int32_t oi = 0; oi < 8; ++oi) {
                     push_text_batch(batch, lf, ch.text.c_str(),
                                     text_cx + offs[oi][0],
                                     text_cy + offs[oi][1],
@@ -3918,10 +3926,10 @@ static void render_instance(AimlPrefabInstance* inst) {
              * Round the box INWARD (ceil position, floor size) so sub-pixel
              * widths/heights never leave a one-pixel gap where content can
              * leak beyond the visible panel. */
-            const int sxp = static_cast<int>(ceilf(wox));
-            const int syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (woy + ch)));
-            int swp = static_cast<int>(floorf(cw));
-            int shp = static_cast<int>(floorf(ch));
+            const int32_t sxp = static_cast<int>(ceilf(wox));
+            const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (woy + ch)));
+            int32_t swp = static_cast<int>(floorf(cw));
+            int32_t shp = static_cast<int>(floorf(ch));
             if (swp < 0) { swp = 0; } if (shp < 0) { shp = 0; }
             glEnable(GL_SCISSOR_TEST);
             glScissor(sxp, syp, swp, shp);
@@ -4109,7 +4117,7 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
     }
 
     /* Create children from def */
-    for (int i = 0; i < static_cast<int>(def->children.size()); i++) {
+    for (int32_t i = 0; i < static_cast<int>(def->children.size()); i++) {
         auto& cd = def->children[i];
         PrefabChild child;
         child.name = cd.name;
@@ -4589,7 +4597,7 @@ int32_t aiml_prefab_dropdown_enum_value(void* inst, const char* child_name) {
  * sync calls move each bound field to/from its widget's existing state. */
 
 /* enum member value → option index (reverse of aiml_prefab_enum_value_at). */
-static int enum_index_of_value(const std::string& enum_type, int value) {
+static int32_t enum_index_of_value(const std::string& enum_type, int32_t value) {
     auto it = g_enum_values.find(enum_type);
     if (it == g_enum_values.end()) { return -1; }
     const std::vector<int>& vals = it->second;
@@ -4622,8 +4630,10 @@ void aiml_prefab_sync_from_model(void* inst_ptr) {
             if (v > ch.bar_max)    { v = ch.bar_max; }
             ch.bar_value = v;
         } else if (ch.bind_tag == 3) {     /* enum → dropdown */
-            const int idx = enum_index_of_value(ch.enum_type, *reinterpret_cast<int32_t*>(fld));
+            const int32_t idx = enum_index_of_value(ch.enum_type, *reinterpret_cast<int32_t*>(fld));
             ch.selected_index = idx >= 0 ? idx : 0;
+        } else {
+            // No other case.
         }
         /* bind_tag == 2 (string): Phase 2 */
     }
@@ -4642,8 +4652,10 @@ void aiml_prefab_sync_to_model(void* inst_ptr) {
         } else if (ch.bind_tag == 1) {     /* slider/bar → f32 */
             *reinterpret_cast<float*>(fld) = ch.bar_value;
         } else if (ch.bind_tag == 3) {     /* dropdown → enum */
-            const int ev = aiml_prefab_enum_value_at(ch.enum_type.c_str(), ch.selected_index);
+            const int32_t ev = aiml_prefab_enum_value_at(ch.enum_type.c_str(), ch.selected_index);
             *reinterpret_cast<int32_t*>(fld) = ev >= 0 ? ev : 0;
+        } else {
+            // No other case.
         }
         /* bind_tag == 2 (string): Phase 2 */
     }
@@ -4664,7 +4676,7 @@ void aiml_prefab_set_dropdown_options(void* inst, const char* child_name, const 
 void aiml_prefab_set_dropdown_index(void* inst, const char* child_name, int32_t idx) {
     PrefabChild* const ch = find_child(inst, child_name);
     if (ch == nullptr) { return; }
-    int n_opts = ch->options.empty() ? 0 : 1;
+    int32_t n_opts = ch->options.empty() ? 0 : 1;
     for (char c : ch->options) { if (c == '|') { n_opts++; } }
     if (n_opts <= 0) { ch->selected_index = 0; return; }
     if (idx < 0) { idx = 0; }
@@ -4676,7 +4688,7 @@ void aiml_prefab_set_dropdown_selected(void* inst, const char* child_name, const
     PrefabChild* const ch = find_child(inst, child_name);
     if (ch == nullptr || ch->options.empty() || value == nullptr) { return; }
     std::string target = value;
-    int idx = 0;
+    int32_t idx = 0;
     size_t start = 0;
     for (size_t p = 0; p <= ch->options.size(); ++p) {
         if (p == ch->options.size() || ch->options[p] == '|') {
@@ -4703,7 +4715,7 @@ const char* aiml_prefab_dropdown_value(void* inst, const char* child_name) {
      * builtin). A raw strdup would have no header, so the decref would corrupt the heap. */
     PrefabChild* const ch = find_child(inst, child_name);
     if (ch == nullptr || ch->options.empty()) { return aiml_str_dup(""); }
-    int idx = 0;
+    int32_t idx = 0;
     size_t start = 0;
     for (size_t p = 0; p <= ch->options.size(); ++p) {
         if (p == ch->options.size() || ch->options[p] == '|') {
@@ -4955,9 +4967,9 @@ void aiml_prefab_register_cascade(const char* name, const char* nodes_json,
     };
     auto parse_int = [&]() -> int {
         skip_ws();
-        int sign = 1;
+        int32_t sign = 1;
         if (*p == '-') { sign = -1; p++; }
-        int v = 0; while (*p >= '0' && *p <= '9') { v = v*10 + (*p - '0'); p++; }
+        int32_t v = 0; while (*p >= '0' && *p <= '9') { v = v*10 + (*p - '0'); p++; }
         return sign * v;
     };
 
@@ -5011,7 +5023,7 @@ void aiml_prefab_register_cascade(const char* name, const char* nodes_json,
                 if (*p == '"') { parse_str(); }
                 else if (*p == '[' || *p == '{') {
                     /* skip balanced */
-                    int depth = 0; char open = *p, close = (open == '[') ? ']' : '}';
+                    int32_t depth = 0; char open = *p, close = (open == '[') ? ']' : '}';
                     do {
                         if (*p == open)  { depth++; }
                         if (*p == close) { depth--; }
@@ -5134,9 +5146,9 @@ const char* aiml_prefab_cascade_field_label(const char* cascade_name, int32_t no
  * success; on failure sets *bad to the offending index and returns -1, filling
  * *reason when non-null.  Uses g_cascades + g_enum_values (both populated at
  * program start for every declared cascade/enum → works headless). */
-static int aiml_casc_validate_from(const std::string& casc,
-                                   const int32_t* row, int len, int pos,
-                                   int* bad, std::string* reason) {
+static int32_t aiml_casc_validate_from(const std::string& casc,
+                                   const int32_t* row, int32_t len, int32_t pos,
+                                   int32_t* bad, std::string* reason) {
     auto it = g_cascades.find(casc);
     if (it == g_cascades.end()) {
         *bad = pos; if (reason != nullptr) { *reason = "unknown cascade '" + casc + "'"; } return -1;
@@ -5199,8 +5211,8 @@ int32_t aiml_cascade_validate(const char* cascade_name, const void* row_data, in
     std::string casc(cascade_name);
     if (g_cascades.count(casc) == 0) { return -2; }
     const int32_t* const row = static_cast<const int32_t*>(row_data);
-    int bad = -1;
-    const int end = aiml_casc_validate_from(casc, row, static_cast<int>(len), 0, &bad, nullptr);
+    int32_t bad = -1;
+    const int32_t end = aiml_casc_validate_from(casc, row, static_cast<int>(len), 0, &bad, nullptr);
     if (end < 0) { return bad; }         /* structural error at `bad` */
     if (end != static_cast<int>(len)) { return end; } /* trailing garbage after a complete node */
     return -1;                       /* valid */
@@ -5213,8 +5225,8 @@ const char* aiml_cascade_explain(const char* cascade_name, const void* row_data,
     std::string casc(cascade_name);
     if (g_cascades.count(casc) == 0) { buf = "unknown cascade '" + casc + "'"; return buf.c_str(); }
     const int32_t* const row = static_cast<const int32_t*>(row_data);
-    int bad = -1;
-    const int end = aiml_casc_validate_from(casc, row, static_cast<int>(len), 0, &bad, &buf);
+    int32_t bad = -1;
+    const int32_t end = aiml_casc_validate_from(casc, row, static_cast<int>(len), 0, &bad, &buf);
     if (end < 0) { return buf.c_str(); }
     if (end != static_cast<int>(len)) {
         buf = "pos " + std::to_string(end) + ": trailing element(s) after a complete '" + casc + "' node";
@@ -5232,8 +5244,8 @@ const char* aiml_cascade_explain(const char* cascade_name, const void* row_data,
  * so all positions are returned, in declaration/row order.  Returns the next
  * index (advancing) or -1 if the row can't be walked (truncated / bad node id
  * / unknown nested cascade); matches collected so far are kept regardless. */
-static int aiml_casc_collect_field_from(const std::string& casc,
-                                        const int32_t* row, int len, int pos,
+static int32_t aiml_casc_collect_field_from(const std::string& casc,
+                                        const int32_t* row, int32_t len, int32_t pos,
                                         const std::string& field_type,
                                         std::vector<int>& out) {
     auto it = g_cascades.find(casc);
@@ -5264,7 +5276,7 @@ static int aiml_casc_collect_field_from(const std::string& casc,
 struct AimlI32ListRaw { int32_t size; int32_t capacity; int32_t* data; };
 static void aiml_i32list_push(AimlI32ListRaw* l, int32_t v) {
     if (l->size >= l->capacity) {
-        const int newCap = l->capacity > 0 ? l->capacity * 2 : 4;
+        const int32_t newCap = l->capacity > 0 ? l->capacity * 2 : 4;
         int32_t* const nd = static_cast<int32_t*>(std::realloc(l->data, static_cast<size_t>(newCap) * sizeof(int32_t)));
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = newCap;
@@ -5284,7 +5296,7 @@ int32_t aiml_cascade_field_indices(const char* cascade_name, const void* row_dat
     std::vector<int> found;
     aiml_casc_collect_field_from(casc, row, static_cast<int>(len), 0, std::string(field_type), found);
     AimlI32ListRaw* const out = static_cast<AimlI32ListRaw*>(out_list);
-    for (int p : found) { aiml_i32list_push(out, p); }
+    for (int32_t p : found) { aiml_i32list_push(out, p); }
     return static_cast<int32_t>(found.size());
 }
 
@@ -5462,7 +5474,7 @@ extern "C" char* aiml_str_dup(const char* s);
 struct AimlStrListRaw { int32_t size; int32_t capacity; void** data; };
 static void casc_strlist_push(AimlStrListRaw* l, const std::string& s) {
     if (l->size >= l->capacity) {
-        const int nc = l->capacity > 0 ? l->capacity * 2 : 8;
+        const int32_t nc = l->capacity > 0 ? l->capacity * 2 : 8;
         void** const nd = static_cast<void**>(std::realloc(l->data, static_cast<size_t>(nc) * sizeof(void*)));
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = nc;
@@ -5487,7 +5499,7 @@ extern "C" int32_t aiml_cascade_describe(const char* cascade_name,
     for (const auto& n : c->second.nodes) {
         if (opc_len > 0 && ops != nullptr) {                            /* filter on the selected opcodes */
             bool want = false;
-            for (int i = 0; i < opc_len; ++i) { if (ops[i] == n.id) { want = true; break; } }
+            for (int32_t i = 0; i < opc_len; ++i) { if (ops[i] == n.id) { want = true; break; } }
             if (!want) { continue; }
         }
         std::string line = "[" + std::to_string(n.id) + "]" + n.name;
@@ -5508,7 +5520,7 @@ extern "C" int32_t aiml_cascade_type_range(const char* type_name, void* out_list
     std::string ty(type_name);
     auto e = g_enum_values.find(ty);
     if (e != g_enum_values.end()) {
-        for (int v : e->second) { aiml_i32list_push(out, v); }
+        for (int32_t v : e->second) { aiml_i32list_push(out, v); }
         return static_cast<int32_t>(e->second.size());
     }
     auto c = g_cascades.find(ty);
@@ -5593,7 +5605,7 @@ static void inst_bounds(AimlPrefabInstance* in,
  * `idx`/`cnt` index this cable among all cables sharing the same edge (used by
  * the `distributed` anchor mode). */
 static void connector_anchor_point(AimlPrefabInstance* in, float tx, float ty,
-                                   int idx, int cnt, float& px, float& py) {
+                                   int32_t idx, int32_t cnt, float& px, float& py) {
     float x, y, w, h; inst_bounds(in, x, y, w, h);
     float cx = x + w * 0.5F;
     float cy = y + h * 0.5F;
@@ -5619,7 +5631,7 @@ static void connector_anchor_point(AimlPrefabInstance* in, float tx, float ty,
 }
 
 /* Per-instance counters for distributed anchoring (filled each frame). */
-static void connector_count_for(AimlPrefabInstance* in, int& total, int& mine,
+static void connector_count_for(AimlPrefabInstance* in, int32_t& total, int32_t& mine,
                                 AimlConnector* self) {
     total = 0; mine = -1;
     if (in->connector_anchor != 2) { return; }      /* only distributed needs ordering */
@@ -5679,7 +5691,7 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
         }
     }
 
-    const int SEG = 24;
+    const int32_t SEG = 24;
     float mx = (x0 + x1) * 0.5F;
     float my = (y0 + y1) * 0.5F;
     /* Control point bowed perpendicular to the chord. */
@@ -5702,7 +5714,7 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
     float prevy = 0;
     float ptanx = 0;
     float ptany = 0;
-    for (int i = 0; i <= SEG; ++i) {
+    for (int32_t i = 0; i <= SEG; ++i) {
         const float t  = static_cast<float>(i) / static_cast<float>(SEG);
         float omt = 1.0F - t;
         /* Quadratic Bézier point */
@@ -5936,12 +5948,12 @@ static void child_screen_bbox(AimlPrefabInstance* inst, const PrefabChild& ch,
  * clipped).  n_opts controls popup_h so the caller doesn't have to remember
  * the MAX_VIS / row_h math. */
 static inline void compute_popup_rect(float bx, float by, float bw, float bh,
-                                      int n_opts,
+                                      int32_t n_opts,
                                       float& popup_x, float& popup_y,
                                       float& popup_w, float& popup_h)
 {
-    const int MAX_VIS = 10;
-    int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
+    const int32_t MAX_VIS = 10;
+    int32_t visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
     if (visible < 1) { visible = 1; }
     const float row_h = bh;
     popup_x = bx;
@@ -5969,10 +5981,10 @@ static void render_dropdown_popups(void) {
             float bw;
             float bh;
             child_screen_bbox(inst, ch, bx, by, bw, bh);
-            int n_opts = ch.options.empty() ? 0 : 1;
+            int32_t n_opts = ch.options.empty() ? 0 : 1;
             for (char c : ch.options) { if (c == '|') { n_opts++; } }
             if (n_opts <= 0) { continue; }
-            const int MAX_VIS = 10;
+            const int32_t MAX_VIS = 10;
             /* Clamp scroll_offset to the valid range, so that visible always
              * fills MIN(n_opts, MAX_VIS) rows (no empty rows at the end). */
             int max_scroll = n_opts - MAX_VIS; if (max_scroll < 0) { max_scroll = 0; }
@@ -6015,8 +6027,8 @@ static void render_dropdown_popups(void) {
             }
             const float mx = aiml_input_mouse_pos_x();
             const float my = aiml_input_mouse_pos_y();
-            for (int r = 0; r < visible; ++r) {
-                const int idx = ch.scroll_offset + r;
+            for (int32_t r = 0; r < visible; ++r) {
+                const int32_t idx = ch.scroll_offset + r;
                 if (idx >= static_cast<int>(opts.size())) { break; }
                 const float ry = popup_y + r * row_h;
                 const bool row_hot = (mx >= popup_x && mx < popup_x + popup_w
@@ -6093,7 +6105,7 @@ void* aiml_prefab_hit_test(float mx, float my) {
      * sort.  So a z change takes effect for hit-testing one frame late, and an
      * instance created after the last draw sits at the list end, i.e. on top,
      * whatever its z.  Specified in spec/44_6 (§Treffer-Reihenfolge). */
-    for (int i = static_cast<int>(g_scene->instances.size()) - 1; i >= 0; i--) {
+    for (int32_t i = static_cast<int>(g_scene->instances.size()) - 1; i >= 0; i--) {
         auto* const inst = g_scene->instances[i];
         if (!inst->visible) { continue; }
         if (inst->input_transparent) { continue; }   /* spec/44_6: click-through */
@@ -6128,7 +6140,7 @@ static int32_t s_mouse_btn_pressed[3] = {0, 0, 0};
  * dialog: row z=0 < dialog z=460, so the card selection
  * in its own overlay would no longer have been operable. */
 static int32_t effective_z(const AimlPrefabInstance* inst) {
-    int guard = 0;
+    int32_t guard = 0;
     while (inst != nullptr && inst->parent != nullptr && ++guard < 64) { inst = inst->parent; }
     return inst != nullptr ? inst->z_order : 0;
 }
@@ -6149,7 +6161,7 @@ static int32_t effective_z(const AimlPrefabInstance* inst) {
 static bool claim_allows(const AimlPrefabInstance* inst) {
     if (g_scene == nullptr || g_scene->input_owner == nullptr) { return true; }
     if (inst == nullptr) { return false; }
-    int guard = 0;
+    int32_t guard = 0;
     for (const AimlPrefabInstance* q = inst; q && ++guard < 64; q = q->parent) {
         if (q == g_scene->input_owner) { return true; }
     }
@@ -6191,6 +6203,8 @@ static void claim_sync(void) {
     } else if (g_scene->input_owner_implicit) {
         g_scene->input_owner = nullptr;
         g_scene->input_owner_implicit = false;
+    } else {
+        // No other case.
     }
 }
 
@@ -6291,8 +6305,8 @@ static void tb_move_rows(PrefabChild& ch, const char* key, bool shift_h, int32_t
     std::vector<std::string> klines =
         wrap_text_lines(ch.tb_font, ch.text.c_str(), ch.wrap ? ch.tb_inner_w : 0.0F, &ksp);
     if (klines.empty()) { return; }
-    const int rows = static_cast<int>(ksp.size());
-    int cur_row = 0;
+    const int32_t rows = static_cast<int>(ksp.size());
+    int32_t cur_row = 0;
     for (int r = 0; r < rows; ++r) {
         if (ch.cursor_pos >= ksp[(size_t)r].first) { cur_row = r; }
     }
@@ -6302,7 +6316,7 @@ static void tb_move_rows(PrefabChild& ch, const char* key, bool shift_h, int32_t
     const int step = (strcmp(key, "Up") == 0) ? -1
              : (strcmp(key, "Down") == 0) ? 1
              : (strcmp(key, "PageUp") == 0) ? -vis : vis;
-    int want = cur_row + step;
+    int32_t want = cur_row + step;
     if (want < 0) { want = 0; }
     if (want > rows - 1) { want = rows - 1; }
     const int32_t beg = ksp[static_cast<size_t>(want)].first;
@@ -6321,7 +6335,7 @@ static void tb_move_rows(PrefabChild& ch, const char* key, bool shift_h, int32_t
         if (ch.scroll_offset < 0)           { ch.scroll_offset = 0; }
         if (ch.tail) { ch.tb_prev_max = -1; }   /* wer blaettert, will bleiben */
     } else {
-        int sl = static_cast<int>(ch.text_scroll_y);
+        int32_t sl = static_cast<int>(ch.text_scroll_y);
         if (want < sl)        { sl = want; }
         if (want >= sl + vis) { sl = want - vis + 1; }
         if (sl < 0) { sl = 0; }
@@ -6406,6 +6420,8 @@ static void apply_text_events_to_focus() {
                 ch.sel_anchor = ch.cursor_pos;
                 g_scene->focused_input_inst = nullptr;
                 g_scene->focused_input_child_idx = -1;
+            } else {
+                // No other case.
             }
         }
         if (ch.cursor_pos < 0) { ch.cursor_pos = 0; } if (ch.cursor_pos > tlen) { ch.cursor_pos = tlen; }
@@ -6514,6 +6530,8 @@ static void apply_text_events_to_focus() {
                     const int32_t p = utf8_prev(ch.text, ch.cursor_pos);
                     ch.text.erase(static_cast<size_t>(p), static_cast<size_t>((ch.cursor_pos - p)));
                     ch.cursor_pos = p; ch.sel_anchor = p; changed = true;
+                } else {
+                    // No other case.
                 }
             } else if (strcmp(key, "Delete") == 0) {
                 if (has_sel()) { del_sel(); }
@@ -6521,6 +6539,8 @@ static void apply_text_events_to_focus() {
                     const int32_t q = utf8_next(ch.text, ch.cursor_pos);
                     ch.text.erase(static_cast<size_t>(ch.cursor_pos), static_cast<size_t>((q - ch.cursor_pos)));
                     ch.sel_anchor = ch.cursor_pos; changed = true;
+                } else {
+                    // No other case.
                 }
             } else if (strcmp(key, "Enter") == 0) {
                 /* A multi-line field is an EDITOR: the Enter key makes
@@ -6536,12 +6556,18 @@ static void apply_text_events_to_focus() {
                     changed = true;
                 } else if (!ch.on_change_fn.empty()) {
                     prefab_invoke_callback(ch.on_change_fn, inst);
+                } else {
+                    // No other case.
                 }
             } else if (strcmp(key, "Escape") == 0) {
                 ch.focused = false;
                 g_scene->focused_input_inst = nullptr;
                 g_scene->focused_input_child_idx = -1;
+            } else {
+                // No other case.
             }
+        } else {
+            // No other case.
         }
     }
     /* Clamp cursor+anchor into range (paranoia against desync). */
@@ -6571,7 +6597,7 @@ void aiml_prefab_update_hover(float mx, float my) {
     g_scene->hovered = hit;
 
     /* Snapshot mouse button pressed state (rising edge) for was_clicked */
-    for (int i = 0; i < 3; i++) {
+    for (int32_t i = 0; i < 3; i++) {
         s_mouse_btn_pressed[i] = aiml_input_mouse_pressed(i);
     }
 
@@ -6641,6 +6667,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                      s_press_x, s_press_y);
             aiml_log_info(tbuf, "prefab_runtime.cpp");
         }
+    } else {
+        // No other case.
     }
 
     auto press_origin_in = [&](float rx, float ry, float rw, float rh) {
@@ -6682,7 +6710,7 @@ void aiml_prefab_update_hover(float mx, float my) {
             float bw;
             float bh;
             child_screen_bbox(inst, ch, bx, by, bw, bh);
-            int n_opts = ch.options.empty() ? 0 : 1;
+            int32_t n_opts = ch.options.empty() ? 0 : 1;
             for (char c : ch.options) { if (c == '|') { n_opts++; } }
             if (n_opts <= 0) { continue; }
             float popup_x;
@@ -6945,11 +6973,11 @@ void aiml_prefab_update_hover(float mx, float my) {
                  * pure x search would take the nearest stop across all lines
                  * and thereby almost always land in the wrong line. */
                 auto idx_from_xy = [&](float x, float y) -> int32_t {
-                    int rows = static_cast<int>(ch.tb_row_y.size());
+                    int32_t rows = static_cast<int>(ch.tb_row_y.size());
                     if (rows <= 0 || ch.tb_row_start.size() < static_cast<size_t>(rows) + 1) {
                         return idx_from_x(x);
                     }
-                    int r = 0;
+                    int32_t r = 0;
                     for (int k = 0; k < rows; ++k) {
                         if (y >= ch.tb_row_y[(size_t)k]) { r = k; }
                     }
@@ -6973,7 +7001,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                 if (ch.ti_multiline) {
                     float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
                     float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
-                    const int   max_l = ch.tb_total > ch.tb_visible ? ch.tb_total - ch.tb_visible : 0;
+                    const int32_t   max_l = ch.tb_total > ch.tb_visible ? ch.tb_total - ch.tb_visible : 0;
                     if (max_l > 0) {
                         float sb_w    = 6.0F * scx;
                         float sb_x    = bx + bw - sb_w - 2.0F * scx;
@@ -7027,6 +7055,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                     ch.sel_dragging = true;
                 } else if (ch.sel_dragging && ch.focused && aiml_input_mouse_button(0) != 0) {
                     ch.cursor_pos = idx_from_xy(mx, my);   /* drag → extend selection (anchor stays) */
+                } else {
+                    // No other case.
                 }
                 if (mb_released != 0) { ch.sel_dragging = false; }
             } else if (ch.type == CHILD_CONTAINER) {
@@ -7036,17 +7066,19 @@ void aiml_prefab_update_hover(float mx, float my) {
                     AimlPrefabInstance* const r0 = ch.spawned[0];
                     const float pitch  = cflow_h ? (r0->def->width + ch.gap) : (r0->def->height + ch.gap);
                     const float extent = cflow_h ? ch.width : ch.height;
-                    int   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
+                    int32_t   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
                     if (visible < 1) { visible = 1; }
-                    const int total   = container_total(ch);
-                    const int max_off = total > visible ? total - visible : 0;
+                    const int32_t total   = container_total(ch);
+                    const int32_t max_off = total > visible ? total - visible : 0;
                     if (total > visible) {
                         float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
                         float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
                         if (over) {
                             const float wy = aiml_input_mouse_scroll_y();
                             if      (wy > 0.0F && ch.scroll_offset > 0)       { ch.scroll_offset--; }
-                            else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; }
+                            else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; } else {
+                                // No other case.
+                            }
                         }
                         float sb_w    = 6.0F * scx;
                         float sb_x    = bx + bw - sb_w - 2.0F * scx;
@@ -7094,11 +7126,11 @@ void aiml_prefab_update_hover(float mx, float my) {
                  * Caret stops come from the render pass.  The text box is
                  * NOT editable — only select and copy. */
                 auto tb_idx_from_xy = [&](float x, float y) -> int32_t {
-                    int rows = static_cast<int>(ch.tb_row_y.size());
+                    int32_t rows = static_cast<int>(ch.tb_row_y.size());
                     if (rows <= 0 || ch.tb_row_start.size() < static_cast<size_t>(rows) + 1) { return ch.cursor_pos; }
-                    int r = 0;
+                    int32_t r = 0;
                     if (ch.tb_row_h > 0.0F) {
-                        for (int k = 0; k < rows; ++k) {
+                        for (int32_t k = 0; k < rows; ++k) {
                             if (y >= ch.tb_row_y[static_cast<size_t>(k)]) { r = k; }
                         }
                         if (y < ch.tb_row_y[0]) { r = 0; }
@@ -7139,9 +7171,13 @@ void aiml_prefab_update_hover(float mx, float my) {
                            !ch.sb_dragging && !ch.sb_dragging_x) {
                     ch.cursor_pos = tb_idx_from_xy(mx, my);
                     /* Dragging beyond the edge scrolls along. */
-                    const int max_off_sel = ch.tb_total > ch.tb_visible ? ch.tb_total - ch.tb_visible : 0;
+                    const int32_t max_off_sel = ch.tb_total > ch.tb_visible ? ch.tb_total - ch.tb_visible : 0;
                     if (my < by && ch.scroll_offset > 0)                    { ch.scroll_offset--; }
-                    else if (my > by + bh && ch.scroll_offset < max_off_sel) { ch.scroll_offset++; }
+                    else if (my > by + bh && ch.scroll_offset < max_off_sel) { ch.scroll_offset++; } else {
+                        // No other case.
+                    }
+                } else {
+                    // No other case.
                 }
                 if (mb_released != 0) { ch.tb_sel_dragging = false; }
 
@@ -7156,7 +7192,9 @@ void aiml_prefab_update_hover(float mx, float my) {
                     if (over) {
                         const float wy = aiml_input_mouse_scroll_y();
                         if      (wy > 0.0F && ch.scroll_offset > 0)       { ch.scroll_offset--; }
-                        else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; }
+                        else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; } else {
+                            // No other case.
+                        }
                     }
                     float sb_w    = 6.0F * scx;
                     float sb_x    = bx + bw - sb_w - 2.0F * scx;
@@ -7187,8 +7225,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                             if (!ch.tb_drag) { ch.tb_drag = true; ch.tb_drag_off = ch.scroll_offset; }
                             float line_h_screen = bh / static_cast<float>(std::max(1, visible));
                             if (line_h_screen < 1.0F) { line_h_screen = 1.0F; }
-                            const int delta_lines = static_cast<int>((aiml_input_drag_delta_y(0) / line_h_screen));
-                            int no = ch.tb_drag_off - delta_lines;
+                            const int32_t delta_lines = static_cast<int>((aiml_input_drag_delta_y(0) / line_h_screen));
+                            int32_t no = ch.tb_drag_off - delta_lines;
                             if (no < 0) { no = 0; }
                             if (no > max_off) { no = max_off; }
                             ch.scroll_offset = no;
@@ -7240,6 +7278,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                     }
                 }
                 if (mb_released != 0) { ch.sb_dragging = false; ch.sb_dragging_x = false; }
+            } else {
+                // No other case.
             }
         }
     }
@@ -7292,11 +7332,11 @@ void aiml_prefab_update_hover(float mx, float my) {
             float bh;
             child_screen_bbox(inst, ch, bx, by, bw, bh);
             /* count the options */
-            int n_opts = ch.options.empty() ? 0 : 1;
+            int32_t n_opts = ch.options.empty() ? 0 : 1;
             for (char c : ch.options) { if (c == '|') { n_opts++; } }
             if (n_opts <= 0) { ch.dropdown_open = false; continue; }
-            const int MAX_VIS = 10;
-            const int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
+            const int32_t MAX_VIS = 10;
+            const int32_t visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
             /* row height: bound to the font, approx. box height */
             const float row_h = bh;
             float popup_x;
@@ -7310,7 +7350,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                             && my >= by      && my < by + bh);
             /* Scroll — as long as the popup is open (even if the mouse is over the box). */
             if (n_opts > visible && scroll_dy != 0.0F) {
-                int step = 0;
+                int32_t step = 0;
                 if (scroll_dy > 0.0F) { step =  static_cast<int>(ceilf(scroll_dy)); }
                 else                  { step = -static_cast<int>(ceilf(-scroll_dy)); }
                 ch.scroll_offset -= step;
@@ -7366,7 +7406,7 @@ void aiml_prefab_update_hover(float mx, float my) {
             }
             /* Row click (not during a scrollbar drag). */
             if (mb_released != 0 && over_popup && !ch.sb_dragging && !over_sb) {
-                const int row = static_cast<int>(((my - popup_y) / row_h)) + ch.scroll_offset;
+                const int32_t row = static_cast<int>(((my - popup_y) / row_h)) + ch.scroll_offset;
                 if (row >= 0 && row < n_opts) {
                     ch.selected_index = row;
                     ch.clicked_frame  = true;
@@ -7380,6 +7420,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                 ch.dropdown_open = false;
             } else if (mb_released != 0 && !over_popup && !over_box && !ch.sb_dragging) {
                 ch.dropdown_open = false;
+            } else {
+                // No other case.
             }
         }
     }
@@ -7557,7 +7599,7 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                     /* Expect "[n,n,...]" */
                     if (*p == '[') {
                         p++;
-                        int idx = 0;
+                        int32_t idx = 0;
                         while (*p != 0 && *p != ']' && idx < 4) {
                             skip_ws(p);
                             if (*p == ',') { p++; continue; }
@@ -7574,8 +7616,10 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                     /* Unknown tag — skip the value. */
                     if (*p == '"') { parse_json_string(p); }
                     else if (*p == '[') {
-                        int depth = 1; p++;
-                        while (*p != 0 && depth != 0) { if (*p=='[') { depth++; } else if (*p==']') { depth--; } p++; }
+                        int32_t depth = 1; p++;
+                        while (*p != 0 && depth != 0) { if (*p=='[') { depth++; } else if (*p==']') { depth--; } else {
+                            // No other case.
+                        } p++; }
                     }
                     else { parse_json_number(p); }
                 }
@@ -7639,7 +7683,7 @@ static Material* material_find(const char* name) {
  * material's custom uniforms. */
 static void material_apply_uniforms(Material* m, GLuint prog) {
     if (m == nullptr || prog == 0) { return; }
-    int tex_slot = 1; /* slot 0 reserved for u_tex */
+    int32_t tex_slot = 1; /* slot 0 reserved for u_tex */
     for (auto& kv : m->uniforms) {
         const GLint loc = glGetUniformLocation(prog, kv.first.c_str());
         if (loc < 0) { continue; } /* uniform optimized out — skip */
@@ -8240,7 +8284,7 @@ static void clear_font_cache(PrefabScene* s) {
 /* Return a font baked at the requested size, using the cache. */
 static AimlUIFont* font_for_size(PrefabScene* s, float font_size) {
     if (s->font == nullptr) { return nullptr; }
-    int key = static_cast<int>(roundf(font_size * 10.0F));
+    int32_t key = static_cast<int>(roundf(font_size * 10.0F));
     auto it = s->font_cache.find(key);
     if (it != s->font_cache.end()) { return it->second; }
     AimlUIFont* const f = static_cast<AimlUIFont*>(aiml_ui_bake_font_for_size(s->font, font_size));
@@ -8252,7 +8296,7 @@ static AimlUIFont* font_for_size_named(PrefabScene* s, const std::string& name, 
     if (name.empty()) { return font_for_size(s, font_size); }
     auto base = s->named_fonts.find(name);
     if (base == s->named_fonts.end() || base->second == nullptr) { return font_for_size(s, font_size); }
-    int key = static_cast<int>(roundf(font_size * 10.0F));
+    int32_t key = static_cast<int>(roundf(font_size * 10.0F));
     auto& cache = s->named_cache[name];
     auto it = cache.find(key);
     if (it != cache.end()) { return it->second; }

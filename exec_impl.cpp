@@ -122,7 +122,7 @@ static void cache_fptable_globals() {
 extern "C" int aiml_fptable_find(const char* name) {
     cache_fptable_globals();
     if (g_func_names == nullptr || name == nullptr) { return -1; }
-    for (int i = 0; i < g_func_count; i++) {
+    for (int32_t i = 0; i < g_func_count; i++) {
         if (g_func_names[i] != nullptr && strcmp(g_func_names[i], name) == 0) {
             return i;
         }
@@ -135,7 +135,7 @@ extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
         LOG_ERROR("aiml_fptable_update: fptable not cached");
         return;
     }
-    int vi = version - 1;  // 1-based version → 0-based index
+    int32_t vi = version - 1;  // 1-based version → 0-based index
     if (vi < 0 || vi >= AIML_MAX_VERSIONS) {
         LOG_ERROR("aiml_fptable_update: version out of range: " + std::to_string(version));
         return;
@@ -183,7 +183,7 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
     std::string yaml_source;
     try {
         YAML::Node seq(YAML::NodeType::Sequence);
-        for (int i = 0; i < cc->size; i++) {
+        for (int32_t i = 0; i < cc->size; i++) {
             if (cc->data[i] == nullptr) { continue; }
             YAML::Node chunk = YAML::Load(std::string(cc->data[i]));
             if (chunk.IsDefined() && !chunk.IsNull()) {
@@ -259,7 +259,7 @@ static std::string exec_chunks_to_yaml(ExecCode* code) {
     if (cc == nullptr || cc->size == 0) { return std::string(); }
     try {
         YAML::Node seq(YAML::NodeType::Sequence);
-        for (int i = 0; i < cc->size; i++) {
+        for (int32_t i = 0; i < cc->size; i++) {
             if (cc->data[i] == nullptr) { continue; }
             YAML::Node chunk = YAML::Load(std::string(cc->data[i]));
             if (!chunk.IsDefined() || chunk.IsNull()) { continue; }
@@ -276,7 +276,7 @@ static std::string exec_chunks_to_yaml(ExecCode* code) {
     }
 }
 
-extern "C" int aiml_lib_load(void* raw) {
+extern "C" int32_t aiml_lib_load(void* raw) {
     if (raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
     std::string src = exec_chunks_to_yaml(code);
@@ -285,16 +285,16 @@ extern "C" int aiml_lib_load(void* raw) {
         return 0;
     }
     auto comp = std::make_unique<AIMLCompiler>();
-    const int n = comp->compileLibraryAndRegister(src);
+    const int32_t n = comp->compileLibraryAndRegister(src);
     if (n < 0) { return -1; }
     g_lib_compilers.push_back(std::move(comp));
     g_lib_sources.push_back(src);
     return n;
 }
 
-extern "C" int aiml_lib_count(void) { return static_cast<int>(g_lib_sources.size()); }
+extern "C" int32_t aiml_lib_count(void) { return static_cast<int>(g_lib_sources.size()); }
 
-extern "C" int aiml_isolated_exec(void* raw) {
+extern "C" int32_t aiml_isolated_exec(void* raw) {
     if (raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
 
@@ -336,7 +336,7 @@ extern "C" int aiml_isolated_exec(void* raw) {
     auto* const saved_fptable  = g_fptable_current;
 
     // ── Compile + run in isolated AIMLCompiler ────────────────────────────────
-    int rc = -1;
+    int32_t rc = -1;
     {
         AIMLCompiler iso;
         if (g_active_context != nullptr) {
@@ -370,7 +370,7 @@ extern "C" int aiml_isolated_exec(void* raw) {
 // only it runs in a context that LIVES ON.  That is why it is here and
 // not in ctx_runtime.cpp: the route from the code object to the YAML already exists,
 // and two versions of it would be two that drift apart.
-static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry);
+static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int32_t run_entry);
 
 // spec/29_2 §14b (F29_2-…n): the same, but the entry point is NOT
 // called — a controller checks and reads foreign source text, it does not
@@ -383,7 +383,7 @@ extern "C" int32_t aiml_ctx_exec_code(void* handle, void* raw) {
     return aiml_ctx_exec_or_load(handle, raw, /*run_entry=*/1);
 }
 
-static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
+static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int32_t run_entry) {
     if (handle == nullptr || raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
     std::string yaml_source = exec_chunks_to_yaml(code);
@@ -402,7 +402,7 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
         LOG_ERROR("aiml_ctx_exec_code: unknown context handle");
         return -2;
     }
-    const int rc = run_entry != 0 ? comp->execInContext(yaml_source)
+    const int32_t rc = run_entry != 0 ? comp->execInContext(yaml_source)
                        : comp->loadInContext(yaml_source);
     // The context remembers what this bundle defined (F29_2-…f):
     // the CompilerContext itself is discarded with the next bundle.
@@ -418,7 +418,7 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
     return rc;
 }
 
-extern "C" int aiml_exec_code(void* raw) {
+extern "C" int32_t aiml_exec_code(void* raw) {
     if (raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
 
@@ -436,7 +436,7 @@ extern "C" int aiml_exec_code(void* raw) {
     bool policy_denied = false;
     ExecList* cc = code->code_chunks;
     if (cc != nullptr && cc->size > 0 && g_active_context != nullptr) {
-        for (int i = 0; i < cc->size; i++) {
+        for (int32_t i = 0; i < cc->size; i++) {
             if (cc->data[i] == nullptr) { continue; }
             try {
                 YAML::Node node = YAML::Load(std::string(cc->data[i]));
@@ -458,7 +458,7 @@ extern "C" int aiml_exec_code(void* raw) {
                     if (table.count(nm)) {
                         // Use live fptable version as current (functions: g_fptable_versions,
                         // classes: compiled_version — both immune to visitTopLevel re-def updates).
-                        int fidx = aiml_fptable_find(nm.c_str());
+                        int32_t fidx = aiml_fptable_find(nm.c_str());
                         uint64_t cur_ver = (fidx >= 0 && g_fptable_versions != nullptr)
                             ? static_cast<uint64_t>(g_fptable_versions[fidx])
                             : table.at(nm).compiled_version;
@@ -577,7 +577,7 @@ extern "C" int aiml_exec_code(void* raw) {
 
     // Try fptable_current first (covers hot-reload case for both JIT and AOT)
     if (g_fptable_current != nullptr) {
-        const int fidx = aiml_fptable_find(funcName.c_str());
+        const int32_t fidx = aiml_fptable_find(funcName.c_str());
         if (fidx >= 0 && g_fptable_current[fidx] != nullptr) {
             llvm::Function* const llvmFn = getLlvmFn();
             if (llvmFn != nullptr && llvmFn->arg_size() > 0) {
@@ -629,11 +629,11 @@ extern "C" int aiml_exec_code(void* raw) {
 // the order of the F65-26 table.  It applies for the duration of this run and is
 // reset afterwards, even on an exception: a policy that sticks is a
 // property of the process and not of the session.
-extern "C" int aiml_exec_code_policy(void* raw, int clearance, int create_level,
-                                     int replace_level) {
+extern "C" int32_t aiml_exec_code_policy(void* raw, int32_t clearance, int32_t create_level,
+                                     int32_t replace_level) {
     const aiml::clearance::Policy before =
         aiml::clearance::pushSessionPolicy(clearance, create_level, replace_level);
-    int rc;
+    int32_t rc;
     try {
         rc = aiml_exec_code(raw);
     } catch (...) {

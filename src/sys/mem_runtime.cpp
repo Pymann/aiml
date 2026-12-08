@@ -79,6 +79,8 @@ void aiml_sys_mem_limit(int64_t bytes) {
     } else if (bytes > 0) {
         fprintf(stderr, "[AIML] Memory limit set: %ld MB\n",
                 static_cast<long>((bytes / (1024 * 1024))));
+    } else {
+        // No other case.
     }
 #else
     (void)bytes;

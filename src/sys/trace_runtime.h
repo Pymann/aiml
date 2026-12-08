@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 
 // AIML_TRACE runtime — env-var controlled function tracing.
 //
@@ -19,7 +20,7 @@ extern "C" {
 
     // Returns 1 if the given function should be traced, 0 otherwise.
     // Fast O(1) hash lookup after init.
-    int  aiml_trace_active(const char* fname);
+    int32_t  aiml_trace_active(const char* fname);
 
     // Emit one trace line to stderr: "[TRACE] dir fname(args)"
     void aiml_trace(const char* fname, const char* dir, const char* args);

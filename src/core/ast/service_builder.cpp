@@ -26,13 +26,17 @@ bool ServiceBuilder::OnMapEnd() {
 
 bool ServiceBuilder::OnSequenceStart() {
     if (currentKey == "endpoints") { inEndpoints = true; }
-    else if (currentKey == "transport" || currentKey == "transports") { inTransport = true; }
+    else if (currentKey == "transport" || currentKey == "transports") { inTransport = true; } else {
+        // No other case.
+    }
     return true;
 }
 
 bool ServiceBuilder::OnSequenceEnd() {
     if (inTransport) { inTransport = false; }
-    else if (inEndpoints) { inEndpoints = false; }
+    else if (inEndpoints) { inEndpoints = false; } else {
+        // No other case.
+    }
     // A sequence was the VALUE of the current key — what follows is a key again.
     // Without this the next key is read as another value: `transport: [rpc]`
     // followed by `auth: none` swallowed "auth" into the transport list and the
@@ -63,6 +67,8 @@ bool ServiceBuilder::OnScalar(const std::string& value, const std::string& tag) 
     else if (currentKey == "auth") { node_->auth = value; }
     else if (currentKey == "transport" || currentKey == "transports") {
         node_->transports.push_back(value);   // scalar form: `transport: rpc`
+    } else {
+        // No other case.
     }
     return true;
 }

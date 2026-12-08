@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include "../ast_nodes.h"
@@ -20,7 +21,7 @@ class AliasBuilder : public StateHandler {
     std::unique_ptr<AliasDecl> node_;
     std::string currentKey;
     bool expectingKey = true;
-    int depth = 0;
+    int32_t depth = 0;
 public:
     AliasBuilder(Builder* b) : StateHandler(b), node_(std::make_unique<AliasDecl>()) {}
     bool OnMapStart() override;

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 // spec/65 F65-34 — the write-down rule, OPT-IN like F65-17 (the same lever as the
 // flow check: one switch, not two).
 //
@@ -37,10 +38,10 @@ struct LevelEnv {
 
 // The strictest (= smallest) annotated level that flows into this expression.
 // kAbsent means: no restricted origin.
-inline int exprLevel(const Expr* e, const LevelEnv& env,
+inline int32_t exprLevel(const Expr* e, const LevelEnv& env,
                      const std::map<std::string, int>& carried) {
     if (!e) { return kAbsent; }
-    int best = kAbsent;
+    int32_t best = kAbsent;
     auto take = [&best](int lv) {
         if (lv == kAbsent) { return; }
         if (best == kAbsent || lv < best) { best = lv; }
@@ -75,17 +76,19 @@ inline int exprLevel(const Expr* e, const LevelEnv& env,
         for (const auto& x : bl->elements) { sub(x.get()); }
     } else if (auto* const d = dynamic_cast<const DictLiteralExpr*>(e)) {
         for (const auto& kv : d->entriesExpr) { sub(kv.second.get()); }
+    } else {
+        // No other case.
     }
     return best;
 }
 
 // One body, one forward pass.  `bound` are the barriers (`level:` on the decl),
 // `carried` is what a local carries.  Returns the number of violations.
-inline int walkBody(const BlockStmt* blk, const std::string& fname, const LevelEnv& env,
+inline int32_t walkBody(const BlockStmt* blk, const std::string& fname, const LevelEnv& env,
                     std::map<std::string, int>& bound,
                     std::map<std::string, int>& carried) {
     if (!blk) { return 0; }
-    int bad = 0;
+    int32_t bad = 0;
 
     auto carry = [&carried](const std::string& nm, int lv) {
         if (lv == kAbsent) { return; }
@@ -94,7 +97,7 @@ inline int walkBody(const BlockStmt* blk, const std::string& fname, const LevelE
     };
 
     auto check = [&](const std::string& dst, const Expr* src) {
-        const int from = exprLevel(src, env, carried);
+        const int32_t from = exprLevel(src, env, carried);
         auto b = bound.find(dst);
         if (b != bound.end() && from != kAbsent && b->second > from) {
             ++bad;
@@ -129,6 +132,8 @@ inline int walkBody(const BlockStmt* blk, const std::string& fname, const LevelE
             for (auto* cb : tr->catchBodies()) { bad += walkBody(cb, fname, env, bound, carried); }
         } else if (auto* const bs = dynamic_cast<BlockStmt*>(s)) {
             bad += walkBody(bs, fname, env, bound, carried);
+        } else {
+            // No other case.
         }
     }
     return bad;
@@ -136,7 +141,7 @@ inline int walkBody(const BlockStmt* blk, const std::string& fname, const LevelE
 
 // Entry: one file, one pass.  Runs only on explicit request (F65-17) and
 // at the same place as the flow check, so that there is ONE lever and not two.
-inline int checkWritedown(const Program* prog) {
+inline int32_t checkWritedown(const Program* prog) {
     if (!prog) { return 0; }
     LevelEnv env;
     for (const auto& d : prog->declarations) {
@@ -144,9 +149,11 @@ inline int checkWritedown(const Program* prog) {
             if (fn->level >= 0) { env.funcs[fn->name] = fn->level; }
         } else if (auto* const gd = dynamic_cast<const DeclStmt*>(d.get())) {
             if (gd->level >= 0) { env.globals[gd->varName] = gd->level; }
+        } else {
+            // No other case.
         }
     }
-    int bad = 0;
+    int32_t bad = 0;
     for (const auto& d : prog->declarations) {
         auto* const fn = dynamic_cast<const FunctionDecl*>(d.get());
         if (!fn || !fn->body) { continue; }

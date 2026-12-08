@@ -27,7 +27,7 @@ int32_t read_logical() {
     cpu_set_t set;
     CPU_ZERO(&set);
     if (sched_getaffinity(0, sizeof(set), &set) == 0) {
-        const int n = CPU_COUNT(&set);
+        const int32_t n = CPU_COUNT(&set);
         if (n >= 1) { return n; }
     }
 #endif
@@ -43,7 +43,7 @@ int32_t read_physical(int32_t logical) {
     CPU_ZERO(&set);
     const bool have_mask = (sched_getaffinity(0, sizeof(set), &set) == 0);
     std::set<std::pair<long, long>> cores;
-    for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+    for (int32_t cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (have_mask && !CPU_ISSET(cpu, &set)) { continue; }
         char path[160];
         long pkg = 0;
@@ -80,7 +80,7 @@ int32_t read_quota(int32_t logical) {
     if (FILE* const f = fopen("/sys/fs/cgroup/cpu.max", "r")) {
         char quota[64] = {0};
         long period = 0;
-        const int got = fscanf(f, "%63s %ld", quota, &period);
+        const int32_t got = fscanf(f, "%63s %ld", quota, &period);
         fclose(f);
         if (got == 2 && period > 0 && strcmp(quota, "max") != 0) {
             const long q = strtol(quota, nullptr, 10);

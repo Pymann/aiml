@@ -46,7 +46,7 @@ static void commitFunc(ExternBlock* block, ExternFuncDecl& f) {
     // the permissible set is empty (fail closed), with a table the level decides.
     if (!f.name.empty() && aiml::clearance::restricted() &&
         !aiml::clearance::exportReachable(f.name)) {
-        const int lvl = aiml::clearance::exportedLevel(f.name);
+        const int32_t lvl = aiml::clearance::exportedLevel(f.name);
         if (lvl == aiml::clearance::kAbsent) {
             // The host does not offer the name: that is the `extern` admission (F65-13).
             LOG_ERROR(whereFile + "clearance-extern: `extern` on '" + f.name + "' is not admitted — "

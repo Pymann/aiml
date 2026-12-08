@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include "../ast_nodes.h"
@@ -43,12 +44,12 @@ class ExternBuilder : public StateHandler {
     ExternFuncDecl currentFunc;
 
     // IN_ARGS state
-    int         argPairDepth  = 0;
+    int32_t         argPairDepth  = 0;
     std::string currentArgName;
 
     // Generic depth tracking
-    int mapDepth  = 0;
-    int skipDepth = 0;
+    int32_t mapDepth  = 0;
+    int32_t skipDepth = 0;
 
 public:
     ExternBuilder(Builder* b, const std::string& abi)

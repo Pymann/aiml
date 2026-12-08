@@ -21,19 +21,19 @@ extern "C" {
 
 void* aiml_engine_create_window           (int32_t w, int32_t h, const char* title);
 void* aiml_engine_create_window_fullscreen(const char* title);
-void  aiml_engine_destroy_window          (void* win);
-void  aiml_engine_set_title               (void* win, const char* title);
-void  aiml_engine_maximize_window         (void* win);
-int32_t aiml_engine_window_size_x         (void* win);
-int32_t aiml_engine_window_size_y         (void* win);
+void  aiml_engine_destroy_window          (void* win_ptr);
+void  aiml_engine_set_title               (void* win_ptr, const char* title);
+void  aiml_engine_maximize_window         (void* win_ptr);
+int32_t aiml_engine_window_size_x         (void* win_ptr);
+int32_t aiml_engine_window_size_y         (void* win_ptr);
 /* Window position on the screen — for widget area → screen coordinate
  * in OS-level injection (spec/44_0 §8.5). */
-int32_t aiml_engine_window_pos_x          (void* win);
-int32_t aiml_engine_window_pos_y          (void* win);
+int32_t aiml_engine_window_pos_x          (void* win_ptr);
+int32_t aiml_engine_window_pos_y          (void* win_ptr);
 
 /* ── GL context ──────────────────────────────────────────────────────────── */
 
-void aiml_engine_make_current(void* win);
+void aiml_engine_make_current(void* win_ptr);
 void aiml_engine_set_vsync   (int32_t on);
 
 /* ── Game loop ───────────────────────────────────────────────────────────── */
@@ -41,18 +41,18 @@ void aiml_engine_set_vsync   (int32_t on);
 /* engine.run: cross-platform entry point.
  * update_fn: void(*)(float dt)   — called once per frame
  * render_fn: void(*)(void)       — called after update each frame         */
-void    aiml_engine_run    (void* win, void* update_fn, void* render_fn);
-int32_t aiml_engine_running(void* win);
-void    aiml_engine_swap   (void* win);
-void    aiml_engine_quit   (void* win);
-int32_t aiml_engine_is_iconified(void* win);
-int32_t aiml_engine_framebuffer_size_x(void* win);
-int32_t aiml_engine_framebuffer_size_y(void* win);
-int32_t aiml_engine_wait_events(void* win, int32_t timeout_ms);
-void    aiml_engine_reset_frame_clock(void* win);
+void    aiml_engine_run    (void* win_ptr, void* update_fn, void* render_fn);
+int32_t aiml_engine_running(void* win_ptr);
+void    aiml_engine_swap   (void* win_ptr);
+void    aiml_engine_quit   (void* win_ptr);
+int32_t aiml_engine_is_iconified(void* win_ptr);
+int32_t aiml_engine_framebuffer_size_x(void* win_ptr);
+int32_t aiml_engine_framebuffer_size_y(void* win_ptr);
+int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms);
+void    aiml_engine_reset_frame_clock(void* win_ptr);
 void    aiml_engine_note_event(int32_t flag);
-int32_t aiml_engine_is_focused  (void* win);
-int32_t aiml_engine_is_visible  (void* win);
+int32_t aiml_engine_is_focused  (void* win_ptr);
+int32_t aiml_engine_is_visible  (void* win_ptr);
 
 /* ── Frame timing (read global active window) ────────────────────────────── */
 

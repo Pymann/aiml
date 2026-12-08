@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,12 +14,12 @@ class StateHandler;
 
 class FunctionBuilder : public StateHandler {
     std::unique_ptr<FunctionDecl> func;
-    int capturedLine = -1;
-    int capturedColumn = -1;  // spec/49 F49-100
+    int32_t capturedLine = -1;
+    int32_t capturedColumn = -1;  // spec/49 F49-100
     std::string currentKey;
     bool expectingKey = false;
     bool expectingValue = false;
-    int mapDepth = 0;  // tracks nested map depth; 1 = outer function map
+    int32_t mapDepth = 0;  // tracks nested map depth; 1 = outer function map
     // spec/61 §3.2: object-form `return: { type: T, lifetime: producer }` — a nested map after
     // the `return` key. `producer` marks the function as returning an owned value (return-
     // ownership: the caller owns + drops it). Parsed like ArgsBuilder's per-param modifier map.

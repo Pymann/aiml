@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -25,7 +26,7 @@ std::string bareOperatorKey(const std::string& text);
 // `parseInterpolatedString` only gets the string and otherwise has no
 // location -- but in a 10,000-line module the location is half the
 // message.  Thread-local, because several sources are compiled in parallel.
-extern thread_local int g_builderLine;
+extern thread_local int32_t g_builderLine;
 
 std::unique_ptr<Expr> parseInterpolatedString(const std::string& input);
 std::unique_ptr<Expr> parseScalarExpr(const std::string& val, const std::string& tag);
@@ -74,11 +75,11 @@ public:
 
     // Current 1-based line in the AIML source (updated on every YAML event).
     // State handlers can read this to record source locations on AST nodes.
-    int currentLine = 0;
+    int32_t currentLine = 0;
     // Column as well, 1-based.  The YAML mark always carried it; without it a
     // tool can only map a finding to the LINE, not to the token
     // (spec/49 F49-100).
-    int currentColumn = 0;
+    int32_t currentColumn = 0;
 
     // Source file being parsed right now.  Until now the parser ran without a
     // file name, so a message from a builder could only name the text,
@@ -95,7 +96,7 @@ public:
     // The same form for a site that captured its position earlier
     // (StatementBuilder::capturedLine/-Column): a builder often reports only when
     // closing the node, and by then currentLine has already moved on.
-    std::string fmtLoc(int line, int col) const {
+    std::string fmtLoc(int32_t line, int32_t col) const {
         if (sourceFile.empty()) { return ""; }
         if (line <= 0) { return sourceFile + ": "; }
         std::string loc = sourceFile + ":" + std::to_string(line);

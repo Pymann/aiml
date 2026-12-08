@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,17 +19,17 @@ class ModelBuilder : public StateHandler {
     bool insideFields = false;
     bool insideSync   = false;
     bool insideRpc    = false;
-    int mapDepth = 0; // Start at 0
+    int32_t mapDepth = 0; // Start at 0
 
     // State for parsing member sequence entry
     std::string currentField;
     std::string currentType;
-    int memberAttrIndex = 0; // [name, type, default, {modifiers}]
+    int32_t memberAttrIndex = 0; // [name, type, default, {modifiers}]
     std::unique_ptr<Expr> currentInitValue;
     std::string currentAccess = "public";
     // A `[..]` default in the value position (`[tags, list<string>, []]`): its events
     // belong to the default, not to the field list.  Only the empty list is accepted.
-    int  defaultSeqDepth = 0;
+    int32_t  defaultSeqDepth = 0;
     bool defaultSeqItems = false;
 
     // State for parsing the 4th-position modifier dict (db_indexed etc.)
@@ -40,7 +41,7 @@ class ModelBuilder : public StateHandler {
     std::string curDbIndexedMode;
     bool curDbIndexedUnique = false;
     bool curDbIndexedSkipEmpty = false;
-    int  curLevel = -1;            // spec/65 F65-33: Mitglieds-Level; -1 = absent
+    int32_t  curLevel = -1;            // spec/65 F65-33: Mitglieds-Level; -1 = absent
     std::string curAlias;          // spec/15: externer Feldname (Serialisierung)
 public:
     ModelBuilder(Builder* b) : StateHandler(b) { modelNode = std::make_unique<ModelDecl>(); }

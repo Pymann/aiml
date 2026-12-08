@@ -49,19 +49,19 @@ int main(int argc, char** argv) {
     bool reportPrefabs = false;
     bool checkOnly = false;   // --check: only check, report machine-readably (spec/49)
     // spec/73: code obfuscation switches.
-    int      obfuscateLevel   = 0;
+    int32_t      obfuscateLevel   = 0;
     uint64_t obfuscateSeed    = 0;
-    int      obfuscateDensity = 2;
+    int32_t      obfuscateDensity = 2;
     std::string reportFilter;
     std::string targetTriple;
     std::string assetRoots;  // raw comma-separated string, parsed in compile()
 
     // Program args: everything after '--' is forwarded to the AIML program
-    int programArgc = 0;
+    int32_t programArgc = 0;
     char** programArgv = nullptr;
 
     // Simple arg parsing
-    for (int i = 1; i < argc; ++i) {
+    for (int32_t i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--") {
             // Everything after '--' becomes the AIML program's argv[1..]
@@ -75,7 +75,9 @@ int main(int argc, char** argv) {
             else if (levelStr == "INFO") { logLevel = LogLevel::INFO; }
             else if (levelStr == "WARN") { logLevel = LogLevel::WARNING; }
             else if (levelStr == "ERROR") { logLevel = LogLevel::ERROR; }
-            else if (levelStr == "VERBOSE") { logLevel = LogLevel::VERBOSE; }
+            else if (levelStr == "VERBOSE") { logLevel = LogLevel::VERBOSE; } else {
+                // No other case.
+            }
         } else if (arg == "-r" || arg == "--run") {
             runMode = true;
         } else if (arg == "--emit-main") {
@@ -213,7 +215,7 @@ int main(int argc, char** argv) {
         Logger::instance().setSuppressed(true);
         compiler.noCache = true;
         compiler.compile(inputFile, "/dev/null");
-        int errs = 0;
+        int32_t errs = 0;
         for (const auto& d : Logger::instance().diags()) {
             std::string file = "-";
             std::string line = "0";
@@ -429,7 +431,7 @@ int main(int argc, char** argv) {
             }
             
             LOG_DEBUG("Link Command: " + linkCmd);
-            int ret = std::system(linkCmd.c_str());
+            int32_t ret = std::system(linkCmd.c_str());
             if (ret != 0) {
                 LOG_ERROR("Linking failed.");
                 return 1;

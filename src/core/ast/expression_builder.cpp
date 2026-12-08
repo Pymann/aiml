@@ -80,7 +80,7 @@ static void meldeGeschlucktenOperator(Builder* builder) {
     if (!builder->sourceFile.empty() && builder->currentLine > 0) {
         std::ifstream qin(builder->sourceFile);
         std::string z;
-        for (int i = 0; i < builder->currentLine && std::getline(qin, z); ++i) {}
+        for (int32_t i = 0; i < builder->currentLine && std::getline(qin, z); ++i) {}
         const size_t a = z.find_first_not_of(" \t");
         if (a != std::string::npos) { zeilentext = " here: `" + z.substr(a) + "`"; }
     }
@@ -229,7 +229,9 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          auto callLiteral = dynamic_cast<LiteralExpr*>(args[0].get());
          std::string name = "unknown_func";
          if (callName != nullptr) { name = callName->name; }
-         else if (callLiteral != nullptr) { name = callLiteral->value; }
+         else if (callLiteral != nullptr) { name = callLiteral->value; } else {
+             // No other case.
+         }
          
          auto call = std::make_unique<CallExpr>(name);
          for (size_t i = 1; i < args.size(); ++i) {
@@ -250,7 +252,9 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          auto spawnLiteral = dynamic_cast<LiteralExpr*>(args[0].get());
          std::string name = "unknown_func";
          if (spawnName != nullptr) { name = spawnName->name; }
-         else if (spawnLiteral != nullptr) { name = spawnLiteral->value; }
+         else if (spawnLiteral != nullptr) { name = spawnLiteral->value; } else {
+             // No other case.
+         }
 
          auto spawnExpr = std::make_unique<SpawnExpr>(name);
          for (size_t i = 1; i < args.size(); ++i) {
@@ -316,7 +320,9 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
         auto typeLit  = dynamic_cast<LiteralExpr*>(args[0].get());
         std::string elemType = "i32";
         if (typeArg != nullptr)  { elemType = typeArg->name; }
-        else if (typeLit != nullptr) { elemType = typeLit->value; }
+        else if (typeLit != nullptr) { elemType = typeLit->value; } else {
+            // No other case.
+        }
         auto na = std::make_unique<NewArrayExpr>(elemType);
         na->countExpr = std::move(args[1]);
         return na;
@@ -326,7 +332,9 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          auto newLiteral = dynamic_cast<LiteralExpr*>(args[0].get());
          std::string name = "unknown_class";
          if (newName != nullptr) { name = newName->name; }
-         else if (newLiteral != nullptr) { name = newLiteral->value; }
+         else if (newLiteral != nullptr) { name = newLiteral->value; } else {
+             // No other case.
+         }
          
          auto newExpr = std::make_unique<NewExpr>(name);
          for (size_t i = 1; i + 1 < args.size(); i += 2) {

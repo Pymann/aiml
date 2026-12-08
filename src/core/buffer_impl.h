@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include "context.h"
 #include <llvm/IR/IRBuilder.h>
 
@@ -172,7 +173,7 @@ namespace BufferImpl {
 
     inline void seek(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Value* pos, bool isRead) {
         llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
-        const int index = isRead ? 2 : 3;
+        const int32_t index = isRead ? 2 : 3;
         llvm::Value* const idxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, index);
         ctx.builder.CreateStore(pos, idxPtr);
     }

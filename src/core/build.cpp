@@ -189,7 +189,7 @@ std::string show(const std::vector<std::string>& cmd) {
 // compiles started from several threads are safe; the environment is built here, in
 // the caller.  `quiet` sends the program's stderr to /dev/null (apt-get's „E: Unable
 // to locate" for a package the mirror dropped is not an error of the build).
-int spawnWait(const std::vector<std::string>& args, const std::vector<std::string>& envAdd,
+int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::string>& envAdd,
               const std::string& cwd, bool quiet, std::string* out = nullptr) {
     std::map<std::string, std::string> env;
     for (char** e = environ; e != nullptr && *e != nullptr; ++e) {
@@ -233,7 +233,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
 
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
-    int fds[2] = {-1, -1};
+    int32_t fds[2] = {-1, -1};
     if (out != nullptr) {
         if (pipe(fds) != 0) { posix_spawn_file_actions_destroy(&fa); return 127; }
         posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
@@ -250,7 +250,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
         if (chdir(cwd.c_str()) != 0) { posix_spawn_file_actions_destroy(&fa); return 127; }
     }
     pid_t pid = 0;
-    const int rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
+    const int32_t rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
     if (!oldCwd.empty() && chdir(oldCwd.c_str()) != 0) {}
     posix_spawn_file_actions_destroy(&fa);
     if (out != nullptr) { close(fds[1]); }
@@ -264,7 +264,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
         close(fds[0]);
     }
-    int status = 0;
+    int32_t status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
     if (WIFEXITED(status)) { return WEXITSTATUS(status); }
     return 128;
@@ -273,7 +273,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
 void run(const std::vector<std::string>& cmd, const std::vector<std::string>& env,
          const std::string& what) {
     say(show(cmd));
-    const int rc = spawnWait(cmd, env, "", false);
+    const int32_t rc = spawnWait(cmd, env, "", false);
     if (rc == 127) { refuse(what + ": '" + cmd[0] + "' could not be run (not on PATH?)"); }
     if (rc != 0) { refuse(what + " failed (exit " + std::to_string(rc) + ")"); }
 }
@@ -389,7 +389,7 @@ struct Config {
     bool werror = false;
     bool rpath = true;
     bool inCwd = false;
-    int jobs = 0;
+    int32_t jobs = 0;
     std::vector<std::string> env;   // K=V, expanded
     std::map<std::string, std::string> hooks;   // stage → .aiml file
     std::vector<AptPkg> apt;
@@ -419,7 +419,7 @@ bool parseVersion(std::string text, std::vector<unsigned long>& out) {
 }
 
 // Segment by segment, a missing segment counts as 0 (F68-116).
-int compareVersions(const std::vector<unsigned long>& a, const std::vector<unsigned long>& b) {
+int32_t compareVersions(const std::vector<unsigned long>& a, const std::vector<unsigned long>& b) {
     const size_t n = std::max(a.size(), b.size());
     for (size_t i = 0; i < n; ++i) {
         const unsigned long x = i < a.size() ? a[i] : 0;
@@ -433,7 +433,7 @@ bool admits(const Pin& pin, const std::vector<unsigned long>& v) {
     for (const auto& op : pin.ops) {
         std::vector<unsigned long> w;
         parseVersion(op.second, w);
-        const int c = compareVersions(v, w);
+        const int32_t c = compareVersions(v, w);
         if (op.first == "eq" && c != 0) { return false; }
         if (op.first == "gt" && c <= 0) { return false; }
         if (op.first == "ge" && c < 0) { return false; }
@@ -491,15 +491,17 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
     for (const auto& op : pin.ops) {
         parseVersion(op.second, w);
         if (op.first == "gt" || op.first == "ge") {
-            const int c = haveLo ? compareVersions(w, lo) : 1;
+            const int32_t c = haveLo ? compareVersions(w, lo) : 1;
             if (c > 0 || (c == 0 && op.first == "gt")) { lo = w; loStrict = op.first == "gt"; haveLo = true; }
         } else if (op.first == "lt" || op.first == "le") {
-            const int c = haveHi ? compareVersions(w, hi) : -1;
+            const int32_t c = haveHi ? compareVersions(w, hi) : -1;
             if (c < 0 || (c == 0 && op.first == "lt")) { hi = w; hiStrict = op.first == "lt"; haveHi = true; }
+        } else {
+            // No other case.
         }
     }
     if (haveLo && haveHi) {
-        const int c = compareVersions(lo, hi);
+        const int32_t c = compareVersions(lo, hi);
         if (c > 0 || (c == 0 && (loStrict || hiStrict))) {
             refuse(where + " admits no version: " + showPin(pin) + " (spec/68 F68-115)");
         }
@@ -828,7 +830,7 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     // The mirror first: fast, and apt-get download needs no root.
     std::string fromWhere;
     if (!which("apt-get").empty()) {
-        const int rc = spawnWait({"apt-get", "download", what}, {}, dl.string(), true);
+        const int32_t rc = spawnWait({"apt-get", "download", what}, {}, dl.string(), true);
         if (rc == 0 && !debsIn(dl).empty()) { fromWhere = "the mirror"; }
     }
     std::string tried = "apt-get download " + what;
@@ -995,7 +997,7 @@ bool ensureGit(const GitPkg& g, const fs::path& cache) {
         for (const auto& cmd : g.setup) {
             if (cmd.empty()) { continue; }
             say(show(cmd));
-            const int rc = spawnWait(cmd, {}, dir.string(), false);
+            const int32_t rc = spawnWait(cmd, {}, dir.string(), false);
             if (rc != 0) {
                 return failOrSkip("the setup command '" + cmd[0] + "' failed (exit " + std::to_string(rc) + ")");
             }
@@ -1052,6 +1054,8 @@ std::string rpathEntry(const std::string& dir) {
     } else if (fs::exists(alias, ec)) {
         say("  " + alias.string() + " exists and is no link — " + dir + " not added to the rpath");
         return "";
+    } else {
+        // No other case.
     }
     fs::create_directories(alias.parent_path(), ec);
     fs::create_directory_symlink(real, alias, ec);
@@ -1068,7 +1072,7 @@ std::string firstVersion(const std::string& text) {
         if (std::isdigit(static_cast<unsigned char>(text[i])) == 0) { continue; }
         if (i > 0 && (std::isalnum(static_cast<unsigned char>(text[i - 1])) != 0 || text[i - 1] == '.')) { continue; }
         size_t j = i;
-        int dots = 0;
+        int32_t dots = 0;
         while (j < text.size() && (std::isdigit(static_cast<unsigned char>(text[j])) != 0 || text[j] == '.')) {
             if (text[j] == '.') { ++dots; }
             ++j;
@@ -1097,7 +1101,7 @@ void checkEmsdk(const Config& c, const std::string& file) {
         want = firstVersion(want);
         if (want.empty()) { continue; }
         std::string out;
-        const int rc = spawnWait({c.linker, "--version"}, c.env, "", false, &out);
+        const int32_t rc = spawnWait({c.linker, "--version"}, c.env, "", false, &out);
         if (rc == 127) { refuse(file + ": the linker '" + c.linker + "' could not be run (not on PATH? "
                               "activate emsdk " + want + ", or set $EMCC)"); }
         std::string have = firstVersion(out);
@@ -1229,7 +1233,7 @@ std::vector<std::string> cCompileLine(const Config& c, const std::string& src, c
 
 // Compile what is not up to date, `jobs` at a time; the first failure is named.
 std::vector<std::string> compileC(const Config& c, const std::vector<std::string>& srcs,
-                                  const fs::path& dir, int jobs, const std::string& file) {
+                                  const fs::path& dir, int32_t jobs, const std::string& file) {
     std::vector<std::string> objects;
     struct Job { std::string src; fs::path obj; };
     std::vector<Job> todo;
@@ -1247,7 +1251,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
     std::atomic<size_t> next{0};
     std::atomic<bool> failed{false};
     std::string failedSrc;
-    int failedRc = 0;
+    int32_t failedRc = 0;
     std::mutex failMutex;
     auto worker = [&]() {
         for (;;) {
@@ -1256,7 +1260,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
             if (i >= todo.size()) { return; }
             std::vector<std::string> cmd = cCompileLine(c, todo[i].src, todo[i].obj);
             say(show(cmd));
-            int rc = spawnWait(cmd, c.env, "", false);
+            int32_t rc = spawnWait(cmd, c.env, "", false);
             if (rc != 0) {
                 std::lock_guard<std::mutex> lock(failMutex);
                 if (!failed) { failedSrc = todo[i].src; failedRc = rc; }
@@ -1266,7 +1270,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
         }
     };
     std::vector<std::thread> pool;
-    for (int i = 0; i < jobs; ++i) { pool.emplace_back(worker); }
+    for (int32_t i = 0; i < jobs; ++i) { pool.emplace_back(worker); }
     for (auto& th : pool) { th.join(); }
     if (failed) {
         if (failedRc == 127) { refuse(file + ": compiling " + failedSrc + ": '" + c.compiler + "' could not be run (not on PATH?)"); }
@@ -1275,7 +1279,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
     return objects;
 }
 
-void buildOne(const std::string& file, int jobsArg, bool strip) {
+void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
     say("building " + file);
     Config c = load(file);
     checkPins(c);                                               // §7.5: warn at once, build on
@@ -1418,7 +1422,7 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
 // forwarded (F75-4) and the script's exit code becomes ours.  A path-form entrypoint
 // (the string names a file) is run as `sh <script>`, otherwise the string is an inline
 // sh snippet.  spawnWait inherits this process's environment, so $AIML_VENV reaches sh.
-int runEntrypoint(const Config& c, const std::vector<std::string>& args) {
+int32_t runEntrypoint(const Config& c, const std::vector<std::string>& args) {
     const std::string src =
         "if [ -n \"$AIML_VENV\" ] && [ -f \"$AIML_VENV/env\" ]; then . \"$AIML_VENV/env\"; fi; ";
     std::error_code ec;
@@ -1447,7 +1451,7 @@ bool isProjectFile(const fs::path& file) {
     }
 }
 
-int usage() {
+int32_t usage() {
     std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [--strip] [--run [-- args...]]   (spec/68 §7, spec/75)" << std::endl;
     return 1;
 }
@@ -1473,7 +1477,7 @@ static std::string jsonString(const std::string& s) {
     return o + "\"";
 }
 
-int compileCommands(const std::vector<std::string>& configs, const std::string& outPath) {
+int32_t compileCommands(const std::vector<std::string>& configs, const std::string& outPath) {
     fs::path cwd = fs::current_path();
     std::string body;
     size_t units = 0;
@@ -1511,20 +1515,20 @@ int compileCommands(const std::vector<std::string>& configs, const std::string& 
     return 0;
 }
 
-int command(int argc, char** argv) {
+int32_t command(int32_t argc, char** argv) {
     std::vector<std::string> configs;
     bool all = false;
     bool strip = false;
     bool run = false;
     std::vector<std::string> fwd;   // spec/75 F75-4: args after `--`, forwarded to the entrypoint
-    int jobs = 0;
-    for (int i = 0; i < argc; ++i) {
+    int32_t jobs = 0;
+    for (int32_t i = 0; i < argc; ++i) {
         std::string arg = argv[i];
         if ((arg == "-c" || arg == "--config") && i + 1 < argc) { configs.push_back(argv[++i]); }
         else if (arg == "--all") { all = true; }
         else if (arg == "--strip") { strip = true; }                         // F68-152
         else if (arg == "--run") { run = true; }                             // spec/75 F75-3
-        else if (arg == "--") { for (int k = i + 1; k < argc; ++k) { fwd.push_back(argv[k]); } break; }
+        else if (arg == "--") { for (int32_t k = i + 1; k < argc; ++k) { fwd.push_back(argv[k]); } break; }
         else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {   // F68-112
             try { jobs = std::stoi(argv[++i]); } catch (const std::exception&) { return usage(); }
         }
@@ -1593,7 +1597,7 @@ int command(int argc, char** argv) {
                 std::cerr << "aiml build --run: " << file << " has no entrypoint (spec/75 F75-3)" << std::endl;
                 return 1;
             }
-            const int rc = runEntrypoint(c, fwd);
+            const int32_t rc = runEntrypoint(c, fwd);
             if (rc != 0) { return rc; }
         }
     }

@@ -40,10 +40,10 @@ struct ProcessHandle {
     bool attached = false;
     bool finished = false;
     int32_t returncode = -1;
-    int fds[2] = {-1, -1};   // capture pipes (stdout, stderr), read ends
+    int32_t fds[2] = {-1, -1};   // capture pipes (stdout, stderr), read ends
     std::string bufs[2];     // captured, not yet consumed
     char* cached[2] = {nullptr, nullptr};   // rc strings handed out by stdout_buffer/stderr_buffer
-    int pidfd = -1;          // readable once `child` ends (sys.wait_any); -1 = not opened / unsupported
+    int32_t pidfd = -1;          // readable once `child` ends (sys.wait_any); -1 = not opened / unsupported
     int64_t deadline = -1;   // monotonic ms, parent-enforced timeout (non-detached)
     int64_t term_sent = -1;
     bool timed_out = false;
@@ -62,14 +62,14 @@ int64_t mono_ms() {
 void reap_orphans() {
     std::lock_guard<std::mutex> lock(g_orphan_mtx);
     for (size_t i = 0; i < g_orphans.size();) {
-        int st;
+        int32_t st;
         const pid_t r = waitpid(g_orphans[i], &st, WNOHANG);
         if (r == g_orphans[i] || (r < 0 && errno == ECHILD)) { g_orphans.erase(g_orphans.begin() + i); }
         else { ++i; }
     }
 }
 
-int32_t decode_status(int st) {
+int32_t decode_status(int32_t st) {
     if (WIFEXITED(st)) { return WEXITSTATUS(st); }
     if (WIFSIGNALED(st)) { return 128 + WTERMSIG(st); }
     return -1;
@@ -135,15 +135,15 @@ void default_signals_in_child() {   // async-signal-safe
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = SIG_DFL;
-    for (int s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaction(s, &sa, nullptr); } }
+    for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaction(s, &sa, nullptr); } }
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, nullptr);
 }
 
-void write_int(int fd, long v) {   // async-signal-safe decimal + "\n"
-    char buf[24]; int n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
-    char tmp[24]; int t = 0;
+void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
+    char buf[24]; int32_t n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
+    char tmp[24]; int32_t t = 0;
     do { tmp[t++] = static_cast<char>(('0' + u % 10)); u /= 10; } while (u != 0);
     if (neg) { buf[n++] = '-'; }
     while (t != 0) { buf[n++] = tmp[--t]; }
@@ -152,20 +152,22 @@ void write_int(int fd, long v) {   // async-signal-safe decimal + "\n"
 }
 
 // Read whatever is available on the open capture pipes (block up to wait_ms on the first poll).
-void drain(ProcessHandle* h, int wait_ms) {
+void drain(ProcessHandle* h, int32_t wait_ms) {
     for (;;) {
-        struct pollfd pf[2]; int idx[2]; int n = 0;
-        for (int i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n++] = i; } }
+        struct pollfd pf[2]; int32_t idx[2]; int32_t n = 0;
+        for (int32_t i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n++] = i; } }
         if (n == 0) { return; }
-        const int r = poll(pf, n, wait_ms);
+        const int32_t r = poll(pf, n, wait_ms);
         if (r <= 0) { return; }
         wait_ms = 0;
-        for (int k = 0; k < n; ++k) {
+        for (int32_t k = 0; k < n; ++k) {
             if (!((pf[k].revents & (POLLIN | POLLHUP | POLLERR)) != 0)) { continue; }
             char buf[8192];
             const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
             if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
-            else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; }
+            else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; } else {
+                // No other case.
+            }
         }
     }
 }
@@ -174,7 +176,7 @@ bool attached_status(ProcessHandle* h) {   // status file present → finished
     if (h->status_file.empty()) { return false; }
     FILE* const f = fopen(h->status_file.c_str(), "re");
     if (f == nullptr) { return false; }
-    int code = -1;
+    int32_t code = -1;
     if (fscanf(f, "%d", &code) != 1) { code = -1; }
     fclose(f);
     h->returncode = code;
@@ -191,7 +193,9 @@ void enforce_timeout(ProcessHandle* h) {
     const int64_t now = mono_ms();
     if (now < h->deadline) { return; }
     if (h->term_sent < 0) { kill(h->pid, SIGTERM); h->term_sent = now; h->timed_out = true; }
-    else if (now - h->term_sent >= kTermGraceMs) { kill(h->pid, SIGKILL); }
+    else if (now - h->term_sent >= kTermGraceMs) { kill(h->pid, SIGKILL); } else {
+        // No other case.
+    }
 }
 
 // One non-blocking status step; true while running.
@@ -201,7 +205,7 @@ bool step(ProcessHandle* h) {
         if (attached_status(h)) { return false; }
         if (pid_alive(h->pid)) { return true; }
         // the monitor writes the status right after the job ends — give it a moment
-        for (int i = 0; i < 50; ++i) {
+        for (int32_t i = 0; i < 50; ++i) {
             if (attached_status(h)) { return false; }
             usleep(10000);
         }
@@ -209,7 +213,7 @@ bool step(ProcessHandle* h) {
         return false;
     }
     enforce_timeout(h);
-    int st;
+    int32_t st;
     pid_t r = waitpid(h->child, &st, WNOHANG);
     if (r == h->child) {
         h->finished = true;
@@ -235,7 +239,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     std::string err_abs = absolute(err_path);
     std::string st_abs = absolute(status_file);
     std::string st_tmp = st_abs.empty() ? "" : st_abs + ".tmp";
-    int report[2];
+    int32_t report[2];
     if (pipe2(report, O_CLOEXEC) != 0) { return nullptr; }
 
     const pid_t monitor = fork();
@@ -243,21 +247,21 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     if (monitor == 0) {
         // ── monitor: own session, keeps none of the parent's descriptors ──
         setsid();
-        const int keep = report[1];
+        const int32_t keep = report[1];
         if (keep > 3) { close_range(3, keep - 1, 0); }
         close_range(keep + 1, ~0U, 0);
-        const int devnull = open("/dev/null", O_RDWR);
+        const int32_t devnull = open("/dev/null", O_RDWR);
         if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); if (devnull > 2) { close(devnull); } }
         const pid_t job = fork();
         if (job == 0) {
             setpgid(0, 0);
             default_signals_in_child();
             close(keep);
-            const int ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+            const int32_t ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
             if (ofd >= 0) { dup2(ofd, 1); if (ofd > 2) { close(ofd); } }
             if (!err_abs.empty()) {
                 if (err_abs == out_abs) { dup2(1, 2); }
-                else { int efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { close(efd); } } }
+                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { close(efd); } } }
             }
             if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
             execve(prog.c_str(), cargv.data(), envp);
@@ -268,7 +272,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         close(keep);
         if (job < 0) { _exit(127); }
         setpgid(job, job);
-        int st = 0; bool timed_out = false;
+        int32_t st = 0; bool timed_out = false;
         struct timespec start; clock_gettime(CLOCK_MONOTONIC, &start);
         long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
         long term_at = -1;
@@ -280,14 +284,16 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
                 struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
                 const long ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
                 if (term_at < 0 && ms - t0 >= timeout) { kill(-job, SIGTERM); term_at = ms; timed_out = true; }
-                else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { kill(-job, SIGKILL); }
+                else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { kill(-job, SIGKILL); } else {
+                    // No other case.
+                }
                 struct timespec nap = {0, 10 * 1000 * 1000};
                 nanosleep(&nap, nullptr);
             }
         }
-        const int code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
+        const int32_t code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
-            const int sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+            const int32_t sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
             if (sfd >= 0) { write_int(sfd, code); fsync(sfd); close(sfd); rename(st_tmp.c_str(), st_abs.c_str()); }
         }
         _exit(code & 0xff);
@@ -298,7 +304,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && errno == EINTR);
     close(report[0]);
     if (got != (ssize_t)sizeof(job_pid) || job_pid <= 0) {
-        int st; waitpid(monitor, &st, 0);
+        int32_t st; waitpid(monitor, &st, 0);
         return nullptr;
     }
     auto* const h = new ProcessHandle();
@@ -317,15 +323,15 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     sigset_t defaults; sigemptyset(&defaults);
-    for (int s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaddset(&defaults, s); } }
+    for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaddset(&defaults, s); } }
     sigset_t none; sigemptyset(&none);
     posix_spawnattr_setsigdefault(&attr, &defaults);
     posix_spawnattr_setsigmask(&attr, &none);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
 
-    int pipes[2][2] = {{-1, -1}, {-1, -1}};
+    int32_t pipes[2][2] = {{-1, -1}, {-1, -1}};
     bool redirect[2] = {!out_path.empty(), !err_path.empty()};
-    for (int i = 0; i < 2; ++i) {
+    for (int32_t i = 0; i < 2; ++i) {
         if (redirect[i] || !capture) { continue; }
         if (pipe2(pipes[i], O_CLOEXEC) != 0) { pipes[i][0] = pipes[i][1] = -1; continue; }
         posix_spawn_file_actions_adddup2(&fa, pipes[i][1], i + 1);
@@ -352,12 +358,12 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     std::vector<char*> cargv = cvec(argv);
     std::vector<char*> cenv = has_env ? cvec(envv) : std::vector<char*>();
     pid_t pid = -1;
-    const int rc = posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
+    const int32_t rc = posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
-    for (int i = 0; i < 2; ++i) { if (pipes[i][1] >= 0) { close(pipes[i][1]); } }
+    for (int32_t i = 0; i < 2; ++i) { if (pipes[i][1] >= 0) { close(pipes[i][1]); } }
     if (rc != 0) {
-        for (int i = 0; i < 2; ++i) { if (pipes[i][0] >= 0) { close(pipes[i][0]); } }
+        for (int32_t i = 0; i < 2; ++i) { if (pipes[i][0] >= 0) { close(pipes[i][0]); } }
         return nullptr;
     }
     auto* const h = new ProcessHandle();
@@ -450,7 +456,7 @@ extern "C" int32_t process_wait(void* handle) {
     if (h == nullptr) { return -1; }
     while (step(h)) {
         if (!h->attached && h->deadline < 0 && h->fds[0] < 0 && h->fds[1] < 0) {
-            int st;   // nothing to drain or enforce: block in waitpid
+            int32_t st;   // nothing to drain or enforce: block in waitpid
             pid_t r;
             do { r = waitpid(h->child, &st, 0); } while (r < 0 && errno == EINTR);
             h->finished = true;
@@ -535,13 +541,13 @@ extern "C" bool aiml_process_eof(void* handle) {
 extern "C" void aiml_process_release(void* handle) {
     auto* const h = static_cast<ProcessHandle*>(handle);
     if (h == nullptr) { return; }
-    for (int i = 0; i < 2; ++i) {
+    for (int32_t i = 0; i < 2; ++i) {
         if (h->fds[i] >= 0) { close(h->fds[i]); }
         if (h->cached[i] != nullptr) { aiml_str_decref(h->cached[i]); }
     }
     if (h->pidfd >= 0) { close(h->pidfd); }
     if (!h->finished && h->child > 0) {
-        int st;
+        int32_t st;
         if (waitpid(h->child, &st, WNOHANG) != h->child) {
             std::lock_guard<std::mutex> lock(g_orphan_mtx);
             g_orphans.push_back(h->child);
@@ -562,8 +568,8 @@ void record_signal(int sig) {            // async-signal-safe: two lock-free sto
     g_signal_count.fetch_add(1);
 }
 
-int signal_number(const std::string& name) {
-    static const struct { const char* name; int sig; } kKnown[] = {
+int32_t signal_number(const std::string& name) {
+    static const struct { const char* name; int32_t sig; } kKnown[] = {
         {"INT", SIGINT}, {"TERM", SIGTERM}, {"HUP", SIGHUP}, {"QUIT", SIGQUIT},
         {"USR1", SIGUSR1}, {"USR2", SIGUSR2}, {"PIPE", SIGPIPE}};
     for (const auto& k : kKnown) { if (name == k.name) { return k.sig; } }
@@ -584,7 +590,7 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
         one = a == std::string::npos ? "" : one.substr(a, b - a + 1);
         if (one.rfind("SIG", 0) == 0) { one = one.substr(3); }
         if (!one.empty()) {
-            const int sig = signal_number(one);
+            const int32_t sig = signal_number(one);
             if (sig == 0) { return -1; }
             sigs.push_back(sig);
         }
@@ -596,7 +602,7 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
     sa.sa_handler = record_signal;
     sa.sa_flags = SA_RESTART;          // blocking reads go on; poll(2) still returns EINTR
     sigemptyset(&sa.sa_mask);
-    for (int sig : sigs) { sigaction(sig, &sa, nullptr); }
+    for (int32_t sig : sigs) { sigaction(sig, &sa, nullptr); }
     return 0;
 }
 
@@ -613,7 +619,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
     auto* const list = static_cast<AimlList*>(listPtr);
     if (list == nullptr || list->size <= 0) { return -1; }
     auto** const procs = static_cast<ProcessHandle**>(list->data);
-    const unsigned signals_before = g_signal_count.load();
+    const uint32_t signals_before = g_signal_count.load();
     const int64_t deadline = timeout_ms < 0 ? -1 : mono_ms() + timeout_ms;
     std::vector<struct pollfd> fds;
     for (;;) {
@@ -628,10 +634,10 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
             if (h->child > 0 && h->pidfd < 0) { h->pidfd = static_cast<int>(syscall(SYS_pidfd_open, h->child, 0)); }
             if (h->pidfd >= 0) { fds.push_back({h->pidfd, POLLIN, 0}); }
             else { need_ticks = true; }
-            for (int k = 0; k < 2; ++k) { if (h->fds[k] >= 0) { fds.push_back({h->fds[k], POLLIN, 0}); } }
+            for (int32_t k = 0; k < 2; ++k) { if (h->fds[k] >= 0) { fds.push_back({h->fds[k], POLLIN, 0}); } }
         }
         if (g_signal_count.load() != signals_before) { return -1; }
-        int wait = -1;
+        int32_t wait = -1;
         if (deadline >= 0) {
             const int64_t left = deadline - mono_ms();
             if (left <= 0) { return -1; }
@@ -730,6 +736,8 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
             missing += " " + one + "(hat ?)";                  /* F23-42 */
         } else if (have < need) {
             missing += " " + one + "(hat " + std::to_string(have) + ")";
+        } else {
+            // No other case.
         }
     }
     return aiml_str_dup(missing.c_str());

@@ -25,7 +25,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
         schemaNames.push_back(name);
     }
 
-    const int N = static_cast<int>(schemas.size());
+    const int32_t N = static_cast<int>(schemas.size());
     if (N == 0) {
         // Emit empty count so exec_impl can always read it
         new llvm::GlobalVariable(M, i32, /*isConst=*/true,
@@ -57,7 +57,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
     auto* const schemas_arr_ty = llvm::ArrayType::get(schema_ty, N);
 
     std::vector<llvm::Constant*> schema_entries;
-    for (int s = 0; s < N; s++) {
+    for (int32_t s = 0; s < N; s++) {
         const auto& ci = *schemas[s];
         const std::string& nm = schemaNames[s];
 
@@ -76,7 +76,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
         std::sort(ordered.begin(), ordered.end());
 
         std::vector<llvm::Constant*> field_consts;
-        for (int fi = 0; fi < AIML_MAX_FIELDS; fi++) {
+        for (int32_t fi = 0; fi < AIML_MAX_FIELDS; fi++) {
             llvm::Constant* fname_ptr;
             if (fi < static_cast<int>(ordered.size())) {
                 const std::string& fn = ordered[fi].second;

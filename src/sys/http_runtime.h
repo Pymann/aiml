@@ -44,12 +44,12 @@ typedef struct AimlHttpResponse {
     void*        body_bytes;   /* AimlBuffer* or NULL */
     char*        body_file;    /* path or NULL */
     /* --- internal (server-side) --- */
-    int          conn_fd;      /* -1 for client-side responses */
+    int32_t          conn_fd;      /* -1 for client-side responses */
     void*        ssl;          /* SSL* or NULL */
     int8_t       resp_sent;    /* 1 after send/write/close */
     int8_t       chunked;      /* 1 while chunked transfer active */
     char**       set_cookies;  /* NULL or malloc'd array of full Set-Cookie header values */
-    int          n_set_cookies;/* count in set_cookies (0 → none). calloc-zeroed. */
+    int32_t          n_set_cookies;/* count in set_cookies (0 → none). calloc-zeroed. */
     char*        req_range;    /* server-side: the request's Range header (or NULL), for body_file */
     /* client-side: the received body, binary-safe (`body` stops at the first NUL) */
     char*        raw_body;     /* malloc'd, NULL when empty */
@@ -69,7 +69,7 @@ typedef struct AimlHttpRequest {
     void*        body_bytes;   /* AimlBuffer* or NULL */
     AimlHttpMap* req_headers;  /* all request headers, never NULL */
     AimlHttpMap* cookies;      /* parsed Cookie: header, never NULL */
-    int          reject_status; /* 0 = ok; else an HTTP error to send instead of
+    int32_t          reject_status; /* 0 = ok; else an HTTP error to send instead of
                                  * dispatching (413/431/414/400) — parser limit hit */
     char*        peer_ip;      /* trusted socket peer IP (dotted), set server-side; NULL client-side */
     int64_t      body_len;     /* exact byte length of body (binary-safe; body may contain NULs) */
@@ -152,7 +152,7 @@ void* aiml_http_new_request(const char* method, void* url); /* → AimlHttpClien
  * http_client_handle API
  * ════════════════════════════════════════════════════════════ */
 void* aiml_http_client_new(const char* method, void* url); /* → AimlHttpClient* */
-void* aiml_http_client_send(void* client);                 /* → AimlHttpResponse* */
+void* aiml_http_client_send(void* client_ptr);                 /* → AimlHttpResponse* */
 
 /* ══════════════════════════════════════════════════════════════
  * http_response_handle API (client-side reads)
@@ -175,48 +175,42 @@ void* aiml_http_server_tls(const char* host, int32_t port,
                             const char* cert_path, const char* key_path);
 /* mTLS: require a client cert signed by the CA bundle at ca_path (PEM).
  * Server must be TLS. Returns 0 on success, -1 on error. */
-int   aiml_http_server_require_client_cert(void* srv, const char* ca_path);
+int32_t   aiml_http_server_require_client_cert(void* srv_ptr, const char* ca_path);
 
 /* ══════════════════════════════════════════════════════════════
  * http_server_handle API
  * ════════════════════════════════════════════════════════════ */
-void  aiml_http_server_route(void* srv, const char* method,
-                              const char* pattern, void* handler_fn);
-void  aiml_http_server_use(void* srv, void* middleware_fn);
-void* aiml_http_server_group(void* srv, const char* prefix,
-                              void* middleware_fn);   /* → AimlHttpRoute* */
-void  aiml_http_server_set_header(void* srv, const char* name, const char* val);
-void  aiml_http_server_start(void* srv);              /* blocking */
-void* aiml_http_server_start_async(void* srv);        /* → thread_handle* */
-void  aiml_http_server_stop(void* srv);
-void  aiml_http_server_filesystem(void* srv, const char* prefix,
-                                   void* dirs_list, void* opts);
+void  aiml_http_server_route(void* srv_ptr, const char* method, const char* pattern, void* handler_fn);
+void  aiml_http_server_use(void* srv_ptr, void* mw_fn);
+void* aiml_http_server_group(void* srv_ptr, const char* prefix, void* mw_fn);   /* → AimlHttpRoute* */
+void  aiml_http_server_set_header(void* srv_ptr, const char* name, const char* val);
+void  aiml_http_server_start(void* srv_ptr);              /* blocking */
+void* aiml_http_server_start_async(void* srv_ptr);        /* → thread_handle* */
+void  aiml_http_server_stop(void* srv_ptr);
+void  aiml_http_server_filesystem(void* srv_ptr, const char* prefix, void* dirs_list, void* opts);
 
 /* ══════════════════════════════════════════════════════════════
  * http_route_handle API
  * ════════════════════════════════════════════════════════════ */
-void  aiml_http_route_route(void* route, const char* method,
-                             const char* pattern, void* handler_fn);
-void  aiml_http_route_use(void* route, void* middleware_fn);
-void* aiml_http_route_group(void* route, const char* prefix,
-                             void* middleware_fn);    /* → AimlHttpRoute* */
-void  aiml_http_route_filesystem(void* route, const char* prefix,
-                                  void* dirs_list, void* opts);
+void  aiml_http_route_route(void* route_ptr, const char* method, const char* pattern, void* handler_fn);
+void  aiml_http_route_use(void* route_ptr, void* mw_fn);
+void* aiml_http_route_group(void* route_ptr, const char* prefix, void* mw_fn);    /* → AimlHttpRoute* */
+void  aiml_http_route_filesystem(void* route_ptr, const char* prefix, void* dirs_list, void* opts);
 
 /* ══════════════════════════════════════════════════════════════
  * http_request_handle API (server-side reads)
  * ════════════════════════════════════════════════════════════ */
-char*  aiml_http_req_header(void* req, const char* name);
-char*  aiml_http_req_cookie(void* req, const char* name);
+char*  aiml_http_req_header(void* req_ptr, const char* name);
+char*  aiml_http_req_cookie(void* req_ptr, const char* name);
 
 /* ══════════════════════════════════════════════════════════════
  * http_response_handle API (server-side writes)
  * ════════════════════════════════════════════════════════════ */
-void  aiml_http_resp_send(void* resp);
-void  aiml_http_resp_write(void* resp, const char* chunk);
-void  aiml_http_resp_write_bytes(void* resp, void* buf);
-void  aiml_http_resp_flush(void* resp);
-void  aiml_http_resp_close(void* resp);
+void  aiml_http_resp_send(void* resp_ptr);
+void  aiml_http_resp_write(void* resp_ptr, const char* chunk);
+void  aiml_http_resp_write_bytes(void* resp_ptr, void* buf);
+void  aiml_http_resp_flush(void* resp_ptr);
+void  aiml_http_resp_close(void* resp_ptr);
 
 /* ══════════════════════════════════════════════════════════════
  * http_response_handle setters (server-side member writes)
@@ -233,11 +227,11 @@ char*  aiml_http_req_path(void* req);
 char*  aiml_http_req_body(void* req);
 char*  aiml_http_req_body_path(void* req);   /* spooled body file or NULL */
 int64_t aiml_http_req_body_len(void* req);   /* exact body length in bytes */
-void   aiml_http_server_set_spool(void* srv, const char* dir, int64_t threshold, int64_t max_bytes);
+void   aiml_http_server_set_spool(void* srv_ptr, const char* dir, int64_t threshold, int64_t max_bytes);
 void*  aiml_http_req_body_bytes(void* req); /* fresh AimlBuffer* copy of the raw body */
-void   aiml_http_server_set_max_body(void* srv, int64_t bytes);
-void   aiml_http_resp_set_body_file(void* resp, const char* file_path);
-void*  aiml_http_map_to_handle(void* src);      /* memV3 map<string:string> handle copy */
+void   aiml_http_server_set_max_body(void* srv_ptr, int64_t bytes);
+void   aiml_http_resp_set_body_file(void* resp_ptr, const char* file_path);
+void*  aiml_http_map_to_handle(void* src_ptr);      /* memV3 map<string:string> handle copy */
 char*  aiml_http_str_managed(const char* s);    /* memV3 managed string copy, null stays null */
 char*  aiml_http_str_adopt(char* s);            /* memV3 managed copy, frees the malloc'd source */
 void*  aiml_http_req_url(void* req);      /* AimlUrl* */

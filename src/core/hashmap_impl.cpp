@@ -63,7 +63,9 @@ llvm::Value* toBits(CompilerContext& ctx, const Kinds& k, llvm::Value* v) {
     if (k.val == 1) {
         llvm::Value* d = v;
         if (v->getType()->isFloatTy()) { d = ctx.builder.CreateFPExt(v, ctx.builder.getDoubleTy(), "hm_fpext"); }
-        else if (v->getType()->isIntegerTy()) { d = ctx.builder.CreateSIToFP(v, ctx.builder.getDoubleTy(), "hm_sitofp"); }
+        else if (v->getType()->isIntegerTy()) { d = ctx.builder.CreateSIToFP(v, ctx.builder.getDoubleTy(), "hm_sitofp"); } else {
+            // No other case.
+        }
         return ctx.builder.CreateBitCast(d, ctx.builder.getInt64Ty(), "hm_bits");
     }
     return toI64(ctx, v, k.valName == "bool" || (!k.valName.empty() && k.valName[0] == 'u'));
@@ -91,10 +93,14 @@ Kinds kinds(CompilerContext& ctx, const std::string& typeName, bool report) {
     const bool keyEnum = ctx.enums.count(k.keyName) > 0;
     const bool valEnum = ctx.enums.count(k.valName) > 0;
     if (k.keyName == "string") { k.key = 0; }
-    else if (isIntName(k.keyName) || keyEnum) { k.key = 1; }
+    else if (isIntName(k.keyName) || keyEnum) { k.key = 1; } else {
+        // No other case.
+    }
     if (k.valName == "string") { k.val = 2; }
     else if (k.valName == "f32" || k.valName == "f64") { k.val = 1; }
-    else if (isIntName(k.valName) || k.valName == "bool" || valEnum) { k.val = 0; }
+    else if (isIntName(k.valName) || k.valName == "bool" || valEnum) { k.val = 0; } else {
+        // No other case.
+    }
     if (report && k.key < 0)
         LOG_ERROR(ctx.fmtLoc() + "hashmap: key type '" + k.keyName + "' is not supported (string, integer, enum)");
     if (report && k.val < 0)
@@ -179,6 +185,8 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
             else {
                 dflt = ctx.builder.CreateSExtOrTrunc(dflt, got->getType());
             }
+        } else {
+            // No other case.
         }
         llvm::Value* const has = ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_contains", i32, {ptr, ptr, i64}),
                                                   {h, sk, ik}, "hm_has");
@@ -213,7 +221,7 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
         llvm::Type* elemTy = k.key == 0 ? ptr
             : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(k.keyName)));
         if (elemTy == nullptr) { elemTy = i64; }
-        const int elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
+        const int32_t elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
         if (elemSize != 4 && elemSize != 8) {
             LOG_ERROR(ctx.fmtLoc() + "hashmap.keys: key type '" + k.keyName + "' needs i32 or i64");
             return nullptr;

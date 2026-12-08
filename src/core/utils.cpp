@@ -29,13 +29,15 @@ static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::s
                  className = className.substr(0, dotPos);
              }
          }
+    } else {
+        // No other case.
     }
 
     if (!className.empty() && ctx.classes.count(className) != 0) {
         auto& classInfo = ctx.classes[className];
         if (classInfo.members.count(memberName) != 0) {
              auto& member = classInfo.members[memberName];
-             const int index = member.index;
+             const int32_t index = member.index;
              
              if (member.access == AccessLevel::Private && ctx.currentClassName != className) {
                  LOG_ERROR(ctx.fmtLoc() + "Cannot access private member " + memberName);
@@ -43,6 +45,8 @@ static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::s
              } else if (member.access == AccessLevel::Protected && ctx.currentClassName != className) {
                  LOG_ERROR(ctx.fmtLoc() + "Cannot access protected member " + memberName);
                  return nullptr;
+             } else {
+                 // No other case.
              }
 
              if (forWrite && member.is_const) {
@@ -89,7 +93,9 @@ static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::st
         
         if (endStr.empty()) {
             if (sym.type->isArrayTy()) { endVal = ctx.builder.getInt32(sym.type->getArrayNumElements()); }
-            else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) { endVal = ListImpl::getSize(ctx, sym.alloca_inst); }
+            else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) { endVal = ListImpl::getSize(ctx, sym.alloca_inst); } else {
+                // No other case.
+            }
         } else {
             endVal = resolveValue(ctx, YAML::Node(endStr), evaluator);
         }
@@ -99,6 +105,8 @@ static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::st
              return nullptr;
         } else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) {
              return ListImpl::slice(ctx, sym.alloca_inst, startVal, endVal, sym.element_type);
+        } else {
+            // No other case.
         }
     }
      
@@ -109,6 +117,8 @@ static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::st
     } else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) {
          llvm::Value* const indexVal = resolveValue(ctx, YAML::Node(indexStr), evaluator);
          return ListImpl::getElementPtr(ctx, sym.alloca_inst, indexVal, sym.element_type);
+    } else {
+        // No other case.
     }
     return nullptr;
 }
@@ -156,10 +166,14 @@ static llvm::Value* resolvePropertyOrEnum(CompilerContext& ctx, const std::strin
          Symbol& sym = ctx.symbol_table[objName];
          if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) {
              if (propName == "len") { return ListImpl::getSize(ctx, sym.alloca_inst); }
-             else if (propName == "empty") { return ctx.builder.CreateZExt(ListImpl::isEmpty(ctx, sym.alloca_inst), ctx.builder.getInt32Ty()); }
+             else if (propName == "empty") { return ctx.builder.CreateZExt(ListImpl::isEmpty(ctx, sym.alloca_inst), ctx.builder.getInt32Ty()); } else {
+                 // No other case.
+             }
          }
          else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("map_")) {
               if (propName == "len") { return MapImpl::getSize(ctx, sym.alloca_inst, llvm::cast<llvm::StructType>(sym.type)); }
+         } else {
+             // No other case.
          }
      }
      
@@ -189,6 +203,8 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
                   llvm::LoadInst* load = ctx.builder.CreateLoad(ctx.symbol_table[varName].element_type, lvalue, "list_elem_load");
                   if (ctx.symbol_table[varName].is_volatile) { load->setVolatile(true); }
                   return load;
+             } else {
+                 // No other case.
              }
          }
     }
@@ -209,6 +225,8 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
                  if (dotPos != std::string::npos && className.find_first_not_of("0123456789", dotPos + 1) == std::string::npos) {
                      className = className.substr(0, dotPos);
                  }
+             } else {
+                 // No other case.
              }
              
              if (!className.empty() && ctx.classes.count(className) != 0) {
@@ -237,7 +255,7 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
     // 1. Literal Integer
     try {
         size_t idx;
-        const int val = std::stoi(argStr, &idx, 0);
+        const int32_t val = std::stoi(argStr, &idx, 0);
         if (idx == argStr.length()) { return ctx.builder.getInt32(val); }
     } catch (...) {}
 

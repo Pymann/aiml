@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include "ast_nodes.h"
 #include "context.h"
 #include "ir_generator.h"
@@ -81,7 +82,7 @@ private:
     void checkGroupImplements(ClassGroupDecl* g);              // GI-5..10
     std::string resolveIfaceName(const std::string& raw, const std::string& ns);
     std::string groupInterfaceOf(const std::string& typeName); // "" unless ptr/ref<GroupIface>
-    bool classImplementsIface(const std::string& cls, const std::string& ifaceQ);
+    bool classImplementsIface(const std::string& cls0, const std::string& ifaceQ);
     // x.<export> on a group-interface value (§12.2): the export as a ref<Iface>
     // value.  `slot` holds the group-interface fat pointer.  GI-11 on a non-export.
     IRValue* emitGroupExport(Symbol* giSym, const std::string& gq, const std::string& exportName,
@@ -103,7 +104,7 @@ private:
     void emitContainerCloneDeep(llvm::Value* dstSlot, llvm::Value* srcSlot, const std::string& containerType);
     // spec/61 §5.7: HANDLE-rooted (serFieldSubtree) descriptor global for a nested container element
     // type (e.g. "list<i32>" → LIST_PTR…). Drives the outer container's per-element release (elemKind 5).
-    llvm::GlobalVariable* elemHandleSerNodes(const std::string& typeName, int& nodeCount);
+    llvm::GlobalVariable* elemHandleSerNodes(const std::string& typeName, int32_t& nodeCount);
     // spec/29_3 §2 / spec/61 §5.1: copy/clone operand → source slot (temp slot for expressions).
     llvm::Value* containerCopySource(Expr* arg, DeclStmt* decl, llvm::Value*& tempSlot, bool& tempOwned);
     void releaseContainerCopyTemp(llvm::Value* tempSlot, bool tempOwned, const std::string& typeName);
@@ -134,7 +135,7 @@ private:
     // aiml_list_free): 0 scalar/POD, 1 string, 2 value-model INLINE, 3 refcount model, 4 ptr<T> box,
     // 5 nested-container handle, 6 iface fat-ptr. Fills the runtime free args. Shared by
     // emitListHandleDecl, clear() and discarded pop() so all agree on element ownership release.
-    void classifyListElem(const std::string& elemName, int& elemKind, int64_t& elemSize,
+    void classifyListElem(const std::string& elemName, int32_t& elemKind, int64_t& elemSize,
                           llvm::GlobalVariable*& serNodes, int32_t& serNodesCount);
     void visitSetStmt(SetStmt* setStmt);
     void visitExprStmt(ExprStmt* exprStmt);
@@ -156,7 +157,7 @@ private:
     llvm::BasicBlock* unwindDest(bool userCallee);
     llvm::Function* excFreeThunk(const std::string& cls);
     void classifyMapKV(const std::string& kName, const std::string& vName, llvm::Type* kTy, llvm::Type* vTyRaw,
-                       int& keyKind, int64_t& keyStride, int& valKind, int64_t& valStride,
+                       int32_t& keyKind, int64_t& keyStride, int32_t& valKind, int64_t& valStride,
                        llvm::GlobalVariable*& valNodes, int32_t& valNodesCount);
     bool makeHandleDrop(const std::string& type, llvm::Value* slot, CompilerContext::ScopeDrop& sd);
     void movePtrArg(Expr* arg, const std::string& paramType, const std::string& fname, const std::string& pname);
@@ -215,11 +216,11 @@ private:
     // (spec/15 "Model Inheritance").
     void initClassContainerMembers(llvm::Value* basePtr,
                                    const std::string& className,
-                                   unsigned fromIndex = 0);
+                                   uint32_t fromIndex = 0);
     IRValue* visitSysExecCall(CallExpr* call);
     IRValue* visitSysArgDumpCall(CallExpr* call);
     IRValue* visitDbRunSystem(CallExpr* call);
-    IRValue* visitStringCompare(bool negate, llvm::Value* lhs, llvm::Value* rhs);
+    IRValue* visitStringCompare(bool negate, llvm::Value* rawLhs, llvm::Value* rawRhs);
     IRValue* visitNewExpr(NewExpr* newExpr);
     IRValue* visitNewArrayExpr(NewArrayExpr* na);
     IRValue* visitStringInterpolation(StringInterpolationExpr* expr);

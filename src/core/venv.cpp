@@ -137,7 +137,7 @@ std::string envText(const std::string& root) {
     return ss.str();
 }
 
-int usage() {
+int32_t usage() {
     std::cerr << "usage: aiml venv <dir> [--runtime <libaiml.so>]\n"
                  "       aiml venv <dir> install <name> (--git <url> [--ref <r>] | --path <dir>\n"
                  "                                       | --kontor <url> [--version <v>])\n"
@@ -194,9 +194,9 @@ fs::path cacheRoot() {
 // interpreted.  `out` captures stdout when given; otherwise the child keeps
 // this process's stdout, and the build's output is simply passed through
 // (F68-53).  Returns the exit code, 127 when the program was not found.
-int runProg(const std::vector<std::string>& args, const fs::path& cwd,
+int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
             const std::vector<std::string>& envAdd, std::string* out) {
-    int fds[2] = {-1, -1};
+    int32_t fds[2] = {-1, -1};
     if (out != nullptr && pipe(fds) != 0) { return -1; }
     const pid_t pid = fork();
     if (pid < 0) {
@@ -226,7 +226,7 @@ int runProg(const std::vector<std::string>& args, const fs::path& cwd,
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
         close(fds[0]);
     }
-    int status = 0;
+    int32_t status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128;
 }
@@ -244,7 +244,7 @@ bool gitCommit(const std::string& url, const std::string& ref, std::string& sha,
     std::string want = ref.empty() ? "HEAD" : ref;
     if (want.size() == 40 && allHex(want)) { sha = want; return true; }
     std::string out;
-    const int rc = runProg({"git", "ls-remote", url, want}, {}, {}, &out);
+    const int32_t rc = runProg({"git", "ls-remote", url, want}, {}, {}, &out);
     if (rc == 127) { err = "git is not on PATH (F68-51)"; return false; }
     if (rc != 0) { err = "git ls-remote " + url + " failed (exit " + std::to_string(rc) + ")"; return false; }
     std::istringstream in(out);
@@ -515,7 +515,7 @@ bool runpathOk(const fs::path& file) {
     return blob.find("$ORIGIN") != std::string::npos;
 }
 
-int fail(const std::string& msg) {
+int32_t fail(const std::string& msg) {
     std::cerr << "aiml venv: " << msg << std::endl;
     return 1;
 }
@@ -582,7 +582,7 @@ void dropFiles(const fs::path& root, const Record& rec, const std::map<std::stri
     }
 }
 
-int cmdList(const fs::path& root) {
+int32_t cmdList(const fs::path& root) {
     Records recs = readRecords(recordFile(root));
     if (recs.empty()) {
         std::cout << "no tools installed in " << root.string() << std::endl;
@@ -600,7 +600,7 @@ int cmdList(const fs::path& root) {
     return 0;
 }
 
-int cmdRemove(const fs::path& root, const std::string& name) {
+int32_t cmdRemove(const fs::path& root, const std::string& name) {
     fs::path recAt = recordFile(root);
     Records recs = readRecords(recAt);
     auto it = recs.find(name);
@@ -752,13 +752,13 @@ bool kontorFetch(const std::string& base, const std::string& name, const std::st
     return true;
 }
 
-int cmdInstall(const fs::path& root, const std::string& name, const std::string& gitUrl,
+int32_t cmdInstall(const fs::path& root, const std::string& name, const std::string& gitUrl,
                const std::string& ref, const std::string& localPath, const std::string& kontorUrl,
                const std::string& wantVersion);
 
 // F68-66: every project kontor has, at its newest version.  What is no aiml
 // tool is skipped, not failed — kontor is a repository for exodus projects.
-int cmdInstallAll(const fs::path& root, const std::string& kontorUrl) {
+int32_t cmdInstallAll(const fs::path& root, const std::string& kontorUrl) {
     if (kontorUrl.empty()) {
         return fail("install --all needs a source: --kontor <url> (spec/68 F68-66) or --path <dir> "
                     "(F68-68)");
@@ -800,12 +800,12 @@ int cmdInstallAll(const fs::path& root, const std::string& kontorUrl) {
     return failed == 0 ? 0 : 1;
 }
 
-int cmdInstall(const fs::path& root, const std::string& name, const std::string& gitUrl,
+int32_t cmdInstall(const fs::path& root, const std::string& name, const std::string& gitUrl,
                const std::string& ref, const std::string& localPath, const std::string& kontorUrl,
                const std::string& wantVersion);
 
 // F68-68: every tool in a local directory — the directory itself, or each one in it.
-int cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
+int32_t cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
     std::error_code ec;
     fs::path dir = fs::weakly_canonical(fs::absolute(pathArg), ec);
     if (ec || !fs::is_directory(dir, ec)) { return fail("--path " + pathArg + ": not a directory"); }
@@ -844,10 +844,10 @@ int cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
 }
 
 // F68-50…57: fetch, build with this venv, place the results.
-int cmdInstall(const fs::path& root, const std::string& name, const std::string& gitUrl,
+int32_t cmdInstall(const fs::path& root, const std::string& name, const std::string& gitUrl,
                const std::string& ref, const std::string& localPath, const std::string& kontorUrl,
                const std::string& wantVersion) {
-    const int sources = (!gitUrl.empty() ? 1 : 0) + (!localPath.empty() ? 1 : 0) +
+    const int32_t sources = (!gitUrl.empty() ? 1 : 0) + (!localPath.empty() ? 1 : 0) +
                   (!kontorUrl.empty() ? 1 : 0);
     if (name.empty() || sources != 1) { return usage(); }
 
@@ -955,7 +955,7 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
             }
         }
         for (const auto& cmd : builds) {
-            const int rc = runProg(cmd, srcDir, env, nullptr);
+            const int32_t rc = runProg(cmd, srcDir, env, nullptr);
             if (rc == 127) {
                 return fail("cannot run " + aimlBin + " build (F68-53)");
             }
@@ -1022,7 +1022,7 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
             for (const auto& cp : copies) {
                 std::string out;
                 askedLdd = true;
-                const int rc = runProg({"ldd", cp.first.string()}, {}, {}, &out);
+                const int32_t rc = runProg({"ldd", cp.first.string()}, {}, {}, &out);
                 if (rc == 127) { haveLdd = false; break; }
                 std::istringstream lines(out);
                 std::string line;
@@ -1156,7 +1156,7 @@ std::string kontorMessage(const std::string& body) {
 bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::string>& files,
                   std::string& err) {
     std::string out;
-    const int rc = runProg({"git", "-C", repo.string(), "ls-files", "-z"}, {}, {}, &out);
+    const int32_t rc = runProg({"git", "-C", repo.string(), "ls-files", "-z"}, {}, {}, &out);
     if (rc == 127) { err = "git is not on PATH (F68-51)"; return false; }
     if (rc != 0) {
         err = repo.string() + " is no git checkout — publish packs what git tracks (F68-72)";
@@ -1184,7 +1184,7 @@ bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::
     return true;
 }
 
-int cmdPublish(const std::string& wantName, const std::string& pathArg, const std::string& kontorUrl,
+int32_t cmdPublish(const std::string& wantName, const std::string& pathArg, const std::string& kontorUrl,
                bool overwrite) {
     if (kontorUrl.empty()) { return fail("publish needs a target: --kontor <url> (spec/68 §6.3)"); }
     const char* const token = std::getenv("KONTOR_TOKEN");
@@ -1224,7 +1224,7 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
     // F68-72: a committed state.  A version is published once (F68-73), so
     // what goes out has to be something that can be named afterwards.
     std::string dirty;
-    int rc = runProg({"git", "-C", repo.string(), "status", "--porcelain", "--untracked-files=no"},
+    int32_t rc = runProg({"git", "-C", repo.string(), "status", "--porcelain", "--untracked-files=no"},
                      {}, {}, &dirty);
     if (rc == 127) { return fail("git is not on PATH (F68-51)"); }
     if (rc != 0) { return fail(repo.string() + " is no git checkout — publish packs what git tracks (F68-72)"); }
@@ -1490,7 +1490,7 @@ void checkAgainstInstalled(const fs::path& root, const std::string& name, const 
     }
 }
 
-int reportProblems(const std::string& what, const std::vector<std::string>& problems) {
+int32_t reportProblems(const std::string& what, const std::vector<std::string>& problems) {
     for (const std::string& p : problems) { std::cerr << "  " << p << std::endl; }
     return fail(what + ": " + std::to_string(problems.size()) + " problem" +
                 (problems.size() == 1 ? "" : "s") + " — nothing done (spec/68 §9)");
@@ -1506,7 +1506,7 @@ size_t countFiles(const fs::path& dir) {
 }
 
 // F68-125
-int cmdAssetPublish(const fs::path& root, const std::string& name, const std::string& version,
+int32_t cmdAssetPublish(const fs::path& root, const std::string& name, const std::string& version,
                     const std::string& pathArg, const std::string& kontorUrl, bool overwrite) {
     if (name.empty() || version.empty() || pathArg.empty() || kontorUrl.empty()) { return usage(); }
     if (!assetPackageName(name)) {
@@ -1559,7 +1559,7 @@ int cmdAssetPublish(const fs::path& root, const std::string& name, const std::st
                                     "--numeric-owner", "--hard-dereference", "--mode=u+rw,go+r,go-w,a-s",
                                     "-C", dir.string(), "-cf", tarFile.string()};
     cmd.insert(cmd.end(), top.begin(), top.end());
-    int rc = runProg(cmd, {}, {}, nullptr);
+    int32_t rc = runProg(cmd, {}, {}, nullptr);
     if (rc == 127) { return fail("tar is not on PATH (F68-125)"); }
     if (rc != 0) { return fail("tar failed (exit " + std::to_string(rc) + ")"); }
     rc = runProg({"gzip", "-n", "-9", "-f", tarFile.string()}, {}, {}, nullptr);
@@ -1582,7 +1582,7 @@ int cmdAssetPublish(const fs::path& root, const std::string& name, const std::st
 }
 
 // F68-126
-int cmdAssetInstall(const fs::path& root, const std::string& name, const std::string& kontorUrl,
+int32_t cmdAssetInstall(const fs::path& root, const std::string& name, const std::string& kontorUrl,
                     const std::string& version, const std::string& pathArg) {
     if (name.empty() || kontorUrl.empty() == pathArg.empty()) { return usage(); }
     if (!kontorUrl.empty() && version.empty()) {
@@ -1687,7 +1687,7 @@ int cmdAssetInstall(const fs::path& root, const std::string& name, const std::st
 }
 
 // F68-127
-int cmdAssetList(const fs::path& root) {
+int32_t cmdAssetList(const fs::path& root) {
     AssetRecords recs = readAssetRecords(assetRecordFile(root));
     if (recs.empty()) {
         std::cout << "no asset packages installed in " << root.string() << std::endl;
@@ -1702,7 +1702,7 @@ int cmdAssetList(const fs::path& root) {
     return 0;
 }
 
-int cmdAssetRemove(const fs::path& root, const std::string& name) {
+int32_t cmdAssetRemove(const fs::path& root, const std::string& name) {
     fs::path recAt = assetRecordFile(root);
     AssetRecords recs = readAssetRecords(recAt);
     auto it = recs.find(name);
@@ -1740,7 +1740,7 @@ bool parseVersion(const std::string& raw, std::vector<long>& out) {
     return true;
 }
 
-int cmpVersion(std::vector<long> a, std::vector<long> b) {   // a missing segment counts as 0
+int32_t cmpVersion(std::vector<long> a, std::vector<long> b) {   // a missing segment counts as 0
     const size_t n = std::max(a.size(), b.size());
     a.resize(n, 0);
     b.resize(n, 0);
@@ -1888,8 +1888,8 @@ void tarHeader(char* h, const std::string& name, char type, uint32_t mode, uint6
     std::memcpy(h + 257, "ustar", 6);
     std::memcpy(h + 263, "00", 2);
     std::memset(h + 148, ' ', 8);
-    unsigned sum = 0;
-    for (int i = 0; i < 512; ++i) { sum += static_cast<unsigned char>(h[i]); }
+    uint32_t sum = 0;
+    for (int32_t i = 0; i < 512; ++i) { sum += static_cast<unsigned char>(h[i]); }
     char chk[8];
     std::snprintf(chk, sizeof chk, "%06o", sum);
     std::memcpy(h + 148, chk, 7);
@@ -1976,7 +1976,7 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
     if (deflateInit2(&zs, 6, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { err = "zlib"; return false; }
     std::vector<char> inBuf(1 << 20);
     std::vector<char> outBuf(1 << 20);
-    int flush = Z_NO_FLUSH;
+    int32_t flush = Z_NO_FLUSH;
     do {
         in.read(inBuf.data(), static_cast<std::streamsize>(inBuf.size()));
         zs.avail_in = static_cast<uInt>(in.gcount());
@@ -2044,7 +2044,7 @@ bool libsLayerFile(const std::string& rel) {
 
 // HEAD, then a monolithic upload (POST …/uploads/?digest=) when it is missing.
 // `sent` is 1 when bytes went up, 0 when the registry had the blob.
-bool pushBlob(const std::string& base, const std::string& repo, const OciBlob& blob, int& sent,
+bool pushBlob(const std::string& base, const std::string& repo, const OciBlob& blob, int32_t& sent,
               std::string& err) {
     int32_t status = 0;
     std::string body;
@@ -2064,7 +2064,7 @@ bool pushBlob(const std::string& base, const std::string& repo, const OciBlob& b
     return true;
 }
 
-int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vector<std::string> tags,
+int32_t cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vector<std::string> tags,
                   const std::string& repoArg, bool strip) {
     if (kontorUrl.empty()) { return fail("publish --oci needs --kontor <url>"); }
     std::string version = firstLine(root / "lib" / "aiml.version");
@@ -2108,7 +2108,7 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         if (strip && fs::is_regular_file(st) && isElf(src)) {
             fs::path copy = work / "strip" / std::to_string(stripped);
             const char* const tool = std::getenv("STRIP");
-            const int code = runProg({tool != nullptr && *tool != 0 ? tool : "strip", "--strip-debug", "-o", copy.string(), src.string()},
+            const int32_t code = runProg({tool != nullptr && *tool != 0 ? tool : "strip", "--strip-debug", "-o", copy.string(), src.string()},
                                {}, {}, nullptr);
             if (code != 0) { return fail("strip " + rel + " exited " + std::to_string(code) + " (F68-152)"); }
             fs::permissions(copy, fs::status(src, ec).permissions(), ec);
@@ -2161,7 +2161,7 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
     all.insert(all.end(), layers.begin(), layers.end());
     for (OciBlob& b : all) {
         if (b.title.empty()) { b.title = "config"; }
-        int sent = 0;
+        int32_t sent = 0;
         if (!pushBlob(base, repo, b, sent, err)) { return fail(err); }
         std::cout << (sent != 0 ? "sent   " : "there  ") << b.title << " sha256:" << b.hex << " (" << b.size
                   << " bytes)" << std::endl;
@@ -2222,7 +2222,7 @@ bool fetchOci(const std::string& base, const std::string& tag, const fs::path& a
     return true;
 }
 
-int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::string& githubRepo,
+int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::string& githubRepo,
               const std::string& kontorUrl, bool checkOnly) {
     std::error_code ec;
     std::string err;
@@ -2454,7 +2454,7 @@ std::string ownAssetRoot() {
 namespace {
 
 // §2: create or update (F68-10…14).
-int createVenv(const fs::path& root, const std::string& runtimeArg) {
+int32_t createVenv(const fs::path& root, const std::string& runtimeArg) {
     std::error_code ec;
     // F68-13: missing, empty or a venv already.
     if (fs::exists(root, ec) && !(fs::is_directory(root, ec) && fs::is_empty(root, ec)) && !isVenv(root)) {
@@ -2511,7 +2511,7 @@ int createVenv(const fs::path& root, const std::string& runtimeArg) {
 
 }  // namespace
 
-int runProgram(const std::vector<std::string>& args, const std::string& cwd,
+int32_t runProgram(const std::vector<std::string>& args, const std::string& cwd,
                const std::vector<std::string>& env, std::string* out) {
     return runProg(args, cwd.empty() ? fs::path() : fs::path(cwd), env, out);
 }
@@ -2569,7 +2569,7 @@ bool launchpadFetch(const std::string& name, const std::string& arch,
     for (const std::string& a : arches) {
         std::string file = name + "_" + bare + "_" + a + ".deb";
         std::string url = base + file;
-        for (int attempt = 0; attempt < 3; ++attempt) {
+        for (int32_t attempt = 0; attempt < 3; ++attempt) {
             int32_t status = 0;
             std::string body;
             std::string e;
@@ -2612,7 +2612,7 @@ bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
     if (ec) { err = "cannot make " + dl.string() + ": " + ec.message(); return false; }
 
     std::string out;
-    const int rc = runProg({"apt-get", "download", name + ":" + arch + "=" + version},
+    const int32_t rc = runProg({"apt-get", "download", name + ":" + arch + "=" + version},
                      dl, {}, &out);
     fs::path deb = firstDebIn(dl);
     how = "mirror";
@@ -2638,7 +2638,7 @@ bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
     }
 
     fs::create_directories(payload, ec);
-    const int xrc = runProg({"dpkg-deb", "-x", deb.string(), payload.string()}, {},
+    const int32_t xrc = runProg({"dpkg-deb", "-x", deb.string(), payload.string()}, {},
                       {}, nullptr);
     if (xrc == 127) {
         err = "dpkg-deb is not on PATH (F68-157)";
@@ -2655,7 +2655,7 @@ bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
 
 // F68-154: read the apt_packages of the given exodus configs (or every
 // exodus*.json in the venv when none is named) and fetch each pinned .deb.
-int cmdDepsFetch(const fs::path& root,
+int32_t cmdDepsFetch(const fs::path& root,
                  const std::vector<std::string>& configArgs,
                  const std::string& cacheArg) {
     std::error_code ec;
@@ -2717,7 +2717,9 @@ int cmdDepsFetch(const fs::path& root,
             std::string key = pin.name + "\t" + pin.arch + "\t" + pin.version;
             auto it = pins.find(key);
             if (it == pins.end()) { pins.emplace(key, pin); }
-            else if (it->second.digest.empty()) { it->second.digest = pin.digest; }
+            else if (it->second.digest.empty()) { it->second.digest = pin.digest; } else {
+                // No other case.
+            }
         }
     }
     if (pins.empty()) {
@@ -2756,7 +2758,7 @@ int cmdDepsFetch(const fs::path& root,
     return errors != 0 ? 1 : 0;
 }
 
-int command(int argc, char** argv) {
+int32_t command(int32_t argc, char** argv) {
     std::string dirArg;
     std::string runtimeArg;
     std::string verb;
@@ -2778,7 +2780,7 @@ int command(int argc, char** argv) {
     std::vector<std::string> configArgs;   // §12/§13: --config (repeatable)
     std::string cacheArg;                   // §12: --cache
     std::string outputArg;                  // §13: cdb -o/--output
-    for (int i = 0; i < argc; ++i) {
+    for (int32_t i = 0; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--runtime" && i + 1 < argc) { runtimeArg = argv[++i]; }
         else if (arg == "--oci") { oci = true; }                                // §11

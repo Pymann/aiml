@@ -15,8 +15,8 @@
 // ── Internal structs ─────────────────────────────────────────────────────────
 
 struct AimlSocket {
-    int fd;
-    int timeout_ms; // 0 = blocking; >0 = connect/recv/send timeout in ms
+    int32_t fd;
+    int32_t timeout_ms; // 0 = blocking; >0 = connect/recv/send timeout in ms
 };
 
 // Must match buffer_impl.h field order: size, capacity, readIndex, writeIndex, data
@@ -33,10 +33,10 @@ struct AimlBuffer {
 static AimlSocket* to_sock(void* p) { return static_cast<AimlSocket*>(p); }
 
 // send_all: keeps sending until all bytes are written or error
-static int send_all(int fd, const char* buf, int len) {
-    int sent = 0;
+static int32_t send_all(int32_t fd, const char* buf, int32_t len) {
+    int32_t sent = 0;
     while (sent < len) {
-        const int n = static_cast<int>(::send(fd, buf + sent, static_cast<size_t>(len - sent), MSG_NOSIGNAL));
+        const int32_t n = static_cast<int>(::send(fd, buf + sent, static_cast<size_t>(len - sent), MSG_NOSIGNAL));
         if (n <= 0) { return -1; }
         sent += n;
     }
@@ -46,18 +46,18 @@ static int send_all(int fd, const char* buf, int len) {
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 extern "C" void* aiml_net_socket(const char* proto) {
-    const int type = (proto != nullptr && std::strcmp(proto, "udp") == 0) ? SOCK_DGRAM : SOCK_STREAM;
-    const int fd = ::socket(AF_INET, type | SOCK_CLOEXEC, 0);
+    const int32_t type = (proto != nullptr && std::strcmp(proto, "udp") == 0) ? SOCK_DGRAM : SOCK_STREAM;
+    const int32_t fd = ::socket(AF_INET, type | SOCK_CLOEXEC, 0);
     if (fd < 0) { return nullptr; }
-    int yes = 1;
+    int32_t yes = 1;
     ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
     return new AimlSocket{fd, 0};
 }
 
-extern "C" int aiml_net_close(void* sock) {
+extern "C" int32_t aiml_net_close(void* sock) {
     if (sock == nullptr) { return -1; }
     AimlSocket* const s = to_sock(sock);
-    const int rc = ::close(s->fd);
+    const int32_t rc = ::close(s->fd);
     delete s;
     return rc;
 }
@@ -68,10 +68,10 @@ extern "C" int32_t aiml_net_fd(void* sock) {
 
 // ── Client ────────────────────────────────────────────────────────────────────
 
-extern "C" int aiml_net_connect(void* sock, const char* host, int32_t port) {
+extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) {
     if (sock == nullptr || host == nullptr) { return -1; }
     AimlSocket* const s = to_sock(sock);
-    const int fd = s->fd;
+    const int32_t fd = s->fd;
 
     char port_str[16];
     std::snprintf(port_str, sizeof(port_str), "%d", port);
@@ -85,16 +85,16 @@ extern "C" int aiml_net_connect(void* sock, const char* host, int32_t port) {
 
     if (s->timeout_ms <= 0) {
         // Blocking connect
-        int ret = ::connect(fd, res->ai_addr, res->ai_addrlen);
+        int32_t ret = ::connect(fd, res->ai_addr, res->ai_addrlen);
         ::freeaddrinfo(res);
         return ret;
     }
 
     // Non-blocking connect + poll (for timeout support)
-    const int flags = ::fcntl(fd, F_GETFL, 0);
+    const int32_t flags = ::fcntl(fd, F_GETFL, 0);
     ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 
-    int rc = ::connect(fd, res->ai_addr, res->ai_addrlen);
+    int32_t rc = ::connect(fd, res->ai_addr, res->ai_addrlen);
     ::freeaddrinfo(res);
 
     if (rc == 0) {
@@ -108,19 +108,19 @@ extern "C" int aiml_net_connect(void* sock, const char* host, int32_t port) {
 
     // Wait until writable or timeout
     struct pollfd pfd{ fd, POLLOUT, 0 };
-    const int ready = ::poll(&pfd, 1, s->timeout_ms);
+    const int32_t ready = ::poll(&pfd, 1, s->timeout_ms);
     ::fcntl(fd, F_SETFL, flags); // Restore blocking regardless of outcome
 
     if (ready <= 0) { return -1; } // 0 = timeout, <0 = error
 
     // Check if the connection actually succeeded
-    int err = 0;
+    int32_t err = 0;
     socklen_t len = sizeof(err);
     ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
     return (err == 0) ? 0 : -1;
 }
 
-extern "C" int aiml_net_set_timeout(void* sock, int32_t timeout_ms) {
+extern "C" int32_t aiml_net_set_timeout(void* sock, int32_t timeout_ms) {
     if (sock == nullptr) { return -1; }
     AimlSocket* const s = to_sock(sock);
     s->timeout_ms = timeout_ms;
@@ -136,9 +136,9 @@ extern "C" int aiml_net_set_timeout(void* sock, int32_t timeout_ms) {
 
 // ── Server ────────────────────────────────────────────────────────────────────
 
-extern "C" int aiml_net_bind(void* sock, const char* host, int32_t port) {
+extern "C" int32_t aiml_net_bind(void* sock, const char* host, int32_t port) {
     if (sock == nullptr) { return -1; }
-    const int fd = to_sock(sock)->fd;
+    const int32_t fd = to_sock(sock)->fd;
 
     struct sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -153,7 +153,7 @@ extern "C" int aiml_net_bind(void* sock, const char* host, int32_t port) {
     return ::bind(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr));
 }
 
-extern "C" int aiml_net_listen(void* sock, int32_t backlog) {
+extern "C" int32_t aiml_net_listen(void* sock, int32_t backlog) {
     if (sock == nullptr) { return -1; }
     return ::listen(to_sock(sock)->fd, backlog > 0 ? backlog : 128);
 }
@@ -162,7 +162,7 @@ extern "C" void* aiml_net_accept(void* sock) {
     if (sock == nullptr) { return nullptr; }
     struct sockaddr_in client_addr{};
     socklen_t len = sizeof(client_addr);
-    int client_fd = ::accept4(to_sock(sock)->fd,
+    int32_t client_fd = ::accept4(to_sock(sock)->fd,
                              reinterpret_cast<struct sockaddr*>(&client_addr), &len, SOCK_CLOEXEC);
     if (client_fd < 0) { return nullptr; }
     return new AimlSocket{client_fd};
@@ -170,18 +170,18 @@ extern "C" void* aiml_net_accept(void* sock) {
 
 // ── Buffer I/O ────────────────────────────────────────────────────────────────
 
-extern "C" int aiml_net_send(void* sock, void* buf_ptr) {
+extern "C" int32_t aiml_net_send(void* sock, void* buf_ptr) {
     if (sock == nullptr || buf_ptr == nullptr) { return -1; }
     AimlBuffer* const buf = static_cast<AimlBuffer*>(buf_ptr);
     if (buf->data == nullptr || buf->writeIndex <= 0) { return 0; }
     return send_all(to_sock(sock)->fd, buf->data, buf->writeIndex);
 }
 
-extern "C" int aiml_net_recv(void* sock, void* buf_ptr) {
+extern "C" int32_t aiml_net_recv(void* sock, void* buf_ptr) {
     if (sock == nullptr || buf_ptr == nullptr) { return -1; }
     AimlBuffer* const buf = static_cast<AimlBuffer*>(buf_ptr);
     if (buf->data == nullptr || buf->capacity <= 0) { return -1; }
-    int n = static_cast<int>(::recv(to_sock(sock)->fd, buf->data,
+    int32_t n = static_cast<int>(::recv(to_sock(sock)->fd, buf->data,
                                     static_cast<size_t>(buf->capacity), 0));
     if (n < 0) { return -1; }
     buf->size       = n;
@@ -191,9 +191,9 @@ extern "C" int aiml_net_recv(void* sock, void* buf_ptr) {
 
 // ── String I/O ────────────────────────────────────────────────────────────────
 
-extern "C" int aiml_net_send_string(void* sock, const char* str) {
+extern "C" int32_t aiml_net_send_string(void* sock, const char* str) {
     if (sock == nullptr || str == nullptr) { return -1; }
-    const int len = static_cast<int>(std::strlen(str));
+    const int32_t len = static_cast<int>(std::strlen(str));
     if (len == 0) { return 0; }
     return send_all(to_sock(sock)->fd, str, len);
 }
@@ -204,7 +204,7 @@ extern "C" char* aiml_net_recv_string(void* sock, int32_t max_bytes) {
     // after recv (\0 already set by aiml_str_alloc at offset max_bytes).
     char* const buf = aiml_str_alloc(static_cast<size_t>(max_bytes));
     if (buf == nullptr) { return nullptr; }
-    const int n = static_cast<int>(::recv(to_sock(sock)->fd, buf,
+    const int32_t n = static_cast<int>(::recv(to_sock(sock)->fd, buf,
                                     static_cast<size_t>(max_bytes), 0));
     if (n < 0) { aiml_str_decref(buf); return nullptr; }
     if (n < max_bytes) { buf[n] = '\0'; }  // shorten to actual length

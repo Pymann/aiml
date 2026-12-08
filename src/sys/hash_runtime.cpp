@@ -49,7 +49,7 @@ static char* evp_hex(const EVP_MD* md, const char* s) {
     EVP_DigestInit_ex(ctx, md, nullptr);
     EVP_DigestUpdate(ctx, s, strlen(s));
     uint8_t digest[EVP_MAX_MD_SIZE];
-    unsigned int dlen = 0;
+    uint32_t dlen = 0;
     EVP_DigestFinal_ex(ctx, digest, &dlen);
     EVP_MD_CTX_free(ctx);
     return to_hex(digest, dlen);
@@ -61,7 +61,7 @@ static void* evp_raw(const EVP_MD* md, const char* s) {
     EVP_DigestInit_ex(ctx, md, nullptr);
     EVP_DigestUpdate(ctx, s, strlen(s));
     uint8_t digest[EVP_MAX_MD_SIZE];
-    unsigned int dlen = 0;
+    uint32_t dlen = 0;
     EVP_DigestFinal_ex(ctx, digest, &dlen);
     EVP_MD_CTX_free(ctx);
     return make_hash_buffer(digest, static_cast<int32_t>(dlen));
@@ -70,7 +70,7 @@ static void* evp_raw(const EVP_MD* md, const char* s) {
 /* HMAC helper → hex string */
 static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
     uint8_t digest[EVP_MAX_MD_SIZE];
-    unsigned int dlen = 0;
+    uint32_t dlen = 0;
     HMAC(md,
          static_cast<const void*>(key), static_cast<int>(strlen(key)),
          reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
@@ -81,7 +81,7 @@ static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
 /* HMAC helper → raw buffer */
 static void* hmac_raw(const EVP_MD* md, const char* key, const char* msg) {
     uint8_t digest[EVP_MAX_MD_SIZE];
-    unsigned int dlen = 0;
+    uint32_t dlen = 0;
     HMAC(md,
          static_cast<const void*>(key), static_cast<int>(strlen(key)),
          reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
@@ -92,7 +92,7 @@ static void* hmac_raw(const EVP_MD* md, const char* key, const char* msg) {
 /* ── CRC32 (handrolled — no zlib dependency) ─────────────────────────── */
 
 static uint32_t s_crc32_table[256];
-static int      s_crc32_initialized = 0;
+static int32_t      s_crc32_initialized = 0;
 
 static void crc32_init(void) {
     for (uint32_t i = 0; i < 256; i++) {
@@ -119,14 +119,14 @@ int32_t aiml_hash_crc32(const char* s) {
 #define ROL32(x, n) (((x) << (n)) | ((x) >> (32 - (n))))
 
 /* Message selection — left and right parallel lines */
-static const int kRmdRL[80] = {
+static const int32_t kRmdRL[80] = {
     0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
     7,4,13,1,10,6,15,3,12,0,9,5,2,14,11,8,
     3,10,14,4,9,15,8,1,2,7,0,6,13,11,5,12,
     1,9,11,10,0,8,12,4,13,3,7,15,14,5,6,2,
     4,0,5,9,7,12,2,10,14,1,3,8,11,6,15,13
 };
-static const int kRmdRR[80] = {
+static const int32_t kRmdRR[80] = {
     5,14,7,0,9,2,11,4,13,6,15,8,1,10,3,12,
     6,11,3,7,0,13,5,10,14,15,8,12,4,9,1,2,
     15,5,1,3,7,14,6,9,11,8,12,2,10,0,4,13,
@@ -134,14 +134,14 @@ static const int kRmdRR[80] = {
     12,15,10,4,1,5,8,7,6,2,13,14,0,3,9,11
 };
 /* Rotation amounts — left and right */
-static const int kRmdSL[80] = {
+static const int32_t kRmdSL[80] = {
     11,14,15,12,5,8,7,9,11,13,14,15,6,7,9,8,
     7,6,8,13,11,9,7,15,7,12,15,9,11,7,13,12,
     11,13,6,7,14,9,13,15,14,8,13,6,5,12,7,5,
     11,12,14,15,14,15,9,8,9,14,5,6,8,6,5,12,
     9,15,5,11,6,8,13,12,5,12,13,14,11,8,5,6
 };
-static const int kRmdSR[80] = {
+static const int32_t kRmdSR[80] = {
     8,9,9,11,13,15,15,5,7,7,8,11,14,14,12,6,
     9,13,15,7,12,8,9,11,7,7,12,7,6,15,13,11,
     9,7,15,11,8,6,6,14,12,13,5,14,13,13,7,5,
@@ -152,14 +152,14 @@ static const int kRmdSR[80] = {
 static const uint32_t kRmdKL[5] = {0x00000000U,0x5A827999U,0x6ED9EBA1U,0x8F1BBCDCU,0xA953FD4EU};
 static const uint32_t kRmdKR[5] = {0x50A28BE6U,0x5C4DD124U,0x6D703EF3U,0x7A6D76E9U,0x00000000U};
 
-static inline uint32_t rmd_f(int r, uint32_t x, uint32_t y, uint32_t z) {
+static inline uint32_t rmd_f(int32_t r, uint32_t x, uint32_t y, uint32_t z) {
     if (r < 16) { return x ^ y ^ z; }
     if (r < 32) { return (x & y) | (~x & z); }
     if (r < 48) { return (x | ~y) ^ z; }
     if (r < 64) { return (x & z) | (y & ~z); }
     return x ^ (y | ~z);
 }
-static inline uint32_t rmd_fr(int r, uint32_t x, uint32_t y, uint32_t z) {
+static inline uint32_t rmd_fr(int32_t r, uint32_t x, uint32_t y, uint32_t z) {
     if (r < 16) { return x ^ (y | ~z); }
     if (r < 32) { return (x & z) | (y & ~z); }
     if (r < 48) { return (x | ~y) ^ z; }
@@ -178,8 +178,8 @@ static void rmd160_compress(uint32_t* h, const uint32_t* w) {
     uint32_t cr=h[2];
     uint32_t dr=h[3];
     uint32_t er=h[4];
-    for (int i = 0; i < 80; i++) {
-        const int r = i / 16;
+    for (int32_t i = 0; i < 80; i++) {
+        const int32_t r = i / 16;
         const uint32_t tl = ROL32(al + rmd_f(i, bl, cl, dl) + w[kRmdRL[i]] + kRmdKL[r], kRmdSL[i]) + el;
         al = el; el = dl; dl = ROL32(cl, 10); cl = bl; bl = tl;
         const uint32_t tr = ROL32(ar + rmd_fr(i, br, cr, dr) + w[kRmdRR[i]] + kRmdKR[r], kRmdSR[i]) + er;
@@ -236,8 +236,8 @@ static const uint64_t kKeccakRC[24] = {
     0x8000000080008081ULL,0x8000000000008080ULL,0x0000000080000001ULL,0x8000000080008008ULL
 };
 /* piln / rotc cycle: starting from lane[1], traces the 24 non-trivial π destinations */
-static const int kKeccakPiln[24] = {10,7,11,17,18,3,5,16,8,21,24,4,15,23,19,13,12,2,20,14,22,9,6,1};
-static const int kKeccakRotc[24] = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,25,43,62,18,39,61,20,44};
+static const int32_t kKeccakPiln[24] = {10,7,11,17,18,3,5,16,8,21,24,4,15,23,19,13,12,2,20,14,22,9,6,1};
+static const int32_t kKeccakRotc[24] = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,25,43,62,18,39,61,20,44};
 
 #define ROL64(x,n) (((x)<<(n))|((x)>>(64-(n))))
 
@@ -339,12 +339,14 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     else if (strcmp(algo, "blake2b")  == 0) { md = EVP_blake2b512(); }
     else if (strcmp(algo, "blake2s")  == 0) { md = EVP_blake2s256(); }
     else if (strcmp(algo, "md5")      == 0) { md = EVP_md5(); }
-    else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); }
+    else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); } else {
+        // No other case.
+    }
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     EVP_DigestInit_ex(ctx, md, nullptr);
     if (data != nullptr && len > 0) { EVP_DigestUpdate(ctx, data, static_cast<size_t>(len)); }
     uint8_t digest[EVP_MAX_MD_SIZE];
-    unsigned int dlen = 0;
+    uint32_t dlen = 0;
     EVP_DigestFinal_ex(ctx, digest, &dlen);
     EVP_MD_CTX_free(ctx);
     return to_hex(digest, dlen);
@@ -377,7 +379,7 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
     if (salt == nullptr)     { salt     = ""; }
     if (iterations < 1) { iterations = 100000; }    // sane floor if caller passes 0
     uint8_t out[32];
-    const int ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(strlen(password)),
+    const int32_t ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(strlen(password)),
                                reinterpret_cast<const unsigned char*>(salt), static_cast<int>(strlen(salt)),
                                iterations, EVP_sha256(), (int)sizeof(out), out);
     if (ok != 1) { return aiml_str_alloc(0); }

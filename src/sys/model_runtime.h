@@ -62,7 +62,7 @@ uint32_t aiml_model_refcount(const void* obj);
 // aiml_model_dec_hits_zero: magic-guarded; decrements the refcount; returns 1 iff it reached 0
 //   (poisoning the header so a later access traps) — the caller then frees the inner heap + shell;
 //   returns 0 otherwise (still referenced) or for a non-MODL/null pointer (nothing to free).
-int  aiml_model_dec_hits_zero(void* obj);
+int32_t  aiml_model_dec_hits_zero(void* obj);
 // aiml_model_free_shell: free()s the allocation (header + struct). Call ONLY after
 // aiml_model_dec_hits_zero returned 1 and the inner heap has been freed.
 void aiml_model_free_shell(void* obj);

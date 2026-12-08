@@ -139,6 +139,8 @@ IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
             strVal = StringUtils::floatToString(ctx, val);
         } else if (ty->isDoubleTy()) {
             strVal = StringUtils::doubleToString(ctx, val);
+        } else {
+            // No other case.
         }
         
         // spec/61: register EVERY freshly-allocated interpolation string as an owned
@@ -417,6 +419,8 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
             LOG_ERROR(ctx.fmtLoc(lit->sourceNode) + "Invalid unknown literal (expected bool or number): " + sv);
             return ctx.ir_gen->getInt32(0);
         }
+    } else {
+        // No other case.
     }
     
     // Fallback stub
@@ -430,6 +434,8 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         varName = "this";
     } else if (varName.find("<.") == 0) {
         varName = "this." + varName.substr(2);
+    } else {
+        // No other case.
     }
     
     const size_t dotPos = varName.find('.');
@@ -529,7 +535,7 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         if (baseName == "io" && (propName == "stdout" || propName == "stderr" || propName == "stdin")) {
             // spec/23: the process's own standard stream — never a fresh fdopen per access (that
             // leaked one buffered FILE per use and lost output that was never flushed).
-            const int fd = (propName == "stdin") ? 0 : (propName == "stdout" ? 1 : 2);
+            const int32_t fd = (propName == "stdin") ? 0 : (propName == "stdout" ? 1 : 2);
             llvm::Function* const stdFn = ctx.getFunction("aiml_io_std_stream",
                 ctx.builder.getInt8Ty()->getPointerTo(), {ctx.builder.getInt32Ty()});
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(stdFn, {ctx.builder.getInt32(fd)}));
@@ -738,7 +744,7 @@ llvm::Value* coerceFloatToIntegral(CompilerContext& ctx, llvm::Value* v, llvm::T
         llvm::Value* const nz = bld.CreateFCmpONE(v, llvm::ConstantFP::get(from, 0.0), "st_f2b");
         return dstTy->isIntegerTy(1) ? nz : bld.CreateZExt(nz, dstTy, "st_f2b_w");
     }
-    const unsigned bits = dstTy->getIntegerBitWidth();
+    const uint32_t bits = dstTy->getIntegerBitWidth();
     const bool uns = dstName == "u8" || dstName == "u16" || dstName == "u32" || dstName == "u64"
             || dstName == "usize" || dstName == "size_t";
     const double lo = uns ? 0.0 : -std::ldexp(1.0, static_cast<int>(bits) - 1);
@@ -930,8 +936,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
     
     if (lTy != rTy) {
         if (lTy->isIntegerTy() && rTy->isIntegerTy()) {
-            const unsigned lBits = lTy->getIntegerBitWidth();
-            const unsigned rBits = rTy->getIntegerBitWidth();
+            const uint32_t lBits = lTy->getIntegerBitWidth();
+            const uint32_t rBits = rTy->getIntegerBitWidth();
             if (lBits < rBits) {
                 lhs = ctx.ir_gen->wrap(ctx.builder.CreateSExt(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs)), rTy));
             } else {
@@ -980,11 +986,15 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
              * 0.123456791043282, because the digits were already gone before widening. */
             if (lTy->isFloatingPointTy()) {
                 if (llvm::Constant* const c = floatLiteralIn(bin->rhs.get(), lTy)) { rhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(rv, lTy)) { rhs = ctx.ir_gen->wrap(c); handled = true; }
+                else if (llvm::Value* const c = asFloatConst(rv, lTy)) { rhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                    // No other case.
+                }
             }
             if (!handled && rTy->isFloatingPointTy()) {
                 if (llvm::Constant* const c = floatLiteralIn(bin->lhs.get(), rTy)) { lhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(lv, rTy)) { lhs = ctx.ir_gen->wrap(c); handled = true; }
+                else if (llvm::Value* const c = asFloatConst(lv, rTy)) { lhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                    // No other case.
+                }
             }
             if (!handled) {
                 auto typeName = [](llvm::Type* t) -> const char* {
@@ -1001,6 +1011,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                           + "{ cast: [value, " + typeName(lTy) + "] } (spec/04_1 §3, §7a)");
                 return nullptr;
             }
+        } else {
+            // No other case.
         }
         // The operation dispatch below must see the coerced LLVM types, not the
         // original pre-cast pair, otherwise CreateICmp* can still observe
@@ -1114,7 +1126,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         // to the width.  Before, the C UB came through: `{ shl: [6, -4] }` yielded garbage
         // (measured 372022024), and something else on a different target (backlog item 2).
         if (bin->op == "shl" || bin->op == "shr" || bin->op == "ushr") {
-            const unsigned bits = lv->getType()->getIntegerBitWidth();
+            const uint32_t bits = lv->getType()->getIntegerBitWidth();
             if (auto* const amountConst = llvm::dyn_cast<llvm::ConstantInt>(rv)) {
                 const llvm::APInt& amount = amountConst->getValue();
                 if (amount.isNegative() || amount.uge(bits)) {
@@ -1163,8 +1175,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
 
         if (rawLTy != rawRTy) {
             if (rawLTy->isIntegerTy() && rawRTy->isIntegerTy()) {
-                const unsigned lBits = rawLTy->getIntegerBitWidth();
-                const unsigned rBits = rawRTy->getIntegerBitWidth();
+                const uint32_t lBits = rawLTy->getIntegerBitWidth();
+                const uint32_t rBits = rawRTy->getIntegerBitWidth();
                 if (lBits < rBits) { lv = ctx.builder.CreateSExt(lv, rawRTy); }
                 else { rv = ctx.builder.CreateSExt(rv, rawLTy); }
             } else if (rawLTy->isPointerTy() && rawRTy->isIntegerTy()) {
@@ -1173,6 +1185,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                 lv = ctx.builder.CreateIntToPtr(lv, rawRTy);
             } else if (rawLTy->isPointerTy() && rawRTy->isPointerTy()) {
                 rv = ctx.builder.CreateBitCast(rv, rawLTy);
+            } else {
+                // No other case.
             }
         }
         llvm::Value* const cmp = isEq ? ctx.builder.CreateICmpEQ(lv, rv)
@@ -1260,7 +1274,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     // never matched, 10,000 articles discarded.)  `this.field` already worked.
                     std::string vname = varEx->name;
                     if (vname == "<") { vname = "this"; }
-                    else if (vname.rfind("<.", 0) == 0) { vname = "this." + vname.substr(2); }
+                    else if (vname.rfind("<.", 0) == 0) { vname = "this." + vname.substr(2); } else {
+                        // No other case.
+                    }
 
                     if (Symbol* s = resolveVariable(vname); s != nullptr) {
                         name = s->typeName;
@@ -1303,7 +1319,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                             if (strMeths.count(fn.substr(dp + 1)) != 0) {
                                 std::string recv = fn.substr(0, dp);
                                 if (recv == "<") { recv = "this"; }
-                                else if (recv.rfind("<.", 0) == 0) { recv = "this." + recv.substr(2); }
+                                else if (recv.rfind("<.", 0) == 0) { recv = "this." + recv.substr(2); } else {
+                                    // No other case.
+                                }
                                 std::string recvTy;
                                 if (Symbol* rs = resolveVariable(recv); rs != nullptr) {
                                     recvTy = rs->typeName;
@@ -1319,6 +1337,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                             }
                         }
                     }
+                } else {
+                    // No other case.
                 }
                 return name;
             };
@@ -1414,7 +1434,7 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
 
     // '?', '??', '???' — dereference (N levels)
     if (unary->op.find_first_not_of('?') == std::string::npos) {
-        const int depth = static_cast<int>(unary->op.size());
+        const int32_t depth = static_cast<int>(unary->op.size());
 
         // Resolve base symbol to get the type chain
         auto* const varExpr = dynamic_cast<VariableExpr*>(unary->operand.get());
@@ -1427,7 +1447,7 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
 
         // Build the type chain from the symbol's typeName (e.g. "ptr<ptr<i32>>")
         std::string curTypeName = sym != nullptr ? sym->typeName : "";
-        for (int i = 0; i < depth; ++i) {
+        for (int32_t i = 0; i < depth; ++i) {
             std::string inner = stripPtrWrapper(curTypeName);
             llvm::Type* loadTy = nullptr;
             if (!inner.empty()) {
@@ -1699,6 +1719,8 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
         varName = "this";
     } else if (varName.find("<.") == 0) {
         varName = "this." + varName.substr(2);
+    } else {
+        // No other case.
     }
 
     // Field-path resolution: "h.xs", "a.b.c.list", "ptr.field" — when the

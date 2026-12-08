@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 // spec/65 F65-35 — builtins are CLOSED from the ground up.
 //
 // Every namespace is level 0 as long as this table does not explicitly
@@ -17,7 +18,7 @@ namespace clearance {
 // What a host usually opens: the pure namespaces (no effect on
 // the outside world, cf. purity.h) plus `log`, so that a script can say anything
 // at all — without output a console is not a console.
-inline int builtinLevel(const std::string& ns, const std::string& fn) {
+inline int32_t builtinLevel(const std::string& ns, const std::string& fn) {
     static const std::set<std::string> kOpenNs = {
         "math", "hash", "enums", "compress", "cascade", "log"
     };

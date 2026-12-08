@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 // groupinterface_builder.h — `- groupinterface:` (spec/58 §12).
 //
 //   - groupinterface:
@@ -33,8 +34,8 @@ private:
     std::unique_ptr<InterfaceDecl> node_;
     std::string currentKey;
     bool expectingKey = true;
-    int  exportsDepth = 0;   // 1 = the exports list, 2 = one [inst, Iface] pair
-    int  field = 0;
+    int32_t  exportsDepth = 0;   // 1 = the exports list, 2 = one [inst, Iface] pair
+    int32_t  field = 0;
     std::pair<std::string, std::string> cur;
 };
 

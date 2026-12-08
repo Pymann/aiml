@@ -76,7 +76,7 @@ struct CurStep {
     std::map<std::string, std::vector<std::string>> need_lists;
     bool        status_set    = false;
     int32_t     status        = -1;
-    int         fail_reach    = -1;   // -1 none, 0 lane, 1 pipeline
+    int32_t         fail_reach    = -1;   // -1 none, 0 lane, 1 pipeline
     std::string fail_msg;
 };
 thread_local CurStep g_cur;
@@ -93,11 +93,11 @@ struct StepWatch {
     bool                    done    = false;
     bool                    expired = false;
     std::vector<pid_t>      pids;
-    int                     killed  = 0;
+    int32_t                     killed  = 0;
 };
 thread_local std::shared_ptr<StepWatch> g_watch;
 
-void collect_tree(pid_t root, std::vector<pid_t>& out, int depth = 0) {
+void collect_tree(pid_t root, std::vector<pid_t>& out, int32_t depth = 0) {
     if (root <= 0 || depth > 64) { return; }
     out.push_back(root);
     std::error_code ec;
@@ -113,7 +113,7 @@ void collect_tree(pid_t root, std::vector<pid_t>& out, int depth = 0) {
 // SIGKILL a process and everything below it.  The tree is read first and the
 // processes are stopped (SIGSTOP) before they are killed, so a parent cannot
 // start a new child between the walk and the kill.
-int kill_tree(pid_t root) {
+int32_t kill_tree(pid_t root) {
     std::vector<pid_t> all;
     collect_tree(root, all);
     for (pid_t p : all) { ::kill(p, SIGSTOP); }
@@ -122,7 +122,7 @@ int kill_tree(pid_t root) {
     for (pid_t p : again) {
         if (std::find(all.begin(), all.end(), p) == all.end()) { ::kill(p, SIGSTOP); all.push_back(p); }
     }
-    int n = 0;
+    int32_t n = 0;
     for (pid_t p : all) { if (::kill(p, SIGKILL) == 0) { ++n; } }
     return n;
 }
@@ -133,7 +133,7 @@ int kill_tree(pid_t root) {
 // is: the order is total, and aggregation happens by choosing the
 // highest rank, not by additive mixing.
 // StepStatus: 0 red, 1 green, 2 blue, 3 yellow, 4 cyan, 5 magenta.
-const int kStatusPrecedence[6] = { 5, 0, 1, 3, 2, 4 };
+const int32_t kStatusPrecedence[6] = { 5, 0, 1, 3, 2, 4 };
 
 int32_t status_max(int32_t a, int32_t b) {
     if (a < 0) { return b; }
@@ -243,7 +243,7 @@ std::string store_root(const PPipeline& p) {
 std::string store_name(const std::string& key) { return key; }
 
 // 1 = found, 0 = not there, -1 = there but unreadable (a miss, said once).
-int store_load(const std::string& root, const std::string& key, PPipeline::CacheEntry& out) {
+int32_t store_load(const std::string& root, const std::string& key, PPipeline::CacheEntry& out) {
     std::string file = root + "/kv/" + store_name(key);
     std::ifstream in(file, std::ios::binary);
     if (!in) { return 0; }
@@ -372,7 +372,7 @@ bool capture_outputs(const std::vector<std::string>& patterns, const std::string
             if (ec) { fs::remove(tmp, ec); }
         }
         struct stat sb {};
-        const unsigned mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 0xFFF) : (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+        const uint32_t mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 0xFFF) : (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
         char modeTxt[8];
         std::snprintf(modeTxt, sizeof modeTxt, "%o", mode);
         manifest += sum + "\t" + modeTxt + "\t" + rel + "\n";
@@ -1060,7 +1060,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 }
                 int32_t rc     = 0;
                 int32_t reused = 0;
-                int     reach  = st.on_fail;
+                int32_t     reach  = st.on_fail;
 
                 bool hit = false;
                 std::string hitResult;
@@ -1078,7 +1078,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     if (it == pp->cache.end()) {
                         // F62-24a: what an earlier process recorded.
                         PPipeline::CacheEntry onDisk;
-                        int found = store_load(store_root(*pp), key, onDisk);
+                        int32_t found = store_load(store_root(*pp), key, onDisk);
                         if (found == 1) { it = pp->cache.emplace(key, onDisk).first; }
                         else if (found < 0)
                             LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
@@ -1183,7 +1183,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                             rc = aiml_exec_code(st.body);
                         }
                         bool expired = false;
-                        int  killedN = 0;
+                        int32_t  killedN = 0;
                         if (watch) {
                             {
                                 std::lock_guard<std::mutex> lk(watch->mu);
@@ -1353,7 +1353,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
 
     int32_t limit = pp->parallel;
     if (limit == 0) {
-        const unsigned hw = std::thread::hardware_concurrency();
+        const uint32_t hw = std::thread::hardware_concurrency();
         limit = (hw > 0) ? static_cast<int32_t>(hw) : 1;
     }
     if (limit > static_cast<int32_t>(lanes.size())) { limit = static_cast<int32_t>(lanes.size()); }

@@ -58,7 +58,7 @@ extern "C" char* aiml_str_ndup(const char* s, size_t len);
 static void list_push(AimlListRaw* list, const std::string& text) {
     if (list == nullptr) { return; }
     if (list->size >= list->capacity) {
-        const int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
+        const int32_t newCap = list->capacity > 0 ? list->capacity * 2 : 8;
         void** const grown = static_cast<void**>(
             std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
         if (grown == nullptr) { return; }

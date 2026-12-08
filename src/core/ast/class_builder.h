@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -21,9 +22,9 @@ class ClassBuilder : public StateHandler {
     bool insideImplements = false;
     bool insideRules = false;   // function-cascade `rules:` (spec/57)
     bool insideRpc = false;     // mirror `rpc: [method, …]` (spec/44_5 §7.1)
-    int mapDepth = 0; // Start at 0
-    int sequenceDepth = 0;
-    int memberAttrIndex = 0; // Tracks which column [name, type, default, modifiers]
+    int32_t mapDepth = 0; // Start at 0
+    int32_t sequenceDepth = 0;
+    int32_t memberAttrIndex = 0; // Tracks which column [name, type, default, modifiers]
     
     // State for parsing member sequence entry
     std::string currentField;
@@ -31,7 +32,7 @@ class ClassBuilder : public StateHandler {
     std::unique_ptr<Expr> currentInitValue;
     uint64_t currentVersion = 1;
     std::string currentAccess = "public";
-    int currentLevel = -1;                 // spec/65 F65-33; -1 = absent
+    int32_t currentLevel = -1;                 // spec/65 F65-33; -1 = absent
     bool currentConst = false;
     bool currentVolatile = false;
     // spec/15 F15-40: a `list<T>` member only takes `[]` as a default.  A
@@ -39,7 +40,7 @@ class ClassBuilder : public StateHandler {
     // an expression that initClassContainerMembers never looks at for list fields)
     // → the field existed and was empty at runtime.  The ModelBuilder
     // had the check, the ClassBuilder did not.
-    int  defaultSeqDepth = 0;
+    int32_t  defaultSeqDepth = 0;
     bool defaultSeqItems = false;
 public:
     ClassBuilder(Builder* b) : StateHandler(b) { classNode = std::make_unique<ClassDecl>(); }

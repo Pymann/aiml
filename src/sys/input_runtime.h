@@ -52,10 +52,10 @@ void aiml_input_set_cursor(const char* shape);
 
 /* ── Raw polling: keyboard ────────────────────────────────────────────────── */
 
-int32_t aiml_input_key_down    (const char* key);  /* currently held */
-int32_t aiml_input_key_pressed (const char* key);  /* went down this frame (rising edge) */
-int32_t aiml_input_key_pressed_once(const char* key); /* rising edge, consumed on first read per frame */
-int32_t aiml_input_key_released(const char* key);  /* came up this frame (falling edge) */
+int32_t aiml_input_key_down    (const char* k);  /* currently held */
+int32_t aiml_input_key_pressed (const char* k);  /* went down this frame (rising edge) */
+int32_t aiml_input_key_pressed_once(const char* k); /* rising edge, consumed on first read per frame */
+int32_t aiml_input_key_released(const char* k);  /* came up this frame (falling edge) */
 
 /* ── Raw polling: mouse ───────────────────────────────────────────────────── */
 
@@ -63,10 +63,10 @@ float   aiml_input_mouse_pos_x    (void);
 float   aiml_input_mouse_pos_y    (void);
 float   aiml_input_mouse_delta_x  (void);  /* movement since last update() */
 float   aiml_input_mouse_delta_y  (void);
-int32_t aiml_input_mouse_button   (int32_t btn);   /* currently held */
-int32_t aiml_input_mouse_pressed  (int32_t btn);   /* went down this frame */
-int32_t aiml_input_mouse_released (int32_t btn);   /* came up this frame */
-int32_t aiml_input_mouse_cancelled(int32_t btn);   /* press aborted this frame (spec/44_0 §2.2) */
+int32_t aiml_input_mouse_button   (int32_t b);   /* currently held */
+int32_t aiml_input_mouse_pressed  (int32_t b);   /* went down this frame */
+int32_t aiml_input_mouse_released (int32_t b);   /* came up this frame */
+int32_t aiml_input_mouse_cancelled(int32_t b);   /* press aborted this frame (spec/44_0 §2.2) */
 float   aiml_input_mouse_scroll_x (void);  /* scroll delta this frame */
 float   aiml_input_mouse_scroll_y (void);
 

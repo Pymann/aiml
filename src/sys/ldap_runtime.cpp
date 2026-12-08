@@ -38,7 +38,7 @@ bool push_managed(void* list_ptr, char* s) {
     ListRaw* const list = static_cast<ListRaw*>(list_ptr);
     if (list == nullptr || s == nullptr) { return false; }
     if (list->size >= list->capacity) {
-        const int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
+        const int32_t newCap = list->capacity > 0 ? list->capacity * 2 : 8;
         void** const nd = static_cast<void**>(realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
         if (nd == nullptr) { return false; }
         list->data = nd;
@@ -56,7 +56,7 @@ void apply_timeouts(AimlLdap* h) {
     ldap_set_option(h->ld, LDAP_OPT_TIMEOUT, &tv);
 }
 
-void set_err(AimlLdap* h, const char* what, int rc) {
+void set_err(AimlLdap* h, const char* what, int32_t rc) {
     h->err = std::string(what) + ": " + ldap_err2string(rc);
     char* diag = nullptr;
     if (h->ld != nullptr && ldap_get_option(h->ld, LDAP_OPT_DIAGNOSTIC_MESSAGE, &diag) == LDAP_OPT_SUCCESS && diag != nullptr) {
@@ -70,9 +70,9 @@ void set_err(AimlLdap* h, const char* what, int rc) {
 extern "C" void* aiml_ldap_open(const char* url) {
     if (url == nullptr || *url == 0) { return nullptr; }
     AimlLdap* const h = new AimlLdap();
-    int rc = ldap_initialize(&h->ld, url);
+    int32_t rc = ldap_initialize(&h->ld, url);
     if (rc != LDAP_SUCCESS || h->ld == nullptr) { delete h; return nullptr; }
-    int version = LDAP_VERSION3;
+    int32_t version = LDAP_VERSION3;
     ldap_set_option(h->ld, LDAP_OPT_PROTOCOL_VERSION, &version);
     ldap_set_option(h->ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF);
     apply_timeouts(h);
@@ -82,7 +82,7 @@ extern "C" void* aiml_ldap_open(const char* url) {
 extern "C" int32_t aiml_ldap_start_tls(void* hp) {
     AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (h == nullptr || h->ld == nullptr) { return -1; }
-    int rc = ldap_start_tls_s(h->ld, nullptr, nullptr);
+    int32_t rc = ldap_start_tls_s(h->ld, nullptr, nullptr);
     if (rc != LDAP_SUCCESS) { set_err(h, "start_tls", rc); return -1; }
     return 1;
 }
@@ -101,7 +101,7 @@ extern "C" int32_t aiml_ldap_bind(void* hp, const char* dn, const char* password
     struct berval cred;
     cred.bv_val = const_cast<char*>(password);
     cred.bv_len = strlen(password);
-    int rc = ldap_sasl_bind_s(h->ld, dn, LDAP_SASL_SIMPLE, &cred, nullptr, nullptr, nullptr);
+    int32_t rc = ldap_sasl_bind_s(h->ld, dn, LDAP_SASL_SIMPLE, &cred, nullptr, nullptr, nullptr);
     if (rc == LDAP_SUCCESS) { h->err.clear(); return 1; }
     set_err(h, "bind", rc);
     return rc == LDAP_INVALID_CREDENTIALS ? 0 : -1;
@@ -115,7 +115,7 @@ extern "C" int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const c
     struct timeval tv;
     tv.tv_sec = h->timeout_ms / 1000; tv.tv_usec = (h->timeout_ms % 1000) * 1000;
     LDAPMessage* res = nullptr;
-    int rc = ldap_search_ext_s(h->ld, base != nullptr ? base : "", LDAP_SCOPE_SUBTREE,
+    int32_t rc = ldap_search_ext_s(h->ld, base != nullptr ? base : "", LDAP_SCOPE_SUBTREE,
                                (filter != nullptr && *filter != 0) ? filter : "(objectClass=*)",
                                attrs, 0, nullptr, nullptr, &tv, 1000, &res);
     if (rc != LDAP_SUCCESS && rc != LDAP_SIZELIMIT_EXCEEDED) {
@@ -123,7 +123,7 @@ extern "C" int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const c
         if (res != nullptr) { ldap_msgfree(res); }
         return -1;
     }
-    int n = 0;
+    int32_t n = 0;
     for (LDAPMessage* e = ldap_first_entry(h->ld, res); e != nullptr; e = ldap_next_entry(h->ld, e)) {
         char* const dn = ldap_get_dn(h->ld, e);
         if (dn != nullptr) { if (push_managed(list_ptr, aiml_str_dup(dn))) { ++n; } ldap_memfree(dn); }
@@ -140,14 +140,14 @@ extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const ch
     struct timeval tv;
     tv.tv_sec = h->timeout_ms / 1000; tv.tv_usec = (h->timeout_ms % 1000) * 1000;
     LDAPMessage* res = nullptr;
-    int rc = ldap_search_ext_s(h->ld, dn, LDAP_SCOPE_BASE, "(objectClass=*)",
+    int32_t rc = ldap_search_ext_s(h->ld, dn, LDAP_SCOPE_BASE, "(objectClass=*)",
                                attrs, 0, nullptr, nullptr, &tv, 1, &res);
     if (rc != LDAP_SUCCESS) {
         set_err(h, "attr_values", rc);
         if (res != nullptr) { ldap_msgfree(res); }
         return -1;
     }
-    int n = 0;
+    int32_t n = 0;
     LDAPMessage* const e = ldap_first_entry(h->ld, res);
     if (e != nullptr) {
         struct berval** const vals = ldap_get_values_len(h->ld, e, attr);

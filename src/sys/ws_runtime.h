@@ -21,33 +21,33 @@ void*   aiml_wss_connect(const char* host, int32_t port, const char* path);
 void*   aiml_ws_server(const char* host, int32_t port);
 void*   aiml_wss_server(const char* host, int32_t port, const char* cert, const char* key);
 // Blocks until a client arrives; performs HTTP Upgrade handshake (+ TLS if server is wss).
-void*   aiml_ws_accept(void* srv);
-const char* aiml_ws_peer_ip(void* ws);   /* dotted peer IP of an accepted client; "" if unknown */
+void*   aiml_ws_accept(void*);
+const char* aiml_ws_peer_ip(void*);   /* dotted peer IP of an accepted client; "" if unknown */
 void    aiml_ws_set_client_insecure(int32_t on);  /* 1 = disable wss server-cert verification (dev only) */
 int32_t aiml_ws_client_insecure(void);            /* current insecure flag (shared by http client) */
 
 // ── I/O ───────────────────────────────────────────────────────────────────────
-int     aiml_ws_send(void* ws, const char* text);        // UTF-8 text frame
-int     aiml_ws_send_binary(void* ws, void* buf_ptr);    // binary frame from buffer
-char*   aiml_ws_recv(void* ws);                          // recv next text/binary payload (malloc'd)
-int     aiml_ws_ping(void* ws);                          // send ping frame
+int32_t     aiml_ws_send(void* h, const char* text);        // UTF-8 text frame
+int32_t     aiml_ws_send_binary(void* h, void* buf_ptr);    // binary frame from buffer
+char*   aiml_ws_recv(void* h);                          // recv next text/binary payload (malloc'd)
+int32_t     aiml_ws_ping(void*);                          // send ping frame
 
 // ── Raw binary I/O (used by mirror transport) ────────────────────────────────
-int     aiml_ws_send_raw(void* ws, const void* data, int32_t len); // binary frame from raw ptr+len
-void*   aiml_ws_recv_raw(void* ws, int32_t* out_len);              // recv next frame, sets length (caller frees)
+int32_t     aiml_ws_send_raw(void* h, const void* data, int32_t len); // binary frame from raw ptr+len
+void*   aiml_ws_recv_raw(void* h, int32_t* out_len);              // recv next frame, sets length (caller frees)
 
 // ── Media transport (chunked artwork streaming) ──────────────────────────────
-int32_t aiml_ws_recv_binary(void* ws, void* dst_buf);              // recv frame into AIML buffer; ret len / 0 close / -1 err / -2 overflow
-int32_t aiml_ws_recv_append(void* ws, void* dst_buf);             // recv frame appended at wIdx (reassemble N chunks)
-int32_t aiml_ws_send_kv_blob(void* ws, void* kv, const char* key); // zero-copy: stream a KV blob (mmap) as one binary frame
+int32_t aiml_ws_recv_binary(void* conn, void* dst_buf);              // recv frame into AIML buffer; ret len / 0 close / -1 err / -2 overflow
+int32_t aiml_ws_recv_append(void* conn, void* dst_buf);             // recv frame appended at wIdx (reassemble N chunks)
+int32_t aiml_ws_send_kv_blob(void*, void*, const char*); // zero-copy: stream a KV blob (mmap) as one binary frame
 
 // ── Common ────────────────────────────────────────────────────────────────────
-int     aiml_ws_close(void* ws);   // send close frame, shutdown, free
-int32_t aiml_ws_fd(void* ws);      // raw TCP fd
-int     aiml_ws_poll(void* ws, int32_t timeout_ms);          // 1=data ready, 0=timeout, -1=error
-int     aiml_ws_poll_listener(void* srv, int32_t timeout_ms); // 1=handshaken client ready, 0=timeout, -1=error
-int32_t aiml_ws_set_timeout(void* ws, int32_t ms);           // listener: handshake timeout; conn: recv/send timeout
-const char* aiml_ws_last_error(void* ws);  // why the last read/poll gave up (spec/44_5 §8); never null
+int32_t     aiml_ws_close(void* h);   // send close frame, shutdown, free
+int32_t aiml_ws_fd(void* h);      // raw TCP fd
+int32_t     aiml_ws_poll(void* h, int32_t timeout_ms);          // 1=data ready, 0=timeout, -1=error
+int32_t     aiml_ws_poll_listener(void*, int32_t); // 1=handshaken client ready, 0=timeout, -1=error
+int32_t aiml_ws_set_timeout(void*, int32_t);           // listener: handshake timeout; conn: recv/send timeout
+const char* aiml_ws_last_error(void* h);  // why the last read/poll gave up (spec/44_5 §8); never null
 
 #ifdef __cplusplus
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include "../ast_nodes.h"
@@ -36,11 +37,11 @@ private:
     enum class Seq { None, Before, After, On };
 
     std::unique_ptr<RuleDecl> node_;
-    int  mapDepth = 0;
+    int32_t  mapDepth = 0;
     bool expectingKey = true;
     std::string currentKey;
     Seq  seqCtx = Seq::None;
-    int  slotDepth = 0;          // 1 = inside a nested selection slot
+    int32_t  slotDepth = 0;          // 1 = inside a nested selection slot
     Mask curSelection;           // accumulates a nested-list selection
 
     void pushSlotScalar(const std::string& value);

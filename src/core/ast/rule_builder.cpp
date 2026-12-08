@@ -56,6 +56,8 @@ bool RuleBuilder::OnScalar(const std::string& value, const std::string& /*tag*/)
         else              { node_->on.options.push_back(value); }
     } else if (currentKey == "weight") {
         try { node_->weight = std::stoi(value); node_->hasWeight = true; } catch (...) {}
+    } else {
+        // No other case.
     }
     expectingKey = true;
     return true;
@@ -70,7 +72,9 @@ bool RuleBuilder::OnSequenceStart() {
     }
     if      (currentKey == "before") { seqCtx = Seq::Before; }
     else if (currentKey == "after")  { seqCtx = Seq::After; node_->hasAfter = true; }
-    else if (currentKey == "on")     { seqCtx = Seq::On; }
+    else if (currentKey == "on")     { seqCtx = Seq::On; } else {
+        // No other case.
+    }
     return true;
 }
 

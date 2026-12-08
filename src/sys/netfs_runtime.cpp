@@ -116,11 +116,11 @@ bool load_smb() {
 // The directory entry of libsmbclient.  Only the fields we read —
 // the layout has been stable since SMBCLIENT_0.1.0.
 struct smbc_dirent_head {
-    unsigned int smbc_type;
-    unsigned int dirlen;
-    unsigned int commentlen;
+    uint32_t smbc_type;
+    uint32_t dirlen;
+    uint32_t commentlen;
     char*        comment;
-    unsigned int namelen;
+    uint32_t namelen;
     char         name[1];
 };
 
@@ -197,7 +197,7 @@ char* aiml_netfs_list(const char* rel) {
     std::lock_guard<std::mutex> lock(g_mtx);
     if (g_smb.handle == nullptr || g_base_url.empty()) { set_error("list: not connected"); return aiml_str_alloc(0); }
     std::string url = g_base_url + (rel != nullptr && *rel != 0 ? (rel[0] == '/' ? rel : std::string("/") + rel) : "");
-    const int dh = g_smb.opendir(url.c_str());
+    const int32_t dh = g_smb.opendir(url.c_str());
     if (dh < 0) { set_error("list: opendir failed for " + url); return aiml_str_alloc(0); }
     std::string out;
     while (void* const raw = g_smb.readdir(static_cast<unsigned>(dh))) {
@@ -217,7 +217,7 @@ char* aiml_netfs_read_file(const char* rel) {
     std::lock_guard<std::mutex> lock(g_mtx);
     if (g_smb.handle == nullptr || g_base_url.empty()) { set_error("read_file: not connected"); return aiml_str_alloc(0); }
     std::string url = g_base_url + (rel != nullptr && rel[0] == '/' ? rel : std::string("/") + (rel != nullptr ? rel : ""));
-    const int fd = g_smb.open(url.c_str(), 0 /*O_RDONLY*/, 0);
+    const int32_t fd = g_smb.open(url.c_str(), 0 /*O_RDONLY*/, 0);
     if (fd < 0) { set_error("read_file: open failed for " + url); return aiml_str_alloc(0); }
     std::string data;
     char buf[65536];
@@ -237,7 +237,7 @@ int32_t aiml_netfs_write_file(const char* rel, const char* data) {
     if (g_smb.handle == nullptr || g_base_url.empty()) { set_error("write_file: not connected"); return -1; }
     std::string url = g_base_url + (rel != nullptr && rel[0] == '/' ? rel : std::string("/") + (rel != nullptr ? rel : ""));
     // O_WRONLY|O_CREAT|O_TRUNC = 0x241 on Linux.
-    const int fd = g_smb.open(url.c_str(), 0x241, 0x1A4 /* rw-r--r-- */);
+    const int32_t fd = g_smb.open(url.c_str(), 0x241, 0x1A4 /* rw-r--r-- */);
     if (fd < 0) { set_error("write_file: open failed for " + url); return -1; }
     const size_t len = data != nullptr ? strlen(data) : 0;
     const ssize_t n = len != 0 ? g_smb.write(fd, data, len) : 0;

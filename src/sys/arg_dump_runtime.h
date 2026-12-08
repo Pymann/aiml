@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -25,20 +26,20 @@ enum {
 // objects built by an older compiler: it behaves the same, only without the `given` collector.
 void aiml_arg_dump_impl2(void*        struct_ptr,
                          const char** names,
-                         const int*   types,
-                         const int*   offsets,
-                         int          num_fields,
+                         const int32_t*   types,
+                         const int32_t*   offsets,
+                         int32_t          num_fields,
                          const char*  struct_name,
-                         int          argc,
+                         int32_t          argc,
                          char**       argv,
                          const char** real_names);
 void aiml_arg_dump_impl(void*        struct_ptr,
                         const char** names,
-                        const int*   types,
-                        const int*   offsets,
-                        int          num_fields,
+                        const int32_t*   types,
+                        const int32_t*   offsets,
+                        int32_t          num_fields,
                         const char*  struct_name,
-                        int          argc,
+                        int32_t          argc,
                         char**       argv);
 
 #ifdef __cplusplus

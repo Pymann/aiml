@@ -123,7 +123,7 @@ extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const flo
 // ── sample_logits: temperature-scaled top-k sampling from tensor ──
 // tensor_ptr: opaque AimlTensor* (reads .data and .size)
 // Returns sampled token index.
-struct AimlTensorView { float* data; int* shape; int ndim; int size; };
+struct AimlTensorView { float* data; int32_t* shape; int32_t ndim; int32_t size; };
 
 extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, int32_t top_k) {
     // Thread-local RNG — reproducible per-thread, no shared state

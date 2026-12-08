@@ -145,7 +145,9 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
             int32_t kind = kTokText;
             if (!key_done && p < line_end && src[static_cast<size_t>(p)] == ':') { kind = kTokKey; }
             else if (scalar_is_number(word))  { kind = kTokNumber; }
-            else if (scalar_is_keyword(word)) { kind = kTokKeyword; }
+            else if (scalar_is_keyword(word)) { kind = kTokKeyword; } else {
+                // No other case.
+            }
             emit(out, st, e - st, kind);
             key_done = true;
         }
