@@ -43,15 +43,15 @@ public:
     SkipBuilder(Builder* b) : StateHandler(b) {}
     bool OnMapStart() override { depth++; return true; }
     bool OnSequenceStart() override { depth++; return true; }
-    bool OnMapEnd() override { 
-        if (depth == 0) builder->popState(); 
-        else depth--; 
-        return true; 
+    bool OnMapEnd() override {
+        if (depth == 0) { builder->popState(); }
+        else { depth--; }
+        return true;
     }
-    bool OnSequenceEnd() override { 
-        if (depth == 0) builder->popState(); 
-        else depth--; 
-        return true; 
+    bool OnSequenceEnd() override {
+        if (depth == 0) { builder->popState(); }
+        else { depth--; }
+        return true;
     }
     bool OnScalar(const std::string&, const std::string&) override { return true; }
 };
@@ -180,7 +180,7 @@ bool RootState::OnScalar(const std::string& value, const std::string& tag) {
             std::string msg = builder->fmtLoc() + "unknown top-level key '" +
                               currentKey + "' — not an aiml declaration.";
             auto h = kTopHints.find(currentKey);
-            if (h != kTopHints.end()) msg += "  " + h->second;
+            if (h != kTopHints.end()) { msg += "  " + h->second; }
             msg += "  (spec/49 §2a.1)";
             LOG_ERROR(msg);
         }

@@ -97,14 +97,16 @@ bool EnumBuilder::OnScalar(const std::string& value, const std::string& tag) {
         }
         return true;
     }
-    if (currentKey == "name" && !insideValues) enumNode->name = value;
+    if (currentKey == "name" && !insideValues) { enumNode->name = value; }
     // spec/49 §18.2a: `wire: true` — the vocabulary crosses a boundary.
-    else if (currentKey == "wire" && !insideValues)
+    else if (currentKey == "wire" && !insideValues) {
         enumNode->wire = (value == "true" || value == "1");
+    }
     else if (currentKey == "level" && !insideValues) {   // spec/65 F65-19
         int parsed = aiml::clearance::kAbsent;
-        if (aiml::clearance::parseLevel(value, "enum " + enumNode->name, parsed))
+        if (aiml::clearance::parseLevel(value, "enum " + enumNode->name, parsed)) {
             enumNode->level = parsed;
+        }
     }
     else if (insideValues) {
         if (inFullValueMap) {
@@ -124,12 +126,12 @@ bool EnumBuilder::OnScalar(const std::string& value, const std::string& tag) {
             enumNode->values.push_back({value, -1});
         }
     }
-    if (!insideValues) expectingKey = true;
-    else if (inFullValueMap) expectingKey = true;
+    if (!insideValues) { expectingKey = true; }
+    else if (inFullValueMap) { expectingKey = true; }
     return true;
 }
 bool EnumBuilder::OnSequenceStart() {
-    if (currentKey == "values") insideValues = true;
+    if (currentKey == "values") { insideValues = true; }
     return true;
 }
 bool EnumBuilder::OnSequenceEnd() {
@@ -142,8 +144,8 @@ std::unique_ptr<Node> EnumBuilder::finish() {
     // preserve that for backwards-compat.
     int current = 0;
     for (auto& pair : enumNode->values) {
-         if (pair.second != -1) current = pair.second;
-         else pair.second = current;
+         if (pair.second != -1) { current = pair.second; }
+         else { pair.second = current; }
          current++;
     }
     return std::move(enumNode);

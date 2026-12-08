@@ -63,8 +63,9 @@ static void commitFunc(ExternBlock* block, ExternFuncDecl& f) {
                       " (spec/65 F65-4: only what satisfies `clearance <= level` is reachable).");
         }
     }
-    if (!f.name.empty())
+    if (!f.name.empty()) {
         block->funcs.push_back(f);
+    }
     f = ExternFuncDecl{};
 }
 
@@ -180,8 +181,8 @@ bool ExternBuilder::OnScalar(const std::string& value, const std::string& tag) {
             defCurrentKey = value;
             defExpectKey  = false;
         } else {
-            if (defCurrentKey == "name")        currentFunc.name       = value;
-            else if (defCurrentKey == "return") currentFunc.returnType = value;
+            if (defCurrentKey == "name")        { currentFunc.name       = value; }
+            else if (defCurrentKey == "return") { currentFunc.returnType = value; }
             defCurrentKey = "";
             defExpectKey  = true;
         }
@@ -193,7 +194,7 @@ bool ExternBuilder::OnScalar(const std::string& value, const std::string& tag) {
         if (defOuterExpectKey) {
             // Should be "def"
             defOuterExpectKey = false;
-            if (value == "def") state = State::SAW_DEF_KEY;
+            if (value == "def") { state = State::SAW_DEF_KEY; }
         }
         return true;
     }

@@ -148,8 +148,9 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
                 else if (topKey == "opcode") { node_->opcode = value; }
                 else if (topKey == "level") {   // spec/65 F65-19
                     int parsed = aiml::clearance::kAbsent;
-                    if (aiml::clearance::parseLevel(value, "cascade " + node_->name, parsed))
+                    if (aiml::clearance::parseLevel(value, "cascade " + node_->name, parsed)) {
                         node_->level = parsed;
+                    }
                 }
                 expectingKey = true;
             }
@@ -183,7 +184,7 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
                 if (!numeric) {
                     std::string mem = value;
                     auto dot = mem.rfind('.');
-                    if (dot != std::string::npos) mem = mem.substr(dot + 1);
+                    if (dot != std::string::npos) { mem = mem.substr(dot + 1); }
                     currentNode.name = mem;
                 }
             } else {
@@ -235,9 +236,9 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
             return true;
 
         case Where::NodeFieldItem:
-            if (fieldItemPos == 0)      currentField.name = value;
-            else if (fieldItemPos == 1) currentField.typeName = value;
-            else if (fieldItemPos == 2) currentField.defaultValue = value;
+            if (fieldItemPos == 0)      { currentField.name = value; }
+            else if (fieldItemPos == 1) { currentField.typeName = value; }
+            else if (fieldItemPos == 2) { currentField.defaultValue = value; }
             ++fieldItemPos;
             return true;
 
