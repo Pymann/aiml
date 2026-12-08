@@ -43,9 +43,9 @@ bool isAllOf(const std::string& op, char c) {
 }
 
 bool isStrictUnaryOnlyOperator(const std::string& op) {
-    if (op == "!" || op == "&") return true;
-    if (isAllOf(op, '?')) return true;
-    if (op.size() > 2 && isAllOf(op, '&')) return true;
+    if (op == "!" || op == "&") { return true; }
+    if (isAllOf(op, '?')) { return true; }
+    if (op.size() > 2 && isAllOf(op, '&')) { return true; }
     return false;
 }
 
@@ -82,7 +82,7 @@ static void meldeGeschlucktenOperator(Builder* builder) {
         std::string z;
         for (int i = 0; i < builder->currentLine && std::getline(qin, z); ++i) {}
         size_t a = z.find_first_not_of(" \t");
-        if (a != std::string::npos) zeilentext = " here: `" + z.substr(a) + "`";
+        if (a != std::string::npos) { zeilentext = " here: `" + z.substr(a) + "`"; }
     }
     std::string blank = zeilentext.empty() ? std::string() : bareOperatorKey(zeilentext);
     std::string welcher = blank.empty() ? std::string("an indicator character ('&', '&&', '!', '!=' or '~')")
@@ -150,26 +150,30 @@ bool ExpressionBuilder::OnScalar(const std::string& value, const std::string& ta
     
     if (pendingListLiteral) {
         // spec/10: element of a list literal, not a further argument.
-        if (tag == "!" || value.find("${") != std::string::npos)
+        if (tag == "!" || value.find("${") != std::string::npos) {
             pendingListLiteral->elements.push_back(
                 value.find("${") != std::string::npos ? parseInterpolatedString(value)
                                                       : std::unique_ptr<Expr>(new LiteralExpr(value, "string")));
-        else if (value == "null")
+        }
+        else if (value == "null") {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>("null", "null"));
+        }
         else if (value == "true" || value == "false" || isdigit((unsigned char)value[0])
-                 || (!value.empty() && value[0] == '-'))
+                 || (!value.empty() && value[0] == '-')) {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>(value, "unknown"));
-        else
+        }
+        else {
             pendingListLiteral->elements.push_back(std::make_unique<VariableExpr>(value));
+        }
         return true;
     }
     if (expectingArgs || (!op.empty() && !expectingArgs)) {
         if (tag == "!") {
-            if (value.find("${") != std::string::npos) args.push_back(parseInterpolatedString(value));
-            else args.push_back(std::make_unique<LiteralExpr>(value, "string"));
+            if (value.find("${") != std::string::npos) { args.push_back(parseInterpolatedString(value)); }
+            else { args.push_back(std::make_unique<LiteralExpr>(value, "string")); }
         } else if (value == "null") {
             args.push_back(std::make_unique<LiteralExpr>("null", "null"));
-        } else if (value == "true" || value == "false" || isdigit(value[0]) || (value.length() > 0 && value[0] == '-')) {
+        } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) || (value.length() > 0 && value[0] == '-')) {
              args.push_back(std::make_unique<LiteralExpr>(value, "unknown"));
         } else {
              args.push_back(std::make_unique<VariableExpr>(value));
@@ -224,8 +228,8 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          auto callName = dynamic_cast<VariableExpr*>(args[0].get());
          auto callLiteral = dynamic_cast<LiteralExpr*>(args[0].get());
          std::string name = "unknown_func";
-         if (callName) name = callName->name;
-         else if (callLiteral) name = callLiteral->value;
+         if (callName) { name = callName->name; }
+         else if (callLiteral) { name = callLiteral->value; }
          
          auto call = std::make_unique<CallExpr>(name);
          for (size_t i = 1; i < args.size(); ++i) {
@@ -245,12 +249,13 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          auto spawnName = dynamic_cast<VariableExpr*>(args[0].get());
          auto spawnLiteral = dynamic_cast<LiteralExpr*>(args[0].get());
          std::string name = "unknown_func";
-         if (spawnName) name = spawnName->name;
-         else if (spawnLiteral) name = spawnLiteral->value;
+         if (spawnName) { name = spawnName->name; }
+         else if (spawnLiteral) { name = spawnLiteral->value; }
 
          auto spawnExpr = std::make_unique<SpawnExpr>(name);
-         for (size_t i = 1; i < args.size(); ++i)
+         for (size_t i = 1; i < args.size(); ++i) {
              spawnExpr->args.push_back(std::move(args[i]));
+         }
          return spawnExpr;
     }
     if (op == "at" && !args.empty()) {
@@ -261,16 +266,16 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          // is unambiguous (indices/variables never start with one) and needs no quotes, so it is
          // safe inside string interpolation.
          auto memberName = [](Expr* e) -> std::string {
-             if (auto* v = dynamic_cast<VariableExpr*>(e)) if (!v->name.empty() && v->name[0]=='.') return v->name.substr(1);
-             if (auto* l = dynamic_cast<LiteralExpr*>(e))  if (!l->value.empty() && l->value[0]=='.') return l->value.substr(1);
+             if (auto* v = dynamic_cast<VariableExpr*>(e)) { if (!v->name.empty() && v->name[0]=='.') { return v->name.substr(1); } }
+             if (auto* l = dynamic_cast<LiteralExpr*>(e))  { if (!l->value.empty() && l->value[0]=='.') { return l->value.substr(1); } }
              return std::string();
          };
          bool inMembers = false;
          for (size_t i = 1; i < args.size(); ++i) {
              std::string mn = memberName(args[i].get());
-             if (!mn.empty()) inMembers = true;
-             if (inMembers) { if (!mn.empty()) atExpr->memberPath.push_back(mn); }
-             else atExpr->indices.push_back(std::move(args[i]));
+             if (!mn.empty()) { inMembers = true; }
+             if (inMembers) { if (!mn.empty()) { atExpr->memberPath.push_back(mn); } }
+             else { atExpr->indices.push_back(std::move(args[i])); }
          }
          return atExpr;
     }
@@ -301,16 +306,17 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
     if (op == "slice" && args.size() >= 3) {
          // { slice: [container, start, end] } → CallExpr("__builtin_slice", container, start, end)
          auto call = std::make_unique<CallExpr>("__builtin_slice");
-         for (auto& a : args)
+         for (auto& a : args) {
              call->args.push_back(std::move(a));
+         }
          return call;
     }
     if (op == "new_array" && args.size() == 2) {
         auto typeArg  = dynamic_cast<VariableExpr*>(args[0].get());
         auto typeLit  = dynamic_cast<LiteralExpr*>(args[0].get());
         std::string elemType = "i32";
-        if (typeArg)  elemType = typeArg->name;
-        else if (typeLit) elemType = typeLit->value;
+        if (typeArg)  { elemType = typeArg->name; }
+        else if (typeLit) { elemType = typeLit->value; }
         auto na = std::make_unique<NewArrayExpr>(elemType);
         na->countExpr = std::move(args[1]);
         return na;
@@ -319,8 +325,8 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          auto newName = dynamic_cast<VariableExpr*>(args[0].get());
          auto newLiteral = dynamic_cast<LiteralExpr*>(args[0].get());
          std::string name = "unknown_class";
-         if (newName) name = newName->name;
-         else if (newLiteral) name = newLiteral->value;
+         if (newName) { name = newName->name; }
+         else if (newLiteral) { name = newLiteral->value; }
          
          auto newExpr = std::make_unique<NewExpr>(name);
          for (size_t i = 1; i + 1 < args.size(); i += 2) {
@@ -378,8 +384,8 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
     // op = first key, args = [val1, key2, val2, key3, val3, ...]
     if (!op.empty() && !args.empty()) {
         auto getStr = [](Expr* e) -> std::string {
-            if (auto* lit = dynamic_cast<LiteralExpr*>(e)) return lit->value;
-            if (auto* var = dynamic_cast<VariableExpr*>(e)) return var->name;
+            if (auto* lit = dynamic_cast<LiteralExpr*>(e)) { return lit->value; }
+            if (auto* var = dynamic_cast<VariableExpr*>(e)) { return var->name; }
             return "";
         };
         std::map<std::string, std::string> entries;

@@ -17,8 +17,9 @@ enum Field : unsigned {
 // getStructType
 // ---------------------------------------------------------------------------
 llvm::StructType* getStructType(CompilerContext& ctx) {
-    if (auto* ty = llvm::StructType::getTypeByName(ctx.context, "__aiml_code_t"))
+    if (auto* ty = llvm::StructType::getTypeByName(ctx.context, "__aiml_code_t")) {
         return ty;
+    }
     llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type* i8  = llvm::Type::getInt8Ty(ctx.context);
     return llvm::StructType::create(ctx.context, {i8p, i8p, i8p, i8p, i8}, "__aiml_code_t");
@@ -30,7 +31,7 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
 // Allocates __aiml_code_t on the heap, stores all 5 fields, returns raw i8*.
 // ---------------------------------------------------------------------------
 static llvm::Function* emitNewFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_new")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_code_new")) { return f; }
 
     llvm::Type*       i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type*       i8     = llvm::Type::getInt8Ty(ctx.context);
@@ -76,7 +77,7 @@ static llvm::Function* emitNewFn(CompilerContext& ctx) {
 // Delegates to C runtime: int aiml_exec_code(void*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitExecFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_exec")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_code_exec")) { return f; }
 
     llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type* i32 = llvm::Type::getInt32Ty(ctx.context);
@@ -104,7 +105,7 @@ static llvm::Function* emitExecFn(CompilerContext& ctx) {
 // Delegates to C runtime: int aiml_code_contains(void*, const char*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitContainsFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_contains")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_code_contains")) { return f; }
 
     llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type* i8  = llvm::Type::getInt8Ty(ctx.context);
@@ -133,7 +134,7 @@ static llvm::Function* emitContainsFn(CompilerContext& ctx) {
 // Delegates to C runtime: char* aiml_code_tostring(void*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitToStringFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_tostring")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_code_tostring")) { return f; }
 
     llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
 
@@ -160,7 +161,7 @@ static llvm::Function* emitToStringFn(CompilerContext& ctx) {
 // Returns strlen(tostring(code)).
 // ---------------------------------------------------------------------------
 static llvm::Function* emitSizeFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_size")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_code_size")) { return f; }
 
     llvm::Function* toStringFn = emitToStringFn(ctx);
 
@@ -195,7 +196,7 @@ static llvm::Function* emitSizeFn(CompilerContext& ctx) {
 // Delegates to C runtime: void* aiml_code_merge(void*, void*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitMergeFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_merge")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_code_merge")) { return f; }
 
     llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
 

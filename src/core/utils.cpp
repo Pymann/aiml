@@ -6,7 +6,7 @@ namespace Utils {
 // --- internal helpers ---
 
 static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::string& objName, const std::string& memberName, bool forWrite) {
-    if (ctx.symbol_table.count(objName) == 0) return nullptr;
+    if (ctx.symbol_table.count(objName) == 0) { return nullptr; }
     
     Symbol& sym = ctx.symbol_table[objName];
     if (sym.type->isStructTy() && sym.is_const && forWrite) {
@@ -69,7 +69,7 @@ static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::s
 }
 
 static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::string& varName, const std::string& indexStr, CompilerContext::Evaluator evaluator, bool forWrite) {
-    if (ctx.symbol_table.count(varName) == 0) return nullptr;
+    if (ctx.symbol_table.count(varName) == 0) { return nullptr; }
     Symbol& sym = ctx.symbol_table[varName];
     
     if (forWrite && sym.is_const) {
@@ -88,8 +88,8 @@ static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::st
         llvm::Value* endVal = nullptr;
         
         if (endStr.empty()) {
-            if (sym.type->isArrayTy()) endVal = ctx.builder.getInt32(sym.type->getArrayNumElements());
-            else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) endVal = ListImpl::getSize(ctx, sym.alloca_inst);
+            if (sym.type->isArrayTy()) { endVal = ctx.builder.getInt32(sym.type->getArrayNumElements()); }
+            else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) { endVal = ListImpl::getSize(ctx, sym.alloca_inst); }
         } else {
             endVal = resolveValue(ctx, YAML::Node(endStr), evaluator);
         }
@@ -155,11 +155,11 @@ static llvm::Value* resolvePropertyOrEnum(CompilerContext& ctx, const std::strin
      if (ctx.symbol_table.count(objName)) {
          Symbol& sym = ctx.symbol_table[objName];
          if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) {
-             if (propName == "len") return ListImpl::getSize(ctx, sym.alloca_inst);
-             else if (propName == "empty") return ctx.builder.CreateZExt(ListImpl::isEmpty(ctx, sym.alloca_inst), ctx.builder.getInt32Ty());
+             if (propName == "len") { return ListImpl::getSize(ctx, sym.alloca_inst); }
+             else if (propName == "empty") { return ctx.builder.CreateZExt(ListImpl::isEmpty(ctx, sym.alloca_inst), ctx.builder.getInt32Ty()); }
          }
          else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("map_")) {
-              if (propName == "len") return MapImpl::getSize(ctx, sym.alloca_inst, llvm::cast<llvm::StructType>(sym.type));
+              if (propName == "len") { return MapImpl::getSize(ctx, sym.alloca_inst, llvm::cast<llvm::StructType>(sym.type)); }
          }
      }
      
@@ -172,7 +172,7 @@ static llvm::Value* resolvePropertyOrEnum(CompilerContext& ctx, const std::strin
 static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& argStr, llvm::Value* lvalue) {
     if (ctx.symbol_table.count(argStr)) {
          llvm::LoadInst* load = ctx.builder.CreateLoad(ctx.symbol_table[argStr].type, lvalue, argStr + "_val");
-         if (ctx.symbol_table[argStr].is_volatile) load->setVolatile(true);
+         if (ctx.symbol_table[argStr].is_volatile) { load->setVolatile(true); }
          return load;
     }
     
@@ -183,11 +183,11 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
              llvm::Type* type = ctx.symbol_table[varName].type;
              if (type->isArrayTy()) {
                  llvm::LoadInst* load = ctx.builder.CreateLoad(type->getArrayElementType(), lvalue, "arr_elem_load");
-                 if (ctx.symbol_table[varName].is_volatile) load->setVolatile(true);
+                 if (ctx.symbol_table[varName].is_volatile) { load->setVolatile(true); }
                  return load;
              } else if (type->isStructTy() && type->getStructName().starts_with("list_")) {
                   llvm::LoadInst* load = ctx.builder.CreateLoad(ctx.symbol_table[varName].element_type, lvalue, "list_elem_load");
-                  if (ctx.symbol_table[varName].is_volatile) load->setVolatile(true);
+                  if (ctx.symbol_table[varName].is_volatile) { load->setVolatile(true); }
                   return load;
              }
          }
@@ -215,7 +215,7 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
                  auto& classInfo = ctx.classes[className];
                  if (classInfo.members.count(memberName)) {
                       llvm::LoadInst* load = ctx.builder.CreateLoad(classInfo.members[memberName].type, lvalue, memberName + "_val");
-                      if (classInfo.members[memberName].is_volatile) load->setVolatile(true);
+                      if (classInfo.members[memberName].is_volatile) { load->setVolatile(true); }
                       return load;
                  }
              }
@@ -227,7 +227,7 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
 
 llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, CompilerContext::Evaluator evaluator) {
     if (argNode.IsMap()) {
-         if (evaluator) return evaluator(ctx, argNode);
+         if (evaluator) { return evaluator(ctx, argNode); }
          LOG_ERROR(ctx.fmtLoc() + "Cannot evaluate map without evaluator");
          return ctx.builder.getInt32(0);
     }
@@ -238,14 +238,14 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
     try {
         size_t idx;
         int val = std::stoi(argStr, &idx, 0);
-        if (idx == argStr.length()) return ctx.builder.getInt32(val);
+        if (idx == argStr.length()) { return ctx.builder.getInt32(val); }
     } catch (...) {}
 
     // 2. Property Access or Enum Reference
     size_t dotPos = argStr.rfind('.');
     if (dotPos != std::string::npos) {
          llvm::Value* prop = resolvePropertyOrEnum(ctx, argStr.substr(0, dotPos), argStr.substr(dotPos + 1));
-         if (prop) return prop;
+         if (prop) { return prop; }
     }
 
     // 3. LValue Load
@@ -258,7 +258,7 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
     }
     else {
         llvm::Value* loaded = resolveLValueLoad(ctx, argStr, lvalue);
-        if (loaded) return loaded;
+        if (loaded) { return loaded; }
         LOG_ERROR(ctx.fmtLoc() + "Could not determine type for load: " + argStr);
         return ctx.builder.getInt32(0);
     }

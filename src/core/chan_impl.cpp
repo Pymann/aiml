@@ -16,8 +16,9 @@ namespace ChanImpl {
 //   9: i64        rc          (spec/61 Class 5 atomic refcount; AimlChanBlock in ser_runtime.cpp)
 
 llvm::StructType* getStructType(CompilerContext& ctx) {
-    if (auto* existing = llvm::StructType::getTypeByName(ctx.context, "__aiml_chan_struct"))
+    if (auto* existing = llvm::StructType::getTypeByName(ctx.context, "__aiml_chan_struct")) {
         return existing;
+    }
     auto* i8  = ctx.builder.getInt8Ty();
     auto* i64 = ctx.builder.getInt64Ty();
     return llvm::StructType::create(ctx.context, {
@@ -37,48 +38,48 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
 // ── pthread helpers ───────────────────────────────────────────────────────────
 
 static llvm::Function* getMalloc(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("malloc")) return f;
+    if (auto* f = ctx.module().getFunction("malloc")) { return f; }
     auto* ty = llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(),
                                        {ctx.getSizeType()}, false);
     return llvm::Function::Create(ty, llvm::Function::ExternalLinkage, "malloc", ctx.module());
 }
 static llvm::Function* getMutexInit(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_mutex_init")) return f;
+    if (auto* f = ctx.module().getFunction("pthread_mutex_init")) { return f; }
     auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_init", ctx.module());
 }
 static llvm::Function* getCondInit(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_cond_init")) return f;
+    if (auto* f = ctx.module().getFunction("pthread_cond_init")) { return f; }
     auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_cond_init", ctx.module());
 }
 static llvm::Function* getMutexLock(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_mutex_lock")) return f;
+    if (auto* f = ctx.module().getFunction("pthread_mutex_lock")) { return f; }
     auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_lock", ctx.module());
 }
 static llvm::Function* getMutexUnlock(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_mutex_unlock")) return f;
+    if (auto* f = ctx.module().getFunction("pthread_mutex_unlock")) { return f; }
     auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_unlock", ctx.module());
 }
 static llvm::Function* getCondWait(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_cond_wait")) return f;
+    if (auto* f = ctx.module().getFunction("pthread_cond_wait")) { return f; }
     auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_cond_wait", ctx.module());
 }
 static llvm::Function* getCondSignal(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_cond_signal")) return f;
+    if (auto* f = ctx.module().getFunction("pthread_cond_signal")) { return f; }
     auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
@@ -129,7 +130,7 @@ static ChanFields computeFields(llvm::IRBuilder<>& builder, llvm::StructType* st
 //   signal cond_get → wait while size!=0 (cond_taken) → unlock
 
 static llvm::Function* emitSendFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_chan_send_i64")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_chan_send_i64")) { return f; }
 
     auto& builder  = ctx.builder;
     auto* i8p      = builder.getInt8Ty()->getPointerTo();
@@ -241,7 +242,7 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
 //   signal cond_taken + cond_put → unlock → ret
 
 static llvm::Function* emitRecvFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_chan_recv_i64")) return f;
+    if (auto* f = ctx.module().getFunction("__aiml_chan_recv_i64")) { return f; }
 
     auto& builder  = ctx.builder;
     auto* i8p      = builder.getInt8Ty()->getPointerTo();
@@ -372,10 +373,10 @@ void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm:
     auto* chanPtr = builder.CreateLoad(i8p, chanAlloca, "chan_ptr");
 
     llvm::Value* valI64;
-    if      (elemType->isIntegerTy(64)) valI64 = val;
-    else if (elemType->isPointerTy())   valI64 = builder.CreatePtrToInt(val, i64Ty, "vi64");
-    else if (elemType->isIntegerTy())   valI64 = builder.CreateZExt(val, i64Ty, "vi64");
-    else                                valI64 = builder.CreateBitCast(val, i64Ty, "vi64");
+    if      (elemType->isIntegerTy(64)) { valI64 = val; }
+    else if (elemType->isPointerTy())   { valI64 = builder.CreatePtrToInt(val, i64Ty, "vi64"); }
+    else if (elemType->isIntegerTy())   { valI64 = builder.CreateZExt(val, i64Ty, "vi64"); }
+    else                                { valI64 = builder.CreateBitCast(val, i64Ty, "vi64"); }
 
     builder.CreateCall(emitSendFn(ctx), {chanPtr, valI64});
 }
@@ -386,10 +387,10 @@ llvm::Value* recv(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Type* ele
     auto* chanPtr = builder.CreateLoad(i8p, chanAlloca, "chan_ptr");
     auto* valI64  = builder.CreateCall(emitRecvFn(ctx), {chanPtr}, "recv_i64");
 
-    if      (elemType->isIntegerTy(64)) return valI64;
-    else if (elemType->isPointerTy())   return builder.CreateIntToPtr(valI64, elemType, "recv_ptr");
-    else if (elemType->isIntegerTy())   return builder.CreateTrunc(valI64, elemType, "recv_val");
-    else                                return builder.CreateBitCast(valI64, elemType, "recv_val");
+    if      (elemType->isIntegerTy(64)) { return valI64; }
+    else if (elemType->isPointerTy())   { return builder.CreateIntToPtr(valI64, elemType, "recv_ptr"); }
+    else if (elemType->isIntegerTy())   { return builder.CreateTrunc(valI64, elemType, "recv_val"); }
+    else                                { return builder.CreateBitCast(valI64, elemType, "recv_val"); }
 }
 
 } // namespace ChanImpl

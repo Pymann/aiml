@@ -30,7 +30,7 @@ static std::atomic<int> g_stderr_tty{-1};  /* -1 = uninitialized */
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 
 static bool stderr_is_tty() {
-    if (g_stderr_tty < 0) g_stderr_tty = isatty(STDERR_FILENO) ? 1 : 0;
+    if (g_stderr_tty < 0) { g_stderr_tty = isatty(STDERR_FILENO) ? 1 : 0; }
     return g_stderr_tty == 1;
 }
 
@@ -93,7 +93,7 @@ static void emit(int lvl, const char* msg, const char* loc) {
 /* ── Filterable levels ───────────────────────────────────────────────────── */
 
 static inline void log_filtered(int lvl, const char* msg, const char* loc) {
-    if (lvl >= g_threshold) emit(lvl, msg, loc);
+    if (lvl >= g_threshold) { emit(lvl, msg, loc); }
 }
 
 extern "C" void aiml_log_verbose(const char* msg, const char* loc)    { log_filtered(LVL_VERBOSE, msg, loc); }
@@ -115,13 +115,13 @@ extern "C" void aiml_log_system(const char* msg, const char* loc)     { emit(101
 /* ── Configuration ───────────────────────────────────────────────────────── */
 
 extern "C" void aiml_log_set_level(const char* level) {
-    if (!level) return;
-    if      (strcmp(level, "verbose") == 0) g_threshold = LVL_VERBOSE;
-    else if (strcmp(level, "debug")   == 0) g_threshold = LVL_DEBUG;
-    else if (strcmp(level, "info")    == 0) g_threshold = LVL_INFO;
-    else if (strcmp(level, "warn")    == 0) g_threshold = LVL_WARN;
-    else if (strcmp(level, "error")   == 0) g_threshold = LVL_ERROR;
-    else if (strcmp(level, "fatal")   == 0) g_threshold = LVL_FATAL;
+    if (!level) { return; }
+    if      (strcmp(level, "verbose") == 0) { g_threshold = LVL_VERBOSE; }
+    else if (strcmp(level, "debug")   == 0) { g_threshold = LVL_DEBUG; }
+    else if (strcmp(level, "info")    == 0) { g_threshold = LVL_INFO; }
+    else if (strcmp(level, "warn")    == 0) { g_threshold = LVL_WARN; }
+    else if (strcmp(level, "error")   == 0) { g_threshold = LVL_ERROR; }
+    else if (strcmp(level, "fatal")   == 0) { g_threshold = LVL_FATAL; }
 }
 
 extern "C" void aiml_log_set_file(const char* path) {
@@ -154,7 +154,7 @@ std::atomic<unsigned long> g_trace_seq{0};
 
 int compute_trace_level() {
     const char* v = getenv("AIML_MODEL_TRACE");
-    if (!v || !v[0]) return 0;
+    if (!v || !v[0]) { return 0; }
     int n = atoi(v);
     return n > 0 ? n : (strcmp(v, "0") == 0 ? 0 : 1);
 }
@@ -168,7 +168,7 @@ extern "C" int aiml_trace_level(void) {
 
 extern "C" void aiml_trace_record(const char* op, const void* ptr,
                                   unsigned long a, unsigned long b, const char* note) {
-    if (!aiml_trace_level()) return;
+    if (!aiml_trace_level()) { return; }
     std::lock_guard<std::mutex> lock(g_trace_mutex);
     TraceEvent& e = g_trace_ring[g_trace_next % TRACE_RING];
     e.ptr = ptr;
@@ -182,23 +182,25 @@ extern "C" void aiml_trace_record(const char* op, const void* ptr,
 }
 
 extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
-    if (!aiml_trace_level()) return;
+    if (!aiml_trace_level()) { return; }
     std::lock_guard<std::mutex> lock(g_trace_mutex);
     fprintf(stderr, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
             reason ? reason : "?", ptr);
-    if (g_log_file)
+    if (g_log_file) {
         fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
                 reason ? reason : "?", ptr);
+    }
     unsigned long total = g_trace_next < (unsigned long)TRACE_RING ? g_trace_next : (unsigned long)TRACE_RING;
     unsigned long start = g_trace_next >= (unsigned long)TRACE_RING ? g_trace_next - TRACE_RING : 0;
     for (unsigned long i = 0; i < total; ++i) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
-        if (ptr && e.ptr != ptr) continue;
+        if (ptr && e.ptr != ptr) { continue; }
         fprintf(stderr, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                 e.seq, e.op, e.ptr, e.a, e.b, e.note);
-        if (g_log_file)
+        if (g_log_file) {
             fprintf(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                     e.seq, e.op, e.ptr, e.a, e.b, e.note);
+        }
     }
     fprintf(stderr, "==== end dump ====\n\n");
     if (g_log_file) { fprintf(g_log_file, "==== end dump ====\n\n"); fflush(g_log_file); }

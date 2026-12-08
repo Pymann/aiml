@@ -52,21 +52,22 @@ inline std::string callerPath(const std::map<std::string, FlowNode>& g,
         for (const auto& cur : frontier) {
             bool hasCaller = false;
             for (const auto& [nm, node] : g) {
-                if (seen.count(nm) || !node.calls.count(cur)) continue;
+                if (seen.count(nm) || !node.calls.count(cur)) { continue; }
                 pred[nm] = cur;
                 seen.insert(nm);
                 next.push_back(nm);
                 hasCaller = true;
             }
-            if (!hasCaller) root = cur;
+            if (!hasCaller) { root = cur; }
         }
-        if (next.empty()) break;
+        if (next.empty()) { break; }
         root = next.front();
         frontier = std::move(next);
     }
     std::string path = root;
-    for (std::string at = root; pred.count(at); at = pred[at])
+    for (std::string at = root; pred.count(at); at = pred[at]) {
         path += " -> " + pred[at];
+    }
     return path;
 }
 
@@ -80,9 +81,9 @@ inline int checkFlow(const std::map<std::string, FlowNode>& graph) {
         const int floor = (node.grants >= 0 && node.grants < lvFrom) ? node.grants : lvFrom;
         for (const auto& to : node.calls) {
             auto it = graph.find(to);
-            if (it == graph.end()) continue;          // unknown: do not report here
+            if (it == graph.end()) { continue; }          // unknown: do not report here
             const int lvTo = effLevel(it->second.level);
-            if (lvTo >= floor) continue;
+            if (lvTo >= floor) { continue; }
             ++bad;
             LOG_ERROR("clearance-flow: `" + from + "` (level " + std::to_string(lvFrom) +
                       (node.grants >= 0 ? ", grants " + std::to_string(node.grants) : "") +

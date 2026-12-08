@@ -295,7 +295,7 @@ namespace AIML {
         llvm::Type* i32 = llvm::Type::getInt32Ty(context);
         llvm::Type* p = llvm::PointerType::get(context, 0);
         llvm::StructType* jsTy = llvm::StructType::getTypeByName(context, "JsonStyle");
-        if (!jsTy) jsTy = llvm::StructType::create(context, {i32, p, p, i32, i32}, "JsonStyle");
+        if (!jsTy) { jsTy = llvm::StructType::create(context, {i32, p, p, i32, i32}, "JsonStyle"); }
         ClassInfo jsInfo;
         jsInfo.name = "JsonStyle";
         jsInfo.type = jsTy;
@@ -317,7 +317,7 @@ namespace AIML {
         auto entryInfo = [&](const char* nm, std::vector<llvm::Type*> fields,
                              std::vector<std::pair<const char*, const char*>> names) {
             llvm::StructType* st = llvm::StructType::getTypeByName(context, nm);
-            if (!st) st = llvm::StructType::create(context, fields, nm);
+            if (!st) { st = llvm::StructType::create(context, fields, nm); }
             ClassInfo ci; ci.name = nm; ci.type = st; ci.isBuiltin = false;
             for (size_t k = 0; k < names.size(); ++k) {
                 StructMember m; m.index = (int)k; m.type = fields[k]; m.typeName = names[k].second;
@@ -403,7 +403,7 @@ namespace AIML {
         llvm::PointerType* p = llvm::PointerType::getUnqual(context);
         const std::string mangled = std::to_string(className.size()) + className;
         const std::string tiName  = "_ZTI" + mangled;
-        if (llvm::GlobalVariable* hit = module().getNamedGlobal(tiName)) return hit;
+        if (llvm::GlobalVariable* hit = module().getNamedGlobal(tiName)) { return hit; }
 
         llvm::Constant* nameInit = llvm::ConstantDataArray::getString(context, mangled, true);
         auto* nameGV = new llvm::GlobalVariable(module(), nameInit->getType(), true,
@@ -586,7 +586,7 @@ namespace AIML {
     int32_t nextModelTypeId = 0;
     int32_t getModelTypeId(const std::string& name) {
         auto it = modelTypeIds.find(name);
-        if (it != modelTypeIds.end()) return it->second;
+        if (it != modelTypeIds.end()) { return it->second; }
         int32_t id = nextModelTypeId++;
         modelTypeIds[name] = id;
         return id;
@@ -625,14 +625,14 @@ namespace AIML {
             char c = t[i];
             if (c == '<') {
                 size_t b = i;
-                while (b > 0 && (std::isalnum((unsigned char)t[b - 1]) || t[b - 1] == '_')) --b;
+                while (b > 0 && (std::isalnum((unsigned char)t[b - 1]) || t[b - 1] == '_')) { --b; }
                 open.push_back(t.substr(b, i - b));
             } else if (c == '>') {
-                if (!open.empty()) open.pop_back();
+                if (!open.empty()) { open.pop_back(); }
             } else if (!open.empty() && t.compare(i, 3, "any") == 0
                        && (i == 0 || !(std::isalnum((unsigned char)t[i - 1]) || t[i - 1] == '_'))
                        && (i + 3 >= t.size() || !(std::isalnum((unsigned char)t[i + 3]) || t[i + 3] == '_'))) {
-                for (const char* k : kContainers) if (open.back() == k) return open.back();
+                for (const char* k : kContainers) { if (open.back() == k) { return open.back(); } }
             }
         }
         return "";
@@ -643,9 +643,9 @@ namespace AIML {
             " the element classes implement and use list<ptr<MyIface>>, or a common base model (list<ptr<Base>>)";
     }
     bool ownsReturnMatches(const std::string& shortName, const std::string& declType) const {
-        if (ownsReturnFns.count(shortName) == 0) return false;
+        if (ownsReturnFns.count(shortName) == 0) { return false; }
         auto it = ownsReturnFnTypes.find(shortName);
-        if (it == ownsReturnFnTypes.end()) return false;
+        if (it == ownsReturnFnTypes.end()) { return false; }
         return it->second.count(declType) > 0;
     }
     // spec/61 §3.2 Part 2: the subset of ownsReturnFns whose return TYPE is `string`. A producer
@@ -881,7 +881,7 @@ namespace AIML {
     // Format: "file:line: " or "file (in func): " or "file: " or "".
     // Prepend to LOG_ERROR messages; C++ file:line is appended by the macro.
     std::string fmtLoc() const {
-        if (currentSourceFile.empty()) return "";
+        if (currentSourceFile.empty()) { return ""; }
         std::string loc = currentSourceFile;
         if (currentLine > 0) {
             loc += ":" + std::to_string(currentLine);
@@ -892,7 +892,7 @@ namespace AIML {
     }
 
     std::string fmtLoc(const YAML::Node& node) const {
-        if (currentSourceFile.empty()) return "";
+        if (currentSourceFile.empty()) { return ""; }
         std::string loc = currentSourceFile;
         if (node.IsDefined()) {
             int ln = node.Mark().line;
@@ -902,7 +902,7 @@ namespace AIML {
                  * line, not to the token (cosmos spec/98 F98-9). */
                 loc += ":" + std::to_string(ln + 1);
                 int cl = node.Mark().column;
-                if (cl >= 0) loc += ":" + std::to_string(cl + 1);
+                if (cl >= 0) { loc += ":" + std::to_string(cl + 1); }
                 return loc + ": ";
             }
         }
@@ -911,8 +911,9 @@ namespace AIML {
             loc += ":" + std::to_string(currentLine);
             return loc + ": ";
         }
-        if (!currentFunctionName.empty())
+        if (!currentFunctionName.empty()) {
             loc += " (in " + currentFunctionName + ")";
+        }
         return loc + ": ";
     }
 
@@ -933,10 +934,10 @@ namespace AIML {
     // YAML mark reported column 0 -- that was the "column is partial" item.
     std::string fmtLoc(const YAML::Node& node, int fallbackLine,
                        int fallbackColumn) const {
-        if (node.IsDefined() && node.Mark().line >= 0) return fmtLoc(node);
+        if (node.IsDefined() && node.Mark().line >= 0) { return fmtLoc(node); }
         if (!currentSourceFile.empty() && fallbackLine > 0) {
             std::string loc = currentSourceFile + ":" + std::to_string(fallbackLine);
-            if (fallbackColumn > 0) loc += ":" + std::to_string(fallbackColumn);
+            if (fallbackColumn > 0) { loc += ":" + std::to_string(fallbackColumn); }
             return loc + ": ";
         }
         return fmtLoc(node);
@@ -950,9 +951,9 @@ namespace AIML {
     bool validateIdentifier(const std::string& name, const std::string& kind,
                             const YAML::Node& srcNode,
                             int fallbackLine = -1, int fallbackColumn = -1) const {
-        if (name.size() >= 3) return true;
+        if (name.size() >= 3) { return true; }
         // Empty names indicate a parser bug, reported elsewhere — don't double-log.
-        if (name.empty()) return true;
+        if (name.empty()) { return true; }
         LOG_ERROR(fmtLoc(srcNode, fallbackLine, fallbackColumn) + kind + " name '" + name +
                   "' is shorter than 3 characters — pick a descriptive name (spec/49 §23)");
         return false;
@@ -966,8 +967,8 @@ namespace AIML {
     // the UI's cross-file wiring vocabulary.  See spec/44_8_prefab_static.md.
     bool validatePrefabName(const std::string& name, const std::string& kind,
                             const YAML::Node& srcNode) const {
-        if (name.size() >= 5) return true;
-        if (name.empty()) return true;   // parser bug, reported elsewhere
+        if (name.size() >= 5) { return true; }
+        if (name.empty()) { return true; }   // parser bug, reported elsewhere
         LOG_ERROR(fmtLoc(srcNode) + kind + " name '" + name +
                   "' is shorter than 5 characters — prefab and child names are "
                   "referenced by name across files; pick a descriptive name "
@@ -1052,7 +1053,7 @@ namespace AIML {
     // Handles list<T>, map<K,V> (and nesting thereof).  Only names found in
     // classes (non-builtin), enumSources, or interfaceSources are emitted.
     void collectUserTypes(const std::string& typeName, std::set<std::string>& out) const {
-        if (typeName.empty()) return;
+        if (typeName.empty()) { return; }
         // list<T>
         if (typeName.size() > 5 && typeName.rfind("list<", 0) == 0 && typeName.back() == '>') {
             collectUserTypes(typeName.substr(5, typeName.size() - 6), out);
@@ -1061,7 +1062,7 @@ namespace AIML {
         // cascade<X>  — the inner name is a top-level cascade decl
         if (typeName.size() > 8 && typeName.rfind("cascade<", 0) == 0 && typeName.back() == '>') {
             std::string inner = typeName.substr(8, typeName.size() - 9);
-            if (cascades.count(inner)) out.insert(inner);
+            if (cascades.count(inner)) { out.insert(inner); }
             return;
         }
         // map<K:V>  (AIML uses colon as separator)
@@ -1075,17 +1076,20 @@ namespace AIML {
             return;
         }
         // Direct type — emit only if user-defined
-        if (classes.count(typeName) && !classes.at(typeName).isBuiltin)
+        if (classes.count(typeName) && !classes.at(typeName).isBuiltin) {
             out.insert(typeName);
-        else if (enumSources.count(typeName))
+        }
+        else if (enumSources.count(typeName)) {
             out.insert(typeName);
-        else if (interfaceSources.count(typeName))
+        }
+        else if (interfaceSources.count(typeName)) {
             out.insert(typeName);
+        }
     }
 
     // Helper: Qualify name with current namespace
     std::string qualify(const std::string& name) {
-        if (currentNamespace.empty()) return name;
+        if (currentNamespace.empty()) { return name; }
         return currentNamespace + "." + name;
     }
 
@@ -1104,7 +1108,7 @@ namespace AIML {
     // `- namespace:` is registered as ctx.qualify(name) — every lookup of the
     // enclosing class (signatures, member types) goes through this.
     std::string currentClassKey() {
-        if (currentClassName.empty() || classes.count(currentClassName)) return currentClassName;
+        if (currentClassName.empty() || classes.count(currentClassName)) { return currentClassName; }
         std::string q = qualify(currentClassName);
         return classes.count(q) ? q : currentClassName;
     }
@@ -1117,22 +1121,23 @@ namespace AIML {
     // that OFF stays byte-for-byte the v1 compiler. `bare` strips a leading ptr<>/ref<> wrapper.
     bool isRefcountModel(const std::string& typeName) const {
         std::string bare = typeName;
-        if ((bare.rfind("ptr<", 0) == 0 || bare.rfind("ref<", 0) == 0) && !bare.empty() && bare.back() == '>')
+        if ((bare.rfind("ptr<", 0) == 0 || bare.rfind("ref<", 0) == 0) && !bare.empty() && bare.back() == '>') {
             bare = bare.substr(4, bare.size() - 5);
+        }
         // spec/61 §6.2: `shared<T>` is an opt-in refcounted co-owned handle. Under AIML_MEM_V3 it
         // reuses the (well-tested) v2 refcounted-object machinery — %M* alloc/incref/decref,
         // member auto-deref, list<%M*> elements — WITHOUT the global modelRefcount flag: only the
         // `shared<>`-wrapped type is a refcount model, the bare `T` stays a value model.
         bool sharedWrap = (bare.rfind("shared<", 0) == 0 && bare.back() == '>');
-        if (sharedWrap) bare = bare.substr(7, bare.size() - 8);
+        if (sharedWrap) { bare = bare.substr(7, bare.size() - 8); }
         // Gate: the global v2 flag OR a memV3 shared<> wrapper enables refcount semantics.
-        if (!modelRefcount && !(memV3 && sharedWrap)) return false;
+        if (!modelRefcount && !(memV3 && sharedWrap)) { return false; }
         auto it = classes.find(bare);
-        if (it == classes.end() || !it->second.isModel || it->second.isBuiltin) return false;
+        if (it == classes.end() || !it->second.isModel || it->second.isBuiltin) { return false; }
         // An explicit `shared<T>` opts into heap co-ownership regardless of whether T has
         // heap fields — the user asked for a refcounted %M* handle. The global modelRefcount
         // path keeps the v2 optimization (heap-field-less value models need no refcount).
-        if (memV3 && sharedWrap) return true;
+        if (memV3 && sharedWrap) { return true; }
         return it->second.hasHeapFields;
     }
 
@@ -1140,9 +1145,9 @@ namespace AIML {
     // owning value (the callee moves a local or deep-copies a borrowed/aliased source).
     // spec/61 §8: a plain ptr<T> return (user class / interface box) hands the caller ownership.
     bool isOwnedBoxReturn(const std::string& t) const {
-        if (!(t.size() > 5 && t.rfind("ptr<", 0) == 0 && t.back() == '>')) return false;
+        if (!(t.size() > 5 && t.rfind("ptr<", 0) == 0 && t.back() == '>')) { return false; }
         std::string b = t.substr(4, t.size() - 5);
-        if (interfaces.count(b)) return true;
+        if (interfaces.count(b)) { return true; }
         auto it = classes.find(b);
         return it != classes.end() && !it->second.isBuiltin && it->second.type
             && !classGroupContainers.count(b) && !cascadeClasses.count(b);
@@ -1165,7 +1170,7 @@ namespace AIML {
             || t.rfind("cascade<", 0) == 0;
     }
     bool isMemV3ContainerHandle(const std::string& typeName) const {
-        if (!memV3) return false;
+        if (!memV3) { return false; }
         return (typeName.rfind("list<", 0) == 0 && typeName.back() == '>')
             || (typeName.rfind("map<", 0) == 0 && typeName.back() == '>')
             || (typeName.rfind("cascade<", 0) == 0 && typeName.back() == '>')
@@ -1181,7 +1186,7 @@ namespace AIML {
     struct RpcMethodEntry { std::string method, argsModel, thunk; std::vector<std::pair<std::string, std::string>> params; };
     std::map<std::string, std::vector<RpcMethodEntry>> rpcMethodsByClass;
         llvm::StructType* rpcEventType() {
-        if (auto* t = llvm::StructType::getTypeByName(context, "rpc_event")) return t;
+        if (auto* t = llvm::StructType::getTypeByName(context, "rpc_event")) { return t; }
         auto* i8p = llvm::Type::getInt8Ty(context)->getPointerTo();
         auto* i32 = llvm::Type::getInt32Ty(context);
         auto* i64 = llvm::Type::getInt64Ty(context);
@@ -1240,24 +1245,26 @@ namespace AIML {
         // Check for User-Defined Classes (skip builtins — they have their own
         // type definition further below, even if type != nullptr for GEP purposes)
         if (classes.count(typeName) && classes[typeName].type != nullptr && !classes[typeName].isBuiltin) {
-            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget))
+            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget)) {
                 functions[bundleTrackingTarget].referencedTypes.insert(typeName);
+            }
             return classes[typeName].type;
         }
         // Try resolving with current namespace (e.g. "Point" -> "my.lib.Point")
         // Skip builtins here too — they have explicit type definitions below.
         std::string qualified = qualify(typeName);
         if (classes.count(qualified) && classes[qualified].type != nullptr && !classes[qualified].isBuiltin) {
-            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget))
+            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget)) {
                 functions[bundleTrackingTarget].referencedTypes.insert(qualified);
+            }
             return classes[qualified].type;
         }
 
         // Check for Pointer type: "ptr<T>" or "ref<T>"
         if ((typeName.rfind("ptr<", 0) == 0 || typeName.rfind("ref<", 0) == 0) && typeName.back() == '>') {
             std::string innerType;
-            if (typeName.rfind("ptr<", 0) == 0) innerType = typeName.substr(4, typeName.length() - 5);
-            else innerType = typeName.substr(4, typeName.length() - 5); // ref< is also 4 chars
+            if (typeName.rfind("ptr<", 0) == 0) { innerType = typeName.substr(4, typeName.length() - 5); }
+            else { innerType = typeName.substr(4, typeName.length() - 5); } // ref< is also 4 chars
 
             // ptr<Interface> = fat pointer { i8* obj, i8* vtbl }.  Resolved via
             // ctx.interfaces — the interface must be registered.  spec/61 §5.4:
@@ -1364,8 +1371,9 @@ namespace AIML {
             if (parts.size() >= 2) {
                 llvm::Type* elemType = getLLVMType(parts[0]);
                 uint64_t totalCount = 1;
-                for (size_t i = 1; i < parts.size(); ++i)
+                for (size_t i = 1; i < parts.size(); ++i) {
                     totalCount *= std::stoull(parts[i]);
+                }
                 return llvm::ArrayType::get(elemType, totalCount);
             }
         }
@@ -1392,9 +1400,9 @@ namespace AIML {
         if (typeName.rfind("ref<", 0) == 0 && typeName.back() == '>') {
             return getLLVMType(typeName.substr(4, typeName.length() - 5))->getPointerTo();
         }
-        if (typeName == "ptr") return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "ptr") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
         
-        if (typeName == "any") return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "any") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
 
         // ── Math value types ──────────────────────────────────────────────
         // These are real structs on the stack (not i8* pointers).
@@ -1402,78 +1410,80 @@ namespace AIML {
         {
             auto makeMathF4 = [&](const char* nm) -> llvm::Type* {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, nm);
-                if (!t) t = llvm::StructType::create(context,
+                if (!t) { t = llvm::StructType::create(context,
                     {llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context),
-                     llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context)}, nm);
+                     llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context)}, nm); }
                 return t;
             };
             if (typeName == "vec2") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "vec2");
-                if (!t) t = llvm::StructType::create(context,
-                    {llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context)}, "vec2");
+                if (!t) { t = llvm::StructType::create(context,
+                    {llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context)}, "vec2"); }
                 return t;
             }
-            if (typeName == "vec3") return makeMathF4("vec3");
-            if (typeName == "vec4") return makeMathF4("vec4");
-            if (typeName == "quat") return makeMathF4("quat");
+            if (typeName == "vec3") { return makeMathF4("vec3"); }
+            if (typeName == "vec4") { return makeMathF4("vec4"); }
+            if (typeName == "quat") { return makeMathF4("quat"); }
             if (typeName == "mat4") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "mat4");
-                if (!t) t = llvm::StructType::create(context,
-                    {llvm::ArrayType::get(llvm::Type::getFloatTy(context), 16)}, "mat4");
+                if (!t) { t = llvm::StructType::create(context,
+                    {llvm::ArrayType::get(llvm::Type::getFloatTy(context), 16)}, "mat4"); }
                 return t;
             }
             if (typeName == "ivec2") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "ivec2");
-                if (!t) t = llvm::StructType::create(context,
-                    {llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "ivec2");
+                if (!t) { t = llvm::StructType::create(context,
+                    {llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "ivec2"); }
                 return t;
             }
             if (typeName == "ivec3") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "ivec3");
-                if (!t) t = llvm::StructType::create(context,
+                if (!t) { t = llvm::StructType::create(context,
                     {llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context),
-                     llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "ivec3");
+                     llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "ivec3"); }
                 return t;
             }
         }
 
-        if (typeName == "i8" || typeName == "i8_least" || typeName == "i8_fast") return llvm::Type::getInt8Ty(context);
-        if (typeName == "i16") return llvm::Type::getInt16Ty(context);
-        if (typeName == "i32") return llvm::Type::getInt32Ty(context);
-        if (typeName == "i64") return llvm::Type::getInt64Ty(context);
-        if (typeName == "f32") return llvm::Type::getFloatTy(context);
-        if (typeName == "f64") return llvm::Type::getDoubleTy(context);
-        if (typeName == "bool") return llvm::Type::getInt8Ty(context);
-        if (typeName == "void") return llvm::Type::getVoidTy(context);
-        if (typeName == "string") return llvm::Type::getInt8Ty(context)->getPointerTo(); // char*
-        if (typeName == "path")   return llvm::Type::getInt8Ty(context)->getPointerTo(); // interned char*
+        if (typeName == "i8" || typeName == "i8_least" || typeName == "i8_fast") { return llvm::Type::getInt8Ty(context); }
+        if (typeName == "i16") { return llvm::Type::getInt16Ty(context); }
+        if (typeName == "i32") { return llvm::Type::getInt32Ty(context); }
+        if (typeName == "i64") { return llvm::Type::getInt64Ty(context); }
+        if (typeName == "f32") { return llvm::Type::getFloatTy(context); }
+        if (typeName == "f64") { return llvm::Type::getDoubleTy(context); }
+        if (typeName == "bool") { return llvm::Type::getInt8Ty(context); }
+        if (typeName == "void") { return llvm::Type::getVoidTy(context); }
+        if (typeName == "string") { return llvm::Type::getInt8Ty(context)->getPointerTo(); } // char*
+        if (typeName == "path")   { return llvm::Type::getInt8Ty(context)->getPointerTo(); } // interned char*
 
         // HTTP handle types — all opaque i8* pointers to heap-allocated C structs
         // (struct type for GEP is stored in ClassInfo.type, retrieved via ctx.classes)
-        if (typeName == "url")                  return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "url_credential")       return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "http_server_handle")   return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "http_route_handle")    return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "http_request_handle")  return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "http_response_handle") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "http_client_handle")   return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "http_session_handle")  return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "fs_options")           return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "Globber")              return llvm::Type::getInt8Ty(context)->getPointerTo();   // spec/42_1
+        if (typeName == "url")                  { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "url_credential")       { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "http_server_handle")   { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "http_route_handle")    { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "http_request_handle")  { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "http_response_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "http_client_handle")   { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "http_session_handle")  { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "fs_options")           { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "Globber")              { return llvm::Type::getInt8Ty(context)->getPointerTo(); }   // spec/42_1
         
         // Unsigned aliases (LLVM types are sign-agnostic)
-        if (typeName == "u8") return llvm::Type::getInt8Ty(context);
-        if (typeName == "u16") return llvm::Type::getInt16Ty(context);
-        if (typeName == "u32") return llvm::Type::getInt32Ty(context);
-        if (typeName == "u64") return llvm::Type::getInt64Ty(context);
+        if (typeName == "u8") { return llvm::Type::getInt8Ty(context); }
+        if (typeName == "u16") { return llvm::Type::getInt16Ty(context); }
+        if (typeName == "u32") { return llvm::Type::getInt32Ty(context); }
+        if (typeName == "u64") { return llvm::Type::getInt64Ty(context); }
         
         // fn<params:ret> — function pointer stored as opaque i8*
-        if (typeName.rfind("fn<", 0) == 0 && typeName.back() == '>')
+        if (typeName.rfind("fn<", 0) == 0 && typeName.back() == '>') {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
 
         // iterator<T> — opaque heap pointer to AimlIterator
-        if (typeName.rfind("iterator<", 0) == 0 && typeName.back() == '>')
+        if (typeName.rfind("iterator<", 0) == 0 && typeName.back() == '>') {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
 
         // buffer<T> — template param is ignored, all buffers share the same struct layout
         if (typeName.rfind("buffer<", 0) == 0 && typeName.back() == '>') {
@@ -1495,59 +1505,59 @@ namespace AIML {
             return bufferType;
         }
 
-        if (typeName == "file_handle") return llvm::Type::getInt8Ty(context)->getPointerTo(); // FILE*
-        if (typeName == "process") return llvm::Type::getInt8Ty(context)->getPointerTo();     // ProcessHandle*
+        if (typeName == "file_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); } // FILE*
+        if (typeName == "process") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }     // ProcessHandle*
         // spec/33_2 §6.1: an open ZIM archive, released by zim.close or at scope end
-        if (typeName == "zim_handle") return llvm::Type::getInt8Ty(context)->getPointerTo();  // ZimHandle*
-        if (typeName == "socket_handle") return llvm::Type::getInt8Ty(context)->getPointerTo(); // AimlSocket*
-        if (typeName == "tls_socket_handle") return llvm::Type::getInt8Ty(context)->getPointerTo(); // AimlTlsSocket*
-        if (typeName == "ws_handle") return llvm::Type::getInt8Ty(context)->getPointerTo();          // AimlWs*
+        if (typeName == "zim_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }  // ZimHandle*
+        if (typeName == "socket_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); } // AimlSocket*
+        if (typeName == "tls_socket_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); } // AimlTlsSocket*
+        if (typeName == "ws_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }          // AimlWs*
         // spec/29_2 §14a: the context as a value — a handle on a live
         // compiler instance (AIMLCompiler*), opaque like ssh_session.
-        if (typeName == "ctx_handle")  return llvm::Type::getInt8Ty(context)->getPointerTo();     // AIMLCompiler*
-        if (typeName == "ssh_session") return llvm::Type::getInt8Ty(context)->getPointerTo();     // AimlSshSession* (spec/32_6)
-        if (typeName == "ssh_channel") return llvm::Type::getInt8Ty(context)->getPointerTo();     // AimlSshChannel*
-        if (typeName == "ssh_test_server") return llvm::Type::getInt8Ty(context)->getPointerTo(); // AimlSshTestServer* (Testbereich)
-        if (typeName == "ldap_handle") return llvm::Type::getInt8Ty(context)->getPointerTo();     // AimlLdap* (spec/67)
-        if (typeName == "audio_handle") return llvm::Type::getInt8Ty(context)->getPointerTo();       // V1 sentinel (asset registry)
-        if (typeName == "prefab_instance") return llvm::Type::getInt8Ty(context)->getPointerTo();  // AimlPrefabInstance*
-        if (typeName == "connector") return llvm::Type::getInt8Ty(context)->getPointerTo();      // AimlConnector*
-        if (typeName == "tensor") return llvm::Type::getInt8Ty(context)->getPointerTo();       // AimlTensor*
-        if (typeName == "any") return llvm::Type::getInt8Ty(context)->getPointerTo();         // void*
+        if (typeName == "ctx_handle")  { return llvm::Type::getInt8Ty(context)->getPointerTo(); }     // AIMLCompiler*
+        if (typeName == "ssh_session") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }     // AimlSshSession* (spec/32_6)
+        if (typeName == "ssh_channel") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }     // AimlSshChannel*
+        if (typeName == "ssh_test_server") { return llvm::Type::getInt8Ty(context)->getPointerTo(); } // AimlSshTestServer* (Testbereich)
+        if (typeName == "ldap_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }     // AimlLdap* (spec/67)
+        if (typeName == "audio_handle") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }       // V1 sentinel (asset registry)
+        if (typeName == "prefab_instance") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }  // AimlPrefabInstance*
+        if (typeName == "connector") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }      // AimlConnector*
+        if (typeName == "tensor") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }       // AimlTensor*
+        if (typeName == "any") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }         // void*
 
         // gltf handle types — all opaque i8* pointers
-        if (typeName == "gltf_scene")     return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_node")      return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_mesh")      return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_primitive") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_material")  return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_animation") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_skin")      return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_texture")   return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gltf_image")     return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "gltf_scene")     { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_node")      { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_mesh")      { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_primitive") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_material")  { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_animation") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_skin")      { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_texture")   { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gltf_image")     { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
 
         // gl handle types — all opaque i8* pointers
-        if (typeName == "gl_buffer")       return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_vao")          return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_shader")       return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_texture")      return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_cubemap")      return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_timer_query")  return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_framebuffer")  return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_renderbuffer") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "gl_mesh")         return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "gl_buffer")       { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_vao")          { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_shader")       { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_texture")      { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_cubemap")      { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_timer_query")  { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_framebuffer")  { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_renderbuffer") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "gl_mesh")         { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
 
         // engine / input handle types
-        if (typeName == "window_handle")   return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "input_event")     return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "window_handle")   { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "input_event")     { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
 
         // audio handle types — all opaque i8* pointers
-        if (typeName == "audio_sound") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "audio_group") return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "audio_sound") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "audio_group") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
 
         // mirror handle types
-        if (typeName == "mirror_session") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "mirror_peer")    return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "mirror_session") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "mirror_peer")    { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
         if (typeName == "mirror_event") {
             // Real struct for field access: {i8*(type), i8*(peer), i32(net_id)}
             llvm::StructType* t = llvm::StructType::getTypeByName(context, "mirror_event");
@@ -1560,29 +1570,29 @@ namespace AIML {
             }
             return t;
         }
-        if (typeName == "rpc_event") return rpcEventType();
+        if (typeName == "rpc_event") { return rpcEventType(); }
 
         // ui types
-        if (typeName == "ui_font") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "ui_slider_style")   return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "ui_button_style")   return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "ui_label_style")    return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "ui_progress_style") return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "ui_panel_style")    return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "ui_font") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "ui_slider_style")   { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "ui_button_style")   { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "ui_label_style")    { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "ui_progress_style") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
+        if (typeName == "ui_panel_style")    { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
         if (typeName == "ui_style") {
             // AimlUIStyle: {i32×5, f32×6, f32(padding_x), i8*, f32×3, f32(_pad2)} — 17 fields, 72 bytes
             auto* i8p  = llvm::Type::getInt8Ty(context)->getPointerTo();
             auto* i32t = llvm::Type::getInt32Ty(context);
             auto* f32t = llvm::Type::getFloatTy(context);
             llvm::StructType* t = llvm::StructType::getTypeByName(context, "ui_style");
-            if (!t) t = llvm::StructType::create(context,
+            if (!t) { t = llvm::StructType::create(context,
                 {i32t, i32t, i32t, i32t, i32t,         /* color..border_color  [0-4] */
                  f32t, f32t, f32t, f32t, f32t, f32t,    /* font_size..opacity   [5-10] */
                  f32t,                                   /* padding_x            [11] */
                  i8p,                                    /* font                 [12] */
                  f32t, f32t, f32t,                       /* padding_y,size_w,size_h [13-15] */
                  f32t},                                  /* _pad2                [16] */
-                "ui_style");
+                "ui_style"); }
             return t;
         }
 
@@ -1600,45 +1610,54 @@ namespace AIML {
         }
 
         // lock: pointer to heap-allocated pthread_mutex_t (opaque i8*)
-        if (typeName == "lock") return llvm::Type::getInt8Ty(context)->getPointerTo();
+        if (typeName == "lock") { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
 
         // chan<T>: pointer to heap-allocated channel struct (opaque i8*)
-        if (typeName.rfind("chan<", 0) == 0 && typeName.back() == '>')
+        if (typeName.rfind("chan<", 0) == 0 && typeName.back() == '>') {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
         // hashmap<K:V>: pointer to a refcounted runtime hash table (spec/69, hashmap_runtime.cpp)
-        if (typeName.size() > 9 && typeName.rfind("hashmap<", 0) == 0 && typeName.back() == '>')
+        if (typeName.size() > 9 && typeName.rfind("hashmap<", 0) == 0 && typeName.back() == '>') {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
 
         // db types: all opaque i8* pointers to heap-allocated C++ structs
-        if (typeName.rfind("Store<", 0) == 0 && typeName.back() == '>')
+        if (typeName.rfind("Store<", 0) == 0 && typeName.back() == '>') {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName.rfind("Kv<", 0) == 0 && typeName.back() == '>')
+        }
+        if (typeName.rfind("Kv<", 0) == 0 && typeName.back() == '>') {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName.rfind("TimeSeries<", 0) == 0 && typeName.back() == '>')
+        }
+        if (typeName.rfind("TimeSeries<", 0) == 0 && typeName.back() == '>') {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
-        if (typeName == "VecStore")
+        }
+        if (typeName == "VecStore") {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
 
         if (typeName == "JsonStyle") {
             llvm::StructType* t = llvm::StructType::getTypeByName(context, "JsonStyle");
-            if (!t) t = llvm::StructType::create(context, {llvm::Type::getInt32Ty(context), llvm::PointerType::get(context, 0), llvm::PointerType::get(context, 0), llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "JsonStyle");
+            if (!t) { t = llvm::StructType::create(context, {llvm::Type::getInt32Ty(context), llvm::PointerType::get(context, 0), llvm::PointerType::get(context, 0), llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "JsonStyle"); }
             return t;
         }
 
         // Code: pointer to heap-allocated __aiml_code_t (opaque i8*)
-        if (typeName == "Code")
+        if (typeName == "Code") {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
 
         // spec/62 §13.5: composable pipelines — opaque handles as well.
         // The structure grows (steps, axes), so no struct carries it.
-        if (typeName == "step" || typeName == "stage" || typeName == "pipeline")
+        if (typeName == "step" || typeName == "stage" || typeName == "pipeline") {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
 
         // spec/29_2 §14a: the context as a value — a handle on a live
         // compiler instance.  Opaque for the same reason: what lies behind it
         // belongs to the compiler, not to the program that uses it.
-        if (typeName == "ctx_handle")
+        if (typeName == "ctx_handle") {
             return llvm::Type::getInt8Ty(context)->getPointerTo();
+        }
 
         // Report only ONCE per name: the same unknown type typically shows up
         // several times in a file (decl, argument, return).

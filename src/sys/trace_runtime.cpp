@@ -24,35 +24,36 @@ public:
         size_t pos = 0;
         while (pos <= val.size()) {
             size_t comma = val.find(',', pos);
-            if (comma == std::string::npos) comma = val.size();
+            if (comma == std::string::npos) { comma = val.size(); }
             std::string tok = val.substr(pos, comma - pos);
             // strip leading/trailing spaces
             size_t s = tok.find_first_not_of(" \t");
             size_t e = tok.find_last_not_of(" \t");
-            if (s != std::string::npos)
+            if (s != std::string::npos) {
                 active_.insert(tok.substr(s, e - s + 1));
+            }
             pos = comma + 1;
         }
     }
 
     void init() {
-        if (initialized_) return;
+        if (initialized_) { return; }
         initialized_ = true;
         const char* env = getenv("AIML_TRACE");
-        if (!env || !*env) return;
+        if (!env || !*env) { return; }
         initFromString(std::string(env));
     }
 
     void initBaked(const char* val) {
-        if (initialized_) return;
+        if (initialized_) { return; }
         initialized_ = true;
-        if (!val || !*val) return;
+        if (!val || !*val) { return; }
         initFromString(std::string(val));
     }
 
     bool is_active(const char* fname) const {
-        if (!initialized_ || (!trace_all_ && active_.empty())) return false;
-        if (trace_all_) return true;
+        if (!initialized_ || (!trace_all_ && active_.empty())) { return false; }
+        if (trace_all_) { return true; }
         return active_.count(std::string(fname)) > 0;
     }
 

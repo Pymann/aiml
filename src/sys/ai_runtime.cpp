@@ -26,17 +26,19 @@ extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token
 // ── embedding_update: pointer arithmetic replaces dim × seek/read/write ──
 extern "C" void aiml_ai_embedding_update(uint8_t* flat_data, int32_t token_id,
                                           const float* grad_data, float lr, int32_t dim) {
-    if (token_id < 0 || !flat_data || dim <= 0) return;
+    if (token_id < 0 || !flat_data || dim <= 0) { return; }
     float* base = reinterpret_cast<float*>(flat_data + (int64_t)token_id * dim * 4);
-    for (int32_t d = 0; d < dim; d++)
+    for (int32_t d = 0; d < dim; d++) {
         base[d] -= lr * grad_data[d];
+    }
 }
 
 // ── dot product ──
 extern "C" float aiml_ai_dot(const float* a, const float* b, int32_t dim) {
-    float sum = 0.0f;
-    for (int32_t d = 0; d < dim; d++)
+    float sum = 0.0F;
+    for (int32_t d = 0; d < dim; d++) {
         sum += a[d] * b[d];
+    }
     return sum;
 }
 
@@ -45,15 +47,17 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
                                       const uint8_t* emb_flat, int32_t dim,
                                       float* result) {
     std::memset(result, 0, dim * sizeof(float));
-    if (n_tokens <= 0) return;
+    if (n_tokens <= 0) { return; }
     for (int32_t i = 0; i < n_tokens; i++) {
         const float* emb = reinterpret_cast<const float*>(emb_flat + (int64_t)token_ids[i] * dim * 4);
-        for (int32_t d = 0; d < dim; d++)
+        for (int32_t d = 0; d < dim; d++) {
             result[d] += emb[d];
+        }
     }
-    float inv = 1.0f / n_tokens;
-    for (int32_t d = 0; d < dim; d++)
+    float inv = 1.0F / n_tokens;
+    for (int32_t d = 0; d < dim; d++) {
         result[d] *= inv;
+    }
 }
 
 // ── encode_dense_weighted: U-shaped positional weighting ──
@@ -61,25 +65,27 @@ extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t 
                                                const uint8_t* emb_flat, int32_t dim,
                                                float* result) {
     std::memset(result, 0, dim * sizeof(float));
-    if (n_tokens <= 0) return;
-    float weight_sum = 0.0f;
+    if (n_tokens <= 0) { return; }
+    float weight_sum = 0.0F;
     for (int32_t i = 0; i < n_tokens; i++) {
         float pos = (float)i / (float)n_tokens;
-        float w = 1.0f + 0.5f * std::fabs(2.0f * pos - 1.0f);
+        float w = 1.0F + 0.5F * std::fabs(2.0F * pos - 1.0F);
         const float* emb = reinterpret_cast<const float*>(emb_flat + (int64_t)token_ids[i] * dim * 4);
-        for (int32_t d = 0; d < dim; d++)
+        for (int32_t d = 0; d < dim; d++) {
             result[d] += emb[d] * w;
+        }
         weight_sum += w;
     }
-    float inv = 1.0f / weight_sum;
-    for (int32_t d = 0; d < dim; d++)
+    float inv = 1.0F / weight_sum;
+    for (int32_t d = 0; d < dim; d++) {
         result[d] *= inv;
+    }
 }
 
 // ── triplet_loss: max(0, ||q-pos||² - ||q-neg||² + margin) ──
 extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const float* neg,
                                        float margin, int32_t dim) {
-    float dist_pos = 0.0f, dist_neg = 0.0f;
+    float dist_pos = 0.0F, dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
         float dp = q[d] - pos[d];
         float dn = q[d] - neg[d];
@@ -87,7 +93,7 @@ extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const fl
         dist_neg += dn * dn;
     }
     float loss = dist_pos - dist_neg + margin;
-    return loss > 0.0f ? loss : 0.0f;
+    return loss > 0.0F ? loss : 0.0F;
 }
 
 // ── triplet_grad: gradient w.r.t. query embedding ──
@@ -95,7 +101,7 @@ extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const fl
 extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const float* neg,
                                       float margin, int32_t dim, float* grad_out) {
     // Check if loss > 0 first
-    float dist_pos = 0.0f, dist_neg = 0.0f;
+    float dist_pos = 0.0F, dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
         float dp = q[d] - pos[d];
         float dn = q[d] - neg[d];
@@ -103,12 +109,13 @@ extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const flo
         dist_neg += dn * dn;
     }
     float loss = dist_pos - dist_neg + margin;
-    if (loss <= 0.0f) {
+    if (loss <= 0.0F) {
         std::memset(grad_out, 0, dim * sizeof(float));
         return;
     }
-    for (int32_t d = 0; d < dim; d++)
-        grad_out[d] = 2.0f * (neg[d] - pos[d]);
+    for (int32_t d = 0; d < dim; d++) {
+        grad_out[d] = 2.0F * (neg[d] - pos[d]);
+    }
 }
 
 // ── sample_logits: temperature-scaled top-k sampling from tensor ──
@@ -119,45 +126,45 @@ struct AimlTensorView { float* data; int* shape; int ndim; int size; };
 extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, int32_t top_k) {
     // Thread-local RNG — reproducible per-thread, no shared state
     static thread_local std::mt19937 rng(std::random_device{}());
-    static thread_local std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+    static thread_local std::uniform_real_distribution<float> dist(0.0F, 1.0F);
 
     auto* t = static_cast<AimlTensorView*>(tensor_ptr);
-    if (!t || !t->data) return 0;
+    if (!t || !t->data) { return 0; }
     const float* logits = t->data;
     int32_t vocab_size = t->size;
-    if (vocab_size <= 0) return 0;
-    if (top_k <= 0 || top_k > vocab_size) top_k = vocab_size;
+    if (vocab_size <= 0) { return 0; }
+    if (top_k <= 0 || top_k > vocab_size) { top_k = vocab_size; }
 
     // Build index array sorted by logit value (descending)
     std::vector<int32_t> indices(vocab_size);
-    for (int32_t i = 0; i < vocab_size; i++) indices[i] = i;
+    for (int32_t i = 0; i < vocab_size; i++) { indices[i] = i; }
     std::partial_sort(indices.begin(), indices.begin() + top_k, indices.end(),
         [&](int32_t a, int32_t b) { return logits[a] > logits[b]; });
 
     // Clamp temperature — must be positive; ≤0 collapses to argmax
-    if (temperature <= 0.0f) return indices[0];
+    if (temperature <= 0.0F) { return indices[0]; }
 
     // Temperature-scaled softmax over top-k
     float max_val = logits[indices[0]];
     std::vector<float> probs(top_k);
-    float sum = 0.0f;
+    float sum = 0.0F;
     for (int32_t i = 0; i < top_k; i++) {
         probs[i] = std::exp((logits[indices[i]] - max_val) / temperature);
         sum += probs[i];
     }
     // Guard: NaN/Inf sum → argmax fallback
-    if (!std::isfinite(sum) || sum <= 0.0f) return indices[0];
+    if (!std::isfinite(sum) || sum <= 0.0F) { return indices[0]; }
     for (int32_t i = 0; i < top_k; i++) {
         probs[i] /= sum;
-        if (!std::isfinite(probs[i])) return indices[0];
+        if (!std::isfinite(probs[i])) { return indices[0]; }
     }
 
     // Weighted random sample via thread-local mt19937
     float r = dist(rng);
-    float cumulative = 0.0f;
+    float cumulative = 0.0F;
     for (int32_t i = 0; i < top_k; i++) {
         cumulative += probs[i];
-        if (r <= cumulative) return indices[i];
+        if (r <= cumulative) { return indices[i]; }
     }
     return indices[top_k - 1];
 }
@@ -188,31 +195,32 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
     // 1. Split all texts into words, count word frequencies
     std::unordered_map<std::string, int32_t> wordFreq;
     for (int32_t i = 0; i < n_texts; i++) {
-        if (!texts[i]) continue;
+        if (!texts[i]) { continue; }
         std::string text(texts[i]);
         // Lowercase
-        for (auto& c : text) c = std::tolower(static_cast<unsigned char>(c));
+        for (auto& c : text) { c = std::tolower(static_cast<unsigned char>(c)); }
         // Split on whitespace
         size_t pos = 0;
         while (pos < text.size()) {
-            while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos]))) pos++;
+            while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos]))) { pos++; }
             size_t start = pos;
-            while (pos < text.size() && !std::isspace(static_cast<unsigned char>(text[pos]))) pos++;
+            while (pos < text.size() && !std::isspace(static_cast<unsigned char>(text[pos]))) { pos++; }
             if (pos > start) {
                 std::string word = text.substr(start, pos - start);
-                if (word.size() <= 48)
+                if (word.size() <= 48) {
                     wordFreq[word]++;
+                }
             }
         }
     }
 
-    if (wordFreq.empty()) return result;
+    if (wordFreq.empty()) { return result; }
 
     // 2. Build vocabulary: each unique character gets an ID
     std::unordered_map<std::string, int32_t> vocab;
     auto ensureToken = [&](const std::string& tok) -> int32_t {
         auto it = vocab.find(tok);
-        if (it != vocab.end()) return it->second;
+        if (it != vocab.end()) { return it->second; }
         int32_t id = static_cast<int32_t>(vocab.size());
         vocab[tok] = id;
         return id;
@@ -222,11 +230,12 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
     std::vector<std::string> idToToken;
     auto ensureTokenFull = [&](const std::string& tok) -> int32_t {
         auto it = vocab.find(tok);
-        if (it != vocab.end()) return it->second;
+        if (it != vocab.end()) { return it->second; }
         int32_t id = static_cast<int32_t>(vocab.size());
         vocab[tok] = id;
-        if (idToToken.size() <= static_cast<size_t>(id))
+        if (idToToken.size() <= static_cast<size_t>(id)) {
             idToToken.resize(id + 1);
+        }
         idToToken[id] = tok;
         return id;
     };
@@ -266,14 +275,15 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
                 bestPair = pair;
             }
         }
-        if (bestCount <= 1) break;  // No more useful merges
+        if (bestCount <= 1) { break; }  // No more useful merges
 
         int32_t leftId  = static_cast<int32_t>(bestPair >> 32);
         int32_t rightId = static_cast<int32_t>(bestPair & 0xFFFFFFFF);
 
         // Ensure id→token mapping is complete
-        if (idToToken.size() <= static_cast<size_t>(std::max(leftId, rightId)))
+        if (idToToken.size() <= static_cast<size_t>(std::max(leftId, rightId))) {
             idToToken.resize(std::max(leftId, rightId) + 1);
+        }
 
         std::string leftTok  = idToToken[leftId];
         std::string rightTok = idToToken[rightId];
@@ -293,12 +303,12 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
                     if (j > 0) {
                         uint64_t oldLeft = packPair(bw.tokens[j - 1], leftId);
                         pairCounts[oldLeft] -= bw.freq;
-                        if (pairCounts[oldLeft] <= 0) pairCounts.erase(oldLeft);
+                        if (pairCounts[oldLeft] <= 0) { pairCounts.erase(oldLeft); }
                     }
                     if (j + 2 < bw.tokens.size()) {
                         uint64_t oldRight = packPair(rightId, bw.tokens[j + 2]);
                         pairCounts[oldRight] -= bw.freq;
-                        if (pairCounts[oldRight] <= 0) pairCounts.erase(oldRight);
+                        if (pairCounts[oldRight] <= 0) { pairCounts.erase(oldRight); }
                     }
 
                     // Merge: replace tokens[j..j+1] with mergedId
@@ -337,7 +347,7 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
 }
 
 extern "C" void aiml_bpe_merge_result_free(AimlBpeMergeResult* r) {
-    if (!r) return;
+    if (!r) { return; }
     for (int32_t i = 0; i < r->count; i++) {
         std::free(r->left[i]);
         std::free(r->right[i]);

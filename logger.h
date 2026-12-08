@@ -64,9 +64,9 @@ public:
             }
             diags_.push_back({level == LogLevel::ERROR ? "error" : "warning", os.str(), org});
         }
-        if (level < level_) return;
+        if (level < level_) { return; }
         if (suppressed_) {
-            if (level == LogLevel::ERROR) errorCount_++;
+            if (level == LogLevel::ERROR) { errorCount_++; }
             return;
         }
 

@@ -239,10 +239,10 @@ static std::string storage_file_path() {
     /* Use XDG_DATA_HOME if present, else ~/.local/share. */
     const char* xdg = getenv("XDG_DATA_HOME");
     std::string base;
-    if (xdg && *xdg) base = xdg;
+    if (xdg && *xdg) { base = xdg; }
     else {
         const char* home = getenv("HOME");
-        if (!home || !*home) home = "/tmp";
+        if (!home || !*home) { home = "/tmp"; }
         base = std::string(home) + "/.local/share";
     }
     base += "/aiml";
@@ -252,18 +252,18 @@ static std::string storage_file_path() {
 }
 
 static void load_locked_unsafe() {
-    if (g_loaded) return;
+    if (g_loaded) { return; }
     g_loaded = true;
     FILE* f = fopen(storage_file_path().c_str(), "r");
-    if (!f) return;
+    if (!f) { return; }
     char line[8192];
     while (fgets(line, sizeof(line), f)) {
         char* tab = strchr(line, '\t');
-        if (!tab) continue;
+        if (!tab) { continue; }
         *tab = '\0';
         char* val = tab + 1;
         size_t vlen = strlen(val);
-        if (vlen > 0 && val[vlen-1] == '\n') val[vlen-1] = '\0';
+        if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
         g_storage_map()[line] = val;
     }
     fclose(f);
@@ -280,7 +280,7 @@ static void persist_locked_unsafe() {
     for (auto& kv : g_storage_map()) {
         /* Skip entries with tabs/newlines in key — they would corrupt the file. */
         if (kv.first.find('\t') != std::string::npos ||
-            kv.first.find('\n') != std::string::npos) continue;
+            kv.first.find('\n') != std::string::npos) { continue; }
         fprintf(f, "%s\t%s\n", kv.first.c_str(), kv.second.c_str());
     }
     fclose(f);
@@ -289,7 +289,7 @@ static void persist_locked_unsafe() {
 
 // spec/71 §3: a missing key yields the zero value of string — the null pointer.
 extern "C" const char* aiml_storage_get(const char* key) {
-    if (!key) return nullptr;
+    if (!key) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
     auto it = g_storage_map().find(key);
@@ -297,7 +297,7 @@ extern "C" const char* aiml_storage_get(const char* key) {
 }
 
 extern "C" void aiml_storage_set(const char* key, const char* value) {
-    if (!key) return;
+    if (!key) { return; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
     g_storage_map()[key] = value ? value : "";
@@ -306,16 +306,16 @@ extern "C" void aiml_storage_set(const char* key, const char* value) {
 
 // spec/71 §1.2: delete(k) → 1 if k was there, else 0.
 extern "C" int32_t aiml_storage_delete(const char* key) {
-    if (!key) return 0;
+    if (!key) { return 0; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
-    if (!g_storage_map().erase(key)) return 0;
+    if (!g_storage_map().erase(key)) { return 0; }
     persist_locked_unsafe();
     return 1;
 }
 
 extern "C" int32_t aiml_storage_has(const char* key) {
-    if (!key) return 0;
+    if (!key) { return 0; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
     return g_storage_map().count(key) ? 1 : 0;
@@ -347,20 +347,20 @@ static std::string& g_hash_value() {
 }
 
 extern "C" const char* aiml_storage_session_get(const char* key) {
-    if (!key) return nullptr;
+    if (!key) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     auto it = g_session_map().find(key);
     return it == g_session_map().end() ? nullptr : it->second.c_str();
 }
 
 extern "C" void aiml_storage_session_set(const char* key, const char* value) {
-    if (!key) return;
+    if (!key) { return; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     g_session_map()[key] = value ? value : "";
 }
 
 extern "C" int32_t aiml_storage_session_delete(const char* key) {
-    if (!key) return 0;
+    if (!key) { return 0; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     return g_session_map().erase(key) ? 1 : 0;
 }

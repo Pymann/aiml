@@ -24,16 +24,17 @@ inline int builtinLevel(const std::string& ns, const std::string& fn) {
     // F65-32: the policy is READABLE, never writable.  That is why the namespace stays
     // CLOSED and only the three readers are open — that way reaching for a
     // setter names the reason (`clearance-builtin`) instead of looking like a typo.
-    if (ns == "clearance")
+    if (ns == "clearance") {
         return (fn == "level" || fn == "create_level" || fn == "replace_level") ? kMax : 0;
-    if (kOpenNs.count(ns)) return kMax;
+    }
+    if (kOpenNs.count(ns)) { return kMax; }
     return 0;
 }
 
 // Reachable for this session?  Outside a restricted session
 // always (F65-1: in the normal case the feature does not exist).
 inline bool builtinReachable(const std::string& ns, const std::string& fn) {
-    if (!restricted()) return true;
+    if (!restricted()) { return true; }
     return sessionClearance() <= builtinLevel(ns, fn);
 }
 

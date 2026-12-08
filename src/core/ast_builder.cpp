@@ -27,10 +27,10 @@ bool isAllOf(const std::string& op, char c) {
 }
 
 bool isStrictUnaryOnlyOperator(const std::string& op) {
-    if (op == "!" || op == "not" || op == "&") return true;
-    if (isAllOf(op, '?')) return true;
+    if (op == "!" || op == "not" || op == "&") { return true; }
+    if (isAllOf(op, '?')) { return true; }
     // && is ambiguous because it is also the binary logical-and spelling.
-    if (op.size() > 2 && isAllOf(op, '&')) return true;
+    if (op.size() > 2 && isAllOf(op, '&')) { return true; }
     return false;
 }
 
@@ -60,14 +60,14 @@ std::string bareOperatorKey(const std::string& text) {
     static const char* kReserved[] = {">=", ">>", "||", "&&", "!=",
                                       "*", "%", ">", "|", "?", "&", "!", "~", "@", "`"};
     for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] != '{' && text[i] != ',') continue;
+        if (text[i] != '{' && text[i] != ',') { continue; }
         size_t a = text.find_first_not_of(" \t", i + 1);
-        if (a == std::string::npos) break;
+        if (a == std::string::npos) { break; }
         for (const char* op : kReserved) {
             size_t n = std::strlen(op);
-            if (text.compare(a, n, op) != 0) continue;
+            if (text.compare(a, n, op) != 0) { continue; }
             size_t b = text.find_first_not_of(" \t", a + n);
-            if (b != std::string::npos && text[b] == ':') return op;
+            if (b != std::string::npos && text[b] == ':') { return op; }
         }
     }
     return "";
@@ -80,22 +80,23 @@ std::string currentParseFile() { return g_parseFile; }
 std::string locOf(const YAML::Node& node) {
     const int line = node.IsDefined() ? node.Mark().line + 1 : 0;
     const int col  = node.IsDefined() ? node.Mark().column + 1 : 0;
-    if (g_parseFile.empty())
+    if (g_parseFile.empty()) {
         return line > 0 ? ("line " + std::to_string(line) + ": ") : std::string();
+    }
     std::string out = g_parseFile + ":" + std::to_string(line);
-    if (col > 0) out += ":" + std::to_string(col);
+    if (col > 0) { out += ":" + std::to_string(col); }
     return out + ": ";
 }
 
 std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
-    if (node.Mark().line >= 0) g_builderLine = node.Mark().line + 1;
+    if (node.Mark().line >= 0) { g_builderLine = node.Mark().line + 1; }
     if (node.IsScalar()) {
         std::string val = node.as<std::string>();
         if (node.Tag() == "!") {
-            if (val.find("${") != std::string::npos) return parseInterpolatedString(val);
+            if (val.find("${") != std::string::npos) { return parseInterpolatedString(val); }
             return std::make_unique<LiteralExpr>(val, "string");
         }
-        if (val == "true" || val == "false" || (val.length() > 0 && isdigit(val[0])) || (val.length() > 0 && val[0] == '-')) {
+        if (val == "true" || val == "false" || (val.length() > 0 && isdigit(static_cast<unsigned char>(val[0]))) || (val.length() > 0 && val[0] == '-')) {
             return std::make_unique<LiteralExpr>(val, "unknown");
         }
         return std::make_unique<VariableExpr>(val);
@@ -103,7 +104,7 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
     if (node.IsMap()) {
         if (node["new"]) {
             std::string className;
-            if (node["new"].IsScalar()) className = node["new"].as<std::string>();
+            if (node["new"].IsScalar()) { className = node["new"].as<std::string>(); }
             else if (node["new"].IsMap() && node["new"].begin()->first.as<std::string>() == "new") {} // Ignore
             
             auto newExpr = std::make_unique<NewExpr>(className);
@@ -122,7 +123,7 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
         
         if (op == "call" && argsNode.IsSequence() && argsNode.size() > 0) {
             std::string funcName;
-            if (argsNode[0].IsScalar()) funcName = argsNode[0].as<std::string>();
+            if (argsNode[0].IsScalar()) { funcName = argsNode[0].as<std::string>(); }
             else if (argsNode[0].IsMap() && argsNode[0].begin()->first.as<std::string>() == "call") {
                 // Should not happen as function name
             }
@@ -137,8 +138,9 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
         if (op == "spawn" && argsNode.IsSequence() && argsNode.size() >= 1) {
             std::string funcName = argsNode[0].IsScalar() ? argsNode[0].as<std::string>() : "unknown";
             auto spawnExpr = std::make_unique<SpawnExpr>(funcName);
-            for (size_t i = 1; i < argsNode.size(); ++i)
+            for (size_t i = 1; i < argsNode.size(); ++i) {
                 spawnExpr->args.push_back(nodeToExpr(argsNode[i]));
+            }
             return spawnExpr;
         }
         
@@ -167,11 +169,11 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
                 std::string mn;
                 if (argsNode[i].IsScalar()) {
                     std::string s = argsNode[i].as<std::string>();
-                    if (!s.empty() && s[0] == '.') mn = s.substr(1);
+                    if (!s.empty() && s[0] == '.') { mn = s.substr(1); }
                 }
-                if (!mn.empty()) inMembers = true;
-                if (inMembers) { if (!mn.empty()) atExpr->memberPath.push_back(mn); }
-                else atExpr->indices.push_back(nodeToExpr(argsNode[i]));
+                if (!mn.empty()) { inMembers = true; }
+                if (inMembers) { if (!mn.empty()) { atExpr->memberPath.push_back(mn); } }
+                else { atExpr->indices.push_back(nodeToExpr(argsNode[i])); }
             }
             return atExpr;
         }
@@ -214,8 +216,9 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
                     entries[it->first.as<std::string>()] = it->second.as<std::string>();
                 } catch (...) {}
             }
-            if (!entries.empty())
+            if (!entries.empty()) {
                 return std::make_unique<DictLiteralExpr>(std::move(entries));
+            }
         }
     }
     return nullptr;
@@ -223,11 +226,11 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
 
 std::unique_ptr<Expr> parseScalarExpr(const std::string& val, const std::string& tag) {
     if (tag == "!") {
-        if (val.find("${") != std::string::npos) return parseInterpolatedString(val);
-        else return std::make_unique<LiteralExpr>(val, "string");
+        if (val.find("${") != std::string::npos) { return parseInterpolatedString(val); }
+        else { return std::make_unique<LiteralExpr>(val, "string"); }
     } else if (val == "null" || tag == "!!null") {
         return std::make_unique<LiteralExpr>("null", "null");
-    } else if (val == "true" || val == "false" || isdigit(val[0]) || (val.length() > 0 && val[0] == '-')) {
+    } else if (val == "true" || val == "false" || isdigit(static_cast<unsigned char>(val[0])) || (val.length() > 0 && val[0] == '-')) {
         return std::make_unique<LiteralExpr>(val, "unknown");
     } else if (val.find("${") != std::string::npos) {
         return parseInterpolatedString(val);
@@ -253,7 +256,7 @@ std::unique_ptr<Expr> parseInterpolatedString(const std::string& input) {
         size_t start = input.find("${", pos);
         if (start == std::string::npos) {
             std::string suffix = input.substr(pos);
-            if (!suffix.empty()) interp->parts.push_back(std::make_unique<LiteralExpr>(suffix, "string"));
+            if (!suffix.empty()) { interp->parts.push_back(std::make_unique<LiteralExpr>(suffix, "string")); }
             break;
         }
         
@@ -264,16 +267,16 @@ std::unique_ptr<Expr> parseInterpolatedString(const std::string& input) {
         size_t end = std::string::npos;
         int braceDepth = 0;
         for (size_t i = start + 2; i < input.length(); ++i) {
-             if (input[i] == '{') braceDepth++;
+             if (input[i] == '{') { braceDepth++; }
              else if (input[i] == '}') {
-                 if (braceDepth > 0) braceDepth--;
+                 if (braceDepth > 0) { braceDepth--; }
                  else {
                       end = i;
                       break;
                  }
              }
         }
-        if (end == std::string::npos) break; // Malformed
+        if (end == std::string::npos) { break; } // Malformed
         
         std::string exprStr = input.substr(start + 2, end - start - 2);
         // spec/09_1 §3.5: if the body cannot be read as an expression, the

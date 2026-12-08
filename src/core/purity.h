@@ -38,14 +38,14 @@ inline bool mixedNamespacePure(const std::string& ns, const std::string& fn, boo
         static const std::set<std::string> kImpure = {
             "home", "cwd", "temp_dir", "current_exe", "config_dir"
         };
-        if (kPure.count(fn))   return true;
-        if (kImpure.count(fn)) return false;
+        if (kPure.count(fn))   { return true; }
+        if (kImpure.count(fn)) { return false; }
         known = false;   // unknown -> impure, but as "unclassified"
         return false;
     }
     if (ns == "yaml") {
         // parse_file falls under the io rule (F62-19/F62-20), not here.
-        if (fn == "parse_file") return false;
+        if (fn == "parse_file") { return false; }
         return true;
     }
     known = false;
@@ -68,14 +68,15 @@ enum class PurityVerdict {
 inline PurityVerdict classifyCall(const std::string& ns, const std::string& fn,
                                   bool firstArgIsLiteral, const std::string& firstArgLiteral) {
     // log is always allowed: log output is not part of the result.
-    if (ns == "log") return PurityVerdict::Allowed;
+    if (ns == "log") { return PurityVerdict::Allowed; }
 
     // io cannot be forbidden — writing files is the point of a
     // build step.  Instead, the two cases from §10.2.
     if (ns == "io") {
         if (firstArgIsLiteral) {
-            if (!firstArgLiteral.empty() && firstArgLiteral[0] == '/')
+            if (!firstArgLiteral.empty() && firstArgLiteral[0] == '/') {
                 return PurityVerdict::IoConstOutside;
+            }
             return PurityVerdict::Allowed;   // constant and relative: in the workspace
         }
         return PurityVerdict::IoComputed;
@@ -83,7 +84,7 @@ inline PurityVerdict classifyCall(const std::string& ns, const std::string& fn,
 
     if (ns == "sys") {
         // The one permitted impure thing — with a signature (F62-22).
-        if (fn == "exe") return PurityVerdict::NeedsAssert;
+        if (fn == "exe") { return PurityVerdict::NeedsAssert; }
         return PurityVerdict::Impure;
     }
 

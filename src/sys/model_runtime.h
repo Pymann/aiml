@@ -25,7 +25,7 @@ extern "C" {
 // Magic marking a MODL allocation header ("MODL" in little-endian memory).
 // (0x4D='M' 0x4F='O' 0x44='D' 0x4C='L')
 // Exposed for tests / assertions; the value is an implementation detail.
-#define AIML_MODEL_MAGIC 0x4C444F4Du
+#define AIML_MODEL_MAGIC 0x4C444F4DU
 
 // Allocate a reference-counted model shell of `structSize` bytes (the struct's
 // own size, WITHOUT the header). The struct bytes are zero-initialised (all heap

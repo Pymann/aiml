@@ -47,15 +47,15 @@ bool ClassBuilder::OnMapStart() {
         return true;
     }
     
-    if (mapDepth++ > 0) return true;
+    if (mapDepth++ > 0) { return true; }
     expectingKey = true;
     return true;
 }
 
 bool ClassBuilder::OnMapEnd() {
-    if (insideMethods) return true;
-    if (insideMembers && sequenceDepth > 1) return true; // Map inside member types
-    if (--mapDepth > 0) return true;
+    if (insideMethods) { return true; }
+    if (insideMembers && sequenceDepth > 1) { return true; } // Map inside member types
+    if (--mapDepth > 0) { return true; }
     builder->popState();
     return true;
 }
@@ -69,7 +69,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
          return true;
     }
 
-    if (mapDepth > 1) return true;
+    if (mapDepth > 1) { return true; }
 
     // Ignore expectingKey if we are within a member definition sequence and not at the modifiers map yet
     if (expectingKey && !(insideMembers && sequenceDepth == 2 && memberAttrIndex < 3)) {
@@ -79,14 +79,15 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
     }
     
     if (!insideMembers && !insideMethods && !insideModels && !insideImplements && !insideRules && !insideRpc) {
-        if (currentKey == "name") classNode->name = value;
+        if (currentKey == "name") { classNode->name = value; }
         else if (currentKey == "level") {   // spec/65 F65-19
             int parsed = aiml::clearance::kAbsent;
-            if (aiml::clearance::parseLevel(value, "class " + classNode->name, parsed))
+            if (aiml::clearance::parseLevel(value, "class " + classNode->name, parsed)) {
                 classNode->level = parsed;
+            }
         }
-        else if (currentKey == "renders") classNode->renders = value;
-        else if (currentKey == "extends") classNode->parentName = value;
+        else if (currentKey == "renders") { classNode->renders = value; }
+        else if (currentKey == "extends") { classNode->parentName = value; }
         else if (currentKey == "version") {
             if (!value.empty()) {
                 try { classNode->version = std::stoull(value); } catch (...) {}
@@ -96,23 +97,23 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
         // Same for `models:`.  Without this, the single-iface form silently parses
         // to interfaces=[] → no vtable emitted → SIGSEGV on interface dispatch.
         else if (currentKey == "implements") {
-            if (!value.empty()) classNode->interfaces.push_back(value);
+            if (!value.empty()) { classNode->interfaces.push_back(value); }
         }
         else if (currentKey == "models") {
-            if (!value.empty()) classNode->models.push_back(value);
+            if (!value.empty()) { classNode->models.push_back(value); }
         }
         else if (currentKey == "rpc") {
-            if (!value.empty()) classNode->rpcMethods.push_back(value);
+            if (!value.empty()) { classNode->rpcMethods.push_back(value); }
         }
     }
     else if (insideRpc) {
-        if (!value.empty()) classNode->rpcMethods.push_back(value);
+        if (!value.empty()) { classNode->rpcMethods.push_back(value); }
     }
     else if (insideModels) {
-        if (!value.empty()) classNode->models.push_back(value);
+        if (!value.empty()) { classNode->models.push_back(value); }
     }
     else if (insideImplements) {
-        if (!value.empty()) classNode->interfaces.push_back(value);
+        if (!value.empty()) { classNode->interfaces.push_back(value); }
     }
     else if (insideMembers) {
         LOG_VERBOSE("insideMembers scalar: " + value);
@@ -125,7 +126,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                  } else if (value == "null") {
                      // `null` default: pointer/handle zero-init, not a variable lookup.
                      currentInitValue = std::make_unique<LiteralExpr>(value, "null");
-                 } else if (value == "true" || value == "false" || isdigit(value[0]) || (value.length() > 0 && value[0] == '-')) {
+                 } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) || (value.length() > 0 && value[0] == '-')) {
                      currentInitValue = std::make_unique<LiteralExpr>(value, "unknown");
                  } else {
                      currentInitValue = std::make_unique<VariableExpr>(value);
@@ -140,8 +141,9 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                         try { currentVersion = std::stoull(value); } catch(...) {}
                     } else if (currentKey == "level") {   // spec/65 F65-33
                         int parsed = aiml::clearance::kAbsent;
-                        if (aiml::clearance::parseLevel(value, "class member " + currentField, parsed))
+                        if (aiml::clearance::parseLevel(value, "class member " + currentField, parsed)) {
                             currentLevel = parsed;
+                        }
                     } else if (currentKey == "access") {
                         currentAccess = value;
                     } else if (currentKey == "const") {
@@ -159,7 +161,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
         }
     }
     
-    if (!insideMembers && !insideMethods && !insideModels && !insideImplements && !insideRules && !insideRpc) expectingKey = true;
+    if (!insideMembers && !insideMethods && !insideModels && !insideImplements && !insideRules && !insideRpc) { expectingKey = true; }
     return true;
 }
 
@@ -194,7 +196,7 @@ bool ClassBuilder::OnSequenceStart() {
             (sequenceDepth == 2 && memberAttrIndex == 2 && isListMemberType(currentType))) {
             // A sequence in the default literal is itself an element: `[[]]` has
             // one element and is therefore not empty, even without a scalar in it.
-            if (defaultSeqDepth > 0) defaultSeqItems = true;
+            if (defaultSeqDepth > 0) { defaultSeqItems = true; }
             ++defaultSeqDepth;
             return true;
         }

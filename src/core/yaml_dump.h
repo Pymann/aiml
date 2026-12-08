@@ -20,8 +20,8 @@ namespace aiml {
 inline void emitPreservingQuotes(YAML::Emitter& out, const YAML::Node& node) {
     switch (node.Type()) {
         case YAML::NodeType::Scalar:
-            if (node.Tag() == "!") out << YAML::DoubleQuoted << node.Scalar();
-            else                   out << node.Scalar();
+            if (node.Tag() == "!") { out << YAML::DoubleQuoted << node.Scalar(); }
+            else                   { out << node.Scalar(); }
             break;
         case YAML::NodeType::Sequence:
             // The STYLE is source text too: `decl: [got, i32]` in flow style
@@ -29,13 +29,13 @@ inline void emitPreservingQuotes(YAML::Emitter& out, const YAML::Node& node) {
             // on the node; whoever discards it sends a different file than
             // the one the author wrote (measured: the socket test
             // failed because of that, not because of the quoting).
-            if (node.Style() == YAML::EmitterStyle::Flow) out << YAML::Flow;
+            if (node.Style() == YAML::EmitterStyle::Flow) { out << YAML::Flow; }
             out << YAML::BeginSeq;
-            for (const auto& item : node) emitPreservingQuotes(out, item);
+            for (const auto& item : node) { emitPreservingQuotes(out, item); }
             out << YAML::EndSeq;
             break;
         case YAML::NodeType::Map:
-            if (node.Style() == YAML::EmitterStyle::Flow) out << YAML::Flow;
+            if (node.Style() == YAML::EmitterStyle::Flow) { out << YAML::Flow; }
             out << YAML::BeginMap;
             for (auto it = node.begin(); it != node.end(); ++it) {
                 out << YAML::Key;

@@ -98,7 +98,7 @@ struct StepWatch {
 thread_local std::shared_ptr<StepWatch> g_watch;
 
 void collect_tree(pid_t root, std::vector<pid_t>& out, int depth = 0) {
-    if (root <= 0 || depth > 64) return;
+    if (root <= 0 || depth > 64) { return; }
     out.push_back(root);
     std::error_code ec;
     const std::string taskDir = "/proc/" + std::to_string(root) + "/task";
@@ -106,7 +106,7 @@ void collect_tree(pid_t root, std::vector<pid_t>& out, int depth = 0) {
          !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
         std::ifstream in(it->path() / "children");
         long kid;
-        while (in >> kid) collect_tree(static_cast<pid_t>(kid), out, depth + 1);
+        while (in >> kid) { collect_tree(static_cast<pid_t>(kid), out, depth + 1); }
     }
 }
 
@@ -116,13 +116,14 @@ void collect_tree(pid_t root, std::vector<pid_t>& out, int depth = 0) {
 int kill_tree(pid_t root) {
     std::vector<pid_t> all;
     collect_tree(root, all);
-    for (pid_t p : all) ::kill(p, SIGSTOP);
+    for (pid_t p : all) { ::kill(p, SIGSTOP); }
     std::vector<pid_t> again;               // what appeared meanwhile
     collect_tree(root, again);
-    for (pid_t p : again)
+    for (pid_t p : again) {
         if (std::find(all.begin(), all.end(), p) == all.end()) { ::kill(p, SIGSTOP); all.push_back(p); }
+    }
     int n = 0;
-    for (pid_t p : all) if (::kill(p, SIGKILL) == 0) ++n;
+    for (pid_t p : all) { if (::kill(p, SIGKILL) == 0) { ++n; } }
     return n;
 }
 
@@ -135,9 +136,9 @@ int kill_tree(pid_t root) {
 const int kStatusPrecedence[6] = { 5, 0, 1, 3, 2, 4 };
 
 int32_t status_max(int32_t a, int32_t b) {
-    if (a < 0) return b;
-    if (b < 0) return a;
-    if (a > 5 || b > 5) return (a > 5) ? b : a;
+    if (a < 0) { return b; }
+    if (b < 0) { return a; }
+    if (a > 5 || b > 5) { return (a > 5) ? b : a; }
     return (kStatusPrecedence[a] >= kStatusPrecedence[b]) ? a : b;
 }
 
@@ -232,9 +233,9 @@ struct PPipeline {
 // leaves no torn entry; read back only when every part is as written.
 
 std::string store_root(const PPipeline& p) {
-    if (!p.store_dir.empty()) return p.store_dir;
+    if (!p.store_dir.empty()) { return p.store_dir; }
     const char* env = std::getenv("AIML_PIPELINE_STORE");
-    if (env && *env) return env;
+    if (env && *env) { return env; }
     return p.workspace_root + "/store";
 }
 
@@ -245,26 +246,27 @@ std::string store_name(const std::string& key) { return key; }
 int store_load(const std::string& root, const std::string& key, PPipeline::CacheEntry& out) {
     std::string file = root + "/kv/" + store_name(key);
     std::ifstream in(file, std::ios::binary);
-    if (!in) return 0;
+    if (!in) { return 0; }
     std::string magic, rcLine, lenLine;
     if (!std::getline(in, magic) || (magic != "aiml-step-entry-1" && magic != "aiml-step-entry-2") ||
-        !std::getline(in, rcLine) || !std::getline(in, lenLine))
+        !std::getline(in, rcLine) || !std::getline(in, lenLine)) {
         return -1;
+    }
     try {
         out.rc = std::stoi(rcLine);
         size_t len = static_cast<size_t>(std::stoull(lenLine));
         std::string body(len, '\0');
-        if (len) in.read(&body[0], static_cast<std::streamsize>(len));
-        if (static_cast<size_t>(in.gcount()) != len && len) return -1;
+        if (len) { in.read(&body[0], static_cast<std::streamsize>(len)); }
+        if (static_cast<size_t>(in.gcount()) != len && len) { return -1; }
         out.result = body;
         out.outputs.clear();
         if (magic == "aiml-step-entry-2") {          // F62-168: the manifest follows
             std::string nl, olen;
-            if (!std::getline(in, nl) || !std::getline(in, olen)) return -1;
+            if (!std::getline(in, nl) || !std::getline(in, olen)) { return -1; }
             size_t on = static_cast<size_t>(std::stoull(olen));
             std::string man(on, '\0');
-            if (on) in.read(&man[0], static_cast<std::streamsize>(on));
-            if (on && static_cast<size_t>(in.gcount()) != on) return -1;
+            if (on) { in.read(&man[0], static_cast<std::streamsize>(on)); }
+            if (on && static_cast<size_t>(in.gcount()) != on) { return -1; }
             out.outputs = man;
         }
     } catch (const std::exception&) {
@@ -295,7 +297,7 @@ void store_save(const std::string& root, const std::string& key, const PPipeline
         }
     }
     std::filesystem::rename(tmp, file, ec);
-    if (ec) std::filesystem::remove(tmp, ec);
+    if (ec) { std::filesystem::remove(tmp, ec); }
 }
 
 // ── F62-168: the output tree ──────────────────────────────────────────────
@@ -307,25 +309,29 @@ void glob_into(const std::filesystem::path& base, const std::filesystem::path& r
     fs::path here = base / rel;
     if (i == segs.size()) {
         if (fs::is_regular_file(here, ec)) { out.insert(rel.lexically_normal().generic_string()); return; }
-        if (fs::is_directory(here, ec))                  // a directory: every file below it
-            for (auto it = fs::recursive_directory_iterator(here, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-                if (fs::is_regular_file(it->path(), ec))
+        if (fs::is_directory(here, ec)) {                  // a directory: every file below it
+            for (auto it = fs::recursive_directory_iterator(here, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+                if (fs::is_regular_file(it->path(), ec)) {
                     out.insert(fs::relative(it->path(), base, ec).lexically_normal().generic_string());
+                }
+            }
+        }
         return;
     }
     const std::string& seg = segs[i];
     if (seg == "**") {
         glob_into(base, rel, segs, i + 1, out);
-        if (!fs::is_directory(here, ec)) return;
-        for (auto& ent : fs::directory_iterator(here, ec))
-            if (ent.is_directory(ec)) glob_into(base, rel / ent.path().filename(), segs, i, out);
+        if (!fs::is_directory(here, ec)) { return; }
+        for (auto& ent : fs::directory_iterator(here, ec)) {
+            if (ent.is_directory(ec)) { glob_into(base, rel / ent.path().filename(), segs, i, out); }
+        }
         return;
     }
     if (seg.find_first_of("*?[") == std::string::npos) { glob_into(base, rel / seg, segs, i + 1, out); return; }
-    if (!fs::is_directory(here, ec)) return;
+    if (!fs::is_directory(here, ec)) { return; }
     for (auto& ent : fs::directory_iterator(here, ec)) {
         const std::string name = ent.path().filename().string();
-        if (fnmatch(seg.c_str(), name.c_str(), FNM_PERIOD) == 0) glob_into(base, rel / name, segs, i + 1, out);
+        if (fnmatch(seg.c_str(), name.c_str(), FNM_PERIOD) == 0) { glob_into(base, rel / name, segs, i + 1, out); }
     }
 }
 
@@ -339,13 +345,13 @@ bool capture_outputs(const std::vector<std::string>& patterns, const std::string
         std::vector<std::string> segs;
         std::stringstream ss(pat);
         std::string seg;
-        while (std::getline(ss, seg, '/')) if (!seg.empty() && seg != ".") segs.push_back(seg);
+        while (std::getline(ss, seg, '/')) { if (!seg.empty() && seg != ".") { segs.push_back(seg); } }
         std::set<std::string> hit;
         glob_into(ws, fs::path(), segs, 0, hit);
         if (hit.empty()) { bad = pat; return false; }
         files.insert(hit.begin(), hit.end());
     }
-    if (!keep) return true;                       // checked, nothing to store (opaque)
+    if (!keep) { return true; }                       // checked, nothing to store (opaque)
     std::error_code ec;
     fs::create_directories(store + "/blobs", ec);
     for (const auto& rel : files) {
@@ -354,13 +360,13 @@ bool capture_outputs(const std::vector<std::string>& patterns, const std::string
         std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         char* hex = aiml_sha256_hex(data.data(), static_cast<int32_t>(data.size()));
         std::string sum = hex ? hex : "";
-        if (hex) aiml_str_decref(hex);
+        if (hex) { aiml_str_decref(hex); }
         const std::string blob = store + "/blobs/" + sum;
         if (!fs::exists(blob, ec)) {
             const std::string tmp = blob + ".tmp." + std::to_string(::getpid());
             { std::ofstream out(tmp, std::ios::binary); out.write(data.data(), static_cast<std::streamsize>(data.size())); }
             fs::rename(tmp, blob, ec);
-            if (ec) fs::remove(tmp, ec);
+            if (ec) { fs::remove(tmp, ec); }
         }
         struct stat sb {};
         unsigned mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 07777) : 0644;
@@ -380,17 +386,17 @@ bool restore_outputs(const std::string& manifest, const std::string& ws, const s
     std::vector<std::tuple<std::string, unsigned, std::string>> todo;
     while (std::getline(lines, line)) {
         size_t a = line.find('\t'), b = line.find('\t', a == std::string::npos ? a : a + 1);
-        if (a == std::string::npos || b == std::string::npos) return false;
+        if (a == std::string::npos || b == std::string::npos) { return false; }
         const std::string sum = line.substr(0, a), rel = line.substr(b + 1);
         unsigned mode = static_cast<unsigned>(std::strtoul(line.substr(a + 1, b - a - 1).c_str(), nullptr, 8));
-        if (!fs::is_regular_file(store + "/blobs/" + sum, ec)) return false;
+        if (!fs::is_regular_file(store + "/blobs/" + sum, ec)) { return false; }
         todo.emplace_back(sum, mode, rel);
     }
     for (const auto& [sum, mode, rel] : todo) {
         const fs::path dst = fs::path(ws) / rel;
         fs::create_directories(dst.parent_path(), ec);
         fs::copy_file(store + "/blobs/" + sum, dst, fs::copy_options::overwrite_existing, ec);
-        if (ec) return false;
+        if (ec) { return false; }
         ::chmod(dst.c_str(), mode);
     }
     return true;
@@ -415,7 +421,7 @@ void expand(const std::vector<std::pair<std::string, std::vector<std::string>>>&
 std::string bind_text(const Bindings& b) {
     std::string out;
     for (const auto& kv : b) {
-        if (!out.empty()) out += ",";
+        if (!out.empty()) { out += ","; }
         out += kv.first + "=" + kv.second;
     }
     return out;
@@ -440,13 +446,13 @@ std::string step_key(const PStep& st, const Bindings& bind, const std::vector<st
         part(axis + "=" + (it == bind.end() ? "" : it->second));
     }
     part(std::to_string(inputKeys.size()));
-    for (const auto& k : inputKeys) part(k);         // sorted by the caller
+    for (const auto& k : inputKeys) { part(k); }         // sorted by the caller
     part(std::to_string(hostValues.size()));
-    for (const auto& [name, val] : hostValues) part(name + "=" + val);   // std::map: sorted
+    for (const auto& [name, val] : hostValues) { part(name + "=" + val); }   // std::map: sorted
     part(resolved);                                  // empty for pure/opaque (§9)
     char* hex = aiml_sha256_hex(mat.data(), static_cast<int32_t>(mat.size()));
     std::string key = hex ? hex : "";
-    if (hex) aiml_str_decref(hex);
+    if (hex) { aiml_str_decref(hex); }
     return key;
 }
 
@@ -455,40 +461,41 @@ std::string step_key(const PStep& st, const Bindings& bind, const std::vector<st
 extern "C" {
 
 void* aiml_step_new(void) { return new PStep(); }
-void  aiml_step_set_name(void* s, const char* n) { if (s && n) static_cast<PStep*>(s)->name = n; }
-void  aiml_step_set_body(void* s, void* code)    { if (s) static_cast<PStep*>(s)->body = code; }
-void  aiml_step_set_cache(void* s, int32_t c)    { if (s) static_cast<PStep*>(s)->cache = c; }
+void  aiml_step_set_name(void* s, const char* n) { if (s && n) { static_cast<PStep*>(s)->name = n; } }
+void  aiml_step_set_body(void* s, void* code)    { if (s) { static_cast<PStep*>(s)->body = code; } }
+void  aiml_step_set_cache(void* s, int32_t c)    { if (s) { static_cast<PStep*>(s)->cache = c; } }
 void  aiml_step_use_arg(void* s, const char* a)  {
-    if (!s || !a) return;
+    if (!s || !a) { return; }
     auto* st = static_cast<PStep*>(s);
     // insert sorted: key formation must not depend on the
     // order of calls (spec/62 §8).
     std::string axis(a);
-    for (const auto& have : st->args) if (have == axis) return;
+    for (const auto& have : st->args) { if (have == axis) { return; } }
     st->args.push_back(axis);
     std::sort(st->args.begin(), st->args.end());
 }
 
-void aiml_step_set_resolve(void* s, void* fn) { if (s) static_cast<PStep*>(s)->resolve = fn; }
+void aiml_step_set_resolve(void* s, void* fn) { if (s) { static_cast<PStep*>(s)->resolve = fn; } }
 
 void* aiml_stage_new(void) { return new PStage(); }
-void  aiml_stage_set_name(void* g, const char* n)     { if (g && n) static_cast<PStage*>(g)->name = n; }
-void  aiml_stage_set_runs_on(void* g, const char* l)  { if (g && l) static_cast<PStage*>(g)->runs_on = l; }
+void  aiml_stage_set_name(void* g, const char* n)     { if (g && n) { static_cast<PStage*>(g)->name = n; } }
+void  aiml_stage_set_runs_on(void* g, const char* l)  { if (g && l) { static_cast<PStage*>(g)->runs_on = l; } }
 void  aiml_stage_add_step(void* g, void* s) {
-    if (!g || !s) return;
+    if (!g || !s) { return; }
     static_cast<PStage*>(g)->steps.push_back(*static_cast<PStep*>(s));
 }
 
 void* aiml_pipeline_new(void) { return new PPipeline(); }
-void  aiml_pipeline_set_name(void* p, const char* n) { if (p && n) static_cast<PPipeline*>(p)->name = n; }
+void  aiml_pipeline_set_name(void* p, const char* n) { if (p && n) { static_cast<PPipeline*>(p)->name = n; } }
 
 void aiml_pipeline_add_param(void* p, const char* axis, const char* type, const void* values) {
-    if (!p || !axis || !values) return;
-    if (type && *type) static_cast<PPipeline*>(p)->param_types[axis] = type;
+    if (!p || !axis || !values) { return; }
+    if (type && *type) { static_cast<PPipeline*>(p)->param_types[axis] = type; }
     const auto* lst = static_cast<const AimlStringList*>(values);
     std::vector<std::string> vals;
-    for (int32_t i = 0; i < lst->size; ++i)
-        if (lst->data[i]) vals.push_back(lst->data[i]);
+    for (int32_t i = 0; i < lst->size; ++i) {
+        if (lst->data[i]) { vals.push_back(lst->data[i]); }
+    }
     static_cast<PPipeline*>(p)->params.push_back({std::string(axis), vals});
 }
 
@@ -500,43 +507,43 @@ static std::map<std::string, std::string> parse_partial(const std::string& txt) 
         size_t comma = txt.find(',', pos);
         std::string item = txt.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
         size_t eq = item.find('=');
-        if (eq != std::string::npos) out[item.substr(0, eq)] = item.substr(eq + 1);
-        if (comma == std::string::npos) break;
+        if (eq != std::string::npos) { out[item.substr(0, eq)] = item.substr(eq + 1); }
+        if (comma == std::string::npos) { break; }
         pos = comma + 1;
     }
     return out;
 }
 
 void aiml_step_set_on_fail(void* st, int32_t reach) {
-    if (st && reach >= 0 && reach <= 2) static_cast<PStep*>(st)->on_fail = reach;
+    if (st && reach >= 0 && reach <= 2) { static_cast<PStep*>(st)->on_fail = reach; }
 }
 void aiml_step_set_timeout(void* st, int32_t ms) {
-    if (st && ms >= 0) static_cast<PStep*>(st)->timeout_ms = ms;
+    if (st && ms >= 0) { static_cast<PStep*>(st)->timeout_ms = ms; }
 }
 void aiml_step_set_retry(void* st, int32_t tries) {
-    if (st && tries >= 1) static_cast<PStep*>(st)->retry = tries;
+    if (st && tries >= 1) { static_cast<PStep*>(st)->retry = tries; }
 }
 int32_t aiml_step_status(void* st) { return st ? static_cast<PStep*>(st)->status : -1; }
 void aiml_step_set_pause_before(void* st, int32_t on) {
-    if (st) static_cast<PStep*>(st)->pause_before = (on != 0) ? 1 : 0;
+    if (st) { static_cast<PStep*>(st)->pause_before = (on != 0) ? 1 : 0; }
 }
 void aiml_step_set_per(void* st, int32_t per) {
-    if (st && per >= 0 && per <= 1) static_cast<PStep*>(st)->per = per;
+    if (st && per >= 0 && per <= 1) { static_cast<PStep*>(st)->per = per; }
 }
 void aiml_step_use_host(void* s, const char* name) {   // F62-7, §8 host_values
-    if (!s || !name || !*name) return;
+    if (!s || !name || !*name) { return; }
     auto* st = static_cast<PStep*>(s);
-    for (const auto& have : st->hosts) if (have == name) return;
+    for (const auto& have : st->hosts) { if (have == name) { return; } }
     st->hosts.push_back(name);
     std::sort(st->hosts.begin(), st->hosts.end());
 }
 
 void aiml_step_add_output(void* st, const char* pattern) {   // F62-168
-    if (st && pattern && *pattern) static_cast<PStep*>(st)->outputs.push_back(pattern);
+    if (st && pattern && *pattern) { static_cast<PStep*>(st)->outputs.push_back(pattern); }
 }
 
 void aiml_step_add_need(void* st, const char* name) {
-    if (st && name && *name) static_cast<PStep*>(st)->needs.push_back(name);
+    if (st && name && *name) { static_cast<PStep*>(st)->needs.push_back(name); }
 }
 
 // F62-90: without a running step this is an ERROR, not a silent no-op — otherwise
@@ -560,7 +567,7 @@ void aiml_step_fail_pipeline(const char* msg) {
 }
 
 void aiml_pipeline_add_exclude(void* p, const char* partial) {
-    if (!p || !partial) return;
+    if (!p || !partial) { return; }
     static_cast<PPipeline*>(p)->excludes.push_back(parse_partial(partial));
 }
 
@@ -575,23 +582,23 @@ static bool excluded(const std::vector<std::map<std::string, std::string>>& excl
             auto it = bind.find(kv.first);
             if (it == bind.end() || it->second != kv.second) { all = false; break; }
         }
-        if (all) return true;
+        if (all) { return true; }
     }
     return false;
 }
 
 void aiml_pipeline_add_stage(void* p, void* g) {
-    if (!p || !g) return;
+    if (!p || !g) { return; }
     static_cast<PPipeline*>(p)->stages.push_back(*static_cast<PStage*>(g));
 }
 
 int32_t aiml_pipeline_lane_count(void* p) {
-    if (!p) return 0;
+    if (!p) { return 0; }
     auto* pp = static_cast<PPipeline*>(p);
     std::vector<Bindings> lanes;
     expand(pp->params, 0, Bindings{}, lanes);
     int32_t n = 0;
-    for (const auto& b : lanes) if (!excluded(pp->excludes, b)) ++n;
+    for (const auto& b : lanes) { if (!excluded(pp->excludes, b)) { ++n; } }
     return n;
 }
 
@@ -605,15 +612,15 @@ int32_t aiml_pipeline_status(void* p)        { return p ? static_cast<PPipeline*
 // a half-written workspace behind, which would then be hashed and
 // delivered later as a hit.
 void aiml_pipeline_request_pause(void* p) {
-    if (p) static_cast<PPipeline*>(p)->pause_wanted = true;
+    if (p) { static_cast<PPipeline*>(p)->pause_wanted = true; }
 }
 void aiml_pipeline_release(void* p, const char* name) {
-    if (p && name) static_cast<PPipeline*>(p)->released.insert(name);
+    if (p && name) { static_cast<PPipeline*>(p)->released.insert(name); }
 }
 // Resuming needs no state of its own (F62-56): only clear the
 // flag.  What is resumed is in the cache.
 void aiml_pipeline_resume(void* p) {
-    if (!p) return;
+    if (!p) { return; }
     auto* pp = static_cast<PPipeline*>(p);
     pp->pause_wanted = false;
     pp->lifecycle    = 0;
@@ -624,15 +631,15 @@ int32_t aiml_pipeline_lifecycle(void* p) { return p ? static_cast<PPipeline*>(p)
 // key material — two runs with 1 and with 8 must yield the same
 // keys.
 void aiml_pipeline_set_parallel(void* p, int32_t n) {
-    if (p && n >= 0) static_cast<PPipeline*>(p)->parallel = n;
+    if (p && n >= 0) { static_cast<PPipeline*>(p)->parallel = n; }
 }
 
 void aiml_pipeline_set_store(void* p, const char* dir) {   // F62-24
-    if (p && dir) static_cast<PPipeline*>(p)->store_dir = dir;
+    if (p && dir) { static_cast<PPipeline*>(p)->store_dir = dir; }
 }
 
 void aiml_pipeline_set_workspace_root(void* p, const char* root) {
-    if (p && root && *root) static_cast<PPipeline*>(p)->workspace_root = root;
+    if (p && root && *root) { static_cast<PPipeline*>(p)->workspace_root = root; }
 }
 
 // §13.5e: the body reads its lane.  Without a running step this is an error —
@@ -653,7 +660,7 @@ char* aiml_step_arg(const char* axis) {
     auto it = g_cur.bindings.find(name);
     const std::string val = (it != g_cur.bindings.end()) ? it->second : std::string();
     char* out = aiml_str_alloc(val.size());
-    if (!val.empty()) memcpy(out, val.data(), val.size());
+    if (!val.empty()) { memcpy(out, val.data(), val.size()); }
     return out;
 }
 
@@ -688,7 +695,7 @@ char* aiml_step_need_result(const char* name) {
         return aiml_str_alloc(0);
     }
     char* out = aiml_str_alloc(it->second.size());
-    if (!it->second.empty()) memcpy(out, it->second.data(), it->second.size());
+    if (!it->second.empty()) { memcpy(out, it->second.data(), it->second.size()); }
     return out;
 }
 
@@ -710,18 +717,18 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
         return 0;
     }
     auto* list = static_cast<ListRaw*>(list_ptr);
-    if (!list) return 0;
+    if (!list) { return 0; }
     int32_t n = 0;
     for (const auto& one : it->second) {
         if (list->size >= list->capacity) {
             int32_t cap = list->capacity > 0 ? list->capacity * 2 : 8;
             void** nd = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
-            if (!nd) break;
+            if (!nd) { break; }
             list->data = nd;
             list->capacity = cap;
         }
         char* s = aiml_str_alloc(one.size());
-        if (!one.empty()) memcpy(s, one.data(), one.size());
+        if (!one.empty()) { memcpy(s, one.data(), one.size()); }
         list->data[list->size++] = s;
         ++n;
     }
@@ -731,13 +738,14 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
 // F62-40: called by aiml_process_spawn for every process it starts.
 void aiml_step_note_child(int64_t pid, int64_t monitor) {
     std::shared_ptr<StepWatch> w = g_watch;
-    if (!w) return;
+    if (!w) { return; }
     std::lock_guard<std::mutex> lk(w->mu);
     for (int64_t p : {pid, monitor}) {
-        if (p <= 0 || std::find(w->pids.begin(), w->pids.end(), static_cast<pid_t>(p)) != w->pids.end())
+        if (p <= 0 || std::find(w->pids.begin(), w->pids.end(), static_cast<pid_t>(p)) != w->pids.end()) {
             continue;
+        }
         w->pids.push_back(static_cast<pid_t>(p));
-        if (w->expired) w->killed += kill_tree(static_cast<pid_t>(p));   // after the limit: at once
+        if (w->expired) { w->killed += kill_tree(static_cast<pid_t>(p)); }   // after the limit: at once
     }
 }
 
@@ -745,7 +753,7 @@ void aiml_step_note_child(int64_t pid, int64_t monitor) {
 // must not kill that one.
 void aiml_step_forget_child(int64_t pid) {
     std::shared_ptr<StepWatch> w = g_watch;
-    if (!w || pid <= 0) return;
+    if (!w || pid <= 0) { return; }
     std::lock_guard<std::mutex> lk(w->mu);
     w->pids.erase(std::remove(w->pids.begin(), w->pids.end(), static_cast<pid_t>(pid)), w->pids.end());
 }
@@ -753,7 +761,7 @@ void aiml_step_forget_child(int64_t pid) {
 char* aiml_step_workspace(void) {
     if (!g_cur.active) { LOG_ERROR("step.workspace: no running step"); return aiml_str_alloc(0); }
     char* out = aiml_str_alloc(g_cur.workspace.size());
-    if (!g_cur.workspace.empty()) memcpy(out, g_cur.workspace.data(), g_cur.workspace.size());
+    if (!g_cur.workspace.empty()) { memcpy(out, g_cur.workspace.data(), g_cur.workspace.size()); }
     return out;
 }
 
@@ -762,7 +770,7 @@ char* aiml_step_host(const char* name) {
     auto it = g_cur.host.find(name ? name : "");
     const std::string val = (it != g_cur.host.end()) ? it->second : std::string();
     char* out = aiml_str_alloc(val.size());
-    if (!val.empty()) memcpy(out, val.data(), val.size());
+    if (!val.empty()) { memcpy(out, val.data(), val.size()); }
     return out;
 }
 
@@ -770,11 +778,11 @@ int32_t aiml_pipeline_run(void* p) { return aiml_pipeline_run_observed(p, nullpt
 
 int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     auto observer = reinterpret_cast<AimlStepObserver>(observer_raw);
-    if (!p) return -2;
+    if (!p) { return -2; }
     auto* pp = static_cast<PPipeline*>(p);
     // spec/62 F62-124a: COMPILE distributed keys, but do not RUN them
     // locally — here, before the first step, with reasoning and the way.
-    if (int32_t refused = aiml_pipeline_local_refusal(p)) return refused;
+    if (int32_t refused = aiml_pipeline_local_refusal(p)) { return refused; }
     pp->reused   = 0;
     pp->ran      = 0;
     pp->attempts = 0;
@@ -783,7 +791,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
 
     // ── F62-84: Struktur VOLLSTAENDIG pruefen, bevor irgendetwas laeuft ──
     std::set<std::string> axes;
-    for (const auto& pr : pp->params) axes.insert(pr.first);
+    for (const auto& pr : pp->params) { axes.insert(pr.first); }
     // F62-9: step names are unique, and `needs` only names EARLIER
     // steps.  Both together make the graph a DAG by construction —
     // which is why no cycle check is needed at runtime.
@@ -879,14 +887,14 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     for (const auto& ex : pp->excludes) {
         for (const auto& kv : ex) {
             const std::vector<std::string>* dom = nullptr;
-            for (const auto& pr : pp->params) if (pr.first == kv.first) { dom = &pr.second; break; }
+            for (const auto& pr : pp->params) { if (pr.first == kv.first) { dom = &pr.second; break; } }
             if (!dom) {
                 LOG_ERROR("pipeline '" + pp->name + "': exclude names the axis '" + kv.first +
                           "', which the pipeline does not have");
                 return -1;
             }
             bool found = false;
-            for (const auto& v : *dom) if (v == kv.second) { found = true; break; }
+            for (const auto& v : *dom) { if (v == kv.second) { found = true; break; } }
             if (!found) {
                 LOG_ERROR("pipeline '" + pp->name + "': exclude names for '" + kv.first +
                           "' the value '" + kv.second + "', which is not in its domain");
@@ -899,7 +907,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     std::vector<Bindings> all_lanes;
     expand(pp->params, 0, Bindings{}, all_lanes);
     std::vector<Bindings> lanes;
-    for (const auto& b : all_lanes) if (!excluded(pp->excludes, b)) lanes.push_back(b);
+    for (const auto& b : all_lanes) { if (!excluded(pp->excludes, b)) { lanes.push_back(b); } }
 
     // F62-5: everything excluded is an error, not an empty success report.
     if (lanes.empty()) {
@@ -941,8 +949,9 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     // F62-8: how often each step runs — a `per: once` successor of a `per: lane`
     // step depends on all its lanes.
     std::map<std::string, int32_t> perOf;
-    for (const auto& stg : pp->stages)
-        for (const auto& st : stg.steps) perOf[st.name] = st.per;
+    for (const auto& stg : pp->stages) {
+        for (const auto& st : stg.steps) { perOf[st.name] = st.per; }
+    }
 
     // One pass over a SELECTION of steps.  `lane_idx == -1` means
     // `per: once`: a pass without lane bindings (§5.5).
@@ -956,17 +965,18 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 PStep&  st  = *ref.second;
                 {   // Has another lane stopped the dispatch?
                     std::lock_guard<std::mutex> g(state.mu);
-                    if (state.stop_all) return;
+                    if (state.stop_all) { return; }
                 }
                 // F62-117: does this step need something that has failed?
                 // Then it does not start.  Before everything else, even before the
                 // probe — a skipped step resolves nothing.
                 {
                     std::lock_guard<std::mutex> g(state.mu);
-                    if (state.skipped.count(st.name)) continue;
+                    if (state.skipped.count(st.name)) { continue; }
                     bool blocked = false;
-                    for (const auto& need : st.needs)
+                    for (const auto& need : st.needs) {
                         if (state.skipped.count(need)) { blocked = true; break; }
+                    }
                     if (blocked) {
                         state.skipped.insert(st.name);
                         LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
@@ -997,7 +1007,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     std::lock_guard<std::mutex> g(state.mu);
                     auto fn = reinterpret_cast<AimlResolveFn>(st.resolve);
                     const char* out = fn();
-                    if (out) resolved = out;
+                    if (out) { resolved = out; }
                 }
                 // F62-114: the keys of the `needs` go as `input_keys`
                 // into the own key (§8) — that way a change further up
@@ -1023,8 +1033,9 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                                 continue;
                             }
                             auto it = state.keyOf.find({need, lane_idx});
-                            if (it == state.keyOf.end())
+                            if (it == state.keyOf.end()) {
                                 it = state.keyOf.find({need, -1});
+                            }
                             ks.push_back(it != state.keyOf.end() ? it->second : std::string());
                         }
                     }
@@ -1052,7 +1063,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 std::string ws_here = pp->workspace_root;
                 if (!ws_here.empty() && ws_here[0] != '/') {
                     char cwdbuf[4096];
-                    if (getcwd(cwdbuf, sizeof(cwdbuf))) ws_here = std::string(cwdbuf) + "/" + ws_here;
+                    if (getcwd(cwdbuf, sizeof(cwdbuf))) { ws_here = std::string(cwdbuf) + "/" + ws_here; }
                 }
                 ws_here += "/" + pp->name + "/" + (btxt.empty() ? std::string("_") : btxt) + "/" + stg.name;
                 if (st.cache != 0) {
@@ -1062,7 +1073,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         // F62-24a: what an earlier process recorded.
                         PPipeline::CacheEntry onDisk;
                         int found = store_load(store_root(*pp), key, onDisk);
-                        if (found == 1) it = pp->cache.emplace(key, onDisk).first;
+                        if (found == 1) { it = pp->cache.emplace(key, onDisk).first; }
                         else if (found < 0)
                             LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
                                         "': the stored entry is unreadable — a miss, the step runs "
@@ -1107,8 +1118,9 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     std::string ws_root = pp->workspace_root;
                     if (!ws_root.empty() && ws_root[0] != '/') {
                         char cwdbuf[4096];
-                        if (getcwd(cwdbuf, sizeof(cwdbuf)))
+                        if (getcwd(cwdbuf, sizeof(cwdbuf))) {
                             ws_root = std::string(cwdbuf) + "/" + ws_root;
+                        }
                     }
                     std::string ws = ws_root + "/" + pp->name + "/" +
                                      (btxt.empty() ? std::string("_") : btxt) + "/" + stg.name;
@@ -1120,7 +1132,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         g_cur.bindings  = bind;
                         g_cur.host      = hostValues;
                         g_cur.workspace = ws;
-                        for (const auto& axis : st.args) g_cur.declared.insert(axis);
+                        for (const auto& axis : st.args) { g_cur.declared.insert(axis); }
                         // §13.5h: only the DECLARED needs are readable —
                         // the same boundary the key draws (F62-119).
                         {
@@ -1130,13 +1142,14 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                                     auto& lst = g_cur.need_lists[need];      // F62-8
                                     for (size_t li = 0; li < lanes.size(); ++li) {
                                         auto rit = state.resultOf.find({need, static_cast<int32_t>(li)});
-                                        if (rit != state.resultOf.end()) lst.push_back(rit->second);
+                                        if (rit != state.resultOf.end()) { lst.push_back(rit->second); }
                                     }
                                     continue;
                                 }
                                 auto rit = state.resultOf.find({need, lane_idx});
-                                if (rit == state.resultOf.end())
+                                if (rit == state.resultOf.end()) {
                                     rit = state.resultOf.find({need, -1});
+                                }
                                 g_cur.need_results[need] =
                                     (rit != state.resultOf.end()) ? rit->second : std::string();
                             }
@@ -1152,10 +1165,11 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                             watchdog = std::thread([watch, limit_ms]() {
                                 std::unique_lock<std::mutex> lk(watch->mu);
                                 if (watch->cv.wait_for(lk, std::chrono::milliseconds(limit_ms),
-                                                       [&]() { return watch->done; }))
+                                                       [&]() { return watch->done; })) {
                                     return;
+                                }
                                 watch->expired = true;
-                                for (pid_t p : watch->pids) watch->killed += kill_tree(p);
+                                for (pid_t p : watch->pids) { watch->killed += kill_tree(p); }
                             });
                         }
                         {
@@ -1203,7 +1217,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         }
                         // What the body itself said (F62-90).  g_cur is
                         // thread-local, so every lane only sees its own.
-                        if (g_cur.status_set) st.status = g_cur.status;
+                        if (g_cur.status_set) { st.status = g_cur.status; }
                         if (g_cur.result_set) {
                             std::lock_guard<std::mutex> g(state.mu);
                             state.resultOf[{st.name, lane_idx}] = g_cur.result;
@@ -1213,12 +1227,12 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                             // step's default — the body knows more at this
                             // point than the declaration.
                             reach = (g_cur.fail_reach == 1) ? 1 : 0;
-                            if (rc == 0) rc = -5;
+                            if (rc == 0) { rc = -5; }
                             LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name +
                                       "' aborted: " + g_cur.fail_msg);
                         }
                         g_cur = CurStep{};
-                        if (rc == 0) break;
+                        if (rc == 0) { break; }
                         if (attempt < st.retry)
                             LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
                                         "' attempt " + std::to_string(attempt) + " of " +
@@ -1236,7 +1250,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         }
                     }
                     std::lock_guard<std::mutex> g(state.mu);
-                    if (rc == 0) ++pp->ran;
+                    if (rc == 0) { ++pp->ran; }
                     // §7 / F62-92: ONLY a successful attempt is recorded.
                     // Recording a failure would mean repeating it for every
                     // further lane without having tried it.
@@ -1244,7 +1258,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         PPipeline::CacheEntry entry;
                         entry.rc = rc;
                         auto rit = state.resultOf.find({st.name, lane_idx});
-                        if (rit != state.resultOf.end()) entry.result = rit->second;
+                        if (rit != state.resultOf.end()) { entry.result = rit->second; }
                         entry.outputs = manifest;
                         pp->cache[key] = entry;
                         store_save(store_root(*pp), key, entry);   // F62-24a
@@ -1336,7 +1350,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
         unsigned hw = std::thread::hardware_concurrency();
         limit = (hw > 0) ? static_cast<int32_t>(hw) : 1;
     }
-    if (limit > static_cast<int32_t>(lanes.size())) limit = static_cast<int32_t>(lanes.size());
+    if (limit > static_cast<int32_t>(lanes.size())) { limit = static_cast<int32_t>(lanes.size()); }
 
     // ── §5.5 / F62-116: sections, split at every `per: once` step ──
     //
@@ -1361,7 +1375,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 seg.steps.push_back({&stg, &st});
                 segments.push_back(std::move(seg));
             } else {
-                if (segments.empty() || segments.back().once) segments.push_back(Segment{});
+                if (segments.empty() || segments.back().once) { segments.push_back(Segment{}); }
                 segments.back().steps.push_back({&stg, &st});
             }
         }
@@ -1370,7 +1384,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     auto run_lane_segment = [&](const std::vector<StepRef>& plan) {
         if (limit <= 1) {
             for (size_t i = 0; i < lanes.size(); ++i) {
-                if (state.stop_all) break;
+                if (state.stop_all) { break; }
                 run_steps(lanes[i], static_cast<int32_t>(i), plan);
             }
             return;
@@ -1385,22 +1399,22 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
             workers.emplace_back([&]() {
                 for (;;) {
                     size_t i = next.fetch_add(1);
-                    if (i >= lanes.size()) return;
+                    if (i >= lanes.size()) { return; }
                     {
                         std::lock_guard<std::mutex> g(state.mu);
-                        if (state.stop_all) return;
+                        if (state.stop_all) { return; }
                     }
                     run_steps(lanes[i], static_cast<int32_t>(i), plan);
                 }
             });
         }
-        for (auto& t : workers) t.join();
+        for (auto& t : workers) { t.join(); }
     };
 
     for (const auto& seg : segments) {
         {
             std::lock_guard<std::mutex> g(state.mu);
-            if (state.stop_all) break;
+            if (state.stop_all) { break; }
         }
         if (seg.once) {
             // Once, without lane bindings and single-threaded: the barrier itself
@@ -1422,32 +1436,32 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
 // the rewrite and the reader cannot drift apart.
 
 static std::string* stage_text(PStage* g, const std::string& key) {
-    if (key == "name")       return &g->name;
-    if (key == "agent")      return &g->runs_on;
-    if (key == "steplayer")  return &g->steplayer;
-    if (key == "layerstore") return &g->layerstore;
-    if (key == "image")      return &g->image;
-    if (key == "base")       return &g->base;
-    if (key == "requires")   return &g->requires_on;
-    if (key == "shares")     return &g->shares;
-    if (key == "secrets")    return &g->secrets;
-    if (key == "command")    return &g->command;
-    if (key == "cache")      return &g->cache;
-    if (key == "resolve")    return &g->resolve;
+    if (key == "name")       { return &g->name; }
+    if (key == "agent")      { return &g->runs_on; }
+    if (key == "steplayer")  { return &g->steplayer; }
+    if (key == "layerstore") { return &g->layerstore; }
+    if (key == "image")      { return &g->image; }
+    if (key == "base")       { return &g->base; }
+    if (key == "requires")   { return &g->requires_on; }
+    if (key == "shares")     { return &g->shares; }
+    if (key == "secrets")    { return &g->secrets; }
+    if (key == "command")    { return &g->command; }
+    if (key == "cache")      { return &g->cache; }
+    if (key == "resolve")    { return &g->resolve; }
     return nullptr;
 }
 
 static int32_t* stage_num(PStage* g, const std::string& key) {
-    if (key == "cpu")     return &g->cpu_cores;
-    if (key == "mem")     return &g->mem_mb;
-    if (key == "pids")    return &g->pids_max;
-    if (key == "timeout") return &g->timeout_ms;
+    if (key == "cpu")     { return &g->cpu_cores; }
+    if (key == "mem")     { return &g->mem_mb; }
+    if (key == "pids")    { return &g->pids_max; }
+    if (key == "timeout") { return &g->timeout_ms; }
     return nullptr;
 }
 
 static char* str_out(const std::string& val) {
     char* out = aiml_str_alloc(val.size());
-    if (!val.empty()) memcpy(out, val.data(), val.size());
+    if (!val.empty()) { memcpy(out, val.data(), val.size()); }
     return out;
 }
 
@@ -1456,33 +1470,33 @@ static std::vector<Bindings> live_lanes(PPipeline* pp) {
     std::vector<Bindings> all;
     expand(pp->params, 0, Bindings{}, all);
     std::vector<Bindings> out;
-    for (const auto& b : all) if (!excluded(pp->excludes, b)) out.push_back(b);
+    for (const auto& b : all) { if (!excluded(pp->excludes, b)) { out.push_back(b); } }
     return out;
 }
 
 void aiml_stage_set_attr(void* g, const char* key, const char* val) {
-    if (!g || !key || !val) return;
-    if (std::string* slot = stage_text(static_cast<PStage*>(g), key)) *slot = val;
+    if (!g || !key || !val) { return; }
+    if (std::string* slot = stage_text(static_cast<PStage*>(g), key)) { *slot = val; }
     else LOG_ERROR(std::string("stage.set_attr: unknown key '") + key + "'");
 }
 
 void aiml_stage_set_limit(void* g, const char* key, int32_t value) {
-    if (!g || !key) return;
-    if (int32_t* slot = stage_num(static_cast<PStage*>(g), key)) *slot = value;
+    if (!g || !key) { return; }
+    if (int32_t* slot = stage_num(static_cast<PStage*>(g), key)) { *slot = value; }
     else LOG_ERROR(std::string("stage.set_limit: unknown key '") + key + "'");
 }
 
 char* aiml_stage_attr(void* g, const char* key) {
-    if (!g || !key) return aiml_str_alloc(0);
+    if (!g || !key) { return aiml_str_alloc(0); }
     // F62-161: a stage with steps is as reusable as its weakest step.
     // Computed from the steps, so the composed form (§13.3) reads the same
     // as the declared one — there is no rewrite there to resolve it.
     auto* stg = static_cast<PStage*>(g);
     // F62-167: a stage with secrets is opaque, in the composed form too.
-    if (std::string(key) == "cache" && !stg->secrets.empty()) return str_out("opaque");
+    if (std::string(key) == "cache" && !stg->secrets.empty()) { return str_out("opaque"); }
     if (std::string(key) == "cache" && !stg->steps.empty()) {
         int32_t weakest = 2;
-        for (const auto& one : stg->steps) weakest = std::min(weakest, one.cache);
+        for (const auto& one : stg->steps) { weakest = std::min(weakest, one.cache); }
         return str_out(weakest == 2 ? "pure" : (weakest == 1 ? "resolved" : "opaque"));
     }
     std::string* slot = stage_text(static_cast<PStage*>(g), key);
@@ -1490,7 +1504,7 @@ char* aiml_stage_attr(void* g, const char* key) {
 }
 
 int32_t aiml_stage_limit(void* g, const char* key) {
-    if (!g || !key) return 0;
+    if (!g || !key) { return 0; }
     int32_t* slot = stage_num(static_cast<PStage*>(g), key);
     return slot ? *slot : 0;
 }
@@ -1501,19 +1515,19 @@ int32_t aiml_stage_step_count(void* g) {
 
 // nullptr for an index out of range: the caller (builtin_registry) then throws.
 void* aiml_stage_step_at(void* g, int32_t idx) {
-    if (!g) return nullptr;
+    if (!g) { return nullptr; }
     auto* st = static_cast<PStage*>(g);
-    if (idx < 0 || idx >= (int32_t)st->steps.size()) return nullptr;
+    if (idx < 0 || idx >= (int32_t)st->steps.size()) { return nullptr; }
     return &st->steps[(size_t)idx];
 }
 
 char* aiml_step_attr(void* s, const char* key) {
-    if (!s || !key) return aiml_str_alloc(0);
+    if (!s || !key) { return aiml_str_alloc(0); }
     auto* st = static_cast<PStep*>(s);
     const std::string k(key);
-    if (k == "name")    return str_out(st->name);
-    if (k == "cache")   return str_out(st->cache == 2 ? "pure" : (st->cache == 1 ? "resolved" : "opaque"));
-    if (k == "per")     return str_out(st->per == 1 ? "once" : "lane");
+    if (k == "name")    { return str_out(st->name); }
+    if (k == "cache")   { return str_out(st->cache == 2 ? "pure" : (st->cache == 1 ? "resolved" : "opaque")); }
+    if (k == "per")     { return str_out(st->per == 1 ? "once" : "lane"); }
     return str_out(std::string());
 }
 
@@ -1522,7 +1536,7 @@ int32_t aiml_step_needs_count(void* s) {
 }
 
 char* aiml_step_need_at(void* s, int32_t idx) {
-    if (!s) return aiml_str_alloc(0);
+    if (!s) { return aiml_str_alloc(0); }
     auto* st = static_cast<PStep*>(s);
     if (idx < 0 || idx >= (int32_t)st->needs.size()) {
         LOG_ERROR("step.need_at: index " + std::to_string(idx) + " out of range");
@@ -1532,7 +1546,7 @@ char* aiml_step_need_at(void* s, int32_t idx) {
 }
 
 void aiml_pipeline_add_push(void* p, const char* from, const char* to, const char* tag) {
-    if (!p || !from || !to) return;
+    if (!p || !from || !to) { return; }
     PPush push;
     push.from = from;
     push.to   = to;
@@ -1549,15 +1563,15 @@ int32_t aiml_pipeline_stage_count(void* p) {
 }
 
 void* aiml_pipeline_stage_at(void* p, int32_t idx) {
-    if (!p) return nullptr;
+    if (!p) { return nullptr; }
     auto* pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->stages.size()) return nullptr;
+    if (idx < 0 || idx >= (int32_t)pp->stages.size()) { return nullptr; }
     return &pp->stages[(size_t)idx];
 }
 
 // The binding text of the i-th lane — the same form as in the observer (F62-152).
 char* aiml_pipeline_lane_bindings(void* p, int32_t idx) {
-    if (!p) return aiml_str_alloc(0);
+    if (!p) { return aiml_str_alloc(0); }
     std::vector<Bindings> lanes = live_lanes(static_cast<PPipeline*>(p));
     if (idx < 0 || idx >= (int32_t)lanes.size()) {
         LOG_ERROR("pipeline.lane_bindings: index " + std::to_string(idx) + " out of range");
@@ -1571,7 +1585,7 @@ int32_t aiml_pipeline_axis_count(void* p) {
 }
 
 char* aiml_pipeline_axis_name(void* p, int32_t idx) {
-    if (!p) return aiml_str_alloc(0);
+    if (!p) { return aiml_str_alloc(0); }
     auto* pp = static_cast<PPipeline*>(p);
     if (idx < 0 || idx >= (int32_t)pp->params.size()) {
         LOG_ERROR("pipeline.axis_name: index " + std::to_string(idx) + " out of range");
@@ -1581,24 +1595,24 @@ char* aiml_pipeline_axis_name(void* p, int32_t idx) {
 }
 
 char* aiml_pipeline_axis_type(void* p, int32_t idx) {
-    if (!p) return aiml_str_alloc(0);
+    if (!p) { return aiml_str_alloc(0); }
     auto* pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->params.size()) return aiml_str_alloc(0);
+    if (idx < 0 || idx >= (int32_t)pp->params.size()) { return aiml_str_alloc(0); }
     auto it = pp->param_types.find(pp->params[(size_t)idx].first);
     return str_out(it == pp->param_types.end() ? std::string("string") : it->second);
 }
 
 int32_t aiml_pipeline_axis_value_count(void* p, int32_t idx) {
-    if (!p) return 0;
+    if (!p) { return 0; }
     auto* pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->params.size()) return 0;
+    if (idx < 0 || idx >= (int32_t)pp->params.size()) { return 0; }
     return (int32_t)pp->params[(size_t)idx].second.size();
 }
 
 char* aiml_pipeline_axis_value(void* p, int32_t axis, int32_t vix) {
-    if (!p) return aiml_str_alloc(0);
+    if (!p) { return aiml_str_alloc(0); }
     auto* pp = static_cast<PPipeline*>(p);
-    if (axis < 0 || axis >= (int32_t)pp->params.size()) return aiml_str_alloc(0);
+    if (axis < 0 || axis >= (int32_t)pp->params.size()) { return aiml_str_alloc(0); }
     const auto& vals = pp->params[(size_t)axis].second;
     if (vix < 0 || vix >= (int32_t)vals.size()) {
         LOG_ERROR("pipeline.axis_value: index " + std::to_string(vix) + " out of range");
@@ -1612,7 +1626,7 @@ int32_t aiml_pipeline_push_count(void* p) {
 }
 
 char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {
-    if (!p || !which) return aiml_str_alloc(0);
+    if (!p || !which) { return aiml_str_alloc(0); }
     auto* pp = static_cast<PPipeline*>(p);
     if (idx < 0 || idx >= (int32_t)pp->pushes.size()) {
         LOG_ERROR("pipeline.push_*: index " + std::to_string(idx) + " out of range");
@@ -1620,8 +1634,8 @@ char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {
     }
     const PPush& push = pp->pushes[(size_t)idx];
     const std::string key(which);
-    if (key == "from") return str_out(push.from);
-    if (key == "to")   return str_out(push.to);
+    if (key == "from") { return str_out(push.from); }
+    if (key == "to")   { return str_out(push.to); }
     return str_out(push.tag);
 }
 
@@ -1629,7 +1643,7 @@ char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {
 // compile time.  The message names three things: what is requested, that there is
 // no runtime here, and the way to get there (F62-124).
 int32_t aiml_pipeline_local_refusal(void* p) {
-    if (!p) return 0;
+    if (!p) { return 0; }
     auto* pp = static_cast<PPipeline*>(p);
     for (const auto& stg : pp->stages) {
         if (!stg.image.empty()) {

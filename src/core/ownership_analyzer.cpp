@@ -39,11 +39,11 @@ struct Analyzer {
     // model get_copy). Keeping this in lockstep with the drop registration is what makes the
     // gate correct — anything else stays non-owned and is never newly dropped.
     bool freshOwned(const DeclStmt* d) const {
-        if (d->lifetime == "persistent" || d->is_extern) return false;
+        if (d->lifetime == "persistent" || d->is_extern) { return false; }
         const std::string& t = d->typeName;
         if ((t.rfind("list<", 0) == 0 && !t.empty() && t.back() == '>')
             || (ctx.memV3 && ctx.isMemV3ContainerHandle(t))) {
-            if (!d->initialValue) return true;
+            if (!d->initialValue) { return true; }
             // spec/61 §5/§5.7: list/map/buffer locals own one handle reference.
             // Their emit*HandleDecl paths register matching scope drops. In particular map/buffer
             // fall-through must not suppress the source drop after a member SHARE.
@@ -59,11 +59,11 @@ struct Analyzer {
             Expr* iv = d->initialValue.get();
             // SHARE: incref of a VISIBLE handle (plain-local alias, `obj.field`, at-element) →
             // the source keeps its own ref, this local owns an INDEPENDENT one → safe to drop.
-            if (dynamic_cast<VariableExpr*>(iv)) return true;
-            if (dynamic_cast<AtExpr*>(iv)) return true;
+            if (dynamic_cast<VariableExpr*>(iv)) { return true; }
+            if (dynamic_cast<AtExpr*>(iv)) { return true; }
             // spec/61 §8: a container return is always an owning reference (copy/clone/slice fresh,
             // accessors incref'd at the decl, any other call moves its ref) → the caller drops it.
-            if (dynamic_cast<CallExpr*>(iv)) return true;
+            if (dynamic_cast<CallExpr*>(iv)) { return true; }
             return false;
         }
         // spec/61 §7: managed string-local ownership (kill-switch kManagedStringLocals). ON → every
@@ -71,50 +71,51 @@ struct Analyzer {
         // only an INTERPOLATION or producer-call string init owns a fresh RC string. MUST stay in
         // lockstep with kManagedStringLocals in ast_compiler_stmt.cpp.
         if (t == "string") {
-            if (kManagedStringLocals) return true;
+            if (kManagedStringLocals) { return true; }
             if (d->initialValue) {
-                if (dynamic_cast<StringInterpolationExpr*>(d->initialValue.get())) return true;
+                if (dynamic_cast<StringInterpolationExpr*>(d->initialValue.get())) { return true; }
                 if (auto* c = dynamic_cast<CallExpr*>(d->initialValue.get())) {
                     const std::string& fn = c->functionName;
                     size_t dp = fn.rfind('.');
                     std::string shortName = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
-                    if (ctx.ownsReturnMatches(shortName, t)) return true;
+                    if (ctx.ownsReturnMatches(shortName, t)) { return true; }
                 }
             }
             return false;
         }
         // spec/61 §5.6: a dyn_array<T> from new_array owns its single malloc (kind-9 drop registered
         // at the decl, ast_compiler_stmt.cpp); `.free` nulls the slot → the drop is a null no-op.
-        if (ctx.memV3 && t.rfind("dyn_array<", 0) == 0 && t.back() == '>')
+        if (ctx.memV3 && t.rfind("dyn_array<", 0) == 0 && t.back() == '>') {
             return d->initialValue && dynamic_cast<const NewArrayExpr*>(d->initialValue.get());
+        }
         auto ci = ctx.classes.find(t);
         if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar) {
-            if (!d->initialValue) return true;
+            if (!d->initialValue) { return true; }
             // spec/61 §5.4/§7 CopyRetain (endphase-crash fix): a value-model materialised from a
             // sharing VIEW (at / obj.field / a container accessor) is OWNED — codegen retains its
             // shareable field handles so x holds its own refs; it must drop them at scope exit (else a
             // later member-store's release-old freed a handle the container still referenced:
             // mana_choice double-free). Lockstep with is_view_alias retain/drop in ast_compiler_stmt.cpp.
-            if (dynamic_cast<const AtExpr*>(d->initialValue.get())) return true;
+            if (dynamic_cast<const AtExpr*>(d->initialValue.get())) { return true; }
             // A DOTTED name (`obj.field`) is a view; a PLAIN name is a copy from
             // another local (spec/61 §7) — both share the field handles and after
             // the incref own their OWN references, so both must give them up at the end.  When that was missing
             // for the plain name, the next member store of the copy freed the
             // original's string (probe tests/test_value_model_copy_share.aiml).
-            if (dynamic_cast<const VariableExpr*>(d->initialValue.get())) return true;
+            if (dynamic_cast<const VariableExpr*>(d->initialValue.get())) { return true; }
             if (auto* c = dynamic_cast<CallExpr*>(d->initialValue.get())) {
                 // spec/61 §5.1: `{ clone: X }` / `{ copy: X }` produce a FRESH, INDEPENDENT owned
                 // value model → owned, dropped at scope exit (else the cloned heap leaks; probes
                 // 14/15/34). MUST stay in lockstep with modelOwnedInit in ast_compiler_stmt.cpp.
-                if (c->functionName == "sys.clone" || c->functionName == "sys.copy") return true;
-                if (endsWith(c->functionName, ".get_copy")) return true;
+                if (c->functionName == "sys.clone" || c->functionName == "sys.copy") { return true; }
+                if (endsWith(c->functionName, ".get_copy")) { return true; }
                 // spec/61 §4 (round5 Finding B / live-match server leak): `sys.deserialize(json, "T")`
                 // decodes a FRESH, INDEPENDENT owned value model (ser_decode allocates its string/
                 // container heap). Without an owned classification no scope-drop fires → the decoded
                 // heap leaks 71 B/call (probe class2_deser). get_copy (also a decode) proves the kind-0
                 // model-drop releases the decoded heap cleanly → classify sys.deserialize the same.
                 // MUST stay in lockstep with modelOwnedInit in ast_compiler_stmt.cpp.
-                if (c->functionName == "sys.deserialize") return true;
+                if (c->functionName == "sys.deserialize") { return true; }
                 // spec/61 return-ownership for VALUE models: a call to an `owns_return: true`
                 // function returns a freshly-built INDEPENDENT model (e.g. DeckService.list →
                 // DeckListResp in every RPC handler's `resp`). The caller owns it → drop at scope
@@ -123,10 +124,11 @@ struct Analyzer {
                 const std::string& fn = c->functionName;
                 size_t dp = fn.rfind('.');
                 std::string shortName = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
-                if (ctx.ownsReturnMatches(shortName, t)) return true;
+                if (ctx.ownsReturnMatches(shortName, t)) { return true; }
                 if ((shortName == "at" || shortName == "get" || shortName == "first" || shortName == "last")
-                    && !ctx.ownsReturnMatches(shortName, t))
-                    return true;   // CopyRetain view-accessor (lockstep with is_view_alias)
+                    && !ctx.ownsReturnMatches(shortName, t)) {
+                    return true;
+                }   // CopyRetain view-accessor (lockstep with is_view_alias)
             }
         }
         // spec/61: owned box `decl [x, ptr<T>, INIT]` where x owns the pointee → drop at scope
@@ -161,22 +163,25 @@ struct Analyzer {
                     // the same global rows. A kind-4 box-drop would free that shared buffer, so the
                     // next instance (or a later score call) double-frees it. Exclude cascade classes
                     // from the owned-box drop (they borrow; the global cascade store persists).
-                    && !ctx.cascadeClasses.count(boxed))
+                    && !ctx.cascadeClasses.count(boxed)) {
                     return true;
+                }
                 // Interface fat-pointer box (owns_return call only; you cannot `{ new: Iface }`):
                 // deep-freed by virtual dispatch on the concrete type at the drop site (kind 5).
                 // Only interface existence is checked here (fatPtrType is materialized lazily in
                 // resolveType — guaranteed set by the time visitDeclStmt registers the kind-5 drop,
                 // since it resolves this decl's type first; the codegen side null-guards regardless).
-                if (ctx.interfaces.count(boxed) > 0)
+                if (ctx.interfaces.count(boxed) > 0) {
                     return true;
+                }
                 // spec/61 §6.2 (round8 §4): a POD box — a plain class with NO heap fields — still
                 // OWNS its outer `new` allocation and gets a SHELL-ONLY kind-4 drop. Classify it as
                 // fresh-owned so that drop is not suppressed. classgroup/cascade borrows excluded.
                 // MUST stay in lockstep with the box-drop registration in visitDeclStmt.
                 if (bi != ctx.classes.end() && bi->second.type
-                    && !ctx.classGroupContainers.count(boxed) && !ctx.cascadeClasses.count(boxed))
+                    && !ctx.classGroupContainers.count(boxed) && !ctx.cascadeClasses.count(boxed)) {
                     return true;
+                }
             }
         }
         return false;
@@ -184,8 +189,8 @@ struct Analyzer {
 
     // ── Pass 1: assign ids + resources to all decls, recursively ────────────
     void assignIds(const BlockStmt* block) {
-        if (!block) return;
-        for (const auto& s : block->statements) assignIdsStmt(s.get());
+        if (!block) { return; }
+        for (const auto& s : block->statements) { assignIdsStmt(s.get()); }
     }
     void assignIdsStmt(const Stmt* s) {
         if (auto* d = dynamic_cast<const DeclStmt*>(s)) {
@@ -193,7 +198,7 @@ struct Analyzer {
             plan.declarations[d] = id;
             bool fresh = freshOwned(d);
             declFreshOwned[d] = fresh;
-            if (fresh) ownedResource[id] = nextRes++;
+            if (fresh) { ownedResource[id] = nextRes++; }
         } else if (auto* i = dynamic_cast<const IfStmt*>(s)) {
             assignIds(i->thenBranch.get());
             assignIds(i->elseBranch.get());
@@ -201,7 +206,7 @@ struct Analyzer {
             assignIds(w->body.get());
         } else if (auto* t = dynamic_cast<const TryStmt*>(s)) {
             assignIds(t->tryBlock.get());
-            for (auto* cb : t->catchBodies()) assignIds(cb);
+            for (auto* cb : t->catchBodies()) { assignIds(cb); }
         } else if (auto* b = dynamic_cast<const BlockStmt*>(s)) {
             assignIds(b);
         }
@@ -211,7 +216,7 @@ struct Analyzer {
     OwnershipId lookup(const std::string& name) const {
         for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
             auto f = it->find(name);
-            if (f != it->end()) return f->second;
+            if (f != it->end()) { return f->second; }
         }
         return NoOwnership;
     }
@@ -223,22 +228,25 @@ struct Analyzer {
     bool rebindDeepCopies(const std::string& type, const Expr* rhs) {
         auto ci = ctx.classes.find(type);
         if (ci == ctx.classes.end() || !ci->second.hasHeapFields || !ci->second.serNodesVar
-            || ctx.isRefcountModel(type))
+            || ctx.isRefcountModel(type)) {
             return false;
-        if (dynamic_cast<const AtExpr*>(rhs)) return true;
+        }
+        if (dynamic_cast<const AtExpr*>(rhs)) { return true; }
         if (auto* ce = dynamic_cast<const CallExpr*>(rhs)) {
             const std::string& fn = ce->functionName;
             size_t dp = fn.rfind('.');
             std::string sn = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
             // a FRESH owned result (producer / clone / copy / deserialize) is moved in (tests/lifetime/75)
             if (fn == "sys.clone" || fn == "sys.copy" || fn == "sys.deserialize" || sn == "get_copy"
-                || ctx.ownsReturnMatches(sn, type))
+                || ctx.ownsReturnMatches(sn, type)) {
                 return true;
+            }
             return (sn == "at" || sn == "get" || sn == "first" || sn == "last");
         }
         if (auto* ve = dynamic_cast<const VariableExpr*>(rhs)) {
-            if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos)
+            if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
                 return true;
+            }
             OwnershipId rid = lookup(ve->name);
             auto rt = slotType.find(rid);
             return rid != NoOwnership && rt != slotType.end() && rt->second == type;
@@ -247,15 +255,15 @@ struct Analyzer {
     }
 
     static std::string plainLocalTarget(const std::string& target) {
-        if (target.find('.') != std::string::npos) return "";
-        if (target.find('-') != std::string::npos) return "";
-        if (target.find('<') != std::string::npos) return "";
+        if (target.find('.') != std::string::npos) { return ""; }
+        if (target.find('-') != std::string::npos) { return ""; }
+        if (target.find('<') != std::string::npos) { return ""; }
         return target;
     }
 
     // ── Pass 2: forward flow ─────────────────────────────────────────────────
     FlowState analyzeBlock(const BlockStmt* block, FlowState in) {
-        if (!block) return in;
+        if (!block) { return in; }
         scopes.emplace_back();
         std::vector<OwnershipId> blockLocals;
         FlowState st = std::move(in);
@@ -264,13 +272,13 @@ struct Analyzer {
             st = analyzeStmt(s.get(), std::move(st), blockLocals);
         }
         plan.normalExits[block] = st;                    // BEFORE removing block-locals
-        for (OwnershipId id : blockLocals) st.slots.erase(id);
+        for (OwnershipId id : blockLocals) { st.slots.erase(id); }
         scopes.pop_back();
         return st;
     }
 
     FlowState analyzeStmt(const Stmt* s, FlowState st, std::vector<OwnershipId>& blockLocals) {
-        if (!st.reachable) return st;
+        if (!st.reachable) { return st; }
         if (auto* d = dynamic_cast<const DeclStmt*>(s)) {
             OwnershipId id = plan.declarations.at(d);
             scopes.back()[d->varName] = id;
@@ -312,28 +320,30 @@ struct Analyzer {
                             std::string bt;
                             auto bid = lookup(base);
                             auto tyIt = slotType.find(bid);
-                            if (tyIt != slotType.end()) bt = tyIt->second;
+                            if (tyIt != slotType.end()) { bt = tyIt->second; }
                             if (bt.rfind("ptr<", 0) == 0 || bt.rfind("shared<", 0) == 0) {
                                 size_t lt = bt.find('<');
-                                if (lt != std::string::npos && bt.back() == '>') bt = bt.substr(lt + 1, bt.size() - lt - 2);
+                                if (lt != std::string::npos && bt.back() == '>') { bt = bt.substr(lt + 1, bt.size() - lt - 2); }
                             }
                             auto ci = ctx.classes.find(bt);
                             if (ci != ctx.classes.end()) {
                                 auto mit = ci->second.members.find(field);
                                 if (mit != ci->second.members.end()
-                                    && mit->second.typeName.rfind("ref<", 0) == 0)
+                                    && mit->second.typeName.rfind("ref<", 0) == 0) {
                                     refField = true;
+                                }
                             }
                         }
                     }
                     Origin srcO = Origin::Unknown;
                     OwnershipId sid = NoOwnership;
-                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get()))
+                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get())) {
                         if (v->name.find('.') == std::string::npos && v->name.find('<') == std::string::npos) {
                             sid = lookup(v->name);
                             auto it = st.slots.find(sid);
-                            if (it != st.slots.end()) srcO = it->second.origin;
+                            if (it != st.slots.end()) { srcO = it->second.origin; }
                         }
+                    }
                     StatementPlan sp;
                     // A ref<T> (weak) target never moves the source; a copy into it is neither Move nor a
                     // deep-copy of an owned heap — treat as DeepCopy (no source consumption downstream).
@@ -350,8 +360,9 @@ struct Analyzer {
                     {
                         auto tyIt = slotType.find(sid);
                         if (kManagedStringLocals && sid != NoOwnership
-                            && tyIt != slotType.end() && tyIt->second == "string")
+                            && tyIt != slotType.end() && tyIt->second == "string") {
                             sp.transfer = Transfer::DeepCopy;
+                        }
                         // spec/61 §4.2/§4.4.5: a VALUE-MODEL local with heap fields stored into a model
                         // FIELD must be a DEEP COPY (independent), not a shallow Move. A Move shallow-
                         // copies the struct (aliasing the source's container/string heap) and marks the
@@ -366,12 +377,14 @@ struct Analyzer {
                         else if (sid != NoOwnership && tyIt != slotType.end()) {
                             auto ci = ctx.classes.find(tyIt->second);
                             if (ci != ctx.classes.end() && ci->second.hasHeapFields
-                                && ci->second.serNodesVar && !ctx.isRefcountModel(tyIt->second))
+                                && ci->second.serNodesVar && !ctx.isRefcountModel(tyIt->second)) {
                                 sp.transfer = Transfer::DeepCopy;
+                            }
                             // spec/61 §5: named container assignment shares its handle.
                             // The source stays live; codegen retains before releasing the old field.
-                            else if (ctx.memV3 && ctx.isMemV3ContainerHandle(tyIt->second))
+                            else if (ctx.memV3 && ctx.isMemV3ContainerHandle(tyIt->second)) {
                                 sp.transfer = Transfer::Share;
+                            }
                         }
                     }
                     plan.statements[set] = sp;
@@ -386,7 +399,7 @@ struct Analyzer {
                 }
             }
             std::string tgt = set->target;
-            if (tgt.rfind("<.", 0) == 0) tgt.clear();     // member store → not a plain-local rebind
+            if (tgt.rfind("<.", 0) == 0) { tgt.clear(); }     // member store → not a plain-local rebind
             std::string local = plainLocalTarget(tgt);
             if (!local.empty()) {
                 OwnershipId id = lookup(local);
@@ -395,8 +408,9 @@ struct Analyzer {
                     // ownership (the RHS may be a shared view of another owner's heap → the
                     // slot's registered drop must NOT fire, else double-free).
                     bool selfAssign = false;
-                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get()))
+                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get())) {
                         selfAssign = (v->name == local);
+                    }
                     if (!selfAssign) {
                         auto it = st.slots.find(id);
                         auto tyIt = slotType.find(id);
@@ -405,12 +419,14 @@ struct Analyzer {
                         // spec/61 §5: a container-handle local rebound from another plain local shares
                         // (codegen increfs) → the slot holds its own reference and keeps its drop.
                         bool handleShare = false;
-                        if (ctx.memV3 && tyIt != slotType.end() && ctx.isMemV3ContainerHandle(tyIt->second))
-                            if (auto* rv = dynamic_cast<const VariableExpr*>(set->value.get()))
+                        if (ctx.memV3 && tyIt != slotType.end() && ctx.isMemV3ContainerHandle(tyIt->second)) {
+                            if (auto* rv = dynamic_cast<const VariableExpr*>(set->value.get())) {
                                 if (rv->name.find('.') == std::string::npos && rv->name.find('<') == std::string::npos) {
                                     auto rt = slotType.find(lookup(rv->name));
                                     handleShare = rt != slotType.end() && ctx.isMemV3ContainerHandle(rt->second);
                                 }
+                            }
+                        }
                         if (isString || handleShare) {
                             // §7: a managed string local stays Owned across a rebind — codegen
                             // dup's a borrowed RHS / moves an owned temp, so the slot always holds an
@@ -441,8 +457,9 @@ struct Analyzer {
                                 keepBoxOwned = freshBox && it->second.origin == Origin::Owned;
                             }
                             plan.statements[set].rebindReleaseOld = indep && it->second.origin == Origin::Owned;
-                            if (!indep && !keepBoxOwned && it->second.origin == Origin::Owned)
-                                it->second.origin = Origin::Unknown;   // rebound → not provably owned
+                            if (!indep && !keepBoxOwned && it->second.origin == Origin::Owned) {
+                                it->second.origin = Origin::Unknown;
+                            }   // rebound → not provably owned
                         }
                     }
                 }
@@ -459,7 +476,7 @@ struct Analyzer {
             for (int guard = 0; guard < 10000; ++guard) {
                 FlowState back = analyzeBlock(wh->body.get(), head);
                 FlowState next = joinStates(st, back);
-                if (sameState(next, head)) return next;
+                if (sameState(next, head)) { return next; }
                 head = std::move(next);
             }
             plan.suppressFunctionDrops = true;   // did not converge → suppress all new drops
@@ -469,10 +486,11 @@ struct Analyzer {
             // the catch may be entered from any point of the try body → start from the join
             FlowState done = t->tryBlock ? analyzeBlock(t->tryBlock.get(), st) : st;
             auto bodies = t->catchBodies();
-            if (bodies.empty()) return done;
+            if (bodies.empty()) { return done; }
             FlowState caught = analyzeBlock(bodies[0], joinStates(st, done));
-            for (size_t ci = 1; ci < bodies.size(); ++ci)
+            for (size_t ci = 1; ci < bodies.size(); ++ci) {
                 caught = joinStates(caught, analyzeBlock(bodies[ci], joinStates(st, done)));
+            }
             return joinStates(done, caught);
         }
         if (auto* b = dynamic_cast<const BlockStmt*>(s)) {

@@ -43,49 +43,56 @@ inline bool isQueryName(const std::string& m) {
 // name is not retired on that type.  `cls` is the receiver's type name (ptr<>/ref<> stripped).
 // cascade<T> is outside spec/71 and never matches.
 inline std::string retiredMethod(const std::string& cls, const std::string& m) {
-    if (startsWith(cls, "cascade<")) return "";
-    if (hasQueryProperties(cls) && isQueryName(m))
+    if (startsWith(cls, "cascade<")) { return ""; }
+    if (hasQueryProperties(cls) && isQueryName(m)) {
         return "the property `." + m + "` (spec/71 §2: queries are properties)";
+    }
     const bool seq = isList(cls) || isTypedBuffer(cls) || isTensor(cls);
     if ((m == "size" || m == "length") &&
-        (isList(cls) || isHashmap(cls) || isAnyBuffer(cls) || isTensor(cls) || isCode(cls)))
+        (isList(cls) || isHashmap(cls) || isAnyBuffer(cls) || isTensor(cls) || isCode(cls))) {
         return "the property `.len`";
-    if (m == "count" && (isList(cls) || isTypedBuffer(cls)))
-        return "the property `.len` for the element count, or `count_of(v)` for the occurrences of v";
-    if (m == "get" && seq)
-        return "`{ at: [<seq>, <index>] }`";
-    if ((m == "set" || m == "put" || m == "replace") && (isList(cls) || isTensor(cls)))
-        return "`idx: [<seq>, <index>, <value>]`";
-    if (isMap(cls) || isHashmap(cls)) {
-        if (m == "put")      return "`set(k, v)`";
-        if (m == "contains") return "`has(k)`";
-        if (m == "remove")   return "`delete(k)`";
     }
-    if (isHashmap(cls) && m == "add") return "`incr(k, d)`";
-    if (isAnyBuffer(cls) && m == "append") return "`extend(other)`";
-    if (isStore(cls) && m == "insert") return "`add(r)`";
-    if (isVecStore(cls) && m == "insert") return "`set(k, vec)`";
-    if (isTimeSeries(cls) && m == "at") return "`at_time(t)`";
-    if (isGpuObject(cls) && m == "delete") return "`free()`";
+    if (m == "count" && (isList(cls) || isTypedBuffer(cls))) {
+        return "the property `.len` for the element count, or `count_of(v)` for the occurrences of v";
+    }
+    if (m == "get" && seq) {
+        return "`{ at: [<seq>, <index>] }`";
+    }
+    if ((m == "set" || m == "put" || m == "replace") && (isList(cls) || isTensor(cls))) {
+        return "`idx: [<seq>, <index>, <value>]`";
+    }
+    if (isMap(cls) || isHashmap(cls)) {
+        if (m == "put")      { return "`set(k, v)`"; }
+        if (m == "contains") { return "`has(k)`"; }
+        if (m == "remove")   { return "`delete(k)`"; }
+    }
+    if (isHashmap(cls) && m == "add") { return "`incr(k, d)`"; }
+    if (isAnyBuffer(cls) && m == "append") { return "`extend(other)`"; }
+    if (isStore(cls) && m == "insert") { return "`add(r)`"; }
+    if (isVecStore(cls) && m == "insert") { return "`set(k, vec)`"; }
+    if (isTimeSeries(cls) && m == "at") { return "`at_time(t)`"; }
+    if (isGpuObject(cls) && m == "delete") { return "`free()`"; }
     return "";
 }
 
 // spec/71 §8 for properties: `b.count` / `t.size` read as a property.
 inline std::string retiredProperty(const std::string& cls, const std::string& p) {
-    if (startsWith(cls, "cascade<")) return "";
+    if (startsWith(cls, "cascade<")) { return ""; }
     if ((p == "size" || p == "length") &&
-        (isList(cls) || isHashmap(cls) || isAnyBuffer(cls) || isTensor(cls) || isCode(cls)))
+        (isList(cls) || isHashmap(cls) || isAnyBuffer(cls) || isTensor(cls) || isCode(cls))) {
         return "the property `.len`";
-    if (p == "count" && (isList(cls) || isTypedBuffer(cls)))
+    }
+    if (p == "count" && (isList(cls) || isTypedBuffer(cls))) {
         return "the property `.len`";
+    }
     return "";
 }
 
 // spec/71 §8 for namespace functions.
 inline std::string retiredFunction(const std::string& ns, const std::string& fn) {
-    if (ns == "storage" && fn == "remove") return "`storage.delete(k)`";
-    if (ns == "storage" && fn == "session_remove") return "`storage.session_delete(k)`";
-    if (ns == "yaml" && fn == "size") return "`yaml.len(node)`";
+    if (ns == "storage" && fn == "remove") { return "`storage.delete(k)`"; }
+    if (ns == "storage" && fn == "session_remove") { return "`storage.session_delete(k)`"; }
+    if (ns == "yaml" && fn == "size") { return "`yaml.len(node)`"; }
     return "";
 }
 

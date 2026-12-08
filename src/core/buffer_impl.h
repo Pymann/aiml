@@ -198,7 +198,7 @@ namespace BufferImpl {
         
         llvm::StructType* structTy = llvm::cast<llvm::StructType>(type);
         std::string className;
-        if (structTy->hasName()) className = structTy->getName().str();
+        if (structTy->hasName()) { className = structTy->getName().str(); }
         
         if (className.empty() || !ctx.classes.count(className)) {
              return read(ctx, bufPtr, type);

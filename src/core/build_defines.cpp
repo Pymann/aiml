@@ -34,17 +34,17 @@ std::set<std::string>& readers() {
 enum class Kind { Bool, Int, Float, String, List, Map, Null };
 
 Kind kindOf(const YAML::Node& n) {
-    if (!n || n.IsNull()) return Kind::Null;
-    if (n.IsSequence()) return Kind::List;
-    if (n.IsMap()) return Kind::Map;
-    if (n.Tag() == "!") return Kind::String;               // "quoted"
+    if (!n || n.IsNull()) { return Kind::Null; }
+    if (n.IsSequence()) { return Kind::List; }
+    if (n.IsMap()) { return Kind::Map; }
+    if (n.Tag() == "!") { return Kind::String; }               // "quoted"
     const std::string& s = n.Scalar();
-    if (s == "true" || s == "false") return Kind::Bool;
-    if (s.empty() || s == "null" || s == "~" || s == "Null" || s == "NULL") return Kind::Null;
+    if (s == "true" || s == "false") { return Kind::Bool; }
+    if (s.empty() || s == "null" || s == "~" || s == "Null" || s == "NULL") { return Kind::Null; }
     static const std::regex intRe(R"(^[-+]?[0-9]+$)");
     static const std::regex floatRe(R"(^[-+]?([0-9]+\.[0-9]*|\.[0-9]+|[0-9]+)([eE][-+]?[0-9]+)?$)");
-    if (std::regex_match(s, intRe)) return Kind::Int;
-    if (std::regex_match(s, floatRe)) return Kind::Float;
+    if (std::regex_match(s, intRe)) { return Kind::Int; }
+    if (std::regex_match(s, floatRe)) { return Kind::Float; }
     return Kind::String;                                   // a bare word, as YAML reads it
 }
 
@@ -72,7 +72,7 @@ bool mentions(const std::string& text, const std::string& name) {
     while ((at = text.find(name, at)) != std::string::npos) {
         const bool before = at == 0 || !isId(text[at - 1]);
         const bool after = at + name.size() >= text.size() || !isId(text[at + name.size()]);
-        if (before && after) return true;
+        if (before && after) { return true; }
         at += name.size();
     }
     return false;
@@ -81,7 +81,7 @@ bool mentions(const std::string& text, const std::string& name) {
 std::string quoteString(const std::string& s) {
     std::string out = "\"";
     for (char c : s) {
-        if (c == '"' || c == '\\') out += '\\';
+        if (c == '"' || c == '\\') { out += '\\'; }
         if (c == '\n') { out += "\\n"; continue; }
         if (c == '\t') { out += "\\t"; continue; }
         out += c;
@@ -99,7 +99,7 @@ bool intRange(const std::string& type, IntRange& r) {
         {"u32", {0, 4294967295.0L}},     {"u64", {0, 18446744073709551615.0L}},
     };
     auto it = m.find(type);
-    if (it == m.end()) return false;
+    if (it == m.end()) { return false; }
     r = it->second;
     return true;
 }
@@ -109,7 +109,7 @@ std::string literalFor(const YAML::Node& v, const std::string& type, std::string
     const Kind k = kindOf(v);
     IntRange r{};
     if (type == "bool") {
-        if (k == Kind::Bool) return v.Scalar();
+        if (k == Kind::Bool) { return v.Scalar(); }
         why = kindName(k) + std::string(" is no bool");
         return "";
     }
@@ -118,13 +118,13 @@ std::string literalFor(const YAML::Node& v, const std::string& type, std::string
         long double n = std::strtold(v.Scalar().c_str(), nullptr);
         if (n < r.lo || n > r.hi) { why = v.Scalar() + " is out of the range of " + type; return ""; }
         std::string s = v.Scalar();
-        if (!s.empty() && s[0] == '+') s.erase(0, 1);
+        if (!s.empty() && s[0] == '+') { s.erase(0, 1); }
         return s;
     }
     if (type == "f32" || type == "f64") {
         if (k != Kind::Int && k != Kind::Float) { why = kindName(k) + std::string(" is no number"); return ""; }
         std::string s = v.Scalar();
-        if (s.find_first_of(".eE") == std::string::npos) s += ".0";
+        if (s.find_first_of(".eE") == std::string::npos) { s += ".0"; }
         return s;
     }
     if (type == "string") {
@@ -181,8 +181,8 @@ std::string inferType(const YAML::Node& v, std::string& why) {
     if (k == Kind::List || k == Kind::Map) {
         std::string elem;
         std::vector<YAML::Node> vals;
-        if (k == Kind::List) for (const auto& e : v) vals.push_back(e);
-        else for (auto it = v.begin(); it != v.end(); ++it) vals.push_back(it->second);
+        if (k == Kind::List) { for (const auto& e : v) { vals.push_back(e); } }
+        else { for (auto it = v.begin(); it != v.end(); ++it) { vals.push_back(it->second); } }
         if (vals.empty()) { why = "an empty " + std::string(k == Kind::List ? "array" : "object") +
                                   " says no element type — declare the global"; return ""; }
         for (const auto& e : vals) {
@@ -194,7 +194,7 @@ std::string inferType(const YAML::Node& v, std::string& why) {
         return k == Kind::List ? "list<" + elem + ">" : "map<string:" + elem + ">";
     }
     std::string t = scalarType(k);
-    if (t.empty()) why = kindName(k) + std::string(" has no type");
+    if (t.empty()) { why = kindName(k) + std::string(" has no type"); }
     return t;
 }
 
@@ -211,7 +211,7 @@ bool sameValue(const CVal& a, const CVal& b, bool& comparable) {
     comparable = true;
     const bool na = a.kind == Kind::Int || a.kind == Kind::Float;
     const bool nb = b.kind == Kind::Int || b.kind == Kind::Float;
-    if (na && nb) return std::strtold(a.text.c_str(), nullptr) == std::strtold(b.text.c_str(), nullptr);
+    if (na && nb) { return std::strtold(a.text.c_str(), nullptr) == std::strtold(b.text.c_str(), nullptr); }
     if (a.kind != b.kind) { comparable = false; return false; }
     return a.text == b.text;
 }
@@ -219,7 +219,7 @@ bool sameValue(const CVal& a, const CVal& b, bool& comparable) {
 CVal cvalOf(const YAML::Node& n) {
     CVal v;
     v.kind = kindOf(n);
-    if (n.IsScalar()) v.text = n.Scalar();
+    if (n.IsScalar()) { v.text = n.Scalar(); }
     return v;
 }
 
@@ -249,12 +249,12 @@ bool evalCond(const YAML::Node& cond, const ConstTable& tab, CVal& out, std::str
         const std::string op = cond.begin()->first.Scalar();
         const YAML::Node arg = cond.begin()->second;
         std::vector<YAML::Node> args;
-        if (arg.IsSequence()) for (const auto& a : arg) args.push_back(a);
-        else args.push_back(arg);
+        if (arg.IsSequence()) { for (const auto& a : arg) { args.push_back(a); } }
+        else { args.push_back(arg); }
         if (op == "not" || op == "!") {
             if (args.size() != 1) { err = "`not` takes one operand"; return false; }
             CVal v;
-            if (!evalCond(args[0], tab, v, err)) return false;
+            if (!evalCond(args[0], tab, v, err)) { return false; }
             if (v.kind != Kind::Bool) { err = "`not` of " + std::string(kindName(v.kind)); return false; }
             out = {Kind::Bool, truthy(v) ? "false" : "true"};
             return true;
@@ -264,7 +264,7 @@ bool evalCond(const YAML::Node& cond, const ConstTable& tab, CVal& out, std::str
             bool acc = isAnd;
             for (const auto& a : args) {
                 CVal v;
-                if (!evalCond(a, tab, v, err)) return false;
+                if (!evalCond(a, tab, v, err)) { return false; }
                 if (v.kind != Kind::Bool) { err = "`" + op + "` of " + kindName(v.kind); return false; }
                 acc = isAnd ? (acc && truthy(v)) : (acc || truthy(v));
             }
@@ -274,7 +274,7 @@ bool evalCond(const YAML::Node& cond, const ConstTable& tab, CVal& out, std::str
         if (op == "eq" || op == "neq") {
             if (args.size() != 2) { err = "`" + op + "` takes two operands"; return false; }
             CVal a, b;
-            if (!evalCond(args[0], tab, a, err) || !evalCond(args[1], tab, b, err)) return false;
+            if (!evalCond(args[0], tab, a, err) || !evalCond(args[1], tab, b, err)) { return false; }
             bool comparable = true;
             bool same = sameValue(a, b, comparable);
             if (!comparable) { err = std::string("`") + op + "` of " + kindName(a.kind) + " and " +
@@ -293,7 +293,7 @@ std::vector<std::string> splitLines(const std::string& text) {
     std::string cur;
     for (char c : text) {
         if (c == '\n') { lines.push_back(cur); cur.clear(); }
-        else cur += c;
+        else { cur += c; }
     }
     lines.push_back(cur);   // the part after the last newline (may be "")
     return lines;
@@ -303,7 +303,7 @@ std::string joinLines(const std::vector<std::string>& lines) {
     std::string out;
     for (size_t i = 0; i < lines.size(); ++i) {
         out += lines[i];
-        if (i + 1 < lines.size()) out += '\n';
+        if (i + 1 < lines.size()) { out += '\n'; }
     }
     return out;
 }
@@ -312,20 +312,23 @@ ConstTable tableFor(const YAML::Node& doc) {
     ConstTable tab;
     {
         std::lock_guard<std::mutex> g(g_mu);
-        for (const auto& [name, v] : defines())
-            if (v.IsScalar()) tab.values[name] = cvalOf(v);
+        for (const auto& [name, v] : defines()) {
+            if (v.IsScalar()) { tab.values[name] = cvalOf(v); }
+        }
     }
     for (const auto& item : doc) {
-        if (!item.IsMap() || !item["decl"] || !item["decl"].IsSequence()) continue;
+        if (!item.IsMap() || !item["decl"] || !item["decl"].IsSequence()) { continue; }
         const YAML::Node d = item["decl"];
-        if (d.size() < 1 || !d[0].IsScalar()) continue;
+        if (d.size() < 1 || !d[0].IsScalar()) { continue; }
         const std::string name = d[0].Scalar();
-        if (tab.values.count(name)) continue;               // a define wins (F72-4)
+        if (tab.values.count(name)) { continue; }               // a define wins (F72-4)
         bool isConst = d.size() >= 4 && d[3].IsMap() && d[3]["const"] && d[3]["const"].Scalar() == "true";
-        if (isConst && d.size() >= 3 && d[2].IsScalar() && kindOf(d[2]) != Kind::Null)
+        if (isConst && d.size() >= 3 && d[2].IsScalar() && kindOf(d[2]) != Kind::Null) {
             tab.values[name] = cvalOf(d[2]);
-        else
+        }
+        else {
             tab.nonConst.insert(name);
+        }
     }
     return tab;
 }
@@ -336,13 +339,13 @@ std::string loc(const std::string& where, int line0) { return where + ":" + std:
 int resolveOneWhen(std::vector<std::string>& lines, const std::string& where) {
     YAML::Node doc;
     try { doc = YAML::Load(joinLines(lines)); } catch (const std::exception&) { return 0; }
-    if (!doc.IsSequence()) return 0;
+    if (!doc.IsSequence()) { return 0; }
     std::vector<int> starts;
-    for (const auto& item : doc) starts.push_back(item.Mark().line);
+    for (const auto& item : doc) { starts.push_back(item.Mark().line); }
     const int nlines = static_cast<int>(lines.size());
     for (size_t i = 0; i < doc.size(); ++i) {
         const YAML::Node item = doc[i];
-        if (!item.IsMap() || !item["when"]) continue;
+        if (!item.IsMap() || !item["when"]) { continue; }
         const int wStart = starts[i];
         const int wEnd = (i + 1 < starts.size() ? starts[i + 1] : nlines) - 1;
         const YAML::Node w = item["when"];
@@ -352,7 +355,7 @@ int resolveOneWhen(std::vector<std::string>& lines, const std::string& where) {
         }
         for (const char* key : {"then", "else"}) {
             const YAML::Node b = w[key];
-            if (!b) continue;
+            if (!b) { continue; }
             if (!b.IsSequence()) {
                 LOG_ERROR(loc(where, wStart) + "`when:` `" + key + ":` is a list of declarations (spec/72 F72-11)");
                 return -1;
@@ -386,12 +389,13 @@ int resolveOneWhen(std::vector<std::string>& lines, const std::string& where) {
         // Where an item ends: before the next item, the next key of `when:`, the next
         // top-level item.
         std::vector<int> bounds = {wEnd + 1};
-        for (auto it = w.begin(); it != w.end(); ++it) bounds.push_back(it->first.Mark().line);
-        for (const char* key : {"then", "else"})
-            if (w[key]) for (const auto& e : w[key]) bounds.push_back(e.Mark().line);
+        for (auto it = w.begin(); it != w.end(); ++it) { bounds.push_back(it->first.Mark().line); }
+        for (const char* key : {"then", "else"}) {
+            if (w[key]) { for (const auto& e : w[key]) { bounds.push_back(e.Mark().line); } }
+        }
         std::sort(bounds.begin(), bounds.end());
         std::vector<std::string> next(lines.begin(), lines.end());
-        for (int ln = wStart; ln <= wEnd && ln < nlines; ++ln) next[ln].clear();
+        for (int ln = wStart; ln <= wEnd && ln < nlines; ++ln) { next[ln].clear(); }
         if (chosen) {
             for (const auto& e : chosen) {
                 const int s = e.Mark().line;
@@ -403,11 +407,11 @@ int resolveOneWhen(std::vector<std::string>& lines, const std::string& where) {
                     return -1;
                 }
                 int e2 = wEnd;
-                for (int b : bounds) if (b > s) { e2 = std::min(e2, b - 1); break; }
+                for (int b : bounds) { if (b > s) { e2 = std::min(e2, b - 1); break; } }
                 for (int ln = s; ln <= e2; ++ln) {
                     const std::string& src = lines[ln];
                     size_t strip = 0;
-                    while (strip < static_cast<size_t>(dash) && strip < src.size() && src[strip] == ' ') ++strip;
+                    while (strip < static_cast<size_t>(dash) && strip < src.size() && src[strip] == ' ') { ++strip; }
                     next[ln] = src.substr(strip);
                 }
             }
@@ -458,16 +462,18 @@ std::string definesKey() {
 
 void definesNoteReader(const std::string& text) {
     std::lock_guard<std::mutex> g(g_mu);
-    for (const auto& [name, v] : defines())
-        if (!readers().count(name) && mentions(text, name)) readers().insert(name);
+    for (const auto& [name, v] : defines()) {
+        if (!readers().count(name) && mentions(text, name)) { readers().insert(name); }
+    }
 }
 
 void definesReportUnread() {
     std::lock_guard<std::mutex> g(g_mu);
-    for (const auto& [name, v] : defines())
+    for (const auto& [name, v] : defines()) {
         if (!readers().count(name))
             LOG_WARNING("define '" + name + "' is read by no file of this compilation — a misspelt "
                         "name? (spec/72 F72-8)");
+    }
 }
 
 bool applyBuildConstants(const std::string& text, const std::string& where, std::string& out, bool& changed) {
@@ -479,14 +485,14 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
         haveDefines = !defines().empty();
     }
     definesNoteReader(text);
-    if (!haveDefines && text.find("when") == std::string::npos) return true;
+    if (!haveDefines && text.find("when") == std::string::npos) { return true; }
 
     std::vector<std::string> lines = splitLines(text);
     // F72-11: every top-level `when:`, also the ones a chosen branch brings.
     for (int guard = 0; guard < 256; ++guard) {
         int r = resolveOneWhen(lines, where);
-        if (r < 0) return false;
-        if (r == 0) break;
+        if (r < 0) { return false; }
+        if (r == 0) { break; }
         changed = true;
     }
     if (haveDefines) {
@@ -501,15 +507,15 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
         std::set<std::string> declared;
         if (doc.IsSequence()) {
             std::vector<int> starts;
-            for (const auto& item : doc) starts.push_back(item.Mark().line);
+            for (const auto& item : doc) { starts.push_back(item.Mark().line); }
             for (size_t i = 0; i < doc.size(); ++i) {
                 const YAML::Node item = doc[i];
-                if (!item.IsMap() || !item["decl"] || !item["decl"].IsSequence()) continue;
+                if (!item.IsMap() || !item["decl"] || !item["decl"].IsSequence()) { continue; }
                 const YAML::Node d = item["decl"];
-                if (d.size() < 2 || !d[0].IsScalar() || !d[1].IsScalar()) continue;
+                if (d.size() < 2 || !d[0].IsScalar() || !d[1].IsScalar()) { continue; }
                 const std::string name = d[0].Scalar(), type = d[1].Scalar();
                 auto it = defs.find(name);
-                if (it == defs.end()) continue;
+                if (it == defs.end()) { continue; }
                 declared.insert(name);
                 std::string why;
                 const std::string lit = literalFor(it->second, type, why);
@@ -521,14 +527,14 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
                 // F72-4: the declaration, with the define's value, const.  Its lines stay lines.
                 const int s = starts[i];
                 const int e = (i + 1 < starts.size() ? starts[i + 1] : static_cast<int>(lines.size())) - 1;
-                for (int ln = s; ln <= e && ln < static_cast<int>(lines.size()); ++ln) lines[ln].clear();
+                for (int ln = s; ln <= e && ln < static_cast<int>(lines.size()); ++ln) { lines[ln].clear(); }
                 lines[s] = "- decl: [" + name + ", " + type + ", " + lit + ", { const: true }]";
                 changed = true;
             }
         }
         // F72-3/5: the defines this file names and does not declare, appended (no line moves).
         for (const auto& [name, v] : defs) {
-            if (declared.count(name) || !mentions(current, name)) continue;
+            if (declared.count(name) || !mentions(current, name)) { continue; }
             std::string why;
             const std::string type = inferType(v, why);
             const std::string lit = type.empty() ? "" : literalFor(v, type, why);
@@ -536,13 +542,13 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
                 LOG_ERROR(where + ": define '" + name + "': " + why + " (spec/72 F72-5)");
                 return false;
             }
-            if (!lines.empty() && !lines.back().empty()) lines.push_back("");
+            if (!lines.empty() && !lines.back().empty()) { lines.push_back(""); }
             lines.back() = "- decl: [" + name + ", " + type + ", " + lit + ", { const: true }]";
             lines.push_back("");
             changed = true;
         }
     }
-    if (changed) out = joinLines(lines);
+    if (changed) { out = joinLines(lines); }
     return true;
 }
 
@@ -555,18 +561,18 @@ using namespace AIML::AST;
 struct AstTable { std::map<std::string, CVal> values; };
 
 bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
-    if (!e) return false;
+    if (!e) { return false; }
     if (auto* lit = dynamic_cast<const LiteralExpr*>(e)) {
         std::string v = lit->value;
         if (lit->type == "string") {
-            if (v.size() >= 2 && v.front() == '"' && v.back() == '"') v = v.substr(1, v.size() - 2);
+            if (v.size() >= 2 && v.front() == '"' && v.back() == '"') { v = v.substr(1, v.size() - 2); }
             out = {Kind::String, v};
             return true;
         }
         if (lit->type == "unknown" || lit->type.empty()) {   // a plain scalar, typed later
             YAML::Node n(v);
             const Kind k = kindOf(n);
-            if (k == Kind::Null || k == Kind::String) return false;
+            if (k == Kind::Null || k == Kind::String) { return false; }
             out = {k, v};
             return true;
         }
@@ -577,23 +583,23 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
     }
     if (auto* var = dynamic_cast<const VariableExpr*>(e)) {
         auto it = tab.values.find(var->name);
-        if (it == tab.values.end()) return false;
+        if (it == tab.values.end()) { return false; }
         out = it->second;
         return true;
     }
     if (auto* un = dynamic_cast<const UnaryExpr*>(e)) {
-        if (un->op != "not" && un->op != "!") return false;
+        if (un->op != "not" && un->op != "!") { return false; }
         CVal v;
-        if (!evalExpr(un->operand.get(), tab, v) || v.kind != Kind::Bool) return false;
+        if (!evalExpr(un->operand.get(), tab, v) || v.kind != Kind::Bool) { return false; }
         out = {Kind::Bool, truthy(v) ? "false" : "true"};
         return true;
     }
     if (auto* bin = dynamic_cast<const BinaryExpr*>(e)) {
         CVal a, b;
-        if (!evalExpr(bin->lhs.get(), tab, a) || !evalExpr(bin->rhs.get(), tab, b)) return false;
+        if (!evalExpr(bin->lhs.get(), tab, a) || !evalExpr(bin->rhs.get(), tab, b)) { return false; }
         const std::string& op = bin->op;
         if (op == "and" || op == "&&" || op == "or" || op == "||") {
-            if (a.kind != Kind::Bool || b.kind != Kind::Bool) return false;
+            if (a.kind != Kind::Bool || b.kind != Kind::Bool) { return false; }
             const bool r = (op == "and" || op == "&&") ? (truthy(a) && truthy(b)) : (truthy(a) || truthy(b));
             out = {Kind::Bool, r ? "true" : "false"};
             return true;
@@ -601,7 +607,7 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
         if (op == "eq" || op == "neq") {
             bool comparable = true;
             const bool same = sameValue(a, b, comparable);
-            if (!comparable) return false;
+            if (!comparable) { return false; }
             out = {Kind::Bool, (same == (op == "eq")) ? "true" : "false"};
             return true;
         }
@@ -612,12 +618,12 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
 void foldBlock(BlockStmt* blk, const AstTable& tab);
 
 void foldStmt(Stmt* s, const AstTable& tab) {
-    if (!s) return;
+    if (!s) { return; }
     if (auto* is = dynamic_cast<IfStmt*>(s)) {
         CVal v;
         if (evalExpr(is->condition.get(), tab, v) && v.kind == Kind::Bool) {
-            if (truthy(v)) is->elseBranch.reset();
-            else if (is->thenBranch) is->thenBranch->statements.clear();
+            if (truthy(v)) { is->elseBranch.reset(); }
+            else if (is->thenBranch) { is->thenBranch->statements.clear(); }
         }
         foldBlock(is->thenBranch.get(), tab);
         foldBlock(is->elseBranch.get(), tab);
@@ -626,33 +632,34 @@ void foldStmt(Stmt* s, const AstTable& tab) {
     if (auto* ws = dynamic_cast<WhileStmt*>(s)) { foldBlock(ws->body.get(), tab); return; }
     if (auto* ts = dynamic_cast<TryStmt*>(s)) {
         foldBlock(ts->tryBlock.get(), tab);
-        for (auto* b : ts->catchBodies()) foldBlock(b, tab);
+        for (auto* b : ts->catchBodies()) { foldBlock(b, tab); }
         return;
     }
-    if (auto* bs = dynamic_cast<BlockStmt*>(s)) foldBlock(bs, tab);
+    if (auto* bs = dynamic_cast<BlockStmt*>(s)) { foldBlock(bs, tab); }
 }
 
 void foldBlock(BlockStmt* blk, const AstTable& tab) {
-    if (!blk) return;
-    for (auto& st : blk->statements) foldStmt(st.get(), tab);
+    if (!blk) { return; }
+    for (auto& st : blk->statements) { foldStmt(st.get(), tab); }
 }
 
 }  // namespace
 
 void foldConstantIfs(Program* prog) {
-    if (!prog) return;
+    if (!prog) { return; }
     AstTable tab;
     for (const auto& n : prog->declarations) {
         auto* d = dynamic_cast<DeclStmt*>(n.get());
-        if (!d || !d->is_const) continue;
+        if (!d || !d->is_const) { continue; }
         CVal v;
-        if (evalExpr(d->initialValue.get(), AstTable{}, v)) tab.values[d->varName] = v;
+        if (evalExpr(d->initialValue.get(), AstTable{}, v)) { tab.values[d->varName] = v; }
     }
-    if (tab.values.empty()) return;
+    if (tab.values.empty()) { return; }
     for (const auto& n : prog->declarations) {
-        if (auto* f = dynamic_cast<FunctionDecl*>(n.get())) foldBlock(f->body.get(), tab);
-        else if (auto* c = dynamic_cast<ClassDecl*>(n.get()))
-            for (auto& m : c->methods) foldBlock(m->body.get(), tab);
+        if (auto* f = dynamic_cast<FunctionDecl*>(n.get())) { foldBlock(f->body.get(), tab); }
+        else if (auto* c = dynamic_cast<ClassDecl*>(n.get())) {
+            for (auto& m : c->methods) { foldBlock(m->body.get(), tab); }
+        }
     }
 }
 

@@ -58,7 +58,7 @@ static AimlTlsSocket* to_tls(void* p) { return static_cast<AimlTlsSocket*>(p); }
 //   - honour server cipher preference
 extern "C" void aiml_tls_harden_server_ctx(void* ssl_ctx) {
     SSL_CTX* ctx = static_cast<SSL_CTX*>(ssl_ctx);
-    if (!ctx) return;
+    if (!ctx) { return; }
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
     SSL_CTX_set_options(ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 |
                              SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1 |
@@ -70,8 +70,8 @@ extern "C" void aiml_tls_harden_server_ctx(void* ssl_ctx) {
 // cert then fails. Returns 0 on success, -1 if the CA bundle cannot be loaded.
 extern "C" int aiml_tls_require_client_cert(void* ssl_ctx, const char* ca_path) {
     SSL_CTX* ctx = static_cast<SSL_CTX*>(ssl_ctx);
-    if (!ctx || !ca_path || !*ca_path) return -1;
-    if (SSL_CTX_load_verify_locations(ctx, ca_path, nullptr) != 1) return -1;
+    if (!ctx || !ca_path || !*ca_path) { return -1; }
+    if (SSL_CTX_load_verify_locations(ctx, ca_path, nullptr) != 1) { return -1; }
     SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, nullptr);
     return 0;
 }
@@ -82,7 +82,7 @@ extern "C" void* aiml_tls_socket(void) {
     std::call_once(g_ssl_init, ssl_global_init);
 
     SSL_CTX* ctx = SSL_CTX_new(TLS_method());
-    if (!ctx) return nullptr;
+    if (!ctx) { return nullptr; }
 
     // Default: verify peer (server cert)
     SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
@@ -101,7 +101,7 @@ extern "C" void* aiml_tls_socket(void) {
 }
 
 extern "C" int aiml_tls_close(void* sock) {
-    if (!sock) return -1;
+    if (!sock) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
     if (s->ssl) {
         SSL_shutdown(s->ssl);
@@ -128,21 +128,21 @@ extern "C" int32_t aiml_tls_fd(void* sock) {
 // ── Config ────────────────────────────────────────────────────────────────────
 
 extern "C" int aiml_tls_set_cert(void* sock, const char* cert_path, const char* key_path) {
-    if (!sock || !cert_path || !key_path) return -1;
+    if (!sock || !cert_path || !key_path) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
-    if (SSL_CTX_use_certificate_chain_file(s->ctx, cert_path) != 1) return -1;
-    if (SSL_CTX_use_PrivateKey_file(s->ctx, key_path, SSL_FILETYPE_PEM) != 1) return -1;
+    if (SSL_CTX_use_certificate_chain_file(s->ctx, cert_path) != 1) { return -1; }
+    if (SSL_CTX_use_PrivateKey_file(s->ctx, key_path, SSL_FILETYPE_PEM) != 1) { return -1; }
     return SSL_CTX_check_private_key(s->ctx) == 1 ? 0 : -1;
 }
 
 extern "C" int aiml_tls_set_ca(void* sock, const char* ca_path) {
-    if (!sock || !ca_path) return -1;
+    if (!sock || !ca_path) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
     return SSL_CTX_load_verify_locations(s->ctx, ca_path, nullptr) == 1 ? 0 : -1;
 }
 
 extern "C" int aiml_tls_set_verify(void* sock, const char* mode) {
-    if (!sock || !mode) return -1;
+    if (!sock || !mode) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
     int flags = SSL_VERIFY_NONE;
     if (std::strcmp(mode, "peer") == 0) {
@@ -155,7 +155,7 @@ extern "C" int aiml_tls_set_verify(void* sock, const char* mode) {
 }
 
 extern "C" int aiml_tls_set_timeout(void* sock, int32_t timeout_ms) {
-    if (!sock) return -1;
+    if (!sock) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
     s->timeout_ms = timeout_ms;
     if (timeout_ms > 0) {
@@ -171,7 +171,7 @@ extern "C" int aiml_tls_set_timeout(void* sock, int32_t timeout_ms) {
 // ── Client ────────────────────────────────────────────────────────────────────
 
 extern "C" int aiml_tls_connect(void* sock, const char* host, int32_t port) {
-    if (!sock || !host) return -1;
+    if (!sock || !host) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
     int fd = s->fd;
 
@@ -192,14 +192,14 @@ extern "C" int aiml_tls_connect(void* sock, const char* host, int32_t port) {
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     struct addrinfo* res = nullptr;
-    if (::getaddrinfo(host, port_str, &hints, &res) != 0 || !res) return -1;
+    if (::getaddrinfo(host, port_str, &hints, &res) != 0 || !res) { return -1; }
 
     int n_addrs = 0;
-    for (struct addrinfo* ai = res; ai; ai = ai->ai_next) ++n_addrs;
+    for (struct addrinfo* ai = res; ai; ai = ai->ai_next) { ++n_addrs; }
     int per = s->timeout_ms;
     if (per > 0 && n_addrs > 1) {
         per = s->timeout_ms / n_addrs;
-        if (per < 250) per = s->timeout_ms < 250 ? s->timeout_ms : 250;
+        if (per < 250) { per = s->timeout_ms < 250 ? s->timeout_ms : 250; }
     }
 
     int tcp_rc = -1;
@@ -209,7 +209,7 @@ extern "C" int aiml_tls_connect(void* sock, const char* host, int32_t port) {
         ::getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl);
         if (!fresh || domain != ai->ai_family) {
             int nfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
-            if (nfd < 0) continue;
+            if (nfd < 0) { continue; }
             if (::dup3(nfd, fd, O_CLOEXEC) < 0) { ::close(nfd); continue; }
             ::close(nfd);
             int yes = 1;
@@ -244,11 +244,11 @@ extern "C" int aiml_tls_connect(void* sock, const char* host, int32_t port) {
         }
     }
     ::freeaddrinfo(res);
-    if (tcp_rc != 0) return -1;
+    if (tcp_rc != 0) { return -1; }
 
     // ── TLS handshake ──────────────────────────────────────────────────────
     SSL* ssl = SSL_new(s->ctx);
-    if (!ssl) return -1;
+    if (!ssl) { return -1; }
 
     SSL_set_fd(ssl, fd);
     // SNI
@@ -267,7 +267,7 @@ extern "C" int aiml_tls_connect(void* sock, const char* host, int32_t port) {
 // ── Server ────────────────────────────────────────────────────────────────────
 
 extern "C" int aiml_tls_bind(void* sock, const char* host, int32_t port) {
-    if (!sock) return -1;
+    if (!sock) { return -1; }
     int fd = to_tls(sock)->fd;
 
     struct sockaddr_in addr{};
@@ -277,25 +277,25 @@ extern "C" int aiml_tls_bind(void* sock, const char* host, int32_t port) {
     if (!host || std::strcmp(host, "0.0.0.0") == 0 || host[0] == '\0') {
         addr.sin_addr.s_addr = INADDR_ANY;
     } else {
-        if (::inet_pton(AF_INET, host, &addr.sin_addr) <= 0) return -1;
+        if (::inet_pton(AF_INET, host, &addr.sin_addr) <= 0) { return -1; }
     }
     return ::bind(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr));
 }
 
 extern "C" int aiml_tls_listen(void* sock, int32_t backlog) {
-    if (!sock) return -1;
+    if (!sock) { return -1; }
     return ::listen(to_tls(sock)->fd, backlog > 0 ? backlog : 128);
 }
 
 extern "C" void* aiml_tls_accept(void* sock) {
-    if (!sock) return nullptr;
+    if (!sock) { return nullptr; }
     AimlTlsSocket* srv = to_tls(sock);
 
     struct sockaddr_in client_addr{};
     socklen_t len = sizeof(client_addr);
     int client_fd = ::accept4(srv->fd,
                              reinterpret_cast<struct sockaddr*>(&client_addr), &len, SOCK_CLOEXEC);
-    if (client_fd < 0) return nullptr;
+    if (client_fd < 0) { return nullptr; }
 
     // ── TLS handshake on accepted connection ───────────────────────────────
     // New SSL object sharing the server's CTX (inherits cert/verify settings)
@@ -318,16 +318,16 @@ extern "C" void* aiml_tls_accept(void* sock) {
 // ── I/O ───────────────────────────────────────────────────────────────────────
 
 extern "C" int aiml_tls_send(void* sock, void* buf_ptr) {
-    if (!sock || !buf_ptr) return -1;
+    if (!sock || !buf_ptr) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
-    if (!s->ssl) return -1;
+    if (!s->ssl) { return -1; }
     AimlBuffer* buf = static_cast<AimlBuffer*>(buf_ptr);
-    if (!buf->data || buf->writeIndex <= 0) return 0;
+    if (!buf->data || buf->writeIndex <= 0) { return 0; }
     int total = 0, remaining = buf->writeIndex;
     const char* ptr = buf->data;
     while (remaining > 0) {
         int n = SSL_write(s->ssl, ptr, remaining);
-        if (n <= 0) return -1;
+        if (n <= 0) { return -1; }
         ptr       += n;
         total     += n;
         remaining -= n;
@@ -336,29 +336,29 @@ extern "C" int aiml_tls_send(void* sock, void* buf_ptr) {
 }
 
 extern "C" int aiml_tls_recv(void* sock, void* buf_ptr) {
-    if (!sock || !buf_ptr) return -1;
+    if (!sock || !buf_ptr) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
-    if (!s->ssl) return -1;
+    if (!s->ssl) { return -1; }
     AimlBuffer* buf = static_cast<AimlBuffer*>(buf_ptr);
-    if (!buf->data || buf->capacity <= 0) return -1;
+    if (!buf->data || buf->capacity <= 0) { return -1; }
     int n = SSL_read(s->ssl, buf->data, buf->capacity);
-    if (n < 0) return -1;
+    if (n < 0) { return -1; }
     buf->size       = n;
     buf->writeIndex = n;
     return n;
 }
 
 extern "C" int aiml_tls_send_string(void* sock, const char* str) {
-    if (!sock || !str) return -1;
+    if (!sock || !str) { return -1; }
     AimlTlsSocket* s = to_tls(sock);
-    if (!s->ssl) return -1;
+    if (!s->ssl) { return -1; }
     int len = static_cast<int>(std::strlen(str));
-    if (len == 0) return 0;
+    if (len == 0) { return 0; }
     int total = 0, remaining = len;
     const char* ptr = str;
     while (remaining > 0) {
         int n = SSL_write(s->ssl, ptr, remaining);
-        if (n <= 0) return -1;
+        if (n <= 0) { return -1; }
         ptr       += n;
         total     += n;
         remaining -= n;
@@ -367,25 +367,25 @@ extern "C" int aiml_tls_send_string(void* sock, const char* str) {
 }
 
 extern "C" char* aiml_tls_recv_string(void* sock, int32_t max_bytes) {
-    if (!sock || max_bytes <= 0) return nullptr;
+    if (!sock || max_bytes <= 0) { return nullptr; }
     AimlTlsSocket* s = to_tls(sock);
-    if (!s->ssl) return nullptr;
+    if (!s->ssl) { return nullptr; }
     char* buf = aiml_str_alloc(static_cast<size_t>(max_bytes));
-    if (!buf) return nullptr;
+    if (!buf) { return nullptr; }
     int n = SSL_read(s->ssl, buf, max_bytes);
     if (n < 0) { aiml_str_decref(buf); return nullptr; }
-    if (n < max_bytes) buf[n] = '\0';
+    if (n < max_bytes) { buf[n] = '\0'; }
     return buf;
 }
 
 // ── Peer certificate ──────────────────────────────────────────────────────────
 
 extern "C" char* aiml_tls_peer_cert_cn(void* sock) {
-    if (!sock) return nullptr;
+    if (!sock) { return nullptr; }
     AimlTlsSocket* s = to_tls(sock);
-    if (!s->ssl) return nullptr;
+    if (!s->ssl) { return nullptr; }
     X509* cert = SSL_get_peer_certificate(s->ssl);
-    if (!cert) return nullptr;
+    if (!cert) { return nullptr; }
     X509_NAME* subj = X509_get_subject_name(cert);
     char buf[256] = {};
     X509_NAME_get_text_by_NID(subj, NID_commonName, buf, sizeof(buf));
@@ -394,8 +394,8 @@ extern "C" char* aiml_tls_peer_cert_cn(void* sock) {
 }
 
 extern "C" int32_t aiml_tls_peer_cert_valid(void* sock) {
-    if (!sock) return 0;
+    if (!sock) { return 0; }
     AimlTlsSocket* s = to_tls(sock);
-    if (!s->ssl) return 0;
+    if (!s->ssl) { return 0; }
     return SSL_get_verify_result(s->ssl) == X509_V_OK ? 1 : 0;
 }

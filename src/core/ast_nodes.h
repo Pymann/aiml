@@ -284,7 +284,7 @@ public:
     // All branch bodies — for the analyses that must see every path.
     std::vector<BlockStmt*> catchBodies() const {
         std::vector<BlockStmt*> out;
-        for (const auto& c : catches) if (c.body) out.push_back(c.body.get());
+        for (const auto& c : catches) { if (c.body) { out.push_back(c.body.get()); } }
         return out;
     }
 
@@ -674,20 +674,20 @@ struct PrefabChildInfo {
     // UI-widget style (button, text_input, rect)
     uint32_t bg_color      = 0;
     uint32_t border_color  = 0;
-    float    border_width  = 0.0f;
-    float    corner_radius = 0.0f;
+    float    border_width  = 0.0F;
+    float    corner_radius = 0.0F;
     uint32_t hover_color   = 0;
     uint32_t active_color  = 0;
     // Label outline — cheap 8-tap stroke around text glyphs.  Renders
     // outline_color at ±outline_px offsets, main color on top.  Only
     // applied when outline_px > 0 and outline_color has non-zero alpha.
     uint32_t outline_color = 0;
-    float    outline_px    = 0.0f;
+    float    outline_px    = 0.0F;
     // Tileable background texture for `rect` — stem name resolved to a
     // GL id at instantiate time.  `tile_size` gives the logical pixel
     // period at which the pattern repeats (default 128 px).
     std::string bg_texture;
-    float    tile_size     = 128.0f;
+    float    tile_size     = 128.0F;
     // Slider skin: `track_texture` replaces the SDF track/border with a
     // stretched sprite; `handle_texture` replaces the knob.  Both are
     // stem names resolved to GL ids at instantiate time.
@@ -701,16 +701,16 @@ struct PrefabChildInfo {
     // the button/rect.  `frame_border_size` is the on-screen edge thickness
     // (also acts as tile pitch so the pattern stays uniform per pixel).
     std::string frame_border_texture;
-    float       frame_border_size = 6.0f;
+    float       frame_border_size = 6.0F;
     // Mirror this child's sprite horizontally at draw time.
     bool flip_h = false;
     // Slider snap step (0 = continuous).  When > 0 the slider quantizes
     // its value to multiples of `snap` during drag — useful for discrete
     // ranges like "mana amount 0..3".
-    float slider_snap = 0.0f;
+    float slider_snap = 0.0F;
     // Slider lower bound (spec/44_6).  `bar` ignores it and always treats 0
     // as the lower bound.
-    float slider_min  = 0.0f;
+    float slider_min  = 0.0F;
     // Start state of the child (spec/44_6).  `false` means instantiate hidden;
     // set_visible reveals it later.
     bool  is_visible  = true;
@@ -726,8 +726,8 @@ struct PrefabChildInfo {
 
     // Bar/gauge (type: "bar"): track uses bg_color/border/corner_radius;
     // the filled portion uses fill_color, sized value/max of the width.
-    float    bar_value     = 0.0f;
-    float    bar_max       = 1.0f;
+    float    bar_value     = 0.0F;
+    float    bar_max       = 1.0F;
     uint32_t fill_color    = 0;
 
     // Callbacks (function names, resolved at runtime via fptable)
@@ -758,7 +758,7 @@ struct PrefabChildInfo {
     std::string layout;
 
     // `gap: <px>` — spacing between spawned children in the layout.
-    float gap = 0.0f;
+    float gap = 0.0F;
 
     // `compact: <bool>` — container only: hidden spawned rows take no layout
     // space; visible rows re-pack contiguously from the origin each frame.
@@ -769,7 +769,7 @@ struct PrefabChildInfo {
     // arrow before rows that have children and hides the descendants of
     // closed rows.  `indent: <px>` is the step per depth (default 16).
     bool  tree = false;
-    float indent = 16.0f;
+    float indent = 16.0F;
 
     // `cascade_type: <CascadeName>` — for type=cascade / type=dropdown widgets:
     // populate options from the registered cascade metadata and drive
@@ -800,7 +800,7 @@ struct PrefabChildInfo {
 
 struct MaterialUniformInfo {
     enum Kind { K_FLOAT, K_VEC2, K_VEC3, K_VEC4, K_INT, K_TEX } kind = K_FLOAT;
-    float       scalar  = 0.0f;
+    float       scalar  = 0.0F;
     int32_t     integer = 0;
     std::vector<float> vec;   // 2..4 elements for vecN
     std::string tex_path;     // sampler2D

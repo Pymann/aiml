@@ -33,12 +33,12 @@ extern "C" char* aiml_str_dup(const char* s);
 // corruption ("corrupted size vs. prev_size" at exit, test_system).
 void* aiml_sys_env(void) {
     void* handle = aiml_map_handle_new();       // returns a pointer at the AimlMapRaw part
-    if (!handle) return handle;
+    if (!handle) { return handle; }
     AimlHttpMap* m = static_cast<AimlHttpMap*>(handle);  // AimlHttpMap == AimlMapRaw layout
-    if (!environ) return handle;
+    if (!environ) { return handle; }
     int32_t n = 0;
-    for (char** e = environ; *e != nullptr; ++e) ++n;
-    if (n == 0) return handle;
+    for (char** e = environ; *e != nullptr; ++e) { ++n; }
+    if (n == 0) { return handle; }
     m->keys     = static_cast<char**>(calloc((size_t)n, sizeof(char*)));
     m->values   = static_cast<char**>(calloc((size_t)n, sizeof(char*)));
     m->occupied = nullptr;                       // dense store; occ bitmap is vestigial
@@ -48,7 +48,7 @@ void* aiml_sys_env(void) {
     for (char** e = environ; *e != nullptr; ++e) {
         const char* entry = *e;
         const char* eq = strchr(entry, '=');
-        if (!eq) continue;                       // skip malformed entries
+        if (!eq) { continue; }                       // skip malformed entries
         std::string key(entry, (size_t)(eq - entry));
         m->keys[idx]   = aiml_str_dup(key.c_str());
         m->values[idx] = aiml_str_dup(eq + 1);
@@ -90,7 +90,7 @@ int64_t aiml_sys_mem_usage(void) {
 #ifdef __linux__
     // Read RSS from /proc/self/statm (field 1, in pages)
     FILE* f = fopen("/proc/self/statm", "r");
-    if (!f) return 0;
+    if (!f) { return 0; }
     long pages_total = 0, pages_rss = 0;
     if (fscanf(f, "%ld %ld", &pages_total, &pages_rss) < 2) {
         fclose(f);

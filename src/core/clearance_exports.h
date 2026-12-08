@@ -32,10 +32,10 @@ namespace clearance {
 inline std::map<std::string, int>& exportTable() {
     static std::map<std::string, int> table;
     static bool loaded = false;
-    if (loaded) return table;
+    if (loaded) { return table; }
     loaded = true;
     const char* file = std::getenv("AIML_EXPORTS");
-    if (!file || !*file) return table;
+    if (!file || !*file) { return table; }
     std::ifstream in(file);
     if (!in) {
         LOG_WARNING("AIML_EXPORTS: file not readable: " + std::string(file));
@@ -43,16 +43,16 @@ inline std::map<std::string, int>& exportTable() {
     }
     std::string line;
     while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
+        if (line.empty() || line[0] == '#') { continue; }
         const size_t bar = line.find('|');
-        if (bar == std::string::npos) continue;
+        if (bar == std::string::npos) { continue; }
         const std::string name = line.substr(0, bar);
         std::string rest = line.substr(bar + 1);
         const size_t bar2 = rest.find('|');
-        if (bar2 != std::string::npos) rest = rest.substr(0, bar2);
+        if (bar2 != std::string::npos) { rest = rest.substr(0, bar2); }
         int level = kAbsent;
-        if (!parseLevelSyntax(rest, "AIML_EXPORTS " + name, level)) continue;
-        if (!name.empty()) table[name] = level;
+        if (!parseLevelSyntax(rest, "AIML_EXPORTS " + name, level)) { continue; }
+        if (!name.empty()) { table[name] = level; }
     }
     return table;
 }
@@ -74,7 +74,7 @@ inline void registerExport(const std::string& name, int level) {
 
 inline bool exportReachable(const std::string& name) {
     const int level = exportedLevel(name);
-    if (level == kAbsent) return false;
+    if (level == kAbsent) { return false; }
     return sessionClearance() <= level;
 }
 

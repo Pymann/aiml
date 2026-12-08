@@ -36,7 +36,7 @@ struct AimlAudioGroup {
 static AimlAudioEngine g_audio = {};
 
 static void aiml_audio_ensure_init() {
-    if (g_audio.initialized) return;
+    if (g_audio.initialized) { return; }
     ma_engine_config cfg = ma_engine_config_init();
     ma_result r = ma_engine_init(&cfg, &g_audio.engine);
     if (r != MA_SUCCESS) {
@@ -53,7 +53,7 @@ void aiml_audio_init(void) {
 }
 
 void aiml_audio_shutdown(void) {
-    if (!g_audio.initialized) return;
+    if (!g_audio.initialized) { return; }
     ma_engine_uninit(&g_audio.engine);
     g_audio.initialized = false;
 }
@@ -67,9 +67,9 @@ void aiml_audio_set_volume(float v) {
 
 void* aiml_audio_load(const char* path) {
     aiml_audio_ensure_init();
-    if (!path) return nullptr;
+    if (!path) { return nullptr; }
     AimlAudioSound* s = (AimlAudioSound*)calloc(1, sizeof(AimlAudioSound));
-    if (!s) return nullptr;
+    if (!s) { return nullptr; }
     ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
                                           MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION,
                                           nullptr, nullptr, &s->sound);
@@ -84,9 +84,9 @@ void* aiml_audio_load(const char* path) {
 
 void* aiml_audio_load_stream(const char* path) {
     aiml_audio_ensure_init();
-    if (!path) return nullptr;
+    if (!path) { return nullptr; }
     AimlAudioSound* s = (AimlAudioSound*)calloc(1, sizeof(AimlAudioSound));
-    if (!s) return nullptr;
+    if (!s) { return nullptr; }
     /* streaming: no MA_SOUND_FLAG_DECODE — decode on the fly */
     ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
                                           MA_SOUND_FLAG_NO_SPATIALIZATION,
@@ -105,7 +105,7 @@ void* aiml_audio_load_stream(const char* path) {
 void* aiml_audio_create_group(void) {
     aiml_audio_ensure_init();
     AimlAudioGroup* g = (AimlAudioGroup*)calloc(1, sizeof(AimlAudioGroup));
-    if (!g) return nullptr;
+    if (!g) { return nullptr; }
     ma_result r = ma_sound_group_init(&g_audio.engine, 0, nullptr, &g->group);
     if (r != MA_SUCCESS) {
         fprintf(stderr, "[audio] create_group failed: %d\n", (int)r);
@@ -124,50 +124,50 @@ static inline bool snd_ok(void* p) { return p && snd(p)->initialized; }
 /* ── audio_sound: playback control ───────────────────────────────────────── */
 
 void aiml_audio_sound_play(void* p) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_start(&snd(p)->sound);
 }
 
 void aiml_audio_sound_pause(void* p) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_stop(&snd(p)->sound);
 }
 
 void aiml_audio_sound_stop(void* p) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_stop(&snd(p)->sound);
     ma_sound_seek_to_pcm_frame(&snd(p)->sound, 0);
 }
 
 void aiml_audio_sound_set_loop(void* p, int32_t on) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_looping(&snd(p)->sound, on ? MA_TRUE : MA_FALSE);
 }
 
 void aiml_audio_sound_set_volume(void* p, float v) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_volume(&snd(p)->sound, v);
 }
 
 void aiml_audio_sound_set_pitch(void* p, float pitch) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_pitch(&snd(p)->sound, pitch);
 }
 
 void aiml_audio_sound_set_pan(void* p, float pan) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_pan(&snd(p)->sound, pan);
 }
 
 void aiml_audio_sound_seek(void* p, float seconds) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_uint32 srate = ma_engine_get_sample_rate(&g_audio.engine);
     ma_uint64 frame = (ma_uint64)(seconds * srate);
     ma_sound_seek_to_pcm_frame(&snd(p)->sound, frame);
 }
 
 void aiml_audio_sound_free(void* p) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_uninit(&snd(p)->sound);
     free(p);
 }
@@ -175,25 +175,25 @@ void aiml_audio_sound_free(void* p) {
 /* ── audio_sound: state queries ───────────────────────────────────────────── */
 
 int32_t aiml_audio_sound_is_playing(void* p) {
-    if (!snd_ok(p)) return 0;
+    if (!snd_ok(p)) { return 0; }
     return ma_sound_is_playing(&snd(p)->sound) ? 1 : 0;
 }
 
 int32_t aiml_audio_sound_is_finished(void* p) {
-    if (!snd_ok(p)) return 1;
+    if (!snd_ok(p)) { return 1; }
     return ma_sound_at_end(&snd(p)->sound) ? 1 : 0;
 }
 
 float aiml_audio_sound_duration(void* p) {
-    if (!snd_ok(p)) return 0.0f;
-    float dur = 0.0f;
+    if (!snd_ok(p)) { return 0.0F; }
+    float dur = 0.0F;
     ma_sound_get_length_in_seconds(&snd(p)->sound, &dur);
     return dur;
 }
 
 float aiml_audio_sound_position(void* p) {
-    if (!snd_ok(p)) return 0.0f;
-    float pos = 0.0f;
+    if (!snd_ok(p)) { return 0.0F; }
+    float pos = 0.0F;
     ma_sound_get_cursor_in_seconds(&snd(p)->sound, &pos);
     return pos;
 }
@@ -201,9 +201,9 @@ float aiml_audio_sound_position(void* p) {
 /* ── audio_sound: group assignment ───────────────────────────────────────── */
 
 void aiml_audio_sound_set_group(void* p, void* grp) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     AimlAudioGroup* g = (AimlAudioGroup*)grp;
-    if (!g || !g->initialized) return;
+    if (!g || !g->initialized) { return; }
     /* miniaudio: attach node to group */
     ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0);
 }
@@ -211,21 +211,21 @@ void aiml_audio_sound_set_group(void* p, void* grp) {
 /* ── audio_sound: 3D positional ───────────────────────────────────────────── */
 
 void aiml_audio_sound_set_position(void* p, float x, float y, float z) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_position(&snd(p)->sound, x, y, z);
 }
 
 void aiml_audio_sound_set_velocity(void* p, float x, float y, float z) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_velocity(&snd(p)->sound, x, y, z);
 }
 
 void aiml_audio_sound_set_attenuation(void* p, const char* model, float min_dist, float max_dist) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_attenuation_model m = ma_attenuation_model_linear;
     if (model) {
-        if (strcmp(model, "inverse")     == 0) m = ma_attenuation_model_inverse;
-        else if (strcmp(model, "exponential") == 0) m = ma_attenuation_model_exponential;
+        if (strcmp(model, "inverse")     == 0) { m = ma_attenuation_model_inverse; }
+        else if (strcmp(model, "exponential") == 0) { m = ma_attenuation_model_exponential; }
         /* "linear" is default */
     }
     ma_sound_set_attenuation_model(&snd(p)->sound, m);
@@ -234,12 +234,12 @@ void aiml_audio_sound_set_attenuation(void* p, const char* model, float min_dist
 }
 
 void aiml_audio_sound_set_spatialization(void* p, int32_t on) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_spatialization_enabled(&snd(p)->sound, on ? MA_TRUE : MA_FALSE);
 }
 
 void aiml_audio_sound_set_directional_attenuation(void* p, float factor) {
-    if (!snd_ok(p)) return;
+    if (!snd_ok(p)) { return; }
     ma_sound_set_directional_attenuation_factor(&snd(p)->sound, factor);
 }
 
@@ -249,22 +249,22 @@ static inline AimlAudioGroup* grp(void* p) { return (AimlAudioGroup*)p; }
 static inline bool grp_ok(void* p) { return p && grp(p)->initialized; }
 
 void aiml_audio_group_set_volume(void* p, float v) {
-    if (!grp_ok(p)) return;
+    if (!grp_ok(p)) { return; }
     ma_sound_group_set_volume(&grp(p)->group, v);
 }
 
 void aiml_audio_group_pause_all(void* p) {
-    if (!grp_ok(p)) return;
+    if (!grp_ok(p)) { return; }
     ma_sound_group_stop(&grp(p)->group);
 }
 
 void aiml_audio_group_resume_all(void* p) {
-    if (!grp_ok(p)) return;
+    if (!grp_ok(p)) { return; }
     ma_sound_group_start(&grp(p)->group);
 }
 
 void aiml_audio_group_stop_all(void* p) {
-    if (!grp_ok(p)) return;
+    if (!grp_ok(p)) { return; }
     ma_sound_group_stop(&grp(p)->group);
 }
 

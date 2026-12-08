@@ -32,8 +32,8 @@ const Table& load(const std::string& file) {
     std::error_code ec;
     fs::file_time_type now = fs::last_write_time(file, ec);
     auto it = g_cache.find(file);
-    if (it != g_cache.end() && !ec && it->second.mtime == now) return it->second;
-    if (it != g_cache.end()) g_cache.erase(it);
+    if (it != g_cache.end() && !ec && it->second.mtime == now) { return it->second; }
+    if (it != g_cache.end()) { g_cache.erase(it); }
     Table t;
     t.file = file;
     t.mtime = now;
@@ -46,11 +46,11 @@ const Table& load(const std::string& file) {
             for (const auto& kv : pkgs) {
                 std::string name = kv.first.as<std::string>();
                 std::string dir;
-                if (kv.second.IsMap() && kv.second["path"]) dir = kv.second["path"].as<std::string>();
-                else if (kv.second.IsScalar()) dir = kv.second.as<std::string>();
-                if (dir.empty()) continue;
+                if (kv.second.IsMap() && kv.second["path"]) { dir = kv.second["path"].as<std::string>(); }
+                else if (kv.second.IsScalar()) { dir = kv.second.as<std::string>(); }
+                if (dir.empty()) { continue; }
                 fs::path p(dir);
-                if (p.is_relative()) p = base / p;
+                if (p.is_relative()) { p = base / p; }
                 std::error_code ec;
                 fs::path canon = fs::weakly_canonical(p, ec);
                 t.dirs[name] = (ec ? p : canon).string();
@@ -65,19 +65,19 @@ const Table& load(const std::string& file) {
 
 // The table that applies (see header); "" when there is none.
 std::string findTable(const std::string& importer, const std::string& explicitTable) {
-    if (!explicitTable.empty()) return explicitTable;
+    if (!explicitTable.empty()) { return explicitTable; }
     if (const char* env = std::getenv("AIML_PACKAGES")) {
-        if (*env) return env;
+        if (*env) { return env; }
     }
     std::error_code ec;
     fs::path cwdTable = fs::current_path(ec) / "aiml.packages.json";
-    if (!ec && fs::exists(cwdTable)) return cwdTable.string();
+    if (!ec && fs::exists(cwdTable)) { return cwdTable.string(); }
     if (!importer.empty() && importer != "<memory>") {
         fs::path cur = fs::absolute(fs::path(importer), ec).parent_path();
         while (!cur.empty()) {
             fs::path cand = cur / "aiml.packages.json";
-            if (fs::exists(cand)) return cand.string();
-            if (cur == cur.root_path()) break;
+            if (fs::exists(cand)) { return cand.string(); }
+            if (cur == cur.root_path()) { break; }
             cur = cur.parent_path();
         }
     }
@@ -85,7 +85,7 @@ std::string findTable(const std::string& importer, const std::string& explicitTa
     std::string venvRoot = venv::ownRoot();
     if (!venvRoot.empty()) {
         fs::path venvTable = fs::path(venvRoot) / "lib" / "aiml" / "aiml.packages.json";
-        if (fs::exists(venvTable, ec)) return venvTable.string();
+        if (fs::exists(venvTable, ec)) { return venvTable.string(); }
     }
     return "";
 }
@@ -125,7 +125,7 @@ bool resolve(const std::string& raw, const std::string& importer,
     std::error_code ec;
     fs::path dir(it->second);
     fs::path cand = fs::weakly_canonical(dir / rest, ec);
-    if (ec) cand = dir / rest;
+    if (ec) { cand = dir / rest; }
     // Must stay inside the package: "@ufo/../secret" is not a package file.
     auto rel = cand.lexically_relative(dir);
     if (rel.empty() || *rel.begin() == "..") {
