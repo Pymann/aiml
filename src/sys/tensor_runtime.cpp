@@ -281,8 +281,8 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
 
 static bool needs_grad(const AimlTensor* a, const AimlTensor* b = nullptr) {
     if (g_no_grad) { return false; }
-    if (a != nullptr && a->requires_grad) { return true; }
-    if (b != nullptr && b->requires_grad) { return true; }
+    if (a != nullptr && a->requires_grad != 0) { return true; }
+    if (b != nullptr && b->requires_grad != 0) { return true; }
     return false;
 }
 
@@ -1856,10 +1856,10 @@ static void backward_layer_norm(GradNode& n) {
         for (int32_t i = 0; i < last_dim; i++) { xhat[i] = (row[i] - mean) * inv_std; }
 
         // gamma.grad += og * x_hat, beta.grad += og
-        if (gamma->requires_grad) {
+        if (gamma->requires_grad != 0) {
             for (int i = 0; i < last_dim; i++) { gamma->grad[i] += grow[i] * xhat[i]; }
         }
-        if (n.inputs[2]->requires_grad) {
+        if (n.inputs[2]->requires_grad != 0) {
             for (int i = 0; i < last_dim; i++) { n.inputs[2]->grad[i] += grow[i]; }
         }
 

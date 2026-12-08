@@ -161,7 +161,7 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
     fetch_each_header(headers, [&](const std::string& name, const std::string& value) {
         if (hmap != nullptr) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
     });
-    if (body != nullptr && *body) { aiml_http_client_set_body(client, body); }
+    if (body != nullptr && *body != 0) { aiml_http_client_set_body(client, body); }
     void* const resp = aiml_http_client_send(client);
     aiml_http_client_free(client);
     if (resp == nullptr) { return aiml_str_dup(""); }

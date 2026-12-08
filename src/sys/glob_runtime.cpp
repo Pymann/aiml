@@ -297,8 +297,8 @@ extern "C" int32_t aiml_glob_all_fill(const char* pattern, void* list) {
 
 // io.glob_match(pattern, text): the path text against the pattern, no filesystem.
 extern "C" int32_t aiml_glob_match(const char* pattern, const char* text) {
-    std::string pat = pattern ? pattern : "";
-    std::string path = text ? text : "";
+    std::string pat = (pattern != nullptr) ? pattern : "";
+    std::string path = (text != nullptr) ? text : "";
     if (pat.empty()) { return 0; }
     if ((pat[0] == '/') != (!path.empty() && path[0] == '/')) { return 0; }
     return match_from(split_segments(pat), 0, split_segments(path), 0) ? 1 : 0;

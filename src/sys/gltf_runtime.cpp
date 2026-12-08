@@ -575,7 +575,7 @@ float aiml_gltf_mat_emissive_g(void* mat) {
 }
 float aiml_gltf_mat_emissive_b(void* mat) {
     auto* const m = (cgltf_material*)mat;
-    return m ? m->emissive_factor[2] : 0.F;
+    return m != nullptr ? m->emissive_factor[2] : 0.F;
 }
 
 void* aiml_gltf_mat_base_color_texture(void* mat) {
@@ -667,11 +667,11 @@ static void fill_names(char** names, cgltf_size n, void* list_ptr) {
 }
 void aiml_gltf_scene_extensions_used_fill(void* scene, void* list_ptr) {
     auto* const s = static_cast<AimlGltfScene*>(scene);
-    if (s != nullptr && s->data) { fill_names(s->data->extensions_used, s->data->extensions_used_count, list_ptr); }
+    if (s != nullptr && s->data != nullptr) { fill_names(s->data->extensions_used, s->data->extensions_used_count, list_ptr); }
 }
 void aiml_gltf_scene_extensions_required_fill(void* scene, void* list_ptr) {
     auto* const s = static_cast<AimlGltfScene*>(scene);
-    if (s != nullptr && s->data) { fill_names(s->data->extensions_required, s->data->extensions_required_count, list_ptr); }
+    if (s != nullptr && s->data != nullptr) { fill_names(s->data->extensions_required, s->data->extensions_required_count, list_ptr); }
 }
 const char* aiml_gltf_scene_extras(void* scene) {
     auto* const s = static_cast<AimlGltfScene*>(scene);
@@ -1033,11 +1033,11 @@ void* aiml_gltf_prim_to_gl_mesh(void* prim) {
 
     void* const mesh = aiml_gl_create_mesh(pos, uvs, norm, idx);
     void* const tan  = aiml_gltf_prim_tangents(prim);
-    if (mesh != nullptr && tan) { aiml_gl_mesh_set_tangents(mesh, tan); }
+    if (mesh != nullptr && tan != nullptr) { aiml_gl_mesh_set_tangents(mesh, tan); }
     if (tan != nullptr)  { free((static_cast<AimlGltfBuffer*>(tan))->data);  free(tan); }
     void* const jnt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_joints, 0));
     void* const wgt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_weights, 0));
-    if (mesh != nullptr && jnt && wgt != nullptr) { aiml_gl_mesh_set_skin(mesh, jnt, wgt); }
+    if (mesh != nullptr && jnt != nullptr && wgt != nullptr) { aiml_gl_mesh_set_skin(mesh, jnt, wgt); }
     if (jnt != nullptr) { free((static_cast<AimlGltfBuffer*>(jnt))->data); free(jnt); }
     if (wgt != nullptr) { free((static_cast<AimlGltfBuffer*>(wgt))->data); free(wgt); }
 

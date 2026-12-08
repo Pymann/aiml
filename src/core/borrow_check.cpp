@@ -394,7 +394,7 @@ struct BorrowChecker {
         if (!recvBase.empty()) {
             const bool growth  = (method == "push" || method == "append" || method == "add" || method == "insert");
             const bool reorder = (method == "remove" || method == "clear" || method == "sort" || method == "reverse");
-            const bool ptrElem = isPointerElementContainer(containerType.count(recvBase) ? containerType[recvBase] : "");
+            const bool ptrElem = isPointerElementContainer(containerType.count(recvBase) != 0 ? containerType[recvBase] : "");
             if (reorder || (growth && !ptrElem)) {
                 for (auto& rb : refBorrowOf) { if (rb.second == recvBase) { refInvalid[rb.first] = true; } }
             }

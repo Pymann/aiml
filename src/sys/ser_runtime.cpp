@@ -666,7 +666,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
     case AIML_TD_STRUCT: {
         const int nf = n.param1;
         const int fi = n.param2;
-        if (g_aiml_ser_debug && g_ser_depth <= 1) {
+        if (g_aiml_ser_debug != 0 && g_ser_depth <= 1) {
             fprintf(stderr, "[ser-DBG] STRUCT idx=%d nf=%d off=%d sz=%d pos=%d depth=%d\n",
                     idx, nf, n.offset, n.elem_size, pos, g_ser_depth);
         }
@@ -996,7 +996,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
                     idx, n.offset, obj);
             break;
         }
-        if (obj != nullptr && aiml_model_dec_hits_zero(obj)) {
+        if (obj != nullptr && aiml_model_dec_hits_zero(obj) != 0) {
             fre(n.param1, ns, nn, static_cast<uint8_t*>(obj));
             aiml_model_free_shell(obj);
         }
@@ -1114,7 +1114,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         void* obj = nullptr; void* vtbl = nullptr;
         memcpy(&obj, data, sizeof(obj));
         memcpy(&vtbl, &data[sizeof(void*)], sizeof(vtbl));
-        if (obj != nullptr && vtbl) {
+        if (obj != nullptr && vtbl != nullptr) {
             typedef void (*FreeSlot)(void*);
             const FreeSlot fn = (static_cast<FreeSlot*>(vtbl))[n.param1];
             if (fn != nullptr) { fn(obj); }
@@ -1605,7 +1605,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         const void* target = nullptr;
         memcpy(&target, src, sizeof(target));
         memcpy(dst, &target, sizeof(target));
-        if (target != nullptr && g_clone_ctx) { g_clone_ctx->weakFixups.push_back({dst, target}); }
+        if (target != nullptr && g_clone_ctx != nullptr) { g_clone_ctx->weakFixups.push_back({dst, target}); }
         break;
     }
 
@@ -1646,7 +1646,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         void* orig = nullptr; memcpy(&orig, src, sizeof(orig));
         void* cloned = orig != nullptr ? aiml_tensor_clone(orig) : nullptr;
         memcpy(dst, &cloned, sizeof(cloned));
-        if (orig != nullptr && cloned && g_clone_ctx != nullptr) { g_clone_ctx->relocated.emplace(orig, cloned); }
+        if (orig != nullptr && cloned != nullptr && g_clone_ctx != nullptr) { g_clone_ctx->relocated.emplace(orig, cloned); }
         break;
     }
     }

@@ -475,7 +475,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
         errno = 0;
-        const int32_t r = ws->ssl
+        const int32_t r = (ws->ssl != nullptr)
             ? SSL_read(ws->ssl, static_cast<char*>(buf) + done, n - done)
             : static_cast<int>(::recv(ws->fd, static_cast<char*>(buf) + done, n - done, 0));
         if (r > 0) { done += r; continue; }
@@ -503,7 +503,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
 static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
-        const int32_t r = ws->ssl
+        const int32_t r = (ws->ssl != nullptr)
             ? SSL_write(ws->ssl, static_cast<const char*>(buf) + done, n - done)
             : static_cast<int>(::send(ws->fd, static_cast<const char*>(buf) + done, n - done, MSG_NOSIGNAL));
         if (r <= 0) { return -1; }
@@ -1110,7 +1110,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     SSL_CTX_set_default_verify_paths(ctx);
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
-    if (wss_ca != nullptr && *wss_ca) { SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr); }
+    if (wss_ca != nullptr && *wss_ca != 0) { SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr); }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
     // below) → defeats active MITM.  Disable only for local dev with a self-signed
     // cert — via mirror.tls_insecure(1) or AIML_WSS_INSECURE=1 — with a loud warning.
@@ -1367,7 +1367,7 @@ extern "C" int32_t aiml_ws_close(void* p) {
     if (!ws->is_listener) {
         ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side);
     } // close code 1000
-    if (ws->pend) { ws_pending_free(ws->pend); }
+    if (ws->pend != nullptr) { ws_pending_free(ws->pend); }
     if (ws->ssl != nullptr) { SSL_shutdown(ws->ssl); SSL_free(ws->ssl); }
     if (ws->ctx != nullptr) { SSL_CTX_free(ws->ctx); }
     static_cast<void>(::close(ws->fd));

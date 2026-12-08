@@ -38,7 +38,7 @@ static bool sizetrace_active(const std::string& fname) {
     if (!inited) {
         inited = true;
         const char* const env = std::getenv("AIML_SIZETRACE");
-        if (env != nullptr && *env) {
+        if (env != nullptr && *env != 0) {
             std::string v(env);
             if (v == "*" || v == "all") { all = true; }
             else {
@@ -619,7 +619,7 @@ llvm::Value* Compiler::containerCopySource(Expr* arg, DeclStmt* decl, llvm::Valu
         }
     }
     IRValue* const v = visitExpression(arg);
-    llvm::Value* const h = v ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v)) : nullptr;
+    llvm::Value* const h = (v != nullptr) ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v)) : nullptr;
     if (h == nullptr || !h->getType()->isPointerTy()) {
         LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + "copy/clone operand of '" + decl->varName +
             "' does not evaluate to a " + decl->typeName + " (spec/29_3 §2).");
@@ -767,7 +767,7 @@ void Compiler::movePtrArg(Expr* arg, const std::string& paramType, const std::st
     if (!(paramType.size() > 5 && paramType.rfind("ptr<", 0) == 0 && paramType.back() == '>')) { return; }
     std::string boxed = paramType.substr(4, paramType.size() - 5);
     auto bci = ctx.classes.find(boxed);
-    const bool userBox = ctx.interfaces.count(boxed)
+    const bool userBox = (ctx.interfaces.count(boxed) != 0)
         || (bci != ctx.classes.end() && !bci->second.isBuiltin && bci->second.type != nullptr
             && ctx.classGroupContainers.count(boxed) == 0 && ctx.cascadeClasses.count(boxed) == 0);
     if (!userBox || arg == nullptr) { return; }
@@ -1037,7 +1037,7 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
         auto* const ve = static_cast<VariableExpr*>(iv);
         Symbol* const src = resolveVariable(ve->name);
         if (src != nullptr) {
-            llvm::Value* const srcSlot = src->ir_alloca_inst
+            llvm::Value* const srcSlot = (src->ir_alloca_inst != nullptr)
                 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(src->ir_alloca_inst))
                 : src->alloca_inst;
             handle = ctx.builder.CreateLoad(i8p, srcSlot, "listh_src");
@@ -1318,7 +1318,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
     }
     bool isCopy = false;
     bool isClone = false;
-    if (iv) { if (auto* const ce = dynamic_cast<CallExpr*>(iv)) {
+    if (iv != nullptr) { if (auto* const ce = dynamic_cast<CallExpr*>(iv)) {
         if (ce->functionName == "sys.copy")  { isCopy  = true; }
         if (ce->functionName == "sys.clone") { isClone = true; }
     } }
@@ -1329,7 +1329,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
         auto* const ve = static_cast<VariableExpr*>(iv);
         Symbol* const src = resolveVariable(ve->name);
         if (src != nullptr) {
-            llvm::Value* const srcSlot = src->ir_alloca_inst
+            llvm::Value* const srcSlot = (src->ir_alloca_inst != nullptr)
                 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(src->ir_alloca_inst)) : src->alloca_inst;
             handle = ctx.builder.CreateLoad(i8p, srcSlot, "maph_src");
             llvm::Function* const inc = ctx.getFunction("aiml_map_handle_incref", ctx.builder.getVoidTy(), {i8p});
@@ -1513,7 +1513,7 @@ void Compiler::emitBufferHandleDecl(DeclStmt* decl) {
         auto* const ve = static_cast<VariableExpr*>(iv);
         Symbol* const src = resolveVariable(ve->name);
         if (src != nullptr) {
-            llvm::Value* const srcSlot = src->ir_alloca_inst
+            llvm::Value* const srcSlot = (src->ir_alloca_inst != nullptr)
                 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(src->ir_alloca_inst)) : src->alloca_inst;
             handle = ctx.builder.CreateLoad(i8p, srcSlot, "bufh_src");
             llvm::Function* const inc = ctx.getFunction("aiml_buffer_handle_incref", ctx.builder.getVoidTy(), {i8p});
@@ -1964,7 +1964,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
             std::string vName = inner.substr(colon + 1);
             llvm::Type* const kTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(kName)));
             llvm::Type* const vTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vName)));
-            if (kTy != nullptr && vTy) { MapImpl::initMap(ctx, unwrappedAlloca, kTy, vTy, 4); }
+            if (kTy != nullptr && vTy != nullptr) { MapImpl::initMap(ctx, unwrappedAlloca, kTy, vTy, 4); }
         }
     } else if (HashmapImpl::isHashmapType(tName)) {
         // spec/69: a fresh table unless initialised from another hashmap (shared, retained) or a
@@ -2563,7 +2563,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                         std::string vName = inner.substr(colon + 1);
                         llvm::Type* const kTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(kName)));
                         llvm::Type* const vTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vName)));
-                        if (kTy != nullptr && vTy) {
+                        if (kTy != nullptr && vTy != nullptr) {
                             auto* const mapStructTy = MapImpl::getMapStructType(ctx, kTy, vTy);
                             for (auto& [keyStr, valExpr] : dictLit->entriesExpr) {
                                 llvm::Value* kVal = nullptr;
@@ -2713,7 +2713,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
             if (!srcTypeName.empty() && srcTypeName != decl->typeName
                 && dstIt != ctx.classes.end() && srcIt != ctx.classes.end()
                 && dstIt->second.isModel && srcIt->second.isModel
-                && srcIt->second.type != nullptr && dstIt->second.type
+                && srcIt->second.type != nullptr && dstIt->second.type != nullptr
                 && initRawB != nullptr
                 && modelIsAncestor(ctx, decl->typeName, srcTypeName)) {
                 // Depending on the expression, evaluation yields a POINTER to the
@@ -3496,7 +3496,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
         Symbol* const bs = resolveVariable(setStmt->target);
         llvm::Value* const bslot = (bs != nullptr && bs->ir_alloca_inst != nullptr) ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(bs->ir_alloca_inst)) : nullptr;
         const CompilerContext::ScopeDrop* boxDrop = nullptr;
-        if (bslot && bs->typeName.rfind("ptr<", 0) == 0) {
+        if (bslot != nullptr && bs->typeName.rfind("ptr<", 0) == 0) {
             for (auto& fr : ctx.cleanupStack) { for (auto& d : fr) { if (d.addr == bslot && d.kind == 4) { boxDrop = &d; } } }
         }
         bool freshBox = dynamic_cast<NewExpr*>(setStmt->value.get()) != nullptr;
@@ -3908,7 +3908,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     // assignment needs the owning handle instead (also for by-reference parameters).
     IRValue* val = nullptr;
     if (memberHandleSource != nullptr) {
-        llvm::Value* const slot = memberHandleSource->ir_alloca_inst
+        llvm::Value* const slot = (memberHandleSource->ir_alloca_inst != nullptr)
             ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(memberHandleSource->ir_alloca_inst))
             : memberHandleSource->alloca_inst;
         val = ctx.ir_gen->wrap(ctx.builder.CreateLoad(
@@ -3920,7 +3920,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     // spec/61 §7: was the RHS an OWNED string temp (interpolation/producer)? Captured BEFORE
     // consumeStringTemp clears it — a managed set MOVES an owned temp (assign_move) and COPIES a
     // borrow (assign_copy = dup).
-    const bool rhsWasOwnedStringTemp = val
+    const bool rhsWasOwnedStringTemp = (val != nullptr)
         && inStringTempStack(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val)));
     // spec/61: a string temp assigned into a target is moved (target owns the char*) →
     // remove it from the statement-temp decref list (idempotent for non-temp values).
@@ -3942,7 +3942,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             auto tci = ctx.classes.find(sym->typeName);
             llvm::Value* nv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
             // A method call may hand back its result through a pointer instead of a struct value.
-            if (tci != ctx.classes.end() && tci->second.serNodesVar != nullptr && tci->second.type != nullptr && nv
+            if (tci != ctx.classes.end() && tci->second.serNodesVar != nullptr && tci->second.type != nullptr && nv != nullptr
                 && (nv->getType() == tci->second.type || nv->getType()->isPointerTy())) {
                 llvm::Type* const p = llvm::PointerType::get(ctx.context, 0);
                 llvm::Value* const dst = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
@@ -4383,7 +4383,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             static const std::set<std::string> mathLocals = {"vec2", "vec3", "vec4", "quat", "mat4", "ivec2", "ivec3"};
             llvm::Value* const sv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
             llvm::Type* const lty = ctx.getLLVMType(sym->typeName);
-            if (sv != nullptr && lty && lty->isStructTy() && sv->getType()->isPointerTy() && mathLocals.count(sym->typeName) != 0) {
+            if (sv != nullptr && lty != nullptr && lty->isStructTy() && sv->getType()->isPointerTy() && mathLocals.count(sym->typeName) != 0) {
                 val = ctx.ir_gen->wrap(ctx.builder.CreateLoad(lty, sv, "set_struct_val"));
             }
         }
@@ -4462,7 +4462,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     std::string ifq = finalTypeName.substr(4, finalTypeName.size() - 5);
                     auto* const ne = dynamic_cast<NewExpr*>(setStmt->value.get());
                     llvm::Value* const raw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
-                    if (ne != nullptr && raw && raw->getType()->isPointerTy() &&
+                    if (ne != nullptr && raw != nullptr && raw->getType()->isPointerTy() &&
                         (ctx.interfaces.count(ifq) != 0 || ctx.interfaces.count(ctx.qualify(ifq)) != 0)) {
                         std::string cls = ctx.classes.count(ne->typeName) != 0 ? ne->typeName : ctx.qualify(ne->typeName);
                         llvm::Type* const fty = ctx.getLLVMType(finalTypeName);
@@ -4589,7 +4589,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     llvm::Value* const newH = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
                     // Some legacy builtins (ai.embedding_lookup) still return inline structs.
                     // Keep their existing lowering; named container sources above are handles.
-                    if (dstSlot != nullptr && newH && newH->getType()->isPointerTy()) {
+                    if (dstSlot != nullptr && newH != nullptr && newH->getType()->isPointerTy()) {
                         std::string kind = finalTypeName.rfind("map<", 0) == 0 ? "map"
                             : ((finalTypeName == "buffer" || finalTypeName.rfind("buffer<", 0) == 0) ? "buffer" : "list");
                         // Secure the new reference before dropping the old one, including self-aliases.
@@ -4682,7 +4682,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     llvm::Type* const fieldTy = ctx.getLLVMType(finalTypeName);
                     llvm::Value* const srcPtr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
                     llvm::Value* const dstPtr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(targetGep));
-                    if (fieldTy != nullptr && srcPtr && srcPtr->getType()->isPointerTy()) {
+                    if (fieldTy != nullptr && srcPtr != nullptr && srcPtr->getType()->isPointerTy()) {
                         // spec/61 §7.0 — a plain struct memcpy is a SHALLOW copy: the destination
                         // field would share the source's heap buffer (data/keys/vals).  When the
                         // source is NOT a fresh owned local (plan → DeepCopy: a borrow/param/view,
@@ -5053,11 +5053,11 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     llvm::Value* const sv3 = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
                     llvm::Type* const fty = ctx.getLLVMType(finalTypeName);
                     static const std::set<std::string> mathValues = {"vec2", "vec3", "vec4", "quat", "mat4", "ivec2", "ivec3"};
-                    if (sv3 != nullptr && fty && fty->isStructTy() && sv3->getType()->isPointerTy() && mathValues.count(finalTypeName) != 0) {
+                    if (sv3 != nullptr && fty != nullptr && fty->isStructTy() && sv3->getType()->isPointerTy() && mathValues.count(finalTypeName) != 0) {
                         // a struct-returning call yields its temp's address: copy the value, not the address
                         val = ctx.ir_gen->wrap(ctx.builder.CreateLoad(fty, sv3, "fld_struct_val"));
                     }
-                    else if (sv3 != nullptr && fty && sv3->getType() != fty) {
+                    else if (sv3 != nullptr && fty != nullptr && sv3->getType() != fty) {
                         llvm::Type* const sty = sv3->getType();
                         if (fty->isFloatingPointTy() && sty->isIntegerTy() && !sty->isIntegerTy(1)) {
                             val = ctx.ir_gen->wrap(ctx.builder.CreateSIToFP(sv3, fty, "fld_i2f"));
@@ -5134,7 +5134,7 @@ void Compiler::visitExprStmt(ExprStmt* exprStmt) {
     if (dv != nullptr && !ct.empty()) { releaseContainerHandle(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(dv)), ct); }
     // spec/61 §9.2: a discarded producer value-model result is owned by the caller → free its heap.
     auto* const dc = dynamic_cast<CallExpr*>(exprStmt->expr.get());
-    if (dv != nullptr && dc && ctx.lifetimeDropsEnabled) {
+    if (dv != nullptr && dc != nullptr && ctx.lifetimeDropsEnabled) {
         std::string mt;
         if (auto* const fi = resolveCallTarget(dc->functionName); fi != nullptr) { if (fi->ownsReturn) { mt = fi->returnTypeName; } }
         else {
@@ -5147,7 +5147,7 @@ void Compiler::visitExprStmt(ExprStmt* exprStmt) {
         }
         auto ci = mt.empty() ? ctx.classes.end() : ctx.classes.find(mt);
         llvm::Value* const rv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(dv));
-        if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar != nullptr && ci->second.type
+        if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar != nullptr && ci->second.type != nullptr
             && !ctx.isRefcountModel(mt) && ctx.classGroupContainers.count(mt) == 0 && rv != nullptr) {
             llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
             llvm::Value* addr = nullptr;
@@ -5870,7 +5870,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                 // Scalar return coercion: an integer/float value of another width (e.g. the literal
                 // `return: 0` in an i64 function) is converted to the declared return type —
                 // `ret i32 0` in an i64 function is invalid IR (the wasm backend rejects it).
-                if (raw != nullptr && retTy && raw->getType() != retTy) {
+                if (raw != nullptr && retTy != nullptr && raw->getType() != retTy) {
                     llvm::Type* const rt = raw->getType();
                     if (rt->isIntegerTy() && retTy->isIntegerTy()) {
                         raw = ctx.builder.CreateIntCast(raw, retTy, rt->getIntegerBitWidth() != 1, "ret_icast");
@@ -6093,7 +6093,7 @@ static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop
             static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), it.addr));
         }
     } else if (it.kind == 2) {
-        llvm::Value* const nodesArg = it.serNodes
+        llvm::Value* const nodesArg = (it.serNodes != nullptr)
             ? static_cast<llvm::Value*>(it.serNodes)
             : llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p));
         if (it.isListHandle) {
@@ -6113,7 +6113,7 @@ static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop
                                          ctx.builder.getInt32(it.serNodesCount) }));
         }
     } else if (it.kind == 3) {
-        llvm::Value* const vNodes = it.serNodes
+        llvm::Value* const vNodes = (it.serNodes != nullptr)
             ? static_cast<llvm::Value*>(it.serNodes)
             : llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p));
         if (it.isListHandle) {
@@ -7057,7 +7057,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                 llvm::Value* newH = nullptr;
                 if (auto* const ve = dynamic_cast<VariableExpr*>(idx->value.get())) {
                     if (Symbol* const vs = resolveVariable(ve->name)) {
-                        llvm::Value* const vslot = vs->ir_alloca_inst
+                        llvm::Value* const vslot = (vs->ir_alloca_inst != nullptr)
                             ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(vs->ir_alloca_inst)) : vs->alloca_inst;
                         if (vslot != nullptr && vs->typeName == fldTypeName) { newH = ctx.builder.CreateLoad(p8, vslot, "idx_fld_newh"); }
                     }
@@ -7162,7 +7162,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
             llvm::Value* newHp = nullptr;
             if (auto* const vv = dynamic_cast<VariableExpr*>(idx->value.get())) {
                 if (Symbol* const s = resolveVariable(vv->name)) {
-                    llvm::Value* const vs = s->ir_alloca_inst
+                    llvm::Value* const vs = (s->ir_alloca_inst != nullptr)
                         ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
                     if (vs != nullptr) { newHp = ctx.builder.CreateLoad(i8p, vs, "idx_newinnerh"); }
                 }
@@ -7263,7 +7263,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
         if (elemTy->isStructTy()) {
             auto ciElem = ctx.classes.find(elemName);
             const bool modelElem = ctx.lifetimeDropsEnabled && ciElem != ctx.classes.end()
-                && ciElem->second.hasHeapFields && ciElem->second.serNodesVar != nullptr && ciElem->second.type
+                && ciElem->second.hasHeapFields && ciElem->second.serNodesVar != nullptr && ciElem->second.type != nullptr
                 && !(llvm::cast<llvm::StructType>(elemTy)->hasName()
                      && llvm::cast<llvm::StructType>(elemTy)->getName().starts_with("AimlFatPtr_"));
             llvm::Type* const ptrTy = llvm::PointerType::get(ctx.context, 0);

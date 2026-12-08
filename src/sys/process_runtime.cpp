@@ -93,7 +93,7 @@ std::vector<std::string> env_strings(void* mapPtr, bool& has_env) {
     char** const keys = static_cast<char**>(m->keys);
     char** const vals = static_cast<char**>(m->vals);
     for (int32_t i = 0; i < m->size; ++i) {
-        if (keys && keys[i]) { out.push_back(std::string(keys[i]) + "=" + (vals && vals[i] ? vals[i] : "")); }
+        if (keys != nullptr && keys[i]) { out.push_back(std::string(keys[i]) + "=" + (vals != nullptr && vals[i] != nullptr ? vals[i] : "")); }
     }
     return out;
 }
@@ -386,7 +386,7 @@ extern "C" void* aiml_process_spawn_opts(void* argvList, const char* cwd, void* 
                                          const char* stdout_path, const char* stderr_path,
                                          int32_t detach, const char* status_file,
                                          int32_t env_empty_inherits) {
-    if (env != nullptr && env_empty_inherits && static_cast<AimlMapRaw*>(env)->size == 0) { env = nullptr; }
+    if (env != nullptr && env_empty_inherits != 0 && static_cast<AimlMapRaw*>(env)->size == 0) { env = nullptr; }
     return aiml_process_spawn(argvList, cwd, env, shell, timeout, capture, stdin_path, stdout_path,
                               stderr_path, detach, status_file);
 }
@@ -405,12 +405,12 @@ extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, 
     }
     // spec/62 F62-29: with ExeOptions as a value these are runtime values, so what
     // spec/23 §5.4 rejects at compile time for literals is rejected here.
-    if (capture != 0 && detach) {
+    if (capture != 0 && detach != 0) {
         LOG_ERROR("sys.exe: capture: true cannot be combined with detach: true (a detached process "
                   "outlives its pipes — redirect with stdout/stderr, spec/23 §5.4, spec/62 F62-29)");
         return nullptr;
     }
-    if (status_file != nullptr && *status_file && detach == 0) {
+    if (status_file != nullptr && *status_file != 0 && detach == 0) {
         LOG_ERROR("sys.exe: status_file requires detach: true (spec/23 §5.4, spec/62 F62-29)");
         return nullptr;
     }
@@ -419,7 +419,7 @@ extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, 
     std::string cwd_s = cwd != nullptr ? cwd : "", in_s = stdin_path != nullptr ? stdin_path : "",
                 out_s = stdout_path != nullptr ? stdout_path : "",
                 err_s = stderr_path != nullptr ? stderr_path : "", st_s = status_file != nullptr ? status_file : "";
-    ProcessHandle* const h = detach
+    ProcessHandle* const h = (detach != 0)
         ? spawn_detached(argv, cwd_s, envv, has_env, timeout, out_s, err_s, st_s)
         : spawn_attached(argv, cwd_s, envv, has_env, timeout, capture != 0, in_s, out_s, err_s);
     if (h == nullptr) LOG_DEBUG("[Runtime] sys.exe: spawn failed for " + argv[0]);

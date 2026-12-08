@@ -1897,7 +1897,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
             ListHdr* const outer = static_cast<ListHdr*>(row->bound_list);
             if (outer != nullptr && row->bound_index < outer->size) {
                 ListHdr* const inner = static_cast<ListHdr*>(cascade_row_handle(outer->data, row->bound_index));
-                if (inner != nullptr && inner->data && inner->size >= 1) {
+                if (inner != nullptr && inner->data != nullptr && inner->size >= 1) {
                     (static_cast<int32_t*>(inner->data))[0] = node_id;
                 }
             }
@@ -1994,7 +1994,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                 auto& w = pi->children[0];
                 const char* const enum_labels    = aiml_prefab_enum_labels(ftype);
                 const char* const cascade_labels = aiml_prefab_cascade_options(ftype);
-                if (enum_labels != nullptr && *enum_labels) {
+                if (enum_labels != nullptr && *enum_labels != 0) {
                     w.type          = CHILD_DROPDOWN;
                     w.options       = enum_labels;
                     w.enum_type     = ftype;   /* → real member value in collect() */
@@ -2002,7 +2002,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                     w.dropdown_open = false;
                     w.text.clear();
                     w.label_text.clear();
-                } else if (cascade_labels != nullptr && *cascade_labels) {
+                } else if (cascade_labels != nullptr && *cascade_labels != 0) {
                     /* Nested cascade — propagate payload_spawn so the widget's
                      * OWN selection change spawns another payload row below.
                      * Recursion falls out of the same cascade_payload_sync
@@ -2196,7 +2196,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                 /* Without scrolling (or vertical) the visibility is no longer ours
                  * — otherwise a payload windowed once would stay invisible. */
                 for (auto* pi : ch.spawned_payload) {
-                    if (pi && !pi->pending_delete) { pi->visible = true; }
+                    if (pi != nullptr && !pi->pending_delete) { pi->visible = true; }
                 }
             }
         }
@@ -4183,14 +4183,14 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
          * (aiml_prefab_dropdown_enum_value) returns the true member value. */
         if (!cd.enum_type.empty() && child.options.empty()) {
             const char* const enum_labels = aiml_prefab_enum_labels(cd.enum_type.c_str());
-            if (enum_labels != nullptr && *enum_labels) { child.options = enum_labels; }
+            if (enum_labels != nullptr && *enum_labels != 0) { child.options = enum_labels; }
         }
         /* Auto-populate dropdown options from the cascade metadata so the
          * prefab author doesn't have to hard-code node labels. */
         if (!cd.cascade_type.empty() &&
             (cd.type == CHILD_DROPDOWN || cd.type == CHILD_CASCADE)) {
             const char* const opts = aiml_prefab_cascade_options(cd.cascade_type.c_str());
-            if (opts != nullptr && *opts) { child.options = opts; }
+            if (opts != nullptr && *opts != 0) { child.options = opts; }
         }
         /* Seed text buffer: text_input uses label as initial value; static
          * labels use it as their displayed text; buttons use it as the
@@ -5030,7 +5030,7 @@ void aiml_prefab_register_enum(const char* name, const char* labels_pipe,
      * values_pipe leaves the vector empty (callers fall back gracefully). */
     std::vector<int>& vals = g_enum_values[name];
     vals.clear();
-    if (values_pipe != nullptr && *values_pipe) {
+    if (values_pipe != nullptr && *values_pipe != 0) {
         const char* p = values_pipe;
         while (*p != 0) {
             char* end = nullptr;
@@ -5875,7 +5875,7 @@ void aiml_prefab_draw_scene(void) {
     {
         std::vector<AimlPrefabInstance*> dead_list;
         for (auto* p : g_scene->instances) {
-            if (p && p->pending_delete) { dead_list.push_back(p); }
+            if (p != nullptr && p->pending_delete) { dead_list.push_back(p); }
         }
         for (auto* dead : dead_list) {
             if (dead->parent != nullptr) {
@@ -6137,7 +6137,7 @@ static bool claim_allows(const AimlPrefabInstance* inst) {
     if (g_scene == nullptr || g_scene->input_owner == nullptr) { return true; }
     if (inst == nullptr) { return false; }
     int32_t guard = 0;
-    for (const AimlPrefabInstance* q = inst; q && ++guard < 64; q = q->parent) {
+    for (const AimlPrefabInstance* q = inst; q != nullptr && ++guard < 64; q = q->parent) {
         if (q == g_scene->input_owner) { return true; }
     }
     return false;
@@ -6190,7 +6190,7 @@ static int32_t modal_block_z(float mx, float my, bool& found) {
     for (auto* inst : g_scene->instances) {
         if (!inst || !inst->visible || inst->pending_delete) { continue; }
         if (!inst->input_blocking) { continue; }
-        if (inst->parent) { continue; }   /* nested: own local coordinates */
+        if (inst->parent != nullptr) { continue; }   /* nested: own local coordinates */
         float ax{};
         float ay{};
         get_actual_pos(inst, ax, ay);
@@ -6461,7 +6461,7 @@ static void apply_text_events_to_focus() {
                 if (has_sel()) { aiml_input_clipboard_set(ch.text.substr(static_cast<size_t>(sel_lo()), static_cast<size_t>((sel_hi() - sel_lo()))).c_str()); del_sel(); }
             } else if (ctrl && strcmp(key, "V") == 0) {
                 const char* const clip = aiml_input_clipboard_get();
-                if (clip != nullptr && *clip) {
+                if (clip != nullptr && *clip != 0) {
                     if (has_sel()) { del_sel(); }
                     ch.text.insert(static_cast<size_t>(ch.cursor_pos), clip);
                     ch.cursor_pos += static_cast<int32_t>(strlen(clip));
@@ -6592,7 +6592,7 @@ void aiml_prefab_update_hover(float mx, float my) {
     static bool  s_press_valid = false;
     static float s_press_x = 0.F;
     static float s_press_y = 0.F;
-    if (mb_pressed) { s_press_valid = true; s_press_x = static_cast<float>(mx); s_press_y = static_cast<float>(my); }
+    if (mb_pressed != 0) { s_press_valid = true; s_press_x = static_cast<float>(mx); s_press_y = static_cast<float>(my); }
 
     /* spec/44_6: hit trace.  Names EVERY widget whose area contains the press point
      * — not a single "target": the widget pass below deliberately does not gate
@@ -6600,13 +6600,13 @@ void aiml_prefab_update_hover(float mx, float my) {
      * overlapping widgets can both fire.  The trace shows that instead of
      * hiding it.  "miss" is an outcome of its own that can be checked.  Without these lines
      * "button does nothing" cannot be told apart from "click never arrived". */
-    if (mb_pressed != 0 && g_scene && !g_trace_hits) {
+    if (mb_pressed != 0 && g_scene != nullptr && !g_trace_hits) {
         /* Tracing off (the normal case of every app): collect nothing.  "?" means
          * "not collected" and can be told apart from "" (real miss) —
          * otherwise a check for "nothing hit" would pass with
          * tracing switched off for the wrong reason. */
         g_last_hits = "?";
-    } else if (mb_pressed != 0 && g_scene) {
+    } else if (mb_pressed != 0 && g_scene != nullptr) {
         g_last_hits.clear();
         for (size_t ii = 0; ii < g_scene->instances.size(); ii++) {
             auto* const inst = g_scene->instances[ii];
@@ -6838,7 +6838,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                  * — a drag on it does not toggle the popup.  The wheel scrolls field by field
                  * (one pitch per notch): windowing happens in whole payloads, a
                  * partial offset would make a field disappear instead of showing it half. */
-                if (ch.payload_scroll && ch.payload_pitch > 0.0F && inst->def
+                if (ch.payload_scroll && ch.payload_pitch > 0.0F && inst->def != nullptr
                     && ch.width > 0.0F && ch.height > 0.0F) {
                     const float scx2 = bw / ch.width;
                     const float scy2 = bh / ch.height;
@@ -7479,7 +7479,7 @@ static GLuint material_get_or_compile(const char* shader_path) {
     if (path_str.find('/') == std::string::npos &&
         path_str.find('.') == std::string::npos) {
         const char* const resolved = aiml_asset_shader_path(shader_path);
-        if (resolved != nullptr && *resolved) { path_str = resolved; }
+        if (resolved != nullptr && *resolved != 0) { path_str = resolved; }
     }
 
     std::string body = read_text_file(path_str.c_str());
@@ -7625,7 +7625,7 @@ static void register_material_def(const char* name, const char* shader_path,
         g_scene->materials[name] = m;
     }
     m->shader_path = shader_path != nullptr ? shader_path : "";
-    if (uniforms_json != nullptr && *uniforms_json) {
+    if (uniforms_json != nullptr && *uniforms_json != 0) {
         material_parse_uniforms_json(m, uniforms_json);
     }
 }
@@ -8075,7 +8075,7 @@ void aiml_prefab_update_drag(float mx, float my, int32_t btn_down, int32_t btn_r
         }
     }
 
-    if (btn_released != 0 && g_scene->dragged) {
+    if (btn_released != 0 && g_scene->dragged != nullptr) {
         /* End drag — SNAP the item back to where it was picked up.  A drag is a
          * GESTURE: the visual item returns to its origin unless the drop handler
          * explicitly repositions it (e.g. board zones move the card, the deck

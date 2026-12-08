@@ -659,7 +659,7 @@ int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
     if (g_evt_flags.load() == 0 && timeout_ms > 0) {
         glfwWaitEventsTimeout(static_cast<double>(timeout_ms) / 1000.0);
     }
-    if (glfwWindowShouldClose(win->glfw) || win->quit_requested) { aiml_engine_note_event(8); }
+    if (glfwWindowShouldClose(win->glfw) != 0 || win->quit_requested != 0) { aiml_engine_note_event(8); }
     return g_evt_flags.exchange(0);
 #else
     static int warned = 0;

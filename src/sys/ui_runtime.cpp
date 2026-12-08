@@ -1295,10 +1295,10 @@ int32_t aiml_ui_grid_cell_rect(int32_t col, int32_t row, int32_t colspan, int32_
     int r1 = row + rowspan - 1;
     if (c1 >= gs.num_cols) { c1 = gs.num_cols - 1; }
     if (r1 >= gs.num_rows) { r1 = gs.num_rows - 1; }
-    if (out_x) { *out_x = gs.col_offsets[c0]; }
-    if (out_y) { *out_y = gs.row_offsets[r0]; }
-    if (out_w) { *out_w = gs.col_offsets[c1] + gs.col_sizes[c1] - gs.col_offsets[c0]; }
-    if (out_h) { *out_h = gs.row_offsets[r1] + gs.row_sizes[r1] - gs.row_offsets[r0]; }
+    if (out_x != nullptr) { *out_x = gs.col_offsets[c0]; }
+    if (out_y != nullptr) { *out_y = gs.row_offsets[r0]; }
+    if (out_w != nullptr) { *out_w = gs.col_offsets[c1] + gs.col_sizes[c1] - gs.col_offsets[c0]; }
+    if (out_h != nullptr) { *out_h = gs.row_offsets[r1] + gs.row_sizes[r1] - gs.row_offsets[r0]; }
     return 0;
 }
 
@@ -1596,7 +1596,7 @@ const char* aiml_ui_password_mask(const char* text) {
     static thread_local std::string out;
     out.clear();
     if (text != nullptr) {
-        for (const unsigned char* p = (const unsigned char*)text; *p; ++p) {
+        for (const unsigned char* p = (const unsigned char*)text; *p != 0; ++p) {
             if ((*p & 0xC0) != 0x80) { out += "\xE2\x80\xA2"; }
         }
     }
@@ -1751,7 +1751,7 @@ int32_t aiml_ui_button_icon(const char* label, void* tex) {
 int32_t aiml_ui_checkbox(const char* id, int32_t value, void* preset) {
     if (!id || g_ui->cell_stack.empty()) { return value; }
     AimlUIButtonStyle* const st = (AimlUIButtonStyle*)preset;
-    if (st) { g_ui->style_stack.push_back(st->base); }
+    if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
     const uint32_t wid = fnv1a(id);
     const float sz = lp(cur_style().font_size);
     float ix{};
@@ -1838,7 +1838,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
     struct StrListRaw { int32_t size; int32_t capacity; char** data; };
     StrListRaw* const sl = static_cast<StrListRaw*>(opts_list);
     std::vector<std::string> opts;
-    if (sl != nullptr && sl->data) {
+    if (sl != nullptr && sl->data != nullptr) {
         for (int32_t i = 0; i < sl->size; i++) {
             opts.emplace_back(sl->data[i] != nullptr ? sl->data[i] : "");
         }
@@ -2019,9 +2019,9 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
     }
 
     /* Track — textured or pill-shaped SDF */
-    const GLuint track_tex = st ? st->track_tex : 0;
-    const int    track_tw  = st ? st->track_w   : 0;
-    const int    track_th  = st ? st->track_h   : 0;
+    const GLuint track_tex = (st != nullptr) ? st->track_tex : 0;
+    const int    track_tw  = (st != nullptr) ? st->track_w   : 0;
+    const int    track_th  = (st != nullptr) ? st->track_h   : 0;
     float track_h{};
     float track_y{};
     if (track_tex != 0 && track_th > 0) {
@@ -2150,7 +2150,7 @@ void aiml_ui_progress_bar_colored(float value, int32_t fg, int32_t bg, void* pre
     if (scissor[2] > 0) { push_scissor_cmd(scissor); }
 
     /* Background */
-    if (st != nullptr && st->bg_tex) {
+    if (st != nullptr && st->bg_tex != 0) {
         push_quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFFU, st->bg_tex, 1, 0.0F, 0.0F, 0, false);
     } else {
         draw_widget_rect(x, y, w, h, bg, cur_style().border_color,
@@ -2158,7 +2158,7 @@ void aiml_ui_progress_bar_colored(float value, int32_t fg, int32_t bg, void* pre
     }
     /* Fill */
     if (value > 0.0F) {
-        if (st != nullptr && st->fill_tex) {
+        if (st != nullptr && st->fill_tex != 0) {
             push_quad(x, y, w * value, h, 0, 0, value, 1, 0xFFFFFFFFU, st->fill_tex, 1, 0.0F, 0.0F, 0, false);
         } else {
             draw_filled_rect(x, y, w * value, h, fg);
@@ -2223,7 +2223,7 @@ void aiml_ui_rect_rounded(int32_t color, float radius, void* preset) {
 
     if (scissor[2] > 0) { push_scissor_cmd(scissor); }
 
-    if (st != nullptr && st->bg_tex) {
+    if (st != nullptr && st->bg_tex != 0) {
         push_quad(wr.x, wr.y, wr.w, wr.h,
                   0, 0, 1, 1, 0xFFFFFFFFU, st->bg_tex, 1, 0.0F, 0.0F, 0, false);
     } else {

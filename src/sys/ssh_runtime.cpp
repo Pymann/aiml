@@ -112,7 +112,7 @@ void pump(AimlSshChannel* ch, int32_t timeout_ms) {
             }
         }
     }
-    if (ssh_channel_is_eof(ch->c)) { ch->eof_seen = true; }
+    if (ssh_channel_is_eof(ch->c) != 0) { ch->eof_seen = true; }
 }
 
 std::string take(std::string& from, int32_t max_bytes) {
@@ -132,7 +132,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
     int in_p[2]{};
     int out_p[2]{};
     int err_p[2]{};
-    if (pipe(in_p) || pipe(out_p) || pipe(err_p)) { return; }
+    if (pipe(in_p) != 0 || pipe(out_p) != 0 || pipe(err_p) != 0) { return; }
 
     const pid_t pid = fork();
     if (pid < 0) { return; }
@@ -263,7 +263,7 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
             if (type == SSH_REQUEST_AUTH && sub == SSH_AUTH_METHOD_PASSWORD) {
                 const char* const u = ssh_message_auth_user(m);
                 const char* const p = ssh_message_auth_password(m);
-                if (u != nullptr && p && srv->user == u && srv->pass == p) {
+                if (u != nullptr && p != nullptr && srv->user == u && srv->pass == p) {
                     authed = true;
                     ssh_message_auth_reply_success(m, 0);
                     ssh_message_free(m);

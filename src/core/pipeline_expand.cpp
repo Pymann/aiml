@@ -542,9 +542,9 @@ std::string limitLine(const std::string& var, const char* key, int32_t value) {
 
 bool isIdent(const std::string& name) {
     if (name.empty()) { return false; }
-    if (!(isalpha((unsigned char)name[0]) || name[0] == '_')) { return false; }
+    if (!(isalpha((unsigned char)name[0]) != 0 || name[0] == '_')) { return false; }
     for (char ch : name) {
-        if (!(isalnum((unsigned char)ch) || ch == '_')) { return false; }
+        if (!(isalnum((unsigned char)ch) != 0 || ch == '_')) { return false; }
     }
     return true;
 }
@@ -643,9 +643,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         if (!isIdent(fname)) {
             std::string safe;
             for (char ch : fname) {
-                safe += (isalnum(static_cast<unsigned char>(ch)) || ch == '_') ? ch : '_';
+                safe += (isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_') ? ch : '_';
             }
-            if (safe.empty() || !(isalpha((unsigned char)safe[0]) || safe[0] == '_')) {
+            if (safe.empty() || !(isalpha((unsigned char)safe[0]) != 0 || safe[0] == '_')) {
                 safe = "pl_" + safe;
             }
             fname = safe;

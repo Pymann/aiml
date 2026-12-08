@@ -102,7 +102,7 @@ static void crc32_init(void) {
     for (uint32_t i = 0; i < 256; i++) {
         uint32_t c = i;
         for (int j = 0; j < 8; j++) {
-            c = (c >> 1) ^ (c & 1U ? 0xEDB88320U : 0U);
+            c = (c >> 1) ^ ((c & 1U) != 0 ? 0xEDB88320U : 0U);
         }
         s_crc32_table[i] = c;
     }
@@ -113,7 +113,7 @@ static void crc32_init(void) {
 int32_t aiml_hash_crc32(const char* s) {
     if (!s_crc32_initialized) { crc32_init(); }
     uint32_t crc = 0xFFFFFFFFU;
-    while (*s) {
+    while (*s != 0) {
         crc = (crc >> 8) ^ s_crc32_table[(crc ^ static_cast<uint8_t>(*s++)) & 0xFF];
     }
     return (int32_t)(crc ^ 0xFFFFFFFFU);

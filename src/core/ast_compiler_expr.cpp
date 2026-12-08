@@ -1223,19 +1223,19 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         if (lTy->isStructTy()) {
             auto* const varLhs = dynamic_cast<VariableExpr*>(bin->lhs.get());
             auto* const varRhs = dynamic_cast<VariableExpr*>(bin->rhs.get());
-            if (varLhs != nullptr && varRhs) {
+            if (varLhs != nullptr && varRhs != nullptr) {
                 Symbol* const sLhs = resolveVariable(varLhs->name);
                 Symbol* const sRhs = resolveVariable(varRhs->name);
-                if (sLhs != nullptr && sRhs) {
+                if (sLhs != nullptr && sRhs != nullptr) {
                     llvm::Value* allocaL = sLhs->alloca_inst;
                     llvm::Value* allocaR = sRhs->alloca_inst;
                     if (allocaL == nullptr && sLhs->ir_alloca_inst != nullptr) {
                         allocaL = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sLhs->ir_alloca_inst));
                     }
-                    if (!allocaR && sRhs->ir_alloca_inst) {
+                    if (!allocaR && sRhs->ir_alloca_inst != nullptr) {
                         allocaR = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sRhs->ir_alloca_inst));
                     }
-                    if (allocaL != nullptr && allocaR) {
+                    if (allocaL != nullptr && allocaR != nullptr) {
                         if (auto* const res = tryEqDispatch(sLhs->typeName, allocaL, allocaR); res != nullptr) {
                             return res;
                         }

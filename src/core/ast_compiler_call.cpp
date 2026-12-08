@@ -680,7 +680,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         for (auto& [k, v] : d->entries) { applyExeOpt(k, nullptr, v); }
                     }
                 } else if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(call->args[i].get())) {
-                    if (kExeOpts.count(u->op)) { applyExeOpt(u->op, u->operand.get(), ""); }
+                    if (kExeOpts.count(u->op) != 0) { applyExeOpt(u->op, u->operand.get(), ""); }
                 }
             }
             if (ctx.exeOpts.model == nullptr && ctx.exeOpts.capture && ctx.exeOpts.detach)
@@ -698,12 +698,12 @@ IRValue* Compiler::visitCall(CallExpr* call) {
             if ((dynamic_cast<AIML::AST::DictLiteralExpr*>(arg.get())) != nullptr) { continue; }
             if (baseName == "db") {
                 if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(arg.get())) {
-                    if (kDbOpts.count(u->op)) { continue; }
+                    if (kDbOpts.count(u->op) != 0) { continue; }
                 }
             }
             if (baseName == "sys" && methodName == "exe") {
                 if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(arg.get())) {
-                    if (kExeOpts.count(u->op)) { continue; }
+                    if (kExeOpts.count(u->op) != 0) { continue; }
                 }
                 if (arg.get() == ctx.exeOptsModelArg) { continue; }   // already in exeOpts.model
             }
@@ -872,7 +872,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 if (auto* const fv = dynamic_cast<VariableExpr*>(call->args[0].get()); fv != nullptr) {
                     if (fv->name.find('.') == std::string::npos) {
                         if (Symbol* const fs = resolveVariable(fv->name)) {
-                            llvm::Value* const slot = fs->ir_alloca_inst
+                            llvm::Value* const slot = (fs->ir_alloca_inst != nullptr)
                                 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(fs->ir_alloca_inst)) : fs->alloca_inst;
                             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
                             if (slot != nullptr) { static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(i8p), slot)); }
@@ -880,7 +880,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     }
                 }
             }
-            if (sysResult) { return sysResult; }
+            if (sysResult != nullptr) { return sysResult; }
         }
         // For standard compilation, we just emit a call to their mangled C names.
         std::string mangledSys = baseName + "_" + methodName;
@@ -1017,7 +1017,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                  if (itPtr->getType() != i8p) { itPtr = ctx.builder.CreateBitCast(itPtr, i8p); }
                  static_cast<void>(ctx.builder.CreateCall(itFree, {itPtr}));
                  // spec/61 class 4: early release → null the slot so the owner drop is a no-op.
-                 llvm::Value* const itSlot = itSym->ir_alloca_inst
+                 llvm::Value* const itSlot = (itSym->ir_alloca_inst != nullptr)
                      ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(itSym->ir_alloca_inst)) : itSym->alloca_inst;
                  if (itSlot != nullptr && itVarE->name.find('.') == std::string::npos) {
                      static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), itSlot));
@@ -1034,7 +1034,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                  llvm::Value* dp = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
                  if (dp->getType() != i8p) { dp = ctx.builder.CreateBitCast(dp, i8p); }
                  static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_darr_free", ctx.builder.getVoidTy(), {i8p}), {dp}));
-                 llvm::Value* const dSlot = dvSym->ir_alloca_inst
+                 llvm::Value* const dSlot = (dvSym->ir_alloca_inst != nullptr)
                      ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(dvSym->ir_alloca_inst)) : dvSym->alloca_inst;
                  if (dSlot != nullptr) { static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), dSlot)); }
                  return ctx.ir_gen->getInt32(0);
@@ -1113,7 +1113,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                  if (fv->name.find('.') == std::string::npos) {
                      Symbol* const fs = resolveVariable(fv->name);
                      if (fs != nullptr) {
-                         llvm::Value* const slot = fs->ir_alloca_inst
+                         llvm::Value* const slot = (fs->ir_alloca_inst != nullptr)
                              ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(fs->ir_alloca_inst))
                              : fs->alloca_inst;
                          auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -1161,10 +1161,10 @@ IRValue* Compiler::visitCall(CallExpr* call) {
     // double-free).  All consumed params are pointer/handle types (validated at the def), so
     // the callee receives the same handle — a true move, not a copy.
     // spec/61 §8: an owning container call result passed to a non-consumed param is released after the call.
-    if (funcInfo && ctx.lifetimeDropsEnabled) {   // spec/61 class 4: an iterator argument moves into the callee
+    if (funcInfo != nullptr && ctx.lifetimeDropsEnabled) {   // spec/61 class 4: an iterator argument moves into the callee
         for (auto& a : call->args) { moveIteratorArg(a.get()); }
     }
-    if (funcInfo && ctx.memV3 && ctx.lifetimeDropsEnabled) {   // spec/61 §8: ptr<T> parameters take the box
+    if (funcInfo != nullptr && ctx.memV3 && ctx.lifetimeDropsEnabled) {   // spec/61 §8: ptr<T> parameters take the box
         for (size_t i = 0; i < call->args.size() && i < funcInfo->argTypeNames.size(); ++i) {
             movePtrArg(call->args[i].get(), funcInfo->argTypeNames[i], funcName,
                        i < funcInfo->argNames.size() ? funcInfo->argNames[i] : "");
@@ -1278,7 +1278,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
         }
     };
 
-    if (f != nullptr && funcInfo && funcInfo->fptable_index >= 0) {
+    if (f != nullptr && funcInfo != nullptr && funcInfo->fptable_index >= 0) {
         // ── Indirect call via __aiml_fptable_current[idx] ────────────────────
         llvm::GlobalVariable* const cur_gv =
             ctx.module().getNamedGlobal("__aiml_fptable_current");
@@ -1881,7 +1881,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     v = ctx.builder.CreateZExtOrTrunc(v, elemTy, "int_cast");
                 }
             }
-            llvm::Type* const useTy = elemTy ? elemTy : v->getType();
+            llvm::Type* const useTy = (elemTy != nullptr) ? elemTy : v->getType();
             BufferImpl::write(ctx, buf, v, useTy);
             return ctx.ir_gen->getInt32(0);
 
@@ -2455,7 +2455,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  llvm::Value* hp = nullptr;
                  if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[0].get())) {
                      if (Symbol* const s = resolveVariable(ve->name)) {
-                         llvm::Value* const slot = s->ir_alloca_inst
+                         llvm::Value* const slot = (s->ir_alloca_inst != nullptr)
                              ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
                          if (slot != nullptr) { hp = ctx.builder.CreateLoad(i8p, slot, "push_innerh"); }
                      }
@@ -2497,7 +2497,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              if (ctx.lifetimeDropsEnabled && llvmListElemType != nullptr && llvmListElemType->isStructTy() && pushVal != nullptr) {
                  auto eci = ctx.classes.find(listElemName);
                  const bool modelElem = eci != ctx.classes.end() && !eci->second.isBuiltin
-                     && eci->second.hasHeapFields && eci->second.serNodesVar != nullptr && eci->second.type
+                     && eci->second.hasHeapFields && eci->second.serNodesVar != nullptr && eci->second.type != nullptr
                      && !(llvm::cast<llvm::StructType>(llvmListElemType)->hasName()
                           && llvm::cast<llvm::StructType>(llvmListElemType)->getName().starts_with("AimlFatPtr_"));
                  if (modelElem) {
@@ -2666,7 +2666,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              }
              // A scalar of another width/kind is stored as the element type (an f32 literal pushed into a
              // list<f64> must occupy a double slot, not a float one).
-             if (pushVal != nullptr && llvmListElemType && pushVal->getType() != llvmListElemType) {
+             if (pushVal != nullptr && llvmListElemType != nullptr && pushVal->getType() != llvmListElemType) {
                  llvm::Type* const vt = pushVal->getType();
                  if (vt->isFloatingPointTy() && llvmListElemType->isFloatingPointTy()) {
                      pushVal = ctx.builder.CreateFPCast(pushVal, llvmListElemType, "push_fcast");
@@ -2761,7 +2761,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              llvm::Value* const sl = ListImpl::slice(ctx, listP, startV, endV, sliceElemTy, retainFn);
              // spec/61 §5.1: inline value-model elements were bit-copied → retain each member-wise.
              auto sci = ctx.classes.find(listElemName);
-             if (sl != nullptr && retainFn == nullptr && sci != ctx.classes.end() && sci->second.hasHeapFields && sci->second.serNodesVar
+             if (sl != nullptr && retainFn == nullptr && sci != ctx.classes.end() && sci->second.hasHeapFields && sci->second.serNodesVar != nullptr
                  && sci->second.type != nullptr && !ctx.isRefcountModel(listElemName)) {
                  auto* const i8p = llvm::PointerType::get(ctx.context, 0);
                  const uint64_t esz = ctx.module().getDataLayout().getTypeAllocSize(sci->second.type);
@@ -2814,9 +2814,9 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[1].get()); ve != nullptr) {
                      if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
                          if (Symbol* const s = resolveVariable(ve->name)) {
-                             llvm::Value* const slot = s->ir_alloca_inst
+                             llvm::Value* const slot = (s->ir_alloca_inst != nullptr)
                                  ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
-                             if (slot) { insVal = ctx.builder.CreateLoad(i8p, slot, "ins_innerh"); }
+                             if (slot != nullptr) { insVal = ctx.builder.CreateLoad(i8p, slot, "ins_innerh"); }
                          }
                      }
                  }
@@ -3264,9 +3264,9 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[1].get()); ve != nullptr) {
                      if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
                          if (Symbol* const s = resolveVariable(ve->name)) {
-                             llvm::Value* const slot = s->ir_alloca_inst
+                             llvm::Value* const slot = (s->ir_alloca_inst != nullptr)
                                  ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
-                             if (slot) { valVal = ctx.builder.CreateLoad(i8p, slot, "put_valh"); }
+                             if (slot != nullptr) { valVal = ctx.builder.CreateLoad(i8p, slot, "put_valh"); }
                          }
                      }
                  }
@@ -3308,7 +3308,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  if (auto* const ve = dynamic_cast<VariableExpr*>(src); ve != nullptr) {
                      if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
                          if (Symbol* const s = resolveVariable(ve->name)) {
-                             llvm::Value* const a = s->ir_alloca_inst
+                             llvm::Value* const a = (s->ir_alloca_inst != nullptr)
                                  ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
                              // same rule as push: only a drop in the innermost frame dominates the scope exit;
                              // a put inside a nested/conditional block deep-copies (the source keeps its drop).
@@ -3533,7 +3533,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
                 Symbol* const varSym = resolveVariable(varE->name);
                 if (varSym != nullptr) {
-                    llvm::Value* const allocaV = varSym->alloca_inst
+                    llvm::Value* const allocaV = (varSym->alloca_inst != nullptr)
                         ? static_cast<llvm::Value*>(varSym->alloca_inst)
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(varSym->ir_alloca_inst));
                     elemPtr = ctx.builder.CreateBitCast(allocaV, i8p);
@@ -3571,7 +3571,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[1].get())) {
                 Symbol* const varSym = resolveVariable(varE->name);
                 if (varSym != nullptr) {
-                    llvm::Value* const allocaV = varSym->alloca_inst
+                    llvm::Value* const allocaV = (varSym->alloca_inst != nullptr)
                         ? static_cast<llvm::Value*>(varSym->alloca_inst)
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(varSym->ir_alloca_inst));
                     elemPtr = ctx.builder.CreateBitCast(allocaV, i8p);
@@ -4092,7 +4092,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                         auto& ci = ctx.classes[clsName];
                         if (ci.members.count(prop) != 0) {
                             auto& mem = ci.members[prop];
-                            llvm::Value* const parentAlloca = sym->alloca_inst
+                            llvm::Value* const parentAlloca = (sym->alloca_inst != nullptr)
                                 ? static_cast<llvm::Value*>(sym->alloca_inst)
                                 : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                             // For ref<T>, load the pointer first, then GEP
@@ -4152,7 +4152,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                         auto& ci = ctx.classes[clsName];
                         if (ci.members.count(prop) != 0) {
                             auto& mem = ci.members[prop];
-                            llvm::Value* const parentAlloca = sym->alloca_inst
+                            llvm::Value* const parentAlloca = (sym->alloca_inst != nullptr)
                                 ? static_cast<llvm::Value*>(sym->alloca_inst)
                                 : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                             if (sym->typeName.find("ref<") == 0) {
@@ -4917,7 +4917,7 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
             if (auto* const styleVar = dynamic_cast<VariableExpr*>(call->args.back().get())) {
                 Symbol* const styleSym = resolveVariable(styleVar->name);
                 if (styleSym != nullptr && styleSym->typeName == "JsonStyle") {
-                    IRValue* const baseAlloca = styleSym->ir_alloca_inst
+                    IRValue* const baseAlloca = (styleSym->ir_alloca_inst != nullptr)
                         ? styleSym->ir_alloca_inst : ctx.ir_gen->wrap(styleSym->alloca_inst);
                     stylePtr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
                 } else {
@@ -4938,7 +4938,7 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
                 return ctx.ir_gen->wrap(ctx.builder.CreateGlobalString("(error)"));
             }
             if (argSym != nullptr) {
-                IRValue* const baseAlloca = argSym->ir_alloca_inst
+                IRValue* const baseAlloca = (argSym->ir_alloca_inst != nullptr)
                     ? argSym->ir_alloca_inst : ctx.ir_gen->wrap(argSym->alloca_inst);
                 llvm::Value* const ptrVal = ctx.builder.CreateLoad(
                     llvm::PointerType::get(ctx.context, 0),
@@ -4957,7 +4957,7 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
                 LOG_ERROR(ctx.fmtLoc() + "sys.serialize: type '" + argType + "' is not serialisable");
                 return ctx.ir_gen->wrap(ctx.builder.CreateGlobalString("(error)"));
             }
-            IRValue* const baseAlloca = argSym->ir_alloca_inst
+            IRValue* const baseAlloca = (argSym->ir_alloca_inst != nullptr)
                 ? argSym->ir_alloca_inst : ctx.ir_gen->wrap(argSym->alloca_inst);
             llvm::Value* const objVal = ctx.builder.CreateLoad(
                 llvm::PointerType::get(ctx.context, 0),
@@ -4978,7 +4978,7 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
              argType.find("map<")  == 0);
 
         if (needsAlloca) {
-            IRValue* const baseAlloca = argSym->ir_alloca_inst
+            IRValue* const baseAlloca = (argSym->ir_alloca_inst != nullptr)
                 ? argSym->ir_alloca_inst : ctx.ir_gen->wrap(argSym->alloca_inst);
             llvm::Value* rawAlloca = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
             // spec/61 §5 (memV3): a list/map/buffer local is a HANDLE — its slot holds a POINTER to the
@@ -5387,7 +5387,7 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
         llvm::Value* const idVal = ctx.builder.CreateGlobalString(fnv1a_hex(allChunks), "bi_id");
 
         // Serialize the instance to JSON at runtime
-        IRValue* const baseAlloca = sym->ir_alloca_inst
+        IRValue* const baseAlloca = (sym->ir_alloca_inst != nullptr)
             ? sym->ir_alloca_inst : ctx.ir_gen->wrap(sym->alloca_inst);
         llvm::Value* const rawAlloca = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
         llvm::Value* const jsonStr   = SerializeImpl::serialize(ctx, rawAlloca, typeName);
@@ -5602,9 +5602,9 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
         // on it plays no part, like on `positional`.
         if (!fmem.alias.empty() && fname != "positional" && fname != "given") {
             const std::string& al = fmem.alias;
-            bool usable = !al.empty() && (std::isalpha(static_cast<unsigned char>(al[0])) || al[0] == '_');
+            bool usable = !al.empty() && (std::isalpha(static_cast<unsigned char>(al[0])) != 0 || al[0] == '_');
             for (char ch : al) {
-                if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '-')) { usable = false; }
+                if (!(std::isalnum((unsigned char)ch) != 0 || ch == '_' || ch == '-')) { usable = false; }
             }
             // `given` is reserved for the same reason as `positional` (F23-64): the runtime
             // finds that collector by its real name and `--given` is not a flag, so an alias
@@ -5735,7 +5735,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
         if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[i].get())) {
             Symbol* const sym = resolveVariable(varE->name);
             if (sym != nullptr) {
-                llvm::Value* const alloca = sym->alloca_inst
+                llvm::Value* const alloca = (sym->alloca_inst != nullptr)
                     ? static_cast<llvm::Value*>(sym->alloca_inst)
                     : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                 storePtrs.push_back(ctx.builder.CreateLoad(i8p, alloca, varE->name + "_sptr"));

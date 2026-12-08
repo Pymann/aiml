@@ -241,7 +241,7 @@ static int32_t key_name_to_glfw(const char* name) {
                    ? static_cast<char>((name[len] + 32)) : name[len];
     }
     lower[len] = '\0';
-    for (int i = 0; table[i].n; i++) {
+    for (int i = 0; table[i].n != nullptr; i++) {
         if (strcmp(lower, table[i].n) == 0) { return table[i].k; }
     }
     return -1;

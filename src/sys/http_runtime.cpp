@@ -594,7 +594,7 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     SSL_CTX_set_min_proto_version(c.ctx, TLS1_2_VERSION);
     SSL_CTX_set_default_verify_paths(c.ctx);
     const char* const https_ca = getenv("AIML_WSS_CA");           // shared client-TLS CA bundle
-    if (https_ca != nullptr && *https_ca) { SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr); }
+    if (https_ca != nullptr && *https_ca != 0) { SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr); }
     // Verify the server cert (chain + hostname) by default → defeats active MITM.
     // Shares the client-TLS insecure toggle with the wss client
     // (mirror.tls_insecure(1) / AIML_WSS_INSECURE=1) for local dev.
@@ -2510,7 +2510,7 @@ static RouteEntry build_fs_route(const char* prefix, void* dirs_list,
         AimlList* const l = static_cast<AimlList*>(dirs_list);
         char** const items = static_cast<char**>(l->data);
         for (int32_t i = 0; i < l->size; ++i) {
-            if (items != nullptr && items[i]) { re.fs_dirs.emplace_back(items[i]); }
+            if (items != nullptr && items[i] != nullptr) { re.fs_dirs.emplace_back(items[i]); }
         }
     }
 

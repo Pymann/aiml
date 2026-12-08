@@ -61,7 +61,7 @@ extern "C" void aiml_list_sort(void* listPtr, int32_t kind, int32_t descending) 
 extern "C" char* aiml_list_join(void* listPtr, const char* sep) {
     auto* const list = static_cast<ListRaw*>(listPtr);
     std::string out;
-    if (list != nullptr && list->data) {
+    if (list != nullptr && list->data != nullptr) {
         char** const items = static_cast<char**>(list->data);
         for (int32_t i = 0; i < list->size; ++i) {
             if (i > 0 && sep != nullptr) { out += sep; }
@@ -74,10 +74,10 @@ extern "C" char* aiml_list_join(void* listPtr, const char* sep) {
 extern "C" int32_t aiml_map_keys_fill(void* mapPtr, void* out) {
     auto* const map = static_cast<MapRaw*>(mapPtr);
     std::vector<const char*> keys;
-    if (map != nullptr && map->keys) {                   // MapImpl keeps entries dense in [0, size)
+    if (map != nullptr && map->keys != nullptr) {                   // MapImpl keeps entries dense in [0, size)
         char** const slots = static_cast<char**>(map->keys);
         for (int32_t i = 0; i < map->size; ++i) {
-            if (slots[i]) { keys.push_back(slots[i]); }
+            if (slots[i] != nullptr) { keys.push_back(slots[i]); }
         }
     }
     std::sort(keys.begin(), keys.end(), [](const char* a, const char* b) { return std::strcmp(a, b) < 0; });

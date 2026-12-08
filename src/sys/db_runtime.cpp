@@ -511,7 +511,7 @@ static std::string resolve_aiondb_dir(const char* sub_path) {
     // 1. Root bestimmen
     std::string root;
     const char* const env = std::getenv("AIONDB_PATH");
-    if (env != nullptr && *env) {
+    if (env != nullptr && *env != 0) {
         root = env;
     } else {
         std::lock_guard<std::mutex> lock(g_aiondb_path_mutex);
@@ -550,7 +550,7 @@ extern "C" void aiml_db_set_path(const char* path) {
 extern "C" const char* aiml_db_get_path(void) {
     std::string root;
     const char* const env = std::getenv("AIONDB_PATH");
-    if (env != nullptr && *env) {
+    if (env != nullptr && *env != 0) {
         root = env;
     } else {
         std::lock_guard<std::mutex> lock(g_aiondb_path_mutex);
@@ -856,7 +856,7 @@ extern "C" int32_t aiml_db_store_insert(void* store, const void* elem, int64_t e
     // them so the store co-owns the referents — else a caller that reuses/mutates the source model
     // after insert frees strings the stored record still points at (dangling → test_model). Needs
     // the element's ser_nodes (in-memory typed store via aiml_db_store_open_typed).
-    if (s->ser_nodes) {
+    if (s->ser_nodes != nullptr) {
         aiml_ser_retain(s->mem_data.data() + static_cast<size_t>(s->total) * s->elem_size, s->ser_nodes, s->ser_n);
     }
     s->mem_active[s->total] = 1;
@@ -3329,7 +3329,7 @@ struct AimlIndexBucket {
     void compact() {
         size_t write = 0;
         for (size_t read = 0; read < slots.size(); ++read) {
-            if (slots[read]) { slots[write++] = slots[read]; }
+            if (slots[read] != nullptr) { slots[write++] = slots[read]; }
         }
         slots.resize(write);
         // Only relabel existing keys — no insert, hence no
@@ -4021,7 +4021,7 @@ extern "C" const char* aiml_db_index_finding(void* idx_ptr, const char* field_va
     // otherwise the caller would read beyond the end of the mapping.
     if (idx->loaded && idx->owned.find(k) == idx->owned.end()) {
         const AimlSidxVal* const v = sidx_find(idx, k);
-        if (v && v->key_cnt > 0) {
+        if (v != nullptr && v->key_cnt > 0) {
             return static_cast<const char*>(idx->dump) + idx->dkeys[v->key_first].key_off;
         }
         return empty;

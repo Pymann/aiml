@@ -103,16 +103,16 @@ std::string which(const std::string& prog) {
 // F68-21: $AIML, else $AIML_VENV/bin/aiml, else aiml from PATH.
 std::string compilerFromEnv() {
     const char* const a = std::getenv("AIML");
-    if (a != nullptr && *a) { return a; }
+    if (a != nullptr && *a != 0) { return a; }
     const char* const v = std::getenv("AIML_VENV");
-    if (v != nullptr && *v) { return (fs::path(v) / "bin" / "aiml").string(); }
+    if (v != nullptr && *v != 0) { return (fs::path(v) / "bin" / "aiml").string(); }
     return which("aiml");
 }
 
 // F68-23: $AIML_VENV, else the venv the resolved compiler belongs to.
 std::string venvRoot() {
     const char* const v = std::getenv("AIML_VENV");
-    if (v != nullptr && *v) { return v; }
+    if (v != nullptr && *v != 0) { return v; }
     std::string comp = compilerFromEnv();
     if (!comp.empty()) {
         std::error_code ec;
@@ -138,7 +138,7 @@ std::string compilerVenvAssets(const std::string& compiler) {
 fs::path cacheRoot() {
     const char* const env = std::getenv("EXODUS_CACHE");
     std::error_code ec;
-    if (env != nullptr && *env) { return fs::weakly_canonical(fs::absolute(env), ec); }
+    if (env != nullptr && *env != 0) { return fs::weakly_canonical(fs::absolute(env), ec); }
     return fs::absolute(fs::current_path() / "__exodus_cache");
 }
 
@@ -862,7 +862,7 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     if (fromWhere.empty() && !p.digest.empty()) {
         const char* kurl = std::getenv("AIML_KONTOR_URL");
         if (kurl == nullptr || *kurl == 0) { kurl = std::getenv("KONTOR_URL"); }
-        if (kurl != nullptr && *kurl) {
+        if (kurl != nullptr && *kurl != 0) {
             std::string base = kurl;
             while (!base.empty() && base.back() == '/') { base.pop_back(); }
             std::string url = base + "/generic/apt/" + p.name + "/" + p.arch + "/" + p.digest + ".deb";

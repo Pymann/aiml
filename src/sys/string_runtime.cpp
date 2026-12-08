@@ -252,7 +252,7 @@ extern "C" void aiml_iface_elem_free(void* slot, int32_t methodCount) {
 extern "C" void aiml_process_release(void* handle) __attribute__((weak));
 namespace {
 static void release_process_elem(void* handle) {
-    if (handle != nullptr && aiml_process_release) { aiml_process_release(handle); }
+    if (handle != nullptr && aiml_process_release != nullptr) { aiml_process_release(handle); }
 }
 }  // namespace
 
@@ -264,7 +264,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
     if (elemKind == 1) {
         char** const elems = reinterpret_cast<char**>(lst->data);
         for (int32_t i = 0; i < lst->size; ++i) {
-            if (elems[i]) { aiml_str_decref(elems[i]); }
+            if (elems[i] != nullptr) { aiml_str_decref(elems[i]); }
         }
     } else if (elemKind == 2 && serNodes != nullptr && elemSize > 0) {
         char* const base = reinterpret_cast<char*>(lst->data);
@@ -276,7 +276,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
         char** const elems = reinterpret_cast<char**>(lst->data);
         aiml_trace_record("list_free3", list_ptr, reinterpret_cast<unsigned long>(lst->data), static_cast<unsigned long>(lst->size), "elemK3");
         for (int32_t i = 0; i < lst->size; ++i) {
-            if (elems[i]) { aiml_model_decref(elems[i], serNodes, serNodesCount); }
+            if (elems[i] != nullptr) { aiml_model_decref(elems[i], serNodes, serNodesCount); }
         }
     } else if (elemKind == 4) {
         // spec/61 §5.5 (memV3): list<ptr<T>> elements are OWNING boxes ([fields], no rc). Deep-free
@@ -317,7 +317,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
     } else {
         // No other case.
     }
-    if (lst->data && aiml_trace_fre()) {
+    if (lst->data != nullptr && aiml_trace_fre()) {
         fprintf(stderr, "[FRE] %-10s h=%p rc=%d  (elemKind=%d size=%d)\n", "LDATA", lst->data, elemKind, elemKind, lst->size);
     }
     free(lst->data);
@@ -447,7 +447,7 @@ extern "C" void* aiml_list_handle_copy(void* src, int64_t elemSize, int32_t elem
         // bump at (handle-8) co-owns the inner container regardless of its kind (shallow copy).
         void** const e = reinterpret_cast<void**>(d->data);
         for (int32_t i = 0; i < n; ++i) {
-            if (e[i]) { ++(*reinterpret_cast<int32_t*>(static_cast<char*>(e[i]) - 8)); }
+            if (e[i] != nullptr) { ++(*reinterpret_cast<int32_t*>(static_cast<char*>(e[i]) - 8)); }
         }
     } else {
         // No other case.

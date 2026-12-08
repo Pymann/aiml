@@ -151,7 +151,7 @@ static bool quarantine_shell(void* obj) {
 extern "C" void aiml_model_decref(void* obj, const void* nodes, int32_t n_nodes) {
     if (model_dec_common(obj, "decref") == 0) { return; }
     // refcount hit 0: deep-free the inner heap BEFORE releasing the shell.
-    if (nodes && n_nodes > 0) {
+    if (nodes != nullptr && n_nodes > 0) {
         aiml_ser_free_decoded(obj, static_cast<const AimlTypeNode*>(nodes), n_nodes);
     }
     aiml_memdiff_forget(obj);

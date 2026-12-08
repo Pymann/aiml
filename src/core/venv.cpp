@@ -170,7 +170,7 @@ struct Record {
 // holds no cache (F68-2), so this is where a clone and its build live.
 fs::path cacheRoot() {
     const char* const env = std::getenv("AIML_CACHE");
-    if (env != nullptr && *env) { return fs::absolute(env); }
+    if (env != nullptr && *env != 0) { return fs::absolute(env); }
     std::error_code ec;
     fs::path cwd = fs::current_path(ec);
     return (ec ? fs::path(".") : cwd) / "__aiml_cache";
@@ -623,7 +623,7 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     void* const req = aiml_http_new_request(method.c_str(), u);
     if (req == nullptr) { err = "cannot build a request for " + url; return false; }
     const char* const token = kontorAuth ? std::getenv("KONTOR_TOKEN") : nullptr;   // never to another host
-    if (token != nullptr && *token) {
+    if (token != nullptr && *token != 0) {
         aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
                           (std::string("Bearer ") + token).c_str());
     }
@@ -1761,7 +1761,7 @@ bool githubReleases(const std::string& repo, std::vector<GithubRelease>& out, st
         {"Accept", "application/vnd.github+json"}, {"User-Agent", "aiml-venv-update"}};
     const char* tok = std::getenv("GITHUB_TOKEN");
     if (tok == nullptr || *tok == 0) { tok = std::getenv("GH_TOKEN"); }
-    if (tok != nullptr && *tok) { headers.push_back({"Authorization", std::string("Bearer ") + tok}); }
+    if (tok != nullptr && *tok != 0) { headers.push_back({"Authorization", std::string("Bearer ") + tok}); }
     int32_t status = 0;
     std::string body;
     if (!httpCall("GET", url, {}, {}, status, body, err, headers, false)) { return false; }

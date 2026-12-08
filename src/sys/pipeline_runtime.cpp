@@ -235,7 +235,7 @@ struct PPipeline {
 std::string store_root(const PPipeline& p) {
     if (!p.store_dir.empty()) { return p.store_dir; }
     const char* const env = std::getenv("AIML_PIPELINE_STORE");
-    if (env != nullptr && *env) { return env; }
+    if (env != nullptr && *env != 0) { return env; }
     return p.workspace_root + "/store";
 }
 
@@ -466,7 +466,7 @@ std::string step_key(const PStep& st, const Bindings& bind, const std::vector<st
 extern "C" {
 
 void* aiml_step_new(void) { return new PStep(); }
-void  aiml_step_set_name(void* s, const char* n) { if (s != nullptr && n) { static_cast<PStep*>(s)->name = n; } }
+void  aiml_step_set_name(void* s, const char* n) { if (s != nullptr && n != nullptr) { static_cast<PStep*>(s)->name = n; } }
 void  aiml_step_set_body(void* s, void* code)    { if (s != nullptr) { static_cast<PStep*>(s)->body = code; } }
 void  aiml_step_set_cache(void* s, int32_t c)    { if (s != nullptr) { static_cast<PStep*>(s)->cache = c; } }
 void  aiml_step_use_arg(void* s, const char* a)  {
@@ -483,23 +483,23 @@ void  aiml_step_use_arg(void* s, const char* a)  {
 void aiml_step_set_resolve(void* s, void* fn) { if (s != nullptr) { static_cast<PStep*>(s)->resolve = fn; } }
 
 void* aiml_stage_new(void) { return new PStage(); }
-void  aiml_stage_set_name(void* g, const char* n)     { if (g != nullptr && n) { static_cast<PStage*>(g)->name = n; } }
-void  aiml_stage_set_runs_on(void* g, const char* l)  { if (g != nullptr && l) { static_cast<PStage*>(g)->runs_on = l; } }
+void  aiml_stage_set_name(void* g, const char* n)     { if (g != nullptr && n != nullptr) { static_cast<PStage*>(g)->name = n; } }
+void  aiml_stage_set_runs_on(void* g, const char* l)  { if (g != nullptr && l != nullptr) { static_cast<PStage*>(g)->runs_on = l; } }
 void  aiml_stage_add_step(void* g, void* s) {
     if (g == nullptr || s == nullptr) { return; }
     static_cast<PStage*>(g)->steps.push_back(*static_cast<PStep*>(s));
 }
 
 void* aiml_pipeline_new(void) { return new PPipeline(); }
-void  aiml_pipeline_set_name(void* p, const char* n) { if (p != nullptr && n) { static_cast<PPipeline*>(p)->name = n; } }
+void  aiml_pipeline_set_name(void* p, const char* n) { if (p != nullptr && n != nullptr) { static_cast<PPipeline*>(p)->name = n; } }
 
 void aiml_pipeline_add_param(void* p, const char* axis, const char* type, const void* values) {
     if (p == nullptr || axis == nullptr || values == nullptr) { return; }
-    if (type != nullptr && *type) { static_cast<PPipeline*>(p)->param_types[axis] = type; }
+    if (type != nullptr && *type != 0) { static_cast<PPipeline*>(p)->param_types[axis] = type; }
     const auto* const lst = static_cast<const AimlStringList*>(values);
     std::vector<std::string> vals;
     for (int32_t i = 0; i < lst->size; ++i) {
-        if (lst->data[i]) { vals.push_back(lst->data[i]); }
+        if (lst->data[i] != nullptr) { vals.push_back(lst->data[i]); }
     }
     static_cast<PPipeline*>(p)->params.push_back({std::string(axis), vals});
 }
@@ -544,11 +544,11 @@ void aiml_step_use_host(void* s, const char* name) {   // F62-7, §8 host_values
 }
 
 void aiml_step_add_output(void* st, const char* pattern) {   // F62-168
-    if (st != nullptr && pattern && *pattern != 0) { static_cast<PStep*>(st)->outputs.push_back(pattern); }
+    if (st != nullptr && pattern != nullptr && *pattern != 0) { static_cast<PStep*>(st)->outputs.push_back(pattern); }
 }
 
 void aiml_step_add_need(void* st, const char* name) {
-    if (st != nullptr && name && *name != 0) { static_cast<PStep*>(st)->needs.push_back(name); }
+    if (st != nullptr && name != nullptr && *name != 0) { static_cast<PStep*>(st)->needs.push_back(name); }
 }
 
 // F62-90: without a running step this is an ERROR, not a silent no-op — otherwise
@@ -620,7 +620,7 @@ void aiml_pipeline_request_pause(void* p) {
     if (p != nullptr) { static_cast<PPipeline*>(p)->pause_wanted = true; }
 }
 void aiml_pipeline_release(void* p, const char* name) {
-    if (p != nullptr && name) { static_cast<PPipeline*>(p)->released.insert(name); }
+    if (p != nullptr && name != nullptr) { static_cast<PPipeline*>(p)->released.insert(name); }
 }
 // Resuming needs no state of its own (F62-56): only clear the
 // flag.  What is resumed is in the cache.
@@ -640,11 +640,11 @@ void aiml_pipeline_set_parallel(void* p, int32_t n) {
 }
 
 void aiml_pipeline_set_store(void* p, const char* dir) {   // F62-24
-    if (p != nullptr && dir) { static_cast<PPipeline*>(p)->store_dir = dir; }
+    if (p != nullptr && dir != nullptr) { static_cast<PPipeline*>(p)->store_dir = dir; }
 }
 
 void aiml_pipeline_set_workspace_root(void* p, const char* root) {
-    if (p != nullptr && root && *root != 0) { static_cast<PPipeline*>(p)->workspace_root = root; }
+    if (p != nullptr && root != nullptr && *root != 0) { static_cast<PPipeline*>(p)->workspace_root = root; }
 }
 
 // §13.5e: the body reads its lane.  Without a running step this is an error —

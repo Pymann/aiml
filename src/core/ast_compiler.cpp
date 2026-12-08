@@ -193,7 +193,7 @@ void Compiler::initClassContainerMembers(llvm::Value* basePtr,
                     llvm::Value* const handle = ctx.builder.CreateCall(nw, {}, "fld_maph_new");
                     static_cast<void>(ctx.builder.CreateStore(handle, fieldPtr));
                     MapImpl::initMap(ctx, handle, kTy, vTy, 4);
-                } else if (kTy != nullptr && vTy) {
+                } else if (kTy != nullptr && vTy != nullptr) {
                     MapImpl::initMap(ctx, fieldPtr, kTy, vTy, 4);
                 } else {
                     // No other case.
@@ -343,7 +343,7 @@ void Compiler::checkStringComparisons(Program* prog) {
                 else if (dynamic_cast<VariableExpr*>(r) && isStrLit(l)) {
                     var = static_cast<VariableExpr*>(r);
                 }
-                if (var) { counts[var->name]++; }
+                if (var != nullptr) { counts[var->name]++; }
             }
             scanExpr(bin->lhs.get(), counts);
             scanExpr(bin->rhs.get(), counts);
@@ -798,7 +798,7 @@ void Compiler::checkFrameBlocking(Program* prog) {
         if (fname == "engine.run") {                        // seed frame roots (arg1, arg2 = callbacks)
             for (size_t i = 1; i + 1 <= args.size() && i <= 2; ++i) {
                 if (auto* v = dynamic_cast<VariableExpr*>(args[i].get())) {
-                    if (freeFns.count(v->name)) { frameRoots.insert(fnId(v->name)); }
+                    if (freeFns.count(v->name) != 0) { frameRoots.insert(fnId(v->name)); }
                 }
             }
             return;
@@ -1356,7 +1356,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
                     }
                 }
                 if (!childMethods.count(method)) { return; }
-                if (ambiguous.count(field)) { return; }
+                if (ambiguous.count(field) != 0) { return; }
                 auto fit = fieldPrefab.find(field);
                 if (fit == fieldPrefab.end() || call->args.empty()) { return; }
                 auto* lit = dynamic_cast<LiteralExpr*>(call->args[0].get());
@@ -1843,7 +1843,7 @@ void Compiler::compile(Program* prog) {
         // Deterministic init function name from source file path.
         std::string sanitized;
         for (char c : ctx.currentSourceFile) {
-            sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
+            sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
         }
         std::string initName = "__aiml_lib_init_" + sanitized;
 
@@ -1875,7 +1875,7 @@ void Compiler::compile(Program* prog) {
         std::string filePrefix;
         if (!ctx.currentSourceFile.empty()) {
             for (char c : ctx.currentSourceFile) {
-                filePrefix += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
+                filePrefix += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
             }
             filePrefix += "_";
         }
@@ -2001,7 +2001,7 @@ void Compiler::compile(Program* prog) {
                         ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(kName)));
                     llvm::Type* const vTy = static_cast<llvm::Type*>(
                         ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vName)));
-                    if (kTy != nullptr && vTy) { MapImpl::initMap(ctx, handleInitTgt("aiml_map_handle_new"), kTy, vTy, 4); }
+                    if (kTy != nullptr && vTy != nullptr) { MapImpl::initMap(ctx, handleInitTgt("aiml_map_handle_new"), kTy, vTy, 4); }
                 }
             } else if (tn.rfind("chan<", 0) == 0) {
                 ChanImpl::init(ctx, gv, ctx.builder.getInt64(0));
@@ -2201,7 +2201,7 @@ void Compiler::compile(Program* prog) {
                         ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(kName)));
                     llvm::Type* const vTy = static_cast<llvm::Type*>(
                         ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vName)));
-                    if (kTy != nullptr && vTy) { MapImpl::initMap(ctx, handleInitTgt("aiml_map_handle_new"), kTy, vTy, 4); }
+                    if (kTy != nullptr && vTy != nullptr) { MapImpl::initMap(ctx, handleInitTgt("aiml_map_handle_new"), kTy, vTy, 4); }
                 }
             } else if (tn.rfind("chan<", 0) == 0) {
                 ChanImpl::init(ctx, gv, ctx.builder.getInt64(0));
@@ -2235,7 +2235,7 @@ void Compiler::compile(Program* prog) {
         // deterministic.  `main` is called automatically by the C entry point.
         const char* const strictEnv = getenv("AIML_STRICT_TOPLEVEL");
         bool strict = false;
-        if (strictEnv != nullptr && *strictEnv) {
+        if (strictEnv != nullptr && *strictEnv != 0) {
             std::string s = strictEnv;
             strict = !(s == "0" || s == "off" || s == "OFF" || s == "false" || s == "FALSE");
         }
@@ -4483,7 +4483,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                 }
             }
             for (auto& inst : g->instances) {
-                if (postHookInsts.count(inst.instanceName)) {
+                if (postHookInsts.count(inst.instanceName) != 0) {
                     wire += "      - call: [w_" + inst.instanceName + ".on_wired]\n";
                 }
             }
@@ -5799,7 +5799,7 @@ void Compiler::registerTypeDecl(Node* node) {
                     const bool byref = CompilerContext::isByrefParamType(arg.second);
                     if (byref || ctx.isRefcountModel(arg.second)) { paramTys.push_back(i8p); continue; }
                     IRType* const irt = ctx.ir_gen->resolveType(arg.second);
-                    llvm::Type* const t = irt
+                    llvm::Type* const t = (irt != nullptr)
                         ? static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(irt))
                         : i8p;
                     paramTys.push_back(t != nullptr ? t : i8p);
@@ -7547,7 +7547,7 @@ void Compiler::visitFunction(FunctionDecl* func) {
             for (auto& fa : func->args) { if (fa.first == argNames[i]) { ptn = fa.second; break; } }
             auto pci = ctx.classes.find(ptn);
             llvm::Type* const lt = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(argTypes[i]));
-            if (pci != ctx.classes.end() && pci->second.hasHeapFields && pci->second.serNodesVar != nullptr && pci->second.type
+            if (pci != ctx.classes.end() && pci->second.hasHeapFields && pci->second.serNodesVar != nullptr && pci->second.type != nullptr
                 && !pci->second.isBuiltin && lt != nullptr && lt->isStructTy() && ctx.classGroupContainers.count(ptn) == 0
                 && ctx.cascadeClasses.count(ptn) == 0 && !aimlModelIsMoveOnly(ctx, ptn)) {
                 auto* const i8p = llvm::PointerType::get(ctx.context, 0);
@@ -8293,7 +8293,7 @@ IRValue* Compiler::emitLValueAddress(Expr* e, std::string& outTypeName) {
         if (ctn.rfind("list<", 0) != 0 || ctn.back() != '>') { return nullptr; }
         std::string elemName = ctn.substr(5, ctn.size() - 6);
         auto eci = ctx.classes.find(elemName);
-        const bool valueModel = (eci != ctx.classes.end() && !eci->second.isBuiltin && eci->second.type
+        const bool valueModel = (eci != ctx.classes.end() && !eci->second.isBuiltin && eci->second.type != nullptr
                            && !ctx.isRefcountModel(elemName) && !ctx.isMemV3ContainerHandle(elemName));
         if (!valueModel) { return nullptr; }
         llvm::Type* const elemTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
@@ -8635,7 +8635,7 @@ llvm::Value* Compiler::buildInterfaceUpcast(llvm::Value* srcValue,
         // +1 for the trailing __free_<Class> slot (spec/61 return-ownership). MUST match the
         // vtable DEFINITION's size (visitTopLevel appends the free slot) or the LinkOnceODR
         // globals collide with mismatched array types across compilation units.
-        const size_t methodCount = (ctx.interfaces.count(ifaceName)
+        const size_t methodCount = (ctx.interfaces.count(ifaceName) != 0
             ? ctx.interfaces[ifaceName].methods.size() : 1) + 1;
         auto* const arrTy = llvm::ArrayType::get(i8p_local, methodCount);
         vtbl = new llvm::GlobalVariable(ctx.module(), arrTy, /*isConstant=*/true,

@@ -127,7 +127,7 @@ bool is_el(xmlNodePtr n, const char* ns, const char* name) {
 
 xmlNodePtr child(xmlNodePtr parent, const char* ns, const char* name) {
     if (!parent) { return nullptr; }
-    for (xmlNodePtr c = parent->children; c; c = c->next) {
+    for (xmlNodePtr c = parent->children; c != nullptr; c = c->next) {
         if (is_el(c, ns, name)) { return c; }
     }
     return nullptr;
@@ -409,7 +409,7 @@ extern "C" char* aiml_saml_authn_request_url(const char* idp_sso_url, const char
     std::string url = idp_sso_url;
     url += (url.find('?') == std::string::npos) ? "?" : "&";
     url += "SAMLRequest=" + url_encode(b64_encode(out.data(), n));
-    if (relay_state != nullptr && *relay_state) { url += "&RelayState=" + url_encode(relay_state); }
+    if (relay_state != nullptr && *relay_state != 0) { url += "&RelayState=" + url_encode(relay_state); }
     return aiml_str_dup(url.c_str());
 }
 
@@ -501,7 +501,7 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
         if (!is_el(ar, NS_A, "AudienceRestriction")) { continue; }
         sawRestriction = true;
         bool thisOk = false;
-        for (xmlNodePtr au = ar->children; au; au = au->next) {
+        for (xmlNodePtr au = ar->children; au != nullptr; au = au->next) {
             if (is_el(au, NS_A, "Audience") && text(au) == sp_entity_id) { thisOk = true; }
         }
         audienceOk = thisOk;                        // every restriction must admit us

@@ -110,8 +110,8 @@ uint64_t hash_frames(void* const* fr, int32_t n) {
 extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_seconds, const char* endpoint) {
     if (g_on) { return; }                                // once
     g_on = true;
-    if (file != nullptr && *file)         { g_file = strdup(file); }         // leaked once, lives for the process
-    if (endpoint != nullptr && *endpoint) { g_endpoint = strdup(endpoint); }
+    if (file != nullptr && *file != 0)         { g_file = strdup(file); }         // leaked once, lives for the process
+    if (endpoint != nullptr && *endpoint != 0) { g_endpoint = strdup(endpoint); }
     g_interval = (interval_seconds < 0) ? 0 : static_cast<long>(interval_seconds);
 #ifndef __EMSCRIPTEN__
     // Native: a real background timer thread → reliable interval dumps INDEPENDENT of allocation
