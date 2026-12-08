@@ -313,11 +313,13 @@ static inline uint32_t rot32(uint32_t x, int n) { return (x << n) | (x >> (32 - 
 
 static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t w[80];
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < 16; i++) {
         w[i] = (uint32_t(blk[i*4])   << 24) | (uint32_t(blk[i*4+1]) << 16)
              | (uint32_t(blk[i*4+2]) <<  8) |  uint32_t(blk[i*4+3]);
-    for (int i = 16; i < 80; i++)
+    }
+    for (int i = 16; i < 80; i++) {
         w[i] = rot32(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
+    }
 
     uint32_t a=h[0], b=h[1], c=h[2], d=h[3], e=h[4];
     for (int i = 0; i < 80; i++) {
@@ -336,7 +338,7 @@ static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint32_t h[5] = { 0x67452301U, 0xEFCDAB89U, 0x98BADCFEU, 0x10325476U, 0xC3D2E1F0U };
 
     size_t i = 0;
-    for (; i + 64 <= len; i += 64) sha1_compress(h, data + i);
+    for (; i + 64 <= len; i += 64) { sha1_compress(h, data + i); }
 
     uint8_t blk[64] = {};
     size_t rem = len - i;
@@ -345,7 +347,7 @@ static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
     if (rem >= 56) { sha1_compress(h, blk); memset(blk, 0, 64); }
 
     uint64_t bits = uint64_t(len) * 8;
-    for (int j = 0; j < 8; j++) blk[56 + j] = (bits >> (56 - j * 8)) & 0xFF;
+    for (int j = 0; j < 8; j++) { blk[56 + j] = (bits >> (56 - j * 8)) & 0xFF; }
     sha1_compress(h, blk);
 
     for (int j = 0; j < 5; j++) {
@@ -409,7 +411,7 @@ static void ws_gen_key(char out[25]) {
     uint8_t raw[16];
     FILE* f = fopen("/dev/urandom", "rb");
     if (f) { fread(raw, 1, 16, f); fclose(f); }
-    else   { for (int i = 0; i < 16; i++) raw[i] = (uint8_t)(rand() >> 3); }
+    else   { for (int i = 0; i < 16; i++) { raw[i] = (uint8_t)(rand() >> 3); } }
     b64_encode(raw, 16, out);
 }
 
@@ -443,13 +445,13 @@ static AimlWs* to_ws(void* p) { return static_cast<AimlWs*>(p); }
 // Why a read or a poll gave up -- the mirror attaches that to the
 // peer_disconnected reason (spec/44_5 §8: no silent abort).
 static void ws_err(AimlWs* ws, const char* what, int err) {
-    if (!ws) return;
-    if (err) snprintf(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err));
-    else     snprintf(ws->last_err, sizeof(ws->last_err), "%s", what);
+    if (!ws) { return; }
+    if (err) { snprintf(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
+    else     { snprintf(ws->last_err, sizeof(ws->last_err), "%s", what); }
 }
 
 extern "C" const char* aiml_ws_last_error(void* p) {
-    if (!p) return "no connection";
+    if (!p) { return "no connection"; }
     AimlWs* ws = to_ws(p);
     return ws->last_err[0] ? ws->last_err : "connection lost";
 }
@@ -476,15 +478,15 @@ static int ws_read_n(AimlWs* ws, void* buf, int n) {
             // "SO_RCVTIMEO has expired" -- whoever
             // retries that spins forever (tests/test_ws_accept_stall.aiml
             // then hangs in conn.set_timeout(300)).
-            if (e == SSL_ERROR_SYSCALL && errno == EINTR) continue;
-            if (e == SSL_ERROR_ZERO_RETURN) ws_err(ws, "peer closed (TLS)", 0);
-            else if (e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE) ws_err(ws, "TLS read timed out", 0);
-            else if (e == SSL_ERROR_SYSCALL && errno) ws_err(ws, "TLS read failed", errno);
-            else ws_err(ws, "TLS read failed", 0);
+            if (e == SSL_ERROR_SYSCALL && errno == EINTR) { continue; }
+            if (e == SSL_ERROR_ZERO_RETURN) { ws_err(ws, "peer closed (TLS)", 0); }
+            else if (e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE) { ws_err(ws, "TLS read timed out", 0); }
+            else if (e == SSL_ERROR_SYSCALL && errno) { ws_err(ws, "TLS read failed", errno); }
+            else { ws_err(ws, "TLS read failed", 0); }
             return -1;
         }
         if (r == 0) { ws_err(ws, "peer closed", 0); return -1; }
-        if (errno == EINTR) continue;              // signal, not loss
+        if (errno == EINTR) { continue; }              // signal, not loss
         ws_err(ws, "recv failed", errno);
         return -1;
     }
@@ -497,7 +499,7 @@ static int ws_write_n(AimlWs* ws, const void* buf, int n) {
         int r = ws->ssl
             ? SSL_write(ws->ssl, (const char*)buf + done, n - done)
             : (int)::send(ws->fd, (const char*)buf + done, n - done, MSG_NOSIGNAL);
-        if (r <= 0) return -1;
+        if (r <= 0) { return -1; }
         done += r;
     }
     return done;
@@ -530,15 +532,15 @@ static char* hdr_get(const char* hdrs, const char* name) {
     size_t nlen = strlen(name);
     // Skip request/status line
     const char* p = strstr(hdrs, "\r\n");
-    if (!p) return nullptr;
+    if (!p) { return nullptr; }
     p += 2;
     while (*p && !(*p == '\r' && *(p+1) == '\n' && *(p+2) == '\0')) {
         if (strncasecmp(p, name, nlen) == 0 && p[nlen] == ':') {
             const char* v = p + nlen + 1;
-            while (*v == ' ' || *v == '\t') v++;
+            while (*v == ' ' || *v == '\t') { v++; }
             const char* e = strstr(v, "\r\n");
-            if (!e) e = v + strlen(v);
-            while (e > v && (e[-1] == ' ' || e[-1] == '\t')) e--;
+            if (!e) { e = v + strlen(v); }
+            while (e > v && (e[-1] == ' ' || e[-1] == '\t')) { e--; }
             size_t vl = (size_t)(e - v);
             // Internal helper — caller uses plain free(), so keep raw malloc.
             char* out = (char*)malloc(vl + 1);
@@ -547,7 +549,7 @@ static char* hdr_get(const char* hdrs, const char* name) {
             return out;
         }
         const char* nl = strstr(p, "\r\n");
-        if (!nl) break;
+        if (!nl) { break; }
         p = nl + 2;
     }
     return nullptr;
@@ -576,7 +578,7 @@ static void ws_set_rcv_timeout(int fd, int32_t ms) {
 
 static int ws_client_handshake(AimlWs* ws, const char* host, int32_t port, const char* path,
                                int32_t timeout_ms = 10000) {
-    if (timeout_ms <= 0) timeout_ms = 10000;
+    if (timeout_ms <= 0) { timeout_ms = 10000; }
     ws_set_rcv_timeout(ws->fd, timeout_ms);
     char key[25];
     ws_gen_key(key);
@@ -596,7 +598,7 @@ static int ws_client_handshake(AimlWs* ws, const char* host, int32_t port, const
 
     char* resp = read_http_head(ws);
     ws_set_rcv_timeout(ws->fd, 0);   /* back to blocking for normal traffic */
-    if (!resp) return -1;
+    if (!resp) { return -1; }
     bool ok = strncmp(resp, "HTTP/1.1 101", 12) == 0;
     free(resp);
     return ok ? 0 : -1;
@@ -631,7 +633,7 @@ struct WsPending {
 };
 
 static void ws_free_conn(AimlWs* ws) {
-    if (ws->ssl) SSL_free(ws->ssl);
+    if (ws->ssl) { SSL_free(ws->ssl); }
     ::close(ws->fd);
     delete ws;
 }
@@ -657,22 +659,22 @@ static int hs_step(WsHs* h) {
     if (h->stage == 0) {
         ERR_clear_error();
         int r = SSL_accept(ws->ssl);
-        if (r != 1) return hs_blocked(h, r, false);
+        if (r != 1) { return hs_blocked(h, r, false); }
         h->stage = 1;
     }
     if (h->stage == 1) {
         for (;;) {
             char c;
-            if (ws->ssl) ERR_clear_error();
+            if (ws->ssl) { ERR_clear_error(); }
             int r = ws->ssl ? SSL_read(ws->ssl, &c, 1) : (int)::recv(ws->fd, &c, 1, 0);
-            if (r <= 0) return hs_blocked(h, r, false);
+            if (r <= 0) { return hs_blocked(h, r, false); }
             h->head.push_back(c);
-            if (h->head.size() > 8192) return -1;
+            if (h->head.size() > 8192) { return -1; }
             size_t n = h->head.size();
-            if (n >= 4 && h->head.compare(n - 4, 4, "\r\n\r\n") == 0) break;
+            if (n >= 4 && h->head.compare(n - 4, 4, "\r\n\r\n") == 0) { break; }
         }
         char* key = hdr_get(h->head.c_str(), "Sec-WebSocket-Key");
-        if (!key) return -1;
+        if (!key) { return -1; }
         char accept[29];
         ws_accept_key(key, accept);
         free(key);
@@ -685,9 +687,9 @@ static int hs_step(WsHs* h) {
     while (h->out_off < h->out.size()) {
         const char* b = h->out.data() + h->out_off;
         int n = (int)(h->out.size() - h->out_off);
-        if (ws->ssl) ERR_clear_error();
+        if (ws->ssl) { ERR_clear_error(); }
         int r = ws->ssl ? SSL_write(ws->ssl, b, n) : (int)::send(ws->fd, b, n, MSG_NOSIGNAL);
-        if (r <= 0) return hs_blocked(h, r, true);
+        if (r <= 0) { return hs_blocked(h, r, true); }
         h->out_off += r;
     }
     int fl = fcntl(ws->fd, F_GETFL, 0);
@@ -715,9 +717,9 @@ static int hs_step(WsHs* h) {
  * addresses (::ffff:a.b.c.d); those are unwrapped to plain dotted form so that
  * stored IPs, bans and rate-limit keys stay comparable across both stacks. */
 static void ws_render_peer_ip(const struct sockaddr* sa, char* out, size_t out_len) {
-    if (!out || out_len == 0) return;
+    if (!out || out_len == 0) { return; }
     out[0] = '\0';
-    if (!sa) return;
+    if (!sa) { return; }
     if (sa->sa_family == AF_INET) {
         const auto* a4 = (const struct sockaddr_in*)sa;
         inet_ntop(AF_INET, &a4->sin_addr, out, (socklen_t)out_len);
@@ -740,7 +742,7 @@ static void ws_pump(AimlWs* srv, WsPending* p) {
         struct sockaddr_storage addr{};
         socklen_t len = sizeof(addr);
         int cfd = ::accept4(srv->fd, (sockaddr*)&addr, &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
-        if (cfd < 0) break;
+        if (cfd < 0) { break; }
         if (p->hs.size() >= kMaxPendingHandshakes) { ::close(cfd); continue; }
         AimlWs* c = new AimlWs{cfd, nullptr, nullptr, false, false, {0}};
         ws_render_peer_ip((const struct sockaddr*)&addr, c->ip, sizeof(c->ip));
@@ -755,8 +757,8 @@ static void ws_pump(AimlWs* srv, WsPending* p) {
         WsHs* h = p->hs[i];
         int r = hs_step(h);
         if (r == 0 && now < h->deadline) { ++i; continue; }
-        if (r == 1) p->ready.push_back(h->ws);
-        else        ws_free_conn(h->ws);
+        if (r == 1) { p->ready.push_back(h->ws); }
+        else        { ws_free_conn(h->ws); }
         delete h;
         p->hs.erase(p->hs.begin() + i);
     }
@@ -764,8 +766,8 @@ static void ws_pump(AimlWs* srv, WsPending* p) {
 
 // 1 = a handshaken client is ready, 0 = timeout, -1 = error. timeout_ms < 0 waits forever.
 static int ws_listener_wait(AimlWs* srv, int32_t timeout_ms) {
-    if (!srv->is_listener) return -1;
-    if (!srv->pend) srv->pend = new WsPending();
+    if (!srv->is_listener) { return -1; }
+    if (!srv->pend) { srv->pend = new WsPending(); }
     WsPending* p = srv->pend;
     int64_t end = timeout_ms < 0 ? INT64_MAX : ws_mono_ms() + timeout_ms;
     std::vector<struct pollfd> fds;
@@ -774,9 +776,9 @@ static int ws_listener_wait(AimlWs* srv, int32_t timeout_ms) {
         {
             std::lock_guard<std::mutex> g(p->mtx);
             ws_pump(srv, p);
-            if (!p->ready.empty()) return 1;
+            if (!p->ready.empty()) { return 1; }
             int64_t now = ws_mono_ms();
-            if (now >= end) return 0;
+            if (now >= end) { return 0; }
             wait = end - now;
             fds.assign(1, { srv->fd, POLLIN, 0 });
             for (WsHs* h : p->hs) {
@@ -784,14 +786,15 @@ static int ws_listener_wait(AimlWs* srv, int32_t timeout_ms) {
                 wait = std::min(wait, std::max<int64_t>(h->deadline - now, 0));
             }
         }
-        if (::poll(fds.data(), fds.size(), (int)std::min<int64_t>(wait, INT32_MAX)) < 0 && errno != EINTR)
+        if (::poll(fds.data(), fds.size(), (int)std::min<int64_t>(wait, INT32_MAX)) < 0 && errno != EINTR) {
             return -1;
+        }
     }
 }
 
 static void ws_pending_free(WsPending* p) {
     for (WsHs* h : p->hs) { ws_free_conn(h->ws); delete h; }
-    for (AimlWs* c : p->ready) ws_free_conn(c);
+    for (AimlWs* c : p->ready) { ws_free_conn(c); }
     delete p;
 }
 
@@ -818,8 +821,9 @@ static int ws_send_frame(AimlWs* ws, uint8_t opcode,
                             hdr[hl++] = (len >> 8) & 0xFF;
                             hdr[hl++] =  len       & 0xFF; }
     else                  { hdr[hl++] = mbit | 127;
-                            for (int i = 7; i >= 0; i--)
-                                hdr[hl++] = (len >> (i * 8)) & 0xFF; }
+                            for (int i = 7; i >= 0; i--) {
+                                hdr[hl++] = (len >> (i * 8)) & 0xFF;
+                            } }
 
     uint8_t mk[4] = {};
     if (masked) {
@@ -829,20 +833,21 @@ static int ws_send_frame(AimlWs* ws, uint8_t opcode,
         hdr[hl++] = mk[2]; hdr[hl++] = mk[3];
     }
 
-    if (ws_write_n(ws, hdr, hl) < 0) return -1;
-    if (len == 0) return 0;
+    if (ws_write_n(ws, hdr, hl) < 0) { return -1; }
+    if (len == 0) { return 0; }
 
-    if (!masked) return ws_write_n(ws, data, (int)len) < 0 ? -1 : 0;
+    if (!masked) { return ws_write_n(ws, data, (int)len) < 0 ? -1 : 0; }
 
     // Masked: XOR payload in 4 KB chunks, send each chunk immediately
     char chunk[4096];
     size_t sent = 0;
     while (sent < len) {
         size_t batch = len - sent;
-        if (batch > sizeof(chunk)) batch = sizeof(chunk);
-        for (size_t i = 0; i < batch; i++)
+        if (batch > sizeof(chunk)) { batch = sizeof(chunk); }
+        for (size_t i = 0; i < batch; i++) {
             chunk[i] = data[sent + i] ^ mk[(sent + i) & 3];
-        if (ws_write_n(ws, chunk, (int)batch) < 0) return -1;
+        }
+        if (ws_write_n(ws, chunk, (int)batch) < 0) { return -1; }
         sent += batch;
     }
     return 0;
@@ -851,7 +856,7 @@ static int ws_send_frame(AimlWs* ws, uint8_t opcode,
 // Returns malloc'd payload (caller frees), sets out_opcode and out_len
 static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len) {
     uint8_t h2[2];
-    if (ws_read_n(ws, h2, 2) < 0) return nullptr;
+    if (ws_read_n(ws, h2, 2) < 0) { return nullptr; }
 
     uint8_t opcode  = h2[0] & 0x0F;
     bool    masked  = (h2[1] & 0x80) != 0;
@@ -859,13 +864,13 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
 
     if (plen == 126) {
         uint8_t e[2];
-        if (ws_read_n(ws, e, 2) < 0) return nullptr;
+        if (ws_read_n(ws, e, 2) < 0) { return nullptr; }
         plen = ((uint64_t)e[0] << 8) | e[1];
     } else if (plen == 127) {
         uint8_t e[8];
-        if (ws_read_n(ws, e, 8) < 0) return nullptr;
+        if (ws_read_n(ws, e, 8) < 0) { return nullptr; }
         plen = 0;
-        for (int i = 0; i < 8; i++) plen = (plen << 8) | e[i];
+        for (int i = 0; i < 8; i++) { plen = (plen << 8) | e[i]; }
     }
 
     // Hard frame-size ceiling (spec/32_4 §6): reject an attacker-declared length BEFORE any
@@ -875,20 +880,21 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
     // (tests/test_ws_oversized_frame.aiml).  64 MiB is above any legitimate single frame (Mirror
     // RPCs ≤ 8 MiB, media/KV blobs) and well below the overflow/truncation danger (< 2^31).
     static const uint64_t WS_MAX_FRAME = (uint64_t)64 << 20;
-    if (plen > WS_MAX_FRAME) return nullptr;
+    if (plen > WS_MAX_FRAME) { return nullptr; }
 
     uint8_t mk[4] = {};
-    if (masked && ws_read_n(ws, mk, 4) < 0) return nullptr;
+    if (masked && ws_read_n(ws, mk, 4) < 0) { return nullptr; }
 
     char* payload = (char*)malloc(plen + 1);
-    if (!payload) return nullptr;
+    if (!payload) { return nullptr; }
 
     if (plen > 0 && ws_read_n(ws, payload, (int)plen) < 0) {
         free(payload); return nullptr;
     }
 
-    if (masked)
-        for (size_t i = 0; i < plen; i++) payload[i] ^= mk[i & 3];
+    if (masked) {
+        for (size_t i = 0; i < plen; i++) { payload[i] ^= mk[i & 3]; }
+    }
 
     payload[plen] = '\0';
     *out_opcode = opcode;
@@ -905,7 +911,7 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
 /* Connect to ONE resolved address with a millisecond timeout. */
 static int tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
     int fd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) return -1;
+    if (fd < 0) { return -1; }
 
     /* Switch to non-blocking so connect() returns immediately */
     int fl = fcntl(fd, F_GETFL, 0);
@@ -954,16 +960,17 @@ static int tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 5000
     struct addrinfo hints{}, *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host, ps, &hints, &res) != 0 || !res) return -1;
+    if (getaddrinfo(host, ps, &hints, &res) != 0 || !res) { return -1; }
 
     int n_addrs = 0;
-    for (struct addrinfo* ai = res; ai; ai = ai->ai_next) ++n_addrs;
+    for (struct addrinfo* ai = res; ai; ai = ai->ai_next) { ++n_addrs; }
     int32_t per = (n_addrs > 1 && timeout_ms > 0) ? (timeout_ms / n_addrs) : timeout_ms;
-    if (per < 250 && timeout_ms > 0) per = timeout_ms < 250 ? timeout_ms : 250;
+    if (per < 250 && timeout_ms > 0) { per = timeout_ms < 250 ? timeout_ms : 250; }
 
     int fd = -1;
-    for (struct addrinfo* ai = res; ai && fd < 0; ai = ai->ai_next)
+    for (struct addrinfo* ai = res; ai && fd < 0; ai = ai->ai_next) {
         fd = tcp_connect_addr(ai, per);
+    }
     freeaddrinfo(res);
     return fd;
 }
@@ -1004,8 +1011,9 @@ static int tcp_server_fd(const char* host, int32_t port) {
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
             a6.sin6_port   = htons((uint16_t)port);
-            if (bind(fd, (sockaddr*)&a6, sizeof(a6)) == 0 && listen(fd, 128) == 0)
+            if (bind(fd, (sockaddr*)&a6, sizeof(a6)) == 0 && listen(fd, 128) == 0) {
                 return fd;
+            }
             ::close(fd);
         }
         /* fall through: no IPv6 in this kernel (or v6only forced) → IPv4 only */
@@ -1017,15 +1025,15 @@ static int tcp_server_fd(const char* host, int32_t port) {
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags    = AI_PASSIVE;
-    if (getaddrinfo(wildcard ? nullptr : host, ps, &hints, &res) != 0 || !res) return -1;
+    if (getaddrinfo(wildcard ? nullptr : host, ps, &hints, &res) != 0 || !res) { return -1; }
     int fd = -1;
     for (struct addrinfo* ai = res; ai && fd < 0; ai = ai->ai_next) {
         int sfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (sfd < 0) continue;
+        if (sfd < 0) { continue; }
         int yes = 1;
         setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-        if (bind(sfd, ai->ai_addr, ai->ai_addrlen) == 0 && listen(sfd, 128) == 0) fd = sfd;
-        else ::close(sfd);
+        if (bind(sfd, ai->ai_addr, ai->ai_addrlen) == 0 && listen(sfd, 128) == 0) { fd = sfd; }
+        else { ::close(sfd); }
     }
     freeaddrinfo(res);
     return fd;
@@ -1038,9 +1046,9 @@ static int tcp_server_fd(const char* host, int32_t port) {
 extern "C" void* aiml_ws_connect_to(const char* host, int32_t port, const char* path,
                                     int32_t timeout_ms) {
     std::call_once(g_ws_sigpipe_once, ws_ignore_sigpipe);
-    if (timeout_ms <= 0) timeout_ms = 10000;
+    if (timeout_ms <= 0) { timeout_ms = 10000; }
     int fd = tcp_connect(host, port, timeout_ms);
-    if (fd < 0) return nullptr;
+    if (fd < 0) { return nullptr; }
     AimlWs* ws = new AimlWs{fd, nullptr, nullptr, false, true};
     if (ws_client_handshake(ws, host, port, path ? path : "/", timeout_ms) < 0) {
         ::close(fd); delete ws; return nullptr;
@@ -1071,9 +1079,9 @@ extern "C" int32_t aiml_ws_client_insecure() { return ws_client_insecure() ? 1 :
 extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char* path,
                                      int32_t timeout_ms) {
     std::call_once(g_ws_ssl_once, ws_ssl_init);
-    if (timeout_ms <= 0) timeout_ms = 10000;
+    if (timeout_ms <= 0) { timeout_ms = 10000; }
     int fd = tcp_connect(host, port, timeout_ms);
-    if (fd < 0) return nullptr;
+    if (fd < 0) { return nullptr; }
     /* SSL_connect() below blocks on a silent peer exactly as the plain handshake
      * did; bound it with the same budget (spec/44_5 §3.3). */
     ws_set_rcv_timeout(fd, timeout_ms);
@@ -1083,7 +1091,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     SSL_CTX_set_default_verify_paths(ctx);
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* wss_ca = getenv("AIML_WSS_CA");
-    if (wss_ca && *wss_ca) SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr);
+    if (wss_ca && *wss_ca) { SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr); }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
     // below) → defeats active MITM.  Disable only for local dev with a self-signed
     // cert — via mirror.tls_insecure(1) or AIML_WSS_INSECURE=1 — with a loud warning.
@@ -1123,7 +1131,7 @@ extern "C" void* aiml_wss_connect(const char* host, int32_t port, const char* pa
 extern "C" void* aiml_ws_server(const char* host, int32_t port) {
     std::call_once(g_ws_sigpipe_once, ws_ignore_sigpipe);
     int fd = tcp_server_fd(host, port);
-    if (fd < 0) return nullptr;
+    if (fd < 0) { return nullptr; }
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
     return new AimlWs{fd, nullptr, nullptr, true, false};
 }
@@ -1132,7 +1140,7 @@ extern "C" void* aiml_wss_server(const char* host, int32_t port,
                                   const char* cert, const char* key) {
     std::call_once(g_ws_ssl_once, ws_ssl_init);
     SSL_CTX* ctx = SSL_CTX_new(TLS_server_method());
-    if (!ctx) return nullptr;
+    if (!ctx) { return nullptr; }
     // Same hardened server defaults as the HTTPS server (shared policy in
     // tls_runtime.cpp): min TLS 1.2, no SSLv2/3/TLS1.0/1.1, no compression.
     aiml_tls_harden_server_ctx(ctx);
@@ -1151,9 +1159,9 @@ extern "C" void* aiml_wss_server(const char* host, int32_t port,
 }
 
 extern "C" void* aiml_ws_accept(void* srv_ptr) {
-    if (!srv_ptr) return nullptr;
+    if (!srv_ptr) { return nullptr; }
     AimlWs* srv = to_ws(srv_ptr);
-    if (ws_listener_wait(srv, -1) != 1) return nullptr;
+    if (ws_listener_wait(srv, -1) != 1) { return nullptr; }
     std::lock_guard<std::mutex> g(srv->pend->mtx);
     AimlWs* c = srv->pend->ready.front();
     srv->pend->ready.pop_front();
@@ -1161,48 +1169,48 @@ extern "C" void* aiml_ws_accept(void* srv_ptr) {
 }
 
 extern "C" int32_t aiml_ws_set_timeout(void* p, int32_t ms) {
-    if (!p) return -1;
+    if (!p) { return -1; }
     AimlWs* ws = to_ws(p);
     if (ws->is_listener) {
         ws->hs_timeout_ms = ms > 0 ? ms : 5000;
         return 0;
     }
     struct timeval tv = { ms / 1000, (ms % 1000) * 1000 };
-    if (ms < 0) tv = { 0, 0 };
-    if (setsockopt(ws->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) return -1;
-    if (setsockopt(ws->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) < 0) return -1;
+    if (ms < 0) { tv = { 0, 0 }; }
+    if (setsockopt(ws->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) { return -1; }
+    if (setsockopt(ws->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) < 0) { return -1; }
     return 0;
 }
 
 // Peer IP (dotted) of a client returned by aiml_ws_accept; "" if unknown.
 extern "C" const char* aiml_ws_peer_ip(void* p) {
-    if (!p) return "";
+    if (!p) { return ""; }
     AimlWs* ws = to_ws(p);
     return ws->ip;
 }
 
 extern "C" int aiml_ws_send(void* p, const char* text) {
-    if (!p || !text) return -1;
+    if (!p || !text) { return -1; }
     AimlWs* ws = to_ws(p);
     return ws_send_frame(ws, 0x1, text, strlen(text), ws->is_client_side);
 }
 
 extern "C" int aiml_ws_send_binary(void* p, void* buf_ptr) {
-    if (!p || !buf_ptr) return -1;
+    if (!p || !buf_ptr) { return -1; }
     struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
     AimlWs*  ws  = to_ws(p);
     AimlBuf* buf = (AimlBuf*)buf_ptr;
-    if (!buf->data || buf->wIdx <= 0) return 0;
+    if (!buf->data || buf->wIdx <= 0) { return 0; }
     return ws_send_frame(ws, 0x2, buf->data, (size_t)buf->wIdx, ws->is_client_side);
 }
 
 extern "C" char* aiml_ws_recv(void* p) {
-    if (!p) return nullptr;
+    if (!p) { return nullptr; }
     AimlWs* ws = to_ws(p);
     while (true) {
         uint8_t opcode; size_t len;
         char* payload = ws_recv_frame_raw(ws, &opcode, &len);
-        if (!payload) return nullptr;
+        if (!payload) { return nullptr; }
         switch (opcode) {
             case 0x0:  // continuation
             case 0x1:  // text
@@ -1229,24 +1237,24 @@ extern "C" char* aiml_ws_recv(void* p) {
 // ── Raw binary I/O (for mirror transport) ────────────────────────────────────
 
 extern "C" int aiml_ws_send_raw(void* p, const void* data, int32_t len) {
-    if (!p || !data || len <= 0) return -1;
+    if (!p || !data || len <= 0) { return -1; }
     AimlWs* ws = to_ws(p);
     return ws_send_frame(ws, 0x2, (const char*)data, (size_t)len, ws->is_client_side);
 }
 
 extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
-    if (!p) return nullptr;
-    if (out_len) *out_len = 0;
+    if (!p) { return nullptr; }
+    if (out_len) { *out_len = 0; }
     AimlWs* ws = to_ws(p);
     while (true) {
         uint8_t opcode; size_t len;
         char* payload = ws_recv_frame_raw(ws, &opcode, &len);
-        if (!payload) return nullptr;
+        if (!payload) { return nullptr; }
         switch (opcode) {
             case 0x0:  // continuation
             case 0x1:  // text
             case 0x2:  // binary
-                if (out_len) *out_len = (int32_t)len;
+                if (out_len) { *out_len = (int32_t)len; }
                 return payload;
             case 0x8:  // close
                 ws_send_frame(ws, 0x8, "", 0, ws->is_client_side);
@@ -1272,13 +1280,13 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
 // to cap, the remainder dropped).  One copy (frame → dst); no whole-payload
 // juggling — callers stream fixed-size chunks through a reused buffer.
 extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
-    if (!conn || !dst_buf) return -1;
+    if (!conn || !dst_buf) { return -1; }
     struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
     AimlBuf* dst = static_cast<AimlBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) return -1;
+    if (!dst->data || dst->cap <= 0) { return -1; }
     int32_t len = 0;
     void* payload = aiml_ws_recv_raw(conn, &len);
-    if (!payload) return 0;                       // close / error
+    if (!payload) { return 0; }                       // close / error
     int32_t n = len, rc = len;
     if (n > dst->cap) { n = dst->cap; rc = -2; }
     memcpy(dst->data, payload, (size_t)n);
@@ -1293,18 +1301,18 @@ extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
 // (alloc once, recv_append N times).  Returns bytes received, 0 on close, -1 err,
 // -2 if the frame would overflow (appended up to capacity, remainder dropped).
 extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
-    if (!conn || !dst_buf) return -1;
+    if (!conn || !dst_buf) { return -1; }
     struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
     AimlBuf* dst = static_cast<AimlBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) return -1;
+    if (!dst->data || dst->cap <= 0) { return -1; }
     int32_t len = 0;
     void* payload = aiml_ws_recv_raw(conn, &len);
-    if (!payload) return 0;
+    if (!payload) { return 0; }
     int32_t pos = dst->wIdx;
-    if (pos < 0) pos = 0;
+    if (pos < 0) { pos = 0; }
     int32_t n = len, rc = len;
     if (pos + n > dst->cap) { n = dst->cap - pos; rc = -2; }
-    if (n > 0) memcpy(dst->data + pos, payload, (size_t)n);
+    if (n > 0) { memcpy(dst->data + pos, payload, (size_t)n); }
     free(payload);
     dst->wIdx = pos + n;
     dst->size = dst->wIdx;
@@ -1317,27 +1325,28 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
 // Returns bytes sent, 0 if the key is absent/empty, -1 on error.
 extern "C" void* aiml_db_kv_get_blob(void* kv_ptr, const char* key, int32_t* out_size);
 extern "C" int32_t aiml_ws_send_kv_blob(void* conn, void* kv, const char* key) {
-    if (!conn || !kv || !key) return -1;
+    if (!conn || !kv || !key) { return -1; }
     int32_t sz = 0;
     void* ptr = aiml_db_kv_get_blob(kv, key, &sz);
-    if (!ptr || sz <= 0) return 0;
+    if (!ptr || sz <= 0) { return 0; }
     return aiml_ws_send_raw(conn, ptr, sz);
 }
 
 extern "C" int aiml_ws_ping(void* p) {
-    if (!p) return -1;
+    if (!p) { return -1; }
     AimlWs* ws = to_ws(p);
     return ws_send_frame(ws, 0x9, "", 0, ws->is_client_side);
 }
 
 extern "C" int aiml_ws_close(void* p) {
-    if (!p) return -1;
+    if (!p) { return -1; }
     AimlWs* ws = to_ws(p);
-    if (!ws->is_listener)
-        ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side); // close code 1000
-    if (ws->pend) ws_pending_free(ws->pend);
+    if (!ws->is_listener) {
+        ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side);
+    } // close code 1000
+    if (ws->pend) { ws_pending_free(ws->pend); }
     if (ws->ssl) { SSL_shutdown(ws->ssl); SSL_free(ws->ssl); }
-    if (ws->ctx) SSL_CTX_free(ws->ctx);
+    if (ws->ctx) { SSL_CTX_free(ws->ctx); }
     ::close(ws->fd);
     delete ws;
     return 0;
@@ -1348,31 +1357,31 @@ extern "C" int32_t aiml_ws_fd(void* p) {
 }
 
 extern "C" int aiml_ws_poll(void* p, int32_t timeout_ms) {
-    if (!p) return -1;
+    if (!p) { return -1; }
     AimlWs* ws = to_ws(p);
     // Check TLS internal buffer first (data already decrypted but not yet read)
-    if (ws->ssl && SSL_pending(ws->ssl) > 0) return 1;
+    if (ws->ssl && SSL_pending(ws->ssl) > 0) { return 1; }
     // poll(2) is NOT resumed by SA_RESTART (see the note on
     // aiml_sys_catch_signals): every signal in the process came out here as -1,
     // and the mirror threw away a healthy peer for it (spec/44_5 §8).
     // A fixed target time, so that a signal does not extend the promised waiting time
     // (with timeout_ms <= 0 there is nothing to compute).
     struct timespec t0;
-    if (timeout_ms > 0) clock_gettime(CLOCK_MONOTONIC, &t0);
+    if (timeout_ms > 0) { clock_gettime(CLOCK_MONOTONIC, &t0); }
     int rest = timeout_ms;
     for (;;) {
         struct pollfd pfd = { ws->fd, POLLIN, 0 };
         errno = 0;
         int r = ::poll(&pfd, 1, rest);
-        if (r > 0) return 1;
-        if (r == 0) return 0;
+        if (r > 0) { return 1; }
+        if (r == 0) { return 0; }
         if (errno != EINTR) { ws_err(ws, "poll failed", errno); return -1; }
         if (timeout_ms > 0) {                     // signal, not loss
             struct timespec t1;
             clock_gettime(CLOCK_MONOTONIC, &t1);
             long weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
             rest = (int)(timeout_ms - weg);
-            if (rest <= 0) return 0;
+            if (rest <= 0) { return 0; }
         }
     }
 }
@@ -1380,7 +1389,7 @@ extern "C" int aiml_ws_poll(void* p, int32_t timeout_ms) {
 /* Poll a WS listener socket for a pending accept()-able connection.
  * Returns 1 if a client is waiting, 0 if timeout, -1 on error. */
 extern "C" int aiml_ws_poll_listener(void* srv_ptr, int32_t timeout_ms) {
-    if (!srv_ptr) return -1;
+    if (!srv_ptr) { return -1; }
     return ws_listener_wait(to_ws(srv_ptr), timeout_ms);
 }
 

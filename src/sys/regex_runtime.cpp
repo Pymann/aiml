@@ -40,7 +40,7 @@ struct CharClass {
     bool negate = false;
     bool has(uint32_t c) const {
         bool in = false;
-        for (const auto& r : ranges) if (c >= r.first && c <= r.second) { in = true; break; }
+        for (const auto& r : ranges) { if (c >= r.first && c <= r.second) { in = true; break; } }
         return in != negate;
     }
 };
@@ -59,14 +59,14 @@ bool is_word(unsigned char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c 
 uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
     unsigned char b = (unsigned char)s[pos];
     n = 1;
-    if (b < 0x80) return b;
+    if (b < 0x80) { return b; }
     int extra = (b >= 0xF8) ? 0 : (b >= 0xF0) ? 3 : (b >= 0xE0) ? 2 : (b >= 0xC0) ? 1 : 0;
-    if (extra == 0) return b;                 // a stray continuation byte
+    if (extra == 0) { return b; }                 // a stray continuation byte
     uint32_t cp = b & (0x3F >> extra);
     for (int i = 1; i <= extra; ++i) {
-        if (pos + i >= len) return b;
+        if (pos + i >= len) { return b; }
         unsigned char nb = (unsigned char)s[pos + i];
-        if ((nb & 0xC0) != 0x80) return b;
+        if ((nb & 0xC0) != 0x80) { return b; }
         cp = (cp << 6) | (nb & 0x3F);
     }
     n = (size_t)extra + 1;
@@ -95,7 +95,7 @@ public:
     NodeP parse(std::string& error) {
         read_flags();
         NodeP root = alternation();
-        if (error_.empty() && pos_ < p_.size()) fail(p_[pos_] == ')' ? "unbalanced )" : "unexpected character");
+        if (error_.empty() && pos_ < p_.size()) { fail(p_[pos_] == ')' ? "unbalanced )" : "unexpected character"); }
         error = error_;
         return root;
     }
@@ -108,25 +108,25 @@ private:
 
     bool done() const { return pos_ >= p_.size() || !error_.empty(); }
     void fail(const std::string& why) {
-        if (error_.empty()) error_ = "pattern column " + std::to_string(pos_ + 1) + ": " + why;
+        if (error_.empty()) { error_ = "pattern column " + std::to_string(pos_ + 1) + ": " + why; }
     }
 
     void read_flags() {                        // (?ims) at the very start
-        if (p_.compare(0, 2, "(?") != 0) return;
+        if (p_.compare(0, 2, "(?") != 0) { return; }
         size_t i = 2;
-        while (i < p_.size() && (p_[i] == 'i' || p_[i] == 'm' || p_[i] == 's')) ++i;
-        if (i == 2 || i >= p_.size() || p_[i] != ')') return;
+        while (i < p_.size() && (p_[i] == 'i' || p_[i] == 'm' || p_[i] == 's')) { ++i; }
+        if (i == 2 || i >= p_.size() || p_[i] != ')') { return; }
         for (size_t k = 2; k < i; ++k) {
-            if (p_[k] == 'i') prog_.icase = true;
-            if (p_[k] == 'm') prog_.multiline = true;
-            if (p_[k] == 's') prog_.dotall = true;
+            if (p_[k] == 'i') { prog_.icase = true; }
+            if (p_[k] == 'm') { prog_.multiline = true; }
+            if (p_[k] == 's') { prog_.dotall = true; }
         }
         pos_ = i + 1;
     }
 
     NodeP alternation() {
         NodeP first = concatenation();
-        if (pos_ >= p_.size() || p_[pos_] != '|') return first;
+        if (pos_ >= p_.size() || p_[pos_] != '|') { return first; }
         NodeP alt = make(Node::Alt);
         alt->kids.push_back(std::move(first));
         while (!done() && p_[pos_] == '|') {
@@ -138,7 +138,7 @@ private:
 
     NodeP concatenation() {
         NodeP cat = make(Node::Concat);
-        while (!done() && p_[pos_] != '|' && p_[pos_] != ')') cat->kids.push_back(repetition());
+        while (!done() && p_[pos_] != '|' && p_[pos_] != ')') { cat->kids.push_back(repetition()); }
         return cat;
     }
 
@@ -148,34 +148,34 @@ private:
         auto number = [&](int& out) {
             size_t start = i;
             long v = 0;
-            while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) v = v * 10 + (p_[i++] - '0');
+            while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i++] - '0'); }
             out = (int)v;
             return i > start;
         };
-        if (!number(lo)) return false;
+        if (!number(lo)) { return false; }
         hi = lo;
         if (i < p_.size() && p_[i] == ',') {
             ++i;
-            if (!number(hi)) hi = -1;
+            if (!number(hi)) { hi = -1; }
         }
-        if (i >= p_.size() || p_[i] != '}') return false;
+        if (i >= p_.size() || p_[i] != '}') { return false; }
         pos_ = i + 1;
         return true;
     }
 
     NodeP repetition() {
         NodeP atom_node = atom();
-        if (done()) return atom_node;
+        if (done()) { return atom_node; }
         int lo = 0, hi = 0;
         char q = p_[pos_];
         if (q == '*')      { lo = 0; hi = -1; ++pos_; }
         else if (q == '+') { lo = 1; hi = -1; ++pos_; }
         else if (q == '?') { lo = 0; hi = 1;  ++pos_; }
         else if (q == '{') {
-            if (!counted(lo, hi)) return atom_node;          // a literal '{' follows
+            if (!counted(lo, hi)) { return atom_node; }          // a literal '{' follows
             if (lo > kMaxRepeat || hi > kMaxRepeat) { fail("repetition count above 1000"); return atom_node; }
             if (hi != -1 && hi < lo) { fail("repetition {n,m} with m < n"); return atom_node; }
-        } else return atom_node;
+        } else { return atom_node; }
         NodeP rep = make(Node::Repeat);
         rep->min = lo;
         rep->max = hi;
@@ -221,10 +221,10 @@ private:
         std::sort(rs.begin(), rs.end());
         uint32_t next = 0;
         for (const auto& r : rs) {
-            if (r.first > next) cc.ranges.push_back({next, r.first - 1});
+            if (r.first > next) { cc.ranges.push_back({next, r.first - 1}); }
             next = r.second + 1;
         }
-        if (next <= kMaxCodePoint) cc.ranges.push_back({next, kMaxCodePoint});
+        if (next <= kMaxCodePoint) { cc.ranges.push_back({next, kMaxCodePoint}); }
     }
 
     // An escape at pos_ (after the backslash).  Returns: 'c' literal (cp set),
@@ -232,7 +232,7 @@ private:
     char escape(uint32_t& cp) {
         const size_t backslash = pos_ - 1;   // errors point at the backslash
         auto bad = [&](const std::string& why) { pos_ = backslash; fail(why); return (char)0; };
-        if (pos_ >= p_.size()) return bad("trailing backslash");
+        if (pos_ >= p_.size()) { return bad("trailing backslash"); }
         char e = p_[pos_++];
         switch (e) {
             case 'd': case 'D': case 'w': case 'W': case 's': case 'S': case 'b': case 'B': return e;
@@ -244,9 +244,9 @@ private:
             case '0': cp = 0;    return 'c';
             case 'x': {
                 auto hex = [](char h) -> int {
-                    if (h >= '0' && h <= '9') return h - '0';
-                    if (h >= 'a' && h <= 'f') return h - 'a' + 10;
-                    if (h >= 'A' && h <= 'F') return h - 'A' + 10;
+                    if (h >= '0' && h <= '9') { return h - '0'; }
+                    if (h >= 'a' && h <= 'f') { return h - 'a' + 10; }
+                    if (h >= 'A' && h <= 'F') { return h - 'A' + 10; }
                     return -1;
                 };
                 if (pos_ + 1 >= p_.size() || hex(p_[pos_]) < 0 || hex(p_[pos_ + 1]) < 0) {
@@ -258,8 +258,8 @@ private:
             }
             default: break;
         }
-        if (e >= '1' && e <= '9') return bad("back-references are not supported");
-        if ((e >= 'a' && e <= 'z') || (e >= 'A' && e <= 'Z')) return bad(std::string("unknown escape \\") + e);
+        if (e >= '1' && e <= '9') { return bad("back-references are not supported"); }
+        if ((e >= 'a' && e <= 'z') || (e >= 'A' && e <= 'Z')) { return bad(std::string("unknown escape \\") + e); }
         --pos_;
         cp = literal_cp();
         return 'c';
@@ -277,11 +277,11 @@ private:
             if (p_[pos_] == '\\') {
                 ++pos_;
                 char kind = escape(lo);
-                if (!kind) break;
+                if (!kind) { break; }
                 if (kind == 'b' || kind == 'B') { fail("\\b inside a class"); break; }
                 if (kind != 'c') {
                     char base = (char)(kind | 0x20);
-                    if (kind == base) add_shorthand(cc, base); else add_complement(cc, base);
+                    if (kind == base) { add_shorthand(cc, base); } else { add_complement(cc, base); }
                     continue;
                 }
             } else {
@@ -293,7 +293,7 @@ private:
                 if (p_[pos_] == '\\') {
                     ++pos_;
                     char kind = escape(hi);
-                    if (kind != 'c') { if (kind) fail("a class shorthand cannot end a range"); break; }
+                    if (kind != 'c') { if (kind) { fail("a class shorthand cannot end a range"); } break; }
                 } else {
                     hi = literal_cp();
                 }
@@ -312,11 +312,11 @@ private:
             case '(': {
                 ++pos_;
                 NodeP g = make(Node::Group);
-                if (p_.compare(pos_, 2, "?:") == 0) pos_ += 2;
+                if (p_.compare(pos_, 2, "?:") == 0) { pos_ += 2; }
                 else if (pos_ < p_.size() && p_[pos_] == '?') {
                     fail("only (?:…) groups are supported (flags go at the start)");
                     return g;
-                } else g->capture = prog_.groups++;
+                } else { g->capture = prog_.groups++; }
                 g->kids.push_back(alternation());
                 if (pos_ >= p_.size() || p_[pos_] != ')') { fail("missing )"); return g; }
                 ++pos_;
@@ -331,9 +331,9 @@ private:
                 ++pos_;
                 uint32_t cp = 0;
                 char kind = escape(cp);
-                if (!kind) return make(Node::Empty);
-                if (kind == 'b') return make(Node::WordB);
-                if (kind == 'B') return make(Node::NotWordB);
+                if (!kind) { return make(Node::Empty); }
+                if (kind == 'b') { return make(Node::WordB); }
+                if (kind == 'B') { return make(Node::NotWordB); }
                 if (kind != 'c') {
                     CharClass cc;
                     char base = (char)(kind | 0x20);
@@ -367,7 +367,7 @@ public:
         node(root);
         add(Op::Save, 1);
         add(Op::Match);
-        if (too_big_) error = "pattern too large (repetitions expand beyond " + std::to_string(kMaxProgram) + " steps)";
+        if (too_big_) { error = "pattern too large (repetitions expand beyond " + std::to_string(kMaxProgram) + " steps)"; }
         return !too_big_;
     }
 
@@ -393,7 +393,7 @@ private:
     }
 
     void node(const Node& n) {
-        if (too_big_) return;
+        if (too_big_) { return; }
         switch (n.kind) {
             case Node::Empty: break;
             case Node::Lit:   add(Op::Char, 0, prog_.icase ? fold(n.ch) : n.ch); break;
@@ -403,11 +403,11 @@ private:
             case Node::Eol:   add(Op::Eol); break;
             case Node::WordB: add(Op::WordB); break;
             case Node::NotWordB: add(Op::NotWordB); break;
-            case Node::Concat: for (const auto& k : n.kids) node(*k); break;
+            case Node::Concat: for (const auto& k : n.kids) { node(*k); } break;
             case Node::Group:
-                if (n.capture >= 0) add(Op::Save, 2 * n.capture);
+                if (n.capture >= 0) { add(Op::Save, 2 * n.capture); }
                 node(*n.kids[0]);
-                if (n.capture >= 0) add(Op::Save, 2 * n.capture + 1);
+                if (n.capture >= 0) { add(Op::Save, 2 * n.capture + 1); }
                 break;
             case Node::Alt: {
                 // split(a, next); a; jmp end; next: split(b, next2); b; jmp end; … last
@@ -420,7 +420,7 @@ private:
                     branch(split, body, here(), true);
                 }
                 node(*n.kids.back());
-                for (int j : exits) at(j).x = here();
+                for (int j : exits) { at(j).x = here(); }
                 break;
             }
             case Node::Repeat: repeat(n); break;
@@ -429,7 +429,7 @@ private:
 
     void repeat(const Node& n) {
         const Node& body = *n.kids[0];
-        for (int i = 0; i < n.min; ++i) node(body);
+        for (int i = 0; i < n.min; ++i) { node(body); }
         if (n.max == -1) {                       // loop: split(body, exit); body; jmp split
             int split = add(Op::Split);
             int start = here();
@@ -444,7 +444,7 @@ private:
             optional.push_back({split, here()});
             node(body);
         }
-        for (const auto& o : optional) branch(o.first, o.second, here(), n.greedy);
+        for (const auto& o : optional) { branch(o.first, o.second, here(), n.greedy); }
     }
 };
 
@@ -469,9 +469,9 @@ public:
         std::vector<int> empty((size_t)prog_.groups * 2, -1);
         size_t pos = from;
         while (true) {
-            if (!matched && (!whole || pos == from)) add(clist, gen, 0, empty, pos);
+            if (!matched && (!whole || pos == from)) { add(clist, gen, 0, empty, pos); }
             if (clist.empty()) {                // nothing alive: try the next start, if any
-                if (matched || whole || pos >= len_) break;
+                if (matched || whole || pos >= len_) { break; }
                 size_t skip = 1;
                 decode(text_, len_, pos, skip);
                 pos += skip;
@@ -489,7 +489,7 @@ public:
                 bool step = false;
                 switch (in.op) {
                     case Op::Match:
-                        if (whole && !at_end) break;
+                        if (whole && !at_end) { break; }
                         matched = true;
                         out = th.caps;
                         i = clist.size();             // lower-priority threads lose
@@ -498,7 +498,7 @@ public:
                     case Op::Any:   step = !at_end; break;
                     case Op::AnyNL: step = !at_end && cp != '\n'; break;
                     case Op::Class: {
-                        if (at_end) break;
+                        if (at_end) { break; }
                         const CharClass& cc = prog_.classes[(size_t)in.x];
                         step = cc.has(cp);
                         if (!step && prog_.icase) {
@@ -510,9 +510,9 @@ public:
                     }
                     default: break;
                 }
-                if (step) add(nlist, gen, th.pc + 1, th.caps, pos + n);
+                if (step) { add(nlist, gen, th.pc + 1, th.caps, pos + n); }
             }
-            if (at_end) break;
+            if (at_end) { break; }
             std::swap(clist, nlist);
             pos += n;
         }
@@ -547,7 +547,7 @@ private:
         while (!stack.empty()) {
             Thread th = std::move(stack.back());
             stack.pop_back();
-            if (mark_[(size_t)th.pc] == gen) continue;
+            if (mark_[(size_t)th.pc] == gen) { continue; }
             mark_[(size_t)th.pc] = gen;
             const Inst& in = prog_.code[(size_t)th.pc];
             switch (in.op) {
@@ -563,7 +563,7 @@ private:
                     stack.push_back(Thread{th.pc + 1, std::move(th.caps)});
                     break;
                 case Op::Bol: case Op::Eol: case Op::WordB: case Op::NotWordB:
-                    if (assertion(in.op, pos)) stack.push_back(Thread{th.pc + 1, std::move(th.caps)});
+                    if (assertion(in.op, pos)) { stack.push_back(Thread{th.pc + 1, std::move(th.caps)}); }
                     break;
                 default:
                     list.push_back(std::move(th));
@@ -587,18 +587,18 @@ thread_local std::vector<Compiled> g_cache;   // most recently used first
 std::shared_ptr<Program> compile(const char* pattern) {
     std::string pat = pattern ? pattern : "";
     for (size_t i = 0; i < g_cache.size(); ++i) {
-        if (g_cache[i].pattern != pat) continue;
-        if (i > 0) std::rotate(g_cache.begin(), g_cache.begin() + (long)i, g_cache.begin() + (long)i + 1);
+        if (g_cache[i].pattern != pat) { continue; }
+        if (i > 0) { std::rotate(g_cache.begin(), g_cache.begin() + (long)i, g_cache.begin() + (long)i + 1); }
         g_regex_error = g_cache[0].error;
         return g_cache[0].prog;
     }
     auto prog = std::make_shared<Program>();
     std::string error;
     NodeP root = Parser(pat, *prog).parse(error);
-    if (error.empty()) Emitter(*prog).emit_all(*root, error);
+    if (error.empty()) { Emitter(*prog).emit_all(*root, error); }
     Compiled entry{pat, error.empty() ? prog : nullptr, error};
     g_cache.insert(g_cache.begin(), std::move(entry));
-    if (g_cache.size() > kCacheSize) g_cache.pop_back();
+    if (g_cache.size() > kCacheSize) { g_cache.pop_back(); }
     g_regex_error = error;
     return g_cache[0].prog;
 }
@@ -612,20 +612,20 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
     int last_end = -1;
     std::vector<int> caps;
     while (from <= len) {
-        if (!vm.run(from, false, caps)) break;
+        if (!vm.run(from, false, caps)) { break; }
         int s = caps[0], e = caps[1];
         if (s == e && s == last_end) {                     // empty, abutting the previous match
             size_t n = 1;
-            if ((size_t)s >= len) break;
+            if ((size_t)s >= len) { break; }
             decode(text, len, (size_t)s, n);
             from = (size_t)s + n;
             continue;
         }
-        if (!each(caps)) break;
+        if (!each(caps)) { break; }
         last_end = e;
-        if (e > s) from = (size_t)e;
+        if (e > s) { from = (size_t)e; }
         else {
-            if ((size_t)e >= len) break;
+            if ((size_t)e >= len) { break; }
             size_t n = 1;
             decode(text, len, (size_t)e, n);
             from = (size_t)e + n;
@@ -634,7 +634,7 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
 }
 
 std::string group_text(const char* text, const std::vector<int>& caps, int g) {
-    if ((size_t)(2 * g + 1) >= caps.size() || caps[(size_t)2 * g] < 0 || caps[(size_t)2 * g + 1] < 0) return "";
+    if ((size_t)(2 * g + 1) >= caps.size() || caps[(size_t)2 * g] < 0 || caps[(size_t)2 * g + 1] < 0) { return ""; }
     return std::string(text + caps[(size_t)2 * g], (size_t)(caps[(size_t)2 * g + 1] - caps[(size_t)2 * g]));
 }
 
@@ -644,7 +644,7 @@ std::string group_text(const char* text, const std::vector<int>& caps, int g) {
 
 extern "C" int32_t aiml_regex_match(const char* pattern, const char* text) {
     auto prog = compile(pattern);
-    if (!prog) return 0;
+    if (!prog) { return 0; }
     const char* t = text ? text : "";
     std::vector<int> caps;
     return Vm(*prog, t, strlen(t)).run(0, true, caps) ? 1 : 0;
@@ -652,7 +652,7 @@ extern "C" int32_t aiml_regex_match(const char* pattern, const char* text) {
 
 extern "C" int32_t aiml_regex_search(const char* pattern, const char* text) {
     auto prog = compile(pattern);
-    if (!prog) return -1;
+    if (!prog) { return -1; }
     const char* t = text ? text : "";
     std::vector<int> caps;
     return Vm(*prog, t, strlen(t)).run(0, false, caps) ? caps[0] : -1;
@@ -660,10 +660,10 @@ extern "C" int32_t aiml_regex_search(const char* pattern, const char* text) {
 
 extern "C" int32_t aiml_regex_find_fill(const char* pattern, const char* text, void* list) {
     auto prog = compile(pattern);
-    if (!prog) return 0;
+    if (!prog) { return 0; }
     const char* t = text ? text : "";
     std::vector<int> caps;
-    if (!Vm(*prog, t, strlen(t)).run(0, false, caps)) return 0;
+    if (!Vm(*prog, t, strlen(t)).run(0, false, caps)) { return 0; }
     for (int g = 0; g < prog->groups; ++g) {
         std::string part = group_text(t, caps, g);
         aiml_list_push_str_copy(list, part.data(), part.size());
@@ -673,7 +673,7 @@ extern "C" int32_t aiml_regex_find_fill(const char* pattern, const char* text, v
 
 extern "C" int32_t aiml_regex_find_all_fill(const char* pattern, const char* text, void* list) {
     auto prog = compile(pattern);
-    if (!prog) return 0;
+    if (!prog) { return 0; }
     const char* t = text ? text : "";
     int32_t count = 0;
     each_match(*prog, t, strlen(t), [&](const std::vector<int>& caps) {
@@ -687,7 +687,7 @@ extern "C" int32_t aiml_regex_find_all_fill(const char* pattern, const char* tex
 extern "C" char* aiml_regex_replace(const char* pattern, const char* text, const char* with) {
     const char* t = text ? text : "";
     auto prog = compile(pattern);
-    if (!prog) return aiml_str_dup(t);
+    if (!prog) { return aiml_str_dup(t); }
     const char* w = with ? with : "";
     std::string out;
     size_t copied = 0;

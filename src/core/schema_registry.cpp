@@ -18,9 +18,9 @@ void emitSchemaRegistry(CompilerContext& ctx) {
     std::vector<std::string> schemaNames;
 
     for (auto& [name, ci] : ctx.classes) {
-        if (ci.isBuiltin) continue;
-        if (!ci.type)      continue;
-        if (ci.padded_size <= 0) continue;
+        if (ci.isBuiltin) { continue; }
+        if (!ci.type)      { continue; }
+        if (ci.padded_size <= 0) { continue; }
         schemas.push_back(&ci);
         schemaNames.push_back(name);
     }
@@ -70,8 +70,9 @@ void emitSchemaRegistry(CompilerContext& ctx) {
 
         // fields array — collect members ordered by index
         std::vector<std::pair<int,std::string>> ordered;
-        for (auto& [fname, mbr] : ci.members)
+        for (auto& [fname, mbr] : ci.members) {
             ordered.push_back({mbr.index, fname});
+        }
         std::sort(ordered.begin(), ordered.end());
 
         std::vector<llvm::Constant*> field_consts;

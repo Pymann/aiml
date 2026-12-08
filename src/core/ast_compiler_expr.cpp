@@ -15,17 +15,17 @@ namespace AIML {
 namespace AST {
 
 IRValue* Compiler::visitExpression(Expr* expr) {
-    if (auto lit = dynamic_cast<LiteralExpr*>(expr)) return visitLiteral(lit);
-    if (auto var = dynamic_cast<VariableExpr*>(expr)) return visitVariable(var);
-    if (auto call = dynamic_cast<CallExpr*>(expr)) return visitCall(call);
-    if (auto newExpr = dynamic_cast<NewExpr*>(expr)) return visitNewExpr(newExpr);
-    if (auto na = dynamic_cast<NewArrayExpr*>(expr)) return visitNewArrayExpr(na);
-    if (auto interp = dynamic_cast<StringInterpolationExpr*>(expr)) return visitStringInterpolation(interp);
-    if (auto bin = dynamic_cast<BinaryExpr*>(expr)) return visitBinary(bin);
-    if (auto unary = dynamic_cast<UnaryExpr*>(expr)) return visitUnary(unary);
-    if (auto spawn = dynamic_cast<SpawnExpr*>(expr)) return visitSpawn(spawn);
-    if (auto at = dynamic_cast<AtExpr*>(expr)) return visitAtExpr(at);
-    if (auto blit = dynamic_cast<BufferLiteralExpr*>(expr)) return visitListLiteralValue(blit);
+    if (auto lit = dynamic_cast<LiteralExpr*>(expr)) { return visitLiteral(lit); }
+    if (auto var = dynamic_cast<VariableExpr*>(expr)) { return visitVariable(var); }
+    if (auto call = dynamic_cast<CallExpr*>(expr)) { return visitCall(call); }
+    if (auto newExpr = dynamic_cast<NewExpr*>(expr)) { return visitNewExpr(newExpr); }
+    if (auto na = dynamic_cast<NewArrayExpr*>(expr)) { return visitNewArrayExpr(na); }
+    if (auto interp = dynamic_cast<StringInterpolationExpr*>(expr)) { return visitStringInterpolation(interp); }
+    if (auto bin = dynamic_cast<BinaryExpr*>(expr)) { return visitBinary(bin); }
+    if (auto unary = dynamic_cast<UnaryExpr*>(expr)) { return visitUnary(unary); }
+    if (auto spawn = dynamic_cast<SpawnExpr*>(expr)) { return visitSpawn(spawn); }
+    if (auto at = dynamic_cast<AtExpr*>(expr)) { return visitAtExpr(at); }
+    if (auto blit = dynamic_cast<BufferLiteralExpr*>(expr)) { return visitListLiteralValue(blit); }
     return nullptr;
 }
 
@@ -39,13 +39,14 @@ IRValue* Compiler::visitListLiteralValue(BufferLiteralExpr* lit) {
     // otherwise derived from the first element.
     std::string elemName;
     const std::string& want = ctx.listLiteralArgType;
-    if (want.rfind("list<", 0) == 0 && want.back() == '>')
+    if (want.rfind("list<", 0) == 0 && want.back() == '>') {
         elemName = want.substr(5, want.size() - 6);
+    }
     if (elemName.empty() && !lit->elements.empty()) {
         if (auto* le = dynamic_cast<LiteralExpr*>(lit->elements[0].get())) {
-            if (le->type == "string") elemName = "string";
-            else if (le->value.find('.') != std::string::npos) elemName = "f64";
-            else elemName = "i32";
+            if (le->type == "string") { elemName = "string"; }
+            else if (le->value.find('.') != std::string::npos) { elemName = "f64"; }
+            else { elemName = "i32"; }
         } else {
             elemName = declaredTypeOfExpr(lit->elements[0].get());
         }
@@ -70,29 +71,33 @@ IRValue* Compiler::visitListLiteralValue(BufferLiteralExpr* lit) {
     ctx.listLiteralArgType.clear();           // nested literals do not inherit the hint
     for (auto& elem : lit->elements) {
         IRValue* ev = visitExpression(elem.get());
-        if (!ev) continue;
+        if (!ev) { continue; }
         llvm::Value* val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(ev));
         llvm::Type* vt = val->getType();
-        if (elemTy->isIntegerTy() && vt->isIntegerTy() && vt != elemTy)
+        if (elemTy->isIntegerTy() && vt->isIntegerTy() && vt != elemTy) {
             val = ctx.builder.CreateSExtOrTrunc(val, elemTy, "litarg_v");
-        else if (elemTy->isIntegerTy() && vt->isFloatingPointTy())
+        }
+        else if (elemTy->isIntegerTy() && vt->isFloatingPointTy()) {
             val = ctx.builder.CreateFPToSI(val, elemTy, "litarg_v");
-        else if (elemTy->isFloatingPointTy() && vt->isIntegerTy())
+        }
+        else if (elemTy->isFloatingPointTy() && vt->isIntegerTy()) {
             val = ctx.builder.CreateSIToFP(val, elemTy, "litarg_v");
-        else if (elemTy->isFloatingPointTy() && vt->isFloatingPointTy() && vt != elemTy)
+        }
+        else if (elemTy->isFloatingPointTy() && vt->isFloatingPointTy() && vt != elemTy) {
             val = ctx.builder.CreateFPCast(val, elemTy, "litarg_v");
+        }
         ListImpl::push(ctx, handle, val);
     }
     ctx.listLiteralArgType = saved;
     return ctx.ir_gen->wrap(handle);
 }
 IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
-    if (expr->parts.empty()) return ctx.ir_gen->createGlobalStringPtr("");
+    if (expr->parts.empty()) { return ctx.ir_gen->createGlobalStringPtr(""); }
     
     llvm::Value* currentStr = nullptr;
     for (auto& part : expr->parts) {
         IRValue* irVal = visitExpression(part.get());
-        if (!irVal) continue;
+        if (!irVal) { continue; }
         
         llvm::Value* val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(irVal));
         llvm::Type* ty = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(irVal->getType()));
@@ -146,10 +151,10 @@ IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
         if (strVal != val && !ctx.stmtTempStack.empty()) {
             aimlTrackStringTemp(ctx, strVal);      // fresh conversion result
         }
-        if (!currentStr) currentStr = strVal;
+        if (!currentStr) { currentStr = strVal; }
         else {
             currentStr = StringUtils::concat(ctx, currentStr, strVal);
-            if (!ctx.stmtTempStack.empty()) aimlTrackStringTemp(ctx, currentStr);
+            if (!ctx.stmtTempStack.empty()) { aimlTrackStringTemp(ctx, currentStr); }
         }
     }
     // spec/61 §7: an interpolation is always a FRESH owned string — a lone string part ("${x}") would
@@ -200,14 +205,15 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
     if (!className.empty() && ctx.classes.count(className) &&
         !ctx.classes[className].isBuiltin &&
         !ctx.bundleTrackingTarget.empty() &&
-        ctx.functions.count(ctx.bundleTrackingTarget))
+        ctx.functions.count(ctx.bundleTrackingTarget)) {
         ctx.functions[ctx.bundleTrackingTarget].referencedTypes.insert(className);
+    }
     if (!ctx.inServiceSynthFn) {                                       // spec/66 §5.6
-        if (ctx.serviceDecls.count(className)) ctx.serviceUses.insert(className);
+        if (ctx.serviceDecls.count(className)) { ctx.serviceUses.insert(className); }
         // a pure client uses the service via its stub
         if (className.size() > 6 && className.compare(className.size() - 6, 6, "Client") == 0) {
             const std::string base = className.substr(0, className.size() - 6);
-            if (ctx.serviceDecls.count(base)) ctx.serviceUses.insert(base);
+            if (ctx.serviceDecls.count(base)) { ctx.serviceUses.insert(base); }
         }
     }
     if (!className.empty() && ctx.classes.count(className)) {
@@ -239,7 +245,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         // half-built object behind.
         std::map<std::string, llvm::Value*> preInit;
         for (auto& [name, member] : classInfo.members) {
-             if (!newExpr->initValues.count(name)) continue;
+             if (!newExpr->initValues.count(name)) { continue; }
              IRValue* fieldInitV = visitExpression(newExpr->initValues[name].get());
              llvm::Value* iv = fieldInitV ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(fieldInitV)) : nullptr;
              if (!iv) {
@@ -280,14 +286,14 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         // the defaults so an explicit init still wins.
         for (auto& [name, member] : classInfo.members) {
              auto pv = preInit.find(name);
-             if (pv == preInit.end()) continue;
+             if (pv == preInit.end()) { continue; }
              llvm::Value* initVal = pv->second;
              llvm::Value* fieldPtr = ctx.builder.CreateStructGEP(classInfo.type, rawPtrCast, member.index, name + "_gep");
              // spec/61 §4: the field owns its string — adopt an owned statement temp, share anything else.
              if (member.typeName == "string" && initVal->getType()->isPointerTy() && ctx.lifetimeDropsEnabled) {
                  bool ownedTemp = false;
-                 for (auto& fr : ctx.stmtTempStack) for (llvm::Value* t : fr) if (t == initVal) ownedTemp = true;
-                 if (ownedTemp) consumeStringTemp(initVal);
+                 for (auto& fr : ctx.stmtTempStack) { for (llvm::Value* t : fr) { if (t == initVal) { ownedTemp = true; } } }
+                 if (ownedTemp) { consumeStringTemp(initVal); }
                  else {   // spec/61 §4.1: share a managed source, copy a foreign one
                      auto* i8pS = llvm::PointerType::get(ctx.context, 0);
                      initVal = ctx.builder.CreateCall(ctx.getFunction("aiml_str_share", i8pS, {i8pS}),
@@ -297,8 +303,9 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
              ctx.builder.CreateStore(initVal, fieldPtr);
              // spec/61 §6.2: an owning ptr<T> member takes the box over — the local it came
              // from must not free it too (as for `set: [obj.field, p]`).
-             if (member.typeName.rfind("ptr<", 0) == 0 && member.typeName.back() == '>')
+             if (member.typeName.rfind("ptr<", 0) == 0 && member.typeName.back() == '>') {
                  consumeLocalDrop(newExpr->initValues[name].get());
+             }
         }
 
         // classgroup container (spec/58): run the synthesized wiring ctor so the
@@ -306,8 +313,9 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         // back-patched (phase 1).  Nothing else auto-invokes methods on {new:}.
         if (ctx.classGroupContainers.count(className)) {
             std::string ctorName = className + "___ctor";
-            if (ctx.module().getFunction(ctorName))
+            if (ctx.module().getFunction(ctorName)) {
                 ctx.ir_gen->createCall(ctorName, { rawPtr }, "");
+            }
         }
         return rawPtr;
     }
@@ -338,7 +346,7 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
                 bool asset_ext = false;
                 if (dot != std::string::npos && dot + 1 < s.size()) {
                     std::string ext = s.substr(dot + 1);
-                    for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+                    for (char& c : ext) { c = (char)std::tolower((unsigned char)c); }
                     static const std::set<std::string> kAssetExts = {
                         "png","jpg","jpeg","webp","svg",
                         "ogg","wav","mp3","flac",
@@ -368,8 +376,8 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
         return ctx.ir_gen->wrap(llvm::ConstantPointerNull::get(i8p));
     } else if (lit->type == "unknown") {
         // Strict parsing for unquoted scalars that are numbers or booleans
-        if (lit->value == "true") return ctx.ir_gen->getInt32(1);
-        if (lit->value == "false") return ctx.ir_gen->getInt32(0);
+        if (lit->value == "true") { return ctx.ir_gen->getInt32(1); }
+        if (lit->value == "false") { return ctx.ir_gen->getInt32(0); }
 
         // Float literal if it contains '.', 'e', or 'E' — emit as f32
         // But NOT if the string starts with 0x/0X (hex literal with A-F digits)
@@ -446,11 +454,11 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         auto f = [&](double v) -> IRValue* {
             return ctx.ir_gen->wrap(llvm::ConstantFP::get(ctx.builder.getFloatTy(), v));
         };
-        if (propName == "PI")  return f(M_PI);
-        if (propName == "TAU") return f(2.0 * M_PI);
-        if (propName == "E")   return f(M_E);
-        if (propName == "INF") return f((double)INFINITY);
-        if (propName == "NAN") return f((double)NAN);
+        if (propName == "PI")  { return f(M_PI); }
+        if (propName == "TAU") { return f(2.0 * M_PI); }
+        if (propName == "E")   { return f(M_E); }
+        if (propName == "INF") { return f((double)INFINITY); }
+        if (propName == "NAN") { return f((double)NAN); }
     }
 
     // 0b. gl namespace constants (compile-time i32 literals — OpenGL enum values)
@@ -458,37 +466,37 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         auto i = [&](int32_t v) -> IRValue* {
             return ctx.ir_gen->wrap(ctx.builder.getInt32(v));
         };
-        if (propName == "TRIANGLES")              return i(0x0004);
-        if (propName == "LINES")                  return i(0x0001);
-        if (propName == "POINTS")                 return i(0x0000);
-        if (propName == "TRIANGLE_STRIP")         return i(0x0005);
-        if (propName == "REPEAT")                 return i(0x2901);
-        if (propName == "CLAMP_TO_EDGE")          return i(0x812F);
-        if (propName == "MIRRORED_REPEAT")        return i(0x8370);
-        if (propName == "LINEAR")                 return i(0x2601);
-        if (propName == "NEAREST")                return i(0x2600);
-        if (propName == "LINEAR_MIPMAP_LINEAR")   return i(0x2703);
-        if (propName == "NEAREST_MIPMAP_LINEAR")  return i(0x2702);
-        if (propName == "LINEAR_MIPMAP_NEAREST")  return i(0x2701);
-        if (propName == "NEAREST_MIPMAP_NEAREST") return i(0x2700);
+        if (propName == "TRIANGLES")              { return i(0x0004); }
+        if (propName == "LINES")                  { return i(0x0001); }
+        if (propName == "POINTS")                 { return i(0x0000); }
+        if (propName == "TRIANGLE_STRIP")         { return i(0x0005); }
+        if (propName == "REPEAT")                 { return i(0x2901); }
+        if (propName == "CLAMP_TO_EDGE")          { return i(0x812F); }
+        if (propName == "MIRRORED_REPEAT")        { return i(0x8370); }
+        if (propName == "LINEAR")                 { return i(0x2601); }
+        if (propName == "NEAREST")                { return i(0x2600); }
+        if (propName == "LINEAR_MIPMAP_LINEAR")   { return i(0x2703); }
+        if (propName == "NEAREST_MIPMAP_LINEAR")  { return i(0x2702); }
+        if (propName == "LINEAR_MIPMAP_NEAREST")  { return i(0x2701); }
+        if (propName == "NEAREST_MIPMAP_NEAREST") { return i(0x2700); }
         // spec/43_5 §4/§6
-        if (propName == "RGBA8")                  return i(0x8058);
-        if (propName == "SRGB8_ALPHA8")           return i(0x8C43);
-        if (propName == "RGBA16F")                return i(0x881A);
-        if (propName == "LESS")                   return i(0x0201);
-        if (propName == "LEQUAL")                 return i(0x0203);
-        if (propName == "CW")                     return i(0x0900);
-        if (propName == "CCW")                    return i(0x0901);
-        if (propName == "ZERO")                   return i(0x0000);
-        if (propName == "ONE")                    return i(0x0001);
-        if (propName == "SRC_ALPHA")              return i(0x0302);
-        if (propName == "ONE_MINUS_SRC_ALPHA")    return i(0x0303);
-        if (propName == "POSITIVE_X")             return i(0x8515);
-        if (propName == "NEGATIVE_X")             return i(0x8516);
-        if (propName == "POSITIVE_Y")             return i(0x8517);
-        if (propName == "NEGATIVE_Y")             return i(0x8518);
-        if (propName == "POSITIVE_Z")             return i(0x8519);
-        if (propName == "NEGATIVE_Z")             return i(0x851A);
+        if (propName == "RGBA8")                  { return i(0x8058); }
+        if (propName == "SRGB8_ALPHA8")           { return i(0x8C43); }
+        if (propName == "RGBA16F")                { return i(0x881A); }
+        if (propName == "LESS")                   { return i(0x0201); }
+        if (propName == "LEQUAL")                 { return i(0x0203); }
+        if (propName == "CW")                     { return i(0x0900); }
+        if (propName == "CCW")                    { return i(0x0901); }
+        if (propName == "ZERO")                   { return i(0x0000); }
+        if (propName == "ONE")                    { return i(0x0001); }
+        if (propName == "SRC_ALPHA")              { return i(0x0302); }
+        if (propName == "ONE_MINUS_SRC_ALPHA")    { return i(0x0303); }
+        if (propName == "POSITIVE_X")             { return i(0x8515); }
+        if (propName == "NEGATIVE_X")             { return i(0x8516); }
+        if (propName == "POSITIVE_Y")             { return i(0x8517); }
+        if (propName == "NEGATIVE_Y")             { return i(0x8518); }
+        if (propName == "POSITIVE_Z")             { return i(0x8519); }
+        if (propName == "NEGATIVE_Z")             { return i(0x851A); }
     }
 
     // 1. Unambiguous Enum Check
@@ -540,15 +548,16 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         if (dotPos != std::string::npos) {
             llvm::Function* zero = nullptr;
             auto fit = ctx.functions.find(varName);
-            if (fit != ctx.functions.end() && fit->second.func) zero = fit->second.func;
+            if (fit != ctx.functions.end() && fit->second.func) { zero = fit->second.func; }
             // A merely DECLARED function counts too: in a
             // compiler context (spec/29_2 §14a) an earlier bundle is only
             // present as a declaration in the module — its table is gone.  Without
             // this branch `${prm.branch}` became a function pointer and was printed as a
             // string (measured: data garbage in the command).
-            if (!zero) zero = ctx.module().getFunction(varName);
-            if (zero && zero->arg_size() == 0 && !zero->getReturnType()->isVoidTy())
+            if (!zero) { zero = ctx.module().getFunction(varName); }
+            if (zero && zero->arg_size() == 0 && !zero->getReturnType()->isVoidTy()) {
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall(zero, {}, varName + "_val"));
+            }
         }
 
         // Check if varName is an AIML function used as a function pointer / callback.
@@ -557,9 +566,10 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
             auto* i8p = llvm::PointerType::get(ctx.context, 0);
             llvm::Function* fn = nullptr;
             auto fit = ctx.functions.find(varName);
-            if (fit != ctx.functions.end() && fit->second.func)
+            if (fit != ctx.functions.end() && fit->second.func) {
                 fn = fit->second.func;
-            if (!fn) fn = ctx.module().getFunction(varName);
+            }
+            if (!fn) { fn = ctx.module().getFunction(varName); }
             if (fn) {
                 llvm::Value* fp = ctx.builder.CreateBitCast(fn, i8p, varName + "_fnptr");
                 return ctx.ir_gen->wrap(fp);
@@ -567,8 +577,9 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         }
 
         // Type-name used as an expression (e.g. type-cast syntax) — return 0 as placeholder
-        if (ctx.getLLVMType(varName) || varName == "string" || varName == "i32" || varName == "i64" || varName == "u8" || varName == "f32" || varName == "f64")
+        if (ctx.getLLVMType(varName) || varName == "string" || varName == "i32" || varName == "i64" || varName == "u8" || varName == "f32" || varName == "f64") {
             return ctx.ir_gen->getInt32(0);
+        }
 
         LOG_ERROR(ctx.fmtLoc(var->sourceNode) + "Undefined variable: " + baseName + " (no global, no define)");   // spec/72 F72-6
         return nullptr;
@@ -630,8 +641,8 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
                     
                     llvm::Value* startVal = startStr.empty() ? ctx.builder.getInt32(0) : ctx.builder.getInt32(std::stoi(startStr));
                     llvm::Value* endVal = nullptr;
-                    if (endStr.empty()) endVal = ListImpl::getSize(ctx, baseAllocaVal);
-                    else endVal = ctx.builder.getInt32(std::stoi(endStr));
+                    if (endStr.empty()) { endVal = ListImpl::getSize(ctx, baseAllocaVal); }
+                    else { endVal = ctx.builder.getInt32(std::stoi(endStr)); }
                     
                     return ctx.ir_gen->wrap(ListImpl::slice(ctx, baseAllocaVal, startVal, endVal, elemType));
                 } else {
@@ -645,7 +656,7 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
                             IRValue* idxAlloca = idxSym->ir_alloca_inst ? idxSym->ir_alloca_inst : ctx.ir_gen->wrap(idxSym->alloca_inst);
                             IRType* idxElemTy = idxSym->ir_element_type ? idxSym->ir_element_type : ctx.ir_gen->wrapType(idxSym->element_type);
                             idxVal = ctx.builder.CreateLoad(static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(idxElemTy)), static_cast<llvm::Value*>(ctx.ir_gen->unwrap(idxAlloca)));
-                            if (idxVal->getType()->isIntegerTy(64)) idxVal = ctx.builder.CreateTrunc(idxVal, ctx.builder.getInt32Ty());
+                            if (idxVal->getType()->isIntegerTy(64)) { idxVal = ctx.builder.CreateTrunc(idxVal, ctx.builder.getInt32Ty()); }
                         } else {
                             LOG_ERROR(ctx.fmtLoc(var->sourceNode) + "Invalid list index: " + propName);
                             return ctx.ir_gen->getInt32(0);
@@ -683,7 +694,7 @@ IRValue* Compiler::visitStringCompare(bool negate, llvm::Value* rawLhs, llvm::Va
     ctx.builder.CreateBr(mergeBB);
     ctx.builder.SetInsertPoint(doStrcmpBB);
     llvm::Function* strcmpFunc = ctx.module().getFunction("strcmp");
-    if (!strcmpFunc) strcmpFunc = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(), {ctx.builder.getInt8Ty()->getPointerTo(), ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "strcmp", ctx.module());
+    if (!strcmpFunc) { strcmpFunc = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(), {ctx.builder.getInt8Ty()->getPointerTo(), ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "strcmp", ctx.module()); }
     llvm::Value* cmpRes    = ctx.builder.CreateCall(strcmpFunc, {rawLhs, rawRhs});
     llvm::Value* strResult = negate
         ? ctx.builder.CreateICmpNE(cmpRes, ctx.builder.getInt32(0))
@@ -699,12 +710,14 @@ IRValue* Compiler::visitStringCompare(bool negate, llvm::Value* rawLhs, llvm::Va
 // coerceToBool — normalize any scalar/pointer to i1
 static llvm::Value* coerceToBool(CompilerContext& ctx, llvm::Value* v) {
     llvm::Type* ty = v->getType();
-    if (ty->isIntegerTy(1)) return v;
-    if (ty->isIntegerTy())  return ctx.builder.CreateICmpNE(v, llvm::ConstantInt::get(ty, 0), "tobool");
-    if (ty->isFloatTy() || ty->isDoubleTy())
+    if (ty->isIntegerTy(1)) { return v; }
+    if (ty->isIntegerTy())  { return ctx.builder.CreateICmpNE(v, llvm::ConstantInt::get(ty, 0), "tobool"); }
+    if (ty->isFloatTy() || ty->isDoubleTy()) {
         return ctx.builder.CreateFCmpONE(v, llvm::ConstantFP::get(ty, 0.0), "tobool");
-    if (ty->isPointerTy())
+    }
+    if (ty->isPointerTy()) {
         return ctx.builder.CreateICmpNE(v, llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(ty)), "tobool");
+    }
     return nullptr;
 }
 
@@ -716,7 +729,7 @@ static llvm::Value* coerceToBool(CompilerContext& ctx, llvm::Value* v) {
 // BEFORE the conversion, because afterwards one would be comparing poison.
 llvm::Value* coerceFloatToIntegral(CompilerContext& ctx, llvm::Value* v, llvm::Type* dstTy,
                                    const std::string& dstName) {
-    if (!v || !dstTy || !v->getType()->isFloatingPointTy() || !dstTy->isIntegerTy()) return v;
+    if (!v || !dstTy || !v->getType()->isFloatingPointTy() || !dstTy->isIntegerTy()) { return v; }
     auto& bld = ctx.builder;
     llvm::Type* from = v->getType();
     // `bool` is stored as i8: the same answer as `cast` and as a condition
@@ -755,7 +768,7 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
         return nullptr;
     }
     IRValue* src = visitExpression(bin->lhs.get());
-    if (!src) return nullptr;
+    if (!src) { return nullptr; }
     llvm::Value* val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(src));
     llvm::Type* from = val->getType();
     const std::string& to = target->name;
@@ -798,9 +811,9 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
 
     if (to == "i32" || to == "i64") {
         llvm::Type* dst = (to == "i32") ? bld.getInt32Ty() : bld.getInt64Ty();
-        if (fromBool)  return ctx.ir_gen->wrap(bld.CreateZExt(val, dst, "cast_b2i"));
-        if (fromInt)   return ctx.ir_gen->wrap(bld.CreateSExtOrTrunc(val, dst, "cast_i2i"));
-        if (fromFloat) return floatToInt(dst);
+        if (fromBool)  { return ctx.ir_gen->wrap(bld.CreateZExt(val, dst, "cast_b2i")); }
+        if (fromInt)   { return ctx.ir_gen->wrap(bld.CreateSExtOrTrunc(val, dst, "cast_i2i")); }
+        if (fromFloat) { return floatToInt(dst); }
         return unsupported();
     }
     if (to == "f32" || to == "f64") {
@@ -812,20 +825,20 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
             llvm::Value* one = bld.CreateICmpNE(val, llvm::ConstantInt::get(from, 0), "cast_b_nz");
             return ctx.ir_gen->wrap(bld.CreateUIToFP(one, dst, "cast_b2f"));
         }
-        if (fromInt)   return ctx.ir_gen->wrap(bld.CreateSIToFP(val, dst, "cast_i2f"));
-        if (from == dst) return src;
-        if (fromFloat) return ctx.ir_gen->wrap(from->isDoubleTy()
+        if (fromInt)   { return ctx.ir_gen->wrap(bld.CreateSIToFP(val, dst, "cast_i2f")); }
+        if (from == dst) { return src; }
+        if (fromFloat) { return ctx.ir_gen->wrap(from->isDoubleTy()
                                ? bld.CreateFPTrunc(val, dst, "cast_f2f_t")
-                               : bld.CreateFPExt(val, dst, "cast_f2f_e"));
+                               : bld.CreateFPExt(val, dst, "cast_f2f_e")); }
         return unsupported();
     }
     if (to == "bool") {
-        if (fromBool) return ctx.ir_gen->wrap(bld.CreateICmpNE(val, llvm::ConstantInt::get(from, 0), "cast_b2b"));
-        if (fromInt)  return ctx.ir_gen->wrap(bld.CreateICmpNE(val, llvm::ConstantInt::get(from, 0), "cast_i2b"));
+        if (fromBool) { return ctx.ir_gen->wrap(bld.CreateICmpNE(val, llvm::ConstantInt::get(from, 0), "cast_b2b")); }
+        if (fromInt)  { return ctx.ir_gen->wrap(bld.CreateICmpNE(val, llvm::ConstantInt::get(from, 0), "cast_i2b")); }
         /* ONE, not UNE: NaN is therefore false — the same answer that
          * coerceToBool gives a condition.  `cast` and `if` must not judge
          * the same value differently (spec/04_1 §7). */
-        if (fromFloat) return ctx.ir_gen->wrap(bld.CreateFCmpONE(val, llvm::ConstantFP::get(from, 0.0), "cast_f2b"));
+        if (fromFloat) { return ctx.ir_gen->wrap(bld.CreateFCmpONE(val, llvm::ConstantFP::get(from, 0.0), "cast_f2b")); }
         return unsupported();
     }
     return unsupported();
@@ -860,7 +873,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
     if (bin->op == "and" || bin->op == "&&" || bin->op == "or" || bin->op == "||") {
         const bool isAnd = (bin->op == "and" || bin->op == "&&");
         IRValue* lhsV = visitExpression(bin->lhs.get());
-        if (!lhsV) return nullptr;
+        if (!lhsV) { return nullptr; }
         llvm::Value* lb = coerceToBool(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhsV)));
         if (!lb) {
             LOG_ERROR(ctx.fmtLoc(bin->sourceNode, bin->sourceLine) +
@@ -869,15 +882,15 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         }
         llvm::BasicBlock* decideBB = ctx.builder.GetInsertBlock();
         llvm::Function* fnOwner = decideBB ? decideBB->getParent() : nullptr;
-        if (!fnOwner) return nullptr;
+        if (!fnOwner) { return nullptr; }
         llvm::BasicBlock* rhsBB  = llvm::BasicBlock::Create(ctx.context, isAnd ? "and.rhs" : "or.rhs", fnOwner);
         llvm::BasicBlock* endBB  = llvm::BasicBlock::Create(ctx.context, isAnd ? "and.end" : "or.end", fnOwner);
         // AND: only continue if the left is true.  OR: only if the left is false.
-        if (isAnd) ctx.builder.CreateCondBr(lb, rhsBB, endBB);
-        else       ctx.builder.CreateCondBr(lb, endBB, rhsBB);
+        if (isAnd) { ctx.builder.CreateCondBr(lb, rhsBB, endBB); }
+        else       { ctx.builder.CreateCondBr(lb, endBB, rhsBB); }
         ctx.builder.SetInsertPoint(rhsBB);
         IRValue* rhsV = visitExpression(bin->rhs.get());
-        if (!rhsV) return nullptr;
+        if (!rhsV) { return nullptr; }
         llvm::Value* rb = coerceToBool(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhsV)));
         if (!rb) {
             LOG_ERROR(ctx.fmtLoc(bin->sourceNode, bin->sourceLine) +
@@ -887,26 +900,26 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         // The right operand may itself have created blocks — the branch
         // comes from the CURRENT block, not from rhsBB.
         llvm::BasicBlock* rhsEndBB = ctx.builder.GetInsertBlock();
-        if (!aiml_llvm::terminator(rhsEndBB)) ctx.builder.CreateBr(endBB);
+        if (!aiml_llvm::terminator(rhsEndBB)) { ctx.builder.CreateBr(endBB); }
         ctx.builder.SetInsertPoint(endBB);
         llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getInt1Ty(), 2, isAnd ? "and" : "or");
         phi->addIncoming(ctx.builder.getInt1(!isAnd), decideBB);   // AND→false, OR→true
         phi->addIncoming(rb, rhsEndBB);
         return ctx.ir_gen->wrap(phi);
     }
-    if (bin->op == "cast") return visitCast(bin);
+    if (bin->op == "cast") { return visitCast(bin); }
     IRValue* lhs = visitExpression(bin->lhs.get());
     IRValue* rhs = visitExpression(bin->rhs.get());
-    if (!lhs || !rhs) return nullptr;
+    if (!lhs || !rhs) { return nullptr; }
     // spec/43_0 operators: a user call returning a math struct arrives as the pointer to its
     // result temp (method_struct_tmp) → operate on the value.
     auto loadMathTemp = [&](IRValue* side, Expr* expr) -> IRValue* {
-        if (!dynamic_cast<CallExpr*>(expr)) return side;
+        if (!dynamic_cast<CallExpr*>(expr)) { return side; }
         auto* tmp = llvm::dyn_cast_or_null<llvm::AllocaInst>(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(side)));
         auto* st = tmp ? llvm::dyn_cast<llvm::StructType>(tmp->getAllocatedType()) : nullptr;
-        if (!st || !st->hasName()) return side;
+        if (!st || !st->hasName()) { return side; }
         std::string nm = st->getName().str();
-        if (nm != "vec2" && nm != "vec3" && nm != "vec4" && nm != "quat" && nm != "mat4") return side;
+        if (nm != "vec2" && nm != "vec3" && nm != "vec4" && nm != "quat" && nm != "mat4") { return side; }
         return ctx.ir_gen->wrap(ctx.builder.CreateLoad(st, tmp, "math_call_val"));
     };
     lhs = loadMathTemp(lhs, bin->lhs.get());
@@ -954,8 +967,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     apf.convert(dstTy->getFltSemantics(), llvm::APFloat::rmNearestTiesToEven, &lost);
                     return llvm::ConstantFP::get(dstTy->getContext(), apf);
                 }
-                if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v))
+                if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v)) {
                     return llvm::ConstantFP::get(dstTy, (double)ci->getSExtValue());
+                }
                 return nullptr;
             };
 
@@ -974,11 +988,11 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
             }
             if (!handled) {
                 auto typeName = [](llvm::Type* t) -> const char* {
-                    if (t->isDoubleTy())      return "f64";
-                    if (t->isFloatTy())       return "f32";
-                    if (t->isIntegerTy(64))   return "i64";
-                    if (t->isIntegerTy(32))   return "i32";
-                    if (t->isIntegerTy(1) || t->isIntegerTy(8)) return "bool";
+                    if (t->isDoubleTy())      { return "f64"; }
+                    if (t->isFloatTy())       { return "f32"; }
+                    if (t->isIntegerTy(64))   { return "i64"; }
+                    if (t->isIntegerTy(32))   { return "i32"; }
+                    if (t->isIntegerTy(1) || t->isIntegerTy(8)) { return "bool"; }
                     return "numeric";
                 };
                 LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "operator '" + bin->op
@@ -1008,7 +1022,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         };
         auto callVoidFn = [&](const char* nm, std::vector<llvm::Type*> pts, std::vector<llvm::Value*> xs, llvm::Type* outTy) -> llvm::Value* {
             llvm::Function* fn = ctx.module().getFunction(nm);
-            if (!fn) fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(),pts,false),llvm::Function::ExternalLinkage,nm,ctx.module());
+            if (!fn) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(),pts,false),llvm::Function::ExternalLinkage,nm,ctx.module()); }
             llvm::AllocaInst* out = ctx.createEntryAlloca(outTy);
             xs.push_back(out);
             ctx.builder.CreateCall(fn,xs);
@@ -1021,22 +1035,22 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         if (isVec2 || isVec3 || isVec4 || isQuat) {
             // Check if rhs is f32/scalar (for scale/div)
             bool rhsIsScalar = rTy->isFloatTy() || rTy->isDoubleTy() || rTy->isIntegerTy();
-            if (rhsIsScalar) rv = rTy->isFloatTy() ? rv : rTy->isDoubleTy() ?
+            if (rhsIsScalar) { rv = rTy->isFloatTy() ? rv : rTy->isDoubleTy() ?
                 ctx.builder.CreateFPTrunc(rv, ctx.builder.getFloatTy()) :
-                ctx.builder.CreateSIToFP(rv, ctx.builder.getFloatTy());
+                ctx.builder.CreateSIToFP(rv, ctx.builder.getFloatTy()); }
 
             std::string pre = "aiml_math_" + sn + "_";
-            if (bin->op == "+" && !rhsIsScalar) return ctx.ir_gen->wrap(callVoidFn((pre+"add").c_str(),{op,op,op},{store(lv,structTy),store(rv,structTy)},structTy));
-            if (bin->op == "-" && !rhsIsScalar) return ctx.ir_gen->wrap(callVoidFn((pre+"sub").c_str(),{op,op,op},{store(lv,structTy),store(rv,structTy)},structTy));
-            if (bin->op == "*" && !rhsIsScalar) return ctx.ir_gen->wrap(callVoidFn((pre+"mul").c_str(),{op,op,op},{store(lv,structTy),store(rv,structTy)},structTy));
-            if (bin->op == "*" &&  rhsIsScalar) return ctx.ir_gen->wrap(callVoidFn((pre+"scale").c_str(),{op,ctx.builder.getFloatTy(),op},{store(lv,structTy),rv},structTy));
-            if (bin->op == "/" &&  rhsIsScalar) return ctx.ir_gen->wrap(callVoidFn((pre+"div").c_str(),{op,ctx.builder.getFloatTy(),op},{store(lv,structTy),rv},structTy));
+            if (bin->op == "+" && !rhsIsScalar) { return ctx.ir_gen->wrap(callVoidFn((pre+"add").c_str(),{op,op,op},{store(lv,structTy),store(rv,structTy)},structTy)); }
+            if (bin->op == "-" && !rhsIsScalar) { return ctx.ir_gen->wrap(callVoidFn((pre+"sub").c_str(),{op,op,op},{store(lv,structTy),store(rv,structTy)},structTy)); }
+            if (bin->op == "*" && !rhsIsScalar) { return ctx.ir_gen->wrap(callVoidFn((pre+"mul").c_str(),{op,op,op},{store(lv,structTy),store(rv,structTy)},structTy)); }
+            if (bin->op == "*" &&  rhsIsScalar) { return ctx.ir_gen->wrap(callVoidFn((pre+"scale").c_str(),{op,ctx.builder.getFloatTy(),op},{store(lv,structTy),rv},structTy)); }
+            if (bin->op == "/" &&  rhsIsScalar) { return ctx.ir_gen->wrap(callVoidFn((pre+"div").c_str(),{op,ctx.builder.getFloatTy(),op},{store(lv,structTy),rv},structTy)); }
             // spec/43_0: `neq` is the negation of `eq` — the same runtime function, only
             // the other comparison direction.  Before, `neq` fell into the general struct path
             // and ended in "Cannot apply eq/neq to struct type without __eq__" (backlog 7).
             if (bin->op == "eq" || bin->op == "neq") {
                 llvm::Function* fn=ctx.module().getFunction((pre+"eq").c_str());
-                if (!fn) fn=llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(),{op,op},false),llvm::Function::ExternalLinkage,(pre+"eq").c_str(),ctx.module());
+                if (!fn) { fn=llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(),{op,op},false),llvm::Function::ExternalLinkage,(pre+"eq").c_str(),ctx.module()); }
                 llvm::Value* res=ctx.builder.CreateCall(fn,{store(lv,structTy),store(rv,structTy)});
                 return ctx.ir_gen->wrap(bin->op == "neq"
                     ? ctx.builder.CreateICmpEQ(res,ctx.builder.getInt32(0))
@@ -1061,25 +1075,25 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
     if (lTy->isFloatTy() || lTy->isDoubleTy()) {
         llvm::Value* lv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs));
         llvm::Value* rv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs));
-        if (bin->op == "+" || bin->op == "add") return ctx.ir_gen->wrap(ctx.builder.CreateFAdd(lv, rv));
-        if (bin->op == "-" || bin->op == "sub") return ctx.ir_gen->wrap(ctx.builder.CreateFSub(lv, rv));
-        if (bin->op == "*" || bin->op == "mul") return ctx.ir_gen->wrap(ctx.builder.CreateFMul(lv, rv));
-        if (bin->op == "/" || bin->op == "div") return ctx.ir_gen->wrap(ctx.builder.CreateFDiv(lv, rv));
-        if (bin->op == "eq")                         return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOEQ(lv, rv));
-        if (bin->op == "neq")                        return ctx.ir_gen->wrap(ctx.builder.CreateFCmpONE(lv, rv));
-        if (bin->op == "lt")                         return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOLT(lv, rv));
-        if (bin->op == "gt")                         return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOGT(lv, rv));
-        if (bin->op == "le"  || bin->op == "lte")    return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOLE(lv, rv));
-        if (bin->op == "ge"  || bin->op == "gte")    return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOGE(lv, rv));
-        if (bin->op == "peq")                        return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOEQ(lv, rv));
-        if (bin->op == "pneq")                       return ctx.ir_gen->wrap(ctx.builder.CreateFCmpONE(lv, rv));
+        if (bin->op == "+" || bin->op == "add") { return ctx.ir_gen->wrap(ctx.builder.CreateFAdd(lv, rv)); }
+        if (bin->op == "-" || bin->op == "sub") { return ctx.ir_gen->wrap(ctx.builder.CreateFSub(lv, rv)); }
+        if (bin->op == "*" || bin->op == "mul") { return ctx.ir_gen->wrap(ctx.builder.CreateFMul(lv, rv)); }
+        if (bin->op == "/" || bin->op == "div") { return ctx.ir_gen->wrap(ctx.builder.CreateFDiv(lv, rv)); }
+        if (bin->op == "eq")                         { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOEQ(lv, rv)); }
+        if (bin->op == "neq")                        { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpONE(lv, rv)); }
+        if (bin->op == "lt")                         { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOLT(lv, rv)); }
+        if (bin->op == "gt")                         { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOGT(lv, rv)); }
+        if (bin->op == "le"  || bin->op == "lte")    { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOLE(lv, rv)); }
+        if (bin->op == "ge"  || bin->op == "gte")    { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOGE(lv, rv)); }
+        if (bin->op == "peq")                        { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOEQ(lv, rv)); }
+        if (bin->op == "pneq")                       { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpONE(lv, rv)); }
     }
 
-    if (bin->op == "+") return ctx.ir_gen->createAdd(lhs, rhs);
-    if (bin->op == "-") return ctx.ir_gen->createSub(lhs, rhs);
-    if (bin->op == "*") return ctx.ir_gen->createMul(lhs, rhs);
-    if (bin->op == "/") return ctx.ir_gen->createSDiv(lhs, rhs);
-    if (bin->op == "%") return ctx.ir_gen->createSRem(lhs, rhs);
+    if (bin->op == "+") { return ctx.ir_gen->createAdd(lhs, rhs); }
+    if (bin->op == "-") { return ctx.ir_gen->createSub(lhs, rhs); }
+    if (bin->op == "*") { return ctx.ir_gen->createMul(lhs, rhs); }
+    if (bin->op == "/") { return ctx.ir_gen->createSDiv(lhs, rhs); }
+    if (bin->op == "%") { return ctx.ir_gen->createSRem(lhs, rhs); }
 
     // spec/04_1 §5: bitwise operators on integers (operands already widened to one type above).
     if (bin->op == "band" || bin->op == "bor" || bin->op == "bxor" ||
@@ -1090,7 +1104,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
             LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "bitwise operator '" + bin->op + "' needs integer operands");
             return nullptr;
         }
-        if (rv->getType() != lv->getType()) rv = ctx.builder.CreateSExtOrTrunc(rv, lv->getType(), "bit_rhs");
+        if (rv->getType() != lv->getType()) { rv = ctx.builder.CreateSExtOrTrunc(rv, lv->getType(), "bit_rhs"); }
         // spec/04_1: the shift amount must lie in [0, width).  A CONSTANT outside
         // is statically recognisable and therefore an error; a dynamic one is explicitly masked
         // to the width.  Before, the C UB came through: `{ shl: [6, -4] }` yielded garbage
@@ -1111,11 +1125,11 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                                            "shift_mask");
             }
         }
-        if (bin->op == "band") return ctx.ir_gen->wrap(ctx.builder.CreateAnd(lv, rv, "band"));
-        if (bin->op == "bor")  return ctx.ir_gen->wrap(ctx.builder.CreateOr(lv, rv, "bor"));
-        if (bin->op == "bxor") return ctx.ir_gen->wrap(ctx.builder.CreateXor(lv, rv, "bxor"));
-        if (bin->op == "shl")  return ctx.ir_gen->wrap(ctx.builder.CreateShl(lv, rv, "shl"));
-        if (bin->op == "shr")  return ctx.ir_gen->wrap(ctx.builder.CreateAShr(lv, rv, "shr"));
+        if (bin->op == "band") { return ctx.ir_gen->wrap(ctx.builder.CreateAnd(lv, rv, "band")); }
+        if (bin->op == "bor")  { return ctx.ir_gen->wrap(ctx.builder.CreateOr(lv, rv, "bor")); }
+        if (bin->op == "bxor") { return ctx.ir_gen->wrap(ctx.builder.CreateXor(lv, rv, "bxor")); }
+        if (bin->op == "shl")  { return ctx.ir_gen->wrap(ctx.builder.CreateShl(lv, rv, "shl")); }
+        if (bin->op == "shr")  { return ctx.ir_gen->wrap(ctx.builder.CreateAShr(lv, rv, "shr")); }
         return ctx.ir_gen->wrap(ctx.builder.CreateLShr(lv, rv, "ushr"));
     }
 
@@ -1132,8 +1146,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         auto extractFatObj = [&](llvm::Value* v) -> llvm::Value* {
             if (v && v->getType()->isStructTy()) {
                 auto* st = llvm::cast<llvm::StructType>(v->getType());
-                if (st->hasName() && st->getName().starts_with("AimlFatPtr_"))
+                if (st->hasName() && st->getName().starts_with("AimlFatPtr_")) {
                     return ctx.builder.CreateExtractValue(v, 0, "fatptr_obj");
+                }
             }
             return v;
         };
@@ -1146,8 +1161,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
             if (rawLTy->isIntegerTy() && rawRTy->isIntegerTy()) {
                 unsigned lBits = rawLTy->getIntegerBitWidth();
                 unsigned rBits = rawRTy->getIntegerBitWidth();
-                if (lBits < rBits) lv = ctx.builder.CreateSExt(lv, rawRTy);
-                else rv = ctx.builder.CreateSExt(rv, rawLTy);
+                if (lBits < rBits) { lv = ctx.builder.CreateSExt(lv, rawRTy); }
+                else { rv = ctx.builder.CreateSExt(rv, rawLTy); }
             } else if (rawLTy->isPointerTy() && rawRTy->isIntegerTy()) {
                 rv = ctx.builder.CreateIntToPtr(rv, rawLTy);
             } else if (rawRTy->isPointerTy() && rawLTy->isIntegerTy()) {
@@ -1168,14 +1183,16 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         // Returns nullptr if no __eq__ found for the given typeName.
         auto tryEqDispatch = [&](const std::string& typeName,
                                  llvm::Value* thisRaw, llvm::Value* otherRaw) -> IRValue* {
-            if (typeName.empty()) return nullptr;
+            if (typeName.empty()) { return nullptr; }
             std::string eqFnName = typeName + "___eq__";
             llvm::Function* eqFn = ctx.module().getFunction(eqFnName);
-            if (!eqFn || eqFn->arg_size() != 2) return nullptr;
-            if (thisRaw->getType() != eqFn->getFunctionType()->getParamType(0))
+            if (!eqFn || eqFn->arg_size() != 2) { return nullptr; }
+            if (thisRaw->getType() != eqFn->getFunctionType()->getParamType(0)) {
                 thisRaw = ctx.builder.CreateBitCast(thisRaw, eqFn->getFunctionType()->getParamType(0));
-            if (otherRaw->getType() != eqFn->getFunctionType()->getParamType(1))
+            }
+            if (otherRaw->getType() != eqFn->getFunctionType()->getParamType(1)) {
                 otherRaw = ctx.builder.CreateBitCast(otherRaw, eqFn->getFunctionType()->getParamType(1));
+            }
             llvm::Value* result = ctx.builder.CreateCall(eqFn, {thisRaw, otherRaw});
             llvm::Value* cmp = isNeq
                 ? ctx.builder.CreateICmpEQ(result, ctx.builder.getInt32(0))
@@ -1194,13 +1211,16 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                 if (sLhs && sRhs) {
                     llvm::Value* allocaL = sLhs->alloca_inst;
                     llvm::Value* allocaR = sRhs->alloca_inst;
-                    if (!allocaL && sLhs->ir_alloca_inst)
+                    if (!allocaL && sLhs->ir_alloca_inst) {
                         allocaL = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sLhs->ir_alloca_inst));
-                    if (!allocaR && sRhs->ir_alloca_inst)
+                    }
+                    if (!allocaR && sRhs->ir_alloca_inst) {
                         allocaR = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sRhs->ir_alloca_inst));
+                    }
                     if (allocaL && allocaR) {
-                        if (auto* res = tryEqDispatch(sLhs->typeName, allocaL, allocaR))
+                        if (auto* res = tryEqDispatch(sLhs->typeName, allocaL, allocaR)) {
                             return res;
+                        }
                     }
                 }
             }
@@ -1235,8 +1255,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     // known.  (cai Wikipedia reader: `{ eq: [<.tag_name, <.skip_tag] }`
                     // never matched, 10,000 articles discarded.)  `this.field` already worked.
                     std::string vname = varEx->name;
-                    if (vname == "<") vname = "this";
-                    else if (vname.rfind("<.", 0) == 0) vname = "this." + vname.substr(2);
+                    if (vname == "<") { vname = "this"; }
+                    else if (vname.rfind("<.", 0) == 0) { vname = "this." + vname.substr(2); }
 
                     if (Symbol* s = resolveVariable(vname)) {
                         name = s->typeName;
@@ -1258,7 +1278,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     name = "string";
                 } else if (auto* ce = dynamic_cast<CallExpr*>(expr)) {
                     // spec/39 §4: a string-returning call compares by content, not identity
-                    if (auto* fi = resolveCallTarget(ce->functionName)) name = fi->returnTypeName;
+                    if (auto* fi = resolveCallTarget(ce->functionName)) { name = fi->returnTypeName; }
                     // A string builtin is in no FunctionInfo, but has a
                     // statically known return type.  Without that
                     // `{ eq: [zeichen.lower(), zeichen.upper()] }` fell back to pointer identity
@@ -1278,18 +1298,20 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                                 "reverse", "pad_left", "pad_right", "format" };
                             if (strMeths.count(fn.substr(dp + 1))) {
                                 std::string recv = fn.substr(0, dp);
-                                if (recv == "<") recv = "this";
-                                else if (recv.rfind("<.", 0) == 0) recv = "this." + recv.substr(2);
+                                if (recv == "<") { recv = "this"; }
+                                else if (recv.rfind("<.", 0) == 0) { recv = "this." + recv.substr(2); }
                                 std::string recvTy;
                                 if (Symbol* rs = resolveVariable(recv)) {
                                     recvTy = rs->typeName;
                                 } else {
                                     size_t rd = recv.find('.');
-                                    if (rd != std::string::npos)
-                                        if (Symbol* rb = resolveVariable(recv.substr(0, rd)))
+                                    if (rd != std::string::npos) {
+                                        if (Symbol* rb = resolveVariable(recv.substr(0, rd))) {
                                             resolvePropertyWritePtr(rb, recv.substr(rd + 1), recvTy);
+                                        }
+                                    }
                                 }
-                                if (recvTy == "string") name = "string";
+                                if (recvTy == "string") { name = "string"; }
                             }
                         }
                     }
@@ -1300,8 +1322,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
             std::string rhsTypeName = resolveTypeName(bin->rhs.get());
             llvm::Value* lv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs));
             llvm::Value* rv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs));
-            if (auto* res = tryEqDispatch(lhsTypeName, lv, rv))
+            if (auto* res = tryEqDispatch(lhsTypeName, lv, rv)) {
                 return res;
+            }
             if (lhsTypeName == "string" || rhsTypeName == "string") {
                 return visitStringCompare(isNeq, lv, rv);
             }
@@ -1326,10 +1349,10 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         return isNeq ? ctx.ir_gen->createICmpNE(lhs, rhs)
                      : ctx.ir_gen->createICmpEQ(lhs, rhs);
     }
-    if (bin->op == "lt")                       return ctx.ir_gen->createICmpSLT(lhs, rhs);
-    if (bin->op == "gt")                       return ctx.ir_gen->createICmpSGT(lhs, rhs);
-    if (bin->op == "le" || bin->op == "lte")   return ctx.ir_gen->createICmpSLE(lhs, rhs);
-    if (bin->op == "ge" || bin->op == "gte")   return ctx.ir_gen->createICmpSGE(lhs, rhs);
+    if (bin->op == "lt")                       { return ctx.ir_gen->createICmpSLT(lhs, rhs); }
+    if (bin->op == "gt")                       { return ctx.ir_gen->createICmpSGT(lhs, rhs); }
+    if (bin->op == "le" || bin->op == "lte")   { return ctx.ir_gen->createICmpSLE(lhs, rhs); }
+    if (bin->op == "ge" || bin->op == "gte")   { return ctx.ir_gen->createICmpSGE(lhs, rhs); }
 
     if (bin->op == "equiv" || bin->op == "xor" ||
         bin->op == "and" || bin->op == "&&" ||
@@ -1342,10 +1365,10 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
             LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "Cannot apply logical operator '" + bin->op + "' to non-scalar type");
             return nullptr;
         }
-        if (bin->op == "equiv") return ctx.ir_gen->wrap(ctx.builder.CreateICmpEQ(lb, rb, "equiv"));
-        if (bin->op == "xor")   return ctx.ir_gen->wrap(ctx.builder.CreateXor(lb, rb, "xor"));
-        if (bin->op == "and" || bin->op == "&&") return ctx.ir_gen->wrap(ctx.builder.CreateAnd(lb, rb, "and"));
-        if (bin->op == "or"  || bin->op == "||") return ctx.ir_gen->wrap(ctx.builder.CreateOr(lb, rb, "or"));
+        if (bin->op == "equiv") { return ctx.ir_gen->wrap(ctx.builder.CreateICmpEQ(lb, rb, "equiv")); }
+        if (bin->op == "xor")   { return ctx.ir_gen->wrap(ctx.builder.CreateXor(lb, rb, "xor")); }
+        if (bin->op == "and" || bin->op == "&&") { return ctx.ir_gen->wrap(ctx.builder.CreateAnd(lb, rb, "and")); }
+        if (bin->op == "or"  || bin->op == "||") { return ctx.ir_gen->wrap(ctx.builder.CreateOr(lb, rb, "or")); }
     }
 
     LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "Unknown binary operator: " + bin->op);
@@ -1353,8 +1376,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
 }
 // Helper: strip one level of ptr<...> or ref<...> wrapper, returns inner type string
 static std::string stripPtrWrapper(const std::string& typeName) {
-    if ((typeName.rfind("ptr<", 0) == 0 || typeName.rfind("ref<", 0) == 0) && typeName.back() == '>')
+    if ((typeName.rfind("ptr<", 0) == 0 || typeName.rfind("ref<", 0) == 0) && typeName.back() == '>') {
         return typeName.substr(4, typeName.size() - 5);
+    }
     return "";
 }
 
@@ -1394,7 +1418,7 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
 
         // Get the current pointer value (evaluating the operand loads its value)
         IRValue* val = visitExpression(unary->operand.get());
-        if (!val) return nullptr;
+        if (!val) { return nullptr; }
         llvm::Value* ptr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
 
         // Build the type chain from the symbol's typeName (e.g. "ptr<ptr<i32>>")
@@ -1418,7 +1442,7 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
     // '-' — arithmetic negation (scalar or math struct)
     if (unary->op == "-") {
         IRValue* val = visitExpression(unary->operand.get());
-        if (!val) return nullptr;
+        if (!val) { return nullptr; }
         llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
         llvm::Type* ty = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(val->getType()));
         if (ty->isStructTy()) {
@@ -1427,23 +1451,24 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
             std::string nm = "aiml_math_" + sn + "_neg";
             auto op2 = llvm::PointerType::get(ctx.context,0);
             llvm::Function* fn = ctx.module().getFunction(nm.c_str());
-            if (!fn) fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(),{op2,op2},false),
-                llvm::Function::ExternalLinkage,nm.c_str(),ctx.module());
+            if (!fn) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(),{op2,op2},false),
+                llvm::Function::ExternalLinkage,nm.c_str(),ctx.module()); }
             llvm::AllocaInst* src = ctx.createEntryAlloca(structTy);
             ctx.builder.CreateStore(v, src);
             llvm::AllocaInst* out = ctx.createEntryAlloca(structTy);
             ctx.builder.CreateCall(fn,{src,out});
             return ctx.ir_gen->wrap(ctx.builder.CreateLoad(structTy,out));
         }
-        if (ty->isFloatTy() || ty->isDoubleTy())
+        if (ty->isFloatTy() || ty->isDoubleTy()) {
             return ctx.ir_gen->wrap(ctx.builder.CreateFNeg(v, "fneg"));
+        }
         return ctx.ir_gen->wrap(ctx.builder.CreateNeg(v, "neg"));
     }
 
     // '!' / 'not' — logical not
     if (unary->op == "!" || unary->op == "not") {
         IRValue* val = visitExpression(unary->operand.get());
-        if (!val) return nullptr;
+        if (!val) { return nullptr; }
         llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
         llvm::Value* bv = coerceToBool(ctx, v);
         if (!bv) {
@@ -1456,7 +1481,7 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
     // spec/04_1 §5: bitwise NOT
     if (unary->op == "bnot") {
         IRValue* val = visitExpression(unary->operand.get());
-        if (!val) return nullptr;
+        if (!val) { return nullptr; }
         llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
         if (!v->getType()->isIntegerTy()) {
             LOG_ERROR(ctx.fmtLoc(unary->sourceNode) + "bitwise operator 'bnot' needs an integer operand");
@@ -1481,20 +1506,22 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
     std::vector<llvm::Value*> argVals;
     for (auto& arg : spawn->args) {
         IRValue* v = visitExpression(arg.get());
-        if (v) argVals.push_back(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v)));
+        if (v) { argVals.push_back(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v))); }
     }
     // spec/61 §8: a ptr<T> parameter of the thread function takes the box (moved into the thread)
-    if (fi && ctx.memV3 && ctx.lifetimeDropsEnabled)
-        for (size_t ai = 0; ai < spawn->args.size() && ai < fi->argTypeNames.size(); ++ai)
+    if (fi && ctx.memV3 && ctx.lifetimeDropsEnabled) {
+        for (size_t ai = 0; ai < spawn->args.size() && ai < fi->argTypeNames.size(); ++ai) {
             movePtrArg(spawn->args[ai].get(), fi->argTypeNames[ai], spawn->functionName,
                        ai < fi->argNames.size() ? fi->argNames[ai] : "");
+        }
+    }
 
     llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
 
     // spec/61 Class 5: the thread co-owns each chan argument (retained here, released by the trampoline)
     std::vector<bool> chanArg(argVals.size(), false);
     std::vector<bool> hashmapArg(argVals.size(), false);   // spec/69: hashmap args co-owned the same way
-    if (ctx.memV3 && ctx.lifetimeDropsEnabled)
+    if (ctx.memV3 && ctx.lifetimeDropsEnabled) {
         for (size_t ai = 0; ai < argVals.size() && ai < fi->argTypeNames.size(); ++ai) {
             const std::string& at = fi->argTypeNames[ai];
             bool hm = at.size() > 9 && at.rfind("hashmap<", 0) == 0 && at.back() == '>';
@@ -1505,11 +1532,14 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
                     ctx.builder.getVoidTy(), {i8p}), { argVals[ai] });
             }
         }
+    }
     auto releaseChanArgs = [&](const std::vector<llvm::Value*>& vals) {
-        for (size_t i = 0; i < vals.size() && i < chanArg.size(); ++i)
-            if (chanArg[i])
+        for (size_t i = 0; i < vals.size() && i < chanArg.size(); ++i) {
+            if (chanArg[i]) {
                 ctx.builder.CreateCall(ctx.getFunction(hashmapArg[i] ? "aiml_hashmap_release" : "aiml_chan_release",
                     ctx.builder.getVoidTy(), {i8p}), { vals[i] });
+            }
+        }
     };
 
     // 3. Build or reuse a trampoline: void*(void*) that unpacks args and calls targetFn
@@ -1517,7 +1547,7 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
     llvm::Function* trampoline = ctx.module().getFunction(trampolineName);
     if (!trampoline) {
         std::vector<llvm::Type*> argTypes;
-        for (auto* v : argVals) argTypes.push_back(v->getType());
+        for (auto* v : argVals) { argTypes.push_back(v->getType()); }
         llvm::StructType* argStructTy = argTypes.empty()
             ? nullptr : llvm::StructType::get(ctx.context, argTypes);
 
@@ -1589,7 +1619,7 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
         static_cast<llvm::PointerType*>(i8p));
     if (!argVals.empty()) {
         std::vector<llvm::Type*> argTypes;
-        for (auto* v : argVals) argTypes.push_back(v->getType());
+        for (auto* v : argVals) { argTypes.push_back(v->getType()); }
         llvm::StructType* argStructTy = llvm::StructType::get(ctx.context, argTypes);
         llvm::DataLayout dl(ctx.module().getDataLayout());
         uint64_t argStructSize = dl.getTypeAllocSize(argStructTy);
@@ -1702,11 +1732,12 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
     std::vector<llvm::Value*> indexVals;
     for (auto& idx : at->indices) {
         IRValue* v = visitExpression(idx.get());
-        if (!v) return nullptr;
+        if (!v) { return nullptr; }
         llvm::Value* raw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v));
         // Truncate i64 → i32 for GEP
-        if (raw->getType()->isIntegerTy(64))
+        if (raw->getType()->isIntegerTy(64)) {
             raw = ctx.builder.CreateTrunc(raw, ctx.builder.getInt32Ty());
+        }
         indexVals.push_back(raw);
     }
 
@@ -1727,18 +1758,22 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
         llvm::Type* elemTy = ctx.getLLVMType(parts[0]);
         // Collect dimension sizes (parts[1..])
         std::vector<uint64_t> dims;
-        for (size_t i = 1; i < parts.size(); ++i)
+        for (size_t i = 1; i < parts.size(); ++i) {
             dims.push_back(std::stoull(parts[i]));
+        }
 
         // spec/71 §4: every index inside its dimension (one index → the flat element count).
         {
             uint64_t total = 1;
-            for (auto d : dims) total *= d;
-            if (indexVals.size() == 1)
+            for (auto d : dims) { total *= d; }
+            if (indexVals.size() == 1) {
                 ListImpl::checkBounds(ctx, indexVals[0], ctx.builder.getInt32((uint32_t)total));
-            else
-                for (size_t i = 0; i < indexVals.size() && i < dims.size(); ++i)
+            }
+            else {
+                for (size_t i = 0; i < indexVals.size() && i < dims.size(); ++i) {
                     ListImpl::checkBounds(ctx, indexVals[i], ctx.builder.getInt32((uint32_t)dims[i]));
+                }
+            }
         }
         // Compute flat index from multi-dim indices (row-major)
         llvm::Value* flatIdx = nullptr;
@@ -1749,7 +1784,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
             flatIdx = indexVals[0];
             for (size_t i = 1; i < indexVals.size(); ++i) {
                 uint64_t stride = 1;
-                for (size_t j = i; j < dims.size(); ++j) stride *= dims[j];
+                for (size_t j = i; j < dims.size(); ++j) { stride *= dims[j]; }
                 flatIdx = ctx.builder.CreateMul(flatIdx, ctx.builder.getInt32((uint32_t)stride));
                 flatIdx = ctx.builder.CreateAdd(flatIdx, indexVals[i]);
             }
@@ -1757,7 +1792,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
 
         // GEP into the alloca [N x T]
         uint64_t totalCount = 1;
-        for (auto d : dims) totalCount *= d;
+        for (auto d : dims) { totalCount *= d; }
         llvm::Type* arrTy = llvm::ArrayType::get(elemTy, totalCount);
         llvm::Value* arrPtr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(
             sym->ir_alloca_inst ? sym->ir_alloca_inst : ctx.ir_gen->wrap(sym->alloca_inst)));
@@ -1792,7 +1827,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
         llvm::Type* i8p    = llvm::PointerType::get(ctx.context, 0);
         llvm::Value* buf = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(
             sym->ir_alloca_inst ? sym->ir_alloca_inst : ctx.ir_gen->wrap(sym->alloca_inst)));
-        if (sym->is_byref_arg) buf = ctx.builder.CreateLoad(i8p, buf, "byref_deref_bat");
+        if (sym->is_byref_arg) { buf = ctx.builder.CreateLoad(i8p, buf, "byref_deref_bat"); }
         if (indexVals.empty() || !elemTy) { LOG_ERROR(ctx.fmtLoc() + "at: buffer<T> requires one index"); return nullptr; }
         uint32_t esz = (uint32_t)ctx.module().getDataLayout().getTypeAllocSize(elemTy);
         llvm::Value* bytes = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
@@ -1837,16 +1872,18 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
                 elemBase = ListImpl::getElementPtr(ctx, listPtr, indexVals[0], elemTy);
             }
             std::string joined;
-            for (size_t i = 0; i < at->memberPath.size(); ++i)
+            for (size_t i = 0; i < at->memberPath.size(); ++i) {
                 joined += (i ? "." : "") + at->memberPath[i];
+            }
             Symbol elemSym;
             elemSym.typeName       = elemName;
             elemSym.ir_alloca_inst = ctx.ir_gen->wrap(elemBase);
             // elemBase IS the struct address (a %M* for a model, or the inline element ptr), so the
             // element "type" is the struct itself (not a pointer) — resolvePropertyWritePtr then GEPs
             // fields directly from it instead of loading a pointer first.
-            if (ctx.classes.count(elemName) && ctx.classes[elemName].type)
+            if (ctx.classes.count(elemName) && ctx.classes[elemName].type) {
                 elemSym.ir_element_type = ctx.ir_gen->wrapType(ctx.classes[elemName].type);
+            }
             std::string fldTypeName;
             IRValue* fldPtr = resolvePropertyWritePtr(&elemSym, joined, fldTypeName);
             if (!fldPtr || fldTypeName.empty()) {
@@ -1872,8 +1909,9 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
                 // Without this the incref'd alias leaked 12 B/access (leak_probes/round5 §1:
                 // at_field_borrow/local/interpolation_1000). The incref stays: a receiving local must
                 // still read the string after the source list is released.
-                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty())
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) {
                     aimlTrackStringTemp(ctx, fv);
+                }
             }
             return ctx.ir_gen->wrap(fv);
         }
@@ -1896,7 +1934,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
             return ctx.ir_gen->wrap(hp);
         }
         llvm::Value* elemPtr = ListImpl::getElementPtr(ctx, listPtr, indexVals[0], elemTy);
-        if (wantAddress && elemTy->isStructTy()) return ctx.ir_gen->wrap(elemPtr);
+        if (wantAddress && elemTy->isStructTy()) { return ctx.ir_gen->wrap(elemPtr); }
         llvm::Value* val = ctx.builder.CreateLoad(elemTy, elemPtr, "list_at");
         // Refcount: borrowing a string out of a list adds an alias.  Incref
         // so the caller's local var holds a real ref; when the underlying
@@ -1918,8 +1956,9 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
             // share-incref is skipped for owned temps), so the element is not incref'd TWICE and
             // left leaking when both x's drop and the list release decref only once (grai
             // match_key_of). A transient `at(..)` read is decref'd at statement end → balanced.
-            if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty())
+            if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) {
                 aimlTrackStringTemp(ctx, val);
+            }
         }
         return ctx.ir_gen->wrap(val);
     }

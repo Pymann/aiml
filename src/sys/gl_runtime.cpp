@@ -95,7 +95,7 @@ struct AimlGLShader {
     std::unordered_map<std::string, GLint> uniforms;
     GLint location(const char* name) {
         auto it = uniforms.find(name);
-        if (it != uniforms.end()) return it->second;
+        if (it != uniforms.end()) { return it->second; }
         GLint loc = glGetUniformLocation(prog, name);
         uniforms[name] = loc;
         return loc;
@@ -163,14 +163,15 @@ struct GlPufferZiel {
 };
 
 static AimlGLBuffer* make_buffer(GLenum target, const AimlGLRawBuf* src, GLenum usage) {
-    if (src && !valid_upload(src)) return nullptr;
+    if (src && !valid_upload(src)) { return nullptr; }
     auto* b = new (std::nothrow) AimlGLBuffer();
-    if (!b) return nullptr;
+    if (!b) { return nullptr; }
     b->target = target;
     b->capacity = src ? src->size : 0;
     try {
-        if (target == GL_ELEMENT_ARRAY_BUFFER && b->capacity)
+        if (target == GL_ELEMENT_ARRAY_BUFFER && b->capacity) {
             b->indices.assign(src->data, src->data + b->capacity);
+        }
     } catch (const std::bad_alloc&) { delete b; return nullptr; }
     GlPufferZiel ziel(target);
     glGenBuffers(1, &b->id);
@@ -194,7 +195,7 @@ static void upload_texture(GLuint id, int w, int h, const uint8_t* rgba) {
 
 static char* read_file(const char* path) {
     FILE* f = fopen(path, "rb");
-    if (!f) return nullptr;
+    if (!f) { return nullptr; }
     fseek(f, 0, SEEK_END);
     long sz = ftell(f);
     rewind(f);
@@ -301,8 +302,8 @@ int32_t aiml_gl_buffer_update_range(void* buf, int32_t offset, void* data_buf) {
     auto* b = static_cast<AimlGLBuffer*>(buf);
     auto* src = static_cast<AimlGLRawBuf*>(data_buf);
     if (!b || !valid_upload(src) || offset < 0 || offset > b->capacity
-        || src->size > b->capacity - offset) return 0;
-    if (src->size == 0) return 1;
+        || src->size > b->capacity - offset) { return 0; }
+    if (src->size == 0) { return 1; }
     bool ok = false;
     {
         GlPufferZiel ziel(b->target);
@@ -310,8 +311,9 @@ int32_t aiml_gl_buffer_update_range(void* buf, int32_t offset, void* data_buf) {
         glBufferSubData(ziel.ziel, offset, src->size, src->data);
         ok = glGetError() == GL_NO_ERROR;
     }
-    if (ok && b->target == GL_ELEMENT_ARRAY_BUFFER)
+    if (ok && b->target == GL_ELEMENT_ARRAY_BUFFER) {
         memcpy(b->indices.data() + offset, src->data, src->size);
+    }
     return ok;
 }
 
@@ -322,8 +324,8 @@ void aiml_gl_buffer_update(void* buf, void* data_buf) {
 
 int32_t aiml_gl_buffer_reserve_bytes(void* buf, int32_t capacity) {
     auto* b = static_cast<AimlGLBuffer*>(buf);
-    if (!b || capacity < 0) return 0;
-    if (capacity <= b->capacity) return 1;
+    if (!b || capacity < 0) { return 0; }
+    if (capacity <= b->capacity) { return 1; }
     std::vector<uint8_t> indices;
     try {
         if (b->target == GL_ELEMENT_ARRAY_BUFFER) {
@@ -368,17 +370,17 @@ int32_t aiml_gl_buffer_reserve_bytes(void* buf, int32_t capacity) {
     // Preserve logical buffer identity for every managed VAO referencing it.
     for (auto* v : gl_vaos) {
         bool used = v->current_vbo == b || v->index_buffer == b;
-        for (const auto& a : v->attributes) used = used || a.buffer == b;
-        if (!used) continue;
+        for (const auto& a : v->attributes) { used = used || a.buffer == b; }
+        if (!used) { continue; }
         glBindVertexArray(v->id);
-        if (v->current_vbo == b) v->vbo_id = replacement;
+        if (v->current_vbo == b) { v->vbo_id = replacement; }
         if (v->index_buffer == b) {
             v->ibo_id = replacement;
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, replacement);
         }
         for (size_t i = 0; i < v->attributes.size(); ++i) {
             auto& a = v->attributes[i];
-            if (a.buffer != b) continue;
+            if (a.buffer != b) { continue; }
             glBindBuffer(GL_ARRAY_BUFFER, replacement);
             if (a.integer) glVertexAttribIPointer(i, a.components, GL_INT, a.stride,
                 reinterpret_cast<const void*>(static_cast<intptr_t>(a.offset)));
@@ -398,14 +400,14 @@ int32_t aiml_gl_buffer_reserve_bytes(void* buf, int32_t capacity) {
 }
 
 void aiml_gl_buffer_delete(void* buf) {
-    if (!buf) return;
+    if (!buf) { return; }
     auto* b = static_cast<AimlGLBuffer*>(buf);
     // VAOs borrow buffer bindings, never the C++ wrapper. Invalidate stale
     // metadata before GL can reuse an ID; checked draws then fail safely.
     for (auto* v : gl_vaos) {
         if (v->current_vbo == b) { v->current_vbo = nullptr; v->vbo_id = 0; }
         if (v->index_buffer == b) { v->index_buffer = nullptr; v->ibo_id = 0; v->has_ibo = false; }
-        for (auto& a : v->attributes) if (a.buffer == b) a.buffer = nullptr;
+        for (auto& a : v->attributes) { if (a.buffer == b) { a.buffer = nullptr; } }
     }
     glDeleteBuffers(1, &b->id);
     delete b;
@@ -425,10 +427,10 @@ void* aiml_gl_create_vao(void) {
 }
 
 void aiml_gl_vao_bind_vbo(void* vao, void* vbo) {
-    if (!vao || !vbo) return;
+    if (!vao || !vbo) { return; }
     AimlGLVao*    v = (AimlGLVao*)vao;
     AimlGLBuffer* b = (AimlGLBuffer*)vbo;
-    if (b->target != GL_ARRAY_BUFFER) return;
+    if (b->target != GL_ARRAY_BUFFER) { return; }
     v->current_vbo = b;
     v->vbo_id = b->id;
     glBindVertexArray(v->id);
@@ -437,10 +439,10 @@ void aiml_gl_vao_bind_vbo(void* vao, void* vbo) {
 }
 
 void aiml_gl_vao_bind_ibo(void* vao, void* ibo) {
-    if (!vao || !ibo) return;
+    if (!vao || !ibo) { return; }
     AimlGLVao*    v = (AimlGLVao*)vao;
     AimlGLBuffer* b = (AimlGLBuffer*)ibo;
-    if (b->target != GL_ELEMENT_ARRAY_BUFFER) return;
+    if (b->target != GL_ELEMENT_ARRAY_BUFFER) { return; }
     v->index_buffer = b;
     v->ibo_id  = b->id;
     v->has_ibo = true;
@@ -450,10 +452,10 @@ void aiml_gl_vao_bind_ibo(void* vao, void* ibo) {
 
 void aiml_gl_vao_attrib(void* vao, int32_t idx, int32_t components,
                          int32_t stride, int32_t offset) {
-    if (!vao) return;
+    if (!vao) { return; }
     AimlGLVao* v = (AimlGLVao*)vao;
     if (idx < 0 || static_cast<size_t>(idx) >= v->attributes.size()
-        || components < 1 || components > 4 || stride < 0 || offset < 0 || !v->vbo_id) return;
+        || components < 1 || components > 4 || stride < 0 || offset < 0 || !v->vbo_id) { return; }
     auto& a = v->attributes[idx];
     a.buffer = v->current_vbo; a.components = components; a.stride = stride;
     a.offset = offset; a.integer = false;
@@ -466,10 +468,10 @@ void aiml_gl_vao_attrib(void* vao, int32_t idx, int32_t components,
 
 void aiml_gl_vao_attrib_i(void* vao, int32_t idx, int32_t components,
                            int32_t stride, int32_t offset) {
-    if (!vao) return;
+    if (!vao) { return; }
     AimlGLVao* v = (AimlGLVao*)vao;
     if (idx < 0 || static_cast<size_t>(idx) >= v->attributes.size()
-        || components < 1 || components > 4 || stride < 0 || offset < 0 || !v->vbo_id) return;
+        || components < 1 || components > 4 || stride < 0 || offset < 0 || !v->vbo_id) { return; }
     auto& a = v->attributes[idx];
     a.buffer = v->current_vbo; a.components = components; a.stride = stride;
     a.offset = offset; a.integer = true;
@@ -483,19 +485,19 @@ void aiml_gl_vao_attrib_i(void* vao, int32_t idx, int32_t components,
 int32_t aiml_gl_vao_attrib_divisor(void* vao, int32_t location, int32_t divisor) {
     auto* v = static_cast<AimlGLVao*>(vao);
     if (!v || location < 0 || static_cast<size_t>(location) >= v->attributes.size()
-        || divisor < 0) return 0;
+        || divisor < 0) { return 0; }
     GLint previous = 0;
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &previous);
     glBindVertexArray(v->id);
     glVertexAttribDivisor(location, divisor);
     bool ok = glGetError() == GL_NO_ERROR;
     glBindVertexArray(previous);
-    if (ok) v->attributes[location].divisor = divisor;
+    if (ok) { v->attributes[location].divisor = divisor; }
     return ok;
 }
 
 void aiml_gl_vao_delete(void* vao) {
-    if (!vao) return;
+    if (!vao) { return; }
     AimlGLVao* v = (AimlGLVao*)vao;
     gl_vaos.erase(std::remove(gl_vaos.begin(), gl_vaos.end(), v), gl_vaos.end());
     glDeleteVertexArrays(1, &v->id);
@@ -545,12 +547,12 @@ void* aiml_gl_load_shader(const char* vert_path, const char* frag_path) {
 }
 
 void aiml_gl_shader_use(void* shader) {
-    if (!shader) return;
+    if (!shader) { return; }
     glUseProgram(((AimlGLShader*)shader)->prog);
 }
 
 void aiml_gl_shader_uniform_f32(void* shader, const char* name, float v) {
-    if (!shader) return;
+    if (!shader) { return; }
     glUniform1f(((AimlGLShader*)shader)->location(name), v);
 }
 
@@ -560,43 +562,43 @@ void aiml_gl_shader_uniform_f32(void* shader, const char* name, float v) {
    from another slot draws nothing at all.  -1 = not in the program (or optimised
    out), -2 = no shader/name given. */
 int32_t aiml_gl_shader_uniform_location(void* shader, const char* name) {
-    if (!shader || !name) return -2;
+    if (!shader || !name) { return -2; }
     return (int32_t)((AimlGLShader*)shader)->location(name);
 }
 
 int32_t aiml_gl_shader_attrib_location(void* shader, const char* name) {
-    if (!shader || !name) return -2;
+    if (!shader || !name) { return -2; }
     return (int32_t)glGetAttribLocation(((AimlGLShader*)shader)->prog, name);
 }
 
 void aiml_gl_shader_uniform_i32(void* shader, const char* name, int32_t v) {
-    if (!shader) return;
+    if (!shader) { return; }
     glUniform1i(((AimlGLShader*)shader)->location(name), v);
 }
 
 void aiml_gl_shader_uniform_vec2(void* shader, const char* name, float* v) {
-    if (!shader || !v) return;
+    if (!shader || !v) { return; }
     glUniform2fv(((AimlGLShader*)shader)->location(name), 1, v);
 }
 
 void aiml_gl_shader_uniform_vec3(void* shader, const char* name, float* v) {
-    if (!shader || !v) return;
+    if (!shader || !v) { return; }
     glUniform3fv(((AimlGLShader*)shader)->location(name), 1, v);
 }
 
 void aiml_gl_shader_uniform_vec4(void* shader, const char* name, float* v) {
-    if (!shader || !v) return;
+    if (!shader || !v) { return; }
     glUniform4fv(((AimlGLShader*)shader)->location(name), 1, v);
 }
 
 void aiml_gl_shader_uniform_mat4(void* shader, const char* name, float* m) {
-    if (!shader || !m) return;
+    if (!shader || !m) { return; }
     glUniformMatrix4fv(((AimlGLShader*)shader)->location(name), 1, GL_FALSE, m);
 }
 
 void aiml_gl_shader_uniform_mat4_array(void* shader, const char* name,
                                         void* buf, int32_t count) {
-    if (!shader || count == 0) return;
+    if (!shader || count == 0) { return; }
     AimlGLRawBuf* b = (AimlGLRawBuf*)buf;
     if (count < 0 || !b || !b->data || (int64_t)b->size < (int64_t)count * 16 * (int64_t)sizeof(float)) {
         fprintf(stderr, "[aiml_gl] uniform_mat4_array '%s': buffer too short for %d\n", name ? name : "", count);
@@ -607,7 +609,7 @@ void aiml_gl_shader_uniform_mat4_array(void* shader, const char* name,
 }
 
 void aiml_gl_shader_delete(void* shader) {
-    if (!shader) return;
+    if (!shader) { return; }
     AimlGLShader* s = (AimlGLShader*)shader;
     glDeleteProgram(s->prog);
     delete s;
@@ -626,7 +628,7 @@ static inline bool aiml_gl_has_context() { return true; }
 #endif
 
 void* aiml_gl_load_texture(const char* path) {
-    if (!path) return nullptr;
+    if (!path) { return nullptr; }
     // Read the whole file into memory — that way EVERY codec can decode the same bytes
     // (stb cannot do WebP; hence format-detecting instead of stbi_load(path)).
     FILE* fp = fopen(path, "rb");
@@ -701,7 +703,7 @@ void* aiml_gl_load_texture(const char* path) {
     }
     t->width  = w;
     t->height = h;
-    if (is_webp) WebPFree(px); else stbi_image_free(px);
+    if (is_webp) { WebPFree(px); } else { stbi_image_free(px); }
     return t;
 #endif
 }
@@ -729,7 +731,7 @@ void* aiml_gl_create_texture_raw(int32_t w, int32_t h, const uint8_t* rgba) {
 }
 
 void aiml_gl_texture_set_wrap(void* tex, int32_t wrap_s, int32_t wrap_t) {
-    if (!tex) return;
+    if (!tex) { return; }
     glBindTexture(GL_TEXTURE_2D, ((AimlGLTexture*)tex)->id);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, (GLenum)wrap_s);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (GLenum)wrap_t);
@@ -737,7 +739,7 @@ void aiml_gl_texture_set_wrap(void* tex, int32_t wrap_s, int32_t wrap_t) {
 }
 
 void aiml_gl_texture_set_filter(void* tex, int32_t min_filter, int32_t mag_filter) {
-    if (!tex) return;
+    if (!tex) { return; }
     glBindTexture(GL_TEXTURE_2D, ((AimlGLTexture*)tex)->id);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (GLenum)min_filter);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (GLenum)mag_filter);
@@ -745,14 +747,14 @@ void aiml_gl_texture_set_filter(void* tex, int32_t min_filter, int32_t mag_filte
 }
 
 void aiml_gl_texture_gen_mipmaps(void* tex) {
-    if (!tex) return;
+    if (!tex) { return; }
     glBindTexture(GL_TEXTURE_2D, ((AimlGLTexture*)tex)->id);
     glGenerateMipmap(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void aiml_gl_texture_delete(void* tex) {
-    if (!tex) return;
+    if (!tex) { return; }
     AimlGLTexture* t = (AimlGLTexture*)tex;
     glDeleteTextures(1, &t->id);
     delete t;
@@ -761,20 +763,20 @@ void aiml_gl_texture_delete(void* tex) {
 /* spec/43_2 §5.5: owner drop / tex.delete(): deletes an owned texture, frees only a view block,
  * leaves a runtime-held texture alone. */
 void aiml_gl_texture_release(void* tex) {
-    if (!tex) return;
+    if (!tex) { return; }
     AimlGLTexture* t = (AimlGLTexture*)tex;
-    if (t->owned == 0) return;
-    if (t->owned == 1) glDeleteTextures(1, &t->id);
+    if (t->owned == 0) { return; }
+    if (t->owned == 1) { glDeleteTextures(1, &t->id); }
     delete t;
 }
 
 /* The runtime (asset cache, preview) keeps the texture; the program's drop no longer deletes it. */
 void aiml_gl_texture_disown(void* tex) {
-    if (tex && ((AimlGLTexture*)tex)->owned == 1) ((AimlGLTexture*)tex)->owned = 0;
+    if (tex && ((AimlGLTexture*)tex)->owned == 1) { ((AimlGLTexture*)tex)->owned = 0; }
 }
 
 void aiml_gl_bind_texture(void* tex, int32_t slot) {
-    if (!tex) return;
+    if (!tex) { return; }
     glActiveTexture(GL_TEXTURE0 + (GLenum)slot);
     glBindTexture(GL_TEXTURE_2D, ((AimlGLTexture*)tex)->id);
 }
@@ -782,24 +784,24 @@ void aiml_gl_bind_texture(void* tex, int32_t slot) {
 /* ── Draw calls ─────────────────────────────────────────────────────────── */
 
 void aiml_gl_draw_arrays(void* vao, int32_t count) {
-    if (!vao) return;
+    if (!vao) { return; }
     glBindVertexArray(((AimlGLVao*)vao)->id);
     glDrawArrays(GL_TRIANGLES, 0, count);
 }
 
 void aiml_gl_draw_elements(void* vao, int32_t count) {
-    if (!vao) return;
+    if (!vao) { return; }
     glBindVertexArray(((AimlGLVao*)vao)->id);
     glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
 }
 
 int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instances) {
-    if (count < 0 || instances < 0) return 0;
-    if (count == 0 || instances == 0) return 1;
+    if (count < 0 || instances < 0) { return 0; }
+    if (count == 0 || instances == 0) { return 1; }
     auto* v = static_cast<AimlGLVao*>(vao);
-    if (!v || !v->has_ibo) return 0;
+    if (!v || !v->has_ibo) { return 0; }
     auto* ib = v->index_buffer;
-    if (!ib || static_cast<uint64_t>(count) * 4 > ib->indices.size()) return 0;
+    if (!ib || static_cast<uint64_t>(count) * 4 > ib->indices.size()) { return 0; }
     uint32_t maximum = 0;
     for (int32_t i = 0; i < count; ++i) {
         uint32_t index;
@@ -807,13 +809,13 @@ int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instan
         maximum = std::max(maximum, index);
     }
     for (const auto& a : v->attributes) {
-        if (!a.components) continue; // Disabled attribute uses GL's constant value.
+        if (!a.components) { continue; } // Disabled attribute uses GL's constant value.
         auto* vb = a.buffer;
-        if (!vb) return 0;
+        if (!vb) { return 0; }
         uint64_t last = a.divisor ? static_cast<uint64_t>(instances - 1) / a.divisor : maximum;
         uint64_t width = static_cast<uint64_t>(a.components) * 4;
         uint64_t stride = a.stride ? a.stride : width;
-        if (static_cast<uint64_t>(a.offset) + last * stride + width > static_cast<uint64_t>(vb->capacity)) return 0;
+        if (static_cast<uint64_t>(a.offset) + last * stride + width > static_cast<uint64_t>(vb->capacity)) { return 0; }
     }
     glBindVertexArray(v->id);
     glDrawElementsInstanced(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr, instances);
@@ -821,13 +823,13 @@ int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instan
 }
 
 void aiml_gl_draw_lines(void* vao, int32_t count) {
-    if (!vao) return;
+    if (!vao) { return; }
     glBindVertexArray(((AimlGLVao*)vao)->id);
     glDrawElements(GL_LINES, count, GL_UNSIGNED_INT, nullptr);
 }
 
 void aiml_gl_draw_arrays_mode(void* vao, int32_t mode, int32_t count) {
-    if (!vao) return;
+    if (!vao) { return; }
     glBindVertexArray(((AimlGLVao*)vao)->id);
     glDrawArrays((GLenum)mode, 0, count);
 }
@@ -869,7 +871,7 @@ void* aiml_gl_create_framebuffer(int32_t w, int32_t h) {
 }
 
 void aiml_gl_bind_framebuffer(void* fbo) {
-    if (!fbo) return;
+    if (!fbo) { return; }
     AimlGLFramebuffer* fb = (AimlGLFramebuffer*)fbo;
     glBindFramebuffer(GL_FRAMEBUFFER, fb->fbo);
     glViewport(0, 0, fb->w, fb->h);
@@ -880,7 +882,7 @@ void aiml_gl_bind_default_framebuffer(void) {
 }
 
 void* aiml_gl_framebuffer_color_texture(void* fbo) {
-    if (!fbo) return nullptr;
+    if (!fbo) { return nullptr; }
     /* Return a lightweight AimlGLTexture wrapping the color_tex id.
      * Caller must NOT delete this — it is owned by the framebuffer. */
     AimlGLFramebuffer* fb = (AimlGLFramebuffer*)fbo;
@@ -892,7 +894,7 @@ void* aiml_gl_framebuffer_color_texture(void* fbo) {
 }
 
 void aiml_gl_framebuffer_resize(void* fbo, int32_t w, int32_t h) {
-    if (!fbo) return;
+    if (!fbo) { return; }
     AimlGLFramebuffer* fb = (AimlGLFramebuffer*)fbo;
     fb->w = w; fb->h = h;
 
@@ -906,7 +908,7 @@ void aiml_gl_framebuffer_resize(void* fbo, int32_t w, int32_t h) {
 }
 
 void aiml_gl_framebuffer_delete(void* fbo) {
-    if (!fbo) return;
+    if (!fbo) { return; }
     AimlGLFramebuffer* fb = (AimlGLFramebuffer*)fbo;
     glDeleteFramebuffers(1, &fb->fbo);
     glDeleteTextures(1, &fb->color_tex);
@@ -917,7 +919,7 @@ void aiml_gl_framebuffer_delete(void* fbo) {
 /* ── gl_mesh ─────────────────────────────────────────────────────────────── */
 
 static GLuint upload_vbo(const AimlGLRawBuf* buf) {
-    if (!buf || !buf->data || buf->size <= 0) return 0;
+    if (!buf || !buf->data || buf->size <= 0) { return 0; }
     GLuint id = 0;
     glGenBuffers(1, &id);
     glBindBuffer(GL_ARRAY_BUFFER, id);
@@ -927,7 +929,7 @@ static GLuint upload_vbo(const AimlGLRawBuf* buf) {
 }
 
 void* aiml_gl_create_mesh(void* pos_buf, void* uvs_buf, void* normals_buf, void* idx_buf) {
-    if (!pos_buf || !idx_buf) return nullptr;
+    if (!pos_buf || !idx_buf) { return nullptr; }
 
     auto* p  = (AimlGLRawBuf*)pos_buf;
     auto* u  = (AimlGLRawBuf*)uvs_buf;
@@ -979,7 +981,7 @@ void* aiml_gl_create_mesh(void* pos_buf, void* uvs_buf, void* normals_buf, void*
 }
 
 void aiml_gl_mesh_draw(void* mesh) {
-    if (!mesh) return;
+    if (!mesh) { return; }
     auto* m = (AimlGLMesh*)mesh;
     glBindVertexArray(m->vao);
     glDrawElements(GL_TRIANGLES, m->index_count, GL_UNSIGNED_INT, nullptr);
@@ -987,7 +989,7 @@ void aiml_gl_mesh_draw(void* mesh) {
 }
 
 void aiml_gl_mesh_draw_count(void* mesh, int32_t count) {
-    if (!mesh) return;
+    if (!mesh) { return; }
     auto* m = (AimlGLMesh*)mesh;
     glBindVertexArray(m->vao);
     glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
@@ -1002,7 +1004,7 @@ int32_t aiml_gl_mesh_index_count(void* mesh) {
 void aiml_gl_mesh_set_tangents(void* mesh, void* tan_buf) {
     auto* m = (AimlGLMesh*)mesh;
     auto* t = (AimlGLRawBuf*)tan_buf;
-    if (!m || !t || !t->data || t->size <= 0) return;
+    if (!m || !t || !t->data || t->size <= 0) { return; }
     if (m->vbo_tan) glDeleteBuffers(1, &m->vbo_tan);
     m->vbo_tan = upload_vbo(t);
     glBindVertexArray(m->vao);
@@ -1018,7 +1020,7 @@ void aiml_gl_mesh_set_skin(void* mesh, void* joint_buf, void* weight_buf) {
     auto* m = (AimlGLMesh*)mesh;
     auto* j = (AimlGLRawBuf*)joint_buf;
     auto* w = (AimlGLRawBuf*)weight_buf;
-    if (!m || !j || !w || !j->data || !w->data || j->size <= 0 || j->size != w->size) return;
+    if (!m || !j || !w || !j->data || !w->data || j->size <= 0 || j->size != w->size) { return; }
     if (m->vbo_joint)  glDeleteBuffers(1, &m->vbo_joint);
     if (m->vbo_weight) glDeleteBuffers(1, &m->vbo_weight);
     m->vbo_joint  = upload_vbo(j);
@@ -1037,15 +1039,15 @@ void aiml_gl_mesh_set_skin(void* mesh, void* joint_buf, void* weight_buf) {
 int32_t aiml_gl_mesh_set_attribute(void* mesh, int32_t location, int32_t components, void* data_buf) {
     auto* m = (AimlGLMesh*)mesh;
     auto* d = (AimlGLRawBuf*)data_buf;
-    if (!m || !d || !d->data || d->size <= 0) return 0;
-    if (location < 6 || location > 15 || components < 1 || components > 4) return 0;
-    if (d->size % (components * 4) != 0) return 0;
+    if (!m || !d || !d->data || d->size <= 0) { return 0; }
+    if (location < 6 || location > 15 || components < 1 || components > 4) { return 0; }
+    if (d->size % (components * 4) != 0) { return 0; }
     int slot = -1;
-    for (int i = 0; i < 4; ++i) if (m->vbo_extra[i] && m->extra_loc[i] == location) slot = i;
-    if (slot < 0) for (int i = 0; i < 4 && slot < 0; ++i) if (!m->vbo_extra[i]) slot = i;
-    if (slot < 0) return 0;
+    for (int i = 0; i < 4; ++i) { if (m->vbo_extra[i] && m->extra_loc[i] == location) { slot = i; } }
+    if (slot < 0) { for (int i = 0; i < 4 && slot < 0; ++i) { if (!m->vbo_extra[i]) { slot = i; } } }
+    if (slot < 0) { return 0; }
     GLuint vbo = upload_vbo(d);
-    if (!vbo) return 0;
+    if (!vbo) { return 0; }
     if (m->vbo_extra[slot]) glDeleteBuffers(1, &m->vbo_extra[slot]);
     m->vbo_extra[slot] = vbo;
     m->extra_loc[slot] = location;
@@ -1061,9 +1063,9 @@ int32_t aiml_gl_mesh_set_attribute(void* mesh, int32_t location, int32_t compone
 }
 
 void aiml_gl_mesh_delete(void* mesh) {
-    if (!mesh) return;
+    if (!mesh) { return; }
     auto* m = (AimlGLMesh*)mesh;
-    for (int i = 0; i < 4; ++i) if (m->vbo_extra[i]) glDeleteBuffers(1, &m->vbo_extra[i]);
+    for (int i = 0; i < 4; ++i) { if (m->vbo_extra[i]) glDeleteBuffers(1, &m->vbo_extra[i]); }
     glDeleteVertexArrays(1, &m->vao);
     glDeleteBuffers(1, &m->ibo);
     if (m->vbo_pos)  glDeleteBuffers(1, &m->vbo_pos);
@@ -1125,7 +1127,7 @@ static AimlGLTexture* tex_alloc(int32_t w, int32_t h, GLenum ifmt, GLenum type,
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    if (!mipmaps) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    if (!mipmaps) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0); }
     GLenum err = glGetError();
     glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
     if (err != GL_NO_ERROR) {
@@ -1145,26 +1147,27 @@ void* aiml_gl_create_texture_format(int32_t w, int32_t h, void* px_buf, int32_t 
         return nullptr;
     }
     auto* b = (AimlGLRawBuf*)px_buf;
-    if (!tex_input_ok("create_texture_format", w, h, b, 1)) return nullptr;
+    if (!tex_input_ok("create_texture_format", w, h, b, 1)) { return nullptr; }
     return tex_alloc(w, h, (GLenum)format, GL_UNSIGNED_BYTE, b->data, mipmaps != 0);
 }
 
 void* aiml_gl_create_texture_f32(int32_t w, int32_t h, void* px_buf, int32_t mipmaps) {
     auto* b = (AimlGLRawBuf*)px_buf;
-    if (!tex_input_ok("create_texture_f32", w, h, b, 4)) return nullptr;
+    if (!tex_input_ok("create_texture_f32", w, h, b, 4)) { return nullptr; }
     const float* f = (const float*)b->data;
-    for (int64_t i = 0, n = (int64_t)w * h * 4; i < n; ++i)
+    for (int64_t i = 0, n = (int64_t)w * h * 4; i < n; ++i) {
         if (!std::isfinite(f[i])) {
             fprintf(stderr, "[aiml_gl] create_texture_f32: non-finite component %lld\n", (long long)i);
             return nullptr;
         }
+    }
     return tex_alloc(w, h, GL_RGBA16F, GL_FLOAT, f, mipmaps != 0);
 }
 
 int32_t aiml_gl_texture_width (void* tex) { return tex ? ((AimlGLTexture*)tex)->width : 0; }
 int32_t aiml_gl_texture_height(void* tex) { return tex ? ((AimlGLTexture*)tex)->height : 0; }
 int32_t aiml_gl_texture_format(void* tex) {
-    if (!tex) return 0;
+    if (!tex) { return 0; }
     auto* t = (AimlGLTexture*)tex;
     return t->format ? (int32_t)t->format : (t->id ? GL_RGBA8 : 0);
 }
@@ -1249,7 +1252,7 @@ void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, in
 }
 
 void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
-    if (!fbo) return;
+    if (!fbo) { return; }
     auto* fb = (AimlGLFramebuffer*)fbo;
     GLint draw = 0, units = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
@@ -1267,12 +1270,12 @@ void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
 }
 
 int32_t aiml_gl_framebuffer_resize_checked(void* fbo, int32_t w, int32_t h) {
-    if (!fbo) return 0;
+    if (!fbo) { return 0; }
     auto* fb = (AimlGLFramebuffer*)fbo;
-    if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) return 0;
+    if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) { return 0; }
     GlBindSave save;
     AimlGLFramebuffer fresh = *fb;
-    if (!fb_build(&fresh, w, h)) return 0;
+    if (!fb_build(&fresh, w, h)) { return 0; }
     glDeleteFramebuffers(1, &fb->fbo);
     glDeleteTextures(1, &fb->color_tex);
     if (fb->depth_rbo) glDeleteRenderbuffers(1, &fb->depth_rbo);
@@ -1314,7 +1317,7 @@ int32_t aiml_gl_framebuffer_srgb(int32_t on) {
 #ifdef __EMSCRIPTEN__
     return on ? 0 : 1;
 #else
-    if (on) glEnable(GL_FRAMEBUFFER_SRGB); else glDisable(GL_FRAMEBUFFER_SRGB);
+    if (on) { glEnable(GL_FRAMEBUFFER_SRGB); } else { glDisable(GL_FRAMEBUFFER_SRGB); }
     return 1;
 #endif
 }
@@ -1324,7 +1327,7 @@ int32_t aiml_gl_shader_uniform_vec3_array(void* shader, const char* name, void* 
         fprintf(stderr, "[aiml_gl] uniform_vec3_array: invalid arguments\n");
         return 0;
     }
-    if (count == 0) return 1;
+    if (count == 0) { return 1; }
     auto* b = (AimlGLRawBuf*)buf;
     if (!b || !b->data || (int64_t)b->size < (int64_t)count * 3 * (int64_t)sizeof(float)) {
         fprintf(stderr, "[aiml_gl] uniform_vec3_array '%s': buffer too short for %d\n", name, count);
@@ -1344,7 +1347,7 @@ static int32_t probe_rgba16f_renderable() {
 #else
     void* cur = (void*)1;
 #endif
-    if (cur == probed_ctx) return result;
+    if (cur == probed_ctx) { return result; }
     GlBindSave save;
     AimlGLFramebuffer fb;
     fb.format = GL_RGBA16F; fb.has_depth = false;
@@ -1359,36 +1362,36 @@ static bool has_gl_extension(const char* name) {
     glGetIntegerv(GL_NUM_EXTENSIONS, &n);
     for (GLint i = 0; i < n; ++i) {
         const char* e = (const char*)glGetStringi(GL_EXTENSIONS, (GLuint)i);
-        if (e && !strcmp(e, name)) return true;
+        if (e && !strcmp(e, name)) { return true; }
     }
     return false;
 }
 
 int32_t aiml_gl_supports(const char* feature) {
-    if (!feature) return 0;
+    if (!feature) { return 0; }
 #ifdef __EMSCRIPTEN__
     const bool desktop = false;
 #else
     const bool desktop = true;
 #endif
-    if (!strcmp(feature, "srgb_texture"))       return 1;
-    if (!strcmp(feature, "rgba16f_renderable")) return probe_rgba16f_renderable();
-    if (!strcmp(feature, "rgba16f_filterable")) return desktop || has_gl_extension("OES_texture_float_linear") || has_gl_extension("GL_OES_texture_float_linear") ? 1 : 0;
-    if (!strcmp(feature, "cubemap_float"))      return 1;
-    if (!strcmp(feature, "timer_query"))        return desktop ? 1 : 0;   // WebGL disjoint-timer path not implemented
-    if (!strcmp(feature, "framebuffer_srgb"))   return desktop ? 1 : 0;
+    if (!strcmp(feature, "srgb_texture"))       { return 1; }
+    if (!strcmp(feature, "rgba16f_renderable")) { return probe_rgba16f_renderable(); }
+    if (!strcmp(feature, "rgba16f_filterable")) { return desktop || has_gl_extension("OES_texture_float_linear") || has_gl_extension("GL_OES_texture_float_linear") ? 1 : 0; }
+    if (!strcmp(feature, "cubemap_float"))      { return 1; }
+    if (!strcmp(feature, "timer_query"))        { return desktop ? 1 : 0; }   // WebGL disjoint-timer path not implemented
+    if (!strcmp(feature, "framebuffer_srgb"))   { return desktop ? 1 : 0; }
     fprintf(stderr, "[aiml_gl] supports: unknown feature '%s'\n", feature);
     return 0;
 }
 
 int32_t aiml_gl_limit(const char* name) {
     GLint v = -1;
-    if (!name) return -1;
-    if      (!strcmp(name, "max_texture_size"))            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v);
-    else if (!strcmp(name, "max_cube_size"))               glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &v);
-    else if (!strcmp(name, "max_fragment_texture_units"))  glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &v);
-    else if (!strcmp(name, "max_vertex_uniform_components")) glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v);
-    else fprintf(stderr, "[aiml_gl] limit: unknown name '%s'\n", name);
+    if (!name) { return -1; }
+    if      (!strcmp(name, "max_texture_size"))            { glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v); }
+    else if (!strcmp(name, "max_cube_size"))               { glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &v); }
+    else if (!strcmp(name, "max_fragment_texture_units"))  { glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &v); }
+    else if (!strcmp(name, "max_vertex_uniform_components")) { glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v); }
+    else { fprintf(stderr, "[aiml_gl] limit: unknown name '%s'\n", name); }
     return v;
 }
 
@@ -1399,7 +1402,7 @@ static void read_target_size(int32_t* w, int32_t* h) {
 #ifndef AIML_WASM_BUILD
     if (rfb == 0) {
         int fw = 0, fh = 0;
-        if (void* win = glfwGetCurrentContext()) glfwGetFramebufferSize(win, &fw, &fh);
+        if (void* win = glfwGetCurrentContext()) { glfwGetFramebufferSize(win, &fw, &fh); }
         *w = fw; *h = fh;
         return;
     }
@@ -1465,9 +1468,10 @@ struct AimlGLCubemap {
 };
 
 static GLenum cube_face_target(int32_t face) {
-    if (face >= 0 && face < 6) return GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)face;
-    if (face >= (int32_t)GL_TEXTURE_CUBE_MAP_POSITIVE_X && face <= (int32_t)GL_TEXTURE_CUBE_MAP_NEGATIVE_Z)
+    if (face >= 0 && face < 6) { return GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)face; }
+    if (face >= (int32_t)GL_TEXTURE_CUBE_MAP_POSITIVE_X && face <= (int32_t)GL_TEXTURE_CUBE_MAP_NEGATIVE_Z) {
         return (GLenum)face;
+    }
     return 0;
 }
 
@@ -1486,9 +1490,10 @@ void* aiml_gl_create_cubemap(int32_t size, int32_t levels) {
     glBindTexture(GL_TEXTURE_CUBE_MAP, id);
     std::vector<float> zeros((size_t)size * size * 4, 0.0F);
     for (int lvl = 0; lvl < levels; ++lvl) {
-        int dim = size >> lvl; if (dim < 1) dim = 1;
-        for (int f = 0; f < 6; ++f)
+        int dim = size >> lvl; if (dim < 1) { dim = 1; }
+        for (int f = 0; f < 6; ++f) {
             glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, lvl, GL_RGBA16F, dim, dim, 0, GL_RGBA, GL_FLOAT, zeros.data());
+        }
     }
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -1519,7 +1524,7 @@ int32_t aiml_gl_cubemap_upload_face(void* cube, int32_t face, int32_t level, voi
         fprintf(stderr, "[aiml_gl] upload_face: invalid face %d / level %d\n", face, level);
         return 0;
     }
-    int dim = c->size >> level; if (dim < 1) dim = 1;
+    int dim = c->size >> level; if (dim < 1) { dim = 1; }
     auto* b = (AimlGLRawBuf*)px_buf;
     int64_t need = (int64_t)dim * dim * 4 * (int64_t)sizeof(float);
     if (!b || !b->data || (int64_t)b->size != need) {
@@ -1527,8 +1532,9 @@ int32_t aiml_gl_cubemap_upload_face(void* cube, int32_t face, int32_t level, voi
         return 0;
     }
     const float* f = (const float*)b->data;
-    for (int64_t i = 0; i < (int64_t)dim * dim * 4; ++i)
+    for (int64_t i = 0; i < (int64_t)dim * dim * 4; ++i) {
         if (!std::isfinite(f[i])) { fprintf(stderr, "[aiml_gl] upload_face: non-finite value\n"); return 0; }
+    }
     GLint prev = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &prev);
     gl_clear_errors();
@@ -1541,7 +1547,7 @@ int32_t aiml_gl_cubemap_upload_face(void* cube, int32_t face, int32_t level, voi
 }
 
 void aiml_gl_bind_cubemap(void* cube, int32_t unit) {
-    if (!cube) return;
+    if (!cube) { return; }
     GLint units = 0;
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
     if (unit < 0 || unit >= units) {
@@ -1559,7 +1565,7 @@ struct AimlGLTimerQuery { GLuint id; int state; int64_t result; };   // state 0 
 static AimlGLTimerQuery* g_active_timer = nullptr;
 
 void* aiml_gl_create_timer_query(void) {
-    if (!aiml_gl_supports("timer_query")) return nullptr;
+    if (!aiml_gl_supports("timer_query")) { return nullptr; }
     auto* q = new AimlGLTimerQuery{0, 0, -1};
     glGenQueries(1, &q->id);
     if (!q->id) { delete q; return nullptr; }
@@ -1568,7 +1574,7 @@ void* aiml_gl_create_timer_query(void) {
 
 int32_t aiml_gl_timer_query_begin(void* query) {
     auto* q = (AimlGLTimerQuery*)query;
-    if (!q || g_active_timer || q->state == 2) return 0;
+    if (!q || g_active_timer || q->state == 2) { return 0; }
     glBeginQuery(GL_TIME_ELAPSED, q->id);
     q->state = 1; q->result = -1;
     g_active_timer = q;
@@ -1577,7 +1583,7 @@ int32_t aiml_gl_timer_query_begin(void* query) {
 
 int32_t aiml_gl_timer_query_end(void* query) {
     auto* q = (AimlGLTimerQuery*)query;
-    if (!q || q->state != 1 || g_active_timer != q) return 0;
+    if (!q || q->state != 1 || g_active_timer != q) { return 0; }
     glEndQuery(GL_TIME_ELAPSED);
     q->state = 2;
     g_active_timer = nullptr;
@@ -1586,11 +1592,11 @@ int32_t aiml_gl_timer_query_end(void* query) {
 
 int32_t aiml_gl_timer_query_ready(void* query) {
     auto* q = (AimlGLTimerQuery*)query;
-    if (!q || q->state == 0 || q->state == 1) return 0;
-    if (q->state == 3) return 1;
+    if (!q || q->state == 0 || q->state == 1) { return 0; }
+    if (q->state == 3) { return 1; }
     GLint avail = 0;
     glGetQueryObjectiv(q->id, GL_QUERY_RESULT_AVAILABLE, &avail);
-    if (!avail) return 0;
+    if (!avail) { return 0; }
     GLuint64 ns = 0;
     glGetQueryObjectui64v(q->id, GL_QUERY_RESULT, &ns);
     q->result = (int64_t)ns;
@@ -1600,12 +1606,12 @@ int32_t aiml_gl_timer_query_ready(void* query) {
 
 int64_t aiml_gl_timer_query_result_ns(void* query) {
     auto* q = (AimlGLTimerQuery*)query;
-    if (!q || !aiml_gl_timer_query_ready(q)) return -1;
+    if (!q || !aiml_gl_timer_query_ready(q)) { return -1; }
     return q->result;
 }
 
 void aiml_gl_timer_query_release(void* query) {
-    if (!query) return;
+    if (!query) { return; }
     auto* q = (AimlGLTimerQuery*)query;
     if (g_active_timer == q) { glEndQuery(GL_TIME_ELAPSED); g_active_timer = nullptr; }
     glDeleteQueries(1, &q->id);
@@ -1621,7 +1627,7 @@ void aiml_gl_timer_query_release(void*) {}
 #endif
 
 void aiml_gl_cubemap_release(void* cube) {
-    if (!cube) return;
+    if (!cube) { return; }
     auto* c = (AimlGLCubemap*)cube;
     glDeleteTextures(1, &c->id);
     delete c;

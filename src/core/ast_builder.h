@@ -96,10 +96,10 @@ public:
     // (StatementBuilder::capturedLine/-Column): a builder often reports only when
     // closing the node, and by then currentLine has already moved on.
     std::string fmtLoc(int line, int col) const {
-        if (sourceFile.empty()) return "";
-        if (line <= 0) return sourceFile + ": ";
+        if (sourceFile.empty()) { return ""; }
+        if (line <= 0) { return sourceFile + ": "; }
         std::string loc = sourceFile + ":" + std::to_string(line);
-        if (col > 0) loc += ":" + std::to_string(col);
+        if (col > 0) { loc += ":" + std::to_string(col); }
         return loc + ": ";
     }
 

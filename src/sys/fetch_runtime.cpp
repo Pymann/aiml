@@ -26,21 +26,21 @@ extern "C" int32_t aiml_fetch_status(void) { return g_fetch_status; }
 
 static std::string fetch_upper(const char* method) {
     std::string m = (method && *method) ? method : "GET";
-    for (auto& ch : m) ch = (char)std::toupper((unsigned char)ch);
+    for (auto& ch : m) { ch = (char)std::toupper((unsigned char)ch); }
     return m;
 }
 
 static std::string fetch_trim(const std::string& s) {
     size_t a = 0, b = s.size();
-    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r')) ++a;
-    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) --b;
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r')) { ++a; }
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) { --b; }
     return s.substr(a, b - a);
 }
 
 // Calls `put(name, value)` for every "Name: value" line (F32-2-61).
 template <typename Put>
 static void fetch_each_header(const char* headers, Put put) {
-    if (!headers) return;
+    if (!headers) { return; }
     std::string all = headers;
     size_t pos = 0;
     while (pos <= all.size()) {
@@ -50,9 +50,9 @@ static void fetch_each_header(const char* headers, Put put) {
         if (colon != std::string::npos) {
             std::string name = fetch_trim(line.substr(0, colon));
             std::string value = fetch_trim(line.substr(colon + 1));
-            if (!name.empty()) put(name, value);
+            if (!name.empty()) { put(name, value); }
         }
-        if (nl == std::string::npos) break;
+        if (nl == std::string::npos) { break; }
         pos = nl + 1;
     }
 }
@@ -131,11 +131,11 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
 #include "http_runtime.h"    // aiml_url_parse / aiml_http_get / AimlHttpResponse
 
 extern "C" char* aiml_fetch_text(const char* url) {
-    if (!url) return aiml_str_dup("");
+    if (!url) { return aiml_str_dup(""); }
     AimlUrl* parsed = aiml_url_parse(url);       // aiml_http_get expects AimlUrl*
-    if (!parsed) return aiml_str_dup("");
+    if (!parsed) { return aiml_str_dup(""); }
     void* resp = aiml_http_get(parsed);          // → AimlHttpResponse*
-    if (!resp) return aiml_str_dup("");
+    if (!resp) { return aiml_str_dup(""); }
     AimlHttpResponse* r = static_cast<AimlHttpResponse*>(resp);
     char* out = aiml_str_dup(r->body ? r->body : "");
     aiml_http_resp_free(resp);
@@ -145,20 +145,20 @@ extern "C" char* aiml_fetch_text(const char* url) {
 
 extern "C" char* aiml_fetch(const char* method, const char* url, const char* headers, const char* body) {
     g_fetch_status = 0;
-    if (!url) return aiml_str_dup("");
+    if (!url) { return aiml_str_dup(""); }
     AimlUrl* parsed = aiml_url_parse(url);
-    if (!parsed) return aiml_str_dup("");
+    if (!parsed) { return aiml_str_dup(""); }
     std::string m = fetch_upper(method);
     void* client = aiml_http_client_new(m.c_str(), parsed);
-    if (!client) return aiml_str_dup("");
+    if (!client) { return aiml_str_dup(""); }
     AimlHttpMap* hmap = static_cast<AimlHttpMap*>(aiml_http_client_get_headers(client));
     fetch_each_header(headers, [&](const std::string& name, const std::string& value) {
-        if (hmap) aiml_http_map_put(hmap, name.c_str(), value.c_str());
+        if (hmap) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
     });
-    if (body && *body) aiml_http_client_set_body(client, body);
+    if (body && *body) { aiml_http_client_set_body(client, body); }
     void* resp = aiml_http_client_send(client);
     aiml_http_client_free(client);
-    if (!resp) return aiml_str_dup("");
+    if (!resp) { return aiml_str_dup(""); }
     AimlHttpResponse* r = static_cast<AimlHttpResponse*>(resp);
     g_fetch_status = r->status;
     char* out = aiml_str_dup(r->body ? r->body : "");

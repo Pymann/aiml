@@ -204,7 +204,7 @@ namespace StringUtils {
                 if (inString) {
                     if (c == quoteChar) {
                          bool escaped = (scan > 0 && input[scan-1] == '\\');
-                         if (!escaped) inString = false;
+                         if (!escaped) { inString = false; }
                     }
                 } else {
                     if (c == '"' || c == '\'') {
@@ -228,7 +228,7 @@ namespace StringUtils {
                 std::string content = input.substr(start + 2, scan - (start + 2));
                 // Trim whitespace
                 size_t first = content.find_first_not_of(" \t");
-                if (first == std::string::npos) content = "";
+                if (first == std::string::npos) { content = ""; }
                 else {
                     size_t last = content.find_last_not_of(" \t");
                     content = content.substr(first, (last - first + 1));

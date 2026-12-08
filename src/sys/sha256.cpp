@@ -31,8 +31,9 @@ const uint32_t K[64] = {
 
 void transform(Ctx* c, const uint8_t* d) {
     uint32_t m[64];
-    for (uint32_t i = 0, j = 0; i < 16; ++i, j += 4)
+    for (uint32_t i = 0, j = 0; i < 16; ++i, j += 4) {
         m[i] = (d[j] << 24) | (d[j+1] << 16) | (d[j+2] << 8) | d[j+3];
+    }
     for (uint32_t i = 16; i < 64; ++i) {
         uint32_t s0 = rotr(m[i-15],7) ^ rotr(m[i-15],18) ^ (m[i-15] >> 3);
         uint32_t s1 = rotr(m[i-2],17) ^ rotr(m[i-2],19) ^ (m[i-2] >> 10);
@@ -68,14 +69,16 @@ void update(Ctx* c, const uint8_t* d, size_t len) {
 
 void final(Ctx* c, uint8_t* hash) {
     uint32_t i = c->datalen;
-    if (c->datalen < 56) { c->data[i++] = 0x80; while (i < 56) c->data[i++] = 0x00; }
-    else { c->data[i++] = 0x80; while (i < 64) c->data[i++] = 0x00; transform(c, c->data); memset(c->data, 0, 56); }
+    if (c->datalen < 56) { c->data[i++] = 0x80; while (i < 56) { c->data[i++] = 0x00; } }
+    else { c->data[i++] = 0x80; while (i < 64) { c->data[i++] = 0x00; } transform(c, c->data); memset(c->data, 0, 56); }
     c->bitlen += (uint64_t)c->datalen * 8;
-    for (int k = 7; k >= 0; --k) c->data[56 + (7 - k)] = (uint8_t)(c->bitlen >> (k * 8));
+    for (int k = 7; k >= 0; --k) { c->data[56 + (7 - k)] = (uint8_t)(c->bitlen >> (k * 8)); }
     transform(c, c->data);
-    for (i = 0; i < 4; ++i)
-        for (uint32_t j = 0; j < 8; ++j)
+    for (i = 0; i < 4; ++i) {
+        for (uint32_t j = 0; j < 8; ++j) {
             hash[i + j*4] = (uint8_t)(c->state[j] >> (24 - i*8));
+        }
+    }
 }
 
 char* hex(const uint8_t* bytes, size_t len) {
@@ -85,7 +88,7 @@ char* hex(const uint8_t* bytes, size_t len) {
     // bytes before the allocation (Invalid read) and never released it (leak: auth legacy verify +
     // artwork upload, leak_probes/round3 §1). aiml_str_alloc allocates payload len*2 (+ NUL, rc=1).
     char* s = aiml_str_alloc(len * 2);
-    if (!s) return nullptr;
+    if (!s) { return nullptr; }
     static const char hx[] = "0123456789abcdef";
     for (size_t i = 0; i < len; ++i) { s[i*2] = hx[bytes[i] >> 4]; s[i*2+1] = hx[bytes[i] & 0xF]; }
     s[len * 2] = '\0';
@@ -98,7 +101,7 @@ extern "C" {
 
 char* aiml_sha256_hex(const void* data, int32_t len) {
     Ctx c; init(&c);
-    if (data && len > 0) update(&c, (const uint8_t*)data, (size_t)len);
+    if (data && len > 0) { update(&c, (const uint8_t*)data, (size_t)len); }
     uint8_t digest[32];
     final(&c, digest);
     return hex(digest, 32);
@@ -119,19 +122,19 @@ char* aiml_hash_sha256(const char* s) {
 // cannot be opened or read — never null, so AIML callers never see a null
 // string.  "" is unambiguous: an empty FILE hashes to e3b0c442….
 char* aiml_sha256_file(const char* path) {
-    if (!path || !*path) return hex(nullptr, 0);
+    if (!path || !*path) { return hex(nullptr, 0); }
     FILE* fobj = fopen(path, "rbe");       // e: close-on-exec, like io.open
-    if (!fobj) return hex(nullptr, 0);
+    if (!fobj) { return hex(nullptr, 0); }
     const size_t chunk = 1U << 20;         // 1 MiB
     uint8_t* buf = (uint8_t*)malloc(chunk);
     if (!buf) { fclose(fobj); return hex(nullptr, 0); }
     Ctx c; init(&c);
     size_t got;
-    while ((got = fread(buf, 1, chunk, fobj)) > 0) update(&c, buf, got);
+    while ((got = fread(buf, 1, chunk, fobj)) > 0) { update(&c, buf, got); }
     const bool failed = ferror(fobj) != 0;
     free(buf);
     fclose(fobj);
-    if (failed) return hex(nullptr, 0);
+    if (failed) { return hex(nullptr, 0); }
     uint8_t digest[32];
     final(&c, digest);
     return hex(digest, 32);

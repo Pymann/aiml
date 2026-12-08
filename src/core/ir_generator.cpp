@@ -92,7 +92,7 @@ namespace AIML {
         
         IRValue* createGEP(IRType* type, IRValue* ptr, const std::vector<IRValue*>& idxList, const std::string& name) override {
             std::vector<llvm::Value*> rawIdx;
-            for (auto* i : idxList) rawIdx.push_back(unwrapLocal(i));
+            for (auto* i : idxList) { rawIdx.push_back(unwrapLocal(i)); }
             return wrapLocal(ctx.builder.CreateInBoundsGEP(unwrapLocal(type), unwrapLocal(ptr), rawIdx, name));
         }
         IRValue* createStructGEP(IRType* type, IRValue* ptr, unsigned idx, const std::string& name) override {
@@ -101,7 +101,7 @@ namespace AIML {
 
         IRValue* createFunction(const std::string& name, IRType* retTy, const std::vector<IRType*>& argTys) override {
             std::vector<llvm::Type*> rawArgTys;
-            for (auto* t : argTys) rawArgTys.push_back(unwrapLocal(t));
+            for (auto* t : argTys) { rawArgTys.push_back(unwrapLocal(t)); }
             
             llvm::FunctionType* funcType = llvm::FunctionType::get(unwrapLocal(retTy), rawArgTys, false);
             llvm::Function* func = llvm::Function::Create(funcType, llvm::Function::ExternalLinkage, name, ctx.module());
@@ -110,7 +110,7 @@ namespace AIML {
 
         IRValue* getFunctionArg(IRValue* func, unsigned idx) override {
             llvm::Function* F = llvm::cast<llvm::Function>(unwrapLocal(func));
-            if (idx >= F->arg_size()) return nullptr;
+            if (idx >= F->arg_size()) { return nullptr; }
             return wrapLocal(F->getArg(idx));
         }
 
@@ -121,9 +121,9 @@ namespace AIML {
 
         IRValue* createCall(const std::string& funcName, const std::vector<IRValue*>& args, const std::string& name) override {
             llvm::Function* func = ctx.module().getFunction(funcName);
-            if (!func) return nullptr;
+            if (!func) { return nullptr; }
             std::vector<llvm::Value*> rawArgs;
-            for (auto* a : args) rawArgs.push_back(unwrapLocal(a));
+            for (auto* a : args) { rawArgs.push_back(unwrapLocal(a)); }
             // Void-returning calls must not have a result name — LLVM verifier rejects it.
             const std::string& callName = func->getReturnType()->isVoidTy() ? "" : name;
             return wrapLocal(ctx.builder.CreateCall(func, rawArgs, callName));
@@ -137,9 +137,9 @@ namespace AIML {
 
         IRValue* createInvoke(const std::string& funcName, IRBlock* normalBlock, IRBlock* unwindBlock, const std::vector<IRValue*>& args, const std::string& name) override {
             llvm::Function* func = ctx.module().getFunction(funcName);
-            if (!func) return nullptr;
+            if (!func) { return nullptr; }
             std::vector<llvm::Value*> rawArgs;
-            for (auto* a : args) rawArgs.push_back(unwrapLocal(a));
+            for (auto* a : args) { rawArgs.push_back(unwrapLocal(a)); }
             return wrapLocal(ctx.builder.CreateInvoke(func, unwrapLocal(normalBlock), unwrapLocal(unwindBlock), rawArgs, name));
         }
 
@@ -148,8 +148,8 @@ namespace AIML {
             ctx.builder.CreateCondBr(unwrapLocal(cond), unwrapLocal(trueBlock), unwrapLocal(falseBlock));
         }
         void createRet(IRValue* val) override {
-            if (val) ctx.builder.CreateRet(unwrapLocal(val));
-            else ctx.builder.CreateRetVoid();
+            if (val) { ctx.builder.CreateRet(unwrapLocal(val)); }
+            else { ctx.builder.CreateRetVoid(); }
         }
         void createUnreachable() override { ctx.builder.CreateUnreachable(); }
         

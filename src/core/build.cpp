@@ -59,15 +59,17 @@ std::string scalar(const YAML::Node& n, const std::string& dflt = "") {
 }
 
 bool flag(const YAML::Node& n, bool dflt) {
-    if (!n || !n.IsScalar()) return dflt;
+    if (!n || !n.IsScalar()) { return dflt; }
     try { return n.as<bool>(); } catch (const std::exception&) { return dflt; }
 }
 
 std::vector<std::string> strings(const YAML::Node& n) {
     std::vector<std::string> out;
-    if (n && n.IsSequence())
-        for (const auto& item : n)
-            if (item.IsScalar()) out.push_back(item.as<std::string>());
+    if (n && n.IsSequence()) {
+        for (const auto& item : n) {
+            if (item.IsScalar()) { out.push_back(item.as<std::string>()); }
+        }
+    }
     return out;
 }
 
@@ -83,18 +85,18 @@ std::string which(const std::string& prog) {
         return fs::is_regular_file(prog, ec) && access(prog.c_str(), X_OK) == 0 ? prog : "";
     }
     const char* path = std::getenv("PATH");
-    if (!path) return "";
+    if (!path) { return ""; }
     std::string all = path;
     size_t at = 0;
     while (at <= all.size()) {
         size_t end = all.find(':', at);
-        if (end == std::string::npos) end = all.size();
+        if (end == std::string::npos) { end = all.size(); }
         std::string dir = all.substr(at, end - at);
         at = end + 1;
-        if (dir.empty()) continue;
+        if (dir.empty()) { continue; }
         fs::path cand = fs::path(dir) / prog;
         std::error_code ec;
-        if (fs::is_regular_file(cand, ec) && access(cand.c_str(), X_OK) == 0) return cand.string();
+        if (fs::is_regular_file(cand, ec) && access(cand.c_str(), X_OK) == 0) { return cand.string(); }
     }
     return "";
 }
@@ -102,21 +104,21 @@ std::string which(const std::string& prog) {
 // F68-21: $AIML, else $AIML_VENV/bin/aiml, else aiml from PATH.
 std::string compilerFromEnv() {
     const char* a = std::getenv("AIML");
-    if (a && *a) return a;
+    if (a && *a) { return a; }
     const char* v = std::getenv("AIML_VENV");
-    if (v && *v) return (fs::path(v) / "bin" / "aiml").string();
+    if (v && *v) { return (fs::path(v) / "bin" / "aiml").string(); }
     return which("aiml");
 }
 
 // F68-23: $AIML_VENV, else the venv the resolved compiler belongs to.
 std::string venvRoot() {
     const char* v = std::getenv("AIML_VENV");
-    if (v && *v) return v;
+    if (v && *v) { return v; }
     std::string comp = compilerFromEnv();
     if (!comp.empty()) {
         std::error_code ec;
         fs::path root = fs::weakly_canonical(fs::path(comp), ec).parent_path().parent_path();
-        if (!ec && isVenvRoot(root)) return root.string();
+        if (!ec && isVenvRoot(root)) { return root.string(); }
     }
     return "";
 }
@@ -124,10 +126,10 @@ std::string venvRoot() {
 // F68-121/128: <venv>/assets of the venv a compiler binary lies in ("" when it lies
 // in none or the venv has no asset packages) — the root that compiler scans.
 std::string compilerVenvAssets(const std::string& compiler) {
-    if (compiler.empty()) return "";
+    if (compiler.empty()) { return ""; }
     std::error_code ec;
     fs::path exe = fs::canonical(compiler, ec);
-    if (ec || exe.parent_path().filename() != "bin") return "";
+    if (ec || exe.parent_path().filename() != "bin") { return ""; }
     fs::path root = exe.parent_path().parent_path();
     fs::path dir = root / "assets";
     return isVenvRoot(root) && fs::is_directory(dir, ec) ? dir.string() : std::string();
@@ -137,7 +139,7 @@ std::string compilerVenvAssets(const std::string& compiler) {
 fs::path cacheRoot() {
     const char* env = std::getenv("EXODUS_CACHE");
     std::error_code ec;
-    if (env && *env) return fs::weakly_canonical(fs::absolute(env), ec);
+    if (env && *env) { return fs::weakly_canonical(fs::absolute(env), ec); }
     return fs::absolute(fs::current_path() / "__exodus_cache");
 }
 
@@ -156,16 +158,18 @@ std::string expand(std::string s) {
     }
     while ((at = s.find("$AIML_VENV")) != std::string::npos) {
         std::string root = venvRoot();
-        if (root.empty())
+        if (root.empty()) {
             refuse("$AIML_VENV cannot be resolved: no AIML_VENV set and the compiler belongs to "
                    "no venv — activate one with `. <venv>/env` (spec/68 F68-23)");
+        }
         s.replace(at, 10, root);
     }
     while ((at = s.find("$AIML")) != std::string::npos) {
         std::string comp = compilerFromEnv();
-        if (comp.empty())
+        if (comp.empty()) {
             refuse("$AIML cannot be resolved: no AIML set and no aiml on PATH — activate a venv "
                    "with `. <venv>/env` (spec/68 F68-23)");
+        }
         s.replace(at, 5, comp);
     }
     return s;
@@ -177,7 +181,7 @@ bool nonEmpty(const YAML::Node& n) {
 
 std::string show(const std::vector<std::string>& cmd) {
     std::string line = "  $";
-    for (const std::string& a : cmd) line += " " + a;
+    for (const std::string& a : cmd) { line += " " + a; }
     return line;
 }
 
@@ -191,19 +195,19 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
     for (char** e = environ; e && *e; ++e) {
         std::string kv = *e;
         size_t eq = kv.find('=');
-        if (eq != std::string::npos) env[kv.substr(0, eq)] = kv.substr(eq + 1);
+        if (eq != std::string::npos) { env[kv.substr(0, eq)] = kv.substr(eq + 1); }
     }
     for (const std::string& kv : envAdd) {
         size_t eq = kv.find('=');
-        if (eq != std::string::npos) env[kv.substr(0, eq)] = kv.substr(eq + 1);
+        if (eq != std::string::npos) { env[kv.substr(0, eq)] = kv.substr(eq + 1); }
     }
     std::vector<std::string> envStore;
-    for (const auto& kv : env) envStore.push_back(kv.first + "=" + kv.second);
+    for (const auto& kv : env) { envStore.push_back(kv.first + "=" + kv.second); }
     std::vector<char*> envp, argv;
-    for (std::string& s : envStore) envp.push_back(s.data());
+    for (std::string& s : envStore) { envp.push_back(s.data()); }
     envp.push_back(nullptr);
     std::vector<std::string> argStore = args;
-    for (std::string& s : argStore) argv.push_back(s.data());
+    for (std::string& s : argStore) { argv.push_back(s.data()); }
     argv.push_back(nullptr);
 
     // posix_spawnp searches PATH of THIS process; the configuration's env may set
@@ -216,10 +220,10 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
             const std::string& all = it->second;
             while (at <= all.size()) {
                 size_t end = all.find(':', at);
-                if (end == std::string::npos) end = all.size();
+                if (end == std::string::npos) { end = all.size(); }
                 std::string dir = all.substr(at, end - at);
                 at = end + 1;
-                if (dir.empty()) continue;
+                if (dir.empty()) { continue; }
                 fs::path cand = fs::path(dir) / prog;
                 if (access(cand.c_str(), X_OK) == 0) { prog = cand.string(); break; }
             }
@@ -235,7 +239,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
         posix_spawn_file_actions_addclose(&fa, fds[0]);
         posix_spawn_file_actions_addclose(&fa, fds[1]);
     }
-    if (quiet) posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    if (quiet) { posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0); }
     std::string oldCwd;
     // posix_spawn_file_actions_addchdir_np is glibc ≥ 2.29; cwd is only used for
     // one-off steps (apt-get, git, setup commands), never from several threads.
@@ -248,20 +252,20 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
     int rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
     if (!oldCwd.empty() && chdir(oldCwd.c_str()) != 0) {}
     posix_spawn_file_actions_destroy(&fa);
-    if (out) close(fds[1]);
+    if (out) { close(fds[1]); }
     if (rc != 0) {
-        if (out) close(fds[0]);
+        if (out) { close(fds[0]); }
         return 127;
     }
     if (out) {
         char buf[4096];
         ssize_t n;
-        while ((n = read(fds[0], buf, sizeof buf)) > 0) out->append(buf, static_cast<size_t>(n));
+        while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
         close(fds[0]);
     }
     int status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFEXITED(status)) { return WEXITSTATUS(status); }
     return 128;
 }
 
@@ -269,8 +273,8 @@ void run(const std::vector<std::string>& cmd, const std::vector<std::string>& en
          const std::string& what) {
     say(show(cmd));
     int rc = spawnWait(cmd, env, "", false);
-    if (rc == 127) refuse(what + ": '" + cmd[0] + "' could not be run (not on PATH?)");
-    if (rc != 0) refuse(what + " failed (exit " + std::to_string(rc) + ")");
+    if (rc == 127) { refuse(what + ": '" + cmd[0] + "' could not be run (not on PATH?)"); }
+    if (rc != 0) { refuse(what + " failed (exit " + std::to_string(rc) + ")"); }
 }
 
 // ── sources: paths and glob patterns, `**` as in exodus (pathlib) ─────────
@@ -279,17 +283,17 @@ void globInto(const fs::path& base, const std::vector<std::string>& segs, size_t
               std::vector<std::string>& out) {
     std::error_code ec;
     if (i == segs.size()) {
-        if (fs::is_regular_file(base, ec)) out.push_back(base.lexically_normal().string());
+        if (fs::is_regular_file(base, ec)) { out.push_back(base.lexically_normal().string()); }
         return;
     }
     const std::string& seg = segs[i];
     if (seg == "**") {
         globInto(base, segs, i + 1, out);                      // zero directories
-        if (!fs::is_directory(base.empty() ? "." : base, ec)) return;
+        if (!fs::is_directory(base.empty() ? "." : base, ec)) { return; }
         for (const auto& ent : fs::directory_iterator(base.empty() ? "." : base, ec)) {
             std::string name = ent.path().filename().string();
-            if (name.empty() || name[0] == '.') continue;
-            if (ent.is_directory(ec) && !ent.is_symlink(ec)) globInto(base / name, segs, i, out);
+            if (name.empty() || name[0] == '.') { continue; }
+            if (ent.is_directory(ec) && !ent.is_symlink(ec)) { globInto(base / name, segs, i, out); }
         }
         return;
     }
@@ -298,11 +302,11 @@ void globInto(const fs::path& base, const std::vector<std::string>& segs, size_t
         return;
     }
     fs::path dir = base.empty() ? fs::path(".") : base;
-    if (!fs::is_directory(dir, ec)) return;
+    if (!fs::is_directory(dir, ec)) { return; }
     for (const auto& ent : fs::directory_iterator(dir, ec)) {
         std::string name = ent.path().filename().string();
-        if (name.empty() || (name[0] == '.' && seg[0] != '.')) continue;
-        if (fnmatch(seg.c_str(), name.c_str(), 0) == 0) globInto(base / name, segs, i + 1, out);
+        if (name.empty() || (name[0] == '.' && seg[0] != '.')) { continue; }
+        if (fnmatch(seg.c_str(), name.c_str(), 0) == 0) { globInto(base / name, segs, i + 1, out); }
     }
 }
 
@@ -314,15 +318,16 @@ std::vector<std::string> resolveSources(const std::vector<std::string>& patterns
     for (const std::string& p : patterns) {
         if (p.find_first_of("*?[") == std::string::npos) {
             std::error_code ec;
-            if (!fs::is_regular_file(p, ec)) refuse("the source '" + p + "' is not there");
+            if (!fs::is_regular_file(p, ec)) { refuse("the source '" + p + "' is not there"); }
             out.push_back(fs::path(p).lexically_normal().string());
             continue;
         }
         std::vector<std::string> segs;
         std::stringstream ss(p);
         std::string seg;
-        while (std::getline(ss, seg, '/'))
-            if (!seg.empty() && seg != ".") segs.push_back(seg);
+        while (std::getline(ss, seg, '/')) {
+            if (!seg.empty() && seg != ".") { segs.push_back(seg); }
+        }
         std::vector<std::string> found;
         globInto(p[0] == '/' ? fs::path("/") : fs::path(), segs, 0, found);
         out.insert(out.end(), found.begin(), found.end());
@@ -375,12 +380,12 @@ struct Config {
 // anything else (`1.0-rc1`, `latest`, a sha, `git-<sha>`).
 bool parseVersion(std::string text, std::vector<unsigned long>& out) {
     out.clear();
-    if (!text.empty() && (text[0] == 'v' || text[0] == 'V')) text.erase(0, 1);
-    if (text.empty()) return false;
+    if (!text.empty() && (text[0] == 'v' || text[0] == 'V')) { text.erase(0, 1); }
+    if (text.empty()) { return false; }
     std::string seg;
     for (size_t i = 0; i <= text.size(); ++i) {
         if (i == text.size() || text[i] == '.') {
-            if (seg.empty() || seg.size() > 9) return false;
+            if (seg.empty() || seg.size() > 9) { return false; }
             out.push_back(std::stoul(seg));
             seg.clear();
         } else if (std::isdigit(static_cast<unsigned char>(text[i]))) {
@@ -397,7 +402,7 @@ int compareVersions(const std::vector<unsigned long>& a, const std::vector<unsig
     size_t n = std::max(a.size(), b.size());
     for (size_t i = 0; i < n; ++i) {
         unsigned long x = i < a.size() ? a[i] : 0, y = i < b.size() ? b[i] : 0;
-        if (x != y) return x < y ? -1 : 1;
+        if (x != y) { return x < y ? -1 : 1; }
     }
     return 0;
 }
@@ -407,19 +412,20 @@ bool admits(const Pin& pin, const std::vector<unsigned long>& v) {
         std::vector<unsigned long> w;
         parseVersion(op.second, w);
         int c = compareVersions(v, w);
-        if (op.first == "eq" && c != 0) return false;
-        if (op.first == "gt" && c <= 0) return false;
-        if (op.first == "ge" && c < 0) return false;
-        if (op.first == "lt" && c >= 0) return false;
-        if (op.first == "le" && c > 0) return false;
+        if (op.first == "eq" && c != 0) { return false; }
+        if (op.first == "gt" && c <= 0) { return false; }
+        if (op.first == "ge" && c < 0) { return false; }
+        if (op.first == "lt" && c >= 0) { return false; }
+        if (op.first == "le" && c > 0) { return false; }
     }
     return true;
 }
 
 std::string showPin(const Pin& pin) {
     std::string out = "{";
-    for (size_t i = 0; i < pin.ops.size(); ++i)
+    for (size_t i = 0; i < pin.ops.size(); ++i) {
         out += (i ? ", " : "") + pin.ops[i].first + " " + pin.ops[i].second;
+    }
     return out + "}";
 }
 
@@ -429,26 +435,29 @@ std::string showPin(const Pin& pin) {
 Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kind,
             const std::string& name) {
     const std::string where = file + ": the version pin of " + kind + " " + name;
-    if (!n.IsMap())
+    if (!n.IsMap()) {
         refuse(where + " must be an object of eq/gt/ge/lt/le, e.g. { \"ge\": \"1.0.2.7\" } "
                "(a bare string is no shorthand, spec/68 F68-115)");
+    }
     Pin pin{kind, name, {}};
     static const char* const order[] = {"eq", "gt", "ge", "lt", "le"};
     for (const auto& kv : n) {
         std::string key = kv.first.as<std::string>();
-        if (std::find(std::begin(order), std::end(order), key) == std::end(order))
+        if (std::find(std::begin(order), std::end(order), key) == std::end(order)) {
             refuse(where + ": unknown key '" + key + "' — allowed are eq, gt, ge, lt, le (spec/68 F68-115)");
+        }
     }
     for (const char* key : order) {
-        if (!n[key]) continue;
+        if (!n[key]) { continue; }
         std::string v = scalar(n[key]);
         std::vector<unsigned long> parsed;
-        if (!parseVersion(v, parsed))
+        if (!parseVersion(v, parsed)) {
             refuse(where + ": '" + v + "' is no version — dot-separated numbers, e.g. 1.0.2.7 (spec/68 F68-116)");
+        }
         pin.ops.emplace_back(key, v);
     }
-    if (pin.ops.empty()) refuse(where + " is empty (spec/68 F68-115)");
-    if (n["eq"] && pin.ops.size() > 1) refuse(where + ": eq stands alone (spec/68 F68-115)");
+    if (pin.ops.empty()) { refuse(where + " is empty (spec/68 F68-115)"); }
+    if (n["eq"] && pin.ops.size() > 1) { refuse(where + ": eq stands alone (spec/68 F68-115)"); }
     // Empty range: the highest lower bound against the lowest upper bound.
     std::vector<unsigned long> lo, hi, w;
     bool haveLo = false, haveHi = false, loStrict = false, hiStrict = false;
@@ -464,8 +473,9 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
     }
     if (haveLo && haveHi) {
         int c = compareVersions(lo, hi);
-        if (c > 0 || (c == 0 && (loStrict || hiStrict)))
+        if (c > 0 || (c == 0 && (loStrict || hiStrict))) {
             refuse(where + " admits no version: " + showPin(pin) + " (spec/68 F68-115)");
+        }
     }
     return pin;
 }
@@ -474,19 +484,19 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
 std::string firstLine(const fs::path& file) {
     std::ifstream in(file);
     std::string line;
-    if (!in || !std::getline(in, line)) return "";
-    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
+    if (!in || !std::getline(in, line)) { return ""; }
+    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) { line.pop_back(); }
     size_t at = 0;
-    while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at]))) ++at;
+    while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at]))) { ++at; }
     return line.substr(at);
 }
 
 // spec/72 F72-1: a define's value as JSON — what `--define` reads back.
 std::string toJson(const YAML::Node& n) {
-    if (!n || n.IsNull()) return "null";
+    if (!n || n.IsNull()) { return "null"; }
     if (n.IsSequence()) {
         std::string out = "[";
-        for (size_t i = 0; i < n.size(); ++i) out += (i ? "," : "") + toJson(n[i]);
+        for (size_t i = 0; i < n.size(); ++i) { out += (i ? "," : "") + toJson(n[i]); }
         return out + "]";
     }
     if (n.IsMap()) {
@@ -501,11 +511,11 @@ std::string toJson(const YAML::Node& n) {
     const std::string& s = n.Scalar();
     if (n.Tag() != "!") {   // plain: a bool or a number stays as it is
         static const std::regex num(R"(^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$)");
-        if (s == "true" || s == "false" || s == "null" || std::regex_match(s, num)) return s;
+        if (s == "true" || s == "false" || s == "null" || std::regex_match(s, num)) { return s; }
     }
     std::string out = "\"";
     for (char c : s) {
-        if (c == '"' || c == '\\') out += '\\';
+        if (c == '"' || c == '\\') { out += '\\'; }
         if (c == '\n') { out += "\\n"; continue; }
         out += c;
     }
@@ -517,8 +527,8 @@ void mergeInto(YAML::Node dst, const YAML::Node& src) {
     for (auto it = src.begin(); it != src.end(); ++it) {
         const std::string key = it->first.Scalar();
         YAML::Node here = dst[key];
-        if (here && here.IsMap() && it->second.IsMap()) mergeInto(here, it->second);
-        else dst[key] = YAML::Clone(it->second);
+        if (here && here.IsMap() && it->second.IsMap()) { mergeInto(here, it->second); }
+        else { dst[key] = YAML::Clone(it->second); }
     }
 }
 
@@ -528,7 +538,7 @@ YAML::Node loadMerged(const std::string& file, std::vector<std::string>& chain) 
     const std::string canon = fs::weakly_canonical(fs::absolute(file), ec).string();
     if (std::find(chain.begin(), chain.end(), canon) != chain.end()) {
         std::string ring;
-        for (const auto& c : chain) ring += c + " -> ";
+        for (const auto& c : chain) { ring += c + " -> "; }
         refuse("extends forms a cycle: " + ring + canon + " (spec/68 F68-135)");
     }
     chain.push_back(canon);
@@ -538,12 +548,13 @@ YAML::Node loadMerged(const std::string& file, std::vector<std::string>& chain) 
     } catch (const std::exception& e) {
         refuse(file + ": " + e.what());
     }
-    if (!d.IsMap()) refuse(file + " is no project file");
+    if (!d.IsMap()) { refuse(file + " is no project file"); }
     const std::string parent = scalar(d["extends"]);
-    if (parent.empty()) return d;
+    if (parent.empty()) { return d; }
     const fs::path base = fs::path(file).parent_path() / parent;
-    if (!fs::is_regular_file(base, ec))
+    if (!fs::is_regular_file(base, ec)) {
         refuse(file + ": extends '" + parent + "', which is not there (" + base.string() + ")");
+    }
     YAML::Node merged = YAML::Clone(loadMerged(base.string(), chain));
     merged.remove("extends");                      // neither is inherited
     merged.remove("abstract");
@@ -558,26 +569,29 @@ bool isAbstract(const YAML::Node& d) { return d["abstract"] && scalar(d["abstrac
 Config load(const std::string& file) {
     std::vector<std::string> chain;
     YAML::Node d = loadMerged(file, chain);
-    if (isAbstract(d))
+    if (isAbstract(d)) {
         refuse(file + " is abstract — build a configuration that extends it (spec/68 F68-136)");
+    }
     Config c;
     c.file = file;
     c.name = scalar(d["name"]);
-    if (c.name.empty()) refuse(file + " has no \"name\"");
+    if (c.name.empty()) { refuse(file + " has no \"name\""); }
 
     // F68-82: what no build step here can do, refused by name.
     c.outputType = scalar(d["output_type"], "executable");
     if (c.outputType != "executable" && c.outputType != "shared_lib" && c.outputType != "wasm" &&
-        c.outputType != "static_lib")
+        c.outputType != "static_lib") {
         refuse(file + ": output_type '" + c.outputType + "' is none that `aiml build` knows "
                "(executable, shared_lib, static_lib, wasm — spec/68 F68-81)");
+    }
     const bool wasm = c.outputType == "wasm";
-    if (nonEmpty(d["conan_packages"]))
+    if (nonEmpty(d["conan_packages"])) {
         refuse(file + ": conan_packages — `aiml build` fetches apt and git packages, not Conan "
                "packages (spec/68 F68-82)");
+    }
 
     // §7.2 / §7.3: the packages, read here and fetched before anything is built.
-    if (d["apt_packages"] && d["apt_packages"].IsSequence())
+    if (d["apt_packages"] && d["apt_packages"].IsSequence()) {
         for (const auto& p : d["apt_packages"]) {
             AptPkg a;
             a.name = scalar(p["name"]);
@@ -585,11 +599,13 @@ Config load(const std::string& file) {
             a.arch = scalar(p["arch"], "amd64");
             a.digest = scalar(p["digest"]);
             a.required = flag(p["required"], true);
-            if (a.name.empty() || a.version.empty())
+            if (a.name.empty() || a.version.empty()) {
                 refuse(file + ": an apt_packages entry needs \"name\" and \"version\" (spec/68 F68-100)");
+            }
             c.apt.push_back(a);
         }
-    if (d["git_packages"] && d["git_packages"].IsSequence())
+    }
+    if (d["git_packages"] && d["git_packages"].IsSequence()) {
         for (const auto& p : d["git_packages"]) {
             GitPkg g;
             g.name = scalar(p["name"]);
@@ -597,52 +613,59 @@ Config load(const std::string& file) {
             g.ref = scalar(p["ref"], "HEAD");
             g.digest = scalar(p["digest"]);
             g.required = flag(p["required"], true);
-            if (p["setup_commands"] && p["setup_commands"].IsSequence())
-                for (const auto& cmd : p["setup_commands"]) g.setup.push_back(strings(cmd));
-            if (g.name.empty() || g.repo.empty())
+            if (p["setup_commands"] && p["setup_commands"].IsSequence()) {
+                for (const auto& cmd : p["setup_commands"]) { g.setup.push_back(strings(cmd)); }
+            }
+            if (g.name.empty() || g.repo.empty()) {
                 refuse(file + ": a git_packages entry needs \"name\" and \"repo\" (spec/68 F68-105)");
+            }
             c.git.push_back(g);
         }
+    }
 
     for (const std::string& src : resolveSources(strings(d["sources"]))) {
         std::string ext = fs::path(src).extension().string();
-        if (ext != ".aiml" && ext != ".o" && !isCSource(ext))
+        if (ext != ".aiml" && ext != ".o" && !isCSource(ext)) {
             refuse(file + ": the source '" + src + "' is neither .aiml, .o nor C/C++ (.c .cc .cpp "
                    ".cxx) — spec/68 F68-82");
+        }
         // F68-88: a native object does not link into a wasm module.
-        if (wasm && ext == ".o")
+        if (wasm && ext == ".o") {
             refuse(file + ": the source '" + src + "' is a native object — a wasm build links "
                    "only what the compiler emits for wasm32 (spec/68 F68-88)");
+        }
         c.sources.push_back(src);
     }
-    if (c.sources.empty()) refuse(file + " names no sources");
+    if (c.sources.empty()) { refuse(file + " names no sources"); }
 
     // F68-87: hooks are aiml, run by the JIT.
     for (const char* stage : {"pre_compilation", "pre_linkage", "post_linkage"}) {
         std::string hook = scalar(d[stage]);
-        if (hook.empty()) continue;
-        if (fs::path(hook).extension() != ".aiml")
+        if (hook.empty()) { continue; }
+        if (fs::path(hook).extension() != ".aiml") {
             refuse(file + ": the " + stage + " hook '" + hook +
                    "' is no aiml file — port it to an .aiml hook, run by the JIT (spec/68 F68-87)");
+        }
         std::error_code ec;
-        if (!fs::is_regular_file(hook, ec))
+        if (!fs::is_regular_file(hook, ec)) {
             refuse(file + ": the " + std::string(stage) + " hook '" + hook + "' is not there");
+        }
         c.hooks[stage] = hook;
     }
 
     YAML::Node comp = d["compiler"], link = d["linker"];
     bool hasC = false;
-    for (const std::string& s : c.sources) hasC = hasC || isCSource(fs::path(s).extension().string());
+    for (const std::string& s : c.sources) { hasC = hasC || isCSource(fs::path(s).extension().string()); }
     c.compiler = expand(scalar(comp ? comp["name"] : YAML::Node(), hasC ? "cc" : "$AIML"));
     if (comp) {
-        for (const std::string& f : strings(comp["flags"])) c.compilerFlags.push_back(expand(f));
+        for (const std::string& f : strings(comp["flags"])) { c.compilerFlags.push_back(expand(f)); }
         c.langStd = scalar(comp["lang_standard"]);
     }
     c.optimization = scalar(d["optimization"], "0");
     c.debug = flag(d["debug"], true);
     c.werror = flag(d["werror"], false);
-    if (d["warnings"] && d["warnings"].IsSequence()) c.warnings = strings(d["warnings"]);
-    else c.warnings = {"all", "extra"};
+    if (d["warnings"] && d["warnings"].IsSequence()) { c.warnings = strings(d["warnings"]); }
+    else { c.warnings = {"all", "extra"}; }
     if (d["jobs"] && d["jobs"].IsScalar()) {
         try { c.jobs = d["jobs"].as<int>(); } catch (const std::exception&) {}
     }
@@ -650,15 +673,17 @@ Config load(const std::string& file) {
     // a neighbour; the rest of `dependencies` is not the build's.  A key that is absent
     // or explicitly null is no pin (F68-115): exodus writes compiler.version: null when
     // the compiler is unpinned, and yaml-cpp reports that null node as defined.
-    if (comp && comp["version"] && !comp["version"].IsNull())
+    if (comp && comp["version"] && !comp["version"].IsNull()) {
         c.pins.push_back(readPin(comp["version"], file, "compiler", "aiml"));
-    if (d["dependencies"] && d["dependencies"].IsSequence())
+    }
+    if (d["dependencies"] && d["dependencies"].IsSequence()) {
         for (const auto& dep : d["dependencies"]) {
-            if (!dep.IsMap() || !dep["version"] || dep["version"].IsNull()) continue;
+            if (!dep.IsMap() || !dep["version"] || dep["version"].IsNull()) { continue; }
             std::string dn = scalar(dep["name"]);
-            if (dn.empty()) refuse(file + ": a dependency with a version pin has no \"name\"");
+            if (dn.empty()) { refuse(file + ": a dependency with a version pin has no \"name\""); }
             c.pins.push_back(readPin(dep["version"], file, "dependency", dn));
         }
+    }
 
     // F68-88: emscripten links a wasm build — $EMCC, else em++ from PATH.  em++
     // (not emcc) is the C++ driver: the runtime and the compiler's emitted code
@@ -669,35 +694,38 @@ Config load(const std::string& file) {
         const char* em = std::getenv("EMCC");
         defaultLinker = em && *em ? em : "em++";
     }
-    if (c.outputType == "static_lib") defaultLinker = "ar";     // F68-113
+    if (c.outputType == "static_lib") { defaultLinker = "ar"; }     // F68-113
     c.linker = expand(scalar(link ? link["name"] : YAML::Node(), defaultLinker));
     if (link) {
-        for (const std::string& f : strings(link["flags"])) c.linkerFlags.push_back(expand(f));
+        for (const std::string& f : strings(link["flags"])) { c.linkerFlags.push_back(expand(f)); }
         c.libraries = strings(link["libraries"]);
-        for (const std::string& p : strings(link["library_paths"])) c.libraryPaths.push_back(expand(p));
+        for (const std::string& p : strings(link["library_paths"])) { c.libraryPaths.push_back(expand(p)); }
         c.rpath = flag(link["rpath"], true);
-        if (!scalar(link["script"]).empty()) c.script = expand(scalar(link["script"]));
-        if (!scalar(link["map_file"]).empty()) c.mapFile = expand(scalar(link["map_file"]));
+        if (!scalar(link["script"]).empty()) { c.script = expand(scalar(link["script"])); }
+        if (!scalar(link["map_file"]).empty()) { c.mapFile = expand(scalar(link["map_file"])); }
     }
-    for (const std::string& p : strings(d["asset_directories"])) c.assets.push_back(expand(p));
-    for (const std::string& p : strings(d["search_paths"])) c.includes.push_back("-I" + expand(p));
-    if (d["defines"] && d["defines"].IsMap())
+    for (const std::string& p : strings(d["asset_directories"])) { c.assets.push_back(expand(p)); }
+    for (const std::string& p : strings(d["search_paths"])) { c.includes.push_back("-I" + expand(p)); }
+    if (d["defines"] && d["defines"].IsMap()) {
         for (const auto& kv : d["defines"]) {
             std::string k = kv.first.as<std::string>(), v = scalar(kv.second);
             c.defines.push_back(v.empty() ? "-D" + k : "-D" + k + "=" + v);
             c.aimlDefines.push_back("--define=" + k + "=" + toJson(kv.second));   // spec/72 F72-1
         }
+    }
     c.inCwd = flag(d["artifact_in_cwd"], false);
-    if (d["env"] && d["env"].IsMap())
-        for (const auto& kv : d["env"])
+    if (d["env"] && d["env"].IsMap()) {
+        for (const auto& kv : d["env"]) {
             c.env.push_back(kv.first.as<std::string>() + "=" + expand(scalar(kv.second)));
+        }
+    }
     c.entrypoint = expand(scalar(d["entrypoint"]));   // spec/75 F75-1
     return c;
 }
 
 std::string safeName(const std::string& name) {
     std::string out;
-    for (char ch : name) out += (std::isalnum(static_cast<unsigned char>(ch)) || ch == '-' || ch == '_' || ch == '.') ? ch : '_';
+    for (char ch : name) { out += (std::isalnum(static_cast<unsigned char>(ch)) || ch == '-' || ch == '_' || ch == '.') ? ch : '_'; }
     return out.empty() ? "project" : out;
 }
 
@@ -706,9 +734,10 @@ std::string safeName(const std::string& name) {
 std::vector<fs::path> debsIn(const fs::path& dir) {
     std::vector<fs::path> out;
     std::error_code ec;
-    if (!fs::is_directory(dir, ec)) return out;
-    for (const auto& ent : fs::directory_iterator(dir, ec))
-        if (ent.path().extension() == ".deb") out.push_back(ent.path());
+    if (!fs::is_directory(dir, ec)) { return out; }
+    for (const auto& ent : fs::directory_iterator(dir, ec)) {
+        if (ent.path().extension() == ".deb") { out.push_back(ent.path()); }
+    }
     std::sort(out.begin(), out.end());
     return out;
 }
@@ -718,20 +747,23 @@ void unpackDeb(const fs::path& deb, const fs::path& payload, const std::string& 
     std::error_code ec;
     fs::create_directories(payload, ec);
     if (!which("dpkg-deb").empty()) {
-        if (spawnWait({"dpkg-deb", "-x", deb.string(), payload.string()}, {}, "", false) == 0) return;
+        if (spawnWait({"dpkg-deb", "-x", deb.string(), payload.string()}, {}, "", false) == 0) { return; }
         refuse(what + ": dpkg-deb -x " + deb.string() + " failed");
     }
     fs::path tmp = payload.parent_path() / "_unpack";
     fs::remove_all(tmp, ec);
     fs::create_directories(tmp, ec);
-    if (spawnWait({"ar", "x", fs::absolute(deb).string()}, {}, tmp.string(), false) != 0)
+    if (spawnWait({"ar", "x", fs::absolute(deb).string()}, {}, tmp.string(), false) != 0) {
         refuse(what + ": neither dpkg-deb nor `ar x` could unpack " + deb.string());
+    }
     fs::path data;
-    for (const auto& ent : fs::directory_iterator(tmp, ec))
-        if (ent.path().filename().string().rfind("data.tar", 0) == 0) data = ent.path();
-    if (data.empty()) refuse(what + ": " + deb.string() + " has no data.tar member");
-    if (spawnWait({"tar", "-xf", data.string(), "-C", payload.string()}, {}, "", false) != 0)
+    for (const auto& ent : fs::directory_iterator(tmp, ec)) {
+        if (ent.path().filename().string().rfind("data.tar", 0) == 0) { data = ent.path(); }
+    }
+    if (data.empty()) { refuse(what + ": " + deb.string() + " has no data.tar member"); }
+    if (spawnWait({"tar", "-xf", data.string(), "-C", payload.string()}, {}, "", false) != 0) {
         refuse(what + ": tar could not unpack " + data.string());
+    }
     fs::remove_all(tmp, ec);
 }
 
@@ -748,8 +780,9 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     if (fs::is_directory(dir / "payload", ec) && !debs.empty()) {
         std::string got = venv::sha256File(debs.front().string());
         if (p.digest.empty() || got == p.digest) {
-            if (p.digest.empty())
+            if (p.digest.empty()) {
                 say("  apt " + what + " has no digest — pin \"digest\": \"" + got + "\" (spec/68 F68-100b)");
+            }
             return true;
         }
         stale = true;
@@ -760,23 +793,23 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     fs::path dl = work / "_download";
     fs::remove_all(work, ec);
     fs::create_directories(dl, ec);
-    if (ec) refuse("cannot make " + dl.string() + ": " + ec.message());
+    if (ec) { refuse("cannot make " + dl.string() + ": " + ec.message()); }
     auto keep = stale ? std::string(" — the cached entry " + dir.string() + " is left as it was") : std::string();
 
     // The mirror first: fast, and apt-get download needs no root.
     std::string fromWhere;
     if (!which("apt-get").empty()) {
         int rc = spawnWait({"apt-get", "download", what}, {}, dl.string(), true);
-        if (rc == 0 && !debsIn(dl).empty()) fromWhere = "the mirror";
+        if (rc == 0 && !debsIn(dl).empty()) { fromWhere = "the mirror"; }
     }
     std::string tried = "apt-get download " + what;
     if (fromWhere.empty()) {
         const char* baseEnv = std::getenv("AIML_DEB_URL");
         std::string base = baseEnv && *baseEnv ? baseEnv : kLaunchpad;
-        while (!base.empty() && base.back() == '/') base.pop_back();
+        while (!base.empty() && base.back() == '/') { base.pop_back(); }
         std::string bare = p.version.find(':') == std::string::npos ? p.version : p.version.substr(p.version.find(':') + 1);
         std::vector<std::string> arches = {p.arch};
-        if (p.arch != "all") arches.push_back("all");
+        if (p.arch != "all") { arches.push_back("all"); }
         for (const std::string& a : arches) {
             std::string fname = p.name + "_" + bare + "_" + a + ".deb";
             std::string url = base + "/" + fname, err;
@@ -796,13 +829,13 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     // up this way (and the mirror/archive were its only sources anyway).
     if (fromWhere.empty() && !p.digest.empty()) {
         const char* kurl = std::getenv("AIML_KONTOR_URL");
-        if (!kurl || !*kurl) kurl = std::getenv("KONTOR_URL");
+        if (!kurl || !*kurl) { kurl = std::getenv("KONTOR_URL"); }
         if (kurl && *kurl) {
             std::string base = kurl;
-            while (!base.empty() && base.back() == '/') base.pop_back();
+            while (!base.empty() && base.back() == '/') { base.pop_back(); }
             std::string url = base + "/generic/apt/" + p.name + "/" + p.arch + "/" + p.digest + ".deb";
             std::string fname = p.name + "_" + p.arch + ".deb", err;
-            if (venv::download(url, (dl / fname).string(), err)) fromWhere = "kontor " + url;
+            if (venv::download(url, (dl / fname).string(), err)) { fromWhere = "kontor " + url; }
             else { fs::remove(dl / fname, ec); tried += ", " + url; }
         }
     }
@@ -825,10 +858,11 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     unpackDeb(deb, work / "payload", "apt " + what);
     fs::remove_all(dir, ec);
     fs::rename(work, dir, ec);
-    if (ec) refuse("cannot move the fetched " + what + " to " + dir.string() + ": " + ec.message());
+    if (ec) { refuse("cannot move the fetched " + what + " to " + dir.string() + ": " + ec.message()); }
     say("  apt " + what + " from " + fromWhere);
-    if (p.digest.empty())
+    if (p.digest.empty()) {
         say("  apt " + what + " has no digest — pin \"digest\": \"" + got + "\" (spec/68 F68-100b)");
+    }
     return true;
 }
 
@@ -836,17 +870,19 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
 void repairLinks(const std::vector<fs::path>& payloads) {
     std::map<std::string, fs::path> index;
     std::error_code ec;
-    for (const fs::path& pl : payloads)
+    for (const fs::path& pl : payloads) {
         for (auto it = fs::recursive_directory_iterator(pl, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             std::error_code e2;
-            if (fs::is_regular_file(it->path(), e2))        // a file, or a working link to one
+            if (fs::is_regular_file(it->path(), e2)) {        // a file, or a working link to one
                 index.emplace(it->path().filename().string(), it->path());
+            }
         }
-    for (const fs::path& pl : payloads)
+    }
+    for (const fs::path& pl : payloads) {
         for (auto it = fs::recursive_directory_iterator(pl, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             std::error_code e2;
             const fs::path link = it->path();
-            if (!fs::is_symlink(fs::symlink_status(link, e2)) || fs::exists(link, e2)) continue;
+            if (!fs::is_symlink(fs::symlink_status(link, e2)) || fs::exists(link, e2)) { continue; }
             fs::path target = fs::read_symlink(link, e2);
             auto hit = index.find(target.filename().string());
             fs::remove(link, e2);
@@ -857,25 +893,26 @@ void repairLinks(const std::vector<fs::path>& payloads) {
                     ": its runtime package is not in the configuration (spec/68 F68-100d)");
             }
         }
+    }
 }
 
 // ── §7.3: git packages ────────────────────────────────────────────────────
 
 std::string trim(std::string s) {
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) { s.pop_back(); }
     size_t i = 0;
-    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) ++i;
+    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) { ++i; }
     return s.substr(i);
 }
 
 std::string gitHead(const fs::path& dir) {
     std::string out;
-    if (spawnWait({"git", "-C", dir.string(), "rev-parse", "HEAD"}, {}, "", true, &out) != 0) return "";
+    if (spawnWait({"git", "-C", dir.string(), "rev-parse", "HEAD"}, {}, "", true, &out) != 0) { return ""; }
     return trim(out);
 }
 
 bool ensureGit(const GitPkg& g, const fs::path& cache) {
-    if (which("git").empty()) refuse("git_packages need git, and there is no git on PATH (spec/68 F68-105)");
+    if (which("git").empty()) { refuse("git_packages need git, and there is no git on PATH (spec/68 F68-105)"); }
     std::error_code ec;
     fs::path base = cache / "git" / g.name;
     fs::path dir = g.digest.empty() ? fs::path() : base / g.digest;
@@ -913,22 +950,24 @@ bool ensureGit(const GitPkg& g, const fs::path& cache) {
             }
         }
         if (head.empty()) { fs::remove_all(tmp, ec); return failOrSkip("the clone has no HEAD"); }
-        if (g.digest.empty())
+        if (g.digest.empty()) {
             say("  git " + g.name + " has no digest — pin \"digest\": \"" + head + "\" (spec/68 F68-105)");
+        }
         dir = base / head;
-        if (fs::is_directory(dir, ec)) fs::remove_all(tmp, ec);
-        else fs::rename(tmp, dir, ec);
-        if (ec) refuse("cannot move the clone to " + dir.string() + ": " + ec.message());
+        if (fs::is_directory(dir, ec)) { fs::remove_all(tmp, ec); }
+        else { fs::rename(tmp, dir, ec); }
+        if (ec) { refuse("cannot move the clone to " + dir.string() + ": " + ec.message()); }
     }
     // F68-106: the setup commands, until they have all succeeded once.
     fs::path marker = dir / ".aiml_setup_done";
     if (!g.setup.empty() && !fs::exists(marker, ec)) {
         for (const auto& cmd : g.setup) {
-            if (cmd.empty()) continue;
+            if (cmd.empty()) { continue; }
             say(show(cmd));
             int rc = spawnWait(cmd, {}, dir.string(), false);
-            if (rc != 0)
+            if (rc != 0) {
                 return failOrSkip("the setup command '" + cmd[0] + "' failed (exit " + std::to_string(rc) + ")");
+            }
         }
         std::ofstream(marker) << "done\n";
     }
@@ -940,13 +979,14 @@ bool ensureGit(const GitPkg& g, const fs::path& cache) {
 }
 
 void fetchPackages(const Config& c) {
-    if (c.apt.empty() && c.git.empty()) return;
+    if (c.apt.empty() && c.git.empty()) { return; }
     fs::path cache = cacheRoot();
     std::vector<fs::path> payloads;
-    for (const AptPkg& p : c.apt)
-        if (ensureApt(p, cache)) payloads.push_back(cache / "apt" / p.name / p.arch / p.version / "payload");
-    if (!payloads.empty()) repairLinks(payloads);
-    for (const GitPkg& g : c.git) ensureGit(g, cache);
+    for (const AptPkg& p : c.apt) {
+        if (ensureApt(p, cache)) { payloads.push_back(cache / "apt" / p.name / p.arch / p.version / "payload"); }
+    }
+    if (!payloads.empty()) { repairLinks(payloads); }
+    for (const GitPkg& g : c.git) { ensureGit(g, cache); }
 }
 
 // F68-102: a ':' in a library path splits the RUNPATH; inside the cache it gets a
@@ -959,7 +999,7 @@ std::string rpathEntry(const std::string& dir) {
     std::error_code eca;
     fs::path absDir = fs::absolute(fs::path(dir), eca).lexically_normal();
     std::string abs = eca ? fs::path(dir).lexically_normal().string() : absDir.string();
-    if (abs.find(':') == std::string::npos) return abs;
+    if (abs.find(':') == std::string::npos) { return abs; }
     fs::path cache = fs::absolute(cacheRoot(), eca).lexically_normal();
     fs::path real = absDir;
     fs::path rel = real.lexically_relative(cache);
@@ -970,12 +1010,12 @@ std::string rpathEntry(const std::string& dir) {
     fs::path alias = cache / "rpath";
     for (const auto& part : rel) {
         std::string s = part.string(), esc;
-        for (char ch : s) esc += ch == ':' ? std::string("%3a") : std::string(1, ch);
+        for (char ch : s) { esc += ch == ':' ? std::string("%3a") : std::string(1, ch); }
         alias /= esc;
     }
     std::error_code ec;
     if (fs::is_symlink(fs::symlink_status(alias, ec))) {
-        if (fs::read_symlink(alias, ec) == real) return alias.string();
+        if (fs::read_symlink(alias, ec) == real) { return alias.string(); }
         fs::remove(alias, ec);
     } else if (fs::exists(alias, ec)) {
         say("  " + alias.string() + " exists and is no link — " + dir + " not added to the rpath");
@@ -993,17 +1033,17 @@ std::string rpathEntry(const std::string& dir) {
 // The first x.y.z in a text, "" when there is none.
 std::string firstVersion(const std::string& text) {
     for (size_t i = 0; i < text.size(); ++i) {
-        if (!std::isdigit(static_cast<unsigned char>(text[i]))) continue;
-        if (i > 0 && (std::isalnum(static_cast<unsigned char>(text[i - 1])) || text[i - 1] == '.')) continue;
+        if (!std::isdigit(static_cast<unsigned char>(text[i]))) { continue; }
+        if (i > 0 && (std::isalnum(static_cast<unsigned char>(text[i - 1])) || text[i - 1] == '.')) { continue; }
         size_t j = i;
         int dots = 0;
         while (j < text.size() && (std::isdigit(static_cast<unsigned char>(text[j])) || text[j] == '.')) {
-            if (text[j] == '.') ++dots;
+            if (text[j] == '.') { ++dots; }
             ++j;
         }
         std::string cand = text.substr(i, j - i);
         while (!cand.empty() && cand.back() == '.') { cand.pop_back(); --dots; }
-        if (dots == 2) return cand;
+        if (dots == 2) { return cand; }
         i = j;
     }
     return "";
@@ -1016,22 +1056,24 @@ void checkEmsdk(const Config& c, const std::string& file) {
     for (const std::string& p : c.libraryPaths) {
         std::error_code ec;
         fs::path stamp = fs::path(p) / "emsdk.version";
-        if (!fs::is_regular_file(fs::path(p) / "libaiml_wasm.a", ec) || !fs::is_regular_file(stamp, ec))
+        if (!fs::is_regular_file(fs::path(p) / "libaiml_wasm.a", ec) || !fs::is_regular_file(stamp, ec)) {
             continue;
+        }
         std::ifstream in(stamp);
         std::string want;
         std::getline(in, want);
         want = firstVersion(want);
-        if (want.empty()) continue;
+        if (want.empty()) { continue; }
         std::string out;
         int rc = spawnWait({c.linker, "--version"}, c.env, "", false, &out);
-        if (rc == 127) refuse(file + ": the linker '" + c.linker + "' could not be run (not on PATH? "
-                              "activate emsdk " + want + ", or set $EMCC)");
+        if (rc == 127) { refuse(file + ": the linker '" + c.linker + "' could not be run (not on PATH? "
+                              "activate emsdk " + want + ", or set $EMCC)"); }
         std::string have = firstVersion(out);
-        if (have != want)
+        if (have != want) {
             refuse(file + ": " + p + "/libaiml_wasm.a was built with emsdk " + want + ", but '" +
                    c.linker + "' is " + (have.empty() ? std::string("of no version it names") : have) +
                    " — activate emsdk " + want + " (spec/68 F68-89)");
+        }
         return;
     }
 }
@@ -1039,7 +1081,7 @@ void checkEmsdk(const Config& c, const std::string& file) {
 // F68-117/F68-118: every pin is checked before anything is compiled; a mismatch is one
 // line on stderr in a fixed form and does not stop the build.
 void checkPins(const Config& c) {
-    if (c.pins.empty()) return;
+    if (c.pins.empty()) { return; }
     std::map<std::string, std::string> installed;   // tool → version, from the active venv
     std::string root = venvRoot();
     bool haveRecord = false;
@@ -1049,8 +1091,9 @@ void checkPins(const Config& c) {
         if (fs::is_regular_file(rec, ec)) {
             try {
                 YAML::Node tools = YAML::LoadFile(rec.string())["tools"];
-                if (tools && tools.IsMap())
-                    for (const auto& kv : tools) installed[kv.first.as<std::string>()] = scalar(kv.second["version"]);
+                if (tools && tools.IsMap()) {
+                    for (const auto& kv : tools) { installed[kv.first.as<std::string>()] = scalar(kv.second["version"]); }
+                }
             } catch (const std::exception&) {}
         }
         haveRecord = true;
@@ -1060,24 +1103,24 @@ void checkPins(const Config& c) {
         if (pin.kind == "compiler") {
             // The aiml compiler: c.compiler, unless C/C++ sources made that the C compiler.
             bool hasC = false;
-            for (const std::string& s : c.sources) hasC = hasC || isCSource(fs::path(s).extension().string());
+            for (const std::string& s : c.sources) { hasC = hasC || isCSource(fs::path(s).extension().string()); }
             std::string comp = hasC ? compilerFromEnv() : c.compiler;
-            if (!comp.empty() && comp.find('/') == std::string::npos) comp = which(comp);
+            if (!comp.empty() && comp.find('/') == std::string::npos) { comp = which(comp); }
             std::error_code ec;
             fs::path real = comp.empty() ? fs::path() : fs::weakly_canonical(fs::path(comp), ec);
             fs::path stamp = real.parent_path().parent_path() / "lib" / "aiml.version";
             found = comp.empty() ? "" : firstLine(stamp);
-            if (found.empty()) reason = "no " + stamp.string() + " — not a released compiler";
+            if (found.empty()) { reason = "no " + stamp.string() + " — not a released compiler"; }
         } else {
             auto it = installed.find(pin.name);
-            if (!haveRecord) reason = "no venv to look in";
-            else if (it == installed.end()) reason = "not installed in " + root;
-            else found = it->second;
-            if (reason.empty() && found.empty()) reason = "installed without a version";
+            if (!haveRecord) { reason = "no venv to look in"; }
+            else if (it == installed.end()) { reason = "not installed in " + root; }
+            else { found = it->second; }
+            if (reason.empty() && found.empty()) { reason = "installed without a version"; }
         }
         std::vector<unsigned long> v;
-        if (reason.empty() && !parseVersion(found, v)) reason = "not a released version";
-        if (reason.empty() && admits(pin, v)) continue;
+        if (reason.empty() && !parseVersion(found, v)) { reason = "not a released version"; }
+        if (reason.empty() && admits(pin, v)) { continue; }
         std::cerr << "aiml: version-mismatch " << pin.kind << " " << pin.name << " "
                   << (found.empty() ? "none" : found) << " not in " << showPin(pin) << " ("
                   << c.file << ")" << (reason.empty() ? "" : " — " + reason) << std::endl;
@@ -1096,7 +1139,7 @@ fs::file_time_type mtime(const fs::path& p, bool& exists) {
 // The files a .d (Makefile format) names after its first ':'.
 std::vector<std::string> depfile(const fs::path& d) {
     std::ifstream in(d);
-    if (!in) return {};
+    if (!in) { return {}; }
     std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     std::string flat;
     for (size_t i = 0; i < all.size(); ++i) {
@@ -1107,12 +1150,12 @@ std::vector<std::string> depfile(const fs::path& d) {
     size_t nl = flat.find('\n');
     std::string rule = nl == std::string::npos ? flat : flat.substr(0, nl);
     size_t colon = rule.find(": ");
-    if (colon == std::string::npos) colon = rule.find(':');
-    if (colon == std::string::npos) return {};
+    if (colon == std::string::npos) { colon = rule.find(':'); }
+    if (colon == std::string::npos) { return {}; }
     std::vector<std::string> out;
     std::stringstream ss(rule.substr(colon + 1));
     std::string w;
-    while (ss >> w) out.push_back(w);
+    while (ss >> w) { out.push_back(w); }
     return out;
 }
 
@@ -1120,17 +1163,17 @@ std::vector<std::string> depfile(const fs::path& d) {
 bool upToDate(const fs::path& src, const fs::path& obj, const Config& c) {
     bool have = false, e = false;
     auto objT = mtime(obj, have);
-    if (!have) return false;
-    if (mtime(src, e) > objT || !e) return false;
-    if (mtime(c.file, e) > objT && e) return false;
-    if (c.compiler.find('/') != std::string::npos && mtime(c.compiler, e) > objT && e) return false;
+    if (!have) { return false; }
+    if (mtime(src, e) > objT || !e) { return false; }
+    if (mtime(c.file, e) > objT && e) { return false; }
+    if (c.compiler.find('/') != std::string::npos && mtime(c.compiler, e) > objT && e) { return false; }
     fs::path d = obj;
     d.replace_extension(".d");
     std::error_code ec;
-    if (!fs::is_regular_file(d, ec)) return false;
+    if (!fs::is_regular_file(d, ec)) { return false; }
     for (const std::string& dep : depfile(d)) {
         auto t = mtime(dep, e);
-        if (!e || t > objT) return false;
+        if (!e || t > objT) { return false; }
     }
     return true;
 }
@@ -1140,11 +1183,11 @@ std::vector<std::string> cCompileLine(const Config& c, const std::string& src, c
     cmd.insert(cmd.end(), c.compilerFlags.begin(), c.compilerFlags.end());
     cmd.insert(cmd.end(), {"-c", fs::absolute(src).lexically_normal().string(), "-o", obj.string(), "-MMD", "-MP"});
     std::string ext = fs::path(src).extension().string();
-    if (!c.langStd.empty()) cmd.push_back((ext == ".c" ? "-std=c" : "-std=c++") + c.langStd);
+    if (!c.langStd.empty()) { cmd.push_back((ext == ".c" ? "-std=c" : "-std=c++") + c.langStd); }
     cmd.push_back("-O" + c.optimization);
-    if (c.debug) cmd.push_back("-g");
-    for (const std::string& w : c.warnings) cmd.push_back("-W" + w);
-    if (c.werror) cmd.push_back("-Werror");
+    if (c.debug) { cmd.push_back("-g"); }
+    for (const std::string& w : c.warnings) { cmd.push_back("-W" + w); }
+    if (c.werror) { cmd.push_back("-Werror"); }
     cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
     cmd.insert(cmd.end(), c.defines.begin(), c.defines.end());
     return cmd;
@@ -1161,11 +1204,11 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
         fs::path obj = dir / fs::path(src).lexically_normal().replace_extension(".o");
         objects.push_back(obj.string());
         fs::create_directories(obj.parent_path(), ec);
-        if (upToDate(src, obj, c)) say("  " + src + " is up to date");
-        else todo.push_back({src, obj});
+        if (upToDate(src, obj, c)) { say("  " + src + " is up to date"); }
+        else { todo.push_back({src, obj}); }
     }
-    if (todo.empty()) return objects;
-    if (jobs <= 0) jobs = static_cast<int>(std::max(1U, std::thread::hardware_concurrency()));
+    if (todo.empty()) { return objects; }
+    if (jobs <= 0) { jobs = static_cast<int>(std::max(1U, std::thread::hardware_concurrency())); }
     jobs = std::min<int>(jobs, static_cast<int>(todo.size()));
     std::atomic<size_t> next{0};
     std::atomic<bool> failed{false};
@@ -1174,9 +1217,9 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
     std::mutex failMutex;
     auto worker = [&]() {
         for (;;) {
-            if (failed) return;
+            if (failed) { return; }
             size_t i = next++;
-            if (i >= todo.size()) return;
+            if (i >= todo.size()) { return; }
             std::vector<std::string> cmd = cCompileLine(c, todo[i].src, todo[i].obj);
             say(show(cmd));
             int rc = spawnWait(cmd, c.env, "", false);
@@ -1189,10 +1232,10 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
         }
     };
     std::vector<std::thread> pool;
-    for (int i = 0; i < jobs; ++i) pool.emplace_back(worker);
-    for (auto& th : pool) th.join();
+    for (int i = 0; i < jobs; ++i) { pool.emplace_back(worker); }
+    for (auto& th : pool) { th.join(); }
     if (failed) {
-        if (failedRc == 127) refuse(file + ": compiling " + failedSrc + ": '" + c.compiler + "' could not be run (not on PATH?)");
+        if (failedRc == 127) { refuse(file + ": compiling " + failedSrc + ": '" + c.compiler + "' could not be run (not on PATH?)"); }
         refuse(file + ": compiling " + failedSrc + " failed (exit " + std::to_string(failedRc) + ")");
     }
     return objects;
@@ -1210,30 +1253,30 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
     std::vector<std::string> cSrcs, aimlSrcs, givenObjs;
     for (const std::string& src : c.sources) {
         std::string ext = fs::path(src).extension().string();
-        if (ext == ".o") givenObjs.push_back(fs::absolute(src).string());
-        else if (isCSource(ext)) cSrcs.push_back(src);
-        else aimlSrcs.push_back(src);
+        if (ext == ".o") { givenObjs.push_back(fs::absolute(src).string()); }
+        else if (isCSource(ext)) { cSrcs.push_back(src); }
+        else { aimlSrcs.push_back(src); }
     }
     // F68-83/112: a pure aiml build empties its directory; with C/C++ sources the
     // directory stays (incremental), and the aiml objects get an emptied one of their own.
     fs::path aimlDir = cSrcs.empty() ? dir : dir / "aiml";
-    if (cSrcs.empty()) fs::remove_all(dir, ec);
-    else fs::remove_all(aimlDir, ec);
+    if (cSrcs.empty()) { fs::remove_all(dir, ec); }
+    else { fs::remove_all(aimlDir, ec); }
     fs::create_directories(dir, ec);
-    if (ec) refuse("cannot make " + dir.string() + ": " + ec.message());
+    if (ec) { refuse("cannot make " + dir.string() + ": " + ec.message()); }
 
     const bool wasm = c.outputType == "wasm";
     std::string outName = c.name;                              // F68-84
     std::string bare = c.name.rfind("lib", 0) == 0 ? c.name.substr(3) : c.name;
-    if (c.outputType == "shared_lib") outName = "lib" + bare + ".so";
-    if (c.outputType == "static_lib") outName = "lib" + bare + ".a";   // F68-113
-    if (wasm) outName = c.name + ".html";                      // F68-88: emcc writes .html, .js, .wasm
-    if (wasm) checkEmsdk(c, file);
+    if (c.outputType == "shared_lib") { outName = "lib" + bare + ".so"; }
+    if (c.outputType == "static_lib") { outName = "lib" + bare + ".a"; }   // F68-113
+    if (wasm) { outName = c.name + ".html"; }                      // F68-88: emcc writes .html, .js, .wasm
+    if (wasm) { checkEmsdk(c, file); }
     fs::path output = (c.inCwd ? cwd : dir) / outName;
 
     auto hook = [&](const char* stage) {
         auto it = c.hooks.find(stage);
-        if (it == c.hooks.end()) return;
+        if (it == c.hooks.end()) { return; }
         std::vector<std::string> env = c.env;
         env.push_back(std::string("AIML_BUILD_STAGE=") + stage);
         env.push_back("AIML_BUILD_CONFIG=" + c.file);
@@ -1241,7 +1284,7 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
         env.push_back("AIML_BUILD_DIR=" + dir.string());
         env.push_back("AIML_BUILD_OUTPUT=" + output.string());
         std::string aimlc = c.compiler;
-        if (!cSrcs.empty()) aimlc = compilerFromEnv();         // a hook is aiml, whatever compiles C
+        if (!cSrcs.empty()) { aimlc = compilerFromEnv(); }         // a hook is aiml, whatever compiles C
         run({aimlc, it->second}, env, file + ": the " + std::string(stage) + " hook " + it->second);
     };
 
@@ -1253,7 +1296,7 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
     }
     if (!aimlSrcs.empty()) {
         std::string aimlc = cSrcs.empty() ? c.compiler : compilerFromEnv();
-        if (aimlc.empty()) refuse(file + ": .aiml sources need $AIML (spec/68 F68-21)");
+        if (aimlc.empty()) { refuse(file + ": .aiml sources need $AIML (spec/68 F68-21)"); }
         fs::create_directories(aimlDir, ec);
         for (const std::string& src : aimlSrcs) {
             fs::path obj = aimlDir / fs::path(src).lexically_normal().replace_extension(wasm ? ".ll" : ".o");
@@ -1266,7 +1309,7 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
             }
             if (!c.assets.empty()) {
                 std::string roots = "--asset-roots=";
-                for (size_t i = 0; i < c.assets.size(); ++i) roots += (i ? "," : "") + c.assets[i];
+                for (size_t i = 0; i < c.assets.size(); ++i) { roots += (i ? "," : "") + c.assets[i]; }
                 cmd.push_back(roots);
             }
             cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
@@ -1277,8 +1320,9 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
         // For wasm the compiler writes LLVM IR (.ll) — the module and its imports.
         const std::string objExt = wasm ? ".ll" : ".o";
         std::vector<std::string> built;
-        for (const auto& ent : fs::recursive_directory_iterator(aimlDir, ec))
-            if (ent.is_regular_file() && ent.path().extension() == objExt) built.push_back(ent.path().string());
+        for (const auto& ent : fs::recursive_directory_iterator(aimlDir, ec)) {
+            if (ent.is_regular_file() && ent.path().extension() == objExt) { built.push_back(ent.path().string()); }
+        }
         std::sort(built.begin(), built.end());
         objects.insert(objects.end(), built.begin(), built.end());
     }
@@ -1295,26 +1339,26 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
         cmd.insert(cmd.end(), objects.begin(), objects.end());
         cmd.push_back("-o");
         cmd.push_back(output.string());
-        if (c.outputType == "shared_lib") cmd.push_back("-shared");
+        if (c.outputType == "shared_lib") { cmd.push_back("-shared"); }
         if (wasm) {                                            // F68-88: assets go into the bundle
-            for (const std::string& a : c.assets) cmd.push_back("--preload-file=" + a);
+            for (const std::string& a : c.assets) { cmd.push_back("--preload-file=" + a); }
             // F68-128: the compiler's venv asset root, under the absolute path the
             // module registers its files by.
             std::string venvAssets = compilerVenvAssets(compilerFromEnv());
-            if (!venvAssets.empty()) cmd.push_back("--preload-file=" + venvAssets + "@" + venvAssets);
+            if (!venvAssets.empty()) { cmd.push_back("--preload-file=" + venvAssets + "@" + venvAssets); }
         }
         cmd.insert(cmd.end(), c.linkerFlags.begin(), c.linkerFlags.end());
-        if (!c.script.empty()) cmd.push_back("-T" + c.script);
-        if (!c.mapFile.empty()) cmd.push_back("-Wl,-Map=" + c.mapFile);
+        if (!c.script.empty()) { cmd.push_back("-T" + c.script); }
+        if (!c.mapFile.empty()) { cmd.push_back("-Wl,-Map=" + c.mapFile); }
         for (const std::string& p : c.libraryPaths) {
             cmd.push_back("-L" + p);
             // A wasm module has no RUNPATH: it loads nothing at run time.
             if (c.rpath && !wasm) {
                 std::string entry = rpathEntry(p);
-                if (!entry.empty()) cmd.push_back("-Wl,-rpath," + entry);
+                if (!entry.empty()) { cmd.push_back("-Wl,-rpath," + entry); }
             }
         }
-        for (const std::string& l : c.libraries) cmd.push_back("-l" + l);
+        for (const std::string& l : c.libraries) { cmd.push_back("-l" + l); }
     }
     run(cmd, c.env, file + ": linking " + outName);
     hook("post_linkage");
@@ -1352,7 +1396,7 @@ int runEntrypoint(const Config& c, const std::vector<std::string>& args) {
         cmd.push_back(src + c.entrypoint);
         cmd.push_back("aiml-entrypoint");   // $0
     }
-    for (const std::string& a : args) cmd.push_back(a);
+    for (const std::string& a : args) { cmd.push_back(a); }
     say("running entrypoint of " + c.name);
     return spawnWait(cmd, c.env, "", false);
 }
@@ -1380,7 +1424,7 @@ int usage() {
 // (cCompileLine), so the database and the real build never disagree.
 static std::string jsonString(const std::string& s) {
     std::string o = "\"";
-    for (char ch : s)
+    for (char ch : s) {
         switch (ch) {
             case '"':  o += "\\\""; break;
             case '\\': o += "\\\\"; break;
@@ -1389,6 +1433,7 @@ static std::string jsonString(const std::string& s) {
             case '\t': o += "\\t";  break;
             default:   o += ch;     break;
         }
+    }
     return o + "\"";
 }
 
@@ -1408,7 +1453,7 @@ int compileCommands(const std::vector<std::string>& configs, const std::string& 
         // The objects land where `aiml build` puts them: out/<name>/<src>.o (F68-83).
         fs::path dir = cwd / "out" / safeName(c.name);
         for (const std::string& src : c.sources) {
-            if (!isCSource(fs::path(src).extension().string())) continue;   // clangd reads C/C++ only
+            if (!isCSource(fs::path(src).extension().string())) { continue; }   // clangd reads C/C++ only
             fs::path obj = dir / fs::path(src).lexically_normal();
             obj.replace_extension(".o");
             std::vector<std::string> cmd = cCompileLine(c, src, obj);
@@ -1418,13 +1463,13 @@ int compileCommands(const std::vector<std::string>& configs, const std::string& 
             body += "    \"file\": " + jsonString(fs::absolute(src).lexically_normal().string()) + ",\n";
             body += "    \"output\": " + jsonString(obj.lexically_normal().string()) + ",\n";
             body += "    \"arguments\": [";
-            for (size_t i = 0; i < cmd.size(); ++i) body += (i ? ", " : "") + jsonString(cmd[i]);
+            for (size_t i = 0; i < cmd.size(); ++i) { body += (i ? ", " : "") + jsonString(cmd[i]); }
             body += "]\n  }";
             ++units;
         }
     }
     std::ofstream os(outPath, std::ios::trunc);
-    if (os) os << "[\n" << body << (body.empty() ? "" : "\n") << "]\n";
+    if (os) { os << "[\n" << body << (body.empty() ? "" : "\n") << "]\n"; }
     if (!os) { std::cerr << "aiml venv cdb: cannot write " << outPath << std::endl; return 1; }
     say("compile_commands.json: " + std::to_string(units) + " translation unit(s) → " + outPath);
     return 0;
@@ -1437,23 +1482,25 @@ int command(int argc, char** argv) {
     int jobs = 0;
     for (int i = 0; i < argc; ++i) {
         std::string arg = argv[i];
-        if ((arg == "-c" || arg == "--config") && i + 1 < argc) configs.push_back(argv[++i]);
-        else if (arg == "--all") all = true;
-        else if (arg == "--strip") strip = true;                         // F68-152
-        else if (arg == "--run") run = true;                             // spec/75 F75-3
-        else if (arg == "--") { for (int k = i + 1; k < argc; ++k) fwd.push_back(argv[k]); break; }
+        if ((arg == "-c" || arg == "--config") && i + 1 < argc) { configs.push_back(argv[++i]); }
+        else if (arg == "--all") { all = true; }
+        else if (arg == "--strip") { strip = true; }                         // F68-152
+        else if (arg == "--run") { run = true; }                             // spec/75 F75-3
+        else if (arg == "--") { for (int k = i + 1; k < argc; ++k) { fwd.push_back(argv[k]); } break; }
         else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {   // F68-112
             try { jobs = std::stoi(argv[++i]); } catch (const std::exception&) { return usage(); }
         }
-        else return usage();
+        else { return usage(); }
     }
-    if (all && !configs.empty()) return usage();
+    if (all && !configs.empty()) { return usage(); }
     if (all) {
         std::error_code ec;
         std::vector<std::string> found;
-        for (const auto& ent : fs::directory_iterator(fs::current_path(), ec))
-            if (ent.path().extension() == ".json" && isProjectFile(ent.path()))
+        for (const auto& ent : fs::directory_iterator(fs::current_path(), ec)) {
+            if (ent.path().extension() == ".json" && isProjectFile(ent.path())) {
                 found.push_back(ent.path().filename().string());
+            }
+        }
         std::sort(found.begin(), found.end());
         if (found.empty()) {
             std::cerr << "aiml build: no project file (\"$schema\": \"" << kSchema
@@ -1462,12 +1509,12 @@ int command(int argc, char** argv) {
         }
         configs = found;
     }
-    if (configs.empty()) configs.push_back("exodus.json");
+    if (configs.empty()) { configs.push_back("exodus.json"); }
     {   // F68-137: one name, one build — checked before anything is built.
         std::map<std::string, std::string> byName;
         for (const std::string& file : configs) {
             std::error_code ec;
-            if (!fs::is_regular_file(file, ec)) continue;   // reported below
+            if (!fs::is_regular_file(file, ec)) { continue; }   // reported below
             try {
                 const std::string name = load(file).name;
                 auto [it, fresh] = byName.emplace(name, file);
@@ -1509,7 +1556,7 @@ int command(int argc, char** argv) {
                 return 1;
             }
             int rc = runEntrypoint(c, fwd);
-            if (rc != 0) return rc;
+            if (rc != 0) { return rc; }
         }
     }
     return 0;

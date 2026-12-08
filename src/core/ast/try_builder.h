@@ -67,7 +67,7 @@ public:
             if (inCatch && value != "type" && value != "var" && value != "body")
                 LOG_ERROR("line " + std::to_string(builder->currentLine) + ": catch entries are "
                           "{type, var, body} (spec/22) — '" + value + "' is not allowed here");
-            if (value == "catch") inCatch = true;
+            if (value == "catch") { inCatch = true; }
             currentKey = value;
             expectingKey = false;
             
@@ -80,7 +80,7 @@ public:
                 tryStmt->catches.push_back(CatchClause{});     // spec/22: one branch per `type:`
                 tryStmt->catches.back().type = value;
             } else if (currentKey == "var") {
-                if (tryStmt->catches.empty()) tryStmt->catches.push_back(CatchClause{});
+                if (tryStmt->catches.empty()) { tryStmt->catches.push_back(CatchClause{}); }
                 tryStmt->catches.back().var = value;
             }
             expectingKey = true;
@@ -98,9 +98,10 @@ public:
                 } else {
                     // Body of the most recently started catch branch (a branch without `type:`
                     // catches everything).
-                    if (tryStmt->catches.empty()) tryStmt->catches.push_back(CatchClause{});
-                    if (tryStmt->catches.back().body)
+                    if (tryStmt->catches.empty()) { tryStmt->catches.push_back(CatchClause{}); }
+                    if (tryStmt->catches.back().body) {
                         tryStmt->catches.push_back(CatchClause{});
+                    }
                     tryStmt->catches.back().body = std::unique_ptr<BlockStmt>(b);
                 }
             }

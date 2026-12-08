@@ -28,7 +28,7 @@ int32_t read_logical() {
     CPU_ZERO(&set);
     if (sched_getaffinity(0, sizeof(set), &set) == 0) {
         int n = CPU_COUNT(&set);
-        if (n >= 1) return n;
+        if (n >= 1) { return n; }
     }
 #endif
     return at_least_one(static_cast<long>(std::thread::hardware_concurrency()));
@@ -44,21 +44,21 @@ int32_t read_physical(int32_t logical) {
     bool have_mask = (sched_getaffinity(0, sizeof(set), &set) == 0);
     std::set<std::pair<long, long>> cores;
     for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-        if (have_mask && !CPU_ISSET(cpu, &set)) continue;
+        if (have_mask && !CPU_ISSET(cpu, &set)) { continue; }
         char path[160];
         long pkg = 0, core = -1;
         snprintf(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
         FILE* f = fopen(path, "r");
-        if (!f) continue;                      // CPU does not exist (or no sysfs)
-        if (fscanf(f, "%ld", &core) != 1) core = -1;
+        if (!f) { continue; }                      // CPU does not exist (or no sysfs)
+        if (fscanf(f, "%ld", &core) != 1) { core = -1; }
         fclose(f);
-        if (core < 0) continue;
+        if (core < 0) { continue; }
         snprintf(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
         f = fopen(path, "r");
         if (f) {
-            if (fscanf(f, "%ld", &pkg) != 1) pkg = 0;
+            if (fscanf(f, "%ld", &pkg) != 1) { pkg = 0; }
             fclose(f);
         }
         cores.insert({pkg, core});
@@ -92,11 +92,11 @@ int32_t read_quota(int32_t logical) {
     }
     long v1_quota = -1, v1_period = 0;
     if (FILE* f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r")) {
-        if (fscanf(f, "%ld", &v1_quota) != 1) v1_quota = -1;
+        if (fscanf(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
         fclose(f);
     }
     if (FILE* f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r")) {
-        if (fscanf(f, "%ld", &v1_period) != 1) v1_period = 0;
+        if (fscanf(f, "%ld", &v1_period) != 1) { v1_period = 0; }
         fclose(f);
     }
     if (v1_quota > 0 && v1_period > 0) {

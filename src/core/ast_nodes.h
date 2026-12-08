@@ -284,7 +284,7 @@ public:
     // All branch bodies — for the analyses that must see every path.
     std::vector<BlockStmt*> catchBodies() const {
         std::vector<BlockStmt*> out;
-        for (const auto& c : catches) if (c.body) out.push_back(c.body.get());
+        for (const auto& c : catches) { if (c.body) { out.push_back(c.body.get()); } }
         return out;
     }
 

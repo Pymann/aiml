@@ -183,8 +183,8 @@ namespace ListImpl {
     static llvm::Value* capActive(CompilerContext& ctx) {
         llvm::Type* i32 = ctx.builder.getInt32Ty();
         llvm::GlobalVariable* g = ctx.module().getNamedGlobal("aiml_cap_active");
-        if (!g) g = new llvm::GlobalVariable(ctx.module(), i32, false,
-                                             llvm::GlobalValue::ExternalLinkage, nullptr, "aiml_cap_active");
+        if (!g) { g = new llvm::GlobalVariable(ctx.module(), i32, false,
+                                             llvm::GlobalValue::ExternalLinkage, nullptr, "aiml_cap_active"); }
         return ctx.builder.CreateLoad(i32, g, "cap_active");
     }
 
@@ -201,7 +201,7 @@ namespace ListImpl {
                            const std::function<llvm::Value*()>& newLen) {
         llvm::Type* i32 = ctx.builder.getInt32Ty();
         llvm::Type* p = llvm::PointerType::get(ctx.context, 0);
-        if (inSynthesizedHelper(ctx)) return;
+        if (inSynthesizedHelper(ctx)) { return; }
         llvm::Function* pf = ctx.builder.GetInsertBlock()->getParent();
         auto* askBB = llvm::BasicBlock::Create(ctx.context, "cap_ask", pf);
         auto* msgBB = llvm::BasicBlock::Create(ctx.context, "cap_msg", pf);
@@ -210,7 +210,7 @@ namespace ListImpl {
         ctx.builder.SetInsertPoint(askBB);
         llvm::Value* c = ctx.builder.CreateBitCast(container, p);
         llvm::Value* n = newLen();
-        if (n->getType() != i32) n = ctx.builder.CreateSExtOrTrunc(n, i32);
+        if (n->getType() != i32) { n = ctx.builder.CreateSExtOrTrunc(n, i32); }
         llvm::Value* over = ctx.builder.CreateCall(ctx.getFunction("aiml_cap_exceeds", i32, {p, i32}), {c, n});
         ctx.builder.CreateCondBr(ctx.builder.CreateICmpNE(over, ctx.builder.getInt32(0)), msgBB, okBB);
         ctx.builder.SetInsertPoint(msgBB);
@@ -513,8 +513,8 @@ namespace ListImpl {
         // (int/enum/bool/ptr) → bitwise/identity eq.
         llvm::Value* emitElemEq(CompilerContext& ctx, llvm::Value* a, llvm::Value* b,
                                 llvm::Type* elemType, const std::string& elemTypeName) {
-            if (elemTypeName == "string") return emitStrEq(ctx, a, b);
-            if (elemType->isFloatingPointTy()) return ctx.builder.CreateFCmpOEQ(a, b);
+            if (elemTypeName == "string") { return emitStrEq(ctx, a, b); }
+            if (elemType->isFloatingPointTy()) { return ctx.builder.CreateFCmpOEQ(a, b); }
             return ctx.builder.CreateICmpEQ(a, b);
         }
         bool isUnsignedElem(const std::string& t) {
@@ -533,8 +533,8 @@ namespace ListImpl {
                 llvm::Value* r = ctx.builder.CreateCall(strcmpFn, {aa, bb});
                 return ctx.builder.CreateICmpSLT(r, ctx.builder.getInt32(0));
             }
-            if (elemType->isFloatingPointTy()) return ctx.builder.CreateFCmpOLT(a, b);
-            if (isUnsignedElem(elemTypeName)) return ctx.builder.CreateICmpULT(a, b);
+            if (elemType->isFloatingPointTy()) { return ctx.builder.CreateFCmpOLT(a, b); }
+            if (isUnsignedElem(elemTypeName)) { return ctx.builder.CreateICmpULT(a, b); }
             return ctx.builder.CreateICmpSLT(a, b);
         }
     } // anonymous namespace
@@ -672,9 +672,9 @@ namespace ListImpl {
     void sortList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType,
                   const std::string& elemTypeName, bool descending) {
         int kind = 0;
-        if (elemTypeName == "string") kind = AIML_SORT_STRING;
-        else if (elemType->isFloatTy()) kind = AIML_SORT_F32;
-        else if (elemType->isDoubleTy()) kind = AIML_SORT_F64;
+        if (elemTypeName == "string") { kind = AIML_SORT_STRING; }
+        else if (elemType->isFloatTy()) { kind = AIML_SORT_F32; }
+        else if (elemType->isDoubleTy()) { kind = AIML_SORT_F64; }
         else if (elemType->isIntegerTy()) {
             const bool isUnsigned = !elemTypeName.empty() && elemTypeName[0] == 'u';
             switch (elemType->getIntegerBitWidth()) {
@@ -685,7 +685,7 @@ namespace ListImpl {
                 default: break;
             }
         }
-        if (!kind) return;
+        if (!kind) { return; }
         llvm::Type* p = llvm::PointerType::get(ctx.context, 0);
         llvm::Type* i32 = ctx.builder.getInt32Ty();
         ctx.builder.CreateCall(ctx.getFunction("aiml_list_sort", ctx.builder.getVoidTy(), {p, i32, i32}),

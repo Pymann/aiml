@@ -75,7 +75,7 @@ extern "C" void aiml_set_active_context(void* ctx, void* ee) {
 // ── cache_fptable_globals ─────────────────────────────────────────────────────
 
 static void cache_fptable_globals() {
-    if (g_fptable_current) return;  // already cached
+    if (g_fptable_current) { return; }  // already cached
 
     if (g_active_ee) {
         // ── JIT mode: ask MCJIT engine for global addresses ──────────────────
@@ -121,10 +121,11 @@ static void cache_fptable_globals() {
 
 extern "C" int aiml_fptable_find(const char* name) {
     cache_fptable_globals();
-    if (!g_func_names || !name) return -1;
+    if (!g_func_names || !name) { return -1; }
     for (int i = 0; i < g_func_count; i++) {
-        if (g_func_names[i] && strcmp(g_func_names[i], name) == 0)
+        if (g_func_names[i] && strcmp(g_func_names[i], name) == 0) {
             return i;
+        }
     }
     return -1;
 }
@@ -149,8 +150,9 @@ extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
     __atomic_store_n(&g_fptable_current[func_idx], fn_ptr, __ATOMIC_SEQ_CST);
 
     // Update version counter
-    if (version > g_fptable_versions[func_idx])
+    if (version > g_fptable_versions[func_idx]) {
         g_fptable_versions[func_idx] = version;
+    }
 
     const char* fname = (g_func_names && func_idx < g_func_count)
         ? g_func_names[func_idx] : "(?)";
@@ -168,13 +170,13 @@ extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
 // Before compiling, all currently compiled user functions are exported to
 // llvm::sys::DynamicLibrary so the new JIT module can resolve calls to them.
 static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
-    if (!cc || cc->size == 0 || !g_active_context || !g_active_ee) return 0;
+    if (!cc || cc->size == 0 || !g_active_context || !g_active_ee) { return 0; }
 
     // Step 1: Export all user-defined functions from the live engine so the new
     //         JIT module can resolve inter-function calls as external symbols.
     for (auto& [nm, fi] : g_active_context->functions) {
         uint64_t addr = g_active_ee->getFunctionAddress(nm);
-        if (addr) llvm::sys::DynamicLibrary::AddSymbol(nm, (void*)addr);
+        if (addr) { llvm::sys::DynamicLibrary::AddSymbol(nm, (void*)addr); }
     }
 
     // Step 2: Build a single YAML sequence from all chunks (preserves dep order).
@@ -182,10 +184,11 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
     try {
         YAML::Node seq(YAML::NodeType::Sequence);
         for (int i = 0; i < cc->size; i++) {
-            if (!cc->data[i]) continue;
+            if (!cc->data[i]) { continue; }
             YAML::Node chunk = YAML::Load(std::string(cc->data[i]));
-            if (chunk.IsDefined() && !chunk.IsNull())
+            if (chunk.IsDefined() && !chunk.IsNull()) {
                 seq.push_back(chunk);
+            }
         }
         yaml_source = aiml::dumpPreservingQuotes(seq);
     } catch (...) {
@@ -193,7 +196,7 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
         return 0;
     }
 
-    if (yaml_source.empty()) return 0;
+    if (yaml_source.empty()) { return 0; }
 
     // Step 3: Compile in a fresh LLVM context and retrieve the function address.
     AIMLCompiler* comp = new AIMLCompiler();
@@ -212,11 +215,12 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
 
 // Parse start_call JSON/YAML string → first element of the "call" sequence.
 static std::string parseStartCallFuncName(const char* sc) {
-    if (!sc || sc[0] == '\0') return "";
+    if (!sc || sc[0] == '\0') { return ""; }
     try {
         YAML::Node n = YAML::Load(std::string(sc));
-        if (n["call"] && n["call"].IsSequence() && n["call"].size() >= 1)
+        if (n["call"] && n["call"].IsSequence() && n["call"].size() >= 1) {
             return n["call"][0].as<std::string>();
+        }
     } catch (...) {}
     return "";
 }
@@ -252,15 +256,15 @@ static std::vector<std::string>                   g_lib_sources;
 // aiml_isolated_exec: parse every chunk and put it into ONE sequence.
 static std::string exec_chunks_to_yaml(ExecCode* code) {
     ExecList* cc = code ? code->code_chunks : nullptr;
-    if (!cc || cc->size == 0) return std::string();
+    if (!cc || cc->size == 0) { return std::string(); }
     try {
         YAML::Node seq(YAML::NodeType::Sequence);
         for (int i = 0; i < cc->size; i++) {
-            if (!cc->data[i]) continue;
+            if (!cc->data[i]) { continue; }
             YAML::Node chunk = YAML::Load(std::string(cc->data[i]));
-            if (!chunk.IsDefined() || chunk.IsNull()) continue;
+            if (!chunk.IsDefined() || chunk.IsNull()) { continue; }
             if (chunk.IsSequence()) {
-                for (const auto& item : chunk) seq.push_back(item);
+                for (const auto& item : chunk) { seq.push_back(item); }
             } else {
                 seq.push_back(chunk);
             }
@@ -273,7 +277,7 @@ static std::string exec_chunks_to_yaml(ExecCode* code) {
 }
 
 extern "C" int aiml_lib_load(void* raw) {
-    if (!raw) return -2;
+    if (!raw) { return -2; }
     ExecCode* code = static_cast<ExecCode*>(raw);
     std::string src = exec_chunks_to_yaml(code);
     if (src.empty()) {
@@ -282,7 +286,7 @@ extern "C" int aiml_lib_load(void* raw) {
     }
     auto comp = std::make_unique<AIMLCompiler>();
     int n = comp->compileLibraryAndRegister(src);
-    if (n < 0) return -1;
+    if (n < 0) { return -1; }
     g_lib_compilers.push_back(std::move(comp));
     g_lib_sources.push_back(src);
     return n;
@@ -291,7 +295,7 @@ extern "C" int aiml_lib_load(void* raw) {
 extern "C" int aiml_lib_count(void) { return (int)g_lib_sources.size(); }
 
 extern "C" int aiml_isolated_exec(void* raw) {
-    if (!raw) return -2;
+    if (!raw) { return -2; }
     ExecCode* code = static_cast<ExecCode*>(raw);
 
     // ── Source text from the code_chunks (one place: exec_chunks_to_yaml)
@@ -335,12 +339,13 @@ extern "C" int aiml_isolated_exec(void* raw) {
     int rc = -1;
     {
         AIMLCompiler iso;
-        if (g_active_context)
+        if (g_active_context) {
             iso.compilerPath = g_active_context->compilerPath;
+        }
         // Only DECLARE loaded libraries (spec/29_2 §15): signatures
         // become known, the bodies were compiled once when loading and
         // are reachable via DynamicLibrary::AddSymbol.
-        for (const auto& lib : g_lib_sources) iso.compileDeclarationsOnly(lib);
+        for (const auto& lib : g_lib_sources) { iso.compileDeclarationsOnly(lib); }
         rc = iso.compileAndRun(yaml_source);
     } // iso destructor frees its LLVMContext, Module, IRBuilder, CompilerContext
 
@@ -379,7 +384,7 @@ extern "C" int32_t aiml_ctx_exec_code(void* handle, void* raw) {
 }
 
 static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
-    if (!handle || !raw) return -2;
+    if (!handle || !raw) { return -2; }
     ExecCode* code = static_cast<ExecCode*>(raw);
     std::string yaml_source = exec_chunks_to_yaml(code);
     if (yaml_source.empty()) {
@@ -414,12 +419,13 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
 }
 
 extern "C" int aiml_exec_code(void* raw) {
-    if (!raw) return -2;
+    if (!raw) { return -2; }
     ExecCode* code = static_cast<ExecCode*>(raw);
 
     // Isolated context: compile code_chunks in a fresh LLVM engine (no shared state)
-    if (code->new_context)
+    if (code->new_context) {
         return aiml_isolated_exec(raw);
+    }
 
     // Locate fptable (JIT: engine; AOT: dlsym)
     cache_fptable_globals();
@@ -431,16 +437,16 @@ extern "C" int aiml_exec_code(void* raw) {
     ExecList* cc = code->code_chunks;
     if (cc && cc->size > 0 && g_active_context) {
         for (int i = 0; i < cc->size; i++) {
-            if (!cc->data[i]) continue;
+            if (!cc->data[i]) { continue; }
             try {
                 YAML::Node node = YAML::Load(std::string(cc->data[i]));
                 YAML::Node decl = (node.IsSequence() && node.size() == 1)
                                       ? node[0] : node;
 
                 auto tryHotReload = [&](const std::string& key, auto& table) {
-                    if (!decl[key]) return;
+                    if (!decl[key]) { return; }
                     YAML::Node nameNode = decl[key]["name"];
-                    if (!nameNode) return;
+                    if (!nameNode) { return; }
                     std::string nm = nameNode.as<std::string>();
 
                     // Read bundle version (default 1)
@@ -542,7 +548,7 @@ extern "C" int aiml_exec_code(void* raw) {
         }
         // -3 as for the refused clearance (F65-4): a refusal is a
         // refusal, no matter on which side of the boundary it arises.
-        if (policy_denied) return -3;
+        if (policy_denied) { return -3; }
     }
 
     // ── 2. data_chunks: deferred ──────────────────────────────────────────────
@@ -551,8 +557,9 @@ extern "C" int aiml_exec_code(void* raw) {
         LOG_WARNING("sys.exec: data_chunks execution not yet implemented");
 
     // ── 3. Execute start_call ─────────────────────────────────────────────────
-    if (!code->start_call || code->start_call[0] == '\0')
+    if (!code->start_call || code->start_call[0] == '\0') {
         return 0;
+    }
 
     std::string funcName = parseStartCallFuncName(code->start_call);
     if (funcName.empty()) {
@@ -563,7 +570,7 @@ extern "C" int aiml_exec_code(void* raw) {
 
     // Helper: get LLVM function metadata for calling-convention check
     auto getLlvmFn = [&]() -> llvm::Function* {
-        if (!g_active_context) return nullptr;
+        if (!g_active_context) { return nullptr; }
         auto it = g_active_context->functions.find(funcName);
         return (it != g_active_context->functions.end()) ? it->second.func : nullptr;
     };
@@ -588,7 +595,7 @@ extern "C" int aiml_exec_code(void* raw) {
     }
 
     // Fallback: direct engine lookup (JIT, function not in fptable or fptable unavailable)
-    if (!g_active_ee) return -2;
+    if (!g_active_ee) { return -2; }
 
     uint64_t addr = g_active_ee->getFunctionAddress(funcName);
     if (!addr) {

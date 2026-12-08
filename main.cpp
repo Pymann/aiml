@@ -16,9 +16,9 @@
 
 int main(int argc, char** argv) {
     // `aiml venv <dir>` (spec/68) — a subcommand, not an input file.
-    if (argc > 1 && std::string(argv[1]) == "venv") return aiml::venv::command(argc - 2, argv + 2);
+    if (argc > 1 && std::string(argv[1]) == "venv") { return aiml::venv::command(argc - 2, argv + 2); }
     // `aiml build` (spec/68 §7) — builds an aiml project without exodus.
-    if (argc > 1 && std::string(argv[1]) == "build") return aiml::build::command(argc - 2, argv + 2);
+    if (argc > 1 && std::string(argv[1]) == "build") { return aiml::build::command(argc - 2, argv + 2); }
     // `aiml --version` (spec/68 F68-117): the version the release was packaged as, read from
     // lib/aiml.version next to the runtime; a compiler from a build tree has none.
     if (argc == 2 && std::string(argv[1]) == "--version") {
@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         std::ifstream in(stamp);
         std::string v;
         if (!ec && in && std::getline(in, v) && !v.empty()) {
-            while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.pop_back();
+            while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) { v.pop_back(); }
             std::cout << "aiml " << v << std::endl;
         } else {
             std::cout << "aiml (unreleased: no " << stamp.string() << ")" << std::endl;
@@ -71,11 +71,11 @@ int main(int argc, char** argv) {
             break;
         } else if (arg == "--log-level" && i + 1 < argc) {
             std::string levelStr = argv[++i];
-            if (levelStr == "DEBUG") logLevel = LogLevel::DEBUG;
-            else if (levelStr == "INFO") logLevel = LogLevel::INFO;
-            else if (levelStr == "WARN") logLevel = LogLevel::WARNING;
-            else if (levelStr == "ERROR") logLevel = LogLevel::ERROR;
-            else if (levelStr == "VERBOSE") logLevel = LogLevel::VERBOSE;
+            if (levelStr == "DEBUG") { logLevel = LogLevel::DEBUG; }
+            else if (levelStr == "INFO") { logLevel = LogLevel::INFO; }
+            else if (levelStr == "WARN") { logLevel = LogLevel::WARNING; }
+            else if (levelStr == "ERROR") { logLevel = LogLevel::ERROR; }
+            else if (levelStr == "VERBOSE") { logLevel = LogLevel::VERBOSE; }
         } else if (arg == "-r" || arg == "--run") {
             runMode = true;
         } else if (arg == "--emit-main") {
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
             reportFilter = arg.substr(strlen("--prefab-report="));
         } else if (arg == "--target" && i + 1 < argc) {
             targetTriple = argv[++i];
-            if (targetTriple == "wasm32") targetTriple = "wasm32-unknown-emscripten";
+            if (targetTriple == "wasm32") { targetTriple = "wasm32-unknown-emscripten"; }
         } else if (arg == "-o" && i + 1 < argc) {
             outputFile = argv[++i];
         } else if (arg == "--define" || arg.rfind("--define=", 0) == 0) {
@@ -162,8 +162,8 @@ int main(int argc, char** argv) {
     Logger::instance().setLevel(logLevel);
 
     AIMLCompiler compiler;
-    if (!targetTriple.empty()) compiler.setTargetTriple(targetTriple);
-    if (!assetRoots.empty()) compiler.setAssetRoots(assetRoots);
+    if (!targetTriple.empty()) { compiler.setTargetTriple(targetTriple); }
+    if (!assetRoots.empty()) { compiler.setAssetRoots(assetRoots); }
     
     // The running binary itself, also when it was started via PATH (spec/68 F68-21).
     {
@@ -183,13 +183,13 @@ int main(int argc, char** argv) {
 
     compiler.phaseTimes = phaseTimes;
     compiler.parseOnly   = parseOnly;
-    if (noCacheFlag) compiler.noCache = true;
+    if (noCacheFlag) { compiler.noCache = true; }
     // spec/73: obfuscation forces --no-cache off? no — it joins the cache key
     // (F73-30) via definesKey below; here we just hand the options to the compiler.
     compiler.obfuscateLevel   = obfuscateLevel;
     compiler.obfuscateSeed    = obfuscateSeed;
     compiler.obfuscateDensity = obfuscateDensity;
-    if (obfuscateLevel > 0) compiler.noCache = true;  // first cut: never serve a cached plain object for an obfuscated build (F73-30)
+    if (obfuscateLevel > 0) { compiler.noCache = true; }  // first cut: never serve a cached plain object for an obfuscated build (F73-30)
 
     if (parseOnly) {
         // --parse-only (spec/70 F70-91): only the front-end pass.  compile()
@@ -275,7 +275,7 @@ int main(int argc, char** argv) {
                     break;
                 }
             }
-            if (std::string(d.sev) == "error") ++errs;
+            if (std::string(d.sev) == "error") { ++errs; }
             std::cout << d.sev << '\t' << file << '\t' << line << '\t' << col
                       << '\t' << d.origin << '\t' << msg << std::endl;
         }
@@ -310,8 +310,9 @@ int main(int argc, char** argv) {
             // Build proper argv: inputFile as argv[0], then post-'--' args
             std::vector<char*> progArgvVec;
             progArgvVec.push_back(const_cast<char*>(inputFile.c_str()));
-            for (int i = 1; i < programArgc; i++)
-                progArgvVec.push_back(programArgv[i]);  // programArgv[0] was '--'
+            for (int i = 1; i < programArgc; i++) {
+                progArgvVec.push_back(programArgv[i]);
+            }  // programArgv[0] was '--'
             progArgvVec.push_back(nullptr);
             return compiler.jitRun((int)progArgvVec.size() - 1, progArgvVec.data());
         }
@@ -457,7 +458,7 @@ int main(int argc, char** argv) {
 
              if (!compiler.linkedObjects.empty()) {
                  std::string linkMsg = "Compiled " + outputFile + ". Link with: ";
-                 for (const auto& dep : compiler.linkedObjects) linkMsg += dep + " ";
+                 for (const auto& dep : compiler.linkedObjects) { linkMsg += dep + " "; }
                  LOG_INFO(linkMsg);
              }
 

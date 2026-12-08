@@ -32,19 +32,19 @@ static void invalidHandle(const char* what, const void* raw) {
     fprintf(stderr, "[aiml] yaml: invalid or freed %s handle %p\n", what, raw);
 }
 static YamlDocument* asDocument(void* raw) {
-    if (!raw) return nullptr;
+    if (!raw) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_yamlMtx);
     if (!g_liveDocs.count(raw)) { invalidHandle("yaml_doc", raw); return nullptr; }
     return static_cast<YamlDocument*>(raw);
 }
 static YamlNode* asNode(void* raw) {
-    if (!raw) return nullptr;
+    if (!raw) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_yamlMtx);
     if (!g_liveNodes.count(raw)) { invalidHandle("yaml_node", raw); return nullptr; }
     return static_cast<YamlNode*>(raw);
 }
 static void* makeNode(YamlDocument* document, const YAML::Node& value) {
-    if (!document || !document->active || !value.IsDefined()) return nullptr;
+    if (!document || !document->active || !value.IsDefined()) { return nullptr; }
     auto node = std::make_unique<YamlNode>();
     node->document = document;
     node->value = value;
@@ -55,9 +55,9 @@ static void* makeNode(YamlDocument* document, const YAML::Node& value) {
     return raw;
 }
 static int32_t kindOf(const YAML::Node& node) {
-    if (!node.IsDefined() || node.IsNull()) return kYamlNull;
-    if (node.IsScalar()) return kYamlScalar;
-    if (node.IsSequence()) return kYamlSequence;
+    if (!node.IsDefined() || node.IsNull()) { return kYamlNull; }
+    if (node.IsScalar()) { return kYamlScalar; }
+    if (node.IsSequence()) { return kYamlSequence; }
     return node.IsMap() ? kYamlMapping : kYamlNull;
 }
 static bool validIndex(int32_t index, size_t size) {
@@ -65,7 +65,7 @@ static bool validIndex(int32_t index, size_t size) {
 }
 static YAML::const_iterator entryAt(const YAML::Node& node, int32_t index) {
     auto entry = node.begin();
-    for (int32_t current = 0; current < index; ++current) ++entry;
+    for (int32_t current = 0; current < index; ++current) { ++entry; }
     return entry;
 }
 static YamlDocument* parseDocument(const char* source, bool fromFile) {
@@ -94,10 +94,10 @@ extern "C" char* aiml_yaml_error(void* raw) {
 }
 extern "C" void aiml_yaml_free(void* raw) {
     auto* document = asDocument(raw);
-    if (!document) return;
+    if (!document) { return; }
     {
         std::lock_guard<std::mutex> lk(g_yamlMtx);
-        for (auto& n : document->nodes) g_liveNodes.erase(n.get());
+        for (auto& n : document->nodes) { g_liveNodes.erase(n.get()); }
         g_liveDocs.erase(document);
     }
     delete document;
@@ -120,39 +120,40 @@ extern "C" char* aiml_yaml_scalar(void* raw) {
     return copyString(node && node->value.IsScalar() ? node->value.Scalar() : "");
 }
 extern "C" int32_t aiml_yaml_line(void* raw) {
-    auto* node = asNode(raw); if (!node) return 0;
+    auto* node = asNode(raw); if (!node) { return 0; }
     YAML::Mark mark = node->value.Mark(); return mark.is_null() ? 0 : mark.line + 1;
 }
 extern "C" int32_t aiml_yaml_column(void* raw) {
-    auto* node = asNode(raw); if (!node) return 0;
+    auto* node = asNode(raw); if (!node) { return 0; }
     YAML::Mark mark = node->value.Mark(); return mark.is_null() ? 0 : mark.column + 1;
 }
 extern "C" char* aiml_yaml_dump(void* raw) {
-    auto* node = asNode(raw); if (!node) return copyString("");
+    auto* node = asNode(raw); if (!node) { return copyString(""); }
     try { return copyString(YAML::Dump(node->value)); }
     catch (const YAML::Exception&) { return copyString(""); }
 }
 extern "C" void* aiml_yaml_item(void* raw, int32_t index) {
     auto* node = asNode(raw);
-    if (!node || !node->value.IsSequence() || !validIndex(index, node->value.size())) return nullptr;
+    if (!node || !node->value.IsSequence() || !validIndex(index, node->value.size())) { return nullptr; }
     return makeNode(node->document, node->value[static_cast<size_t>(index)]);
 }
 extern "C" char* aiml_yaml_key(void* raw, int32_t index) {
     auto* node = asNode(raw);
-    if (!node || !node->value.IsMap() || !validIndex(index, node->value.size())) return copyString("");
+    if (!node || !node->value.IsMap() || !validIndex(index, node->value.size())) { return copyString(""); }
     auto entry = entryAt(node->value, index);
     return entry->first.IsScalar() ? copyString(entry->first.Scalar()) : copyString("");
 }
 extern "C" void* aiml_yaml_value(void* raw, int32_t index) {
     auto* node = asNode(raw);
-    if (!node || !node->value.IsMap() || !validIndex(index, node->value.size())) return nullptr;
+    if (!node || !node->value.IsMap() || !validIndex(index, node->value.size())) { return nullptr; }
     return makeNode(node->document, entryAt(node->value, index)->second);
 }
 extern "C" void* aiml_yaml_get(void* raw, const char* key) {
-    auto* node = asNode(raw); if (!node || !node->value.IsMap() || !key) return nullptr;
+    auto* node = asNode(raw); if (!node || !node->value.IsMap() || !key) { return nullptr; }
     for (auto entry : node->value) {
-        if (entry.first.IsScalar() && entry.first.Scalar() == key)
+        if (entry.first.IsScalar() && entry.first.Scalar() == key) {
             return makeNode(node->document, entry.second);
+        }
     }
     return nullptr;
 }

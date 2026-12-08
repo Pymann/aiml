@@ -46,7 +46,7 @@ bool ClassGroupBuilder::OnMapEnd() {
         inInstanceMap = false;
     }
     --depth;
-    if (depth == 0) builder->popState();   // group body closed
+    if (depth == 0) { builder->popState(); }   // group body closed
     return true;
 }
 
@@ -65,14 +65,14 @@ bool ClassGroupBuilder::OnSequenceStart() {
     // Group-level `implements: [GroupIface, ...]` (spec/58 §12) — a flat list.
     if (!inInstanceMap && !inInstances && currentKey == "implements") { inGroupImplements = true; return true; }
 
-    if (!inInstanceMap && currentKey == "instances") inInstances = true;
-    else if (inInstanceMap && currentKey == "sees")        inSees = true;
-    else if (inInstanceMap && currentKey == "implements")  inImplements = true;
+    if (!inInstanceMap && currentKey == "instances") { inInstances = true; }
+    else if (inInstanceMap && currentKey == "sees")        { inSees = true; }
+    else if (inInstanceMap && currentKey == "implements")  { inImplements = true; }
     // `methods:` is the canonical instance-level key (coordination methods lifted
     // onto the synthesized subclass); `functions:` is a legacy alias.
     else if (inInstanceMap && (currentKey == "methods" ||
-                               currentKey == "functions")) inFunctions = true;
-    else if (inInstanceMap && currentKey == "constructor") inCtor = true;
+                               currentKey == "functions")) { inFunctions = true; }
+    else if (inInstanceMap && currentKey == "constructor") { inCtor = true; }
     return true;
 }
 
@@ -90,11 +90,11 @@ bool ClassGroupBuilder::OnSequenceEnd() {
     if (inGroupImplements) { inGroupImplements = false; expectingKey = true; return true; }
     // Innermost-first: sees/functions/constructor live inside an instance map;
     // instances wraps them.  Only the innermost flag is set at a given level.
-    if (inSees)            inSees = false;
-    else if (inImplements) inImplements = false;
-    else if (inFunctions)  inFunctions = false;
-    else if (inCtor)       inCtor = false;
-    else if (inInstances)  inInstances = false;
+    if (inSees)            { inSees = false; }
+    else if (inImplements) { inImplements = false; }
+    else if (inFunctions)  { inFunctions = false; }
+    else if (inCtor)       { inCtor = false; }
+    else if (inInstances)  { inInstances = false; }
     expectingKey = true;
     return true;
 }
@@ -157,16 +157,17 @@ bool ClassGroupBuilder::OnScalar(const std::string& value, const std::string& /*
     }
     // Scalar value for currentKey.
     if (inInstanceMap) {
-        if      (currentKey == "class")       cur_.className    = value;
-        else if (currentKey == "instance")    cur_.instanceName = value;
+        if      (currentKey == "class")       { cur_.className    = value; }
+        else if (currentKey == "instance")    { cur_.instanceName = value; }
         // `constructor: method` scalar shorthand (no args).
-        else if (currentKey == "constructor") cur_.constructor.push_back(value);
+        else if (currentKey == "constructor") { cur_.constructor.push_back(value); }
     } else if (depth == 1) {
-        if (currentKey == "name") node_->name = value;
+        if (currentKey == "name") { node_->name = value; }
         else if (currentKey == "level") {   // spec/65 F65-19
             int parsed = aiml::clearance::kAbsent;
-            if (aiml::clearance::parseLevel(value, "classgroup " + node_->name, parsed))
+            if (aiml::clearance::parseLevel(value, "classgroup " + node_->name, parsed)) {
                 node_->level = parsed;
+            }
         }
     }
     expectingKey = true;

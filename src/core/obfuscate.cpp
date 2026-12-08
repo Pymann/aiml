@@ -27,7 +27,7 @@ namespace aiml {
 // (F73-15b).
 static llvm::GlobalVariable* opaqueState(llvm::Module& M, llvm::LLVMContext& C, uint64_t seed) {
     const char* name = "__aiml_obf_state";
-    if (auto* g = M.getNamedGlobal(name)) return g;
+    if (auto* g = M.getNamedGlobal(name)) { return g; }
     auto* i64 = llvm::Type::getInt64Ty(C);
     return new llvm::GlobalVariable(
         M, i64, /*isConstant=*/false, llvm::GlobalValue::InternalLinkage,
@@ -59,7 +59,7 @@ static llvm::Value* polyPick(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& po
                              std::mt19937_64& rng) {
     auto* i64 = llvm::Type::getInt64Ty(b.getContext());
     unsigned k = (unsigned)(rng() % (pool.size() + 2));
-    if (k < pool.size()) return pool[k];
+    if (k < pool.size()) { return pool[k]; }
     return llvm::ConstantInt::get(i64, (uint64_t)rng());   // else a random constant
 }
 // One exact zero-identity over two drawn operands.
@@ -103,13 +103,13 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     static const int R1[5] = { 1, 1,-2, 0,-1};
     static const int R2[5] = {-1,-1, 1, 1, 0};
     long a = (long)(rng() % 9) - 4, be = (long)(rng() % 9) - 4;        // [-4,4]
-    if (a == 0 && be == 0) a = 1;
+    if (a == 0 && be == 0) { a = 1; }
     long c[5];
-    for (int i = 0; i < 5; ++i) c[i] = a * R1[i] + be * R2[i];
+    for (int i = 0; i < 5; ++i) { c[i] = a * R1[i] + be * R2[i]; }
     // verify identically zero on every truth-table row
     for (int r = 0; r < 4; ++r) {
-        long s = 0; for (int i = 0; i < 5; ++i) s += c[i] * col[i][r];
-        if (s != 0) return zeroTemplate(b, pool, rng);                 // safety net
+        long s = 0; for (int i = 0; i < 5; ++i) { s += c[i] * col[i][r]; }
+        if (s != 0) { return zeroTemplate(b, pool, rng); }                 // safety net
     }
     auto* i64 = llvm::Type::getInt64Ty(b.getContext());
     llvm::Value* x = polyPick(b, pool, rng);
@@ -117,7 +117,7 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     llvm::Value* e[5] = { x, y, b.CreateAnd(x, y), b.CreateOr(x, y), b.CreateXor(x, y) };
     llvm::Value* acc = llvm::ConstantInt::get(i64, 0);
     for (int i = 0; i < 5; ++i) {
-        if (c[i] == 0) continue;
+        if (c[i] == 0) { continue; }
         llvm::Value* term = b.CreateMul(e[i], llvm::ConstantInt::get(i64, (uint64_t)(int64_t)c[i]));
         acc = b.CreateAdd(acc, term);
     }
@@ -135,7 +135,7 @@ static llvm::Value* polyZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& po
                              int steps, std::mt19937_64& rng) {
     auto* i64 = llvm::Type::getInt64Ty(b.getContext());
     llvm::Value* z = someZero(b, pool, rng);
-    if (steps < 1) steps = 1;
+    if (steps < 1) { steps = 1; }
     for (int k = 0; k < steps; ++k) {
         switch (rng() % 6) {
           case 0: z = b.CreateAdd(z, someZero(b, pool, rng)); break;  // 0 + 0
@@ -164,12 +164,13 @@ static llvm::Value* opaquePredicate(llvm::IRBuilder<>& b, std::vector<llvm::Valu
 static std::vector<llvm::Value*> runtimePool(llvm::Function& F, llvm::IRBuilder<>& b) {
     auto* i64 = llvm::Type::getInt64Ty(F.getContext());
     std::vector<llvm::Value*> pool;
-    for (auto& a : F.args())
+    for (auto& a : F.args()) {
         if (a.getType()->isIntegerTy()) {
             unsigned bw = a.getType()->getIntegerBitWidth();
-            if (bw == 64) pool.push_back(&a);
-            else if (bw >= 8 && bw < 64) pool.push_back(b.CreateZExt(&a, i64));
+            if (bw == 64) { pool.push_back(&a); }
+            else if (bw >= 8 && bw < 64) { pool.push_back(b.CreateZExt(&a, i64)); }
         }
+    }
     return pool;
 }
 
@@ -185,21 +186,22 @@ static void entangleFunction(llvm::Function& F, llvm::LLVMContext& C,
                              int depth, int maxSites) {
     auto* i64 = llvm::Type::getInt64Ty(C);
     std::vector<llvm::Instruction*> cands;
-    for (auto& BB : F)
+    for (auto& BB : F) {
         for (auto& I : BB) {
-            if (llvm::isa<llvm::PHINode>(I) || I.isTerminator() || I.isEHPad()) continue;
+            if (llvm::isa<llvm::PHINode>(I) || I.isTerminator() || I.isEHPad()) { continue; }
             llvm::Type* t = I.getType();
-            if (!t->isIntegerTy()) continue;
+            if (!t->isIntegerTy()) { continue; }
             unsigned bw = t->getIntegerBitWidth();
-            if (bw < 8 || bw > 64 || I.use_empty()) continue;
+            if (bw < 8 || bw > 64 || I.use_empty()) { continue; }
             cands.push_back(&I);
         }
+    }
     std::shuffle(cands.begin(), cands.end(), rng);
     int n = 0;
     for (llvm::Instruction* I : cands) {
-        if (n >= maxSites) break;
+        if (n >= maxSites) { break; }
         llvm::Instruction* ip = I->getNextNode();   // I is not a PHI/terminator
-        if (!ip) continue;
+        if (!ip) { continue; }
         llvm::IRBuilder<> b(ip);
         llvm::LoadInst* x = b.CreateLoad(i64, g, "ent.x");
         x->setVolatile(true);
@@ -208,7 +210,7 @@ static void entangleFunction(llvm::Function& F, llvm::LLVMContext& C,
         std::vector<llvm::Value*> pool = runtimePool(F, b);
         pool.push_back(x);
         llvm::Value* z  = polyZero(b, pool, depth, rng);           // == 0, by construction
-        if (I->getType() != i64) z = b.CreateTrunc(z, I->getType(), "ent.z");
+        if (I->getType() != i64) { z = b.CreateTrunc(z, I->getType(), "ent.z"); }
         llvm::Value* sum = b.CreateAdd(I, z, "ent.v");             // == I
         I->replaceAllUsesWith(sum);
         llvm::cast<llvm::Instruction>(sum)->setOperand(0, I);      // undo the self-reference
@@ -218,7 +220,7 @@ static void entangleFunction(llvm::Function& F, llvm::LLVMContext& C,
 
 void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
                        uint64_t seed, int level, int density) {
-    if (level < 2 || F.isDeclaration()) return;
+    if (level < 2 || F.isDeclaration()) { return; }
 
     std::mt19937_64 rng(seed ^ std::hash<std::string>{}(F.getName().str()));
     auto* i64 = llvm::Type::getInt64Ty(C);
@@ -235,15 +237,15 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
     std::vector<llvm::BasicBlock*> blocks;
     for (auto& BB : F) {
         llvm::Instruction* term = BB.getTerminator();
-        if (!term) continue;
-        if (!llvm::isa<llvm::BranchInst>(term) && !llvm::isa<llvm::ReturnInst>(term)) continue;
-        if (BB.isLandingPad()) continue;
+        if (!term) { continue; }
+        if (!llvm::isa<llvm::BranchInst>(term) && !llvm::isa<llvm::ReturnInst>(term)) { continue; }
+        if (BB.isLandingPad()) { continue; }
         bool pad = false;
-        for (auto& I : BB) if (I.isEHPad()) { pad = true; break; }
-        if (pad) continue;
+        for (auto& I : BB) { if (I.isEHPad()) { pad = true; break; } }
+        if (pad) { continue; }
         blocks.push_back(&BB);
     }
-    if (blocks.empty()) return;
+    if (blocks.empty()) { return; }
 
     int stride   = (density <= 1) ? 2 : 1;   // low: every other block
     int perBlock = (density >= 3) ? 2 : 1;   // high: twice per block
@@ -252,7 +254,7 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
     size_t inserted = 0;
 
     for (size_t bi = 0; bi < blocks.size(); ++bi) {
-        if (stride == 2 && (bi % 2)) continue;
+        if (stride == 2 && (bi % 2)) { continue; }
         llvm::BasicBlock* BB = blocks[bi];
         for (int k = 0; k < perBlock && inserted < cap; ++k) {
             llvm::Instruction* term = BB->getTerminator();

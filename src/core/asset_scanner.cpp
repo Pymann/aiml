@@ -30,13 +30,13 @@ const char* AssetScanner::kind_name(AssetKind k) {
 
 AssetKind AssetScanner::kind_from_name(const std::string& name) {
     std::string n = name;
-    for (char& c : n) c = (char)std::tolower((unsigned char)c);
-    if (n == "texture") return AssetKind::Texture;
-    if (n == "audio")   return AssetKind::Audio;
-    if (n == "shader")  return AssetKind::Shader;
-    if (n == "font")    return AssetKind::Font;
-    if (n == "data")    return AssetKind::Data;
-    if (n == "mesh")    return AssetKind::Mesh;
+    for (char& c : n) { c = (char)std::tolower((unsigned char)c); }
+    if (n == "texture") { return AssetKind::Texture; }
+    if (n == "audio")   { return AssetKind::Audio; }
+    if (n == "shader")  { return AssetKind::Shader; }
+    if (n == "font")    { return AssetKind::Font; }
+    if (n == "data")    { return AssetKind::Data; }
+    if (n == "mesh")    { return AssetKind::Mesh; }
     // spec/74 F74-2 (open): accept a bare extension (png, ogg, …) as a synonym.
     return classify("x." + n);
 }
@@ -45,33 +45,33 @@ std::string AssetScanner::resolve_under_root(const std::string& rel) const {
     std::error_code ec;
     for (const auto& root : roots_canonical_) {
         fs::path cand = fs::path(root) / rel;
-        if (fs::exists(cand, ec)) return fs::weakly_canonical(cand, ec).string();
+        if (fs::exists(cand, ec)) { return fs::weakly_canonical(cand, ec).string(); }
     }
     return "";
 }
 
 AssetKind AssetScanner::classify(const std::string& filename) {
     auto dot = filename.find_last_of('.');
-    if (dot == std::string::npos) return AssetKind::Unknown;
+    if (dot == std::string::npos) { return AssetKind::Unknown; }
     std::string ext = filename.substr(dot + 1);
-    for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+    for (char& c : ext) { c = (char)std::tolower((unsigned char)c); }
     if (ext == "png"  || ext == "jpg" || ext == "jpeg" ||
-        ext == "webp" || ext == "svg") return AssetKind::Texture;
+        ext == "webp" || ext == "svg") { return AssetKind::Texture; }
     if (ext == "ogg"  || ext == "wav" || ext == "mp3" ||
-        ext == "flac") return AssetKind::Audio;
-    if (ext == "glsl" || ext == "frag" || ext == "vert") return AssetKind::Shader;
-    if (ext == "ttf"  || ext == "otf") return AssetKind::Font;
+        ext == "flac") { return AssetKind::Audio; }
+    if (ext == "glsl" || ext == "frag" || ext == "vert") { return AssetKind::Shader; }
+    if (ext == "ttf"  || ext == "otf") { return AssetKind::Font; }
     if (ext == "json" || ext == "yml"  || ext == "yaml" ||
-        ext == "txt"  || ext == "md") return AssetKind::Data;
+        ext == "txt"  || ext == "md") { return AssetKind::Data; }
     // spec/44_7: 3D models are assets like textures.  `gltf.load` has existed since
     // spec/43_1 — without a kind the file was an unknown extension, and the
     // only way to the model was a path in the source text (248 warnings in cosmos).
-    if (ext == "glb"  || ext == "gltf") return AssetKind::Mesh;
+    if (ext == "glb"  || ext == "gltf") { return AssetKind::Mesh; }
     return AssetKind::Unknown;
 }
 
 static bool has_uppercase(const std::string& s) {
-    for (char c : s) if (std::isupper((unsigned char)c)) return true;
+    for (char c : s) { if (std::isupper((unsigned char)c)) { return true; } }
     return false;
 }
 
@@ -92,15 +92,15 @@ size_t AssetScanner::count(AssetKind k) const {
 
 bool AssetScanner::has_stem(AssetKind k, const std::string& stem) const {
     auto it = stores_.find(k);
-    if (it == stores_.end()) return false;
+    if (it == stores_.end()) { return false; }
     return it->second.find(stem) != it->second.end();
 }
 
 const char* AssetScanner::lookup_rel_path(AssetKind k, const std::string& stem) const {
     auto it = stores_.find(k);
-    if (it == stores_.end()) return nullptr;
+    if (it == stores_.end()) { return nullptr; }
     auto eit = it->second.find(stem);
-    if (eit == it->second.end()) return nullptr;
+    if (eit == it->second.end()) { return nullptr; }
     return eit->second.rel_path.c_str();
 }
 
@@ -114,15 +114,15 @@ void AssetScanner::register_runtime_entry(AssetKind k, const std::string& stem,
 
 const char* AssetScanner::lookup_abs_path(AssetKind k, const std::string& stem) const {
     auto it = stores_.find(k);
-    if (it == stores_.end()) return nullptr;
+    if (it == stores_.end()) { return nullptr; }
     auto eit = it->second.find(stem);
-    if (eit == it->second.end()) return nullptr;
+    if (eit == it->second.end()) { return nullptr; }
     return eit->second.abs_path.c_str();
 }
 
 bool AssetScanner::any_kind_has_stem(const std::string& stem) const {
     for (const auto& [_, store] : stores_) {
-        if (store.find(stem) != store.end()) return true;
+        if (store.find(stem) != store.end()) { return true; }
     }
     return false;
 }
@@ -130,10 +130,10 @@ bool AssetScanner::any_kind_has_stem(const std::string& stem) const {
 bool AssetScanner::path_under_root(const std::string& path) const {
     std::error_code ec;
     fs::path abs = fs::weakly_canonical(fs::path(path), ec);
-    if (ec) abs = fs::absolute(fs::path(path), ec);
+    if (ec) { abs = fs::absolute(fs::path(path), ec); }
     std::string abs_s = abs.string();
     for (const auto& root : roots_canonical_) {
-        if (abs_s.rfind(root, 0) == 0) return true;
+        if (abs_s.rfind(root, 0) == 0) { return true; }
     }
     return false;
 }
@@ -203,11 +203,11 @@ void AssetScanner::register_file(const std::string& abs_path,
 }
 
 void AssetScanner::scan_root(const std::string& root_arg) {
-    if (root_arg.empty()) return;
+    if (root_arg.empty()) { return; }
     fs::path root(root_arg);
     std::error_code ec;
     fs::path canon = fs::weakly_canonical(root, ec);
-    if (ec) canon = fs::absolute(root, ec);
+    if (ec) { canon = fs::absolute(root, ec); }
     std::string canon_s = canon.string();
     roots_canonical_.push_back(canon_s);
 
@@ -228,9 +228,9 @@ void AssetScanner::scan_root(const std::string& root_arg) {
 
     for (auto it = fs::recursive_directory_iterator(canon, ec);
          it != fs::recursive_directory_iterator(); ++it) {
-        if (ec) break;
+        if (ec) { break; }
         const fs::directory_entry& entry = *it;
-        if (!entry.is_regular_file(ec)) continue;
+        if (!entry.is_regular_file(ec)) { continue; }
         std::error_code abs_ec;
         std::string abs_s = fs::weakly_canonical(entry.path(), abs_ec).string();
         register_file(abs_s, canon_s);
@@ -239,14 +239,14 @@ void AssetScanner::scan_root(const std::string& root_arg) {
 
 void AssetScanner::scan(const std::string& comma_separated_roots) {
     clear();
-    if (comma_separated_roots.empty()) return;
+    if (comma_separated_roots.empty()) { return; }
     std::stringstream ss(comma_separated_roots);
     std::string token;
     while (std::getline(ss, token, ',')) {
         // Trim whitespace.
         size_t a = token.find_first_not_of(" \t");
         size_t b = token.find_last_not_of(" \t");
-        if (a == std::string::npos) continue;
+        if (a == std::string::npos) { continue; }
         scan_root(token.substr(a, b - a + 1));
     }
 }

@@ -35,12 +35,12 @@ extern "C" void  aiml_hashmap_release(void* h);
 extern "C" void* aiml_hashmap_clone(void* h);
 
 extern "C" void aiml_chan_retain(void* ch) {
-    if (ch) __atomic_fetch_add(&static_cast<AimlChanBlock*>(ch)->rc, 1, __ATOMIC_RELAXED);
+    if (ch) { __atomic_fetch_add(&static_cast<AimlChanBlock*>(ch)->rc, 1, __ATOMIC_RELAXED); }
 }
 extern "C" void aiml_chan_release(void* ch) {
-    if (!ch) return;
+    if (!ch) { return; }
     auto* c = static_cast<AimlChanBlock*>(ch);
-    if (__atomic_fetch_sub(&c->rc, 1, __ATOMIC_ACQ_REL) != 1) return;
+    if (__atomic_fetch_sub(&c->rc, 1, __ATOMIC_ACQ_REL) != 1) { return; }
     pthread_mutex_destroy(reinterpret_cast<pthread_mutex_t*>(c->mutex));
     pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_put));
     pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_get));
@@ -51,9 +51,9 @@ extern "C" void aiml_chan_release(void* ch) {
 // spec/61 Class 4: thread_handle {i64 tid, i8 joined, i8 detached} — an unjoined thread is detached.
 struct AimlThreadHandle { int64_t tid; int8_t joined; int8_t detached; };
 extern "C" void aiml_thread_handle_drop(void* h) {
-    if (!h) return;
+    if (!h) { return; }
     auto* t = static_cast<AimlThreadHandle*>(h);
-    if (!t->joined && !t->detached) pthread_detach(static_cast<pthread_t>(t->tid));
+    if (!t->joined && !t->detached) { pthread_detach(static_cast<pthread_t>(t->tid)); }
     free(t);
 }
 
@@ -157,7 +157,7 @@ static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
         case AIML_TD_STRUCT: {
             int nf = nd.param1, first = nd.param2;
             h = (h ^ (uint32_t)nf) * 16777619U;
-            for (int i = 0; i < nf; i++) aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1);
+            for (int i = 0; i < nf; i++) { aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1); }
             break;
         }
         case AIML_TD_LIST:
@@ -191,7 +191,7 @@ static void aiml_ser_rpc_fp_walk(const AimlTypeNode* nodes, int32_t n, int32_t i
     switch (nd.kind) {
         case AIML_TD_STRUCT:
             h = (h ^ (uint32_t)nd.param1) * 16777619U;
-            for (int i = 0; i < nd.param1; i++) aiml_ser_rpc_fp_walk(nodes, n, nd.param2 + i, h, depth + 1);
+            for (int i = 0; i < nd.param1; i++) { aiml_ser_rpc_fp_walk(nodes, n, nd.param2 + i, h, depth + 1); }
             break;
         case AIML_TD_LIST: case AIML_TD_BUFFER: case AIML_TD_PTR_STRUCT: case AIML_TD_MODEL:
         case AIML_TD_LIST_PTR: case AIML_TD_MAP_PTR: case AIML_TD_BUFFER_PTR:
@@ -221,7 +221,7 @@ static uint32_t aiml_ser_schema_fp(const AimlTypeNode* nodes, int32_t n_nodes) {
 // spec/31 §6.10: the same value, handed out.  The KV registry needs
 // it to check a second open against the first.
 extern "C" uint32_t aiml_ser_schema_fingerprint(const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!nodes || n_nodes <= 0) return 0U;
+    if (!nodes || n_nodes <= 0) { return 0U; }
     return aiml_ser_schema_fp(nodes, n_nodes);
 }
 
@@ -290,7 +290,7 @@ static void w_i32(std::vector<uint8_t>& b, int32_t v) {
 static void w_i64(std::vector<uint8_t>& b, int64_t v) {
     uint64_t u;
     memcpy(&u, &v, 8);
-    for (int i = 0; i < 8; i++) b.push_back((uint8_t)((u >> (8*i)) & 0xFF));
+    for (int i = 0; i < 8; i++) { b.push_back((uint8_t)((u >> (8*i)) & 0xFF)); }
 }
 
 static void w_raw(std::vector<uint8_t>& b, const void* data, size_t n) {
@@ -313,7 +313,7 @@ static int32_t r_i32(const uint8_t* blob, int& pos, int end) {
 // ── Key stride helper ─────────────────────────────────────────────────────────
 // Returns the byte stride per entry in map->keys for a given key type node.
 static int key_stride(int key_idx, const AimlTypeNode* ns, int nn) {
-    if (key_idx < 0 || key_idx >= nn) return (int)sizeof(char*);
+    if (key_idx < 0 || key_idx >= nn) { return (int)sizeof(char*); }
     switch ((AimlTDKind)ns[key_idx].kind) {
     case AIML_TD_I8:       return 1;
     case AIML_TD_I16:      return 2;
@@ -328,12 +328,12 @@ static int key_stride(int key_idx, const AimlTypeNode* ns, int nn) {
 struct AimlTypeReg { const AimlTypeNode* nodes; int32_t n; int32_t size; };
 static std::vector<AimlTypeReg> g_type_registry;
 extern "C" void aiml_ser_register_type(int32_t id, const AimlTypeNode* nodes, int32_t n, int32_t size) {
-    if (id < 0) return;
-    if ((size_t)id >= g_type_registry.size()) g_type_registry.resize((size_t)id + 1, AimlTypeReg{nullptr, 0, 0});
+    if (id < 0) { return; }
+    if ((size_t)id >= g_type_registry.size()) { g_type_registry.resize((size_t)id + 1, AimlTypeReg{nullptr, 0, 0}); }
     g_type_registry[(size_t)id] = AimlTypeReg{ nodes, n, size };
 }
 static const AimlTypeReg* aiml_ser_lookup_type(int32_t id) {
-    if (id < 0 || (size_t)id >= g_type_registry.size() || !g_type_registry[(size_t)id].nodes) return nullptr;
+    if (id < 0 || (size_t)id >= g_type_registry.size() || !g_type_registry[(size_t)id].nodes) { return nullptr; }
     return &g_type_registry[(size_t)id];
 }
 
@@ -371,7 +371,7 @@ static inline bool ser_ptr_bad(const void* p) { return p != nullptr && (uintptr_
 static void enc(std::vector<uint8_t>& buf,
                 int idx, const AimlTypeNode* ns, int nn,
                 const uint8_t* data) {
-    if (idx < 0 || idx >= nn) return;
+    if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
 
     switch ((AimlTDKind)n.kind) {
@@ -420,7 +420,7 @@ static void enc(std::vector<uint8_t>& buf,
         memcpy(&str, data, sizeof(char*));
         int32_t len = str ? (int32_t)strlen(str) : 0;
         w_i32(buf, len);
-        if (len > 0) w_raw(buf, str, (size_t)len);
+        if (len > 0) { w_raw(buf, str, (size_t)len); }
         break;
     }
 
@@ -448,8 +448,9 @@ static void enc(std::vector<uint8_t>& buf,
         if (count > 0 && list->data) {
             int esz = n.elem_size;
             uint8_t* base = (uint8_t*)list->data;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < count; i++) {
                 enc(buf, n.param1, ns, nn, base + i * esz);
+            }
         }
         break;
     }
@@ -535,7 +536,7 @@ static void enc(std::vector<uint8_t>& buf,
         else {
             w_u8(buf, 1);
             const AimlTypeReg* r = aiml_ser_lookup_type(n.param1);
-            if (r) enc(buf, 0, r->nodes, r->n, (const uint8_t*)obj);
+            if (r) { enc(buf, 0, r->nodes, r->n, (const uint8_t*)obj); }
         }
         break;
     }
@@ -557,7 +558,7 @@ static void dec(const uint8_t* blob, int& pos, int end,
 
 static void dec_node(const uint8_t* blob, int& pos, int end,
                      int idx, const AimlTypeNode* ns, int nn, uint8_t* out) {
-    if (idx < 0 || idx >= nn) return;
+    if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
 
     switch ((AimlTDKind)n.kind) {
@@ -590,8 +591,8 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
                 g_dec_error = true;
                 handle = nullptr;                        // do NOT touch
             } else if (handle) {
-                if (n.kind == AIML_TD_CHAN) aiml_chan_retain(handle);
-                else                        aiml_hashmap_retain(handle);
+                if (n.kind == AIML_TD_CHAN) { aiml_chan_retain(handle); }
+                else                        { aiml_hashmap_retain(handle); }
             }
         } else { g_dec_error = true; }
         memcpy(out, &handle, sizeof(handle));
@@ -634,7 +635,7 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
             // len==0 is a VALID empty string (no error).  len<0 or a length that runs
             // past the remaining bytes is corruption/truncation → flag it (F1).
             // (A truncated length prefix is already flagged inside r_i32.)
-            if (len != 0) g_dec_error = true;
+            if (len != 0) { g_dec_error = true; }
             str = aiml_str_alloc(0);
         }
         memcpy(out, &str, sizeof(char*));
@@ -643,17 +644,19 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
 
     case AIML_TD_STRUCT: {
         int nf = n.param1, fi = n.param2;
-        if (g_aiml_ser_debug && g_ser_depth <= 1)
+        if (g_aiml_ser_debug && g_ser_depth <= 1) {
             fprintf(stderr, "[ser-DBG] STRUCT idx=%d nf=%d off=%d sz=%d pos=%d depth=%d\n",
                     idx, nf, n.offset, n.elem_size, pos, g_ser_depth);
+        }
         g_ser_depth++;
         for (int i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             int pos_before = pos;
             dec(blob, pos, end, fi + i, ns, nn, out + f.offset);
-            if (g_aiml_ser_debug && g_ser_depth <= 1)
+            if (g_aiml_ser_debug && g_ser_depth <= 1) {
                 fprintf(stderr, "[ser-DBG] d%d field[%d] kind=%d off=%d esz=%d pos=%d->%d bytes=%d\n",
                         g_ser_depth, i, f.kind, f.offset, f.elem_size, pos_before, pos, pos - pos_before);
+            }
         }
         g_ser_depth--;
         break;
@@ -666,9 +669,10 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
         // a small frame must not drive a huge allocation).
         if (count < 0 || count > 65536 || count > end - pos
             || !dec_budget((size_t)(count > 0 ? count : 4) * (size_t)(esz > 0 ? esz : 1))) {
-            if (count < 0 || count > 65536)
+            if (count < 0 || count > 65536) {
                 fprintf(stderr, "[ser-ERROR] absurd LIST count=%d idx=%d off=%d esz=%d pos=%d end=%d — aborting decode\n",
                         count, idx, n.offset, esz, pos - 4, end);
+            }
             g_dec_error = true;
             pos = end;  // skip remaining blob data; subsequent fields all read as 0
             count = 0;
@@ -684,7 +688,7 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
         for (int i = 0; i < count; i++) {
             // Abort on a prior decode error so a corrupt count/element can't drive
             // further allocations; already-decoded elements stay freeable (P0.2).
-            if (g_dec_error) break;
+            if (g_dec_error) { break; }
             dec(blob, pos, end, n.param1, ns, nn, base + i * esz);
         }
         break;
@@ -772,8 +776,9 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
         void* obj = nullptr;
         if (marker != 0) {
             size_t inner_sz = (size_t)(n.elem_size > 0 ? n.elem_size : (int32_t)sizeof(void*));
-            if (dec_budget(inner_sz))
+            if (dec_budget(inner_sz)) {
                 obj = (n.kind == AIML_TD_MODEL) ? aiml_model_alloc(inner_sz) : calloc(1, inner_sz);
+            }
             if (obj) {
                 dec(blob, pos, end, n.param1, ns, nn, (uint8_t*)obj);
             }
@@ -798,7 +803,7 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
         void* obj = (n.kind == AIML_TD_MAP_PTR) ? aiml_map_handle_new()
             : (n.kind == AIML_TD_BUFFER_PTR) ? aiml_buffer_handle_new()
             : aiml_list_handle_new();
-        if (obj && marker != 0) dec(blob, pos, end, n.param1, ns, nn, (uint8_t*)obj);
+        if (obj && marker != 0) { dec(blob, pos, end, n.param1, ns, nn, (uint8_t*)obj); }
         memcpy(out, &obj, sizeof(void*));
         break;
     }
@@ -813,7 +818,7 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
             if (r) {
                 size_t sz = (size_t)(n.elem_size > 0 ? n.elem_size : r->size);
                 obj = (n.param2 != 0) ? aiml_model_alloc(sz) : calloc(1, sz > 0 ? sz : 1);
-                if (obj) dec(blob, pos, end, 0, r->nodes, r->n, (uint8_t*)obj);
+                if (obj) { dec(blob, pos, end, 0, r->nodes, r->n, (uint8_t*)obj); }
             }
         }
         memcpy(out, &obj, sizeof(void*));
@@ -825,7 +830,7 @@ static void dec_node(const uint8_t* blob, int& pos, int end,
 // ── Free decoded heap fields (recursive) ─────────────────────────────────────
 
 static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
-    if (idx < 0 || idx >= nn) return;
+    if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
 
     switch ((AimlTDKind)n.kind) {
@@ -864,8 +869,9 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
         if (list->data && list->size > 0) {
             int esz = n.elem_size;
             uint8_t* base = (uint8_t*)list->data;
-            for (int i = 0; i < list->size; i++)
+            for (int i = 0; i < list->size; i++) {
                 fre(n.param1, ns, nn, base + i * esz);
+            }
             free(list->data);
             list->data = nullptr;
         } else if (list->data) {
@@ -888,10 +894,11 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
         if (map->size > 0 && map->keys && map->values) {
             int ksz = key_stride(n.param1, ns, nn);
             int vsz = n.elem_size;
-            if (g_aiml_ser_debug)
+            if (g_aiml_ser_debug) {
                 fprintf(stderr, "[ser-DBG] MAP-FREE size=%ld ksz=%d vsz=%d valkind=%d valesz=%d valparam1=%d\n",
                         (long)map->size, ksz, vsz, (int)ns[n.param2].kind,
                         (int)ns[n.param2].elem_size, (int)ns[n.param2].param1);
+            }
             for (int i = 0; i < map->size; i++) {
                 fre(n.param1, ns, nn, (uint8_t*)map->keys  + i * ksz);
                 fre(n.param2, ns, nn, (uint8_t*)map->values + i * vsz);
@@ -916,8 +923,9 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
         if (b->data && b->size > 0) {
             int esz = n.elem_size > 0 ? n.elem_size : 1;
             uint8_t* base = (uint8_t*)b->data;
-            for (int i = 0; i < b->size; i++)
+            for (int i = 0; i < b->size; i++) {
                 fre(n.param1, ns, nn, base + i * esz);
+            }
             free(b->data);
         } else if (b->data) {
             free(b->data);
@@ -1004,14 +1012,14 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
             const AimlTypeReg* r = aiml_ser_lookup_type(n.param1);
             if (n.param2 != 0) {                         // refcount MODEL: decref, free inner+shell at 0
                 if (aiml_model_dec_hits_zero(obj)) {
-                    if (r) fre(0, r->nodes, r->n, (uint8_t*)obj);
+                    if (r) { fre(0, r->nodes, r->n, (uint8_t*)obj); }
                     aiml_model_free_shell(obj);
                 }
             } else {                                     // unique ptr box: free inner heap + the box
                 // Cycle guard (see AIML_TD_PTR_STRUCT): a back-ref closing a recursive-ptr cycle
                 // points at a box already being freed — free each unique box at most once.
                 if (!g_fre_seen || g_fre_seen->insert(obj).second) {
-                    if (r) fre(0, r->nodes, r->n, (uint8_t*)obj);
+                    if (r) { fre(0, r->nodes, r->n, (uint8_t*)obj); }
                     free(obj);
                 }
             }
@@ -1028,7 +1036,7 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
         break;   // weak edge — not owned, nothing to free
     case AIML_TD_TENSOR: {
         void* t = nullptr; memcpy(&t, data, sizeof(t));
-        if (t) aiml_tensor_free(t);
+        if (t) { aiml_tensor_free(t); }
         t = nullptr; memcpy(data, &t, sizeof(t));
         break;
     }
@@ -1082,7 +1090,7 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
         if (obj && vtbl) {
             typedef void (*FreeSlot)(void*);
             FreeSlot fn = ((FreeSlot*)vtbl)[n.param1];
-            if (fn) fn(obj);
+            if (fn) { fn(obj); }
         }
         obj = nullptr; vtbl = nullptr;
         memcpy(data, &obj, sizeof(obj));
@@ -1092,8 +1100,8 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
     case AIML_TD_GLBUFFER:
     case AIML_TD_GLVAO: {
         void* h = nullptr; memcpy(&h, data, sizeof(h));
-        if (n.kind == AIML_TD_GLBUFFER) aiml_gl_buffer_delete(h);
-        else aiml_gl_vao_delete(h);
+        if (n.kind == AIML_TD_GLBUFFER) { aiml_gl_buffer_delete(h); }
+        else { aiml_gl_vao_delete(h); }
         h = nullptr; memcpy(data, &h, sizeof(h));
         break;
     }
@@ -1124,29 +1132,29 @@ static void fre(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
 // `store: [ref<Model>, view]` shares the source's heap instead of aliasing it unbalanced (which
 // double-freed) or deep-copying it (which §7 forbids — deep independence is `clone`).
 static void ret(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
-    if (idx < 0 || idx >= nn) return;
+    if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
     switch ((AimlTDKind)n.kind) {
     case AIML_TD_STRING: {
         char* str = nullptr; memcpy(&str, data, sizeof(char*));
-        if (str) aiml_str_incref(str);
+        if (str) { aiml_str_incref(str); }
         break;
     }
     case AIML_TD_STRUCT: {
         int nf = n.param1, fi = n.param2;
-        for (int i = 0; i < nf; i++) ret(fi + i, ns, nn, data + ns[fi + i].offset);
+        for (int i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
         break;
     }
-    case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) aiml_list_handle_incref(o);   break; }
-    case AIML_TD_MAP_PTR:    { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) aiml_map_handle_incref(o);    break; }
-    case AIML_TD_BUFFER_PTR: { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) aiml_buffer_handle_incref(o); break; }
+    case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) { aiml_list_handle_incref(o); }   break; }
+    case AIML_TD_MAP_PTR:    { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) { aiml_map_handle_incref(o); }    break; }
+    case AIML_TD_BUFFER_PTR: { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) { aiml_buffer_handle_incref(o); } break; }
     case AIML_TD_MODEL: {   // refcounted %M* reference — co-own by one incref
-        void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) aiml_model_incref(o);
+        void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o) { aiml_model_incref(o); }
         break;
     }
     case AIML_TD_PTR_REF: {  // recursive: only a refcount MODEL/shared (param2!=0) is shareable
         void* o=nullptr; memcpy(&o,data,sizeof(o));
-        if (o && n.param2 != 0) aiml_model_incref(o);
+        if (o && n.param2 != 0) { aiml_model_incref(o); }
         // param2==0 = a unique ptr<T> box: move-only, §7 forbids sharing it — no incref (a value
         // model carrying one is not copyable; this path should not be reached for a share).
         break;
@@ -1173,14 +1181,14 @@ static void ret(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
 
 // spec/61 §7: incref every heap-owning member of a just-bit-copied aggregate (share semantics).
 extern "C" void aiml_ser_retain(void* obj, const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!obj || !nodes || n_nodes <= 0) return;
+    if (!obj || !nodes || n_nodes <= 0) { return; }
     ret(0, nodes, n_nodes, (uint8_t*)obj);
 }
 
 extern "C" int32_t aiml_ser_encoded_size(const void*         obj,
                                           const AimlTypeNode* nodes,
                                           int32_t             n_nodes) {
-    if (!obj || !nodes || n_nodes <= 0) return 0;
+    if (!obj || !nodes || n_nodes <= 0) { return 0; }
     std::vector<uint8_t> tmp;
     tmp.reserve(256);
     enc(tmp, 0, nodes, n_nodes, (const uint8_t*)obj);
@@ -1194,9 +1202,9 @@ extern "C" int32_t aiml_ser_encoded_size(const void*         obj,
 // corruption.  Bound to `sys.dump(model)`.
 #define AIML_DUMP_STR_MAGIC 0x5354524EU   // "STRN" — matches string_runtime.cpp
 static void dump_walk(const uint8_t* data, int idx, const AimlTypeNode* ns, int nn, int depth) {
-    if (!data || idx < 0 || idx >= nn || depth > 10) return;
+    if (!data || idx < 0 || idx >= nn || depth > 10) { return; }
     const AimlTypeNode& n = ns[idx];
-    char ind[24]; int ni = depth * 2; if (ni > 22) ni = 22; memset(ind, ' ', ni); ind[ni] = 0;
+    char ind[24]; int ni = depth * 2; if (ni > 22) { ni = 22; } memset(ind, ' ', ni); ind[ni] = 0;
     switch (n.kind) {
     case AIML_TD_I8:  { int8_t  v; memcpy(&v, data, 1); fprintf(stderr, "%si8=%d\n",  ind, (int)v); break; }
     case AIML_TD_I16: { int16_t v; memcpy(&v, data, 2); fprintf(stderr, "%si16=%d\n", ind, (int)v); break; }
@@ -1206,9 +1214,10 @@ static void dump_walk(const uint8_t* data, int idx, const AimlTypeNode* ns, int 
         char* str; memcpy(&str, data, sizeof(char*));
         if (!str) { fprintf(stderr, "%sstr=NULL\n", ind); break; }
         uint32_t magic = 0; memcpy(&magic, str - 8, 4);  // AimlStrHeader {u32 magic; u32 refcount}
-        if (magic != AIML_DUMP_STR_MAGIC)
+        if (magic != AIML_DUMP_STR_MAGIC) {
             fprintf(stderr, "%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
                     ind, (const void*)str, magic);
+        }
         else {
             size_t l = strlen(str);
             fprintf(stderr, "%sstr len=%zu \"%.48s\"%s\n", ind, l, str, l > 48 ? "..." : "");
@@ -1235,7 +1244,7 @@ static void dump_walk(const uint8_t* data, int idx, const AimlTypeNode* ns, int 
             fprintf(stderr, "%s  <%d> ", ind, i);
             dump_walk((const uint8_t*)list->data + (size_t)i * esz, n.param1, ns, nn, depth + 1);
         }
-        if (list->size > lim) fprintf(stderr, "%s  ...(%d more)\n", ind, list->size - lim);
+        if (list->size > lim) { fprintf(stderr, "%s  ...(%d more)\n", ind, list->size - lim); }
         fprintf(stderr, "%s]\n", ind);
         break;
     }
@@ -1285,7 +1294,7 @@ extern "C" char* aiml_ser_encode(const void*         obj,
         blob[3] = (char)((total >> 24) & 0xFF);
         memcpy(blob + 4, g_ser_rpc ? &AIML_RPC_MAGIC : &AIML_SER_MAGIC, 4);   // [MAGIC]
         memcpy(blob + 8, &fp,             4);   // [schema_fp]
-        if (data_len > 0) memcpy(blob + 12, payload.data(), (size_t)data_len);
+        if (data_len > 0) { memcpy(blob + 12, payload.data(), (size_t)data_len); }
         return blob;
     }
     // Un-guarded (WS/other): original [len(4)][payload].
@@ -1294,7 +1303,7 @@ extern "C" char* aiml_ser_encode(const void*         obj,
     blob[1] = (char)((data_len >>  8) & 0xFF);
     blob[2] = (char)((data_len >> 16) & 0xFF);
     blob[3] = (char)((data_len >> 24) & 0xFF);
-    if (data_len > 0) memcpy(blob + 4, payload.data(), (size_t)data_len);
+    if (data_len > 0) { memcpy(blob + 4, payload.data(), (size_t)data_len); }
     return blob;
 }
 
@@ -1302,7 +1311,7 @@ extern "C" void aiml_ser_deep_copy(void*               dst,
                                     const void*         src,
                                     const AimlTypeNode* nodes,
                                     int32_t             n_nodes) {
-    if (!dst || !src || !nodes || n_nodes <= 0) return;
+    if (!dst || !src || !nodes || n_nodes <= 0) { return; }
     // Encode src → blob → decode into dst. The decode allocates fresh heap
     // for every string/list/map/buffer field, so dst becomes fully
     // independent of src's heap allocations.
@@ -1310,7 +1319,7 @@ extern "C" void aiml_ser_deep_copy(void*               dst,
     // Precondition: dst must be zero-initialised (all heap pointer fields
     // NULL) — see header comment.
     char* blob = aiml_ser_encode(src, nodes, n_nodes);
-    if (!blob) return;
+    if (!blob) { return; }
     aiml_ser_decode(blob, dst, nodes, n_nodes);
     free(blob);
 }
@@ -1326,9 +1335,9 @@ extern "C" void aiml_ser_deep_copy_replace(void*               dst,
                                            const void*         src,
                                            const AimlTypeNode* nodes,
                                            int32_t             n_nodes) {
-    if (!dst || !src || !nodes || n_nodes <= 0) return;
+    if (!dst || !src || !nodes || n_nodes <= 0) { return; }
     char* blob = aiml_ser_encode(src, nodes, n_nodes);
-    if (!blob) return;
+    if (!blob) { return; }
     aiml_ser_free_decoded(dst, nodes, n_nodes);   // release dst's PREVIOUS heap (null-safe on zero-init)
     aiml_ser_decode(blob, dst, nodes, n_nodes);   // decode the captured src into the now-cleared dst
     free(blob);
@@ -1364,7 +1373,7 @@ static void finishWeakCloneRefs(CloneContext& context) {
 
 static void clw(int idx, const AimlTypeNode* ns, int nn,
                 const uint8_t* src, uint8_t* dst) {
-    if (idx < 0 || idx >= nn) return;
+    if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
 
     switch ((AimlTDKind)n.kind) {
@@ -1378,7 +1387,7 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
         // Immutable RC handle (§4): share by incref, store the same pointer.
         char* s = nullptr;
         memcpy(&s, src, sizeof(char*));
-        if (s) aiml_str_incref(s);
+        if (s) { aiml_str_incref(s); }
         memcpy(dst, &s, sizeof(char*));
         break;
     }
@@ -1405,8 +1414,9 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
         if (count > 0 && s->data) {
             const uint8_t* sb = (const uint8_t*)s->data;
             uint8_t* db = (uint8_t*)d->data;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < count; i++) {
                 clw(n.param1, ns, nn, sb + i * esz, db + i * esz);
+            }
         }
         break;
     }
@@ -1444,7 +1454,7 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
         d->write_idx = s->write_idx;
         size_t alloc = (size_t)d->capacity * (size_t)esz;
         d->data = calloc(1, alloc > 0 ? alloc : 1);
-        if (sz > 0 && s->data) memcpy(d->data, s->data, (size_t)sz * (size_t)esz);
+        if (sz > 0 && s->data) { memcpy(d->data, s->data, (size_t)sz * (size_t)esz); }
         break;
     }
 
@@ -1462,7 +1472,7 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
             size_t inner_sz = (size_t)(n.elem_size > 0 ? n.elem_size : (int32_t)sizeof(void*));
             nobj = calloc(1, inner_sz);
             if (nobj) {
-                if (g_clone_ctx) g_clone_ctx->relocated.emplace(obj, nobj);  // before recursion (weak redirect)
+                if (g_clone_ctx) { g_clone_ctx->relocated.emplace(obj, nobj); }  // before recursion (weak redirect)
                 clw(n.param1, ns, nn, (const uint8_t*)obj, (uint8_t*)nobj);
             }
         }
@@ -1510,9 +1520,9 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
             auto it = g_clone_ctx->ownedMemo.find(obj);
             if (it != g_clone_ctx->ownedMemo.end()) {
                 nobj = it->second;
-                if (n.kind == AIML_TD_MAP_PTR)         aiml_map_handle_incref(nobj);
-                else if (n.kind == AIML_TD_BUFFER_PTR)  aiml_buffer_handle_incref(nobj);
-                else                                    aiml_list_handle_incref(nobj);
+                if (n.kind == AIML_TD_MAP_PTR)         { aiml_map_handle_incref(nobj); }
+                else if (n.kind == AIML_TD_BUFFER_PTR)  { aiml_buffer_handle_incref(nobj); }
+                else                                    { aiml_list_handle_incref(nobj); }
             } else {
                 nobj = (n.kind == AIML_TD_MAP_PTR) ? aiml_map_handle_new()
                     : (n.kind == AIML_TD_BUFFER_PTR) ? aiml_buffer_handle_new()
@@ -1537,7 +1547,7 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
             auto it = g_clone_ctx->ownedMemo.find(obj);
             if (it != g_clone_ctx->ownedMemo.end()) {
                 nobj = it->second;
-                if (n.param2 != 0) aiml_model_incref(nobj);   // shared: extra owning edge
+                if (n.param2 != 0) { aiml_model_incref(nobj); }   // shared: extra owning edge
             } else {
                 const AimlTypeReg* r = aiml_ser_lookup_type(n.param1);
                 if (r) {
@@ -1562,7 +1572,7 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
         const void* target = nullptr;
         memcpy(&target, src, sizeof(target));
         memcpy(dst, &target, sizeof(target));
-        if (target && g_clone_ctx) g_clone_ctx->weakFixups.push_back({dst, target});
+        if (target && g_clone_ctx) { g_clone_ctx->weakFixups.push_back({dst, target}); }
         break;
     }
 
@@ -1603,7 +1613,7 @@ static void clw(int idx, const AimlTypeNode* ns, int nn,
         void* orig = nullptr; memcpy(&orig, src, sizeof(orig));
         void* cloned = orig ? aiml_tensor_clone(orig) : nullptr;
         memcpy(dst, &cloned, sizeof(cloned));
-        if (orig && cloned && g_clone_ctx) g_clone_ctx->relocated.emplace(orig, cloned);
+        if (orig && cloned && g_clone_ctx) { g_clone_ctx->relocated.emplace(orig, cloned); }
         break;
     }
     }
@@ -1613,7 +1623,7 @@ extern "C" void aiml_clone_deep(void*               dst,
                                 const void*         src,
                                 const AimlTypeNode* nodes,
                                 int32_t             n_nodes) {
-    if (!dst || !src || !nodes || n_nodes <= 0) return;
+    if (!dst || !src || !nodes || n_nodes <= 0) { return; }
     // round4 §2: RAII save/restore of the thread-local context so nested aiml_clone_deep calls (e.g.
     // a runtime path that clones while inside another clone) each get a fresh context and the outer
     // one is restored — the old bare set-to-nullptr broke reentrancy.
@@ -1627,13 +1637,13 @@ extern "C" void aiml_clone_deep(void*               dst,
 
 // spec/44_5: 1 = payload is of this model type (or an untagged legacy blob), 0 = foreign type.
 extern "C" int aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!blob || !nodes || n_nodes <= 0) return 0;
+    if (!blob || !nodes || n_nodes <= 0) { return 0; }
     const uint8_t* b = (const uint8_t*)blob;
     int32_t data_len = (int32_t)((uint32_t)b[0] | ((uint32_t)b[1] << 8)
                                | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24));
-    if (data_len < 8) return 1;
+    if (data_len < 8) { return 1; }
     uint32_t m = (uint32_t)b[4] | ((uint32_t)b[5] << 8) | ((uint32_t)b[6] << 16) | ((uint32_t)b[7] << 24);
-    if (m != AIML_RPC_MAGIC) return 1;
+    if (m != AIML_RPC_MAGIC) { return 1; }
     uint32_t f = (uint32_t)b[8] | ((uint32_t)b[9] << 8) | ((uint32_t)b[10] << 16) | ((uint32_t)b[11] << 24);
     return f == aiml_ser_rpc_fp(nodes, n_nodes) ? 1 : 0;
 }
@@ -1643,16 +1653,16 @@ extern "C" int aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNode* n
 // carry this model's structural fingerprint (-2 otherwise).  `out` must be zero-initialised.
 extern "C" int aiml_ser_decode_sized(const char* blob, size_t blob_size, void* out,
                                      const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!blob || !out || !nodes || n_nodes <= 0 || blob_size < 4) return -1;
+    if (!blob || !out || !nodes || n_nodes <= 0 || blob_size < 4) { return -1; }
     const uint8_t* b = (const uint8_t*)blob;
     uint32_t data_len = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
-    if (data_len == 0 || data_len != blob_size - 4 || data_len > (uint32_t)INT32_MAX) return -1;
+    if (data_len == 0 || data_len != blob_size - 4 || data_len > (uint32_t)INT32_MAX) { return -1; }
     size_t start = 4, dlen = data_len;
     if (data_len >= 8) {
         uint32_t m = (uint32_t)b[4] | ((uint32_t)b[5] << 8) | ((uint32_t)b[6] << 16) | ((uint32_t)b[7] << 24);
         if (m == AIML_RPC_MAGIC) {
             uint32_t f = (uint32_t)b[8] | ((uint32_t)b[9] << 8) | ((uint32_t)b[10] << 16) | ((uint32_t)b[11] << 24);
-            if (f != aiml_ser_rpc_fp(nodes, n_nodes)) return -2;
+            if (f != aiml_ser_rpc_fp(nodes, n_nodes)) { return -2; }
             start = 12; dlen = data_len - 8;
         }
     }
@@ -1665,7 +1675,7 @@ extern "C" int aiml_ser_decode_sized(const char* blob, size_t blob_size, void* o
     dec(b + start, pos, (int)dlen, 0, nodes, n_nodes, (uint8_t*)out);
     g_dec_budget = saved_budget;
     g_dec_nest = saved_nest;
-    if (g_dec_error || pos != (int)dlen) return -1;
+    if (g_dec_error || pos != (int)dlen) { return -1; }
     return 0;
 }
 
@@ -1675,16 +1685,16 @@ extern "C" int aiml_ser_decode_sized(const char* blob, size_t blob_size, void* o
 // that holds no heap of its own (zeroed); initialised models always use 1.
 extern "C" int aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, void* out, size_t out_size,
                                         const AimlTypeNode* nodes, int32_t n_nodes, int release_old) {
-    if (!out || out_size == 0) return -1;
+    if (!out || out_size == 0) { return -1; }
     void* tmp = calloc(1, out_size);
-    if (!tmp) return -1;
+    if (!tmp) { return -1; }
     int rc = aiml_ser_decode_sized(blob, blob_size, tmp, nodes, n_nodes);
     if (rc != 0) {
         aiml_ser_free_decoded(tmp, nodes, n_nodes);
         free(tmp);
         return rc;
     }
-    if (release_old) aiml_ser_free_decoded(out, nodes, n_nodes);
+    if (release_old) { aiml_ser_free_decoded(out, nodes, n_nodes); }
     memcpy(out, tmp, out_size);
     free(tmp);
     return 0;
@@ -1704,29 +1714,30 @@ static uint32_t wire_u32(const uint8_t* p) {
 
 extern "C" int aiml_ser_decode_delta_tx(const char* blob, size_t len, void* out, size_t out_size,
                                         const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!blob || !out || !nodes || n_nodes <= 0 || out_size == 0 || len < 12) return -1;
+    if (!blob || !out || !nodes || n_nodes <= 0 || out_size == 0 || len < 12) { return -1; }
     const uint8_t* b = (const uint8_t*)blob;
-    if ((size_t)wire_u32(b) != len - 4) return -1;
+    if ((size_t)wire_u32(b) != len - 4) { return -1; }
     // the general decoder accepts untagged legacy blobs — a DELTA must carry the envelope
-    if (wire_u32(b + 4) != AIML_RPC_MAGIC) return -2;
-    if (wire_u32(b + 8) != aiml_ser_rpc_fp(nodes, n_nodes)) return -2;
+    if (wire_u32(b + 4) != AIML_RPC_MAGIC) { return -2; }
+    if (wire_u32(b + 8) != aiml_ser_rpc_fp(nodes, n_nodes)) { return -2; }
     return aiml_ser_decode_sized_tx(blob, len, out, out_size, nodes, n_nodes, 1);
 }
 
 extern "C" int aiml_ser_wire_syncable(const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!nodes || n_nodes <= 0) return 0;
-    for (int32_t i = 0; i < n_nodes; i++)
-        if (nodes[i].kind >= AIML_TD_PTR_REF) return 0;
+    if (!nodes || n_nodes <= 0) { return 0; }
+    for (int32_t i = 0; i < n_nodes; i++) {
+        if (nodes[i].kind >= AIML_TD_PTR_REF) { return 0; }
+    }
     return 1;
 }
 
 // Size-aware type check (AP1): 1 = blob is a well-formed RPC blob of this type (or untagged legacy).
 extern "C" int aiml_ser_rpc_blob_matches_sized(const char* blob, size_t blob_size,
                                                const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!blob || blob_size < 4) return 0;
+    if (!blob || blob_size < 4) { return 0; }
     const uint8_t* b = (const uint8_t*)blob;
     uint32_t data_len = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
-    if (data_len != blob_size - 4) return 0;
+    if (data_len != blob_size - 4) { return 0; }
     return aiml_ser_rpc_blob_matches(blob, nodes, n_nodes);
 }
 
@@ -1734,7 +1745,7 @@ extern "C" int aiml_ser_decode(const char*         blob,
                                 void*               out,
                                 const AimlTypeNode* nodes,
                                 int32_t             n_nodes) {
-    if (!blob || !out || !nodes || n_nodes <= 0) return -1;
+    if (!blob || !out || !nodes || n_nodes <= 0) { return -1; }
     g_dec_error = false;
     // read 4-byte length prefix
     const uint8_t* b = (const uint8_t*)blob;
@@ -1742,7 +1753,7 @@ extern "C" int aiml_ser_decode(const char*         blob,
                                | ((uint32_t)b[1] <<  8)
                                | ((uint32_t)b[2] << 16)
                                | ((uint32_t)b[3] << 24));
-    if (data_len <= 0) return -1;
+    if (data_len <= 0) { return -1; }
     int pos = 0;
     // spec/44_5: typed-RPC payload → structural type check; a foreign type leaves `out` untouched.
     if (data_len >= 8) {
@@ -1751,7 +1762,7 @@ extern "C" int aiml_ser_decode(const char*         blob,
         if (rmagic == AIML_RPC_MAGIC) {
             uint32_t sfp = (uint32_t)b[8] | ((uint32_t)b[9] << 8)
                          | ((uint32_t)b[10] << 16) | ((uint32_t)b[11] << 24);
-            if (sfp != aiml_ser_rpc_fp(nodes, n_nodes)) return -2;
+            if (sfp != aiml_ser_rpc_fp(nodes, n_nodes)) { return -2; }
             dec(b + 12, pos, data_len - 8, 0, nodes, n_nodes, (uint8_t*)out);
             return g_dec_error ? -1 : 0;
         }
@@ -1793,13 +1804,14 @@ extern "C" int aiml_ser_decode(const char*         blob,
 // handle for each null LIST_PTR/MAP_PTR/BUFFER_PTR field (recursing through inline STRUCTs). ptr<T>/
 // model fields legitimately stay null (not "always live"), so they are left untouched.
 static void initEmptyContainers(int idx, const AimlTypeNode* ns, int nn, uint8_t* data) {
-    if (idx < 0 || idx >= nn) return;
+    if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
     switch ((AimlTDKind)n.kind) {
     case AIML_TD_STRUCT: {
         int nf = n.param1, fi = n.param2;
-        for (int i = 0; i < nf; i++)
+        for (int i = 0; i < nf; i++) {
             initEmptyContainers(fi + i, ns, nn, data + ns[fi + i].offset);
+        }
         break;
     }
     case AIML_TD_LIST_PTR:
@@ -1822,14 +1834,14 @@ static void initEmptyContainers(int idx, const AimlTypeNode* ns, int nn, uint8_t
 extern "C" void aiml_ser_init_empty_containers(void*               obj,
                                                const AimlTypeNode* nodes,
                                                int32_t             n_nodes) {
-    if (!obj || !nodes || n_nodes <= 0) return;
+    if (!obj || !nodes || n_nodes <= 0) { return; }
     initEmptyContainers(0, nodes, n_nodes, (uint8_t*)obj);
 }
 
 extern "C" void aiml_ser_free_decoded(void*               obj,
                                        const AimlTypeNode* nodes,
                                        int32_t             n_nodes) {
-    if (!obj || !nodes || n_nodes <= 0) return;
+    if (!obj || !nodes || n_nodes <= 0) { return; }
     // spec/61 §5.1: establish the cycle guard at the OUTERMOST free entry (this call, or the
     // aiml_model_decref that funnels here), so a recursive-ptr back-ref that points at the root box —
     // or any box freed earlier in this tree — is not followed twice. Nested calls (list elements,

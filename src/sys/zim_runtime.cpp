@@ -43,7 +43,7 @@ const AimlZimApi* module_api() {
 #else
     static const AimlZimApi* api = nullptr;
     static bool tried = false;
-    if (tried) return api;
+    if (tried) { return api; }
     tried = true;
 
     // Relative to libaiml itself first: dladdr gives the path of the object this code is in, so
@@ -61,7 +61,7 @@ const AimlZimApi* module_api() {
             for (size_t i = 0; i < sizeof(rel) / sizeof(rel[0]) && !handle; i++) {
                 char path[4096];
                 size_t n = strlen(rel[i]) + 1;
-                if (dir + n > sizeof(path)) continue;
+                if (dir + n > sizeof(path)) { continue; }
                 memcpy(path, info.dli_fname, dir);
                 memcpy(path + dir, rel[i], n);
                 handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
@@ -69,7 +69,7 @@ const AimlZimApi* module_api() {
         }
     }
     // Then the ordinary search (rpath, LD_LIBRARY_PATH, ld.so.conf).
-    if (!handle) handle = dlopen("libaiml_zim.so", RTLD_NOW | RTLD_LOCAL);
+    if (!handle) { handle = dlopen("libaiml_zim.so", RTLD_NOW | RTLD_LOCAL); }
     if (!handle) {
         g_load_error = "ZIM support is not installed: libaiml_zim.so could not be loaded "
                        "(build it with `exodus build --all`, and fetch libzim with "
@@ -96,7 +96,7 @@ const AimlZimApi* module_api() {
 // Report "no module" in the shape every caller already handles.
 const AimlZimApi* api_or_fail(int32_t code) {
     const AimlZimApi* api = module_api();
-    if (!api) stub_fail(code, g_load_error);
+    if (!api) { stub_fail(code, g_load_error); }
     return api;
 }
 
@@ -109,7 +109,7 @@ extern "C" int32_t aiml_zim_last_code(void) {
 
 extern "C" char* aiml_zim_last_message(void) {
     const AimlZimApi* api = module_api();
-    if (api) return api->last_message();
+    if (api) { return api->last_message(); }
     return aiml_str_dup(g_stub_msg);
 }
 
@@ -121,7 +121,7 @@ extern "C" void* aiml_zim_open(const char* path) {
 
 extern "C" void aiml_zim_close(void* handle) {
     const AimlZimApi* api = module_api();
-    if (api) api->close(handle);
+    if (api) { api->close(handle); }
 }
 
 extern "C" int64_t aiml_zim_entry_count(void* handle) {
@@ -160,8 +160,8 @@ extern "C" void aiml_zim_by_path(void* handle, const char* path, AimlZimEntry* o
     if (api) { api->by_path(handle, path, out); return; }
     // No module: report it rather than letting a caller read an uninitialised entry as "found".
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
-    if (out) memset(out, 0, sizeof(*out));
-    if (out) out->position = -1;
+    if (out) { memset(out, 0, sizeof(*out)); }
+    if (out) { out->position = -1; }
 }
 
 extern "C" void aiml_zim_by_title(void* handle, const char* title, AimlZimEntry* out) {
@@ -169,8 +169,8 @@ extern "C" void aiml_zim_by_title(void* handle, const char* title, AimlZimEntry*
     const AimlZimApi* api = module_api();
     if (api) { api->by_title(handle, title, out); return; }
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
-    if (out) memset(out, 0, sizeof(*out));
-    if (out) out->position = -1;
+    if (out) { memset(out, 0, sizeof(*out)); }
+    if (out) { out->position = -1; }
 }
 
 extern "C" int32_t aiml_zim_resolve(void* handle, const AimlZimEntry* in, AimlZimEntry* out) {
@@ -205,12 +205,12 @@ extern "C" int32_t aiml_zim_scan(void* handle, int64_t from, int32_t count, void
 extern "C" void aiml_zim_cache(int64_t clusters) {
     // Takes effect for archives opened later, so it is worth recording even before the module
     // is loaded: the module reads the same environment variable when it opens one.
-    if (clusters < 1) clusters = 1;
+    if (clusters < 1) { clusters = 1; }
     char buf[32];
     snprintf(buf, sizeof(buf), "%lld", (long long)clusters);
 #if !defined(__wasm__) && !defined(__EMSCRIPTEN__)
     setenv("ZIM_CLUSTERCACHE", buf, 1);
 #endif
     const AimlZimApi* api = module_api();
-    if (api) api->cache(clusters);
+    if (api) { api->cache(clusters); }
 }

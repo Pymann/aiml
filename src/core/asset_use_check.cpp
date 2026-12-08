@@ -13,7 +13,7 @@ namespace fs = std::filesystem;
 namespace AIML { namespace AST {
 
 void checkUsesAssets(const FunctionDecl& func) {
-    if (func.assetUses.empty()) return;
+    if (func.assetUses.empty()) { return; }
     AssetScanner& sc = AssetScanner::instance();
     for (const auto& u : func.assetUses) {
         const std::string where = "uses_assets on '" + func.name + "': ";
@@ -47,10 +47,10 @@ void checkUsesAssets(const FunctionDecl& func) {
             std::string line;
             while (std::getline(mf, line)) {
                 size_t a = line.find_first_not_of(" \t\r\n");
-                if (a == std::string::npos) continue;
+                if (a == std::string::npos) { continue; }
                 size_t b = line.find_last_not_of(" \t\r\n");
                 std::string stem = line.substr(a, b - a + 1);
-                if (stem.empty() || stem[0] == '#') continue;   // blank / comment line
+                if (stem.empty() || stem[0] == '#') { continue; }   // blank / comment line
                 if (!sc.has_stem(kind, stem))
                     LOG_ERROR(where + "manifest '" + u.path + "' names '" + stem +
                               "', not in the " + AssetScanner::kind_name(kind) +

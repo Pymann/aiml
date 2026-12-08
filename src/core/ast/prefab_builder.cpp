@@ -14,7 +14,7 @@ namespace {
 // nor line, and a prefab field rarely stands alone in the file.
 void validate_asset_field(const std::string& field, const std::string& value,
                           AIML::AssetKind kind, const std::string& loc) {
-    if (value.empty()) return;
+    if (value.empty()) { return; }
     if (value.find('/') != std::string::npos) {
         LOG_ERROR(loc + "prefab " + field +
                   " must be a stem, not a path: '" + value + "'");
@@ -68,8 +68,9 @@ bool PrefabBuilder::OnMapEnd() {
 }
 
 static uint32_t parse_color(const std::string& s) {
-    if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+    if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
         return (uint32_t)strtoul(s.c_str(), nullptr, 16);
+    }
     return (uint32_t)strtoul(s.c_str(), nullptr, 10);
 }
 
@@ -79,81 +80,81 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
             childKey = value;
             childExpectingKey = false;
         } else {
-            if (childKey == "name")      currentChild.name = value;
-            else if (childKey == "type") currentChild.type = value;
+            if (childKey == "name")      { currentChild.name = value; }
+            else if (childKey == "type") { currentChild.type = value; }
             else if (childKey == "texture") {
                 validate_asset_field("texture", value, AIML::AssetKind::Texture, builder->fmtLoc());
                 currentChild.texture = value;
             }
-            else if (childKey == "anchor")  currentChild.anchor = value;
-            else if (childKey == "valign")  currentChild.valign = value;
+            else if (childKey == "anchor")  { currentChild.anchor = value; }
+            else if (childKey == "valign")  { currentChild.valign = value; }
             // `x`/`y` are legacy; accept `pos_x`/`pos_y` as aliases so YAML
             // prefab children comply with the AIML ≥3-char naming-lint.
-            else if (childKey == "x" || childKey == "pos_x") currentChild.x = strtof(value.c_str(), nullptr);
-            else if (childKey == "y" || childKey == "pos_y") currentChild.y = strtof(value.c_str(), nullptr);
-            else if (childKey == "width")     currentChild.width = strtof(value.c_str(), nullptr);
-            else if (childKey == "height")    currentChild.height = strtof(value.c_str(), nullptr);
-            else if (childKey == "font_size") currentChild.font_size = strtof(value.c_str(), nullptr);
-            else if (childKey == "gutter")    currentChild.gutter = (value == "true" || value == "1");
+            else if (childKey == "x" || childKey == "pos_x") { currentChild.x = strtof(value.c_str(), nullptr); }
+            else if (childKey == "y" || childKey == "pos_y") { currentChild.y = strtof(value.c_str(), nullptr); }
+            else if (childKey == "width")     { currentChild.width = strtof(value.c_str(), nullptr); }
+            else if (childKey == "height")    { currentChild.height = strtof(value.c_str(), nullptr); }
+            else if (childKey == "font_size") { currentChild.font_size = strtof(value.c_str(), nullptr); }
+            else if (childKey == "gutter")    { currentChild.gutter = (value == "true" || value == "1"); }
             else if (childKey == "font") {
                 // Stem-only like texture (spec/22): a typo is a
                 // build error, not a silent fallback to the scene font.
                 validate_asset_field("font", value, AIML::AssetKind::Font, builder->fmtLoc());
                 currentChild.font = value;
             }
-            else if (childKey == "color")     currentChild.color = parse_color(value);
+            else if (childKey == "color")     { currentChild.color = parse_color(value); }
             /* UI-widget style fields */
-            else if (childKey == "bg_color")      currentChild.bg_color = parse_color(value);
-            else if (childKey == "border_color")  currentChild.border_color = parse_color(value);
-            else if (childKey == "border_width")  currentChild.border_width = strtof(value.c_str(), nullptr);
-            else if (childKey == "corner_radius") currentChild.corner_radius = strtof(value.c_str(), nullptr);
-            else if (childKey == "hover_color")   currentChild.hover_color = parse_color(value);
-            else if (childKey == "active_color")  currentChild.active_color = parse_color(value);
-            else if (childKey == "outline_color") currentChild.outline_color = parse_color(value);
-            else if (childKey == "outline_px")    currentChild.outline_px = strtof(value.c_str(), nullptr);
-            else if (childKey == "bg_texture")    currentChild.bg_texture = value;
-            else if (childKey == "tile_size")     currentChild.tile_size = strtof(value.c_str(), nullptr);
-            else if (childKey == "track_texture")        currentChild.track_texture = value;
-            else if (childKey == "handle_texture")       currentChild.handle_texture = value;
-            else if (childKey == "handle_gem_texture")   currentChild.handle_gem_texture = value;
-            else if (childKey == "frame_border_texture") currentChild.frame_border_texture = value;
-            else if (childKey == "frame_border_size")    currentChild.frame_border_size = strtof(value.c_str(), nullptr);
-            else if (childKey == "flip_h")             currentChild.flip_h = (value == "true" || value == "1");
-            else if (childKey == "snap")               currentChild.slider_snap = strtof(value.c_str(), nullptr);
-            else if (childKey == "min")                currentChild.slider_min = strtof(value.c_str(), nullptr);
-            else if (childKey == "visible")            currentChild.is_visible = (value == "true" || value == "1");
-            else if (childKey == "scrollable")         currentChild.scrollable = (value == "true" || value == "1");
-            else if (childKey == "tail")               currentChild.tail = (value == "true" || value == "1");
-            else if (childKey == "wrap")               currentChild.wrap = (value == "true" || value == "1");
-            else if (childKey == "label")         currentChild.label = value;
-            else if (childKey == "secret")        currentChild.is_secret = (value == "true" || value == "1");
-            else if (childKey == "value")         currentChild.bar_value = strtof(value.c_str(), nullptr);
-            else if (childKey == "max")           currentChild.bar_max = strtof(value.c_str(), nullptr);
-            else if (childKey == "fill_color")    currentChild.fill_color = parse_color(value);
-            else if (childKey == "on_click")      currentChild.on_click = value;
-            else if (childKey == "on_change")     currentChild.on_change = value;
-            else if (childKey == "group")         currentChild.group = value;
-            else if (childKey == "options")       currentChild.options = value;
-            else if (childKey == "material")      currentChild.material = value;
+            else if (childKey == "bg_color")      { currentChild.bg_color = parse_color(value); }
+            else if (childKey == "border_color")  { currentChild.border_color = parse_color(value); }
+            else if (childKey == "border_width")  { currentChild.border_width = strtof(value.c_str(), nullptr); }
+            else if (childKey == "corner_radius") { currentChild.corner_radius = strtof(value.c_str(), nullptr); }
+            else if (childKey == "hover_color")   { currentChild.hover_color = parse_color(value); }
+            else if (childKey == "active_color")  { currentChild.active_color = parse_color(value); }
+            else if (childKey == "outline_color") { currentChild.outline_color = parse_color(value); }
+            else if (childKey == "outline_px")    { currentChild.outline_px = strtof(value.c_str(), nullptr); }
+            else if (childKey == "bg_texture")    { currentChild.bg_texture = value; }
+            else if (childKey == "tile_size")     { currentChild.tile_size = strtof(value.c_str(), nullptr); }
+            else if (childKey == "track_texture")        { currentChild.track_texture = value; }
+            else if (childKey == "handle_texture")       { currentChild.handle_texture = value; }
+            else if (childKey == "handle_gem_texture")   { currentChild.handle_gem_texture = value; }
+            else if (childKey == "frame_border_texture") { currentChild.frame_border_texture = value; }
+            else if (childKey == "frame_border_size")    { currentChild.frame_border_size = strtof(value.c_str(), nullptr); }
+            else if (childKey == "flip_h")             { currentChild.flip_h = (value == "true" || value == "1"); }
+            else if (childKey == "snap")               { currentChild.slider_snap = strtof(value.c_str(), nullptr); }
+            else if (childKey == "min")                { currentChild.slider_min = strtof(value.c_str(), nullptr); }
+            else if (childKey == "visible")            { currentChild.is_visible = (value == "true" || value == "1"); }
+            else if (childKey == "scrollable")         { currentChild.scrollable = (value == "true" || value == "1"); }
+            else if (childKey == "tail")               { currentChild.tail = (value == "true" || value == "1"); }
+            else if (childKey == "wrap")               { currentChild.wrap = (value == "true" || value == "1"); }
+            else if (childKey == "label")         { currentChild.label = value; }
+            else if (childKey == "secret")        { currentChild.is_secret = (value == "true" || value == "1"); }
+            else if (childKey == "value")         { currentChild.bar_value = strtof(value.c_str(), nullptr); }
+            else if (childKey == "max")           { currentChild.bar_max = strtof(value.c_str(), nullptr); }
+            else if (childKey == "fill_color")    { currentChild.fill_color = parse_color(value); }
+            else if (childKey == "on_click")      { currentChild.on_click = value; }
+            else if (childKey == "on_change")     { currentChild.on_change = value; }
+            else if (childKey == "group")         { currentChild.group = value; }
+            else if (childKey == "options")       { currentChild.options = value; }
+            else if (childKey == "material")      { currentChild.material = value; }
             /* Phase-6 model binding + container attributes */
-            else if (childKey == "bind")          currentChild.bind = value;
-            else if (childKey == "bind_list")     currentChild.bind_list = value;
-            else if (childKey == "spawn")         currentChild.spawn = value;
-            else if (childKey == "layout")        currentChild.layout = value;
-            else if (childKey == "gap")           currentChild.gap = strtof(value.c_str(), nullptr);
-            else if (childKey == "compact")       currentChild.compact = (value == "true" || value == "1");
-            else if (childKey == "tree")          currentChild.tree = (value == "true" || value == "1");
-            else if (childKey == "indent")        currentChild.indent = strtof(value.c_str(), nullptr);
-            else if (childKey == "cascade_type")  currentChild.cascade_type = value;
-            else if (childKey == "payload_spawn") currentChild.payload_spawn = value;
+            else if (childKey == "bind")          { currentChild.bind = value; }
+            else if (childKey == "bind_list")     { currentChild.bind_list = value; }
+            else if (childKey == "spawn")         { currentChild.spawn = value; }
+            else if (childKey == "layout")        { currentChild.layout = value; }
+            else if (childKey == "gap")           { currentChild.gap = strtof(value.c_str(), nullptr); }
+            else if (childKey == "compact")       { currentChild.compact = (value == "true" || value == "1"); }
+            else if (childKey == "tree")          { currentChild.tree = (value == "true" || value == "1"); }
+            else if (childKey == "indent")        { currentChild.indent = strtof(value.c_str(), nullptr); }
+            else if (childKey == "cascade_type")  { currentChild.cascade_type = value; }
+            else if (childKey == "payload_spawn") { currentChild.payload_spawn = value; }
             /* spec/44_6 §5h: cascade_flow and payload_scroll were only
              * wired into the runtime's JSON loader — declared, they were an
              * "unknown attribute" error.  Exactly the gap that the table in
              * §4 describes (a documented key MUST reach both paths,
              * otherwise it silently falls away as min/scrollable/tail once did). */
-            else if (childKey == "cascade_flow")  currentChild.cascade_flow = value;
-            else if (childKey == "payload_scroll") currentChild.payload_scroll = (value == "true" || value == "1");
-            else if (childKey == "enum")          currentChild.enum_type = value;
+            else if (childKey == "cascade_flow")  { currentChild.cascade_flow = value; }
+            else if (childKey == "payload_scroll") { currentChild.payload_scroll = (value == "true" || value == "1"); }
+            else if (childKey == "enum")          { currentChild.enum_type = value; }
             /* spec/44_6 §4: an unknown child attribute is a compile ERROR, never a
              * silently dropped key.  A dropped key is invisible: `password: true`
              * on a text_input left a sudo password readable on screen, because the
@@ -177,10 +178,10 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
         return true;
     }
 
-    if (currentKey == "name")      prefabNode->name = value;
-    else if (currentKey == "width")  prefabNode->width = strtof(value.c_str(), nullptr);
-    else if (currentKey == "height") prefabNode->height = strtof(value.c_str(), nullptr);
-    else if (currentKey == "texture") prefabNode->texture = value;
+    if (currentKey == "name")      { prefabNode->name = value; }
+    else if (currentKey == "width")  { prefabNode->width = strtof(value.c_str(), nullptr); }
+    else if (currentKey == "height") { prefabNode->height = strtof(value.c_str(), nullptr); }
+    else if (currentKey == "texture") { prefabNode->texture = value; }
     else if (currentKey == "input_transparent") {
         prefabNode->inputTransparent = (value == "true" || value == "1");
     }
@@ -190,7 +191,7 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
     /* Phase 6: `binds: TypeName` — this prefab is a view over an instance
      * of TypeName (model or cascade).  Runtime uses it to route child
      * bindings to the right model-instance per prefab-instance. */
-    else if (currentKey == "binds") prefabNode->binds = value;
+    else if (currentKey == "binds") { prefabNode->binds = value; }
 
     expectingKey = true;
     return true;

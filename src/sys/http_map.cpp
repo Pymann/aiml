@@ -35,7 +35,7 @@ static void map_grow(AimlHttpMap* m) {
 }
 
 extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* val) {
-    if (!m || !key) return;
+    if (!m || !key) { return; }
     // Update existing
     for (int i = 0; i < m->capacity; ++i) {
         if (m->occupied[i] && m->keys[i] && strcmp(m->keys[i], key) == 0) {
@@ -45,7 +45,7 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
         }
     }
     // Insert new
-    if (m->size >= m->capacity * 3 / 4) map_grow(m);
+    if (m->size >= m->capacity * 3 / 4) { map_grow(m); }
     for (int i = 0; i < m->capacity; ++i) {
         if (!m->occupied[i]) {
             m->occupied[i] = 1;
@@ -58,10 +58,11 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
 }
 
 extern "C" char* aiml_http_map_get(AimlHttpMap* m, const char* key) {
-    if (!m || !key) return nullptr;
+    if (!m || !key) { return nullptr; }
     for (int i = 0; i < m->capacity; ++i) {
-        if (m->occupied[i] && m->keys[i] && strcmp(m->keys[i], key) == 0)
+        if (m->occupied[i] && m->keys[i] && strcmp(m->keys[i], key) == 0) {
             return m->values[i];
+        }
     }
     return nullptr;
 }
@@ -71,7 +72,7 @@ extern "C" int32_t aiml_http_map_len(AimlHttpMap* m) {
 }
 
 extern "C" void aiml_http_map_free(AimlHttpMap* m) {
-    if (!m) return;
+    if (!m) { return; }
     for (int i = 0; i < m->capacity; ++i) {
         if (m->occupied[i]) { free(m->keys[i]); free(m->values[i]); }
     }

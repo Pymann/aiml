@@ -13,8 +13,9 @@ namespace AST {
 bool StatementBuilder::OnSequenceStart() {
     seqDepth++;
     // Detect inner sequence in `decl: [name, buffer<T>, [v1, v2, ...]]`
-    if (seqDepth == 2 && type == "decl" && (int)args.size() == 2)
-        innerSeqStart = (int)args.size(); // always 2, but keep it explicit
+    if (seqDepth == 2 && type == "decl" && (int)args.size() == 2) {
+        innerSeqStart = (int)args.size();
+    } // always 2, but keep it explicit
     // spec/10: the same literal on the right-hand side of `set: [target, [v1, v2, ...]]`.
     // `expectingValue` must GO here, otherwise OnScalar swallows the first element as a
     // scalar value and the rest silently fell away (SIGSEGV, backlog 13/36).
@@ -23,14 +24,16 @@ bool StatementBuilder::OnSequenceStart() {
         expectingValue = false;
     }
     // spec/10: `call: [f, [v1, v2]]` — the inner sequence is ONE list argument.
-    if (seqDepth == 2 && type == "call" && !pendingCallLiteral)
+    if (seqDepth == 2 && type == "call" && !pendingCallLiteral) {
         pendingCallLiteral = std::make_unique<BufferLiteralExpr>();
+    }
     // spec/10: `return: [v1, v2]` is a LIST LITERAL.  Without this flag the
     // elements landed in `args`, `finish()` built no value from them, and the function
     // returned an undefined return value: `len` was garbage and the first
     // access crashed (measured 2026-11-20 in the corpus generator).
-    if (seqDepth == 1 && type == "return")
+    if (seqDepth == 1 && type == "return") {
         retSeq = true;
+    }
     return true;
 }
 
@@ -40,8 +43,9 @@ bool StatementBuilder::OnSequenceEnd() {
         orderedCallArgs.push_back(std::move(pendingCallLiteral));
         pendingCallLiteral.reset();
     }
-    if (seqDepth <= 0)
+    if (seqDepth <= 0) {
         builder->popState();
+    }
     return true;
 }
 
@@ -83,8 +87,8 @@ bool StatementBuilder::OnScalar(const std::string& value, const std::string& tag
     }
 
     if (type == "idx" && args.size() > 1) {
-        if (!value.empty() && value[0] == '.') idxParts.push_back({value.substr(1), nullptr});
-        else idxParts.push_back({"", parseScalarExpr(value, tag)});
+        if (!value.empty() && value[0] == '.') { idxParts.push_back({value.substr(1), nullptr}); }
+        else { idxParts.push_back({"", parseScalarExpr(value, tag)}); }
         args.pop_back();   // keep only the container in args
         return true;
     }
@@ -98,7 +102,7 @@ bool StatementBuilder::OnScalar(const std::string& value, const std::string& tag
         // `return: [a, b]` -- the elements belong in the list literal (args), NOT
         // individually in exprArg: there the last one won, and a `list<i32>` function
         // returned `ret i32 9` (measured 2026-11-21).
-        if (!retSeq) exprArg = parseScalarExpr(value, tag);
+        if (!retSeq) { exprArg = parseScalarExpr(value, tag); }
     }
     
     return true;
@@ -126,22 +130,24 @@ public:
             currentKey = value;
             expectingKey = false;
         } else {
-            if (currentKey == "const")    *is_const   = (value == "true" || value == "1");
-            if (currentKey == "singleton" && is_singleton)
+            if (currentKey == "const")    { *is_const   = (value == "true" || value == "1"); }
+            if (currentKey == "singleton" && is_singleton) {
                 *is_singleton = (value == "true" || value == "1");
-            if (currentKey == "volatile") *is_volatile = (value == "true" || value == "1");
-            if (currentKey == "extern")   *is_extern   = (value == "true" || value == "1");
+            }
+            if (currentKey == "volatile") { *is_volatile = (value == "true" || value == "1"); }
+            if (currentKey == "extern")   { *is_extern   = (value == "true" || value == "1"); }
             if (currentKey == "lifetime") {  // spec/61 ownership qualifier
                 if (value == "scope" || value == "persistent" || value == "consumed") {
-                    if (lifetime) *lifetime = value;
+                    if (lifetime) { *lifetime = value; }
                 } else {
                     LOG_ERROR(builder->fmtLoc() + "decl lifetime must be scope|persistent|consumed, got '" + value + "' (spec/61 §9)");
                 }
             }
             if (currentKey == "level") {     // spec/65: check, do not enforce
                 int parsed = aiml::clearance::kAbsent;
-                if (aiml::clearance::parseLevel(value, where, parsed) && level)
+                if (aiml::clearance::parseLevel(value, where, parsed) && level) {
                     *level = parsed;
+                }
             }
             expectingKey = true;
         }
@@ -204,10 +210,12 @@ std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int from) {
     size_t nextExpr = 0;
     for (int i = from; i <= (int)args.size(); ++i) {
         // All expressions that arrived BEFORE the scalar args[i] (their position is <= i).
-        while (nextExpr < innerSeqExprs.size() && innerSeqExprs[nextExpr].first <= i)
+        while (nextExpr < innerSeqExprs.size() && innerSeqExprs[nextExpr].first <= i) {
             lit->elements.push_back(std::move(innerSeqExprs[nextExpr++].second));
-        if (i < (int)args.size())
+        }
+        if (i < (int)args.size()) {
             lit->elements.push_back(parseScalarExpr(args[i].first, args[i].second));
+        }
     }
     innerSeqExprs.clear();
     return lit;
@@ -221,11 +229,11 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          int typeEndIdx = 1;
          {
              int depth = 0;
-             for (char c : typeName) { if (c=='<') ++depth; else if (c=='>') --depth; }
+             for (char c : typeName) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
              while (depth > 0 && typeEndIdx + 1 < (int)args.size()) {
                  ++typeEndIdx;
                  typeName += ", " + args[typeEndIdx].first;
-                 for (char c : args[typeEndIdx].first) { if (c=='<') ++depth; else if (c=='>') --depth; }
+                 for (char c : args[typeEndIdx].first) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
              }
          }
          int initStart = typeEndIdx + 1; // index of first init-value arg
@@ -360,8 +368,8 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          // Middle parts are INDICES, then optional DOT-PREFIXED member names (.field), then the value.
          // idx: [container, i, .field, value] writes element[i].field = value (dash-free element-set).
          for (size_t i = 0; i + 1 < idxParts.size(); ++i) {
-             if (idxParts[i].second) idx->indices.push_back(std::move(idxParts[i].second));
-             else idx->memberPath.push_back(idxParts[i].first);
+             if (idxParts[i].second) { idx->indices.push_back(std::move(idxParts[i].second)); }
+             else { idx->memberPath.push_back(idxParts[i].first); }
          }
          if (!idxParts.back().second) {
              LOG_ERROR(builder->fmtLoc(capturedLine, capturedColumn) + "idx: the last element must be the value");
@@ -375,7 +383,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
     if (type == "call" && args.size() >= 1) {
          auto call = std::make_unique<CallExpr>(args[0].first);
          // orderedCallArgs preserves YAML source order (scalars and exprs interleaved)
-         for (auto& ea : orderedCallArgs) call->args.push_back(std::move(ea));
+         for (auto& ea : orderedCallArgs) { call->args.push_back(std::move(ea)); }
          call->sourceLine = capturedLine;
         call->sourceColumn = capturedColumn;
          auto exprStmt = std::make_unique<ExprStmt>(std::move(call));
@@ -385,7 +393,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
     }
     if (type == "print" && !orderedCallArgs.empty()) {
          auto call = std::make_unique<CallExpr>("print");
-         for (auto& ea : orderedCallArgs) call->args.push_back(std::move(ea));
+         for (auto& ea : orderedCallArgs) { call->args.push_back(std::move(ea)); }
          call->sourceLine = capturedLine;
         call->sourceColumn = capturedColumn;
          auto exprStmt = std::make_unique<ExprStmt>(std::move(call));
@@ -395,11 +403,11 @@ std::unique_ptr<Node> StatementBuilder::finish() {
     }
     if (type == "return") {
          auto ret = std::make_unique<RetStmt>();
-         if (exprArg) ret->value = std::move(exprArg);
+         if (exprArg) { ret->value = std::move(exprArg); }
          // `return: [a, b]` / `return: []` -- the elements are in args/innerSeqExprs.
          // The element type is determined by the declared return type (visitRetStmt sets
          // listLiteralArgType), which is why the empty list works too.
-         else if (retSeq) ret->value = buildSeqLiteral(0);
+         else if (retSeq) { ret->value = buildSeqLiteral(0); }
          ret->sourceLine = capturedLine;
         ret->sourceColumn = capturedColumn;
          return ret;
@@ -415,14 +423,15 @@ std::unique_ptr<Node> StatementBuilder::finish() {
     if (type == "free") {
         static const bool kMemV3 = [](){
             const char* mv = std::getenv("AIML_MEM_V3");
-            if (!mv) return true; std::string s = mv;   // default ON, matching CompilerContext::memV3
+            if (!mv) { return true; } std::string s = mv;   // default ON, matching CompilerContext::memV3
             return !(s.empty() || s == "0" || s == "off" || s == "OFF" || s == "false" || s == "FALSE");
         }();
         if (kMemV3 && (args.size() >= 1 || !orderedCallArgs.empty())) {
             auto call = std::make_unique<CallExpr>("free");
-            for (auto& ea : orderedCallArgs) call->args.push_back(std::move(ea));
-            for (size_t i = 0; i < args.size(); ++i)
+            for (auto& ea : orderedCallArgs) { call->args.push_back(std::move(ea)); }
+            for (size_t i = 0; i < args.size(); ++i) {
                 call->args.push_back(parseScalarExpr(args[i].first, args[i].second));
+            }
             call->sourceLine = capturedLine;
         call->sourceColumn = capturedColumn;
             auto exprStmt = std::make_unique<ExprStmt>(std::move(call));
@@ -433,8 +442,9 @@ std::unique_ptr<Node> StatementBuilder::finish() {
         // OFF: fall through to the historical nullptr drop.
     }
     if (type == "throw") {
-         if (!exprArg && !args.empty())   // `throw: err` — rethrow / throw an existing object (spec/22)
+         if (!exprArg && !args.empty()) {   // `throw: err` — rethrow / throw an existing object (spec/22)
              exprArg = parseScalarExpr(args[0].first, args[0].second);
+         }
          if (exprArg) {
              auto t = std::make_unique<ThrowStmt>(std::move(exprArg));
              t->sourceLine = capturedLine;
@@ -484,9 +494,9 @@ std::unique_ptr<Node> StatementBuilder::finish() {
         } else {
             msg = "unknown statement '" + type + "' — not an aiml statement.";
             auto hint = kHints.find(type);
-            if (hint != kHints.end()) msg += "  " + hint->second + ".";
-            else msg += "  Statements are: decl, set, store, idx, call, print, return, free,"
-                        " throw, if, while, ret, try, text.";
+            if (hint != kHints.end()) { msg += "  " + hint->second + "."; }
+            else { msg += "  Statements are: decl, set, store, idx, call, print, return, free,"
+                        " throw, if, while, ret, try, text."; }
         }
         msg = builder->fmtLoc(capturedLine, capturedColumn) + msg;
         LOG_ERROR(msg);

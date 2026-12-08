@@ -113,7 +113,7 @@ namespace MapImpl {
     // owner is a frame up, out of reach of any caller-side drop-suppression). Ownership is then
     // reclaimed symmetrically in remove() and aiml_map_free() (dense [0,size) walk).
     static llvm::Value* dupIfString(CompilerContext& ctx, llvm::Value* v, bool isStr) {
-        if (!isStr) return v;
+        if (!isStr) { return v; }
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Value* asP = v->getType() == i8p ? v : ctx.builder.CreateBitCast(v, i8p);
         llvm::Function* dup = ctx.getFunction("aiml_str_dup", i8p, {i8p});
@@ -121,7 +121,7 @@ namespace MapImpl {
         return v->getType() == i8p ? copy : ctx.builder.CreateBitCast(copy, v->getType());
     }
     static void decrefIfString(CompilerContext& ctx, llvm::Value* v, bool isStr) {
-        if (!isStr) return;
+        if (!isStr) { return; }
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Value* asP = v->getType() == i8p ? v : ctx.builder.CreateBitCast(v, i8p);
         llvm::Function* dec = ctx.getFunction("aiml_str_decref", ctx.builder.getVoidTy(), {i8p});
@@ -131,7 +131,7 @@ namespace MapImpl {
     // Release the value stored in valSlot per relKind (see map_impl.h).
     static void releaseValSlot(CompilerContext& ctx, llvm::Value* valSlot, llvm::Type* valType,
                                llvm::Value* relDesc, int relN, int relKind) {
-        if (relKind == 0 || (!relDesc && relKind != 3 && relKind != 6)) return;
+        if (relKind == 0 || (!relDesc && relKind != 3 && relKind != 6)) { return; }
         auto* i8p = llvm::PointerType::get(ctx.context, 0);
         if (relKind == 6) {   // owning interface fat pointer {obj, vtable}
             ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
@@ -146,8 +146,8 @@ namespace MapImpl {
             llvm::BasicBlock* doneBB = llvm::BasicBlock::Create(ctx.context, "map_box_done", fn);
             ctx.builder.CreateCondBr(ctx.builder.CreateIsNotNull(box), relBB, doneBB);
             ctx.builder.SetInsertPoint(relBB);
-            if (relDesc) ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
-                {i8p, i8p, ctx.builder.getInt32Ty()}), { box, relDesc, ctx.builder.getInt32(relN) });
+            if (relDesc) { ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
+                {i8p, i8p, ctx.builder.getInt32Ty()}), { box, relDesc, ctx.builder.getInt32(relN) }); }
             ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p}), { box });
             ctx.builder.CreateBr(doneBB);
             ctx.builder.SetInsertPoint(doneBB);
@@ -429,7 +429,7 @@ namespace MapImpl {
             decrefIfString(ctx, ctx.builder.CreateLoad(keyType, keySlot), true);
         }
         llvm::Value* valSlot = ctx.builder.CreateInBoundsGEP(valType, valsPtr, iVal);
-        if (valIsString) decrefIfString(ctx, ctx.builder.CreateLoad(valType, valSlot), true);
+        if (valIsString) { decrefIfString(ctx, ctx.builder.CreateLoad(valType, valSlot), true); }
         releaseValSlot(ctx, valSlot, valType, relDesc, relN, relKind);
         ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar);
         ctx.builder.CreateBr(loopBB);
@@ -476,8 +476,9 @@ namespace MapImpl {
         ctx.builder.SetInsertPoint(foundBB);
         // Found: the map owns the removed string key/value → decref them before the slot is
         // overwritten by the memmove shift (§8). existingKey is loaded above; reload the value.
-        if (keyType->isPointerTy())
+        if (keyType->isPointerTy()) {
             decrefIfString(ctx, existingKey, true);
+        }
         if (valIsString) {
             llvm::Value* remValSlot = ctx.builder.CreateInBoundsGEP(valType, valsPtr, iVal);
             llvm::Value* remVal = ctx.builder.CreateLoad(valType, remValSlot, "rm_val");

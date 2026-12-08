@@ -10,7 +10,7 @@ namespace AIML {
 
 void emitFptable(CompilerContext& ctx) {
     // Skip if no user functions were compiled (e.g. header-only mode)
-    if (ctx.fptable_next_index == 0) return;
+    if (ctx.fptable_next_index == 0) { return; }
 
     auto& M   = ctx.module();
     auto& C   = ctx.context;
@@ -27,7 +27,7 @@ void emitFptable(CompilerContext& ctx) {
 
     for (auto& [name, fi] : ctx.functions) {
         int idx = fi.fptable_index;
-        if (idx < 0 || idx >= N) continue;
+        if (idx < 0 || idx >= N) { continue; }
         if (entries[idx].first == -1) {
             entries[idx] = {idx, &fi};
             names[idx]   = name;
@@ -43,7 +43,7 @@ void emitFptable(CompilerContext& ctx) {
         std::vector<llvm::Constant*> slots(AIML_MAX_VERSIONS,
                                            llvm::ConstantPointerNull::get(i8p));
         llvm::Function* fn = entries[i].second ? entries[i].second->func : nullptr;
-        if (fn) slots[0] = llvm::ConstantExpr::getBitCast(fn, i8p);
+        if (fn) { slots[0] = llvm::ConstantExpr::getBitCast(fn, i8p); }
         rows.push_back(llvm::ConstantArray::get(row_ty, slots));
     }
     new llvm::GlobalVariable(M, table_ty, /*isConst=*/false,

@@ -32,8 +32,9 @@ int32_t                                                 g_current_language = 0;
 /* ── Mini JSON parser (see prefab_runtime.cpp for the template) ──────── */
 
 void skip_ws(const char*& p) {
-    while (*p && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r'))
+    while (*p && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) {
         ++p;
+    }
 }
 
 /* Parses a JSON string literal — advances p past the closing quote,
@@ -41,7 +42,7 @@ void skip_ws(const char*& p) {
  * (BMP only).  On error returns "" and does NOT advance p. */
 std::string parse_string(const char*& p) {
     skip_ws(p);
-    if (*p != '"') return std::string();
+    if (*p != '"') { return std::string(); }
     ++p;
     std::string out;
     while (*p && *p != '"') {
@@ -80,7 +81,7 @@ std::string parse_string(const char*& p) {
             out += *p++;
         }
     }
-    if (*p == '"') ++p;
+    if (*p == '"') { ++p; }
     return out;
 }
 
@@ -94,14 +95,14 @@ bool skip_value(const char*& p) {
         char open = *p, close = (open == '{') ? '}' : ']';
         int depth = 0;
         do {
-            if (*p == open)  ++depth;
-            if (*p == close) --depth;
+            if (*p == open)  { ++depth; }
+            if (*p == close) { --depth; }
             ++p;
         } while (*p && depth > 0);
         return depth == 0;
     }
     /* number / true / false / null — skip until delimiter */
-    while (*p && *p != ',' && *p != '}' && *p != ']') ++p;
+    while (*p && *p != ',' && *p != '}' && *p != ']') { ++p; }
     return true;
 }
 
@@ -110,7 +111,7 @@ bool skip_value(const char*& p) {
  * the index positions line up with the sibling list. */
 bool parse_string_array(const char*& p, std::vector<std::string>& out) {
     skip_ws(p);
-    if (*p != '[') return false;
+    if (*p != '[') { return false; }
     ++p;
     while (true) {
         skip_ws(p);
@@ -135,7 +136,7 @@ bool parse_string_array(const char*& p, std::vector<std::string>& out) {
 
 extern "C"
 int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
-    if (!languages_json || !vocab_json) return -1;
+    if (!languages_json || !vocab_json) { return -1; }
 
     /* Reset state. */
     g_language_codes.clear();
@@ -151,21 +152,21 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
     {
         const char* p = languages_json;
         skip_ws(p);
-        if (*p != '{') return -1;
+        if (*p != '{') { return -1; }
         ++p;
         while (true) {
             skip_ws(p);
             if (*p == '}') { ++p; break; }
-            if (*p != '"') return -1;
+            if (*p != '"') { return -1; }
             std::string key = parse_string(p);
             skip_ws(p);
-            if (*p != ':') return -1;
+            if (*p != ':') { return -1; }
             ++p;
             skip_ws(p);
             std::string val = parse_string(p);
             char* end = nullptr;
             long ki = std::strtol(key.c_str(), &end, 10);
-            if (end == key.c_str()) continue;
+            if (end == key.c_str()) { continue; }
             lang_entries.push_back({ (int32_t)ki, std::move(val) });
             skip_ws(p);
             if (*p == ',') { ++p; continue; }
@@ -182,30 +183,31 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
         }
     }
     g_language_codes.reserve(lang_entries.size());
-    for (auto& le : lang_entries) g_language_codes.push_back(std::move(le.code));
+    for (auto& le : lang_entries) { g_language_codes.push_back(std::move(le.code)); }
 
     /* Clamp current_language into new range. */
-    if (g_current_language >= (int32_t)g_language_codes.size())
+    if (g_current_language >= (int32_t)g_language_codes.size()) {
         g_current_language = 0;
-    if (g_current_language < 0) g_current_language = 0;
+    }
+    if (g_current_language < 0) { g_current_language = 0; }
 
     /* ── vocab.json — expected {"source": ["src", "tr1", "tr2", …], …}
      * Value is a JSON array of strings; entry i maps to language index i. */
     {
         const char* p = vocab_json;
         skip_ws(p);
-        if (*p != '{') return -2;
+        if (*p != '{') { return -2; }
         ++p;
         while (true) {
             skip_ws(p);
             if (*p == '}') { ++p; break; }
-            if (*p != '"') return -2;
+            if (*p != '"') { return -2; }
             std::string key = parse_string(p);
             skip_ws(p);
-            if (*p != ':') return -2;
+            if (*p != ':') { return -2; }
             ++p;
             std::vector<std::string> arr;
-            if (!parse_string_array(p, arr)) return -2;
+            if (!parse_string_array(p, arr)) { return -2; }
             g_vocab.emplace(std::move(key), std::move(arr));
             skip_ws(p);
             if (*p == ',') { ++p; continue; }
@@ -219,8 +221,8 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
 
 extern "C"
 void aiml_vocab_set_language(int32_t idx) {
-    if (g_language_codes.empty()) return;
-    if (idx < 0 || idx >= (int32_t)g_language_codes.size()) idx = 0;
+    if (g_language_codes.empty()) { return; }
+    if (idx < 0 || idx >= (int32_t)g_language_codes.size()) { idx = 0; }
     g_current_language = idx;
 }
 
@@ -236,23 +238,23 @@ int32_t aiml_vocab_language_count(void) {
 
 extern "C"
 const char* aiml_vocab_language_code(int32_t idx) {
-    if (idx < 0 || idx >= (int32_t)g_language_codes.size()) return nullptr;
+    if (idx < 0 || idx >= (int32_t)g_language_codes.size()) { return nullptr; }
     return g_language_codes[(size_t)idx].c_str();
 }
 
 extern "C"
 const char* aiml_vocab_lookup(const char* source) {
-    if (!source) return "";
+    if (!source) { return ""; }
     /* Fast paths: no vocab loaded OR current language is the source
      * (index 0) → pass through without map lookup. */
-    if (g_vocab.empty() || g_current_language <= 0) return source;
+    if (g_vocab.empty() || g_current_language <= 0) { return source; }
     auto it = g_vocab.find(source);
-    if (it == g_vocab.end()) return source;
+    if (it == g_vocab.end()) { return source; }
     const auto& translations = it->second;
-    if ((int32_t)translations.size() <= g_current_language) return source;
+    if ((int32_t)translations.size() <= g_current_language) { return source; }
     const std::string& tr = translations[(size_t)g_current_language];
     /* Empty translation slot → keep source (opt-in mask for "not yet
      * translated"). */
-    if (tr.empty()) return source;
+    if (tr.empty()) { return source; }
     return tr.c_str();
 }

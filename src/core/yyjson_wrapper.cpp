@@ -63,7 +63,7 @@ static char* aiml_strdup_cpp(const std::string& s) {
     // Refcounted alloc — returns to AIML user code (aiml_json_* / aiml_jr_*
     // getters), which manages lifetime via aiml_str_decref on rebind/scope-exit.
     char* out = aiml_str_alloc(s.size());
-    if (!out) return nullptr;
+    if (!out) { return nullptr; }
     memcpy(out, s.c_str(), s.size());
     return out;
 }
@@ -79,16 +79,16 @@ static std::string aiml_pretty_json_cpp(const char* json, const char* indent, co
     bool escaped = false;
 
     auto append_indent = [&]() {
-        for (int i = 0; i < depth; ++i) out += indentUnit;
+        for (int i = 0; i < depth; ++i) { out += indentUnit; }
     };
 
     for (size_t i = 0; i < src.size(); ++i) {
         char c = src[i];
         if (inString) {
             out += c;
-            if (escaped) escaped = false;
-            else if (c == '\\') escaped = true;
-            else if (c == '"') inString = false;
+            if (escaped) { escaped = false; }
+            else if (c == '\\') { escaped = true; }
+            else if (c == '"') { inString = false; }
             continue;
         }
         switch (c) {
@@ -277,9 +277,9 @@ char* aiml_jw_done(void* wv) {
     char* json = yyjson_mut_write(w->doc, YYJSON_WRITE_NOFLAG, &len);
     yyjson_mut_doc_free(w->doc);
     free(w);
-    if (!json) return aiml_str_alloc(0);
+    if (!json) { return aiml_str_alloc(0); }
     char* rc = aiml_str_alloc(len);      // rc-header + NUL, refcount=1
-    if (rc) memcpy(rc, json, len);       // aiml_str_alloc already NUL-terminates at [len]
+    if (rc) { memcpy(rc, json, len); }       // aiml_str_alloc already NUL-terminates at [len]
     free(json);                          // release the raw yyjson buffer once
     return rc;
 }
@@ -289,7 +289,7 @@ char* aiml_jw_done(void* wv) {
 // post-processing step anyway — that way the write path (and its IR) stays
 // untouched, and `bare` can falsify nothing except this one key.
 static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
-    if (!node) return;
+    if (!node) { return; }
     if (yyjson_mut_is_obj(node)) {
         yyjson_mut_obj_remove_key(node, "__type");
         yyjson_mut_obj_iter it;
@@ -310,14 +310,14 @@ static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
 
 static std::string aiml_json_bare_cpp(const char* json) {
     yyjson_doc* in = yyjson_read(json, strlen(json), YYJSON_READ_NOFLAG);
-    if (!in) return std::string(json);                 // unlesbar → unveraendert
+    if (!in) { return std::string(json); }                 // unlesbar → unveraendert
     yyjson_mut_doc* doc = yyjson_doc_mut_copy(in, nullptr);
     yyjson_doc_free(in);
-    if (!doc) return std::string(json);
+    if (!doc) { return std::string(json); }
     aiml_strip_type_keys(doc, yyjson_mut_doc_get_root(doc));
     char* out = yyjson_mut_write(doc, YYJSON_WRITE_NOFLAG, nullptr);
     std::string res = out ? std::string(out) : std::string(json);
-    if (out) free(out);
+    if (out) { free(out); }
     yyjson_mut_doc_free(doc);
     return res;
 }
@@ -328,23 +328,24 @@ static std::string aiml_json_bare_cpp(const char* json) {
 // members falls away itself (F29-19).  Array ELEMENTS stay,
 // empty ones too — a removed entry shifts all following ones (F29-20).
 static bool aiml_json_is_empty_val(yyjson_mut_val* v) {
-    if (!v) return false;
+    if (!v) { return false; }
     if (yyjson_mut_is_str(v)) { const char* t = yyjson_mut_get_str(v); return t && *t == 0; }
-    if (yyjson_mut_is_arr(v)) return yyjson_mut_arr_size(v) == 0;
-    if (yyjson_mut_is_obj(v)) return yyjson_mut_obj_size(v) == 0;
+    if (yyjson_mut_is_arr(v)) { return yyjson_mut_arr_size(v) == 0; }
+    if (yyjson_mut_is_obj(v)) { return yyjson_mut_obj_size(v) == 0; }
     return false;
 }
 
 static void aiml_strip_empty(yyjson_mut_val* node) {
-    if (!node) return;
+    if (!node) { return; }
     if (yyjson_mut_is_obj(node)) {
         // Descend first (clean up below), then decide here.
         {
             yyjson_mut_obj_iter it;
             yyjson_mut_obj_iter_init(node, &it);
             yyjson_mut_val* key;
-            while ((key = yyjson_mut_obj_iter_next(&it)))
+            while ((key = yyjson_mut_obj_iter_next(&it))) {
                 aiml_strip_empty(yyjson_mut_obj_iter_get_val(key));
+            }
         }
         // Removing during the walk is not allowed — collect names,
         // delete afterwards.
@@ -356,39 +357,40 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
             while ((key = yyjson_mut_obj_iter_next(&it))) {
                 yyjson_mut_val* val = yyjson_mut_obj_iter_get_val(key);
                 const char* name = yyjson_mut_get_str(key);
-                if (name && aiml_json_is_empty_val(val)) gone.push_back(name);
+                if (name && aiml_json_is_empty_val(val)) { gone.push_back(name); }
             }
         }
-        for (const std::string& name : gone)
+        for (const std::string& name : gone) {
             yyjson_mut_obj_remove_key(node, name.c_str());
+        }
     } else if (yyjson_mut_is_arr(node)) {
         yyjson_mut_val* elem;
         yyjson_mut_arr_iter ait;
         yyjson_mut_arr_iter_init(node, &ait);
-        while ((elem = yyjson_mut_arr_iter_next(&ait))) aiml_strip_empty(elem);
+        while ((elem = yyjson_mut_arr_iter_next(&ait))) { aiml_strip_empty(elem); }
     }
 }
 
 static std::string aiml_json_lean_cpp(const char* json) {
     yyjson_doc* in = yyjson_read(json, strlen(json), YYJSON_READ_NOFLAG);
-    if (!in) return std::string(json);
+    if (!in) { return std::string(json); }
     yyjson_mut_doc* doc = yyjson_doc_mut_copy(in, nullptr);
     yyjson_doc_free(in);
-    if (!doc) return std::string(json);
+    if (!doc) { return std::string(json); }
     aiml_strip_empty(yyjson_mut_doc_get_root(doc));   // the ROOT stays
     char* out = yyjson_mut_write(doc, YYJSON_WRITE_NOFLAG, nullptr);
     std::string res = out ? std::string(out) : std::string(json);
-    if (out) free(out);
+    if (out) { free(out); }
     yyjson_mut_doc_free(doc);
     return res;
 }
 
 char* aiml_json_style_format(const char* json, int pretty, const char* indent,
                              const char* newline_str, int bare, int skip_empty) {
-    if (!json) return aiml_strdup_cpp("");
+    if (!json) { return aiml_strdup_cpp(""); }
     std::string work = bare ? aiml_json_bare_cpp(json) : std::string(json);
-    if (skip_empty) work = aiml_json_lean_cpp(work.c_str());
-    if (!pretty) return aiml_strdup_cpp(work.c_str());
+    if (skip_empty) { work = aiml_json_lean_cpp(work.c_str()); }
+    if (!pretty) { return aiml_strdup_cpp(work.c_str()); }
     return aiml_strdup_cpp(aiml_pretty_json_cpp(work.c_str(), indent, newline_str));
 }
 
@@ -407,7 +409,7 @@ static const int kJrMaxErrors = 20;
 
 static void jr_error(const std::string& msg) {
     if (g_jr_error_count < kJrMaxErrors) {
-        if (!g_jr_error.empty()) g_jr_error += "\n";
+        if (!g_jr_error.empty()) { g_jr_error += "\n"; }
         g_jr_error += msg;
     } else if (g_jr_error_count == kJrMaxErrors) {
         g_jr_error += "\n…";
@@ -416,7 +418,7 @@ static void jr_error(const std::string& msg) {
 }
 
 static const char* jr_kind(yyjson_val* v) {
-    if (!v) return "nothing";
+    if (!v) { return "nothing"; }
     switch (yyjson_get_type(v)) {
         case YYJSON_TYPE_NULL: return "null";
         case YYJSON_TYPE_BOOL: return "a boolean";
@@ -429,8 +431,8 @@ static const char* jr_kind(yyjson_val* v) {
 }
 
 static std::string jr_join(const aiml_jr_t* r, const char* key) {
-    if (!key) return r ? r->path : std::string();
-    if (!r || r->path.empty()) return key;
+    if (!key) { return r ? r->path : std::string(); }
+    if (!r || r->path.empty()) { return key; }
     return r->path + "." + key;
 }
 
@@ -455,14 +457,15 @@ static aiml_jr_t* jr_new(yyjson_val* v, std::string path) {
 // unwrapped forms of its container (F29-23): `[…]` stands for {"values":[…]}
 // and a plain object for {"entries":{…}} (unless it carries __type/entries).
 static yyjson_val* jr_get(aiml_jr_t* r, const char* key) {
-    if (!r || !r->val || !key) return nullptr;
+    if (!r || !r->val || !key) { return nullptr; }
     if (r->owns_doc) {
-        if (yyjson_is_arr(r->val) && strcmp(key, "values") == 0) return r->val;
+        if (yyjson_is_arr(r->val) && strcmp(key, "values") == 0) { return r->val; }
         if (yyjson_is_obj(r->val) && strcmp(key, "entries") == 0
-            && !yyjson_obj_get(r->val, "entries") && !yyjson_obj_get(r->val, "__type"))
+            && !yyjson_obj_get(r->val, "entries") && !yyjson_obj_get(r->val, "__type")) {
             return r->val;
+        }
     }
-    if (!yyjson_is_obj(r->val)) return nullptr;
+    if (!yyjson_is_obj(r->val)) { return nullptr; }
     return yyjson_obj_get(r->val, key);
 }
 
@@ -470,31 +473,31 @@ static yyjson_val* jr_get(aiml_jr_t* r, const char* key) {
 static bool jr_absent(yyjson_val* v) { return !v || yyjson_is_null(v); }
 
 static int64_t jr_as_i64(yyjson_val* v, int64_t def, const std::string& where) {
-    if (jr_absent(v)) return def;
-    if (yyjson_is_int(v)) return yyjson_get_sint(v);
-    if (yyjson_is_real(v)) return (int64_t)yyjson_get_real(v);
-    if (yyjson_is_bool(v)) return yyjson_get_bool(v) ? 1 : 0;
+    if (jr_absent(v)) { return def; }
+    if (yyjson_is_int(v)) { return yyjson_get_sint(v); }
+    if (yyjson_is_real(v)) { return (int64_t)yyjson_get_real(v); }
+    if (yyjson_is_bool(v)) { return yyjson_get_bool(v) ? 1 : 0; }
     jr_type_error(where, "a number", v);
     return def;
 }
 
 static double jr_as_f64(yyjson_val* v, double def, const std::string& where) {
-    if (jr_absent(v)) return def;
-    if (yyjson_is_num(v)) return yyjson_get_num(v);
+    if (jr_absent(v)) { return def; }
+    if (yyjson_is_num(v)) { return yyjson_get_num(v); }
     jr_type_error(where, "a number", v);
     return def;
 }
 
 static int jr_as_bool(yyjson_val* v, int def, const std::string& where) {
-    if (jr_absent(v)) return def;
-    if (yyjson_is_bool(v)) return yyjson_get_bool(v) ? 1 : 0;
+    if (jr_absent(v)) { return def; }
+    if (yyjson_is_bool(v)) { return yyjson_get_bool(v) ? 1 : 0; }
     jr_type_error(where, "true or false", v);
     return def;
 }
 
 static char* jr_as_str(yyjson_val* v, const char* def, const std::string& where) {
-    if (jr_absent(v)) return aiml_str_dup(def ? def : "");
-    if (yyjson_is_str(v)) return aiml_str_dup(yyjson_get_str(v));
+    if (jr_absent(v)) { return aiml_str_dup(def ? def : ""); }
+    if (yyjson_is_str(v)) { return aiml_str_dup(yyjson_get_str(v)); }
     jr_type_error(where, "a string", v);
     return aiml_str_dup(def ? def : "");
 }
@@ -532,15 +535,15 @@ int aiml_jr_has(void* rv, const char* key) {
 void* aiml_jr_sub(void* rv, const char* key) {
     auto* r = (aiml_jr_t*)rv;
     yyjson_val* sub = jr_get(r, key);
-    if (jr_absent(sub)) return nullptr;
+    if (jr_absent(sub)) { return nullptr; }
     if (!yyjson_is_obj(sub)) { jr_type_error(jr_join(r, key), "an object", sub); return nullptr; }
     return jr_new(sub, jr_join(r, key));
 }
 
 void aiml_jr_free(void* rv) {
     auto* r = (aiml_jr_t*)rv;
-    if (!r) return;
-    if (r->owns_doc && r->doc) yyjson_doc_free(r->doc);
+    if (!r) { return; }
+    if (r->owns_doc && r->doc) { yyjson_doc_free(r->doc); }
     delete r;
 }
 
@@ -583,7 +586,7 @@ char*   aiml_jr_str(void* rv, const char* key)  { return aiml_jr_strd(rv, key, "
 
 static yyjson_val* jr_arr(aiml_jr_t* r, const char* key) {
     yyjson_val* v = jr_get(r, key);
-    if (jr_absent(v)) return nullptr;
+    if (jr_absent(v)) { return nullptr; }
     if (!yyjson_is_arr(v)) { jr_type_error(jr_join(r, key), "an array", v); return nullptr; }
     return v;
 }
@@ -629,7 +632,7 @@ char* aiml_jr_arr_str(void* rv, const char* key, int idx) {
 void* aiml_jr_arr_sub(void* rv, const char* key, int idx) {
     auto* r = (aiml_jr_t*)rv;
     yyjson_val* v = yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx);
-    if (jr_absent(v)) return nullptr;
+    if (jr_absent(v)) { return nullptr; }
     std::string where = jr_index(jr_join(r, key), idx);
     if (!yyjson_is_obj(v) && !yyjson_is_arr(v)) { jr_type_error(where, "an object or array", v); return nullptr; }
     return jr_new(v, where);
@@ -645,12 +648,12 @@ static yyjson_val* jr_map_obj(aiml_jr_t* r, const char* key) {
 }
 
 static yyjson_val* jr_map_nth_key(yyjson_val* obj, int idx) {
-    if (!obj) return nullptr;
+    if (!obj) { return nullptr; }
     yyjson_obj_iter iter = yyjson_obj_iter_with(obj);
     yyjson_val* key = nullptr;
     for (int i = 0; i <= idx; i++) {
         key = yyjson_obj_iter_next(&iter);
-        if (!key) return nullptr;
+        if (!key) { return nullptr; }
     }
     return key;
 }
@@ -669,7 +672,7 @@ static std::string jr_map_where(aiml_jr_t* r, const char* key, int idx) {
 int aiml_jr_map_count(void* rv, const char* key) {
     auto* r = (aiml_jr_t*)rv;
     yyjson_val* v = jr_get(r, key);
-    if (jr_absent(v)) return 0;
+    if (jr_absent(v)) { return 0; }
     if (!yyjson_is_obj(v)) { jr_type_error(jr_join(r, key), "an object", v); return 0; }
     return (int)yyjson_obj_size(v);
 }
@@ -711,7 +714,7 @@ char* aiml_jr_map_val_str(void* rv, const char* key, int idx) {
 
 int aiml_jr_val_len(void* rv) {
     auto* r = (aiml_jr_t*)rv;
-    if (!r || !r->val) return 0;
+    if (!r || !r->val) { return 0; }
     if (!yyjson_is_arr(r->val)) { jr_type_error(r->path, "an array", r->val); return 0; }
     return (int)yyjson_arr_size(r->val);
 }
@@ -748,7 +751,7 @@ char* aiml_jr_val_str(void* rv, int idx) {
 void* aiml_jr_val_sub(void* rv, int idx) {
     auto* r = (aiml_jr_t*)rv;
     yyjson_val* v = jr_val_at(r, idx);
-    if (jr_absent(v)) return nullptr;
+    if (jr_absent(v)) { return nullptr; }
     std::string where = jr_index(r ? r->path : "", idx);
     if (!yyjson_is_obj(v) && !yyjson_is_arr(v)) { jr_type_error(where, "an object or array", v); return nullptr; }
     return jr_new(v, where);

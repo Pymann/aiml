@@ -21,48 +21,56 @@ OwnFact joinFact(const OwnFact& a, const OwnFact& b) {
 // nothing. A slot present on only one side is joined against a default (Uninit) fact so its
 // liveness/origin degrade conservatively.
 FlowState joinStates(const FlowState& a, const FlowState& b) {
-    if (!a.reachable) return b;
-    if (!b.reachable) return a;
+    if (!a.reachable) { return b; }
+    if (!b.reachable) { return a; }
     FlowState out = a;
     for (const auto& [id, rhs] : b.slots) {
         auto it = out.slots.find(id);
-        if (it == out.slots.end())
+        if (it == out.slots.end()) {
             out.slots.emplace(id, joinFact(OwnFact{}, rhs));
-        else
+        }
+        else {
             it->second = joinFact(it->second, rhs);
+        }
     }
     for (const auto& [id, lhs] : a.slots) {
-        if (b.slots.find(id) == b.slots.end())
+        if (b.slots.find(id) == b.slots.end()) {
             out.slots[id] = joinFact(lhs, OwnFact{});
+        }
     }
     return out;
 }
 
 // Fixpoint termination test: identical reachability + identical per-slot facts.
 bool sameState(const FlowState& a, const FlowState& b) {
-    if (a.reachable != b.reachable || a.slots.size() != b.slots.size())
+    if (a.reachable != b.reachable || a.slots.size() != b.slots.size()) {
         return false;
+    }
     for (const auto& [id, x] : a.slots) {
         auto it = b.slots.find(id);
-        if (it == b.slots.end()) return false;
+        if (it == b.slots.end()) { return false; }
         const OwnFact& y = it->second;
-        if (x.origin != y.origin || x.life != y.life || x.resources != y.resources)
+        if (x.origin != y.origin || x.life != y.life || x.resources != y.resources) {
             return false;
+        }
     }
     return true;
 }
 
 bool mayDrop(const OwnershipPlan& plan, const FlowState& exit, OwnershipId id) {
-    if (!exit.reachable || plan.suppressFunctionDrops || id == NoOwnership)
+    if (!exit.reachable || plan.suppressFunctionDrops || id == NoOwnership) {
         return false;
+    }
     auto it = exit.slots.find(id);
-    if (it == exit.slots.end()) return false;
+    if (it == exit.slots.end()) { return false; }
     const OwnFact& f = it->second;
     // Exactly Owned + exactly Live (not merged with Moved/Uninit) + owns real resources.
-    if (f.origin != Origin::Owned || f.life != Live || f.resources.empty())
+    if (f.origin != Origin::Owned || f.life != Live || f.resources.empty()) {
         return false;
-    for (ResourceId r : f.resources)
-        if (plan.suppressNewDrops.count(r)) return false;
+    }
+    for (ResourceId r : f.resources) {
+        if (plan.suppressNewDrops.count(r)) { return false; }
+    }
     return true;
 }
 

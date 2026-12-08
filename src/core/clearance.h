@@ -33,10 +33,10 @@ inline int& clearanceSlot() {
 
 inline int sessionClearance() {
     int& slot = clearanceSlot();
-    if (slot != -2) return slot;
+    if (slot != -2) { return slot; }
     slot = 0;
     const char* v = std::getenv("AIML_CLEARANCE");
-    if (!v || !*v) return slot;           // vertrauenswuerdiger Normalfall
+    if (!v || !*v) { return slot; }           // vertrauenswuerdiger Normalfall
     std::string s = v;
     size_t pos = 0;
     long val = 0;
@@ -81,7 +81,7 @@ constexpr int kPolicyUnset = -1;
 
 inline int readEnvPolicy(const char* var) {
     const char* v = std::getenv(var);
-    if (!v || !*v) return kPolicyUnset;
+    if (!v || !*v) { return kPolicyUnset; }
     std::string s = v;
     size_t pos = 0;
     long val = 0;
@@ -121,7 +121,7 @@ struct Policy { int clearance; int create; int replace; };
 // F65-32: the environment is the process default and may only TIGHTEN —
 // for the write rights that means downwards.  Without a default the session's wish applies.
 inline int tightenWrite(int envDefault, int requested) {
-    if (requested < 0 || requested > kMax) requested = 0;
+    if (requested < 0 || requested > kMax) { requested = 0; }
     return (envDefault == kPolicyUnset) ? requested
                                         : (envDefault < requested ? envDefault : requested);
 }
@@ -218,7 +218,7 @@ inline bool parseGrants(const std::string& text, const std::string& where, int& 
 // F65-21 `invalid-grants`: needs a `level:` and must not EXCEED it —
 // a gateway may only drop privileges (spec/65 F65-10).
 inline bool checkGrants(int level, int grants, const std::string& where) {
-    if (grants == kAbsent) return true;
+    if (grants == kAbsent) { return true; }
     if (level == kAbsent) {
         LOG_ERROR("invalid-grants: `grants:` without `level:` at " + where +
                   " (spec/65 F65-10)");

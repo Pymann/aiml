@@ -40,7 +40,7 @@ bool     g_have_xtest = false;
  * everything stays a no-op instead of crashing: a scenario should be able to report
  * "not available", not abort. */
 bool ensure_display() {
-    if (g_probed) return g_have_xtest;
+    if (g_probed) { return g_have_xtest; }
     g_probed = true;
     g_dpy = XOpenDisplay(nullptr);
     if (!g_dpy) {
@@ -77,7 +77,7 @@ unsigned int x_button(int32_t btn) {
  * else is attempted via the name as a single character, so that "a".."z"/"0".."9"
  * work without a table. */
 KeySym keysym_for(const char* name) {
-    if (!name || !*name) return NoSymbol;
+    if (!name || !*name) { return NoSymbol; }
     struct { const char* n; KeySym k; } map[] = {
         {"Return", XK_Return}, {"Enter", XK_Return}, {"Escape", XK_Escape},
         {"Tab", XK_Tab}, {"Backspace", XK_BackSpace}, {"Delete", XK_Delete},
@@ -87,7 +87,7 @@ KeySym keysym_for(const char* name) {
         {"lshift", XK_Shift_L},  {"rshift", XK_Shift_R},
         {"lalt", XK_Alt_L},      {"ralt", XK_Alt_R},
     };
-    for (auto& m : map) if (strcmp(name, m.n) == 0) return m.k;
+    for (auto& m : map) { if (strcmp(name, m.n) == 0) { return m.k; } }
     /* Einzelzeichen: XStringToKeysym kennt "a", "0", "comma", … */
     return XStringToKeysym(name);
 }
@@ -107,17 +107,17 @@ std::vector<KeyCode> g_spare;
 bool g_spare_scanned = false;
 
 void scan_spare() {
-    if (g_spare_scanned) return;
+    if (g_spare_scanned) { return; }
     g_spare_scanned = true;
     int lo = 0, hi = 0;
     XDisplayKeycodes(g_dpy, &lo, &hi);
     int per = 0;
     KeySym* map = XGetKeyboardMapping(g_dpy, (KeyCode)lo, hi - lo + 1, &per);
-    if (!map) return;
+    if (!map) { return; }
     for (int kc = lo; kc <= hi; ++kc) {
         bool empty = true;
-        for (int j = 0; j < per; ++j) if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; }
-        if (empty) g_spare.push_back((KeyCode)kc);
+        for (int j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
+        if (empty) { g_spare.push_back((KeyCode)kc); }
     }
     XFree(map);
 }
@@ -133,11 +133,11 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
             const bool lvl0 = per > 0 && syms[0] == ks;
             const bool lvl1 = per > 1 && syms[1] == ks;
             XFree(syms);
-            if (lvl0) return kc;
+            if (lvl0) { return kc; }
             if (lvl1) { shift = true; return kc; }
         }
     }
-    for (const auto& b : g_borrowed) if (b.ks == ks) return b.kc;
+    for (const auto& b : g_borrowed) { if (b.ks == ks) { return b.kc; } }
     scan_spare();
     KeyCode use = 0;
     if (!g_spare.empty()) {
@@ -174,15 +174,15 @@ std::vector<uint32_t> code_points(const char* s) {
             if ((*p & 0xC0) != 0x80) { ok = false; break; }
             cp = (cp << 6) | (*p & 0x3F);
         }
-        if (ok) out.push_back(cp);
+        if (ok) { out.push_back(cp); }
     }
     return out;
 }
 
 KeySym keysym_of(uint32_t cp) {
-    if (cp == '\n' || cp == '\r') return XK_Return;
-    if (cp == '\t') return XK_Tab;
-    if ((cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF)) return (KeySym)cp;
+    if (cp == '\n' || cp == '\r') { return XK_Return; }
+    if (cp == '\t') { return XK_Tab; }
+    if ((cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF)) { return (KeySym)cp; }
     return (KeySym)(0x01000000U | cp);
 }
 
@@ -193,17 +193,17 @@ extern "C" int32_t aiml_os_input_available(void) { return ensure_display() ? 1 :
 /* spec/44_0 §8.5: `s` typed through the X server, Unicode included.  Returns the number of
  * characters sent (a character no keycode could be made for is left out and reported). */
 extern "C" int32_t aiml_os_text(const char* s) {
-    if (!s || !ensure_display()) return 0;
+    if (!s || !ensure_display()) { return 0; }
     const KeyCode shiftKc = XKeysymToKeycode(g_dpy, XK_Shift_L);
     int32_t sent = 0;
     for (uint32_t cp : code_points(s)) {
         bool shift = false;
         KeyCode kc = keycode_for(keysym_of(cp), shift);
         if (!kc) { fprintf(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
-        if (shift && shiftKc) XTestFakeKeyEvent(g_dpy, shiftKc, True, 0);
+        if (shift && shiftKc) { XTestFakeKeyEvent(g_dpy, shiftKc, True, 0); }
         XTestFakeKeyEvent(g_dpy, kc, True, 0);
         XTestFakeKeyEvent(g_dpy, kc, False, 0);
-        if (shift && shiftKc) XTestFakeKeyEvent(g_dpy, shiftKc, False, 0);
+        if (shift && shiftKc) { XTestFakeKeyEvent(g_dpy, shiftKc, False, 0); }
         ++sent;
     }
     XFlush(g_dpy);
@@ -213,7 +213,7 @@ extern "C" int32_t aiml_os_text(const char* s) {
 /* spec/44_0 §8.5: scroll through the X server — buttons 4/5 (vertical: dy > 0 is up, as in
  * input.post_scroll) and 6/7 (horizontal: dx > 0 is right), one click per whole step. */
 extern "C" void aiml_os_scroll(float dx, float dy) {
-    if (!ensure_display()) return;
+    if (!ensure_display()) { return; }
     auto clicks = [](unsigned int button, int count) {
         for (int i = 0; i < count; ++i) {
             XTestFakeButtonEvent(g_dpy, button, True, 0);
@@ -222,35 +222,35 @@ extern "C" void aiml_os_scroll(float dx, float dy) {
     };
     const int vy = (int)std::lround(std::fabs(dy));
     const int vx = (int)std::lround(std::fabs(dx));
-    if (dy > 0) clicks(4, vy); else if (dy < 0) clicks(5, vy);
-    if (dx > 0) clicks(6, vx); else if (dx < 0) clicks(7, vx);
+    if (dy > 0) { clicks(4, vy); } else if (dy < 0) { clicks(5, vy); }
+    if (dx > 0) { clicks(6, vx); } else if (dx < 0) { clicks(7, vx); }
     XFlush(g_dpy);
 }
 
 extern "C" void aiml_os_mouse_move(int32_t root_x, int32_t root_y) {
-    if (!ensure_display()) return;
+    if (!ensure_display()) { return; }
     XTestFakeMotionEvent(g_dpy, -1 /* aktueller Screen */, (int)root_x, (int)root_y, 0);
     XFlush(g_dpy);
 }
 
 extern "C" void aiml_os_mouse_down(int32_t btn) {
-    if (!ensure_display()) return;
+    if (!ensure_display()) { return; }
     unsigned int b = x_button(btn);
-    if (!b) return;
+    if (!b) { return; }
     XTestFakeButtonEvent(g_dpy, b, True, 0);
     XFlush(g_dpy);
 }
 
 extern "C" void aiml_os_mouse_up(int32_t btn) {
-    if (!ensure_display()) return;
+    if (!ensure_display()) { return; }
     unsigned int b = x_button(btn);
-    if (!b) return;
+    if (!b) { return; }
     XTestFakeButtonEvent(g_dpy, b, False, 0);
     XFlush(g_dpy);
 }
 
 extern "C" void aiml_os_key_down(const char* name) {
-    if (!ensure_display()) return;
+    if (!ensure_display()) { return; }
     KeySym ks = keysym_for(name);
     if (ks == NoSymbol) { fprintf(stderr, "[os_input] unknown key '%s'\n", name ? name : "(null)"); return; }
     KeyCode kc = XKeysymToKeycode(g_dpy, ks);
@@ -260,11 +260,11 @@ extern "C" void aiml_os_key_down(const char* name) {
 }
 
 extern "C" void aiml_os_key_up(const char* name) {
-    if (!ensure_display()) return;
+    if (!ensure_display()) { return; }
     KeySym ks = keysym_for(name);
-    if (ks == NoSymbol) return;
+    if (ks == NoSymbol) { return; }
     KeyCode kc = XKeysymToKeycode(g_dpy, ks);
-    if (!kc) return;
+    if (!kc) { return; }
     XTestFakeKeyEvent(g_dpy, kc, False, 0);
     XFlush(g_dpy);
 }
@@ -272,7 +272,7 @@ extern "C" void aiml_os_key_up(const char* name) {
 /* Where the pointer actually is — the cross-check that a movement
  * has arrived before clicking. */
 extern "C" int32_t aiml_os_pointer_x(void) {
-    if (!ensure_display()) return -1;
+    if (!ensure_display()) { return -1; }
     Window root_ret, child_ret;
     int rx = -1, ry = -1, wx = 0, wy = 0;
     unsigned int mask = 0;
@@ -282,7 +282,7 @@ extern "C" int32_t aiml_os_pointer_x(void) {
 }
 
 extern "C" int32_t aiml_os_pointer_y(void) {
-    if (!ensure_display()) return -1;
+    if (!ensure_display()) { return -1; }
     Window root_ret, child_ret;
     int rx = 0, ry = -1, wx = 0, wy = 0;
     unsigned int mask = 0;

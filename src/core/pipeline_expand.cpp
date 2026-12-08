@@ -55,33 +55,37 @@ const RuntimeField kRuntimeFields[] = {
 std::string needBinding(const std::string& need, const std::string& type, bool fanIn) {
     auto convert = [&](const std::string& target, const std::string& text,
                        const std::string& indent) -> std::string {
-        if (type == "string") return indent + "- decl: [" + target + ", string, " + text + "]\n";
-        if (type == "i32")
+        if (type == "string") { return indent + "- decl: [" + target + ", string, " + text + "]\n"; }
+        if (type == "i32") {
             return indent + "- decl: [" + target + ", i32, { call: [" + text + ".parse_i32] }]\n";
+        }
         return indent + "- decl: [" + target + ", " + type + ", { call: [sys.deserialize, " + text +
                ", \"" + type + "\"] }]\n";
     };
     if (!fanIn) {
-        if (type == "string")
+        if (type == "string") {
             return "      - decl: [" + need + ", string, { call: [step.need_result, \"" + need + "\"] }]\n";
+        }
         std::string raw = "__nd_" + need;
         return "      - decl: [" + raw + ", string, { call: [step.need_result, \"" + need + "\"] }]\n" +
                convert(need, raw, "      ");
     }
     std::string texts = "__nl_" + need, idx = "__ni_" + need, one = "__ne_" + need;
     std::string out = "      - decl: [" + texts + ", list<string>, { call: [step.need_results, \"" + need + "\"] }]\n";
-    if (type == "string") return out + "      - decl: [" + need + ", list<string>, " + texts + "]\n";
+    if (type == "string") { return out + "      - decl: [" + need + ", list<string>, " + texts + "]\n"; }
     out += "      - decl: [" + need + ", list<" + type + ">]\n";
     out += "      - decl: [" + idx + ", i32, 0]\n";
     out += "      - while:\n";
     out += "          condition: { lt: [" + idx + ", " + texts + ".len] }\n";
     out += "          body:\n";
     out += "            - decl: [" + one + "_txt, string, { at: [" + texts + ", " + idx + "] }]\n";
-    if (type == "i32")
+    if (type == "i32") {
         out += "            - decl: [" + one + ", i32, { call: [" + one + "_txt.parse_i32] }]\n";
-    else
+    }
+    else {
         out += "            - decl: [" + one + ", " + type + ", { call: [sys.deserialize, " + one +
                "_txt, \"" + type + "\"] }]\n";
+    }
     out += "            - call: [" + need + ".push, " + one + "]\n";
     out += "            - set: [" + idx + ", { +: [" + idx + ", 1] }]\n";
     return out;
@@ -101,7 +105,7 @@ std::string indentBlock(const std::string& text, const std::string& pad) {
     std::string out = pad;
     for (char ch : text) {
         out += ch;
-        if (ch == '\n') out += pad;
+        if (ch == '\n') { out += pad; }
     }
     return out;
 }
@@ -134,7 +138,7 @@ const char* kExeFields[] = {
 void mergeExecDefaults(const YAML::Node& node, std::vector<std::pair<std::string, std::string>>& into,
                        const std::string& where, const std::string& pname, const std::string& level,
                        bool& ok) {
-    if (!node) return;
+    if (!node) { return; }
     if (!node.IsMap()) {
         LOG_ERROR(where + ": pipeline '" + pname + "': `exec_defaults:` on the " + level +
                   " is a map of ExeOptions fields (spec/62 F62-61)");
@@ -144,7 +148,7 @@ void mergeExecDefaults(const YAML::Node& node, std::vector<std::pair<std::string
     for (auto it = node.begin(); it != node.end(); ++it) {
         const std::string key = it->first.Scalar();
         bool known = false;
-        for (const char* f : kExeFields) if (key == f) known = true;
+        for (const char* f : kExeFields) { if (key == f) { known = true; } }
         if (!known) {
             LOG_ERROR(where + ": pipeline '" + pname + "': `exec_defaults:` on the " + level +
                       " names '" + key + "', which is no field of ExeOptions (spec/62 F62-27)");
@@ -154,11 +158,12 @@ void mergeExecDefaults(const YAML::Node& node, std::vector<std::pair<std::string
         std::string val = it->second.IsScalar() ? it->second.Scalar() : flowOf(it->second);
         if (it->second.IsScalar() && (key == "cwd" || key == "stdin" || key == "stdout" ||
                                       key == "stderr" || key == "status_file") &&
-            it->second.Tag() == "!")             // a quoted literal stays a literal
+            it->second.Tag() == "!") {             // a quoted literal stays a literal
             val = "\"" + val + "\"";
+        }
         bool replaced = false;
-        for (auto& kv : into) if (kv.first == key) { kv.second = val; replaced = true; }
-        if (!replaced) into.emplace_back(key, val);
+        for (auto& kv : into) { if (kv.first == key) { kv.second = val; replaced = true; } }
+        if (!replaced) { into.emplace_back(key, val); }
     }
 }
 
@@ -167,10 +172,10 @@ void mergeExecDefaults(const YAML::Node& node, std::vector<std::pair<std::string
 // they are the same scope for this purpose.
 void seedExeOptionDecls(YAML::Node node) {
     if (node.IsSequence()) {
-        for (auto child : node) seedExeOptionDecls(child);
+        for (auto child : node) { seedExeOptionDecls(child); }
         return;
     }
-    if (!node.IsMap()) return;
+    if (!node.IsMap()) { return; }
     for (auto it = node.begin(); it != node.end(); ++it) {
         YAML::Node val = it->second;
         if (it->first.Scalar() == "decl" && val.IsSequence() && val.size() == 2 &&
@@ -187,18 +192,18 @@ void seedExeOptionDecls(YAML::Node node) {
 int exeEnvVerdict(const YAML::Node& node, bool defaultsHaveEnv) {
     int worst = 0;
     if (node.IsSequence()) {
-        for (const auto& c : node) worst = std::max(worst, exeEnvVerdict(c, defaultsHaveEnv));
+        for (const auto& c : node) { worst = std::max(worst, exeEnvVerdict(c, defaultsHaveEnv)); }
         return worst;
     }
-    if (!node.IsMap()) return 0;
+    if (!node.IsMap()) { return 0; }
     for (auto it = node.begin(); it != node.end(); ++it) {
         const YAML::Node& val = it->second;
         if (it->first.Scalar() == "call" && val.IsSequence() && val.size() >= 2 &&
             val[0].IsScalar() && val[0].Scalar() == "sys.exe") {
             int here = defaultsHaveEnv ? 0 : 1;
             for (size_t i = 2; i < val.size(); ++i) {
-                if (val[i].IsMap()) { if (val[i]["env"]) here = 0; }
-                else if (val[i].IsScalar() && here == 1) here = 2;   // a model value
+                if (val[i].IsMap()) { if (val[i]["env"]) { here = 0; } }
+                else if (val[i].IsScalar() && here == 1) { here = 2; }   // a model value
             }
             worst = std::max(worst, here);
         }
@@ -262,31 +267,31 @@ const char* kStageOnlyKeys[] = {
 // spec/62 §18.7: `host`, `kontor` or `kontor:<repo>`; "" = the host decides.
 // A repo is a registry path: lowercase, digits, `._-/`, no `..`, no edge `/`.
 bool layerStoreOk(const std::string& v) {
-    if (v.empty() || v == "host" || v == "kontor") return true;
-    if (v.rfind("kontor:", 0) != 0) return false;
+    if (v.empty() || v == "host" || v == "kontor") { return true; }
+    if (v.rfind("kontor:", 0) != 0) { return false; }
     const std::string repo = v.substr(7);
-    if (repo.empty() || repo.front() == '/' || repo.back() == '/') return false;
+    if (repo.empty() || repo.front() == '/' || repo.back() == '/') { return false; }
     if (repo.find("..") != std::string::npos || repo.find("//") != std::string::npos) return false;
     for (char c : repo) {
         const bool fine = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
                           c == '.' || c == '_' || c == '-' || c == '/';
-        if (!fine) return false;
+        if (!fine) { return false; }
     }
     return true;
 }
 
 bool knownKey(const std::string& key, const char* const* list, size_t n) {
-    for (size_t i = 0; i < n; ++i) if (key == list[i]) return true;
+    for (size_t i = 0; i < n; ++i) { if (key == list[i]) { return true; } }
     return false;
 }
 
 // Text OR list → one line, comma-separated (`requires:`, F62-126).
 std::string csvOf(const YAML::Node& node) {
-    if (!node) return std::string();
+    if (!node) { return std::string(); }
     if (node.IsSequence()) {
         std::string out;
         for (const auto& item : node) {
-            if (!out.empty()) out += ",";
+            if (!out.empty()) { out += ","; }
             out += item.Scalar();
         }
         return out;
@@ -299,7 +304,7 @@ std::string csvOf(const YAML::Node& node) {
 // pulls any directory of the host into its container.
 std::string sharesOf(const YAML::Node& node, const std::string& where,
                      const std::string& pname, const std::string& level, bool& ok) {
-    if (!node) return std::string();
+    if (!node) { return std::string(); }
     if (!node.IsSequence()) {
         LOG_ERROR(where + ": pipeline '" + pname + "': " + level + " field 'shares' is a "
                   "list of { name, to, mode } (spec/62 §18.1b)");
@@ -330,7 +335,7 @@ std::string sharesOf(const YAML::Node& node, const std::string& where,
             ok = false;
             continue;
         }
-        if (!out.empty()) out += ",";
+        if (!out.empty()) { out += ","; }
         out += name + ":" + dest + ":" + mode;
     }
     return out;
@@ -341,24 +346,26 @@ std::string sharesOf(const YAML::Node& node, const std::string& where,
 // ENV is the environment name the step sees; the host may derive more names
 // from it (ENV_USER, ENV_PASSWORD, …), so it is a plain identifier.
 bool envNameOk(const std::string& env) {
-    if (env.empty()) return false;
-    if (!(std::isupper((unsigned char)env[0]) || env[0] == '_')) return false;
-    for (char ch : env)
-        if (!(std::isupper((unsigned char)ch) || std::isdigit((unsigned char)ch) || ch == '_'))
+    if (env.empty()) { return false; }
+    if (!(std::isupper((unsigned char)env[0]) || env[0] == '_')) { return false; }
+    for (char ch : env) {
+        if (!(std::isupper((unsigned char)ch) || std::isdigit((unsigned char)ch) || ch == '_')) {
             return false;
+        }
+    }
     return true;
 }
 
 bool envNameReserved(const std::string& env) {
     static const char* kTaken[] = {"PATH", "HOME", "TMPDIR", "LANG", "TZ", "SHELL", "USER",
                                    "PWD", "IFS", "ENV", "BASH_ENV"};
-    for (const char* one : kTaken) if (env == one) return true;
+    for (const char* one : kTaken) { if (env == one) { return true; } }
     return env.rfind("COSMOS_", 0) == 0 || env.rfind("LD_", 0) == 0;
 }
 
 std::string secretsOf(const YAML::Node& node, const std::string& where,
                       const std::string& pname, const std::string& level, bool& ok) {
-    if (!node) return std::string();
+    if (!node) { return std::string(); }
     if (!node.IsSequence()) {
         LOG_ERROR(where + ": pipeline '" + pname + "': " + level + " field 'secrets' is a "
                   "list of { name, env } (spec/62 §18.6)");
@@ -407,7 +414,7 @@ std::string secretsOf(const YAML::Node& node, const std::string& where,
             ok = false;
             continue;
         }
-        if (!out.empty()) out += ",";
+        if (!out.empty()) { out += ","; }
         out += name + ":" + env;
     }
     return out;
@@ -421,24 +428,24 @@ std::string secretEnv(const std::string& row) {
 
 // Secrets add up; with the same ENV the stage wins (F62-166).
 std::string mergeSecrets(const std::string& at_pipe, const std::string& at_stage) {
-    if (at_stage.empty()) return at_pipe;
-    if (at_pipe.empty())  return at_stage;
+    if (at_stage.empty()) { return at_pipe; }
+    if (at_pipe.empty())  { return at_stage; }
     std::vector<std::string> mine;
     std::stringstream in(at_stage);
     std::string row;
-    while (std::getline(in, row, ',')) if (!row.empty()) mine.push_back(row);
+    while (std::getline(in, row, ',')) { if (!row.empty()) { mine.push_back(row); } }
     std::string out;
     std::stringstream pin(at_pipe);
     while (std::getline(pin, row, ',')) {
-        if (row.empty()) continue;
+        if (row.empty()) { continue; }
         bool taken = false;
-        for (const auto& own : mine) if (secretEnv(own) == secretEnv(row)) taken = true;
-        if (taken) continue;
-        if (!out.empty()) out += ",";
+        for (const auto& own : mine) { if (secretEnv(own) == secretEnv(row)) { taken = true; } }
+        if (taken) { continue; }
+        if (!out.empty()) { out += ","; }
         out += row;
     }
     for (const auto& own : mine) {
-        if (!out.empty()) out += ",";
+        if (!out.empty()) { out += ","; }
         out += own;
     }
     return out;
@@ -447,7 +454,7 @@ std::string mergeSecrets(const std::string& at_pipe, const std::string& at_stage
 // The target of a share line ("name:target:mode" → "target").
 std::string shareDest(const std::string& row) {
     size_t first = row.find(':');
-    if (first == std::string::npos) return row;
+    if (first == std::string::npos) { return row; }
     size_t second = row.find(':', first + 1);
     return row.substr(first + 1, second == std::string::npos ? std::string::npos
                                                              : second - first - 1);
@@ -455,24 +462,24 @@ std::string shareDest(const std::string& row) {
 
 // Shares add up; with the same TARGET the stage wins (F62-138).
 std::string mergeShares(const std::string& at_pipe, const std::string& at_stage) {
-    if (at_stage.empty()) return at_pipe;
-    if (at_pipe.empty())  return at_stage;
+    if (at_stage.empty()) { return at_pipe; }
+    if (at_pipe.empty())  { return at_stage; }
     std::vector<std::string> mine;
     std::stringstream in(at_stage);
     std::string row;
-    while (std::getline(in, row, ',')) if (!row.empty()) mine.push_back(row);
+    while (std::getline(in, row, ',')) { if (!row.empty()) { mine.push_back(row); } }
     std::string out;
     std::stringstream pin(at_pipe);
     while (std::getline(pin, row, ',')) {
-        if (row.empty()) continue;
+        if (row.empty()) { continue; }
         bool taken = false;
-        for (const auto& own : mine) if (shareDest(own) == shareDest(row)) taken = true;
-        if (taken) continue;
-        if (!out.empty()) out += ",";
+        for (const auto& own : mine) { if (shareDest(own) == shareDest(row)) { taken = true; } }
+        if (taken) { continue; }
+        if (!out.empty()) { out += ","; }
         out += row;
     }
     for (const auto& own : mine) {
-        if (!out.empty()) out += ",";
+        if (!out.empty()) { out += ","; }
         out += own;
     }
     return out;
@@ -482,11 +489,11 @@ std::string mergeShares(const std::string& at_pipe, const std::string& at_stage)
 // an ambiguity in a limit is a trap (F62-133).
 int32_t memMb(const std::string& text, const std::string& where,
               const std::string& pname, bool& ok) {
-    if (text.empty()) return 0;
+    if (text.empty()) { return 0; }
     char unit = text[text.size() - 1];
     int32_t num = atoi(text.c_str());
-    if (unit == 'G' || unit == 'g') return num * 1024;
-    if (unit == 'M' || unit == 'm') return num;
+    if (unit == 'G' || unit == 'g') { return num * 1024; }
+    if (unit == 'M' || unit == 'm') { return num; }
     LOG_ERROR(where + ": pipeline '" + pname + "': 'mem: " + text + "' without a unit — "
               "'512M' or '8G' (spec/62 F62-133)");
     ok = false;
@@ -494,19 +501,19 @@ int32_t memMb(const std::string& text, const std::string& where,
 }
 
 int32_t numAt(const YAML::Node& node, const char* key) {
-    if (!node || !node[key] || !node[key].IsScalar()) return 0;
+    if (!node || !node[key] || !node[key].IsScalar()) { return 0; }
     return atoi(node[key].Scalar().c_str());
 }
 
 std::string textAt(const YAML::Node& node, const char* key) {
-    if (!node || !node[key] || !node[key].IsScalar()) return std::string();
+    if (!node || !node[key] || !node[key].IsScalar()) { return std::string(); }
     return node[key].Scalar();
 }
 
 // spec/62 §7: the order of the reuse classes, weakest first (F62-161).
 int cacheRank(const std::string& cls) {
-    if (cls == "pure") return 2;
-    if (cls == "resolved") return 1;
+    if (cls == "pure") { return 2; }
+    if (cls == "resolved") { return 1; }
     return 0;
 }
 
@@ -537,7 +544,7 @@ std::string yamlQuoted(const std::string& value) {
 
 // A line `stage_N.set_attr "key" "value"`, only if there is something.
 std::string attrLine(const std::string& var, const char* key, const std::string& value) {
-    if (value.empty()) return std::string();
+    if (value.empty()) { return std::string(); }
     // An attribute is a template the host fills per lane (`agent: "${arch}"`, F62-49): it
     // is stored as written, not interpolated in the generated constructor.  aiml has no
     // escape for `${`, so the `$` comes from a variable (`__dollar`, declared there).
@@ -550,28 +557,29 @@ std::string attrLine(const std::string& var, const char* key, const std::string&
 }
 
 std::string limitLine(const std::string& var, const char* key, int32_t value) {
-    if (value == 0) return std::string();
+    if (value == 0) { return std::string(); }
     return "      - call: [" + var + ".set_limit, \"" + std::string(key) + "\", " +
            std::to_string(value) + "]\n";
 }
 
 bool isIdent(const std::string& name) {
-    if (name.empty()) return false;
-    if (!(isalpha((unsigned char)name[0]) || name[0] == '_')) return false;
-    for (char ch : name)
-        if (!(isalnum((unsigned char)ch) || ch == '_')) return false;
+    if (name.empty()) { return false; }
+    if (!(isalpha((unsigned char)name[0]) || name[0] == '_')) { return false; }
+    for (char ch : name) {
+        if (!(isalnum((unsigned char)ch) || ch == '_')) { return false; }
+    }
     return true;
 }
 
 } // namespace
 
 bool injectBuiltinModels(const std::string& text, std::string& out) {
-    if (text.find("ExeOptions") == std::string::npos) return false;
+    if (text.find("ExeOptions") == std::string::npos) { return false; }
     static const std::regex declared(R"((^|\n)\s*-?\s*model:\s*\n\s*name:\s*["']?ExeOptions["']?\s*(\n|$))");
     static const std::regex inlineDecl(R"(model:\s*\{[^}]*name:\s*["']?ExeOptions\b)");
-    if (std::regex_search(text, declared) || std::regex_search(text, inlineDecl)) return false;
+    if (std::regex_search(text, declared) || std::regex_search(text, inlineDecl)) { return false; }
     out = text;
-    if (!out.empty() && out.back() != '\n') out += "\n";
+    if (!out.empty() && out.back() != '\n') { out += "\n"; }
     // Every field is spec/23 §5.1's, with its default (F62-27).  `env` empty = inherit,
     // as an unset option does — a model has no "unset".
     out += "- model:\n"
@@ -597,8 +605,8 @@ bool sourceHasPipelineDecl(const std::string& text) {
     std::string line;
     while (std::getline(in, line)) {
         size_t pos = line.find_first_not_of(" \t");
-        if (pos == std::string::npos) continue;
-        if (line.compare(pos, 11, "- pipeline:") == 0) return true;
+        if (pos == std::string::npos) { continue; }
+        if (line.compare(pos, 11, "- pipeline:") == 0) { return true; }
     }
     return false;
 }
@@ -612,7 +620,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         LOG_ERROR(where + ": pipeline rewrite: " + e.what());
         return false;
     }
-    if (!root.IsSequence()) return false;
+    if (!root.IsSequence()) { return false; }
 
     bool ok = true;
     std::string result;
@@ -640,10 +648,12 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         std::string fname = pname;
         if (!isIdent(fname)) {
             std::string safe;
-            for (char ch : fname)
+            for (char ch : fname) {
                 safe += (isalnum((unsigned char)ch) || ch == '_') ? ch : '_';
-            if (safe.empty() || !(isalpha((unsigned char)safe[0]) || safe[0] == '_'))
+            }
+            if (safe.empty() || !(isalpha((unsigned char)safe[0]) || safe[0] == '_')) {
                 safe = "pl_" + safe;
+            }
             fname = safe;
             LOG_INFO(where + ": pipeline '" + pname + "': the name is not an identifier — the "
                      "generated function is called '" + fname + "' (spec/62 F62-157); the run "
@@ -671,12 +681,13 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         if (pl.IsMap()) {
             for (auto it = pl.begin(); it != pl.end(); ++it) {
                 const std::string key = it->first.Scalar();
-                if (knownKey(key, kPipelineKeys, sizeof(kPipelineKeys)/sizeof(kPipelineKeys[0])))
+                if (knownKey(key, kPipelineKeys, sizeof(kPipelineKeys)/sizeof(kPipelineKeys[0]))) {
                     continue;
-                if (key == "stages") continue;   // already reported
+                }
+                if (key == "stages") { continue; }   // already reported
                 bool is_old = false;
-                for (const OldName& on : kOldNames) if (key == on.old_key) is_old = true;
-                if (is_old) continue;            // already reported
+                for (const OldName& on : kOldNames) { if (key == on.old_key) { is_old = true; } }
+                if (is_old) { continue; }            // already reported
                 LOG_ERROR(where + ": pipeline '" + pname + "': unknown key `" + key +
                           ":` — what the compiler does not know is an error and not a "
                           "silent no-op (spec/62 §20.5)");
@@ -740,8 +751,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 Axis ax;
                 ax.name = row[0].Scalar();
                 ax.type = row[1].Scalar();
-                if (row[2].IsSequence())
-                    for (const auto& v : row[2]) ax.values.push_back(v.Scalar());
+                if (row[2].IsSequence()) {
+                    for (const auto& v : row[2]) { ax.values.push_back(v.Scalar()); }
+                }
                 if (ax.name.empty() || !isIdent(ax.name)) {
                     LOG_ERROR(where + ": pipeline '" + pname + "': axis name '" + ax.name +
                               "' is not an identifier — it becomes a local variable in the body "
@@ -787,14 +799,15 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         for (const auto& ax : axes) {
             const std::string var = "axis_" + ax.name;
             ctor += "      - decl: [" + var + ", list<string>]\n";
-            for (const auto& v : ax.values)
+            for (const auto& v : ax.values) {
                 ctor += "      - call: [" + var + ".push, \"" + yamlQuoted(v) + "\"]\n";
+            }
             ctor += "      - call: [pipe_obj.add_param, \"" + ax.name + "\", \"" + ax.type +
                     "\", " + var + "]\n";
         }
         if (pl["exclude"] && pl["exclude"].IsSequence()) {
             for (const auto& ex : pl["exclude"]) {
-                if (!ex.IsMap()) continue;
+                if (!ex.IsMap()) { continue; }
                 std::string partial;
                 for (auto it = ex.begin(); it != ex.end(); ++it) {
                     const std::string axis = it->first.Scalar();
@@ -803,7 +816,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                   axis + "', which the pipeline does not have (spec/62 F62-4)");
                         ok = false;
                     }
-                    if (!partial.empty()) partial += ",";
+                    if (!partial.empty()) { partial += ","; }
                     partial += axis + "=" + it->second.Scalar();
                 }
                 ctor += "      - call: [pipe_obj.add_exclude, \"" + yamlQuoted(partial) + "\"]\n";
@@ -825,11 +838,13 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 pushes.push_back(one);
             }
         }
-        if (pl["parallel"])
+        if (pl["parallel"]) {
             ctor += "      - call: [pipe_obj.set_parallel, " + pl["parallel"].Scalar() + "]\n";
-        if (pl["workspace_root"])
+        }
+        if (pl["workspace_root"]) {
             ctor += "      - call: [pipe_obj.set_workspace_root, \"" +
                     pl["workspace_root"].Scalar() + "\"]\n";
+        }
 
         // ── Stages and steps ────────────────────────────────────────────────
         int stageNo = 0;
@@ -856,12 +871,13 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 if (stg.IsMap()) {
                     for (auto it = stg.begin(); it != stg.end(); ++it) {
                         const std::string key = it->first.Scalar();
-                        if (knownKey(key, kStageKeys, sizeof(kStageKeys)/sizeof(kStageKeys[0])))
+                        if (knownKey(key, kStageKeys, sizeof(kStageKeys)/sizeof(kStageKeys[0]))) {
                             continue;
+                        }
                         bool known_bad = false;
-                        for (const char* bad : kUnsupportedStageFields) if (key == bad) known_bad = true;
-                        for (const OldName& on : kOldNames) if (key == on.old_key) known_bad = true;
-                        if (known_bad) continue;
+                        for (const char* bad : kUnsupportedStageFields) { if (key == bad) { known_bad = true; } }
+                        for (const OldName& on : kOldNames) { if (key == on.old_key) { known_bad = true; } }
+                        if (known_bad) { continue; }
                         LOG_ERROR(where + ": pipeline '" + pname + "': unknown key `" +
                                   key + ":` on a stage (spec/62 §20.5)");
                         ok = false;
@@ -876,7 +892,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 if (stg["requires"]) {
                     if (stg["requires"].IsSequence()) {
                         for (const auto& r : stg["requires"]) {
-                            if (!stageRequires.empty()) stageRequires += ",";
+                            if (!stageRequires.empty()) { stageRequires += ","; }
                             stageRequires += r.Scalar();
                         }
                     } else {
@@ -935,19 +951,19 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
 
                 // ── resolve precedence: stage beats pipeline (F62-151) ─────
                 std::string stAgent = textAt(stg, "agent");
-                if (stAgent.empty()) stAgent = headAgent;
+                if (stAgent.empty()) { stAgent = headAgent; }
                 std::string stImage = textAt(stg, "image");
-                if (stImage.empty()) stImage = headImage;
+                if (stImage.empty()) { stImage = headImage; }
                 std::string stBase = textAt(stg, "base");
-                if (stBase.empty()) stBase = headBase;
+                if (stBase.empty()) { stBase = headBase; }
                 std::string stReq = csvOf(stg["requires"]);
-                if (stReq.empty()) stReq = headRequires;
+                if (stReq.empty()) { stReq = headRequires; }
                 const std::string stShares =
                     mergeShares(headShares, sharesOf(stg["shares"], where, pname, "stage", ok));
                 const std::string stSecrets =
                     mergeSecrets(headSecrets, secretsOf(stg["secrets"], where, pname, "stage", ok));
                 int32_t stTimeout = numAt(stg, "timeout");
-                if (stTimeout == 0) stTimeout = headTimeout;
+                if (stTimeout == 0) { stTimeout = headTimeout; }
 
                 // ── reuse (spec/62 §9.1) ─────────────────────────────────
                 // F62-159: stage beats pipeline.  F62-160: `resolve:` takes the
@@ -1007,9 +1023,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 bool sawStep = false;
                 const YAML::Node stRes = stg["resources"];
                 int32_t stCpu  = numAt(stRes, "cpu");
-                if (stCpu == 0) stCpu = headCpu;
+                if (stCpu == 0) { stCpu = headCpu; }
                 int32_t stPids = numAt(stRes, "pids");
-                if (stPids == 0) stPids = headPids;
+                if (stPids == 0) { stPids = headPids; }
                 const std::string memText = textAt(stRes, "mem");
                 int32_t stMem = memText.empty() ? headMem : memMb(memText, where, pname, ok);
 
@@ -1018,7 +1034,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 // (F110-125); contradictory settings are rejected
                 // instead of letting one of them win.
                 std::string stLayer = textAt(stg, "steplayer");
-                if (stLayer.empty()) stLayer = headLayer;
+                if (stLayer.empty()) { stLayer = headLayer; }
                 if (!stLayer.empty() && stLayer != "own" && stLayer != "none") {
                     LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
                               "': `steplayer: " + stLayer + "` — allowed are `own` (a layer of its "
@@ -1044,7 +1060,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 // key material (F62-64 case 3): the same layer in another
                 // store is the same layer.
                 std::string stStore = textAt(stg, "layerstore");
-                if (stStore.empty()) stStore = headStore;
+                if (stStore.empty()) { stStore = headStore; }
                 if (!layerStoreOk(stStore)) {
                     LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
                               "': `layerstore: " + stStore + "` — allowed are `host` and "
@@ -1075,11 +1091,12 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         if (sp.IsMap()) {
                             for (auto kit = sp.begin(); kit != sp.end(); ++kit) {
                                 const std::string key = kit->first.Scalar();
-                                if (knownKey(key, kStepKeys, sizeof(kStepKeys) / sizeof(kStepKeys[0])))
+                                if (knownKey(key, kStepKeys, sizeof(kStepKeys) / sizeof(kStepKeys[0]))) {
                                     continue;
+                                }
                                 bool oldName = false;
-                                for (const OldName& on : kOldNames) if (key == on.old_key) oldName = true;
-                                if (oldName) continue;                      // reported with its new name below
+                                for (const OldName& on : kOldNames) { if (key == on.old_key) { oldName = true; } }
+                                if (oldName) { continue; }                      // reported with its new name below
                                 if (knownKey(key, kStageOnlyKeys, sizeof(kStageOnlyKeys) / sizeof(kStageOnlyKeys[0])))
                                     LOG_ERROR(where + ": pipeline '" + pname + "': `" + key +
                                               ":` is an attribute of the stage, not of a step — the "
@@ -1108,7 +1125,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                             ok = false;
                         }
                         // F62-161: the weakest step decides the stage.
-                        if (!sawStep || cacheRank(cache) < cacheRank(stCacheEff)) stCacheEff = cache;
+                        if (!sawStep || cacheRank(cache) < cacheRank(stCacheEff)) { stCacheEff = cache; }
                         sawStep = true;
                         // F62-160: the stage's body is the probe of a
                         // `resolved` step that brings none of its own.
@@ -1155,8 +1172,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                     ok = false;
                                     continue;
                                 }
-                                if (std::find(needNames.begin(), needNames.end(), need) == needNames.end())
+                                if (std::find(needNames.begin(), needNames.end(), need) == needNames.end()) {
                                     needNames.push_back(need);
+                                }
                             }
                         }
                         const std::string fnBase = "__pl_" + pname + "_" +
@@ -1197,15 +1215,18 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                     const std::string raw = "__ax_" + axis;
                                     prelude += "      - decl: [" + raw +
                                                ", string, { call: [step.arg, \"" + axis + "\"] }]\n";
-                                    if (axType == "bool")
+                                    if (axType == "bool") {
                                         prelude += "      - decl: [" + axis + ", bool, { eq: [" +
                                                    raw + ", \"true\"] }]\n";
-                                    else if (axType == "f32")
+                                    }
+                                    else if (axType == "f32") {
                                         prelude += "      - decl: [" + axis + ", f32, { call: [" +
                                                    raw + ".parse_f32] }]\n";
-                                    else
+                                    }
+                                    else {
                                         prelude += "      - decl: [" + axis + ", " + axType +
                                                    ", { call: [" + raw + ".parse_i32] }]\n";
+                                    }
                                 }
                             }
                         }
@@ -1252,8 +1273,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         // §5.2: host_env — exactly the names declared in `host:`,
                         // nothing else, as the environment a pure step passes (F62-31).
                         prelude += "      - decl: [host_env, map<string:string>]\n";
-                        for (const auto& hn : hostNames)
+                        for (const auto& hn : hostNames) {
                             prelude += "      - call: [host_env.set, \"" + hn + "\", " + hn + "]\n";
+                        }
                         // F62-61: the effective exec_defaults, as a value in the body.
                         std::vector<std::pair<std::string, std::string>> stepExec = stageExec;
                         mergeExecDefaults(sp["exec_defaults"], stepExec, where, pname,
@@ -1263,7 +1285,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                             prelude += "      - decl: [__exec_defaults, ExeOptions]\n";
                             for (const auto& [field, val] : stepExec) {
                                 prelude += "      - set: [__exec_defaults." + field + ", " + val + "]\n";
-                                if (field == "env") execEnv = true;
+                                if (field == "env") { execEnv = true; }
                             }
                         }
                         // F62-31: a pure step passes env; where the call shows its options,
@@ -1304,11 +1326,12 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         }
                         if (sp["body"] && sp["body"].IsSequence()) {
                             YAML::Node body = YAML::Clone(sp["body"]);
-                            if (!stepExec.empty()) seedExeOptionDecls(body);
+                            if (!stepExec.empty()) { seedExeOptionDecls(body); }
                             helpers += bodyBlock(body, "      ");
                         }
-                        else
+                        else {
                             helpers += "      - return: 0\n";
+                        }
                         helpers += "\n";
 
                         // F62-121: `return: <type>` becomes a wrapper that calls the
@@ -1344,8 +1367,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         bool wantPure   = (cache == "pure");
                         bool assertPure = sp["assert_pure"] && sp["assert_pure"].Scalar() == "true";
                         std::string bundleOpts = "{ context: true";
-                        if (wantPure)   bundleOpts += ", pure: true";
-                        if (assertPure) bundleOpts += ", assert_pure: true";
+                        if (wantPure)   { bundleOpts += ", pure: true"; }
+                        if (assertPure) { bundleOpts += ", assert_pure: true"; }
                         bundleOpts += " }";
 
                         if (hasProbe && spResolve.IsSequence()) {
@@ -1365,39 +1388,47 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         ctor += "      - call: [" + pvar + ".set_body, { call: [sys.bundle, \"" +
                                 bundledFn + "\", " + bundleOpts + "] }]\n";
                         ctor += "      - call: [" + pvar + ".set_cache, CacheClass." + cache + "]\n";
-                        for (const auto& axis : declaredArgs)
+                        for (const auto& axis : declaredArgs) {
                             ctor += "      - call: [" + pvar + ".use_arg, \"" + axis + "\"]\n";
-                        for (const auto& hn : hostNames)
+                        }
+                        for (const auto& hn : hostNames) {
                             ctor += "      - call: [" + pvar + ".use_host, \"" + hn + "\"]\n";
-                        if (hasProbe)
+                        }
+                        if (hasProbe) {
                             ctor += "      - call: [" + pvar + ".set_resolve, " + fnBase +
                                     "_resolve]\n";
+                        }
                         const YAML::Node onFail = sp["on_fail"] ? sp["on_fail"] : stg["on_fail"];   // F62-58
                         if (onFail) {
                             std::string reach = onFail.Scalar();
                             // F62-94: `continue` is a keyword in aiml, the
                             // enum value is called `proceed`.  The same concept, two
                             // spellings — this is where the rewrite happens.
-                            if (reach == "continue") reach = "proceed";
+                            if (reach == "continue") { reach = "proceed"; }
                             ctor += "      - call: [" + pvar + ".set_on_fail, OnFail." + reach + "]\n";
                         }
                         // F62-58: a step without its own `timeout:` has the stage's, the
                         // stage the pipeline's (the stage's also stays its limit, §18.3).
                         const YAML::Node tmoNode =
                             sp["timeout"] ? sp["timeout"] : (stg["timeout"] ? stg["timeout"] : pl["timeout"]);
-                        if (tmoNode && tmoNode.IsScalar())
+                        if (tmoNode && tmoNode.IsScalar()) {
                             ctor += "      - call: [" + pvar + ".set_timeout, " +
                                     tmoNode.Scalar() + "]\n";
+                        }
                         const YAML::Node retryNode = sp["retry"] ? sp["retry"] : stg["retry"];   // F62-58
-                        if (retryNode)
+                        if (retryNode) {
                             ctor += "      - call: [" + pvar + ".set_retry, " +
                                     retryNode.Scalar() + "]\n";
-                        if (sp["pause_before"] && sp["pause_before"].Scalar() == "true")
+                        }
+                        if (sp["pause_before"] && sp["pause_before"].Scalar() == "true") {
                             ctor += "      - call: [" + pvar + ".set_pause_before, 1]\n";
-                        if (perMode == "once")
+                        }
+                        if (perMode == "once") {
                             ctor += "      - call: [" + pvar + ".set_per, Per.once]\n";
-                        for (const auto& need : needNames)
+                        }
+                        for (const auto& need : needNames) {
                             ctor += "      - call: [" + pvar + ".add_need, \"" + need + "\"]\n";
+                        }
                         // F62-168: the output tree.
                         if (sp["outputs"]) {
                             if (!sp["outputs"].IsSequence()) {
@@ -1448,13 +1479,14 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         result += "    name: " + fname + "\n";
         result += "    return: pipeline\n";
         result += "    body:\n";
-        if (ctor.find("${__dollar}") != std::string::npos)
+        if (ctor.find("${__dollar}") != std::string::npos) {
             result += "      - decl: [__dollar, string, \"$\"]\n";
+        }
         result += ctor;
         result += "\n";
     }
 
-    if (!ok) return false;
+    if (!ok) { return false; }
     out = result;
     return true;
 }

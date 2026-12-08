@@ -246,12 +246,13 @@ void aiml_math_mat4_identity(AimlMat4* o) {
 }
 
 void aiml_math_mat4_mul(const AimlMat4* a, const AimlMat4* b, AimlMat4* o) {
-    for (int r=0; r<4; r++)
+    for (int r=0; r<4; r++) {
         for (int c=0; c<4; c++) {
             float s=0;
-            for (int k=0; k<4; k++) s += M(a,r,k) * M(b,k,c);
+            for (int k=0; k<4; k++) { s += M(a,r,k) * M(b,k,c); }
             M(o,r,c) = s;
         }
+    }
 }
 
 void aiml_math_mat4_mul_vec4(const AimlMat4* m, const AimlVec4* v, AimlVec4* o) {
@@ -336,9 +337,10 @@ void aiml_math_mat4_lookat(const AimlVec3* eye, const AimlVec3* center, const Ai
 }
 
 void aiml_math_mat4_transpose(const AimlMat4* m, AimlMat4* o) {
-    for (int r=0; r<4; r++)
+    for (int r=0; r<4; r++) {
         for (int c=0; c<4; c++)
             M(o,r,c) = M(m,c,r);
+    }
 }
 
 void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
@@ -364,7 +366,7 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
     float det = s[0]*inv[0]+s[1]*inv[4]+s[2]*inv[8]+s[3]*inv[12];
     if (det == 0.0F) { memcpy(o, m, sizeof(AimlMat4)); return; }
     det = 1.0F/det;
-    for (int i=0; i<16; i++) o->m[i] = inv[i]*det;
+    for (int i=0; i<16; i++) { o->m[i] = inv[i]*det; }
 }
 
 void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
@@ -390,15 +392,15 @@ void aiml_math_ivec3_add    (const AimlIVec3* a, const AimlIVec3* b, AimlIVec3* 
 
 /* ── list / raw-array reductions ──────────────────────────────────────── */
 float aiml_math_fmin_list(const float* d, int32_t n) {
-    if (n <= 0) return 0.0F;
+    if (n <= 0) { return 0.0F; }
     float r = d[0];
-    for (int32_t i = 1; i < n; i++) if (d[i] < r) r = d[i];
+    for (int32_t i = 1; i < n; i++) { if (d[i] < r) { r = d[i]; } }
     return r;
 }
 float aiml_math_fmax_list(const float* d, int32_t n) {
-    if (n <= 0) return 0.0F;
+    if (n <= 0) { return 0.0F; }
     float r = d[0];
-    for (int32_t i = 1; i < n; i++) if (d[i] > r) r = d[i];
+    for (int32_t i = 1; i < n; i++) { if (d[i] > r) { r = d[i]; } }
     return r;
 }
 
@@ -409,13 +411,13 @@ static std::mt19937& aiml_rng() {
 }
 
 extern "C" float aiml_math_random_f32(float lo, float hi) {
-    if (hi <= lo) return lo;
+    if (hi <= lo) { return lo; }
     std::uniform_real_distribution<float> dist(lo, hi);
     return dist(aiml_rng());
 }
 
 extern "C" int32_t aiml_math_random_int(int32_t lo, int32_t hi) {
-    if (hi <= lo) return lo;
+    if (hi <= lo) { return lo; }
     std::uniform_int_distribution<int32_t> dist(lo, hi - 1);
     return dist(aiml_rng());
 }

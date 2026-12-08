@@ -22,7 +22,7 @@ class ArgsBuilder : public StateHandler {
     // vectors index-synced.  The modifier map (if any) follows the pair and edits mods_out->back().
     void pushParam(const std::string& name, const std::string& type) {
         args_out->push_back({name, type});
-        if (mods_out) mods_out->emplace_back();
+        if (mods_out) { mods_out->emplace_back(); }
     }
 public:
     ArgsBuilder(Builder* b, std::vector<std::pair<std::string, std::string>>* out,
@@ -36,7 +36,7 @@ public:
 
     bool OnSequenceEnd() override {
         depth--;
-        if (depth == 0) builder->popState();
+        if (depth == 0) { builder->popState(); }
         return true;
     }
 
@@ -45,12 +45,12 @@ public:
     // modifier (locals put it in 4th position, after the init — see statement_builder).
     bool OnMapStart() override {
         mapDepth++;
-        if (mapDepth == 1) modExpectKey = true;
+        if (mapDepth == 1) { modExpectKey = true; }
         return true;
     }
 
     bool OnMapEnd() override {
-        if (mapDepth > 0) mapDepth--;
+        if (mapDepth > 0) { mapDepth--; }
         return true;
     }
 
@@ -59,7 +59,7 @@ public:
             // Inside a parameter modifier map — parse key/value pairs into mods_out->back().
             if (modExpectKey) { modKey = value; modExpectKey = false; return true; }
             modExpectKey = true;
-            if (!mods_out || mods_out->empty()) return true;  // defensive: no param to attach to
+            if (!mods_out || mods_out->empty()) { return true; }  // defensive: no param to attach to
             ParamMod& pm = mods_out->back();
             if (modKey == "lifetime") {
                 if (value == "scope" || value == "persistent" || value == "consumed") {
@@ -77,7 +77,7 @@ public:
         if (!pendingType.empty()) {
             // Continuation of a split type name (YAML comma inside angle brackets)
             pendingType += ", " + value;
-            for (char c : value) { if (c=='<') ++typeDepth; else if (c=='>') --typeDepth; }
+            for (char c : value) { if (c=='<') { ++typeDepth; } else if (c=='>') { --typeDepth; } }
             if (typeDepth <= 0) {
                 pushParam(currentArgName, pendingType);
                 currentArgName = "";
@@ -89,7 +89,7 @@ public:
         } else {
             // Check if the type name has unbalanced angle brackets (e.g. "fn<i32")
             int d = 0;
-            for (char c : value) { if (c=='<') ++d; else if (c=='>') --d; }
+            for (char c : value) { if (c=='<') { ++d; } else if (c=='>') { --d; } }
             if (d > 0) {
                 pendingType = value;
                 typeDepth = d;
@@ -132,7 +132,7 @@ bool FunctionBuilder::OnMapEnd() {
         expectingKey = true;              // back to outer function-map keys
         expectingValue = false;
     }
-    if (mapDepth > 0) return true;  // closing a nested submap, keep going
+    if (mapDepth > 0) { return true; }  // closing a nested submap, keep going
     builder->popState();
     return true;
 }
@@ -147,7 +147,7 @@ public:
     bool OnSequenceStart() override { depth++; return true; }
     bool OnSequenceEnd() override {
         depth--;
-        if (depth == 0) builder->popState();
+        if (depth == 0) { builder->popState(); }
         return true;
     }
     bool OnScalar(const std::string& value, const std::string&) override {
@@ -182,7 +182,7 @@ public:
     bool OnSequenceEnd() override {
         if (inArgs) { inArgs = false; return true; }
         depth--;
-        if (depth == 0) builder->popState();
+        if (depth == 0) { builder->popState(); }
         return true;
     }
     bool OnMapStart() override { inMap = true; expectKey = true; return true; }
@@ -300,20 +300,22 @@ bool FunctionBuilder::OnScalar(const std::string& value, const std::string& tag)
     }
 
     if (expectingValue) {
-        if (currentKey == "name") func->name = value;
-        else if (currentKey == "return") func->returnType = value;  // bare scalar form: `return: T`
+        if (currentKey == "name") { func->name = value; }
+        else if (currentKey == "return") { func->returnType = value; }  // bare scalar form: `return: T`
         else if (currentKey == "version") {
             try { func->version = std::stoull(value); } catch (...) {}
         }
         else if (currentKey == "level") {   // spec/65 F65-19: check, do not enforce
             int parsed = aiml::clearance::kAbsent;
-            if (aiml::clearance::parseLevel(value, "def " + func->name, parsed))
+            if (aiml::clearance::parseLevel(value, "def " + func->name, parsed)) {
                 func->level = parsed;
+            }
         }
         else if (currentKey == "grants") {  // spec/65 F65-10
             int parsed = aiml::clearance::kAbsent;
-            if (aiml::clearance::parseGrants(value, "def " + func->name, parsed))
+            if (aiml::clearance::parseGrants(value, "def " + func->name, parsed)) {
                 func->grants = parsed;
+            }
         }
 
         expectingKey = true;

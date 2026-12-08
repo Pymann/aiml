@@ -23,7 +23,7 @@ bool ModelBuilder::OnMapStart() {
         modifierExpectingKey = true;
         return true;
     }
-    if (mapDepth++ > 0) return true;
+    if (mapDepth++ > 0) { return true; }
     expectingKey = true;
     return true;
 }
@@ -34,7 +34,7 @@ bool ModelBuilder::OnMapEnd() {
         memberAttrIndex++;
         return true;
     }
-    if (insideFields) return true;
+    if (insideFields) { return true; }
     builder->popState();
     return true;
 }
@@ -60,8 +60,9 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
             curDbIndexedUnique = (value == "true");
         } else if (modifierKey == "level") {   // spec/65: check, do not enforce
             int parsed = aiml::clearance::kAbsent;
-            if (aiml::clearance::parseLevel(value, "model field " + currentField, parsed))
+            if (aiml::clearance::parseLevel(value, "model field " + currentField, parsed)) {
                 curLevel = parsed;
+            }
         } else if (modifierKey == "skip_empty") {
             curDbIndexedSkipEmpty = (value == "true");
         }
@@ -69,7 +70,7 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
         return true;
     }
 
-    if (mapDepth > 1) return true;
+    if (mapDepth > 1) { return true; }
 
     if (expectingKey) {
         currentKey = value;
@@ -77,18 +78,19 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
         return true;
     }
     
-    if (currentKey == "name") modelNode->name = value;
-    else if (currentKey == "inherits") modelNode->parentName = value;
+    if (currentKey == "name") { modelNode->name = value; }
+    else if (currentKey == "inherits") { modelNode->parentName = value; }
     else if (currentKey == "version") {
         if (!value.empty()) {
             try { modelNode->version = std::stoull(value); } catch (...) {}
         }
     }
-    else if (currentKey == "primary_key") modelNode->primaryKey = value;
+    else if (currentKey == "primary_key") { modelNode->primaryKey = value; }
     else if (currentKey == "level") {   // spec/65 F65-19
         int parsed = aiml::clearance::kAbsent;
-        if (aiml::clearance::parseLevel(value, "model " + modelNode->name, parsed))
+        if (aiml::clearance::parseLevel(value, "model " + modelNode->name, parsed)) {
             modelNode->level = parsed;
+        }
     }
     else if (insideSync) {
         modelNode->syncFields.push_back(value);
@@ -122,7 +124,7 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
         }
     }
 
-    if (!insideFields && !insideSync && !insideRpc) expectingKey = true;
+    if (!insideFields && !insideSync && !insideRpc) { expectingKey = true; }
     return true;
 }
 
@@ -130,7 +132,7 @@ bool ModelBuilder::OnSequenceStart() {
     if (defaultSeqDepth > 0 || (insideFields && memberAttrIndex == 2 && !currentField.empty())) {
         // A sequence in the default literal is itself an element: `[[]]` has one
         // element and is therefore not empty, even if there is no scalar in it.
-        if (defaultSeqDepth > 0) defaultSeqItems = true;
+        if (defaultSeqDepth > 0) { defaultSeqItems = true; }
         ++defaultSeqDepth;               // a list literal as the field's default
         return true;
     }
