@@ -151,7 +151,7 @@ private:
         auto number = [&](int& out) {
             size_t start = i;
             long v = 0;
-            while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i++] - '0'); }
+            while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i] - '0'); ++i; }
             out = static_cast<int>(v);
             return i > start;
         };
@@ -320,7 +320,7 @@ private:
                 else if (pos_ < p_.size() && p_[pos_] == '?') {
                     fail("only (?:…) groups are supported (flags go at the start)");
                     return g;
-                } else { g->capture = prog_.groups++; }
+                } else { g->capture = prog_.groups; ++prog_.groups; }
                 g->kids.push_back(alternation());
                 if (pos_ >= p_.size() || p_[pos_] != ')') { fail("missing )"); return g; }
                 ++pos_;

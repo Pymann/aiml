@@ -2514,7 +2514,7 @@ extern "C" int32_t aiml_db_kv_keys_fill(void* kv_ptr, void* list_ptr) {
         list->capacity = cap;
     }
     char** const out = static_cast<char**>(list->data);
-    for (const std::string& k : keys) { out[list->size++] = aiml_str_dup(k.c_str()); }
+    for (const std::string& k : keys) { out[list->size] = aiml_str_dup(k.c_str()); ++list->size; }
     return list->size;
 }
 

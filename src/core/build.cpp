@@ -1524,13 +1524,13 @@ int32_t command(int32_t argc, char** argv) {
     int32_t jobs = 0;
     for (int32_t i = 0; i < argc; ++i) {
         std::string arg = argv[i];
-        if ((arg == "-c" || arg == "--config") && i + 1 < argc) { configs.push_back(argv[++i]); }
+        if ((arg == "-c" || arg == "--config") && i + 1 < argc) { ++i; configs.push_back(argv[i]); }
         else if (arg == "--all") { all = true; }
         else if (arg == "--strip") { strip = true; }                         // F68-152
         else if (arg == "--run") { run = true; }                             // spec/75 F75-3
         else if (arg == "--") { for (int32_t k = i + 1; k < argc; ++k) { fwd.push_back(argv[k]); } break; }
         else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {   // F68-112
-            try { jobs = std::stoi(argv[++i]); } catch (const std::exception&) { return usage(); }
+            try { ++i; jobs = std::stoi(argv[i]); } catch (const std::exception&) { return usage(); }
         }
         else { return usage(); }
     }

@@ -65,7 +65,7 @@ static void list_push(AimlListRaw* list, const std::string& text) {
         list->data     = grown;
         list->capacity = newCap;
     }
-    list->data[list->size++] = aiml_str_ndup(text.c_str(), text.size());
+    list->data[list->size] = aiml_str_ndup(text.c_str(), text.size()); ++list->size;
 }
 
 // The type of a symbol as the context has noted it.

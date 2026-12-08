@@ -41,7 +41,7 @@ static yyjson_mut_val* jw_cur(const aiml_jw_t* w) { return w->stack[w->depth]; }
 
 static void jw_push(aiml_jw_t* w, yyjson_mut_val* v) {
     assert(w->depth + 1 < aiml_jw_t::MAX_DEPTH);
-    w->stack[++w->depth] = v;
+    ++w->depth; w->stack[w->depth] = v;
 }
 
 static void jw_pop(aiml_jw_t* w) {

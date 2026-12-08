@@ -44,7 +44,7 @@ bool push_managed(void* list_ptr, char* s) {
         list->data = nd;
         list->capacity = newCap;
     }
-    list->data[list->size++] = s;
+    list->data[list->size] = s; ++list->size;
     return true;
 }
 

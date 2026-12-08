@@ -855,7 +855,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         auto* const peer = new AimlMirrorPeer();
         peer->transport.type   = MT_TCP;
         peer->transport.tcp_fd = client_fd;
-        peer->id = s->next_peer_id++;
+        peer->id = s->next_peer_id; ++s->next_peer_id;
         peer->ip = mirror_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr));
         s->peers.push_back(peer);
         mirror_send_hello(peer);
@@ -884,7 +884,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         auto* const peer = new AimlMirrorPeer();
         peer->transport.type   = s->listener.type;
         peer->transport.ws_ptr = ws_client;
-        peer->id = s->next_peer_id++;
+        peer->id = s->next_peer_id; ++s->next_peer_id;
         peer->ip = aiml_ws_peer_ip(ws_client);
         s->peers.push_back(peer);
         mirror_send_hello(peer);
@@ -1753,7 +1753,7 @@ static AimlRpcEvent* rpc_take_matching(AimlMirrorSession* s, Pred pred) {
 static uint64_t rpc_new_request_id(AimlMirrorSession* s) {
     uint64_t id = s->next_request_id++;
     if (s->next_request_id == 0) { s->next_request_id = 1; }   /* 0 = push / no correlation */
-    while (s->outstanding.count(id) != 0 || id == 0) { id = s->next_request_id++; }
+    while (s->outstanding.count(id) != 0 || id == 0) { id = s->next_request_id; ++s->next_request_id; }
     return id;
 }
 

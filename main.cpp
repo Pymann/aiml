@@ -98,16 +98,16 @@ int main(int argc, char** argv) {
             reportPrefabs = true;
             reportFilter = arg.substr(strlen("--prefab-report="));
         } else if (arg == "--target" && i + 1 < argc) {
-            targetTriple = argv[++i];
+            ++i; targetTriple = argv[i];
             if (targetTriple == "wasm32") { targetTriple = "wasm32-unknown-emscripten"; }
         } else if (arg == "-o" && i + 1 < argc) {
-            outputFile = argv[++i];
+            ++i; outputFile = argv[i];
         } else if (arg == "--define" || arg.rfind("--define=", 0) == 0) {
             // spec/72 F72-1: <name>=<JSON value>, as often as needed (the last one wins).
             std::string spec;
             if (arg == "--define") {
                 if (i + 1 >= argc) { std::cerr << "--define wants <name>=<value>" << std::endl; return 1; }
-                spec = argv[++i];
+                ++i; spec = argv[i];
             } else {
                 spec = arg.substr(strlen("--define="));
             }
@@ -115,10 +115,10 @@ int main(int argc, char** argv) {
             if (!aiml::definesAdd(spec, err)) { std::cerr << err << std::endl; return 1; }
         } else if (arg == "--obfuscate" && i + 1 < argc) {
             // spec/73 F73-1: --obfuscate <0..2>.
-            obfuscateLevel = std::atoi(argv[++i]);
+            ++i; obfuscateLevel = std::atoi(argv[i]);
         } else if (arg == "--obfuscate-seed" && i + 1 < argc) {
             // spec/73 F73-4: hex seed for reproducible, diverse builds.
-            obfuscateSeed = std::strtoull(argv[++i], nullptr, 16);
+            ++i; obfuscateSeed = std::strtoull(argv[i], nullptr, 16);
         } else if (arg == "--obfuscate-density" && i + 1 < argc) {
             std::string d = argv[++i];
             obfuscateDensity = (d == "low") ? 1 : (d == "high") ? 3 : 2;  // default medium

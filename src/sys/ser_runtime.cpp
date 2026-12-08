@@ -605,7 +605,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
     // Truncated scalar = corrupt blob → flag it (F1); a valid blob always has all
     // field bytes present, so pos+N>end is never a legitimate decode.
     case AIML_TD_I8:
-        if (end - pos >= 1) { *out = blob[pos++]; } else { g_dec_error = true; }
+        if (end - pos >= 1) { *out = blob[pos]; ++pos; } else { g_dec_error = true; }
         break;
 
     case AIML_TD_I16:
@@ -775,7 +775,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         // AIML_TD_MODEL allocates a refcounted MODL shell (header + refcount 1) so the decoded
         // reference is lifetime-managed like every other v2 model.
         uint8_t marker = 0;
-        if (pos < end) { marker = blob[pos++]; }
+        if (pos < end) { marker = blob[pos]; ++pos; }
         else { g_dec_error = true; }   // missing marker byte = truncation, not valid null (P0.2)
         void* obj = nullptr;
         if (marker != 0) {
@@ -803,7 +803,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         // serialize/persist/db cluster). No inner bytes are consumed for the 0 marker, so the blob
         // position is unchanged.
         uint8_t marker = 0;
-        if (pos < end) { marker = blob[pos++]; } else { g_dec_error = true; }
+        if (pos < end) { marker = blob[pos]; ++pos; } else { g_dec_error = true; }
         void* obj = (n.kind == AIML_TD_MAP_PTR) ? aiml_map_handle_new()
             : (n.kind == AIML_TD_BUFFER_PTR) ? aiml_buffer_handle_new()
             : aiml_list_handle_new();
@@ -815,7 +815,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
     case AIML_TD_PTR_REF: {
         // spec/61 §5.1 (memV3): recursive ptr<T> — alloc via the registry and decode recursively.
         uint8_t marker = 0;
-        if (pos < end) { marker = blob[pos++]; } else { g_dec_error = true; }
+        if (pos < end) { marker = blob[pos]; ++pos; } else { g_dec_error = true; }
         void* obj = nullptr;
         if (marker != 0) {
             const AimlTypeReg* const r = aiml_ser_lookup_type(n.param1);

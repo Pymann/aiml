@@ -2783,23 +2783,23 @@ int32_t command(int32_t argc, char** argv) {
     std::string outputArg;                  // §13: cdb -o/--output
     for (int32_t i = 0; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "--runtime" && i + 1 < argc) { runtimeArg = argv[++i]; }
+        if (arg == "--runtime" && i + 1 < argc) { ++i; runtimeArg = argv[i]; }
         else if (arg == "--oci") { oci = true; }                                // §11
         else if (arg == "--strip") { strip = true; }
-        else if (arg == "--tag" && i + 1 < argc) { tags.push_back(argv[++i]); }
-        else if (arg == "--repo" && i + 1 < argc) { repoArg = argv[++i]; }
-        else if (arg == "--git" && i + 1 < argc) { gitUrl = argv[++i]; }
-        else if (arg == "--ref" && i + 1 < argc) { ref = argv[++i]; }
-        else if (arg == "--path" && i + 1 < argc) { pathArg = argv[++i]; }
-        else if (arg == "--kontor" && i + 1 < argc) { kontorUrl = argv[++i]; }
-        else if (arg == "--version" && i + 1 < argc) { versionArg = argv[++i]; }
+        else if (arg == "--tag" && i + 1 < argc) { ++i; tags.push_back(argv[i]); }
+        else if (arg == "--repo" && i + 1 < argc) { ++i; repoArg = argv[i]; }
+        else if (arg == "--git" && i + 1 < argc) { ++i; gitUrl = argv[i]; }
+        else if (arg == "--ref" && i + 1 < argc) { ++i; ref = argv[i]; }
+        else if (arg == "--path" && i + 1 < argc) { ++i; pathArg = argv[i]; }
+        else if (arg == "--kontor" && i + 1 < argc) { ++i; kontorUrl = argv[i]; }
+        else if (arg == "--version" && i + 1 < argc) { ++i; versionArg = argv[i]; }
         else if (arg == "--all") { all = true; }
         else if (arg == "--overwrite") { overwrite = true; }
         else if (arg == "--check") { checkOnly = true; }                       // §10
-        else if (arg == "--github" && i + 1 < argc) { githubRepo = argv[++i]; }
-        else if (arg == "--config" && i + 1 < argc) { configArgs.push_back(argv[++i]); }  // §12/§13
-        else if (arg == "--cache" && i + 1 < argc) { cacheArg = argv[++i]; }              // §12
-        else if ((arg == "-o" || arg == "--output") && i + 1 < argc) { outputArg = argv[++i]; }  // §13
+        else if (arg == "--github" && i + 1 < argc) { ++i; githubRepo = argv[i]; }
+        else if (arg == "--config" && i + 1 < argc) { ++i; configArgs.push_back(argv[i]); }  // §12/§13
+        else if (arg == "--cache" && i + 1 < argc) { ++i; cacheArg = argv[i]; }              // §12
+        else if ((arg == "-o" || arg == "--output") && i + 1 < argc) { ++i; outputArg = argv[i]; }  // §13
         else if (!arg.empty() && arg[0] != '-') {
             if (dirArg.empty()) { dirArg = arg; }
             else if (verb.empty()) { verb = arg; }

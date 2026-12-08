@@ -144,8 +144,8 @@ void default_signals_in_child() {   // async-signal-safe
 void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
     char buf[24]; int32_t n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
     char tmp[24]; int32_t t = 0;
-    do { tmp[t++] = static_cast<char>(('0' + u % 10)); u /= 10; } while (u != 0);
-    if (neg) { buf[n++] = '-'; }
+    do { tmp[t] = static_cast<char>(('0' + u % 10)); ++t; u /= 10; } while (u != 0);
+    if (neg) { buf[n] = '-'; ++n; }
     while (t != 0) { buf[n++] = tmp[--t]; }
     buf[n++] = '\n';
     const ssize_t w = write(fd, buf, n); (void)w;
@@ -155,7 +155,7 @@ void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
 void drain(ProcessHandle* h, int32_t wait_ms) {
     for (;;) {
         struct pollfd pf[2]; int32_t idx[2]; int32_t n = 0;
-        for (int32_t i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n++] = i; } }
+        for (int32_t i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n] = i; ++n; } }
         if (n == 0) { return; }
         const int32_t r = poll(pf, n, wait_ms);
         if (r <= 0) { return; }

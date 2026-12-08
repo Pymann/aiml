@@ -204,7 +204,7 @@ extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_
         std::sort(keys.begin(), keys.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
         if (!reserve(list->size + static_cast<int32_t>(keys.size()))) { return list->size; }
         char** const out = static_cast<char**>(list->data);
-        for (const std::string* k : keys) { out[list->size++] = aiml_str_dup(k->c_str()); }
+        for (const std::string* k : keys) { out[list->size] = aiml_str_dup(k->c_str()); ++list->size; }
         return list->size;
     }
     std::vector<int64_t> keys;
@@ -213,8 +213,8 @@ extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_
     std::sort(keys.begin(), keys.end());
     if (!reserve(list->size + static_cast<int32_t>(keys.size()))) { return list->size; }
     for (int64_t k : keys) {
-        if (elem_size == 4) { static_cast<int32_t*>(list->data)[list->size++] = static_cast<int32_t>(k); }
-        else { static_cast<int64_t*>(list->data)[list->size++] = k; }
+        if (elem_size == 4) { static_cast<int32_t*>(list->data)[list->size] = static_cast<int32_t>(k); ++list->size; }
+        else { static_cast<int64_t*>(list->data)[list->size] = k; ++list->size; }
     }
     return list->size;
 }

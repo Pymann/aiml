@@ -91,8 +91,8 @@ static int32_t recv_line(int32_t fd, void* ssl, char* buf, int32_t max) {
         if (ssl != nullptr) { n = SSL_read(static_cast<SSL*>(ssl), &c, 1); }
         else     { n = static_cast<int>(::recv(fd, &c, 1, 0)); }
         if (n <= 0) { break; }
-        if (c == '\n') { buf[i++] = '\n'; break; }
-        buf[i++] = c;
+        if (c == '\n') { buf[i] = '\n'; ++i; break; }
+        buf[i] = c; ++i;
     }
     buf[i] = '\0';
     return i;
@@ -576,7 +576,7 @@ static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
     while (true) {
         int32_t n = recv_line(fd, ssl, line, sizeof(line));
         if (n <= 0) { break; }
-        while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n')) { line[--n] = '\0'; }
+        while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n')) { --n; line[n] = '\0'; }
         if (n == 0) { break; }                                  // blank line: end of the head
         char* const colon = strchr(line, ':');
         if (colon == nullptr || headers == nullptr) { continue; }
@@ -1178,7 +1178,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         req->reject_status = 414;                      // URI Too Long
         return req;
     }
-    while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { line[--n] = '\0'; }
+    while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
 
     char method[16] = {};
     char path_buf[4096] = {};
@@ -1235,7 +1235,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         // line — an incomplete request (slowloris / dropped peer), NOT end-of-headers.
         // A real blank line arrives as "\r\n" (raw >= 1) and strips to 0 below.
         if (n <= 0) { req->reject_status = 408; return req; }
-        while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { line[--n] = '\0'; }
+        while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
         if (n == 0) { break; }   // terminating blank line → headers complete
         header_bytes += static_cast<size_t>(n) + 2;   // + CRLF
         if (++header_count > MAX_HEADER_COUNT || header_bytes > MAX_HEADER_BYTES) {
@@ -1308,7 +1308,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             if (time(nullptr) > deadline) { sink.discard(); req->reject_status = 408; return req; }
             n = recv_line(fd, ssl, line, sizeof(line));
             if (n <= 0) { sink.discard(); req->reject_status = 400; return req; }
-            while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { line[--n] = '\0'; }
+            while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
             char* const semi = strchr(line, ';');
             if (semi != nullptr) { *semi = '\0'; }
             if (line[0] == 0) { sink.discard(); req->reject_status = 400; return req; }
@@ -1334,7 +1334,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         for (int32_t t = 0; ; ++t) {
             n = recv_line(fd, ssl, line, sizeof(line));
             if (n <= 0 || t > MAX_HEADER_COUNT) { sink.discard(); req->reject_status = 400; return req; }
-            while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { line[--n] = '\0'; }
+            while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
             if (n == 0) { break; }
         }
     } else if (content_length > 0) {
@@ -2657,7 +2657,7 @@ extern "C" void aiml_http_resp_set_cookie(void* resp, const char* name, const ch
         realloc(r->set_cookies, sizeof(char*) * (r->n_set_cookies + 1)));
     if (grown == nullptr) { return; }
     r->set_cookies = grown;
-    r->set_cookies[r->n_set_cookies++] = xstrdup(c.c_str());
+    r->set_cookies[r->n_set_cookies] = xstrdup(c.c_str()); ++r->n_set_cookies;
 }
 
 extern "C" void aiml_http_resp_set_body_bytes(void* resp, void* buf) {

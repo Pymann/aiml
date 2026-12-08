@@ -70,7 +70,7 @@ bool match_segment(const std::string& pat, const std::string& name) {
     size_t star_n = 0;
     while (n < name.size()) {
         if (p < pat.size() && pat[p] == '*') {
-            star_p = p++;
+            star_p = p; ++p;
             star_n = n;
             continue;
         }
@@ -95,7 +95,7 @@ bool match_segment(const std::string& pat, const std::string& name) {
         if (advanced) { continue; }
         if (star_p == std::string::npos) { return false; }
         p = star_p + 1;                    // let the last * take one more character
-        n = ++star_n;
+        ++star_n; n = star_n;
     }
     while (p < pat.size() && pat[p] == '*') { ++p; }
     return p == pat.size();

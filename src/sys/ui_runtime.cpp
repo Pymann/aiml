@@ -307,7 +307,7 @@ static constexpr float SCROLLBAR_W = 10.0F;  /* scrollbar width in logical px */
 
 static uint32_t fnv1a(const char* s) {
     uint32_t h = 0x811c9dc5U;
-    while (*s != 0) { h ^= static_cast<uint8_t>(*s++); h *= 0x01000193U; }
+    while (*s != 0) { h ^= static_cast<uint8_t>(*s); ++s; h *= 0x01000193U; }
     return h;
 }
 

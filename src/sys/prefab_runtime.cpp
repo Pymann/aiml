@@ -4960,7 +4960,7 @@ void aiml_prefab_register_cascade(const char* name, const char* nodes_json,
                 else if (c == '\\') { s += '\\'; }
                 else                { s += c; }
                 p += 2;
-            } else { s += *p++; }
+            } else { s += *p; ++p; }
         }
         if (*p == '"') { p++; }
         return s;
@@ -5281,7 +5281,7 @@ static void aiml_i32list_push(AimlI32ListRaw* l, int32_t v) {
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = newCap;
     }
-    l->data[l->size++] = v;
+    l->data[l->size] = v; ++l->size;
 }
 
 /* Fill `out_list` (a list<i32>) with the row indices of every `field_type`
@@ -5479,7 +5479,7 @@ static void casc_strlist_push(AimlStrListRaw* l, const std::string& s) {
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = nc;
     }
-    l->data[l->size++] = aiml_str_dup(s.c_str());
+    l->data[l->size] = aiml_str_dup(s.c_str()); ++l->size;
 }
 
 /* aiml_cascade_describe(cascade, opcodes, opc_len, out) → list<string>: the
@@ -7606,7 +7606,7 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                         while (*p != 0 && *p != ']' && idx < 4) {
                             skip_ws(p);
                             if (*p == ',') { p++; continue; }
-                            u.floats[idx++] = static_cast<float>(parse_json_number(p));
+                            u.floats[idx] = static_cast<float>(parse_json_number(p)); ++idx;
                             skip_ws(p);
                         }
                         if (*p == ']') { p++; }

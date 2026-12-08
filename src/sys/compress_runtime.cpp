@@ -349,7 +349,7 @@ static void sv_push(StrVec* v, const char* s) {
         v->cap  = v->cap != 0 ? v->cap * 2 : 32;
         v->items = static_cast<char**>(realloc(v->items, static_cast<size_t>(v->cap) * sizeof(char*)));
     }
-    v->items[v->n++] = strdup(s);
+    v->items[v->n] = strdup(s); ++v->n;
 }
 
 static void sv_free(StrVec* v) {
@@ -401,7 +401,7 @@ static void mkdir_p(const char* path) {
     char tmp[4096];
     snprintf(tmp, sizeof(tmp), "%s", path);
     size_t len = strlen(tmp);
-    if (len > 0 && tmp[len - 1] == '/') { tmp[--len] = '\0'; }
+    if (len > 0 && tmp[len - 1] == '/') { --len; tmp[len] = '\0'; }
     for (char* p = &tmp[1]; *p != 0; p++) {
         if (*p == '/') {
             *p = '\0';
@@ -733,7 +733,7 @@ extern "C" void aiml_compress_zip_entries_fill(const char* path, void* list_ptr)
         e->method          = ((st.valid & ZIP_STAT_COMP_METHOD) != 0) ? static_cast<int32_t>(st.comp_method) : 0;
         e->_pad            = 0;
 
-        data[count++] = e;
+        data[count] = e; ++count;
     }
     zip_close(za);
 
@@ -784,7 +784,7 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
             if (nd == nullptr) { aiml_str_decref(e->name); free(e); break; }
             data = nd;
         }
-        data[count++] = e;
+        data[count] = e; ++count;
 
         /* Skip data blocks without reading content */
         const uint64_t data_blocks = (sz + USTAR_BLOCK - 1) / USTAR_BLOCK;

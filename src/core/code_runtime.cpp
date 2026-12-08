@@ -52,7 +52,7 @@ static void aiml_list_push_borrow(AimlList* l, char* s) {
         l->capacity *= 2;
         l->data = static_cast<char**>(realloc(l->data, sizeof(char*) * l->capacity));
     }
-    l->data[l->size++] = s;  // borrowed pointer; caller keeps ownership
+    l->data[l->size] = s; ++l->size;  // borrowed pointer; caller keeps ownership
 }
 
 // ── Public C API ──────────────────────────────────────────────────────────────

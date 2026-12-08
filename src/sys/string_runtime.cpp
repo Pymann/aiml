@@ -722,7 +722,7 @@ extern "C" int32_t aiml_list_push_str_copy(void* list_ptr, const char* s, size_t
     }
     char* const copy = aiml_str_ndup(s != nullptr ? s : "", s != nullptr ? len : 0);
     if (copy == nullptr) { return -1; }
-    list->data[list->size++] = copy;
+    list->data[list->size] = copy; ++list->size;
     return 0;
 }
 
@@ -751,7 +751,7 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
                 list->data = newData;
                 list->capacity = newCap;
             }
-            list->data[list->size++] = aiml_str_ndup(&s[i], 1);
+            list->data[list->size] = aiml_str_ndup(&s[i], 1); ++list->size;
         }
         return list->size;
     }
@@ -770,7 +770,7 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
             list->data = newData;
             list->capacity = newCap;
         }
-        list->data[list->size++] = aiml_str_ndup(p, part_len);
+        list->data[list->size] = aiml_str_ndup(p, part_len); ++list->size;
         ++count;
 
         if (hit == nullptr) { break; }

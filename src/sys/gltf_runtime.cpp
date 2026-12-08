@@ -95,7 +95,7 @@ static void list_push_ptr(AimlGltfListRaw* lst, void* ptr) {
         lst->data     = static_cast<void**>(realloc(lst->data, static_cast<size_t>(new_cap) * sizeof(void*)));
         lst->capacity = new_cap;
     }
-    lst->data[lst->size++] = ptr;
+    lst->data[lst->size] = ptr; ++lst->size;
 }
 
 /* ── cgltf accessor → float buffer ──────────────────────────────────────── */

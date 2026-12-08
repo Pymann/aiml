@@ -198,7 +198,7 @@ struct Analyzer {
             plan.declarations[d] = id;
             const bool fresh = freshOwned(d);
             declFreshOwned[d] = fresh;
-            if (fresh) { ownedResource[id] = nextRes++; }
+            if (fresh) { ownedResource[id] = nextRes; ++nextRes; }
         } else if (auto* const i = dynamic_cast<const IfStmt*>(s)) {
             assignIds(i->thenBranch.get());
             assignIds(i->elseBranch.get());

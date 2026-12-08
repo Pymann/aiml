@@ -375,21 +375,21 @@ static void b64_encode(const uint8_t* in, size_t len, char* out) {
     size_t i = 0;
     size_t j = 0;
     for (; i + 2 < len; i += 3) {
-        out[j++] = B64T[(in[i]   >> 2) & 0x3F];
-        out[j++] = B64T[((in[i]   & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)];
-        out[j++] = B64T[((in[i+1] & 0x0F) << 2) | ((in[i+2] >> 6) & 0x03)];
-        out[j++] = B64T[ in[i+2] & 0x3F];
+        out[j] = B64T[(in[i]   >> 2) & 0x3F]; ++j;
+        out[j] = B64T[((in[i]   & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)]; ++j;
+        out[j] = B64T[((in[i+1] & 0x0F) << 2) | ((in[i+2] >> 6) & 0x03)]; ++j;
+        out[j] = B64T[ in[i+2] & 0x3F]; ++j;
     }
     if (i < len) {
-        out[j++] = B64T[(in[i] >> 2) & 0x3F];
+        out[j] = B64T[(in[i] >> 2) & 0x3F]; ++j;
         if (i + 1 < len) {
-            out[j++] = B64T[((in[i] & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)];
-            out[j++] = B64T[ (in[i+1] & 0x0F) << 2];
+            out[j] = B64T[((in[i] & 0x03) << 4) | ((in[i+1] >> 4) & 0x0F)]; ++j;
+            out[j] = B64T[ (in[i+1] & 0x0F) << 2]; ++j;
         } else {
-            out[j++] = B64T[(in[i] & 0x03) << 4];
-            out[j++] = '=';
+            out[j] = B64T[(in[i] & 0x03) << 4]; ++j;
+            out[j] = '='; ++j;
         }
-        out[j++] = '=';
+        out[j] = '='; ++j;
     }
     out[j] = '\0';
 }
@@ -523,7 +523,7 @@ static char* read_http_head(AimlWs* ws) {
     while (pos < 8192) {
         char c{};
         if (ws_read_n(ws, &c, 1) < 0) { free(buf); return nullptr; }
-        buf[pos++] = c;
+        buf[pos] = c; ++pos;
         if (pos >= 4 && buf[pos-4]=='\r' && buf[pos-3]=='\n'
                      && buf[pos-2]=='\r' && buf[pos-1]=='\n') {
             buf[pos] = '\0';
@@ -825,14 +825,14 @@ static void ws_pending_free(WsPending* p) {
 static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
                          const char* data, size_t len, bool masked) {
     uint8_t hdr[14]; int32_t hl = 0;
-    hdr[hl++] = 0x80 | opcode;          // FIN=1
+    hdr[hl] = 0x80 | opcode; ++hl;          // FIN=1
 
     const uint8_t mbit = masked ? 0x80 : 0;
-    if      (len < 126)   { hdr[hl++] = mbit | static_cast<uint8_t>(len); }
-    else if (len < 65536) { hdr[hl++] = mbit | 126;
-                            hdr[hl++] = (len >> 8) & 0xFF;
-                            hdr[hl++] =  len       & 0xFF; }
-    else                  { hdr[hl++] = mbit | 127;
+    if      (len < 126)   { hdr[hl] = mbit | static_cast<uint8_t>(len); ++hl; }
+    else if (len < 65536) { hdr[hl] = mbit | 126; ++hl;
+                            hdr[hl] = (len >> 8) & 0xFF; ++hl;
+                            hdr[hl] =  len       & 0xFF; ++hl; }
+    else                  { hdr[hl] = mbit | 127; ++hl;
                             for (int i = 7; i >= 0; i--) {
                                 hdr[hl++] = (len >> (i * 8)) & 0xFF;
                             } }
@@ -841,8 +841,8 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
     if (masked) {
         const uint32_t r = ws_next_mask();
         mk[0] = r; mk[1] = r >> 8; mk[2] = r >> 16; mk[3] = r >> 24;
-        hdr[hl++] = mk[0]; hdr[hl++] = mk[1];
-        hdr[hl++] = mk[2]; hdr[hl++] = mk[3];
+        hdr[hl] = mk[0]; ++hl; hdr[hl] = mk[1]; ++hl;
+        hdr[hl] = mk[2]; ++hl; hdr[hl] = mk[3]; ++hl;
     }
 
     if (ws_write_n(ws, hdr, hl) < 0) { return -1; }

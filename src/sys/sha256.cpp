@@ -68,15 +68,15 @@ void init(Ctx* c) {
 
 void update(Ctx* c, const uint8_t* d, size_t len) {
     for (size_t i = 0; i < len; ++i) {
-        c->data[c->datalen++] = d[i];
+        c->data[c->datalen] = d[i]; ++c->datalen;
         if (c->datalen == 64) { transform(c, c->data); c->bitlen += 512; c->datalen = 0; }
     }
 }
 
 void final(Ctx* c, uint8_t* hash) {
     uint32_t i = c->datalen;
-    if (c->datalen < 56) { c->data[i++] = 0x80; while (i < 56) { c->data[i++] = 0x00; } }
-    else { c->data[i++] = 0x80; while (i < 64) { c->data[i++] = 0x00; } transform(c, c->data); memset(c->data, 0, 56); }
+    if (c->datalen < 56) { c->data[i] = 0x80; ++i; while (i < 56) { c->data[i] = 0x00; ++i; } }
+    else { c->data[i] = 0x80; ++i; while (i < 64) { c->data[i] = 0x00; ++i; } transform(c, c->data); memset(c->data, 0, 56); }
     c->bitlen += static_cast<uint64_t>(c->datalen) * 8;
     for (int32_t k = 7; k >= 0; --k) { c->data[56 + (7 - k)] = static_cast<uint8_t>((c->bitlen >> (k * 8))); }
     transform(c, c->data);

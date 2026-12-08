@@ -211,7 +211,7 @@ std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int32_t fro
     for (int32_t i = from; i <= static_cast<int>(args.size()); ++i) {
         // All expressions that arrived BEFORE the scalar args[i] (their position is <= i).
         while (nextExpr < innerSeqExprs.size() && innerSeqExprs[nextExpr].first <= i) {
-            lit->elements.push_back(std::move(innerSeqExprs[nextExpr++].second));
+            lit->elements.push_back(std::move(innerSeqExprs[nextExpr].second)); ++nextExpr;
         }
         if (i < (int)args.size()) {
             lit->elements.push_back(parseScalarExpr(args[i].first, args[i].second));

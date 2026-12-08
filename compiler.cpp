@@ -214,7 +214,7 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
                 while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
-                    name += line[i++];
+                    name += line[i]; ++i;
                 }
                 if (!name.empty()) { out.push_back({name, pendingKind}); }
                 pendingKind.clear();
@@ -246,7 +246,7 @@ bool fileDeclaresMain(const std::string& path) {
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
                 while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
-                    name += line[i++];
+                    name += line[i]; ++i;
                 }
                 if (name == "main") { return true; }
                 inDef = false;
@@ -279,7 +279,7 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
             // `demo.lib.Holder`.  Classes are declared by their short name, so
             // a qualified instantiation is recorded under its last segment.
             while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_' || line[i] == '.')) {
-                name += line[i++];
+                name += line[i]; ++i;
             }
             while (!name.empty() && name.back() == '.') { name.pop_back(); }
             const size_t lastDot = name.rfind('.');

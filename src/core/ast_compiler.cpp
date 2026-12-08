@@ -5668,7 +5668,7 @@ void Compiler::registerTypeDecl(Node* node) {
             }
 
             CompilerContext::StructMember member;
-            member.index = currentIndex++;
+            member.index = currentIndex; ++currentIndex;
             member.type = memberType;
             member.typeName = typeName;
             member.is_collaborator = astMember.is_collaborator;
@@ -5706,7 +5706,7 @@ void Compiler::registerTypeDecl(Node* node) {
         int32_t finalIdx = 0;
         for (auto& [name, member] : orderedMembers) {
             CompilerContext::StructMember m = member;
-            m.index = finalIdx++;
+            m.index = finalIdx; ++finalIdx;
             classInfo.members[name] = m;
             llvmMemberTypes.push_back(m.type);
         }
@@ -5875,7 +5875,7 @@ void Compiler::registerTypeDecl(Node* node) {
                 for (auto& [n, m] : pFields) {
                     fieldTypes.push_back(m.type);
                     CompilerContext::StructMember member = m;
-                    member.index = index++;
+                    member.index = index; ++index;
                     classInfo.members[n] = member;
                 }
             } else {
@@ -5942,7 +5942,7 @@ void Compiler::registerTypeDecl(Node* node) {
             fieldTypes.push_back(fieldType);
 
             CompilerContext::StructMember member;
-            member.index = index++;
+            member.index = index; ++index;
             member.type = fieldType;
             member.typeName = typeName;
             member.access = AccessLevel::Public; // Models are DTOs
@@ -7241,7 +7241,7 @@ void Compiler::visitFunction(FunctionDecl* func) {
         funcInfo.fptable_index = ctx.functions[mangledName].fptable_index;
     }
     else {
-        funcInfo.fptable_index = ctx.fptable_next_index++;
+        funcInfo.fptable_index = ctx.fptable_next_index; ++ctx.fptable_next_index;
     }
     funcInfo.sourceYaml = aiml::dumpPreservingQuotes(func->sourceNode);
     funcInfo.deprecated = std::find(func->meta.begin(), func->meta.end(),

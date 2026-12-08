@@ -2177,12 +2177,12 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
             for (int32_t o = 0; o < outer; o++) {
                 for (int32_t d = 0; d < a_dim; d++) {
                     for (int32_t i = 0; i < inner; i++) {
-                        out->data[o_idx++] = a->data[(o * a_dim + d) * inner + i];
+                        out->data[o_idx] = a->data[(o * a_dim + d) * inner + i]; ++o_idx;
                     }
                 }
                 for (int d = 0; d < b_dim; d++) {
                     for (int i = 0; i < inner; i++) {
-                        out->data[o_idx++] = b->data[(o * b_dim + d) * inner + i];
+                        out->data[o_idx] = b->data[(o * b_dim + d) * inner + i]; ++o_idx;
                     }
                 }
             }

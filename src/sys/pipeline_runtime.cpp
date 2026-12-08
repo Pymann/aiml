@@ -734,7 +734,7 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
         }
         char* const s = aiml_str_alloc(one.size());
         if (!one.empty()) { memcpy(s, one.data(), one.size()); }
-        list->data[list->size++] = s;
+        list->data[list->size] = s; ++list->size;
         ++n;
     }
     return n;
