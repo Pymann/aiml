@@ -54,11 +54,11 @@ extern "C" int64_t aiml_io_tell(void* f) {
 }
 
 extern "C" void aiml_io_seek(void* f, int64_t pos) {
-    if (f != nullptr) { fseek(static_cast<FILE*>(f), static_cast<long>(pos), SEEK_SET); }
+    if (f != nullptr) { static_cast<void>(fseek(static_cast<FILE*>(f), static_cast<long>(pos), SEEK_SET)); }
 }
 
 extern "C" void aiml_io_skip(void* f, int64_t delta) {
-    if (f != nullptr) { fseek(static_cast<FILE*>(f), static_cast<long>(delta), SEEK_CUR); }
+    if (f != nullptr) { static_cast<void>(fseek(static_cast<FILE*>(f), static_cast<long>(delta), SEEK_CUR)); }
 }
 
 extern "C" int32_t aiml_io_eof(void* f) {
@@ -68,11 +68,13 @@ extern "C" int32_t aiml_io_eof(void* f) {
 
 /* ── scalar little-endian reads ──────────────────────────────────────────── */
 /* x86-64 is little-endian — direct fread is sufficient.                      */
+/* A read past the end leaves v at 0 and sets the end-of-file flag that       */
+/* aiml_io_eof reports, so the fread result is not needed here.               */
 
 extern "C" int32_t aiml_io_read_u8(void* f) {
     if (f == nullptr) { return 0; }
     uint8_t v = 0;
-    fread(&v, 1, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 1, 1, static_cast<FILE*>(f)));
     return static_cast<int32_t>(v);
 }
 
@@ -83,35 +85,35 @@ extern "C" int32_t aiml_io_read_bool(void* f) {
 extern "C" int32_t aiml_io_read_i32_le(void* f) {
     if (f == nullptr) { return 0; }
     int32_t v = 0;
-    fread(&v, 4, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" int64_t aiml_io_read_u32_le(void* f) {
     if (f == nullptr) { return 0; }
     uint32_t v = 0;
-    fread(&v, 4, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return static_cast<int64_t>(v);
 }
 
 extern "C" int64_t aiml_io_read_i64_le(void* f) {
     if (f == nullptr) { return 0; }
     int64_t v = 0;
-    fread(&v, 8, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" float aiml_io_read_f32_le(void* f) {
     if (f == nullptr) { return 0.0F; }
     float v = 0.0F;
-    fread(&v, 4, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" double aiml_io_read_f64_le(void* f) {
     if (f == nullptr) { return 0.0; }
     double v = 0.0;
-    fread(&v, 8, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }
 

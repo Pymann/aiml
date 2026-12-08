@@ -1,5 +1,6 @@
 #include "db_runtime.h"
 #include "string_runtime.h"
+#include <cerrno>
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
@@ -306,6 +307,35 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 // fail with a clear diagnostic instead of decoding as garbage → SIGSEGV.
 namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { aiml_ser_set_guard(prev); } }; }
 
+// Writes all n bytes, retrying after a signal and after a short write.
+static bool wal_write_all(int32_t fd, const void* data, size_t n) {
+    const char* p = static_cast<const char*>(data);
+    while (n > 0) {
+        const ssize_t w = write(fd, p, n);
+        if (w < 0 && errno == EINTR) { continue; }
+        if (w <= 0) { return false; }
+        p = &p[w];
+        n -= static_cast<size_t>(w);
+    }
+    return true;
+}
+
+// Appends one complete record to a log file.  A record that cannot be written
+// completely (full disk, I/O error) is cut off again, so a replay never reads
+// half a record and takes the bytes after it for the next one.
+static bool wal_append_record(int32_t fd, const std::string& rec, const char* what) {
+    const off_t start = lseek(fd, 0, SEEK_END);
+    if (start >= 0 && wal_write_all(fd, rec.data(), rec.size())) { return true; }
+    const int32_t err = errno;
+    if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
+    fprintf(stderr, "[db] %s: cannot write the log record: %s\n", what, strerror(err));
+    return false;
+}
+
+static void wal_put(std::string& rec, const void* data, size_t n) {
+    rec.append(static_cast<const char*>(data), n);
+}
+
 static void store_wal_write(AimlStore* s, uint8_t op, int32_t id, const void* data) {
     SerGuardOn _sg_;
     if (s->wal_fd < 0) { return; }
@@ -318,17 +348,19 @@ static void store_wal_write(AimlStore* s, uint8_t op, int32_t id, const void* da
         memcpy(&blob_len, blob, 4);
         total_blob = static_cast<uint32_t>((4 + blob_len));
     }
-    write(s->wal_fd, &op, 1);
-    write(s->wal_fd, &id, 4);
+    std::string rec;
+    wal_put(rec, &op, 1);
+    wal_put(rec, &id, 4);
     if (op == WAL_INSERT && data != nullptr) {
         if (blob != nullptr) {
-            write(s->wal_fd, &total_blob, 4);
-            write(s->wal_fd, blob, total_blob);
+            wal_put(rec, &total_blob, 4);
+            wal_put(rec, blob, total_blob);
             free(blob);
         } else {
-            write(s->wal_fd, data, static_cast<size_t>(s->elem_size));
+            wal_put(rec, data, static_cast<size_t>(s->elem_size));
         }
     }
+    static_cast<void>(wal_append_record(s->wal_fd, rec, "store"));
 }
 
 static void store_typed_free_slot(AimlStore* s, int32_t idx) {
@@ -1248,8 +1280,8 @@ static void kv_mmap_detach(AimlKv* kv) {
 
 // Reserves n bytes in the mmap and copies src into it. The caller holds kv->mtx.
 // On reserve overflow: kv_mmap_grow() doubles via ftruncate+mremap.
-static bool kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
-    if (kv->wal_mmap == nullptr) { return false; }
+static void kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
+    if (kv->wal_mmap == nullptr) { return; }
     if (kv->wal_used + n > kv->wal_mmap_size) {
         if (!kv_mmap_grow(kv, kv->wal_used + n)) {
             // kv_mmap_grow has already logged FATAL — abort
@@ -1258,7 +1290,6 @@ static bool kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
     }
     memcpy(static_cast<char*>(kv->wal_mmap) + kv->wal_used, src, n);
     kv->wal_used += n;
-    return true;
 }
 
 // Write a SET record: op(1) + key_len(4) + key + val_bytes(4) + val
@@ -1620,12 +1651,12 @@ static bool kv_idx_write_items(
               [](const auto& a, const auto& b) { return a.first < b.first; });
 
     const std::string tmp = kv->idx_path + ".tmp";
-    unlink(tmp.c_str());
+    static_cast<void>(unlink(tmp.c_str()));
     int32_t fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return false; }
 
     struct stat ws{};
-    if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return false; }
+    if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
 
     AimlKvIdxHeader h{};
     memcpy(h.magic, KV_IDX_MAGIC, 8);
@@ -1673,13 +1704,13 @@ static bool kv_idx_write_items(
         spuel(false);
     }
     spuel(true);
-    if (!ok) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return false; }
+    if (!ok) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
     fsync(fd);
     static_cast<void>(close(fd));
     // Link in atomically, as the checkpoint does with the WAL: a half-written
     // dump must never stand under the name.
     if (rename(tmp.c_str(), kv->idx_path.c_str()) != 0) {
-        unlink(tmp.c_str());
+        static_cast<void>(unlink(tmp.c_str()));
         return false;
     }
     return true;
@@ -1895,7 +1926,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     std::string temp_path = kv->wal_path + ".compact";
 
     // 1. Cleanup any orphan from a previously interrupted checkpoint
-    unlink(temp_path.c_str());
+    static_cast<void>(unlink(temp_path.c_str()));
 
     // 2. Open temp file, write header, ftruncate to initial reserve, mmap
     const int32_t temp_fd = open(temp_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
@@ -1906,14 +1937,14 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
         _exit(1);
     }
     if (!kv_wal_init_header(temp_fd, typed, kv->val_size)) {
-        static_cast<void>(close(temp_fd)); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: header write failed for '%s'\n",
             temp_path.c_str());
         _exit(1);
     }
     if (ftruncate(temp_fd, static_cast<off_t>(KV_MMAP_RESERVE_INITIAL)) != 0) {
-        static_cast<void>(close(temp_fd)); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: ftruncate(temp) failed (errno=%d)\n", errno);
         _exit(1);
@@ -1923,7 +1954,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
                            MAP_SHARED | MAP_NORESERVE,
                            temp_fd, 0);
     if (temp_mmap == MAP_FAILED) {
-        static_cast<void>(close(temp_fd)); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: mmap(temp) failed (errno=%d)\n", errno);
         _exit(1);
@@ -2591,7 +2622,7 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
     // unambiguous would be careless.
     if (kv->index_dump) {
         kv_idx_detach(kv);
-        if (!kv->idx_path.empty()) { unlink(kv->idx_path.c_str()); }
+        if (!kv->idx_path.empty()) { static_cast<void>(unlink(kv->idx_path.c_str())); }
     }
     // The secondary indexes belong to the store: an emptied store must not
     // return hits any more (spec/45).  Applies without index_dump too -- then
@@ -2793,17 +2824,21 @@ static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 static void vec_wal_write_insert(AimlVecStore* vs, const char* id, const float* emb) {
     if (vs->wal_fd < 0) { return; }
     uint32_t id_len = static_cast<uint32_t>(strlen(id));
-    write(vs->wal_fd, &id_len, 4);
-    write(vs->wal_fd, id, id_len);
-    write(vs->wal_fd, emb, static_cast<size_t>(vs->dims) * sizeof(float));
+    std::string rec;
+    wal_put(rec, &id_len, 4);
+    wal_put(rec, id, id_len);
+    wal_put(rec, emb, static_cast<size_t>(vs->dims) * sizeof(float));
+    static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
 }
 
 static void vec_wal_write_delete(AimlVecStore* vs, const char* id) {
     if (vs->wal_fd < 0) { return; }
     const uint32_t id_len = static_cast<uint32_t>(strlen(id));
     uint32_t tag = id_len | VEC_WAL_DELETE;
-    write(vs->wal_fd, &tag, 4);
-    write(vs->wal_fd, id, id_len);
+    std::string rec;
+    wal_put(rec, &tag, 4);
+    wal_put(rec, id, id_len);
+    static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
 }
 
 static long vec_find(const AimlVecStore* vs, const std::string& id) {
@@ -2887,15 +2922,18 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     std::lock_guard<std::mutex> lock(vs->mtx);
     if (!vs->persistent || vs->wal_fd < 0) { return 0; }
     // Compact: truncate + rewrite all entries
-    ftruncate(vs->wal_fd, 0);
-    lseek(vs->wal_fd, 0, SEEK_SET);
+    std::string all;
     for (size_t i = 0; i < vs->ids.size(); i++) {
         uint32_t id_len = static_cast<uint32_t>(vs->ids[i].size());
-        write(vs->wal_fd, &id_len, 4);
-        write(vs->wal_fd, vs->ids[i].data(), id_len);
-        write(vs->wal_fd, vs->embeddings.data() + static_cast<size_t>(i) * vs->dims, static_cast<size_t>(vs->dims) * sizeof(float));
+        wal_put(all, &id_len, 4);
+        wal_put(all, vs->ids[i].data(), id_len);
+        wal_put(all, &vs->embeddings[static_cast<size_t>(i) * vs->dims], static_cast<size_t>(vs->dims) * sizeof(float));
     }
-    fsync(vs->wal_fd);
+    if (ftruncate(vs->wal_fd, 0) != 0 || lseek(vs->wal_fd, 0, SEEK_SET) != 0 ||
+        !wal_write_all(vs->wal_fd, all.data(), all.size()) || fsync(vs->wal_fd) != 0) {
+        fprintf(stderr, "[db] vector store: checkpoint failed: %s\n", strerror(errno));
+        return -1;
+    }
     return 0;
 }
 
@@ -3045,8 +3083,10 @@ extern "C" void aiml_db_ts_append(void* ts_ptr, const void* elem,
     AimlTimeSeries* const ts = static_cast<AimlTimeSeries*>(ts_ptr);
     std::lock_guard<std::mutex> lock(ts->mtx);
     if (ts->persistent && ts->log_fd >= 0) {
-        write(ts->log_fd, &timestamp, sizeof(int64_t));
-        write(ts->log_fd, elem, static_cast<size_t>(ts->elem_size));
+        std::string rec;
+        wal_put(rec, &timestamp, sizeof(int64_t));
+        wal_put(rec, elem, static_cast<size_t>(ts->elem_size));
+        static_cast<void>(wal_append_record(ts->log_fd, rec, "time series"));
     }
     const uint8_t* const src = static_cast<const uint8_t*>(elem);
     ts->data.insert(ts->data.end(), src, src + static_cast<size_t>(ts->elem_size));
@@ -3580,11 +3620,11 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
 
         const std::string pfad = sidx_path(kv, field);
         const std::string tmp  = pfad + ".tmp";
-        unlink(tmp.c_str());
+        static_cast<void>(unlink(tmp.c_str()));
         int32_t fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
         if (fd < 0) { return; }
         struct stat ws{};
-        if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return; }
+        if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
 
         std::string buf;
         buf.reserve(1 << 20);
@@ -3645,12 +3685,12 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
             }
         }
         spuel(true);
-        if (!ok) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return; }
+        if (!ok) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
         fsync(fd);
         static_cast<void>(close(fd));
         // Link in atomically: a half-written dump must never stand under the
         // name.
-        if (rename(tmp.c_str(), pfad.c_str()) != 0) { unlink(tmp.c_str()); }
+        if (rename(tmp.c_str(), pfad.c_str()) != 0) { static_cast<void>(unlink(tmp.c_str())); }
     }
 }
 
@@ -3684,7 +3724,7 @@ static void kv_sidx_unlink_all(AimlKv* kv) {
         idx->map_1n.clear();
         idx->map_unique.clear();
         const std::string pfad = idx->path.empty() ? sidx_path(kv, field) : idx->path;
-        unlink(pfad.c_str());
+        static_cast<void>(unlink(pfad.c_str()));
     });
 }
 

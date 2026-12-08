@@ -95,7 +95,7 @@ extern "C" void* aiml_tls_socket(void) {
         return nullptr;
     }
     int32_t yes = 1;
-    ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
 
     return new AimlTlsSocket{ctx, nullptr, fd, 0};
 }
@@ -164,8 +164,8 @@ extern "C" int32_t aiml_tls_set_timeout(void* sock, int32_t timeout_ms) {
         struct timeval tv{};
         tv.tv_sec  = timeout_ms / 1000;
         tv.tv_usec = (timeout_ms % 1000) * 1000;
-        ::setsockopt(s->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        ::setsockopt(s->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        static_cast<void>(::setsockopt(s->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
+        static_cast<void>(::setsockopt(s->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)));
     }
     return 0;
 }
@@ -215,13 +215,13 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
             if (::dup3(nfd, fd, O_CLOEXEC) < 0) { static_cast<void>(::close(nfd)); continue; }
             static_cast<void>(::close(nfd));
             int32_t yes = 1;
-            ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+            static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
             if (s->timeout_ms > 0) {
                 struct timeval tv{};
                 tv.tv_sec  = s->timeout_ms / 1000;
                 tv.tv_usec = (s->timeout_ms % 1000) * 1000;
-                ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-                ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+                static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
+                static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)));
             }
         }
         fresh = false;

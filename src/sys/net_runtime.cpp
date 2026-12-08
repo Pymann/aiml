@@ -50,7 +50,7 @@ extern "C" void* aiml_net_socket(const char* proto) {
     const int32_t fd = ::socket(AF_INET, type | SOCK_CLOEXEC, 0);
     if (fd < 0) { return nullptr; }
     int32_t yes = 1;
-    ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
     return new AimlSocket{fd, 0};
 }
 
@@ -129,8 +129,8 @@ extern "C" int32_t aiml_net_set_timeout(void* sock, int32_t timeout_ms) {
     struct timeval tv{};
     tv.tv_sec  = timeout_ms / 1000;
     tv.tv_usec = (timeout_ms % 1000) * 1000;
-    ::setsockopt(s->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    ::setsockopt(s->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    static_cast<void>(::setsockopt(s->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
+    static_cast<void>(::setsockopt(s->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)));
     return 0;
 }
 

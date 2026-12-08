@@ -630,8 +630,8 @@ static bool open_conn(const HttpTarget& t, const ProxyChoice& px, int32_t timeou
         struct timeval tv;
         tv.tv_sec = timeout_ms / 1000;
         tv.tv_usec = (timeout_ms % 1000) * 1000;
-        setsockopt(c.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        setsockopt(c.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        static_cast<void>(setsockopt(c.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
+        static_cast<void>(setsockopt(c.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)));
     }
     if (px.use && !t.tls) {
         c.forward = true;
@@ -785,7 +785,7 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
             r->raw_len = sink.written;
             return true;
         }
-        std::remove(part.c_str());
+        static_cast<void>(std::remove(part.c_str()));
         client_fail(host_header(t) + ": the download into " + rq.download_to + " broke off");
         return false;
     }
@@ -996,8 +996,8 @@ extern "C" int32_t aiml_http_resp_save_to(void* resp, const char* path) {
         ok = std::fwrite(r->raw_body, 1, static_cast<size_t>(r->raw_len), fp) == static_cast<size_t>(r->raw_len);
     }
     if (std::fclose(fp) != 0) { ok = false; }
-    if (!ok) { std::remove(stage.c_str()); return -1; }
-    if (std::rename(stage.c_str(), path) != 0) { std::remove(stage.c_str()); return -1; }
+    if (!ok) { static_cast<void>(std::remove(stage.c_str())); return -1; }
+    if (std::rename(stage.c_str(), path) != 0) { static_cast<void>(std::remove(stage.c_str())); return -1; }
     return 0;
 }
 
@@ -1103,7 +1103,7 @@ struct BodySink {
         const int32_t tfd = mkstemp(buf.data());
         if (tfd < 0) { failed = true; return false; }
         file = fdopen(tfd, "wb");
-        if (file == nullptr) { static_cast<void>(::close(tfd)); unlink(buf.data()); failed = true; return false; }
+        if (file == nullptr) { static_cast<void>(::close(tfd)); static_cast<void>(unlink(buf.data())); failed = true; return false; }
         path = buf.data();
         if (!mem.empty() && fwrite(mem.data(), 1, mem.size(), file) != mem.size()) { failed = true; return false; }
         mem.clear(); mem.shrink_to_fit();
@@ -1119,7 +1119,7 @@ struct BodySink {
     }
     void discard() {
         if (file != nullptr) { static_cast<void>(fclose(file)); file = nullptr; }
-        if (!path.empty()) { unlink(path.c_str()); path.clear(); }
+        if (!path.empty()) { static_cast<void>(unlink(path.c_str())); path.clear(); }
     }
 };
 
@@ -1386,7 +1386,7 @@ static void free_request(AimlHttpRequest* req) {
     aiml_http_map_free(req->cookies);
     free(req->peer_ip);
     // A spooled body the handler did not move away is removed with the request.
-    if (req->body_path != nullptr) { unlink(req->body_path); free(req->body_path); }
+    if (req->body_path != nullptr) { static_cast<void>(unlink(req->body_path)); free(req->body_path); }
     free(req);
 }
 
@@ -2015,7 +2015,7 @@ static void* handle_connection(void* arg) {
     // connection and then stalls will not pin this handler thread forever.
     int32_t to_secs = srv->read_timeout_secs > 0 ? srv->read_timeout_secs : 15;
     struct timeval rtv = { to_secs, 0 };
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
+    static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv)));
 
     // TLS handshake here, not on the accept loop: a silent client only stalls its own thread.
     if (srv->ssl_ctx != nullptr) {
@@ -2157,7 +2157,7 @@ static void* handle_connection(void* arg) {
     static_cast<void>(::shutdown(fd, SHUT_WR));
     {
         struct timeval tv = {1, 0};
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
         char drain[256];
         while (::recv(fd, drain, sizeof(drain), 0) > 0) { /* discard */ }
     }
@@ -2277,8 +2277,8 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
         if (fd >= 0) {
             int yes = 1;
             int no = 0;
-            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
+            static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
+            static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
@@ -2299,7 +2299,7 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
             int32_t cand = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (cand < 0) { continue; }
             int32_t yes = 1;
-            setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+            static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
             if (::bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && ::listen(cand, 128) == 0) { fd = cand; }
             else { static_cast<void>(::close(cand)); }
         }

@@ -1059,8 +1059,8 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
             if (srv >= 0) {
                 int opt = 1;
                 int no = 0;
-                setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-                setsockopt(srv, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
+                static_cast<void>(setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)));
+                static_cast<void>(setsockopt(srv, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
                 struct sockaddr_in6 a6{};
                 a6.sin6_family = AF_INET6;
                 a6.sin6_addr   = in6addr_any;
@@ -1084,7 +1084,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
                 if (cand < 0) { continue; }
                 int32_t opt = 1;
-                setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+                static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)));
                 if (bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && listen(cand, 16) == 0) { srv = cand; }
                 else { static_cast<void>(close(cand)); }
             }

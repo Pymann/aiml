@@ -437,11 +437,17 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     char hdr[USTAR_BLOCK];
     char zero_block[USTAR_BLOCK];
     memset(zero_block, 0, USTAR_BLOCK);
+    // Every write is checked: a short write (full disk) or a member whose size
+    // differs from its header leaves an archive that cannot be read back.
+    bool failed = false;
+    const auto put = [&](const void* data, size_t n) {
+        if (!failed && gzwrite(gz, data, static_cast<unsigned>(n)) != static_cast<int>(n)) { failed = true; }
+    };
 
     if (S_ISREG(src_stat.st_mode)) {
         fill_ustar_header(hdr, arc_name, src_stat.st_mode,
                           static_cast<uint64_t>(src_stat.st_size), src_stat.st_mtime, '0');
-        gzwrite(gz, hdr, USTAR_BLOCK);
+        put(hdr, USTAR_BLOCK);
 
         FILE* const f = fopen(src, "rb");
         if (f == nullptr) { gzclose(gz); return -4; }
@@ -449,12 +455,13 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         size_t total = 0;
         size_t n;
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
-            gzwrite(gz, buf, static_cast<unsigned>(n));
+            put(buf, n);
             total += n;
         }
         static_cast<void>(fclose(f));
+        if (total != static_cast<uint64_t>(src_stat.st_size)) { failed = true; }
         const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-        if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
+        if (pad > 0) { put(zero_block, pad); }
 
     } else if (S_ISDIR(src_stat.st_mode)) {
         StrVec dirs = {};
@@ -465,7 +472,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         char dname[260];
         snprintf(dname, sizeof(dname), "%s/", arc_name);
         fill_ustar_header(hdr, dname, src_stat.st_mode, 0, src_stat.st_mtime, '5');
-        gzwrite(gz, hdr, USTAR_BLOCK);
+        put(hdr, USTAR_BLOCK);
 
         for (int32_t i = 0; i < dirs.n; i++) {
             char full[4096];
@@ -473,7 +480,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             struct stat st; lstat(full, &st);
             snprintf(dname, sizeof(dname), "%s/", dirs.items[i]);
             fill_ustar_header(hdr, dname, st.st_mode, 0, st.st_mtime, '5');
-            gzwrite(gz, hdr, USTAR_BLOCK);
+            put(hdr, USTAR_BLOCK);
         }
 
         for (int32_t i = 0; i < files.n; i++) {
@@ -482,19 +489,22 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             struct stat st; lstat(full, &st);
             fill_ustar_header(hdr, files.items[i], st.st_mode,
                               static_cast<uint64_t>(st.st_size), st.st_mtime, '0');
-            gzwrite(gz, hdr, USTAR_BLOCK);
+            put(hdr, USTAR_BLOCK);
             FILE* const f = fopen(full, "rb");
-            if (f == nullptr) { continue; }
+            // The header above announced st_size bytes: a member that cannot be
+            // read would leave the archive out of step.
+            if (f == nullptr) { failed = true; break; }
             char buf[65536];
             size_t total = 0;
             size_t n;
             while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
-                gzwrite(gz, buf, static_cast<unsigned>(n));
+                put(buf, n);
                 total += n;
             }
             static_cast<void>(fclose(f));
+            if (total != static_cast<uint64_t>(st.st_size)) { failed = true; }
             const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-            if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
+            if (pad > 0) { put(zero_block, pad); }
         }
 
         sv_free(&dirs);
@@ -505,9 +515,10 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     }
 
     /* Two zero end-of-archive blocks */
-    gzwrite(gz, zero_block, USTAR_BLOCK);
-    gzwrite(gz, zero_block, USTAR_BLOCK);
-    gzclose(gz);
+    put(zero_block, USTAR_BLOCK);
+    put(zero_block, USTAR_BLOCK);
+    if (gzclose(gz) != Z_OK) { failed = true; }
+    if (failed) { static_cast<void>(unlink(dst)); return -6; }
     return 0;
 }
 

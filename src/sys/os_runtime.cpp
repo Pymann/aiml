@@ -76,7 +76,7 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
     if (fchmod(out, st.st_mode & 0xFFF) != 0) { ok = false; }   // the umask must not narrow it
     if (close(out) != 0) { ok = false; }
     if (ok && rename(part.c_str(), dst) == 0) { return 0; }
-    unlink(part.c_str());
+    static_cast<void>(unlink(part.c_str()));
     return -1;
 }
 

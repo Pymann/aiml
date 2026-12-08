@@ -579,8 +579,8 @@ static void ws_set_rcv_timeout(int32_t fd, int32_t ms) {
     struct timeval tv;
     tv.tv_sec  = ms / 1000;
     tv.tv_usec = (ms % 1000) * 1000;
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
+    static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)));
 }
 
 static int32_t ws_client_handshake(AimlWs* ws, const char* host, int32_t port, const char* path,
@@ -715,7 +715,7 @@ static int32_t hs_step(WsHs* h) {
      * "aborted after 10 s".  The solution is an incremental, non-
      * blocking frame reader with a buffer per connection (spec/32_4 §Reading). */
     struct timeval rto; rto.tv_sec = 10; rto.tv_usec = 0;
-    setsockopt(ws->fd, SOL_SOCKET, SO_RCVTIMEO, &rto, sizeof(rto));
+    static_cast<void>(setsockopt(ws->fd, SOL_SOCKET, SO_RCVTIMEO, &rto, sizeof(rto)));
     return 1;
 }
 
@@ -1022,8 +1022,8 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
         if (fd >= 0) {
             int yes = 1;
             int no = 0;
-            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
+            static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
+            static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
@@ -1049,7 +1049,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
         int32_t sfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (sfd < 0) { continue; }
         int32_t yes = 1;
-        setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+        static_cast<void>(setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
         if (bind(sfd, ai->ai_addr, ai->ai_addrlen) == 0 && listen(sfd, 128) == 0) { fd = sfd; }
         else { static_cast<void>(::close(sfd)); }
     }
