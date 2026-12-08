@@ -195,18 +195,6 @@ static void mat4_identity(float* m) {
     m[0] = m[5] = m[10] = m[15] = 1.f;
 }
 
-static void mat4_mul(float* out, const float* a, const float* b) {
-    float tmp[16];
-    for (int c = 0; c < 4; ++c)
-        for (int r = 0; r < 4; ++r) {
-            float s = 0.f;
-            for (int k = 0; k < 4; ++k)
-                s += a[k*4+r] * b[c*4+k];
-            tmp[c*4+r] = s;
-        }
-    memcpy(out, tmp, 16 * sizeof(float));
-}
-
 static void node_local_matrix(const cgltf_node* n, float* m) {
     if (n->has_matrix) {
         memcpy(m, n->matrix, 16 * sizeof(float));
@@ -244,19 +232,6 @@ static void node_local_matrix(const cgltf_node* n, float* m) {
         m[8]  *= n->scale[2];
         m[9]  *= n->scale[2];
         m[10] *= n->scale[2];
-    }
-}
-
-static void node_world_matrix_impl(const cgltf_data* data,
-                                   const cgltf_node* n, float* out) {
-    float local[16];
-    node_local_matrix(n, local);
-    if (n->parent) {
-        float parent[16];
-        node_world_matrix_impl(data, n->parent, parent);
-        mat4_mul(out, parent, local);
-    } else {
-        memcpy(out, local, 16 * sizeof(float));
     }
 }
 
@@ -589,14 +564,6 @@ float aiml_gltf_mat_emissive_g(void* mat) {
 float aiml_gltf_mat_emissive_b(void* mat) {
     auto* m = (cgltf_material*)mat;
     return m ? m->emissive_factor[2] : 0.f;
-}
-
-static AimlGltfTexRef* make_tex_ref(cgltf_texture* tex, cgltf_data* data) {
-    if (!tex) return nullptr;
-    AimlGltfTexRef* r = (AimlGltfTexRef*)aiml_xmalloc(sizeof(AimlGltfTexRef));
-    r->ptr  = tex;
-    r->data = data;
-    return r;
 }
 
 void* aiml_gltf_mat_base_color_texture(void* mat) {

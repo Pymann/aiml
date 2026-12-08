@@ -1634,25 +1634,6 @@ static std::string strip_url_prefix(const std::string& url_prefix,
     return rel;
 }
 
-// Read whole file into a buffer. Returns true on success.
-static bool read_file_bytes(const std::string& path, std::vector<char>& out) {
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) return false;
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    rewind(f);
-    if (sz < 0) { fclose(f); return false; }
-    out.resize(static_cast<size_t>(sz));
-    if (sz > 0) {
-        if (fread(out.data(), 1, static_cast<size_t>(sz), f) != static_cast<size_t>(sz)) {
-            fclose(f);
-            return false;
-        }
-    }
-    fclose(f);
-    return true;
-}
-
 static bool is_directory(const std::string& path) {
     struct stat st;
     if (stat(path.c_str(), &st) != 0) return false;

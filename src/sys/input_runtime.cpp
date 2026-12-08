@@ -300,11 +300,6 @@ static const char* glfw_key_to_name(int key) {
     }
 }
 
-/* Check an alias key name that may cover two physical keys */
-static bool is_alias_key(const char* name) {
-    return strcmp(name,"Shift")==0 || strcmp(name,"Ctrl")==0 || strcmp(name,"Alt")==0;
-}
-
 static bool curr_key_active(const char* name) {
     if (!g_input) return false;
     if (strcmp(name,"Shift")==0)

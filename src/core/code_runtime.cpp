@@ -55,30 +55,6 @@ static void aiml_list_push_borrow(AimlList* l, char* s) {
     l->data[l->size++] = s;  // borrowed pointer; caller keeps ownership
 }
 
-// Concatenate all strings in list with '\n' separator. Caller must release
-// via aiml_str_decref (or, when stored in an AIML variable, automatic).
-static char* aiml_list_concat(AimlList* l) {
-    if (!l || l->size == 0) return aiml_str_alloc(0);
-    size_t total = 0;
-    for (int i = 0; i < l->size; i++) {
-        if (l->data[i]) total += strlen(l->data[i]) + 1;  // +1 for '\n'
-    }
-    if (total == 0) return aiml_str_alloc(0);
-    // aiml_str_alloc(total) gives `total` writable bytes + trailing \0.
-    char* buf = aiml_str_alloc(total);
-    char* p = buf;
-    for (int i = 0; i < l->size; i++) {
-        if (!l->data[i]) continue;
-        size_t len = strlen(l->data[i]);
-        memcpy(p, l->data[i], len);
-        p += len;
-        *p++ = '\n';
-    }
-    // Note: we wrote `total` bytes ending with '\n'; aiml_str_alloc already
-    // null-terminated at offset `total`, so the result is properly \0-terminated.
-    return buf;
-}
-
 // ── Public C API ──────────────────────────────────────────────────────────────
 extern "C" {
 

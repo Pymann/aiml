@@ -288,12 +288,6 @@ static void w_i32(std::vector<uint8_t>& b, int32_t v) {
     b.push_back((uint8_t)((u >> 24) & 0xFF));
 }
 
-static void w_i64(std::vector<uint8_t>& b, int64_t v) {
-    uint64_t u;
-    memcpy(&u, &v, 8);
-    for (int i = 0; i < 8; i++) b.push_back((uint8_t)((u >> (8*i)) & 0xFF));
-}
-
 static void w_raw(std::vector<uint8_t>& b, const void* data, size_t n) {
     const uint8_t* p = (const uint8_t*)data;
     b.insert(b.end(), p, p + n);

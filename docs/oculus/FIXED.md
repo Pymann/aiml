@@ -105,6 +105,13 @@ Every finding below was read in its code first; none was a false positive.
 | OC-0206 | 2 | `getenv` results kept across later `getenv` calls, which may overwrite them (`AIML_MEM_DIFF_*`) | copied into `std::string` at once |
 | OC-0438 | 7 | `sqrtf`/`logf` arguments not shown to be in the domain (`eps` and `n_heads` come from the caller) | clamped with `fmaxf` (no change for valid input) |
 
+| OC-0237 | 18 | static functions nothing calls (17, plus `mat4_mul` and `isUnsignedElem`, which only those used) | removed; `interval_cached` is used by the WASM build only and is now defined there only |
+
+`OC-0237` on 27 functions with external linkage was **not** acted on: AIML calls
+its runtime by constructed names (`"aiml_regex_" + name`, `"aiml_" + kind +
+"_handle_incref"`), which Oculus does not see yet. That is an Oculus false
+positive and is fixed there.
+
 Oculus false positive found, to be fixed in Oculus: `OC-0216` in
 `ws_runtime.cpp` `hs_blocked` (errno tested at the top of a static helper whose
 every caller calls `recv`/`send` right before it); the rule starts every function
