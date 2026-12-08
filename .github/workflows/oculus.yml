@@ -270,6 +270,15 @@ jobs:
             jq -r '.findings | group_by(.rule) | map([.[0].rule, length]) | sort_by(-.[1]) | .[:25][] | "| \(.[0]) | \(.[1]) |"' "$r"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The findings also go to the job log (one per line, `file:line:col: RULE: message`),
+      # so they can be read where the artifact cannot be downloaded.
+      - name: Findings
+        if: ${{ always() && hashFiles('oculus-report/oculus-aiml.json') != '' }}
+        run: |
+          jq -r --arg root "$GITHUB_WORKSPACE/" \
+            '.findings[] | "\(.file | ltrimstr($root)):\(.line):\(.column): \(.rule): \(.message)"' \
+            oculus-report/oculus-aiml.json
+
       - name: Upload report
         if: ${{ always() && hashFiles('oculus-report/*') != '' }}
         uses: actions/upload-artifact@v4
