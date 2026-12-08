@@ -58,10 +58,10 @@ struct AimlStrHeader {
 extern "C" char* aiml_str_alloc(size_t len) {
     void* const mem = malloc(sizeof(AimlStrHeader) + len + 1);
     if (!mem) { return nullptr; }
-    AimlStrHeader* const hdr = (AimlStrHeader*)mem;
+    AimlStrHeader* const hdr = static_cast<AimlStrHeader*>(mem);
     hdr->magic    = AIML_STR_MAGIC;
     hdr->refcount = 1;
-    char* const data = (char*)mem + sizeof(AimlStrHeader);
+    char* const data = static_cast<char*>(mem) + sizeof(AimlStrHeader);
     data[len] = '\0';
     aiml_memdiff_record(data, sizeof(AimlStrHeader) + len + 1);
     return data;
@@ -117,25 +117,25 @@ static inline bool header_readable(const char* s) {
     (void)s;
     return true;                     // linear memory: no unmapped pages below the data
 #else
-    static const uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
-    const uintptr_t p = (uintptr_t)s;
+    static const uintptr_t page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
+    const uintptr_t p = reinterpret_cast<uintptr_t>(s);
     if ((p & (page - 1)) >= sizeof(AimlStrHeader)) { return true; }
     unsigned char resident;
-    return mincore((void*)((p - sizeof(AimlStrHeader)) & ~(page - 1)), 1, &resident) == 0;
+    return mincore(reinterpret_cast<void*>(((p - sizeof(AimlStrHeader)) & ~(page - 1))), 1, &resident) == 0;
 #endif
 }
 
 extern "C" void aiml_str_incref(char* s) {
-    if (!s || (uintptr_t)s < sizeof(AimlStrHeader) || !header_readable(s)) { return; }
-    AimlStrHeader* const hdr = (AimlStrHeader*)((char*)s - sizeof(AimlStrHeader));
+    if (!s || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return; }
+    AimlStrHeader* const hdr = reinterpret_cast<AimlStrHeader*>((static_cast<char*>(s) - sizeof(AimlStrHeader)));
     if (hdr->magic != AIML_STR_MAGIC) { return; }
     if (hdr->refcount == AIML_STR_IMMORTAL) { return; }   // immortal "" default — never counted
     hdr->refcount++;
 }
 
 extern "C" void aiml_str_decref(char* s) {
-    if (!s || (uintptr_t)s < sizeof(AimlStrHeader) || !header_readable(s)) { return; }
-    AimlStrHeader* const hdr = (AimlStrHeader*)((char*)s - sizeof(AimlStrHeader));
+    if (!s || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return; }
+    AimlStrHeader* const hdr = reinterpret_cast<AimlStrHeader*>((static_cast<char*>(s) - sizeof(AimlStrHeader)));
     if (hdr->magic != AIML_STR_MAGIC) { return; }
     if (hdr->refcount == AIML_STR_IMMORTAL) { return; }   // immortal "" default — never freed
     if (hdr->refcount <= 1) {
@@ -181,8 +181,8 @@ extern "C" void aiml_str_assign_move(char** dst, char* next) {
 // rpc.method, freed by the next poll_rpc).  Such a source is COPIED into a managed string.
 // Literals are copied too: a header-less pointer cannot be told apart safely.
 static inline bool str_is_managed(const char* s) {
-    if (!s || (uintptr_t)s < sizeof(AimlStrHeader) || !header_readable(s)) { return false; }
-    const AimlStrHeader* const hdr = (const AimlStrHeader*)(s - sizeof(AimlStrHeader));
+    if (!s || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return false; }
+    const AimlStrHeader* const hdr = reinterpret_cast<const AimlStrHeader*>((s - sizeof(AimlStrHeader)));
     return hdr->magic == AIML_STR_MAGIC;
 }
 
@@ -259,12 +259,12 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
     } else if (elemKind == 2 && serNodes && elemSize > 0) {
         char* const base = reinterpret_cast<char*>(lst->data);
         for (int32_t i = 0; i < lst->size; ++i) {
-            aiml_ser_free_decoded(base + (int64_t)i * elemSize, serNodes, serNodesCount);
+            aiml_ser_free_decoded(base + static_cast<int64_t>(i) * elemSize, serNodes, serNodesCount);
         }
     } else if (elemKind == 3 && serNodes) {
         // AIML v2 P3: elements are %M* references — decref each (order-independent, frees at 0).
         char** const elems = reinterpret_cast<char**>(lst->data);
-        aiml_trace_record("list_free3", list_ptr, (unsigned long)lst->data, (unsigned long)lst->size, "elemK3");
+        aiml_trace_record("list_free3", list_ptr, reinterpret_cast<unsigned long>(lst->data), static_cast<unsigned long>(lst->size), "elemK3");
         for (int32_t i = 0; i < lst->size; ++i) {
             if (elems[i]) { aiml_model_decref(elems[i], serNodes, serNodesCount); }
         }
@@ -286,7 +286,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
         // elemSize is the pointer stride; the descriptor root reads the handle at the slot address.
         char* const base = reinterpret_cast<char*>(lst->data);
         for (int32_t i = 0; i < lst->size; ++i) {
-            aiml_ser_free_decoded(base + (int64_t)i * elemSize, serNodes, serNodesCount);
+            aiml_ser_free_decoded(base + static_cast<int64_t>(i) * elemSize, serNodes, serNodesCount);
         }
     } else if (elemKind == 7) {
         // spec/23 §5.5: list<process> elements are owned process handles.
@@ -302,7 +302,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
         // field-less — a stateful implementor's inner heap fields would leak, not corrupt).
         char* const base = reinterpret_cast<char*>(lst->data);
         for (int32_t i = 0; i < lst->size; ++i) {
-            aiml_free_iface_elem(base + (int64_t)i * elemSize, serNodesCount);
+            aiml_free_iface_elem(base + static_cast<int64_t>(i) * elemSize, serNodesCount);
         }
     }
     if (lst->data && aiml_trace_fre()) {
@@ -346,7 +346,7 @@ extern "C" void aiml_list_clear_elems(void* list_ptr, int32_t elemKind, int64_t 
         char* const base = reinterpret_cast<char*>(lst->data);
         const int64_t stride = elemSize > 0 ? elemSize : (int64_t)sizeof(void*);  // spec/61 §5.7
         for (int32_t i = 0; i < lst->size; ++i) {
-            free_list_elem_at(base + (int64_t)i * stride, elemKind, elemSize,
+            free_list_elem_at(base + static_cast<int64_t>(i) * stride, elemKind, elemSize,
                               serNodes, serNodesCount);
         }
     }
@@ -364,7 +364,7 @@ extern "C" void aiml_list_pop_free(void* list_ptr, int32_t elemKind, int64_t ele
     if (lst->data && elemKind != 0) {
         char* const base = reinterpret_cast<char*>(lst->data);
         const int64_t stride = elemSize > 0 ? elemSize : (int64_t)sizeof(void*);  // spec/61 §5.7
-        free_list_elem_at(base + (int64_t)(lst->size - 1) * stride, elemKind, elemSize,
+        free_list_elem_at(base + static_cast<int64_t>((lst->size - 1)) * stride, elemKind, elemSize,
                           serNodes, serNodesCount);
     }
     lst->size -= 1;
@@ -419,8 +419,8 @@ extern "C" void* aiml_list_handle_copy(void* src, int64_t elemSize, int32_t elem
     const int32_t n = s->size;
     if (n <= 0 || !s->data) { return h; }
     d->size = n; d->capacity = n;
-    d->data = static_cast<void**>(malloc((size_t)n * (size_t)elemSize));
-    memcpy(d->data, s->data, (size_t)n * (size_t)elemSize);
+    d->data = static_cast<void**>(malloc(static_cast<size_t>(n) * static_cast<size_t>(elemSize)));
+    memcpy(d->data, s->data, static_cast<size_t>(n) * static_cast<size_t>(elemSize));
     // Shallow copy: shared referents must be retained so both spines can free.
     if (elemKind == 1) {                       // list<string>: incref each shared string
         char** const e = reinterpret_cast<char**>(d->data);
@@ -445,7 +445,7 @@ extern "C" void aiml_list_retain_elems(void* list, int64_t elemSize, const void*
     if (!list || !nodes) { return; }
     AimlListRaw* const l = static_cast<AimlListRaw*>(list);
     char* const base = reinterpret_cast<char*>(l->data);
-    for (int32_t i = 0; base && i < l->size; ++i) { aiml_ser_retain(base + (int64_t)i * elemSize, nodes, n_nodes); }
+    for (int32_t i = 0; base && i < l->size; ++i) { aiml_ser_retain(base + static_cast<int64_t>(i) * elemSize, nodes, n_nodes); }
 }
 
 // ── spec/61 §5 Option B (memV3): buffer as a refcounted HANDLE ────────────────
@@ -481,8 +481,8 @@ extern "C" void* aiml_buffer_handle_copy(void* src) {
     d->size = s->size; d->capacity = s->capacity;
     d->read_idx = s->read_idx; d->write_idx = s->write_idx;
     if (s->capacity > 0) {
-        d->data = malloc((size_t)s->capacity);
-        if (d->data && s->data) { memcpy(d->data, s->data, (size_t)s->capacity); }
+        d->data = malloc(static_cast<size_t>(s->capacity));
+        if (d->data && s->data) { memcpy(d->data, s->data, static_cast<size_t>(s->capacity)); }
     }
     return h;
 }
@@ -511,24 +511,24 @@ extern "C" void aiml_map_free(void* map_ptr, int32_t keyKind, int64_t keyStride,
         char* const valBase = reinterpret_cast<char*>(m->vals);
         for (int32_t i = 0; i < m->size; ++i) {
             if (keyKind == 1 && keyBase) {
-                char* const k = *reinterpret_cast<char**>(keyBase + (int64_t)i * keyStride);
+                char* const k = *reinterpret_cast<char**>(keyBase + static_cast<int64_t>(i) * keyStride);
                 if (k) { aiml_str_decref(k); }
             }
             if (valKind == 1 && valBase) {
-                char* const v = *reinterpret_cast<char**>(valBase + (int64_t)i * valStride);
+                char* const v = *reinterpret_cast<char**>(valBase + static_cast<int64_t>(i) * valStride);
                 if (v) { aiml_str_decref(v); }
             } else if (valKind == 2 && valBase && valNodes) {
-                aiml_ser_free_decoded(valBase + (int64_t)i * valStride, valNodes, valNodesCount);
+                aiml_ser_free_decoded(valBase + static_cast<int64_t>(i) * valStride, valNodes, valNodesCount);
             } else if (valKind == 5 && valBase) {
                 // spec/61 §6.1: owning ptr<T> box value → free fields (if any) + shell
-                void* const v = *reinterpret_cast<void**>(valBase + (int64_t)i * valStride);
+                void* const v = *reinterpret_cast<void**>(valBase + static_cast<int64_t>(i) * valStride);
                 if (v) { if (valNodes) { aiml_ser_free_decoded(v, valNodes, valNodesCount); } free(v); }
             } else if (valKind == 6 && valBase) {
-                aiml_free_iface_elem(valBase + (int64_t)i * valStride, valNodesCount);   // interface fat pointer
+                aiml_free_iface_elem(valBase + static_cast<int64_t>(i) * valStride, valNodesCount);   // interface fat pointer
             } else if (valKind == 3 && valBase && valNodes) {
                 // AIML v2 P3: map<K:Model> value is a %M* reference — decref it.
-                char* const v = *reinterpret_cast<char**>(valBase + (int64_t)i * valStride);
-                aiml_trace_record("map_free3", map_ptr, (unsigned long)v, (unsigned long)i, "valK3");
+                char* const v = *reinterpret_cast<char**>(valBase + static_cast<int64_t>(i) * valStride);
+                aiml_trace_record("map_free3", map_ptr, reinterpret_cast<unsigned long>(v), static_cast<unsigned long>(i), "valK3");
                 if (v) { aiml_model_decref(v, valNodes, valNodesCount); }
             }
         }
@@ -580,25 +580,25 @@ extern "C" void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valS
     const int32_t n = s->size;
     if (n <= 0) { return h; }
     d->size = n; d->capacity = n;
-    d->occ  = static_cast<uint8_t*>(calloc((size_t)n, 1));
-    d->keys = malloc((size_t)n * (size_t)keyStride);
-    d->vals = malloc((size_t)n * (size_t)valStride);
-    if (s->keys) { memcpy(d->keys, s->keys, (size_t)n * (size_t)keyStride); }
-    if (s->vals) { memcpy(d->vals, s->vals, (size_t)n * (size_t)valStride); }
+    d->occ  = static_cast<uint8_t*>(calloc(static_cast<size_t>(n), 1));
+    d->keys = malloc(static_cast<size_t>(n) * static_cast<size_t>(keyStride));
+    d->vals = malloc(static_cast<size_t>(n) * static_cast<size_t>(valStride));
+    if (s->keys) { memcpy(d->keys, s->keys, static_cast<size_t>(n) * static_cast<size_t>(keyStride)); }
+    if (s->vals) { memcpy(d->vals, s->vals, static_cast<size_t>(n) * static_cast<size_t>(valStride)); }
     if (keyKind == 1 && d->keys) {
         char* const kb = reinterpret_cast<char*>(d->keys);
-        for (int32_t i = 0; i < n; ++i) { char* k = *reinterpret_cast<char**>(kb + (int64_t)i*keyStride); if (k) { aiml_str_incref(k); } }
+        for (int32_t i = 0; i < n; ++i) { char* k = *reinterpret_cast<char**>(kb + static_cast<int64_t>(i)*keyStride); if (k) { aiml_str_incref(k); } }
     }
     if (valKind == 1 && d->vals) {
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { char* v = *reinterpret_cast<char**>(vb + (int64_t)i*valStride); if (v) { aiml_str_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { char* v = *reinterpret_cast<char**>(vb + static_cast<int64_t>(i)*valStride); if (v) { aiml_str_incref(v); } }
     } else if (valKind == 3 && d->vals) {
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { void* v = *reinterpret_cast<void**>(vb + (int64_t)i*valStride); if (v) { aiml_model_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { void* v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v) { aiml_model_incref(v); } }
     } else if (valKind == 4 && d->vals) {
         // spec/61 §5.7: shallow copy shares each nested container handle (rc at h-8 for list/map/buffer).
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { void* v = *reinterpret_cast<void**>(vb + (int64_t)i*valStride); if (v) { aiml_list_handle_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { void* v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v) { aiml_list_handle_incref(v); } }
     }
     return h;
 }
@@ -607,7 +607,7 @@ extern "C" void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valS
 extern "C" char* aiml_str_lower(const char* s) {
     if (!s) { return aiml_str_alloc(0); }
     char* const out = aiml_str_dup(s);
-    for (char* p = out; *p; ++p) { *p = (char)tolower((unsigned char)*p); }
+    for (char* p = out; *p; ++p) { *p = static_cast<char>(tolower(static_cast<unsigned char>(*p))); }
     return out;
 }
 
@@ -615,7 +615,7 @@ extern "C" char* aiml_str_lower(const char* s) {
 extern "C" char* aiml_str_upper(const char* s) {
     if (!s) { return aiml_str_alloc(0); }
     char* const out = aiml_str_dup(s);
-    for (char* p = out; *p; ++p) { *p = (char)toupper((unsigned char)*p); }
+    for (char* p = out; *p; ++p) { *p = static_cast<char>(toupper(static_cast<unsigned char>(*p))); }
     return out;
 }
 
@@ -634,14 +634,14 @@ extern "C" char* aiml_str_title(const char* s) {
     char* const out = aiml_str_dup(s);
     bool at_word_start = true;
     for (char* p = out; *p; ++p) {
-        const unsigned char c = (unsigned char)*p;
+        const unsigned char c = static_cast<unsigned char>(*p);
         if (isspace(c)) {
             at_word_start = true;
         } else if (at_word_start) {
-            *p = (char)toupper(c);
+            *p = static_cast<char>(toupper(c));
             at_word_start = false;
         } else {
-            *p = (char)tolower(c);
+            *p = static_cast<char>(tolower(c));
         }
     }
     return out;
@@ -651,12 +651,12 @@ extern "C" char* aiml_str_title(const char* s) {
 extern "C" char* aiml_str_trim(const char* s) {
     if (!s) { return aiml_str_alloc(0); }
     // skip leading whitespace
-    while (*s && isspace((unsigned char)*s)) { ++s; }
+    while (*s && isspace(static_cast<unsigned char>(*s))) { ++s; }
     if (*s == '\0') { return aiml_str_alloc(0); }
     // find last non-whitespace
     const char* end = s + strlen(s) - 1;
-    while (end > s && isspace((unsigned char)*end)) { --end; }
-    const size_t len = (size_t)(end - s + 1);
+    while (end > s && isspace(static_cast<unsigned char>(*end))) { --end; }
+    const size_t len = static_cast<size_t>((end - s + 1));
     return aiml_str_ndup(s, len);
 }
 
@@ -689,7 +689,7 @@ extern "C" char* aiml_str_replace(const char* s, const char* old_str, const char
             strcpy(dst, p);
             break;
         }
-        const size_t chunk = (size_t)(hit - p);
+        const size_t chunk = static_cast<size_t>((hit - p));
         memcpy(dst, p, chunk);
         dst += chunk;
         memcpy(dst, new_str, new_len);
@@ -707,7 +707,7 @@ extern "C" int32_t aiml_list_push_str_copy(void* list_ptr, const char* s, size_t
     if (!list) { return -1; }
     if (list->size >= list->capacity) {
         const int32_t cap = list->capacity > 0 ? list->capacity * 2 : 8;
-        void** const data = static_cast<void**>(std::realloc(list->data, (size_t)cap * sizeof(void*)));
+        void** const data = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
         if (!data) { return -1; }
         list->data = data;
         list->capacity = cap;
@@ -738,7 +738,7 @@ extern "C" int aiml_str_split_fill(const char* s, const char* delim, void* list_
         for (size_t i = 0; i < slen; ++i) {
             if (list->size >= list->capacity) {
                 const int newCap = list->capacity * 2;
-                void** const newData = static_cast<void**>(std::realloc(list->data, (size_t)newCap * sizeof(void*)));
+                void** const newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
                 if (!newData) { return list->size; }
                 list->data = newData;
                 list->capacity = newCap;
@@ -752,12 +752,12 @@ extern "C" int aiml_str_split_fill(const char* s, const char* delim, void* list_
     int count = 0;
     while (true) {
         const char* const hit = strstr(p, delim);
-        const size_t part_len = hit ? (size_t)(hit - p) : strlen(p);
+        const size_t part_len = hit ? static_cast<size_t>((hit - p)) : strlen(p);
 
         // Grow if needed
         if (list->size >= list->capacity) {
             const int newCap = list->capacity * 2;
-            void** const newData = static_cast<void**>(std::realloc(list->data, (size_t)newCap * sizeof(void*)));
+            void** const newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
             if (!newData) { return count; }
             list->data = newData;
             list->capacity = newCap;
@@ -774,7 +774,7 @@ extern "C" int aiml_str_split_fill(const char* s, const char* delim, void* list_
 // ── string.parse_i32 ────────────────────────────────────────────────────────
 extern "C" int32_t aiml_str_parse_i32(const char* s) {
     if (!s || !*s) { return 0; }
-    return (int32_t)strtol(s, nullptr, 10);
+    return static_cast<int32_t>(strtol(s, nullptr, 10));
 }
 
 // ── string.parse_f32 ────────────────────────────────────────────────────────
@@ -792,13 +792,13 @@ extern "C" char* aiml_sys_format_fixed(double value, int32_t decimals) {
     if (decimals < 0)  { decimals = 0; }
     if (decimals > 17) { decimals = 17; }
     char buf[512];
-    const int n = snprintf(buf, sizeof(buf), "%.*f", (int)decimals, value);
+    const int n = snprintf(buf, sizeof(buf), "%.*f", static_cast<int>(decimals), value);
     if (n < 0) { return aiml_str_dup(""); }
-    if ((size_t)n < sizeof(buf)) { return aiml_str_dup(buf); }
+    if (static_cast<size_t>(n) < sizeof(buf)) { return aiml_str_dup(buf); }
     // a huge magnitude needs more room than the stack buffer
-    char* const big = (char*)malloc((size_t)n + 1);
+    char* const big = static_cast<char*>(malloc(static_cast<size_t>(n) + 1));
     if (!big) { return aiml_str_dup(""); }
-    snprintf(big, (size_t)n + 1, "%.*f", (int)decimals, value);
+    snprintf(big, static_cast<size_t>(n) + 1, "%.*f", static_cast<int>(decimals), value);
     char* const out = aiml_str_dup(big);
     free(big);
     return out;

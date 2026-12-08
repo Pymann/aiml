@@ -39,7 +39,7 @@ bool push_managed(void* list_ptr, char* s) {
     if (!list || !s) { return false; }
     if (list->size >= list->capacity) {
         const int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
-        void** const nd = static_cast<void**>(realloc(list->data, size_t(newCap) * sizeof(void*)));
+        void** const nd = static_cast<void**>(realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
         if (!nd) { return false; }
         list->data = nd;
         list->capacity = newCap;

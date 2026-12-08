@@ -37,13 +37,13 @@ std::string encode(const unsigned char* p, size_t n, bool url) {
     out.reserve(((n + 2) / 3) * 4);
     size_t i = 0;
     for (; i + 2 < n; i += 3) {
-        const uint32_t v = (uint32_t(p[i]) << 16) | (uint32_t(p[i + 1]) << 8) | p[i + 2];
+        const uint32_t v = (static_cast<uint32_t>(p[i]) << 16) | (static_cast<uint32_t>(p[i + 1]) << 8) | p[i + 2];
         out += tbl[(v >> 18) & 63]; out += tbl[(v >> 12) & 63];
         out += tbl[(v >> 6) & 63];  out += tbl[v & 63];
     }
     if (i < n) {
-        uint32_t v = uint32_t(p[i]) << 16;
-        if (i + 1 < n) { v |= uint32_t(p[i + 1]) << 8; }
+        uint32_t v = static_cast<uint32_t>(p[i]) << 16;
+        if (i + 1 < n) { v |= static_cast<uint32_t>(p[i + 1]) << 8; }
         out += tbl[(v >> 18) & 63]; out += tbl[(v >> 12) & 63];
         if (i + 1 < n) { out += tbl[(v >> 6) & 63]; }
         else if (!url) { out += '='; }
@@ -69,7 +69,7 @@ bool decode(const char* s, bool url, std::string& out) {
         if (padding) { return false; }                 // data after padding
         const int v = sextet(ch, url);
         if (v < 0) { return false; }
-        acc = (acc << 6) | uint32_t(v);
+        acc = (acc << 6) | static_cast<uint32_t>(v);
         bits += 6;
         groupLen = (groupLen + 1) % 4;
         if (bits >= 8) {
@@ -93,7 +93,7 @@ char* managed(const std::string& s) {
 
 extern "C" char* aiml_b64_encode(const void* data, int32_t len, int32_t url) {
     if (!data || len <= 0) { return aiml_str_alloc(0); }
-    return managed(encode(static_cast<const unsigned char*>(data), size_t(len), url != 0));
+    return managed(encode(static_cast<const unsigned char*>(data), static_cast<size_t>(len), url != 0));
 }
 
 extern "C" char* aiml_b64_encode_str(const char* s, int32_t url) {

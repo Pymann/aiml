@@ -216,7 +216,7 @@ extern "C" void* aiml_glob_new(const char* pattern, int32_t max_per_step) {
         base = base.empty() ? all[i] : join(base, all[i]);
         ++i;
     }
-    g->segs.assign(all.begin() + (long)i, all.end());
+    g->segs.assign(all.begin() + static_cast<long>(i), all.end());
     if (!g->segs.empty()) { g->stack.push_back({base, 0}); }
     return g;
 }
@@ -277,14 +277,14 @@ extern "C" int32_t aiml_glob_all_fill(const char* pattern, void* list) {
     AimlGlobber* const g = static_cast<AimlGlobber*>(aiml_glob_new(pattern, 1));
     std::vector<std::string> all;
     while (advance(*g)) {
-        all.insert(all.end(), g->ready.begin() + (long)g->ready_at, g->ready.end());
+        all.insert(all.end(), g->ready.begin() + static_cast<long>(g->ready_at), g->ready.end());
         g->ready_at = g->ready.size();
     }
     aiml_glob_free(g);
     std::sort(all.begin(), all.end());
     all.erase(std::unique(all.begin(), all.end()), all.end());
     for (const std::string& hit : all) { aiml_list_push_str_copy(list, hit.data(), hit.size()); }
-    return (int32_t)all.size();
+    return static_cast<int32_t>(all.size());
 }
 
 // io.glob_match(pattern, text): the path text against the pattern, no filesystem.

@@ -176,7 +176,7 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
     //         JIT module can resolve inter-function calls as external symbols.
     for (auto& [nm, fi] : g_active_context->functions) {
         uint64_t addr = g_active_ee->getFunctionAddress(nm);
-        if (addr) { llvm::sys::DynamicLibrary::AddSymbol(nm, (void*)addr); }
+        if (addr) { llvm::sys::DynamicLibrary::AddSymbol(nm, reinterpret_cast<void*>(addr)); }
     }
 
     // Step 2: Build a single YAML sequence from all chunks (preserves dep order).
@@ -292,7 +292,7 @@ extern "C" int aiml_lib_load(void* raw) {
     return n;
 }
 
-extern "C" int aiml_lib_count(void) { return (int)g_lib_sources.size(); }
+extern "C" int aiml_lib_count(void) { return static_cast<int>(g_lib_sources.size()); }
 
 extern "C" int aiml_isolated_exec(void* raw) {
     if (!raw) { return -2; }
@@ -460,7 +460,7 @@ extern "C" int aiml_exec_code(void* raw) {
                         // classes: compiled_version — both immune to visitTopLevel re-def updates).
                         int fidx = aiml_fptable_find(nm.c_str());
                         uint64_t cur_ver = (fidx >= 0 && g_fptable_versions)
-                            ? (uint64_t)g_fptable_versions[fidx]
+                            ? static_cast<uint64_t>(g_fptable_versions[fidx])
                             : table.at(nm).compiled_version;
 
                         // spec/65 F65-28/F65-29: FIRST the permission, THEN the
@@ -507,7 +507,7 @@ extern "C" int aiml_exec_code(void* raw) {
                         if (new_addr) {
                             if (fidx >= 0) {
                                 // Function in fptable: atomic pointer swap
-                                aiml_fptable_update(fidx, (int)bundle_ver, (void*)new_addr);
+                                aiml_fptable_update(fidx, static_cast<int>(bundle_ver), reinterpret_cast<void*>(new_addr));
                             } else {
                                 // Class/model: no fptable entry — bump compiled_version so
                                 // subsequent sys.exec calls see the updated version and skip.
@@ -611,11 +611,11 @@ extern "C" int aiml_exec_code(void* raw) {
     }
     if (llvmFn && llvmFn->getReturnType()->isVoidTy()) {
         typedef void (*VoidFn)();
-        ((VoidFn)(intptr_t)addr)();
+        (reinterpret_cast<VoidFn>(static_cast<intptr_t>(addr)))();
         return 0;
     }
     typedef int32_t (*I32Fn)();
-    return ((I32Fn)(intptr_t)addr)();
+    return (reinterpret_cast<I32Fn>(static_cast<intptr_t>(addr)))();
 }
 
 // spec/65 F65-36: `sys.exec(pkg, clearance)` — the same execution, but with a clearance

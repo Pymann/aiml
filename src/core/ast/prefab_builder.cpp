@@ -69,9 +69,9 @@ bool PrefabBuilder::OnMapEnd() {
 
 static uint32_t parse_color(const std::string& s) {
     if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-        return (uint32_t)strtoul(s.c_str(), nullptr, 16);
+        return static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 16));
     }
-    return (uint32_t)strtoul(s.c_str(), nullptr, 10);
+    return static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 10));
 }
 
 bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {

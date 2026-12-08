@@ -52,10 +52,10 @@ const AimlZimApi* module_api() {
     // out/<name>/ folder.
     void* handle = nullptr;
     Dl_info info;
-    if (dladdr((void*)&module_api, &info) && info.dli_fname) {
+    if (dladdr(reinterpret_cast<void*>(&module_api), &info) && info.dli_fname) {
         const char* slash = strrchr(info.dli_fname, '/');
         if (slash) {
-            size_t dir = (size_t)(slash - info.dli_fname) + 1;
+            size_t dir = static_cast<size_t>((slash - info.dli_fname)) + 1;
             static const char* const rel[] = { "libaiml_zim.so",
                                                "../libaiml_zim/libaiml_zim.so" };
             for (size_t i = 0; i < sizeof(rel) / sizeof(rel[0]) && !handle; i++) {
@@ -78,7 +78,7 @@ const AimlZimApi* module_api() {
     }
 
     typedef const AimlZimApi* (*api_fn)(void);
-    api_fn get = (api_fn)dlsym(handle, "aiml_zim_module_api");
+    api_fn get = reinterpret_cast<api_fn>(dlsym(handle, "aiml_zim_module_api"));
     if (!get) {
         g_load_error = "libaiml_zim.so does not export aiml_zim_module_api — a stale module";
         return nullptr;
@@ -207,7 +207,7 @@ extern "C" void aiml_zim_cache(int64_t clusters) {
     // is loaded: the module reads the same environment variable when it opens one.
     if (clusters < 1) { clusters = 1; }
     char buf[32];
-    snprintf(buf, sizeof(buf), "%lld", (long long)clusters);
+    snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(clusters));
 #if !defined(__wasm__) && !defined(__EMSCRIPTEN__)
     setenv("ZIM_CLUSTERCACHE", buf, 1);
 #endif

@@ -19,8 +19,8 @@ bool StatementBuilder::OnSequenceStart() {
     // spec/10: the same literal on the right-hand side of `set: [target, [v1, v2, ...]]`.
     // `expectingValue` must GO here, otherwise OnScalar swallows the first element as a
     // scalar value and the rest silently fell away (SIGSEGV, backlog 13/36).
-    if (seqDepth == 2 && type == "set" && (int)args.size() == 1) {
-        innerSeqStart = (int)args.size();
+    if (seqDepth == 2 && type == "set" && static_cast<int>(args.size()) == 1) {
+        innerSeqStart = static_cast<int>(args.size());
         expectingValue = false;
     }
     // spec/10: `call: [f, [v1, v2]]` — the inner sequence is ONE list argument.
@@ -198,7 +198,7 @@ void StatementBuilder::receiveChildNode(std::unique_ptr<Node> node) {
             // `exprArg` it would be lost (that holds the decl's initial value) — if the
             // map was at the FRONT, finish() took it as the whole initial value and wrote a string into
             // the list slot: `.len` garbage, heap damaged.
-            innerSeqExprs.emplace_back((int)args.size(), std::unique_ptr<Expr>(e));
+            innerSeqExprs.emplace_back(static_cast<int>(args.size()), std::unique_ptr<Expr>(e));
         } else {
             exprArg = std::unique_ptr<Expr>(e);
         }
@@ -208,7 +208,7 @@ void StatementBuilder::receiveChildNode(std::unique_ptr<Node> node) {
 std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int from) {
     auto lit = std::make_unique<BufferLiteralExpr>();
     size_t nextExpr = 0;
-    for (int i = from; i <= (int)args.size(); ++i) {
+    for (int i = from; i <= static_cast<int>(args.size()); ++i) {
         // All expressions that arrived BEFORE the scalar args[i] (their position is <= i).
         while (nextExpr < innerSeqExprs.size() && innerSeqExprs[nextExpr].first <= i) {
             lit->elements.push_back(std::move(innerSeqExprs[nextExpr++].second));
@@ -230,7 +230,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          {
              int depth = 0;
              for (char c : typeName) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
-             while (depth > 0 && typeEndIdx + 1 < (int)args.size()) {
+             while (depth > 0 && typeEndIdx + 1 < static_cast<int>(args.size())) {
                  ++typeEndIdx;
                  typeName += ", " + args[typeEndIdx].first;
                  for (char c : args[typeEndIdx].first) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
@@ -269,7 +269,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
              // Buffer/list literal: decl: [name, buffer<T>|list<T>, [v1, v2, ...]] (spec/10, spec/11)
              // Expand into a BufferLiteralExpr — visitDeclStmt emits write/push calls.
              decl->initialValue = buildSeqLiteral(innerSeqStart);
-         } else if (initStart < (int)args.size()) {
+         } else if (initStart < static_cast<int>(args.size())) {
              decl->initialValue = parseScalarExpr(args[initStart].first, args[initStart].second);
          }
 

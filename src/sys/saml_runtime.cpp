@@ -102,14 +102,14 @@ void* to_handle(const Result& r) {
     MapRaw* const m = static_cast<MapRaw*>(handle);
     const int32_t n = static_cast<int32_t>(r.kv.size());
     if (n == 0) { return handle; }
-    m->keys = static_cast<char**>(calloc(size_t(n), sizeof(char*)));
-    m->values = static_cast<char**>(calloc(size_t(n), sizeof(char*)));
+    m->keys = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
+    m->values = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
     m->occupied = nullptr;
     m->capacity = n;
     if (!m->keys || !m->values) { m->size = 0; return handle; }
     for (int32_t i = 0; i < n; ++i) {
-        m->keys[i] = aiml_str_dup(r.kv[size_t(i)].first.c_str());
-        m->values[i] = aiml_str_dup(r.kv[size_t(i)].second.c_str());
+        m->keys[i] = aiml_str_dup(r.kv[static_cast<size_t>(i)].first.c_str());
+        m->values[i] = aiml_str_dup(r.kv[static_cast<size_t>(i)].second.c_str());
     }
     m->size = n;
     return handle;
@@ -247,7 +247,7 @@ std::string b64_decode_lenient(const char* in) {
         if (*p == '=' || *p == ' ' || *p == '\n' || *p == '\r' || *p == '\t') { continue; }
         const int v = rev[*p];
         if (v < 0) { return std::string(); }
-        acc = (acc << 6) | uint32_t(v);
+        acc = (acc << 6) | static_cast<uint32_t>(v);
         bits += 6;
         if (bits >= 8) { bits -= 8; out += static_cast<char>((acc >> bits) & 0xFF); }
     }
@@ -259,12 +259,12 @@ std::string b64_encode(const unsigned char* p, size_t n) {
     std::string out;
     size_t i = 0;
     for (; i + 2 < n; i += 3) {
-        const uint32_t v = (uint32_t(p[i]) << 16) | (uint32_t(p[i + 1]) << 8) | p[i + 2];
+        const uint32_t v = (static_cast<uint32_t>(p[i]) << 16) | (static_cast<uint32_t>(p[i + 1]) << 8) | p[i + 2];
         out += tbl[(v >> 18) & 63]; out += tbl[(v >> 12) & 63]; out += tbl[(v >> 6) & 63]; out += tbl[v & 63];
     }
     if (i < n) {
-        uint32_t v = uint32_t(p[i]) << 16;
-        if (i + 1 < n) { v |= uint32_t(p[i + 1]) << 8; }
+        uint32_t v = static_cast<uint32_t>(p[i]) << 16;
+        if (i + 1 < n) { v |= static_cast<uint32_t>(p[i + 1]) << 8; }
         out += tbl[(v >> 18) & 63]; out += tbl[(v >> 12) & 63];
         out += (i + 1 < n) ? tbl[(v >> 6) & 63] : '=';
         out += '=';

@@ -317,7 +317,7 @@ int main(int argc, char** argv) {
                 progArgvVec.push_back(programArgv[i]);
             }  // programArgv[0] was '--'
             progArgvVec.push_back(nullptr);
-            return compiler.jitRun((int)progArgvVec.size() - 1, progArgvVec.data());
+            return compiler.jitRun(static_cast<int>(progArgvVec.size()) - 1, progArgvVec.data());
         }
         return compiler.jitRun();
     } 

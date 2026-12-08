@@ -56,7 +56,7 @@ std::vector<pid_t> g_orphans;   // released handles whose child was not reaped y
 int64_t mono_ms() {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
 }
 
 void reap_orphans() {
@@ -144,7 +144,7 @@ void default_signals_in_child() {   // async-signal-safe
 void write_int(int fd, long v) {   // async-signal-safe decimal + "\n"
     char buf[24]; int n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
     char tmp[24]; int t = 0;
-    do { tmp[t++] = (char)('0' + u % 10); u /= 10; } while (u);
+    do { tmp[t++] = static_cast<char>(('0' + u % 10)); u /= 10; } while (u);
     if (neg) { buf[n++] = '-'; }
     while (t) { buf[n++] = tmp[--t]; }
     buf[n++] = '\n';
@@ -164,7 +164,7 @@ void drain(ProcessHandle* h, int wait_ms) {
             if (!(pf[k].revents & (POLLIN | POLLHUP | POLLERR))) { continue; }
             char buf[8192];
             const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
-            if (got > 0) { h->bufs[idx[k]].append(buf, (size_t)got); }
+            if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
             else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; }
         }
     }
@@ -263,7 +263,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
             execve(prog.c_str(), cargv.data(), envp);
             _exit(127);
         }
-        long reported = job > 0 ? (long)job : -1L;
+        long reported = job > 0 ? static_cast<long>(job) : -1L;
         const ssize_t w = write(keep, &reported, sizeof(reported)); (void)w;
         close(keep);
         if (job < 0) { _exit(127); }
@@ -302,7 +302,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         return nullptr;
     }
     auto* const h = new ProcessHandle();
-    h->pid = (pid_t)job_pid;
+    h->pid = static_cast<pid_t>(job_pid);
     h->child = monitor;
     h->detached = true;
     h->status_file = st_abs;
@@ -432,7 +432,7 @@ extern "C" void* sys_exe_runtime(void* argvList, char* cwd, void*, bool, int32_t
 
 extern "C" void* aiml_process_attach(int64_t pid, const char* status_file) {
     auto* const h = new ProcessHandle();
-    h->pid = (pid_t)pid;
+    h->pid = static_cast<pid_t>(pid);
     h->attached = true;
     h->status_file = absolute(status_file ? status_file : "");
     return h;
@@ -482,7 +482,7 @@ extern "C" int32_t aiml_process_signal(void* handle, int32_t sig) {
 
 extern "C" int64_t aiml_process_pid(void* handle) {
     auto* const h = static_cast<ProcessHandle*>(handle);
-    return h ? (int64_t)h->pid : -1;
+    return h ? static_cast<int64_t>(h->pid) : -1;
 }
 
 extern "C" int32_t aiml_process_returncode(void* handle) {
@@ -625,7 +625,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
             drain(h, 0);
             if (!step(h)) { reap_orphans(); return i; }
             if (h->attached || h->deadline >= 0) { need_ticks = true; }
-            if (h->child > 0 && h->pidfd < 0) { h->pidfd = (int)syscall(SYS_pidfd_open, h->child, 0); }
+            if (h->child > 0 && h->pidfd < 0) { h->pidfd = static_cast<int>(syscall(SYS_pidfd_open, h->child, 0)); }
             if (h->pidfd >= 0) { fds.push_back({h->pidfd, POLLIN, 0}); }
             else { need_ticks = true; }
             for (int k = 0; k < 2; ++k) { if (h->fds[k] >= 0) { fds.push_back({h->fds[k], POLLIN, 0}); } }
@@ -638,7 +638,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
             wait = (int)std::min<int64_t>(left, 1 << 30);
         }
         if (need_ticks && (wait < 0 || wait > 20)) { wait = 20; }
-        if (poll(fds.data(), (nfds_t)fds.size(), wait) < 0 && errno == EINTR
+        if (poll(fds.data(), static_cast<nfds_t>(fds.size()), wait) < 0 && errno == EINTR
             && g_signal_count.load() != signals_before) { return -1; }
     }
 }

@@ -233,7 +233,7 @@ void Compiler::initClassContainerMembers(llvm::Value* basePtr,
                 if (ci != ctx.classes.end() && ci->second.type) {
                     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
                     const uint64_t allocSize = (ci->second.padded_size > 0)
-                        ? (uint64_t)ci->second.padded_size
+                        ? static_cast<uint64_t>(ci->second.padded_size)
                         : ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
                     llvm::Function* const allocFn = ctx.getFunction("aiml_model_alloc", i8p, { ctx.getSizeType() });
                     llvm::Value* const obj = ctx.builder.CreateCall(allocFn, { ctx.getSizeConst(allocSize) }, "field_model_alloc");
@@ -514,7 +514,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
             if (allAmp || allDeref) {
                 int inner = argDepth(un->operand.get(), vt, baseVar);
                 if (inner == UNKNOWN) { return UNKNOWN; }
-                return inner + (allAmp ? (int)un->op.size() : -(int)un->op.size());
+                return inner + (allAmp ? static_cast<int>(un->op.size()) : -static_cast<int>(un->op.size()));
             }
         }
         return UNKNOWN;
@@ -564,7 +564,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
                 // over-indirection signal is `&x` where x is already a pointer.
                 auto* un = dynamic_cast<UnaryExpr*>(args[i].get());
                 if (un && un->op.find_first_not_of('&') == std::string::npos &&
-                    !baseVar.empty() && ad > (int)un->op.size()) {
+                    !baseVar.empty() && ad > static_cast<int>(un->op.size())) {
                     LOG_WARNING(ctx.fmtLoc(loc) + "call to '" + fname +
                         "': `&" + baseVar + "` takes the address of '" + baseVar +
                         "' which is already a pointer (depth " +
@@ -2247,7 +2247,7 @@ void Compiler::compile(Program* prog) {
                         serEmitGlobal(tname, nodes, ctx, ci->second);
                     }
                     if (!ci->second.serNodesVar) { continue; }
-                    const int32_t sz = (int32_t)dl.getTypeAllocSize(ci->second.type);
+                    const int32_t sz = static_cast<int32_t>(dl.getTypeAllocSize(ci->second.type));
                     ctx.builder.CreateCall(regF, {
                         ctx.builder.getInt32(tid),
                         static_cast<llvm::Value*>(ci->second.serNodesVar),
@@ -3166,7 +3166,7 @@ void Compiler::synthesizeServices(Program* prog) {
             ep.roles       = f->roles;
             ep.cli         = f->cli;
             ep.hasRoles    = f->hasRoles;
-            ep.argCount    = (int)f->args.size();
+            ep.argCount    = static_cast<int>(f->args.size());
             ep.requestType = f->args.empty() ? std::string() : f->args[0].second;
             ep.returnType  = f->returnType;
             ep.captured    = true;
@@ -3327,7 +3327,7 @@ void Compiler::synthesizeServices(Program* prog) {
                                httpName + "'.");
 
                 std::string verb = ep.verb;
-                for (auto& ch : verb) { ch = (char)toupper((unsigned char)ch); }
+                for (auto& ch : verb) { ch = static_cast<char>(toupper(static_cast<unsigned char>(ch))); }
                 restRoutes += "            - call: [server.route, " + q(verb) + ", " +
                               q(sv->base + ep.path) + ", " + httpName + "]\n";
             }
@@ -3608,7 +3608,7 @@ void Compiler::checkServices(Program* prog) {
 
             if (ep.verb.empty() && ep.path.empty()) { continue; }
             std::string verb = ep.verb;
-            for (auto& ch : verb) { ch = (char)toupper((unsigned char)ch); }
+            for (auto& ch : verb) { ch = static_cast<char>(toupper(static_cast<unsigned char>(ch))); }
             const std::string full = sv->base + ep.path;
 
             // §5.1b — one owner per route, across every service of this build.
@@ -4671,11 +4671,11 @@ static std::vector<AimlTypeNode> serBuildStructNodes(
     const std::vector<std::vector<AimlTypeNode>>& fsubs,
     int32_t offset, int32_t struct_sz)
 {
-    const int32_t nf = (int32_t)fsubs.size();
+    const int32_t nf = static_cast<int32_t>(fsubs.size());
     // children_start[j] = index in result where fsubs[j][1..] begin
     std::vector<int32_t> cs;
     int32_t acc = 1 + nf;
-    for (int j = 0; j < nf; ++j) { cs.push_back(acc); acc += (int32_t)fsubs[j].size() - 1; }
+    for (int j = 0; j < nf; ++j) { cs.push_back(acc); acc += static_cast<int32_t>(fsubs[j].size()) - 1; }
 
     std::vector<AimlTypeNode> out;
     out.push_back({AIML_TD_STRUCT, nf, 1, offset, struct_sz, 0}); // root
@@ -4795,8 +4795,8 @@ static std::vector<AimlTypeNode> serBuildSubtree(
             auto iit = ctx.interfaces.find(inner);
             if (iit == ctx.interfaces.end()) { iit = ctx.interfaces.find(ctx.qualify(inner)); }
             if (iit != ctx.interfaces.end())
-                { res.push_back({AIML_TD_IFACE, (int32_t)iit->second.methods.size(), 0, offset,
-                                 (int32_t)(2 * dl.getPointerSize()), 0}); return res; }
+                { res.push_back({AIML_TD_IFACE, static_cast<int32_t>(iit->second.methods.size()), 0, offset,
+                                 static_cast<int32_t>((2 * dl.getPointerSize())), 0}); return res; }
         }
     }
 
@@ -4814,15 +4814,15 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         // Determine element size without calling getLLVMType on unregistered types
         // (which would log spurious errors during Phase-A sibling type registration).
         if (ctx.isMemV3ContainerHandle(inner)) {
-            esz = (int32_t)dl.getPointerSize();  // §5.7: nested container element = HANDLE (ptr stride)
+            esz = static_cast<int32_t>(dl.getPointerSize());  // §5.7: nested container element = HANDLE (ptr stride)
         } else if (ctx.isRefcountModel(inner)) {
             // spec/61 §5.7: list<Model> stores %M* references — a TARGET-pointer stride
             // (8 on 64-bit, 4 on wasm32), never a literal 8.  A hardcoded 8 let the decoder
             // write element i at base+8i while wasm32 list indexing read it at base+4i:
             // index 0 agreed by accident, every later element was a garbage handle.
-            esz = (int32_t)dl.getPointerSize();
+            esz = static_cast<int32_t>(dl.getPointerSize());
         } else if (ctx.classes.count(inner) && ctx.classes[inner].type) {
-            esz = (int32_t)dl.getTypeAllocSize(ctx.classes[inner].type);
+            esz = static_cast<int32_t>(dl.getTypeAllocSize(ctx.classes[inner].type));
         } else if (ctx.enums.count(inner)) {
             esz = 4;  // enum = i32
         } else if (inner.size()>5 && inner.substr(0,5)=="list<") {
@@ -4834,15 +4834,15 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         } else if (inner.size()>7 && inner.substr(0,7)=="buffer<") {
             // Target-ABI SerBuffer size (64-bit 24, wasm32 20).
             esz = aiml::serBufferHeaderSize(ctx.context, dl);
-        } else if (!inner.empty() && std::isupper((unsigned char)inner[0])) {
+        } else if (!inner.empty() && std::isupper(static_cast<unsigned char>(inner[0]))) {
             // Unregistered user-defined type during Phase-A — use placeholder.
             // The model depending on this list<T> should also have been deferred,
             // so this branch is a last-resort safety net.  Pointer-sized per §5.7:
             // a user-defined element is a model handle, and the stride is the TARGET's.
-            esz = (int32_t)dl.getPointerSize();
+            esz = static_cast<int32_t>(dl.getPointerSize());
         } else {
             llvm::Type* const iT = ctx.getLLVMType(inner);
-            esz = iT ? (int32_t)dl.getTypeAllocSize(iT) : 8;
+            esz = iT ? static_cast<int32_t>(dl.getTypeAllocSize(iT)) : 8;
         }
         res.push_back({AIML_TD_LIST, 1, 0, offset, esz, 0});
         // spec/61 §5.7: a nested CONTAINER element is a HANDLE → recurse via serFieldSubtree so a
@@ -4856,7 +4856,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
     if (typeName.size()>7 && typeName.substr(0,7)=="buffer<") {
         std::string inner = typeName.substr(7, typeName.size()-8);
         llvm::Type* const iT = ctx.getLLVMType(inner);
-        const int32_t esz = iT ? (int32_t)dl.getTypeAllocSize(iT) : 1;
+        const int32_t esz = iT ? static_cast<int32_t>(dl.getTypeAllocSize(iT)) : 1;
         res.push_back({AIML_TD_BUFFER, 1, 0, offset, esz, 0});
         for (auto& n : serFieldSubtree(inner, 0, ctx, dl, purpose)) { res.push_back(snShift(n, 1)); }   // §5.7 nested handle
         return res;
@@ -4870,12 +4870,12 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         std::string vT = (col!=std::string::npos) ? inner.substr(col+1)   : inner;
         auto ksub = serFieldSubtree(kT, 0, ctx, dl, purpose);   // §5.7 nested container value/key = handle
         auto vsub = serFieldSubtree(vT, 0, ctx, dl, purpose);
-        const int32_t kc = (int32_t)ksub.size();
+        const int32_t kc = static_cast<int32_t>(ksub.size());
         // AIML v2 P3/P6: map<K:Model> stores %M* references (pointer value stride).
         int32_t vsz;
-        if (ctx.isMemV3ContainerHandle(vT)) { vsz = (int32_t)dl.getPointerSize(); }  // §5.7 nested handle value
-        else if (ctx.isRefcountModel(vT)) { vsz = (int32_t)dl.getPointerSize(); }  // §5.7 target stride
-        else { llvm::Type* const vLT = ctx.getLLVMType(vT); vsz = vLT ? (int32_t)dl.getTypeAllocSize(vLT) : 0; }
+        if (ctx.isMemV3ContainerHandle(vT)) { vsz = static_cast<int32_t>(dl.getPointerSize()); }  // §5.7 nested handle value
+        else if (ctx.isRefcountModel(vT)) { vsz = static_cast<int32_t>(dl.getPointerSize()); }  // §5.7 target stride
+        else { llvm::Type* const vLT = ctx.getLLVMType(vT); vsz = vLT ? static_cast<int32_t>(dl.getTypeAllocSize(vLT)) : 0; }
         res.push_back({AIML_TD_MAP, 1, 1+kc, offset, vsz, 0});
         for (auto& n : ksub) { res.push_back(snShift(n, 1)); }
         for (auto& n : vsub) { res.push_back(snShift(n, 1+kc)); }
@@ -4902,7 +4902,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         // wired reference, not owned data, and must not be deep-serialised.
         if (pit != ctx.classes.end() && !pit->second.isBuiltin && pit->second.type
             && !g_serActivePath.count(inner)) {
-            const int32_t inner_sz = (int32_t)dl.getTypeAllocSize(pit->second.type);
+            const int32_t inner_sz = static_cast<int32_t>(dl.getTypeAllocSize(pit->second.type));
             auto sub = serBuildSubtree(inner, 0, ctx, dl, purpose);
             res.push_back({AIML_TD_PTR_STRUCT, 1, 0, offset, inner_sz, 0});
             for (auto& n : sub) { res.push_back(snShift(n, 1)); }
@@ -4916,7 +4916,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         if (ctx.memV3 && typeName.rfind("ptr<", 0) == 0
             && pit != ctx.classes.end() && !pit->second.isBuiltin && pit->second.type
             && g_serActivePath.count(inner)) {
-            const int32_t inner_sz = (int32_t)dl.getTypeAllocSize(pit->second.type);
+            const int32_t inner_sz = static_cast<int32_t>(dl.getTypeAllocSize(pit->second.type));
             const int32_t tid = ctx.getModelTypeId(inner);
             const int32_t isModel = ctx.isRefcountModel(inner) ? 1 : 0;
             res.push_back({AIML_TD_PTR_REF, tid, isModel, offset, inner_sz, 0});
@@ -4945,7 +4945,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         }
         auto& ci = ctx.classes[modelClass];
         const llvm::StructLayout* const sl = dl.getStructLayout(ci.type);
-        const int32_t inner_sz = (int32_t)dl.getTypeAllocSize(ci.type);
+        const int32_t inner_sz = static_cast<int32_t>(dl.getTypeAllocSize(ci.type));
         std::vector<std::pair<std::string, CompilerContext::StructMember>> sm;
         for (auto& [mn, mem] : ci.members) { sm.push_back({mn, mem}); }
         std::sort(sm.begin(), sm.end(),
@@ -4955,7 +4955,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         for (auto& [mn, mem] : sm) {
             if (mem.is_collaborator) { continue; }
             fsubs.push_back(serFieldSubtree(mem.typeName,
-                (int32_t)sl->getElementOffset(mem.index), ctx, dl, purpose));
+                static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl, purpose));
         }
         if (onPath) { g_serActivePath.erase(typeName); }
         auto structNodes = serBuildStructNodes(fsubs, 0, inner_sz);  // struct root at index 0 of subvec
@@ -4970,7 +4970,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         if (it != ctx.classes.end() && !it->second.isBuiltin && it->second.type) {
             auto& ci = it->second;
             const llvm::StructLayout* const sl = dl.getStructLayout(ci.type);
-            const int32_t sz = (int32_t)dl.getTypeAllocSize(ci.type);
+            const int32_t sz = static_cast<int32_t>(dl.getTypeAllocSize(ci.type));
             std::vector<std::pair<std::string, CompilerContext::StructMember>> sm;
             for (auto& [mn, mem] : ci.members) { sm.push_back({mn, mem}); }
             std::sort(sm.begin(), sm.end(),
@@ -4985,7 +4985,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
                 // bidirectional sees cycle would otherwise cause here.
                 if (mem.is_collaborator) { continue; }
                 fsubs.push_back(serFieldSubtree(mem.typeName,
-                    (int32_t)sl->getElementOffset(mem.index), ctx, dl, purpose));
+                    static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl, purpose));
             }
             if (onPath) { g_serActivePath.erase(typeName); }
             return serBuildStructNodes(fsubs, offset, sz);
@@ -4996,7 +4996,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
     // If the type name looks like a user-defined struct but is not yet registered
     // (e.g. a sibling type not yet processed), use a placeholder size without
     // triggering a spurious error in getLLVMType.
-    if (!typeName.empty() && std::isupper((unsigned char)typeName[0]) &&
+    if (!typeName.empty() && std::isupper(static_cast<unsigned char>(typeName[0])) &&
         !ctx.classes.count(typeName) && !ctx.enums.count(typeName)) {
         // Unknown user type during type registration phase — treat as opaque.
         res.push_back({AIML_TD_RAWBYTES, 8, 0, offset, 0, 0});
@@ -5044,7 +5044,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         }
     }
     llvm::Type* const t = ctx.getLLVMType(typeName);
-    const int32_t sz = t ? (int32_t)dl.getTypeAllocSize(t) : 8;
+    const int32_t sz = t ? static_cast<int32_t>(dl.getTypeAllocSize(t)) : 8;
     res.push_back({AIML_TD_RAWBYTES, sz, 0, offset, 0, 0});
     return res;
 }
@@ -5063,11 +5063,11 @@ static void serEmitGlobal(
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
         llvm::Constant* f[6] = {
-            llvm::ConstantInt::get(i32, (uint64_t)n.kind),
-            llvm::ConstantInt::get(i32, (uint64_t)n.param1),
-            llvm::ConstantInt::get(i32, (uint64_t)n.param2),
-            llvm::ConstantInt::get(i32, (uint64_t)n.offset),
-            llvm::ConstantInt::get(i32, (uint64_t)n.elem_size),
+            llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.kind)),
+            llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.param1)),
+            llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.param2)),
+            llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.offset)),
+            llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.elem_size)),
             llvm::ConstantInt::get(i32, 0),
         };
         elems.push_back(llvm::ConstantStruct::get(nodeTy, f));
@@ -5120,7 +5120,7 @@ static void serEmitGlobal(
     gv->setVisibility(llvm::GlobalValue::HiddenVisibility);
     // hasHeapFields is computed by the caller based on serHasHeap; do not force-set it.
     classInfo.serNodesVar   = gv;
-    classInfo.serNodesCount = (int32_t)nodes.size();
+    classInfo.serNodesCount = static_cast<int32_t>(nodes.size());
 }
 
 // Rebuild one class/model's serNodes descriptor from its (now fully-registered) members. serNodes
@@ -5138,7 +5138,7 @@ static void rebuildSerNodesFor(CompilerContext& ctx, const std::string& typeName
     if (ci.isBuiltin || !ci.type) { return; }
     llvm::DataLayout dl(ctx.module().getDataLayout());
     const llvm::StructLayout* const sl = dl.getStructLayout(ci.type);
-    const int32_t sz = (int32_t)dl.getTypeAllocSize(ci.type);
+    const int32_t sz = static_cast<int32_t>(dl.getTypeAllocSize(ci.type));
     bool anyHeap = false;
     for (auto& kv : ci.members) { if (serHasHeap(kv.second.typeName, ctx)) { anyHeap = true; break; } }
     ci.hasHeapFields = anyHeap;
@@ -5148,7 +5148,7 @@ static void rebuildSerNodesFor(CompilerContext& ctx, const std::string& typeName
     std::vector<std::vector<AimlTypeNode>> fsubs;
     for (auto& [mn, mem] : sm) {
         if (mem.is_collaborator) { continue; }   // spec/58 wired collaborators are not owned data
-        fsubs.push_back(serFieldSubtree(mem.typeName, (int32_t)sl->getElementOffset(mem.index), ctx, dl));
+        fsubs.push_back(serFieldSubtree(mem.typeName, static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl));
     }
     if (onPath) { g_serActivePath.erase(typeName); }
     auto nodes = serBuildStructNodes(fsubs, 0, sz);
@@ -5208,9 +5208,9 @@ void Compiler::emitContainerCloneDeep(llvm::Value* dstSlot, llvm::Value* srcSlot
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
         llvm::Constant* f[6] = {
-            llvm::ConstantInt::get(i32,(uint64_t)n.kind),  llvm::ConstantInt::get(i32,(uint64_t)n.param1),
-            llvm::ConstantInt::get(i32,(uint64_t)n.param2), llvm::ConstantInt::get(i32,(uint64_t)n.offset),
-            llvm::ConstantInt::get(i32,(uint64_t)n.elem_size), llvm::ConstantInt::get(i32,0) };
+            llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.kind)),  llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.param1)),
+            llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.param2)), llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.offset)),
+            llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.elem_size)), llvm::ConstantInt::get(i32,0) };
         elems.push_back(llvm::ConstantStruct::get(nodeTy, f));
     }
     llvm::ArrayType* const arrTy = llvm::ArrayType::get(nodeTy, elems.size());
@@ -5224,7 +5224,7 @@ void Compiler::emitContainerCloneDeep(llvm::Value* dstSlot, llvm::Value* srcSlot
         gv->setVisibility(llvm::GlobalValue::HiddenVisibility);
     }
     llvm::Function* const dcF = ctx.getFunction("aiml_clone_deep", ctx.builder.getVoidTy(), {i8p,i8p,i8p,i32});
-    ctx.builder.CreateCall(dcF, { dstSlot, srcSlot, gv, ctx.builder.getInt32((int32_t)nodes.size()) });
+    ctx.builder.CreateCall(dcF, { dstSlot, srcSlot, gv, ctx.builder.getInt32(static_cast<int32_t>(nodes.size())) });
 }
 
 // serBuildSubtree + a reusable LinkOnceODR sernodes global for a container field type. Shared by
@@ -5234,7 +5234,7 @@ static llvm::GlobalVariable* getFieldSerNodesGlobal(CompilerContext& ctx, const 
                                                     int& nodeCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     std::vector<AimlTypeNode> nodes = serBuildSubtree(typeName, 0, ctx, dl);
-    nodeCount = (int)nodes.size();
+    nodeCount = static_cast<int>(nodes.size());
     if (nodes.empty()) { return nullptr; }
     llvm::LLVMContext& lctx = ctx.context;
     llvm::Type* const i32Ty = llvm::Type::getInt32Ty(lctx);
@@ -5246,11 +5246,11 @@ static llvm::GlobalVariable* getFieldSerNodesGlobal(CompilerContext& ctx, const 
         std::vector<llvm::Constant*> elems;
         for (auto& n : nodes) {
             llvm::Constant* f[6] = {
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.kind),
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.param1),
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.param2),
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.offset),
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.elem_size),
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)),
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.offset)),
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.elem_size)),
                 llvm::ConstantInt::get(i32Ty, 0),
             };
             elems.push_back(llvm::ConstantStruct::get(nodeTy, f));
@@ -5273,7 +5273,7 @@ static llvm::GlobalVariable* getElemHandleSerNodesGlobal(CompilerContext& ctx, c
                                                          int& nodeCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     std::vector<AimlTypeNode> nodes = serFieldSubtree(typeName, 0, ctx, dl);
-    nodeCount = (int)nodes.size();
+    nodeCount = static_cast<int>(nodes.size());
     if (nodes.empty()) { return nullptr; }
     llvm::LLVMContext& lctx = ctx.context;
     llvm::Type* const i32Ty = llvm::Type::getInt32Ty(lctx);
@@ -5285,9 +5285,9 @@ static llvm::GlobalVariable* getElemHandleSerNodesGlobal(CompilerContext& ctx, c
         std::vector<llvm::Constant*> elems;
         for (auto& n : nodes) {
             llvm::Constant* f[6] = {
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.kind),  llvm::ConstantInt::get(i32Ty, (uint64_t)n.param1),
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.param2), llvm::ConstantInt::get(i32Ty, (uint64_t)n.offset),
-                llvm::ConstantInt::get(i32Ty, (uint64_t)n.elem_size), llvm::ConstantInt::get(i32Ty, 0) };
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),  llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)), llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.offset)),
+                llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.elem_size)), llvm::ConstantInt::get(i32Ty, 0) };
             elems.push_back(llvm::ConstantStruct::get(nodeTy, f));
         }
         llvm::ArrayType* const arrTy = llvm::ArrayType::get(nodeTy, elems.size());
@@ -5333,7 +5333,7 @@ bool Compiler::emitContainerFieldFree(llvm::Value* dstPtr, llvm::Value* srcPtr,
                     elemKind = 2;
                     nodes = static_cast<llvm::Value*>(ci->second.serNodesVar);
                     nodeCount = ci->second.serNodesCount;
-                    elemSize = (int64_t)ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
+                    elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(ci->second.type));
                 }
             }
             llvm::Function* lf = ctx.getFunction("aiml_list_free", ctx.builder.getVoidTy(),
@@ -5639,7 +5639,7 @@ void Compiler::registerTypeDecl(Node* node) {
 
         // Compute packed_size / padded_size for hot-reload calloc padding
         {
-            const int packed = (int)ctx.module().getDataLayout().getTypeAllocSize(structType);
+            const int packed = static_cast<int>(ctx.module().getDataLayout().getTypeAllocSize(structType));
             classInfo.packed_size = packed;
             int padded = 1;
             while (padded < packed) { padded <<= 1; }
@@ -5663,13 +5663,13 @@ void Compiler::registerTypeDecl(Node* node) {
             classInfo.hasHeapFields = anyHeap;
             const llvm::DataLayout& dl = ctx.module().getDataLayout();
             const llvm::StructLayout* const sl = dl.getStructLayout(structType);
-            const int32_t sz = (int32_t)dl.getTypeAllocSize(structType);
+            const int32_t sz = static_cast<int32_t>(dl.getTypeAllocSize(structType));
             const bool onPathC = g_serActivePath.insert(className).second;  // seed cycle guard
             std::vector<std::vector<AimlTypeNode>> fsubs;
             for (auto& [mn, mem] : orderedMembers) {
                 if (mem.is_collaborator) { continue; }
                 fsubs.push_back(serFieldSubtree(mem.typeName,
-                    (int32_t)sl->getElementOffset(mem.index), ctx, dl));
+                    static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl));
             }
             if (onPathC) { g_serActivePath.erase(className); }
             auto nodes = serBuildStructNodes(fsubs, 0, sz);
@@ -5813,7 +5813,7 @@ void Compiler::registerTypeDecl(Node* node) {
         // registered yet, defer to the next fixed-point iteration.
         {
             auto userTypeReady = [&](const std::string& tn) -> bool {
-                if (tn.empty() || !std::isupper((unsigned char)tn[0])) { return true; }
+                if (tn.empty() || !std::isupper(static_cast<unsigned char>(tn[0]))) { return true; }
                 return ctx.classes.count(tn) > 0 || ctx.enums.count(tn) > 0;
             };
             for (const auto& astMember : mod->fields) {
@@ -5890,7 +5890,7 @@ void Compiler::registerTypeDecl(Node* node) {
 
         // Compute packed_size / padded_size for hot-reload calloc padding
         {
-            const int packed = (int)ctx.module().getDataLayout().getTypeAllocSize(structType);
+            const int packed = static_cast<int>(ctx.module().getDataLayout().getTypeAllocSize(structType));
             classInfo.packed_size = packed;
             int padded = 1;
             while (padded < packed) { padded <<= 1; }
@@ -5907,7 +5907,7 @@ void Compiler::registerTypeDecl(Node* node) {
             classInfo.hasHeapFields = anyHeap;
             const llvm::DataLayout& dl = ctx.module().getDataLayout();
             const llvm::StructLayout* const sl = dl.getStructLayout(structType);
-            const int32_t sz = (int32_t)dl.getTypeAllocSize(structType);
+            const int32_t sz = static_cast<int32_t>(dl.getTypeAllocSize(structType));
             std::vector<std::pair<std::string, CompilerContext::StructMember>> sm;
             for (auto& [mn, mem] : classInfo.members) { sm.push_back({mn, mem}); }
             std::sort(sm.begin(), sm.end(),
@@ -5916,7 +5916,7 @@ void Compiler::registerTypeDecl(Node* node) {
             std::vector<std::vector<AimlTypeNode>> fsubs;
             for (auto& [mn, mem] : sm) {
                 fsubs.push_back(serFieldSubtree(mem.typeName,
-                    (int32_t)sl->getElementOffset(mem.index), ctx, dl));
+                    static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl));
             }
             if (onPathM) { g_serActivePath.erase(modelName); }
             auto nodes = serBuildStructNodes(fsubs, 0, sz);
@@ -6588,7 +6588,7 @@ void Compiler::visitTopLevel(Node* node) {
                         auto& bmem = mit->second;
                         const llvm::StructLayout* const sl =
                             ctx.module().getDataLayout().getStructLayout(bci.type);
-                        bindOffset = (int)sl->getElementOffset((unsigned)bmem.index);
+                        bindOffset = static_cast<int>(sl->getElementOffset(static_cast<unsigned>(bmem.index)));
                         const std::string& tn = bmem.typeName;
                         if (tn == "i32")            { bindTag = 0; }
                         else if (tn == "f32")       { bindTag = 1; }
@@ -6786,7 +6786,7 @@ void Compiler::visitTopLevel(Node* node) {
             bool cap = true;
             for (char c : n) {
                 if (c == '_') { out += ' '; cap = true; }
-                else if (cap) { out += (char)toupper((unsigned char)c); cap = false; }
+                else if (cap) { out += static_cast<char>(toupper(static_cast<unsigned char>(c))); cap = false; }
                 else          { out += c; }
             }
             return out;
@@ -7413,7 +7413,7 @@ void Compiler::visitFunction(FunctionDecl* func) {
                     llvm::Type* const ft = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(argTypes[i]));
                     if (ft && ft->isStructTy()) {
                         sd.kind = 5; sd.fatPtrType = ft;
-                        sd.ifaceMethodCount = (int)ctx.interfaces[boxed].methods.size();
+                        sd.ifaceMethodCount = static_cast<int>(ctx.interfaces[boxed].methods.size());
                         ok = true;
                     }
                 } else if (bci != ctx.classes.end() && !bci->second.isBuiltin && bci->second.type
@@ -7804,7 +7804,7 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
             uint64_t esz = et ? llvm::DataLayout(ctx.module().getDataLayout()).getTypeAllocSize(et) : 0;
             if (!esz) { esz = ctx.ptrStride(); }
             return ctx.ir_gen->wrap(ctx.builder.CreateMul(ListImpl::getSize(ctx, slot),
-                                                          ctx.builder.getInt32((uint32_t)esz), "list_bytes"));
+                                                          ctx.builder.getInt32(static_cast<uint32_t>(esz)), "list_bytes"));
         }
         // Kv / Store / VecStore / TimeSeries: .len and .empty from the runtime.
         const char* const lenFn = aiml::vocab::isKv(vc) ? "aiml_db_kv_len"
@@ -7831,7 +7831,7 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
             if (propName == "empty") { return ctx.ir_gen->getInt32(total == 0 ? 1 : 0); }
             llvm::Type* const et = ctx.getLLVMType(parts[0]);
             const uint64_t esz = et ? llvm::DataLayout(ctx.module().getDataLayout()).getTypeAllocSize(et) : 0;
-            return ctx.ir_gen->getInt32((int32_t)(total * esz));
+            return ctx.ir_gen->getInt32(static_cast<int32_t>((total * esz)));
         }
         // dyn_array<T>: the count from its header (spec/71 §6).
         if (aiml::vocab::isDynArray(vc) && (propName == "len" || propName == "byte_len" || propName == "empty")) {
@@ -7841,7 +7841,7 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
             if (propName == "len") { return ctx.ir_gen->wrap(n); }
             llvm::Type* const et = ctx.getLLVMType(vc.substr(10, vc.size() - 11));
             const uint64_t esz = et ? llvm::DataLayout(ctx.module().getDataLayout()).getTypeAllocSize(et) : 0;
-            return ctx.ir_gen->wrap(ctx.builder.CreateMul(n, ctx.builder.getInt32((uint32_t)esz), "darr_bytes"));
+            return ctx.ir_gen->wrap(ctx.builder.CreateMul(n, ctx.builder.getInt32(static_cast<uint32_t>(esz)), "darr_bytes"));
         }
         // string: .len = .byte_len (bytes of the UTF-8 text), .empty; null-safe.
         if (vc == "string" && (propName == "len" || propName == "byte_len" || propName == "empty")) {
@@ -7909,7 +7909,7 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
         for (auto d : dims) { totalCount *= d; }
 
         if (propName == "len") {
-            return ctx.ir_gen->wrap(ctx.builder.getInt32((uint32_t)totalCount));
+            return ctx.ir_gen->wrap(ctx.builder.getInt32(static_cast<uint32_t>(totalCount)));
         }
         if (propName == "data_ptr") {
             llvm::Type* const elemTy = ctx.getLLVMType(parts[0]);
@@ -7923,7 +7923,7 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
         if (propName.rfind("dim", 0) == 0 && propName.size() > 3) {
             const size_t dimIdx = std::stoul(propName.substr(3));
             if (dimIdx < dims.size()) {
-                return ctx.ir_gen->wrap(ctx.builder.getInt32((uint32_t)dims[dimIdx]));
+                return ctx.ir_gen->wrap(ctx.builder.getInt32(static_cast<uint32_t>(dims[dimIdx])));
             }
             LOG_ERROR(ctx.fmtLoc() + "array property " + propName + " out of range");
             return ctx.ir_gen->getInt32(0);
@@ -8114,7 +8114,7 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
             llvm::DataLayout bdl(ctx.module().getDataLayout());
             const uint64_t bEsz = bdl.getTypeAllocSize(bElemTy);
             if (bEsz <= 1) { return ctx.ir_gen->wrap(bytes); }
-            return ctx.ir_gen->wrap(ctx.builder.CreateSDiv(bytes, ctx.builder.getInt32((uint32_t)bEsz), "buf_elems"));
+            return ctx.ir_gen->wrap(ctx.builder.CreateSDiv(bytes, ctx.builder.getInt32(static_cast<uint32_t>(bEsz)), "buf_elems"));
         }
 
         // spec/71 §2 on the HTTP parser maps (`req.params.len`, `resp.headers.empty`): the field
@@ -8633,11 +8633,11 @@ IRValue* Compiler::visitSysCloneCall(CallExpr* call) {
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
         llvm::Constant* f[6] = {
-            llvm::ConstantInt::get(i32Ty, (uint64_t)n.kind),
-            llvm::ConstantInt::get(i32Ty, (uint64_t)n.param1),
-            llvm::ConstantInt::get(i32Ty, (uint64_t)n.param2),
-            llvm::ConstantInt::get(i32Ty, (uint64_t)n.offset),
-            llvm::ConstantInt::get(i32Ty, (uint64_t)n.elem_size),
+            llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),
+            llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
+            llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)),
+            llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.offset)),
+            llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.elem_size)),
             llvm::ConstantInt::get(i32Ty, 0),
         };
         elems.push_back(llvm::ConstantStruct::get(nodeTy, f));
@@ -8697,7 +8697,7 @@ IRValue* Compiler::visitSysCloneCall(CallExpr* call) {
         dstAlloca,
         srcPtr,
         gv,
-        ctx.builder.getInt32((int32_t)nodes.size())
+        ctx.builder.getInt32(static_cast<int32_t>(nodes.size()))
     });
 
     // Return the loaded dst struct so the caller can use it as init-value for

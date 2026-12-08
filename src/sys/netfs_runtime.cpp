@@ -69,12 +69,12 @@ void auth_cb(const char*, const char*,
              char* wg, int wglen, char* un, int unlen, char* pw, int pwlen) {
     std::lock_guard<std::mutex> lock(g_mtx);
     const Cred* c = nullptr;
-    if (g_active_cred > 0 && (size_t)g_active_cred <= g_creds.size()) {
-        c = &g_creds[(size_t)g_active_cred - 1];
+    if (g_active_cred > 0 && static_cast<size_t>(g_active_cred) <= g_creds.size()) {
+        c = &g_creds[static_cast<size_t>(g_active_cred) - 1];
     }
     auto copy_in = [](char* dst, int cap, const std::string& src) {
         if (!dst || cap <= 0) { return; }
-        const size_t n = src.size() < (size_t)cap - 1 ? src.size() : (size_t)cap - 1;
+        const size_t n = src.size() < static_cast<size_t>(cap) - 1 ? src.size() : static_cast<size_t>(cap) - 1;
         memcpy(dst, src.data(), n);
         dst[n] = '\0';
     };
@@ -96,14 +96,14 @@ bool load_smb() {
         return false;
     }
     auto sym = [&](const char* n) { return dlsym(g_smb.handle, n); };
-    g_smb.init     = (fn_smbc_init)     sym("smbc_init");
-    g_smb.opendir  = (fn_smbc_opendir)  sym("smbc_opendir");
-    g_smb.readdir  = (fn_smbc_readdir)  sym("smbc_readdir");
-    g_smb.closedir = (fn_smbc_closedir) sym("smbc_closedir");
-    g_smb.open     = (fn_smbc_open)     sym("smbc_open");
-    g_smb.read     = (fn_smbc_read)     sym("smbc_read");
-    g_smb.write    = (fn_smbc_write)    sym("smbc_write");
-    g_smb.close    = (fn_smbc_close)    sym("smbc_close");
+    g_smb.init     = reinterpret_cast<fn_smbc_init>(sym("smbc_init"));
+    g_smb.opendir  = reinterpret_cast<fn_smbc_opendir>(sym("smbc_opendir"));
+    g_smb.readdir  = reinterpret_cast<fn_smbc_readdir>(sym("smbc_readdir"));
+    g_smb.closedir = reinterpret_cast<fn_smbc_closedir>(sym("smbc_closedir"));
+    g_smb.open     = reinterpret_cast<fn_smbc_open>(sym("smbc_open"));
+    g_smb.read     = reinterpret_cast<fn_smbc_read>(sym("smbc_read"));
+    g_smb.write    = reinterpret_cast<fn_smbc_write>(sym("smbc_write"));
+    g_smb.close    = reinterpret_cast<fn_smbc_close>(sym("smbc_close"));
     if (!g_smb.init || !g_smb.opendir || !g_smb.open) {
         set_error("libsmbclient loaded, but symbols are missing");
         dlclose(g_smb.handle);
@@ -154,7 +154,7 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
     fclose(f);
     if (c.user.empty()) { set_error("cred_from_file: no user= in the file"); return 0; }
     g_creds.push_back(c);
-    return (int32_t)g_creds.size();
+    return static_cast<int32_t>(g_creds.size());
 }
 
 // Connecting here means: check the scheme, load the library, activate the
@@ -200,7 +200,7 @@ char* aiml_netfs_list(const char* rel) {
     const int dh = g_smb.opendir(url.c_str());
     if (dh < 0) { set_error("list: opendir failed for " + url); return aiml_str_alloc(0); }
     std::string out;
-    while (void* const raw = g_smb.readdir((unsigned)dh)) {
+    while (void* const raw = g_smb.readdir(static_cast<unsigned>(dh))) {
         auto* const de = static_cast<smbc_dirent_head*>(raw);
         const std::string nm(de->name, de->namelen);
         if (nm == "." || nm == "..") { continue; }
@@ -224,7 +224,7 @@ char* aiml_netfs_read_file(const char* rel) {
     for (;;) {
         const ssize_t n = g_smb.read(fd, buf, sizeof(buf));
         if (n <= 0) { break; }
-        data.append(buf, (size_t)n);
+        data.append(buf, static_cast<size_t>(n));
     }
     g_smb.close(fd);
     char* const res = aiml_str_alloc(data.size());
@@ -242,7 +242,7 @@ int32_t aiml_netfs_write_file(const char* rel, const char* data) {
     const size_t len = data ? strlen(data) : 0;
     const ssize_t n = len ? g_smb.write(fd, data, len) : 0;
     g_smb.close(fd);
-    if (n < 0 || (size_t)n != len) { set_error("write_file: incompletely written"); return -1; }
+    if (n < 0 || static_cast<size_t>(n) != len) { set_error("write_file: incompletely written"); return -1; }
     return 0;
 }
 

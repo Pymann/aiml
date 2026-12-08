@@ -90,11 +90,11 @@ static void limit_frame(AimlWindow* win) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     const double now = now_sec();
     if (win->target_frame_ms > 0.0F && win->frame_mark > 0.0) {
-        const double sleep_ms = (double)win->target_frame_ms - (now - win->frame_mark) * 1000.0;
+        const double sleep_ms = static_cast<double>(win->target_frame_ms) - (now - win->frame_mark) * 1000.0;
         if (sleep_ms > 0.5) {
             struct timespec ts;
-            ts.tv_sec  = (time_t)(sleep_ms / 1000.0);
-            ts.tv_nsec = (long)((sleep_ms - (double)ts.tv_sec * 1000.0) * 1e6);
+            ts.tv_sec  = static_cast<time_t>((sleep_ms / 1000.0));
+            ts.tv_nsec = static_cast<long>(((sleep_ms - static_cast<double>(ts.tv_sec) * 1000.0) * 1e6));
             nanosleep(&ts, nullptr);
         }
     }
@@ -275,7 +275,7 @@ void* aiml_engine_create_window_fullscreen(const char* title) {
 
 void aiml_engine_destroy_window(void* win_ptr) {
     if (!win_ptr) { return; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     if (win->glfw) {
         glfwDestroyWindow(win->glfw);
@@ -289,7 +289,7 @@ void aiml_engine_destroy_window(void* win_ptr) {
 void aiml_engine_set_title(void* win_ptr, const char* title) {
     if (!win_ptr || !title) { return; }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    glfwSetWindowTitle(((AimlWindow*)win_ptr)->glfw, title);
+    glfwSetWindowTitle((static_cast<AimlWindow*>(win_ptr))->glfw, title);
 #endif
 }
 
@@ -297,7 +297,7 @@ void aiml_engine_set_title(void* win_ptr, const char* title) {
 void aiml_engine_maximize_window(void* win_ptr) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     if (!win_ptr) { return; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
     if (win->glfw) { glfwMaximizeWindow(win->glfw); }
 #else
     (void)win_ptr;
@@ -312,7 +312,7 @@ void aiml_engine_maximize_window(void* win_ptr) {
 int32_t aiml_engine_window_pos_x(void* win_ptr) {
     if (!win_ptr) { return 0; }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
     int x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
     return x;
 #else
@@ -323,7 +323,7 @@ int32_t aiml_engine_window_pos_x(void* win_ptr) {
 int32_t aiml_engine_window_pos_y(void* win_ptr) {
     if (!win_ptr) { return 0; }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
     int x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
     return y;
 #else
@@ -333,7 +333,7 @@ int32_t aiml_engine_window_pos_y(void* win_ptr) {
 
 int32_t aiml_engine_window_size_x(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     int w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
@@ -345,7 +345,7 @@ int32_t aiml_engine_window_size_x(void* win_ptr) {
 
 int32_t aiml_engine_window_size_y(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     int w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
@@ -359,7 +359,7 @@ int32_t aiml_engine_window_size_y(void* win_ptr) {
 
 void aiml_engine_make_current(void* win_ptr) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    if (win_ptr) { glfwMakeContextCurrent(((AimlWindow*)win_ptr)->glfw); }
+    if (win_ptr) { glfwMakeContextCurrent((static_cast<AimlWindow*>(win_ptr))->glfw); }
 #endif
 }
 
@@ -373,7 +373,7 @@ void aiml_engine_set_vsync(int32_t on) {
 
 static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(void)) {
     const double now = now_sec();
-    const float  raw = (float)(now - win->last_time);
+    const float  raw = static_cast<float>((now - win->last_time));
     win->dt    = (raw < 0.1F) ? raw : 0.1F;
     win->last_time = now;
     win->frame_count++;
@@ -491,12 +491,12 @@ static void web_loop_tick(void* user) {
 
 void aiml_engine_run(void* win_ptr, void* update_fn, void* render_fn) {
     if (!win_ptr || !update_fn || !render_fn) { return; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 
     typedef void(*UpdateFn)(float);
     typedef void(*RenderFn)(void);
-    const UpdateFn update = (UpdateFn)update_fn;
-    const RenderFn render = (RenderFn)render_fn;
+    const UpdateFn update = reinterpret_cast<UpdateFn>(update_fn);
+    const RenderFn render = reinterpret_cast<RenderFn>(render_fn);
 
     g_win = win;
 
@@ -542,7 +542,7 @@ void aiml_engine_run(void* win_ptr, void* update_fn, void* render_fn) {
 
 int32_t aiml_engine_running(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if defined(__EMSCRIPTEN__)
     return win->quit_requested ? 0 : 1;
 #elif defined(__ANDROID__)
@@ -554,11 +554,11 @@ int32_t aiml_engine_running(void* win_ptr) {
 
 void aiml_engine_swap(void* win_ptr) {
     if (!win_ptr) { return; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 
     /* Update timing for manual-loop style */
     const double now = now_sec();
-    const float  raw = (float)(now - win->last_time);
+    const float  raw = static_cast<float>((now - win->last_time));
     win->dt    = win->dt_reset ? 0.0F : ((raw < 0.1F) ? raw : 0.1F);
     win->dt_reset  = 0;
     win->last_time = now;
@@ -575,7 +575,7 @@ void aiml_engine_swap(void* win_ptr) {
 
 void aiml_engine_quit(void* win_ptr) {
     if (!win_ptr) { return; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
     win->quit_requested = 1;
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     glfwSetWindowShouldClose(win->glfw, GLFW_TRUE);
@@ -584,7 +584,7 @@ void aiml_engine_quit(void* win_ptr) {
 
 int32_t aiml_engine_is_iconified(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     (void)win; return 0;
 #else
@@ -594,7 +594,7 @@ int32_t aiml_engine_is_iconified(void* win_ptr) {
 
 int32_t aiml_engine_is_focused(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     (void)win; return 1;
 #else
@@ -604,7 +604,7 @@ int32_t aiml_engine_is_focused(void* win_ptr) {
 
 int32_t aiml_engine_is_visible(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     (void)win; return 1;
 #else
@@ -616,7 +616,7 @@ int32_t aiml_engine_is_visible(void* win_ptr) {
 
 int32_t aiml_engine_framebuffer_size_x(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     int w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
     return w;
@@ -630,7 +630,7 @@ int32_t aiml_engine_framebuffer_size_x(void* win_ptr) {
 
 int32_t aiml_engine_framebuffer_size_y(void* win_ptr) {
     if (!win_ptr) { return 0; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     int w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
     return h;
@@ -649,10 +649,10 @@ int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
         timeout_ms = timeout_ms < 0 ? 0 : 1000;
     }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
     glfwPollEvents();
     if (g_evt_flags.load() == 0 && timeout_ms > 0) {
-        glfwWaitEventsTimeout((double)timeout_ms / 1000.0);
+        glfwWaitEventsTimeout(static_cast<double>(timeout_ms) / 1000.0);
     }
     if (glfwWindowShouldClose(win->glfw) || win->quit_requested) { aiml_engine_note_event(8); }
     return g_evt_flags.exchange(0);
@@ -665,7 +665,7 @@ int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
 
 void aiml_engine_reset_frame_clock(void* win_ptr) {
     if (!win_ptr) { return; }
-    AimlWindow* const win = (AimlWindow*)win_ptr;
+    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
     const double now = now_sec();
     win->last_time  = now;
     win->frame_mark = now;
@@ -682,7 +682,7 @@ int64_t aiml_engine_frame(void) { return g_win ? g_win->frame_count : 0;     }
 
 void aiml_engine_target_fps(int32_t fps) {
     if (!g_win) { return; }
-    g_win->target_frame_ms = (fps > 0) ? (1000.0F / (float)fps) : 0.0F;
+    g_win->target_frame_ms = (fps > 0) ? (1000.0F / static_cast<float>(fps)) : 0.0F;
 }
 
 /* ── Platform information ────────────────────────────────────────────────── */
@@ -751,7 +751,7 @@ void aiml_engine_register_input_update(void (*fn)(void)) {
 void* aiml_engine_glfw_window(void* win_ptr) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     if (!win_ptr) { return nullptr; }
-    return (void*)((AimlWindow*)win_ptr)->glfw;
+    return static_cast<void*>((static_cast<AimlWindow*>(win_ptr))->glfw);
 #else
     return nullptr;
 #endif

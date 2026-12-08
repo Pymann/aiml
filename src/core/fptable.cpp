@@ -70,7 +70,7 @@ void emitFptable(CompilerContext& ctx) {
     std::vector<llvm::Constant*> vers;
     for (int i = 0; i < N; i++) {
         const uint64_t v = entries[i].second ? entries[i].second->compiled_version : 1;
-        vers.push_back(llvm::ConstantInt::get(i32, (uint32_t)v));
+        vers.push_back(llvm::ConstantInt::get(i32, static_cast<uint32_t>(v)));
     }
     new llvm::GlobalVariable(M, ver_ty, /*isConst=*/false,
         llvm::GlobalValue::ExternalLinkage,

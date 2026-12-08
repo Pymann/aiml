@@ -307,7 +307,7 @@ static constexpr float SCROLLBAR_W = 10.0F;  /* scrollbar width in logical px */
 
 static uint32_t fnv1a(const char* s) {
     uint32_t h = 0x811c9dc5U;
-    while (*s) { h ^= (uint8_t)*s++; h *= 0x01000193U; }
+    while (*s) { h ^= static_cast<uint8_t>(*s++); h *= 0x01000193U; }
     return h;
 }
 
@@ -317,16 +317,16 @@ static uint32_t rgba_to_gl(int32_t rgba) {
     const uint8_t g = (rgba >> 16) & 0xFF;
     const uint8_t b = (rgba >>  8) & 0xFF;
     const uint8_t a = (rgba      ) & 0xFF;
-    return ((uint32_t)a << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
+    return (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(g) << 8) | r;
 }
 
 static AimlUIStyle default_style() {
     AimlUIStyle s{};
-    s.color        = (int32_t)0xEEEEEEFFU;   /* light gray text */
-    s.bg_color     = (int32_t)0x2A2A3EFF;   /* dark blue-gray background */
-    s.hover_color  = (int32_t)0x3D3D6AFF;   /* brighter on hover */
-    s.active_color = (int32_t)0x5566CCFF;   /* blue on click */
-    s.border_color = (int32_t)0x6666AAFF;   /* visible border */
+    s.color        = static_cast<int32_t>(0xEEEEEEFFU);   /* light gray text */
+    s.bg_color     = static_cast<int32_t>(0x2A2A3EFF);   /* dark blue-gray background */
+    s.hover_color  = static_cast<int32_t>(0x3D3D6AFF);   /* brighter on hover */
+    s.active_color = static_cast<int32_t>(0x5566CCFF);   /* blue on click */
+    s.border_color = static_cast<int32_t>(0x6666AAFF);   /* visible border */
     s.font_size    = 16.0F;
     s.border_width = 1.0F;
     s.corner_radius= 3.0F;
@@ -354,7 +354,7 @@ static void ensure_cmd(GLuint tex, int image_mode) {
         || g_ui->cmds.back().image_mode != image_mode) {
         UiDrawCmd c;
         c.tex        = tex;
-        c.offset     = (int)g_ui->verts.size();
+        c.offset     = static_cast<int>(g_ui->verts.size());
         c.count      = 0;
         c.image_mode = image_mode;
         c.scissor[0] = c.scissor[1] = c.scissor[2] = c.scissor[3] = 0;
@@ -404,13 +404,13 @@ static void push_quad_pts(float x0, float y0, float x1, float y1,
  * Duplicated inline from prefab_runtime.cpp so ui_runtime stays independent;
  * both callers loop over the SAME atlas layout (32..255 baked). */
 static uint32_t ui_decode_utf8_char(const char*& p) {
-    const unsigned char b0 = (unsigned char)*p++;
+    const unsigned char b0 = static_cast<unsigned char>(*p++);
     if (b0 < 0x80) { return b0; }
     if ((b0 & 0xE0) == 0xC0) {
-        const unsigned char b1 = (unsigned char)*p;
+        const unsigned char b1 = static_cast<unsigned char>(*p);
         if ((b1 & 0xC0) != 0x80) { return 0; }
         ++p;
-        return ((uint32_t)(b0 & 0x1F) << 6) | (b1 & 0x3F);
+        return (static_cast<uint32_t>((b0 & 0x1F)) << 6) | (b1 & 0x3F);
     }
     if ((b0 & 0xF0) == 0xE0) { if (*p) { ++p; } if (*p) { ++p; } }
     else if ((b0 & 0xF8) == 0xF0) { if (*p) { ++p; } if (*p) { ++p; } if (*p) { ++p; } }
@@ -433,10 +433,10 @@ static void push_text(AimlUIFont* font, const char* text,
         const float x1 = x0 + (bc->x1 - bc->x0);
         const float y1 = y0 + (bc->y1 - bc->y0);
         if (x1 > limit) { break; } /* soft clip */
-        const float u0 = (float)bc->x0 / font->atlas_w;
-        const float v0 = (float)bc->y0 / font->atlas_h;
-        const float u1 = (float)bc->x1 / font->atlas_w;
-        const float v1 = (float)bc->y1 / font->atlas_h;
+        const float u0 = static_cast<float>(bc->x0) / font->atlas_w;
+        const float v0 = static_cast<float>(bc->y0) / font->atlas_h;
+        const float u1 = static_cast<float>(bc->x1) / font->atlas_w;
+        const float v1 = static_cast<float>(bc->y1) / font->atlas_h;
         push_quad(x0, y0, x1-x0, y1-y0, u0, v0, u1, v1, rgba, font->atlas_tex,
                   0, 0.0F, 0.0F, 0, false);  /* use_sdf=false: no SDF for text glyphs */
         x += bc->xadvance;
@@ -497,7 +497,7 @@ static void cell_advance(float item_w, float item_h, float* out_x, float* out_y)
 static void push_scissor_cmd(int scissor[4]) {
     if (g_ui->cmds.empty()) { return; }
     UiDrawCmd c = g_ui->cmds.back();
-    c.offset = (int)g_ui->verts.size();
+    c.offset = static_cast<int>(g_ui->verts.size());
     c.count  = 0;
     memcpy(c.scissor, scissor, sizeof(c.scissor));
     g_ui->cmds.push_back(c);
@@ -543,10 +543,10 @@ static WidgetRect apply_widget_layout(float cell_x, float cell_y,
     if (out_scissor) {
         if (needs_scissor) {
             const int win_h = g_ui->win_h;
-            const int sx = (int)(avail_x);
-            const int sy = (int)(avail_y);
-            int sw = (int)(avail_w + 0.5F);
-            int sh = (int)(avail_h + 0.5F);
+            const int sx = static_cast<int>((avail_x));
+            const int sy = static_cast<int>((avail_y));
+            int sw = static_cast<int>((avail_w + 0.5F));
+            int sh = static_cast<int>((avail_h + 0.5F));
             out_scissor[0] = sx;
             out_scissor[1] = win_h - (sy + sh);   /* flip Y for GL */
             out_scissor[2] = sw;
@@ -588,7 +588,7 @@ static void compute_sizes(AimlGLRawBuf* buf, float total, float gap,
     }
     int n = buf->size / (int)sizeof(float);
     if (n > 63) { n = 63; }
-    float* const vals = (float*)buf->data;
+    float* const vals = reinterpret_cast<float*>(buf->data);
 
     /* Count flexible slots */
     float fixed_sum = 0;
@@ -597,10 +597,10 @@ static void compute_sizes(AimlGLRawBuf* buf, float total, float gap,
         if (vals[i] < 1.0F - 1e-4F) { fixed_sum += vals[i]; }
         else                          { flex_count++; }
     }
-    const float gap_total = gap * (float)(n - 1);
+    const float gap_total = gap * static_cast<float>((n - 1));
     const float avail     = total - gap_total;
     const float fixed_px  = fixed_sum * avail;
-    const float flex_px   = (flex_count > 0) ? (avail - fixed_px) / (float)flex_count : 0;
+    const float flex_px   = (flex_count > 0) ? (avail - fixed_px) / static_cast<float>(flex_count) : 0;
 
     float offset = 0;
     for (int i = 0; i < n; i++) {
@@ -711,21 +711,21 @@ static GLuint compile_shader(GLenum type, const char* src) {
 
 static AimlUIFont* bake_font(unsigned char* ttf_data, int ttf_size, float size_px) {
     AimlUIFont* f = new AimlUIFont();
-    f->ttf_data      = (unsigned char*)aiml_xmalloc(ttf_size);
+    f->ttf_data      = static_cast<unsigned char*>(aiml_xmalloc(ttf_size));
     f->ttf_size      = ttf_size;
     f->baked_size_px = size_px;
     memcpy(f->ttf_data, ttf_data, ttf_size);
 
     /* Bake at requested size into atlas */
     f->atlas_w = 512; f->atlas_h = 512;
-    unsigned char* bitmap = (unsigned char*)aiml_xcalloc(f->atlas_w * f->atlas_h, 1);
+    unsigned char* bitmap = static_cast<unsigned char*>(aiml_xcalloc(f->atlas_w * f->atlas_h, 1));
     while (true) {
         int r = stbtt_BakeFontBitmap(f->ttf_data, 0, size_px,
                                      bitmap, f->atlas_w, f->atlas_h,
                                      32, 224, f->cdata);
         if (r > 0 || f->atlas_h >= 2048) { break; }
         f->atlas_h *= 2;
-        bitmap = (unsigned char*)aiml_xrealloc(bitmap, f->atlas_w * f->atlas_h);
+        bitmap = static_cast<unsigned char*>(aiml_xrealloc(bitmap, f->atlas_w * f->atlas_h));
         memset(bitmap, 0, f->atlas_w * f->atlas_h);
     }
 
@@ -748,8 +748,8 @@ static AimlUIFont* bake_font(unsigned char* ttf_data, int ttf_size, float size_p
     int descent;
     int line_gap;
     stbtt_GetFontVMetrics(&f->info, &ascent, &descent, &line_gap);
-    f->line_height = (float)(ascent - descent + line_gap) * f->scale;
-    f->ascent_px   = (float)ascent * f->scale;  /* baseline offset from top of line box */
+    f->line_height = static_cast<float>((ascent - descent + line_gap)) * f->scale;
+    f->ascent_px   = static_cast<float>(ascent) * f->scale;  /* baseline offset from top of line box */
 
     return f;
 }
@@ -782,17 +782,17 @@ void aiml_ui_init(void) {
     glBindBuffer(GL_ARRAY_BUFFER, g_ui->vbo);
     for (int i = 0; i < 6; i++) glEnableVertexAttribArray(i);
     /* 0: pos (vec2 float) */
-    glVertexAttribPointer(0, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), (void*)offsetof(UiVertex, x));
+    glVertexAttribPointer(0, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), static_cast<void*>(offsetof(UiVertex, x)));
     /* 1: uv  (vec2 float) */
-    glVertexAttribPointer(1, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), (void*)offsetof(UiVertex, u));
+    glVertexAttribPointer(1, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), reinterpret_cast<void*>(offsetof(UiVertex, u)));
     /* 2: quad size (vec2 float: qw, qh) */
-    glVertexAttribPointer(2, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), (void*)offsetof(UiVertex, qw));
+    glVertexAttribPointer(2, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), reinterpret_cast<void*>(offsetof(UiVertex, qw)));
     /* 3: style (vec2 float: radius, border_w) */
-    glVertexAttribPointer(3, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), (void*)offsetof(UiVertex, radius));
+    glVertexAttribPointer(3, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), reinterpret_cast<void*>(offsetof(UiVertex, radius)));
     /* 4: fill color (4×u8 normalized → vec4) */
-    glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE,  sizeof(UiVertex), (void*)offsetof(UiVertex, rgba));
+    glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE,  sizeof(UiVertex), reinterpret_cast<void*>(offsetof(UiVertex, rgba)));
     /* 5: border color (4×u8 normalized → vec4) */
-    glVertexAttribPointer(5, 4, GL_UNSIGNED_BYTE, GL_TRUE,  sizeof(UiVertex), (void*)offsetof(UiVertex, border_rgba));
+    glVertexAttribPointer(5, 4, GL_UNSIGNED_BYTE, GL_TRUE,  sizeof(UiVertex), reinterpret_cast<void*>(offsetof(UiVertex, border_rgba)));
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 
@@ -886,7 +886,7 @@ void aiml_ui_end(void) {
         const float popup_h   = pp.row_h * vis_count;
         /* Flip upward if popup would exceed window bottom */
         float popup_y   = pp.by + pp.row_h;
-        if (popup_y + popup_h > (float)g_ui->win_h) {
+        if (popup_y + popup_h > static_cast<float>(g_ui->win_h)) {
             popup_y = pp.by - popup_h;
             if (popup_y < 0) { popup_y = 0; }
         }
@@ -902,14 +902,14 @@ void aiml_ui_end(void) {
         /* Enable scissor to clip rows */
         const int win_h = g_ui->win_h;
         int sc[4];
-        sc[0] = (int)(pp.bx);
-        sc[1] = win_h - (int)(popup_y + popup_h);
-        sc[2] = (int)(content_w + 0.5F);
-        sc[3] = (int)(popup_h + 0.5F);
+        sc[0] = static_cast<int>((pp.bx));
+        sc[1] = win_h - static_cast<int>((popup_y + popup_h));
+        sc[2] = static_cast<int>((content_w + 0.5F));
+        sc[3] = static_cast<int>((popup_h + 0.5F));
         push_scissor_cmd(sc);
 
         /* Draw exactly vis_count rows, offset by scroll */
-        const int first_vis = (int)(pp.scroll_offset / pp.row_h);
+        const int first_vis = static_cast<int>((pp.scroll_offset / pp.row_h));
         const float row_offset = pp.scroll_offset - first_vis * pp.row_h;
         for (int vi = 0; vi < vis_count; vi++) {
             const int i = first_vis + vi;
@@ -919,7 +919,7 @@ void aiml_ui_end(void) {
                                           pp.bx, ry, content_w, pp.row_h);
             const int32_t row_bg = (i == pp.current && !row_hot) ? pp.style.active_color
                            : row_hot                       ? pp.style.hover_color
-                                                           : (int32_t)0x00000000;
+                                                           : static_cast<int32_t>(0x00000000);
             if (row_bg) { draw_filled_rect(pp.bx, ry, content_w, pp.row_h, row_bg); }
             draw_label_in_rect(pp.opts[i].c_str(),
                                pp.bx + lp(4.0F), ry, content_w - lp(8.0F), pp.row_h,
@@ -936,7 +936,7 @@ void aiml_ui_end(void) {
             float max_scroll = fmaxf(0.0F, total_content_h - popup_h);
             const float sb_x = pp.bx + pp.bw - sb_w;
 
-            draw_filled_rect(sb_x, popup_y, sb_w, popup_h, (int32_t)0x1A1A2EFF);
+            draw_filled_rect(sb_x, popup_y, sb_w, popup_h, static_cast<int32_t>(0x1A1A2EFF));
 
             float visible_frac = fminf(1.0F, popup_h / total_content_h);
             float thumb_h = fmaxf(lp(20.0F), popup_h * visible_frac);
@@ -945,7 +945,7 @@ void aiml_ui_end(void) {
 
             bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
                                         sb_x, popup_y, sb_w, popup_h);
-            const int32_t thumb_color = sb_hot ? (int32_t)0x5555AAFF : (int32_t)0x444488FF;
+            const int32_t thumb_color = sb_hot ? static_cast<int32_t>(0x5555AAFF) : static_cast<int32_t>(0x444488FF);
             draw_widget_rect(sb_x + lp(2.0F), thumb_y, sb_w - lp(4.0F), thumb_h,
                              thumb_color, 0, 0.0F, lp(4.0F));
         }
@@ -958,7 +958,7 @@ void aiml_ui_end(void) {
     /* Upload vertices */
     glBindBuffer(GL_ARRAY_BUFFER, g_ui->vbo);
     glBufferData(GL_ARRAY_BUFFER,
-                 (GLsizeiptr)(g_ui->verts.size() * sizeof(UiVertex)),
+                 static_cast<GLsizeiptr>((g_ui->verts.size() * sizeof(UiVertex))),
                  g_ui->verts.data(), GL_STREAM_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
@@ -1043,14 +1043,14 @@ void aiml_ui_begin_grid(void* cols_buf, void* rows_buf) {
         gs.x = cell.x; gs.y = cell.y; gs.w = cell.w; gs.h = cell.h;
     } else {
         gs.x = 0; gs.y = 0;
-        gs.w = (float)g_ui->win_w; gs.h = (float)g_ui->win_h;
+        gs.w = static_cast<float>(g_ui->win_w); gs.h = static_cast<float>(g_ui->win_h);
     }
     gs.gap_h = lp(g_ui->next_gap_h);
     gs.gap_v = lp(g_ui->next_gap_v);
 
-    compute_sizes((AimlGLRawBuf*)cols_buf, gs.w, gs.gap_h,
+    compute_sizes(static_cast<AimlGLRawBuf*>(cols_buf), gs.w, gs.gap_h,
                   &gs.num_cols, gs.col_offsets, gs.col_sizes);
-    compute_sizes((AimlGLRawBuf*)rows_buf, gs.h, gs.gap_v,
+    compute_sizes(static_cast<AimlGLRawBuf*>(rows_buf), gs.h, gs.gap_v,
                   &gs.num_rows, gs.row_offsets, gs.row_sizes);
 
     /* Offset by grid origin */
@@ -1104,7 +1104,7 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
 
     if (g_ui->pending_scroll[0] != '\0') {
         /* Generate a stable ID from grid depth + col/row */
-        uint32_t sid = (uint32_t)(g_ui->grid_stack.size() * 1000 + row * 64 + col);
+        uint32_t sid = static_cast<uint32_t>((g_ui->grid_stack.size() * 1000 + row * 64 + col));
         sid = sid * 2654435761U;  /* Knuth multiplicative hash */
         cs.scroll_id = sid;
         cs.scroll_x = (strchr(g_ui->pending_scroll, 'x') != nullptr);
@@ -1138,8 +1138,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
     {
         const int32_t bg    = cur_style().bg_color;
         const int32_t bord  = cur_style().border_color;
-        uint32_t a_bg = (uint32_t)bg   & 0xFFU;
-        uint32_t a_br = (uint32_t)bord & 0xFFU;
+        uint32_t a_bg = static_cast<uint32_t>(bg)   & 0xFFU;
+        uint32_t a_br = static_cast<uint32_t>(bord) & 0xFFU;
         if (a_bg || a_br) {
             draw_widget_rect(cs.orig_x, cs.orig_y, cs.orig_w, cs.orig_h,
                              bg, bord, lp(cur_style().border_width), 0.0F);
@@ -1154,10 +1154,10 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
         const float sw = cs.scroll_y ? cs.w : cs.orig_w;   /* exclude scrollbar track area */
         const float sh = cs.scroll_x ? cs.h : cs.orig_h;
         int sc[4];
-        sc[0] = (int)(sx);
-        sc[1] = win_h - (int)(sy + sh);   /* flip Y for GL */
-        sc[2] = (int)(sw + 0.5F);
-        sc[3] = (int)(sh + 0.5F);
+        sc[0] = static_cast<int>((sx));
+        sc[1] = win_h - static_cast<int>((sy + sh));   /* flip Y for GL */
+        sc[2] = static_cast<int>((sw + 0.5F));
+        sc[3] = static_cast<int>((sh + 0.5F));
         push_scissor_cmd(sc);
     }
 }
@@ -1216,7 +1216,7 @@ void aiml_ui_end_cell(void) {
             const float sb_h = viewport_h;
 
             /* Track */
-            draw_filled_rect(sb_x, sb_y, sb_w, sb_h, (int32_t)0x1A1A2EFF);
+            draw_filled_rect(sb_x, sb_y, sb_w, sb_h, static_cast<int32_t>(0x1A1A2EFF));
 
             /* Thumb */
             float visible_frac = fminf(1.0F, viewport_h / content_h);
@@ -1234,9 +1234,9 @@ void aiml_ui_end_cell(void) {
                 ss.offset_y = rel * max_scroll_y;
             }
 
-            const int32_t thumb_color = (g_ui->active_w == sb_id) ? (int32_t)0x7777CCFF
-                                : sb_hot                     ? (int32_t)0x5555AAFF
-                                                              : (int32_t)0x444488FF;
+            const int32_t thumb_color = (g_ui->active_w == sb_id) ? static_cast<int32_t>(0x7777CCFF)
+                                : sb_hot                     ? static_cast<int32_t>(0x5555AAFF)
+                                                              : static_cast<int32_t>(0x444488FF);
             draw_widget_rect(sb_x + lp(2.0F), thumb_y, sb_w - lp(4.0F), thumb_h,
                              thumb_color, 0, 0.0F, lp(4.0F));
         }
@@ -1248,7 +1248,7 @@ void aiml_ui_end_cell(void) {
             const float sb_y = cs.orig_y + cs.orig_h - sb_h;
             const float sb_w = viewport_w;
 
-            draw_filled_rect(sb_x, sb_y, sb_w, sb_h, (int32_t)0x1A1A2EFF);
+            draw_filled_rect(sb_x, sb_y, sb_w, sb_h, static_cast<int32_t>(0x1A1A2EFF));
 
             float visible_frac = fminf(1.0F, viewport_w / content_w);
             float thumb_w = fmaxf(lp(20.0F), sb_w * visible_frac);
@@ -1264,9 +1264,9 @@ void aiml_ui_end_cell(void) {
                 ss.offset_x = rel * max_scroll_x;
             }
 
-            const int32_t thumb_color = (g_ui->active_w == sb_id_h) ? (int32_t)0x7777CCFF
-                                : sb_hot                       ? (int32_t)0x5555AAFF
-                                                                : (int32_t)0x444488FF;
+            const int32_t thumb_color = (g_ui->active_w == sb_id_h) ? static_cast<int32_t>(0x7777CCFF)
+                                : sb_hot                       ? static_cast<int32_t>(0x5555AAFF)
+                                                                : static_cast<int32_t>(0x444488FF);
             draw_widget_rect(thumb_x, sb_y + lp(2.0F), thumb_w, sb_h - lp(4.0F),
                              thumb_color, 0, 0.0F, lp(4.0F));
         }
@@ -1302,15 +1302,15 @@ void aiml_ui_set_align(const char* h, const char* v) {
 
 static AimlUIFont* active_font() {
     AimlUIStyle& s = cur_style();
-    if (s.font) { return (AimlUIFont*)s.font; }
+    if (s.font) { return static_cast<AimlUIFont*>(s.font); }
     return g_ui->default_font;
 }
 
 static uint32_t style_rgba(int32_t c, float opacity) {
     const uint32_t r = rgba_to_gl(c);
     /* Apply opacity to alpha byte */
-    const uint8_t a = (uint8_t)(((r >> 24) & 0xFF) * opacity);
-    return (r & 0x00FFFFFF) | ((uint32_t)a << 24);
+    const uint8_t a = static_cast<uint8_t>((((r >> 24) & 0xFF) * opacity));
+    return (r & 0x00FFFFFF) | (static_cast<uint32_t>(a) << 24);
 }
 
 /* Flat solid fill — radius=0, no border, no SDF corner clipping */
@@ -1345,7 +1345,7 @@ static void draw_widget_rect(float x, float y, float w, float h,
 /* Query GL texture dimensions from GL state (AimlGLTexture only stores id) */
 static void style_set_tex(GLuint* tex, int* w, int* h, void* gl_tex) {
     if (!gl_tex) { *tex = 0; *w = *h = 0; return; }
-    const GLuint id = ((AimlGLTexture*)gl_tex)->id;
+    const GLuint id = (static_cast<AimlGLTexture*>(gl_tex))->id;
     *tex = id;
 #ifdef __EMSCRIPTEN__
     /* WebGL2 has no glGetTexLevelParameter — texture size queries aren't
@@ -1359,7 +1359,7 @@ static void style_set_tex(GLuint* tex, int* w, int* h, void* gl_tex) {
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH,  &tw);
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &th);
     glBindTexture(GL_TEXTURE_2D, 0);
-    *w = (int)tw; *h = (int)th;
+    *w = static_cast<int>(tw); *h = static_cast<int>(th);
 #endif
 }
 
@@ -1384,7 +1384,7 @@ static void draw_label_in_rect(const char* text, float x, float y, float w, floa
  * state, and a caller before ui.init gets the documented 0.0. */
 float aiml_ui_measure_text(const char* text, void* preset) {
     if (!g_ui || !text) { return 0.0F; }
-    AimlUILabelStyle* const st = (AimlUILabelStyle*)preset;
+    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     AimlUIFont* const f = active_font();
     float w = f ? text_width(f, text) : 0.0F;
@@ -1394,7 +1394,7 @@ float aiml_ui_measure_text(const char* text, void* preset) {
 
 float aiml_ui_text_height(void* preset) {
     if (!g_ui) { return 0.0F; }
-    AimlUILabelStyle* const st = (AimlUILabelStyle*)preset;
+    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     AimlUIFont* const f = active_font();
     float h = f ? f->line_height : 0.0F;
@@ -1416,10 +1416,10 @@ static bool cell_clip_scissor(int out[4]) {
     const float ay = cell.y + cell.h * st.padding_y;
     float ah = cell.h * (1.0F - 2.0F * st.padding_y);
     if (aw <= 0.5F || ah <= 0.5F) { return false; }
-    out[0] = (int)ax;
-    out[1] = g_ui->win_h - (int)(ay + ah + 0.5F);   /* flip Y for GL */
-    out[2] = (int)(aw + 0.5F);
-    out[3] = (int)(ah + 0.5F);
+    out[0] = static_cast<int>(ax);
+    out[1] = g_ui->win_h - static_cast<int>((ay + ah + 0.5F));   /* flip Y for GL */
+    out[2] = static_cast<int>((aw + 0.5F));
+    out[3] = static_cast<int>((ah + 0.5F));
     return out[2] > 0 && out[3] > 0;
 }
 
@@ -1453,12 +1453,12 @@ void aiml_ui_draw_line(float x0, float y0, float x1, float y1,
 
 void aiml_ui_draw_polyline(void* pts_buf, float width, int32_t color) {
     if (!g_ui || width <= 0.0F || !pts_buf) { return; }
-    AimlGLRawBuf* const b = (AimlGLRawBuf*)pts_buf;
+    AimlGLRawBuf* const b = static_cast<AimlGLRawBuf*>(pts_buf);
     /* size is BYTES, as compute_sizes reads it -- not a count of floats. */
     const int floats = b->size / (int)sizeof(float);
     if (!b->data || floats < 4) { return; }    /* fewer than two points: nothing */
     const int pt_count = floats / 2;             /* a trailing odd float is ignored */
-    const float* const p = (const float*)b->data;
+    const float* const p = reinterpret_cast<const float*>(b->data);
     const uint32_t rgba = style_rgba(color, cur_style().opacity);
     float half = lp(width) * 0.5F;
     ensure_cmd(g_ui->white_tex, 1);
@@ -1490,7 +1490,7 @@ void aiml_ui_draw_rect(float x, float y, float w, float h, int32_t color) {
  * rounded rect, and the rounding fields would cut its corners. */
 void aiml_ui_draw_image(float x, float y, float w, float h, void* tex) {
     if (!g_ui || !tex || w <= 0.0F || h <= 0.0F) { return; }
-    AimlGLTexture* const t = (AimlGLTexture*)tex;
+    AimlGLTexture* const t = static_cast<AimlGLTexture*>(tex);
     ensure_cmd(t->id, 1);
     int sc[4];
     const bool clip = cell_clip_scissor(sc);
@@ -1505,7 +1505,7 @@ void aiml_ui_draw_image(float x, float y, float w, float h, void* tex) {
  * second one. */
 void aiml_ui_draw_text(float x, float y, const char* text, int32_t color, void* preset) {
     if (!g_ui || !text) { return; }
-    AimlUILabelStyle* const st = (AimlUILabelStyle*)preset;
+    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     AimlUIFont* const f = active_font();
     if (f) {
@@ -1524,7 +1524,7 @@ void aiml_ui_draw_text(float x, float y, const char* text, int32_t color, void* 
 
 void aiml_ui_label(const char* text, void* preset) {
     if (!text || g_ui->cell_stack.empty()) { return; }
-    AimlUILabelStyle* const st = (AimlUILabelStyle*)preset;
+    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     AimlUIFont* const f = active_font();
     const float fh = f ? f->line_height : lp(cur_style().font_size);
@@ -1553,7 +1553,7 @@ void aiml_ui_label(const char* text, void* preset) {
 
 void aiml_ui_label_colored(const char* text, int32_t color, void* preset) {
     if (!text || g_ui->cell_stack.empty()) { return; }
-    AimlUILabelStyle* const st = (AimlUILabelStyle*)preset;
+    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     AimlUIFont* const f = active_font();
     const float fh = f ? f->line_height : lp(cur_style().font_size);
@@ -1606,7 +1606,7 @@ const char* aiml_ui_password_input(const char* id, const char* buf, void* preset
 
 static const char* text_input_impl(const char* id, const char* buf, void* preset, bool masked) {
     if (!id || g_ui->cell_stack.empty()) { return buf ? buf : ""; }
-    AimlUILabelStyle* const st = (AimlUILabelStyle*)preset;
+    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     const uint32_t wid = fnv1a(id);
     /* Init buffer if not tracked */
@@ -1658,7 +1658,7 @@ static const char* display_label(const char* label) {
     static char buf[256];
     const char* const sep = strstr(label, "##");
     if (!sep) { return label; }
-    int n = (int)(sep - label);
+    int n = static_cast<int>((sep - label));
     if (n >= (int)sizeof(buf)) { n = (int)sizeof(buf) - 1; }
     memcpy(buf, label, n);
     buf[n] = '\0';
@@ -1667,7 +1667,7 @@ static const char* display_label(const char* label) {
 
 int32_t aiml_ui_button(const char* label, void* preset) {
     if (!label || g_ui->cell_stack.empty()) { return 0; }
-    AimlUIButtonStyle* const st = (AimlUIButtonStyle*)preset;
+    AimlUIButtonStyle* const st = static_cast<AimlUIButtonStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     const uint32_t wid = fnv1a(label);       /* hash uses FULL label (with ##id) */
     const char* const disp = display_label(label); /* display strips ##id */
@@ -1788,7 +1788,7 @@ int32_t aiml_ui_toggle(const char* id, int32_t value, void* preset) {
 
 int32_t aiml_ui_radio(const char* id, int32_t option, int32_t current, void* preset) {
     if (!id || g_ui->cell_stack.empty()) { return current; }
-    AimlUIButtonStyle* const st = (AimlUIButtonStyle*)preset;
+    AimlUIButtonStyle* const st = static_cast<AimlUIButtonStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     char wid_str[64]; snprintf(wid_str, 64, "%s_%d", id, option);
     const uint32_t wid = fnv1a(wid_str);
@@ -1817,14 +1817,14 @@ int32_t aiml_ui_radio(const char* id, int32_t option, int32_t current, void* pre
 
 int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* preset) {
     if (!id || g_ui->cell_stack.empty()) { return current; }
-    AimlUIButtonStyle* const st = (AimlUIButtonStyle*)preset;
+    AimlUIButtonStyle* const st = static_cast<AimlUIButtonStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
 
     const uint32_t wid = fnv1a(id);
 
     /* Read from list<string> — layout: {i32 size, i32 capacity, char** data} */
     struct StrListRaw { int32_t size; int32_t capacity; char** data; };
-    StrListRaw* const sl = (StrListRaw*)opts_list;
+    StrListRaw* const sl = static_cast<StrListRaw*>(opts_list);
     std::vector<std::string> opts;
     if (sl && sl->data) {
         for (int i = 0; i < sl->size; i++) {
@@ -1883,14 +1883,14 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         const float row_h     = bh;
         /* Limit visible rows so popup fits in window */
         int   max_vis   = 12;
-        int   win_rows  = (int)((float)g_ui->win_h / row_h) - 1;
+        int   win_rows  = static_cast<int>((static_cast<float>(g_ui->win_h) / row_h)) - 1;
         if (win_rows < 3) { win_rows = 3; }
         if (max_vis > win_rows) { max_vis = win_rows; }
         const int   vis_count = (n_opts > max_vis) ? max_vis : n_opts;
         const float popup_h   = row_h * vis_count;
         /* Flip upward if popup would exceed window bottom */
         float popup_y   = by + bh;
-        if (popup_y + popup_h > (float)g_ui->win_h) {
+        if (popup_y + popup_h > static_cast<float>(g_ui->win_h)) {
             popup_y = by - popup_h;
             if (popup_y < 0) { popup_y = 0; }
         }
@@ -1922,7 +1922,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
             open = false;
         }
         /* Determine which rows are visible */
-        const int first_vis = (int)(pp_scroll / row_h);
+        const int first_vis = static_cast<int>((pp_scroll / row_h));
         const float row_offset = pp_scroll - first_vis * row_h;
         for (int vi = 0; vi < vis_count && open; vi++) {
             const int i = first_vis + vi;
@@ -1944,7 +1944,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
             bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, popup_y, sb_w, popup_h);
             if (sb_hot && g_ui->mouse_pressed) { g_ui->active_w = sb_id; }
             if (g_ui->active_w == sb_id && g_ui->mouse_down) {
-                float visible_frac = fminf(1.0F, (float)vis_count / n_opts);
+                float visible_frac = fminf(1.0F, static_cast<float>(vis_count) / n_opts);
                 float thumb_h = fmaxf(lp(20.0F), popup_h * visible_frac);
                 float rel = (g_ui->mouse_y - popup_y - thumb_h * 0.5F) / (popup_h - thumb_h);
                 rel = fmaxf(0.0F, fminf(1.0F, rel));
@@ -1978,7 +1978,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
 
 float aiml_ui_slider(const char* id, float value, float mn, float mx, void* preset) {
     if (!id || g_ui->cell_stack.empty()) { return value; }
-    AimlUISliderStyle* const st = (AimlUISliderStyle*)preset;
+    AimlUISliderStyle* const st = static_cast<AimlUISliderStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     const uint32_t wid = fnv1a(id);
     UiCellState& cell = cur_cell();
@@ -2013,7 +2013,7 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
     float track_h;
     float track_y;
     if (track_tex && track_th > 0) {
-        const float aspect = (float)track_tw / track_th;
+        const float aspect = static_cast<float>(track_tw) / track_th;
         track_h = h * 0.55F;
         const float tw = track_h * aspect;
         (void)tw;
@@ -2026,7 +2026,7 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
         float track_r = track_h * 0.5F;
         track_y = y + h * 0.4F;
         draw_widget_rect(x, track_y, w, track_h,
-                         cur_style().border_color, (int32_t)0x00000000, 0.0F, track_r);
+                         cur_style().border_color, static_cast<int32_t>(0x00000000), 0.0F, track_r);
     }
     /* Thumb — textured sprite or rounded rect */
     const GLuint thumb_tex = st ? st->thumb_tex : 0;
@@ -2035,7 +2035,7 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
     float fval = (mx > mn) ? (value - mn) / (mx - mn) : 0.0F;
     float thumb_h = h * 0.85F;
     const float thumb_w = (thumb_tex && thumb_th > 0)
-                    ? thumb_h * ((float)thumb_tw / thumb_th)
+                    ? thumb_h * (static_cast<float>(thumb_tw) / thumb_th)
                     : h * 0.7F;
     const float tx = x + fval * (w - thumb_w);
     float ty = y + (h - thumb_h) * 0.5F;
@@ -2060,7 +2060,7 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
 }
 
 int32_t aiml_ui_slider_int(const char* id, int32_t value, int32_t mn, int32_t mx, void* preset) {
-    return (int32_t)aiml_ui_slider(id, (float)value, (float)mn, (float)mx, preset);
+    return static_cast<int32_t>(aiml_ui_slider(id, static_cast<float>(value), static_cast<float>(mn), static_cast<float>(mx), preset));
 }
 
 int32_t aiml_ui_cell_hovered(void) {
@@ -2073,7 +2073,7 @@ int32_t aiml_ui_cell_hovered(void) {
 
 float aiml_ui_drag_f32(const char* id, float value, float speed, void* preset) {
     if (!id || g_ui->cell_stack.empty()) { return value; }
-    AimlUISliderStyle* const st = (AimlUISliderStyle*)preset;
+    AimlUISliderStyle* const st = static_cast<AimlUISliderStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     const uint32_t wid = fnv1a(id);
     UiCellState& cell = cur_cell();
@@ -2112,12 +2112,12 @@ float aiml_ui_drag_f32(const char* id, float value, float speed, void* preset) {
 /* ── Visualization ────────────────────────────────────────────────────────── */
 
 void aiml_ui_progress_bar(float value, void* preset) {
-    aiml_ui_progress_bar_colored(value, (int32_t)0x44BB44FF, (int32_t)0x223322FF, preset);
+    aiml_ui_progress_bar_colored(value, static_cast<int32_t>(0x44BB44FF), static_cast<int32_t>(0x223322FF), preset);
 }
 
 void aiml_ui_progress_bar_colored(float value, int32_t fg, int32_t bg, void* preset) {
     if (g_ui->cell_stack.empty()) { return; }
-    AimlUIProgressStyle* const st = (AimlUIProgressStyle*)preset;
+    AimlUIProgressStyle* const st = static_cast<AimlUIProgressStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     UiCellState& cell = cur_cell();
     const float auto_h = lp(cur_style().font_size);
@@ -2162,7 +2162,7 @@ void aiml_ui_progress_bar_colored(float value, int32_t fg, int32_t bg, void* pre
 
 void aiml_ui_image(void* tex) {
     if (!tex || g_ui->cell_stack.empty()) { return; }
-    AimlGLTexture* const t = (AimlGLTexture*)tex;
+    AimlGLTexture* const t = static_cast<AimlGLTexture*>(tex);
     UiCellState& cell = cur_cell();
     /* Aspect-ratio preserve */
     float cw = cell.w;
@@ -2199,7 +2199,7 @@ void aiml_ui_rect(int32_t color) {
 
 void aiml_ui_rect_rounded(int32_t color, float radius, void* preset) {
     if (g_ui->cell_stack.empty()) { return; }
-    AimlUIPanelStyle* const st = (AimlUIPanelStyle*)preset;
+    AimlUIPanelStyle* const st = static_cast<AimlUIPanelStyle*>(preset);
     if (st) { g_ui->style_stack.push_back(st->base); }
     UiCellState& cell = cur_cell();
     const float cell_h_avail = cell.h - cell.cursor_y;
@@ -2235,7 +2235,7 @@ void aiml_ui_separator(void) {
     float h = lp(1.0F);
     /* Use border_color if opaque enough, else fall back to a visible default */
     int32_t col = cur_style().border_color;
-    if ((col & 0xFF) < 32) { col = (int32_t)0x6666AAFF; }
+    if ((col & 0xFF) < 32) { col = static_cast<int32_t>(0x6666AAFF); }
     draw_filled_rect(cell.x, cell.y + cell.cursor_y, cell.w, h, col);
     cell.cursor_y += h + lp(4.0F);
 }
@@ -2274,89 +2274,89 @@ void* aiml_ui_progress_style_new() { auto* const s = new AimlUIProgressStyle{}; 
 void* aiml_ui_panel_style_new()    { auto* const s = new AimlUIPanelStyle{};    s->base = capture_style(); return s; }
 
 /* ── Slider style setters ─────────────────────────────────────────────────── */
-void aiml_ui_slider_style_set_thumb(void* s, void* t)          { style_set_tex(&((AimlUISliderStyle*)s)->thumb_tex, &((AimlUISliderStyle*)s)->thumb_w, &((AimlUISliderStyle*)s)->thumb_h, t); }
-void aiml_ui_slider_style_set_track(void* s, void* t)          { style_set_tex(&((AimlUISliderStyle*)s)->track_tex, &((AimlUISliderStyle*)s)->track_w, &((AimlUISliderStyle*)s)->track_h, t); }
-void aiml_ui_slider_style_set_color(void* s, int32_t c)        { ((AimlUISliderStyle*)s)->base.color = c; }
-void aiml_ui_slider_style_set_bg_color(void* s, int32_t c)     { ((AimlUISliderStyle*)s)->base.bg_color = c; }
-void aiml_ui_slider_style_set_hover_color(void* s, int32_t c)  { ((AimlUISliderStyle*)s)->base.hover_color = c; }
-void aiml_ui_slider_style_set_active_color(void* s, int32_t c) { ((AimlUISliderStyle*)s)->base.active_color = c; }
-void aiml_ui_slider_style_set_border_color(void* s, int32_t c) { ((AimlUISliderStyle*)s)->base.border_color = c; }
-void aiml_ui_slider_style_set_corner_radius(void* s, float r)  { ((AimlUISliderStyle*)s)->base.corner_radius = r; }
-void aiml_ui_slider_style_set_border_width(void* s, float w)   { ((AimlUISliderStyle*)s)->base.border_width = w; }
-void aiml_ui_slider_style_set_font(void* s, void* f)           { ((AimlUISliderStyle*)s)->base.font = f; }
-void aiml_ui_slider_style_set_padding_x(void* s, float v)      { ((AimlUISliderStyle*)s)->base.padding_x = v; }
-void aiml_ui_slider_style_set_padding_y(void* s, float v)      { ((AimlUISliderStyle*)s)->base.padding_y = v; }
-void aiml_ui_slider_style_set_size_w(void* s, float v)         { ((AimlUISliderStyle*)s)->base.size_w = v; }
-void aiml_ui_slider_style_set_size_h(void* s, float v)         { ((AimlUISliderStyle*)s)->base.size_h = v; }
+void aiml_ui_slider_style_set_thumb(void* s, void* t)          { style_set_tex(&(static_cast<AimlUISliderStyle*>(s))->thumb_tex, &(static_cast<AimlUISliderStyle*>(s))->thumb_w, &(static_cast<AimlUISliderStyle*>(s))->thumb_h, t); }
+void aiml_ui_slider_style_set_track(void* s, void* t)          { style_set_tex(&(static_cast<AimlUISliderStyle*>(s))->track_tex, &(static_cast<AimlUISliderStyle*>(s))->track_w, &(static_cast<AimlUISliderStyle*>(s))->track_h, t); }
+void aiml_ui_slider_style_set_color(void* s, int32_t c)        { (static_cast<AimlUISliderStyle*>(s))->base.color = c; }
+void aiml_ui_slider_style_set_bg_color(void* s, int32_t c)     { (static_cast<AimlUISliderStyle*>(s))->base.bg_color = c; }
+void aiml_ui_slider_style_set_hover_color(void* s, int32_t c)  { (static_cast<AimlUISliderStyle*>(s))->base.hover_color = c; }
+void aiml_ui_slider_style_set_active_color(void* s, int32_t c) { (static_cast<AimlUISliderStyle*>(s))->base.active_color = c; }
+void aiml_ui_slider_style_set_border_color(void* s, int32_t c) { (static_cast<AimlUISliderStyle*>(s))->base.border_color = c; }
+void aiml_ui_slider_style_set_corner_radius(void* s, float r)  { (static_cast<AimlUISliderStyle*>(s))->base.corner_radius = r; }
+void aiml_ui_slider_style_set_border_width(void* s, float w)   { (static_cast<AimlUISliderStyle*>(s))->base.border_width = w; }
+void aiml_ui_slider_style_set_font(void* s, void* f)           { (static_cast<AimlUISliderStyle*>(s))->base.font = f; }
+void aiml_ui_slider_style_set_padding_x(void* s, float v)      { (static_cast<AimlUISliderStyle*>(s))->base.padding_x = v; }
+void aiml_ui_slider_style_set_padding_y(void* s, float v)      { (static_cast<AimlUISliderStyle*>(s))->base.padding_y = v; }
+void aiml_ui_slider_style_set_size_w(void* s, float v)         { (static_cast<AimlUISliderStyle*>(s))->base.size_w = v; }
+void aiml_ui_slider_style_set_size_h(void* s, float v)         { (static_cast<AimlUISliderStyle*>(s))->base.size_h = v; }
 
 /* ── Button style setters ─────────────────────────────────────────────────── */
-void aiml_ui_button_style_set_bg(void* s, void* t)             { style_set_tex(&((AimlUIButtonStyle*)s)->bg_tex, &((AimlUIButtonStyle*)s)->bg_w, &((AimlUIButtonStyle*)s)->bg_h, t); }
-void aiml_ui_button_style_set_hover(void* s, void* t)          { style_set_tex(&((AimlUIButtonStyle*)s)->hover_tex, &((AimlUIButtonStyle*)s)->hover_w, &((AimlUIButtonStyle*)s)->hover_h, t); }
-void aiml_ui_button_style_set_active(void* s, void* t)         { style_set_tex(&((AimlUIButtonStyle*)s)->active_tex, &((AimlUIButtonStyle*)s)->active_w, &((AimlUIButtonStyle*)s)->active_h, t); }
-void aiml_ui_button_style_set_color(void* s, int32_t c)        { ((AimlUIButtonStyle*)s)->base.color = c; }
-void aiml_ui_button_style_set_bg_color(void* s, int32_t c)     { ((AimlUIButtonStyle*)s)->base.bg_color = c; }
-void aiml_ui_button_style_set_hover_color(void* s, int32_t c)  { ((AimlUIButtonStyle*)s)->base.hover_color = c; }
-void aiml_ui_button_style_set_active_color(void* s, int32_t c) { ((AimlUIButtonStyle*)s)->base.active_color = c; }
-void aiml_ui_button_style_set_border_color(void* s, int32_t c) { ((AimlUIButtonStyle*)s)->base.border_color = c; }
-void aiml_ui_button_style_set_corner_radius(void* s, float r)  { ((AimlUIButtonStyle*)s)->base.corner_radius = r; }
-void aiml_ui_button_style_set_border_width(void* s, float w)   { ((AimlUIButtonStyle*)s)->base.border_width = w; }
-void aiml_ui_button_style_set_font(void* s, void* f)           { ((AimlUIButtonStyle*)s)->base.font = f; }
-void aiml_ui_button_style_set_padding_x(void* s, float v)      { ((AimlUIButtonStyle*)s)->base.padding_x = v; }
-void aiml_ui_button_style_set_padding_y(void* s, float v)      { ((AimlUIButtonStyle*)s)->base.padding_y = v; }
-void aiml_ui_button_style_set_size_w(void* s, float v)         { ((AimlUIButtonStyle*)s)->base.size_w = v; }
-void aiml_ui_button_style_set_size_h(void* s, float v)         { ((AimlUIButtonStyle*)s)->base.size_h = v; }
+void aiml_ui_button_style_set_bg(void* s, void* t)             { style_set_tex(&(static_cast<AimlUIButtonStyle*>(s))->bg_tex, &(static_cast<AimlUIButtonStyle*>(s))->bg_w, &(static_cast<AimlUIButtonStyle*>(s))->bg_h, t); }
+void aiml_ui_button_style_set_hover(void* s, void* t)          { style_set_tex(&(static_cast<AimlUIButtonStyle*>(s))->hover_tex, &(static_cast<AimlUIButtonStyle*>(s))->hover_w, &(static_cast<AimlUIButtonStyle*>(s))->hover_h, t); }
+void aiml_ui_button_style_set_active(void* s, void* t)         { style_set_tex(&(static_cast<AimlUIButtonStyle*>(s))->active_tex, &(static_cast<AimlUIButtonStyle*>(s))->active_w, &(static_cast<AimlUIButtonStyle*>(s))->active_h, t); }
+void aiml_ui_button_style_set_color(void* s, int32_t c)        { (static_cast<AimlUIButtonStyle*>(s))->base.color = c; }
+void aiml_ui_button_style_set_bg_color(void* s, int32_t c)     { (static_cast<AimlUIButtonStyle*>(s))->base.bg_color = c; }
+void aiml_ui_button_style_set_hover_color(void* s, int32_t c)  { (static_cast<AimlUIButtonStyle*>(s))->base.hover_color = c; }
+void aiml_ui_button_style_set_active_color(void* s, int32_t c) { (static_cast<AimlUIButtonStyle*>(s))->base.active_color = c; }
+void aiml_ui_button_style_set_border_color(void* s, int32_t c) { (static_cast<AimlUIButtonStyle*>(s))->base.border_color = c; }
+void aiml_ui_button_style_set_corner_radius(void* s, float r)  { (static_cast<AimlUIButtonStyle*>(s))->base.corner_radius = r; }
+void aiml_ui_button_style_set_border_width(void* s, float w)   { (static_cast<AimlUIButtonStyle*>(s))->base.border_width = w; }
+void aiml_ui_button_style_set_font(void* s, void* f)           { (static_cast<AimlUIButtonStyle*>(s))->base.font = f; }
+void aiml_ui_button_style_set_padding_x(void* s, float v)      { (static_cast<AimlUIButtonStyle*>(s))->base.padding_x = v; }
+void aiml_ui_button_style_set_padding_y(void* s, float v)      { (static_cast<AimlUIButtonStyle*>(s))->base.padding_y = v; }
+void aiml_ui_button_style_set_size_w(void* s, float v)         { (static_cast<AimlUIButtonStyle*>(s))->base.size_w = v; }
+void aiml_ui_button_style_set_size_h(void* s, float v)         { (static_cast<AimlUIButtonStyle*>(s))->base.size_h = v; }
 
 /* ── Label style setters ──────────────────────────────────────────────────── */
-void aiml_ui_label_style_set_color(void* s, int32_t c)        { ((AimlUILabelStyle*)s)->base.color = c; }
-void aiml_ui_label_style_set_bg_color(void* s, int32_t c)     { ((AimlUILabelStyle*)s)->base.bg_color = c; }
-void aiml_ui_label_style_set_hover_color(void* s, int32_t c)  { ((AimlUILabelStyle*)s)->base.hover_color = c; }
-void aiml_ui_label_style_set_active_color(void* s, int32_t c) { ((AimlUILabelStyle*)s)->base.active_color = c; }
-void aiml_ui_label_style_set_border_color(void* s, int32_t c) { ((AimlUILabelStyle*)s)->base.border_color = c; }
-void aiml_ui_label_style_set_corner_radius(void* s, float r)  { ((AimlUILabelStyle*)s)->base.corner_radius = r; }
-void aiml_ui_label_style_set_border_width(void* s, float w)   { ((AimlUILabelStyle*)s)->base.border_width = w; }
-void aiml_ui_label_style_set_font(void* s, void* f)           { ((AimlUILabelStyle*)s)->base.font = f; }
-void aiml_ui_label_style_set_padding_x(void* s, float v)      { ((AimlUILabelStyle*)s)->base.padding_x = v; }
-void aiml_ui_label_style_set_padding_y(void* s, float v)      { ((AimlUILabelStyle*)s)->base.padding_y = v; }
-void aiml_ui_label_style_set_size_w(void* s, float v)         { ((AimlUILabelStyle*)s)->base.size_w = v; }
-void aiml_ui_label_style_set_size_h(void* s, float v)         { ((AimlUILabelStyle*)s)->base.size_h = v; }
+void aiml_ui_label_style_set_color(void* s, int32_t c)        { (static_cast<AimlUILabelStyle*>(s))->base.color = c; }
+void aiml_ui_label_style_set_bg_color(void* s, int32_t c)     { (static_cast<AimlUILabelStyle*>(s))->base.bg_color = c; }
+void aiml_ui_label_style_set_hover_color(void* s, int32_t c)  { (static_cast<AimlUILabelStyle*>(s))->base.hover_color = c; }
+void aiml_ui_label_style_set_active_color(void* s, int32_t c) { (static_cast<AimlUILabelStyle*>(s))->base.active_color = c; }
+void aiml_ui_label_style_set_border_color(void* s, int32_t c) { (static_cast<AimlUILabelStyle*>(s))->base.border_color = c; }
+void aiml_ui_label_style_set_corner_radius(void* s, float r)  { (static_cast<AimlUILabelStyle*>(s))->base.corner_radius = r; }
+void aiml_ui_label_style_set_border_width(void* s, float w)   { (static_cast<AimlUILabelStyle*>(s))->base.border_width = w; }
+void aiml_ui_label_style_set_font(void* s, void* f)           { (static_cast<AimlUILabelStyle*>(s))->base.font = f; }
+void aiml_ui_label_style_set_padding_x(void* s, float v)      { (static_cast<AimlUILabelStyle*>(s))->base.padding_x = v; }
+void aiml_ui_label_style_set_padding_y(void* s, float v)      { (static_cast<AimlUILabelStyle*>(s))->base.padding_y = v; }
+void aiml_ui_label_style_set_size_w(void* s, float v)         { (static_cast<AimlUILabelStyle*>(s))->base.size_w = v; }
+void aiml_ui_label_style_set_size_h(void* s, float v)         { (static_cast<AimlUILabelStyle*>(s))->base.size_h = v; }
 
 /* ── Progress style setters ───────────────────────────────────────────────── */
-void aiml_ui_progress_style_set_fill(void* s, void* t)          { style_set_tex(&((AimlUIProgressStyle*)s)->fill_tex, &((AimlUIProgressStyle*)s)->fill_w, &((AimlUIProgressStyle*)s)->fill_h, t); }
-void aiml_ui_progress_style_set_bg_tex(void* s, void* t)        { style_set_tex(&((AimlUIProgressStyle*)s)->bg_tex, &((AimlUIProgressStyle*)s)->bg_w, &((AimlUIProgressStyle*)s)->bg_h, t); }
-void aiml_ui_progress_style_set_color(void* s, int32_t c)       { ((AimlUIProgressStyle*)s)->base.color = c; }
-void aiml_ui_progress_style_set_bg_color(void* s, int32_t c)    { ((AimlUIProgressStyle*)s)->base.bg_color = c; }
-void aiml_ui_progress_style_set_hover_color(void* s, int32_t c) { ((AimlUIProgressStyle*)s)->base.hover_color = c; }
-void aiml_ui_progress_style_set_active_color(void* s, int32_t c){ ((AimlUIProgressStyle*)s)->base.active_color = c; }
-void aiml_ui_progress_style_set_border_color(void* s, int32_t c){ ((AimlUIProgressStyle*)s)->base.border_color = c; }
-void aiml_ui_progress_style_set_corner_radius(void* s, float r) { ((AimlUIProgressStyle*)s)->base.corner_radius = r; }
-void aiml_ui_progress_style_set_border_width(void* s, float w)  { ((AimlUIProgressStyle*)s)->base.border_width = w; }
-void aiml_ui_progress_style_set_font(void* s, void* f)          { ((AimlUIProgressStyle*)s)->base.font = f; }
-void aiml_ui_progress_style_set_padding_x(void* s, float v)     { ((AimlUIProgressStyle*)s)->base.padding_x = v; }
-void aiml_ui_progress_style_set_padding_y(void* s, float v)     { ((AimlUIProgressStyle*)s)->base.padding_y = v; }
-void aiml_ui_progress_style_set_size_w(void* s, float v)        { ((AimlUIProgressStyle*)s)->base.size_w = v; }
-void aiml_ui_progress_style_set_size_h(void* s, float v)        { ((AimlUIProgressStyle*)s)->base.size_h = v; }
+void aiml_ui_progress_style_set_fill(void* s, void* t)          { style_set_tex(&(static_cast<AimlUIProgressStyle*>(s))->fill_tex, &(static_cast<AimlUIProgressStyle*>(s))->fill_w, &(static_cast<AimlUIProgressStyle*>(s))->fill_h, t); }
+void aiml_ui_progress_style_set_bg_tex(void* s, void* t)        { style_set_tex(&(static_cast<AimlUIProgressStyle*>(s))->bg_tex, &(static_cast<AimlUIProgressStyle*>(s))->bg_w, &(static_cast<AimlUIProgressStyle*>(s))->bg_h, t); }
+void aiml_ui_progress_style_set_color(void* s, int32_t c)       { (static_cast<AimlUIProgressStyle*>(s))->base.color = c; }
+void aiml_ui_progress_style_set_bg_color(void* s, int32_t c)    { (static_cast<AimlUIProgressStyle*>(s))->base.bg_color = c; }
+void aiml_ui_progress_style_set_hover_color(void* s, int32_t c) { (static_cast<AimlUIProgressStyle*>(s))->base.hover_color = c; }
+void aiml_ui_progress_style_set_active_color(void* s, int32_t c){ (static_cast<AimlUIProgressStyle*>(s))->base.active_color = c; }
+void aiml_ui_progress_style_set_border_color(void* s, int32_t c){ (static_cast<AimlUIProgressStyle*>(s))->base.border_color = c; }
+void aiml_ui_progress_style_set_corner_radius(void* s, float r) { (static_cast<AimlUIProgressStyle*>(s))->base.corner_radius = r; }
+void aiml_ui_progress_style_set_border_width(void* s, float w)  { (static_cast<AimlUIProgressStyle*>(s))->base.border_width = w; }
+void aiml_ui_progress_style_set_font(void* s, void* f)          { (static_cast<AimlUIProgressStyle*>(s))->base.font = f; }
+void aiml_ui_progress_style_set_padding_x(void* s, float v)     { (static_cast<AimlUIProgressStyle*>(s))->base.padding_x = v; }
+void aiml_ui_progress_style_set_padding_y(void* s, float v)     { (static_cast<AimlUIProgressStyle*>(s))->base.padding_y = v; }
+void aiml_ui_progress_style_set_size_w(void* s, float v)        { (static_cast<AimlUIProgressStyle*>(s))->base.size_w = v; }
+void aiml_ui_progress_style_set_size_h(void* s, float v)        { (static_cast<AimlUIProgressStyle*>(s))->base.size_h = v; }
 
 /* ── Panel style setters ──────────────────────────────────────────────────── */
-void aiml_ui_panel_style_set_bg_tex(void* s, void* t)          { style_set_tex(&((AimlUIPanelStyle*)s)->bg_tex, &((AimlUIPanelStyle*)s)->bg_w, &((AimlUIPanelStyle*)s)->bg_h, t); }
-void aiml_ui_panel_style_set_color(void* s, int32_t c)         { ((AimlUIPanelStyle*)s)->base.color = c; }
-void aiml_ui_panel_style_set_bg_color(void* s, int32_t c)      { ((AimlUIPanelStyle*)s)->base.bg_color = c; }
-void aiml_ui_panel_style_set_hover_color(void* s, int32_t c)   { ((AimlUIPanelStyle*)s)->base.hover_color = c; }
-void aiml_ui_panel_style_set_active_color(void* s, int32_t c)  { ((AimlUIPanelStyle*)s)->base.active_color = c; }
-void aiml_ui_panel_style_set_border_color(void* s, int32_t c)  { ((AimlUIPanelStyle*)s)->base.border_color = c; }
-void aiml_ui_panel_style_set_corner_radius(void* s, float r)   { ((AimlUIPanelStyle*)s)->base.corner_radius = r; }
-void aiml_ui_panel_style_set_border_width(void* s, float w)    { ((AimlUIPanelStyle*)s)->base.border_width = w; }
-void aiml_ui_panel_style_set_font(void* s, void* f)            { ((AimlUIPanelStyle*)s)->base.font = f; }
-void aiml_ui_panel_style_set_padding_x(void* s, float v)       { ((AimlUIPanelStyle*)s)->base.padding_x = v; }
-void aiml_ui_panel_style_set_padding_y(void* s, float v)       { ((AimlUIPanelStyle*)s)->base.padding_y = v; }
-void aiml_ui_panel_style_set_size_w(void* s, float v)          { ((AimlUIPanelStyle*)s)->base.size_w = v; }
-void aiml_ui_panel_style_set_size_h(void* s, float v)          { ((AimlUIPanelStyle*)s)->base.size_h = v; }
+void aiml_ui_panel_style_set_bg_tex(void* s, void* t)          { style_set_tex(&(static_cast<AimlUIPanelStyle*>(s))->bg_tex, &(static_cast<AimlUIPanelStyle*>(s))->bg_w, &(static_cast<AimlUIPanelStyle*>(s))->bg_h, t); }
+void aiml_ui_panel_style_set_color(void* s, int32_t c)         { (static_cast<AimlUIPanelStyle*>(s))->base.color = c; }
+void aiml_ui_panel_style_set_bg_color(void* s, int32_t c)      { (static_cast<AimlUIPanelStyle*>(s))->base.bg_color = c; }
+void aiml_ui_panel_style_set_hover_color(void* s, int32_t c)   { (static_cast<AimlUIPanelStyle*>(s))->base.hover_color = c; }
+void aiml_ui_panel_style_set_active_color(void* s, int32_t c)  { (static_cast<AimlUIPanelStyle*>(s))->base.active_color = c; }
+void aiml_ui_panel_style_set_border_color(void* s, int32_t c)  { (static_cast<AimlUIPanelStyle*>(s))->base.border_color = c; }
+void aiml_ui_panel_style_set_corner_radius(void* s, float r)   { (static_cast<AimlUIPanelStyle*>(s))->base.corner_radius = r; }
+void aiml_ui_panel_style_set_border_width(void* s, float w)    { (static_cast<AimlUIPanelStyle*>(s))->base.border_width = w; }
+void aiml_ui_panel_style_set_font(void* s, void* f)            { (static_cast<AimlUIPanelStyle*>(s))->base.font = f; }
+void aiml_ui_panel_style_set_padding_x(void* s, float v)       { (static_cast<AimlUIPanelStyle*>(s))->base.padding_x = v; }
+void aiml_ui_panel_style_set_padding_y(void* s, float v)       { (static_cast<AimlUIPanelStyle*>(s))->base.padding_y = v; }
+void aiml_ui_panel_style_set_size_w(void* s, float v)          { (static_cast<AimlUIPanelStyle*>(s))->base.size_w = v; }
+void aiml_ui_panel_style_set_size_h(void* s, float v)          { (static_cast<AimlUIPanelStyle*>(s))->base.size_h = v; }
 
 /* ── Style ────────────────────────────────────────────────────────────────── */
 
 void aiml_ui_push_style(void* style_ptr) {
     if (!style_ptr) { return; }
     if (!g_ui) { aiml_ui_init(); }
-    AimlUIStyle* const s = (AimlUIStyle*)style_ptr;
+    AimlUIStyle* const s = static_cast<AimlUIStyle*>(style_ptr);
     g_ui->style_stack.push_back(*s);
 }
 
@@ -2367,24 +2367,24 @@ void aiml_ui_pop_style(void) {
 
 void aiml_ui_set_default_style(void* style_ptr) {
     if (!style_ptr || !g_ui) { return; }
-    g_ui->style_stack[0] = *(AimlUIStyle*)style_ptr;
+    g_ui->style_stack[0] = *static_cast<AimlUIStyle*>(style_ptr);
 }
 
 void aiml_ui_copy_current_style(void* out) {
     if (!out) { return; }
     if (!g_ui) { aiml_ui_init(); }
-    *(AimlUIStyle*)out = g_ui->style_stack.back();
+    *static_cast<AimlUIStyle*>(out) = g_ui->style_stack.back();
 }
 
 /* ── Font ─────────────────────────────────────────────────────────────────── */
 
 void* aiml_ui_load_font(void* path_ptr, float size) {
     if (!path_ptr) { return nullptr; }
-    const char* const path = (const char*)path_ptr;
+    const char* const path = static_cast<const char*>(path_ptr);
     FILE* const f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "[ui] load_font: cannot open %s\n", path); return nullptr; }
-    fseek(f, 0, SEEK_END); const int sz = (int)ftell(f); fseek(f, 0, SEEK_SET);
-    unsigned char* const data = (unsigned char*)malloc(sz);
+    fseek(f, 0, SEEK_END); const int sz = static_cast<int>(ftell(f)); fseek(f, 0, SEEK_SET);
+    unsigned char* const data = static_cast<unsigned char*>(malloc(sz));
     if (!data) { fclose(f); return nullptr; }
     fread(data, 1, sz, f); fclose(f);
     AimlUIFont* const font = bake_font(data, sz, size * cur_dpi());
@@ -2406,8 +2406,8 @@ void* aiml_ui_load_font_default(float size) {
     for (int i = 0; candidates[i]; i++) {
         FILE* const f = fopen(candidates[i], "rb");
         if (!f) { continue; }
-        fseek(f, 0, SEEK_END); int sz = (int)ftell(f); fseek(f, 0, SEEK_SET);
-        unsigned char* data = (unsigned char*)aiml_xmalloc(sz);
+        fseek(f, 0, SEEK_END); int sz = static_cast<int>(ftell(f)); fseek(f, 0, SEEK_SET);
+        unsigned char* data = static_cast<unsigned char*>(aiml_xmalloc(sz));
         fread(data, 1, sz, f); fclose(f);
         AimlUIFont* const font = bake_font(data, sz, size);
         free(data);
@@ -2420,7 +2420,7 @@ void* aiml_ui_load_font_default(float size) {
 /* Bake a new font at a different size from an existing font's TTF data. */
 void* aiml_ui_bake_font_for_size(void* base_font, float size_px) {
     if (!base_font || size_px <= 0.0F) { return nullptr; }
-    AimlUIFont* const base = (AimlUIFont*)base_font;
+    AimlUIFont* const base = static_cast<AimlUIFont*>(base_font);
     if (!base->ttf_data || base->ttf_size <= 0) { return nullptr; }
     return bake_font(base->ttf_data, base->ttf_size, size_px);
 }
@@ -2428,7 +2428,7 @@ void* aiml_ui_bake_font_for_size(void* base_font, float size_px) {
 /* Free a font previously created by bake_font / aiml_ui_bake_font_for_size. */
 void aiml_ui_free_font(void* font) {
     if (!font) { return; }
-    AimlUIFont* const f = (AimlUIFont*)font;
+    AimlUIFont* const f = static_cast<AimlUIFont*>(font);
     if (f->ttf_data) { free(f->ttf_data); f->ttf_data = nullptr; }
     if (f->atlas_tex) { glDeleteTextures(1, &f->atlas_tex); f->atlas_tex = 0; }
     delete f;
@@ -2436,7 +2436,7 @@ void aiml_ui_free_font(void* font) {
 
 void aiml_ui_set_default_font(void* font) {
     if (!g_ui) { aiml_ui_init(); }
-    g_ui->default_font = (AimlUIFont*)font;
+    g_ui->default_font = static_cast<AimlUIFont*>(font);
     /* Also update style stack default */
     if (!g_ui->style_stack.empty()) { g_ui->style_stack[0].font = font; }
 }
@@ -2464,7 +2464,7 @@ int32_t aiml_ui_begin_notebook(const char* id) {
         float cx = cell.x;
         const float cy = cell.y + cell.cursor_y;
 
-        for (int i = 0; i < (int)nb.labels.size(); i++) {
+        for (int i = 0; i < static_cast<int>(nb.labels.size()); i++) {
             float tw = f ? text_width(f, nb.labels[i].c_str()) : 60.0F;
             const float tab_w = tw + px * 2;
             const bool is_active = (i == nb.active_tab);
@@ -2495,8 +2495,8 @@ int32_t aiml_ui_begin_notebook(const char* id) {
             const bool rm_active = (g_ui->active_w == rm_wid && rm_hot);
             const bool rm_hover  = rm_hot && !rm_active;
             int32_t rm_bg;
-            if (rm_active)     { rm_bg = (int32_t)0xCC3333FFU; }
-            else if (rm_hover) { rm_bg = (int32_t)0x993333FFU; }
+            if (rm_active)     { rm_bg = static_cast<int32_t>(0xCC3333FFU); }
+            else if (rm_hover) { rm_bg = static_cast<int32_t>(0x993333FFU); }
             else               { rm_bg = cur_style().bg_color; }
             draw_widget_rect(cx, cy, minus_w, tab_h, rm_bg,
                              cur_style().border_color,
@@ -2510,8 +2510,8 @@ int32_t aiml_ui_begin_notebook(const char* id) {
     }
 
     /* Clamp active tab to valid range */
-    if (nb.active_tab >= (int)nb.labels.size() && !nb.labels.empty()) {
-        nb.active_tab = (int)nb.labels.size() - 1;
+    if (nb.active_tab >= static_cast<int>(nb.labels.size()) && !nb.labels.empty()) {
+        nb.active_tab = static_cast<int>(nb.labels.size()) - 1;
     }
     if (nb.active_tab < 0) { nb.active_tab = 0; }
 

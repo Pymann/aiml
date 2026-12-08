@@ -88,7 +88,7 @@ static FnTypeInfo parseFnType(const std::string& typeName) {
     // Find the last ":" at angle-bracket depth 0 — that separates params from return type
     int depth = 0;
     int retSep = -1;
-    for (int i = 0; i < (int)inner.size(); ++i) {
+    for (int i = 0; i < static_cast<int>(inner.size()); ++i) {
         if      (inner[i] == '<') { ++depth; }
         else if (inner[i] == '>') { --depth; }
         else if (inner[i] == ':' && depth == 0) { retSep = i; }
@@ -360,7 +360,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     // Static walk: which segment's value is a group interface?
                     std::string ty = receiverSym->typeName;
                     int giAt = groupInterfaceOf(ty).empty() ? -2 : -1;   // -1 = the base itself
-                    for (int k = 0; giAt == -2 && k + 1 < (int)segs.size(); ++k) {
+                    for (int k = 0; giAt == -2 && k + 1 < static_cast<int>(segs.size()); ++k) {
                         std::string cls = ty;
                         if ((cls.rfind("ptr<", 0) == 0 || cls.rfind("ref<", 0) == 0) && cls.back() == '>') { cls = cls.substr(4, cls.size() - 5); }
                         std::string key = ctx.classes.count(cls) ? cls : ctx.qualify(cls);
@@ -387,7 +387,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                             }
                         }
                         const std::string& exp = segs[giAt + 1];
-                        if (giAt + 2 < (int)segs.size()) {
+                        if (giAt + 2 < static_cast<int>(segs.size())) {
                             std::string iface;
                             for (const auto& e : ctx.groupInterfaces[gq].exports) { if (e.first == exp) { iface = e.second; } }
                             if (!iface.empty()) {
@@ -1537,7 +1537,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             const auto& iface = ifaceIt->second;
             int slot = -1;
             for (size_t i = 0; i < iface.methods.size(); ++i) {
-                if (iface.methods[i].name == methodName) { slot = (int)i; break; }
+                if (iface.methods[i].name == methodName) { slot = static_cast<int>(i); break; }
             }
             if (slot < 0) {
                 LOG_ERROR(ctx.fmtLoc(call->sourceNode) +
@@ -1867,7 +1867,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             // spec/71 §1.3: take the last element; an empty buffer raises IndexOutOfBoundsException.
             if (!elemTy) { LOG_ERROR(ctx.fmtLoc() + "buffer<T>.pop: unknown elem type " + elemName); return ctx.ir_gen->getInt32(0); }
             llvm::DataLayout dl(ctx.module().getDataLayout());
-            const uint32_t esz = (uint32_t)dl.getTypeAllocSize(elemTy);
+            const uint32_t esz = static_cast<uint32_t>(dl.getTypeAllocSize(elemTy));
             llvm::Value* const szPtr = ctx.builder.CreateStructGEP(bufTy, buf, 0, "sz_ptr");
             llvm::Value* const bytes = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), szPtr, "buf_bytes");
             llvm::Value* const n     = esz > 1 ? ctx.builder.CreateSDiv(bytes, ctx.builder.getInt32(esz), "buf_n") : bytes;
@@ -2106,7 +2106,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              llvm::Value* dl = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
              ListImpl::checkCapacityLazy(ctx, dl, [&]() {
                  return ctx.builder.CreateAdd(ListImpl::getSize(ctx, dl),
-                                              ctx.builder.getInt32((int32_t)lit->elements.size()), "cap_ext_lit"); });
+                                              ctx.builder.getInt32(static_cast<int32_t>(lit->elements.size())), "cap_ext_lit"); });
              std::string recv = call->functionName.substr(0, call->functionName.rfind('.'));
              for (auto& elem : lit->elements) {
                  if (!elem) { continue; }
@@ -2603,12 +2603,12 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                              auto sci = ctx.classes.find(srcSym->typeName);
                              if (sci != ctx.classes.end() && sci->second.type) {
                                  llvm::DataLayout dl(ctx.module().getDataLayout());
-                                 boxSz = (int64_t)dl.getTypeAllocSize(sci->second.type);
+                                 boxSz = static_cast<int64_t>(dl.getTypeAllocSize(sci->second.type));
                              }
                              llvm::Function* const mallocF = ctx.getFunction("malloc", i8pT, {ctx.getSizeType()});
-                             llvm::Value* const heapBox = ctx.builder.CreateCall(mallocF, {ctx.getSizeConst((uint64_t)boxSz)}, "iface_box");
+                             llvm::Value* const heapBox = ctx.builder.CreateCall(mallocF, {ctx.getSizeConst(static_cast<uint64_t>(boxSz))}, "iface_box");
                              llvm::Function* const memcpyF = ctx.getFunction("memcpy", i8pT, {i8pT, i8pT, ctx.getSizeType()});
-                             ctx.builder.CreateCall(memcpyF, {heapBox, stackAddr, ctx.getSizeConst((uint64_t)boxSz)});
+                             ctx.builder.CreateCall(memcpyF, {heapBox, stackAddr, ctx.getSizeConst(static_cast<uint64_t>(boxSz))});
                              consumeLocalDrop(call->args[0].get());   // moved onto the heap — source must not free
                              pushVal = heapBox;
                              srcTy = "ptr<" + srcTy + ">";
@@ -2849,7 +2849,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      llvm::Value* const dataP = ctx.builder.CreateLoad(i8p,
                          ctx.builder.CreateStructGEP(lstTy, listP, 2, "rm_dataPtr"), "rm_dataBase");
                      llvm::Value* const slot = ctx.builder.CreateInBoundsGEP(fatTy, dataP, idxV, "rm_fatslot");
-                     const int mc = (int)ctx.interfaces[listElemName.substr(4, listElemName.size() - 5)].methods.size();
+                     const int mc = static_cast<int>(ctx.interfaces[listElemName.substr(4, listElemName.size() - 5)].methods.size());
                      ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
                          {i8p, ctx.builder.getInt32Ty()}), { slot, ctx.builder.getInt32(mc) });
                  }
@@ -3201,7 +3201,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              } else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>'
                         && ctx.interfaces.count(vName.substr(4, vName.size() - 5))) {
                  relKind = 6;   // owning interface fat pointer → vtable free slot
-                 relN = (int)ctx.interfaces[vName.substr(4, vName.size() - 5)].methods.size();
+                 relN = static_cast<int>(ctx.interfaces[vName.substr(4, vName.size() - 5)].methods.size());
              } else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>') {
                  std::string boxed = vName.substr(4, vName.size() - 5);
                  auto bci = ctx.classes.find(boxed);
@@ -3570,8 +3570,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             if (ci.type) {
                 llvm::DataLayout dl(ctx.module().getDataLayout());
                 auto* const sl  = dl.getStructLayout(llvm::cast<llvm::StructType>(ci.type));
-                keyOffset = (int32_t)sl->getElementOffset((unsigned)pkMember.index);
-                keySize   = (int32_t)dl.getTypeAllocSize(pkMember.type);
+                keyOffset = static_cast<int32_t>(sl->getElementOffset(static_cast<unsigned>(pkMember.index)));
+                keySize   = static_cast<int32_t>(dl.getTypeAllocSize(pkMember.type));
             }
             const int32_t isStr = (pkMember.typeName == "string") ? 1 : 0;
 
@@ -3712,7 +3712,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     // For list<i32> we'd need intToString per elem — TODO.
                     std::string inner = fTy.substr(5, fTy.size() - 6);
                     if (inner != "string") { return; }  // V1: only list<string>
-                    llvm::StructType* lstTy = (llvm::StructType*)ctx.getLLVMType(fTy);
+                    llvm::StructType* lstTy = static_cast<llvm::StructType*>(ctx.getLLVMType(fTy));
                     // spec/61 §5: a memV3 list FIELD holds the handle POINTER — load it before the
                     // GEPs, else the handle-pointer bytes are read as {size,data} → null/garbage crash
                     // (test_db_indexed_list_field).
@@ -3962,7 +3962,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             ctx.builder.CreateCall(idxRm, {idxHandle, fStr, keyVal});
                         } else if (fTy.rfind("list<", 0) == 0 &&
                                    fTy.substr(5, fTy.size() - 6) == "string") {
-                            llvm::StructType* const lstTy = (llvm::StructType*)ctx.getLLVMType(fTy);
+                            llvm::StructType* const lstTy = static_cast<llvm::StructType*>(ctx.getLLVMType(fTy));
                             llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(lstTy, fldGep, 0);
                             llvm::Value* const dataPtr = ctx.builder.CreateStructGEP(lstTy, fldGep, 2);
                             llvm::Value* const size    = ctx.builder.CreateLoad(i32, sizePtr);
@@ -4419,7 +4419,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         int64_t elemSize = ctx.ptrStride();   // spec/61 §5.7
         if (ctx.classes.count(elemName) && ctx.classes[elemName].type) {
             llvm::DataLayout dl(ctx.module().getDataLayout());
-            elemSize = (int64_t)dl.getTypeAllocSize(ctx.classes[elemName].type);
+            elemSize = static_cast<int64_t>(dl.getTypeAllocSize(ctx.classes[elemName].type));
         }
 
         if (methodName == "append" && call->args.size() >= 2) {
@@ -5459,7 +5459,7 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
     std::sort(sortedFields.begin(), sortedFields.end(),
               [](auto& a, auto& b){ return a.second.index < b.second.index; });
 
-    const int numFields = (int)sortedFields.size();
+    const int numFields = static_cast<int>(sortedFields.size());
     if (numFields == 0) { return ctx.ir_gen->getInt32(0); }
 
     // Compute byte offsets via DataLayout
@@ -5524,7 +5524,7 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
         // on it plays no part, like on `positional`.
         if (!fmem.alias.empty() && fname != "positional" && fname != "given") {
             const std::string& al = fmem.alias;
-            bool usable = !al.empty() && (std::isalpha((unsigned char)al[0]) || al[0] == '_');
+            bool usable = !al.empty() && (std::isalpha(static_cast<unsigned char>(al[0])) || al[0] == '_');
             for (char ch : al) {
                 if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '-')) { usable = false; }
             }
@@ -5556,7 +5556,7 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
         ctx.builder.CreateStore(ctx.builder.CreateGlobalString(flagName), namePtr);
         ctx.builder.CreateStore(ctx.builder.CreateGlobalString(fname), realPtr);
         ctx.builder.CreateStore(ctx.builder.getInt32(tc), typePtr);
-        ctx.builder.CreateStore(ctx.builder.getInt32((int)byteOffset), offsetPtr);
+        ctx.builder.CreateStore(ctx.builder.getInt32(static_cast<int>(byteOffset)), offsetPtr);
     }
 
     // Get struct alloca (the variable's storage)
@@ -5642,7 +5642,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
     const bool hasEid = (fnTy->getNumParams() > 0 &&
                    fnTy->getParamType(0)->isIntegerTy(32));
 
-    const int numStoreArgs = (int)call->args.size() - 1;
+    const int numStoreArgs = static_cast<int>(call->args.size()) - 1;
     if (numStoreArgs < 1) {
         LOG_ERROR(ctx.fmtLoc() + "db.run_system: need at least one store argument");
         return ctx.ir_gen->getInt32(0);
@@ -5653,7 +5653,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
 
     // Resolve store pointers (load from variable alloca)
     std::vector<llvm::Value*> storePtrs;
-    for (int i = 1; i < (int)call->args.size(); i++) {
+    for (int i = 1; i < static_cast<int>(call->args.size()); i++) {
         if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[i].get())) {
             Symbol* const sym = resolveVariable(varE->name);
             if (sym) {

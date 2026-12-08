@@ -80,7 +80,7 @@ extern "C" int32_t aiml_map_keys_fill(void* mapPtr, void* out) {
     }
     std::sort(keys.begin(), keys.end(), [](const char* a, const char* b) { return std::strcmp(a, b) < 0; });
     for (const char* k : keys) { aiml_list_push_str_copy(out, k, std::strlen(k)); }
-    return (int32_t)keys.size();
+    return static_cast<int32_t>(keys.size());
 }
 
 // ── spec/71 §5: .capacity — an optional maximum element count per container ──────────────
@@ -116,7 +116,7 @@ extern "C" int32_t aiml_cap_set(const void* c, int32_t n, int32_t len) {
     std::lock_guard<std::mutex> g(capMutex());
     auto& t = capTable();
     if (n == 0) { t.erase(c); } else { t[c] = n; }
-    aiml_cap_active = (int32_t)t.size();
+    aiml_cap_active = static_cast<int32_t>(t.size());
     return 0;
 }
 
@@ -132,7 +132,7 @@ extern "C" void aiml_cap_forget(const void* c) {
     if (!c || aiml_cap_active == 0) { return; }
     std::lock_guard<std::mutex> g(capMutex());
     capTable().erase(c);
-    aiml_cap_active = (int32_t)capTable().size();
+    aiml_cap_active = static_cast<int32_t>(capTable().size());
 }
 
 // F71-6: a copy keeps the maximum.

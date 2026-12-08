@@ -432,7 +432,7 @@ void Compiler::consumeStringTemp(llvm::Value* v) {
     consumeStatementTemp(ctx, v, false);
     for (auto& frame : ctx.stmtTempStack) {
         for (size_t i = 0; i < frame.size(); ) {
-            if (frame[i] == v) { frame.erase(frame.begin() + (long)i); }
+            if (frame[i] == v) { frame.erase(frame.begin() + static_cast<long>(i)); }
             else { ++i; }
         }
     }
@@ -570,27 +570,27 @@ void Compiler::classifyListElem(const std::string& elemName, int& elemKind, int6
         if (ctx.interfaces.count(boxed)) {
             elemKind = 6;
             llvm::Type* const et = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
-            elemSize = et ? (int64_t)ctx.module().getDataLayout().getTypeAllocSize(et)
+            elemSize = et ? static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(et))
                           : 2 * ctx.ptrStride();   // fat pointer {obj, vtable}
-            serNodesCount = (int32_t)ctx.interfaces[boxed].methods.size();   // vtable free-slot index
+            serNodesCount = static_cast<int32_t>(ctx.interfaces[boxed].methods.size());   // vtable free-slot index
         } else {
             auto ci = ctx.classes.find(boxed);
             if (ci != ctx.classes.end()) { serNodes = ci->second.serNodesVar; serNodesCount = ci->second.serNodesCount; }
         }
     } else if (ctx.memV3 && ctx.isMemV3ContainerHandle(elemName)) {
         elemKind = 5;
-        elemSize = (int64_t)ctx.module().getDataLayout().getPointerSize();
-        int nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = (int32_t)nc;
+        elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getPointerSize());
+        int nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = static_cast<int32_t>(nc);
     } else {
         auto ci = ctx.classes.find(elemName);
         if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar && ci->second.type) {
             elemKind = 2;
             serNodes = ci->second.serNodesVar; serNodesCount = ci->second.serNodesCount;
-            elemSize = (int64_t)ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
+            elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(ci->second.type));
         } else {
             elemKind = 0;
             llvm::Type* const et = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
-            elemSize = et ? (int64_t)ctx.module().getDataLayout().getTypeAllocSize(et)
+            elemSize = et ? static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(et))
                           : ctx.ptrStride();
         }
     }
@@ -915,8 +915,8 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
             elemKind = 6;
             elemTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
             if (!elemTy) { elemTy = i8p; }
-            elemSize = (int64_t)ctx.module().getDataLayout().getTypeAllocSize(elemTy);
-            serNodesCount = (int32_t)ctx.interfaces[boxed].methods.size();   // vtable free-slot index
+            elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(elemTy));
+            serNodesCount = static_cast<int32_t>(ctx.interfaces[boxed].methods.size());   // vtable free-slot index
         } else {
             auto ci = ctx.classes.find(boxed);
             if (ci != ctx.classes.end()) { serNodes = ci->second.serNodesVar; serNodesCount = ci->second.serNodesCount; }
@@ -928,20 +928,20 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
         // its handle-rooted descriptor (aiml_ser_free_decoded → LIST_PTR/MAP_PTR/BUFFER_PTR fre →
         // decref the inner handle, recursively freeing at its rc 0).
         elemKind = 5;
-        elemSize = (int64_t)ctx.module().getDataLayout().getPointerSize();
-        int nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = (int32_t)nc;
+        elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getPointerSize());
+        int nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = static_cast<int32_t>(nc);
         elemTy = i8p;
     } else {
         auto ci = ctx.classes.find(elemName);
         if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar && ci->second.type) {
             elemKind = 2;
             serNodes = ci->second.serNodesVar; serNodesCount = ci->second.serNodesCount;
-            elemSize = (int64_t)ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
+            elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(ci->second.type));
             elemTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
         } else {
             elemKind = 0;
             elemTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
-            elemSize = elemTy ? (int64_t)ctx.module().getDataLayout().getTypeAllocSize(elemTy) : 8;
+            elemSize = elemTy ? static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(elemTy)) : 8;
         }
     }
     if (!elemTy) { elemTy = i8p; }
@@ -1178,19 +1178,19 @@ void Compiler::classifyMapKV(const std::string& kName, const std::string& vName,
                              llvm::GlobalVariable*& valNodes, int32_t& valNodesCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     keyKind = (kName == "string") ? 1 : 0;
-    keyStride = (kName == "string") ? 8 : (int64_t)dl.getTypeAllocSize(kTy);
+    keyStride = (kName == "string") ? 8 : static_cast<int64_t>(dl.getTypeAllocSize(kTy));
     valNodes = nullptr; valNodesCount = 0;
     if (vName == "string") { valKind = 1; valStride = 8; }
-    else if (ctx.isMemV3ContainerHandle(vName)) { valKind = 4; valStride = (int64_t)dl.getPointerSize(); }
+    else if (ctx.isMemV3ContainerHandle(vName)) { valKind = 4; valStride = static_cast<int64_t>(dl.getPointerSize()); }
     else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>' && ctx.interfaces.count(vName.substr(4, vName.size() - 5))) {
-        valKind = 6; valStride = (int64_t)dl.getTypeAllocSize(vTyRaw);   // fat pointer
-        valNodesCount = (int32_t)ctx.interfaces[vName.substr(4, vName.size() - 5)].methods.size();
+        valKind = 6; valStride = static_cast<int64_t>(dl.getTypeAllocSize(vTyRaw));   // fat pointer
+        valNodesCount = static_cast<int32_t>(ctx.interfaces[vName.substr(4, vName.size() - 5)].methods.size());
     }
     else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>' && ctx.classes.count(vName.substr(4, vName.size() - 5))
              && !ctx.classGroupContainers.count(vName.substr(4, vName.size() - 5))
              && !ctx.cascadeClasses.count(vName.substr(4, vName.size() - 5))) {
         // owning box value: drop frees fields + shell (valKind 5)
-        valKind = 5; valStride = (int64_t)dl.getPointerSize();
+        valKind = 5; valStride = static_cast<int64_t>(dl.getPointerSize());
         auto bci = ctx.classes.find(vName.substr(4, vName.size() - 5));
         if (bci->second.hasHeapFields && bci->second.serNodesVar) { valNodes = bci->second.serNodesVar; valNodesCount = bci->second.serNodesCount; }
     }
@@ -1207,9 +1207,9 @@ void Compiler::classifyMapKV(const std::string& kName, const std::string& vName,
         auto ci = ctx.classes.find(vName);
         if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar && ci->second.type) {
             valKind = 2; valNodes = ci->second.serNodesVar; valNodesCount = ci->second.serNodesCount;
-            valStride = (int64_t)dl.getTypeAllocSize(ci->second.type);
+            valStride = static_cast<int64_t>(dl.getTypeAllocSize(ci->second.type));
         } else {
-            valKind = 0; valStride = (int64_t)dl.getTypeAllocSize(vTyRaw);
+            valKind = 0; valStride = static_cast<int64_t>(dl.getTypeAllocSize(vTyRaw));
         }
     }
 
@@ -1370,7 +1370,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
         // Populate the fresh handle with one put per entry, mirroring the inline path (line ~1594).
         auto* const dictLit = dynamic_cast<DictLiteralExpr*>(iv);
         int initCap = 4;
-        if (dictLit && (int)dictLit->entriesExpr.size() > initCap) { initCap = (int)dictLit->entriesExpr.size(); }
+        if (dictLit && static_cast<int>(dictLit->entriesExpr.size()) > initCap) { initCap = static_cast<int>(dictLit->entriesExpr.size()); }
         MapImpl::initMap(ctx, handle, kTy, vTyRaw, initCap);
         if (dictLit && !dictLit->entriesExpr.empty()) {
             auto* const mapStructTy = MapImpl::getMapStructType(ctx, kTy, vTyRaw);
@@ -1379,7 +1379,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
                 if (kName == "string") {
                     kVal = ctx.builder.CreateGlobalString(keyStr, "mlit_k");
                 } else if (kName == "i32") {
-                    kVal = ctx.builder.getInt32((int32_t)std::stoll(keyStr));
+                    kVal = ctx.builder.getInt32(static_cast<int32_t>(std::stoll(keyStr)));
                 } else if (kName == "i64") {
                     kVal = ctx.builder.getInt64(std::stoll(keyStr));
                 } else if (ctx.enums.count(kName) || ctx.enums.count(ctx.qualify(kName))) {
@@ -1391,7 +1391,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
                                   "' has no value named '" + keyStr + "'");
                         continue;
                     }
-                    kVal = ctx.builder.getInt32((int32_t)it->second);
+                    kVal = ctx.builder.getInt32(static_cast<int32_t>(it->second));
                 } else {
                     LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + "map literal: key type '" + kName +
                               "' not supported yet");
@@ -1760,7 +1760,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
         if (!decl->initialValue) {
             // No initializer: allocate a fresh, default-initialised model (refcount 1).
             const uint64_t allocSize = (ci != ctx.classes.end() && ci->second.padded_size > 0)
-                ? (uint64_t)ci->second.padded_size
+                ? static_cast<uint64_t>(ci->second.padded_size)
                 : ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
             llvm::Function* const allocFn = ctx.getFunction("aiml_model_alloc", i8p, { ctx.getSizeType() });
             objPtr = ctx.builder.CreateCall(allocFn, { ctx.getSizeConst(allocSize) }, "refmodel_alloc");
@@ -1807,7 +1807,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 // ptr<T> → shared<T>: realloc into [rc=1|fields], move fields, free old block raw.
                 // Size from the BARE class T (`ci` above already resolved it).
                 const uint64_t allocSize = (ci != ctx.classes.end() && ci->second.padded_size > 0)
-                    ? (uint64_t)ci->second.padded_size
+                    ? static_cast<uint64_t>(ci->second.padded_size)
                     : (ci != ctx.classes.end() && ci->second.type
                         ? ctx.module().getDataLayout().getTypeAllocSize(ci->second.type) : 0);
                 llvm::Function* const adoptFn = ctx.getFunction("aiml_model_adopt", i8p, { i8p, ctx.getSizeType() });
@@ -1821,7 +1821,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 // (a plain struct buffer the runtime owns — NOT a MODL). Deep-copy it into a fresh
                 // refcounted MODL shell so this local owns a decref-safe, independent reference.
                 const uint64_t allocSize = (ci->second.padded_size > 0)
-                    ? (uint64_t)ci->second.padded_size
+                    ? static_cast<uint64_t>(ci->second.padded_size)
                     : ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
                 llvm::Function* const allocFn = ctx.getFunction("aiml_model_alloc", i8p, { ctx.getSizeType() });
                 llvm::Value* const newObj = ctx.builder.CreateCall(allocFn, { ctx.getSizeConst(allocSize) }, "kv_model_alloc");
@@ -2286,7 +2286,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     sd.addr = unwrappedAlloca;
                     sd.kind = 5;
                     sd.fatPtrType = static_cast<llvm::Type*>(ii->second.fatPtrType);
-                    sd.ifaceMethodCount = (int)ii->second.methods.size();
+                    sd.ifaceMethodCount = static_cast<int>(ii->second.methods.size());
                     sd.ownershipId = declOid;
                     sd.debugName = decl->varName; sd.debugType = decl->typeName;
                     ctx.cleanupStack.back().push_back(sd);
@@ -2406,7 +2406,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     sd.elemKind = 2;
                     sd.serNodes = ci->second.serNodesVar;
                     sd.serNodesCount = ci->second.serNodesCount;
-                    sd.elemSize = (int64_t)ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
+                    sd.elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getTypeAllocSize(ci->second.type));
                 } else {
                     sd.elemKind = 0;                   // scalar/POD: free the buffer only
                 }
@@ -2539,7 +2539,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                                 if (kName == "string") {
                                     kVal = ctx.builder.CreateGlobalString(keyStr, "mlit_k");
                                 } else if (kName == "i32") {
-                                    kVal = ctx.builder.getInt32((int32_t)std::stoll(keyStr));
+                                    kVal = ctx.builder.getInt32(static_cast<int32_t>(std::stoll(keyStr)));
                                 } else if (kName == "i64") {
                                     kVal = ctx.builder.getInt64(std::stoll(keyStr));
                                 } else if (ctx.enums.count(kName) || ctx.enums.count(ctx.qualify(kName))) {
@@ -2556,7 +2556,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                                             + "' has no value named '" + keyStr + "'");
                                         continue;
                                     }
-                                    kVal = ctx.builder.getInt32((int32_t)it->second);
+                                    kVal = ctx.builder.getInt32(static_cast<int32_t>(it->second));
                                 } else {
                                     LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + "map literal: key type '" + kName + "' not supported yet");
                                     continue;
@@ -2814,7 +2814,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     const bool is32 = (decl->typeName == "i32");
                     llvm::Type* const intTy = is32 ? ctx.builder.getInt32Ty() : ctx.builder.getInt64Ty();
                     llvm::Value* const zero = is32 ? ctx.builder.getInt32(0)
-                                             : (llvm::Value*)ctx.builder.getInt64(0);
+                                             : static_cast<llvm::Value*>(ctx.builder.getInt64(0));
                     llvm::Value* const isNull = ctx.builder.CreateIsNull(v, "str2i_null");
                     llvm::Function* const parent = ctx.builder.GetInsertBlock()->getParent();
                     llvm::BasicBlock* const nullBB  = llvm::BasicBlock::Create(ctx.context, "str2i_null_bb", parent);
@@ -4181,7 +4181,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 const bool is32 = (sym->typeName == "i32");
                 llvm::Type* const intTy = is32 ? ctx.builder.getInt32Ty() : ctx.builder.getInt64Ty();
                 llvm::Value* const zero = is32 ? ctx.builder.getInt32(0)
-                                         : (llvm::Value*)ctx.builder.getInt64(0);
+                                         : static_cast<llvm::Value*>(ctx.builder.getInt64(0));
                 llvm::Value* const isNull = ctx.builder.CreateIsNull(v, "str2i_null");
                 llvm::Function* const parent = ctx.builder.GetInsertBlock()->getParent();
                 llvm::BasicBlock* const nullBB  = llvm::BasicBlock::Create(ctx.context, "str2i_null_bb", parent);
@@ -5883,7 +5883,7 @@ void Compiler::consumeLocalDrop(Expr* argExpr, bool nullManagedStringSlot) {
                 if (aimlTraceSymbol(nm)) {
                     emitSymbolValueTrace(ctx, "MOVE", nm, frame[i].kind, frame[i].debugType, addr);
                 }
-                frame.erase(frame.begin() + (long)i);
+                frame.erase(frame.begin() + static_cast<long>(i));
             }
             else { ++i; }
         }
@@ -6098,7 +6098,7 @@ static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop
         auto* const contBB = llvm::BasicBlock::Create(ctx.context, "ifacedrop.cont", curFn);
         ctx.builder.CreateCondBr(isNull, contBB, doBB);
         ctx.builder.SetInsertPoint(doBB);
-        auto* const slotsTy = llvm::ArrayType::get(i8p, (uint64_t)it.ifaceMethodCount + 1);
+        auto* const slotsTy = llvm::ArrayType::get(i8p, static_cast<uint64_t>(it.ifaceMethodCount) + 1);
         llvm::Value* const slotsBase = ctx.builder.CreateBitCast(vtblPtr, slotsTy->getPointerTo());
         llvm::Value* const slotPtr = ctx.builder.CreateInBoundsGEP(slotsTy, slotsBase,
             { ctx.builder.getInt32(0), ctx.builder.getInt32(it.ifaceMethodCount) }, "free_slot");
@@ -6793,11 +6793,11 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
             uint64_t total = 1;
             for (auto d : dims) { total *= d; }
             if (indexVals.size() == 1) {
-                ListImpl::checkBounds(ctx, indexVals[0], ctx.builder.getInt32((uint32_t)total));
+                ListImpl::checkBounds(ctx, indexVals[0], ctx.builder.getInt32(static_cast<uint32_t>(total)));
             }
             else {
                 for (size_t i = 0; i < indexVals.size() && i < dims.size(); ++i) {
-                    ListImpl::checkBounds(ctx, indexVals[i], ctx.builder.getInt32((uint32_t)dims[i]));
+                    ListImpl::checkBounds(ctx, indexVals[i], ctx.builder.getInt32(static_cast<uint32_t>(dims[i])));
                 }
             }
         }
@@ -6810,7 +6810,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
             for (size_t i = 1; i < indexVals.size(); ++i) {
                 uint64_t stride = 1;
                 for (size_t j = i; j < dims.size(); ++j) { stride *= dims[j]; }
-                flatIdx = ctx.builder.CreateMul(flatIdx, ctx.builder.getInt32((uint32_t)stride));
+                flatIdx = ctx.builder.CreateMul(flatIdx, ctx.builder.getInt32(static_cast<uint32_t>(stride)));
                 flatIdx = ctx.builder.CreateAdd(flatIdx, indexVals[i]);
             }
         }
@@ -6869,7 +6869,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
             sym->ir_alloca_inst ? sym->ir_alloca_inst : ctx.ir_gen->wrap(sym->alloca_inst)));
         if (sym->is_byref_arg) { buf = ctx.builder.CreateLoad(i8p, buf, "byref_deref_bidx"); }
         if (indexVals.empty() || !elemTy) { LOG_ERROR(ctx.fmtLoc() + "idx: buffer<T> requires one index"); return; }
-        const uint32_t esz = (uint32_t)ctx.module().getDataLayout().getTypeAllocSize(elemTy);
+        const uint32_t esz = static_cast<uint32_t>(ctx.module().getDataLayout().getTypeAllocSize(elemTy));
         llvm::Value* const bytes = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
                                  ctx.builder.CreateStructGEP(bufTy, buf, 0, "bsz_ptr"), "buf_bytes");
         llvm::Value* const n = esz > 1 ? ctx.builder.CreateSDiv(bytes, ctx.builder.getInt32(esz), "buf_n") : bytes;
@@ -7129,7 +7129,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                 old.addr = slot;
                 old.kind = 5;
                 old.fatPtrType = storeVal->getType();
-                old.ifaceMethodCount = (int)ctx.interfaces[iface].methods.size();
+                old.ifaceMethodCount = static_cast<int>(ctx.interfaces[iface].methods.size());
                 emitScopeDrop(ctx, old);
             }
             ctx.builder.CreateStore(storeVal, slot);

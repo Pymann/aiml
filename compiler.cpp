@@ -210,7 +210,7 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
                 size_t i = pos + 5;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
-                while (i < line.size() && (std::isalnum((unsigned char)line[i]) || line[i] == '_')) {
+                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) || line[i] == '_')) {
                     name += line[i++];
                 }
                 if (!name.empty()) { out.push_back({name, pendingKind}); }
@@ -240,7 +240,7 @@ bool fileDeclaresMain(const std::string& path) {
                 size_t i = pos + 5;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
-                while (i < line.size() && (std::isalnum((unsigned char)line[i]) || line[i] == '_')) {
+                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) || line[i] == '_')) {
                     name += line[i++];
                 }
                 if (name == "main") { return true; }
@@ -271,7 +271,7 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
             // Read a (possibly fully qualified) class name: `Holder` or
             // `demo.lib.Holder`.  Classes are declared by their short name, so
             // a qualified instantiation is recorded under its last segment.
-            while (i < line.size() && (std::isalnum((unsigned char)line[i]) || line[i] == '_' || line[i] == '.')) {
+            while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) || line[i] == '_' || line[i] == '.')) {
                 name += line[i++];
             }
             while (!name.empty() && name.back() == '.') { name.pop_back(); }
@@ -507,7 +507,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     // Case-insensitive substring match (empty filter matches everything).
     auto icontains = [](const std::string& hay, const std::string& needle) -> bool {
         if (needle.empty()) { return true; }
-        auto lower = [](std::string s) { for (char& c : s) { c = (char)std::tolower((unsigned char)c); } return s; };
+        auto lower = [](std::string s) { for (char& c : s) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); } return s; };
         return lower(hay).find(lower(needle)) != std::string::npos;
     };
     struct Child { std::string name, type, spawnTgt, channel, attrs; };
@@ -1147,7 +1147,7 @@ void AIMLCompiler::reportPhaseTimes() const {
     if (!phaseTimes) { return; }
     auto rec = [](const char* name, double ms) {
         std::cerr << "phase\t" << name << '\t'
-                  << (long long)(ms + 0.5) << '\n';
+                  << static_cast<long long>((ms + 0.5)) << '\n';
     };
     rec("parse", phaseParseMs);
     rec("reparse", phaseReparseMs);
@@ -1984,7 +1984,7 @@ int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
             if (kv.first.empty()) { continue; }
             const uint64_t addr = eng->getFunctionAddress(kv.first);
             if (!addr) { missed += " " + kv.first; continue; }
-            llvm::sys::DynamicLibrary::AddSymbol(kv.first, (void*)(intptr_t)addr);
+            llvm::sys::DynamicLibrary::AddSymbol(kv.first, reinterpret_cast<void*>(static_cast<intptr_t>(addr)));
             ++registered;
         }
     }
@@ -2132,7 +2132,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
     for (const auto& fn : c->functions) {
         if (fn.first.empty()) { continue; }
         const uint64_t addr = eng->getFunctionAddress(fn.first);
-        if (addr) { llvm::sys::DynamicLibrary::AddSymbol(fn.first, (void*)addr); }
+        if (addr) { llvm::sys::DynamicLibrary::AddSymbol(fn.first, reinterpret_cast<void*>(addr)); }
     }
 
     ctx_sources_.push_back(yaml_source);
@@ -2148,7 +2148,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
     llvm::GenericValue rv = eng->runFunction(mainFunc, noArgs);
     aiml_set_active_context(nullptr, nullptr);
 
-    return (int)rv.IntVal.getSExtValue();
+    return static_cast<int>(rv.IntVal.getSExtValue());
 }
 
 // symbolAddress: where is the symbol?  The engines of this context are
@@ -2325,7 +2325,7 @@ void AIMLCompiler::generateEntryPoint() {
             llvm::FunctionType* const ft = llvm::FunctionType::get(
                 builder.getVoidTy(), {builder.getPtrTy(), builder.getInt32Ty(), builder.getPtrTy()}, false);
             llvm::FunctionCallee initFn = module_->getOrInsertFunction("aiml_memdiff_init_baked", ft);
-            builder.CreateCall(initFn, { fileArg, builder.getInt32((int32_t)ivVal), endArg });
+            builder.CreateCall(initFn, { fileArg, builder.getInt32(static_cast<int32_t>(ivVal)), endArg });
         }
     }
 
@@ -2600,7 +2600,7 @@ extern "C" const char* aiml_last_thrown_message(void);
 
 int AIMLCompiler::jitRun() {
     // No program arguments: argv[0] only.
-    static char* dummyArgv[] = { (char*)"aiml_jit", nullptr };
+    static char* dummyArgv[] = { static_cast<char*>("aiml_jit"), nullptr };
     return jitRun(1, dummyArgv);
 }
 

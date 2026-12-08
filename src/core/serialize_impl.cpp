@@ -656,7 +656,7 @@ static bool parseLiteralNumber(const std::string& text, double& out){
     if(text.empty()) { return false; }
     char* end=nullptr;
     if(text.size()>2 && text[0]=='0' && (text[1]=='x'||text[1]=='X')){
-        out = (double)std::strtoull(text.c_str(), &end, 16);
+        out = static_cast<double>(std::strtoull(text.c_str(), &end, 16));
         return end && *end==0;
     }
     out = std::strtod(text.c_str(), &end);
@@ -686,7 +686,7 @@ static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Valu
         ctx.builder.CreateCall(ctx.getFunction("aiml_str_decref",ctx.builder.getVoidTy(),{i8pT(ctx)}),{text});
     }
     else if(tn=="i64"||tn=="u64") {
-        v=ctx.builder.CreateCall(gJrI64d(ctx),{reader,fkey,ctx.builder.getInt64(haveNum?(int64_t)num:0)},"sv");
+        v=ctx.builder.CreateCall(gJrI64d(ctx),{reader,fkey,ctx.builder.getInt64(haveNum?static_cast<int64_t>(num):0)},"sv");
     }
     else if(tn=="f32") {
         v=ctx.builder.CreateCall(gJrF32d(ctx),{reader,fkey,llvm::ConstantFP::get(f32T(ctx),haveNum?num:0.0)},"sv");
@@ -698,7 +698,7 @@ static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Valu
         llvm::Value* const bv=ctx.builder.CreateCall(gJrBoold(ctx),{reader,fkey,ctx.builder.getInt32((haveNum && num!=0.0)?1:0)},"bv");
         v=ctx.builder.CreateTrunc(bv,i8T(ctx));
     } else {
-        v=ctx.builder.CreateCall(gJrI32d(ctx),{reader,fkey,ctx.builder.getInt32(haveNum?(int32_t)(int64_t)num:0)},"sv");
+        v=ctx.builder.CreateCall(gJrI32d(ctx),{reader,fkey,ctx.builder.getInt32(haveNum?static_cast<int32_t>(static_cast<int64_t>(num)):0)},"sv");
         if(fmType && !fmType->isIntegerTy(32)) {
             v=ctx.builder.CreateIntCast(v,fmType,true,"sc");
         }
@@ -905,7 +905,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                 // (the list owns that reference). Null sub-reader → push null (index alignment).
                 auto& ci2 = ctx.classes[elemTn];
                 const uint64_t subSz = (ci2.padded_size > 0)
-                    ? (uint64_t)ci2.padded_size
+                    ? static_cast<uint64_t>(ci2.padded_size)
                     : ctx.module().getDataLayout().getTypeAllocSize(ci2.type);
                 llvm::Value* const sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"msr");
                 llvm::BasicBlock* const srOk   = llvm::BasicBlock::Create(ctx.context,fname+"_msrok",parentFn);

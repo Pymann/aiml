@@ -59,7 +59,7 @@ bool is_word(unsigned char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c 
 
 // The code point at `pos` and its byte length (an invalid byte is itself, length 1).
 uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
-    unsigned char b = (unsigned char)s[pos];
+    unsigned char b = static_cast<unsigned char>(s[pos]);
     n = 1;
     if (b < 0x80) { return b; }
     int extra = (b >= 0xF8) ? 0 : (b >= 0xF0) ? 3 : (b >= 0xE0) ? 2 : (b >= 0xC0) ? 1 : 0;
@@ -67,11 +67,11 @@ uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
     uint32_t cp = b & (0x3F >> extra);
     for (int i = 1; i <= extra; ++i) {
         if (pos + i >= len) { return b; }
-        unsigned char nb = (unsigned char)s[pos + i];
+        unsigned char nb = static_cast<unsigned char>(s[pos + i]);
         if ((nb & 0xC0) != 0x80) { return b; }
         cp = (cp << 6) | (nb & 0x3F);
     }
-    n = (size_t)extra + 1;
+    n = static_cast<size_t>(extra) + 1;
     return cp;
 }
 
@@ -152,7 +152,7 @@ private:
             size_t start = i;
             long v = 0;
             while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i++] - '0'); }
-            out = (int)v;
+            out = static_cast<int>(v);
             return i > start;
         };
         if (!number(lo)) { return false; }
@@ -205,7 +205,7 @@ private:
 
     int add_class(CharClass cc) {
         prog_.classes.push_back(std::move(cc));
-        return (int)prog_.classes.size() - 1;
+        return static_cast<int>(prog_.classes.size()) - 1;
     }
 
     static void add_shorthand(CharClass& cc, char kind) {
@@ -235,7 +235,7 @@ private:
     // a shorthand letter (d D w W s S), or 'b'/'B'; 0 on error.
     char escape(uint32_t& cp) {
         const size_t backslash = pos_ - 1;   // errors point at the backslash
-        auto bad = [&](const std::string& why) { pos_ = backslash; fail(why); return (char)0; };
+        auto bad = [&](const std::string& why) { pos_ = backslash; fail(why); return static_cast<char>(0); };
         if (pos_ >= p_.size()) { return bad("trailing backslash"); }
         const char e = p_[pos_++];
         switch (e) {
@@ -256,7 +256,7 @@ private:
                 if (pos_ + 1 >= p_.size() || hex(p_[pos_]) < 0 || hex(p_[pos_ + 1]) < 0) {
                     return bad("\\x needs two hex digits");
                 }
-                cp = (uint32_t)(hex(p_[pos_]) * 16 + hex(p_[pos_ + 1]));
+                cp = static_cast<uint32_t>((hex(p_[pos_]) * 16 + hex(p_[pos_ + 1])));
                 pos_ += 2;
                 return 'c';
             }
@@ -284,7 +284,7 @@ private:
                 if (!kind) { break; }
                 if (kind == 'b' || kind == 'B') { fail("\\b inside a class"); break; }
                 if (kind != 'c') {
-                    const char base = (char)(kind | 0x20);
+                    const char base = static_cast<char>((kind | 0x20));
                     if (kind == base) { add_shorthand(cc, base); } else { add_complement(cc, base); }
                     continue;
                 }
@@ -340,7 +340,7 @@ private:
                 if (kind == 'B') { return make(Node::NotWordB); }
                 if (kind != 'c') {
                     CharClass cc;
-                    const char base = (char)(kind | 0x20);
+                    const char base = static_cast<char>((kind | 0x20));
                     add_shorthand(cc, base);
                     cc.negate = kind != base;
                     NodeP n = make(Node::Cls);
@@ -385,10 +385,10 @@ private:
         Inst in;
         in.op = op; in.x = x; in.ch = ch;
         prog_.code.push_back(in);
-        return (int)prog_.code.size() - 1;
+        return static_cast<int>(prog_.code.size()) - 1;
     }
-    int here() const { return (int)prog_.code.size(); }
-    Inst& at(int index) { return (index >= 0 && !too_big_) ? prog_.code[(size_t)index] : spare_; }
+    int here() const { return static_cast<int>(prog_.code.size()); }
+    Inst& at(int index) { return (index >= 0 && !too_big_) ? prog_.code[static_cast<size_t>(index)] : spare_; }
 
     // A split at `index` between `body` and `exit`; greedy prefers the body.
     void branch(int index, int body, int exit, bool greedy) {
@@ -462,7 +462,7 @@ struct Thread {
 class Vm {
 public:
     Vm(const Program& prog, const char* text, size_t len)
-        : prog_(prog), text_(text), len_(len), mark_(prog.code.size(), (size_t)-1) {}
+        : prog_(prog), text_(text), len_(len), mark_(prog.code.size(), static_cast<size_t>(-1)) {}
 
     // The leftmost-first match starting at or after `from` (anchored: exactly at
     // `from`, and only one that ends at the end of the text).  caps[0..1] = span.
@@ -471,7 +471,7 @@ public:
         std::vector<Thread> nlist;
         size_t& gen = ++gen_;                // fresh per run: marks of an earlier run never count
         bool matched = false;
-        std::vector<int> empty((size_t)prog_.groups * 2, -1);
+        std::vector<int> empty(static_cast<size_t>(prog_.groups) * 2, -1);
         size_t pos = from;
         while (true) {
             if (!matched && (!whole || pos == from)) { add(clist, gen, 0, empty, pos); }
@@ -490,7 +490,7 @@ public:
             nlist.clear();
             for (size_t i = 0; i < clist.size(); ++i) {
                 const Thread& th = clist[i];
-                const Inst& in = prog_.code[(size_t)th.pc];
+                const Inst& in = prog_.code[static_cast<size_t>(th.pc)];
                 bool step = false;
                 switch (in.op) {
                     case Op::Match:
@@ -504,7 +504,7 @@ public:
                     case Op::AnyNL: step = !at_end && cp != '\n'; break;
                     case Op::Class: {
                         if (at_end) { break; }
-                        const CharClass& cc = prog_.classes[(size_t)in.x];
+                        const CharClass& cc = prog_.classes[static_cast<size_t>(in.x)];
                         step = cc.has(cp);
                         if (!step && prog_.icase) {
                             const uint32_t lower = fold(cp);
@@ -536,8 +536,8 @@ private:
             case Op::Bol: return pos == 0 || (prog_.multiline && text_[pos - 1] == '\n');
             case Op::Eol: return pos >= len_ || (prog_.multiline && text_[pos] == '\n');
             case Op::WordB: case Op::NotWordB: {
-                const bool before = pos > 0 && is_word((unsigned char)text_[pos - 1]);
-                const bool after = pos < len_ && is_word((unsigned char)text_[pos]);
+                const bool before = pos > 0 && is_word(static_cast<unsigned char>(text_[pos - 1]));
+                const bool after = pos < len_ && is_word(static_cast<unsigned char>(text_[pos]));
                 return (before != after) == (op == Op::WordB);
             }
             default: return false;
@@ -552,9 +552,9 @@ private:
         while (!stack.empty()) {
             Thread th = std::move(stack.back());
             stack.pop_back();
-            if (mark_[(size_t)th.pc] == gen) { continue; }
-            mark_[(size_t)th.pc] = gen;
-            const Inst& in = prog_.code[(size_t)th.pc];
+            if (mark_[static_cast<size_t>(th.pc)] == gen) { continue; }
+            mark_[static_cast<size_t>(th.pc)] = gen;
+            const Inst& in = prog_.code[static_cast<size_t>(th.pc)];
             switch (in.op) {
                 case Op::Jmp:
                     stack.push_back(Thread{in.x, std::move(th.caps)});
@@ -564,7 +564,7 @@ private:
                     stack.push_back(Thread{in.x, std::move(th.caps)});
                     break;
                 case Op::Save:
-                    th.caps[(size_t)in.x] = (int)pos;
+                    th.caps[static_cast<size_t>(in.x)] = static_cast<int>(pos);
                     stack.push_back(Thread{th.pc + 1, std::move(th.caps)});
                     break;
                 case Op::Bol: case Op::Eol: case Op::WordB: case Op::NotWordB:
@@ -593,7 +593,7 @@ std::shared_ptr<Program> compile(const char* pattern) {
     std::string pat = pattern ? pattern : "";
     for (size_t i = 0; i < g_cache.size(); ++i) {
         if (g_cache[i].pattern != pat) { continue; }
-        if (i > 0) { std::rotate(g_cache.begin(), g_cache.begin() + (long)i, g_cache.begin() + (long)i + 1); }
+        if (i > 0) { std::rotate(g_cache.begin(), g_cache.begin() + static_cast<long>(i), g_cache.begin() + static_cast<long>(i) + 1); }
         g_regex_error = g_cache[0].error;
         return g_cache[0].prog;
     }
@@ -622,26 +622,26 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
         int e = caps[1];
         if (s == e && s == last_end) {                     // empty, abutting the previous match
             size_t n = 1;
-            if ((size_t)s >= len) { break; }
-            decode(text, len, (size_t)s, n);
-            from = (size_t)s + n;
+            if (static_cast<size_t>(s) >= len) { break; }
+            decode(text, len, static_cast<size_t>(s), n);
+            from = static_cast<size_t>(s) + n;
             continue;
         }
         if (!each(caps)) { break; }
         last_end = e;
-        if (e > s) { from = (size_t)e; }
+        if (e > s) { from = static_cast<size_t>(e); }
         else {
-            if ((size_t)e >= len) { break; }
+            if (static_cast<size_t>(e) >= len) { break; }
             size_t n = 1;
-            decode(text, len, (size_t)e, n);
-            from = (size_t)e + n;
+            decode(text, len, static_cast<size_t>(e), n);
+            from = static_cast<size_t>(e) + n;
         }
     }
 }
 
 std::string group_text(const char* text, const std::vector<int>& caps, int g) {
-    if ((size_t)(2 * g + 1) >= caps.size() || caps[(size_t)2 * g] < 0 || caps[(size_t)2 * g + 1] < 0) { return ""; }
-    return std::string(text + caps[(size_t)2 * g], (size_t)(caps[(size_t)2 * g + 1] - caps[(size_t)2 * g]));
+    if (static_cast<size_t>((2 * g + 1)) >= caps.size() || caps[static_cast<size_t>(2) * g] < 0 || caps[static_cast<size_t>(2) * g + 1] < 0) { return ""; }
+    return std::string(text + caps[static_cast<size_t>(2) * g], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
 }
 
 }  // namespace
@@ -683,7 +683,7 @@ extern "C" int32_t aiml_regex_find_all_fill(const char* pattern, const char* tex
     const char* t = text ? text : "";
     int32_t count = 0;
     each_match(*prog, t, strlen(t), [&](const std::vector<int>& caps) {
-        aiml_list_push_str_copy(list, t + caps[0], (size_t)(caps[1] - caps[0]));
+        aiml_list_push_str_copy(list, t + caps[0], static_cast<size_t>((caps[1] - caps[0])));
         ++count;
         return true;
     });
@@ -698,13 +698,13 @@ extern "C" char* aiml_regex_replace(const char* pattern, const char* text, const
     std::string out;
     size_t copied = 0;
     each_match(*prog, t, strlen(t), [&](const std::vector<int>& caps) {
-        out.append(t + copied, (size_t)caps[0] - copied);
+        out.append(t + copied, static_cast<size_t>(caps[0]) - copied);
         for (const char* r = w; *r; ++r) {
             if (*r == '$' && r[1] == '$') { out += '$'; ++r; continue; }
             if (*r == '$' && r[1] >= '0' && r[1] <= '9') { out += group_text(t, caps, r[1] - '0'); ++r; continue; }
             out += *r;
         }
-        copied = (size_t)caps[1];
+        copied = static_cast<size_t>(caps[1]);
         return true;
     });
     out.append(t + copied);
@@ -719,9 +719,9 @@ extern "C" int32_t aiml_regex_split_fill(const char* pattern, const char* text, 
     int32_t count = 0;
     size_t start = 0;
     each_match(*prog, t, len, [&](const std::vector<int>& caps) {
-        aiml_list_push_str_copy(list, t + start, (size_t)caps[0] - start);
+        aiml_list_push_str_copy(list, t + start, static_cast<size_t>(caps[0]) - start);
         ++count;
-        start = (size_t)caps[1];
+        start = static_cast<size_t>(caps[1]);
         return true;
     });
     aiml_list_push_str_copy(list, t + start, len - start);

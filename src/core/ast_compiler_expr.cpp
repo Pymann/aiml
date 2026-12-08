@@ -223,7 +223,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         // Use padded_size for calloc so hot-reloaded versions with new append-only
         // fields fit without reallocation (new slots are zero-initialized by calloc).
         const uint64_t allocSize = (classInfo.padded_size > 0)
-            ? (uint64_t)classInfo.padded_size
+            ? static_cast<uint64_t>(classInfo.padded_size)
             : ctx.module().getDataLayout().getTypeAllocSize(structTy);
 
         // Ensure calloc exists.  size_t width is target-dependent (i64 on
@@ -346,7 +346,7 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
                 bool asset_ext = false;
                 if (dot != std::string::npos && dot + 1 < s.size()) {
                     std::string ext = s.substr(dot + 1);
-                    for (char& c : ext) { c = (char)std::tolower((unsigned char)c); }
+                    for (char& c : ext) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
                     static const std::set<std::string> kAssetExts = {
                         "png","jpg","jpeg","webp","svg",
                         "ogg","wav","mp3","flac",
@@ -457,8 +457,8 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         if (propName == "PI")  { return f(M_PI); }
         if (propName == "TAU") { return f(2.0 * M_PI); }
         if (propName == "E")   { return f(M_E); }
-        if (propName == "INF") { return f((double)INFINITY); }
-        if (propName == "NAN") { return f((double)NAN); }
+        if (propName == "INF") { return f(static_cast<double>(INFINITY)); }
+        if (propName == "NAN") { return f(static_cast<double>(NAN)); }
     }
 
     // 0b. gl namespace constants (compile-time i32 literals — OpenGL enum values)
@@ -741,8 +741,8 @@ llvm::Value* coerceFloatToIntegral(CompilerContext& ctx, llvm::Value* v, llvm::T
     const unsigned bits = dstTy->getIntegerBitWidth();
     const bool uns = dstName == "u8" || dstName == "u16" || dstName == "u32" || dstName == "u64"
             || dstName == "usize" || dstName == "size_t";
-    const double lo = uns ? 0.0 : -std::ldexp(1.0, (int)bits - 1);
-    const double hi = uns ? std::ldexp(1.0, (int)bits) - 1.0 : std::ldexp(1.0, (int)bits - 1) - 1.0;
+    const double lo = uns ? 0.0 : -std::ldexp(1.0, static_cast<int>(bits) - 1);
+    const double hi = uns ? std::ldexp(1.0, static_cast<int>(bits)) - 1.0 : std::ldexp(1.0, static_cast<int>(bits) - 1) - 1.0;
     llvm::Value* const zero  = llvm::ConstantFP::get(from, 0.0);
     llvm::Value* const isNan = bld.CreateFCmpUNO(v, v, "st_nan");
     llvm::Value* safe  = bld.CreateSelect(isNan, zero, v, "st_nan0");
@@ -968,7 +968,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     return llvm::ConstantFP::get(dstTy->getContext(), apf);
                 }
                 if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v)) {
-                    return llvm::ConstantFP::get(dstTy, (double)ci->getSExtValue());
+                    return llvm::ConstantFP::get(dstTy, static_cast<double>(ci->getSExtValue()));
                 }
                 return nullptr;
             };
@@ -1414,7 +1414,7 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
 
     // '?', '??', '???' — dereference (N levels)
     if (unary->op.find_first_not_of('?') == std::string::npos) {
-        const int depth = (int)unary->op.size();
+        const int depth = static_cast<int>(unary->op.size());
 
         // Resolve base symbol to get the type chain
         auto* const varExpr = dynamic_cast<VariableExpr*>(unary->operand.get());
@@ -1580,7 +1580,7 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
             llvm::Value* const argStructPtr = ctx.builder.CreateBitCast(
                 rawArgPtr, argStructTy->getPointerTo(), "args");
             for (size_t i = 0; i < argTypes.size(); ++i) {
-                llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argStructPtr, (unsigned)i);
+                llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argStructPtr, static_cast<unsigned>(i));
                 callArgs.push_back(ctx.builder.CreateLoad(argTypes[i], gep));
             }
             ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs);
@@ -1634,7 +1634,7 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
         llvm::Value* const argsPtr = ctx.builder.CreateBitCast(
             rawArgsPtr, argStructTy->getPointerTo(), "args_ptr");
         for (size_t i = 0; i < argVals.size(); ++i) {
-            llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argsPtr, (unsigned)i);
+            llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argsPtr, static_cast<unsigned>(i));
             ctx.builder.CreateStore(argVals[i], gep);
         }
         argsVoidPtr = rawArgsPtr;
@@ -1771,11 +1771,11 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
             uint64_t total = 1;
             for (auto d : dims) { total *= d; }
             if (indexVals.size() == 1) {
-                ListImpl::checkBounds(ctx, indexVals[0], ctx.builder.getInt32((uint32_t)total));
+                ListImpl::checkBounds(ctx, indexVals[0], ctx.builder.getInt32(static_cast<uint32_t>(total)));
             }
             else {
                 for (size_t i = 0; i < indexVals.size() && i < dims.size(); ++i) {
-                    ListImpl::checkBounds(ctx, indexVals[i], ctx.builder.getInt32((uint32_t)dims[i]));
+                    ListImpl::checkBounds(ctx, indexVals[i], ctx.builder.getInt32(static_cast<uint32_t>(dims[i])));
                 }
             }
         }
@@ -1789,7 +1789,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
             for (size_t i = 1; i < indexVals.size(); ++i) {
                 uint64_t stride = 1;
                 for (size_t j = i; j < dims.size(); ++j) { stride *= dims[j]; }
-                flatIdx = ctx.builder.CreateMul(flatIdx, ctx.builder.getInt32((uint32_t)stride));
+                flatIdx = ctx.builder.CreateMul(flatIdx, ctx.builder.getInt32(static_cast<uint32_t>(stride)));
                 flatIdx = ctx.builder.CreateAdd(flatIdx, indexVals[i]);
             }
         }
@@ -1833,7 +1833,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
             sym->ir_alloca_inst ? sym->ir_alloca_inst : ctx.ir_gen->wrap(sym->alloca_inst)));
         if (sym->is_byref_arg) { buf = ctx.builder.CreateLoad(i8p, buf, "byref_deref_bat"); }
         if (indexVals.empty() || !elemTy) { LOG_ERROR(ctx.fmtLoc() + "at: buffer<T> requires one index"); return nullptr; }
-        const uint32_t esz = (uint32_t)ctx.module().getDataLayout().getTypeAllocSize(elemTy);
+        const uint32_t esz = static_cast<uint32_t>(ctx.module().getDataLayout().getTypeAllocSize(elemTy));
         llvm::Value* const bytes = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
                                  ctx.builder.CreateStructGEP(bufTy, buf, 0, "bsz_ptr"), "buf_bytes");
         llvm::Value* const n = esz > 1 ? ctx.builder.CreateSDiv(bytes, ctx.builder.getInt32(esz), "buf_n") : bytes;

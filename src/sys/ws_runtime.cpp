@@ -315,8 +315,8 @@ static inline uint32_t rot32(uint32_t x, int n) { return (x << n) | (x >> (32 - 
 static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t w[80];
     for (int i = 0; i < 16; i++) {
-        w[i] = (uint32_t(blk[i*4])   << 24) | (uint32_t(blk[i*4+1]) << 16)
-             | (uint32_t(blk[i*4+2]) <<  8) |  uint32_t(blk[i*4+3]);
+        w[i] = (static_cast<uint32_t>(blk[i*4])   << 24) | (static_cast<uint32_t>(blk[i*4+1]) << 16)
+             | (static_cast<uint32_t>(blk[i*4+2]) <<  8) |  static_cast<uint32_t>(blk[i*4+3]);
     }
     for (int i = 16; i < 80; i++) {
         w[i] = rot32(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
@@ -352,7 +352,7 @@ static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
     blk[rem] = 0x80;
     if (rem >= 56) { sha1_compress(h, blk); memset(blk, 0, 64); }
 
-    const uint64_t bits = uint64_t(len) * 8;
+    const uint64_t bits = static_cast<uint64_t>(len) * 8;
     for (int j = 0; j < 8; j++) { blk[56 + j] = (bits >> (56 - j * 8)) & 0xFF; }
     sha1_compress(h, blk);
 
@@ -404,7 +404,7 @@ static const char WS_GUID[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 static void ws_accept_key(const char* client_key, char out[29]) {
     size_t klen = strlen(client_key);
     size_t glen = sizeof(WS_GUID) - 1;
-    uint8_t* cat = (uint8_t*)aiml_xmalloc(klen + glen);
+    uint8_t* cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
     memcpy(cat, client_key, klen);
     memcpy(cat + klen, WS_GUID, glen);
     uint8_t hash[20];
@@ -418,15 +418,15 @@ static void ws_gen_key(char out[25]) {
     uint8_t raw[16];
     FILE* const f = fopen("/dev/urandom", "rb");
     if (f) { fread(raw, 1, 16, f); fclose(f); }
-    else   { for (int i = 0; i < 16; i++) { raw[i] = (uint8_t)(rand() >> 3); } }
+    else   { for (int i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>((rand() >> 3)); } }
     b64_encode(raw, 16, out);
 }
 
 // Simple PRNG for mask keys (seeded once from time)
 static uint32_t ws_next_mask() {
     static std::once_flag flag;
-    std::call_once(flag, [] { srand((unsigned)time(nullptr)); });
-    return ((uint32_t)rand() << 16) ^ (uint32_t)rand();
+    std::call_once(flag, [] { srand(static_cast<unsigned>(time(nullptr))); });
+    return (static_cast<uint32_t>(rand()) << 16) ^ static_cast<uint32_t>(rand());
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -476,8 +476,8 @@ static int ws_read_n(AimlWs* ws, void* buf, int n) {
     while (done < n) {
         errno = 0;
         const int r = ws->ssl
-            ? SSL_read(ws->ssl, (char*)buf + done, n - done)
-            : (int)::recv(ws->fd, (char*)buf + done, n - done, 0);
+            ? SSL_read(ws->ssl, static_cast<char*>(buf) + done, n - done)
+            : static_cast<int>(::recv(ws->fd, static_cast<char*>(buf) + done, n - done, 0));
         if (r > 0) { done += r; continue; }
         if (ws->ssl) {
             int e = SSL_get_error(ws->ssl, r);
@@ -504,8 +504,8 @@ static int ws_write_n(AimlWs* ws, const void* buf, int n) {
     int done = 0;
     while (done < n) {
         const int r = ws->ssl
-            ? SSL_write(ws->ssl, (const char*)buf + done, n - done)
-            : (int)::send(ws->fd, (const char*)buf + done, n - done, MSG_NOSIGNAL);
+            ? SSL_write(ws->ssl, static_cast<const char*>(buf) + done, n - done)
+            : static_cast<int>(::send(ws->fd, static_cast<const char*>(buf) + done, n - done, MSG_NOSIGNAL));
         if (r <= 0) { return -1; }
         done += r;
     }
@@ -518,7 +518,7 @@ static int ws_write_n(AimlWs* ws, const void* buf, int n) {
 
 // Read until \r\n\r\n; returns malloc'd string (caller frees)
 static char* read_http_head(AimlWs* ws) {
-    char* buf = (char*)aiml_xmalloc(8193);
+    char* buf = static_cast<char*>(aiml_xmalloc(8193));
     int pos = 0;
     while (pos < 8192) {
         char c;
@@ -548,9 +548,9 @@ static char* hdr_get(const char* hdrs, const char* name) {
             const char* e = strstr(v, "\r\n");
             if (!e) { e = v + strlen(v); }
             while (e > v && (e[-1] == ' ' || e[-1] == '\t')) { e--; }
-            const size_t vl = (size_t)(e - v);
+            const size_t vl = static_cast<size_t>((e - v));
             // Internal helper — caller uses plain free(), so keep raw malloc.
-            char* out = (char*)aiml_xmalloc(vl + 1);
+            char* out = static_cast<char*>(aiml_xmalloc(vl + 1));
             memcpy(out, v, vl);
             out[vl] = '\0';
             return out;
@@ -601,7 +601,7 @@ static int ws_client_handshake(AimlWs* ws, const char* host, int32_t port, const
         "\r\n",
         path, host, port, key);
 
-    if (ws_write_n(ws, req, (int)strlen(req)) < 0) { ws_set_rcv_timeout(ws->fd, 0); return -1; }
+    if (ws_write_n(ws, req, static_cast<int>(strlen(req))) < 0) { ws_set_rcv_timeout(ws->fd, 0); return -1; }
 
     char* const resp = read_http_head(ws);
     ws_set_rcv_timeout(ws->fd, 0);   /* back to blocking for normal traffic */
@@ -620,7 +620,7 @@ static const size_t kMaxPendingHandshakes = 64;
 static int64_t ws_mono_ms() {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
 }
 
 struct WsHs {
@@ -673,7 +673,7 @@ static int hs_step(WsHs* h) {
         for (;;) {
             char c;
             if (ws->ssl) { ERR_clear_error(); }
-            const int r = ws->ssl ? SSL_read(ws->ssl, &c, 1) : (int)::recv(ws->fd, &c, 1, 0);
+            const int r = ws->ssl ? SSL_read(ws->ssl, &c, 1) : static_cast<int>(::recv(ws->fd, &c, 1, 0));
             if (r <= 0) { return hs_blocked(h, r, false); }
             h->head.push_back(c);
             if (h->head.size() > 8192) { return -1; }
@@ -693,9 +693,9 @@ static int hs_step(WsHs* h) {
     }
     while (h->out_off < h->out.size()) {
         const char* const b = h->out.data() + h->out_off;
-        const int n = (int)(h->out.size() - h->out_off);
+        const int n = static_cast<int>((h->out.size() - h->out_off));
         if (ws->ssl) { ERR_clear_error(); }
-        const int r = ws->ssl ? SSL_write(ws->ssl, b, n) : (int)::send(ws->fd, b, n, MSG_NOSIGNAL);
+        const int r = ws->ssl ? SSL_write(ws->ssl, b, n) : static_cast<int>(::send(ws->fd, b, n, MSG_NOSIGNAL));
         if (r <= 0) { return hs_blocked(h, r, true); }
         h->out_off += r;
     }
@@ -728,16 +728,16 @@ static void ws_render_peer_ip(const struct sockaddr* sa, char* out, size_t out_l
     out[0] = '\0';
     if (!sa) { return; }
     if (sa->sa_family == AF_INET) {
-        const auto* const a4 = (const struct sockaddr_in*)sa;
-        inet_ntop(AF_INET, &a4->sin_addr, out, (socklen_t)out_len);
+        const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
+        inet_ntop(AF_INET, &a4->sin_addr, out, static_cast<socklen_t>(out_len));
     } else if (sa->sa_family == AF_INET6) {
-        const auto* const a6 = (const struct sockaddr_in6*)sa;
+        const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
         if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
             struct in_addr v4{};
-            memcpy(&v4, ((const uint8_t*)&a6->sin6_addr) + 12, 4);
-            inet_ntop(AF_INET, &v4, out, (socklen_t)out_len);
+            memcpy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
+            inet_ntop(AF_INET, &v4, out, static_cast<socklen_t>(out_len));
         } else {
-            inet_ntop(AF_INET6, &a6->sin6_addr, out, (socklen_t)out_len);
+            inet_ntop(AF_INET6, &a6->sin6_addr, out, static_cast<socklen_t>(out_len));
         }
     }
 }
@@ -748,11 +748,11 @@ static void ws_pump(AimlWs* srv, WsPending* p) {
     for (;;) {
         struct sockaddr_storage addr{};
         socklen_t len = sizeof(addr);
-        int cfd = ::accept4(srv->fd, (sockaddr*)&addr, &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
+        int cfd = ::accept4(srv->fd, reinterpret_cast<sockaddr*>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (cfd < 0) { break; }
         if (p->hs.size() >= kMaxPendingHandshakes) { ::close(cfd); continue; }
         AimlWs* const c = new AimlWs{cfd, nullptr, nullptr, false, false, {0}};
-        ws_render_peer_ip((const struct sockaddr*)&addr, c->ip, sizeof(c->ip));
+        ws_render_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr), c->ip, sizeof(c->ip));
         if (srv->ctx) {
             c->ssl = SSL_new(srv->ctx);
             SSL_set_fd(c->ssl, cfd);
@@ -823,7 +823,7 @@ static int ws_send_frame(AimlWs* ws, uint8_t opcode,
     hdr[hl++] = 0x80 | opcode;          // FIN=1
 
     const uint8_t mbit = masked ? 0x80 : 0;
-    if      (len < 126)   { hdr[hl++] = mbit | (uint8_t)len; }
+    if      (len < 126)   { hdr[hl++] = mbit | static_cast<uint8_t>(len); }
     else if (len < 65536) { hdr[hl++] = mbit | 126;
                             hdr[hl++] = (len >> 8) & 0xFF;
                             hdr[hl++] =  len       & 0xFF; }
@@ -843,7 +843,7 @@ static int ws_send_frame(AimlWs* ws, uint8_t opcode,
     if (ws_write_n(ws, hdr, hl) < 0) { return -1; }
     if (len == 0) { return 0; }
 
-    if (!masked) { return ws_write_n(ws, data, (int)len) < 0 ? -1 : 0; }
+    if (!masked) { return ws_write_n(ws, data, static_cast<int>(len)) < 0 ? -1 : 0; }
 
     // Masked: XOR payload in 4 KB chunks, send each chunk immediately
     char chunk[4096];
@@ -872,7 +872,7 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
     if (plen == 126) {
         uint8_t e[2];
         if (ws_read_n(ws, e, 2) < 0) { return nullptr; }
-        plen = ((uint64_t)e[0] << 8) | e[1];
+        plen = (static_cast<uint64_t>(e[0]) << 8) | e[1];
     } else if (plen == 127) {
         uint8_t e[8];
         if (ws_read_n(ws, e, 8) < 0) { return nullptr; }
@@ -886,16 +886,16 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
     // the mask-XOR / payload[plen]='\0' then write out of bounds → unauthenticated remote crash
     // (tests/test_ws_oversized_frame.aiml).  64 MiB is above any legitimate single frame (Mirror
     // RPCs ≤ 8 MiB, media/KV blobs) and well below the overflow/truncation danger (< 2^31).
-    static const uint64_t WS_MAX_FRAME = (uint64_t)64 << 20;
+    static const uint64_t WS_MAX_FRAME = static_cast<uint64_t>(64) << 20;
     if (plen > WS_MAX_FRAME) { return nullptr; }
 
     uint8_t mk[4] = {};
     if (masked && ws_read_n(ws, mk, 4) < 0) { return nullptr; }
 
-    char* const payload = (char*)malloc(plen + 1);
+    char* const payload = static_cast<char*>(malloc(plen + 1));
     if (!payload) { return nullptr; }
 
-    if (plen > 0 && ws_read_n(ws, payload, (int)plen) < 0) {
+    if (plen > 0 && ws_read_n(ws, payload, static_cast<int>(plen)) < 0) {
         free(payload); return nullptr;
     }
 
@@ -905,7 +905,7 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
 
     payload[plen] = '\0';
     *out_opcode = opcode;
-    *out_len    = (size_t)plen;
+    *out_len    = static_cast<size_t>(plen);
     return payload;
 }
 
@@ -1020,8 +1020,8 @@ static int tcp_server_fd(const char* host, int32_t port) {
             struct sockaddr_in6 a6{};
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
-            a6.sin6_port   = htons((uint16_t)port);
-            if (bind(fd, (sockaddr*)&a6, sizeof(a6)) == 0 && listen(fd, 128) == 0) {
+            a6.sin6_port   = htons(static_cast<uint16_t>(port));
+            if (bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) == 0 && listen(fd, 128) == 0) {
                 return fd;
             }
             ::close(fd);
@@ -1210,9 +1210,9 @@ extern "C" int aiml_ws_send_binary(void* p, void* buf_ptr) {
     if (!p || !buf_ptr) { return -1; }
     struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
     AimlWs*  const ws  = to_ws(p);
-    AimlBuf* const buf = (AimlBuf*)buf_ptr;
+    AimlBuf* const buf = static_cast<AimlBuf*>(buf_ptr);
     if (!buf->data || buf->wIdx <= 0) { return 0; }
-    return ws_send_frame(ws, 0x2, buf->data, (size_t)buf->wIdx, ws->is_client_side);
+    return ws_send_frame(ws, 0x2, buf->data, static_cast<size_t>(buf->wIdx), ws->is_client_side);
 }
 
 extern "C" char* aiml_ws_recv(void* p) {
@@ -1250,7 +1250,7 @@ extern "C" char* aiml_ws_recv(void* p) {
 extern "C" int aiml_ws_send_raw(void* p, const void* data, int32_t len) {
     if (!p || !data || len <= 0) { return -1; }
     AimlWs* const ws = to_ws(p);
-    return ws_send_frame(ws, 0x2, (const char*)data, (size_t)len, ws->is_client_side);
+    return ws_send_frame(ws, 0x2, static_cast<const char*>(data), static_cast<size_t>(len), ws->is_client_side);
 }
 
 extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
@@ -1265,7 +1265,7 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
             case 0x0:  // continuation
             case 0x1:  // text
             case 0x2:  // binary
-                if (out_len) { *out_len = (int32_t)len; }
+                if (out_len) { *out_len = static_cast<int32_t>(len); }
                 return payload;
             case 0x8:  // close
                 ws_send_frame(ws, 0x8, "", 0, ws->is_client_side);
@@ -1301,7 +1301,7 @@ extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
     int32_t n = len;
     int32_t rc = len;
     if (n > dst->cap) { n = dst->cap; rc = -2; }
-    memcpy(dst->data, payload, (size_t)n);
+    memcpy(dst->data, payload, static_cast<size_t>(n));
     free(payload);
     dst->size = n; dst->wIdx = n; dst->rIdx = 0;
     return rc;
@@ -1325,7 +1325,7 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     int32_t n = len;
     int32_t rc = len;
     if (pos + n > dst->cap) { n = dst->cap - pos; rc = -2; }
-    if (n > 0) { memcpy(dst->data + pos, payload, (size_t)n); }
+    if (n > 0) { memcpy(dst->data + pos, payload, static_cast<size_t>(n)); }
     free(payload);
     dst->wIdx = pos + n;
     dst->size = dst->wIdx;
@@ -1393,7 +1393,7 @@ extern "C" int aiml_ws_poll(void* p, int32_t timeout_ms) {
             struct timespec t1;
             clock_gettime(CLOCK_MONOTONIC, &t1);
             const long weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
-            rest = (int)(timeout_ms - weg);
+            rest = static_cast<int>((timeout_ms - weg));
             if (rest <= 0) { return 0; }
         }
     }

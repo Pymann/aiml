@@ -41,7 +41,7 @@ extern "C" {
 // pre-allocated; if it cannot hold w*h*4 bytes the decode is rejected.
 int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     if (!dst_buf || !src_data || src_len <= 0) { return 0; }
-    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
     if (!dst->data || dst->cap <= 0) { return 0; }
 
     int w = 0;
@@ -49,27 +49,27 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     uint8_t* rgba = nullptr;
     const bool is_webp = (src_len >= 12 &&
         memcmp(src_data, "RIFF", 4) == 0 &&
-        memcmp((const char*)src_data + 8, "WEBP", 4) == 0);
+        memcmp(static_cast<const char*>(src_data) + 8, "WEBP", 4) == 0);
     if (is_webp) {
-        rgba = WebPDecodeRGBA((const uint8_t*)src_data, (size_t)src_len, &w, &h);
+        rgba = WebPDecodeRGBA(static_cast<const uint8_t*>(src_data), static_cast<size_t>(src_len), &w, &h);
     } else {
         int ch = 0;
         // Top-down, as the caller's pixel buffer expects.  Stated, not
         // assumed: stb's flip flag is global (see gl_runtime).
         stbi_set_flip_vertically_on_load(0);
-        rgba = stbi_load_from_memory((const stbi_uc*)src_data, src_len, &w, &h, &ch, 4);
+        rgba = stbi_load_from_memory(static_cast<const stbi_uc*>(src_data), src_len, &w, &h, &ch, 4);
     }
     if (!rgba) { return 0; }
 
-    const int64_t need = (int64_t)w * (int64_t)h * 4;
-    if (need <= 0 || need > (int64_t)dst->cap) {
+    const int64_t need = static_cast<int64_t>(w) * static_cast<int64_t>(h) * 4;
+    if (need <= 0 || need > static_cast<int64_t>(dst->cap)) {
         if (is_webp) { WebPFree(rgba); } else { stbi_image_free(rgba); }
         return 0;
     }
-    memcpy(dst->data, rgba, (size_t)need);
-    dst->size = (int32_t)need; dst->wIdx = (int32_t)need; dst->rIdx = 0;
+    memcpy(dst->data, rgba, static_cast<size_t>(need));
+    dst->size = static_cast<int32_t>(need); dst->wIdx = static_cast<int32_t>(need); dst->rIdx = 0;
     if (is_webp) { WebPFree(rgba); } else { stbi_image_free(rgba); }
-    return ((int64_t)w << 32) | (int64_t)(uint32_t)h;
+    return (static_cast<int64_t>(w) << 32) | static_cast<int64_t>(static_cast<uint32_t>(h));
 }
 
 // Encode tightly-packed RGBA (w*h*4 bytes) to WebP into dst.
@@ -78,27 +78,27 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
 int32_t aiml_img_encode_webp(void* dst_buf, const void* src_data, int32_t src_len,
                              int32_t width, int32_t height, int32_t quality) {
     if (!dst_buf || !src_data) { return 0; }
-    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
     if (!dst->data || dst->cap <= 0) { return 0; }
     if (width <= 0 || height <= 0) { return 0; }
-    if ((int64_t)width * (int64_t)height * 4 > (int64_t)src_len) { return 0; }
+    if (static_cast<int64_t>(width) * static_cast<int64_t>(height) * 4 > static_cast<int64_t>(src_len)) { return 0; }
 
     uint8_t* out = nullptr;
     size_t n = 0;
     const int stride = width * 4;
     if (quality < 0) {
-        n = WebPEncodeLosslessRGBA((const uint8_t*)src_data, width, height, stride, &out);
+        n = WebPEncodeLosslessRGBA(static_cast<const uint8_t*>(src_data), width, height, stride, &out);
     }
     else {
-        n = WebPEncodeRGBA((const uint8_t*)src_data, width, height, stride,
-                           (float)quality, &out);
+        n = WebPEncodeRGBA(static_cast<const uint8_t*>(src_data), width, height, stride,
+                           static_cast<float>(quality), &out);
     }
     if (!out || n == 0) { return 0; }
-    if ((int64_t)n > (int64_t)dst->cap) { WebPFree(out); return 0; }
+    if (static_cast<int64_t>(n) > static_cast<int64_t>(dst->cap)) { WebPFree(out); return 0; }
     memcpy(dst->data, out, n);
-    dst->size = (int32_t)n; dst->wIdx = (int32_t)n; dst->rIdx = 0;
+    dst->size = static_cast<int32_t>(n); dst->wIdx = static_cast<int32_t>(n); dst->rIdx = 0;
     WebPFree(out);
-    return (int32_t)n;
+    return static_cast<int32_t>(n);
 }
 
 // Encode tightly-packed RGBA (w*h*4 bytes, rows top to bottom) as a lossless 8-bit RGBA PNG into
@@ -109,23 +109,23 @@ static void png_put32(uint8_t* p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; 
 int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len,
                             int32_t width, int32_t height) {
     if (!dst_buf || !src_data || width <= 0 || height <= 0) { return 0; }
-    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
     if (!dst->data || dst->cap <= 0) { return 0; }
-    const int64_t row = (int64_t)width * 4;
-    if (row * height > (int64_t)src_len) { return 0; }
+    const int64_t row = static_cast<int64_t>(width) * 4;
+    if (row * height > static_cast<int64_t>(src_len)) { return 0; }
     const int64_t raw_len = (row + 1) * height;
     if (raw_len > 0x7fffffff) { return 0; }
-    std::vector<uint8_t> raw((size_t)raw_len);
+    std::vector<uint8_t> raw(static_cast<size_t>(raw_len));
     for (int32_t y = 0; y < height; ++y) {
-        raw[(size_t)(y * (row + 1))] = 0;
-        memcpy(&raw[(size_t)(y * (row + 1) + 1)], (const uint8_t*)src_data + y * row, (size_t)row);
+        raw[static_cast<size_t>((y * (row + 1)))] = 0;
+        memcpy(&raw[static_cast<size_t>((y * (row + 1) + 1))], static_cast<const uint8_t*>(src_data) + y * row, static_cast<size_t>(row));
     }
-    uLongf zlen = compressBound((uLong)raw_len);
+    uLongf zlen = compressBound(static_cast<uLong>(raw_len));
     std::vector<uint8_t> z(zlen);
-    if (compress2(z.data(), &zlen, raw.data(), (uLong)raw_len, 6) != Z_OK) { return 0; }
-    const int64_t total = 8 + (12 + 13) + (12 + (int64_t)zlen) + 12;
-    if (total > (int64_t)dst->cap) { return 0; }
-    uint8_t* out = (uint8_t*)dst->data;
+    if (compress2(z.data(), &zlen, raw.data(), static_cast<uLong>(raw_len), 6) != Z_OK) { return 0; }
+    const int64_t total = 8 + (12 + 13) + (12 + static_cast<int64_t>(zlen)) + 12;
+    if (total > static_cast<int64_t>(dst->cap)) { return 0; }
+    uint8_t* out = reinterpret_cast<uint8_t*>(dst->data);
     static const uint8_t sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
     memcpy(out, sig, 8);
     size_t pos = 8;
@@ -134,18 +134,18 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
         memcpy(out + pos + 4, type, 4);
         if (len) { memcpy(out + pos + 8, body, len); }
         uLong crc = crc32(0L, out + pos + 4, len + 4);
-        png_put32(out + pos + 8 + len, (uint32_t)crc);
+        png_put32(out + pos + 8 + len, static_cast<uint32_t>(crc));
         pos += 12 + len;
     };
     uint8_t ihdr[13];
-    png_put32(ihdr, (uint32_t)width);
-    png_put32(ihdr + 4, (uint32_t)height);
+    png_put32(ihdr, static_cast<uint32_t>(width));
+    png_put32(ihdr + 4, static_cast<uint32_t>(height));
     ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;   // 8-bit RGBA, no interlace
     chunk("IHDR", ihdr, 13);
-    chunk("IDAT", z.data(), (uint32_t)zlen);
+    chunk("IDAT", z.data(), static_cast<uint32_t>(zlen));
     chunk("IEND", nullptr, 0);
-    dst->size = (int32_t)pos; dst->wIdx = (int32_t)pos; dst->rIdx = 0;
-    return (int32_t)pos;
+    dst->size = static_cast<int32_t>(pos); dst->wIdx = static_cast<int32_t>(pos); dst->rIdx = 0;
+    return static_cast<int32_t>(pos);
 }
 
 // Resize RGBA `src` (sw×sh) to EXACTLY dw×dh into `dst`.  mode 0 = COVER-crop
@@ -159,20 +159,20 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
                              int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
                              float panx, float pany) {
     if (!dst_buf || !src_data) { return 0; }
-    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
     if (!dst->data || dst->cap <= 0) { return 0; }
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) { return 0; }
-    const int64_t need = (int64_t)dw * dh * 4;
-    if (need > (int64_t)dst->cap) { return 0; }
-    if ((int64_t)sw * sh * 4 > (int64_t)src_len) { return 0; }
+    const int64_t need = static_cast<int64_t>(dw) * dh * 4;
+    if (need > static_cast<int64_t>(dst->cap)) { return 0; }
+    if (static_cast<int64_t>(sw) * sh * 4 > static_cast<int64_t>(src_len)) { return 0; }
     if (panx < 0.0F) { panx = 0.0F; } if (panx > 1.0F) { panx = 1.0F; }
     if (pany < 0.0F) { pany = 0.0F; } if (pany > 1.0F) { pany = 1.0F; }
 
     int ok;
     if (mode == 1) {
         // STRETCH: resize the whole source to the target (no crop, may distort).
-        ok = stbir_resize_uint8((const unsigned char*)src_data, sw, sh, sw * 4,
-                                (unsigned char*)dst->data, dw, dh, dw * 4, 4);
+        ok = stbir_resize_uint8(static_cast<const unsigned char*>(src_data), sw, sh, sw * 4,
+                                reinterpret_cast<unsigned char*>(dst->data), dw, dh, dw * 4, 4);
     } else {
         // COVER-crop: crop rectangle of the source matching the target aspect,
         // positioned by panx/pany along the overflowing axis.
@@ -180,27 +180,27 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
         int ch;
         int cx;
         int cy;
-        if ((int64_t)sw * dh > (int64_t)sh * dw) {   // source is wider → crop width
-            ch = sh; cw = (int)((int64_t)sh * dw / dh);
+        if (static_cast<int64_t>(sw) * dh > static_cast<int64_t>(sh) * dw) {   // source is wider → crop width
+            ch = sh; cw = static_cast<int>((static_cast<int64_t>(sh) * dw / dh));
         } else {                                     // source is taller → crop height
-            cw = sw; ch = (int)((int64_t)sw * dh / dw);
+            cw = sw; ch = static_cast<int>((static_cast<int64_t>(sw) * dh / dw));
         }
         if (cw <= 0) { cw = 1; }
         if (ch <= 0) { ch = 1; }
         if (cw > sw) { cw = sw; }
         if (ch > sh) { ch = sh; }
-        cx = (int)((float)(sw - cw) * panx + 0.5F);
-        cy = (int)((float)(sh - ch) * pany + 0.5F);
+        cx = static_cast<int>((static_cast<float>((sw - cw)) * panx + 0.5F));
+        cy = static_cast<int>((static_cast<float>((sh - ch)) * pany + 0.5F));
         if (cx < 0) { cx = 0; } if (cx > sw - cw) { cx = sw - cw; }
         if (cy < 0) { cy = 0; } if (cy > sh - ch) { cy = sh - ch; }
-        const unsigned char* const in = (const unsigned char*)src_data
-                                + ((size_t)cy * sw + cx) * 4;
+        const unsigned char* const in = static_cast<const unsigned char*>(src_data)
+                                + (static_cast<size_t>(cy) * sw + cx) * 4;
         ok = stbir_resize_uint8(in, cw, ch, sw * 4,
-                                (unsigned char*)dst->data, dw, dh, dw * 4, 4);
+                                reinterpret_cast<unsigned char*>(dst->data), dw, dh, dw * 4, 4);
     }
     if (!ok) { return 0; }
-    dst->size = (int32_t)need; dst->wIdx = (int32_t)need; dst->rIdx = 0;
-    return (int32_t)need;
+    dst->size = static_cast<int32_t>(need); dst->wIdx = static_cast<int32_t>(need); dst->rIdx = 0;
+    return static_cast<int32_t>(need);
 }
 
 } // extern "C"

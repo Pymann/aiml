@@ -112,7 +112,7 @@ extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_secon
     g_on = true;
     if (file && *file)         { g_file = strdup(file); }         // leaked once, lives for the process
     if (endpoint && *endpoint) { g_endpoint = strdup(endpoint); }
-    g_interval = (interval_seconds < 0) ? 0 : (long)interval_seconds;
+    g_interval = (interval_seconds < 0) ? 0 : static_cast<long>(interval_seconds);
 #ifndef __EMSCRIPTEN__
     // Native: a real background timer thread → reliable interval dumps INDEPENDENT of allocation
     // volume (an idle server that allocates < a few thousand strings/min would otherwise never trip
@@ -223,14 +223,14 @@ extern "C" long long aiml_memdiff_dump(void) {
         for (auto& kv : g_sites) {
             if (kv.second.live_bytes > 0 || kv.second.live_count > 0) { snapshot.push_back(kv.second); }
         }
-        total = (long long)g_total_live_bytes;
+        total = static_cast<long long>(g_total_live_bytes);
         // stamp last_dump_bytes for the NEXT delta (write back into the live map)
         for (auto& kv : g_sites) { kv.second.last_dump_bytes = kv.second.live_bytes; }
     }
     // Sort by delta-since-last-dump (what is actively growing), then by live bytes.
     std::sort(snapshot.begin(), snapshot.end(), [](const Site& a, const Site& b) {
-        long long da = (long long)a.live_bytes - (long long)a.last_dump_bytes;
-        long long db = (long long)b.live_bytes - (long long)b.last_dump_bytes;
+        long long da = static_cast<long long>(a.live_bytes) - static_cast<long long>(a.last_dump_bytes);
+        long long db = static_cast<long long>(b.live_bytes) - static_cast<long long>(b.last_dump_bytes);
         if (da != db) { return da > db; }
         return a.live_bytes > b.live_bytes;
     });
@@ -257,14 +257,14 @@ extern "C" long long aiml_memdiff_dump(void) {
         if (sf) { long tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } fclose(sf); }
         snprintf(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
-                 (size_t)mi.uordblks, (size_t)mi.arena, (size_t)mi.hblkhd, (size_t)mi.fordblks, rss_kb);
+                 static_cast<size_t>(mi.uordblks), static_cast<size_t>(mi.arena), static_cast<size_t>(mi.hblkhd), static_cast<size_t>(mi.fordblks), rss_kb);
         txt += line;
     }
 #endif
     int shown = 0;
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
-        const long long delta = (long long)s.live_bytes - (long long)s.last_dump_bytes;
+        const long long delta = static_cast<long long>(s.live_bytes) - static_cast<long long>(s.last_dump_bytes);
         snprintf(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
                  delta, s.live_bytes, s.live_count, s.total_count);
         txt += line;

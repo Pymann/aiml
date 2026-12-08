@@ -24,7 +24,7 @@
 /* ── Buffer helpers ──────────────────────────────────────────────────────── */
 
 static AimlCompressBuffer* make_cbuf(uint8_t* data, int32_t size) {
-    AimlCompressBuffer* const b = (AimlCompressBuffer*)malloc(sizeof(AimlCompressBuffer));
+    AimlCompressBuffer* const b = static_cast<AimlCompressBuffer*>(malloc(sizeof(AimlCompressBuffer)));
     if (!b) { free(data); return nullptr; }
     b->data      = data;
     b->size      = size;
@@ -36,15 +36,15 @@ static AimlCompressBuffer* make_cbuf(uint8_t* data, int32_t size) {
 
 /* Resolve input length: -1 → strlen, otherwise use given length */
 static int32_t resolve_len(const char* data, int32_t len) {
-    return (len < 0) ? (int32_t)strlen(data) : len;
+    return (len < 0) ? static_cast<int32_t>(strlen(data)) : len;
 }
 
 /* Convert decompressed buffer to null-terminated string */
 static char* cbuf_to_str(AimlCompressBuffer* b) {
     if (!b) { return nullptr; }
-    char* const s = (char*)malloc((size_t)b->size + 1);
+    char* const s = static_cast<char*>(malloc(static_cast<size_t>(b->size) + 1));
     if (!s) { return nullptr; }
-    memcpy(s, b->data, (size_t)b->size);
+    memcpy(s, b->data, static_cast<size_t>(b->size));
     s[b->size] = '\0';
     free(b->data);
     free(b);
@@ -55,31 +55,31 @@ static char* cbuf_to_str(AimlCompressBuffer* b) {
 
 static AimlCompressBuffer* inflate_all(const uint8_t* comp, int32_t comp_size, int windowBits) {
     int32_t out_size = comp_size * 4 + 4096;
-    uint8_t* out = (uint8_t*)malloc((size_t)out_size);
+    uint8_t* out = static_cast<uint8_t*>(malloc(static_cast<size_t>(out_size)));
     if (!out) { return nullptr; }
 
     z_stream zs;
     memset(&zs, 0, sizeof(zs));
     if (inflateInit2(&zs, windowBits) != Z_OK) { free(out); return nullptr; }
 
-    zs.next_in  = (Bytef*)comp;
-    zs.avail_in = (uInt)comp_size;
+    zs.next_in  = const_cast<Bytef*>(comp);
+    zs.avail_in = static_cast<uInt>(comp_size);
 
     int rc;
     do {
-        if ((int32_t)zs.total_out >= out_size) {
+        if (static_cast<int32_t>(zs.total_out) >= out_size) {
             const int32_t new_size = out_size * 2;
-            uint8_t* const tmp = (uint8_t*)realloc(out, (size_t)new_size);
+            uint8_t* const tmp = static_cast<uint8_t*>(realloc(out, static_cast<size_t>(new_size)));
             if (!tmp) { inflateEnd(&zs); free(out); return nullptr; }
             out      = tmp;
             out_size = new_size;
         }
         zs.next_out  = out + zs.total_out;
-        zs.avail_out = (uInt)(out_size - (int32_t)zs.total_out);
+        zs.avail_out = static_cast<uInt>((out_size - static_cast<int32_t>(zs.total_out)));
         rc = inflate(&zs, Z_NO_FLUSH);
     } while (rc == Z_OK);
 
-    const int32_t used = (int32_t)zs.total_out;
+    const int32_t used = static_cast<int32_t>(zs.total_out);
     inflateEnd(&zs);
 
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
@@ -92,8 +92,8 @@ AimlCompressBuffer* aiml_compress_gzip(const char* data, int32_t len, int level)
     if (!data) { return nullptr; }
     const int32_t in_len = resolve_len(data, len);
 
-    const uLong bound = compressBound((uLong)in_len) + 64;
-    uint8_t* const out = (uint8_t*)malloc((size_t)bound);
+    const uLong bound = compressBound(static_cast<uLong>(in_len)) + 64;
+    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound)));
     if (!out) { return nullptr; }
 
     z_stream zs;
@@ -103,13 +103,13 @@ AimlCompressBuffer* aiml_compress_gzip(const char* data, int32_t len, int level)
         free(out); return nullptr;
     }
     zs.next_in   = (Bytef*)data;
-    zs.avail_in  = (uInt)in_len;
+    zs.avail_in  = static_cast<uInt>(in_len);
     zs.next_out  = out;
-    zs.avail_out = (uInt)bound;
+    zs.avail_out = static_cast<uInt>(bound);
     const int rc = deflate(&zs, Z_FINISH);
     deflateEnd(&zs);
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
-    return make_cbuf(out, (int32_t)zs.total_out);
+    return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
 
 AimlCompressBuffer* aiml_compress_gunzip(AimlCompressBuffer* in) {
@@ -127,8 +127,8 @@ AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int lev
     if (!data) { return nullptr; }
     const int32_t in_len = resolve_len(data, len);
 
-    const uLong bound = compressBound((uLong)in_len);
-    uint8_t* const out = (uint8_t*)malloc((size_t)bound);
+    const uLong bound = compressBound(static_cast<uLong>(in_len));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound)));
     if (!out) { return nullptr; }
 
     z_stream zs;
@@ -138,13 +138,13 @@ AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int lev
         free(out); return nullptr;
     }
     zs.next_in   = (Bytef*)data;
-    zs.avail_in  = (uInt)in_len;
+    zs.avail_in  = static_cast<uInt>(in_len);
     zs.next_out  = out;
-    zs.avail_out = (uInt)bound;
+    zs.avail_out = static_cast<uInt>(bound);
     const int rc = deflate(&zs, Z_FINISH);
     deflateEnd(&zs);
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
-    return make_cbuf(out, (int32_t)zs.total_out);
+    return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
 
 AimlCompressBuffer* aiml_compress_inflate(AimlCompressBuffer* in) {
@@ -162,8 +162,8 @@ AimlCompressBuffer* aiml_compress_zlib(const char* data, int32_t len, int level)
     if (!data) { return nullptr; }
     const int32_t in_len = resolve_len(data, len);
 
-    const uLong bound = compressBound((uLong)in_len);
-    uint8_t* const out = (uint8_t*)malloc((size_t)bound);
+    const uLong bound = compressBound(static_cast<uLong>(in_len));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound)));
     if (!out) { return nullptr; }
 
     z_stream zs;
@@ -171,13 +171,13 @@ AimlCompressBuffer* aiml_compress_zlib(const char* data, int32_t len, int level)
     const int lv = (level <= 0) ? Z_DEFAULT_COMPRESSION : level;
     if (deflateInit(&zs, lv) != Z_OK) { free(out); return nullptr; }
     zs.next_in   = (Bytef*)data;
-    zs.avail_in  = (uInt)in_len;
+    zs.avail_in  = static_cast<uInt>(in_len);
     zs.next_out  = out;
-    zs.avail_out = (uInt)bound;
+    zs.avail_out = static_cast<uInt>(bound);
     const int rc = deflate(&zs, Z_FINISH);
     deflateEnd(&zs);
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
-    return make_cbuf(out, (int32_t)zs.total_out);
+    return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
 
 AimlCompressBuffer* aiml_compress_zlib_decompress(AimlCompressBuffer* in) {
@@ -195,30 +195,30 @@ AimlCompressBuffer* aiml_compress_brotli(const char* data, int32_t len, int leve
     if (!data) { return nullptr; }
     const int32_t in_len = resolve_len(data, len);
 
-    size_t out_size = BrotliEncoderMaxCompressedSize((size_t)in_len);
-    uint8_t* const out = (uint8_t*)malloc(out_size);
+    size_t out_size = BrotliEncoderMaxCompressedSize(static_cast<size_t>(in_len));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(out_size));
     if (!out) { return nullptr; }
 
     const int lv = (level <= 0) ? BROTLI_DEFAULT_QUALITY : level;
     if (!BrotliEncoderCompress(lv, BROTLI_DEFAULT_WINDOW, BROTLI_DEFAULT_MODE,
-                               (size_t)in_len, (const uint8_t*)data,
+                               static_cast<size_t>(in_len), reinterpret_cast<const uint8_t*>(data),
                                &out_size, out)) {
         free(out); return nullptr;
     }
-    return make_cbuf(out, (int32_t)out_size);
+    return make_cbuf(out, static_cast<int32_t>(out_size));
 }
 
 AimlCompressBuffer* aiml_compress_brotli_decompress(AimlCompressBuffer* in) {
     if (!in || !in->data || in->size <= 0) { return nullptr; }
 
-    size_t out_size = (size_t)in->size * 8 + 4096;
-    uint8_t* const out = (uint8_t*)malloc(out_size);
+    size_t out_size = static_cast<size_t>(in->size) * 8 + 4096;
+    uint8_t* const out = static_cast<uint8_t*>(malloc(out_size));
     if (!out) { return nullptr; }
 
     const BrotliDecoderResult res = BrotliDecoderDecompress(
-        (size_t)in->size, in->data, &out_size, out);
+        static_cast<size_t>(in->size), in->data, &out_size, out);
     if (res != BROTLI_DECODER_RESULT_SUCCESS) { free(out); return nullptr; }
-    return make_cbuf(out, (int32_t)out_size);
+    return make_cbuf(out, static_cast<int32_t>(out_size));
 }
 
 char* aiml_compress_brotli_decompress_str(AimlCompressBuffer* in) {
@@ -232,33 +232,33 @@ AimlCompressBuffer* aiml_compress_zstd(const char* data, int32_t len, int level)
     const int32_t in_len = resolve_len(data, len);
 
     const int lv = (level <= 0) ? 3 : level;
-    const size_t bound = ZSTD_compressBound((size_t)in_len);
-    uint8_t* const out = (uint8_t*)malloc(bound);
+    const size_t bound = ZSTD_compressBound(static_cast<size_t>(in_len));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(bound));
     if (!out) { return nullptr; }
 
-    const size_t result = ZSTD_compress(out, bound, data, (size_t)in_len, lv);
+    const size_t result = ZSTD_compress(out, bound, data, static_cast<size_t>(in_len), lv);
     if (ZSTD_isError(result)) { free(out); return nullptr; }
-    return make_cbuf(out, (int32_t)result);
+    return make_cbuf(out, static_cast<int32_t>(result));
 }
 
 AimlCompressBuffer* aiml_compress_zstd_decompress(AimlCompressBuffer* in) {
     if (!in || !in->data || in->size <= 0) { return nullptr; }
 
-    unsigned long long orig = ZSTD_getFrameContentSize(in->data, (size_t)in->size);
+    unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
     int32_t out_size;
     if (orig == ZSTD_CONTENTSIZE_UNKNOWN || orig == ZSTD_CONTENTSIZE_ERROR) {
         out_size = in->size * 8 + 4096;
     }
     else {
-        out_size = (int32_t)orig;
+        out_size = static_cast<int32_t>(orig);
     }
 
-    uint8_t* const out = (uint8_t*)malloc((size_t)out_size);
+    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(out_size)));
     if (!out) { return nullptr; }
 
-    size_t result = ZSTD_decompress(out, (size_t)out_size, in->data, (size_t)in->size);
+    size_t result = ZSTD_decompress(out, static_cast<size_t>(out_size), in->data, static_cast<size_t>(in->size));
     if (ZSTD_isError(result)) { free(out); return nullptr; }
-    return make_cbuf(out, (int32_t)result);
+    return make_cbuf(out, static_cast<int32_t>(result));
 }
 
 char* aiml_compress_zstd_decompress_str(AimlCompressBuffer* in) {
@@ -277,12 +277,12 @@ AimlCompressBuffer* aiml_compress_lz4(const char* data, int32_t len) {
 
     const int bound = LZ4_compressBound(in_len);
     if (bound <= 0) { return nullptr; }
-    uint8_t* const out = (uint8_t*)malloc((size_t)bound + 4);
+    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound) + 4));
     if (!out) { return nullptr; }
 
     /* Store original size as 4-byte LE header */
     memcpy(out, &in_len, 4);
-    const int comp_size = LZ4_compress_default(data, (char*)(out + 4), in_len, bound);
+    const int comp_size = LZ4_compress_default(data, reinterpret_cast<char*>((out + 4)), in_len, bound);
     if (comp_size <= 0) { free(out); return nullptr; }
     return make_cbuf(out, comp_size + 4);
 }
@@ -294,10 +294,10 @@ AimlCompressBuffer* aiml_compress_lz4_decompress(AimlCompressBuffer* in) {
     memcpy(&orig_size, in->data, 4);
     if (orig_size <= 0 || orig_size > 256 * 1024 * 1024) { return nullptr; }
 
-    uint8_t* const out = (uint8_t*)malloc((size_t)orig_size);
+    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(orig_size)));
     if (!out) { return nullptr; }
 
-    int result = LZ4_decompress_safe((const char*)(in->data + 4), (char*)out,
+    int result = LZ4_decompress_safe(reinterpret_cast<const char*>((in->data + 4)), reinterpret_cast<char*>(out),
                                       in->size - 4, orig_size);
     if (result < 0) { free(out); return nullptr; }
     return make_cbuf(out, result);
@@ -317,7 +317,7 @@ static void compute_tar_checksum(char hdr[USTAR_BLOCK]) {
     memset(hdr + 148, ' ', 8);
     unsigned sum = 0;
     for (int i = 0; i < USTAR_BLOCK; i++) {
-        sum += (unsigned char)hdr[i];
+        sum += static_cast<unsigned char>(hdr[i]);
     }
     snprintf(hdr + 148, 7, "%06o", sum);
     hdr[154] = '\0';
@@ -329,11 +329,11 @@ static void fill_ustar_header(char hdr[USTAR_BLOCK], const char* name,
                                time_t mtime, char type) {
     memset(hdr, 0, USTAR_BLOCK);
     strncpy(hdr,          name, 99);
-    snprintf(hdr + 100,  8,  "%07o",    (unsigned)(mode & 0xFFF));
+    snprintf(hdr + 100,  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
     snprintf(hdr + 108,  8,  "%07o",    0U);  /* uid */
     snprintf(hdr + 116,  8,  "%07o",    0U);  /* gid */
-    snprintf(hdr + 124,  12, "%011llo",  (unsigned long long)size);
-    snprintf(hdr + 136,  12, "%011llo",  (unsigned long long)(unsigned long)mtime);
+    snprintf(hdr + 124,  12, "%011llo",  static_cast<unsigned long long>(size));
+    snprintf(hdr + 136,  12, "%011llo",  static_cast<unsigned long long>(static_cast<unsigned long>(mtime)));
     hdr[156] = type;
     memcpy(hdr + 257, "ustar", 5);
     hdr[263] = '0'; hdr[264] = '0';
@@ -346,7 +346,7 @@ typedef struct { char** items; int n; int cap; } StrVec;
 static void sv_push(StrVec* v, const char* s) {
     if (v->n >= v->cap) {
         v->cap  = v->cap ? v->cap * 2 : 32;
-        v->items = (char**)realloc(v->items, (size_t)v->cap * sizeof(char*));
+        v->items = static_cast<char**>(realloc(v->items, static_cast<size_t>(v->cap) * sizeof(char*)));
     }
     v->items[v->n++] = strdup(s);
 }
@@ -420,7 +420,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     char arc_name[256];
     const char* const slash = strrchr(src, '/');
     if (slash && slash[1] != '\0') {
-        const size_t plen = (size_t)(slash - src);
+        const size_t plen = static_cast<size_t>((slash - src));
         memcpy(base_root, src, plen);
         base_root[plen] = '\0';
         snprintf(arc_name, sizeof(arc_name), "%s", slash + 1);
@@ -438,7 +438,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
 
     if (S_ISREG(src_stat.st_mode)) {
         fill_ustar_header(hdr, arc_name, src_stat.st_mode,
-                          (uint64_t)src_stat.st_size, src_stat.st_mtime, '0');
+                          static_cast<uint64_t>(src_stat.st_size), src_stat.st_mtime, '0');
         gzwrite(gz, hdr, USTAR_BLOCK);
 
         FILE* const f = fopen(src, "rb");
@@ -447,12 +447,12 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         size_t total = 0;
         size_t n;
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
-            gzwrite(gz, buf, (unsigned)n);
+            gzwrite(gz, buf, static_cast<unsigned>(n));
             total += n;
         }
         fclose(f);
         const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-        if (pad > 0) { gzwrite(gz, zero_block, (unsigned)pad); }
+        if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
 
     } else if (S_ISDIR(src_stat.st_mode)) {
         StrVec dirs = {};
@@ -479,7 +479,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             snprintf(full, sizeof(full), "%s/%s", base_root, files.items[i]);
             struct stat st; lstat(full, &st);
             fill_ustar_header(hdr, files.items[i], st.st_mode,
-                              (uint64_t)st.st_size, st.st_mtime, '0');
+                              static_cast<uint64_t>(st.st_size), st.st_mtime, '0');
             gzwrite(gz, hdr, USTAR_BLOCK);
             FILE* const f = fopen(full, "rb");
             if (!f) { continue; }
@@ -487,12 +487,12 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             size_t total = 0;
             size_t n;
             while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
-                gzwrite(gz, buf, (unsigned)n);
+                gzwrite(gz, buf, static_cast<unsigned>(n));
                 total += n;
             }
             fclose(f);
             const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-            if (pad > 0) { gzwrite(gz, zero_block, (unsigned)pad); }
+            if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
         }
 
         sv_free(&dirs);
@@ -587,7 +587,7 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
 
         char base_root[4096];
         if (slash && slash[1] != '\0') {
-            const size_t plen = (size_t)(slash - src);
+            const size_t plen = static_cast<size_t>((slash - src));
             memcpy(base_root, src, plen);
             base_root[plen] = '\0';
         } else {
@@ -617,7 +617,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
     const zip_int64_t count = zip_get_num_entries(za, 0);
     for (zip_int64_t i = 0; i < count; i++) {
         zip_stat_t st;
-        if (zip_stat_index(za, (zip_uint64_t)i, 0, &st) != 0) { continue; }
+        if (zip_stat_index(za, static_cast<zip_uint64_t>(i), 0, &st) != 0) { continue; }
         if (!st.name) { continue; }
 
         /* Security: block path traversal */
@@ -636,7 +636,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
             char* const sl = strrchr(parent, '/');
             if (sl) { *sl = '\0'; mkdir_p(parent); }
 
-            zip_file_t* const zf = zip_fopen_index(za, (zip_uint64_t)i, 0);
+            zip_file_t* const zf = zip_fopen_index(za, static_cast<zip_uint64_t>(i), 0);
             if (!zf) { continue; }
 
             FILE* const f = fopen(out_path, "wb");
@@ -644,7 +644,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
                 char buf[65536];
                 zip_int64_t n;
                 while ((n = zip_fread(zf, buf, sizeof(buf))) > 0) {
-                    fwrite(buf, 1, (size_t)n, f);
+                    fwrite(buf, 1, static_cast<size_t>(n), f);
                 }
                 fclose(f);
             }
@@ -691,14 +691,14 @@ extern "C" void aiml_compress_zip_entries_fill(const char* path, void* list_ptr)
     if (n <= 0) { zip_close(za); return; }
 
     /* Allocate pointer array */
-    void** const data = static_cast<void**>(malloc((size_t)n * sizeof(void*)));
+    void** const data = static_cast<void**>(malloc(static_cast<size_t>(n) * sizeof(void*)));
     if (!data) { zip_close(za); return; }
     int32_t count = 0;
 
     for (int64_t i = 0; i < n; i++) {
         struct zip_stat st;
         zip_stat_init(&st);
-        if (zip_stat_index(za, (zip_uint64_t)i, 0, &st) != 0) { continue; }
+        if (zip_stat_index(za, static_cast<zip_uint64_t>(i), 0, &st) != 0) { continue; }
 
         AimlZipEntry* const e = static_cast<AimlZipEntry*>(malloc(sizeof(AimlZipEntry)));
         if (!e) { continue; }
@@ -707,11 +707,11 @@ extern "C" void aiml_compress_zip_entries_fill(const char* path, void* list_ptr)
         e->name = aiml_str_dup(st.name ? st.name : "");   // spec/61 §7: owned rc string
         if (!e->name) { free(e); continue; }
 
-        e->size            = (st.valid & ZIP_STAT_SIZE)      ? (int64_t)st.size      : 0;
-        e->compressed_size = (st.valid & ZIP_STAT_COMP_SIZE) ? (int64_t)st.comp_size : 0;
+        e->size            = (st.valid & ZIP_STAT_SIZE)      ? static_cast<int64_t>(st.size)      : 0;
+        e->compressed_size = (st.valid & ZIP_STAT_COMP_SIZE) ? static_cast<int64_t>(st.comp_size) : 0;
         e->is_dir          = (nlen > 0 && e->name[nlen - 1] == '/') ? 1 : 0;
-        e->crc32           = (st.valid & ZIP_STAT_CRC)       ? (int32_t)st.crc       : 0;
-        e->method          = (st.valid & ZIP_STAT_COMP_METHOD) ? (int32_t)st.comp_method : 0;
+        e->crc32           = (st.valid & ZIP_STAT_CRC)       ? static_cast<int32_t>(st.crc)       : 0;
+        e->method          = (st.valid & ZIP_STAT_COMP_METHOD) ? static_cast<int32_t>(st.comp_method) : 0;
         e->_pad            = 0;
 
         data[count++] = e;
@@ -722,7 +722,7 @@ extern "C" void aiml_compress_zip_entries_fill(const char* path, void* list_ptr)
     free(list->data);
     list->data     = data;
     list->size     = count;
-    list->capacity = (int32_t)n;
+    list->capacity = static_cast<int32_t>(n);
 }
 
 extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr) {
@@ -733,7 +733,7 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
     if (!gz) { return; }
 
     int   cap   = 16;
-    void** data = static_cast<void**>(malloc((size_t)cap * sizeof(void*)));
+    void** data = static_cast<void**>(malloc(static_cast<size_t>(cap) * sizeof(void*)));
     int   count = 0;
     char  hdr[USTAR_BLOCK];
     int   zero_count = 0;
@@ -748,20 +748,20 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
 
         char name[101] = {};
         memcpy(name, hdr, 100);
-        const uint64_t sz   = (uint64_t)strtoull(hdr + 124, nullptr, 8);
-        const uint32_t mode = (uint32_t)strtoull(hdr + 100, nullptr, 8);
+        const uint64_t sz   = static_cast<uint64_t>(strtoull(hdr + 124, nullptr, 8));
+        const uint32_t mode = static_cast<uint32_t>(strtoull(hdr + 100, nullptr, 8));
         const char     type = hdr[156];
 
         AimlTarEntry* const e = static_cast<AimlTarEntry*>(malloc(sizeof(AimlTarEntry)));
         if (!e) { break; }
         e->name   = aiml_str_dup(name);   // spec/61 §7: owned rc string
-        e->size   = (int64_t)sz;
+        e->size   = static_cast<int64_t>(sz);
         e->is_dir = (type == '5') ? 1 : 0;
-        e->mode   = (int32_t)mode;
+        e->mode   = static_cast<int32_t>(mode);
 
         if (count >= cap) {
             cap *= 2;
-            void** const nd = static_cast<void**>(realloc(data, (size_t)cap * sizeof(void*)));
+            void** const nd = static_cast<void**>(realloc(data, static_cast<size_t>(cap) * sizeof(void*)));
             if (!nd) { aiml_str_decref(e->name); free(e); break; }
             data = nd;
         }

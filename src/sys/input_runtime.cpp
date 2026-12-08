@@ -41,16 +41,16 @@ static AimlInputEvent g_current_event;
 
 /* ── Field accessors ─────────────────────────────────────────────────────── */
 
-const char* aiml_input_event_type    (void* ev) { return ev ? ((AimlInputEvent*)ev)->type     : ""; }
-const char* aiml_input_event_key     (void* ev) { return ev ? ((AimlInputEvent*)ev)->key      : ""; }
-int32_t     aiml_input_event_btn     (void* ev) { return ev ? ((AimlInputEvent*)ev)->btn      : 0;  }
-float       aiml_input_event_pos_x   (void* ev) { return ev ? ((AimlInputEvent*)ev)->pos_x    : 0.F;}
-float       aiml_input_event_pos_y   (void* ev) { return ev ? ((AimlInputEvent*)ev)->pos_y    : 0.F;}
-float       aiml_input_event_scroll_x(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_x : 0.F;}
-float       aiml_input_event_scroll_y(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_y : 0.F;}
-const char* aiml_input_event_char_   (void* ev) { return ev ? ((AimlInputEvent*)ev)->char_buf : ""; }
-float aiml_input_event_delta_x(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_x : 0.F; }
-float aiml_input_event_delta_y(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_y : 0.F; }
+const char* aiml_input_event_type    (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->type     : ""; }
+const char* aiml_input_event_key     (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->key      : ""; }
+int32_t     aiml_input_event_btn     (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->btn      : 0;  }
+float       aiml_input_event_pos_x   (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->pos_x    : 0.F;}
+float       aiml_input_event_pos_y   (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->pos_y    : 0.F;}
+float       aiml_input_event_scroll_x(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F;}
+float       aiml_input_event_scroll_y(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F;}
+const char* aiml_input_event_char_   (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->char_buf : ""; }
+float aiml_input_event_delta_x(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F; }
+float aiml_input_event_delta_y(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F; }
 
 /* ══════════════════════════════════════════════════════════════════════════ */
 /* DESKTOP IMPLEMENTATION                                                     */
@@ -236,7 +236,7 @@ static int key_name_to_glfw(const char* name) {
     int len = 0;
     for (; name[len] && len < 31; len++) {
         lower[len] = (name[len] >= 'A' && name[len] <= 'Z')
-                   ? (char)(name[len] + 32) : name[len];
+                   ? static_cast<char>((name[len] + 32)) : name[len];
     }
     lower[len] = '\0';
     for (int i = 0; table[i].n; i++) {
@@ -347,8 +347,8 @@ static bool key_latched(const char* name, const uint8_t* latch) {
 static void glfw_scroll_cb(GLFWwindow*, double x, double y) {
     aiml_engine_note_event(1);
     if (!g_input) { return; }
-    g_input->scroll_accum_x += (float)x;
-    g_input->scroll_accum_y += (float)y;
+    g_input->scroll_accum_x += static_cast<float>(x);
+    g_input->scroll_accum_y += static_cast<float>(y);
 }
 
 static void glfw_key_cb(GLFWwindow*, int key, int /*scan*/, int action, int /*mods*/) {
@@ -379,10 +379,10 @@ static void glfw_char_cb(GLFWwindow*, unsigned int cp) {
     ev.type = "text";
     /* Encode codepoint as UTF-8 in char_buf */
     char* b = ev.char_buf;
-    if      (cp < 0x80)     { b[0]=(char)cp; }
-    else if (cp < 0x800)    { b[0]=(char)(0xC0|(cp>>6)); b[1]=(char)(0x80|(cp&0x3F)); }
-    else if (cp < 0x10000)  { b[0]=(char)(0xE0|(cp>>12)); b[1]=(char)(0x80|((cp>>6)&0x3F)); b[2]=(char)(0x80|(cp&0x3F)); }
-    else                    { b[0]=(char)(0xF0|(cp>>18)); b[1]=(char)(0x80|((cp>>12)&0x3F)); b[2]=(char)(0x80|((cp>>6)&0x3F)); b[3]=(char)(0x80|(cp&0x3F)); }
+    if      (cp < 0x80)     { b[0]=static_cast<char>(cp); }
+    else if (cp < 0x800)    { b[0]=static_cast<char>((0xC0|(cp>>6))); b[1]=static_cast<char>((0x80|(cp&0x3F))); }
+    else if (cp < 0x10000)  { b[0]=static_cast<char>((0xE0|(cp>>12))); b[1]=static_cast<char>((0x80|((cp>>6)&0x3F))); b[2]=static_cast<char>((0x80|(cp&0x3F))); }
+    else                    { b[0]=static_cast<char>((0xF0|(cp>>18))); b[1]=static_cast<char>((0x80|((cp>>12)&0x3F))); b[2]=static_cast<char>((0x80|((cp>>6)&0x3F))); b[3]=static_cast<char>((0x80|(cp&0x3F))); }
     g_input->events.push_back(ev);
 }
 
@@ -393,16 +393,16 @@ static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
     g_input->curr_pos_y = y;
     AimlInputEvent ev = {};
     ev.type  = "mouse_move";
-    ev.pos_x = (float)x;
-    ev.pos_y = (float)y;
+    ev.pos_x = static_cast<float>(x);
+    ev.pos_y = static_cast<float>(y);
     g_input->events.push_back(ev);
 
     /* Update drag accumulators for all held buttons */
     for (int b = 0; b < AIML_MAX_MOUSE; b++) {
         auto& ds = g_input->drag[b];
         if (!ds.held) { continue; }
-        ds.acc_x = (float)x - ds.origin_x;
-        ds.acc_y = (float)y - ds.origin_y;
+        ds.acc_x = static_cast<float>(x) - ds.origin_x;
+        ds.acc_y = static_cast<float>(y) - ds.origin_y;
         float dist = sqrtf(ds.acc_x * ds.acc_x + ds.acc_y * ds.acc_y);
         if (!ds.active && dist >= g_input->drag_threshold) {
             ds.active             = true;
@@ -412,8 +412,8 @@ static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
             AimlInputEvent dev = {};
             dev.type     = "drag_start";
             dev.btn      = b;
-            dev.pos_x    = (float)x;
-            dev.pos_y    = (float)y;
+            dev.pos_x    = static_cast<float>(x);
+            dev.pos_y    = static_cast<float>(y);
             dev.scroll_x = ds.acc_x;
             dev.scroll_y = ds.acc_y;
             g_input->events.push_back(dev);
@@ -421,8 +421,8 @@ static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
             AimlInputEvent dev = {};
             dev.type     = "drag_move";
             dev.btn      = b;
-            dev.pos_x    = (float)x;
-            dev.pos_y    = (float)y;
+            dev.pos_x    = static_cast<float>(x);
+            dev.pos_y    = static_cast<float>(y);
             dev.scroll_x = ds.acc_x;
             dev.scroll_y = ds.acc_y;
             g_input->events.push_back(dev);
@@ -438,8 +438,8 @@ static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
     AimlInputEvent ev = {};
     ev.type  = (action == GLFW_PRESS) ? "mouse_button_down" : "mouse_button_up";
     ev.btn   = btn;
-    ev.pos_x = (float)g_input->curr_pos_x;
-    ev.pos_y = (float)g_input->curr_pos_y;
+    ev.pos_x = static_cast<float>(g_input->curr_pos_x);
+    ev.pos_y = static_cast<float>(g_input->curr_pos_y);
     g_input->events.push_back(ev);
 
     /* Update drag state */
@@ -451,22 +451,22 @@ static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
          * a gap at the start of the frame in one go, so a release+press in
          * the same gap lost the drop (spec/44_0 §2.3 — edges are
          * kept, not discarded).  aiml_input_update cleans them up. */
-        ds.origin_x = (float)g_input->curr_pos_x;
-        ds.origin_y = (float)g_input->curr_pos_y;
+        ds.origin_x = static_cast<float>(g_input->curr_pos_x);
+        ds.origin_y = static_cast<float>(g_input->curr_pos_y);
         ds.acc_x = 0.F;
         ds.acc_y = 0.F;
     } else { /* RELEASE */
         auto& ds = g_input->drag[btn];
         if (ds.active) {
             ds.ended_this_frame = true;
-            ds.end_x = (float)g_input->curr_pos_x;
-            ds.end_y = (float)g_input->curr_pos_y;
+            ds.end_x = static_cast<float>(g_input->curr_pos_x);
+            ds.end_y = static_cast<float>(g_input->curr_pos_y);
             g_input->drag_payload = nullptr;
             AimlInputEvent dev = {};
             dev.type     = "drag_end";
             dev.btn      = btn;
-            dev.pos_x    = (float)g_input->curr_pos_x;
-            dev.pos_y    = (float)g_input->curr_pos_y;
+            dev.pos_x    = static_cast<float>(g_input->curr_pos_x);
+            dev.pos_y    = static_cast<float>(g_input->curr_pos_y);
             dev.scroll_x = ds.acc_x;
             dev.scroll_y = ds.acc_y;
             g_input->events.push_back(dev);
@@ -487,15 +487,15 @@ static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
  * pointer from whoever is at the machine (spec/44_0 §8.1). */
 extern "C" void aiml_input_post_mouse_move(float x, float y) {
     if (!g_input) { return; }
-    glfw_cursor_cb(nullptr, (double)x, (double)y);
+    glfw_cursor_cb(nullptr, static_cast<double>(x), static_cast<double>(y));
 }
 extern "C" void aiml_input_post_mouse_down(int32_t btn) {
     if (!g_input) { return; }
-    glfw_mbtn_cb(nullptr, (int)btn, GLFW_PRESS, 0);
+    glfw_mbtn_cb(nullptr, static_cast<int>(btn), GLFW_PRESS, 0);
 }
 extern "C" void aiml_input_post_mouse_up(int32_t btn) {
     if (!g_input) { return; }
-    glfw_mbtn_cb(nullptr, (int)btn, GLFW_RELEASE, 0);
+    glfw_mbtn_cb(nullptr, static_cast<int>(btn), GLFW_RELEASE, 0);
 }
 
 /* spec/44_0 §8.3a: the *_pending variants.  The event layer (pend_*)
@@ -563,7 +563,7 @@ extern "C" void aiml_input_post_touch_cancel(void) {
 }
 extern "C" void aiml_input_post_scroll(float dx, float dy) {
     if (!g_input) { return; }
-    glfw_scroll_cb(nullptr, (double)dx, (double)dy);
+    glfw_scroll_cb(nullptr, static_cast<double>(dx), static_cast<double>(dy));
 }
 /* spec/44_0 §8.2: the window loses focus -- every running press is
  * cancelled, every held key released.  That makes §2.1 testable
@@ -610,7 +610,7 @@ extern "C" void aiml_input_post_key_up(const char* name) {
  * UTF-8 so a multi-byte character arrives as ONE event, not as its bytes. */
 extern "C" void aiml_input_post_text(const char* s) {
     if (!g_input || !s) { return; }
-    const unsigned char* p = (const unsigned char*)s;
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(s);
     while (*p) {
         unsigned int cp = 0;
         int len = 1;
@@ -630,7 +630,7 @@ extern "C" void aiml_input_post_text(const char* s) {
 /* ── Lifecycle ───────────────────────────────────────────────────────────── */
 
 void aiml_input_init(void* win_handle) {
-    GLFWwindow* const glfw = (GLFWwindow*)aiml_engine_glfw_window(win_handle);
+    GLFWwindow* const glfw = static_cast<GLFWwindow*>(aiml_engine_glfw_window(win_handle));
     if (!glfw) {
         fprintf(stderr, "[input] aiml_input_init: no GLFWwindow available\n");
         return;
@@ -712,8 +712,8 @@ void aiml_input_update(void) {
     }
 
     /* 5. Compute mouse delta */
-    g_input->delta_x = (float)(g_input->curr_pos_x - g_input->prev_pos_x);
-    g_input->delta_y = (float)(g_input->curr_pos_y - g_input->prev_pos_y);
+    g_input->delta_x = static_cast<float>((g_input->curr_pos_x - g_input->prev_pos_x));
+    g_input->delta_y = static_cast<float>((g_input->curr_pos_y - g_input->prev_pos_y));
 
     if (g_input->captured) {
         /* Re-center cursor so delta doesn't saturate */
@@ -811,8 +811,8 @@ int32_t aiml_input_key_pressed_once(const char* k) {
 
 /* ── Raw polling: mouse ──────────────────────────────────────────────────── */
 
-float   aiml_input_mouse_pos_x   (void) { return g_input ? (float)g_input->curr_pos_x : 0.F; }
-float   aiml_input_mouse_pos_y   (void) { return g_input ? (float)g_input->curr_pos_y : 0.F; }
+float   aiml_input_mouse_pos_x   (void) { return g_input ? static_cast<float>(g_input->curr_pos_x) : 0.F; }
+float   aiml_input_mouse_pos_y   (void) { return g_input ? static_cast<float>(g_input->curr_pos_y) : 0.F; }
 float   aiml_input_mouse_delta_x (void) { return g_input ? g_input->delta_x : 0.F; }
 float   aiml_input_mouse_delta_y (void) { return g_input ? g_input->delta_y : 0.F; }
 float   aiml_input_mouse_scroll_x(void) { return g_input ? g_input->scroll_this_x : 0.F; }

@@ -141,7 +141,7 @@ static std::string aiml_pretty_json_cpp(const char* json, const char* indent, co
 extern "C" {
 
 void* aiml_jw_new() {
-    auto* w = (aiml_jw_t*)aiml_xmalloc(sizeof(aiml_jw_t));
+    auto* w = static_cast<aiml_jw_t*>(aiml_xmalloc(sizeof(aiml_jw_t)));
     w->doc   = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val* const root = yyjson_mut_obj(w->doc);
     yyjson_mut_doc_set_root(w->doc, root);
@@ -151,112 +151,112 @@ void* aiml_jw_new() {
 }
 
 void aiml_jw_set_type(void* wv, const char* type_name) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_add_kv(w, "__type", yyjson_mut_str(w->doc, type_name));
 }
 
 void aiml_jw_set_i32(void* wv, const char* key, int32_t val) {
-    auto* const w = (aiml_jw_t*)wv;
-    jw_add_kv(w, key, yyjson_mut_int(w->doc, (int64_t)val));
+    auto* const w = static_cast<aiml_jw_t*>(wv);
+    jw_add_kv(w, key, yyjson_mut_int(w->doc, static_cast<int64_t>(val)));
 }
 
 void aiml_jw_set_i64(void* wv, const char* key, int64_t val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_add_kv(w, key, yyjson_mut_int(w->doc, val));
 }
 
 void aiml_jw_set_f32(void* wv, const char* key, float val) {
-    auto* const w = (aiml_jw_t*)wv;
-    jw_add_kv(w, key, yyjson_mut_real(w->doc, (double)val));
+    auto* const w = static_cast<aiml_jw_t*>(wv);
+    jw_add_kv(w, key, yyjson_mut_real(w->doc, static_cast<double>(val)));
 }
 
 void aiml_jw_set_f64(void* wv, const char* key, double val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_add_kv(w, key, yyjson_mut_real(w->doc, val));
 }
 
 void aiml_jw_set_bool(void* wv, const char* key, int val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_add_kv(w, key, yyjson_mut_bool(w->doc, val != 0));
 }
 
 void aiml_jw_set_str(void* wv, const char* key, const char* val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_add_kv(w, key, yyjson_mut_str(w->doc, val ? val : ""));
 }
 
 // Arrays
 void aiml_jw_arr_begin(void* wv, const char* key) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     yyjson_mut_val* const arr = yyjson_mut_arr(w->doc);
     jw_add_kv(w, key, arr);
     jw_push(w, arr);
 }
 
 void aiml_jw_arr_i32(void* wv, int32_t val) {
-    auto* const w = (aiml_jw_t*)wv;
-    jw_arr_append(w, yyjson_mut_int(w->doc, (int64_t)val));
+    auto* const w = static_cast<aiml_jw_t*>(wv);
+    jw_arr_append(w, yyjson_mut_int(w->doc, static_cast<int64_t>(val)));
 }
 
 void aiml_jw_arr_i64(void* wv, int64_t val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_arr_append(w, yyjson_mut_int(w->doc, val));
 }
 
 void aiml_jw_arr_f32(void* wv, float val) {
-    auto* const w = (aiml_jw_t*)wv;
-    jw_arr_append(w, yyjson_mut_real(w->doc, (double)val));
+    auto* const w = static_cast<aiml_jw_t*>(wv);
+    jw_arr_append(w, yyjson_mut_real(w->doc, static_cast<double>(val)));
 }
 
 void aiml_jw_arr_f64(void* wv, double val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_arr_append(w, yyjson_mut_real(w->doc, val));
 }
 
 void aiml_jw_arr_bool(void* wv, int val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_arr_append(w, yyjson_mut_bool(w->doc, val != 0));
 }
 
 void aiml_jw_arr_str(void* wv, const char* val) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_arr_append(w, yyjson_mut_str(w->doc, val ? val : ""));
 }
 
 void aiml_jw_arr_end(void* wv) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_pop(w);
 }
 
 // Nested objects
 void aiml_jw_obj_begin(void* wv, const char* key) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     yyjson_mut_val* const obj = yyjson_mut_obj(w->doc);
     jw_add_kv(w, key, obj);
     jw_push(w, obj);
 }
 
 void aiml_jw_obj_end(void* wv) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_pop(w);
 }
 
 // Anonymous nested containers within arrays (no key)
 void aiml_jw_arr_obj_begin(void* wv) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     yyjson_mut_val* const obj = yyjson_mut_obj(w->doc);
     jw_arr_append(w, obj);
     jw_push(w, obj);
 }
-void aiml_jw_arr_obj_end(void* wv) { jw_pop((aiml_jw_t*)wv); }
+void aiml_jw_arr_obj_end(void* wv) { jw_pop(static_cast<aiml_jw_t*>(wv)); }
 
 void aiml_jw_arr_arr_begin(void* wv) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     yyjson_mut_val* const arr = yyjson_mut_arr(w->doc);
     jw_arr_append(w, arr);
     jw_push(w, arr);
 }
-void aiml_jw_arr_arr_end(void* wv) { jw_pop((aiml_jw_t*)wv); }
+void aiml_jw_arr_arr_end(void* wv) { jw_pop(static_cast<aiml_jw_t*>(wv)); }
 
 // Map entries (same as object entries — convenience aliases)
 void aiml_jw_map_i32 (void* wv, const char* key, int32_t val) { aiml_jw_set_i32(wv, key, val); }
@@ -267,7 +267,7 @@ void aiml_jw_map_bool(void* wv, const char* key, int     val) { aiml_jw_set_bool
 void aiml_jw_map_str (void* wv, const char* key, const char* val) { aiml_jw_set_str(wv, key, val); }
 
 char* aiml_jw_done(void* wv) {
-    auto* const w = (aiml_jw_t*)wv;
+    auto* const w = static_cast<aiml_jw_t*>(wv);
     size_t len = 0;
     // yyjson_mut_write allocates a string via the default allocator (malloc) — a RAW buffer with no
     // rc-header. The only callers are the aiml `sys.serialize` codegen (gJwDone), which treats the
@@ -476,7 +476,7 @@ static bool jr_absent(yyjson_val* v) { return !v || yyjson_is_null(v); }
 static int64_t jr_as_i64(yyjson_val* v, int64_t def, const std::string& where) {
     if (jr_absent(v)) { return def; }
     if (yyjson_is_int(v)) { return yyjson_get_sint(v); }
-    if (yyjson_is_real(v)) { return (int64_t)yyjson_get_real(v); }
+    if (yyjson_is_real(v)) { return static_cast<int64_t>(yyjson_get_real(v)); }
     if (yyjson_is_bool(v)) { return yyjson_get_bool(v) ? 1 : 0; }
     jr_type_error(where, "a number", v);
     return def;
@@ -531,11 +531,11 @@ const char* aiml_jr_error(void) { return g_jr_error.c_str(); }
 char* aiml_sys_json_error(void) { return aiml_str_dup(g_jr_error.c_str()); }
 
 int aiml_jr_has(void* rv, const char* key) {
-    return jr_absent(jr_get((aiml_jr_t*)rv, key)) ? 0 : 1;
+    return jr_absent(jr_get(static_cast<aiml_jr_t*>(rv), key)) ? 0 : 1;
 }
 
 void* aiml_jr_sub(void* rv, const char* key) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const sub = jr_get(r, key);
     if (jr_absent(sub)) { return nullptr; }
     if (!yyjson_is_obj(sub)) { jr_type_error(jr_join(r, key), "an object", sub); return nullptr; }
@@ -543,7 +543,7 @@ void* aiml_jr_sub(void* rv, const char* key) {
 }
 
 void aiml_jr_free(void* rv) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     if (!r) { return; }
     if (r->owns_doc && r->doc) { yyjson_doc_free(r->doc); }
     delete r;
@@ -551,27 +551,27 @@ void aiml_jr_free(void* rv) {
 
 // Keyed scalars, with the caller's default for a missing key / null.
 int32_t aiml_jr_i32d(void* rv, const char* key, int32_t def) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (int32_t)jr_as_i64(jr_get(r, key), def, jr_join(r, key));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<int32_t>(jr_as_i64(jr_get(r, key), def, jr_join(r, key)));
 }
 int64_t aiml_jr_i64d(void* rv, const char* key, int64_t def) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_i64(jr_get(r, key), def, jr_join(r, key));
 }
 float aiml_jr_f32d(void* rv, const char* key, float def) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (float)jr_as_f64(jr_get(r, key), def, jr_join(r, key));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<float>(jr_as_f64(jr_get(r, key), def, jr_join(r, key)));
 }
 double aiml_jr_f64d(void* rv, const char* key, double def) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_f64(jr_get(r, key), def, jr_join(r, key));
 }
 int aiml_jr_boold(void* rv, const char* key, int def) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_bool(jr_get(r, key), def, jr_join(r, key));
 }
 char* aiml_jr_strd(void* rv, const char* key, const char* def) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_str(jr_get(r, key), def, jr_join(r, key));
 }
 
@@ -601,39 +601,39 @@ static yyjson_val* jr_arr_quiet(aiml_jr_t* r, const char* key) {
 }
 
 int aiml_jr_arr_len(void* rv, const char* key) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const arr = jr_arr(r, key);
-    return arr ? (int)yyjson_arr_size(arr) : 0;
+    return arr ? static_cast<int>(yyjson_arr_size(arr)) : 0;
 }
 
 int32_t aiml_jr_arr_i32(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (int32_t)jr_as_i64(yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx), 0, jr_index(jr_join(r, key), idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<int32_t>(jr_as_i64(yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx)), 0, jr_index(jr_join(r, key), idx)));
 }
 int64_t aiml_jr_arr_i64(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return jr_as_i64(yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx), 0, jr_index(jr_join(r, key), idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return jr_as_i64(yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx)), 0, jr_index(jr_join(r, key), idx));
 }
 float aiml_jr_arr_f32(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (float)jr_as_f64(yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx), 0.0, jr_index(jr_join(r, key), idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<float>(jr_as_f64(yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx)), 0.0, jr_index(jr_join(r, key), idx)));
 }
 double aiml_jr_arr_f64(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return jr_as_f64(yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx), 0.0, jr_index(jr_join(r, key), idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return jr_as_f64(yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx)), 0.0, jr_index(jr_join(r, key), idx));
 }
 int aiml_jr_arr_bool(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return jr_as_bool(yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx), 0, jr_index(jr_join(r, key), idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return jr_as_bool(yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx)), 0, jr_index(jr_join(r, key), idx));
 }
 char* aiml_jr_arr_str(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return jr_as_str(yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx), "", jr_index(jr_join(r, key), idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return jr_as_str(yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx)), "", jr_index(jr_join(r, key), idx));
 }
 
 void* aiml_jr_arr_sub(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    yyjson_val* const v = yyjson_arr_get(jr_arr_quiet(r, key), (size_t)idx);
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    yyjson_val* const v = yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx));
     if (jr_absent(v)) { return nullptr; }
     std::string where = jr_index(jr_join(r, key), idx);
     if (!yyjson_is_obj(v) && !yyjson_is_arr(v)) { jr_type_error(where, "an object or array", v); return nullptr; }
@@ -672,42 +672,42 @@ static std::string jr_map_where(aiml_jr_t* r, const char* key, int idx) {
 }
 
 int aiml_jr_map_count(void* rv, const char* key) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const v = jr_get(r, key);
     if (jr_absent(v)) { return 0; }
     if (!yyjson_is_obj(v)) { jr_type_error(jr_join(r, key), "an object", v); return 0; }
-    return (int)yyjson_obj_size(v);
+    return static_cast<int>(yyjson_obj_size(v));
 }
 
 char* aiml_jr_map_key(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const k = jr_map_nth_key(jr_map_obj(r, key), idx);
     const char* const s = k ? yyjson_get_str(k) : nullptr;
     return s ? aiml_str_dup(s) : aiml_str_dup("");
 }
 
 int32_t aiml_jr_map_val_i32(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (int32_t)jr_as_i64(jr_map_nth_val(jr_map_obj(r, key), idx), 0, jr_map_where(r, key, idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<int32_t>(jr_as_i64(jr_map_nth_val(jr_map_obj(r, key), idx), 0, jr_map_where(r, key, idx)));
 }
 int64_t aiml_jr_map_val_i64(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_i64(jr_map_nth_val(jr_map_obj(r, key), idx), 0, jr_map_where(r, key, idx));
 }
 float aiml_jr_map_val_f32(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (float)jr_as_f64(jr_map_nth_val(jr_map_obj(r, key), idx), 0.0, jr_map_where(r, key, idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<float>(jr_as_f64(jr_map_nth_val(jr_map_obj(r, key), idx), 0.0, jr_map_where(r, key, idx)));
 }
 double aiml_jr_map_val_f64(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_f64(jr_map_nth_val(jr_map_obj(r, key), idx), 0.0, jr_map_where(r, key, idx));
 }
 int aiml_jr_map_val_bool(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_bool(jr_map_nth_val(jr_map_obj(r, key), idx), 0, jr_map_where(r, key, idx));
 }
 char* aiml_jr_map_val_str(void* rv, const char* key, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_str(jr_map_nth_val(jr_map_obj(r, key), idx), "", jr_map_where(r, key, idx));
 }
 
@@ -715,43 +715,43 @@ char* aiml_jr_map_val_str(void* rv, const char* key, int idx) {
 // For sub-readers obtained via arr_sub / val_sub where r->val IS the array.
 
 int aiml_jr_val_len(void* rv) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     if (!r || !r->val) { return 0; }
     if (!yyjson_is_arr(r->val)) { jr_type_error(r->path, "an array", r->val); return 0; }
-    return (int)yyjson_arr_size(r->val);
+    return static_cast<int>(yyjson_arr_size(r->val));
 }
 
 static yyjson_val* jr_val_at(aiml_jr_t* r, int idx) {
-    return (r && r->val && yyjson_is_arr(r->val)) ? yyjson_arr_get(r->val, (size_t)idx) : nullptr;
+    return (r && r->val && yyjson_is_arr(r->val)) ? yyjson_arr_get(r->val, static_cast<size_t>(idx)) : nullptr;
 }
 
 int32_t aiml_jr_val_i32(void* rv, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (int32_t)jr_as_i64(jr_val_at(r, idx), 0, jr_index(r ? r->path : "", idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<int32_t>(jr_as_i64(jr_val_at(r, idx), 0, jr_index(r ? r->path : "", idx)));
 }
 int64_t aiml_jr_val_i64(void* rv, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_i64(jr_val_at(r, idx), 0, jr_index(r ? r->path : "", idx));
 }
 float aiml_jr_val_f32(void* rv, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
-    return (float)jr_as_f64(jr_val_at(r, idx), 0.0, jr_index(r ? r->path : "", idx));
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    return static_cast<float>(jr_as_f64(jr_val_at(r, idx), 0.0, jr_index(r ? r->path : "", idx)));
 }
 double aiml_jr_val_f64(void* rv, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_f64(jr_val_at(r, idx), 0.0, jr_index(r ? r->path : "", idx));
 }
 int aiml_jr_val_bool(void* rv, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_bool(jr_val_at(r, idx), 0, jr_index(r ? r->path : "", idx));
 }
 char* aiml_jr_val_str(void* rv, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     return jr_as_str(jr_val_at(r, idx), "", jr_index(r ? r->path : "", idx));
 }
 
 void* aiml_jr_val_sub(void* rv, int idx) {
-    auto* const r = (aiml_jr_t*)rv;
+    auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const v = jr_val_at(r, idx);
     if (jr_absent(v)) { return nullptr; }
     std::string where = jr_index(r ? r->path : "", idx);

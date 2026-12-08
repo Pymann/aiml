@@ -339,9 +339,9 @@ std::string sharesOf(const YAML::Node& node, const std::string& where,
 // from it (ENV_USER, ENV_PASSWORD, …), so it is a plain identifier.
 bool envNameOk(const std::string& env) {
     if (env.empty()) { return false; }
-    if (!(std::isupper((unsigned char)env[0]) || env[0] == '_')) { return false; }
+    if (!(std::isupper(static_cast<unsigned char>(env[0])) || env[0] == '_')) { return false; }
     for (char ch : env) {
-        if (!(std::isupper((unsigned char)ch) || std::isdigit((unsigned char)ch) || ch == '_')) {
+        if (!(std::isupper(static_cast<unsigned char>(ch)) || std::isdigit(static_cast<unsigned char>(ch)) || ch == '_')) {
             return false;
         }
     }
@@ -642,7 +642,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         if (!isIdent(fname)) {
             std::string safe;
             for (char ch : fname) {
-                safe += (isalnum((unsigned char)ch) || ch == '_') ? ch : '_';
+                safe += (isalnum(static_cast<unsigned char>(ch)) || ch == '_') ? ch : '_';
             }
             if (safe.empty() || !(isalpha((unsigned char)safe[0]) || safe[0] == '_')) {
                 safe = "pl_" + safe;

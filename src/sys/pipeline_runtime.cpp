@@ -1523,8 +1523,8 @@ int32_t aiml_stage_step_count(void* g) {
 void* aiml_stage_step_at(void* g, int32_t idx) {
     if (!g) { return nullptr; }
     auto* const st = static_cast<PStage*>(g);
-    if (idx < 0 || idx >= (int32_t)st->steps.size()) { return nullptr; }
-    return &st->steps[(size_t)idx];
+    if (idx < 0 || idx >= static_cast<int32_t>(st->steps.size())) { return nullptr; }
+    return &st->steps[static_cast<size_t>(idx)];
 }
 
 char* aiml_step_attr(void* s, const char* key) {
@@ -1544,11 +1544,11 @@ int32_t aiml_step_needs_count(void* s) {
 char* aiml_step_need_at(void* s, int32_t idx) {
     if (!s) { return aiml_str_alloc(0); }
     auto* const st = static_cast<PStep*>(s);
-    if (idx < 0 || idx >= (int32_t)st->needs.size()) {
+    if (idx < 0 || idx >= static_cast<int32_t>(st->needs.size())) {
         LOG_ERROR("step.need_at: index " + std::to_string(idx) + " out of range");
         return aiml_str_alloc(0);
     }
-    return str_out(st->needs[(size_t)idx]);
+    return str_out(st->needs[static_cast<size_t>(idx)]);
 }
 
 void aiml_pipeline_add_push(void* p, const char* from, const char* to, const char* tag) {
@@ -1571,19 +1571,19 @@ int32_t aiml_pipeline_stage_count(void* p) {
 void* aiml_pipeline_stage_at(void* p, int32_t idx) {
     if (!p) { return nullptr; }
     auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->stages.size()) { return nullptr; }
-    return &pp->stages[(size_t)idx];
+    if (idx < 0 || idx >= static_cast<int32_t>(pp->stages.size())) { return nullptr; }
+    return &pp->stages[static_cast<size_t>(idx)];
 }
 
 // The binding text of the i-th lane — the same form as in the observer (F62-152).
 char* aiml_pipeline_lane_bindings(void* p, int32_t idx) {
     if (!p) { return aiml_str_alloc(0); }
     std::vector<Bindings> lanes = live_lanes(static_cast<PPipeline*>(p));
-    if (idx < 0 || idx >= (int32_t)lanes.size()) {
+    if (idx < 0 || idx >= static_cast<int32_t>(lanes.size())) {
         LOG_ERROR("pipeline.lane_bindings: index " + std::to_string(idx) + " out of range");
         return aiml_str_alloc(0);
     }
-    return str_out(bind_text(lanes[(size_t)idx]));
+    return str_out(bind_text(lanes[static_cast<size_t>(idx)]));
 }
 
 int32_t aiml_pipeline_axis_count(void* p) {
@@ -1593,38 +1593,38 @@ int32_t aiml_pipeline_axis_count(void* p) {
 char* aiml_pipeline_axis_name(void* p, int32_t idx) {
     if (!p) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->params.size()) {
+    if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) {
         LOG_ERROR("pipeline.axis_name: index " + std::to_string(idx) + " out of range");
         return aiml_str_alloc(0);
     }
-    return str_out(pp->params[(size_t)idx].first);
+    return str_out(pp->params[static_cast<size_t>(idx)].first);
 }
 
 char* aiml_pipeline_axis_type(void* p, int32_t idx) {
     if (!p) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->params.size()) { return aiml_str_alloc(0); }
-    auto it = pp->param_types.find(pp->params[(size_t)idx].first);
+    if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) { return aiml_str_alloc(0); }
+    auto it = pp->param_types.find(pp->params[static_cast<size_t>(idx)].first);
     return str_out(it == pp->param_types.end() ? std::string("string") : it->second);
 }
 
 int32_t aiml_pipeline_axis_value_count(void* p, int32_t idx) {
     if (!p) { return 0; }
     auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->params.size()) { return 0; }
-    return (int32_t)pp->params[(size_t)idx].second.size();
+    if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) { return 0; }
+    return static_cast<int32_t>(pp->params[static_cast<size_t>(idx)].second.size());
 }
 
 char* aiml_pipeline_axis_value(void* p, int32_t axis, int32_t vix) {
     if (!p) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
-    if (axis < 0 || axis >= (int32_t)pp->params.size()) { return aiml_str_alloc(0); }
-    const auto& vals = pp->params[(size_t)axis].second;
-    if (vix < 0 || vix >= (int32_t)vals.size()) {
+    if (axis < 0 || axis >= static_cast<int32_t>(pp->params.size())) { return aiml_str_alloc(0); }
+    const auto& vals = pp->params[static_cast<size_t>(axis)].second;
+    if (vix < 0 || vix >= static_cast<int32_t>(vals.size())) {
         LOG_ERROR("pipeline.axis_value: index " + std::to_string(vix) + " out of range");
         return aiml_str_alloc(0);
     }
-    return str_out(vals[(size_t)vix]);
+    return str_out(vals[static_cast<size_t>(vix)]);
 }
 
 int32_t aiml_pipeline_push_count(void* p) {
@@ -1634,11 +1634,11 @@ int32_t aiml_pipeline_push_count(void* p) {
 char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {
     if (!p || !which) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= (int32_t)pp->pushes.size()) {
+    if (idx < 0 || idx >= static_cast<int32_t>(pp->pushes.size())) {
         LOG_ERROR("pipeline.push_*: index " + std::to_string(idx) + " out of range");
         return aiml_str_alloc(0);
     }
-    const PPush& push = pp->pushes[(size_t)idx];
+    const PPush& push = pp->pushes[static_cast<size_t>(idx)];
     const std::string key(which);
     if (key == "from") { return str_out(push.from); }
     if (key == "to")   { return str_out(push.to); }

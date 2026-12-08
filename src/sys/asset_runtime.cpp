@@ -171,7 +171,7 @@ extern "C" const char* aiml_asset_read_data(const char* stem) {
     std::ostringstream ss;
     ss << ifs.rdbuf();
     std::string s = ss.str();
-    char* buf = (char*)aiml_xmalloc(s.size() + 1);
+    char* buf = static_cast<char*>(aiml_xmalloc(s.size() + 1));
     memcpy(buf, s.data(), s.size());
     buf[s.size()] = '\0';
     return buf;

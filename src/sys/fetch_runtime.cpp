@@ -26,7 +26,7 @@ extern "C" int32_t aiml_fetch_status(void) { return g_fetch_status; }
 
 static std::string fetch_upper(const char* method) {
     std::string m = (method && *method) ? method : "GET";
-    for (auto& ch : m) { ch = (char)std::toupper((unsigned char)ch); }
+    for (auto& ch : m) { ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); }
     return m;
 }
 

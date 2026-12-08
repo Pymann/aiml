@@ -40,17 +40,17 @@ struct AimlCode {
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
 static AimlList* aiml_list_new(int capacity) {
-    AimlList* l = (AimlList*)aiml_xmalloc(sizeof(AimlList));
+    AimlList* l = static_cast<AimlList*>(aiml_xmalloc(sizeof(AimlList)));
     l->size = 0;
     l->capacity = capacity < 4 ? 4 : capacity;
-    l->data = (char**)malloc(sizeof(char*) * l->capacity);
+    l->data = static_cast<char**>(malloc(sizeof(char*) * l->capacity));
     return l;
 }
 
 static void aiml_list_push_borrow(AimlList* l, char* s) {
     if (l->size >= l->capacity) {
         l->capacity *= 2;
-        l->data = (char**)realloc(l->data, sizeof(char*) * l->capacity);
+        l->data = static_cast<char**>(realloc(l->data, sizeof(char*) * l->capacity));
     }
     l->data[l->size++] = s;  // borrowed pointer; caller keeps ownership
 }
@@ -64,7 +64,7 @@ extern "C" {
 // pipelines it takes the place of the source text hash.
 const char* aiml_code_id(void* raw) {
     if (!raw) { return ""; }
-    AimlCode* const c = (AimlCode*)raw;
+    AimlCode* const c = static_cast<AimlCode*>(raw);
     return c->id ? c->id : "";
 }
 
@@ -72,7 +72,7 @@ const char* aiml_code_id(void* raw) {
 // Searches code_chunks for needle.
 int aiml_code_contains(void* raw, const char* needle) {
     if (!raw || !needle) { return 0; }
-    AimlCode* const c = (AimlCode*)raw;
+    AimlCode* const c = static_cast<AimlCode*>(raw);
     AimlList* const cc = c->code_chunks;
     if (cc) {
         for (int i = 0; i < cc->size; i++) {
@@ -103,7 +103,7 @@ extern "C" void aiml_code_mark_pure(const char* id) {
 
 extern "C" int32_t aiml_code_is_pure(void* raw) {
     if (!raw) { return 0; }
-    AimlCode* const c = (AimlCode*)raw;
+    AimlCode* const c = static_cast<AimlCode*>(raw);
     if (!c->id) { return 0; }
     std::lock_guard<std::mutex> g(pure_mu());
     return pure_ids().count(c->id) ? 1 : 0;
@@ -152,7 +152,7 @@ static std::string chunks_as_sequence(AimlList* lst) {
 
 char* aiml_code_tostring(void* raw) {
     if (!raw) { return aiml_str_alloc(0); }
-    AimlCode* const c = (AimlCode*)raw;
+    AimlCode* const c = static_cast<AimlCode*>(raw);
     std::string code_seq = chunks_as_sequence(c->code_chunks);
     std::string data_seq = chunks_as_sequence(c->data_chunks);
     char* const code_str = aiml_str_alloc(code_seq.size());
@@ -182,8 +182,8 @@ char* aiml_code_tostring(void* raw) {
 void* aiml_code_merge(void* a_raw, void* b_raw) {
     if (!a_raw) { return b_raw; }
     if (!b_raw) { return a_raw; }
-    AimlCode* const a = (AimlCode*)a_raw;
-    AimlCode* const b = (AimlCode*)b_raw;
+    AimlCode* const a = static_cast<AimlCode*>(a_raw);
+    AimlCode* const b = static_cast<AimlCode*>(b_raw);
 
     const int ca = (a->code_chunks) ? a->code_chunks->size : 0;
     const int cb = (b->code_chunks) ? b->code_chunks->size : 0;
@@ -197,7 +197,7 @@ void* aiml_code_merge(void* a_raw, void* b_raw) {
     if (a->data_chunks) { for (int i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
     if (b->data_chunks) { for (int i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
 
-    AimlCode* result = (AimlCode*)aiml_xmalloc(sizeof(AimlCode));
+    AimlCode* result = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
     result->id          = a->id;
     result->start_call  = a->start_call;
     result->code_chunks = cc;
@@ -221,7 +221,7 @@ void* aiml_code_from_string(const char* src, const char* start, int8_t new_ctx) 
     aiml_list_push_borrow(cc, aiml_str_dup(src));
     AimlList* const dc = aiml_list_new(1);
 
-    AimlCode* c    = (AimlCode*)aiml_xmalloc(sizeof(AimlCode));
+    AimlCode* c    = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
     c->id          = aiml_str_dup("from_string");
     if (start && start[0] != '\0') {
         std::string sc = std::string("{\"call\":[\"") + start + "\"]}";

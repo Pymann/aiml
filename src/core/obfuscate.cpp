@@ -58,9 +58,9 @@ static llvm::GlobalVariable* opaqueState(llvm::Module& M, llvm::LLVMContext& C, 
 static llvm::Value* polyPick(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
                              std::mt19937_64& rng) {
     auto* const i64 = llvm::Type::getInt64Ty(b.getContext());
-    const unsigned k = (unsigned)(rng() % (pool.size() + 2));
+    const unsigned k = static_cast<unsigned>((rng() % (pool.size() + 2)));
     if (k < pool.size()) { return pool[k]; }
-    return llvm::ConstantInt::get(i64, (uint64_t)rng());   // else a random constant
+    return llvm::ConstantInt::get(i64, static_cast<uint64_t>(rng()));   // else a random constant
 }
 // One exact zero-identity over two drawn operands.
 static llvm::Value* zeroTemplate(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
@@ -119,7 +119,7 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     llvm::Value* acc = llvm::ConstantInt::get(i64, 0);
     for (int i = 0; i < 5; ++i) {
         if (c[i] == 0) { continue; }
-        llvm::Value* const term = b.CreateMul(e[i], llvm::ConstantInt::get(i64, (uint64_t)(int64_t)c[i]));
+        llvm::Value* const term = b.CreateMul(e[i], llvm::ConstantInt::get(i64, static_cast<uint64_t>(static_cast<int64_t>(c[i]))));
         acc = b.CreateAdd(acc, term);
     }
     return acc;   // == 0, verified
@@ -280,8 +280,8 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
             llvm::BasicBlock* const cold = llvm::BasicBlock::Create(C, "obf.cold", &F, cont);
             {
                 llvm::IRBuilder<> cb(cold);
-                llvm::Value* d = cb.CreateXor(prod, llvm::ConstantInt::get(i64, (uint64_t)rng()), "obf.d");
-                d = cb.CreateMul(d, llvm::ConstantInt::get(i64, ((uint64_t)rng() | 1)), "obf.d2");
+                llvm::Value* d = cb.CreateXor(prod, llvm::ConstantInt::get(i64, static_cast<uint64_t>(rng())), "obf.d");
+                d = cb.CreateMul(d, llvm::ConstantInt::get(i64, (static_cast<uint64_t>(rng()) | 1)), "obf.d2");
                 cb.CreateStore(d, g)->setVolatile(true);
                 cb.CreateBr(cont);
             }

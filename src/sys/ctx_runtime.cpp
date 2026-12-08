@@ -60,7 +60,7 @@ static void list_push(AimlListRaw* list, const std::string& text) {
     if (list->size >= list->capacity) {
         const int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
         void** const grown = static_cast<void**>(
-            std::realloc(list->data, (size_t)newCap * sizeof(void*)));
+            std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
         if (!grown) { return; }
         list->data     = grown;
         list->capacity = newCap;
@@ -202,7 +202,7 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
             if (out_msg) { *out_msg = s_msg.c_str(); }
             return 1;
         }
-        if (out_addr) { *out_addr = (int64_t)addr; }
+        if (out_addr) { *out_addr = static_cast<int64_t>(addr); }
         return 0;
     }
 
@@ -214,7 +214,7 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
         if (out_msg) { *out_msg = s_msg.c_str(); }
         return 1;
     }
-    if (out_addr) { *out_addr = (int64_t)addr; }
+    if (out_addr) { *out_addr = static_cast<int64_t>(addr); }
     return 0;
 }
 

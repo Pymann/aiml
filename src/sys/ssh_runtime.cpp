@@ -102,9 +102,9 @@ void pump(AimlSshChannel* ch, int timeout_ms) {
             if (avail == SSH_EOF) { ch->eof_seen = true; break; }
             if (avail <= 0) { break; }
             const int want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
-            int got = ssh_channel_read(ch->c, buf, (uint32_t)want, stream);
+            int got = ssh_channel_read(ch->c, buf, static_cast<uint32_t>(want), stream);
             if (got <= 0) { break; }
-            (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, (size_t)got);
+            (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, static_cast<size_t>(got));
             if (trace_on()) {
                 fprintf(stderr, "[ssh-cli] pump stream=%d got=%d\n", stream, got);
             }
@@ -115,7 +115,7 @@ void pump(AimlSshChannel* ch, int timeout_ms) {
 
 std::string take(std::string& from, int32_t max_bytes) {
     if (max_bytes <= 0 || from.empty()) { return std::string(); }
-    const size_t n = (size_t)max_bytes < from.size() ? (size_t)max_bytes : from.size();
+    const size_t n = static_cast<size_t>(max_bytes) < from.size() ? static_cast<size_t>(max_bytes) : from.size();
     std::string out = from.substr(0, n);
     from.erase(0, n);
     return out;
@@ -139,7 +139,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
         close(in_p[0]); close(in_p[1]);
         close(out_p[0]); close(out_p[1]);
         close(err_p[0]); close(err_p[1]);
-        execl("/bin/sh", "sh", "-c", cmd, (char*)nullptr);
+        execl("/bin/sh", "sh", "-c", cmd, static_cast<char*>(nullptr));
         _exit(127);
     }
     close(in_p[0]); close(out_p[1]); close(err_p[1]);
@@ -155,11 +155,11 @@ void relay_command(ssh_channel chan, const char* cmd) {
             if (child_in_open) { close(in_p[1]); child_in_open = false; }
         } else if (cin > 0) {
             const int want = cin > (int)sizeof(buf) ? (int)sizeof(buf) : cin;
-            const int got = ssh_channel_read(chan, buf, (uint32_t)want, 0);
+            const int got = ssh_channel_read(chan, buf, static_cast<uint32_t>(want), 0);
             if (got > 0 && child_in_open) {
                 ssize_t off = 0;
                 while (off < got) {
-                    const ssize_t w = write(in_p[1], buf + off, (size_t)(got - off));
+                    const ssize_t w = write(in_p[1], buf + off, static_cast<size_t>((got - off)));
                     if (w <= 0) { break; }
                     off += w;
                 }
@@ -176,11 +176,11 @@ void relay_command(ssh_channel chan, const char* cmd) {
                 const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
                 if (n > 0) {
                     any = true;
-                    const int w = (i == 0) ? ssh_channel_write(chan, buf, (uint32_t)n)
-                                     : ssh_channel_write_stderr(chan, buf, (uint32_t)n);
+                    const int w = (i == 0) ? ssh_channel_write(chan, buf, static_cast<uint32_t>(n))
+                                     : ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n));
                     if (trace_on()) {
                         fprintf(stderr, "[ssh-srv] relay %s %zd bytes (write rc=%d)\n",
-                                i == 0 ? "stdout" : "stderr", (ssize_t)n, w);
+                                i == 0 ? "stdout" : "stderr", static_cast<ssize_t>(n), w);
                     }
                 }
             }
@@ -203,8 +203,8 @@ void relay_command(ssh_channel chan, const char* cmd) {
                 for (;;) {
                     const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
                     if (n <= 0) { break; }
-                    if (i == 0) { ssh_channel_write(chan, buf, (uint32_t)n); }
-                    else        { ssh_channel_write_stderr(chan, buf, (uint32_t)n); }
+                    if (i == 0) { ssh_channel_write(chan, buf, static_cast<uint32_t>(n)); }
+                    else        { ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n)); }
                 }
             }
             const int code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;
@@ -250,7 +250,7 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
         const int sub  = ssh_message_subtype(m);
         if (trace_on()) {
             fprintf(stderr, "[ssh-srv] msg type=%d sub=%d authed=%d chan=%p\n",
-                    type, sub, (int)authed, (void*)chan);
+                    type, sub, static_cast<int>(authed), static_cast<void*>(chan));
         }
 
         if (!authed) {
@@ -425,14 +425,14 @@ extern "C" void* aiml_ssh_exec(void* s, const char* cmd) {
 extern "C" int32_t aiml_ssh_ch_write(void* c, const char* text) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
     if (!ch || !ch->c || !text) { return 0; }
-    int n = ssh_channel_write(ch->c, text, (uint32_t)strlen(text));
+    int n = ssh_channel_write(ch->c, text, static_cast<uint32_t>(strlen(text)));
     return n > 0 ? n : 0;
 }
 
 extern "C" int32_t aiml_ssh_ch_write_buffer(void* c, void* data, int32_t len) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
     if (!ch || !ch->c || !data || len <= 0) { return 0; }
-    int n = ssh_channel_write(ch->c, data, (uint32_t)len);
+    int n = ssh_channel_write(ch->c, data, static_cast<uint32_t>(len));
     return n > 0 ? n : 0;
 }
 
@@ -477,7 +477,7 @@ extern "C" int32_t aiml_ssh_ch_exit_code(void* c) {
         pump(ch, 20);
         const int st = ssh_channel_get_exit_status(ch->c);
         if (trace_on() && (i % 25) == 0) {
-            fprintf(stderr, "[ssh-cli] exit_code try %d: st=%d eof=%d\n", i, st, (int)ch->eof_seen);
+            fprintf(stderr, "[ssh-cli] exit_code try %d: st=%d eof=%d\n", i, st, static_cast<int>(ch->eof_seen));
         }
         if (st != -1) { ch->status = st; break; }
     }

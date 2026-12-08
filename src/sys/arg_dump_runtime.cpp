@@ -43,7 +43,7 @@ static void fail_value(const char* arg, const char* what, const char* got) {
 // The whole token must be a number: "12" yes; "12abc", "", " 12" and "abc" no.
 static long long parse_int_or_fail(const char* arg, const char* value) {
     char* end = NULL;
-    if (!*value || isspace((unsigned char)*value)) fail_value(arg, "an integer", value);
+    if (!*value || isspace(static_cast<unsigned char>(*value))) fail_value(arg, "an integer", value);
     errno = 0;   // right before the call: any library call in between may set errno
     long long v = strtoll(value, &end, 10);
     if (*end || errno == ERANGE) { fail_value(arg, "an integer", value); }
@@ -86,24 +86,24 @@ static void split_flag(const char* arg, char* buf, int bufsz, const char** value
 
 static void set_int(char* field, int code, long long v) {
     switch (code) {
-        case ARG_I8: case ARG_BOOL: *(int8_t*)field = (int8_t)v; break;
-        case ARG_I16: *(int16_t*)field = (int16_t)v; break;
-        case ARG_I64: *(int64_t*)field = (int64_t)v; break;
-        default: *(int32_t*)field = (int32_t)v; break;
+        case ARG_I8: case ARG_BOOL: *reinterpret_cast<int8_t*>(field) = static_cast<int8_t>(v); break;
+        case ARG_I16: *reinterpret_cast<int16_t*>(field) = static_cast<int16_t>(v); break;
+        case ARG_I64: *reinterpret_cast<int64_t*>(field) = static_cast<int64_t>(v); break;
+        default: *reinterpret_cast<int32_t*>(field) = static_cast<int32_t>(v); break;
     }
 }
 
 static void set_uint(char* field, int code, unsigned long long v) {
     switch (code) {
-        case ARG_U8: *(uint8_t*)field = (uint8_t)v; break;
-        case ARG_U16: *(uint16_t*)field = (uint16_t)v; break;
-        case ARG_U64: *(uint64_t*)field = (uint64_t)v; break;
-        default: *(uint32_t*)field = (uint32_t)v; break;
+        case ARG_U8: *reinterpret_cast<uint8_t*>(field) = static_cast<uint8_t>(v); break;
+        case ARG_U16: *reinterpret_cast<uint16_t*>(field) = static_cast<uint16_t>(v); break;
+        case ARG_U64: *reinterpret_cast<uint64_t*>(field) = static_cast<uint64_t>(v); break;
+        default: *reinterpret_cast<uint32_t*>(field) = static_cast<uint32_t>(v); break;
     }
 }
 
 static void* list_of(char* field, int code) {
-    return code == ARG_LIST_HANDLE ? *(void**)field : (void*)field;
+    return code == ARG_LIST_HANDLE ? *reinterpret_cast<void**>(field) : static_cast<void*>(field);
 }
 
 void aiml_arg_dump_impl(void*        struct_ptr,
@@ -146,7 +146,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         if (!flags_done && strcmp(arg, "--") == 0) { flags_done = 1; continue; }
         if (flags_done || !is_flag(arg)) {
             if (positional >= 0) {
-                char* const field = (char*)struct_ptr + offsets[positional];
+                char* const field = static_cast<char*>(struct_ptr) + offsets[positional];
                 void* const list = list_of(field, types[positional]);
                 if (list) { aiml_list_push_str_copy(list, arg, strlen(arg)); }
             }
@@ -162,7 +162,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             fprintf(stderr, "\n");
             exit(1);
         }
-        char* const field = (char*)struct_ptr + offsets[fi];
+        char* const field = static_cast<char*>(struct_ptr) + offsets[fi];
         const int code = types[fi];
         const char* const next = (argi + 1 < argc) ? argv[argi + 1] : nullptr;
         // the value: "=v", else the next token (consumed) unless the field is a switch.
@@ -209,18 +209,18 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
                 const double v = parse_real_or_fail(arg, value);
                 // finite but beyond float: an error, not inf (the cast would be undefined)
                 if (isfinite(v) && fabs(v) > FLT_MAX) { fail_value(arg, "a number in range of the field", value); }
-                *(float*)field = (float)v;
+                *reinterpret_cast<float*>(field) = static_cast<float>(v);
                 break;
             }
             case ARG_F64:
                 if (!value) { fail_value(arg, "a number", nullptr); }
-                *(double*)field = parse_real_or_fail(arg, value);
+                *reinterpret_cast<double*>(field) = parse_real_or_fail(arg, value);
                 break;
             case ARG_STRING:
                 if (!value) { fail_value(arg, "a value", nullptr); }
                 // the field holds its default (an aiml-managed string): release it first
-                aiml_str_decref(*(char**)field);
-                *(char**)field = aiml_str_dup(value);
+                aiml_str_decref(*reinterpret_cast<char**>(field));
+                *reinterpret_cast<char**>(field) = aiml_str_dup(value);
                 break;
             case ARG_LIST_HANDLE: case ARG_LIST_INLINE: {
                 if (!value) { fail_value(arg, "a value", nullptr); }
@@ -233,7 +233,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         // F23-64: the field was set from the command line (a malformed value exited above)
         if (given >= 0 && recorded && !recorded[fi]) {
             recorded[fi] = 1;
-            char* const gfield = (char*)struct_ptr + offsets[given];
+            char* const gfield = static_cast<char*>(struct_ptr) + offsets[given];
             void* const glist = list_of(gfield, types[given]);
             const char* const real = (real_names && real_names[fi]) ? real_names[fi] : names[fi];
             if (glist) { aiml_list_push_str_copy(glist, real, strlen(real)); }

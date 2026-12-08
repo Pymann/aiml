@@ -116,12 +116,12 @@ void scan_spare() {
     int hi = 0;
     XDisplayKeycodes(g_dpy, &lo, &hi);
     int per = 0;
-    KeySym* const map = XGetKeyboardMapping(g_dpy, (KeyCode)lo, hi - lo + 1, &per);
+    KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
     if (!map) { return; }
     for (int kc = lo; kc <= hi; ++kc) {
         bool empty = true;
         for (int j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
-        if (empty) { g_spare.push_back((KeyCode)kc); }
+        if (empty) { g_spare.push_back(static_cast<KeyCode>(kc)); }
     }
     XFree(map);
 }
@@ -186,8 +186,8 @@ std::vector<uint32_t> code_points(const char* s) {
 KeySym keysym_of(uint32_t cp) {
     if (cp == '\n' || cp == '\r') { return XK_Return; }
     if (cp == '\t') { return XK_Tab; }
-    if ((cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF)) { return (KeySym)cp; }
-    return (KeySym)(0x01000000U | cp);
+    if ((cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF)) { return static_cast<KeySym>(cp); }
+    return static_cast<KeySym>((0x01000000U | cp));
 }
 
 } // namespace
@@ -224,8 +224,8 @@ extern "C" void aiml_os_scroll(float dx, float dy) {
             XTestFakeButtonEvent(g_dpy, button, False, 0);
         }
     };
-    const int vy = (int)std::lround(std::fabs(dy));
-    const int vx = (int)std::lround(std::fabs(dx));
+    const int vy = static_cast<int>(std::lround(std::fabs(dy)));
+    const int vx = static_cast<int>(std::lround(std::fabs(dx)));
     if (dy > 0) { clicks(4, vy); } else if (dy < 0) { clicks(5, vy); }
     if (dx > 0) { clicks(6, vx); } else if (dx < 0) { clicks(7, vx); }
     XFlush(g_dpy);
@@ -233,7 +233,7 @@ extern "C" void aiml_os_scroll(float dx, float dy) {
 
 extern "C" void aiml_os_mouse_move(int32_t root_x, int32_t root_y) {
     if (!ensure_display()) { return; }
-    XTestFakeMotionEvent(g_dpy, -1 /* aktueller Screen */, (int)root_x, (int)root_y, 0);
+    XTestFakeMotionEvent(g_dpy, -1 /* aktueller Screen */, static_cast<int>(root_x), static_cast<int>(root_y), 0);
     XFlush(g_dpy);
 }
 
@@ -286,7 +286,7 @@ extern "C" int32_t aiml_os_pointer_x(void) {
     unsigned int mask = 0;
     XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
                   &rx, &ry, &wx, &wy, &mask);
-    return (int32_t)rx;
+    return static_cast<int32_t>(rx);
 }
 
 extern "C" int32_t aiml_os_pointer_y(void) {
@@ -300,7 +300,7 @@ extern "C" int32_t aiml_os_pointer_y(void) {
     unsigned int mask = 0;
     XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
                   &rx, &ry, &wx, &wy, &mask);
-    return (int32_t)ry;
+    return static_cast<int32_t>(ry);
 }
 
 #else /* no X11 (browser, Android, other platforms) */

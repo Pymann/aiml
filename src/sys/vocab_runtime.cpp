@@ -58,17 +58,17 @@ std::string parse_string(const char*& p) {
                 case 'u': {
                     if (p[2] && p[3] && p[4] && p[5]) {
                         char hex[5] = { p[2], p[3], p[4], p[5], 0 };
-                        const unsigned code = (unsigned)std::strtoul(hex, nullptr, 16);
+                        const unsigned code = static_cast<unsigned>(std::strtoul(hex, nullptr, 16));
                         /* UTF-8 encode (BMP only, no surrogate pairs) */
                         if (code < 0x80) {
-                            out += (char)code;
+                            out += static_cast<char>(code);
                         } else if (code < 0x800) {
-                            out += (char)(0xC0 | (code >> 6));
-                            out += (char)(0x80 | (code & 0x3F));
+                            out += static_cast<char>((0xC0 | (code >> 6)));
+                            out += static_cast<char>((0x80 | (code & 0x3F)));
                         } else {
-                            out += (char)(0xE0 | (code >> 12));
-                            out += (char)(0x80 | ((code >> 6) & 0x3F));
-                            out += (char)(0x80 | (code & 0x3F));
+                            out += static_cast<char>((0xE0 | (code >> 12)));
+                            out += static_cast<char>((0x80 | ((code >> 6) & 0x3F)));
+                            out += static_cast<char>((0x80 | (code & 0x3F)));
                         }
                         p += 4;
                     }
@@ -168,7 +168,7 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
             char* end = nullptr;
             const long ki = std::strtol(key.c_str(), &end, 10);
             if (end == key.c_str()) { continue; }
-            lang_entries.push_back({ (int32_t)ki, std::move(val) });
+            lang_entries.push_back({ static_cast<int32_t>(ki), std::move(val) });
             skip_ws(p);
             if (*p == ',') { ++p; continue; }
             if (*p == '}') { ++p; break; }
@@ -187,7 +187,7 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
     for (auto& le : lang_entries) { g_language_codes.push_back(std::move(le.code)); }
 
     /* Clamp current_language into new range. */
-    if (g_current_language >= (int32_t)g_language_codes.size()) {
+    if (g_current_language >= static_cast<int32_t>(g_language_codes.size())) {
         g_current_language = 0;
     }
     if (g_current_language < 0) { g_current_language = 0; }
@@ -223,7 +223,7 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
 extern "C"
 void aiml_vocab_set_language(int32_t idx) {
     if (g_language_codes.empty()) { return; }
-    if (idx < 0 || idx >= (int32_t)g_language_codes.size()) { idx = 0; }
+    if (idx < 0 || idx >= static_cast<int32_t>(g_language_codes.size())) { idx = 0; }
     g_current_language = idx;
 }
 
@@ -234,13 +234,13 @@ int32_t aiml_vocab_current_language(void) {
 
 extern "C"
 int32_t aiml_vocab_language_count(void) {
-    return (int32_t)g_language_codes.size();
+    return static_cast<int32_t>(g_language_codes.size());
 }
 
 extern "C"
 const char* aiml_vocab_language_code(int32_t idx) {
-    if (idx < 0 || idx >= (int32_t)g_language_codes.size()) { return nullptr; }
-    return g_language_codes[(size_t)idx].c_str();
+    if (idx < 0 || idx >= static_cast<int32_t>(g_language_codes.size())) { return nullptr; }
+    return g_language_codes[static_cast<size_t>(idx)].c_str();
 }
 
 extern "C"
@@ -252,8 +252,8 @@ const char* aiml_vocab_lookup(const char* source) {
     auto it = g_vocab.find(source);
     if (it == g_vocab.end()) { return source; }
     const auto& translations = it->second;
-    if ((int32_t)translations.size() <= g_current_language) { return source; }
-    const std::string& tr = translations[(size_t)g_current_language];
+    if (static_cast<int32_t>(translations.size()) <= g_current_language) { return source; }
+    const std::string& tr = translations[static_cast<size_t>(g_current_language)];
     /* Empty translation slot → keep source (opt-in mask for "not yet
      * translated"). */
     if (tr.empty()) { return source; }

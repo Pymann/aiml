@@ -77,12 +77,12 @@ void final(Ctx* c, uint8_t* hash) {
     uint32_t i = c->datalen;
     if (c->datalen < 56) { c->data[i++] = 0x80; while (i < 56) { c->data[i++] = 0x00; } }
     else { c->data[i++] = 0x80; while (i < 64) { c->data[i++] = 0x00; } transform(c, c->data); memset(c->data, 0, 56); }
-    c->bitlen += (uint64_t)c->datalen * 8;
-    for (int k = 7; k >= 0; --k) { c->data[56 + (7 - k)] = (uint8_t)(c->bitlen >> (k * 8)); }
+    c->bitlen += static_cast<uint64_t>(c->datalen) * 8;
+    for (int k = 7; k >= 0; --k) { c->data[56 + (7 - k)] = static_cast<uint8_t>((c->bitlen >> (k * 8))); }
     transform(c, c->data);
     for (i = 0; i < 4; ++i) {
         for (uint32_t j = 0; j < 8; ++j) {
-            hash[i + j*4] = (uint8_t)(c->state[j] >> (24 - i*8));
+            hash[i + j*4] = static_cast<uint8_t>((c->state[j] >> (24 - i*8)));
         }
     }
 }
@@ -107,7 +107,7 @@ extern "C" {
 
 char* aiml_sha256_hex(const void* data, int32_t len) {
     Ctx c; init(&c);
-    if (data && len > 0) { update(&c, (const uint8_t*)data, (size_t)len); }
+    if (data && len > 0) { update(&c, static_cast<const uint8_t*>(data), static_cast<size_t>(len)); }
     uint8_t digest[32];
     final(&c, digest);
     return hex(digest, 32);
@@ -116,7 +116,7 @@ char* aiml_sha256_hex(const void* data, int32_t len) {
 // String form of hash.sha256 (used by the REG_HASH1B "sha256" surface for a
 // string arg).  Lives here so native + WASM share one implementation.
 char* aiml_hash_sha256(const char* s) {
-    return aiml_sha256_hex(s, s ? (int32_t)strlen(s) : 0);
+    return aiml_sha256_hex(s, s ? static_cast<int32_t>(strlen(s)) : 0);
 }
 
 // Content-address of a FILE, read in 1 MiB blocks: memory use is independent of
@@ -132,7 +132,7 @@ char* aiml_sha256_file(const char* path) {
     FILE* const fobj = fopen(path, "rbe");       // e: close-on-exec, like io.open
     if (!fobj) { return hex(nullptr, 0); }
     const size_t chunk = 1U << 20;         // 1 MiB
-    uint8_t* const buf = (uint8_t*)malloc(chunk);
+    uint8_t* const buf = static_cast<uint8_t*>(malloc(chunk));
     if (!buf) { fclose(fobj); return hex(nullptr, 0); }
     Ctx c; init(&c);
     size_t got;
