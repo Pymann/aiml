@@ -1,3 +1,4 @@
+#include "string_runtime.h"
 #include "mem_runtime.h"
 #include "http_runtime.h"  // AimlHttpMap + aiml_http_map_new/put (map<K:V> layout shim)
 #include <cstdio>
@@ -23,7 +24,6 @@ extern "C" {
 // aiml_map_handle_release → aiml_map_free (aiml_str_decref per entry). Declared here (defined in
 // string_runtime.cpp) so sys.env produces the SAME representation the caller's scope-drop expects.
 extern "C" void* aiml_map_handle_new(void);
-extern "C" char* aiml_str_dup(const char* s);
 
 // sys.env — build a map<string:string> of all process environment variables.
 // Returns a memV3 map HANDLE (rc=1) with a dense store of aiml-managed string keys/values, so the

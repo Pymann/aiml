@@ -1,3 +1,4 @@
+#include "zim_runtime.h"
 #include "ser_runtime.h"
 #include "string_runtime.h"
 #include "model_runtime.h"   // AIML v2: aiml_model_alloc / dec_hits_zero / free_shell (AIML_TD_MODEL)
@@ -16,7 +17,6 @@
 #include <unordered_map>
 
 // spec/61 §5 Option B (memV3): list/map-handle allocators (string_runtime.cpp).
-extern "C" void  aiml_zim_close(void*);   // spec/33_2 §6.1, AIML_TD_ZIM scope drop
 extern "C" void* aiml_list_handle_new();
 extern "C" void* aiml_map_handle_new();
 extern "C" void* aiml_buffer_handle_new();

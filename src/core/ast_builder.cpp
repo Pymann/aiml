@@ -51,7 +51,6 @@ bool isVariadicFoldBinaryOperator(const std::string& op) {
 namespace AIML {
 namespace AST {
 
-std::unique_ptr<Expr> parseInterpolatedString(const std::string& input);
 
 thread_local int32_t g_builderLine = 0;
 

@@ -1,3 +1,4 @@
+#include "db_runtime.h"
 #include "ws_runtime.h"
 #include "string_runtime.h"
 #include "checked_alloc.h"
@@ -1347,7 +1348,6 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
 // No intermediate AIML buffer: resolves the blob's pointer in the mmap region
 // and streams it as one binary frame (mmap page → socket, no userspace copy).
 // Returns bytes sent, 0 if the key is absent/empty, -1 on error.
-extern "C" void* aiml_db_kv_get_blob(void* kv_ptr, const char* key, int32_t* out_size);
 extern "C" int32_t aiml_ws_send_kv_blob(void* conn, void* kv, const char* key) {
     if (conn == nullptr || kv == nullptr || key == nullptr) { return -1; }
     int32_t sz = 0;

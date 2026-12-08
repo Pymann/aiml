@@ -1,3 +1,6 @@
+#include "ui_runtime.h"
+#include "gl_runtime.h"
+#include "audio_runtime.h"
 #include "asset_runtime.h"
 #include "../core/asset_scanner.h"
 #include "../../logger.h"
@@ -11,13 +14,6 @@
 #include <cmath>
 #include "checked_alloc.h"
 
-// Loaders from sibling runtimes.  Declared here so we don't drag in the full
-// gl_runtime / ui_runtime / audio_runtime headers.
-extern "C" void* aiml_gl_load_texture(const char* path);
-extern "C" void  aiml_gl_texture_disown(void* tex);
-extern "C" void* aiml_ui_load_font(void* path_ptr, float size);
-extern "C" void* aiml_audio_load(const char* path);
-extern "C" void* aiml_audio_load_stream(const char* path);
 
 namespace {
 std::mutex g_mtx;

@@ -19,6 +19,7 @@
 //     C14N without comments; digests and signatures to SHA-256/384/512 (RSA,
 //     ECDSA).  SHA-1 and XSLT are rejected.
 //   * Encrypted assertions are not supported and rejected explicitly.
+#include "string_runtime.h"
 #include "identity_runtime.h"
 
 #define XMLSEC_NO_SIZE_T 1
@@ -54,8 +55,6 @@
 #include <string>
 #include <vector>
 
-extern "C" char* aiml_str_alloc(size_t len);
-extern "C" char* aiml_str_dup(const char* s);
 extern "C" void* aiml_map_handle_new(void);
 
 namespace {

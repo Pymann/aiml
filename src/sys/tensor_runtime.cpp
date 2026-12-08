@@ -3,6 +3,7 @@
 // Schicht 2: Elementwise, Matmul (OpenBLAS), Reduction, Activations, Composite
 // Schicht 3: Autograd (Compute-Graph + Backward) — added in Chunk 2
 
+#include "db_runtime.h"
 #include "tensor_runtime.h"
 #include <cblas.h>
 #include <cstdlib>
@@ -2635,10 +2636,6 @@ extern "C" float aiml_compute_clip_scale(float norm_sq, float clip_norm) {
 // Blob format: [ndim:i32][shape[0]:i32]...[shape[ndim-1]:i32][float data]
 // ═══════════════════════════════════════════════════════════════════════════
 
-// AionDB blob API (from db_runtime)
-extern "C" void  aiml_db_kv_set_blob(void* kv, const char* key, const void* data, int32_t size);
-extern "C" void* aiml_db_kv_get_blob(void* kv, const char* key, int32_t* out_size);
-extern "C" void* aiml_db_kv_open_persist(const char* name, int64_t val_size, const char* base_path);
 
 // Internal: get-or-create a persistent KV store by name (singleton-cached in db_runtime)
 static void* tensor_get_kv(const char* store_name) {
@@ -2694,7 +2691,6 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
 }
 
 // ── tensor.kv_evict: free in-memory map for a tensor store, keep WAL ──
-extern "C" void aiml_db_kv_evict(void* kv);
 
 void aiml_tensor_kv_evict(const char* store_name) {
     if (store_name == nullptr) { return; }

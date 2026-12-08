@@ -4,6 +4,7 @@
 // happens via `aiml_ctx_free` (the owner drop in aiml calls it) — and
 // not earlier: with the compiler its engines die, and with them
 // all addresses from this context point into nothing.
+#include "string_runtime.h"
 #include "ctx_runtime.h"
 #include "../../compiler.h"
 #include "../core/context.h"
@@ -53,7 +54,6 @@ std::string squeeze(const std::string& in) {
 // `io.list_dir`): {size, capacity, data}.  It is filled with refcounted
 // aiml strings.
 struct AimlListRaw { int32_t size; int32_t capacity; void** data; };
-extern "C" char* aiml_str_ndup(const char* s, size_t len);
 
 static void list_push(AimlListRaw* list, const std::string& text) {
     if (list == nullptr) { return; }

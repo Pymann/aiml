@@ -1,3 +1,4 @@
+#include "model_runtime.h"
 #include "string_runtime.h"
 #include "mem_diff_runtime.h"   // AIML_MEM_DIFF leaf-allocation tracking (no-op when disabled)
 #include "log_runtime.h"        // AIML_MODEL_TRACE diagnostic ring (no-op when disabled)
@@ -236,9 +237,6 @@ static void aiml_free_iface_elem(char* slot, int32_t methodCount) {
 extern "C" void aiml_iface_elem_free(void* slot, int32_t methodCount) {
     if (slot != nullptr) { aiml_free_iface_elem(static_cast<char*>(slot), methodCount); }
 }
-// AIML v2: decref a %M* reference element/value (frees inner heap + shell at refcount 0).
-extern "C" void aiml_model_decref(void* obj, const void* nodes, int32_t n_nodes);
-extern "C" void aiml_model_incref(void* obj);
 // A list<process> element (spec/23 §5.5).  Weak: runtimes without processes
 // (WASM) link this file without process_runtime.
 extern "C" void aiml_process_release(void* handle) __attribute__((weak));

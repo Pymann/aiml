@@ -1,3 +1,4 @@
+#include "string_runtime.h"
 #include "arg_dump_runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,9 +12,6 @@
 // spec/61 §4: string struct fields must be aiml-MANAGED strings (with an AimlStrHeader) so the
 // owner's teardown (fre → aiml_str_decref) can read the rc header at (s - 8). A libc strdup'd /
 // string-literal value has no header → the decref reads 8 bytes out of bounds.
-extern "C" char* aiml_str_dup(const char* s);
-extern "C" void  aiml_str_decref(char* s);
-extern "C" int32_t aiml_list_push_str_copy(void* list_ptr, const char* s, size_t len);
 
 // A token that is a flag: one or two dashes, then a name — a letter or '_', followed by
 // letters, digits, '_' or '-' — optionally "=value".  Anything else is a value or a

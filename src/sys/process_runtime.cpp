@@ -1,5 +1,6 @@
 // spec/23 §5: sys.exe / process — spawn options, capture, timeout, detach (durable monitor),
 // sys.process_attach. process is a Class-4 resource (spec/61): aiml_process_release at drop.
+#include "string_runtime.h"
 #include "process_runtime.h"
 #include "pipeline_runtime.h"
 #include "../../logger.h"
@@ -23,8 +24,6 @@
 #include <vector>
 
 extern char** environ;
-extern "C" char* aiml_str_dup(const char* s);
-extern "C" void aiml_str_decref(char* s);
 
 struct AimlList { int32_t size; int32_t capacity; void* data; };
 struct AimlMapRaw { int32_t size; int32_t capacity; uint8_t* occ; void* keys; void* vals; };
@@ -377,10 +376,6 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
 
 }  // namespace
 
-extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, int32_t shell,
-                                    int32_t timeout, int32_t capture, const char* stdin_path,
-                                    const char* stdout_path, const char* stderr_path, int32_t detach,
-                                    const char* status_file);
 
 // spec/62 F62-27: sys.exe with an ExeOptions value.  The one difference to the option
 // bag: a model has no "unset", so an empty `env` from it means inherit (spec/23's default).

@@ -1,4 +1,7 @@
 // venv.cpp — see venv.h (spec/68).
+#include "src/sys/untar_runtime.h"
+#include "src/sys/sha256.h"
+#include "src/sys/http_runtime.h"
 #include "venv.h"
 
 #include <dlfcn.h>
@@ -28,28 +31,11 @@
 
 namespace fs = std::filesystem;
 
-// §6.1 borrows the runtime the compiler already links: the HTTP client of
+// §6.1 borrows the runtime the compiler already links (http_runtime.h,
+// untar_runtime.h, included above): the HTTP client of
 // spec/32_2 (binary-safe download, headers, redirects, TLS) and the untar of
 // spec/33_2 §3.7a.  A second HTTP client in the compiler, or a dependency on
 // curl, would be two ways of doing one thing.
-extern "C" {
-void*   aiml_url_parse(const char* raw);
-void*   aiml_http_new_request(const char* method, void* url);
-void*   aiml_http_client_get_headers(void* client);
-void    aiml_http_map_put(void* map, const char* key, const char* val);
-void    aiml_http_client_set_download_to(void* client, const char* path);
-void    aiml_http_client_set_body_file(void* client, const char* path);
-void    aiml_http_client_set_timeout(void* client, int32_t timeout_ms);
-void*   aiml_http_client_send(void* client);
-void    aiml_http_client_free(void* client);
-int32_t aiml_http_resp_status(void* resp);
-char*   aiml_http_resp_body(void* resp);
-void    aiml_http_resp_free(void* resp);
-char*   aiml_http_last_error(void);
-int32_t aiml_compress_untar(const char* src, const char* dst_dir);
-char*   aiml_sha256_file(const char* path);
-}
-
 namespace aiml {
 namespace venv {
 
@@ -638,11 +624,11 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     if (req == nullptr) { err = "cannot build a request for " + url; return false; }
     const char* const token = kontorAuth ? std::getenv("KONTOR_TOKEN") : nullptr;   // never to another host
     if (token != nullptr && *token) {
-        aiml_http_map_put(aiml_http_client_get_headers(req), "Authorization",
+        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
                           (std::string("Bearer ") + token).c_str());
     }
     for (const auto& h : headers) {
-        aiml_http_map_put(aiml_http_client_get_headers(req), h.first.c_str(), h.second.c_str());
+        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), h.first.c_str(), h.second.c_str());
     }
     if (!bodyFile.empty()) { aiml_http_client_set_body_file(req, bodyFile.string().c_str()); }
     if (!toFile.empty()) { aiml_http_client_set_download_to(req, toFile.string().c_str()); }

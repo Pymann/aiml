@@ -11,6 +11,7 @@
 //     login bypass.
 //   * search filters and DNs built from user input must go through
 //     escape_filter / escape_dn (RFC 4515 / RFC 4514).
+#include "string_runtime.h"
 #include "identity_runtime.h"
 
 #define LDAP_DEPRECATED 0
@@ -20,9 +21,6 @@
 #include <cstring>
 #include <string>
 
-extern "C" char* aiml_str_alloc(size_t len);
-extern "C" char* aiml_str_dup(const char* s);
-extern "C" char* aiml_str_ndup(const char* s, size_t len);
 
 namespace {
 

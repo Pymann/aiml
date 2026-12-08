@@ -23,7 +23,6 @@
 // spec/61 §4: aiml-managed string dup (allocates an AimlStrHeader + rc so the string can be
 // decref'd). A list<string> element MUST be aiml-managed — libc strdup has no rc header, so the
 // list's teardown (aiml_str_decref) would read garbage 4 bytes before the pointer (invalid access).
-extern "C" char* aiml_str_dup(const char* s);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // .db file header (32 bytes, packed)
@@ -1035,9 +1034,6 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     return 0;
 }
 
-extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr);
-extern "C" int32_t aiml_db_ts_checkpoint(void* ts_ptr);
-extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr);
 
 extern "C" int32_t aiml_db_checkpoint_all(void) {
     std::lock_guard<std::mutex> lock(g_db_mutex);

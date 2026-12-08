@@ -1,3 +1,4 @@
+#include "src/sys/log_runtime.h"
 #include "compiler.h"
 #include "src/core/clearance_flow.h"
 #include "src/core/llvm_compat.h"
@@ -2614,8 +2615,6 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
 // Without this the exception would unwind out of runFunction() and std::terminate
 // the process (core dump, no diagnostic). The storage lives in the runtime
 // (src/sys/log_runtime.cpp), so that AOT and wasm32 targets link it in.
-extern "C" void        aiml_note_thrown_message(const char* msg);
-extern "C" const char* aiml_last_thrown_message(void);
 
 int32_t AIMLCompiler::jitRun() {
     // No program arguments: argv[0] only.

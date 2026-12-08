@@ -17,6 +17,7 @@
 //
 // Invalid ranges never read out of bounds: they yield an empty buffer / -1.
 
+#include "string_runtime.h"
 #include "bytes_runtime.h"
 #include <cstdint>
 #include <cstdio>
@@ -33,7 +34,6 @@
 #include <vector>
 #include <cerrno>
 
-extern "C" char* aiml_str_alloc(size_t len);
 
 namespace {
 

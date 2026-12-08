@@ -10,6 +10,7 @@
  */
 
 #define CGLTF_IMPLEMENTATION
+#include "string_runtime.h"
 #include "../vendor/cgltf_third_party.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -26,7 +27,6 @@
 #include <vector>
 #include "checked_alloc.h"
 
-extern "C" char* aiml_str_dup(const char* s);
 
 /* ── Internal helpers ────────────────────────────────────────────────────── */
 

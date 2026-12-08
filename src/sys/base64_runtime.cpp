@@ -4,14 +4,13 @@
 // one entry point covers text and binary (style guideline §1).  Decoding is
 // strict about the alphabet and lenient about padding and whitespace (line
 // breaks are common in PEM bodies and SAML POST values).
+#include "string_runtime.h"
 #include "identity_runtime.h"
 
 #include <cstdlib>
 #include <cstring>
 #include <string>
 
-extern "C" char* aiml_str_alloc(size_t len);
-extern "C" char* aiml_str_dup(const char* s);
 
 namespace {
 

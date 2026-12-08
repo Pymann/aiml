@@ -19,6 +19,8 @@
 #  include <GL/gl.h>
 #endif
 
+#include "vocab_runtime.h"
+#include "input_runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +45,6 @@
 #include "log_runtime.h"   // F1-Debug: Drag-Pick-Diagnose
 
 /* ── Forward declarations from other runtimes ────────────────────────────── */
-extern "C" int32_t aiml_input_mouse_pressed(int32_t btn);
 
 
 /* Forward declarations for material helpers used by flush_batch and the
@@ -55,31 +56,9 @@ static void      material_apply_uniforms(Material* m, GLuint prog);
 static Material* material_find(const char* name);
 static void      register_material_def(const char* name, const char* shader_path,
                                        const char* uniforms_json);
-extern "C" int32_t aiml_input_mouse_released(int32_t btn);
-extern "C" int32_t aiml_input_mouse_cancelled(int32_t btn);
-extern "C" int32_t aiml_input_drag_started  (int32_t btn);
-extern "C" int32_t aiml_input_drag_ended    (int32_t btn);
-extern "C" int32_t aiml_input_drag_cancelled(int32_t btn);
-extern "C" float   aiml_input_drag_origin_x (int32_t btn);
-extern "C" float   aiml_input_drag_start_x  (int32_t btn);
-extern "C" float   aiml_input_drag_start_y  (int32_t btn);
-extern "C" float   aiml_input_drag_origin_y (int32_t btn);
-extern "C" int32_t aiml_input_mouse_button  (int32_t btn);
 extern "C" int32_t aiml_input_mouse_button(int32_t btn);
-extern "C" int32_t aiml_input_has_event(void);
-extern "C" void*   aiml_input_next_event(void);
-extern "C" const char* aiml_input_event_type(void* ev);
-extern "C" const char* aiml_input_event_key(void* ev);
-extern "C" const char* aiml_input_event_char_(void* ev);
-extern "C" float       aiml_input_mouse_pos_x(void);
-extern "C" float       aiml_input_mouse_pos_y(void);
-extern "C" float       aiml_input_mouse_scroll_y(void);
-extern "C" int32_t     aiml_input_drag_active(int32_t btn);
 extern "C" float       aiml_input_drag_origin_x(int32_t btn);
 extern "C" float       aiml_input_drag_origin_y(int32_t btn);
-extern "C" float       aiml_input_drag_delta_y(int32_t btn);
-extern "C" int32_t     aiml_input_key_pressed(const char* k);
-extern "C" int32_t     aiml_input_key_down(const char* k);
 extern "C" int32_t     aiml_input_mouse_button(int32_t b);
 extern "C" const char* aiml_input_clipboard_get(void);
 extern "C" void        aiml_input_clipboard_set(const char* s);
@@ -325,7 +304,6 @@ struct Material {
 struct AimlPrefabInstance;
 
 /* spec/44_6: hit trace, off by default (prefab.trace_hits). */
-extern "C" void aiml_log_info(const char* msg, const char* loc);
 static bool g_trace_hits = false;
 /* Last resolved hits, "|"-separated.  "" = the press hit nothing,
  * "?" = not collected (tracing off).  Collection only runs with active
@@ -1312,8 +1290,6 @@ static void tb_build_caret_stops(AimlUIFont* font, const std::string& src,
     }
 }
 
-/* Forward-decl — vocab runtime lives in vocab_runtime.cpp. */
-extern "C" const char* aiml_vocab_lookup(const char* source);
 
 static void push_text_batch(DrawBatch& batch, AimlUIFont* font,
                             const char* text, float cx, float cy,
@@ -7457,7 +7433,6 @@ int32_t aiml_prefab_was_clicked(void* inst, int32_t btn) {
  * shader. Programs are cached per file path so multiple materials that
  * share a shader incur only one compile. */
 
-extern "C" void* aiml_gl_load_texture(const char* path);
 
 static std::string read_text_file(const char* path) {
     if (path == nullptr) { return ""; }
@@ -7492,9 +7467,6 @@ static const char* MATERIAL_FRAG_PREAMBLE =
     "uniform float     u_time;\n"
     "out vec4 out_color;\n";
 
-/* Resolve a shader STEM → on-disk path for the current target (asset_runtime).
- * Declared here to avoid pulling in the whole asset_runtime.h. */
-extern "C" const char* aiml_asset_shader_path(const char* stem);
 
 static GLuint material_get_or_compile(const char* shader_path) {
     if (g_scene == nullptr || shader_path == nullptr || *shader_path == 0) { return 0; }

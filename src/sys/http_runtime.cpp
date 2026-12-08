@@ -348,7 +348,6 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
  * (`Connection: close`).
  * ──────────────────────────────────────────────────────────────── */
 
-extern "C" void aiml_http_resp_free(void* resp);
 
 // Why the last client request on this thread got no answer ("" = it did).
 static thread_local std::string g_http_client_error;

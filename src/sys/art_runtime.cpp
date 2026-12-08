@@ -17,6 +17,7 @@
 // the browser (createImageBitmap / canvas / toBlob), where WebP is native and the
 // C++ codecs are stubbed out.
 
+#include "gl_runtime.h"
 #include "art_runtime.h"
 #include <cstdint>
 #include <cstdlib>
@@ -38,10 +39,6 @@ extern "C" {
     int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_len,
                                  int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
                                  float panx, float pany);
-    void*   aiml_gl_create_texture(int32_t w, int32_t h, void* px_buf);
-    void*   aiml_gl_create_texture_raw(int32_t w, int32_t h, const uint8_t* rgba);
-    void    aiml_gl_texture_delete(void* tex);
-    void    aiml_gl_texture_disown(void* tex);
 }
 
 // Allocate a scratch AimlArtBuf with `cap` bytes of data.  Returns nullptr on OOM.
