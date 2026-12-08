@@ -92,8 +92,8 @@ bool skip_value(const char*& p) {
     skip_ws(p);
     if (*p == '"') { (void)parse_string(p); return true; }
     if (*p == '{' || *p == '[') {
-        char open = *p;
-        char close = (open == '{') ? '}' : ']';
+        const char open = *p;
+        const char close = (open == '{') ? '}' : ']';
         int32_t depth = 0;
         do {
             if (*p == open)  { ++depth; }

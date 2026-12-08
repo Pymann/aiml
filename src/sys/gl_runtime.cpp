@@ -1276,7 +1276,7 @@ void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, in
 
 void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
     if (!fbo) { return; }
-    auto* const fb = (AimlGLFramebuffer*)fbo;
+    auto* const fb = static_cast<AimlGLFramebuffer*>(fbo);
     GLint draw = 0;
     GLint units = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
@@ -1432,7 +1432,7 @@ static void read_target_size(int32_t* w, int32_t* h) {
     if (rfb == 0) {
         int fw = 0;
         int fh = 0;
-        if (void* win = glfwGetCurrentContext()) { glfwGetFramebufferSize(win, &fw, &fh); }
+        if (void* const win = glfwGetCurrentContext()) { glfwGetFramebufferSize(win, &fw, &fh); }
         *w = fw; *h = fh;
         return;
     }
@@ -1463,17 +1463,17 @@ static void read_target_size(int32_t* w, int32_t* h) {
 
 /* Owned buffer<u8> of w*h*4 bytes, top row first; empty on invalid input. */
 void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
-    auto* out = static_cast<AimlGLRawBuf*>(aiml_xcalloc(1, sizeof(AimlGLRawBuf)));
+    auto* const out = static_cast<AimlGLRawBuf*>(aiml_xcalloc(1, sizeof(AimlGLRawBuf)));
     int32_t lim_w = 0, lim_h = 0;
     read_target_size(&lim_w, &lim_h);
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || static_cast<int64_t>(x) + w > lim_w || static_cast<int64_t>(y) + h > lim_h) {
         fprintf(stderr, "[aiml_gl] read_rgba8: rectangle %d,%d %dx%d outside %dx%d\n", x, y, w, h, lim_w, lim_h);
         return out;
     }
-    size_t row = (size_t)w * 4;
-    size_t n = row * (size_t)h;
-    uint8_t* const px = (uint8_t*)malloc(n);
-    uint8_t* const tmp = (uint8_t*)malloc(row);
+    const size_t row = static_cast<size_t>(w) * 4;
+    const size_t n = row * static_cast<size_t>(h);
+    uint8_t* const px = static_cast<uint8_t*>(malloc(n));
+    uint8_t* const tmp = static_cast<uint8_t*>(malloc(row));
     if (px == nullptr || tmp == nullptr) { free(px); free(tmp); return out; }
     GLint pack = 4;
     glGetIntegerv(GL_PACK_ALIGNMENT, &pack);

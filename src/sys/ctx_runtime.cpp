@@ -188,7 +188,7 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
         if (squeeze(want) == "fn") {
             s_msg += " (functions need the full signature)";
         }
-        if (out_msg) { *out_msg = s_msg.c_str(); }
+        if (out_msg != nullptr) { *out_msg = s_msg.c_str(); }
         return 2;
     }
 

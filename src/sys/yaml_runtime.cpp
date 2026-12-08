@@ -121,15 +121,15 @@ extern "C" char* aiml_yaml_scalar(void* raw) {
     return copyString(node != nullptr && node->value.IsScalar() ? node->value.Scalar() : "");
 }
 extern "C" int32_t aiml_yaml_line(void* raw) {
-    auto* node = asNode(raw); if (node == nullptr) { return 0; }
+    auto* const node = asNode(raw); if (node == nullptr) { return 0; }
     YAML::Mark mark = node->value.Mark(); return mark.is_null() ? 0 : mark.line + 1;
 }
 extern "C" int32_t aiml_yaml_column(void* raw) {
-    auto* node = asNode(raw); if (node == nullptr) { return 0; }
+    auto* const node = asNode(raw); if (node == nullptr) { return 0; }
     YAML::Mark mark = node->value.Mark(); return mark.is_null() ? 0 : mark.column + 1;
 }
 extern "C" char* aiml_yaml_dump(void* raw) {
-    auto* node = asNode(raw); if (node == nullptr) { return copyString(""); }
+    auto* const node = asNode(raw); if (node == nullptr) { return copyString(""); }
     try { return copyString(YAML::Dump(node->value)); }
     catch (const YAML::Exception&) { return copyString(""); }
 }
@@ -150,7 +150,7 @@ extern "C" void* aiml_yaml_value(void* raw, int32_t index) {
     return makeNode(node->document, entryAt(node->value, index)->second);
 }
 extern "C" void* aiml_yaml_get(void* raw, const char* key) {
-    auto* node = asNode(raw); if (node == nullptr || !node->value.IsMap() || key == nullptr) { return nullptr; }
+    auto* const node = asNode(raw); if (node == nullptr || !node->value.IsMap() || key == nullptr) { return nullptr; }
     for (auto entry : node->value) {
         if (entry.first.IsScalar() && entry.first.Scalar() == key) {
             return makeNode(node->document, entry.second);

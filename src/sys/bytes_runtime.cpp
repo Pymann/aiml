@@ -67,7 +67,7 @@ bool in_range(int32_t len, int64_t off, int64_t n) {
 
 char* managed_str(const char* s, size_t n) {
     char* const out = aiml_str_alloc(n);
-    if (out != nullptr && n) { memcpy(out, s, n); }
+    if (out != nullptr && n != 0) { memcpy(out, s, n); }
     if (out != nullptr) { out[n] = '\0'; }
     return out;
 }
@@ -93,8 +93,8 @@ void* aiml_bytes_concat(const uint8_t* a, int32_t alen, const uint8_t* b, int32_
     if (total > INT32_MAX) { return make_hdr(nullptr, 0); }
     BufHdr* const h = make_hdr(nullptr, total);
     if (h == nullptr || h->data == nullptr) { return h; }
-    if (alen != 0 && a) { memcpy(h->data, a, static_cast<size_t>(alen)); }
-    if (blen != 0 && b) { memcpy(&h->data[alen], b, static_cast<size_t>(blen)); }
+    if (alen != 0 && a != nullptr) { memcpy(h->data, a, static_cast<size_t>(alen)); }
+    if (blen != 0 && b != nullptr) { memcpy(&h->data[alen], b, static_cast<size_t>(blen)); }
     return h;
 }
 
@@ -158,8 +158,8 @@ void* aiml_bytes_from_hex(const char* s) {
         return -1;
     };
     for (size_t i = 0; i < n / 2; ++i) {
-        int hi = val(s[2 * i]);
-        int lo = val(s[2 * i + 1]);
+        const int hi = val(s[2 * i]);
+        const int lo = val(s[2 * i + 1]);
         if (hi < 0 || lo < 0) { return make_hdr(nullptr, 0); }
         out[i] = static_cast<char>((hi << 4) | lo);
     }
@@ -189,7 +189,7 @@ void* aiml_bytes_read_file(const char* path) {
     const long len = ftell(f);
     if (len < 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     BufHdr* const h = make_hdr(nullptr, len);
-    if (h != nullptr && h->data && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
+    if (h != nullptr && h->data != nullptr && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
         free(h->data); h->data = nullptr; h->size = 0; h->capacity = 0; h->write_idx = 0;
     }
     static_cast<void>(fclose(f));
@@ -289,7 +289,7 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
     int64_t dst_size = 0;
     if (!varint(src_size) || !varint(dst_size)) { return make_hdr(nullptr, 0); }
     if (src_size != base_len || dst_size < 0 || dst_size > INT32_MAX) { return make_hdr(nullptr, 0); }
-    uint8_t* const out = static_cast<uint8_t*>(malloc(dst_size ? static_cast<size_t>(dst_size) : 1));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(dst_size != 0 ? static_cast<size_t>(dst_size) : 1));
     if (!out) { return make_hdr(nullptr, 0); }
     int64_t w = 0;
     while (pos < delta_len) {
@@ -298,10 +298,10 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
             int64_t cp_off = 0;
             int64_t cp_len = 0;
             for (int i = 0; i < 4; ++i) {
-                if (op & (1 << i)) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
+                if ((op & (1 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
             }
             for (int i = 0; i < 3; ++i) {
-                if (op & (0x10 << i)) { if (pos >= delta_len) { goto bad; } cp_len |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
+                if ((op & (0x10 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_len |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
             }
             if (cp_len == 0) { cp_len = 0x10000; }
             if (!base || cp_off < 0 || cp_off + cp_len > base_len || w + cp_len > dst_size) { goto bad; }

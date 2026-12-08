@@ -77,12 +77,12 @@ float aiml_math_vec3_distance (const AimlVec3* a, const AimlVec3* b) {
     const float dx=a->x-b->x, dy=a->y-b->y, dz=a->z-b->z; return sqrtf(dx*dx+dy*dy+dz*dz);
 }
 void  aiml_math_vec3_reflect  (const AimlVec3* v, const AimlVec3* n, AimlVec3* o) {
-    float d = 2.0F * aiml_math_vec3_dot(v, n);
+    const float d = 2.0F * aiml_math_vec3_dot(v, n);
     o->x=v->x-d*n->x; o->y=v->y-d*n->y; o->z=v->z-d*n->z; o->_w=0;
 }
 void  aiml_math_vec3_refract  (const AimlVec3* v, const AimlVec3* n, float eta, AimlVec3* o) {
     const float nd = aiml_math_vec3_dot(n, v);
-    float k  = 1.0F - eta*eta*(1.0F - nd*nd);
+    const float k  = 1.0F - eta*eta*(1.0F - nd*nd);
     if (k < 0.0F) { o->x=0; o->y=0; o->z=0; o->_w=0; }
     else {
         const float s = eta*nd + sqrtf(k);
@@ -124,7 +124,7 @@ int32_t   aiml_math_vec4_eq   (const AimlVec4* a, const AimlVec4* b) {
 void aiml_math_quat_identity(AimlQuat* o) { o->x=0; o->y=0; o->z=0; o->w=1; }
 
 void aiml_math_quat_axis_angle(const AimlVec3* axis, float angle, AimlQuat* o) {
-    float s = sinf(angle * 0.5F);
+    const float s = sinf(angle * 0.5F);
     o->x = axis->x * s;
     o->y = axis->y * s;
     o->z = axis->z * s;
@@ -133,12 +133,12 @@ void aiml_math_quat_axis_angle(const AimlVec3* axis, float angle, AimlQuat* o) {
 
 void aiml_math_quat_euler(float ex, float ey, float ez, AimlQuat* o) {
     /* XYZ order */
-    float cx=cosf(ex*0.5F);
-    float sx=sinf(ex*0.5F);
-    float cy=cosf(ey*0.5F);
-    float sy=sinf(ey*0.5F);
-    float cz=cosf(ez*0.5F);
-    float sz=sinf(ez*0.5F);
+    const float cx=cosf(ex*0.5F);
+    const float sx=sinf(ex*0.5F);
+    const float cy=cosf(ey*0.5F);
+    const float sy=sinf(ey*0.5F);
+    const float cz=cosf(ez*0.5F);
+    const float sz=sinf(ez*0.5F);
     o->x = sx*cy*cz + cx*sy*sz;
     o->y = cx*sy*cz - sx*cy*sz;
     o->z = cx*cy*sz + sx*sy*cz;
@@ -209,18 +209,18 @@ void aiml_math_quat_to_mat4(const AimlQuat* q, AimlMat4* o) {
     const float y=q->y;
     const float z=q->z;
     const float w=q->w;
-    float x2=x*2;
-    float y2=y*2;
-    float z2=z*2;
-    float xx=x*x2;
-    float xy=x*y2;
-    float xz=x*z2;
-    float yy=y*y2;
-    float yz=y*z2;
-    float zz=z*z2;
-    float wx=w*x2;
-    float wy=w*y2;
-    float wz=w*z2;
+    const float x2=x*2;
+    const float y2=y*2;
+    const float z2=z*2;
+    const float xx=x*x2;
+    const float xy=x*y2;
+    const float xz=x*z2;
+    const float yy=y*y2;
+    const float yz=y*z2;
+    const float zz=z*z2;
+    const float wx=w*x2;
+    const float wy=w*y2;
+    const float wz=w*z2;
     /* column-major */
     o->m[0]=1-(yy+zz); o->m[1]=xy+wz;     o->m[2]=xz-wy;     o->m[3]=0;
     o->m[4]=xy-wz;     o->m[5]=1-(xx+zz); o->m[6]=yz+wx;     o->m[7]=0;
@@ -232,25 +232,25 @@ void aiml_math_mat4_to_quat(const AimlMat4* m, AimlQuat* o) {
     /* Shepperd's method */
     const float trace = m->m[0]+m->m[5]+m->m[10];
     if (trace > 0) {
-        float s = 0.5F / sqrtf(trace+1.0F);
+        const float s = 0.5F / sqrtf(trace+1.0F);
         o->w = 0.25F/s;
         o->x = (m->m[6]-m->m[9])*s;
         o->y = (m->m[8]-m->m[2])*s;
         o->z = (m->m[1]-m->m[4])*s;
     } else if (m->m[0]>m->m[5] && m->m[0]>m->m[10]) {
-        float s = 2.0F * sqrtf(1.0F+m->m[0]-m->m[5]-m->m[10]);
+        const float s = 2.0F * sqrtf(1.0F+m->m[0]-m->m[5]-m->m[10]);
         o->w = (m->m[6]-m->m[9])/s;
         o->x = 0.25F*s;
         o->y = (m->m[4]+m->m[1])/s;
         o->z = (m->m[8]+m->m[2])/s;
     } else if (m->m[5]>m->m[10]) {
-        float s = 2.0F * sqrtf(1.0F+m->m[5]-m->m[0]-m->m[10]);
+        const float s = 2.0F * sqrtf(1.0F+m->m[5]-m->m[0]-m->m[10]);
         o->w = (m->m[8]-m->m[2])/s;
         o->x = (m->m[4]+m->m[1])/s;
         o->y = 0.25F*s;
         o->z = (m->m[9]+m->m[6])/s;
     } else {
-        float s = 2.0F * sqrtf(1.0F+m->m[10]-m->m[0]-m->m[5]);
+        const float s = 2.0F * sqrtf(1.0F+m->m[10]-m->m[0]-m->m[5]);
         o->w = (m->m[1]-m->m[4])/s;
         o->x = (m->m[8]+m->m[2])/s;
         o->y = (m->m[9]+m->m[6])/s;
@@ -291,22 +291,22 @@ void aiml_math_mat4_translate(const AimlVec3* v, AimlMat4* o) {
 
 void aiml_math_mat4_rotate_x(float a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    float c=cosf(a);
-    float s=sinf(a);
+    const float c=cosf(a);
+    const float s=sinf(a);
     M(o,1,1)=c; M(o,1,2)=-s;
     M(o,2,1)=s; M(o,2,2)= c;
 }
 void aiml_math_mat4_rotate_y(float a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    float c=cosf(a);
-    float s=sinf(a);
+    const float c=cosf(a);
+    const float s=sinf(a);
     M(o,0,0)= c; M(o,0,2)=s;
     M(o,2,0)=-s; M(o,2,2)=c;
 }
 void aiml_math_mat4_rotate_z(float a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    float c=cosf(a);
-    float s=sinf(a);
+    const float c=cosf(a);
+    const float s=sinf(a);
     M(o,0,0)=c; M(o,0,1)=-s;
     M(o,1,0)=s; M(o,1,1)= c;
 }
@@ -323,7 +323,7 @@ void aiml_math_mat4_scale(const AimlVec3* v, AimlMat4* o) {
 
 void aiml_math_mat4_perspective(float fov, float aspect, float nearZ, float farZ, AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
-    float f = 1.0F / tanf(fov * 0.5F);
+    const float f = 1.0F / tanf(fov * 0.5F);
     M(o,0,0) = f / aspect;
     M(o,1,1) = f;
     M(o,2,2) = (farZ + nearZ) / (nearZ - farZ);
@@ -397,7 +397,7 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
 }
 
 void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
-    AimlMathBuffer* buf = static_cast<AimlMathBuffer*>(aiml_xmalloc(sizeof(AimlMathBuffer)));
+    AimlMathBuffer* const buf = static_cast<AimlMathBuffer*>(aiml_xmalloc(sizeof(AimlMathBuffer)));
     buf->size      = 16 * (int)sizeof(float);
     buf->capacity  = 16 * (int)sizeof(float);
     buf->read_idx  = 0;

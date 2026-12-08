@@ -166,7 +166,7 @@ extern "C" const char* aiml_path_to_string(const char* p) {
 
 extern "C" const char* aiml_path_home(void) {
     const char* const h = std::getenv("HOME");
-    if (h != nullptr && h[0]) { return intern_str(normalize(h)); }
+    if (h != nullptr && h[0] != 0) { return intern_str(normalize(h)); }
     // Fallback: read from /etc/passwd
     return intern_str("/");
 }
@@ -195,13 +195,13 @@ extern "C" const char* aiml_path_current_exe(void) {
 extern "C" const char* aiml_path_config_dir(const char* app_name) {
     std::string base;
     const char* const xdg = std::getenv("XDG_CONFIG_HOME");
-    if (xdg != nullptr && xdg[0]) {
+    if (xdg != nullptr && xdg[0] != 0) {
         base = xdg;
     } else {
         const char* const h = std::getenv("HOME");
         base = h != nullptr ? std::string(h) + "/.config" : "/tmp";
     }
-    if (app_name != nullptr && app_name[0]) {
+    if (app_name != nullptr && app_name[0] != 0) {
         base += std::string("/") + app_name;
     }
     return intern_str(normalize(base));

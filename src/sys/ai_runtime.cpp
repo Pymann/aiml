@@ -54,7 +54,7 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
             result[d] += emb[d];
         }
     }
-    float inv = 1.0F / n_tokens;
+    const float inv = 1.0F / n_tokens;
     for (int32_t d = 0; d < dim; d++) {
         result[d] *= inv;
     }
@@ -69,14 +69,14 @@ extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t 
     float weight_sum = 0.0F;
     for (int32_t i = 0; i < n_tokens; i++) {
         const float pos = static_cast<float>(i) / static_cast<float>(n_tokens);
-        float w = 1.0F + 0.5F * std::fabs(2.0F * pos - 1.0F);
+        const float w = 1.0F + 0.5F * std::fabs(2.0F * pos - 1.0F);
         const float* const emb = reinterpret_cast<const float*>(emb_flat + static_cast<int64_t>(token_ids[i]) * dim * 4);
         for (int32_t d = 0; d < dim; d++) {
             result[d] += emb[d] * w;
         }
         weight_sum += w;
     }
-    float inv = 1.0F / weight_sum;
+    const float inv = 1.0F / weight_sum;
     for (int32_t d = 0; d < dim; d++) {
         result[d] *= inv;
     }

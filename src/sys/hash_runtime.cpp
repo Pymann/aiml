@@ -33,8 +33,8 @@ static char* to_hex(const uint8_t* bytes, size_t len) {
 }
 
 static AimlHashBuffer* make_hash_buffer(const uint8_t* bytes, int32_t len) {
-    AimlHashBuffer* buf = static_cast<AimlHashBuffer*>(aiml_xmalloc(sizeof(AimlHashBuffer)));
-    uint8_t* data = static_cast<uint8_t*>(aiml_xmalloc(len));
+    AimlHashBuffer* const buf = static_cast<AimlHashBuffer*>(aiml_xmalloc(sizeof(AimlHashBuffer)));
+    uint8_t* const data = static_cast<uint8_t*>(aiml_xmalloc(len));
     memcpy(data, bytes, len);
     buf->size      = len;
     buf->capacity  = len;
@@ -102,7 +102,7 @@ static void crc32_init(void) {
     for (uint32_t i = 0; i < 256; i++) {
         uint32_t c = i;
         for (int j = 0; j < 8; j++) {
-            c = (c >> 1) ^ (c & 1U ? 0xEDB88320U : 0U);
+            c = (c >> 1) ^ ((c & 1U) != 0 ? 0xEDB88320U : 0U);
         }
         s_crc32_table[i] = c;
     }
@@ -113,10 +113,10 @@ static void crc32_init(void) {
 int32_t aiml_hash_crc32(const char* s) {
     if (!s_crc32_initialized) { crc32_init(); }
     uint32_t crc = 0xFFFFFFFFU;
-    while (*s) {
+    while (*s != 0) {
         crc = (crc >> 8) ^ s_crc32_table[(crc ^ static_cast<uint8_t>(*s++)) & 0xFF];
     }
-    return (int32_t)(crc ^ 0xFFFFFFFFU);
+    return static_cast<int32_t>((crc ^ 0xFFFFFFFFU));
 }
 
 /* ── RIPEMD-160 (handrolled — avoids OpenSSL 3.x legacy-provider issues) ─ */
@@ -202,8 +202,8 @@ static void rmd160_compress(uint32_t* h, const uint32_t* w) {
 static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint32_t h[5] = {0x67452301U,0xEFCDAB89U,0x98BADCFEU,0x10325476U,0xC3D2E1F0U};
     /* MD-padding: same as MD4/MD5 */
-    size_t padlen = ((len + 8) / 64 + 1) * 64;
-    uint8_t* buf = static_cast<uint8_t*>(aiml_xcalloc(padlen, 1));
+    const size_t padlen = ((len + 8) / 64 + 1) * 64;
+    uint8_t* const buf = static_cast<uint8_t*>(aiml_xcalloc(padlen, 1));
     memcpy(buf, data, len);
     buf[len] = 0x80;
     uint64_t bits = static_cast<uint64_t>(len) * 8;
@@ -250,11 +250,11 @@ static void keccak_f1600(uint64_t st[25]) {
         0x8000000000008002ULL,0x8000000000000080ULL,0x000000000000800AULL,0x800000008000000AULL,
         0x8000000080008081ULL,0x8000000000008080ULL,0x0000000080000001ULL,0x8000000080008008ULL
     };
-    int i;
-    int j;
-    int r;
-    uint64_t t;
-    uint64_t bc[5];
+    int i{};
+    int j{};
+    int r{};
+    uint64_t t{};
+    uint64_t bc[5]{};
     for (r = 0; r < 24; r++) {
         /* θ */
         for (i = 0; i < 5; i++) {
@@ -400,8 +400,8 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
 // (length itself is not secret for fixed-size tokens).
 int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
     if (!a || !b) { return (a == b) ? 1 : 0; }
-    size_t la = strlen(a);
-    size_t lb = strlen(b);
+    const size_t la = strlen(a);
+    const size_t lb = strlen(b);
     if (la != lb) { return 0; }
     return CRYPTO_memcmp(a, b, la) == 0 ? 1 : 0;
 }

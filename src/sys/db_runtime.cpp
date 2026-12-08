@@ -511,7 +511,7 @@ static std::string resolve_aiondb_dir(const char* sub_path) {
     // 1. Root bestimmen
     std::string root;
     const char* const env = std::getenv("AIONDB_PATH");
-    if (env != nullptr && *env) {
+    if (env != nullptr && *env != 0) {
         root = env;
     } else {
         std::lock_guard<std::mutex> lock(g_aiondb_path_mutex);
@@ -550,7 +550,7 @@ extern "C" void aiml_db_set_path(const char* path) {
 extern "C" const char* aiml_db_get_path(void) {
     std::string root;
     const char* const env = std::getenv("AIONDB_PATH");
-    if (env != nullptr && *env) {
+    if (env != nullptr && *env != 0) {
         root = env;
     } else {
         std::lock_guard<std::mutex> lock(g_aiondb_path_mutex);
@@ -856,7 +856,7 @@ extern "C" int32_t aiml_db_store_insert(void* store, const void* elem, int64_t e
     // them so the store co-owns the referents — else a caller that reuses/mutates the source model
     // after insert frees strings the stored record still points at (dangling → test_model). Needs
     // the element's ser_nodes (in-memory typed store via aiml_db_store_open_typed).
-    if (s->ser_nodes) {
+    if (s->ser_nodes != nullptr) {
         aiml_ser_retain(s->mem_data.data() + static_cast<size_t>(s->total) * s->elem_size, s->ser_nodes, s->ser_n);
     }
     s->mem_active[s->total] = 1;
@@ -3238,13 +3238,13 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
                 const uint8_t* fb = static_cast<const uint8_t*>(b) + ord_off;
                 int32_t cmp = 0;
                 if (ord_sz == 4) {
-                    int32_t va;
-                    int32_t vb;
+                    int32_t va{};
+                    int32_t vb{};
                     memcpy(&va, fa, 4); memcpy(&vb, fb, 4);
                     cmp = (va < vb) ? -1 : (va > vb) ? 1 : 0;
                 } else if (ord_sz == 8) {
-                    int64_t va;
-                    int64_t vb;
+                    int64_t va{};
+                    int64_t vb{};
                     memcpy(&va, fa, 8); memcpy(&vb, fb, 8);
                     cmp = (va < vb) ? -1 : (va > vb) ? 1 : 0;
                 } else {
@@ -3329,7 +3329,7 @@ struct AimlIndexBucket {
     void compact() {
         size_t write = 0;
         for (size_t read = 0; read < slots.size(); ++read) {
-            if (slots[read]) { slots[write++] = slots[read]; }
+            if (slots[read] != nullptr) { slots[write++] = slots[read]; }
         }
         slots.resize(write);
         // Only relabel existing keys — no insert, hence no
@@ -3453,7 +3453,7 @@ static void sidx_detach(AimlIndex* idx) {
 // Binary search in the mapped dump -- no build-up, no allocation.
 static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) {
     if (!idx->loaded || idx->dval_count == 0) { return nullptr; }
-    const char* const base = (const char*)idx->dump;
+    const char* const base = static_cast<const char*>(idx->dump);
     uint32_t lo = 0;
     uint32_t hi = idx->dval_count;
     while (lo < hi) {
@@ -3742,7 +3742,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
 static void kv_sidx_for_all(AimlKv* kv, const std::function<void(AimlIndex*, const std::string&)>& fn) {
     std::lock_guard<std::mutex> lk(g_index_registry_mtx);
     for (auto& e : g_index_registry) {
-        if (e.first.parent_kv == (void*)kv) { fn(e.second, e.first.field_name); }
+        if (e.first.parent_kv == static_cast<void*>(kv)) { fn(e.second, e.first.field_name); }
     }
 }
 
@@ -4021,7 +4021,7 @@ extern "C" const char* aiml_db_index_finding(void* idx_ptr, const char* field_va
     // otherwise the caller would read beyond the end of the mapping.
     if (idx->loaded && idx->owned.find(k) == idx->owned.end()) {
         const AimlSidxVal* const v = sidx_find(idx, k);
-        if (v && v->key_cnt > 0) {
+        if (v != nullptr && v->key_cnt > 0) {
             return static_cast<const char*>(idx->dump) + idx->dkeys[v->key_first].key_off;
         }
         return empty;

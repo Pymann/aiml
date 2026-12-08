@@ -158,7 +158,7 @@ bool ExpressionBuilder::OnScalar(const std::string& value, const std::string& ta
         else if (value == "null") {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>("null", "null"));
         }
-        else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0]))
+        else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) != 0
                  || (!value.empty() && value[0] == '-')) {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>(value, "unknown"));
         }

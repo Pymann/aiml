@@ -281,8 +281,8 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
 
 static bool needs_grad(const AimlTensor* a, const AimlTensor* b = nullptr) {
     if (g_no_grad) { return false; }
-    if (a != nullptr && a->requires_grad) { return true; }
-    if (b != nullptr && b->requires_grad) { return true; }
+    if (a != nullptr && a->requires_grad != 0) { return true; }
+    if (b != nullptr && b->requires_grad != 0) { return true; }
     return false;
 }
 
@@ -347,7 +347,7 @@ static thread_local uint64_t g_tensor_rng = 0x9E3779B97F4A7C15ULL;
 // and constant tensors built once before a training loop.  Idempotent; a weight does not need it
 // (requires_grad already protects those).
 void aiml_tensor_keep(void* tv) {
-    if (auto* t = static_cast<AimlTensor*>(tv); t != nullptr) { t->keep = 1; }
+    if (auto* const t = static_cast<AimlTensor*>(tv); t != nullptr) { t->keep = 1; }
 }
 
 void aiml_tensor_seed(int64_t seed) {
@@ -370,8 +370,8 @@ void* aiml_tensor_randn(const int32_t* shape, int32_t ndim, float mean, float st
         float u1 = tensor_rand_unit();
         const float u2 = tensor_rand_unit();
         if (u1 < 1e-10F) { u1 = 1e-10F; }
-        float z0 = sqrtf(-2.0F * logf(u1)) * cosf(2.0F * static_cast<float>(M_PI) * u2);
-        float z1 = sqrtf(-2.0F * logf(u1)) * sinf(2.0F * static_cast<float>(M_PI) * u2);
+        const float z0 = sqrtf(-2.0F * logf(u1)) * cosf(2.0F * static_cast<float>(M_PI) * u2);
+        const float z1 = sqrtf(-2.0F * logf(u1)) * sinf(2.0F * static_cast<float>(M_PI) * u2);
         t->data[i] = mean + stddev * z0;
         if (i + 1 < t->size) { t->data[i + 1] = mean + stddev * z1; }
     }
@@ -499,7 +499,7 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
         fprintf(stderr, "tensor.reshape: size mismatch %d vs %d\n", src->size, new_size);
         return tv;
     }
-    auto* t = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
+    auto* const t = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
     t->data = src->data;  // shared!
     t->ndim = ndim;
     t->shape = static_cast<int*>(malloc(ndim * sizeof(int)));
@@ -956,7 +956,7 @@ void* aiml_tensor_gelu(void* tv) {
     const float c = 0.7978845608F; // sqrt(2/pi)
     for (int32_t i = 0; i < t->size; i++) {
         const float x = t->data[i];
-        float inner = c * (x + 0.044715F * x * x * x);
+        const float inner = c * (x + 0.044715F * x * x * x);
         out->data[i] = 0.5F * x * (1.0F + tanhf(inner));
     }
     if (needs_grad(t)) {
@@ -1048,7 +1048,7 @@ void* aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float eps) {
             var += d * d;
         }
         var /= static_cast<float>(last_dim);
-        float inv_std = 1.0f / sqrtf(fmaxf(var + eps, 0.0f));
+        const float inv_std = 1.0f / sqrtf(fmaxf(var + eps, 0.0f));
         // Normalize + scale + shift
         for (int32_t i = 0; i < last_dim; i++) {
             const float normed = (row[i] - mean) * inv_std;
@@ -1091,9 +1091,9 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
         const int B = ids_t->shape[0];
         const int S = ids_t->shape[1];
         int32_t out_shape[3] = {B, S, dim};
-        auto* out = alloc_tensor(out_shape, 3, false);
-        int32_t total = B * S;
-        int32_t* int_ids = static_cast<int*>(aiml_xmalloc(total * sizeof(int)));
+        auto* const out = alloc_tensor(out_shape, 3, false);
+        const int32_t total = B * S;
+        int32_t* const int_ids = static_cast<int*>(aiml_xmalloc(total * sizeof(int)));
         for (int32_t i = 0; i < total; i++) int_ids[i] = static_cast<int>(ids_t->data[i]);
         for (int32_t i = 0; i < total; i++) {
             const int32_t idx = int_ids[i];
@@ -1115,8 +1115,8 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
 
     // 1D case: ids_t is [S] → output [S, E]
     int32_t out_shape[2] = {seq_len, dim};
-    auto* out = alloc_tensor(out_shape, 2, false);
-    int32_t* int_ids = static_cast<int*>(aiml_xmalloc(seq_len * sizeof(int)));
+    auto* const out = alloc_tensor(out_shape, 2, false);
+    int32_t* const int_ids = static_cast<int*>(aiml_xmalloc(seq_len * sizeof(int)));
     for (int32_t s = 0; s < seq_len; s++) int_ids[s] = static_cast<int>(ids_t->data[s]);
     for (int32_t s = 0; s < seq_len; s++) {
         const int32_t idx = int_ids[s];
@@ -1152,7 +1152,7 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
     auto* const out = alloc_tensor(out_shape, 1, false);
 
     // Build int targets from float tensor data
-    int32_t* int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
+    int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
     for (int32_t b = 0; b < batch_size; b++) {
         int_targets[b] = static_cast<int>(tgt_t->data[b]);
     }
@@ -1199,7 +1199,7 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
     int32_t out_shape[1] = {1};
     auto* const out = alloc_tensor(out_shape, 1, false);
 
-    int32_t* int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
+    int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
     for (int32_t b = 0; b < batch_size; b++) {
         int_targets[b] = static_cast<int>(tgt_t->data[b]);
     }
@@ -1330,7 +1330,7 @@ void* aiml_tensor_grad(void* tv) {
     auto* const t = static_cast<AimlTensor*>(tv);
     if (t->grad == nullptr) { return nullptr; }
     // Return a view tensor over the grad data
-    auto* g = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
+    auto* const g = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
     g->data = t->grad;
     g->ndim = t->ndim;
     g->shape = static_cast<int*>(malloc(t->ndim * sizeof(int)));
@@ -1856,10 +1856,10 @@ static void backward_layer_norm(GradNode& n) {
         for (int32_t i = 0; i < last_dim; i++) { xhat[i] = (row[i] - mean) * inv_std; }
 
         // gamma.grad += og * x_hat, beta.grad += og
-        if (gamma->requires_grad) {
+        if (gamma->requires_grad != 0) {
             for (int i = 0; i < last_dim; i++) { gamma->grad[i] += grow[i] * xhat[i]; }
         }
-        if (n.inputs[2]->requires_grad) {
+        if (n.inputs[2]->requires_grad != 0) {
             for (int i = 0; i < last_dim; i++) { n.inputs[2]->grad[i] += grow[i]; }
         }
 
@@ -2072,15 +2072,15 @@ void aiml_tensor_adam_step(void* pv, void* mv, void* vv,
     v->is_param = 1;  v->keep = 1;  v->alloc_epoch = g_graph_epoch;
     if (p->grad == nullptr) { return; }
 
-    float bc1 = 1.0F - powf(beta1, static_cast<float>(step));
-    float bc2 = 1.0F - powf(beta2, static_cast<float>(step));
+    const float bc1 = 1.0F - powf(beta1, static_cast<float>(step));
+    const float bc2 = 1.0F - powf(beta2, static_cast<float>(step));
 
     for (int32_t i = 0; i < p->size; i++) {
         const float g = p->grad[i];
         m->data[i] = beta1 * m->data[i] + (1.0F - beta1) * g;
         v->data[i] = beta2 * v->data[i] + (1.0F - beta2) * g * g;
-        float m_hat = m->data[i] / bc1;
-        float v_hat = v->data[i] / bc2;
+        const float m_hat = m->data[i] / bc1;
+        const float v_hat = v->data[i] / bc2;
         p->data[i] -= lr * m_hat / (sqrtf(fmaxf(v_hat, 0.0f)) + eps);
     }
 }
@@ -2099,15 +2099,15 @@ void aiml_tensor_adam_step_with_grad(void* pv, void* mv, void* vv, void* gv,
     m->is_param = 1;  m->keep = 1;  m->alloc_epoch = g_graph_epoch;
     v->is_param = 1;  v->keep = 1;  v->alloc_epoch = g_graph_epoch;
 
-    float bc1 = 1.0F - powf(beta1, static_cast<float>(step));
-    float bc2 = 1.0F - powf(beta2, static_cast<float>(step));
+    const float bc1 = 1.0F - powf(beta1, static_cast<float>(step));
+    const float bc2 = 1.0F - powf(beta2, static_cast<float>(step));
 
     for (int32_t i = 0; i < p->size; i++) {
         const float gi = g->data[i];
         m->data[i] = beta1 * m->data[i] + (1.0F - beta1) * gi;
         v->data[i] = beta2 * v->data[i] + (1.0F - beta2) * gi * gi;
-        float m_hat = m->data[i] / bc1;
-        float v_hat = v->data[i] / bc2;
+        const float m_hat = m->data[i] / bc1;
+        const float v_hat = v->data[i] / bc2;
         p->data[i] -= lr * m_hat / (sqrtf(fmaxf(v_hat, 0.0f)) + eps);
     }
 }
@@ -2126,7 +2126,7 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
     if (dim < 0 || dim >= a->ndim) { return nullptr; }
 
     // Build output shape: same as a except dim is a->shape[dim] + b->shape[dim]
-    int32_t out_shape[8];
+    int32_t out_shape[8]{};
     for (int32_t i = 0; i < a->ndim; i++) {
         if (i == dim) { out_shape[i] = a->shape[i] + b->shape[i]; }
         else {
@@ -2265,8 +2265,8 @@ static void mha_forward_single(const float* x_row, float* out_row,
                                 const float* wq_data, const float* wk_data,
                                 const float* wv_data, const float* wo_data,
                                 int32_t S, int32_t E, int32_t n_heads) {
-    int32_t D = E / n_heads;
-    float scale = 1.0f / sqrtf(fmaxf(static_cast<float>(D), 0.0f));
+    const int32_t D = E / n_heads;
+    const float scale = 1.0f / sqrtf(fmaxf(static_cast<float>(D), 0.0f));
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0F, x_row, E, wq_data, E, 0.0F, g_mha_Q, E);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
@@ -2297,7 +2297,7 @@ static void mha_forward_single(const float* x_row, float* out_row,
                 g_mha_attn[i * S + j] = expf(g_mha_scores[i * S + j] - max_val);
                 sum += g_mha_attn[i * S + j];
             }
-            float inv_sum = 1.0F / (sum + 1e-10F);
+            const float inv_sum = 1.0F / (sum + 1e-10F);
             for (int32_t j = 0; j < S; j++) { g_mha_attn[i * S + j] *= inv_sum; }
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
@@ -2382,8 +2382,8 @@ static void mha_backward_single(
         const AimlTensor* wq, const AimlTensor* wk, const AimlTensor* wv, const AimlTensor* wo,
         int32_t S, int32_t E, int32_t n_heads,
         bool need_dx, bool need_dwq, bool need_dwk, bool need_dwv, bool need_dwo) {
-    int32_t D = E / n_heads;
-    float scale = 1.0f / sqrtf(fmaxf(static_cast<float>(D), 0.0f));
+    const int32_t D = E / n_heads;
+    const float scale = 1.0f / sqrtf(fmaxf(static_cast<float>(D), 0.0f));
 
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0F, x_row, E, wq->data, E, 0.0F, g_mha_Q, E);
@@ -2392,13 +2392,13 @@ static void mha_backward_single(
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0F, x_row, E, wv->data, E, 0.0F, g_mha_V, E);
 
-    float* d_cat = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float* const d_cat = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                 S, E, E, 1.0F, dout_row, E, wo->data, E, 0.0F, d_cat, E);
 
-    float* d_Q = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
-    float* d_K = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
-    float* d_V = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float* const d_Q = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float* const d_K = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float* const d_V = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
 
     float* const qh = static_cast<float*>(alloca(S * D * sizeof(float)));
     float* const kh = static_cast<float*>(alloca(S * D * sizeof(float)));
@@ -2426,7 +2426,7 @@ static void mha_backward_single(
             for (int32_t j = 1; j < S; j++) { if (g_mha_scores[i * S + j] > max_val) { max_val = g_mha_scores[i * S + j]; } }
             float sum = 0.0F;
             for (int32_t j = 0; j < S; j++) { g_mha_attn[i * S + j] = expf(g_mha_scores[i * S + j] - max_val); sum += g_mha_attn[i * S + j]; }
-            float inv = 1.0F / (sum + 1e-10F);
+            const float inv = 1.0F / (sum + 1e-10F);
             for (int32_t j = 0; j < S; j++) { g_mha_attn[i * S + j] *= inv; }
         }
         float* const oh_tmp = static_cast<float*>(alloca(S * D * sizeof(float)));
@@ -2682,7 +2682,7 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
     if (ndim <= 0 || ndim > 8) { return nullptr; }
     const int32_t header_bytes = (1 + ndim) * (int)sizeof(int32_t);
     if (blob_size < header_bytes) { return nullptr; }
-    int32_t shape[8];
+    int32_t shape[8]{};
     memcpy(shape, p, ndim * sizeof(int32_t));
     p += ndim * sizeof(int32_t);
     auto* const t = alloc_tensor(shape, ndim, false, /*is_param_hint=*/1);

@@ -241,7 +241,7 @@ static int32_t key_name_to_glfw(const char* name) {
                    ? static_cast<char>((name[len] + 32)) : name[len];
     }
     lower[len] = '\0';
-    for (int i = 0; table[i].n; i++) {
+    for (int i = 0; table[i].n != nullptr; i++) {
         if (strcmp(lower, table[i].n) == 0) { return table[i].k; }
     }
     return -1;
@@ -731,8 +731,8 @@ void aiml_input_update(void) {
 
     if (g_input->captured) {
         /* Re-center cursor so delta doesn't saturate */
-        int w;
-        int h;
+        int w{};
+        int h{};
         glfwGetWindowSize(g_input->window, &w, &h);
         double cx = w * 0.5;
         double cy = h * 0.5;
@@ -855,7 +855,7 @@ int32_t aiml_input_mouse_cancelled(int32_t b) {
 
 static float apply_deadzone(float v, float dz = 0.1F) {
     if (fabsf(v) < dz) { return 0.F; }
-    float s = (v > 0.F) ? 1.F : -1.F;
+    const float s = (v > 0.F) ? 1.F : -1.F;
     return s * (fabsf(v) - dz) / (1.F - dz);
 }
 

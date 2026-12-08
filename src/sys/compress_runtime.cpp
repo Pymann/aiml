@@ -365,7 +365,7 @@ static void sv_free(StrVec* v) {
 static void collect_entries(const char* base_root, const char* rel,
                              StrVec* dirs, StrVec* files) {
     char full[4096]{};
-    if (rel != nullptr && rel[0]) {
+    if (rel != nullptr && rel[0] != 0) {
         snprintf(full, sizeof(full), "%s/%s", base_root, rel);
     }
     else {
@@ -376,14 +376,14 @@ static void collect_entries(const char* base_root, const char* rel,
     if (lstat(full, &st) != 0) { return; }
 
     if (S_ISDIR(st.st_mode)) {
-        if (rel != nullptr && rel[0]) { sv_push(dirs, rel); }
+        if (rel != nullptr && rel[0] != 0) { sv_push(dirs, rel); }
         DIR* const d = opendir(full);
         if (d == nullptr) { return; }
         struct dirent* ent = nullptr;
         while (((ent = readdir(d)) != nullptr)) {
             if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
             char child[4096]{};
-            if (rel != nullptr && rel[0]) {
+            if (rel != nullptr && rel[0] != 0) {
                 snprintf(child, sizeof(child), "%s/%s", rel, ent->d_name);
             }
             else {
@@ -393,7 +393,7 @@ static void collect_entries(const char* base_root, const char* rel,
         }
         static_cast<void>(closedir(d));
     } else if (S_ISREG(st.st_mode)) {
-        if (rel != nullptr && rel[0]) { sv_push(files, rel); }
+        if (rel != nullptr && rel[0] != 0) { sv_push(files, rel); }
     } else {
         // No other case.
     }
@@ -458,7 +458,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         if (f == nullptr) { gzclose(gz); return -4; }
         char buf[65536]{};
         size_t total = 0;
-        size_t n;
+        size_t n{};
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
             put(buf, n);
             total += n;
@@ -501,7 +501,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             if (f == nullptr) { failed = true; break; }
             char buf[65536]{};
             size_t total = 0;
-            size_t n;
+            size_t n{};
             while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
                 put(buf, n);
                 total += n;
@@ -541,7 +541,7 @@ int32_t aiml_compress_untar_gz(const char* src, const char* dst_dir) {
 namespace {
 static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir) {
     char full[4096]{};
-    if (rel_dir != nullptr && rel_dir[0]) {
+    if (rel_dir != nullptr && rel_dir[0] != 0) {
         snprintf(full, sizeof(full), "%s/%s", base_root, rel_dir);
     }
     else {
@@ -556,7 +556,7 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
 
         char child_rel[4096]{};
-        if (rel_dir != nullptr && rel_dir[0]) {
+        if (rel_dir != nullptr && rel_dir[0] != 0) {
             snprintf(child_rel, sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
         }
         else {

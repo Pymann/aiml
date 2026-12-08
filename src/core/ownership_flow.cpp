@@ -69,7 +69,7 @@ bool mayDrop(const OwnershipPlan& plan, const FlowState& exit, OwnershipId id) {
         return false;
     }
     for (ResourceId r : f.resources) {
-        if (plan.suppressNewDrops.count(r)) { return false; }
+        if (plan.suppressNewDrops.count(r) != 0) { return false; }
     }
     return true;
 }

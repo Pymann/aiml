@@ -157,7 +157,7 @@ extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const ch
     if (e != nullptr) {
         struct berval** const vals = ldap_get_values_len(h->ld, e, attr);
         if (vals != nullptr) {
-            for (int i = 0; vals[i]; ++i) {
+            for (int i = 0; vals[i] != nullptr; ++i) {
                 if (push_managed(list_ptr, aiml_str_ndup(vals[i]->bv_val, vals[i]->bv_len))) { ++n; }
             }
             ldap_value_free_len(vals);

@@ -15,17 +15,17 @@ namespace AIML {
 namespace AST {
 
 IRValue* Compiler::visitExpression(Expr* expr) {
-    if (auto lit = dynamic_cast<LiteralExpr*>(expr); lit != nullptr) { return visitLiteral(lit); }
-    if (auto var = dynamic_cast<VariableExpr*>(expr); var != nullptr) { return visitVariable(var); }
-    if (auto call = dynamic_cast<CallExpr*>(expr); call != nullptr) { return visitCall(call); }
-    if (auto newExpr = dynamic_cast<NewExpr*>(expr); newExpr != nullptr) { return visitNewExpr(newExpr); }
-    if (auto na = dynamic_cast<NewArrayExpr*>(expr); na != nullptr) { return visitNewArrayExpr(na); }
-    if (auto interp = dynamic_cast<StringInterpolationExpr*>(expr); interp != nullptr) { return visitStringInterpolation(interp); }
-    if (auto bin = dynamic_cast<BinaryExpr*>(expr); bin != nullptr) { return visitBinary(bin); }
-    if (auto unary = dynamic_cast<UnaryExpr*>(expr); unary != nullptr) { return visitUnary(unary); }
-    if (auto spawn = dynamic_cast<SpawnExpr*>(expr); spawn != nullptr) { return visitSpawn(spawn); }
-    if (auto at = dynamic_cast<AtExpr*>(expr); at != nullptr) { return visitAtExpr(at); }
-    if (auto blit = dynamic_cast<BufferLiteralExpr*>(expr); blit != nullptr) { return visitListLiteralValue(blit); }
+    if (const auto lit = dynamic_cast<LiteralExpr*>(expr); lit != nullptr) { return visitLiteral(lit); }
+    if (const auto var = dynamic_cast<VariableExpr*>(expr); var != nullptr) { return visitVariable(var); }
+    if (const auto call = dynamic_cast<CallExpr*>(expr); call != nullptr) { return visitCall(call); }
+    if (const auto newExpr = dynamic_cast<NewExpr*>(expr); newExpr != nullptr) { return visitNewExpr(newExpr); }
+    if (const auto na = dynamic_cast<NewArrayExpr*>(expr); na != nullptr) { return visitNewArrayExpr(na); }
+    if (const auto interp = dynamic_cast<StringInterpolationExpr*>(expr); interp != nullptr) { return visitStringInterpolation(interp); }
+    if (const auto bin = dynamic_cast<BinaryExpr*>(expr); bin != nullptr) { return visitBinary(bin); }
+    if (const auto unary = dynamic_cast<UnaryExpr*>(expr); unary != nullptr) { return visitUnary(unary); }
+    if (const auto spawn = dynamic_cast<SpawnExpr*>(expr); spawn != nullptr) { return visitSpawn(spawn); }
+    if (const auto at = dynamic_cast<AtExpr*>(expr); at != nullptr) { return visitAtExpr(at); }
+    if (const auto blit = dynamic_cast<BufferLiteralExpr*>(expr); blit != nullptr) { return visitListLiteralValue(blit); }
     return nullptr;
 }
 
@@ -1042,11 +1042,11 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         };
         const auto op = llvm::PointerType::get(ctx.context,0);
 
-        bool isVec2=(sn=="vec2");
-        bool isVec3=(sn=="vec3");
-        bool isVec4=(sn=="vec4");
-        bool isQuat=(sn=="quat");
-        bool isMat4=(sn=="mat4");
+        const bool isVec2=(sn=="vec2");
+        const bool isVec3=(sn=="vec3");
+        const bool isVec4=(sn=="vec4");
+        const bool isQuat=(sn=="quat");
+        const bool isMat4=(sn=="mat4");
 
         if (isVec2 || isVec3 || isVec4 || isQuat) {
             // Check if rhs is f32/scalar (for scale/div)
@@ -1223,20 +1223,20 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         if (lTy->isStructTy()) {
             auto* const varLhs = dynamic_cast<VariableExpr*>(bin->lhs.get());
             auto* const varRhs = dynamic_cast<VariableExpr*>(bin->rhs.get());
-            if (varLhs != nullptr && varRhs) {
+            if (varLhs != nullptr && varRhs != nullptr) {
                 Symbol* const sLhs = resolveVariable(varLhs->name);
                 Symbol* const sRhs = resolveVariable(varRhs->name);
-                if (sLhs != nullptr && sRhs) {
+                if (sLhs != nullptr && sRhs != nullptr) {
                     llvm::Value* allocaL = sLhs->alloca_inst;
                     llvm::Value* allocaR = sRhs->alloca_inst;
                     if (allocaL == nullptr && sLhs->ir_alloca_inst != nullptr) {
                         allocaL = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sLhs->ir_alloca_inst));
                     }
-                    if (!allocaR && sRhs->ir_alloca_inst) {
+                    if (!allocaR && sRhs->ir_alloca_inst != nullptr) {
                         allocaR = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sRhs->ir_alloca_inst));
                     }
-                    if (allocaL != nullptr && allocaR) {
-                        if (auto* res = tryEqDispatch(sLhs->typeName, allocaL, allocaR); res != nullptr) {
+                    if (allocaL != nullptr && allocaR != nullptr) {
+                        if (auto* const res = tryEqDispatch(sLhs->typeName, allocaL, allocaR); res != nullptr) {
                             return res;
                         }
                     }
@@ -1346,7 +1346,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
             std::string rhsTypeName = resolveTypeName(bin->rhs.get());
             llvm::Value* const lv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs));
             llvm::Value* const rv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs));
-            if (auto* res = tryEqDispatch(lhsTypeName, lv, rv); res != nullptr) {
+            if (auto* const res = tryEqDispatch(lhsTypeName, lv, rv); res != nullptr) {
                 return res;
             }
             if (lhsTypeName == "string" || rhsTypeName == "string") {
@@ -1623,7 +1623,7 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
             {i8p, ctx.builder.getInt32Ty()});
         llvm::LandingPadInst* lp = ctx.builder.CreateLandingPad(lpTy, 1, "lp");
         lp->addClause(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
-        llvm::Value* excPtr = ctx.builder.CreateExtractValue(lp, {0U});
+        llvm::Value* const excPtr = ctx.builder.CreateExtractValue(lp, {0U});
         llvm::Function* const beginCatch = ctx.getFunction("__cxa_begin_catch", i8p, {i8p});
         static_cast<void>(ctx.builder.CreateCall(beginCatch, {excPtr}));
         llvm::Function* const endCatch = ctx.getFunction("__cxa_end_catch", ctx.builder.getVoidTy(), {});

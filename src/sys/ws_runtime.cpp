@@ -329,8 +329,8 @@ static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t d=h[3];
     uint32_t e=h[4];
     for (int32_t i = 0; i < 80; i++) {
-        uint32_t f;
-        uint32_t k;
+        uint32_t f{};
+        uint32_t k{};
         if      (i < 20) { f = (b & c) | (~b & d);          k = 0x5A827999U; }
         else if (i < 40) { f = b ^ c ^ d;                   k = 0x6ED9EBA1U; }
         else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDCU; }
@@ -402,9 +402,9 @@ static const char WS_GUID[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 // Compute Sec-WebSocket-Accept from client's Sec-WebSocket-Key
 static void ws_accept_key(const char* client_key, char out[29]) {
-    size_t klen = strlen(client_key);
-    size_t glen = sizeof(WS_GUID) - 1;
-    uint8_t* cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
+    const size_t klen = strlen(client_key);
+    const size_t glen = sizeof(WS_GUID) - 1;
+    uint8_t* const cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
     memcpy(cat, client_key, klen);
     memcpy(&cat[klen], WS_GUID, glen);
     uint8_t hash[20]{};
@@ -475,7 +475,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
         errno = 0;
-        const int32_t r = ws->ssl
+        const int32_t r = (ws->ssl != nullptr)
             ? SSL_read(ws->ssl, static_cast<char*>(buf) + done, n - done)
             : static_cast<int>(::recv(ws->fd, static_cast<char*>(buf) + done, n - done, 0));
         if (r > 0) { done += r; continue; }
@@ -503,7 +503,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
 static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
-        const int32_t r = ws->ssl
+        const int32_t r = (ws->ssl != nullptr)
             ? SSL_write(ws->ssl, static_cast<const char*>(buf) + done, n - done)
             : static_cast<int>(::send(ws->fd, static_cast<const char*>(buf) + done, n - done, MSG_NOSIGNAL));
         if (r <= 0) { return -1; }
@@ -518,7 +518,7 @@ static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
 
 // Read until \r\n\r\n; returns malloc'd string (caller frees)
 static char* read_http_head(AimlWs* ws) {
-    char* buf = static_cast<char*>(aiml_xmalloc(8193));
+    char* const buf = static_cast<char*>(aiml_xmalloc(8193));
     int32_t pos = 0;
     while (pos < 8192) {
         char c{};
@@ -550,7 +550,7 @@ static char* hdr_get(const char* hdrs, const char* name) {
             while (e > v && (e[-1] == ' ' || e[-1] == '\t')) { e--; }
             const size_t vl = static_cast<size_t>((e - v));
             // Internal helper — caller uses plain free(), so keep raw malloc.
-            char* out = static_cast<char*>(aiml_xmalloc(vl + 1));
+            char* const out = static_cast<char*>(aiml_xmalloc(vl + 1));
             memcpy(out, v, vl);
             out[vl] = '\0';
             return out;
@@ -824,7 +824,7 @@ static void ws_pending_free(WsPending* p) {
 
 static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
                          const char* data, size_t len, bool masked) {
-    uint8_t hdr[14]; int32_t hl = 0;
+    uint8_t hdr[14]{}; int32_t hl = 0;
     hdr[hl] = 0x80 | opcode; ++hl;          // FIN=1
 
     const uint8_t mbit = masked ? 0x80 : 0;
@@ -859,7 +859,7 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
         for (size_t i = 0; i < batch; i++) {
             chunk[i] = data[sent + i] ^ mk[(sent + i) & 3];
         }
-        if (ws_write_n(ws, chunk, (int)batch) < 0) { return -1; }
+        if (ws_write_n(ws, chunk, static_cast<int>(batch)) < 0) { return -1; }
         sent += batch;
     }
     return 0;
@@ -1110,7 +1110,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     SSL_CTX_set_default_verify_paths(ctx);
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
-    if (wss_ca != nullptr && *wss_ca) { SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr); }
+    if (wss_ca != nullptr && *wss_ca != 0) { SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr); }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
     // below) → defeats active MITM.  Disable only for local dev with a self-signed
     // cert — via mirror.tls_insecure(1) or AIML_WSS_INSECURE=1 — with a loud warning.
@@ -1367,7 +1367,7 @@ extern "C" int32_t aiml_ws_close(void* p) {
     if (!ws->is_listener) {
         ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side);
     } // close code 1000
-    if (ws->pend) { ws_pending_free(ws->pend); }
+    if (ws->pend != nullptr) { ws_pending_free(ws->pend); }
     if (ws->ssl != nullptr) { SSL_shutdown(ws->ssl); SSL_free(ws->ssl); }
     if (ws->ctx != nullptr) { SSL_CTX_free(ws->ctx); }
     static_cast<void>(::close(ws->fd));

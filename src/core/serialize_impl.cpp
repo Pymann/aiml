@@ -491,7 +491,7 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
 static llvm::Function* emitSerializeStruct(CompilerContext& ctx,
                                            const std::string& typeName){
     std::string fnName = "__aiml_ser_"+typeName;
-    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     if(ctx.classes.count(typeName) == 0) { return nullptr; }
     llvm::StructType* const st = ctx.classes[typeName].type;
     if(st == nullptr) { return nullptr; }
@@ -518,7 +518,7 @@ static llvm::Function* emitSerializeStruct(CompilerContext& ctx,
 static llvm::Function* emitSerializeList(CompilerContext& ctx,
                                          const std::string& listTn){
     std::string fnName = "__aiml_ser_"+sanitize(listTn);
-    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string elemTn = listElem(listTn);
     llvm::Type* const elemTy = ctx.getLLVMType(elemTn);
     llvm::Type* const listTy = ctx.getLLVMType(listTn);
@@ -561,7 +561,7 @@ static llvm::Function* emitSerializeList(CompilerContext& ctx,
 static llvm::Function* emitSerializeMap(CompilerContext& ctx,
                                         const std::string& mapTn){
     std::string fnName = "__aiml_ser_"+sanitize(mapTn);
-    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string keyTn = mapKeyTn(mapTn);
     std::string valTn = mapValTn(mapTn);
     const bool intKey = (keyTn != "string");
@@ -1104,7 +1104,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
 static llvm::Function* emitDeserializeStruct(CompilerContext& ctx,
                                              const std::string& typeName){
     std::string fnName = "__aiml_deser_"+typeName;
-    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     if(ctx.classes.count(typeName) == 0) { return nullptr; }
     llvm::StructType* const st = ctx.classes[typeName].type;
     if(st == nullptr) { return nullptr; }
@@ -1136,7 +1136,7 @@ static llvm::Function* emitDeserializeStruct(CompilerContext& ctx,
 static llvm::Function* emitDeserializeList(CompilerContext& ctx,
                                            const std::string& listTn){
     std::string fnName = "__aiml_deser_"+sanitize(listTn);
-    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string elemTn = listElem(listTn);
     llvm::Type* const elemTy = listElemStrideTy(ctx, elemTn);  // §5.7 nested container element = ptr stride
     llvm::Type* const listTy = ctx.getLLVMType(listTn);
@@ -1251,7 +1251,7 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
 static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
                                           const std::string& mapTn){
     std::string fnName = "__aiml_deser_"+sanitize(mapTn);
-    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string keyTn = mapKeyTn(mapTn);
     std::string valTn = mapValTn(mapTn);
     const bool intKey = (keyTn != "string");

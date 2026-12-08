@@ -641,7 +641,7 @@ void foldStmt(Stmt* s, const AstTable& tab) {
         for (auto* b : ts->catchBodies()) { foldBlock(b, tab); }
         return;
     }
-    if (auto* bs = dynamic_cast<BlockStmt*>(s); bs != nullptr) { foldBlock(bs, tab); }
+    if (auto* const bs = dynamic_cast<BlockStmt*>(s); bs != nullptr) { foldBlock(bs, tab); }
 }
 
 void foldBlock(BlockStmt* blk, const AstTable& tab) {
@@ -662,8 +662,8 @@ void foldConstantIfs(Program* prog) {
     }
     if (tab.values.empty()) { return; }
     for (const auto& n : prog->declarations) {
-        if (auto* f = dynamic_cast<FunctionDecl*>(n.get())) { foldBlock(f->body.get(), tab); }
-        else if (auto* c = dynamic_cast<ClassDecl*>(n.get())) {
+        if (auto* const f = dynamic_cast<FunctionDecl*>(n.get())) { foldBlock(f->body.get(), tab); }
+        else if (auto* const c = dynamic_cast<ClassDecl*>(n.get())) {
             for (auto& m : c->methods) { foldBlock(m->body.get(), tab); }
         }
     }

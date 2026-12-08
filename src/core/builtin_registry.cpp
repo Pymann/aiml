@@ -30,8 +30,8 @@ using IRValue = AIML::IRValue;
 // Helpers used by multiple handlers
 // ---------------------------------------------------------------------------
 static std::string extractTypeName(AIML::AST::Expr* expr) {
-    if (auto* v = dynamic_cast<AIML::AST::VariableExpr*>(expr); v != nullptr) { return v->name; }
-    if (auto* l = dynamic_cast<AIML::AST::LiteralExpr*>(expr); l != nullptr)   { return l->value; }
+    if (auto* const v = dynamic_cast<AIML::AST::VariableExpr*>(expr); v != nullptr) { return v->name; }
+    if (auto* const l = dynamic_cast<AIML::AST::LiteralExpr*>(expr); l != nullptr)   { return l->value; }
     return "unknown";
 }
 
@@ -475,7 +475,7 @@ static CompilerContext::FuncHandler gl43Fn(const char* cName, std::string sig, c
             LOG_ERROR(ctx.fmtLoc() + std::string(cName) + ": wrong argument count"); return nullptr;
         }
         if (glVfxCall(cName)) { for (size_t i = 0; i < args.size(); ++i) {
-            if (!glVfxArg(ctx, args[i] ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])) : nullptr, sig[i], cName)) { return nullptr; }
+            if (!glVfxArg(ctx, args[i] != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])) : nullptr, sig[i], cName)) { return nullptr; }
         } }
         std::vector<llvm::Value*> vals;
         for (size_t i = 0; i < sig.size(); ++i) {
@@ -2414,7 +2414,7 @@ void registerBuiltins(CompilerContext& ctx) {
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* i32 = ctx.builder.getInt32Ty();
         llvm::Value* sig = ctx.builder.getInt32(15);
-        if (call && !call->args.empty()) {
+        if (call != nullptr && !call->args.empty()) {
             if (IRValue* a = evalExpr(call->args[0].get())) { sig = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); }
         }
         if (sig->getType()->isIntegerTy() && sig->getType() != i32) { sig = ctx.builder.CreateIntCast(sig, i32, true); }
@@ -2649,8 +2649,8 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (call != nullptr && call->args.size() > idx) {
                     if (IRValue* a = evalExpr(call->args[idx].get()); a != nullptr) {
                         llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a));
-                        if (v && v->getType()->isIntegerTy()) { return ctx.builder.CreateIntCast(v, want, true); }
-                        if (v && v->getType()->isFloatingPointTy()) { return ctx.builder.CreateFPToSI(v, want); }
+                        if (v != nullptr && v->getType()->isIntegerTy()) { return ctx.builder.CreateIntCast(v, want, true); }
+                        if (v != nullptr && v->getType()->isFloatingPointTy()) { return ctx.builder.CreateFPToSI(v, want); }
                     }
                 }
                 return llvm::ConstantInt::get(want, dflt);
@@ -5631,7 +5631,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 int32_t n = static_cast<int>(ci.members.size());
                 std::vector<std::pair<int,int>> flds;
                 for (auto& [fname, fm] : ci.members) {
-                    if (fm.type) { flds.push_back({fm.index, (int)dl.getTypeAllocSize(fm.type)}); }
+                    if (fm.type != nullptr) { flds.push_back({fm.index, static_cast<int>(dl.getTypeAllocSize(fm.type))}); }
                 }
                 std::sort(flds.begin(), flds.end());
 

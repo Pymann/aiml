@@ -241,7 +241,7 @@ static std::string storage_file_path() {
     /* Use XDG_DATA_HOME if present, else ~/.local/share. */
     const char* const xdg = getenv("XDG_DATA_HOME");
     std::string base;
-    if (xdg != nullptr && *xdg) { base = xdg; }
+    if (xdg != nullptr && *xdg != 0) { base = xdg; }
     else {
         const char* home = getenv("HOME");
         if (home == nullptr || *home == 0) { home = "/tmp"; }

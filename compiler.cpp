@@ -715,7 +715,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             if (c.type == "button") {
                 os << (clicked.count(c.name) != 0 ? "  [click]" : "  [click: NO HANDLER]");
             }
-            if (it->second.childAccess.count(c.name)) { os << "  [set_*]"; }
+            if (it->second.childAccess.count(c.name) != 0) { os << "  [set_*]"; }
             if (!c.attrs.empty()) { os << "  " << c.attrs; }
             os << "\n";
             std::string deep = prefix + (last ? "    " : "|   ");
@@ -978,7 +978,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
         {
             std::string sanitized;
             for (char c : path) {
-                sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
+                sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
             }
             std::string libInitName = "__aiml_lib_init_" + sanitized;
             // A context (spec/29_2 §14a) initialises an import once, in the bundle that
@@ -2217,7 +2217,7 @@ uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
 
     // No callable function found — check if it's a class/model (sentinel 1 = success).
     CompilerContext* const ctx = static_cast<CompilerContext*>(compiler_ctx_);
-    if (ctx != nullptr && ctx->classes.count(funcName)) {
+    if (ctx != nullptr && ctx->classes.count(funcName) != 0) {
         engine_ = eng;
         return 1;  // sentinel: class/model compiled successfully
     }
@@ -2305,7 +2305,7 @@ void AIMLCompiler::generateEntryPoint() {
     // Otherwise fall back to reading the env var at runtime (JIT default).
     {
         const char* const baked_trace = getenv("AIML_TRACE");
-        if (baked_trace != nullptr && *baked_trace) {
+        if (baked_trace != nullptr && *baked_trace != 0) {
             // Bake the compile-time AIML_TRACE value as a string literal into the binary.
             llvm::Value* const bakedStr = builder.CreateGlobalString(baked_trace, "__aiml_trace_baked");
             std::vector<llvm::Type*> traceInitBakedArgs = {builder.getPtrTy()};
@@ -2326,24 +2326,24 @@ void AIMLCompiler::generateEntryPoint() {
     // AIML_MEM_DIFF_FILE / AIML_MEM_DIFF_INTERVAL (compile-time), so the running app needs no env.
     {
         const char* const md = getenv("AIML_MEM_DIFF");
-        const bool md_on = md != nullptr && *md != 0 && strcmp(md, "0") != 0 && strcmp(md, "off") != 0 && strcmp(md, "OFF")
+        const bool md_on = md != nullptr && *md != 0 && strcmp(md, "0") != 0 && strcmp(md, "off") != 0 && strcmp(md, "OFF") != 0
                      && strcmp(md, "false") != 0 && strcmp(md, "FALSE") != 0;
         if (md_on) {
             // Copied at once: a later getenv may overwrite the string an earlier one returned.
             const char* env = getenv("AIML_MEM_DIFF_FILE");
-            const std::string mdFile = env ? env : "";
+            const std::string mdFile = (env != nullptr) ? env : "";
             env = getenv("AIML_MEM_DIFF_INTERVAL");
             const bool hasIv = env != nullptr;
-            const std::string mdIv = env ? env : "";
+            const std::string mdIv = (env != nullptr) ? env : "";
             env = getenv("AIML_MEM_DIFF_ENDPOINT");   // HTTP receiver (memlog host) for WASM
-            const std::string mdEnd = env ? env : "";
-            long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
+            const std::string mdEnd = (env != nullptr) ? env : "";
+            const long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
             // int32 interval (fixed width): matches the C int32_t param on native AND wasm32 — `long`
             // is 32-bit on wasm32, so an i64 arg would mismatch the callee there (wasm-ld error).
-            llvm::Value* fileArg = mdFile.empty() == 0
+            llvm::Value* const fileArg = mdFile.empty() == 0
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdFile, "__aiml_memdiff_file"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
-            llvm::Value* endArg = mdEnd.empty() == 0
+            llvm::Value* const endArg = mdEnd.empty() == 0
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdEnd, "__aiml_memdiff_endpoint"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
             llvm::FunctionType* const ft = llvm::FunctionType::get(
@@ -2658,7 +2658,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
                     const char* const exoCache = std::getenv("EXODUS_CACHE");
                     for (const auto& lp : ecfg["linker"]["library_paths"]) {
                         std::string p = lp.as<std::string>();
-                        if (exoCache != nullptr && *exoCache && p.rfind("__exodus_cache", 0) == 0) {
+                        if (exoCache != nullptr && *exoCache != 0 && p.rfind("__exodus_cache", 0) == 0) {
                             p = std::string(exoCache) + p.substr(std::string("__exodus_cache").size());
                         }
                         libPaths.push_back(p);
@@ -4142,7 +4142,7 @@ static std::string keyedObjectPath(const std::string& cacheDir,
                                    const std::string& cacheKey) {
     std::string sanitized;
     for (char c : sourcePath) {
-        sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
+        sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
     }
     return cacheDir + "/" + sanitized + "__" + cacheKey.substr(0, 32) + ".o";
 }
@@ -4207,7 +4207,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     if (noCache) {
         std::string sanitized;
         for (char c : path) {
-            sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
+            sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
         }
         objPath = outDir + "/" + sanitized + importExt;
     } else {

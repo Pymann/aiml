@@ -184,7 +184,7 @@ extern "C" void aiml_io_read_f32_array_fill(void* f, int32_t n, void* list_ptr) 
         list->data     = realloc(list->data, static_cast<size_t>(n) * sizeof(float));
         list->capacity = n;
     }
-    if (f != nullptr && list->data) {
+    if (f != nullptr && list->data != nullptr) {
         size_t got = fread(list->data, sizeof(float), static_cast<size_t>(n), static_cast<FILE*>(f));
         list->size = static_cast<int32_t>(got);
     }
