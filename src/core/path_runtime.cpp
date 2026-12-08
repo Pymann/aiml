@@ -44,15 +44,15 @@ static const char* intern_str(const std::string& norm) {
 }
 
 extern "C" const char* aiml_path_intern(const char* raw) {
-    if (!raw || raw[0] == '\0') { return g_empty_path; }
+    if (raw == nullptr || raw[0] == '\0') { return g_empty_path; }
     return intern_str(normalize(raw));
 }
 
 // ── Composition ──────────────────────────────────────────────────────────────
 
 extern "C" const char* aiml_path_join(const char* lhs, const char* rhs) {
-    if (!rhs || rhs[0] == '\0') { return aiml_path_intern(lhs); }
-    if (!lhs || lhs[0] == '\0') { return aiml_path_intern(rhs); }
+    if (rhs == nullptr || rhs[0] == '\0') { return aiml_path_intern(lhs); }
+    if (lhs == nullptr || lhs[0] == '\0') { return aiml_path_intern(rhs); }
     try {
         fs::path result = fs::path(lhs) / fs::path(rhs);
         return intern_str(result.lexically_normal().string());
@@ -64,7 +64,7 @@ extern "C" const char* aiml_path_join(const char* lhs, const char* rhs) {
 // ── Decomposition ────────────────────────────────────────────────────────────
 
 extern "C" const char* aiml_path_parent(const char* p) {
-    if (!p || p[0] == '\0') { return g_empty_path; }
+    if (p == nullptr || p[0] == '\0') { return g_empty_path; }
     try {
         std::string par = fs::path(p).parent_path().lexically_normal().string();
         return intern_str(par);
@@ -77,43 +77,43 @@ static char* dup_string(const std::string& s) {
 }
 
 extern "C" const char* aiml_path_name(const char* p) {
-    if (!p || p[0] == '\0') { return aiml_str_dup(""); }
+    if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
     try { return dup_string(fs::path(p).filename().string()); } catch (...) { return aiml_str_dup(""); }
 }
 
 extern "C" const char* aiml_path_stem(const char* p) {
-    if (!p || p[0] == '\0') { return aiml_str_dup(""); }
+    if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
     try { return dup_string(fs::path(p).stem().string()); } catch (...) { return aiml_str_dup(""); }
 }
 
 extern "C" const char* aiml_path_extension(const char* p) {
-    if (!p || p[0] == '\0') { return aiml_str_dup(""); }
+    if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
     try { return dup_string(fs::path(p).extension().string()); } catch (...) { return aiml_str_dup(""); }
 }
 
 extern "C" const char* aiml_path_root(const char* p) {
-    if (!p || p[0] == '\0') { return g_empty_path; }
+    if (p == nullptr || p[0] == '\0') { return g_empty_path; }
     try { return intern_str(fs::path(p).root_path().string()); } catch (...) { return g_empty_path; }
 }
 
 // ── Properties ───────────────────────────────────────────────────────────────
 
 extern "C" int aiml_path_is_absolute(const char* p) {
-    if (!p || p[0] == '\0') { return 0; }
+    if (p == nullptr || p[0] == '\0') { return 0; }
     try { return fs::path(p).is_absolute() ? 1 : 0; } catch (...) { return 0; }
 }
 
 extern "C" int aiml_path_is_relative(const char* p) {
-    if (!p || p[0] == '\0') { return 1; }
+    if (p == nullptr || p[0] == '\0') { return 1; }
     try { return fs::path(p).is_relative() ? 1 : 0; } catch (...) { return 1; }
 }
 
 extern "C" int aiml_path_is_empty(const char* p) {
-    return (!p || p[0] == '\0') ? 1 : 0;
+    return (p == nullptr || p[0] == '\0') ? 1 : 0;
 }
 
 extern "C" int aiml_path_depth(const char* p) {
-    if (!p || p[0] == '\0') { return 0; }
+    if (p == nullptr || p[0] == '\0') { return 0; }
     try {
         int n = 0;
         for (const auto& comp : fs::path(p)) {
@@ -127,7 +127,7 @@ extern "C" int aiml_path_depth(const char* p) {
 // ── Relative path ─────────────────────────────────────────────────────────────
 
 extern "C" const char* aiml_path_relative_to(const char* p, const char* base) {
-    if (!p || !base) { return g_empty_path; }
+    if (p == nullptr || base == nullptr) { return g_empty_path; }
     try {
         fs::path rel = fs::path(p).lexically_relative(fs::path(base));
         return intern_str(rel.string());
@@ -137,7 +137,7 @@ extern "C" const char* aiml_path_relative_to(const char* p, const char* base) {
 // ── Safe join ────────────────────────────────────────────────────────────────
 
 extern "C" const char* aiml_path_safe_join(const char* base, const char* rhs) {
-    if (!base || !rhs) { return nullptr; }
+    if (base == nullptr || rhs == nullptr) { return nullptr; }
     try {
         fs::path result = (fs::path(base) / fs::path(rhs)).lexically_normal();
         // Check that result starts with base (after normalization)
@@ -155,14 +155,14 @@ extern "C" const char* aiml_path_safe_join(const char* base, const char* rhs) {
 // ── Conversion ───────────────────────────────────────────────────────────────
 
 extern "C" const char* aiml_path_to_string(const char* p) {
-    return aiml_str_dup(p ? p : g_empty_path);
+    return aiml_str_dup(p != nullptr ? p : g_empty_path);
 }
 
 // ── Platform directories ─────────────────────────────────────────────────────
 
 extern "C" const char* aiml_path_home(void) {
     const char* const h = std::getenv("HOME");
-    if (h && h[0]) { return intern_str(normalize(h)); }
+    if (h != nullptr && h[0]) { return intern_str(normalize(h)); }
     // Fallback: read from /etc/passwd
     return intern_str("/");
 }
@@ -176,7 +176,7 @@ extern "C" const char* aiml_path_cwd(void) {
     try { return intern_str(fs::current_path().string()); }
     catch (...) {
         char buf[PATH_MAX];
-        if (getcwd(buf, sizeof(buf))) { return intern_str(buf); }
+        if (getcwd(buf, sizeof(buf)) != nullptr) { return intern_str(buf); }
         return g_empty_path;
     }
 }
@@ -191,13 +191,13 @@ extern "C" const char* aiml_path_current_exe(void) {
 extern "C" const char* aiml_path_config_dir(const char* app_name) {
     std::string base;
     const char* const xdg = std::getenv("XDG_CONFIG_HOME");
-    if (xdg && xdg[0]) {
+    if (xdg != nullptr && xdg[0]) {
         base = xdg;
     } else {
         const char* const h = std::getenv("HOME");
-        base = h ? std::string(h) + "/.config" : "/tmp";
+        base = h != nullptr ? std::string(h) + "/.config" : "/tmp";
     }
-    if (app_name && app_name[0]) {
+    if (app_name != nullptr && app_name[0]) {
         base += std::string("/") + app_name;
     }
     return intern_str(normalize(base));
@@ -206,48 +206,48 @@ extern "C" const char* aiml_path_config_dir(const char* app_name) {
 // ── Filesystem operations ─────────────────────────────────────────────────────
 
 extern "C" int aiml_io_exists(const char* p) {
-    if (!p || p[0] == '\0') { return 0; }
+    if (p == nullptr || p[0] == '\0') { return 0; }
     try { return fs::exists(p) ? 1 : 0; } catch (...) { return 0; }
 }
 
 extern "C" int aiml_io_is_dir(const char* p) {
-    if (!p || p[0] == '\0') { return 0; }
+    if (p == nullptr || p[0] == '\0') { return 0; }
     try { return fs::is_directory(p) ? 1 : 0; } catch (...) { return 0; }
 }
 
 extern "C" int aiml_io_is_file(const char* p) {
-    if (!p || p[0] == '\0') { return 0; }
+    if (p == nullptr || p[0] == '\0') { return 0; }
     try { return fs::is_regular_file(p) ? 1 : 0; } catch (...) { return 0; }
 }
 
 extern "C" long long aiml_io_file_size(const char* p) {
-    if (!p || p[0] == '\0') { return -1; }
+    if (p == nullptr || p[0] == '\0') { return -1; }
     try { return static_cast<long long>(fs::file_size(p)); }
     catch (...) { return -1; }
 }
 
 extern "C" int aiml_io_mkdir(const char* p) {
-    if (!p || p[0] == '\0') { return -1; }
+    if (p == nullptr || p[0] == '\0') { return -1; }
     try { return fs::create_directory(p) ? 0 : -1; } catch (...) { return -1; }
 }
 
 extern "C" int aiml_io_mkdir_all(const char* p) {
-    if (!p || p[0] == '\0') { return -1; }
+    if (p == nullptr || p[0] == '\0') { return -1; }
     try { fs::create_directories(p); return 0; } catch (...) { return -1; }
 }
 
 extern "C" int aiml_io_remove(const char* p) {
-    if (!p || p[0] == '\0') { return -1; }
+    if (p == nullptr || p[0] == '\0') { return -1; }
     try { return fs::remove(p) ? 0 : -1; } catch (...) { return -1; }
 }
 
 extern "C" int aiml_io_remove_all(const char* p) {
-    if (!p || p[0] == '\0') { return -1; }
+    if (p == nullptr || p[0] == '\0') { return -1; }
     try { fs::remove_all(p); return 0; } catch (...) { return -1; }
 }
 
 extern "C" int aiml_io_rename(const char* src, const char* dst) {
-    if (!src || !dst) { return -1; }
+    if (src == nullptr || dst == nullptr) { return -1; }
     try { fs::rename(src, dst); return 0; } catch (...) { return -1; }
 }
 
@@ -255,12 +255,12 @@ extern "C" int aiml_io_rename(const char* src, const char* dst) {
 // the ONLY mode bit that goes into the hash (doc/spec/92 §92.2): it changes the
 // behaviour, while uid/gid/timestamps only make builds unreproducible.
 extern "C" int aiml_io_set_exec(const char* p, int on) {
-    if (!p || !*p) { return -1; }
+    if (p == nullptr || *p == 0) { return -1; }
     try {
         const fs::perms bits = fs::perms::owner_exec | fs::perms::group_exec
                              | fs::perms::others_exec;
         fs::permissions(p, bits,
-                        on ? fs::perm_options::add : fs::perm_options::remove);
+                        on != 0 ? fs::perm_options::add : fs::perm_options::remove);
         return 0;
     } catch (...) { return -1; }
 }
@@ -269,20 +269,20 @@ extern "C" int aiml_io_set_exec(const char* p, int on) {
 // — that is exactly what materialising a tree needs, whose
 // link target only comes into being later.
 extern "C" int aiml_io_symlink(const char* target, const char* link_path) {
-    if (!target || !link_path || !*target || !*link_path) { return -1; }
+    if (target == nullptr || link_path == nullptr || *target == 0 || *link_path == 0) { return -1; }
     try { fs::create_symlink(target, link_path); return 0; } catch (...) { return -1; }
 }
 
 // spec/42: is the path ITSELF a symbolic link (without following it)?
 extern "C" int aiml_io_is_symlink(const char* p) {
-    if (!p || !*p) { return 0; }
+    if (p == nullptr || *p == 0) { return 0; }
     try { return fs::is_symlink(fs::symlink_status(p)) ? 1 : 0; } catch (...) { return 0; }
 }
 
 // spec/42 + spec/61 §7: target of a symbolic link as an owned rc string;
 // "" if the path is not one or cannot be read.
 extern "C" char* aiml_io_read_link(const char* p) {
-    if (!p || !*p) { return aiml_str_dup(""); }
+    if (p == nullptr || *p == 0) { return aiml_str_dup(""); }
     try {
         if (!fs::is_symlink(fs::symlink_status(p))) { return aiml_str_dup(""); }
         return aiml_str_dup(fs::read_symlink(p).string().c_str());
@@ -295,7 +295,7 @@ extern "C" char* aiml_io_read_link(const char* p) {
 // -1 also on a file system boundary (then the caller must copy) or if
 // the target exists — the caller decides whether that is an error.
 extern "C" int aiml_io_link(const char* src, const char* dst) {
-    if (!src || !dst || !*src || !*dst) { return -1; }
+    if (src == nullptr || dst == nullptr || *src == 0 || *dst == 0) { return -1; }
     try { fs::create_hard_link(src, dst); return 0; } catch (...) { return -1; }
 }
 
@@ -309,13 +309,13 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
     size_t cap = hint > 0 ? hint : 4096;
     size_t len = 0;
     char* buf = aiml_str_alloc(cap);
-    if (!buf) { return nullptr; }
+    if (buf == nullptr) { return nullptr; }
     for (;;) {
         size_t room = cap - len;
         if (room == 0) {
             const size_t ncap = cap * 2;
             char* const nbuf = aiml_str_alloc(ncap);
-            if (!nbuf) { aiml_str_decref(buf); return nullptr; }
+            if (nbuf == nullptr) { aiml_str_decref(buf); return nullptr; }
             std::memcpy(nbuf, buf, len);
             aiml_str_decref(buf);
             buf = nbuf;
@@ -331,9 +331,9 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
 }
 
 extern "C" char* aiml_io_read_file(const char* p) {
-    if (!p || p[0] == '\0') { return aiml_str_dup(""); }
+    if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
     FILE* const f = std::fopen(p, "rb");
-    if (!f) { return aiml_str_dup(""); }
+    if (f == nullptr) { return aiml_str_dup(""); }
     long sz = 0;
     if (std::fseek(f, 0, SEEK_END) == 0) {
         sz = std::ftell(f);
@@ -342,15 +342,15 @@ extern "C" char* aiml_io_read_file(const char* p) {
     if (sz < 0) { sz = 0; }
     char* const buf = aiml_io_read_stream(f, static_cast<size_t>(sz));
     std::fclose(f);
-    if (!buf) { return aiml_str_dup(""); }
+    if (buf == nullptr) { return aiml_str_dup(""); }
     return buf;
 }
 
 extern "C" int aiml_io_write_file(const char* p, const char* content) {
-    if (!p || p[0] == '\0') { return -1; }
+    if (p == nullptr || p[0] == '\0') { return -1; }
     FILE* const f = std::fopen(p, "wb");
-    if (!f) { return -1; }
-    const size_t len = content ? std::strlen(content) : 0;
+    if (f == nullptr) { return -1; }
+    const size_t len = content != nullptr ? std::strlen(content) : 0;
     if (len > 0) {
         const size_t written = std::fwrite(content, 1, len, f);
         std::fclose(f);
@@ -363,13 +363,13 @@ extern "C" int aiml_io_write_file(const char* p, const char* content) {
 // Binary-safe variant used when io.write_file receives a buffer<u8>:
 // writes exactly `len` bytes (embedded NULs included).
 extern "C" int aiml_io_write_file_buf(const char* p, const void* data, int32_t len) {
-    if (!p || p[0] == '\0' || len < 0) { return -1; }
+    if (p == nullptr || p[0] == '\0' || len < 0) { return -1; }
     FILE* const f = std::fopen(p, "wb");
-    if (!f) { return -1; }
+    if (f == nullptr) { return -1; }
     const size_t n = static_cast<size_t>(len);
-    size_t written = (n > 0 && data) ? std::fwrite(data, 1, n, f) : 0;
+    size_t written = (n > 0 && data != nullptr) ? std::fwrite(data, 1, n, f) : 0;
     const int rc = std::fclose(f);
-    if (n > 0 && !data) { return -1; }
+    if (n > 0 && data == nullptr) { return -1; }
     return (written == n && rc == 0) ? 0 : -1;
 }
 
@@ -377,12 +377,12 @@ extern "C" int aiml_io_write_file_buf(const char* p, const void* data, int32_t l
 // (created if missing), streaming in 1 MiB blocks — binary-safe and
 // independent of the file size.  Returns the number of bytes appended, or -1.
 extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
-    if (!dst || !src || dst[0] == '\0' || src[0] == '\0') { return -1; }
+    if (dst == nullptr || src == nullptr || dst[0] == '\0' || src[0] == '\0') { return -1; }
     if (std::strcmp(dst, src) == 0) { return -1; }      // would read what it writes
     FILE* const in = std::fopen(src, "rb");
-    if (!in) { return -1; }
+    if (in == nullptr) { return -1; }
     FILE* const out = std::fopen(dst, "ab");
-    if (!out) { std::fclose(in); return -1; }
+    if (out == nullptr) { std::fclose(in); return -1; }
     struct stat in_st {};
     struct stat out_st {};
     if (::fstat(::fileno(in), &in_st) == 0 && ::fstat(::fileno(out), &out_st) == 0 &&
@@ -396,7 +396,7 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
         const size_t got = std::fread(buf.data(), 1, buf.size(), in);
         if (got > 0 && std::fwrite(buf.data(), 1, got, out) != got) { ok = false; break; }
         total += static_cast<int64_t>(got);
-        if (got < buf.size()) { if (std::ferror(in)) { ok = false; } break; }
+        if (got < buf.size()) { if (std::ferror(in) != 0) { ok = false; } break; }
     }
     std::fclose(in);
     if (std::fclose(out) != 0) { ok = false; }
@@ -411,7 +411,7 @@ struct AimlListRaw {
 };
 
 extern "C" int aiml_io_list_dir_fill(const char* p, void* list_ptr) {
-    if (!p || p[0] == '\0' || !list_ptr) { return -1; }
+    if (p == nullptr || p[0] == '\0' || list_ptr == nullptr) { return -1; }
     AimlListRaw* const list = static_cast<AimlListRaw*>(list_ptr);
     int count = 0;
     try {
@@ -421,7 +421,7 @@ extern "C" int aiml_io_list_dir_fill(const char* p, void* list_ptr) {
             if (list->size >= list->capacity) {
                 const int newCap = list->capacity * 2;
                 void** const newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
-                if (!newData) { return count; }
+                if (newData == nullptr) { return count; }
                 list->data = newData;
                 list->capacity = newCap;
             }
@@ -433,13 +433,13 @@ extern "C" int aiml_io_list_dir_fill(const char* p, void* list_ptr) {
 }
 
 extern "C" int aiml_io_can_read(const char* p) {
-    return (p && access(p, R_OK) == 0) ? 1 : 0;
+    return (p != nullptr && access(p, R_OK) == 0) ? 1 : 0;
 }
 
 extern "C" int aiml_io_can_write(const char* p) {
-    return (p && access(p, W_OK) == 0) ? 1 : 0;
+    return (p != nullptr && access(p, W_OK) == 0) ? 1 : 0;
 }
 
 extern "C" int aiml_io_can_exec(const char* p) {
-    return (p && access(p, X_OK) == 0) ? 1 : 0;
+    return (p != nullptr && access(p, X_OK) == 0) ? 1 : 0;
 }

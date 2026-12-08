@@ -66,7 +66,7 @@ bool isVenv(const fs::path& root) {
 // The file this code was loaded from: the aiml binary or libaiml.so.
 fs::path ownImage() {
     Dl_info info;
-    if (!dladdr(reinterpret_cast<void*>(&ownRoot), &info) || !info.dli_fname) { return {}; }
+    if (dladdr(reinterpret_cast<void*>(&ownRoot), &info) == 0 || info.dli_fname == nullptr) { return {}; }
     // A shared object is named by the path it was loaded from; the main program by its
     // argv[0], which is relative when it was started via PATH.
     std::string name = info.dli_fname;
@@ -184,7 +184,7 @@ struct Record {
 // holds no cache (F68-2), so this is where a clone and its build live.
 fs::path cacheRoot() {
     const char* const env = std::getenv("AIML_CACHE");
-    if (env && *env) { return fs::absolute(env); }
+    if (env != nullptr && *env) { return fs::absolute(env); }
     std::error_code ec;
     fs::path cwd = fs::current_path(ec);
     return (ec ? fs::path(".") : cwd) / "__aiml_cache";
@@ -197,14 +197,14 @@ fs::path cacheRoot() {
 int runProg(const std::vector<std::string>& args, const fs::path& cwd,
             const std::vector<std::string>& envAdd, std::string* out) {
     int fds[2] = {-1, -1};
-    if (out && pipe(fds) != 0) { return -1; }
+    if (out != nullptr && pipe(fds) != 0) { return -1; }
     const pid_t pid = fork();
     if (pid < 0) {
-        if (out) { close(fds[0]); close(fds[1]); }
+        if (out != nullptr) { close(fds[0]); close(fds[1]); }
         return -1;
     }
     if (pid == 0) {
-        if (out) { dup2(fds[1], 1); close(fds[0]); close(fds[1]); }
+        if (out != nullptr) { dup2(fds[1], 1); close(fds[0]); close(fds[1]); }
         if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
         for (const std::string& kv : envAdd) {
             const size_t eq = kv.find('=');
@@ -219,7 +219,7 @@ int runProg(const std::vector<std::string>& args, const fs::path& cwd,
         execvp(argv[0], argv.data());
         _exit(127);
     }
-    if (out) {
+    if (out != nullptr) {
         close(fds[1]);
         char buf[4096];
         ssize_t n;
@@ -632,11 +632,11 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
               bool kontorAuth = true, int32_t timeoutMs = 120000) {
     status = 0;
     void* const u = aiml_url_parse(url.c_str());
-    if (!u) { err = "not a URL: " + url; return false; }
+    if (u == nullptr) { err = "not a URL: " + url; return false; }
     void* const req = aiml_http_new_request(method.c_str(), u);
-    if (!req) { err = "cannot build a request for " + url; return false; }
+    if (req == nullptr) { err = "cannot build a request for " + url; return false; }
     const char* const token = kontorAuth ? std::getenv("KONTOR_TOKEN") : nullptr;   // never to another host
-    if (token && *token) {
+    if (token != nullptr && *token) {
         aiml_http_map_put(aiml_http_client_get_headers(req), "Authorization",
                           (std::string("Bearer ") + token).c_str());
     }
@@ -647,15 +647,15 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     if (!toFile.empty()) { aiml_http_client_set_download_to(req, toFile.string().c_str()); }
     aiml_http_client_set_timeout(req, timeoutMs);
     void* const resp = aiml_http_client_send(req);
-    if (!resp) {
+    if (resp == nullptr) {
         char* const why = aiml_http_last_error();
-        err = url + ": " + (why && *why ? why : "no answer");
+        err = url + ": " + (why != nullptr && *why != 0 ? why : "no answer");
         aiml_http_client_free(req);
         return false;
     }
     status = aiml_http_resp_status(resp);
     char* const text = aiml_http_resp_body(resp);
-    body = text ? text : "";
+    body = text != nullptr ? text : "";
     aiml_http_resp_free(resp);
     aiml_http_client_free(req);
     return true;
@@ -728,7 +728,7 @@ bool kontorFetch(const std::string& base, const std::string& name, const std::st
     if (!httpGet(prefix + "/package", archive, unused, err)) { return false; }
 
     char* const hex = aiml_sha256_file(archive.string().c_str());
-    digest = hex && *hex ? std::string("sha256:") + hex : std::string();
+    digest = hex != nullptr && *hex != 0 ? std::string("sha256:") + hex : std::string();
     if (digest.empty()) { err = "cannot read back " + archive.string(); return false; }
 
     fs::path tree = at / "tree";
@@ -936,7 +936,7 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
         std::vector<std::string> env = {
             "AIML_VENV=" + root.string(),
             "AIML=" + (root / "bin" / "aiml").string(),
-            "PATH=" + (root / "bin").string() + (oldPath && *oldPath ? ":" + std::string(oldPath) : ""),
+            "PATH=" + (root / "bin").string() + (oldPath != nullptr && *oldPath != 0 ? ":" + std::string(oldPath) : ""),
         };
         std::cout << "building " << name << " in " << srcDir.string() << std::endl;
         // Either the whole project, or exactly the configurations the manifest
@@ -1004,7 +1004,7 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
     {
         fs::path cache;
         const char* const ec_env = std::getenv("EXODUS_CACHE");
-        cache = ec_env && *ec_env ? fs::weakly_canonical(fs::absolute(ec_env), ec)
+        cache = ec_env != nullptr && *ec_env != 0 ? fs::weakly_canonical(fs::absolute(ec_env), ec)
                                   : fs::weakly_canonical(srcDir / "__exodus_cache", ec);
         std::map<std::string, fs::path> wanted;   // SONAME → real file
         bool askedLdd = false;
@@ -1188,7 +1188,7 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
                bool overwrite) {
     if (kontorUrl.empty()) { return fail("publish needs a target: --kontor <url> (spec/68 §6.3)"); }
     const char* const token = std::getenv("KONTOR_TOKEN");
-    if (!token || !*token) {
+    if (token == nullptr || *token == 0) {
         return fail("publish needs $KONTOR_TOKEN, a kontor token with the role writer (F68-74)");
     }
 
@@ -1289,7 +1289,7 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
     if (rc != 0) { return fail("gzip failed (exit " + std::to_string(rc) + ")"); }
     fs::path archive = work / "package.tar.gz";
     char* const hex = aiml_sha256_file(archive.string().c_str());
-    std::string digest = hex && *hex ? std::string("sha256:") + hex : std::string();
+    std::string digest = hex != nullptr && *hex != 0 ? std::string("sha256:") + hex : std::string();
     const uintmax_t size = fs::file_size(archive, ec);
 
     // F68-71: manifest first — kontor takes no package without one.
@@ -1383,9 +1383,9 @@ bool snakeWord(const std::string& s) {
 bool assetPackageName(const std::string& s) { return !s.empty() && s[0] >= 'a' && s[0] <= 'z' && snakeWord(s); }
 
 bool assetVersion(const std::string& s) {
-    if (s.empty() || !std::isalnum(static_cast<unsigned char>(s[0]))) { return false; }
+    if (s.empty() || std::isalnum(static_cast<unsigned char>(s[0])) == 0) { return false; }
     for (char c : s) {
-        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '+' && c != '_' && c != '-') {
+        if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '.' && c != '+' && c != '_' && c != '-') {
             return false;
         }
     }
@@ -1751,7 +1751,7 @@ std::string firstLine(const fs::path& file) {
     std::ifstream in(file);
     std::string line;
     if (!in || !std::getline(in, line)) { return ""; }
-    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) { line.pop_back(); }
+    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
     return line;
 }
 
@@ -1767,14 +1767,14 @@ struct GithubRelease {
 // F68-130: the release listing, the only request that carries a GitHub token.
 bool githubReleases(const std::string& repo, std::vector<GithubRelease>& out, std::string& err) {
     const char* const apiEnv = std::getenv("AIML_GITHUB_API");
-    std::string api = apiEnv && *apiEnv ? apiEnv : "https://api.github.com";
+    std::string api = apiEnv != nullptr && *apiEnv != 0 ? apiEnv : "https://api.github.com";
     while (!api.empty() && api.back() == '/') { api.pop_back(); }
     std::string url = api + "/repos/" + repo + "/releases";
     std::vector<std::pair<std::string, std::string>> headers = {
         {"Accept", "application/vnd.github+json"}, {"User-Agent", "aiml-venv-update"}};
     const char* tok = std::getenv("GITHUB_TOKEN");
-    if (!tok || !*tok) { tok = std::getenv("GH_TOKEN"); }
-    if (tok && *tok) { headers.push_back({"Authorization", std::string("Bearer ") + tok}); }
+    if (tok == nullptr || *tok == 0) { tok = std::getenv("GH_TOKEN"); }
+    if (tok != nullptr && *tok) { headers.push_back({"Authorization", std::string("Bearer ") + tok}); }
     int32_t status = 0;
     std::string body;
     if (!httpCall("GET", url, {}, {}, status, body, err, headers, false)) { return false; }
@@ -1851,15 +1851,15 @@ struct OciBlob {
 
 int64_t fixedMtime() {
     const char* const raw = std::getenv("SOURCE_DATE_EPOCH");
-    if (!raw || !*raw) { return 0; }
+    if (raw == nullptr || *raw == 0) { return 0; }
     char* end = nullptr;
     const long long v = std::strtoll(raw, &end, 10);
-    return (end && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
+    return (end != nullptr && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
 }
 
 void tarOctal(char* field, size_t width, uint64_t value) {
     std::string digits;
-    do { digits.insert(digits.begin(), static_cast<char>('0' + (value & 7))); value >>= 3; } while (value);
+    do { digits.insert(digits.begin(), static_cast<char>('0' + (value & 7))); value >>= 3; } while (value != 0);
     if (digits.size() > width - 1) { digits = std::string(width - 1, '7'); }   // only pax can say more
     std::string padded = std::string(width - 1 - digits.size(), '0') + digits;
     std::memcpy(field, padded.data(), width - 1);
@@ -1870,7 +1870,7 @@ bool tarWrite(std::ofstream& out, const char* data, size_t len) {
     out.write(data, static_cast<std::streamsize>(len));
     const size_t pad = (512 - len % 512) % 512;
     static const char zeros[512] = {0};
-    if (pad) { out.write(zeros, static_cast<std::streamsize>(pad)); }
+    if (pad != 0) { out.write(zeros, static_cast<std::streamsize>(pad)); }
     return static_cast<bool>(out);
 }
 
@@ -1955,7 +1955,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
             }
             const size_t pad = (512 - size % 512) % 512;
             static const char zeros[512] = {0};
-            if (pad) { out.write(zeros, static_cast<std::streamsize>(pad)); }
+            if (pad != 0) { out.write(zeros, static_cast<std::streamsize>(pad)); }
         }
     }
     std::memset(h, 0, 512);
@@ -2073,8 +2073,8 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         tags.push_back(version);
     }
     for (const std::string& t : tags) {
-        bool ok = !t.empty() && t.size() <= 128 && (std::isalnum(static_cast<unsigned char>(t[0])) || t[0] == '_');
-        for (char ch : t) { ok = ok && (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '.' || ch == '-'); }
+        bool ok = !t.empty() && t.size() <= 128 && (std::isalnum(static_cast<unsigned char>(t[0])) != 0 || t[0] == '_');
+        for (char ch : t) { ok = ok && (std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_' || ch == '.' || ch == '-'); }
         if (!ok) { return fail("'" + t + "' is no OCI tag ([A-Za-z0-9_][A-Za-z0-9._-]{0,127})"); }
     }
     const std::string repo = repoArg.empty() ? "aiml" : repoArg;
@@ -2108,7 +2108,7 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         if (strip && fs::is_regular_file(st) && isElf(src)) {
             fs::path copy = work / "strip" / std::to_string(stripped);
             const char* const tool = std::getenv("STRIP");
-            const int code = runProg({tool && *tool ? tool : "strip", "--strip-debug", "-o", copy.string(), src.string()},
+            const int code = runProg({tool != nullptr && *tool != 0 ? tool : "strip", "--strip-debug", "-o", copy.string(), src.string()},
                                {}, {}, nullptr);
             if (code != 0) { return fail("strip " + rel + " exited " + std::to_string(code) + " (F68-152)"); }
             fs::permissions(copy, fs::status(src, ec).permissions(), ec);
@@ -2135,7 +2135,7 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
     std::ostringstream cfg;
     cfg << "{\"architecture\":\"amd64\",\"config\":{},\"created\":\"1970-01-01T00:00:00Z\",\"os\":\"linux\","
            "\"rootfs\":{\"diff_ids\":[";
-    for (size_t i = 0; i < layers.size(); ++i) { cfg << (i ? "," : "") << "\"" << layers[i].diffId << "\""; }
+    for (size_t i = 0; i < layers.size(); ++i) { cfg << (i != 0 ? "," : "") << "\"" << layers[i].diffId << "\""; }
     cfg << "],\"type\":\"layers\"}}";
     OciBlob config;
     if (!jsonBlob(cfg.str(), work, "application/vnd.oci.image.config.v1+json", config, err)) { return fail(err); }
@@ -2144,7 +2144,7 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         << "\"config\":{\"mediaType\":\"" << config.mediaType << "\",\"digest\":\"sha256:" << config.hex
         << "\",\"size\":" << config.size << "},\"layers\":[";
     for (size_t i = 0; i < layers.size(); ++i) {
-        man << (i ? "," : "") << "{\"mediaType\":\"" << layers[i].mediaType << "\",\"digest\":\"sha256:"
+        man << (i != 0 ? "," : "") << "{\"mediaType\":\"" << layers[i].mediaType << "\",\"digest\":\"sha256:"
             << layers[i].hex << "\",\"size\":" << layers[i].size
             << ",\"annotations\":{\"org.opencontainers.image.title\":\"" << layers[i].title << "\"}}";
     }
@@ -2163,9 +2163,9 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         if (b.title.empty()) { b.title = "config"; }
         int sent = 0;
         if (!pushBlob(base, repo, b, sent, err)) { return fail(err); }
-        std::cout << (sent ? "sent   " : "there  ") << b.title << " sha256:" << b.hex << " (" << b.size
+        std::cout << (sent != 0 ? "sent   " : "there  ") << b.title << " sha256:" << b.hex << " (" << b.size
                   << " bytes)" << std::endl;
-        if (sent) { sentBytes += b.size; }
+        if (sent != 0) { sentBytes += b.size; }
     }
     for (const std::string& t : tags) {
         int32_t status = 0;
@@ -2264,9 +2264,9 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
                 continue;
             }
             if (r.version[0] != curV[0]) { continue; }
-            if (!pick || cmpVersion(r.version, pick->version) > 0) { pick = &r; }
+            if (pick == nullptr || cmpVersion(r.version, pick->version) > 0) { pick = &r; }
         }
-        if (!pick) {
+        if (pick == nullptr) {
             return fail(wantVersion.empty()
                 ? "no release of major " + std::to_string(curV[0]) + " in " + repo + " (F68-131)"
                 : "no release " + wantVersion + " in " + repo + " (F68-131)");
@@ -2419,11 +2419,11 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
     std::ostringstream ss;
     ss << "{\"version\": \"" << jsonEscape(tag) << "\", \"source\": \"" << jsonEscape(source)
        << "\", \"digest\": \"sha256:" << hex << "\", \"files\": [";
-    for (size_t i = 0; i < files.size(); ++i) { ss << (i ? ", \"" : "\"") << jsonEscape(files[i]) << "\""; }
+    for (size_t i = 0; i < files.size(); ++i) { ss << (i != 0 ? ", \"" : "\"") << jsonEscape(files[i]) << "\""; }
     ss << "]}\n";
     if (!writeText(releaseRecordFile(root), ss.str(), err)) { return fail(err); }
     std::cout << "updated " << root.string() << ": " << from << " → " << tag << " (" << files.size()
-              << " files, sha256:" << hex << (dropped ? ", " + std::to_string(dropped) + " old file(s) removed" : "")
+              << " files, sha256:" << hex << (dropped != 0 ? ", " + std::to_string(dropped) + " old file(s) removed" : "")
               << ") from " << source << "\n  installed tools are not rebuilt; `install <name>` again rebuilds "
                  "one with the new compiler (F68-134)" << std::endl;
     return 0;
@@ -2523,7 +2523,7 @@ bool download(const std::string& url, const std::string& toFile, std::string& er
 
 std::string sha256File(const std::string& path) {
     char* const hex = aiml_sha256_file(path.c_str());
-    return hex ? std::string(hex) : std::string();
+    return hex != nullptr ? std::string(hex) : std::string();
 }
 
 // ── §12: fetching pinned apt packages — `aiml venv <dir> deps fetch` ────────
@@ -2560,7 +2560,7 @@ bool launchpadFetch(const std::string& name, const std::string& arch,
     // F68-156: the +files base is overridable (a local mirror, or a test
     // server) via AIML_LAUNCHPAD_BASE; it must end with a slash.
     const char* const baseEnv = std::getenv("AIML_LAUNCHPAD_BASE");
-    std::string base = (baseEnv && *baseEnv)
+    std::string base = (baseEnv != nullptr && *baseEnv != 0)
                            ? std::string(baseEnv)
                            : "https://launchpad.net/ubuntu/+archive/primary/+files/";
     if (!base.empty() && base.back() != '/') { base.push_back('/'); }
@@ -2662,7 +2662,7 @@ int cmdDepsFetch(const fs::path& root,
     fs::path cache;
     if (!cacheArg.empty()) {
         cache = fs::absolute(cacheArg, ec);
-    } else if (const char* const env = std::getenv("EXODUS_CACHE"); env && *env) {
+    } else if (const char* const env = std::getenv("EXODUS_CACHE"); env != nullptr && *env != 0) {
         cache = fs::absolute(env, ec);
     } else {
         cache = root / "__exodus_cache";
@@ -2751,9 +2751,9 @@ int cmdDepsFetch(const fs::path& root,
     std::cout << pins.size() << " pinned packages -> " << cache.string() << ": "
               << mirror << " mirror, " << launchpad << " launchpad, " << cached
               << " cached";
-    if (errors) { std::cout << ", " << errors << " failed"; }
+    if (errors != 0) { std::cout << ", " << errors << " failed"; }
     std::cout << "\n";
-    return errors ? 1 : 0;
+    return errors != 0 ? 1 : 0;
 }
 
 int command(int argc, char** argv) {

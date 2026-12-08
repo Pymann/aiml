@@ -13,7 +13,7 @@
 extern "C" int64_t time_now_ms() {
     struct timeval tv;
     gettimeofday(&tv, nullptr);
-    return (int64_t)tv.tv_sec * 1000 + (int64_t)tv.tv_usec / 1000;
+    return static_cast<int64_t>(tv.tv_sec) * 1000 + static_cast<int64_t>(tv.tv_usec) / 1000;
 }
 
 extern "C" int64_t time_mono_ms() {
@@ -22,12 +22,12 @@ extern "C" int64_t time_mono_ms() {
 #else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + (int64_t)ts.tv_nsec / 1000000;
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + static_cast<int64_t>(ts.tv_nsec) / 1000000;
 #endif
 }
 
 extern "C" char* time_format_utc(int64_t ms) {
-    const time_t secs = (time_t)(ms / 1000);
+    const time_t secs = static_cast<time_t>((ms / 1000));
     struct tm tmv;
     gmtime_r(&secs, &tmv);
     char buf[32];

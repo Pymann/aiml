@@ -33,23 +33,23 @@ extern "C" char* aiml_str_dup(const char* s);
 // corruption ("corrupted size vs. prev_size" at exit, test_system).
 void* aiml_sys_env(void) {
     void* const handle = aiml_map_handle_new();       // returns a pointer at the AimlMapRaw part
-    if (!handle) { return handle; }
+    if (handle == nullptr) { return handle; }
     AimlHttpMap* const m = static_cast<AimlHttpMap*>(handle);  // AimlHttpMap == AimlMapRaw layout
-    if (!environ) { return handle; }
+    if (environ == nullptr) { return handle; }
     int32_t n = 0;
     for (char** e = environ; *e != nullptr; ++e) { ++n; }
     if (n == 0) { return handle; }
-    m->keys     = static_cast<char**>(calloc((size_t)n, sizeof(char*)));
-    m->values   = static_cast<char**>(calloc((size_t)n, sizeof(char*)));
+    m->keys     = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
+    m->values   = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
     m->occupied = nullptr;                       // dense store; occ bitmap is vestigial
     m->capacity = n;
-    if (!m->keys || !m->values) { m->size = 0; return handle; }
+    if (m->keys == nullptr || m->values == nullptr) { m->size = 0; return handle; }
     int32_t idx = 0;
     for (char** e = environ; *e != nullptr; ++e) {
         const char* const entry = *e;
         const char* const eq = strchr(entry, '=');
-        if (!eq) { continue; }                       // skip malformed entries
-        std::string key(entry, (size_t)(eq - entry));
+        if (eq == nullptr) { continue; }                       // skip malformed entries
+        std::string key(entry, static_cast<size_t>((eq - entry)));
         m->keys[idx]   = aiml_str_dup(key.c_str());
         m->values[idx] = aiml_str_dup(eq + 1);
         ++idx;
@@ -71,14 +71,14 @@ void aiml_sys_mem_limit(int64_t bytes) {
         // Set soft limit only — keeps hard limit unchanged so we can restore later
         struct rlimit cur;
         getrlimit(RLIMIT_AS, &cur);
-        rl.rlim_cur = (rlim_t)bytes;
+        rl.rlim_cur = static_cast<rlim_t>(bytes);
         rl.rlim_max = cur.rlim_max;  // preserve original hard limit
     }
     if (setrlimit(RLIMIT_AS, &rl) != 0) {
         fprintf(stderr, "[AIML] Warning: sys.mem_limit failed to set limit\n");
     } else if (bytes > 0) {
         fprintf(stderr, "[AIML] Memory limit set: %ld MB\n",
-                (long)(bytes / (1024 * 1024)));
+                static_cast<long>((bytes / (1024 * 1024))));
     }
 #else
     (void)bytes;
@@ -98,7 +98,7 @@ int64_t aiml_sys_mem_usage(void) {
         return 0;
     }
     fclose(f);
-    return (int64_t)pages_rss * (int64_t)getpagesize();
+    return static_cast<int64_t>(pages_rss) * static_cast<int64_t>(getpagesize());
 #elif defined(__EMSCRIPTEN__)
     // WASM: there is no /proc.  mallinfo().uordblks = currently allocated bytes in the
     // dlmalloc heap → enough to observe growth/explosion on the client side.

@@ -17,7 +17,7 @@ enum Field : unsigned {
 // getStructType
 // ---------------------------------------------------------------------------
 llvm::StructType* getStructType(CompilerContext& ctx) {
-    if (auto* ty = llvm::StructType::getTypeByName(ctx.context, "__aiml_code_t")) {
+    if (auto* ty = llvm::StructType::getTypeByName(ctx.context, "__aiml_code_t"); ty != nullptr) {
         return ty;
     }
     llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
@@ -31,7 +31,7 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
 // Allocates __aiml_code_t on the heap, stores all 5 fields, returns raw i8*.
 // ---------------------------------------------------------------------------
 static llvm::Function* emitNewFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_new")) { return f; }
+    if (auto* f = ctx.module().getFunction("__aiml_code_new"); f != nullptr) { return f; }
 
     llvm::Type*       const i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type*       const i8     = llvm::Type::getInt8Ty(ctx.context);
@@ -56,18 +56,18 @@ static llvm::Function* emitNewFn(CompilerContext& ctx) {
                                {ctx.getSizeConst(structBytes)}, "code_raw");
     llvm::Value* const codePtr = ctx.builder.CreateBitCast(raw, codeTy->getPointerTo(), "code_ptr");
 
-    ctx.builder.CreateStore(fn->getArg(0),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::ID,          "id_gep"));
-    ctx.builder.CreateStore(fn->getArg(1),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::START_CALL,  "sc_gep"));
-    ctx.builder.CreateStore(fn->getArg(2),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::CODE_CHUNKS, "cc_gep"));
-    ctx.builder.CreateStore(fn->getArg(3),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::DATA_CHUNKS, "dc_gep"));
-    ctx.builder.CreateStore(fn->getArg(4),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::NEW_CONTEXT, "nc_gep"));
+    static_cast<void>(ctx.builder.CreateStore(fn->getArg(0),
+        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::ID,          "id_gep")));
+    static_cast<void>(ctx.builder.CreateStore(fn->getArg(1),
+        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::START_CALL,  "sc_gep")));
+    static_cast<void>(ctx.builder.CreateStore(fn->getArg(2),
+        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::CODE_CHUNKS, "cc_gep")));
+    static_cast<void>(ctx.builder.CreateStore(fn->getArg(3),
+        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::DATA_CHUNKS, "dc_gep")));
+    static_cast<void>(ctx.builder.CreateStore(fn->getArg(4),
+        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::NEW_CONTEXT, "nc_gep")));
 
-    ctx.builder.CreateRet(raw);
+    static_cast<void>(ctx.builder.CreateRet(raw));
     ctx.builder.restoreIP(savedIP);
     return fn;
 }
@@ -77,7 +77,7 @@ static llvm::Function* emitNewFn(CompilerContext& ctx) {
 // Delegates to C runtime: int aiml_exec_code(void*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitExecFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_exec")) { return f; }
+    if (auto* f = ctx.module().getFunction("__aiml_code_exec"); f != nullptr) { return f; }
 
     llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type* const i32 = llvm::Type::getInt32Ty(ctx.context);
@@ -94,7 +94,7 @@ static llvm::Function* emitExecFn(CompilerContext& ctx) {
 
     llvm::Function* const cFn = ctx.getFunction("aiml_exec_code", i32, {i8p});
     llvm::Value* const rc     = ctx.builder.CreateCall(cFn, {fn->getArg(0)}, "rc");
-    ctx.builder.CreateRet(rc);
+    static_cast<void>(ctx.builder.CreateRet(rc));
 
     ctx.builder.restoreIP(savedIP);
     return fn;
@@ -105,7 +105,7 @@ static llvm::Function* emitExecFn(CompilerContext& ctx) {
 // Delegates to C runtime: int aiml_code_contains(void*, const char*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitContainsFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_contains")) { return f; }
+    if (auto* f = ctx.module().getFunction("__aiml_code_contains"); f != nullptr) { return f; }
 
     llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type* const i8  = llvm::Type::getInt8Ty(ctx.context);
@@ -123,7 +123,7 @@ static llvm::Function* emitContainsFn(CompilerContext& ctx) {
 
     llvm::Function* const cFn = ctx.getFunction("aiml_code_contains", i32, {i8p, i8p});
     llvm::Value* const res    = ctx.builder.CreateCall(cFn, {fn->getArg(0), fn->getArg(1)}, "res");
-    ctx.builder.CreateRet(ctx.builder.CreateTrunc(res, i8, "res_i8"));
+    static_cast<void>(ctx.builder.CreateRet(ctx.builder.CreateTrunc(res, i8, "res_i8")));
 
     ctx.builder.restoreIP(savedIP);
     return fn;
@@ -134,7 +134,7 @@ static llvm::Function* emitContainsFn(CompilerContext& ctx) {
 // Delegates to C runtime: char* aiml_code_tostring(void*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitToStringFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_tostring")) { return f; }
+    if (auto* f = ctx.module().getFunction("__aiml_code_tostring"); f != nullptr) { return f; }
 
     llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
 
@@ -150,7 +150,7 @@ static llvm::Function* emitToStringFn(CompilerContext& ctx) {
 
     llvm::Function* const cFn = ctx.getFunction("aiml_code_tostring", i8p, {i8p});
     llvm::Value* const str    = ctx.builder.CreateCall(cFn, {fn->getArg(0)}, "str");
-    ctx.builder.CreateRet(str);
+    static_cast<void>(ctx.builder.CreateRet(str));
 
     ctx.builder.restoreIP(savedIP);
     return fn;
@@ -161,7 +161,7 @@ static llvm::Function* emitToStringFn(CompilerContext& ctx) {
 // Returns strlen(tostring(code)).
 // ---------------------------------------------------------------------------
 static llvm::Function* emitSizeFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_size")) { return f; }
+    if (auto* f = ctx.module().getFunction("__aiml_code_size"); f != nullptr) { return f; }
 
     llvm::Function* const toStringFn = emitToStringFn(ctx);
 
@@ -185,7 +185,7 @@ static llvm::Function* emitSizeFn(CompilerContext& ctx) {
     // strlen returns target's size_t (i32 on wasm32); widen to the function's
     // i64 return contract.
     llvm::Value* const len        = ctx.builder.CreateZExtOrTrunc(lenRaw, i64, "len");
-    ctx.builder.CreateRet(len);
+    static_cast<void>(ctx.builder.CreateRet(len));
 
     ctx.builder.restoreIP(savedIP);
     return fn;
@@ -196,7 +196,7 @@ static llvm::Function* emitSizeFn(CompilerContext& ctx) {
 // Delegates to C runtime: void* aiml_code_merge(void*, void*)
 // ---------------------------------------------------------------------------
 static llvm::Function* emitMergeFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_code_merge")) { return f; }
+    if (auto* f = ctx.module().getFunction("__aiml_code_merge"); f != nullptr) { return f; }
 
     llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
 
@@ -213,7 +213,7 @@ static llvm::Function* emitMergeFn(CompilerContext& ctx) {
     llvm::Function* const cFn    = ctx.getFunction("aiml_code_merge", i8p, {i8p, i8p});
     llvm::Value* const merged    = ctx.builder.CreateCall(cFn,
                                 {fn->getArg(0), fn->getArg(1)}, "merged");
-    ctx.builder.CreateRet(merged);
+    static_cast<void>(ctx.builder.CreateRet(merged));
 
     ctx.builder.restoreIP(savedIP);
     return fn;

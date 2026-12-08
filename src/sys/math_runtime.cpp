@@ -395,14 +395,14 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
 }
 
 void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
-    AimlMathBuffer* buf = (AimlMathBuffer*)aiml_xmalloc(sizeof(AimlMathBuffer));
+    AimlMathBuffer* buf = static_cast<AimlMathBuffer*>(aiml_xmalloc(sizeof(AimlMathBuffer)));
     buf->size      = 16 * (int)sizeof(float);
     buf->capacity  = 16 * (int)sizeof(float);
     buf->read_idx  = 0;
     buf->write_idx = 16 * (int)sizeof(float);
-    buf->data      = (float*)malloc(16 * sizeof(float));
+    buf->data      = static_cast<float*>(malloc(16 * sizeof(float)));
     memcpy(buf->data, m->m, 16 * sizeof(float));
-    return (void*)buf;
+    return static_cast<void*>(buf);
 }
 
 float aiml_math_mat4_get(const AimlMat4* m, int row, int col) { return M(m, row, col); }
@@ -411,8 +411,8 @@ void  aiml_math_mat4_set(AimlMat4* m, int row, int col, float v) { M(m, row, col
 /* ── ivec ─────────────────────────────────────────────────────────────── */
 void aiml_math_ivec2_add    (const AimlIVec2* a, const AimlIVec2* b, AimlIVec2* o) { o->x=a->x+b->x; o->y=a->y+b->y; }
 void aiml_math_ivec2_div    (const AimlIVec2* a, int32_t s, AimlIVec2* o)           { o->x=a->x/s;    o->y=a->y/s; }
-void aiml_math_ivec2_to_vec2(const AimlIVec2* a, AimlVec2* o)                       { o->x=(float)a->x; o->y=(float)a->y; }
-void aiml_math_vec2_to_ivec2(const AimlVec2*  a, AimlIVec2* o)                      { o->x=(int32_t)a->x; o->y=(int32_t)a->y; }
+void aiml_math_ivec2_to_vec2(const AimlIVec2* a, AimlVec2* o)                       { o->x=static_cast<float>(a->x); o->y=static_cast<float>(a->y); }
+void aiml_math_vec2_to_ivec2(const AimlVec2*  a, AimlIVec2* o)                      { o->x=static_cast<int32_t>(a->x); o->y=static_cast<int32_t>(a->y); }
 void aiml_math_ivec3_add    (const AimlIVec3* a, const AimlIVec3* b, AimlIVec3* o) { o->x=a->x+b->x; o->y=a->y+b->y; o->z=a->z+b->z; o->_w=0; }
 
 /* ── list / raw-array reductions ──────────────────────────────────────── */

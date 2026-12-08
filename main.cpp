@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         std::ifstream in(stamp);
         std::string v;
         if (!ec && in && std::getline(in, v) && !v.empty()) {
-            while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) { v.pop_back(); }
+            while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back())) != 0) { v.pop_back(); }
             std::cout << "aiml " << v << std::endl;
         } else {
             std::cout << "aiml (unreleased: no " << stamp.string() << ")" << std::endl;
@@ -317,7 +317,7 @@ int main(int argc, char** argv) {
                 progArgvVec.push_back(programArgv[i]);
             }  // programArgv[0] was '--'
             progArgvVec.push_back(nullptr);
-            return compiler.jitRun((int)progArgvVec.size() - 1, progArgvVec.data());
+            return compiler.jitRun(static_cast<int>(progArgvVec.size()) - 1, progArgvVec.data());
         }
         return compiler.jitRun();
     } 

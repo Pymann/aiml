@@ -31,9 +31,9 @@ static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::s
          }
     }
 
-    if (!className.empty() && ctx.classes.count(className)) {
+    if (!className.empty() && ctx.classes.count(className) != 0) {
         auto& classInfo = ctx.classes[className];
-        if (classInfo.members.count(memberName)) {
+        if (classInfo.members.count(memberName) != 0) {
              auto& member = classInfo.members[memberName];
              const int index = member.index;
              
@@ -128,7 +128,7 @@ llvm::Value* resolveLValue(CompilerContext& ctx, const std::string& argStr, Comp
     }
     
     // 3. Simple variable
-    if (ctx.symbol_table.count(argStr)) {
+    if (ctx.symbol_table.count(argStr) != 0) {
         Symbol& sym = ctx.symbol_table[argStr];
         if (forWrite && sym.is_const) {
              LOG_ERROR(ctx.fmtLoc() + "Cannot assign to const variable '" + argStr + "'");
@@ -140,9 +140,9 @@ llvm::Value* resolveLValue(CompilerContext& ctx, const std::string& argStr, Comp
 }
 
 static llvm::Value* resolvePropertyOrEnum(CompilerContext& ctx, const std::string& objName, const std::string& propName) {
-     if (ctx.enums.count(objName)) {
+     if (ctx.enums.count(objName) != 0) {
          auto& enumValues = ctx.enums[objName];
-         if (enumValues.count(propName)) {
+         if (enumValues.count(propName) != 0) {
              // Unused-enumerator analysis: ctx.enums is keyed by the qualified
              // name, matching enumDeclMembers — record the use directly. (spec/49)
              ctx.enumUsedMembers[objName].insert(propName);
@@ -152,7 +152,7 @@ static llvm::Value* resolvePropertyOrEnum(CompilerContext& ctx, const std::strin
          return ctx.builder.getInt32(0);
      }
 
-     if (ctx.symbol_table.count(objName)) {
+     if (ctx.symbol_table.count(objName) != 0) {
          Symbol& sym = ctx.symbol_table[objName];
          if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) {
              if (propName == "len") { return ListImpl::getSize(ctx, sym.alloca_inst); }
@@ -163,14 +163,14 @@ static llvm::Value* resolvePropertyOrEnum(CompilerContext& ctx, const std::strin
          }
      }
      
-     if (ctx.classes.count(objName) && propName == "version") {
+     if (ctx.classes.count(objName) != 0 && propName == "version") {
          return ctx.builder.getInt64(ctx.classes[objName].version);
      }
      return nullptr;
 }
 
 static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& argStr, llvm::Value* lvalue) {
-    if (ctx.symbol_table.count(argStr)) {
+    if (ctx.symbol_table.count(argStr) != 0) {
          llvm::LoadInst* load = ctx.builder.CreateLoad(ctx.symbol_table[argStr].type, lvalue, argStr + "_val");
          if (ctx.symbol_table[argStr].is_volatile) { load->setVolatile(true); }
          return load;
@@ -179,7 +179,7 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
     const size_t hyphenPos = argStr.rfind('-');
     if (hyphenPos != std::string::npos) {
          std::string varName = argStr.substr(0, hyphenPos);
-         if (ctx.symbol_table.count(varName)) {
+         if (ctx.symbol_table.count(varName) != 0) {
              llvm::Type* const type = ctx.symbol_table[varName].type;
              if (type->isArrayTy()) {
                  llvm::LoadInst* load = ctx.builder.CreateLoad(type->getArrayElementType(), lvalue, "arr_elem_load");
@@ -198,12 +198,12 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
          std::string objName = argStr.substr(0, dotPos);
          std::string memberName = argStr.substr(dotPos + 1);
          
-         if (ctx.symbol_table.count(objName)) {
+         if (ctx.symbol_table.count(objName) != 0) {
              Symbol& sym = ctx.symbol_table[objName];
              std::string className;
              if (!sym.className.empty()) {
                  className = sym.className;
-             } else if (sym.element_type && sym.element_type->isStructTy()) {
+             } else if (sym.element_type != nullptr && sym.element_type->isStructTy()) {
                  className = sym.element_type->getStructName().str();
                  const size_t dotPos = className.rfind('.');
                  if (dotPos != std::string::npos && className.find_first_not_of("0123456789", dotPos + 1) == std::string::npos) {
@@ -211,9 +211,9 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
                  }
              }
              
-             if (!className.empty() && ctx.classes.count(className)) {
+             if (!className.empty() && ctx.classes.count(className) != 0) {
                  auto& classInfo = ctx.classes[className];
-                 if (classInfo.members.count(memberName)) {
+                 if (classInfo.members.count(memberName) != 0) {
                       llvm::LoadInst* load = ctx.builder.CreateLoad(classInfo.members[memberName].type, lvalue, memberName + "_val");
                       if (classInfo.members[memberName].is_volatile) { load->setVolatile(true); }
                       return load;
@@ -245,20 +245,20 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
     const size_t dotPos = argStr.rfind('.');
     if (dotPos != std::string::npos) {
          llvm::Value* const prop = resolvePropertyOrEnum(ctx, argStr.substr(0, dotPos), argStr.substr(dotPos + 1));
-         if (prop) { return prop; }
+         if (prop != nullptr) { return prop; }
     }
 
     // 3. LValue Load
     llvm::Value* const lvalue = resolveLValue(ctx, argStr, evaluator);
-    if (!lvalue) {
-        if (ctx.symbol_table.count(argStr) || argStr.find('.') != std::string::npos || argStr.find('-') != std::string::npos) {
+    if (lvalue == nullptr) {
+        if (ctx.symbol_table.count(argStr) != 0 || argStr.find('.') != std::string::npos || argStr.find('-') != std::string::npos) {
              // It's a known identifier or complex expression but resolveLValue failed (likely access violation)
              return ctx.builder.getInt32(0);
         }
     }
     else {
         llvm::Value* const loaded = resolveLValueLoad(ctx, argStr, lvalue);
-        if (loaded) { return loaded; }
+        if (loaded != nullptr) { return loaded; }
         LOG_ERROR(ctx.fmtLoc() + "Could not determine type for load: " + argStr);
         return ctx.builder.getInt32(0);
     }

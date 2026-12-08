@@ -40,14 +40,14 @@ public:
         if (initialized_) { return; }
         initialized_ = true;
         const char* const env = getenv("AIML_TRACE");
-        if (!env || !*env) { return; }
+        if (env == nullptr || *env == 0) { return; }
         initFromString(std::string(env));
     }
 
     void initBaked(const char* val) {
         if (initialized_) { return; }
         initialized_ = true;
-        if (!val || !*val) { return; }
+        if (val == nullptr || *val == 0) { return; }
         initFromString(std::string(val));
     }
 
@@ -58,7 +58,7 @@ public:
     }
 
     void log(const char* fname, const char* dir, const char* args) const {
-        fprintf(stderr, "[TRACE] %s %s(%s)\n", dir, fname, args ? args : "");
+        fprintf(stderr, "[TRACE] %s %s(%s)\n", dir, fname, args != nullptr ? args : "");
     }
 };
 
@@ -83,10 +83,10 @@ void aiml_trace(const char* fname, const char* dir, const char* args) {
 }
 
 void aiml_trace_format(const char* fname, const char* format, ...) {
-    fprintf(stderr, "[TRACE] => %s(", fname ? fname : "?");
+    fprintf(stderr, "[TRACE] => %s(", fname != nullptr ? fname : "?");
     va_list args;
     va_start(args, format);
-    vfprintf(stderr, format ? format : "", args);
+    vfprintf(stderr, format != nullptr ? format : "", args);
     va_end(args);
     fputs(")\n", stderr);
 }
@@ -97,7 +97,7 @@ void aiml_trace_format(const char* fname, const char* format, ...) {
 void aiml_sizetrace(const char* fname, const char* sym, const char* type,
                     long long size, const void* addr) {
     fprintf(stderr, "[SIZETRACE] %s | %-18s : %-22s size=%-6lld addr=%p\n",
-            fname ? fname : "?", sym ? sym : "?", type ? type : "?", size, addr);
+            fname != nullptr ? fname : "?", sym != nullptr ? sym : "?", type != nullptr ? type : "?", size, addr);
 }
 
 } // extern "C"

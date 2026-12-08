@@ -108,7 +108,7 @@ std::string flowOf(const YAML::Node& node) {
     em << YAML::Flow;
     emitPreservingQuotes(em, node);
     const char* const s = em.c_str();
-    return s ? std::string(s) : std::string();
+    return s != nullptr ? std::string(s) : std::string();
 }
 
 // The statements of a body as a block sequence, indented for `body:`.
@@ -339,9 +339,9 @@ std::string sharesOf(const YAML::Node& node, const std::string& where,
 // from it (ENV_USER, ENV_PASSWORD, …), so it is a plain identifier.
 bool envNameOk(const std::string& env) {
     if (env.empty()) { return false; }
-    if (!(std::isupper((unsigned char)env[0]) || env[0] == '_')) { return false; }
+    if (!(std::isupper(static_cast<unsigned char>(env[0])) != 0 || env[0] == '_')) { return false; }
     for (char ch : env) {
-        if (!(std::isupper((unsigned char)ch) || std::isdigit((unsigned char)ch) || ch == '_')) {
+        if (!(std::isupper(static_cast<unsigned char>(ch)) != 0 || std::isdigit(static_cast<unsigned char>(ch)) != 0 || ch == '_')) {
             return false;
         }
     }
@@ -642,7 +642,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         if (!isIdent(fname)) {
             std::string safe;
             for (char ch : fname) {
-                safe += (isalnum((unsigned char)ch) || ch == '_') ? ch : '_';
+                safe += (isalnum(static_cast<unsigned char>(ch)) || ch == '_') ? ch : '_';
             }
             if (safe.empty() || !(isalpha((unsigned char)safe[0]) || safe[0] == '_')) {
                 safe = "pl_" + safe;
@@ -804,7 +804,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 std::string partial;
                 for (auto it = ex.begin(); it != ex.end(); ++it) {
                     const std::string axis = it->first.Scalar();
-                    if (!axisNames.count(axis)) {
+                    if (axisNames.count(axis) == 0) {
                         LOG_ERROR(where + ": pipeline '" + pname + "': exclude names the axis '" +
                                   axis + "', which the pipeline does not have (spec/62 F62-4)");
                         ok = false;
@@ -919,7 +919,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                     } else {
                         for (const auto& nd : stg["needs"]) {
                             const std::string need = nd.Scalar();
-                            if (!declaredSteps.count(need)) {
+                            if (declaredSteps.count(need) == 0) {
                                 LOG_ERROR(where + ": pipeline '" + pname + "': stage '" + sname +
                                           "' needs '" + need + "' — that is no step of an earlier "
                                           "stage (spec/62 F62-9, F62-111)");
@@ -1158,7 +1158,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         if (sp["needs"] && sp["needs"].IsSequence()) {
                             for (const auto& nd : sp["needs"]) {
                                 const std::string need = nd.Scalar();
-                                if (!declaredSteps.count(need)) {
+                                if (declaredSteps.count(need) == 0) {
                                     LOG_ERROR(where + ": pipeline '" + pname + "': step '" +
                                               stepName + "' needs '" + need + "' — that is not an "
                                               "earlier declared step (spec/62 F62-9)");
@@ -1187,7 +1187,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                 // `[name, type]` as on a stage (§5.0) or just the name.
                                 const std::string axis =
                                     a.IsSequence() && a.size() > 0 ? a[0].Scalar() : a.Scalar();
-                                if (!axisNames.count(axis)) {
+                                if (axisNames.count(axis) == 0) {
                                     LOG_ERROR(where + ": pipeline '" + pname + "': step '" +
                                               stepName + "' uses the axis '" + axis +
                                               "', which the pipeline does not have (spec/62 F62-1)");
@@ -1257,7 +1257,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                 ok = false;
                                 continue;
                             }
-                            const Produced prod = producedBy.count(need) ? producedBy[need]
+                            const Produced prod = producedBy.count(need) != 0 ? producedBy[need]
                                                                          : Produced{"string", "lane"};
                             const bool fanIn = (perMode == "once" && prod.per == "lane");
                             prelude += needBinding(need, prod.type, fanIn);
@@ -1455,7 +1455,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         // `push:` only now: `from` names a STAGE, and which ones exist
         // is only fixed after the loop (F62-71).
         for (const auto& one : pushes) {
-            if (!declaredStages.count(one[0])) {
+            if (declaredStages.count(one[0]) == 0) {
                 LOG_ERROR(where + ": pipeline '" + pname + "': `push: { from: " + one[0] +
                           " }` names no stage of this pipeline — an image is a "
                           "file system, and that belongs to a stage (spec/62 F62-71)");

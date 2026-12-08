@@ -19,39 +19,39 @@
 #include <vector>
 
 extern "C" int32_t aiml_sys_chdir(const char* dir) {
-    return dir && *dir && chdir(dir) == 0 ? 0 : -1;
+    return dir != nullptr && *dir != 0 && chdir(dir) == 0 ? 0 : -1;
 }
 
 extern "C" int32_t aiml_sys_setenv(const char* name, const char* value) {
-    if (!name || !*name || strchr(name, '=')) { return -1; }
-    return setenv(name, value ? value : "", 1) == 0 ? 0 : -1;
+    if (name == nullptr || *name == 0 || strchr(name, '=') != nullptr) { return -1; }
+    return setenv(name, value != nullptr ? value : "", 1) == 0 ? 0 : -1;
 }
 
 extern "C" int32_t aiml_sys_unsetenv(const char* name) {
-    if (!name || !*name || strchr(name, '=')) { return -1; }
+    if (name == nullptr || *name == 0 || strchr(name, '=') != nullptr) { return -1; }
     return unsetenv(name) == 0 ? 0 : -1;
 }
 
 extern "C" int32_t aiml_sys_isatty(int32_t fd) {
-    return fd >= 0 && isatty(fd) ? 1 : 0;
+    return fd >= 0 && isatty(fd) != 0 ? 1 : 0;
 }
 
 extern "C" char* aiml_io_realpath(const char* p) {
     char buf[PATH_MAX];
-    if (!p || !*p || !realpath(p, buf)) { return aiml_str_dup(""); }
+    if (p == nullptr || *p == 0 || realpath(p, buf) == nullptr) { return aiml_str_dup(""); }
     return aiml_str_dup(buf);
 }
 
 extern "C" char* aiml_io_mkdtemp(const char* prefix) {
-    std::string tmpl = std::string(prefix && *prefix ? prefix : "/tmp/aiml-") + "XXXXXX";
+    std::string tmpl = std::string(prefix != nullptr && *prefix != 0 ? prefix : "/tmp/aiml-") + "XXXXXX";
     std::vector<char> buf(tmpl.begin(), tmpl.end());
     buf.push_back('\0');
-    if (!mkdtemp(buf.data())) { return aiml_str_dup(""); }
+    if (mkdtemp(buf.data()) == nullptr) { return aiml_str_dup(""); }
     return aiml_str_dup(buf.data());
 }
 
 extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
-    if (!src || !dst || !*src || !*dst) { return -1; }
+    if (src == nullptr || dst == nullptr || *src == 0 || *dst == 0) { return -1; }
     struct stat st;
     if (stat(src, &st) != 0 || !S_ISREG(st.st_mode)) { return -1; }
     const int in = open(src, O_RDONLY | O_CLOEXEC);
@@ -66,7 +66,7 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
         if (got == 0) { break; }
         if (got < 0) { ok = false; break; }
         for (ssize_t off = 0; off < got;) {
-            const ssize_t put = write(out, buf.data() + off, (size_t)(got - off));
+            const ssize_t put = write(out, buf.data() + off, static_cast<size_t>((got - off)));
             if (put <= 0) { ok = false; break; }
             off += put;
         }
@@ -86,7 +86,7 @@ static std::mutex g_lock_mtx;
 static std::set<int> g_locks;
 
 extern "C" int32_t aiml_io_lock(const char* p) {
-    if (!p || !*p) { return -1; }
+    if (p == nullptr || *p == 0) { return -1; }
     const int fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
     int rc;
@@ -100,7 +100,7 @@ extern "C" int32_t aiml_io_lock(const char* p) {
 extern "C" int32_t aiml_io_unlock(int32_t id) {
     {
         std::lock_guard<std::mutex> guard(g_lock_mtx);
-        if (!g_locks.erase(id)) { return -1; }
+        if (g_locks.erase(id) == 0) { return -1; }
     }
     flock(id, LOCK_UN);
     return close(id) == 0 ? 0 : -1;

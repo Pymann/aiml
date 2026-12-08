@@ -68,7 +68,7 @@ bool validName(const std::string& n) {
 
 bool mentions(const std::string& text, const std::string& name) {
     size_t at = 0;
-    auto isId = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    auto isId = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
     while ((at = text.find(name, at)) != std::string::npos) {
         const bool before = at == 0 || !isId(text[at - 1]);
         const bool after = at + name.size() >= text.size() || !isId(text[at + name.size()]);
@@ -145,7 +145,7 @@ std::string literalFor(const YAML::Node& v, const std::string& type, std::string
         for (size_t i = 0; i < v.size(); ++i) {
             std::string sub = literalFor(v[i], elem, why);
             if (sub.empty()) { why = "element " + std::to_string(i) + ": " + why; return ""; }
-            out += (i ? ", " : "") + sub;
+            out += (i != 0 ? ", " : "") + sub;
         }
         return out + "]";
     }
@@ -237,7 +237,7 @@ bool evalCond(const YAML::Node& cond, const ConstTable& tab, CVal& out, std::str
         const std::string& name = cond.Scalar();
         auto it = tab.values.find(name);
         if (it != tab.values.end()) { out = it->second; return true; }
-        if (tab.nonConst.count(name)) {
+        if (tab.nonConst.count(name) != 0) {
             err = "'" + name + "' is a global that is not const — the condition cannot be decided "
                   "while compiling (spec/72 F72-12)";
             return false;
@@ -322,7 +322,7 @@ ConstTable tableFor(const YAML::Node& doc) {
         const YAML::Node d = item["decl"];
         if (d.size() < 1 || !d[0].IsScalar()) { continue; }
         const std::string name = d[0].Scalar();
-        if (tab.values.count(name)) { continue; }               // a define wins (F72-4)
+        if (tab.values.count(name) != 0) { continue; }               // a define wins (F72-4)
         const bool isConst = d.size() >= 4 && d[3].IsMap() && d[3]["const"] && d[3]["const"].Scalar() == "true";
         if (isConst && d.size() >= 3 && d[2].IsScalar() && kindOf(d[2]) != Kind::Null) {
             tab.values[name] = cvalOf(d[2]);
@@ -472,7 +472,7 @@ void definesNoteReader(const std::string& text) {
 void definesReportUnread() {
     std::lock_guard<std::mutex> g(g_mu);
     for (const auto& [name, v] : defines()) {
-        if (!readers().count(name))
+        if (readers().count(name) == 0)
             LOG_WARNING("define '" + name + "' is read by no file of this compilation — a misspelt "
                         "name? (spec/72 F72-8)");
     }
@@ -537,7 +537,7 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
         }
         // F72-3/5: the defines this file names and does not declare, appended (no line moves).
         for (const auto& [name, v] : defs) {
-            if (declared.count(name) || !mentions(current, name)) { continue; }
+            if (declared.count(name) != 0 || !mentions(current, name)) { continue; }
             std::string why;
             const std::string type = inferType(v, why);
             const std::string lit = type.empty() ? "" : literalFor(v, type, why);
@@ -564,7 +564,7 @@ using namespace AIML::AST;
 struct AstTable { std::map<std::string, CVal> values; };
 
 bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
-    if (!e) { return false; }
+    if (e == nullptr) { return false; }
     if (auto* const lit = dynamic_cast<const LiteralExpr*>(e)) {
         std::string v = lit->value;
         if (lit->type == "string") {
@@ -622,7 +622,7 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
 void foldBlock(BlockStmt* blk, const AstTable& tab);
 
 void foldStmt(Stmt* s, const AstTable& tab) {
-    if (!s) { return; }
+    if (s == nullptr) { return; }
     if (auto* const is = dynamic_cast<IfStmt*>(s)) {
         CVal v;
         if (evalExpr(is->condition.get(), tab, v) && v.kind == Kind::Bool) {
@@ -639,22 +639,22 @@ void foldStmt(Stmt* s, const AstTable& tab) {
         for (auto* b : ts->catchBodies()) { foldBlock(b, tab); }
         return;
     }
-    if (auto* bs = dynamic_cast<BlockStmt*>(s)) { foldBlock(bs, tab); }
+    if (auto* bs = dynamic_cast<BlockStmt*>(s); bs != nullptr) { foldBlock(bs, tab); }
 }
 
 void foldBlock(BlockStmt* blk, const AstTable& tab) {
-    if (!blk) { return; }
+    if (blk == nullptr) { return; }
     for (auto& st : blk->statements) { foldStmt(st.get(), tab); }
 }
 
 }  // namespace
 
 void foldConstantIfs(Program* prog) {
-    if (!prog) { return; }
+    if (prog == nullptr) { return; }
     AstTable tab;
     for (const auto& n : prog->declarations) {
         auto* const d = dynamic_cast<DeclStmt*>(n.get());
-        if (!d || !d->is_const) { continue; }
+        if (d == nullptr || !d->is_const) { continue; }
         CVal v;
         if (evalExpr(d->initialValue.get(), AstTable{}, v)) { tab.values[d->varName] = v; }
     }

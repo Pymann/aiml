@@ -72,7 +72,7 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
             /* tag-map value */
             if (tagMapKey == "int") {
                 currentUniform.kind    = MaterialUniformInfo::K_INT;
-                currentUniform.integer = (int32_t)strtol(value.c_str(), nullptr, 10);
+                currentUniform.integer = static_cast<int32_t>(strtol(value.c_str(), nullptr, 10));
             } else if (tagMapKey == "tex") {
                 currentUniform.kind     = MaterialUniformInfo::K_TEX;
                 currentUniform.tex_path = value;

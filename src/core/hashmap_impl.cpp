@@ -51,10 +51,10 @@ llvm::Value* fromBits(CompilerContext& ctx, const Kinds& k, llvm::Value* bits) {
     llvm::Type* const vt = valueType(ctx, k);
     if (k.val == 1) {
         llvm::Value* const d = ctx.builder.CreateBitCast(bits, ctx.builder.getDoubleTy(), "hm_f64");
-        if (vt && vt->isFloatTy()) { return ctx.builder.CreateFPTrunc(d, vt, "hm_f32"); }
+        if (vt != nullptr && vt->isFloatTy()) { return ctx.builder.CreateFPTrunc(d, vt, "hm_f32"); }
         return d;
     }
-    if (vt && vt->isIntegerTy() && !vt->isIntegerTy(64)) { return ctx.builder.CreateTrunc(bits, vt, "hm_trunc"); }
+    if (vt != nullptr && vt->isIntegerTy() && !vt->isIntegerTy(64)) { return ctx.builder.CreateTrunc(bits, vt, "hm_trunc"); }
     return bits;
 }
 
@@ -112,7 +112,7 @@ llvm::Value* create(CompilerContext& ctx, const std::string& typeName) {
 }
 
 void initSlot(CompilerContext& ctx, llvm::Value* slot, const std::string& typeName) {
-    ctx.builder.CreateStore(create(ctx, typeName), slot);
+    static_cast<void>(ctx.builder.CreateStore(create(ctx, typeName), slot));
 }
 
 llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Value* slot,
@@ -142,11 +142,11 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
         checkNewKey();
         if (k.val == 2) {
             llvm::Value* const v = args[1]->getType()->isPointerTy() ? ctx.builder.CreateBitCast(args[1], ptr) : args[1];
-            ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_put_str", ctx.builder.getVoidTy(), {ptr, ptr, i64, ptr}),
-                                   {h, sk, ik, v});
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_put_str", ctx.builder.getVoidTy(), {ptr, ptr, i64, ptr}),
+                                   {h, sk, ik, v}));
         } else {
-            ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_put_bits", ctx.builder.getVoidTy(), {ptr, ptr, i64, i64}),
-                                   {h, sk, ik, toBits(ctx, k, args[1])});
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_put_bits", ctx.builder.getVoidTy(), {ptr, ptr, i64, i64}),
+                                   {h, sk, ik, toBits(ctx, k, args[1])}));
         }
         return nullptr;
     }
@@ -206,13 +206,13 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
         return ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_len", i32, {ptr}), {h}, "hm_len");
     }
     if (methodName == "clear") {
-        ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_clear", ctx.builder.getVoidTy(), {ptr}), {h});
+        static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_clear", ctx.builder.getVoidTy(), {ptr}), {h}));
         return nullptr;
     }
     if (methodName == "keys") {
         llvm::Type* elemTy = k.key == 0 ? ptr
             : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(k.keyName)));
-        if (!elemTy) { elemTy = i64; }
+        if (elemTy == nullptr) { elemTy = i64; }
         const int elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
         if (elemSize != 4 && elemSize != 8) {
             LOG_ERROR(ctx.fmtLoc() + "hashmap.keys: key type '" + k.keyName + "' needs i32 or i64");
@@ -225,8 +225,8 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
             list = ctx.createEntryAlloca(ListImpl::getListStructType(ctx), "hm_keys_list");
         }
         ListImpl::initList(ctx, list, elemTy, 8);
-        ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_keys_fill", i32, {ptr, llvm::PointerType::get(ctx.context, 0), i32}),
-                               {h, list, ctx.builder.getInt32(elemSize)});
+        static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_keys_fill", i32, {ptr, llvm::PointerType::get(ctx.context, 0), i32}),
+                               {h, list, ctx.builder.getInt32(elemSize)}));
         return list;
     }
     known = false;

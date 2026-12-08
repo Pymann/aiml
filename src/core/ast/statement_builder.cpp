@@ -19,8 +19,8 @@ bool StatementBuilder::OnSequenceStart() {
     // spec/10: the same literal on the right-hand side of `set: [target, [v1, v2, ...]]`.
     // `expectingValue` must GO here, otherwise OnScalar swallows the first element as a
     // scalar value and the rest silently fell away (SIGSEGV, backlog 13/36).
-    if (seqDepth == 2 && type == "set" && (int)args.size() == 1) {
-        innerSeqStart = (int)args.size();
+    if (seqDepth == 2 && type == "set" && static_cast<int>(args.size()) == 1) {
+        innerSeqStart = static_cast<int>(args.size());
         expectingValue = false;
     }
     // spec/10: `call: [f, [v1, v2]]` — the inner sequence is ONE list argument.
@@ -131,21 +131,21 @@ public:
             expectingKey = false;
         } else {
             if (currentKey == "const")    { *is_const   = (value == "true" || value == "1"); }
-            if (currentKey == "singleton" && is_singleton) {
+            if (currentKey == "singleton" && is_singleton != nullptr) {
                 *is_singleton = (value == "true" || value == "1");
             }
             if (currentKey == "volatile") { *is_volatile = (value == "true" || value == "1"); }
             if (currentKey == "extern")   { *is_extern   = (value == "true" || value == "1"); }
             if (currentKey == "lifetime") {  // spec/61 ownership qualifier
                 if (value == "scope" || value == "persistent" || value == "consumed") {
-                    if (lifetime) { *lifetime = value; }
+                    if (lifetime != nullptr) { *lifetime = value; }
                 } else {
                     LOG_ERROR(builder->fmtLoc() + "decl lifetime must be scope|persistent|consumed, got '" + value + "' (spec/61 §9)");
                 }
             }
             if (currentKey == "level") {     // spec/65: check, do not enforce
                 int parsed = aiml::clearance::kAbsent;
-                if (aiml::clearance::parseLevel(value, where, parsed) && level) {
+                if (aiml::clearance::parseLevel(value, where, parsed) && level != nullptr) {
                     *level = parsed;
                 }
             }
@@ -188,7 +188,7 @@ bool StatementBuilder::OnMapStart() {
 }
 
 void StatementBuilder::receiveChildNode(std::unique_ptr<Node> node) {
-    if (auto e = dynamic_cast<Expr*>(node.release())) {
+    if (auto e = dynamic_cast<Expr*>(node.release()); e != nullptr) {
         if (type == "call" || type == "print") {
             orderedCallArgs.push_back(std::unique_ptr<Expr>(e));
         } else if (type == "idx") {
@@ -198,7 +198,7 @@ void StatementBuilder::receiveChildNode(std::unique_ptr<Node> node) {
             // `exprArg` it would be lost (that holds the decl's initial value) — if the
             // map was at the FRONT, finish() took it as the whole initial value and wrote a string into
             // the list slot: `.len` garbage, heap damaged.
-            innerSeqExprs.emplace_back((int)args.size(), std::unique_ptr<Expr>(e));
+            innerSeqExprs.emplace_back(static_cast<int>(args.size()), std::unique_ptr<Expr>(e));
         } else {
             exprArg = std::unique_ptr<Expr>(e);
         }
@@ -208,7 +208,7 @@ void StatementBuilder::receiveChildNode(std::unique_ptr<Node> node) {
 std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int from) {
     auto lit = std::make_unique<BufferLiteralExpr>();
     size_t nextExpr = 0;
-    for (int i = from; i <= (int)args.size(); ++i) {
+    for (int i = from; i <= static_cast<int>(args.size()); ++i) {
         // All expressions that arrived BEFORE the scalar args[i] (their position is <= i).
         while (nextExpr < innerSeqExprs.size() && innerSeqExprs[nextExpr].first <= i) {
             lit->elements.push_back(std::move(innerSeqExprs[nextExpr++].second));
@@ -230,7 +230,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          {
              int depth = 0;
              for (char c : typeName) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
-             while (depth > 0 && typeEndIdx + 1 < (int)args.size()) {
+             while (depth > 0 && typeEndIdx + 1 < static_cast<int>(args.size())) {
                  ++typeEndIdx;
                  typeName += ", " + args[typeEndIdx].first;
                  for (char c : args[typeEndIdx].first) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
@@ -241,7 +241,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          auto decl = std::make_unique<DeclStmt>(args[0].first, typeName);
          if (exprArg) {
              if (initStart == 2) {
-                 if (auto* dict = dynamic_cast<DictLiteralExpr*>(exprArg.get())) {
+                 if (auto* dict = dynamic_cast<DictLiteralExpr*>(exprArg.get()); dict != nullptr) {
                      bool modifierOnly = !dict->entries.empty();
                      for (const auto& [k, v] : dict->entries) {
                          if (k != "const" && k != "volatile" && k != "extern" && k != "lifetime" &&
@@ -269,7 +269,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
              // Buffer/list literal: decl: [name, buffer<T>|list<T>, [v1, v2, ...]] (spec/10, spec/11)
              // Expand into a BufferLiteralExpr — visitDeclStmt emits write/push calls.
              decl->initialValue = buildSeqLiteral(innerSeqStart);
-         } else if (initStart < (int)args.size()) {
+         } else if (initStart < static_cast<int>(args.size())) {
              decl->initialValue = parseScalarExpr(args[initStart].first, args[initStart].second);
          }
 
@@ -423,7 +423,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
     if (type == "free") {
         static const bool kMemV3 = [](){
             const char* mv = std::getenv("AIML_MEM_V3");
-            if (!mv) { return true; } std::string s = mv;   // default ON, matching CompilerContext::memV3
+            if (mv == nullptr) { return true; } std::string s = mv;   // default ON, matching CompilerContext::memV3
             return !(s.empty() || s == "0" || s == "off" || s == "OFF" || s == "false" || s == "FALSE");
         }();
         if (kMemV3 && (args.size() >= 1 || !orderedCallArgs.empty())) {
@@ -487,7 +487,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
             "decl", "set", "store", "idx", "call", "print", "return", "throw"
         };
         std::string msg;
-        if (kKnown.count(type)) {
+        if (kKnown.count(type) != 0) {
             msg = "malformed '" + type + "' statement: not enough arguments to build it.";
         } else if (type == "free") {
             msg = "malformed 'free' statement: expected `free: [p]` (spec/20).";

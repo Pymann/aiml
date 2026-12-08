@@ -95,7 +95,7 @@ bool RuleBuilder::OnSequenceEnd() {
 }
 
 void RuleBuilder::receiveChildNode(std::unique_ptr<Node> node) {
-    if (dynamic_cast<FunctionDecl*>(node.get())) {
+    if ((dynamic_cast<FunctionDecl*>(node.get())) != nullptr) {
         node_->def = std::unique_ptr<FunctionDecl>(static_cast<FunctionDecl*>(node.release()));
         expectingKey = true;
     }

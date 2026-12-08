@@ -75,9 +75,9 @@ extern "C" void aiml_set_active_context(void* ctx, void* ee) {
 // ── cache_fptable_globals ─────────────────────────────────────────────────────
 
 static void cache_fptable_globals() {
-    if (g_fptable_current) { return; }  // already cached
+    if (g_fptable_current != nullptr) { return; }  // already cached
 
-    if (g_active_ee) {
+    if (g_active_ee != nullptr) {
         // ── JIT mode: ask MCJIT engine for global addresses ──────────────────
         auto ga = [](const char* nm) -> uint64_t {
             return g_active_ee->getGlobalValueAddress(nm);
@@ -88,7 +88,7 @@ static void cache_fptable_globals() {
         const uint64_t nms  = ga("__aiml_func_names");
         const uint64_t cnt  = ga("__aiml_func_count");
 
-        if (!cur) {
+        if (cur == 0) {
             LOG_WARNING("exec_impl: __aiml_fptable_current not found in engine");
             return;
         }
@@ -96,7 +96,7 @@ static void cache_fptable_globals() {
         g_fptable          = reinterpret_cast<void***>(tbl);
         g_fptable_versions = reinterpret_cast<int32_t*>(vers);
         g_func_names       = reinterpret_cast<const char**>(nms);
-        g_func_count       = cnt ? *reinterpret_cast<int32_t*>(cnt) : 0;
+        g_func_count       = cnt != 0 ? *reinterpret_cast<int32_t*>(cnt) : 0;
     } else {
 #ifdef __linux__
         // ── AOT mode: globals are in the binary — use dlsym + -rdynamic ─────
@@ -110,8 +110,8 @@ static void cache_fptable_globals() {
             dlsym(RTLD_DEFAULT, "__aiml_func_names"));
         int32_t* const cnt       = static_cast<int32_t*>(
             dlsym(RTLD_DEFAULT, "__aiml_func_count"));
-        g_func_count       = cnt ? *cnt : 0;
-        if (!g_fptable_current)
+        g_func_count       = cnt != nullptr ? *cnt : 0;
+        if (g_fptable_current == nullptr)
             LOG_WARNING("exec_impl: fptable not found via dlsym (missing -rdynamic?)");
 #endif
     }
@@ -121,9 +121,9 @@ static void cache_fptable_globals() {
 
 extern "C" int aiml_fptable_find(const char* name) {
     cache_fptable_globals();
-    if (!g_func_names || !name) { return -1; }
+    if (g_func_names == nullptr || name == nullptr) { return -1; }
     for (int i = 0; i < g_func_count; i++) {
-        if (g_func_names[i] && strcmp(g_func_names[i], name) == 0) {
+        if (g_func_names[i] != nullptr && strcmp(g_func_names[i], name) == 0) {
             return i;
         }
     }
@@ -131,7 +131,7 @@ extern "C" int aiml_fptable_find(const char* name) {
 }
 
 extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
-    if (!g_fptable_current || !g_fptable || !g_fptable_versions) {
+    if (g_fptable_current == nullptr || g_fptable == nullptr || g_fptable_versions == nullptr) {
         LOG_ERROR("aiml_fptable_update: fptable not cached");
         return;
     }
@@ -154,7 +154,7 @@ extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
         g_fptable_versions[func_idx] = version;
     }
 
-    const char* fname = (g_func_names && func_idx < g_func_count)
+    const char* fname = (g_func_names != nullptr && func_idx < g_func_count)
         ? g_func_names[func_idx] : "(?)";
     LOG_INFO("fptable: " + std::string(fname) + " → v" + std::to_string(version));
 }
@@ -170,13 +170,13 @@ extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
 // Before compiling, all currently compiled user functions are exported to
 // llvm::sys::DynamicLibrary so the new JIT module can resolve calls to them.
 static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
-    if (!cc || cc->size == 0 || !g_active_context || !g_active_ee) { return 0; }
+    if (cc == nullptr || cc->size == 0 || g_active_context == nullptr || g_active_ee == nullptr) { return 0; }
 
     // Step 1: Export all user-defined functions from the live engine so the new
     //         JIT module can resolve inter-function calls as external symbols.
     for (auto& [nm, fi] : g_active_context->functions) {
         uint64_t addr = g_active_ee->getFunctionAddress(nm);
-        if (addr) { llvm::sys::DynamicLibrary::AddSymbol(nm, (void*)addr); }
+        if (addr != 0) { llvm::sys::DynamicLibrary::AddSymbol(nm, reinterpret_cast<void*>(addr)); }
     }
 
     // Step 2: Build a single YAML sequence from all chunks (preserves dep order).
@@ -184,7 +184,7 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
     try {
         YAML::Node seq(YAML::NodeType::Sequence);
         for (int i = 0; i < cc->size; i++) {
-            if (!cc->data[i]) { continue; }
+            if (cc->data[i] == nullptr) { continue; }
             YAML::Node chunk = YAML::Load(std::string(cc->data[i]));
             if (chunk.IsDefined() && !chunk.IsNull()) {
                 seq.push_back(chunk);
@@ -201,7 +201,7 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
     // Step 3: Compile in a fresh LLVM context and retrieve the function address.
     AIMLCompiler* comp = new AIMLCompiler();
     uint64_t addr = comp->compileChunkAndGetAddress(yaml_source, funcName);
-    if (addr) {
+    if (addr != 0) {
         g_aot_compilers.push_back(comp);  // keep JIT engine alive
         LOG_INFO("compileYamlChunk: hot-compiled '" + funcName + "' @ 0x" +
                  std::to_string(addr));
@@ -215,7 +215,7 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
 
 // Parse start_call JSON/YAML string → first element of the "call" sequence.
 static std::string parseStartCallFuncName(const char* sc) {
-    if (!sc || sc[0] == '\0') { return ""; }
+    if (sc == nullptr || sc[0] == '\0') { return ""; }
     try {
         YAML::Node n = YAML::Load(std::string(sc));
         if (n["call"] && n["call"].IsSequence() && n["call"].size() >= 1) {
@@ -255,12 +255,12 @@ static std::vector<std::string>                   g_lib_sources;
 // although the bundle contained four functions.)  Instead, like
 // aiml_isolated_exec: parse every chunk and put it into ONE sequence.
 static std::string exec_chunks_to_yaml(ExecCode* code) {
-    ExecList* const cc = code ? code->code_chunks : nullptr;
-    if (!cc || cc->size == 0) { return std::string(); }
+    ExecList* const cc = code != nullptr ? code->code_chunks : nullptr;
+    if (cc == nullptr || cc->size == 0) { return std::string(); }
     try {
         YAML::Node seq(YAML::NodeType::Sequence);
         for (int i = 0; i < cc->size; i++) {
-            if (!cc->data[i]) { continue; }
+            if (cc->data[i] == nullptr) { continue; }
             YAML::Node chunk = YAML::Load(std::string(cc->data[i]));
             if (!chunk.IsDefined() || chunk.IsNull()) { continue; }
             if (chunk.IsSequence()) {
@@ -277,7 +277,7 @@ static std::string exec_chunks_to_yaml(ExecCode* code) {
 }
 
 extern "C" int aiml_lib_load(void* raw) {
-    if (!raw) { return -2; }
+    if (raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
     std::string src = exec_chunks_to_yaml(code);
     if (src.empty()) {
@@ -292,10 +292,10 @@ extern "C" int aiml_lib_load(void* raw) {
     return n;
 }
 
-extern "C" int aiml_lib_count(void) { return (int)g_lib_sources.size(); }
+extern "C" int aiml_lib_count(void) { return static_cast<int>(g_lib_sources.size()); }
 
 extern "C" int aiml_isolated_exec(void* raw) {
-    if (!raw) { return -2; }
+    if (raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
 
     // ── Source text from the code_chunks (one place: exec_chunks_to_yaml)
@@ -310,7 +310,7 @@ extern "C" int aiml_isolated_exec(void* raw) {
     // main runs nothing: sys.exec(sys.bundle(fn, {context: true})) returned 0
     // and fn never ran (spec/29_2 §12: "worker_task runs").  It went unnoticed
     // where an earlier run had left the files the tests look for in logs/.
-    if (code->start_call && code->start_call[0] != '\0') {
+    if (code->start_call != nullptr && code->start_call[0] != '\0') {
         try {
             YAML::Node sc = YAML::Load(std::string(code->start_call));
             if (sc["call"] && sc["call"].IsSequence() && sc["call"].size() >= 1) {
@@ -339,7 +339,7 @@ extern "C" int aiml_isolated_exec(void* raw) {
     int rc = -1;
     {
         AIMLCompiler iso;
-        if (g_active_context) {
+        if (g_active_context != nullptr) {
             iso.compilerPath = g_active_context->compilerPath;
         }
         // Only DECLARE loaded libraries (spec/29_2 §15): signatures
@@ -384,7 +384,7 @@ extern "C" int32_t aiml_ctx_exec_code(void* handle, void* raw) {
 }
 
 static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
-    if (!handle || !raw) { return -2; }
+    if (handle == nullptr || raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
     std::string yaml_source = exec_chunks_to_yaml(code);
     if (yaml_source.empty()) {
@@ -398,11 +398,11 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
 
     // The handle is a table entry; the instance fetches the table.
     auto* comp = static_cast<AIMLCompiler*>(aiml_ctx_compiler(handle));
-    if (!comp) {
+    if (comp == nullptr) {
         LOG_ERROR("aiml_ctx_exec_code: unknown context handle");
         return -2;
     }
-    const int rc = run_entry ? comp->execInContext(yaml_source)
+    const int rc = run_entry != 0 ? comp->execInContext(yaml_source)
                        : comp->loadInContext(yaml_source);
     // The context remembers what this bundle defined (F29_2-…f):
     // the CompilerContext itself is discarded with the next bundle.
@@ -419,11 +419,11 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
 }
 
 extern "C" int aiml_exec_code(void* raw) {
-    if (!raw) { return -2; }
+    if (raw == nullptr) { return -2; }
     ExecCode* const code = static_cast<ExecCode*>(raw);
 
     // Isolated context: compile code_chunks in a fresh LLVM engine (no shared state)
-    if (code->new_context) {
+    if (code->new_context != 0) {
         return aiml_isolated_exec(raw);
     }
 
@@ -435,9 +435,9 @@ extern "C" int aiml_exec_code(void* raw) {
     // and running on would be the silent variant that F65-30 abolishes.
     bool policy_denied = false;
     ExecList* cc = code->code_chunks;
-    if (cc && cc->size > 0 && g_active_context) {
+    if (cc != nullptr && cc->size > 0 && g_active_context != nullptr) {
         for (int i = 0; i < cc->size; i++) {
-            if (!cc->data[i]) { continue; }
+            if (cc->data[i] == nullptr) { continue; }
             try {
                 YAML::Node node = YAML::Load(std::string(cc->data[i]));
                 YAML::Node decl = (node.IsSequence() && node.size() == 1)
@@ -459,8 +459,8 @@ extern "C" int aiml_exec_code(void* raw) {
                         // Use live fptable version as current (functions: g_fptable_versions,
                         // classes: compiled_version — both immune to visitTopLevel re-def updates).
                         int fidx = aiml_fptable_find(nm.c_str());
-                        uint64_t cur_ver = (fidx >= 0 && g_fptable_versions)
-                            ? (uint64_t)g_fptable_versions[fidx]
+                        uint64_t cur_ver = (fidx >= 0 && g_fptable_versions != nullptr)
+                            ? static_cast<uint64_t>(g_fptable_versions[fidx])
                             : table.at(nm).compiled_version;
 
                         // spec/65 F65-28/F65-29: FIRST the permission, THEN the
@@ -504,10 +504,10 @@ extern "C" int aiml_exec_code(void* raw) {
                                  " → v" + std::to_string(bundle_ver));
 
                         uint64_t new_addr = compileYamlChunk(cc, nm);
-                        if (new_addr) {
+                        if (new_addr != 0) {
                             if (fidx >= 0) {
                                 // Function in fptable: atomic pointer swap
-                                aiml_fptable_update(fidx, (int)bundle_ver, (void*)new_addr);
+                                aiml_fptable_update(fidx, static_cast<int>(bundle_ver), reinterpret_cast<void*>(new_addr));
                             } else {
                                 // Class/model: no fptable entry — bump compiled_version so
                                 // subsequent sys.exec calls see the updated version and skip.
@@ -553,11 +553,11 @@ extern "C" int aiml_exec_code(void* raw) {
 
     // ── 2. data_chunks: deferred ──────────────────────────────────────────────
     ExecList* const dc = code->data_chunks;
-    if (dc && dc->size > 0)
+    if (dc != nullptr && dc->size > 0)
         LOG_WARNING("sys.exec: data_chunks execution not yet implemented");
 
     // ── 3. Execute start_call ─────────────────────────────────────────────────
-    if (!code->start_call || code->start_call[0] == '\0') {
+    if (code->start_call == nullptr || code->start_call[0] == '\0') {
         return 0;
     }
 
@@ -570,23 +570,23 @@ extern "C" int aiml_exec_code(void* raw) {
 
     // Helper: get LLVM function metadata for calling-convention check
     auto getLlvmFn = [&]() -> llvm::Function* {
-        if (!g_active_context) { return nullptr; }
+        if (g_active_context == nullptr) { return nullptr; }
         auto it = g_active_context->functions.find(funcName);
         return (it != g_active_context->functions.end()) ? it->second.func : nullptr;
     };
 
     // Try fptable_current first (covers hot-reload case for both JIT and AOT)
-    if (g_fptable_current) {
+    if (g_fptable_current != nullptr) {
         const int fidx = aiml_fptable_find(funcName.c_str());
-        if (fidx >= 0 && g_fptable_current[fidx]) {
+        if (fidx >= 0 && g_fptable_current[fidx] != nullptr) {
             llvm::Function* const llvmFn = getLlvmFn();
-            if (llvmFn && llvmFn->arg_size() > 0) {
+            if (llvmFn != nullptr && llvmFn->arg_size() > 0) {
                 LOG_WARNING("sys.exec: start_call '" + funcName +
                             "' requires arguments — skipped");
                 return 0;
             }
             void* const fp = g_fptable_current[fidx];
-            if (llvmFn && llvmFn->getReturnType()->isVoidTy()) {
+            if (llvmFn != nullptr && llvmFn->getReturnType()->isVoidTy()) {
                 ((void(*)())fp)();
                 return 0;
             }
@@ -595,27 +595,27 @@ extern "C" int aiml_exec_code(void* raw) {
     }
 
     // Fallback: direct engine lookup (JIT, function not in fptable or fptable unavailable)
-    if (!g_active_ee) { return -2; }
+    if (g_active_ee == nullptr) { return -2; }
 
     const uint64_t addr = g_active_ee->getFunctionAddress(funcName);
-    if (!addr) {
+    if (addr == 0) {
         LOG_ERROR("sys.exec: function not found: " + funcName);
         return -1;
     }
 
     llvm::Function* const llvmFn = getLlvmFn();
-    if (llvmFn && llvmFn->arg_size() > 0) {
+    if (llvmFn != nullptr && llvmFn->arg_size() > 0) {
         LOG_WARNING("sys.exec: start_call '" + funcName +
                     "' requires arguments — skipped");
         return 0;
     }
-    if (llvmFn && llvmFn->getReturnType()->isVoidTy()) {
+    if (llvmFn != nullptr && llvmFn->getReturnType()->isVoidTy()) {
         typedef void (*VoidFn)();
-        ((VoidFn)(intptr_t)addr)();
+        (reinterpret_cast<VoidFn>(static_cast<intptr_t>(addr)))();
         return 0;
     }
     typedef int32_t (*I32Fn)();
-    return ((I32Fn)(intptr_t)addr)();
+    return (reinterpret_cast<I32Fn>(static_cast<intptr_t>(addr)))();
 }
 
 // spec/65 F65-36: `sys.exec(pkg, clearance)` — the same execution, but with a clearance

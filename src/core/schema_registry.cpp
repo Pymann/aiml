@@ -19,13 +19,13 @@ void emitSchemaRegistry(CompilerContext& ctx) {
 
     for (auto& [name, ci] : ctx.classes) {
         if (ci.isBuiltin) { continue; }
-        if (!ci.type)      { continue; }
+        if (ci.type == nullptr)      { continue; }
         if (ci.padded_size <= 0) { continue; }
         schemas.push_back(&ci);
         schemaNames.push_back(name);
     }
 
-    const int N = (int)schemas.size();
+    const int N = static_cast<int>(schemas.size());
     if (N == 0) {
         // Emit empty count so exec_impl can always read it
         new llvm::GlobalVariable(M, i32, /*isConst=*/true,
@@ -38,7 +38,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
     // Build the LLVM struct type mirroring AimlFieldInfo: { i8* name }
     // (no offset/size fields — Append-Only guarantees GEP stability)
     auto* fieldinfo_ty = llvm::StructType::getTypeByName(C, "AimlFieldInfo");
-    if (!fieldinfo_ty) {
+    if (fieldinfo_ty == nullptr) {
         std::vector<llvm::Type*> fi_fields = {i8p};
         fieldinfo_ty = llvm::StructType::create(C, fi_fields, "AimlFieldInfo");
     }
@@ -48,7 +48,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
     //                    [AIML_MAX_FIELDS x AimlFieldInfo] fields }
     auto* const fields_arr_ty = llvm::ArrayType::get(fieldinfo_ty, AIML_MAX_FIELDS);
     auto* schema_ty = llvm::StructType::getTypeByName(C, "AimlClassSchema");
-    if (!schema_ty) {
+    if (schema_ty == nullptr) {
         std::vector<llvm::Type*> sc_fields = {i8p, i32, i32, i32, i32, fields_arr_ty};
         schema_ty = llvm::StructType::create(C, sc_fields, "AimlClassSchema");
     }
@@ -78,7 +78,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
         std::vector<llvm::Constant*> field_consts;
         for (int fi = 0; fi < AIML_MAX_FIELDS; fi++) {
             llvm::Constant* fname_ptr;
-            if (fi < (int)ordered.size()) {
+            if (fi < static_cast<int>(ordered.size())) {
                 const std::string& fn = ordered[fi].second;
                 auto* const fn_data = llvm::ConstantDataArray::getString(C, fn, true);
                 auto* const fn_gv   = new llvm::GlobalVariable(M, fn_data->getType(), true,
@@ -95,8 +95,8 @@ void emitSchemaRegistry(CompilerContext& ctx) {
 
         llvm::Constant* const schema_init = llvm::ConstantStruct::get(schema_ty, {
             name_ptr,
-            llvm::ConstantInt::get(i32, (uint32_t)ci.version),
-            llvm::ConstantInt::get(i32, (int32_t)ordered.size()),
+            llvm::ConstantInt::get(i32, static_cast<uint32_t>(ci.version)),
+            llvm::ConstantInt::get(i32, static_cast<int32_t>(ordered.size())),
             llvm::ConstantInt::get(i32, ci.packed_size),
             llvm::ConstantInt::get(i32, ci.padded_size),
             fields_init

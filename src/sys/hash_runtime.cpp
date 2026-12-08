@@ -21,7 +21,7 @@ static char* to_hex(const uint8_t* bytes, size_t len) {
     // corruption / crash), exactly like the sha256 hex() bug (sha256.cpp). Allocate with the rc
     // header, matching to_hex_rc / aiml_sha256_hex.
     char* const s = aiml_str_alloc(len * 2);
-    if (!s) { return nullptr; }
+    if (s == nullptr) { return nullptr; }
     static const char hex[] = "0123456789abcdef";
     for (size_t i = 0; i < len; i++) {
         s[i*2]   = hex[bytes[i] >> 4];
@@ -32,8 +32,8 @@ static char* to_hex(const uint8_t* bytes, size_t len) {
 }
 
 static AimlHashBuffer* make_hash_buffer(const uint8_t* bytes, int32_t len) {
-    AimlHashBuffer* buf = (AimlHashBuffer*)aiml_xmalloc(sizeof(AimlHashBuffer));
-    uint8_t* data = (uint8_t*)aiml_xmalloc(len);
+    AimlHashBuffer* buf = static_cast<AimlHashBuffer*>(aiml_xmalloc(sizeof(AimlHashBuffer)));
+    uint8_t* data = static_cast<uint8_t*>(aiml_xmalloc(len));
     memcpy(data, bytes, len);
     buf->size      = len;
     buf->capacity  = len;
@@ -64,7 +64,7 @@ static void* evp_raw(const EVP_MD* md, const char* s) {
     unsigned int dlen = 0;
     EVP_DigestFinal_ex(ctx, digest, &dlen);
     EVP_MD_CTX_free(ctx);
-    return make_hash_buffer(digest, (int32_t)dlen);
+    return make_hash_buffer(digest, static_cast<int32_t>(dlen));
 }
 
 /* HMAC helper → hex string */
@@ -72,8 +72,8 @@ static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
     uint8_t digest[EVP_MAX_MD_SIZE];
     unsigned int dlen = 0;
     HMAC(md,
-         (const void*)key, (int)strlen(key),
-         (const unsigned char*)msg, (int)strlen(msg),
+         static_cast<const void*>(key), static_cast<int>(strlen(key)),
+         reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
          digest, &dlen);
     return to_hex(digest, dlen);
 }
@@ -83,10 +83,10 @@ static void* hmac_raw(const EVP_MD* md, const char* key, const char* msg) {
     uint8_t digest[EVP_MAX_MD_SIZE];
     unsigned int dlen = 0;
     HMAC(md,
-         (const void*)key, (int)strlen(key),
-         (const unsigned char*)msg, (int)strlen(msg),
+         static_cast<const void*>(key), static_cast<int>(strlen(key)),
+         reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
          digest, &dlen);
-    return make_hash_buffer(digest, (int32_t)dlen);
+    return make_hash_buffer(digest, static_cast<int32_t>(dlen));
 }
 
 /* ── CRC32 (handrolled — no zlib dependency) ─────────────────────────── */
@@ -109,7 +109,7 @@ int32_t aiml_hash_crc32(const char* s) {
     if (!s_crc32_initialized) { crc32_init(); }
     uint32_t crc = 0xFFFFFFFFU;
     while (*s) {
-        crc = (crc >> 8) ^ s_crc32_table[(crc ^ (uint8_t)*s++) & 0xFF];
+        crc = (crc >> 8) ^ s_crc32_table[(crc ^ static_cast<uint8_t>(*s++)) & 0xFF];
     }
     return (int32_t)(crc ^ 0xFFFFFFFFU);
 }
@@ -197,10 +197,10 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint32_t h[5] = {0x67452301U,0xEFCDAB89U,0x98BADCFEU,0x10325476U,0xC3D2E1F0U};
     /* MD-padding: same as MD4/MD5 */
     size_t padlen = ((len + 8) / 64 + 1) * 64;
-    uint8_t* buf = (uint8_t*)aiml_xcalloc(padlen, 1);
+    uint8_t* buf = static_cast<uint8_t*>(aiml_xcalloc(padlen, 1));
     memcpy(buf, data, len);
     buf[len] = 0x80;
-    uint64_t bits = (uint64_t)len * 8;
+    uint64_t bits = static_cast<uint64_t>(len) * 8;
     memcpy(buf + padlen - 8, &bits, 8); /* little-endian on LE host */
     for (size_t i = 0; i < padlen; i += 64) {
         uint32_t w[16];
@@ -213,13 +213,13 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
 
 char* aiml_hash_ripemd160(const char* s) {
     uint8_t digest[20];
-    rmd160_hash((const uint8_t*)s, strlen(s), digest);
+    rmd160_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return to_hex(digest, 20);
 }
 
 void* aiml_hash_ripemd160_raw(const char* s) {
     uint8_t digest[20];
-    rmd160_hash((const uint8_t*)s, strlen(s), digest);
+    rmd160_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return make_hash_buffer(digest, 20);
 }
 
@@ -305,13 +305,13 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
 
 char* aiml_hash_keccak256(const char* s) {
     uint8_t digest[32];
-    keccak256_hash((const uint8_t*)s, strlen(s), digest);
+    keccak256_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return to_hex(digest, 32);
 }
 
 void* aiml_hash_keccak256_raw(const char* s) {
     uint8_t digest[32];
-    keccak256_hash((const uint8_t*)s, strlen(s), digest);
+    keccak256_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return make_hash_buffer(digest, 32);
 }
 
@@ -332,7 +332,7 @@ char* aiml_hash_sha1      (const char* s) { return evp_hex(EVP_sha1(),       s);
 // hash.<algo> surface works on binary data (e.g. content-addressing WebP bytes).
 char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     // sha256 (also the default) → shared portable impl, identical to the WASM client.
-    if (!algo || strcmp(algo, "sha256") == 0) { return aiml_sha256_hex(data, len); }
+    if (algo == nullptr || strcmp(algo, "sha256") == 0) { return aiml_sha256_hex(data, len); }
     const EVP_MD* md = EVP_sha256();
     if      (strcmp(algo, "sha512")   == 0) { md = EVP_sha512(); }
     else if (strcmp(algo, "sha3_256") == 0) { md = EVP_sha3_256(); }
@@ -342,7 +342,7 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); }
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     EVP_DigestInit_ex(ctx, md, nullptr);
-    if (data && len > 0) { EVP_DigestUpdate(ctx, data, (size_t)len); }
+    if (data != nullptr && len > 0) { EVP_DigestUpdate(ctx, data, static_cast<size_t>(len)); }
     uint8_t digest[EVP_MAX_MD_SIZE];
     unsigned int dlen = 0;
     EVP_DigestFinal_ex(ctx, digest, &dlen);
@@ -360,7 +360,7 @@ char* aiml_hash_hmac_sha512(const char* key, const char* msg) { return hmac_hex(
 // Refcounted lowercase-hex of `len` bytes.
 static char* to_hex_rc(const uint8_t* bytes, size_t len) {
     char* const s = aiml_str_alloc(len * 2);          // payload len*2 (+ NUL, refcount=1)
-    if (!s) { return nullptr; }
+    if (s == nullptr) { return nullptr; }
     static const char hx[] = "0123456789abcdef";
     for (size_t i = 0; i < len; i++) {
         s[i*2]   = hx[bytes[i] >> 4];
@@ -373,12 +373,12 @@ static char* to_hex_rc(const uint8_t* bytes, size_t len) {
 // PBKDF2-HMAC-SHA256(password, salt, iterations) → 32-byte key, hex (64 chars).
 // A deliberately slow password hash; pair with a per-user random salt (hash.random_hex).
 char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iterations) {
-    if (!password) { password = ""; }
-    if (!salt)     { salt     = ""; }
+    if (password == nullptr) { password = ""; }
+    if (salt == nullptr)     { salt     = ""; }
     if (iterations < 1) { iterations = 100000; }    // sane floor if caller passes 0
     uint8_t out[32];
-    const int ok = PKCS5_PBKDF2_HMAC(password, (int)strlen(password),
-                               (const unsigned char*)salt, (int)strlen(salt),
+    const int ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(strlen(password)),
+                               reinterpret_cast<const unsigned char*>(salt), static_cast<int>(strlen(salt)),
                                iterations, EVP_sha256(), (int)sizeof(out), out);
     if (ok != 1) { return aiml_str_alloc(0); }
     return to_hex_rc(out, sizeof(out));
@@ -403,10 +403,10 @@ int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
 char* aiml_math_random_hex(int32_t nbytes) {
     if (nbytes < 1)    { nbytes = 16; }
     if (nbytes > 1024) { nbytes = 1024; }           // clamp: for salts/nonces/tokens
-    uint8_t* const buf = (uint8_t*)malloc((size_t)nbytes);
-    if (!buf) { return aiml_str_alloc(0); }
+    uint8_t* const buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(nbytes)));
+    if (buf == nullptr) { return aiml_str_alloc(0); }
     if (RAND_bytes(buf, nbytes) != 1) { free(buf); return aiml_str_alloc(0); }
-    char* const hex = to_hex_rc(buf, (size_t)nbytes);
+    char* const hex = to_hex_rc(buf, static_cast<size_t>(nbytes));
     free(buf);
     return hex;
 }

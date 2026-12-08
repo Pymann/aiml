@@ -123,10 +123,10 @@ struct BorrowChecker {
 
     // Scan an expression for READS of tracked ptr locals in a bad state.
     void scanUses(const Expr* e, int line) {
-        if (!e) { return; }
+        if (e == nullptr) { return; }
         if (auto* const v = dynamic_cast<const VariableExpr*>(e)) {
             std::string b = baseName(v->name);
-            if (tracked(b) || refBorrowOf.count(b)) { flagUse(b, line, "read"); }
+            if (tracked(b) || refBorrowOf.count(b) != 0) { flagUse(b, line, "read"); }
             return;
         }
         if (auto* const b = dynamic_cast<const BinaryExpr*>(e)) { scanUses(b->lhs.get(), line); scanUses(b->rhs.get(), line); return; }
@@ -135,10 +135,10 @@ struct BorrowChecker {
             // (deref `?p`, addr `&p`, `!x`) is a read of its operand.
             scanUses(u->operand.get(), line); return;
         }
-        if (auto* c = dynamic_cast<const CallExpr*>(e)) { for (auto& a : c->args) { scanUses(a.get(), line); } applyCallEffects(*c, line); return; }
-        if (auto* s = dynamic_cast<const SpawnExpr*>(e)) { for (auto& a : s->args) { scanUses(a.get(), line); } return; }
-        if (auto* at = dynamic_cast<const AtExpr*>(e)) { scanUses(at->container.get(), line); for (auto& i : at->indices) { scanUses(i.get(), line); } return; }
-        if (auto* si = dynamic_cast<const StringInterpolationExpr*>(e)) { for (auto& p : si->parts) { scanUses(p.get(), line); } return; }
+        if (auto* c = dynamic_cast<const CallExpr*>(e); c != nullptr) { for (auto& a : c->args) { scanUses(a.get(), line); } applyCallEffects(*c, line); return; }
+        if (auto* s = dynamic_cast<const SpawnExpr*>(e); s != nullptr) { for (auto& a : s->args) { scanUses(a.get(), line); } return; }
+        if (auto* at = dynamic_cast<const AtExpr*>(e); at != nullptr) { scanUses(at->container.get(), line); for (auto& i : at->indices) { scanUses(i.get(), line); } return; }
+        if (auto* si = dynamic_cast<const StringInterpolationExpr*>(e); si != nullptr) { for (auto& p : si->parts) { scanUses(p.get(), line); } return; }
         if (auto* const ne = dynamic_cast<const NewExpr*>(e)) {
             for (auto& kv : ne->initValues) {
                 scanUses(kv.second.get(), line);
@@ -149,7 +149,7 @@ struct BorrowChecker {
             return;
         }
         if (auto* const na = dynamic_cast<const NewArrayExpr*>(e)) { scanUses(na->countExpr.get(), line); return; }
-        if (auto* dl = dynamic_cast<const DictLiteralExpr*>(e)) { for (auto& kv : dl->entriesExpr) { scanUses(kv.second.get(), line); } return; }
+        if (auto* dl = dynamic_cast<const DictLiteralExpr*>(e); dl != nullptr) { for (auto& kv : dl->entriesExpr) { scanUses(kv.second.get(), line); } return; }
     }
 
     bool memberIsOwningPtr(const std::string& cls, const std::string& field) {
@@ -166,7 +166,7 @@ struct BorrowChecker {
         const size_t dot = target.find('.');
         if (dot == std::string::npos) { return ""; }
         std::string base = baseName(target.substr(0, dot));
-        std::string t = declTypes.count(base) ? declTypes[base] : "";
+        std::string t = declTypes.count(base) != 0 ? declTypes[base] : "";
         std::string rest = target.substr(dot + 1);
         while (!t.empty()) {
             if ((t.rfind("ptr<", 0) == 0 || t.rfind("ref<", 0) == 0 || t.rfind("shared<", 0) == 0) && t.back() == '>') {
@@ -198,7 +198,7 @@ struct BorrowChecker {
     }
 
     // ── statement flow ────────────────────────────────────────────────────────
-    void run(const BlockStmt* block) { if (block) { for (auto& s : block->statements) { stmt(s.get()); } } }
+    void run(const BlockStmt* block) { if (block != nullptr) { for (auto& s : block->statements) { stmt(s.get()); } } }
 
     void stmt(const Stmt* s) {
         if (auto* const d = dynamic_cast<const DeclStmt*>(s)) {
@@ -259,7 +259,7 @@ struct BorrowChecker {
                 // entry is not proof of an owning slot. Only ptr<T>/shared<T> targets move the
                 // source; a `ref<T>` target BORROWS (use-check the source, never move it); other
                 // (value) targets do not move a pointer at all.
-                std::string tgtType = declTypes.count(tb) ? declTypes[tb] : std::string();
+                std::string tgtType = declTypes.count(tb) != 0 ? declTypes[tb] : std::string();
                 std::string src = asPtrVar(set->value.get());
                 if (isRefTargetType(tgtType)) {
                     // `set: [view, owner]` — view : ref<T> borrows owner; owner stays a valid owner.
@@ -302,7 +302,7 @@ struct BorrowChecker {
             if (!returnAnchor.empty() && r->value) {
                 if (auto* const rv = dynamic_cast<const VariableExpr*>(r->value.get())) {
                     std::string b = baseName(rv->name);
-                    if (refParams.count(b) && b != returnAnchor)
+                    if (refParams.count(b) != 0 && b != returnAnchor)
                         LOG_ERROR(loc(line) + "borrow-return anchor mismatch: this function declares "
                             "`borrows: " + returnAnchor + "` but returns a borrow derived from '" + b +
                             "' — the returned ref<T>'s lifetime is anchored to the wrong parameter (spec/61 §8). "
@@ -327,14 +327,14 @@ struct BorrowChecker {
             if (i->elseBranch) {
                 for (auto& kv : ptrLocals) {
                     const std::string& n = kv.first;
-                    const St a = afterThen.count(n) ? afterThen[n] : St::Live;
-                    const St b = afterElse.count(n) ? afterElse[n] : St::Live;
+                    const St a = afterThen.count(n) != 0 ? afterThen[n] : St::Live;
+                    const St b = afterElse.count(n) != 0 ? afterElse[n] : St::Live;
                     if (a == b && a != St::Live) { state[n] = a; }
                 }
                 for (auto& kv : refBorrowOf) {
                     const std::string& n = kv.first;
-                    const bool a = afterThenRef.count(n) && afterThenRef[n];
-                    const bool b = afterElseRef.count(n) && afterElseRef[n];
+                    const bool a = afterThenRef.count(n) != 0 && afterThenRef[n];
+                    const bool b = afterElseRef.count(n) != 0 && afterElseRef[n];
                     if (a && b) { refInvalid[n] = true; }
                 }
             }
@@ -350,7 +350,7 @@ struct BorrowChecker {
             bool carried = false;
             auto next = pre;
             for (auto& kv : state) {
-                if (kv.second != St::Live && (!pre.count(kv.first) || pre[kv.first] == St::Live)) {
+                if (kv.second != St::Live && (pre.count(kv.first) == 0 || pre[kv.first] == St::Live)) {
                     next[kv.first] = kv.second; carried = true;
                 }
             }
@@ -407,7 +407,7 @@ struct BorrowChecker {
             if (dot != std::string::npos) {
                 std::string base = baseName(fn.substr(0, dot));
                 std::string method = fn.substr(dot + 1);
-                std::string t = declTypes.count(base) ? declTypes[base] : "";
+                std::string t = declTypes.count(base) != 0 ? declTypes[base] : "";
                 if ((t.rfind("ptr<", 0) == 0 || t.rfind("ref<", 0) == 0 || t.rfind("shared<", 0) == 0) && t.back() == '>') {
                     t = t.substr(t.find('<') + 1, t.size() - t.find('<') - 2);
                 }
@@ -441,12 +441,12 @@ struct BorrowChecker {
     }
 
     void exprStmt(const Expr* e, int line) {
-        if (!e) { return; }
+        if (e == nullptr) { return; }
         // `free: [p]` lowers to UnaryExpr("free", p) or CallExpr("free", [p]).
         const Expr* freeArg = nullptr;
-        if (auto* u = dynamic_cast<const UnaryExpr*>(e)) { if (u->op == "free") { freeArg = u->operand.get(); } }
-        if (auto* c = dynamic_cast<const CallExpr*>(e)) { if (c->functionName == "free" && !c->args.empty()) { freeArg = c->args[0].get(); } }
-        if (freeArg) {
+        if (auto* u = dynamic_cast<const UnaryExpr*>(e); u != nullptr) { if (u->op == "free") { freeArg = u->operand.get(); } }
+        if (auto* c = dynamic_cast<const CallExpr*>(e); c != nullptr) { if (c->functionName == "free" && !c->args.empty()) { freeArg = c->args[0].get(); } }
+        if (freeArg != nullptr) {
             std::string p = asPtrVar(freeArg);
             if (!p.empty()) {
                 auto it = state.find(p);
@@ -555,7 +555,7 @@ void checkOwningCyclesMemV3(const ::CompilerContext& ctx) {
                 std::set<std::string> keyset(cyc.begin(), cyc.end());
                 std::string key; for (auto& n : keyset) { key += n + ","; }
                 if (warned.insert(key).second) {
-                    std::string path; for (size_t i = 0; i < cyc.size(); ++i) { path += (i ? " → " : "") + cyc[i]; }
+                    std::string path; for (size_t i = 0; i < cyc.size(); ++i) { path += (i != 0 ? " → " : "") + cyc[i]; }
                     path += " → " + v;
                     LOG_WARNING("spec/61 §10 owning-cycle: " + path + " form a cycle of OWNING edges "
                         "(ptr/shared/container/nested) with no ref<T> to break it — this structure can "

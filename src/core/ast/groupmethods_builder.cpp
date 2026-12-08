@@ -67,7 +67,7 @@ bool GroupMethodsBuilder::OnScalar(const std::string& value, const std::string& 
 }
 
 void GroupMethodsBuilder::receiveChildNode(std::unique_ptr<Node> node) {
-    if (auto* fn = dynamic_cast<FunctionDecl*>(node.get())) {
+    if (auto* fn = dynamic_cast<FunctionDecl*>(node.get()); fn != nullptr) {
         node.release();
         cur_.methods.push_back(std::unique_ptr<FunctionDecl>(fn));
     }

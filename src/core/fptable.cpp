@@ -42,8 +42,8 @@ void emitFptable(CompilerContext& ctx) {
     for (int i = 0; i < N; i++) {
         std::vector<llvm::Constant*> slots(AIML_MAX_VERSIONS,
                                            llvm::ConstantPointerNull::get(i8p));
-        llvm::Function* const fn = entries[i].second ? entries[i].second->func : nullptr;
-        if (fn) { slots[0] = llvm::ConstantExpr::getBitCast(fn, i8p); }
+        llvm::Function* const fn = entries[i].second != nullptr ? entries[i].second->func : nullptr;
+        if (fn != nullptr) { slots[0] = llvm::ConstantExpr::getBitCast(fn, i8p); }
         rows.push_back(llvm::ConstantArray::get(row_ty, slots));
     }
     new llvm::GlobalVariable(M, table_ty, /*isConst=*/false,
@@ -55,7 +55,7 @@ void emitFptable(CompilerContext& ctx) {
     auto* const cur_ty = llvm::ArrayType::get(i8p, N);
     std::vector<llvm::Constant*> cur_ptrs;
     for (int i = 0; i < N; i++) {
-        llvm::Function* const fn = entries[i].second ? entries[i].second->func : nullptr;
+        llvm::Function* const fn = entries[i].second != nullptr ? entries[i].second->func : nullptr;
         cur_ptrs.push_back(fn
             ? llvm::ConstantExpr::getBitCast(fn, i8p)
             : llvm::ConstantPointerNull::get(i8p));
@@ -69,8 +69,8 @@ void emitFptable(CompilerContext& ctx) {
     auto* const ver_ty = llvm::ArrayType::get(i32, N);
     std::vector<llvm::Constant*> vers;
     for (int i = 0; i < N; i++) {
-        const uint64_t v = entries[i].second ? entries[i].second->compiled_version : 1;
-        vers.push_back(llvm::ConstantInt::get(i32, (uint32_t)v));
+        const uint64_t v = entries[i].second != nullptr ? entries[i].second->compiled_version : 1;
+        vers.push_back(llvm::ConstantInt::get(i32, static_cast<uint32_t>(v)));
     }
     new llvm::GlobalVariable(M, ver_ty, /*isConst=*/false,
         llvm::GlobalValue::ExternalLinkage,

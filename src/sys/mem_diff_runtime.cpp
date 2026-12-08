@@ -110,9 +110,9 @@ uint64_t hash_frames(void* const* fr, int n) {
 extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_seconds, const char* endpoint) {
     if (g_on) { return; }                                // once
     g_on = true;
-    if (file && *file)         { g_file = strdup(file); }         // leaked once, lives for the process
-    if (endpoint && *endpoint) { g_endpoint = strdup(endpoint); }
-    g_interval = (interval_seconds < 0) ? 0 : (long)interval_seconds;
+    if (file != nullptr && *file)         { g_file = strdup(file); }         // leaked once, lives for the process
+    if (endpoint != nullptr && *endpoint) { g_endpoint = strdup(endpoint); }
+    g_interval = (interval_seconds < 0) ? 0 : static_cast<long>(interval_seconds);
 #ifndef __EMSCRIPTEN__
     // Native: a real background timer thread → reliable interval dumps INDEPENDENT of allocation
     // volume (an idle server that allocates < a few thousand strings/min would otherwise never trip
@@ -133,7 +133,7 @@ extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_secon
 extern "C" int aiml_memdiff_enabled(void) { return enabled_cached(); }
 
 extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
-    if (!enabled_cached() || !ptr || t_inside) { return; }
+    if (enabled_cached() == 0 || ptr == nullptr || t_inside) { return; }
     t_inside = true;
     // Register a process-exit dump on the first allocation, so a leak snapshot prints at shutdown
     // even if the app never calls sys.mem_diff() — AIML_MEM_DIFF=1 in the runtime env is enough.
@@ -193,7 +193,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
 }
 
 extern "C" void aiml_memdiff_forget(void* ptr) {
-    if (!enabled_cached() || !ptr || t_inside) { return; }
+    if (enabled_cached() == 0 || ptr == nullptr || t_inside) { return; }
     t_inside = true;
     {
         std::lock_guard<std::mutex> lk(g_mtx);
@@ -201,12 +201,12 @@ extern "C" void aiml_memdiff_forget(void* ptr) {
         if (it != g_live.end()) {
             auto sit = g_sites.find(it->second.site);
             if (sit != g_sites.end()) {
-                if (sit->second.live_count) { sit->second.live_count--; }
+                if (sit->second.live_count != 0) { sit->second.live_count--; }
                 if (sit->second.live_bytes >= it->second.size) { sit->second.live_bytes -= it->second.size; }
                 else { sit->second.live_bytes = 0; }
             }
             if (g_total_live_bytes >= it->second.size) { g_total_live_bytes -= it->second.size; }
-            if (g_total_live_count) { g_total_live_count--; }
+            if (g_total_live_count != 0) { g_total_live_count--; }
             g_live.erase(it);
         }
     }
@@ -214,7 +214,7 @@ extern "C" void aiml_memdiff_forget(void* ptr) {
 }
 
 extern "C" long long aiml_memdiff_dump(void) {
-    if (!enabled_cached()) { return 0; }
+    if (enabled_cached() == 0) { return 0; }
     std::vector<Site> snapshot;
     long long total;
     {
@@ -223,14 +223,14 @@ extern "C" long long aiml_memdiff_dump(void) {
         for (auto& kv : g_sites) {
             if (kv.second.live_bytes > 0 || kv.second.live_count > 0) { snapshot.push_back(kv.second); }
         }
-        total = (long long)g_total_live_bytes;
+        total = static_cast<long long>(g_total_live_bytes);
         // stamp last_dump_bytes for the NEXT delta (write back into the live map)
         for (auto& kv : g_sites) { kv.second.last_dump_bytes = kv.second.live_bytes; }
     }
     // Sort by delta-since-last-dump (what is actively growing), then by live bytes.
     std::sort(snapshot.begin(), snapshot.end(), [](const Site& a, const Site& b) {
-        long long da = (long long)a.live_bytes - (long long)a.last_dump_bytes;
-        long long db = (long long)b.live_bytes - (long long)b.last_dump_bytes;
+        long long da = static_cast<long long>(a.live_bytes) - static_cast<long long>(a.last_dump_bytes);
+        long long db = static_cast<long long>(b.live_bytes) - static_cast<long long>(b.last_dump_bytes);
         if (da != db) { return da > db; }
         return a.live_bytes > b.live_bytes;
     });
@@ -254,23 +254,23 @@ extern "C" long long aiml_memdiff_dump(void) {
         struct mallinfo2 mi = mallinfo2();
         long rss_kb = 0;
         FILE* const sf = fopen("/proc/self/statm", "r");
-        if (sf) { long tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } fclose(sf); }
+        if (sf != nullptr) { long tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } fclose(sf); }
         snprintf(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
-                 (size_t)mi.uordblks, (size_t)mi.arena, (size_t)mi.hblkhd, (size_t)mi.fordblks, rss_kb);
+                 static_cast<size_t>(mi.uordblks), static_cast<size_t>(mi.arena), static_cast<size_t>(mi.hblkhd), static_cast<size_t>(mi.fordblks), rss_kb);
         txt += line;
     }
 #endif
     int shown = 0;
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
-        const long long delta = (long long)s.live_bytes - (long long)s.last_dump_bytes;
+        const long long delta = static_cast<long long>(s.live_bytes) - static_cast<long long>(s.last_dump_bytes);
         snprintf(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
                  delta, s.live_bytes, s.live_count, s.total_count);
         txt += line;
 #ifndef __EMSCRIPTEN__
         char** const syms = backtrace_symbols(const_cast<void* const*>(s.frames), s.n_frames);
-        if (syms) {
+        if (syms != nullptr) {
             for (int i = 0; i < s.n_frames && i < kPrintFrames; ++i) {
                 txt += "        "; txt += syms[i]; txt += "\n";
             }
@@ -294,11 +294,11 @@ extern "C" long long aiml_memdiff_dump(void) {
 #endif
     }
 
-    if (g_endpoint) {
+    if (g_endpoint != nullptr) {
         // 2-field wire format: line 1 = filename, rest = content. Fire-and-forget POST (never blocks
         // or throttles the app; at ~1/min it cannot flood the receiver).
         std::string body;
-        body += (g_file ? g_file : "mem_diff_client.txt");
+        body += (g_file != nullptr ? g_file : "mem_diff_client.txt");
         body += "\n";
         body += txt;
 #ifdef __EMSCRIPTEN__
@@ -319,12 +319,12 @@ extern "C" long long aiml_memdiff_dump(void) {
 #else
         // Native with an endpoint configured but no emscripten fetch: fall back to the local file so
         // data is never silently lost. (Native servers normally configure a file, not an endpoint.)
-        if (g_file) { FILE* const f = fopen(g_file, "a"); if (f) { fwrite(txt.data(), 1, txt.size(), f); fclose(f); } }
+        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { fwrite(txt.data(), 1, txt.size(), f); fclose(f); } }
 #endif
     } else {
         const char* const path = out_file_cached();
-        FILE* out = path ? fopen(path, "a") : stderr;
-        if (!out) { out = stderr; }
+        FILE* out = path != nullptr ? fopen(path, "a") : stderr;
+        if (out == nullptr) { out = stderr; }
         fwrite(txt.data(), 1, txt.size(), out);
         fflush(out);
         if (out != stderr) { fclose(out); }
@@ -334,7 +334,7 @@ extern "C" long long aiml_memdiff_dump(void) {
 }
 
 extern "C" long long aiml_sys_mem_diff(void) {
-    if (!g_dump_registered && enabled_cached()) {
+    if (!g_dump_registered && enabled_cached() != 0) {
         g_dump_registered = true;
         atexit([](){ aiml_memdiff_dump(); });   // final dump at process exit
     }

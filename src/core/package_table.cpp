@@ -67,7 +67,7 @@ const Table& load(const std::string& file) {
 std::string findTable(const std::string& importer, const std::string& explicitTable) {
     if (!explicitTable.empty()) { return explicitTable; }
     if (const char* const env = std::getenv("AIML_PACKAGES")) {
-        if (*env) { return env; }
+        if (*env != 0) { return env; }
     }
     std::error_code ec;
     fs::path cwdTable = fs::current_path(ec) / "aiml.packages.json";

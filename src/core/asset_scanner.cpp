@@ -30,7 +30,7 @@ const char* AssetScanner::kind_name(AssetKind k) {
 
 AssetKind AssetScanner::kind_from_name(const std::string& name) {
     std::string n = name;
-    for (char& c : n) { c = (char)std::tolower((unsigned char)c); }
+    for (char& c : n) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
     if (n == "texture") { return AssetKind::Texture; }
     if (n == "audio")   { return AssetKind::Audio; }
     if (n == "shader")  { return AssetKind::Shader; }
@@ -54,7 +54,7 @@ AssetKind AssetScanner::classify(const std::string& filename) {
     const auto dot = filename.find_last_of('.');
     if (dot == std::string::npos) { return AssetKind::Unknown; }
     std::string ext = filename.substr(dot + 1);
-    for (char& c : ext) { c = (char)std::tolower((unsigned char)c); }
+    for (char& c : ext) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
     if (ext == "png"  || ext == "jpg" || ext == "jpeg" ||
         ext == "webp" || ext == "svg") { return AssetKind::Texture; }
     if (ext == "ogg"  || ext == "wav" || ext == "mp3" ||
@@ -71,7 +71,7 @@ AssetKind AssetScanner::classify(const std::string& filename) {
 }
 
 static bool has_uppercase(const std::string& s) {
-    for (char c : s) { if (std::isupper((unsigned char)c)) { return true; } }
+    for (char c : s) { if (std::isupper(static_cast<unsigned char>(c)) != 0) { return true; } }
     return false;
 }
 

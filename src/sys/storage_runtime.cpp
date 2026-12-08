@@ -239,10 +239,10 @@ static std::string storage_file_path() {
     /* Use XDG_DATA_HOME if present, else ~/.local/share. */
     const char* const xdg = getenv("XDG_DATA_HOME");
     std::string base;
-    if (xdg && *xdg) { base = xdg; }
+    if (xdg != nullptr && *xdg) { base = xdg; }
     else {
         const char* home = getenv("HOME");
-        if (!home || !*home) { home = "/tmp"; }
+        if (home == nullptr || *home == 0) { home = "/tmp"; }
         base = std::string(home) + "/.local/share";
     }
     base += "/aiml";
@@ -255,11 +255,11 @@ static void load_locked_unsafe() {
     if (g_loaded) { return; }
     g_loaded = true;
     FILE* const f = fopen(storage_file_path().c_str(), "r");
-    if (!f) { return; }
+    if (f == nullptr) { return; }
     char line[8192];
-    while (fgets(line, sizeof(line), f)) {
+    while (fgets(line, sizeof(line), f) != nullptr) {
         char* const tab = strchr(line, '\t');
-        if (!tab) { continue; }
+        if (tab == nullptr) { continue; }
         *tab = '\0';
         char* const val = tab + 1;
         const size_t vlen = strlen(val);
@@ -273,7 +273,7 @@ static void persist_locked_unsafe() {
     std::string p = storage_file_path();
     std::string tmp = p + ".tmp";
     FILE* const f = fopen(tmp.c_str(), "w");
-    if (!f) {
+    if (f == nullptr) {
         fprintf(stderr, "[storage] cannot open %s for write\n", tmp.c_str());
         return;
     }
@@ -289,7 +289,7 @@ static void persist_locked_unsafe() {
 
 // spec/71 §3: a missing key yields the zero value of string — the null pointer.
 extern "C" const char* aiml_storage_get(const char* key) {
-    if (!key) { return nullptr; }
+    if (key == nullptr) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
     auto it = g_storage_map().find(key);
@@ -297,28 +297,28 @@ extern "C" const char* aiml_storage_get(const char* key) {
 }
 
 extern "C" void aiml_storage_set(const char* key, const char* value) {
-    if (!key) { return; }
+    if (key == nullptr) { return; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
-    g_storage_map()[key] = value ? value : "";
+    g_storage_map()[key] = value != nullptr ? value : "";
     persist_locked_unsafe();
 }
 
 // spec/71 §1.2: delete(k) → 1 if k was there, else 0.
 extern "C" int32_t aiml_storage_delete(const char* key) {
-    if (!key) { return 0; }
+    if (key == nullptr) { return 0; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
-    if (!g_storage_map().erase(key)) { return 0; }
+    if (g_storage_map().erase(key) == 0) { return 0; }
     persist_locked_unsafe();
     return 1;
 }
 
 extern "C" int32_t aiml_storage_has(const char* key) {
-    if (!key) { return 0; }
+    if (key == nullptr) { return 0; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     load_locked_unsafe();
-    return g_storage_map().count(key) ? 1 : 0;
+    return g_storage_map().count(key) != 0 ? 1 : 0;
 }
 
 extern "C" void aiml_storage_clear(void) {
@@ -347,22 +347,22 @@ static std::string& g_hash_value() {
 }
 
 extern "C" const char* aiml_storage_session_get(const char* key) {
-    if (!key) { return nullptr; }
+    if (key == nullptr) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
     auto it = g_session_map().find(key);
     return it == g_session_map().end() ? nullptr : it->second.c_str();
 }
 
 extern "C" void aiml_storage_session_set(const char* key, const char* value) {
-    if (!key) { return; }
+    if (key == nullptr) { return; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
-    g_session_map()[key] = value ? value : "";
+    g_session_map()[key] = value != nullptr ? value : "";
 }
 
 extern "C" int32_t aiml_storage_session_delete(const char* key) {
-    if (!key) { return 0; }
+    if (key == nullptr) { return 0; }
     std::lock_guard<std::mutex> lk(g_storage_mtx);
-    return g_session_map().erase(key) ? 1 : 0;
+    return g_session_map().erase(key) != 0 ? 1 : 0;
 }
 
 extern "C" const char* aiml_storage_hash(void) {
@@ -372,7 +372,7 @@ extern "C" const char* aiml_storage_hash(void) {
 
 extern "C" void aiml_storage_set_hash(const char* value) {
     std::lock_guard<std::mutex> lk(g_storage_mtx);
-    g_hash_value() = value ? value : "";
+    g_hash_value() = value != nullptr ? value : "";
 }
 
 #endif

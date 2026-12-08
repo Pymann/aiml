@@ -38,12 +38,12 @@ struct ListRaw { int32_t size; int32_t capacity; void* data; };
 inline AimlHashMap* as_map(void* h) { return static_cast<AimlHashMap*>(h); }
 
 inline void release_value(const AimlHashMap* m, uint64_t bits) {
-    if (m->val_kind == 2 && bits) { aiml_str_decref(reinterpret_cast<char*>(static_cast<uintptr_t>(bits))); }
+    if (m->val_kind == 2 && bits != 0) { aiml_str_decref(reinterpret_cast<char*>(static_cast<uintptr_t>(bits))); }
 }
 
 inline uint64_t* find_slot(AimlHashMap* m, const char* sk, int64_t ik) {
     if (m->key_kind == 0) {
-        auto it = m->skeys.find(sk ? std::string(sk) : std::string());
+        auto it = m->skeys.find(sk != nullptr ? std::string(sk) : std::string());
         return it == m->skeys.end() ? nullptr : &it->second;
     }
     auto it = m->ikeys.find(ik);
@@ -52,7 +52,7 @@ inline uint64_t* find_slot(AimlHashMap* m, const char* sk, int64_t ik) {
 
 // Slot for key, created (value 0) if missing.
 inline uint64_t& slot_for(AimlHashMap* m, const char* sk, int64_t ik) {
-    if (m->key_kind == 0) { return m->skeys[sk ? std::string(sk) : std::string()]; }
+    if (m->key_kind == 0) { return m->skeys[sk != nullptr ? std::string(sk) : std::string()]; }
     return m->ikeys[ik];
 }
 
@@ -75,13 +75,13 @@ extern "C" void* aiml_hashmap_new(int32_t key_kind, int32_t val_kind) {
 }
 
 extern "C" void aiml_hashmap_retain(void* h) {
-    if (h) { as_map(h)->rc.fetch_add(1, std::memory_order_relaxed); }
+    if (h != nullptr) { as_map(h)->rc.fetch_add(1, std::memory_order_relaxed); }
 }
 
 extern "C" void aiml_cap_forget(const void* c);
 extern "C" void aiml_cap_copy(const void* from, const void* to);
 extern "C" void aiml_hashmap_release(void* h) {
-    if (!h) { return; }
+    if (h == nullptr) { return; }
     AimlHashMap* const m = as_map(h);
     if (m->rc.fetch_sub(1, std::memory_order_acq_rel) == 1) {
         aiml_cap_forget(h);   // spec/71 §5
@@ -92,7 +92,7 @@ extern "C" void aiml_hashmap_release(void* h) {
 
 // Deep copy (spec/61 clone): independent table, string values duplicated.
 extern "C" void* aiml_hashmap_clone(void* h) {
-    if (!h) { return nullptr; }
+    if (h == nullptr) { return nullptr; }
     AimlHashMap* const src = as_map(h);
     auto* const m = new AimlHashMap();
     m->key_kind = src->key_kind;
@@ -102,7 +102,7 @@ extern "C" void* aiml_hashmap_clone(void* h) {
     if (m->val_kind == 2) {
         auto dup = [](uint64_t& bits) {
             const char* s = reinterpret_cast<const char*>(static_cast<uintptr_t>(bits));
-            bits = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(aiml_str_dup(s ? s : "")));
+            bits = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(aiml_str_dup(s != nullptr ? s : "")));
         };
         for (auto& kv : m->skeys) { dup(kv.second); }
         for (auto& kv : m->ikeys) { dup(kv.second); }
@@ -112,14 +112,14 @@ extern "C" void* aiml_hashmap_clone(void* h) {
 }
 
 extern "C" void aiml_hashmap_put_bits(void* h, const char* sk, int64_t ik, uint64_t bits) {
-    if (!h) { return; }
+    if (h == nullptr) { return; }
     slot_for(as_map(h), sk, ik) = bits;
 }
 
 extern "C" void aiml_hashmap_put_str(void* h, const char* sk, int64_t ik, const char* value) {
-    if (!h) { return; }
+    if (h == nullptr) { return; }
     AimlHashMap* const m = as_map(h);
-    char* const owned = aiml_str_dup(value ? value : "");   // acquire before releasing the old value
+    char* const owned = aiml_str_dup(value != nullptr ? value : "");   // acquire before releasing the old value
     uint64_t& slot = slot_for(m, sk, ik);
     const uint64_t old = slot;
     slot = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(owned));
@@ -127,22 +127,22 @@ extern "C" void aiml_hashmap_put_str(void* h, const char* sk, int64_t ik, const 
 }
 
 extern "C" uint64_t aiml_hashmap_get_bits(void* h, const char* sk, int64_t ik) {
-    if (!h) { return 0; }
+    if (h == nullptr) { return 0; }
     uint64_t* const slot = find_slot(as_map(h), sk, ik);
-    return slot ? *slot : 0;
+    return slot != nullptr ? *slot : 0;
 }
 
 extern "C" const char* aiml_hashmap_get_str(void* h, const char* sk, int64_t ik) {
     // spec/71 §3: a missing key yields the zero value of string — the null pointer.
-    if (!h) { return nullptr; }
+    if (h == nullptr) { return nullptr; }
     uint64_t* const slot = find_slot(as_map(h), sk, ik);
-    if (!slot || !*slot) { return nullptr; }
+    if (slot == nullptr || *slot == 0) { return nullptr; }
     return reinterpret_cast<const char*>(static_cast<uintptr_t>(*slot));
 }
 
 // Integer values only: slot += delta (missing key counts as 0); returns the new value.
 extern "C" int64_t aiml_hashmap_add(void* h, const char* sk, int64_t ik, int64_t delta) {
-    if (!h) { return 0; }
+    if (h == nullptr) { return 0; }
     uint64_t& slot = slot_for(as_map(h), sk, ik);
     const int64_t next = static_cast<int64_t>(slot) + delta;
     slot = static_cast<uint64_t>(next);
@@ -150,15 +150,15 @@ extern "C" int64_t aiml_hashmap_add(void* h, const char* sk, int64_t ik, int64_t
 }
 
 extern "C" int32_t aiml_hashmap_contains(void* h, const char* sk, int64_t ik) {
-    if (!h) { return 0; }
-    return find_slot(as_map(h), sk, ik) ? 1 : 0;
+    if (h == nullptr) { return 0; }
+    return find_slot(as_map(h), sk, ik) != nullptr ? 1 : 0;
 }
 
 extern "C" int32_t aiml_hashmap_remove(void* h, const char* sk, int64_t ik) {
-    if (!h) { return 0; }
+    if (h == nullptr) { return 0; }
     AimlHashMap* const m = as_map(h);
     if (m->key_kind == 0) {
-        auto it = m->skeys.find(sk ? std::string(sk) : std::string());
+        auto it = m->skeys.find(sk != nullptr ? std::string(sk) : std::string());
         if (it == m->skeys.end()) { return 0; }
         release_value(m, it->second);
         m->skeys.erase(it);
@@ -172,19 +172,19 @@ extern "C" int32_t aiml_hashmap_remove(void* h, const char* sk, int64_t ik) {
 }
 
 extern "C" int32_t aiml_hashmap_len(void* h) {
-    if (!h) { return 0; }
+    if (h == nullptr) { return 0; }
     AimlHashMap* const m = as_map(h);
     return static_cast<int32_t>(m->key_kind == 0 ? m->skeys.size() : m->ikeys.size());
 }
 
 extern "C" void aiml_hashmap_clear(void* h) {
-    if (h) { clear_values(as_map(h)); }
+    if (h != nullptr) { clear_values(as_map(h)); }
 }
 
 // keys() -> list<K>, sorted (deterministic regardless of hash order).  `list_ptr` is an
 // initialised list handle {i32 size, i32 cap, data}; elem_size is 8 for string/i64, 4 for i32.
 extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_size) {
-    if (!h || !list_ptr) { return 0; }
+    if (h == nullptr || list_ptr == nullptr) { return 0; }
     AimlHashMap* const m = as_map(h);
     auto* list = static_cast<ListRaw*>(list_ptr);
     auto reserve = [&](int32_t need) -> bool {
@@ -192,7 +192,7 @@ extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_
         int32_t cap = list->capacity > 0 ? list->capacity : 8;
         while (cap < need) { cap *= 2; }
         void* grown = std::realloc(list->data, static_cast<size_t>(cap) * static_cast<size_t>(elem_size));
-        if (!grown) { return false; }
+        if (grown == nullptr) { return false; }
         list->data = grown;
         list->capacity = cap;
         return true;

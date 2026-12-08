@@ -69,42 +69,42 @@ void auth_cb(const char*, const char*,
              char* wg, int wglen, char* un, int unlen, char* pw, int pwlen) {
     std::lock_guard<std::mutex> lock(g_mtx);
     const Cred* c = nullptr;
-    if (g_active_cred > 0 && (size_t)g_active_cred <= g_creds.size()) {
-        c = &g_creds[(size_t)g_active_cred - 1];
+    if (g_active_cred > 0 && static_cast<size_t>(g_active_cred) <= g_creds.size()) {
+        c = &g_creds[static_cast<size_t>(g_active_cred) - 1];
     }
     auto copy_in = [](char* dst, int cap, const std::string& src) {
-        if (!dst || cap <= 0) { return; }
-        const size_t n = src.size() < (size_t)cap - 1 ? src.size() : (size_t)cap - 1;
+        if (dst == nullptr || cap <= 0) { return; }
+        const size_t n = src.size() < static_cast<size_t>(cap) - 1 ? src.size() : static_cast<size_t>(cap) - 1;
         memcpy(dst, src.data(), n);
         dst[n] = '\0';
     };
-    copy_in(wg, wglen, c ? c->domain : std::string());
-    copy_in(un, unlen, c ? c->user   : std::string("guest"));
-    copy_in(pw, pwlen, c ? c->pass   : std::string());
+    copy_in(wg, wglen, c != nullptr ? c->domain : std::string());
+    copy_in(un, unlen, c != nullptr ? c->user   : std::string("guest"));
+    copy_in(pw, pwlen, c != nullptr ? c->pass   : std::string());
 }
 
 bool load_smb() {
-    if (g_smb.handle) { return true; }
+    if (g_smb.handle != nullptr) { return true; }
     // The name with SONAME, not the developer symlink: the latter comes from
     // a -dev package that need not be installed on a node.
     g_smb.handle = dlopen("libsmbclient.so.0", RTLD_NOW | RTLD_LOCAL);
-    if (!g_smb.handle) {
+    if (g_smb.handle == nullptr) {
         // dlerror() clears the error it returns: call it ONCE. Calling it again
         // for the message gave nullptr, and std::string + nullptr crashed.
         const char* const why = dlerror();
-        set_error(std::string("libsmbclient cannot be loaded: ") + (why ? why : "?"));
+        set_error(std::string("libsmbclient cannot be loaded: ") + (why != nullptr ? why : "?"));
         return false;
     }
     auto sym = [&](const char* n) { return dlsym(g_smb.handle, n); };
-    g_smb.init     = (fn_smbc_init)     sym("smbc_init");
-    g_smb.opendir  = (fn_smbc_opendir)  sym("smbc_opendir");
-    g_smb.readdir  = (fn_smbc_readdir)  sym("smbc_readdir");
-    g_smb.closedir = (fn_smbc_closedir) sym("smbc_closedir");
-    g_smb.open     = (fn_smbc_open)     sym("smbc_open");
-    g_smb.read     = (fn_smbc_read)     sym("smbc_read");
-    g_smb.write    = (fn_smbc_write)    sym("smbc_write");
-    g_smb.close    = (fn_smbc_close)    sym("smbc_close");
-    if (!g_smb.init || !g_smb.opendir || !g_smb.open) {
+    g_smb.init     = reinterpret_cast<fn_smbc_init>(sym("smbc_init"));
+    g_smb.opendir  = reinterpret_cast<fn_smbc_opendir>(sym("smbc_opendir"));
+    g_smb.readdir  = reinterpret_cast<fn_smbc_readdir>(sym("smbc_readdir"));
+    g_smb.closedir = reinterpret_cast<fn_smbc_closedir>(sym("smbc_closedir"));
+    g_smb.open     = reinterpret_cast<fn_smbc_open>(sym("smbc_open"));
+    g_smb.read     = reinterpret_cast<fn_smbc_read>(sym("smbc_read"));
+    g_smb.write    = reinterpret_cast<fn_smbc_write>(sym("smbc_write"));
+    g_smb.close    = reinterpret_cast<fn_smbc_close>(sym("smbc_close"));
+    if (g_smb.init == nullptr || g_smb.opendir == nullptr || g_smb.open == nullptr) {
         set_error("libsmbclient loaded, but symbols are missing");
         dlclose(g_smb.handle);
         g_smb.handle = nullptr;
@@ -135,12 +135,12 @@ extern "C" {
 // is in argv is in the node's process list.
 int32_t aiml_netfs_cred_from_file(const char* path) {
     std::lock_guard<std::mutex> lock(g_mtx);
-    if (!path) { set_error("cred_from_file: no path"); return 0; }
+    if (path == nullptr) { set_error("cred_from_file: no path"); return 0; }
     FILE* const f = fopen(path, "r");
-    if (!f) { set_error(std::string("cred_from_file: not readable: ") + path); return 0; }
+    if (f == nullptr) { set_error(std::string("cred_from_file: not readable: ") + path); return 0; }
     Cred c;
     char line[1024];
-    while (fgets(line, sizeof(line), f)) {
+    while (fgets(line, sizeof(line), f) != nullptr) {
         std::string s(line);
         while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) { s.pop_back(); }
         const size_t eq = s.find('=');
@@ -154,7 +154,7 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
     fclose(f);
     if (c.user.empty()) { set_error("cred_from_file: no user= in the file"); return 0; }
     g_creds.push_back(c);
-    return (int32_t)g_creds.size();
+    return static_cast<int32_t>(g_creds.size());
 }
 
 // Connecting here means: check the scheme, load the library, activate the
@@ -163,7 +163,7 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
 // false security.
 int32_t aiml_netfs_connect(const char* url, int32_t cred) {
     std::lock_guard<std::mutex> lock(g_mtx);
-    if (!url) { set_error("connect: no URL"); return 0; }
+    if (url == nullptr) { set_error("connect: no URL"); return 0; }
     const std::string u(url);
     if (u.rfind("smb://", 0) != 0) {
         // F63-4: an unknown scheme is an ERROR, not a fallback to local
@@ -195,12 +195,12 @@ char* aiml_netfs_last_error(void) {
 // test server is in place (spec/63 §63.4 item 2).
 char* aiml_netfs_list(const char* rel) {
     std::lock_guard<std::mutex> lock(g_mtx);
-    if (!g_smb.handle || g_base_url.empty()) { set_error("list: not connected"); return aiml_str_alloc(0); }
-    std::string url = g_base_url + (rel && *rel ? (rel[0] == '/' ? rel : std::string("/") + rel) : "");
+    if (g_smb.handle == nullptr || g_base_url.empty()) { set_error("list: not connected"); return aiml_str_alloc(0); }
+    std::string url = g_base_url + (rel != nullptr && *rel != 0 ? (rel[0] == '/' ? rel : std::string("/") + rel) : "");
     const int dh = g_smb.opendir(url.c_str());
     if (dh < 0) { set_error("list: opendir failed for " + url); return aiml_str_alloc(0); }
     std::string out;
-    while (void* const raw = g_smb.readdir((unsigned)dh)) {
+    while (void* const raw = g_smb.readdir(static_cast<unsigned>(dh))) {
         auto* const de = static_cast<smbc_dirent_head*>(raw);
         const std::string nm(de->name, de->namelen);
         if (nm == "." || nm == "..") { continue; }
@@ -215,8 +215,8 @@ char* aiml_netfs_list(const char* rel) {
 
 char* aiml_netfs_read_file(const char* rel) {
     std::lock_guard<std::mutex> lock(g_mtx);
-    if (!g_smb.handle || g_base_url.empty()) { set_error("read_file: not connected"); return aiml_str_alloc(0); }
-    std::string url = g_base_url + (rel && rel[0] == '/' ? rel : std::string("/") + (rel ? rel : ""));
+    if (g_smb.handle == nullptr || g_base_url.empty()) { set_error("read_file: not connected"); return aiml_str_alloc(0); }
+    std::string url = g_base_url + (rel != nullptr && rel[0] == '/' ? rel : std::string("/") + (rel != nullptr ? rel : ""));
     const int fd = g_smb.open(url.c_str(), 0 /*O_RDONLY*/, 0);
     if (fd < 0) { set_error("read_file: open failed for " + url); return aiml_str_alloc(0); }
     std::string data;
@@ -224,7 +224,7 @@ char* aiml_netfs_read_file(const char* rel) {
     for (;;) {
         const ssize_t n = g_smb.read(fd, buf, sizeof(buf));
         if (n <= 0) { break; }
-        data.append(buf, (size_t)n);
+        data.append(buf, static_cast<size_t>(n));
     }
     g_smb.close(fd);
     char* const res = aiml_str_alloc(data.size());
@@ -234,15 +234,15 @@ char* aiml_netfs_read_file(const char* rel) {
 
 int32_t aiml_netfs_write_file(const char* rel, const char* data) {
     std::lock_guard<std::mutex> lock(g_mtx);
-    if (!g_smb.handle || g_base_url.empty()) { set_error("write_file: not connected"); return -1; }
-    std::string url = g_base_url + (rel && rel[0] == '/' ? rel : std::string("/") + (rel ? rel : ""));
+    if (g_smb.handle == nullptr || g_base_url.empty()) { set_error("write_file: not connected"); return -1; }
+    std::string url = g_base_url + (rel != nullptr && rel[0] == '/' ? rel : std::string("/") + (rel != nullptr ? rel : ""));
     // O_WRONLY|O_CREAT|O_TRUNC = 0x241 on Linux.
     const int fd = g_smb.open(url.c_str(), 0x241, 0x1A4 /* rw-r--r-- */);
     if (fd < 0) { set_error("write_file: open failed for " + url); return -1; }
-    const size_t len = data ? strlen(data) : 0;
-    const ssize_t n = len ? g_smb.write(fd, data, len) : 0;
+    const size_t len = data != nullptr ? strlen(data) : 0;
+    const ssize_t n = len != 0 ? g_smb.write(fd, data, len) : 0;
     g_smb.close(fd);
-    if (n < 0 || (size_t)n != len) { set_error("write_file: incompletely written"); return -1; }
+    if (n < 0 || static_cast<size_t>(n) != len) { set_error("write_file: incompletely written"); return -1; }
     return 0;
 }
 

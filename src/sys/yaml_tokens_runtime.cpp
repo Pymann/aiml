@@ -25,11 +25,11 @@ namespace {
 struct AimlI32ListRaw { int32_t size; int32_t capacity; int32_t* data; };
 
 void tok_push(AimlI32ListRaw* l, int32_t v) {
-    if (!l) { return; }
+    if (l == nullptr) { return; }
     if (l->size >= l->capacity) {
         const int32_t cap = l->capacity > 0 ? l->capacity * 2 : 16;
-        int32_t* const nd = (int32_t*)realloc(l->data, (size_t)cap * sizeof(int32_t));
-        if (!nd) { return; }
+        int32_t* const nd = static_cast<int32_t*>(realloc(l->data, static_cast<size_t>(cap) * sizeof(int32_t)));
+        if (nd == nullptr) { return; }
         l->data = nd; l->capacity = cap;
     }
     l->data[l->size++] = v;
@@ -71,37 +71,37 @@ bool scalar_is_keyword(const std::string& s) {
 
 extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
     AimlI32ListRaw* const out = static_cast<AimlI32ListRaw*>(out_list);
-    if (!text || !out) { return 0; }
+    if (text == nullptr || out == nullptr) { return 0; }
     const std::string src(text);
-    const int32_t n = (int32_t)src.size();
+    const int32_t n = static_cast<int32_t>(src.size());
     int32_t i = 0;
     while (i < n) {
         /* One line at a time — that way no token can span a \n. */
         int32_t line_end = i;
-        while (line_end < n && src[(size_t)line_end] != '\n') { ++line_end; }
+        while (line_end < n && src[static_cast<size_t>(line_end)] != '\n') { ++line_end; }
         int32_t p = i;
         bool key_done = false;   /* the first scalar of the line can be a key */
 
         /* Directives and document markers apply to the whole line. */
         int32_t ws = p;
-        while (ws < line_end && (src[(size_t)ws] == ' ' || src[(size_t)ws] == '\t')) { ++ws; }
-        if (ws < line_end && (src[(size_t)ws] == '%' ||
-                              src.compare((size_t)ws, 3, "---") == 0 ||
-                              src.compare((size_t)ws, 3, "...") == 0)) {
+        while (ws < line_end && (src[static_cast<size_t>(ws)] == ' ' || src[static_cast<size_t>(ws)] == '\t')) { ++ws; }
+        if (ws < line_end && (src[static_cast<size_t>(ws)] == '%' ||
+                              src.compare(static_cast<size_t>(ws), 3, "---") == 0 ||
+                              src.compare(static_cast<size_t>(ws), 3, "...") == 0)) {
             emit(out, ws, line_end - ws, kTokDirective);
             i = line_end + 1;
             continue;
         }
 
         while (p < line_end) {
-            const char c = src[(size_t)p];
+            const char c = src[static_cast<size_t>(p)];
             if (c == ' ' || c == '\t') { ++p; continue; }
             if (c == '#') { emit(out, p, line_end - p, kTokComment); break; }
             if (c == '\'' || c == '"') {
                 const char q = c; const int32_t st = p; ++p;
                 while (p < line_end) {
-                    if (src[(size_t)p] == '\\' && q == '"') { p += 2; continue; }
-                    if (src[(size_t)p] == q) { ++p; break; }
+                    if (src[static_cast<size_t>(p)] == '\\' && q == '"') { p += 2; continue; }
+                    if (src[static_cast<size_t>(p)] == q) { ++p; break; }
                     ++p;
                 }
                 if (p > line_end) { p = line_end; }   /* an open string ends at the line */
@@ -111,16 +111,16 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
             }
             if (c == '&' || c == '*') {
                 const int32_t st = p; ++p;
-                while (p < line_end && !is_punct(src[(size_t)p]) &&
-                       src[(size_t)p] != ' ' && src[(size_t)p] != '\t') { ++p; }
+                while (p < line_end && !is_punct(src[static_cast<size_t>(p)]) &&
+                       src[static_cast<size_t>(p)] != ' ' && src[static_cast<size_t>(p)] != '\t') { ++p; }
                 emit(out, st, p - st, kTokAnchor);
                 key_done = true;
                 continue;
             }
             if (c == '!') {
                 const int32_t st = p; ++p;
-                while (p < line_end && src[(size_t)p] != ' ' && src[(size_t)p] != '\t' &&
-                       !is_punct(src[(size_t)p])) { ++p; }
+                while (p < line_end && src[static_cast<size_t>(p)] != ' ' && src[static_cast<size_t>(p)] != '\t' &&
+                       !is_punct(src[static_cast<size_t>(p)])) { ++p; }
                 emit(out, st, p - st, kTokTag);
                 key_done = true;
                 continue;
@@ -129,7 +129,7 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
             bool neg = false;
             if (is_punct(c)) {
                 neg = (c == '-' && p + 1 < line_end &&
-                       src[(size_t)p+1] >= '0' && src[(size_t)p+1] <= '9');
+                       src[static_cast<size_t>(p)+1] >= '0' && src[static_cast<size_t>(p)+1] <= '9');
                 if (!neg) { emit(out, p, 1, kTokPunct); ++p; continue; }
             }
             /* Scalar up to the next separator.  The leading '-' of a negative
@@ -137,13 +137,13 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
                and the outer loop reads the same character again forever. */
             const int32_t st = p;
             if (neg) { ++p; }
-            while (p < line_end && !is_punct(src[(size_t)p]) && src[(size_t)p] != '#') { ++p; }
+            while (p < line_end && !is_punct(src[static_cast<size_t>(p)]) && src[static_cast<size_t>(p)] != '#') { ++p; }
             int32_t e = p;
-            while (e > st && (src[(size_t)e-1] == ' ' || src[(size_t)e-1] == '\t')) { --e; }
+            while (e > st && (src[static_cast<size_t>(e)-1] == ' ' || src[static_cast<size_t>(e)-1] == '\t')) { --e; }
             if (e <= st) { continue; }
-            std::string word = src.substr((size_t)st, (size_t)(e - st));
+            std::string word = src.substr(static_cast<size_t>(st), static_cast<size_t>((e - st)));
             int32_t kind = kTokText;
-            if (!key_done && p < line_end && src[(size_t)p] == ':') { kind = kTokKey; }
+            if (!key_done && p < line_end && src[static_cast<size_t>(p)] == ':') { kind = kTokKey; }
             else if (scalar_is_number(word))  { kind = kTokNumber; }
             else if (scalar_is_keyword(word)) { kind = kTokKeyword; }
             emit(out, st, e - st, kind);
