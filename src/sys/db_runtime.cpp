@@ -109,12 +109,6 @@ static const uint32_t KV_WAL_FLAG_TYPED = 1U << 0;
 // `kv_mmap_grow` doubles the reserve via `ftruncate` + `mremap(MREMAP_MAYMOVE)`.
 static constexpr size_t KV_MMAP_RESERVE_INITIAL = static_cast<size_t>(16) * 1024 * 1024;
 
-// Maximum number of typed entries decoded at the same time in the cache.
-// A bounded LRU (step 7) prevents unbounded growth of
-// `decoded_cache`. Pointers from `kv.get` become invalid when their entry
-// drops out of the cache — documented in spec/migration/aiondb_kv_mmap_refactor.md.
-static constexpr size_t MAX_DECODED_LRU = 1024;
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal C++ structs
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1372,6 +1366,11 @@ static void kv_decoded_clear_all(AimlKv* kv) {
 // and the caller got a pointer into a freed slot (cai 2026-11-04:
 // SIGSEGV in enc <- aiml_ser_deep_copy, strlen on a released string).
 static void kv_decoded_lru_trim(AimlKv* kv) {
+    // Maximum number of typed entries decoded at the same time in the cache.
+    // A bounded LRU (step 7) prevents unbounded growth of
+    // `decoded_cache`. Pointers from `kv.get` become invalid when their entry
+    // drops out of the cache — documented in spec/migration/aiondb_kv_mmap_refactor.md.
+    static constexpr size_t MAX_DECODED_LRU = 1024;
     while (kv->decoded_cache.size() > MAX_DECODED_LRU
            && kv->decoded_lru.size() > 1) {
         const std::string old_key = kv->decoded_lru.back();

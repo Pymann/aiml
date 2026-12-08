@@ -1705,7 +1705,6 @@ enum : int32_t { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CAL
 
 /* Receive-side queue limits per sender peer (AP4): overload disconnects THAT peer, visibly;
  * events of other consumers are never dropped to make room. */
-static const size_t kMaxQueuedPerPeer      = 4096;
 static const size_t kMaxQueuedBytesPerPeer = static_cast<size_t>(64) << 20;
 
 static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
@@ -1713,6 +1712,7 @@ static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
 }
 
 static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent* ev) {
+    static const size_t kMaxQueuedPerPeer      = 4096;
     size_t& cnt = s->rpc_q_count[ev->peer_id];
     size_t& byt = s->rpc_q_bytes[ev->peer_id];
     const size_t b = rpc_ev_bytes(ev);

@@ -29,13 +29,6 @@ namespace aiml {
 
 namespace {
 
-// Fields that the rewrite does NOT YET cover.  They are rejected and
-// not ignored (F62-111): a silently discarded `needs:` would be
-// a pipeline that runs in the wrong order and reports green while doing so.
-// F62-111: what the rewrite rejects by name.  `outputs` belongs to the step that
-// writes it (F62-168); on a stage it would not say which step that is.
-const char* kUnsupportedStageFields[] = { "outputs" };
-
 // Fields that require a RUNTIME (spec/62 §18.1 F62-124).  They are
 // not called "not covered yet", because that would be the wrong information:
 // the form is fixed, only this run cannot execute it.  A
@@ -220,16 +213,6 @@ std::string scalarOr(const YAML::Node& node, const std::string& fallback) {
 // Old names are called by name (F110-127): two spellings for
 // the same thing are the redundancy that nobody resolves later.
 struct OldName { const char* old_key; const char* now; const char* why; };
-const OldName kOldNames[] = {
-    { "runs_on",   "agent",     "" },
-    { "label",     "agent",     "" },
-    { "runs_in",   "steplayer", "" },
-    // Not just a different name, but a different UNIT too: `timeout:` counts
-    // in MILLISECONDS (F62-40).  Whoever writes `timeout_s: 5` and gets `timeout: 5`
-    // waits five milliseconds — the message must name the unit,
-    // not just the name.
-    { "timeout_s", "timeout",   " — and in MILLISECONDS (spec/62 F62-40)" },
-};
 
 // What may stand at PIPELINE level or on a STAGE.  An allow list
 // and not a block list: an unknown key is an error (§20.5), and
@@ -608,6 +591,22 @@ bool sourceHasPipelineDecl(const std::string& text) {
 
 bool expandPipelineDeclarations(const std::string& text, const std::string& where,
                                 std::string& out) {
+    // Fields that the rewrite does NOT YET cover.  They are rejected and
+    // not ignored (F62-111): a silently discarded `needs:` would be
+    // a pipeline that runs in the wrong order and reports green while doing so.
+    // F62-111: what the rewrite rejects by name.  `outputs` belongs to the step that
+    // writes it (F62-168); on a stage it would not say which step that is.
+    static const char* const kUnsupportedStageFields[] = { "outputs" };
+    static const OldName kOldNames[] = {
+        { "runs_on",   "agent",     "" },
+        { "label",     "agent",     "" },
+        { "runs_in",   "steplayer", "" },
+        // Not just a different name, but a different UNIT too: `timeout:` counts
+        // in MILLISECONDS (F62-40).  Whoever writes `timeout_s: 5` and gets `timeout: 5`
+        // waits five milliseconds — the message must name the unit,
+        // not just the name.
+        { "timeout_s", "timeout",   " — and in MILLISECONDS (spec/62 F62-40)" },
+    };
     YAML::Node root;
     try {
         root = YAML::Load(text);

@@ -39,7 +39,6 @@ namespace build {
 namespace {
 
 const char* const kSchema = "exodus.project.config";   // F68-80: "…-1.0"
-const char* const kLaunchpad = "https://launchpad.net/ubuntu/+archive/primary/+files";
 
 struct Failure {
     std::string what;
@@ -803,6 +802,7 @@ void unpackDeb(const fs::path& deb, const fs::path& payload, const std::string& 
 // directory of its own and replaces the cached entry only once it is verified and
 // unpacked: a failed fetch leaves the cache as it was (F68-100b).
 bool ensureApt(const AptPkg& p, const fs::path& cache) {
+    static const char* const kLaunchpad = "https://launchpad.net/ubuntu/+archive/primary/+files";
     const std::string what = p.name + ":" + p.arch + "=" + p.version;
     fs::path dir = cache / "apt" / p.name / p.arch / p.version;
     std::error_code ec;

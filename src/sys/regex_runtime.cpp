@@ -22,7 +22,6 @@ namespace {
 constexpr uint32_t kMaxCodePoint = 0x10FFFF;
 constexpr size_t   kMaxProgram   = 20000;   // instructions after expanding {n,m}
 constexpr int32_t      kMaxRepeat    = 1000;
-constexpr size_t   kCacheSize    = 64;
 
 /* ── program ─────────────────────────────────────────────────────────── */
 
@@ -590,6 +589,7 @@ struct Compiled {
 thread_local std::vector<Compiled> g_cache;   // most recently used first
 
 std::shared_ptr<Program> compile(const char* pattern) {
+    static constexpr size_t   kCacheSize    = 64;
     std::string pat = pattern != nullptr ? pattern : "";
     for (size_t i = 0; i < g_cache.size(); ++i) {
         if (g_cache[i].pattern != pat) { continue; }
