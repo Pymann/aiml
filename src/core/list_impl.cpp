@@ -28,11 +28,11 @@ namespace ListImpl {
 
         // 1. Set Size = 0
         llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(structType, listPtr, 0, "sizePtr");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr));
 
         // 2. Set Capacity = initialCapacity
         llvm::Value* const capPtr = ctx.builder.CreateStructGEP(structType, listPtr, 1, "capPtr");
-        ctx.builder.CreateStore(ctx.builder.getInt32(initialCapacity), capPtr);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(initialCapacity), capPtr));
 
         // 3. Malloc Data. All size arithmetic uses size_t (i64 on x86_64,
         // i32 on wasm32) so the malloc call signature matches. The
@@ -51,7 +51,7 @@ namespace ListImpl {
         llvm::Value* const dataVoidPtr = ctx.builder.CreateCall(mallocFunc, {totalSize});
 
         llvm::Value* const dataPtrMember = ctx.builder.CreateStructGEP(structType, listPtr, 2, "dataPtr");
-        ctx.builder.CreateStore(dataVoidPtr, dataPtrMember);
+        static_cast<void>(ctx.builder.CreateStore(dataVoidPtr, dataPtrMember));
     }
     
     void push(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* val) {
@@ -72,7 +72,7 @@ namespace ListImpl {
         llvm::BasicBlock* const contBB = llvm::BasicBlock::Create(ctx.context, "cont", parentFunc);
         
         llvm::Value* const isFull = ctx.builder.CreateICmpEQ(sizeVal, capVal);
-        ctx.builder.CreateCondBr(isFull, growBB, contBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isFull, growBB, contBB));
         
         // Grow Block
         ctx.builder.SetInsertPoint(growBB);
@@ -81,7 +81,7 @@ namespace ListImpl {
             llvm::Value* const minCap = ctx.builder.getInt32(4);
             llvm::Value* const newCap = ctx.builder.CreateSelect(
                 ctx.builder.CreateICmpSGT(doubled, ctx.builder.getInt32(0)), doubled, minCap);
-            ctx.builder.CreateStore(newCap, capPtr);
+            static_cast<void>(ctx.builder.CreateStore(newCap, capPtr));
             
             llvm::Value* const dataPtrMember = ctx.builder.CreateStructGEP(structType, listPtr, 2, "dataPtr");
             llvm::Value* const oldData = ctx.builder.CreateLoad(llvm::PointerType::get(ctx.context, 0), dataPtrMember);
@@ -96,9 +96,9 @@ namespace ListImpl {
                 {llvm::PointerType::get(ctx.context, 0), sz});
 
             llvm::Value* const newData = ctx.builder.CreateCall(reallocFunc, {oldData, totalNewSize});
-            ctx.builder.CreateStore(newData, dataPtrMember);
+            static_cast<void>(ctx.builder.CreateStore(newData, dataPtrMember));
             
-            ctx.builder.CreateBr(contBB);
+            static_cast<void>(ctx.builder.CreateBr(contBB));
         }
         
         // Continue Block
@@ -108,10 +108,10 @@ namespace ListImpl {
         llvm::Value* const dataBase = ctx.builder.CreateLoad(llvm::PointerType::get(ctx.context, 0), dataPtrMember, "dataBase");
         
         llvm::Value* const destPtr = ctx.builder.CreateInBoundsGEP(val->getType(), dataBase, sizeVal);
-        ctx.builder.CreateStore(val, destPtr);
+        static_cast<void>(ctx.builder.CreateStore(val, destPtr));
         
         llvm::Value* const newSize = ctx.builder.CreateAdd(sizeVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(newSize, sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(newSize, sizePtr));
     }
 
     void pushDeepCopyModel(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* srcAddr,
@@ -127,7 +127,7 @@ namespace ListImpl {
         llvm::Type* const p = llvm::PointerType::get(ctx.context, 0);
         llvm::Function* const dc = ctx.getFunction("aiml_ser_deep_copy", ctx.builder.getVoidTy(),
             {p, p, p, ctx.builder.getInt32Ty()});
-        ctx.builder.CreateCall(dc, { slot, srcAddr, serNodes, ctx.builder.getInt32(serCount) });
+        static_cast<void>(ctx.builder.CreateCall(dc, { slot, srcAddr, serNodes, ctx.builder.getInt32(serCount) }));
     }
 
     llvm::Value* pop(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType) {
@@ -137,7 +137,7 @@ namespace ListImpl {
         llvm::Value* const sizeVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), sizePtr, "size");
         
         llvm::Value* const newSize = ctx.builder.CreateSub(sizeVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(newSize, sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(newSize, sizePtr));
         
         llvm::Value* const dataPtrMember = ctx.builder.CreateStructGEP(structType, listPtr, 2, "dataPtr");
         llvm::Value* const dataBase = ctx.builder.CreateLoad(llvm::PointerType::get(ctx.context, 0), dataPtrMember, "dataBase");
@@ -172,11 +172,11 @@ namespace ListImpl {
         llvm::Function* const pf = ctx.builder.GetInsertBlock()->getParent();
         auto* const msgBB = llvm::BasicBlock::Create(ctx.context, "idx_msg", pf);
         auto* const okBB  = llvm::BasicBlock::Create(ctx.context, "idx_fine", pf);
-        ctx.builder.CreateCondBr(bad, msgBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(bad, msgBB, okBB));
         ctx.builder.SetInsertPoint(msgBB);       // the message is built only on the failing path
         llvm::Value* const msg = ctx.builder.CreateCall(ctx.getFunction("aiml_index_message", p, {i32, i32}), {idx, size});
         AIML::AST::aimlEmitThrowIf(ctx, ctx.builder.getTrue(), "IndexOutOfBoundsException", msg);
-        ctx.builder.CreateBr(okBB);
+        static_cast<void>(ctx.builder.CreateBr(okBB));
         ctx.builder.SetInsertPoint(okBB);
     }
 
@@ -206,17 +206,17 @@ namespace ListImpl {
         auto* const askBB = llvm::BasicBlock::Create(ctx.context, "cap_ask", pf);
         auto* const msgBB = llvm::BasicBlock::Create(ctx.context, "cap_msg", pf);
         auto* const okBB  = llvm::BasicBlock::Create(ctx.context, "cap_fine", pf);
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpNE(capActive(ctx), ctx.builder.getInt32(0)), askBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpNE(capActive(ctx), ctx.builder.getInt32(0)), askBB, okBB));
         ctx.builder.SetInsertPoint(askBB);
         llvm::Value* const c = ctx.builder.CreateBitCast(container, p);
         llvm::Value* n = newLen();
         if (n->getType() != i32) { n = ctx.builder.CreateSExtOrTrunc(n, i32); }
         llvm::Value* const over = ctx.builder.CreateCall(ctx.getFunction("aiml_cap_exceeds", i32, {p, i32}), {c, n});
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpNE(over, ctx.builder.getInt32(0)), msgBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpNE(over, ctx.builder.getInt32(0)), msgBB, okBB));
         ctx.builder.SetInsertPoint(msgBB);
         llvm::Value* const msg = ctx.builder.CreateCall(ctx.getFunction("aiml_capacity_message", p, {i32, p}), {n, c});
         AIML::AST::aimlEmitThrowIf(ctx, ctx.builder.getTrue(), "CapacityExceededException", msg);
-        ctx.builder.CreateBr(okBB);
+        static_cast<void>(ctx.builder.CreateBr(okBB));
         ctx.builder.SetInsertPoint(okBB);
     }
 
@@ -241,11 +241,11 @@ namespace ListImpl {
         llvm::Function* const pf = ctx.builder.GetInsertBlock()->getParent();
         auto* const msgBB = llvm::BasicBlock::Create(ctx.context, "capset_msg", pf);
         auto* const okBB  = llvm::BasicBlock::Create(ctx.context, "capset_fine", pf);
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpNE(refused, ctx.builder.getInt32(0)), msgBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpNE(refused, ctx.builder.getInt32(0)), msgBB, okBB));
         ctx.builder.SetInsertPoint(msgBB);
         llvm::Value* const msg = ctx.builder.CreateCall(ctx.getFunction("aiml_capacity_message", p, {i32, p}), {ll, c});
         AIML::AST::aimlEmitThrowIf(ctx, ctx.builder.getTrue(), "CapacityExceededException", msg);
-        ctx.builder.CreateBr(okBB);
+        static_cast<void>(ctx.builder.CreateBr(okBB));
         ctx.builder.SetInsertPoint(okBB);
     }
 
@@ -288,15 +288,15 @@ namespace ListImpl {
         llvm::BasicBlock* const exitBB = llvm::BasicBlock::Create(ctx.context, "slice_loop_exit", parentFunc);
         
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "i_slice");
-        ctx.builder.CreateStore(startVal, iVar);
+        static_cast<void>(ctx.builder.CreateStore(startVal, iVar));
         
-        ctx.builder.CreateBr(headerBB);
+        static_cast<void>(ctx.builder.CreateBr(headerBB));
         
         // Header
         ctx.builder.SetInsertPoint(headerBB);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar);
         llvm::Value* const cond = ctx.builder.CreateICmpSLT(iVal, endVal);
-        ctx.builder.CreateCondBr(cond, bodyBB, exitBB);
+        static_cast<void>(ctx.builder.CreateCondBr(cond, bodyBB, exitBB));
         
         // Body
         ctx.builder.SetInsertPoint(bodyBB);
@@ -309,13 +309,13 @@ namespace ListImpl {
                 : (elem->getType()->isPointerTy() ? ctx.builder.CreateBitCast(elem, i8p) : nullptr);
             if (elemP != nullptr) {
                 llvm::Function* const inc = ctx.getFunction(retainFnName, ctx.builder.getVoidTy(), {i8p});
-                ctx.builder.CreateCall(inc, { elemP });
+                static_cast<void>(ctx.builder.CreateCall(inc, { elemP }));
             }
         }
 
         llvm::Value* const nextI = ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(nextI, iVar);
-        ctx.builder.CreateBr(headerBB);
+        static_cast<void>(ctx.builder.CreateStore(nextI, iVar));
+        static_cast<void>(ctx.builder.CreateBr(headerBB));
         
         // Exit
         ctx.builder.SetInsertPoint(exitBB);
@@ -337,7 +337,7 @@ namespace ListImpl {
     void clear(CompilerContext& ctx, llvm::Value* listPtr) {
         llvm::StructType* const structType = getListStructType(ctx);
         llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(structType, listPtr, 0, "sizePtr");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr));
     }
 
     void insert(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* indexVal, llvm::Value* val) {
@@ -356,13 +356,13 @@ namespace ListImpl {
         llvm::BasicBlock* const moveBB = llvm::BasicBlock::Create(ctx.context, "insert_move", parentFunc);
         
         llvm::Value* const isFull = ctx.builder.CreateICmpEQ(sizeVal, capVal);
-        ctx.builder.CreateCondBr(isFull, growBB, moveBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isFull, growBB, moveBB));
         
         // Grow Block
         ctx.builder.SetInsertPoint(growBB);
         {
              llvm::Value* const newCap = ctx.builder.CreateMul(capVal, ctx.builder.getInt32(2));
-             ctx.builder.CreateStore(newCap, capPtr);
+             static_cast<void>(ctx.builder.CreateStore(newCap, capPtr));
              
              llvm::Value* const dataPtrMember = ctx.builder.CreateStructGEP(structType, listPtr, 2, "dataPtr");
              llvm::Value* const oldData = ctx.builder.CreateLoad(llvm::PointerType::get(ctx.context, 0), dataPtrMember);
@@ -377,9 +377,9 @@ namespace ListImpl {
                 {llvm::PointerType::get(ctx.context, 0), sz});
                 
              llvm::Value* const newData = ctx.builder.CreateCall(reallocFunc, {oldData, totalNewSize});
-             ctx.builder.CreateStore(newData, dataPtrMember);
+             static_cast<void>(ctx.builder.CreateStore(newData, dataPtrMember));
              
-             ctx.builder.CreateBr(moveBB);
+             static_cast<void>(ctx.builder.CreateBr(moveBB));
         }
         
         // Move Block
@@ -410,18 +410,18 @@ namespace ListImpl {
         llvm::BasicBlock* const doMoveBB = llvm::BasicBlock::Create(ctx.context, "do_move", parentFunc);
         llvm::BasicBlock* const storeBB = llvm::BasicBlock::Create(ctx.context, "insert_store", parentFunc);
         
-        ctx.builder.CreateCondBr(shouldMove, doMoveBB, storeBB);
+        static_cast<void>(ctx.builder.CreateCondBr(shouldMove, doMoveBB, storeBB));
         
         ctx.builder.SetInsertPoint(doMoveBB);
-        ctx.builder.CreateCall(memmoveFunc, {destPtr, srcPtr, bytesToMove});
-        ctx.builder.CreateBr(storeBB);
+        static_cast<void>(ctx.builder.CreateCall(memmoveFunc, {destPtr, srcPtr, bytesToMove}));
+        static_cast<void>(ctx.builder.CreateBr(storeBB));
         
         ctx.builder.SetInsertPoint(storeBB);
-        ctx.builder.CreateStore(val, srcPtr);
+        static_cast<void>(ctx.builder.CreateStore(val, srcPtr));
         
         // size++
         llvm::Value* const newSize = ctx.builder.CreateAdd(sizeVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(newSize, sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(newSize, sizePtr));
     }
 
     void remove(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* indexVal, llvm::Type* elemType, bool elemIsString) {
@@ -440,7 +440,7 @@ namespace ListImpl {
             llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
             llvm::Value* const gone = ctx.builder.CreateLoad(i8p, destPtr, "rm_elem");
             llvm::Function* const dec = ctx.getFunction("aiml_str_decref", ctx.builder.getVoidTy(), {i8p});
-            ctx.builder.CreateCall(dec, { gone });
+            static_cast<void>(ctx.builder.CreateCall(dec, { gone }));
         }
         llvm::Value* const srcPtr = ctx.builder.CreateInBoundsGEP(elemType, dataBase, ctx.builder.CreateAdd(indexVal, ctx.builder.getInt32(1)));
         
@@ -462,14 +462,14 @@ namespace ListImpl {
         llvm::BasicBlock* const doMoveBB = llvm::BasicBlock::Create(ctx.context, "rm_do_move", parentFunc);
         llvm::BasicBlock* const finishBB = llvm::BasicBlock::Create(ctx.context, "rm_finish", parentFunc);
         
-        ctx.builder.CreateCondBr(shouldMove, doMoveBB, finishBB);
+        static_cast<void>(ctx.builder.CreateCondBr(shouldMove, doMoveBB, finishBB));
         
         ctx.builder.SetInsertPoint(doMoveBB);
-        ctx.builder.CreateCall(memmoveFunc, {destPtr, srcPtr, bytesToMove});
-        ctx.builder.CreateBr(finishBB);
+        static_cast<void>(ctx.builder.CreateCall(memmoveFunc, {destPtr, srcPtr, bytesToMove}));
+        static_cast<void>(ctx.builder.CreateBr(finishBB));
         
         ctx.builder.SetInsertPoint(finishBB);
-        ctx.builder.CreateStore(newSize, sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(newSize, sizePtr));
     }
 
     // ── Shared IR helpers for the list-builtins (M1/M2) ─────────────────────
@@ -492,17 +492,17 @@ namespace ListImpl {
             llvm::Value* const ptrEq   = ctx.builder.CreateICmpEQ(a, b);
             llvm::Value* const anyNull = ctx.builder.CreateOr(ctx.builder.CreateIsNull(a),
                                                         ctx.builder.CreateIsNull(b));
-            ctx.builder.CreateCondBr(anyNull, nullBB, cmpBB);
+            static_cast<void>(ctx.builder.CreateCondBr(anyNull, nullBB, cmpBB));
             ctx.builder.SetInsertPoint(nullBB);
             llvm::BasicBlock* const nullEnd = ctx.builder.GetInsertBlock();
-            ctx.builder.CreateBr(mergeBB);
+            static_cast<void>(ctx.builder.CreateBr(mergeBB));
             ctx.builder.SetInsertPoint(cmpBB);
             llvm::Function* const strcmpFn = ctx.getFunction("strcmp", ctx.builder.getInt32Ty(),
                                                        {ptrTy(ctx), ptrTy(ctx)});
             llvm::Value* const r = ctx.builder.CreateCall(strcmpFn, {a, b});
             llvm::Value* const strEq = ctx.builder.CreateICmpEQ(r, ctx.builder.getInt32(0));
             llvm::BasicBlock* const cmpEnd = ctx.builder.GetInsertBlock();
-            ctx.builder.CreateBr(mergeBB);
+            static_cast<void>(ctx.builder.CreateBr(mergeBB));
             ctx.builder.SetInsertPoint(mergeBB);
             llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getInt1Ty(), 2, "leq");
             phi->addIncoming(ptrEq, nullEnd);
@@ -524,31 +524,31 @@ namespace ListImpl {
         llvm::Function* const pf = ctx.builder.GetInsertBlock()->getParent();
         llvm::Value* const resVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lidx_res");
         llvm::Value* const iVar   = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lidx_i");
-        ctx.builder.CreateStore(ctx.builder.getInt32(-1), resVar);
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(-1), resVar));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
         llvm::Value* const size = getSize(ctx, listPtr);
         auto* const head = llvm::BasicBlock::Create(ctx.context, "lidx_head", pf);
         auto* const body = llvm::BasicBlock::Create(ctx.context, "lidx_body", pf);
         auto* const hit  = llvm::BasicBlock::Create(ctx.context, "lidx_hit", pf);
         auto* const next = llvm::BasicBlock::Create(ctx.context, "lidx_next", pf);
         auto* const exit = llvm::BasicBlock::Create(ctx.context, "lidx_exit", pf);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(head);
         llvm::Value* const iVal   = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar, "i");
         llvm::Value* const resVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), resVar, "res");
         llvm::Value* const more = ctx.builder.CreateAnd(
             ctx.builder.CreateICmpSLT(iVal, size),
             ctx.builder.CreateICmpEQ(resVal, ctx.builder.getInt32(-1)));
-        ctx.builder.CreateCondBr(more, body, exit);
+        static_cast<void>(ctx.builder.CreateCondBr(more, body, exit));
         ctx.builder.SetInsertPoint(body);
         llvm::Value* const elem = ctx.builder.CreateLoad(elemType, slotPtr(ctx, listPtr, iVal, elemType), "elem");
-        ctx.builder.CreateCondBr(emitElemEq(ctx, elem, needle, elemType, elemTypeName), hit, next);
+        static_cast<void>(ctx.builder.CreateCondBr(emitElemEq(ctx, elem, needle, elemType, elemTypeName), hit, next));
         ctx.builder.SetInsertPoint(hit);
-        ctx.builder.CreateStore(iVal, resVar);
-        ctx.builder.CreateBr(next);
+        static_cast<void>(ctx.builder.CreateStore(iVal, resVar));
+        static_cast<void>(ctx.builder.CreateBr(next));
         ctx.builder.SetInsertPoint(next);
-        ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar));
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(exit);
         return ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), resVar, "lidx_result");
     }
@@ -558,28 +558,28 @@ namespace ListImpl {
         llvm::Function* const pf = ctx.builder.GetInsertBlock()->getParent();
         llvm::Value* const cntVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lcnt_c");
         llvm::Value* const iVar   = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lcnt_i");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), cntVar);
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), cntVar));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
         llvm::Value* const size = getSize(ctx, listPtr);
         auto* const head = llvm::BasicBlock::Create(ctx.context, "lcnt_head", pf);
         auto* const body = llvm::BasicBlock::Create(ctx.context, "lcnt_body", pf);
         auto* const inc  = llvm::BasicBlock::Create(ctx.context, "lcnt_inc", pf);
         auto* const next = llvm::BasicBlock::Create(ctx.context, "lcnt_next", pf);
         auto* const exit = llvm::BasicBlock::Create(ctx.context, "lcnt_exit", pf);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(head);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar, "i");
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, size), body, exit);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, size), body, exit));
         ctx.builder.SetInsertPoint(body);
         llvm::Value* const elem = ctx.builder.CreateLoad(elemType, slotPtr(ctx, listPtr, iVal, elemType), "elem");
-        ctx.builder.CreateCondBr(emitElemEq(ctx, elem, needle, elemType, elemTypeName), inc, next);
+        static_cast<void>(ctx.builder.CreateCondBr(emitElemEq(ctx, elem, needle, elemType, elemTypeName), inc, next));
         ctx.builder.SetInsertPoint(inc);
         llvm::Value* const c = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), cntVar, "c");
-        ctx.builder.CreateStore(ctx.builder.CreateAdd(c, ctx.builder.getInt32(1)), cntVar);
-        ctx.builder.CreateBr(next);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateAdd(c, ctx.builder.getInt32(1)), cntVar));
+        static_cast<void>(ctx.builder.CreateBr(next));
         ctx.builder.SetInsertPoint(next);
-        ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar));
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(exit);
         return ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), cntVar, "lcnt_result");
     }
@@ -592,31 +592,31 @@ namespace ListImpl {
         // data pointer each call, so a realloc mid-loop is safe.
         llvm::Value* const srcLen = getSize(ctx, srcPtr);
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lext_i");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
         auto* const head = llvm::BasicBlock::Create(ctx.context, "lext_head", pf);
         auto* const body = llvm::BasicBlock::Create(ctx.context, "lext_body", pf);
         auto* const exit = llvm::BasicBlock::Create(ctx.context, "lext_exit", pf);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(head);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar, "i");
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, srcLen), body, exit);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, srcLen), body, exit));
         ctx.builder.SetInsertPoint(body);
         llvm::Value* const elem = get(ctx, srcPtr, iVal, elemType);   // by-value copy
         // The copy is a second owner of the same referent: without this incref the appended
         // element dangles as soon as the source list is released (spec/61 §5.4).
         if (retainFnName != nullptr) {
             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
-            ctx.builder.CreateCall(ctx.getFunction(retainFnName, ctx.builder.getVoidTy(), {i8p}), { elem });
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(retainFnName, ctx.builder.getVoidTy(), {i8p}), { elem }));
         } else if (serNodes != nullptr && serNodesCount > 0) {
             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
             llvm::Value* const slot = getElementPtr(ctx, srcPtr, iVal, elemType);
-            ctx.builder.CreateCall(ctx.getFunction("aiml_ser_retain", ctx.builder.getVoidTy(),
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_retain", ctx.builder.getVoidTy(),
                 {i8p, i8p, ctx.builder.getInt32Ty()}),
-                { slot, serNodes, ctx.builder.getInt32(serNodesCount) });
+                { slot, serNodes, ctx.builder.getInt32(serNodesCount) }));
         }
         push(ctx, dstPtr, elem);
-        ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar));
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(exit);
     }
 
@@ -625,26 +625,26 @@ namespace ListImpl {
         llvm::Value* const size = getSize(ctx, listPtr);
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lrev_i");
         llvm::Value* const jVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lrev_j");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
-        ctx.builder.CreateStore(ctx.builder.CreateSub(size, ctx.builder.getInt32(1)), jVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateSub(size, ctx.builder.getInt32(1)), jVar));
         auto* const head = llvm::BasicBlock::Create(ctx.context, "lrev_head", pf);
         auto* const body = llvm::BasicBlock::Create(ctx.context, "lrev_body", pf);
         auto* const exit = llvm::BasicBlock::Create(ctx.context, "lrev_exit", pf);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(head);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar, "i");
         llvm::Value* const jVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), jVar, "j");
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, jVal), body, exit);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, jVal), body, exit));
         ctx.builder.SetInsertPoint(body);
         llvm::Value* const pi = slotPtr(ctx, listPtr, iVal, elemType);
         llvm::Value* const pj = slotPtr(ctx, listPtr, jVal, elemType);
         llvm::Value* const vi = ctx.builder.CreateLoad(elemType, pi, "vi");
         llvm::Value* const vj = ctx.builder.CreateLoad(elemType, pj, "vj");
-        ctx.builder.CreateStore(vj, pi);
-        ctx.builder.CreateStore(vi, pj);
-        ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar);
-        ctx.builder.CreateStore(ctx.builder.CreateSub(jVal, ctx.builder.getInt32(1)), jVar);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateStore(vj, pi));
+        static_cast<void>(ctx.builder.CreateStore(vi, pj));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateSub(jVal, ctx.builder.getInt32(1)), jVar));
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(exit);
     }
 
@@ -668,8 +668,8 @@ namespace ListImpl {
         if (kind == 0) { return; }
         llvm::Type* const p = llvm::PointerType::get(ctx.context, 0);
         llvm::Type* const i32 = ctx.builder.getInt32Ty();
-        ctx.builder.CreateCall(ctx.getFunction("aiml_list_sort", ctx.builder.getVoidTy(), {p, i32, i32}),
-                               {listPtr, ctx.builder.getInt32(kind), ctx.builder.getInt32(descending ? 1 : 0)});
+        static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_list_sort", ctx.builder.getVoidTy(), {p, i32, i32}),
+                               {listPtr, ctx.builder.getInt32(kind), ctx.builder.getInt32(descending ? 1 : 0)}));
     }
 
     void shuffle(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType) {
@@ -679,14 +679,14 @@ namespace ListImpl {
                                                 {ctx.builder.getInt32Ty(), ctx.builder.getInt32Ty()});
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lshf_i");
         // Fisher-Yates: for i = size-1; i >= 1; i-- : j = rand[0,i]; swap(i,j)
-        ctx.builder.CreateStore(ctx.builder.CreateSub(size, ctx.builder.getInt32(1)), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateSub(size, ctx.builder.getInt32(1)), iVar));
         auto* const head = llvm::BasicBlock::Create(ctx.context, "lshf_head", pf);
         auto* const body = llvm::BasicBlock::Create(ctx.context, "lshf_body", pf);
         auto* const exit = llvm::BasicBlock::Create(ctx.context, "lshf_exit", pf);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(head);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar, "i");
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpSGE(iVal, ctx.builder.getInt32(1)), body, exit);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSGE(iVal, ctx.builder.getInt32(1)), body, exit));
         ctx.builder.SetInsertPoint(body);
         // j = random_int(0, i+1)  → inclusive [0, i]
         llvm::Value* const hi = ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1));
@@ -695,10 +695,10 @@ namespace ListImpl {
         llvm::Value* const pj = slotPtr(ctx, listPtr, jVal, elemType);
         llvm::Value* const vi = ctx.builder.CreateLoad(elemType, pi, "vi");
         llvm::Value* const vj = ctx.builder.CreateLoad(elemType, pj, "vj");
-        ctx.builder.CreateStore(vj, pi);
-        ctx.builder.CreateStore(vi, pj);
-        ctx.builder.CreateStore(ctx.builder.CreateSub(iVal, ctx.builder.getInt32(1)), iVar);
-        ctx.builder.CreateBr(head);
+        static_cast<void>(ctx.builder.CreateStore(vj, pi));
+        static_cast<void>(ctx.builder.CreateStore(vi, pj));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateSub(iVal, ctx.builder.getInt32(1)), iVar));
+        static_cast<void>(ctx.builder.CreateBr(head));
         ctx.builder.SetInsertPoint(exit);
     }
 

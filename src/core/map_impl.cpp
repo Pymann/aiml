@@ -41,11 +41,11 @@ namespace MapImpl {
 
         // 1. Set Size = 0
         llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(structType, mapPtr, 0, "sizePtr");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr));
 
         // 2. Set Capacity
         llvm::Value* const capPtr = ctx.builder.CreateStructGEP(structType, mapPtr, 1, "capPtr");
-        ctx.builder.CreateStore(ctx.builder.getInt32(initialCapacity), capPtr);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(initialCapacity), capPtr));
 
         // All size arithmetic uses size_t (i64 on x86_64, i32 on wasm32) so
         // the malloc/calloc call signatures match. Hardcoded i64 silently
@@ -61,7 +61,7 @@ namespace MapImpl {
             {capValSz, llvm::ConstantInt::get(sz, 1)});
 
         llvm::Value* const occMember = ctx.builder.CreateStructGEP(structType, mapPtr, 2, "occPtr");
-        ctx.builder.CreateStore(occupiedPtr, occMember);
+        static_cast<void>(ctx.builder.CreateStore(occupiedPtr, occMember));
 
         // 4. Alloc Keys
         llvm::Value* const keyOne = ctx.builder.CreateConstInBoundsGEP1_32(
@@ -74,7 +74,7 @@ namespace MapImpl {
         llvm::Value* const keysPtr       = keysPtrRaw;
 
         llvm::Value* const keysMember = ctx.builder.CreateStructGEP(structType, mapPtr, 3, "keysPtr");
-        ctx.builder.CreateStore(keysPtr, keysMember);
+        static_cast<void>(ctx.builder.CreateStore(keysPtr, keysMember));
 
         // 5. Alloc Values
         llvm::Value* const valOne = ctx.builder.CreateConstInBoundsGEP1_32(
@@ -85,7 +85,7 @@ namespace MapImpl {
         llvm::Value* const valsPtr       = ctx.builder.CreateCall(mallocFunc, {valsSizeTotal});
         
         llvm::Value* const dataPtrMember = ctx.builder.CreateStructGEP(structType, mapPtr, 4, "valsPtr");
-        ctx.builder.CreateStore(valsPtr, dataPtrMember);
+        static_cast<void>(ctx.builder.CreateStore(valsPtr, dataPtrMember));
     }
     
     llvm::Value* compareKeys(CompilerContext& ctx, llvm::Value* k1, llvm::Value* k2, llvm::Type* keyType) {
@@ -125,7 +125,7 @@ namespace MapImpl {
         llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Value* const asP = v->getType() == i8p ? v : ctx.builder.CreateBitCast(v, i8p);
         llvm::Function* const dec = ctx.getFunction("aiml_str_decref", ctx.builder.getVoidTy(), {i8p});
-        ctx.builder.CreateCall(dec, { asP });
+        static_cast<void>(ctx.builder.CreateCall(dec, { asP }));
     }
 
     // Release the value stored in valSlot per relKind (see map_impl.h).
@@ -134,8 +134,8 @@ namespace MapImpl {
         if (relKind == 0 || (relDesc == nullptr && relKind != 3 && relKind != 6)) { return; }
         auto* const i8p = llvm::PointerType::get(ctx.context, 0);
         if (relKind == 6) {   // owning interface fat pointer {obj, vtable}
-            ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
-                {i8p, ctx.builder.getInt32Ty()}), { valSlot, ctx.builder.getInt32(relN) });
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
+                {i8p, ctx.builder.getInt32Ty()}), { valSlot, ctx.builder.getInt32(relN) }));
             return;
         }
         if (relKind == 3 && valType->isPointerTy()) {
@@ -144,22 +144,22 @@ namespace MapImpl {
             llvm::Function* const fn = ctx.builder.GetInsertBlock()->getParent();
             llvm::BasicBlock* const relBB = llvm::BasicBlock::Create(ctx.context, "map_box_rel", fn);
             llvm::BasicBlock* const doneBB = llvm::BasicBlock::Create(ctx.context, "map_box_done", fn);
-            ctx.builder.CreateCondBr(ctx.builder.CreateIsNotNull(box), relBB, doneBB);
+            static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateIsNotNull(box), relBB, doneBB));
             ctx.builder.SetInsertPoint(relBB);
-            if (relDesc != nullptr) { ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
-                {i8p, i8p, ctx.builder.getInt32Ty()}), { box, relDesc, ctx.builder.getInt32(relN) }); }
-            ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p}), { box });
-            ctx.builder.CreateBr(doneBB);
+            if (relDesc != nullptr) { static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
+                {i8p, i8p, ctx.builder.getInt32Ty()}), { box, relDesc, ctx.builder.getInt32(relN) })); }
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p}), { box }));
+            static_cast<void>(ctx.builder.CreateBr(doneBB));
             ctx.builder.SetInsertPoint(doneBB);
             return;
         }
         if (relKind == 1) {
-            ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
-                {i8p, i8p, ctx.builder.getInt32Ty()}), { valSlot, relDesc, ctx.builder.getInt32(relN) });
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
+                {i8p, i8p, ctx.builder.getInt32Ty()}), { valSlot, relDesc, ctx.builder.getInt32(relN) }));
         } else if (relKind == 2 && valType->isPointerTy()) {
             llvm::Value* const v = ctx.builder.CreateLoad(valType, valSlot, "map_rel_obj");
-            ctx.builder.CreateCall(ctx.getFunction("aiml_model_decref", ctx.builder.getVoidTy(),
-                {i8p, i8p, ctx.builder.getInt32Ty()}), { v, relDesc, ctx.builder.getInt32(relN) });
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_model_decref", ctx.builder.getVoidTy(),
+                {i8p, i8p, ctx.builder.getInt32Ty()}), { v, relDesc, ctx.builder.getInt32(relN) }));
         }
     }
 
@@ -188,14 +188,14 @@ namespace MapImpl {
         llvm::BasicBlock* const endBB = llvm::BasicBlock::Create(ctx.context, "put_end", parentFunc);
         
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "i_put");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
 
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
 
         ctx.builder.SetInsertPoint(loopBB);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar);
         llvm::Value* const cond = ctx.builder.CreateICmpSLT(iVal, sizeVal);
-        ctx.builder.CreateCondBr(cond, checkBB, notFoundBB);
+        static_cast<void>(ctx.builder.CreateCondBr(cond, checkBB, notFoundBB));
 
         ctx.builder.SetInsertPoint(checkBB);
         // Load key[i]
@@ -204,12 +204,12 @@ namespace MapImpl {
         
         // Compare
         llvm::Value* const code = compareKeys(ctx, keyVal, existingKey, keyType);
-        ctx.builder.CreateCondBr(code, foundBB, nextIterBB);
+        static_cast<void>(ctx.builder.CreateCondBr(code, foundBB, nextIterBB));
         
         ctx.builder.SetInsertPoint(nextIterBB);
         llvm::Value* const nextI = ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(nextI, iVar);
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateStore(nextI, iVar));
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
 
         // Found: Update Value. The key already exists (map-owned) — leave it. For a string value
         // the map owns the old value → decref it before overwriting with a fresh dup (§8).
@@ -221,8 +221,8 @@ namespace MapImpl {
         }
         // spec/61 §5.5 replace-old: the new value is already secured → always release the old one.
         releaseValSlot(ctx, valSlot, valType, relDesc, relN, relKind);
-        ctx.builder.CreateStore(dupIfString(ctx, valVal, valIsString), valSlot);
-        ctx.builder.CreateBr(endBB);
+        static_cast<void>(ctx.builder.CreateStore(dupIfString(ctx, valVal, valIsString), valSlot));
+        static_cast<void>(ctx.builder.CreateBr(endBB));
 
         // Not Found: Append
         ctx.builder.SetInsertPoint(notFoundBB);
@@ -232,7 +232,7 @@ namespace MapImpl {
         llvm::BasicBlock* const appendBB = llvm::BasicBlock::Create(ctx.context, "put_append", parentFunc);
         
         llvm::Value* const isFull = ctx.builder.CreateICmpEQ(sizeVal, capVal);
-        ctx.builder.CreateCondBr(isFull, growBB, appendBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isFull, growBB, appendBB));
         
         ctx.builder.SetInsertPoint(growBB);
         // Simple grow: Realloc keys and values
@@ -241,7 +241,7 @@ namespace MapImpl {
         llvm::Value* const newCap = ctx.builder.CreateSelect(
             ctx.builder.CreateICmpSGT(doubled, ctx.builder.getInt32(3)),
             doubled, ctx.builder.getInt32(4), "growCap");
-        ctx.builder.CreateStore(newCap, capPtr);
+        static_cast<void>(ctx.builder.CreateStore(newCap, capPtr));
         
         // Use target's size_t for realloc/ptrToInt arithmetic.
         llvm::Type* const sz = ctx.getSizeType();
@@ -256,7 +256,7 @@ namespace MapImpl {
         llvm::Value* const keysMember = ctx.builder.CreateStructGEP(mapType, mapPtr, 3);
         llvm::Value* const oldKeys = ctx.builder.CreateLoad(llvm::PointerType::get(ctx.context, 0), keysMember);
         llvm::Value* const newKeys = ctx.builder.CreateCall(reallocFunc, {oldKeys, newKeysSize});
-        ctx.builder.CreateStore(newKeys, keysMember);
+        static_cast<void>(ctx.builder.CreateStore(newKeys, keysMember));
 
         // Values realloc
         llvm::Value* const valOne = ctx.builder.CreateConstInBoundsGEP1_32(valType, llvm::Constant::getNullValue(valType->getPointerTo()), 1);
@@ -266,9 +266,9 @@ namespace MapImpl {
         llvm::Value* const valsMember = ctx.builder.CreateStructGEP(mapType, mapPtr, 4);
         llvm::Value* const oldVals = ctx.builder.CreateLoad(llvm::PointerType::get(ctx.context, 0), valsMember);
         llvm::Value* const newVals = ctx.builder.CreateCall(reallocFunc, {oldVals, newValsSize});
-        ctx.builder.CreateStore(newVals, valsMember);
+        static_cast<void>(ctx.builder.CreateStore(newVals, valsMember));
         
-        ctx.builder.CreateBr(appendBB);
+        static_cast<void>(ctx.builder.CreateBr(appendBB));
         
         ctx.builder.SetInsertPoint(appendBB);
         // Reload bases
@@ -282,15 +282,15 @@ namespace MapImpl {
         // so the caller's local/temp is a pure borrow that frees on its own scope-drop.
         const bool keyIsStr = keyType->isPointerTy();
         llvm::Value* const keyDest = ctx.builder.CreateInBoundsGEP(keyType, keysBase, sizeVal);
-        ctx.builder.CreateStore(dupIfString(ctx, keyVal, keyIsStr), keyDest);
+        static_cast<void>(ctx.builder.CreateStore(dupIfString(ctx, keyVal, keyIsStr), keyDest));
 
         llvm::Value* const valDest = ctx.builder.CreateInBoundsGEP(valType, valsBase, sizeVal);
-        ctx.builder.CreateStore(dupIfString(ctx, valVal, valIsString), valDest);
+        static_cast<void>(ctx.builder.CreateStore(dupIfString(ctx, valVal, valIsString), valDest));
 
         llvm::Value* const newSize = ctx.builder.CreateAdd(sizeVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(newSize, sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(newSize, sizePtr));
         
-        ctx.builder.CreateBr(endBB);
+        static_cast<void>(ctx.builder.CreateBr(endBB));
         
         ctx.builder.SetInsertPoint(endBB);
     }
@@ -310,21 +310,21 @@ namespace MapImpl {
         llvm::BasicBlock* const endBB = llvm::BasicBlock::Create(ctx.context, "get_end", parentFunc);
         
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "i_get");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
         
         // Result var
         llvm::Type* const resTy = slotAddr ? llvm::PointerType::get(ctx.context, 0) : valType;
         llvm::Value* const resVar = ctx.createEntryAlloca(resTy, "res_get");
         // Default value: 0 or empty string?
         // use generic null
-        ctx.builder.CreateStore(llvm::Constant::getNullValue(resTy), resVar);
+        static_cast<void>(ctx.builder.CreateStore(llvm::Constant::getNullValue(resTy), resVar));
 
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
         
         ctx.builder.SetInsertPoint(loopBB);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar);
         llvm::Value* const cond = ctx.builder.CreateICmpSLT(iVal, sizeVal);
-        ctx.builder.CreateCondBr(cond, checkBB, endBB); // If not found, go to end (returns default)
+        static_cast<void>(ctx.builder.CreateCondBr(cond, checkBB, endBB)); // If not found, go to end (returns default)
 
         ctx.builder.SetInsertPoint(checkBB);
         llvm::Value* const keySlot = ctx.builder.CreateInBoundsGEP(keyType, keysPtr, iVal);
@@ -333,18 +333,18 @@ namespace MapImpl {
         llvm::Value* const code = compareKeys(ctx, keyVal, existingKey, keyType);
         
         llvm::BasicBlock* const nextIterBB = llvm::BasicBlock::Create(ctx.context, "get_next", parentFunc);
-        ctx.builder.CreateCondBr(code, foundBB, nextIterBB);
+        static_cast<void>(ctx.builder.CreateCondBr(code, foundBB, nextIterBB));
         
         ctx.builder.SetInsertPoint(foundBB);
         llvm::Value* const valSlot = ctx.builder.CreateInBoundsGEP(valType, valsPtr, iVal);
         llvm::Value* const val = slotAddr ? valSlot : ctx.builder.CreateLoad(valType, valSlot);
-        ctx.builder.CreateStore(val, resVar);
-        ctx.builder.CreateBr(endBB);
+        static_cast<void>(ctx.builder.CreateStore(val, resVar));
+        static_cast<void>(ctx.builder.CreateBr(endBB));
         
         ctx.builder.SetInsertPoint(nextIterBB);
         llvm::Value* const nextI = ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(nextI, iVar);
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateStore(nextI, iVar));
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
         
         ctx.builder.SetInsertPoint(endBB);
         return ctx.builder.CreateLoad(resTy, resVar, "get_res");
@@ -363,18 +363,18 @@ namespace MapImpl {
         llvm::BasicBlock* const endBB = llvm::BasicBlock::Create(ctx.context, "cont_end", parentFunc);
         
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "i_cont");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
         
         // Result i1
         llvm::Value* const resVar = ctx.createEntryAlloca(ctx.builder.getInt1Ty(), "res_cont");
-        ctx.builder.CreateStore(ctx.builder.getInt1(false), resVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt1(false), resVar));
         
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
         
         ctx.builder.SetInsertPoint(loopBB);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar);
         llvm::Value* const cond = ctx.builder.CreateICmpSLT(iVal, sizeVal);
-        ctx.builder.CreateCondBr(cond, checkBB, endBB);
+        static_cast<void>(ctx.builder.CreateCondBr(cond, checkBB, endBB));
         
         ctx.builder.SetInsertPoint(checkBB);
         llvm::Value* const keySlot = ctx.builder.CreateInBoundsGEP(keyType, keysPtr, iVal);
@@ -382,16 +382,16 @@ namespace MapImpl {
         llvm::Value* const code = compareKeys(ctx, keyVal, existingKey, keyType);
         
         llvm::BasicBlock* const nextIterBB = llvm::BasicBlock::Create(ctx.context, "cont_next", parentFunc);
-        ctx.builder.CreateCondBr(code, foundBB, nextIterBB);
+        static_cast<void>(ctx.builder.CreateCondBr(code, foundBB, nextIterBB));
         
         ctx.builder.SetInsertPoint(foundBB);
-        ctx.builder.CreateStore(ctx.builder.getInt1(true), resVar);
-        ctx.builder.CreateBr(endBB);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt1(true), resVar));
+        static_cast<void>(ctx.builder.CreateBr(endBB));
         
         ctx.builder.SetInsertPoint(nextIterBB);
         llvm::Value* const nextI = ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(nextI, iVar);
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateStore(nextI, iVar));
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
         
         ctx.builder.SetInsertPoint(endBB);
         return ctx.builder.CreateLoad(ctx.builder.getInt1Ty(), resVar);
@@ -416,12 +416,12 @@ namespace MapImpl {
         llvm::BasicBlock* const endBB  = llvm::BasicBlock::Create(ctx.context, "clr_end", parentFunc);
 
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "i_clr");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
 
         ctx.builder.SetInsertPoint(loopBB);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar);
-        ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, sizeVal), bodyBB, endBB);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(iVal, sizeVal), bodyBB, endBB));
 
         ctx.builder.SetInsertPoint(bodyBB);
         if (keyIsString) {
@@ -431,12 +431,12 @@ namespace MapImpl {
         llvm::Value* const valSlot = ctx.builder.CreateInBoundsGEP(valType, valsPtr, iVal);
         if (valIsString) { decrefIfString(ctx, ctx.builder.CreateLoad(valType, valSlot), true); }
         releaseValSlot(ctx, valSlot, valType, relDesc, relN, relKind);
-        ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar);
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar));
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
 
         ctx.builder.SetInsertPoint(endBB);
         // Capacity and buffer stay: the map is immediately usable again afterwards.
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), sizePtr));
     }
 
     void remove(CompilerContext& ctx, llvm::Value* mapPtr, llvm::Value* keyVal, llvm::Type* valType, llvm::StructType* mapType, bool valIsString,
@@ -456,14 +456,14 @@ namespace MapImpl {
         llvm::BasicBlock* const endBB = llvm::BasicBlock::Create(ctx.context, "rm_end", parentFunc);
         
         llvm::Value* const iVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "i_rm");
-        ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iVar));
 
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
 
         ctx.builder.SetInsertPoint(loopBB);
         llvm::Value* const iVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), iVar);
         llvm::Value* const cond = ctx.builder.CreateICmpSLT(iVal, sizeVal);
-        ctx.builder.CreateCondBr(cond, checkBB, endBB);
+        static_cast<void>(ctx.builder.CreateCondBr(cond, checkBB, endBB));
 
         ctx.builder.SetInsertPoint(checkBB);
         llvm::Value* const keySlot = ctx.builder.CreateInBoundsGEP(keyType, keysPtr, iVal);
@@ -471,7 +471,7 @@ namespace MapImpl {
         llvm::Value* const code = compareKeys(ctx, keyVal, existingKey, keyType);
         
         llvm::BasicBlock* const nextIterBB = llvm::BasicBlock::Create(ctx.context, "rm_next", parentFunc);
-        ctx.builder.CreateCondBr(code, foundBB, nextIterBB);
+        static_cast<void>(ctx.builder.CreateCondBr(code, foundBB, nextIterBB));
 
         ctx.builder.SetInsertPoint(foundBB);
         // Found: the map owns the removed string key/value → decref them before the slot is
@@ -503,7 +503,7 @@ namespace MapImpl {
         llvm::Function* const memmoveFunc = ctx.getFunction("memmove", llvm::PointerType::get(ctx.context, 0),
              {llvm::PointerType::get(ctx.context, 0), llvm::PointerType::get(ctx.context, 0), sz});
 
-        ctx.builder.CreateCall(memmoveFunc, {keyDest, keySrc, keyBytes});
+        static_cast<void>(ctx.builder.CreateCall(memmoveFunc, {keyDest, keySrc, keyBytes}));
 
         // Move Values
         llvm::Value* const valDest = ctx.builder.CreateInBoundsGEP(valType, valsPtr, iVal);
@@ -513,19 +513,19 @@ namespace MapImpl {
         llvm::Value* const elemsSize = ctx.builder.CreatePtrToInt(valOne, sz);
         llvm::Value* const valBytes = ctx.builder.CreateMul(ctx.builder.CreateZExtOrTrunc(count, sz), elemsSize);
         
-        ctx.builder.CreateCall(memmoveFunc, {valDest, valSrc, valBytes});
+        static_cast<void>(ctx.builder.CreateCall(memmoveFunc, {valDest, valSrc, valBytes}));
         
         // Decrement Size
         llvm::Value* const newSize = ctx.builder.CreateSub(sizeVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(newSize, sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(newSize, sizePtr));
         
-        ctx.builder.CreateBr(endBB);
+        static_cast<void>(ctx.builder.CreateBr(endBB));
         
         ctx.builder.SetInsertPoint(nextIterBB);
         // RECALCULATE nextI here because nextIdx from foundBB does not dominate this block!
         llvm::Value* const nextI = ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1));
-        ctx.builder.CreateStore(nextI, iVar); // i++
-        ctx.builder.CreateBr(loopBB);
+        static_cast<void>(ctx.builder.CreateStore(nextI, iVar)); // i++
+        static_cast<void>(ctx.builder.CreateBr(loopBB));
         
         ctx.builder.SetInsertPoint(endBB);
     }

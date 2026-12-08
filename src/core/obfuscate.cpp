@@ -283,7 +283,7 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
                 llvm::Value* d = cb.CreateXor(prod, llvm::ConstantInt::get(i64, static_cast<uint64_t>(rng())), "obf.d");
                 d = cb.CreateMul(d, llvm::ConstantInt::get(i64, (static_cast<uint64_t>(rng()) | 1)), "obf.d2");
                 cb.CreateStore(d, g)->setVolatile(true);
-                cb.CreateBr(cont);
+                static_cast<void>(cb.CreateBr(cont));
             }
 
             // Replace `br cont` with `br p, cold, cont`, weighted so cold is

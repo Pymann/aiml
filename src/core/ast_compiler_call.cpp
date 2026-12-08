@@ -401,7 +401,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         if (ev == nullptr) { return nullptr; }
                         llvm::Value* const evRaw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(ev));
                         llvm::Value* const tmp = ctx.createEntryAlloca(evRaw->getType(), "gi_export");
-                        ctx.builder.CreateStore(evRaw, tmp);
+                        static_cast<void>(ctx.builder.CreateStore(evRaw, tmp));
                         Symbol exSym;
                         exSym.typeName = ifaceType;
                         exSym.ir_alloca_inst = ctx.ir_gen->wrap(tmp);
@@ -622,7 +622,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 }
                 if (key == "env" && v->getType()->isStructTy()) {
                     llvm::AllocaInst* tmp = ctx.createEntryAlloca(v->getType());
-                    ctx.builder.CreateStore(v, tmp);
+                    static_cast<void>(ctx.builder.CreateStore(v, tmp));
                     v = tmp;
                 }
                 if (key == "timeout" && v->getType()->isIntegerTy() && !v->getType()->isIntegerTy(32)) {
@@ -656,7 +656,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(mv));
                     if (v->getType()->isStructTy()) {
                         llvm::AllocaInst* const tmp = ctx.createEntryAlloca(v->getType());
-                        ctx.builder.CreateStore(v, tmp);
+                        static_cast<void>(ctx.builder.CreateStore(v, tmp));
                         v = tmp;
                     }
                     if (v->getType()->isPointerTy()) { ctx.exeOpts.model = v; }
@@ -850,7 +850,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
             ctx.currentCall = prevCall;
             for (llvm::Value* hv : bufTempHandles) {
                 llvm::Type* const i8pt = ctx.builder.getInt8Ty()->getPointerTo();
-                ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_release", ctx.builder.getVoidTy(), {i8pt}), {hv});
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_release", ctx.builder.getVoidTy(), {i8pt}), {hv}));
             }
             if (baseName == "gl" && (methodName == "draw_elements_instanced"
                 || methodName == "create_buffer" || methodName == "create_buffer_dynamic"
@@ -863,7 +863,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                             llvm::Value* const slot = fs->ir_alloca_inst
                                 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(fs->ir_alloca_inst)) : fs->alloca_inst;
                             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
-                            if (slot != nullptr) { ctx.builder.CreateStore(llvm::ConstantPointerNull::get(i8p), slot); }
+                            if (slot != nullptr) { static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(i8p), slot)); }
                         }
                     }
                 }
@@ -1003,12 +1003,12 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                  llvm::Function* const itFree = ctx.getFunction("aiml_iter_free", ctx.builder.getVoidTy(), {i8p});
                  llvm::Value* itPtr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
                  if (itPtr->getType() != i8p) { itPtr = ctx.builder.CreateBitCast(itPtr, i8p); }
-                 ctx.builder.CreateCall(itFree, {itPtr});
+                 static_cast<void>(ctx.builder.CreateCall(itFree, {itPtr}));
                  // spec/61 class 4: early release → null the slot so the owner drop is a no-op.
                  llvm::Value* const itSlot = itSym->ir_alloca_inst
                      ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(itSym->ir_alloca_inst)) : itSym->alloca_inst;
                  if (itSlot != nullptr && itVarE->name.find('.') == std::string::npos) {
-                     ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), itSlot);
+                     static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), itSlot));
                  }
                  return ctx.ir_gen->getInt32(0);
              }
@@ -1021,10 +1021,10 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                  llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
                  llvm::Value* dp = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
                  if (dp->getType() != i8p) { dp = ctx.builder.CreateBitCast(dp, i8p); }
-                 ctx.builder.CreateCall(ctx.getFunction("aiml_darr_free", ctx.builder.getVoidTy(), {i8p}), {dp});
+                 static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_darr_free", ctx.builder.getVoidTy(), {i8p}), {dp}));
                  llvm::Value* const dSlot = dvSym->ir_alloca_inst
                      ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(dvSym->ir_alloca_inst)) : dvSym->alloca_inst;
-                 if (dSlot != nullptr) { ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), dSlot); }
+                 if (dSlot != nullptr) { static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), dSlot)); }
                  return ctx.ir_gen->getInt32(0);
              }
          }
@@ -1075,21 +1075,21 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                      // spec/58: a classgroup owns heap instances but has no ser descriptor — run its
                      // synthesized __dtor to release them (recurses into subgroups) before the shell free.
                      llvm::Function* const dtor = ctx.module().getFunction(boxed + "___dtor");
-                     if (dtor != nullptr) { ctx.builder.CreateCall(dtor, { ptrVal }); }
+                     if (dtor != nullptr) { static_cast<void>(ctx.builder.CreateCall(dtor, { ptrVal })); }
                  } else {
                      auto bi = ctx.classes.find(boxed);
                      if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar
                          && bi->second.type != nullptr && ctx.cascadeClasses.count(boxed) == 0) {
                          llvm::Function* const dfree = ctx.getFunction("aiml_ser_free_decoded",
                              ctx.builder.getVoidTy(), {i8p, i8p, ctx.builder.getInt32Ty()});
-                         ctx.builder.CreateCall(dfree, { ptrVal,
+                         static_cast<void>(ctx.builder.CreateCall(dfree, { ptrVal,
                              static_cast<llvm::Value*>(bi->second.serNodesVar),
-                             ctx.builder.getInt32(bi->second.serNodesCount) });
+                             ctx.builder.getInt32(bi->second.serNodesCount) }));
                      }
                  }
              }
          }
-         ctx.builder.CreateCall(freeFunc, {ptrVal});
+         static_cast<void>(ctx.builder.CreateCall(freeFunc, {ptrVal}));
          // spec/61 §6.1 (memV3): `free` is an EARLY release — null the slot so the scope-default
          // drop (kind 4/7, null-safe) becomes a no-op instead of double-freeing. Only when the
          // operand is a plain local we can address. (Under memV3 the `free:` node only exists at
@@ -1103,8 +1103,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                              ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(fs->ir_alloca_inst))
                              : fs->alloca_inst;
                          auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
-                         if (slot != nullptr) { ctx.builder.CreateStore(
-                             llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), slot); }
+                         if (slot != nullptr) { static_cast<void>(ctx.builder.CreateStore(
+                             llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), slot)); }
                      }
                  }
              }
@@ -1474,11 +1474,11 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             sym->ir_alloca_inst != nullptr ? sym->ir_alloca_inst : ctx.ir_gen->wrap(sym->alloca_inst)));
         llvm::Value* const rawPtr = ctx.builder.CreateLoad(i8p, ptrAlloca, "darr_free_ptr");
         // spec/71 §6: the allocation starts at the length header in front of the elements.
-        ctx.builder.CreateCall(ctx.getFunction("aiml_darr_free", ctx.builder.getVoidTy(), {i8p}), {rawPtr});
+        static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_darr_free", ctx.builder.getVoidTy(), {i8p}), {rawPtr}));
         // spec/61 §5.6 (memV3): `.free` is an EARLY release — null the slot so the Class-4
         // scope-default drop (kind 9) becomes a null no-op (free(NULL)), preventing a double free.
         if (ctx.memV3) {
-            ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), ptrAlloca);
+            static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), ptrAlloca));
         }
         return ctx.ir_gen->getInt32(0);
     }
@@ -1756,7 +1756,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 if ((className == "gl_texture" || className == "gl_cubemap" || className == "gl_timer_query" || className == "gl_buffer" || className == "gl_vao") && methodName == "free" && classIt->second.preLoadBase
                     && (llvm::isa<llvm::AllocaInst>(rawAlloca) || llvm::isa<llvm::GetElementPtrInst>(rawAlloca)
                         || llvm::isa<llvm::GlobalVariable>(rawAlloca))) {
-                    ctx.builder.CreateStore(llvm::ConstantPointerNull::get(ctx.builder.getPtrTy()), rawAlloca);
+                    static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(ctx.builder.getPtrTy()), rawAlloca));
                 }
                 return res;
             }
@@ -1799,7 +1799,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                         if (fn == nullptr) { fn = llvm::Function::Create(
                             llvm::FunctionType::get(ctx.builder.getVoidTy(), {i8p, i8p, i8p}, false),
                             llvm::Function::ExternalLinkage, "aiml_http_map_put", ctx.module()); }
-                        ctx.builder.CreateCall(fn, {fieldVal, argRaw[0], argRaw[1]});
+                        static_cast<void>(ctx.builder.CreateCall(fn, {fieldVal, argRaw[0], argRaw[1]}));
                         return nullptr;
                     } else if (subMethod == "get" && argRaw.size() >= 1) {
                         llvm::Function* fn = ctx.module().getFunction("aiml_http_map_get");
@@ -1878,12 +1878,12 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* const elemPtr  = ctx.builder.CreateInBoundsGEP(ctx.builder.getInt8Ty(), dataPtr,
                                         ctx.builder.CreateZExt(newBytes, ctx.builder.getInt64Ty()), "pop_ptr");
             llvm::Value* const val = ctx.builder.CreateLoad(elemTy, elemPtr, "pop_val");
-            ctx.builder.CreateStore(newBytes, szPtr);
+            static_cast<void>(ctx.builder.CreateStore(newBytes, szPtr));
             // the write and read cursors never point past the data
             for (unsigned fi : {2U, 3U}) {
                 llvm::Value* const cp = ctx.builder.CreateStructGEP(bufTy, buf, fi, "cur_ptr");
                 llvm::Value* const cv = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), cp, "cur");
-                ctx.builder.CreateStore(ctx.builder.CreateSelect(ctx.builder.CreateICmpSGT(cv, newBytes), newBytes, cv), cp);
+                static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateSelect(ctx.builder.CreateICmpSGT(cv, newBytes), newBytes, cv), cp));
             }
             return ctx.ir_gen->wrap(val);
 
@@ -1904,7 +1904,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             // Spill it to a temporary so size and data are read through a pointer.
             if (src != nullptr && !src->getType()->isPointerTy()) {
                 llvm::Value* const tmp = ctx.builder.CreateAlloca(src->getType(), nullptr, "append_src");
-                ctx.builder.CreateStore(src, tmp);
+                static_cast<void>(ctx.builder.CreateStore(src, tmp));
                 src = tmp;
             }
             llvm::Value* const srcSzPtr  = ctx.builder.CreateStructGEP(bufTy, src, 0, "src_sz_ptr");
@@ -1925,14 +1925,14 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             }
             llvm::Value* const dstPtr    = ctx.builder.CreateInBoundsGEP(ctx.builder.getInt8Ty(), dataPtr, ctx.builder.CreateZExtOrTrunc(wIdx, ctx.getSizeType()), "dst_ptr");
             llvm::Function* const mcf    = ctx.getFunction("memcpy", ptrTy, {ptrTy, ptrTy, ctx.getSizeType()});
-            ctx.builder.CreateCall(mcf, {dstPtr, srcData, ctx.builder.CreateZExtOrTrunc(srcSz, ctx.getSizeType())});
+            static_cast<void>(ctx.builder.CreateCall(mcf, {dstPtr, srcData, ctx.builder.CreateZExtOrTrunc(srcSz, ctx.getSizeType())}));
             // Update write index and size
             llvm::Value* const newW = ctx.builder.CreateAdd(wIdx, srcSz, "new_w");
-            ctx.builder.CreateStore(newW, wIdxPtr);
+            static_cast<void>(ctx.builder.CreateStore(newW, wIdxPtr));
             llvm::Value* const szPtr  = ctx.builder.CreateStructGEP(bufTy, buf, 0, "sz_ptr");
             llvm::Value* const curSz  = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), szPtr, "cur_sz");
             llvm::Value* const newSz  = ctx.builder.CreateSelect(ctx.builder.CreateICmpSGT(newW, curSz), newW, curSz);
-            ctx.builder.CreateStore(newSz, szPtr);
+            static_cast<void>(ctx.builder.CreateStore(newSz, szPtr));
             return ctx.ir_gen->getInt32(0);
 
         } else {
@@ -1969,12 +1969,12 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         llvm::BasicBlock* const nullBB  = llvm::BasicBlock::Create(ctx.context, "to_int_null_bb", parent);
         llvm::BasicBlock* const okBB    = llvm::BasicBlock::Create(ctx.context, "to_int_ok",      parent);
         llvm::BasicBlock* const mergeBB = llvm::BasicBlock::Create(ctx.context, "to_int_merge",   parent);
-        ctx.builder.CreateCondBr(isNull, nullBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isNull, nullBB, okBB));
         ctx.builder.SetInsertPoint(nullBB);
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(okBB);
         llvm::Value* const val = ctx.builder.CreateCall(atoiFn, {strPtr});
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(mergeBB);
         llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getInt32Ty(), 2, "to_int");
         phi->addIncoming(zero, nullBB);
@@ -1996,12 +1996,12 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         llvm::BasicBlock* const nullBB  = llvm::BasicBlock::Create(ctx.context, "pi32_null_bb", parent);
         llvm::BasicBlock* const okBB    = llvm::BasicBlock::Create(ctx.context, "pi32_ok",      parent);
         llvm::BasicBlock* const mergeBB = llvm::BasicBlock::Create(ctx.context, "pi32_merge",   parent);
-        ctx.builder.CreateCondBr(isNull, nullBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isNull, nullBB, okBB));
         ctx.builder.SetInsertPoint(nullBB);
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(okBB);
         llvm::Value* const val = ctx.builder.CreateCall(fn, {strPtr});
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(mergeBB);
         llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getInt32Ty(), 2, "pi32");
         phi->addIncoming(ctx.builder.getInt32(0), nullBB);
@@ -2023,12 +2023,12 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         llvm::BasicBlock* const nullBB  = llvm::BasicBlock::Create(ctx.context, "pf32_null_bb", parent);
         llvm::BasicBlock* const okBB    = llvm::BasicBlock::Create(ctx.context, "pf32_ok",      parent);
         llvm::BasicBlock* const mergeBB = llvm::BasicBlock::Create(ctx.context, "pf32_merge",   parent);
-        ctx.builder.CreateCondBr(isNull, nullBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isNull, nullBB, okBB));
         ctx.builder.SetInsertPoint(nullBB);
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(okBB);
         llvm::Value* const val = ctx.builder.CreateCall(fn, {strPtr});
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(mergeBB);
         llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getFloatTy(), 2, "pf32");
         phi->addIncoming(llvm::ConstantFP::get(ctx.builder.getFloatTy(), 0.0), nullBB);
@@ -2052,12 +2052,12 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         llvm::BasicBlock* const nullBB  = llvm::BasicBlock::Create(ctx.context, "pf64_null_bb", parent);
         llvm::BasicBlock* const okBB    = llvm::BasicBlock::Create(ctx.context, "pf64_ok",      parent);
         llvm::BasicBlock* const mergeBB = llvm::BasicBlock::Create(ctx.context, "pf64_merge",   parent);
-        ctx.builder.CreateCondBr(isNull, nullBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isNull, nullBB, okBB));
         ctx.builder.SetInsertPoint(nullBB);
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(okBB);
         llvm::Value* const val = ctx.builder.CreateCall(fn, {strPtr});
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(mergeBB);
         llvm::PHINode* phi = ctx.builder.CreatePHI(f64Ty, 2, "pf64");
         phi->addIncoming(llvm::ConstantFP::get(f64Ty, 0.0), nullBB);
@@ -2078,13 +2078,13 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         llvm::BasicBlock* const nullBB  = llvm::BasicBlock::Create(ctx.context, "str_len_null",  parent);
         llvm::BasicBlock* const okBB    = llvm::BasicBlock::Create(ctx.context, "str_len_ok",    parent);
         llvm::BasicBlock* const mergeBB = llvm::BasicBlock::Create(ctx.context, "str_len_merge", parent);
-        ctx.builder.CreateCondBr(isNull, nullBB, okBB);
+        static_cast<void>(ctx.builder.CreateCondBr(isNull, nullBB, okBB));
         ctx.builder.SetInsertPoint(nullBB);
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(okBB);
         llvm::Value* const lenN  = ctx.builder.CreateCall(strlenFunc, {strPtr});
         llvm::Value* const len32 = ctx.builder.CreateSExtOrTrunc(lenN, ctx.builder.getInt32Ty());
-        ctx.builder.CreateBr(mergeBB);
+        static_cast<void>(ctx.builder.CreateBr(mergeBB));
         ctx.builder.SetInsertPoint(mergeBB);
         llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getInt32Ty(), 2, "str_len");
         phi->addIncoming(ctx.builder.getInt32(0), nullBB);
@@ -2285,13 +2285,13 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 llvm::Function* const nw = ctx.getFunction("aiml_list_handle_new", i8p, {});
                 llvm::Value* const handle = ctx.builder.CreateCall(nw, {}, "split_handle");
                 ListImpl::initList(ctx, handle, i8p, 8);
-                ctx.builder.CreateCall(fillFn, {strPtr, delimV, handle});
+                static_cast<void>(ctx.builder.CreateCall(fillFn, {strPtr, delimV, handle}));
                 return ctx.ir_gen->wrap(handle);
             }
             llvm::StructType* const listTy = ListImpl::getListStructType(ctx);
             llvm::Value* const listAlloca  = ctx.createEntryAlloca(listTy, "split_alloca");
             ListImpl::initList(ctx, listAlloca, i8p, 8);
-            ctx.builder.CreateCall(fillFn, {strPtr, delimV, listAlloca});
+            static_cast<void>(ctx.builder.CreateCall(fillFn, {strPtr, delimV, listAlloca}));
 
             return ctx.ir_gen->wrap(listAlloca);
         }
@@ -2441,7 +2441,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          : (listElemName == "buffer" || listElemName.rfind("buffer<", 0) == 0) ? "aiml_buffer_handle_incref"
                          : "aiml_list_handle_incref";
                      if (!isOwningContainerCall(call->args[0].get(), listElemName)) {   // call result: move in
-                         ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { hp });
+                         static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { hp }));
                      }
                      ListImpl::push(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), hp);
                  }
@@ -2456,7 +2456,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  llvm::Value* const objp = (pushVal->getType() == i8p) ? pushVal
                                      : ctx.builder.CreateBitCast(pushVal, i8p, "push_modelptr");
                  llvm::Function* const inc = ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p});
-                 ctx.builder.CreateCall(inc, { objp });
+                 static_cast<void>(ctx.builder.CreateCall(inc, { objp }));
                  ListImpl::push(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), objp);
                  return nullptr;
              }
@@ -2525,7 +2525,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                              srcAddr = pushVal;
                          } else {
                              llvm::AllocaInst* const tmp = ctx.createEntryAlloca(llvmListElemType, "push_src");
-                             ctx.builder.CreateStore(pushVal, tmp);
+                             static_cast<void>(ctx.builder.CreateStore(pushVal, tmp));
                              srcAddr = tmp;
                          }
                          ListImpl::pushDeepCopyModel(ctx,
@@ -2608,7 +2608,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                              llvm::Function* const mallocF = ctx.getFunction("malloc", i8pT, {ctx.getSizeType()});
                              llvm::Value* const heapBox = ctx.builder.CreateCall(mallocF, {ctx.getSizeConst(static_cast<uint64_t>(boxSz))}, "iface_box");
                              llvm::Function* const memcpyF = ctx.getFunction("memcpy", i8pT, {i8pT, i8pT, ctx.getSizeType()});
-                             ctx.builder.CreateCall(memcpyF, {heapBox, stackAddr, ctx.getSizeConst(static_cast<uint64_t>(boxSz))});
+                             static_cast<void>(ctx.builder.CreateCall(memcpyF, {heapBox, stackAddr, ctx.getSizeConst(static_cast<uint64_t>(boxSz))}));
                              consumeLocalDrop(call->args[0].get());   // moved onto the heap — source must not free
                              pushVal = heapBox;
                              srcTy = "ptr<" + srcTy + ">";
@@ -2672,8 +2672,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                                              : llvm::ConstantPointerNull::get(i8p);
                      llvm::Function* const pf = ctx.getFunction("aiml_list_pop_free", ctx.builder.getVoidTy(),
                          {i8p, ctx.builder.getInt32Ty(), ctx.builder.getInt64Ty(), i8p, ctx.builder.getInt32Ty()});
-                     ctx.builder.CreateCall(pf, { pfListP, ctx.builder.getInt32(ek),
-                         ctx.builder.getInt64(esz), snArg, ctx.builder.getInt32(snc) });
+                     static_cast<void>(ctx.builder.CreateCall(pf, { pfListP, ctx.builder.getInt32(ek),
+                         ctx.builder.getInt64(esz), snArg, ctx.builder.getInt32(snc) }));
                      return nullptr;
                  }
              }
@@ -2733,9 +2733,9 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  && sci->second.type != nullptr && !ctx.isRefcountModel(listElemName)) {
                  auto* const i8p = llvm::PointerType::get(ctx.context, 0);
                  const uint64_t esz = ctx.module().getDataLayout().getTypeAllocSize(sci->second.type);
-                 ctx.builder.CreateCall(ctx.getFunction("aiml_list_retain_elems", ctx.builder.getVoidTy(),
+                 static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_list_retain_elems", ctx.builder.getVoidTy(),
                      {i8p, ctx.builder.getInt64Ty(), i8p, ctx.builder.getInt32Ty()}),
-                     { sl, ctx.builder.getInt64(esz), sci->second.serNodesVar, ctx.builder.getInt32(sci->second.serNodesCount) });
+                     { sl, ctx.builder.getInt64(esz), sci->second.serNodesVar, ctx.builder.getInt32(sci->second.serNodesCount) }));
              }
              return ctx.ir_gen->wrap(sl);
          } else if (methodName == "get" && argVals.size() > 0) {
@@ -2792,10 +2792,10 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      const char* const incF = (listElemName.rfind("map<", 0) == 0) ? "aiml_map_handle_incref"
                          : (listElemName == "buffer" || listElemName.rfind("buffer<", 0) == 0) ? "aiml_buffer_handle_incref"
                          : "aiml_list_handle_incref";
-                     ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { insVal });
+                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { insVal }));
                  }
              } else if (ctx.isRefcountModel(listElemName) && insVal != nullptr && insVal->getType()->isPointerTy()) {
-                 ctx.builder.CreateCall(ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p}), { insVal });
+                 static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p}), { insVal }));
              }
              ListImpl::insert(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0])), insVal);
              return nullptr;
@@ -2828,8 +2828,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          llvm::Value* const gone = ctx.builder.CreateLoad(i8p, slot, "rm_modelptr");
                          llvm::Function* const dref = ctx.getFunction("aiml_model_decref", ctx.builder.getVoidTy(),
                              {i8p, i8p, ctx.builder.getInt32Ty()});
-                         ctx.builder.CreateCall(dref, { gone, ci->second.serNodesVar,
-                                                        ctx.builder.getInt32(ci->second.serNodesCount) });
+                         static_cast<void>(ctx.builder.CreateCall(dref, { gone, ci->second.serNodesVar,
+                                                        ctx.builder.getInt32(ci->second.serNodesCount) }));
                      }
                  }
                  // Shift with POINTER stride (i8p), and do NOT str-decref.
@@ -2850,8 +2850,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          ctx.builder.CreateStructGEP(lstTy, listP, 2, "rm_dataPtr"), "rm_dataBase");
                      llvm::Value* const slot = ctx.builder.CreateInBoundsGEP(fatTy, dataP, idxV, "rm_fatslot");
                      const int mc = static_cast<int>(ctx.interfaces[listElemName.substr(4, listElemName.size() - 5)].methods.size());
-                     ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
-                         {i8p, ctx.builder.getInt32Ty()}), { slot, ctx.builder.getInt32(mc) });
+                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
+                         {i8p, ctx.builder.getInt32Ty()}), { slot, ctx.builder.getInt32(mc) }));
                  }
                  ListImpl::remove(ctx, listP, idxV, fatTy != nullptr ? fatTy : i8p, /*elemIsString=*/false);
                  return nullptr;
@@ -2866,7 +2866,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      ctx.builder.CreateStructGEP(lstTy, listP, 2, "rm_dataPtr"), "rm_dataBase");
                  llvm::Value* const gone = ctx.builder.CreateLoad(i8p,
                      ctx.builder.CreateInBoundsGEP(i8p, dataP, idxV, "rm_slot"), "rm_proc");
-                 ctx.builder.CreateCall(ctx.getFunction("aiml_process_release", ctx.builder.getVoidTy(), {i8p}), { gone });
+                 static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_process_release", ctx.builder.getVoidTy(), {i8p}), { gone }));
                  ListImpl::remove(ctx, listP, idxV, i8p, /*elemIsString=*/false);
                  return nullptr;
              }
@@ -2888,11 +2888,11 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar != nullptr) {
                          llvm::Function* const dfree = ctx.getFunction("aiml_ser_free_decoded",
                              ctx.builder.getVoidTy(), {i8p, i8p, ctx.builder.getInt32Ty()});
-                         ctx.builder.CreateCall(dfree, { gone, bi->second.serNodesVar,
-                                                         ctx.builder.getInt32(bi->second.serNodesCount) });
+                         static_cast<void>(ctx.builder.CreateCall(dfree, { gone, bi->second.serNodesVar,
+                                                         ctx.builder.getInt32(bi->second.serNodesCount) }));
                      }
                      llvm::Function* const fr = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
-                     ctx.builder.CreateCall(fr, { gone });
+                     static_cast<void>(ctx.builder.CreateCall(fr, { gone }));
                  }
                  ListImpl::remove(ctx, listP, idxV, i8p, /*elemIsString=*/false);
                  return nullptr;
@@ -2912,7 +2912,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          llvm::Value* const slot = ctx.builder.CreateInBoundsGEP(i8p, dataP, idxV, "rm_slot");
                          llvm::Function* const dfree = ctx.getFunction("aiml_ser_free_decoded",
                              ctx.builder.getVoidTy(), {i8p, i8p, ctx.builder.getInt32Ty()});
-                         ctx.builder.CreateCall(dfree, { slot, ed, ctx.builder.getInt32(nc) });  // decref inner handle
+                         static_cast<void>(ctx.builder.CreateCall(dfree, { slot, ed, ctx.builder.getInt32(nc) }));  // decref inner handle
                      }
                  }
                  ListImpl::remove(ctx, listP, idxV, i8p, /*elemIsString=*/false);
@@ -2931,8 +2931,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      llvm::Value* const dataP = ctx.builder.CreateLoad(i8p,
                          ctx.builder.CreateStructGEP(lstTy, listP, 2, "rm_dataPtr"), "rm_dataBase");
                      llvm::Value* const slot = ctx.builder.CreateInBoundsGEP(llvmListElemType, dataP, idxV, "rm_vslot");
-                     ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
-                         {i8p, i8p, ctx.builder.getInt32Ty()}), { slot, sn, ctx.builder.getInt32(snc) });
+                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
+                         {i8p, i8p, ctx.builder.getInt32Ty()}), { slot, sn, ctx.builder.getInt32(snc) }));
                  }
              }
              ListImpl::remove(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0])), llvmListElemType, listElemName == "string");
@@ -2951,8 +2951,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                                              : llvm::ConstantPointerNull::get(i8p);
                      llvm::Function* const cf = ctx.getFunction("aiml_list_clear_elems", ctx.builder.getVoidTy(),
                          {i8p, ctx.builder.getInt32Ty(), ctx.builder.getInt64Ty(), i8p, ctx.builder.getInt32Ty()});
-                     ctx.builder.CreateCall(cf, { clrListP, ctx.builder.getInt32(ek),
-                         ctx.builder.getInt64(esz), snArg, ctx.builder.getInt32(snc) });
+                     static_cast<void>(ctx.builder.CreateCall(cf, { clrListP, ctx.builder.getInt32(ek),
+                         ctx.builder.getInt64(esz), snArg, ctx.builder.getInt32(snc) }));
                      return nullptr;   // size already reset by aiml_list_clear_elems
                  }
              }
@@ -2966,10 +2966,10 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              llvm::Value* const dataPtr = ctx.builder.CreateStructGEP(lstTy, listPtr, 2, "dataPtr");
              llvm::Value* const dataVal = ctx.builder.CreateLoad(i8p, dataPtr, "dataVal");
              llvm::Function* const freeFn = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
-             ctx.builder.CreateCall(freeFn, {dataVal});
-             ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), dataPtr);
-             ctx.builder.CreateStore(ctx.builder.getInt32(0), ctx.builder.CreateStructGEP(lstTy, listPtr, 0));
-             ctx.builder.CreateStore(ctx.builder.getInt32(0), ctx.builder.CreateStructGEP(lstTy, listPtr, 1));
+             static_cast<void>(ctx.builder.CreateCall(freeFn, {dataVal}));
+             static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), dataPtr));
+             static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), ctx.builder.CreateStructGEP(lstTy, listPtr, 0)));
+             static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), ctx.builder.CreateStructGEP(lstTy, listPtr, 1)));
              return nullptr;
          } else if (methodName == "len") {
              return ctx.ir_gen->wrap(ListImpl::getSize(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca))));
@@ -3005,14 +3005,14 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              llvm::Value* const idx = ListImpl::indexOf(ctx, listPtr, needle, llvmListElemType, listElemName);
              llvm::Function* const pf = ctx.builder.GetInsertBlock()->getParent();
              llvm::Value* const outVar = ctx.createEntryAlloca(ctx.builder.getInt32Ty(), "lrmv_out");
-             ctx.builder.CreateStore(ctx.builder.getInt32(0), outVar);
+             static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), outVar));
              auto* const rmBB  = llvm::BasicBlock::Create(ctx.context, "lrmv_do", pf);
              auto* const endBB = llvm::BasicBlock::Create(ctx.context, "lrmv_end", pf);
-             ctx.builder.CreateCondBr(ctx.builder.CreateICmpSGE(idx, ctx.builder.getInt32(0)), rmBB, endBB);
+             static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSGE(idx, ctx.builder.getInt32(0)), rmBB, endBB));
              ctx.builder.SetInsertPoint(rmBB);
              ListImpl::remove(ctx, listPtr, idx, llvmListElemType, listElemName == "string");
-             ctx.builder.CreateStore(ctx.builder.getInt32(1), outVar);
-             ctx.builder.CreateBr(endBB);
+             static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(1), outVar));
+             static_cast<void>(ctx.builder.CreateBr(endBB));
              ctx.builder.SetInsertPoint(endBB);
              return ctx.ir_gen->wrap(ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), outVar, "lrmv_res"));
          }
@@ -3161,8 +3161,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  ? static_cast<llvm::Value*>(ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "keys_list"))
                  : static_cast<llvm::Value*>(ctx.createEntryAlloca(ListImpl::getListStructType(ctx), "keys_list"));
              ListImpl::initList(ctx, out, i8p, 8);
-             ctx.builder.CreateCall(ctx.getFunction("aiml_map_keys_fill", ctx.builder.getInt32Ty(), {i8p, i8p}),
-                                    {static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), out});
+             static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_map_keys_fill", ctx.builder.getInt32Ty(), {i8p, i8p}),
+                                    {static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), out}));
              return ctx.ir_gen->wrap(out);
          }
          llvm::StructType* mapStructTy = static_cast<llvm::StructType*>(ctx.ir_gen->unwrapType(baseElemTy));
@@ -3245,7 +3245,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  llvm::Value* const objp = (valVal->getType() == i8p) ? valVal
                                      : ctx.builder.CreateBitCast(valVal, i8p, "put_modelptr");
                  llvm::Function* const inc = ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p});
-                 ctx.builder.CreateCall(inc, { objp });
+                 static_cast<void>(ctx.builder.CreateCall(inc, { objp }));
                  if (keyVal->getType()->isPointerTy() && keyVal->getType() != i8p) {
                      keyVal = ctx.builder.CreateBitCast(keyVal, i8p);
                  }
@@ -3294,13 +3294,13 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  llvm::Value* srcAddr = valVal;
                  if (!valVal->getType()->isPointerTy()) {
                      srcAddr = ctx.createEntryAlloca(valVal->getType(), "put_src");
-                     ctx.builder.CreateStore(valVal, srcAddr);
+                     static_cast<void>(ctx.builder.CreateStore(valVal, srcAddr));
                  }
                  llvm::Value* const tmp = ctx.createEntryAlloca(mt, "put_copy");
-                 ctx.builder.CreateStore(llvm::ConstantAggregateZero::get(mt), tmp);
-                 ctx.builder.CreateCall(ctx.getFunction("aiml_ser_deep_copy", ctx.builder.getVoidTy(),
+                 static_cast<void>(ctx.builder.CreateStore(llvm::ConstantAggregateZero::get(mt), tmp));
+                 static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_deep_copy", ctx.builder.getVoidTy(),
                      {i8p, i8p, i8p, ctx.builder.getInt32Ty()}),
-                     { tmp, srcAddr, ci->second.serNodesVar, ctx.builder.getInt32(ci->second.serNodesCount) });
+                     { tmp, srcAddr, ci->second.serNodesVar, ctx.builder.getInt32(ci->second.serNodesCount) }));
                  valVal = ctx.builder.CreateLoad(mt, tmp, "put_copy_val");
              } else if (inlineModelVal && valVal && valVal->getType()->isPointerTy()) {
                  valVal = ctx.builder.CreateLoad(ctx.classes.find(vName)->second.type, valVal, "put_val");
@@ -3341,7 +3341,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          : (vName == "buffer" || vName.rfind("buffer<", 0) == 0) ? "aiml_buffer_handle_incref"
                          : "aiml_list_handle_incref";
                      auto* const i8p = llvm::PointerType::get(ctx.context, 0);
-                     ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { valVal });
+                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { valVal }));
                  }
              }
              {   // spec/71 F71-2: a NEW key past .capacity is refused; overwriting a key is free.
@@ -3462,8 +3462,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             }
             if (ctx.memV3 && ctx.lifetimeDropsEnabled) {   // spec/61 Class 5: re-init releases the old channel
                 auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
-                ctx.builder.CreateCall(ctx.getFunction("aiml_chan_release", ctx.builder.getVoidTy(), {i8p}),
-                    { ctx.builder.CreateLoad(i8p, rawAlloca, "chan_old") });
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_chan_release", ctx.builder.getVoidTy(), {i8p}),
+                    { ctx.builder.CreateLoad(i8p, rawAlloca, "chan_old") }));
             }
             ChanImpl::init(ctx, rawAlloca, cap);
             return nullptr;
@@ -3499,7 +3499,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     elemPtr = ctx.builder.CreateBitCast(v, i8p);
                 } else {
                     llvm::AllocaInst* const tmp = ctx.createEntryAlloca(v->getType(), "ins_tmp");
-                    ctx.builder.CreateStore(v, tmp);
+                    static_cast<void>(ctx.builder.CreateStore(v, tmp));
                     elemPtr = ctx.builder.CreateBitCast(tmp, i8p);
                 }
             }
@@ -3535,7 +3535,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     elemPtr = ctx.builder.CreateBitCast(v, i8p);
                 } else {
                     llvm::AllocaInst* const tmp = ctx.createEntryAlloca(v->getType(), "upd_tmp");
-                    ctx.builder.CreateStore(v, tmp);
+                    static_cast<void>(ctx.builder.CreateStore(v, tmp));
                     elemPtr = ctx.builder.CreateBitCast(tmp, i8p);
                 }
             }
@@ -3582,7 +3582,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             } else {
                 llvm::AllocaInst* const tmp = ctx.createEntryAlloca(
                     keyVal->getType(), "pk_tmp");
-                ctx.builder.CreateStore(keyVal, tmp);
+                static_cast<void>(ctx.builder.CreateStore(keyVal, tmp));
                 keyPtr = ctx.builder.CreateBitCast(tmp, i8p);
             }
             llvm::Function* const f = ctx.getFunction("aiml_db_store_get_by_key",
@@ -3656,7 +3656,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 // Value-type arg (loaded struct): spill into a temp alloca so
                 // we can pass a pointer.
                 llvm::AllocaInst* const tmp = ctx.createEntryAlloca(valVal->getType(), "kv_val_tmp");
-                ctx.builder.CreateStore(valVal, tmp);
+                static_cast<void>(ctx.builder.CreateStore(valVal, tmp));
                 valPtr = ctx.builder.CreateBitCast(tmp, i8p);
             }
 
@@ -3697,15 +3697,15 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 const std::string& fTy = mem.typeName;
                 if (fTy == "string") {
                     llvm::Value* fVal = ctx.builder.CreateLoad(i8p, fldGep);
-                    ctx.builder.CreateCall(opFn, {idxHandle, fVal, keyVal});
+                    static_cast<void>(ctx.builder.CreateCall(opFn, {idxHandle, fVal, keyVal}));
                 } else if (fTy == "i32") {
                     llvm::Value* fVal = ctx.builder.CreateLoad(i32, fldGep);
                     llvm::Value* fStr = StringUtils::intToString(ctx, fVal);
-                    ctx.builder.CreateCall(opFn, {idxHandle, fStr, keyVal});
+                    static_cast<void>(ctx.builder.CreateCall(opFn, {idxHandle, fStr, keyVal}));
                 } else if (fTy == "i64") {
                     llvm::Value* fVal = ctx.builder.CreateLoad(i64, fldGep);
                     llvm::Value* fStr = StringUtils::int64ToString(ctx, fVal);
-                    ctx.builder.CreateCall(opFn, {idxHandle, fStr, keyVal});
+                    static_cast<void>(ctx.builder.CreateCall(opFn, {idxHandle, fStr, keyVal}));
                 } else if (fTy.rfind("list<", 0) == 0) {
                     // list<T> indexed: walk each element, call op once per elem.
                     // For list<string> the element is i8* (the indexed string).
@@ -3728,19 +3728,19 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     llvm::BasicBlock* loopB = llvm::BasicBlock::Create(ctx.context, "lstidx_b", parent);
                     llvm::BasicBlock* loopE = llvm::BasicBlock::Create(ctx.context, "lstidx_e", parent);
                     llvm::AllocaInst* iAlloca = ctx.createEntryAlloca(i32, "lstidx_i");
-                    ctx.builder.CreateStore(ctx.builder.getInt32(0), iAlloca);
-                    ctx.builder.CreateBr(loopH);
+                    static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iAlloca));
+                    static_cast<void>(ctx.builder.CreateBr(loopH));
                     ctx.builder.SetInsertPoint(loopH);
                     llvm::Value* iCur = ctx.builder.CreateLoad(i32, iAlloca);
                     llvm::Value* cond = ctx.builder.CreateICmpSLT(iCur, size);
-                    ctx.builder.CreateCondBr(cond, loopB, loopE);
+                    static_cast<void>(ctx.builder.CreateCondBr(cond, loopB, loopE));
                     ctx.builder.SetInsertPoint(loopB);
                     llvm::Value* elemGep = ctx.builder.CreateGEP(i8p, data, iCur);
                     llvm::Value* elem    = ctx.builder.CreateLoad(i8p, elemGep);
-                    ctx.builder.CreateCall(opFn, {idxHandle, elem, keyVal});
+                    static_cast<void>(ctx.builder.CreateCall(opFn, {idxHandle, elem, keyVal}));
                     llvm::Value* iNext = ctx.builder.CreateAdd(iCur, ctx.builder.getInt32(1));
-                    ctx.builder.CreateStore(iNext, iAlloca);
-                    ctx.builder.CreateBr(loopH);
+                    static_cast<void>(ctx.builder.CreateStore(iNext, iAlloca));
+                    static_cast<void>(ctx.builder.CreateBr(loopH));
                     ctx.builder.SetInsertPoint(loopE);
                 }
                 // Other types: silently skipped (validated at findings_by site).
@@ -3756,18 +3756,18 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 llvm::Function* const parent = ctx.builder.GetInsertBlock()->getParent();
                 llvm::BasicBlock* const rmBB   = llvm::BasicBlock::Create(ctx.context, "kvset_idxrm", parent);
                 llvm::BasicBlock* const contBB = llvm::BasicBlock::Create(ctx.context, "kvset_idxcont", parent);
-                ctx.builder.CreateCondBr(oldNull, contBB, rmBB);
+                static_cast<void>(ctx.builder.CreateCondBr(oldNull, contBB, rmBB));
                 ctx.builder.SetInsertPoint(rmBB);
                 for (auto& [fname, mem] : indexedFields) {
                     emitIndexOp("remove", fname, mem, oldPtr);
                 }
-                ctx.builder.CreateBr(contBB);
+                static_cast<void>(ctx.builder.CreateBr(contBB));
                 ctx.builder.SetInsertPoint(contBB);
             }
 
             llvm::Function* const f = ctx.getFunction("aiml_db_kv_set",
                 ctx.builder.getVoidTy(), {i8p, i8p, i8p, i64});
-            ctx.builder.CreateCall(f, {kvPtr, keyVal, valPtr, ctx.builder.getInt64(valSize)});
+            static_cast<void>(ctx.builder.CreateCall(f, {kvPtr, keyVal, valPtr, ctx.builder.getInt64(valSize)}));
 
             // Step 3: add new field values to indexes.
             if (!indexedFields.empty() && valStructTy != nullptr) {
@@ -3813,10 +3813,10 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     auto* const dupBB  = llvm::BasicBlock::Create(ctx.context, "kv_dup", parent);
                     auto* const joinBB = llvm::BasicBlock::Create(ctx.context, "kv_dup_join", parent);
                     llvm::BasicBlock* const fromBB = ctx.builder.GetInsertBlock();
-                    ctx.builder.CreateCondBr(ctx.builder.CreateIsNull(src), joinBB, dupBB);
+                    static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateIsNull(src), joinBB, dupBB));
                     ctx.builder.SetInsertPoint(dupBB);
                     llvm::Value* const dup = ctx.builder.CreateCall(ctx.getFunction("aiml_str_dup", i8p, {i8p}), {src}, "kv_get_dup");
-                    ctx.builder.CreateBr(joinBB);
+                    static_cast<void>(ctx.builder.CreateBr(joinBB));
                     ctx.builder.SetInsertPoint(joinBB);
                     llvm::PHINode* ph = ctx.builder.CreatePHI(i8p, 2, "kv_get_own");
                     ph->addIncoming(llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(i8p)), fromBB);
@@ -3855,12 +3855,12 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 auto* hitBB  = llvm::BasicBlock::Create(ctx.context, "kv_hit", parent);
                 auto* missBB = llvm::BasicBlock::Create(ctx.context, "kv_miss", parent);
                 auto* joinBB = llvm::BasicBlock::Create(ctx.context, "kv_join", parent);
-                ctx.builder.CreateCondBr(ctx.builder.CreateIsNotNull(retPtr), hitBB, missBB);
+                static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateIsNotNull(retPtr), hitBB, missBB));
                 ctx.builder.SetInsertPoint(hitBB);
                 llvm::Value* loaded = ctx.builder.CreateLoad(ty, retPtr, name);
-                ctx.builder.CreateBr(joinBB);
+                static_cast<void>(ctx.builder.CreateBr(joinBB));
                 ctx.builder.SetInsertPoint(missBB);
-                ctx.builder.CreateBr(joinBB);
+                static_cast<void>(ctx.builder.CreateBr(joinBB));
                 ctx.builder.SetInsertPoint(joinBB);
                 llvm::PHINode* phi = ctx.builder.CreatePHI(ty, 2, name);
                 phi->addIncoming(loaded, hitBB);
@@ -3903,7 +3903,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 ? static_cast<llvm::Value*>(ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "kv_keys_handle"))
                 : static_cast<llvm::Value*>(ctx.createEntryAlloca(ListImpl::getListStructType(ctx), "kv_keys_list"));
             ListImpl::initList(ctx, list, i8p, 8);
-            ctx.builder.CreateCall(ctx.getFunction("aiml_db_kv_keys_fill", i32, {i8p, i8p}), {kvPtr, list});
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_db_kv_keys_fill", i32, {i8p, i8p}), {kvPtr, list}));
             return ctx.ir_gen->wrap(list);
 
         } else if (methodName == "delete" && !argVals.empty()) {
@@ -3930,7 +3930,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     llvm::Function* const parent = ctx.builder.GetInsertBlock()->getParent();
                     llvm::BasicBlock* const rmBB   = llvm::BasicBlock::Create(ctx.context, "kvdel_idxrm", parent);
                     llvm::BasicBlock* const contBB = llvm::BasicBlock::Create(ctx.context, "kvdel_idxcont", parent);
-                    ctx.builder.CreateCondBr(oldNull, contBB, rmBB);
+                    static_cast<void>(ctx.builder.CreateCondBr(oldNull, contBB, rmBB));
                     ctx.builder.SetInsertPoint(rmBB);
                     for (auto& [fname, mem] : indexedFields) {
                         // Same emitIndexOp pattern as set-hook, but we're in a
@@ -3951,15 +3951,15 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                         const std::string& fTy = mem.typeName;
                         if (fTy == "string") {
                             llvm::Value* const fVal = ctx.builder.CreateLoad(i8p, fldGep);
-                            ctx.builder.CreateCall(idxRm, {idxHandle, fVal, keyVal});
+                            static_cast<void>(ctx.builder.CreateCall(idxRm, {idxHandle, fVal, keyVal}));
                         } else if (fTy == "i32") {
                             llvm::Value* const fVal = ctx.builder.CreateLoad(i32, fldGep);
                             llvm::Value* const fStr = StringUtils::intToString(ctx, fVal);
-                            ctx.builder.CreateCall(idxRm, {idxHandle, fStr, keyVal});
+                            static_cast<void>(ctx.builder.CreateCall(idxRm, {idxHandle, fStr, keyVal}));
                         } else if (fTy == "i64") {
                             llvm::Value* const fVal = ctx.builder.CreateLoad(i64, fldGep);
                             llvm::Value* const fStr = StringUtils::int64ToString(ctx, fVal);
-                            ctx.builder.CreateCall(idxRm, {idxHandle, fStr, keyVal});
+                            static_cast<void>(ctx.builder.CreateCall(idxRm, {idxHandle, fStr, keyVal}));
                         } else if (fTy.rfind("list<", 0) == 0 &&
                                    fTy.substr(5, fTy.size() - 6) == "string") {
                             llvm::StructType* const lstTy = static_cast<llvm::StructType*>(ctx.getLLVMType(fTy));
@@ -3971,36 +3971,36 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             llvm::BasicBlock* const lb = llvm::BasicBlock::Create(ctx.context, "delidx_lb", parent);
                             llvm::BasicBlock* const le = llvm::BasicBlock::Create(ctx.context, "delidx_le", parent);
                             llvm::AllocaInst* const iAlloca = ctx.createEntryAlloca(i32, "delidx_i");
-                            ctx.builder.CreateStore(ctx.builder.getInt32(0), iAlloca);
-                            ctx.builder.CreateBr(lh);
+                            static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), iAlloca));
+                            static_cast<void>(ctx.builder.CreateBr(lh));
                             ctx.builder.SetInsertPoint(lh);
                             llvm::Value* const iCur = ctx.builder.CreateLoad(i32, iAlloca);
                             llvm::Value* const cond = ctx.builder.CreateICmpSLT(iCur, size);
-                            ctx.builder.CreateCondBr(cond, lb, le);
+                            static_cast<void>(ctx.builder.CreateCondBr(cond, lb, le));
                             ctx.builder.SetInsertPoint(lb);
                             llvm::Value* const elemGep = ctx.builder.CreateGEP(i8p, data, iCur);
                             llvm::Value* const elem    = ctx.builder.CreateLoad(i8p, elemGep);
-                            ctx.builder.CreateCall(idxRm, {idxHandle, elem, keyVal});
+                            static_cast<void>(ctx.builder.CreateCall(idxRm, {idxHandle, elem, keyVal}));
                             llvm::Value* const iNext = ctx.builder.CreateAdd(iCur, ctx.builder.getInt32(1));
-                            ctx.builder.CreateStore(iNext, iAlloca);
-                            ctx.builder.CreateBr(lh);
+                            static_cast<void>(ctx.builder.CreateStore(iNext, iAlloca));
+                            static_cast<void>(ctx.builder.CreateBr(lh));
                             ctx.builder.SetInsertPoint(le);
                         }
                     }
-                    ctx.builder.CreateBr(contBB);
+                    static_cast<void>(ctx.builder.CreateBr(contBB));
                     ctx.builder.SetInsertPoint(contBB);
                 }
             }
 
             llvm::Function* const f = ctx.getFunction("aiml_db_kv_delete",
                 ctx.builder.getVoidTy(), {i8p, i8p});
-            ctx.builder.CreateCall(f, {kvPtr, keyVal});
+            static_cast<void>(ctx.builder.CreateCall(f, {kvPtr, keyVal}));
             return ctx.ir_gen->wrap(kvHad);
 
         } else if (methodName == "clear") {
             llvm::Function* const f = ctx.getFunction("aiml_db_kv_clear",
                 ctx.builder.getVoidTy(), {i8p});
-            ctx.builder.CreateCall(f, {kvPtr});
+            static_cast<void>(ctx.builder.CreateCall(f, {kvPtr}));
             return nullptr;
 
         } else if (methodName == "set_blob" && call->args.size() >= 2) {
@@ -4061,7 +4061,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* const dataPtr = ctx.builder.CreateLoad(i8p, dataPtrPtr, "buf_data");
             llvm::Function* const f = ctx.getFunction("aiml_db_kv_set_blob",
                 ctx.builder.getVoidTy(), {i8p, i8p, i8p, i32});
-            ctx.builder.CreateCall(f, {kvPtr, keyVal, dataPtr, bufSize});
+            static_cast<void>(ctx.builder.CreateCall(f, {kvPtr, keyVal, dataPtr, bufSize}));
             return nullptr;
 
         } else if (methodName == "get_blob" && call->args.size() >= 2) {
@@ -4114,7 +4114,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             }
             // Call C function: get_blob(kv, key, &out_size) -> data ptr
             llvm::AllocaInst* const outSizeAlloca = ctx.createEntryAlloca(i32, "blob_size");
-            ctx.builder.CreateStore(ctx.builder.getInt32(0), outSizeAlloca);
+            static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), outSizeAlloca));
             llvm::Function* const f = ctx.getFunction("aiml_db_kv_get_blob",
                 i8p, {i8p, i8p, i8p});
             llvm::Value* const outSizePtr = ctx.builder.CreateBitCast(outSizeAlloca, i8p);
@@ -4126,15 +4126,15 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* const dataPtr = ctx.builder.CreateLoad(i8p, dataPtrPtr, "buf_data");
             llvm::Function* const memcpyFn = ctx.getFunction("memcpy", i8p, {i8p, i8p, ctx.getSizeType()});
             llvm::Value* const sz64 = ctx.builder.CreateZExtOrTrunc(blobSize, ctx.getSizeType());
-            ctx.builder.CreateCall(memcpyFn, {dataPtr, blobPtr, sz64});
+            static_cast<void>(ctx.builder.CreateCall(memcpyFn, {dataPtr, blobPtr, sz64}));
             // Update buffer size + writeIndex to blob size
             llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(bufType, bufAlloca, 0);
-            ctx.builder.CreateStore(blobSize, sizePtr);
+            static_cast<void>(ctx.builder.CreateStore(blobSize, sizePtr));
             llvm::Value* const writePtr = ctx.builder.CreateStructGEP(bufType, bufAlloca, 3);
-            ctx.builder.CreateStore(blobSize, writePtr);
+            static_cast<void>(ctx.builder.CreateStore(blobSize, writePtr));
             // Reset readIndex to 0
             llvm::Value* const readPtr = ctx.builder.CreateStructGEP(bufType, bufAlloca, 2);
-            ctx.builder.CreateStore(ctx.builder.getInt32(0), readPtr);
+            static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(0), readPtr));
             // Return blob size (0 = not found)
             return ctx.ir_gen->wrap(blobSize);
 
@@ -4231,7 +4231,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 ListImpl::initList(ctx, handle, i8p, 8);
                 llvm::Function* const f = ctx.getFunction(
                     "aiml_db_index_findings", ctx.builder.getVoidTy(), {i8p, i8p, i8p});
-                ctx.builder.CreateCall(f, {idxHandle, searchVal, handle});
+                static_cast<void>(ctx.builder.CreateCall(f, {idxHandle, searchVal, handle}));
                 return ctx.ir_gen->wrap(handle);
             }
             llvm::Type* const listTy = ctx.getLLVMType("list<string>");
@@ -4241,11 +4241,11 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             }
             llvm::AllocaInst* const outList = ctx.createEntryAlloca(listTy, "findings_buf");
             // Initialize the list (size=0, capacity=0, data=null).
-            ctx.builder.CreateStore(llvm::Constant::getNullValue(listTy), outList);
+            static_cast<void>(ctx.builder.CreateStore(llvm::Constant::getNullValue(listTy), outList));
             llvm::Value* const outPtr = ctx.builder.CreateBitCast(outList, i8p);
             llvm::Function* const f = ctx.getFunction(
                 "aiml_db_index_findings", ctx.builder.getVoidTy(), {i8p, i8p, i8p});
-            ctx.builder.CreateCall(f, {idxHandle, searchVal, outPtr});
+            static_cast<void>(ctx.builder.CreateCall(f, {idxHandle, searchVal, outPtr}));
             // Return the list struct by value (loaded from alloca).
             return ctx.ir_gen->wrap(ctx.builder.CreateLoad(listTy, outList, "findings_val"));
         }
@@ -4275,7 +4275,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         } else if (methodName == "reset") {
             llvm::Function* const f = ctx.getFunction("aiml_iter_reset",
                 ctx.builder.getVoidTy(), {i8p});
-            ctx.builder.CreateCall(f, {iterPtr});
+            static_cast<void>(ctx.builder.CreateCall(f, {iterPtr}));
             return nullptr;
 
         }
@@ -4360,7 +4360,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             auto [dataPtr, listSz] = getListDataAndSize(embedAlloca);
             llvm::Function* const f = ctx.getFunction("aiml_db_vec_set",
                 ctx.builder.getVoidTy(), {i8p, i8p, ptrTy, i32});
-            ctx.builder.CreateCall(f, {vsPtr, idStr, dataPtr, listSz});
+            static_cast<void>(ctx.builder.CreateCall(f, {vsPtr, idStr, dataPtr, listSz}));
             return nullptr;
 
         } else if (methodName == "delete" && !argVals.empty()) {
@@ -4381,7 +4381,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
 
             llvm::Function* const f = ctx.getFunction("aiml_db_vec_search",
                 ctx.builder.getVoidTy(), {i8p, ptrTy, i32, ptrTy});
-            ctx.builder.CreateCall(f, {vsPtr, queryPtr, kVal, listAlloca});
+            static_cast<void>(ctx.builder.CreateCall(f, {vsPtr, queryPtr, kVal, listAlloca}));
             return ctx.ir_gen->wrap(listAlloca);
 
         } else if (methodName == "len") {
@@ -4433,7 +4433,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     elemPtr = ctx.builder.CreateBitCast(v, i8p);
                 } else {
                     llvm::AllocaInst* const tmp = ctx.createEntryAlloca(v->getType(), "ts_tmp");
-                    ctx.builder.CreateStore(v, tmp);
+                    static_cast<void>(ctx.builder.CreateStore(v, tmp));
                     elemPtr = ctx.builder.CreateBitCast(tmp, i8p);
                 }
             }
@@ -4449,8 +4449,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
 
             llvm::Function* const f = ctx.getFunction("aiml_db_ts_append",
                 ctx.builder.getVoidTy(), {i8p, i8p, i64t, i64t});
-            ctx.builder.CreateCall(f, {tsPtr, elemPtr,
-                ctx.builder.getInt64(elemSize), tsVal});
+            static_cast<void>(ctx.builder.CreateCall(f, {tsPtr, elemPtr,
+                ctx.builder.getInt64(elemSize), tsVal}));
             return nullptr;
 
         } else if (methodName == "at_time" && !argVals.empty()) {
@@ -4473,7 +4473,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
 
             llvm::Function* const f = ctx.getFunction("aiml_db_ts_range",
                 ctx.builder.getVoidTy(), {i8p, i64t, i64t, ptrTy});
-            ctx.builder.CreateCall(f, {tsPtr, fromV, toV, listAlloca});
+            static_cast<void>(ctx.builder.CreateCall(f, {tsPtr, fromV, toV, listAlloca}));
             return ctx.ir_gen->wrap(listAlloca);
 
         } else if (methodName == "len") {
@@ -4735,7 +4735,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              llvm::Value* const raw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(callResult));
              if (raw != nullptr && raw->getType()->isStructTy()) {
                  llvm::AllocaInst* const tmp = ctx.createEntryAlloca(raw->getType(), "method_struct_tmp");
-                 ctx.builder.CreateStore(raw, tmp);
+                 static_cast<void>(ctx.builder.CreateStore(raw, tmp));
                  return ctx.ir_gen->wrap(static_cast<llvm::Value*>(tmp));
              }
              // spec/61 §3.2 Part 2: a `producer` METHOD returning a fresh STRING used as a transient
@@ -5234,9 +5234,9 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
                 // about an unproven claim with `cache: pure`.
                 llvm::Value* const pureId = ctx.builder.CreateGlobalString(fnv1a_hex(
                     [&]{ std::string all; for (auto& c : chunks) { all += c; } return all; }()), "b_pid");
-                ctx.builder.CreateCall(ctx.getFunction("aiml_code_mark_pure",
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_code_mark_pure",
                     llvm::Type::getVoidTy(ctx.context),
-                    {ctx.builder.getInt8Ty()->getPointerTo()}), {pureId});
+                    {ctx.builder.getInt8Ty()->getPointerTo()}), {pureId}));
             }
         }
 
@@ -5553,10 +5553,10 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
             }
             if (tc != ARG_SKIP) { flagNames.emplace(flagName, fname); }
         }
-        ctx.builder.CreateStore(ctx.builder.CreateGlobalString(flagName), namePtr);
-        ctx.builder.CreateStore(ctx.builder.CreateGlobalString(fname), realPtr);
-        ctx.builder.CreateStore(ctx.builder.getInt32(tc), typePtr);
-        ctx.builder.CreateStore(ctx.builder.getInt32(static_cast<int>(byteOffset)), offsetPtr);
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateGlobalString(flagName), namePtr));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateGlobalString(fname), realPtr));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(tc), typePtr));
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(static_cast<int>(byteOffset)), offsetPtr));
     }
 
     // Get struct alloca (the variable's storage)
@@ -5593,12 +5593,12 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
     // Cast struct alloca to i8*
     Value* const structPtr = ctx.builder.CreateBitCast(structAlloca, i8p);
 
-    ctx.builder.CreateCall(implFn, {
+    static_cast<void>(ctx.builder.CreateCall(implFn, {
         structPtr, namesPtr, typesPtr, offsetsPtr,
         ctx.builder.getInt32(numFields),
         structName,
         argcVal, argvVal, realPtr0
-    });
+    }));
 
     return ctx.ir_gen->getInt32(0);
 }
@@ -5684,9 +5684,9 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
 
     // Alloca for loop counter (1-based slot index)
     llvm::AllocaInst* const eidAlloca = ctx.createEntryAlloca(i32t, "rs_eid");
-    ctx.builder.CreateStore(ctx.builder.getInt32(1), eidAlloca);
+    static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(1), eidAlloca));
     llvm::AllocaInst* const maxAlloca = ctx.createEntryAlloca(i32t, "rs_max");
-    ctx.builder.CreateStore(maxTotal, maxAlloca);
+    static_cast<void>(ctx.builder.CreateStore(maxTotal, maxAlloca));
 
     // Basic blocks
     llvm::Function* const parentFn   = ctx.builder.GetInsertBlock()->getParent();
@@ -5696,7 +5696,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
     llvm::BasicBlock* const nextBB   = llvm::BasicBlock::Create(ctx.context, "rs_next", parentFn);
     llvm::BasicBlock* const exitBB   = llvm::BasicBlock::Create(ctx.context, "rs_exit", parentFn);
 
-    ctx.builder.CreateBr(hdrBB);
+    static_cast<void>(ctx.builder.CreateBr(hdrBB));
 
     // rs_hdr: eid <= max?
     ctx.builder.SetInsertPoint(hdrBB);
@@ -5704,7 +5704,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
         llvm::Value* const eid = ctx.builder.CreateLoad(i32t, eidAlloca, "eid");
         llvm::Value* const mx  = ctx.builder.CreateLoad(i32t, maxAlloca,  "mx");
         llvm::Value* const ok  = ctx.builder.CreateICmpSLE(eid, mx, "in_range");
-        ctx.builder.CreateCondBr(ok, checkBB, exitBB);
+        static_cast<void>(ctx.builder.CreateCondBr(ok, checkBB, exitBB));
     }
 
     // rs_chk: all stores active at eid?
@@ -5717,7 +5717,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
             allOk = ctx.builder.CreateAnd(allOk, a, "all_ok");
         }
         llvm::Value* const allBool = ctx.builder.CreateICmpNE(allOk, ctx.builder.getInt32(0), "all_bool");
-        ctx.builder.CreateCondBr(allBool, callBB, nextBB);
+        static_cast<void>(ctx.builder.CreateCondBr(allBool, callBB, nextBB));
     }
 
     // rs_call: get component ptrs, call system fn
@@ -5733,8 +5733,8 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
             llvm::Value* const ptr = ctx.builder.CreateCall(getPtrFn, {storePtrs[j], eid}, "comp_ptr");
             fnArgs.push_back(ptr);
         }
-        ctx.builder.CreateCall(sysFn, fnArgs);
-        ctx.builder.CreateBr(nextBB);
+        static_cast<void>(ctx.builder.CreateCall(sysFn, fnArgs));
+        static_cast<void>(ctx.builder.CreateBr(nextBB));
     }
 
     // rs_next: eid++
@@ -5742,8 +5742,8 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
     {
         llvm::Value* const eid  = ctx.builder.CreateLoad(i32t, eidAlloca, "eid");
         llvm::Value* const next = ctx.builder.CreateAdd(eid, ctx.builder.getInt32(1), "eid_next");
-        ctx.builder.CreateStore(next, eidAlloca);
-        ctx.builder.CreateBr(hdrBB);
+        static_cast<void>(ctx.builder.CreateStore(next, eidAlloca));
+        static_cast<void>(ctx.builder.CreateBr(hdrBB));
     }
 
     // rs_exit: continue after loop

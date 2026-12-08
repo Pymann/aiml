@@ -300,7 +300,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
                                                       { initVal }, "ctor_field_share");
                  }
              }
-             ctx.builder.CreateStore(initVal, fieldPtr);
+             static_cast<void>(ctx.builder.CreateStore(initVal, fieldPtr));
              // spec/61 §6.2: an owning ptr<T> member takes the box over — the local it came
              // from must not free it too (as for `set: [obj.field, p]`).
              if (member.typeName.rfind("ptr<", 0) == 0 && member.typeName.back() == '>') {
@@ -689,9 +689,9 @@ IRValue* Compiler::visitStringCompare(bool negate, llvm::Value* rawLhs, llvm::Va
     // because PHI nodes must precede all non-PHI instructions in their basic block.
     llvm::Value* const ptrResult = negate ? ctx.builder.CreateNot(ptrEq) : ptrEq;
     llvm::Value* const anyNull   = ctx.builder.CreateOr(isLhsNull, ctx.builder.CreateIsNull(rawRhs));
-    ctx.builder.CreateCondBr(anyNull, checkNullBB, doStrcmpBB);
+    static_cast<void>(ctx.builder.CreateCondBr(anyNull, checkNullBB, doStrcmpBB));
     ctx.builder.SetInsertPoint(checkNullBB);
-    ctx.builder.CreateBr(mergeBB);
+    static_cast<void>(ctx.builder.CreateBr(mergeBB));
     ctx.builder.SetInsertPoint(doStrcmpBB);
     llvm::Function* strcmpFunc = ctx.module().getFunction("strcmp");
     if (strcmpFunc == nullptr) { strcmpFunc = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(), {ctx.builder.getInt8Ty()->getPointerTo(), ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "strcmp", ctx.module()); }
@@ -699,7 +699,7 @@ IRValue* Compiler::visitStringCompare(bool negate, llvm::Value* rawLhs, llvm::Va
     llvm::Value* const strResult = negate
         ? ctx.builder.CreateICmpNE(cmpRes, ctx.builder.getInt32(0))
         : ctx.builder.CreateICmpEQ(cmpRes, ctx.builder.getInt32(0));
-    ctx.builder.CreateBr(mergeBB);
+    static_cast<void>(ctx.builder.CreateBr(mergeBB));
     ctx.builder.SetInsertPoint(mergeBB);
     llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getInt1Ty(), 2, "strcmp_res" + suffix);
     phi->addIncoming(ptrResult, checkNullBB);
@@ -886,8 +886,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         llvm::BasicBlock* const rhsBB  = llvm::BasicBlock::Create(ctx.context, isAnd ? "and.rhs" : "or.rhs", fnOwner);
         llvm::BasicBlock* const endBB  = llvm::BasicBlock::Create(ctx.context, isAnd ? "and.end" : "or.end", fnOwner);
         // AND: only continue if the left is true.  OR: only if the left is false.
-        if (isAnd) { ctx.builder.CreateCondBr(lb, rhsBB, endBB); }
-        else       { ctx.builder.CreateCondBr(lb, endBB, rhsBB); }
+        if (isAnd) { static_cast<void>(ctx.builder.CreateCondBr(lb, rhsBB, endBB)); }
+        else       { static_cast<void>(ctx.builder.CreateCondBr(lb, endBB, rhsBB)); }
         ctx.builder.SetInsertPoint(rhsBB);
         IRValue* const rhsV = visitExpression(bin->rhs.get());
         if (rhsV == nullptr) { return nullptr; }
@@ -900,7 +900,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         // The right operand may itself have created blocks — the branch
         // comes from the CURRENT block, not from rhsBB.
         llvm::BasicBlock* const rhsEndBB = ctx.builder.GetInsertBlock();
-        if (aiml_llvm::terminator(rhsEndBB) == nullptr) { ctx.builder.CreateBr(endBB); }
+        if (aiml_llvm::terminator(rhsEndBB) == nullptr) { static_cast<void>(ctx.builder.CreateBr(endBB)); }
         ctx.builder.SetInsertPoint(endBB);
         llvm::PHINode* phi = ctx.builder.CreatePHI(ctx.builder.getInt1Ty(), 2, isAnd ? "and" : "or");
         phi->addIncoming(ctx.builder.getInt1(!isAnd), decideBB);   // AND→false, OR→true
@@ -1018,14 +1018,14 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
 
         // Store helper
         auto store = [&](llvm::Value* val, llvm::Type* ty) -> llvm::Value* {
-            llvm::AllocaInst* a = ctx.createEntryAlloca(ty); ctx.builder.CreateStore(val,a); return a;
+            llvm::AllocaInst* a = ctx.createEntryAlloca(ty); static_cast<void>(ctx.builder.CreateStore(val,a)); return a;
         };
         auto callVoidFn = [&](const char* nm, std::vector<llvm::Type*> pts, std::vector<llvm::Value*> xs, llvm::Type* outTy) -> llvm::Value* {
             llvm::Function* fn = ctx.module().getFunction(nm);
             if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(),pts,false),llvm::Function::ExternalLinkage,nm,ctx.module()); }
             llvm::AllocaInst* out = ctx.createEntryAlloca(outTy);
             xs.push_back(out);
-            ctx.builder.CreateCall(fn,xs);
+            static_cast<void>(ctx.builder.CreateCall(fn,xs));
             return ctx.builder.CreateLoad(outTy,out);
         };
         const auto op = llvm::PointerType::get(ctx.context,0);
@@ -1408,7 +1408,7 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
         // '&&x' → alloca of a pointer-to-x (temp)
         llvm::Value* const rawAlloca = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(alloca));
         llvm::AllocaInst* const ptrToPtr = ctx.createEntryAlloca(rawAlloca->getType(), "addr_of_addr");
-        ctx.builder.CreateStore(rawAlloca, ptrToPtr);
+        static_cast<void>(ctx.builder.CreateStore(rawAlloca, ptrToPtr));
         return ctx.ir_gen->wrap(ptrToPtr);
     }
 
@@ -1458,9 +1458,9 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
             if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(),{op2,op2},false),
                 llvm::Function::ExternalLinkage,nm.c_str(),ctx.module()); }
             llvm::AllocaInst* const src = ctx.createEntryAlloca(structTy);
-            ctx.builder.CreateStore(v, src);
+            static_cast<void>(ctx.builder.CreateStore(v, src));
             llvm::AllocaInst* const out = ctx.createEntryAlloca(structTy);
-            ctx.builder.CreateCall(fn,{src,out});
+            static_cast<void>(ctx.builder.CreateCall(fn,{src,out}));
             return ctx.ir_gen->wrap(ctx.builder.CreateLoad(structTy,out));
         }
         if (ty->isFloatTy() || ty->isDoubleTy()) {
@@ -1532,16 +1532,16 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
             if (((at.rfind("chan<", 0) == 0 && at.back() == '>') || hm) && argVals[ai]->getType()->isPointerTy()) {
                 chanArg[ai] = true;
                 hashmapArg[ai] = hm;
-                ctx.builder.CreateCall(ctx.getFunction(hm ? "aiml_hashmap_retain" : "aiml_chan_retain",
-                    ctx.builder.getVoidTy(), {i8p}), { argVals[ai] });
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(hm ? "aiml_hashmap_retain" : "aiml_chan_retain",
+                    ctx.builder.getVoidTy(), {i8p}), { argVals[ai] }));
             }
         }
     }
     auto releaseChanArgs = [&](const std::vector<llvm::Value*>& vals) {
         for (size_t i = 0; i < vals.size() && i < chanArg.size(); ++i) {
             if (chanArg[i]) {
-                ctx.builder.CreateCall(ctx.getFunction(hashmapArg[i] ? "aiml_hashmap_release" : "aiml_chan_release",
-                    ctx.builder.getVoidTy(), {i8p}), { vals[i] });
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(hashmapArg[i] ? "aiml_hashmap_release" : "aiml_chan_release",
+                    ctx.builder.getVoidTy(), {i8p}), { vals[i] }));
             }
         }
     };
@@ -1583,18 +1583,18 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
                 llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argStructPtr, static_cast<unsigned>(i));
                 callArgs.push_back(ctx.builder.CreateLoad(argTypes[i], gep));
             }
-            ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs);
+            static_cast<void>(ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs));
 
             ctx.builder.SetInsertPoint(normalBB);
             releaseChanArgs(callArgs);
             llvm::Function* const freeFn = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
-            ctx.builder.CreateCall(freeFn, {rawArgPtr});
-            ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
+            static_cast<void>(ctx.builder.CreateCall(freeFn, {rawArgPtr}));
+            static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
         } else {
-            ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs);
+            static_cast<void>(ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs));
 
             ctx.builder.SetInsertPoint(normalBB);
-            ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
+            static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
         }
 
         // catch-all: swallow any exception so it never escapes the pthread boundary
@@ -1605,15 +1605,15 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
         lp->addClause(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
         llvm::Value* excPtr = ctx.builder.CreateExtractValue(lp, {0U});
         llvm::Function* const beginCatch = ctx.getFunction("__cxa_begin_catch", i8p, {i8p});
-        ctx.builder.CreateCall(beginCatch, {excPtr});
+        static_cast<void>(ctx.builder.CreateCall(beginCatch, {excPtr}));
         llvm::Function* const endCatch = ctx.getFunction("__cxa_end_catch", ctx.builder.getVoidTy(), {});
-        ctx.builder.CreateCall(endCatch, {});
+        static_cast<void>(ctx.builder.CreateCall(endCatch, {}));
         if (argStructTy != nullptr) {
             releaseChanArgs(callArgs);
             llvm::Function* const freeFn2 = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
-            ctx.builder.CreateCall(freeFn2, {rawArgPtr});
+            static_cast<void>(ctx.builder.CreateCall(freeFn2, {rawArgPtr}));
         }
-        ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
+        static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
 
         ctx.builder.restoreIP(savedIP);
     }
@@ -1635,7 +1635,7 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
             rawArgsPtr, argStructTy->getPointerTo(), "args_ptr");
         for (size_t i = 0; i < argVals.size(); ++i) {
             llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argsPtr, static_cast<unsigned>(i));
-            ctx.builder.CreateStore(argVals[i], gep);
+            static_cast<void>(ctx.builder.CreateStore(argVals[i], gep));
         }
         argsVoidPtr = rawArgsPtr;
     }
@@ -1651,10 +1651,10 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
     llvm::Value* const rawHandle = ctx.builder.CreateCall(mallocFn,
         {ctx.getSizeConst(dl.getTypeAllocSize(handleTy))}, "handle_raw");
     llvm::Value* const handlePtr = ctx.builder.CreateBitCast(rawHandle, handleTy->getPointerTo(), "handle_ptr");
-    ctx.builder.CreateStore(ctx.builder.getInt8(0),
-        ctx.builder.CreateStructGEP(handleTy, handlePtr, 1, "joined_ptr"));
-    ctx.builder.CreateStore(ctx.builder.getInt8(0),
-        ctx.builder.CreateStructGEP(handleTy, handlePtr, 2, "detached_ptr"));
+    static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt8(0),
+        ctx.builder.CreateStructGEP(handleTy, handlePtr, 1, "joined_ptr")));
+    static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt8(0),
+        ctx.builder.CreateStructGEP(handleTy, handlePtr, 2, "detached_ptr")));
 
     // 6. pthread_create(&handle->tid, NULL, trampoline, args)
     // `pthread_t` is pointer-wide (i64 native, i32 on wasm32), the handle slot
@@ -1663,20 +1663,20 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
     // moves from there into the slot; otherwise its upper half would stay garbage.
     llvm::Type* const tidTy = ctx.getSizeType();
     llvm::Value* const tidTmp = ctx.createEntryAlloca(tidTy, "tid_tmp");
-    ctx.builder.CreateStore(llvm::ConstantInt::get(tidTy, 0), tidTmp);
+    static_cast<void>(ctx.builder.CreateStore(llvm::ConstantInt::get(tidTy, 0), tidTmp));
     llvm::Value* const trampolinePtr = ctx.builder.CreateBitCast(trampoline, i8p);
     llvm::Function* const pthreadCreate = ctx.getFunction("pthread_create",
         ctx.builder.getInt32Ty(), {tidTy->getPointerTo(), i8p, i8p, i8p});
-    ctx.builder.CreateCall(pthreadCreate, {
+    static_cast<void>(ctx.builder.CreateCall(pthreadCreate, {
         tidTmp,
         llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)),
         trampolinePtr,
         argsVoidPtr
-    });
-    ctx.builder.CreateStore(
+    }));
+    static_cast<void>(ctx.builder.CreateStore(
         ctx.builder.CreateZExtOrTrunc(ctx.builder.CreateLoad(tidTy, tidTmp, "tid_raw"),
                                       ctx.builder.getInt64Ty(), "tid_i64"),
-        ctx.builder.CreateStructGEP(handleTy, handlePtr, 0, "tid_gep"));
+        ctx.builder.CreateStructGEP(handleTy, handlePtr, 0, "tid_gep")));
 
     // 7. Return the handle pointer (stored into the thread_handle* alloca by visitSetStmt)
     return ctx.ir_gen->wrap(handlePtr);
@@ -1905,7 +1905,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
             llvm::Value* const fv = ctx.builder.CreateLoad(fldTy, fp, "at_mp_fld");
             if (fldTypeName == "string") {   // borrowing a string out adds an alias → incref (see below)
                 llvm::Function* const incref = ctx.getFunction("aiml_str_incref", ctx.builder.getVoidTy(), {i8p});
-                ctx.builder.CreateCall(incref, {fv});
+                static_cast<void>(ctx.builder.CreateCall(incref, {fv}));
                 // spec/61 §4/§5.4: this incref made a FRESH owned alias of the field string — register
                 // it as an owned stmt-temp (exactly like the list<string> element path below). A
                 // `decl x = at(list,i,.field)` then MOVES it (one owned ref); a transient (interpolation
@@ -1954,7 +1954,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
                 incref = llvm::Function::Create(fty, llvm::Function::ExternalLinkage,
                                                 "aiml_str_incref", ctx.module());
             }
-            ctx.builder.CreateCall(incref, {val});
+            static_cast<void>(ctx.builder.CreateCall(incref, {val}));
             // spec/61 §7: this incref made a FRESH owned alias — register it as an owned stmt-temp
             // (like the str.* producers do). A `decl x = at(list,i)` then MOVES it (the decl-init
             // share-incref is skipped for owned temps), so the element is not incref'd TWICE and

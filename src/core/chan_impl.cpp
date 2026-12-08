@@ -161,33 +161,33 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
     builder.SetInsertPoint(entryBB);
     auto* const sp   = builder.CreateBitCast(chanArg, structTy->getPointerTo(), "sp");
     auto f     = computeFields(builder, structTy, sp);
-    builder.CreateCall(getMutexLock(ctx), {f.mutexI8});
+    static_cast<void>(builder.CreateCall(getMutexLock(ctx), {f.mutexI8}));
     auto* const cap  = builder.CreateLoad(i64Ty, f.capGEP, "cap");
     auto* const isRv = builder.CreateICmpEQ(cap, builder.getInt64(0), "is_rv");
-    builder.CreateCondBr(isRv, rvCheckBB, bufCheckBB);
+    static_cast<void>(builder.CreateCondBr(isRv, rvCheckBB, bufCheckBB));
 
     // ── buffered path ──────────────────────────────────────────────────────
     builder.SetInsertPoint(bufCheckBB);
     auto* const size = builder.CreateLoad(i64Ty, f.sizeGEP, "size");
-    builder.CreateCondBr(builder.CreateICmpEQ(size, cap, "full"), bufWaitBB, doSendBB);
+    static_cast<void>(builder.CreateCondBr(builder.CreateICmpEQ(size, cap, "full"), bufWaitBB, doSendBB));
 
     builder.SetInsertPoint(bufWaitBB);
-    builder.CreateCall(getCondWait(ctx), {f.condPutI8, f.mutexI8});
-    builder.CreateBr(bufCheckBB);
+    static_cast<void>(builder.CreateCall(getCondWait(ctx), {f.condPutI8, f.mutexI8}));
+    static_cast<void>(builder.CreateBr(bufCheckBB));
 
     builder.SetInsertPoint(doSendBB);
     {
         auto* const tail   = builder.CreateLoad(i64Ty, f.tailGEP, "tail");
         auto* const bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf");
         auto* const bufI64 = builder.CreateBitCast(bufRaw, i64Ty->getPointerTo(), "buf_i64");
-        builder.CreateStore(valArg, builder.CreateInBoundsGEP(i64Ty, bufI64, tail, "ep"));
+        static_cast<void>(builder.CreateStore(valArg, builder.CreateInBoundsGEP(i64Ty, bufI64, tail, "ep")));
         auto* const newTail = builder.CreateURem(builder.CreateAdd(tail, builder.getInt64(1)), cap);
-        builder.CreateStore(newTail, f.tailGEP);
+        static_cast<void>(builder.CreateStore(newTail, f.tailGEP));
         auto* const sz2 = builder.CreateLoad(i64Ty, f.sizeGEP, "sz2");
-        builder.CreateStore(builder.CreateAdd(sz2, builder.getInt64(1)), f.sizeGEP);
-        builder.CreateCall(getCondSignal(ctx), {f.condGetI8});
-        builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8});
-        builder.CreateRetVoid();
+        static_cast<void>(builder.CreateStore(builder.CreateAdd(sz2, builder.getInt64(1)), f.sizeGEP));
+        static_cast<void>(builder.CreateCall(getCondSignal(ctx), {f.condGetI8}));
+        static_cast<void>(builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8}));
+        static_cast<void>(builder.CreateRetVoid());
     }
 
     // ── rendezvous path ────────────────────────────────────────────────────
@@ -195,38 +195,38 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
     builder.SetInsertPoint(rvCheckBB);
     {
         auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "rv_sz");
-        builder.CreateCondBr(builder.CreateICmpNE(sz, builder.getInt64(0), "occ"), rvWaitBB, rvStoreBB);
+        static_cast<void>(builder.CreateCondBr(builder.CreateICmpNE(sz, builder.getInt64(0), "occ"), rvWaitBB, rvStoreBB));
     }
 
     builder.SetInsertPoint(rvWaitBB);
-    builder.CreateCall(getCondWait(ctx), {f.condPutI8, f.mutexI8});
-    builder.CreateBr(rvCheckBB);
+    static_cast<void>(builder.CreateCall(getCondWait(ctx), {f.condPutI8, f.mutexI8}));
+    static_cast<void>(builder.CreateBr(rvCheckBB));
 
     builder.SetInsertPoint(rvStoreBB);
     {
         auto* const bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf2");
         auto* const slot   = builder.CreateInBoundsGEP(i64Ty,
                            builder.CreateBitCast(bufRaw, i64Ty->getPointerTo()), builder.getInt64(0));
-        builder.CreateStore(valArg, slot);
-        builder.CreateStore(builder.getInt64(1), f.sizeGEP);
-        builder.CreateCall(getCondSignal(ctx), {f.condGetI8});
-        builder.CreateBr(rvAckCheckBB);
+        static_cast<void>(builder.CreateStore(valArg, slot));
+        static_cast<void>(builder.CreateStore(builder.getInt64(1), f.sizeGEP));
+        static_cast<void>(builder.CreateCall(getCondSignal(ctx), {f.condGetI8}));
+        static_cast<void>(builder.CreateBr(rvAckCheckBB));
     }
 
     // Phase 2: wait until receiver acknowledges (size back to 0)
     builder.SetInsertPoint(rvAckCheckBB);
     {
         auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "ack_sz");
-        builder.CreateCondBr(builder.CreateICmpNE(sz, builder.getInt64(0)), rvAckWaitBB, rvDoneBB);
+        static_cast<void>(builder.CreateCondBr(builder.CreateICmpNE(sz, builder.getInt64(0)), rvAckWaitBB, rvDoneBB));
     }
 
     builder.SetInsertPoint(rvAckWaitBB);
-    builder.CreateCall(getCondWait(ctx), {f.condTakenI8, f.mutexI8});
-    builder.CreateBr(rvAckCheckBB);
+    static_cast<void>(builder.CreateCall(getCondWait(ctx), {f.condTakenI8, f.mutexI8}));
+    static_cast<void>(builder.CreateBr(rvAckCheckBB));
 
     builder.SetInsertPoint(rvDoneBB);
-    builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8});
-    builder.CreateRetVoid();
+    static_cast<void>(builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8}));
+    static_cast<void>(builder.CreateRetVoid());
 
     builder.restoreIP(savedIP);
     return fn;
@@ -269,21 +269,21 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
     builder.SetInsertPoint(entryBB);
     auto* const sp   = builder.CreateBitCast(chanArg, structTy->getPointerTo(), "sp");
     auto f     = computeFields(builder, structTy, sp);
-    builder.CreateCall(getMutexLock(ctx), {f.mutexI8});
+    static_cast<void>(builder.CreateCall(getMutexLock(ctx), {f.mutexI8}));
     auto* const cap  = builder.CreateLoad(i64Ty, f.capGEP, "cap");
     auto* const isRv = builder.CreateICmpEQ(cap, builder.getInt64(0), "is_rv");
-    builder.CreateCondBr(isRv, rvCheckBB, bufCheckBB);
+    static_cast<void>(builder.CreateCondBr(isRv, rvCheckBB, bufCheckBB));
 
     // ── buffered path ──────────────────────────────────────────────────────
     builder.SetInsertPoint(bufCheckBB);
     {
         auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "size");
-        builder.CreateCondBr(builder.CreateICmpEQ(sz, builder.getInt64(0), "empty"), bufWaitBB, doRecvBB);
+        static_cast<void>(builder.CreateCondBr(builder.CreateICmpEQ(sz, builder.getInt64(0), "empty"), bufWaitBB, doRecvBB));
     }
 
     builder.SetInsertPoint(bufWaitBB);
-    builder.CreateCall(getCondWait(ctx), {f.condGetI8, f.mutexI8});
-    builder.CreateBr(bufCheckBB);
+    static_cast<void>(builder.CreateCall(getCondWait(ctx), {f.condGetI8, f.mutexI8}));
+    static_cast<void>(builder.CreateBr(bufCheckBB));
 
     builder.SetInsertPoint(doRecvBB);
     {
@@ -293,24 +293,24 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
         auto* const val    = builder.CreateLoad(i64Ty,
                            builder.CreateInBoundsGEP(i64Ty, bufI64, head, "ep"), "val");
         auto* const newHd  = builder.CreateURem(builder.CreateAdd(head, builder.getInt64(1)), cap);
-        builder.CreateStore(newHd, f.headGEP);
+        static_cast<void>(builder.CreateStore(newHd, f.headGEP));
         auto* const sz2    = builder.CreateLoad(i64Ty, f.sizeGEP, "sz2");
-        builder.CreateStore(builder.CreateSub(sz2, builder.getInt64(1)), f.sizeGEP);
-        builder.CreateCall(getCondSignal(ctx), {f.condPutI8});
-        builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8});
-        builder.CreateRet(val);
+        static_cast<void>(builder.CreateStore(builder.CreateSub(sz2, builder.getInt64(1)), f.sizeGEP));
+        static_cast<void>(builder.CreateCall(getCondSignal(ctx), {f.condPutI8}));
+        static_cast<void>(builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8}));
+        static_cast<void>(builder.CreateRet(val));
     }
 
     // ── rendezvous path ────────────────────────────────────────────────────
     builder.SetInsertPoint(rvCheckBB);
     {
         auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "rv_sz");
-        builder.CreateCondBr(builder.CreateICmpEQ(sz, builder.getInt64(0), "empty"), rvWaitBB, rvTakeBB);
+        static_cast<void>(builder.CreateCondBr(builder.CreateICmpEQ(sz, builder.getInt64(0), "empty"), rvWaitBB, rvTakeBB));
     }
 
     builder.SetInsertPoint(rvWaitBB);
-    builder.CreateCall(getCondWait(ctx), {f.condGetI8, f.mutexI8});
-    builder.CreateBr(rvCheckBB);
+    static_cast<void>(builder.CreateCall(getCondWait(ctx), {f.condGetI8, f.mutexI8}));
+    static_cast<void>(builder.CreateBr(rvCheckBB));
 
     builder.SetInsertPoint(rvTakeBB);
     {
@@ -318,11 +318,11 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
         auto* const slot   = builder.CreateInBoundsGEP(i64Ty,
                            builder.CreateBitCast(bufRaw, i64Ty->getPointerTo()), builder.getInt64(0));
         auto* const val    = builder.CreateLoad(i64Ty, slot, "val2");
-        builder.CreateStore(builder.getInt64(0), f.sizeGEP);     // ack: slot now empty
-        builder.CreateCall(getCondSignal(ctx), {f.condTakenI8}); // wake sender
-        builder.CreateCall(getCondSignal(ctx), {f.condPutI8});   // wake next sender (if any)
-        builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8});
-        builder.CreateRet(val);
+        static_cast<void>(builder.CreateStore(builder.getInt64(0), f.sizeGEP));     // ack: slot now empty
+        static_cast<void>(builder.CreateCall(getCondSignal(ctx), {f.condTakenI8})); // wake sender
+        static_cast<void>(builder.CreateCall(getCondSignal(ctx), {f.condPutI8}));   // wake next sender (if any)
+        static_cast<void>(builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8}));
+        static_cast<void>(builder.CreateRet(val));
     }
 
     builder.restoreIP(savedIP);
@@ -341,29 +341,29 @@ void init(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* capacity) 
     const uint64_t structSize = ctx.module().getDataLayout().getTypeAllocSize(structTy);
     auto* const rawPtr    = builder.CreateCall(getMalloc(ctx), {ctx.getSizeConst(structSize)}, "chan_raw");
     auto* structPtr = builder.CreateBitCast(rawPtr, structTy->getPointerTo(), "chan_struct");
-    builder.CreateStore(rawPtr, chanAlloca);
+    static_cast<void>(builder.CreateStore(rawPtr, chanAlloca));
 
     auto gep = [&](unsigned idx) -> llvm::Value* {
         return builder.CreateInBoundsGEP(structTy, structPtr,
             {builder.getInt32(0), builder.getInt32(idx)});
     };
 
-    builder.CreateCall(getMutexInit(ctx), {builder.CreateBitCast(gep(0), i8p), null8p}); // mutex
-    builder.CreateCall(getCondInit(ctx),  {builder.CreateBitCast(gep(1), i8p), null8p}); // cond_put
-    builder.CreateCall(getCondInit(ctx),  {builder.CreateBitCast(gep(2), i8p), null8p}); // cond_get
-    builder.CreateCall(getCondInit(ctx),  {builder.CreateBitCast(gep(8), i8p), null8p}); // cond_taken
+    static_cast<void>(builder.CreateCall(getMutexInit(ctx), {builder.CreateBitCast(gep(0), i8p), null8p})); // mutex
+    static_cast<void>(builder.CreateCall(getCondInit(ctx),  {builder.CreateBitCast(gep(1), i8p), null8p})); // cond_put
+    static_cast<void>(builder.CreateCall(getCondInit(ctx),  {builder.CreateBitCast(gep(2), i8p), null8p})); // cond_get
+    static_cast<void>(builder.CreateCall(getCondInit(ctx),  {builder.CreateBitCast(gep(8), i8p), null8p})); // cond_taken
 
-    builder.CreateStore(capacity,            gep(3)); // capacity
-    builder.CreateStore(builder.getInt64(0), gep(4)); // size
-    builder.CreateStore(builder.getInt64(0), gep(5)); // head
-    builder.CreateStore(builder.getInt64(0), gep(6)); // tail
-    builder.CreateStore(builder.getInt64(1), gep(9)); // rc
+    static_cast<void>(builder.CreateStore(capacity,            gep(3))); // capacity
+    static_cast<void>(builder.CreateStore(builder.getInt64(0), gep(4))); // size
+    static_cast<void>(builder.CreateStore(builder.getInt64(0), gep(5))); // head
+    static_cast<void>(builder.CreateStore(builder.getInt64(0), gep(6))); // tail
+    static_cast<void>(builder.CreateStore(builder.getInt64(1), gep(9))); // rc
 
     // Buffer: rendezvous needs 1 handoff slot; buffered needs cap slots
     auto* const isRv  = builder.CreateICmpEQ(capacity, builder.getInt64(0), "is_rv");
     auto* const slots = builder.CreateSelect(isRv, builder.getInt64(1), capacity, "slots");
     auto* const bufSz = builder.CreateMul(slots, builder.getInt64(8), "buf_size");
-    builder.CreateStore(builder.CreateCall(getMalloc(ctx), {ctx.toSizeType(bufSz)}, "buf"), gep(7));
+    static_cast<void>(builder.CreateStore(builder.CreateCall(getMalloc(ctx), {ctx.toSizeType(bufSz)}, "buf"), gep(7)));
 }
 
 void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm::Type* elemType) {
@@ -378,7 +378,7 @@ void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm:
     else if (elemType->isIntegerTy())   { valI64 = builder.CreateZExt(val, i64Ty, "vi64"); }
     else                                { valI64 = builder.CreateBitCast(val, i64Ty, "vi64"); }
 
-    builder.CreateCall(emitSendFn(ctx), {chanPtr, valI64});
+    static_cast<void>(builder.CreateCall(emitSendFn(ctx), {chanPtr, valI64}));
 }
 
 llvm::Value* recv(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Type* elemType) {

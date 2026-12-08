@@ -2245,8 +2245,8 @@ void AIMLCompiler::generateEntryPoint() {
     llvm::Value* argvVal = args++;
     argvVal->setName("argv");
     
-    builder.CreateStore(argcVal, argcGlobal);
-    builder.CreateStore(argvVal, argvGlobal);
+    static_cast<void>(builder.CreateStore(argcVal, argcGlobal));
+    static_cast<void>(builder.CreateStore(argvVal, argvGlobal));
 
     // 3.5. Disable stdout buffering: setvbuf(stdout, NULL, _IONBF, 0)
     {
@@ -2267,12 +2267,12 @@ void AIMLCompiler::generateEntryPoint() {
             {i8p, i8p, builder.getInt32Ty(), sizeTy},
             false);
         llvm::FunctionCallee setvbufFn = module_->getOrInsertFunction("setvbuf", setvbufTy);
-        builder.CreateCall(setvbufFn, {
+        static_cast<void>(builder.CreateCall(setvbufFn, {
             stdoutVal,
             llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)),
             builder.getInt32(2),               // _IONBF
             llvm::ConstantInt::get(sizeTy, 0)  // size (ignored for _IONBF)
-        });
+        }));
     }
 
     // 3.9. Initialize AIML_TRACE.
@@ -2287,11 +2287,11 @@ void AIMLCompiler::generateEntryPoint() {
             std::vector<llvm::Type*> traceInitBakedArgs = {builder.getPtrTy()};
             llvm::FunctionType* const ft = llvm::FunctionType::get(builder.getVoidTy(), traceInitBakedArgs, false);
             llvm::FunctionCallee traceInitFn = module_->getOrInsertFunction("aiml_trace_init_baked", ft);
-            builder.CreateCall(traceInitFn, {bakedStr});
+            static_cast<void>(builder.CreateCall(traceInitFn, {bakedStr}));
         } else {
             llvm::FunctionType* const ft = llvm::FunctionType::get(builder.getVoidTy(), {}, false);
             llvm::FunctionCallee traceInitFn = module_->getOrInsertFunction("aiml_trace_init", ft);
-            builder.CreateCall(traceInitFn);
+            static_cast<void>(builder.CreateCall(traceInitFn));
         }
     }
 
@@ -2325,7 +2325,7 @@ void AIMLCompiler::generateEntryPoint() {
             llvm::FunctionType* const ft = llvm::FunctionType::get(
                 builder.getVoidTy(), {builder.getPtrTy(), builder.getInt32Ty(), builder.getPtrTy()}, false);
             llvm::FunctionCallee initFn = module_->getOrInsertFunction("aiml_memdiff_init_baked", ft);
-            builder.CreateCall(initFn, { fileArg, builder.getInt32(static_cast<int32_t>(ivVal)), endArg });
+            static_cast<void>(builder.CreateCall(initFn, { fileArg, builder.getInt32(static_cast<int32_t>(ivVal)), endArg }));
         }
     }
 
@@ -2372,7 +2372,7 @@ void AIMLCompiler::generateEntryPoint() {
                 std::string path_str = (rel_ec || inVenvAssets(entry.abs_path)) ? entry.abs_path : rel.string();
                 llvm::Value* const stemV = builder.CreateGlobalString(stem, "__a_stem");
                 llvm::Value* const pathV = builder.CreateGlobalString(path_str, "__a_path");
-                builder.CreateCall(regFn, {builder.getInt32(kidx), stemV, pathV});
+                static_cast<void>(builder.CreateCall(regFn, {builder.getInt32(kidx), stemV, pathV}));
             }
         }
     }
@@ -2380,7 +2380,7 @@ void AIMLCompiler::generateEntryPoint() {
     // 4. Call __aiml_init()
     llvm::Function* const initFunc = module_->getFunction("__aiml_init");
     if (initFunc != nullptr) {
-        builder.CreateCall(initFunc);
+        static_cast<void>(builder.CreateCall(initFunc));
     } else {
         LOG_WARNING("__aiml_init not found, skipping initialization.");
     }
@@ -2409,14 +2409,14 @@ void AIMLCompiler::generateEntryPoint() {
         
         // Return Result
         if (result->getType()->isIntegerTy()) {
-            builder.CreateRet(result);
+            static_cast<void>(builder.CreateRet(result));
         } else {
-             builder.CreateRet(builder.getInt32(0));
+             static_cast<void>(builder.CreateRet(builder.getInt32(0)));
         }
         
     } else {
         // No user main, just return 0 (Script mode finished)
-        builder.CreateRet(builder.getInt32(0));
+        static_cast<void>(builder.CreateRet(builder.getInt32(0)));
     }
     
     LOG_DEBUG("Entry Point generated.");
