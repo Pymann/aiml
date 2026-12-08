@@ -13,7 +13,7 @@ bool AliasBuilder::OnMapStart() {
 
 bool AliasBuilder::OnMapEnd() {
     --depth;
-    if (depth == 0) builder->popState();
+    if (depth == 0) { builder->popState(); }
     return true;
 }
 
@@ -23,12 +23,12 @@ bool AliasBuilder::OnScalar(const std::string& value, const std::string& /*tag*/
         expectingKey = false;
         return true;
     }
-    if      (currentKey == "name")    node_->name         = value;
-    else if (currentKey == "type")    node_->typeName     = value;
-    else if (currentKey == "label")   node_->label        = value;
-    else if (currentKey == "min")     node_->minValue     = value;
-    else if (currentKey == "max")     node_->maxValue     = value;
-    else if (currentKey == "default") node_->defaultValue = value;
+    if      (currentKey == "name")    { node_->name         = value; }
+    else if (currentKey == "type")    { node_->typeName     = value; }
+    else if (currentKey == "label")   { node_->label        = value; }
+    else if (currentKey == "min")     { node_->minValue     = value; }
+    else if (currentKey == "max")     { node_->maxValue     = value; }
+    else if (currentKey == "default") { node_->defaultValue = value; }
     expectingKey = true;
     return true;
 }

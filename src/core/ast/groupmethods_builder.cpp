@@ -26,20 +26,20 @@ bool GroupMethodsBuilder::OnMapEnd() {
         inInstanceMap = false;
     }
     --depth;
-    if (depth == 0) builder->popState();   // body closed
+    if (depth == 0) { builder->popState(); }   // body closed
     return true;
 }
 
 bool GroupMethodsBuilder::OnSequenceStart() {
-    if (!inInstanceMap && currentKey == "instances") inInstances = true;
-    else if (inInstanceMap && currentKey == "methods") inMethods = true;
+    if (!inInstanceMap && currentKey == "instances") { inInstances = true; }
+    else if (inInstanceMap && currentKey == "methods") { inMethods = true; }
     return true;
 }
 
 bool GroupMethodsBuilder::OnSequenceEnd() {
     // Innermost-first: methods lives inside an instance map; instances wraps it.
-    if (inMethods)         inMethods = false;
-    else if (inInstances)  inInstances = false;
+    if (inMethods)         { inMethods = false; }
+    else if (inInstances)  { inInstances = false; }
     expectingKey = true;
     return true;
 }
@@ -58,9 +58,9 @@ bool GroupMethodsBuilder::OnScalar(const std::string& value, const std::string& 
     }
     // Scalar value for currentKey.
     if (inInstanceMap) {
-        if (currentKey == "instance") cur_.instanceName = value;
+        if (currentKey == "instance") { cur_.instanceName = value; }
     } else if (depth == 1) {
-        if (currentKey == "group") node_->group = value;
+        if (currentKey == "group") { node_->group = value; }
     }
     expectingKey = true;
     return true;

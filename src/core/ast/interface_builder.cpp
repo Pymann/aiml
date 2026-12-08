@@ -26,8 +26,9 @@ bool InterfaceBuilder::OnScalar(const std::string& value, const std::string& tag
         if (argModExpectKey) { argModKey = value; argModExpectKey = false; }
         else {
             if (argModKey == "lifetime" &&
-                (value == "scope" || value == "persistent" || value == "consumed"))
+                (value == "scope" || value == "persistent" || value == "consumed")) {
                 curArgLifetime = value;
+            }
             argModExpectKey = true;
         }
         return true;
@@ -40,8 +41,8 @@ bool InterfaceBuilder::OnScalar(const std::string& value, const std::string& tag
     if (insideMethodDef) {
         if (methodDepth == 1) {
             // Outer [name, ret, args] — first two scalars.
-            if (currentMethod.name.empty()) currentMethod.name = value;
-            else if (currentMethod.returnType.empty()) currentMethod.returnType = value;
+            if (currentMethod.name.empty()) { currentMethod.name = value; }
+            else if (currentMethod.returnType.empty()) { currentMethod.returnType = value; }
         } else if (methodDepth == 3) {
             // Inner [argName, argType] sub-sequence.
             if (!curArgGotName) {
@@ -54,12 +55,13 @@ bool InterfaceBuilder::OnScalar(const std::string& value, const std::string& tag
         // methodDepth == 2 → args sub-sequence container, scalars there ignored
     } else if (currentKey == "level") {   // spec/65 F65-19
         int parsed = aiml::clearance::kAbsent;
-        if (aiml::clearance::parseLevel(value, "interface " + interfaceNode->name, parsed))
+        if (aiml::clearance::parseLevel(value, "interface " + interfaceNode->name, parsed)) {
             interfaceNode->level = parsed;
+        }
     } else if (currentKey == "name") {
         interfaceNode->name = value;
     }
-    if (!insideMethods) expectingKey = true;
+    if (!insideMethods) { expectingKey = true; }
     return true;
 }
 bool InterfaceBuilder::OnSequenceStart() {
@@ -90,8 +92,9 @@ bool InterfaceBuilder::OnSequenceEnd() {
         }
         methodDepth--;
         if (methodDepth == 0 && insideMethodDef) {
-            if (!currentMethod.name.empty())
+            if (!currentMethod.name.empty()) {
                 interfaceNode->methods.push_back(currentMethod);
+            }
             insideMethodDef = false;
         }
     } else if (insideMethods) {

@@ -1,0 +1,156 @@
+count	severity	rule	description
+10454	warn	OC-0108	this return leaves the function before its end; keep a single return as the last statement
+9418	error	OC-0109	this body is a single statement without braces; put it in { }
+8833	warn	OC-0260	this variable is never modified; declare it const
+7913	error	OC-0103	this condition is not Boolean; compare it explicitly, for example with != 0 or != NULL
+7182	warn	OC-0248	this basic numeric type has no stated size; use a typedef such as int32_t or uint16_t
+5720	error	OC-0254	this is a C-style or functional cast; use static_cast, const_cast or reinterpret_cast
+2630	error	OC-0352	this variable is not initialised at its declaration
+2491	warn	OC-0262	AimlListRaw is declared in the global namespace; put it into a named namespace
+2263	warn	OC-0044	the literal suffix is written in lower case; use upper case (L, U, F)
+1577	error	OC-0337	null pointer written as 0 or NULL; write nullptr
+1530	error	OC-0126	the result of this call is ignored; use it or cast the call to void
+1516	warn	OC-0133	arithmetic with + on a pointer; index the array instead
+1261	error	OC-0078	cast to or from a function pointer type; calling through a wrongly typed function pointer is un
+1240	warn	OC-0195	this function name is neither called nor written with &
+1189	error	OC-0331	ma_version is defined with external linkage in a header; every including file defines it again;
+802	info	OC-0382	function
+733	error	OC-0253	cast from a polymorphic base class down to a derived class; call a virtual function instead
+684	error	OC-0161	
+681	warn	OC-0327	
+666	error	OC-0070	this operand
+638	error	OC-0167	fprintf is used; the input/output functions of stdio.h are not used; use the project
+599	error	OC-0255	this array decays to a pointer and loses its size; pass a std::span, a std::array or a referenc
+557	warn	OC-0346	this declaration declares several objects, starting with
+547	info	OC-0383	this if is nested 5 levels deep, more than the limit of 4
+541	warn	OC-0351	buf has a built-in array type; use std::array or a container
+523	warn	OC-0048	this declaration spells the type or a parameter name differently from the previous one; write t
+473	error	OC-0110	this if ... else if chain has no final else
+456	error	OC-0162	free is used; dynamic memory can run out, fragment and leak
+419	error	OC-0080	cast between pointers to different object types breaks aliasing and alignment; copy with memcpy
+279	warn	OC-0058	this pointer is never used to modify what it points to; make that const
+266	error	OC-0121	this call closes a cycle of calls (recursion), which makes stack use unbounded; use a loop
+253	error	OC-0098	this side effect happens only when the left operand of && or || lets it run; move it out of the
+239	error	OC-0364	strcmp is used; use std::string, std::string_view or std::from_chars
+231	warn	OC-0242	this name differs from another visible name only by case, underscores or look-alike characters;
+231	error	OC-0373	memcpy is used; it ignores object semantics; use assignment, std::copy, std::equal or std::bit_
+225	warn	OC-0334	modifiable variable with static storage at file or namespace scope; pass the state explicitly
+219	error	OC-0365	the result of new is not handed to an owner at once; use std::make_unique, std::make_shared or 
+201	info	OC-0381	function
+200	warn	OC-0322	cstdlib is a C library header; use the C++ facilities instead or allow it in oculus.json
+193	error	OC-0096	the expression also changes another object besides this ++ or --; put the increment in a statem
+188	warn	OC-0247	this definition has external linkage but no header declares it; declare it in a header and incl
+183	error	OC-0366	free is used; use new and delete through a container or a smart pointer
+178	warn	OC-0107	this loop is already left by the break or goto in line 81351; leave a loop at most once besides
+167	error	OC-0043	literal 0xFFFFFFFF has an unsigned type; write the U suffix
+152	warn	OC-0315	#define inside a function; macros ignore scopes, put it at global scope
+136	error	OC-0440	this integer is converted implicitly to a floating type that cannot hold all its values exactly
+131	warn	OC-0259	continue is used outside a for loop
+131	info	OC-0389	the body of function
+116	error	OC-0424	the cast gives a pointer to a type with stricter alignment than what it points to; copy with me
+114	info	OC-0384	
+104	warn	OC-0140	code comes before this #include; put the includes first
+102	warn	OC-0348	anonymous enumeration does not state its underlying type
+102	error	OC-0050	
+95	warn	OC-0104	goto is used; use structured control flow
+93	error	OC-0081	cast between an object pointer and an integer (via macro CGLTF_PTRFIXUP)
+90	error	OC-0101	this for loop does not control its counter in its header alone (one counter, set up, tested and
+81	error	OC-0097	the value of this assignment is used further; assign in a statement of its own
+77	error	OC-0085	this cast removes const or volatile from the type it points to; writing through the result is u
+76	error	OC-0169	getenv is used; it ends the program past its own shutdown or depends on the environment
+76	error	OC-0340	reinterpret_cast is used; it reinterprets bits without any check
+75	warn	OC-0145	#undef SSH_M0_I32: a macro whose meaning changes within the file is hard to follow
+75	error	OC-0113	the clause before this label falls through into it; end that clause with break
+70	error	OC-0372	isalnum is used; its argument rules are easy to break and it depends on the locale
+69	error	OC-0257	floating-point values are compared with == or !=; compare with a tolerance
+67	error	OC-0325	errno is used; report errors through return values, std::error_code or exceptions
+67	warn	OC-0237	the function
+66	warn	OC-0333	local variable
+66	warn	OC-0316	this function-like macro could be a function; use an inline function, a template or a constexpr
+62	error	OC-0421	this conversion cannot report invalid input or overflow; use strtol and friends and examine the
+62	warn	OC-0272	enumerator
+50	warn	OC-0054	this object is used in one function only; define it inside that function
+46	error	OC-0042	this literal or escape is octal; write the value in decimal or hexadecimal
+45	warn	OC-0284	data member
+44	info	OC-0388	8% of the comment and code lines are comments, less than the required 10%
+43	error	OC-0422	this pointer may be null here: it was set to null or to a result that is null on failure, witho
+38	warn	OC-0052	
+34	warn	OC-0139	anonymous union is defined; use a structure, or a tagged structure for alternatives
+33	warn	OC-0090	put this operand in parentheses; its operators mix with the one outside in a precedence that is
+32	warn	OC-0092	the comma operator is used; write the expressions as separate statements
+30	error	OC-0354	the class declares some of copy and move constructor, copy and move assignment and destructor; 
+30	error	OC-0251	~ or << of an operand narrower than int works on the promoted int; cast the result back to the 
+29	warn	OC-0363	a pragma is used; its meaning depends on the compiler
+27	error	OC-0324	offsetof is used; use a pointer to member
+26	info	OC-0387	file has 1264 code lines, more than the limit of 750
+26	error	OC-0371	a smart pointer takes ownership of a raw pointer here; use std::make_shared or std::make_unique
+24	warn	OC-0017	local variable
+22	warn	OC-0380	file has 4225 lines, more than the limit of 1000
+22	warn	OC-0150	macro
+22	warn	OC-0343	the built-in unary + is used; it only promotes its operand (a typo for += or ++?)
+22	warn	OC-0258	this empty statement follows other code on its line; put it on a line of its own or remove it
+22	error	OC-0249	this accesses the bit representation of a floating-point value
+21	warn	OC-0349	enumeration
+21	error	OC-0171	time is used; the time functions depend on the environment, several are not thread-safe
+20	error	OC-0475	a char value is widened as a number; characters above 127 turn negative where char is signed, c
+20	warn	OC-0235	this variable is used only once; remove it or make the value a constant
+17	error	OC-0168	atoi is used; it cannot report errors and is undefined when the value does not fit; use strtol 
+17	warn	OC-0286	constructor
+16	warn	OC-0345	the range expression calls 2 functions; store the range in a variable first
+15	error	OC-0306	the initialiser of this static object can throw before main, where nothing catches it; use a fu
+14	error	OC-0147	this macro parameter is used in an expression without parentheses
+13	warn	OC-0318	this macro stands for qualifiers, specifiers or attributes; write them out
+12	warn	OC-0241	this comment holds code; remove it or disable it with #if 0 instead
+12	error	OC-0032	this declaration hides a variable or parameter of the same name from an outer scope; rename it
+12	error	OC-0002	this is a compiler-specific extension, not part of the language version in use; use a standard 
+11	warn	OC-0320	macro
+10	error	OC-0323	strcpy is used; it writes without a length bound; use the bounded form
+10	warn	OC-0014	this macro is never expanded, tested or undefined; remove it
+10	error	OC-0438	this argument may be outside the domain of the math function; check it before the call or test 
+9	error	OC-0022	an octal or hex escape in this literal runs into the next character; end it with another escape
+8	error	OC-0289	abstract class
+8	error	OC-0445	this divisor is a parameter that is never checked for zero
+7	error	OC-0035	this name is also the name of a typedef
+7	warn	OC-0326	the value written here is never read: it is overwritten or goes out of scope first
+7	warn	OC-0350	inline assembly is used; put assembly into its own source file
+7	warn	OC-0269	assembly is introduced with a keyword other than the asm declaration
+7	error	OC-0239	the result of this call reports failure, but it is stored and never tested; check it before the
+6	error	OC-0036	this name is also the name of a struct, union or enum tag
+6	error	OC-0106	goto
+6	error	OC-0164	signal.h is included; signal handling is not used
+5	warn	OC-0375	std::vector<bool> packs bits and is no real container; use std::vector<char>, std::bitset or a 
+5	warn	OC-0369	assert of a constant; use static_assert, or abort() for code that must not be reached
+5	error	OC-0210	rand is used; the quality of its generator is unspecified
+4	error	OC-0214	errno is tested after this call but is not set to zero before it on every path
+4	error	OC-0071	this character value takes part in arithmetic that does not make sense for characters; use a nu
+3	error	OC-0336	
+3	warn	OC-0265	using namespace AIML::AST; name what is used instead (using std::name)
+3	warn	OC-0134	g_fptable has more than two levels of pointer indirection
+3	error	OC-0160	__bool_true_false_are_defined is a reserved or standard library name; choose a name of the proj
+3	warn	OC-0276	bit-field
+3	error	OC-0120	args is a va_list; stdarg.h is not used, pass the arguments with their types
+3	warn	OC-0236	this void function changes nothing outside itself; give it an effect or remove it
+3	warn	OC-0268	this assembly shares its function with other code; move it into a function that holds only the 
+3	error	OC-0442	this unsigned operation can wrap and its result is used as a size or an index; check the operan
+3	error	OC-0216	errno is tested here although the last library call on some path does not set it
+2	error	OC-0207	system is used; it runs a command interpreter that depends on the environment
+2	error	OC-0303	building this exception object can throw, and that exception replaces the intended one; use a t
+2	error	OC-0206	this result may have been overwritten by a later call of the same library family
+2	warn	OC-0275	this member function only reads the object; declare it const
+2	error	OC-0010	this statement follows a return, break, continue, goto, throw or a call that never returns and 
+2	warn	OC-0116	switch has fewer than two clauses or no case label; use if
+2	error	OC-0319	this header has no include guard (#ifndef/#define/#endif around all of it, or #pragma once)
+2	error	OC-0105	goto
+2	error	OC-0467	the macro evaluates this argument more than once or not at all, so its side effect happens as o
+1	error	OC-0307	an exception leaving main ends the program without unwinding for sure; put the body in try with
+1	error	OC-0273	a const member function returns a non-const handle to member data
+1	warn	OC-0267	this using at namespace scope in a header changes name lookup in every including file; qualify 
+1	error	OC-0270	this returns a reference or pointer to a parameter that a temporary may be bound to
+1	error	OC-0001	the compiler accepts this only as an extension; the language standard does not allow it (a cons
+1	warn	OC-0012	this type is declared but never used
+1	warn	OC-0359	operator== is a member, so only its right operand converts; make it a non-member (friend) funct
+1	error	OC-0053	
+1	error	OC-0406	this library function keeps hidden static state and the unit creates threads; use the reentrant
+1	error	OC-0376	this predicate has a side effect, but the algorithm may call it any number of times in any orde
+1	warn	OC-0016	parameter
+1	error	OC-0385	

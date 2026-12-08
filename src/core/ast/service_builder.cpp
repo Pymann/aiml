@@ -20,19 +20,19 @@ bool ServiceBuilder::OnMapEnd() {
     --depth;
     // An endpoint element closed; the next scalar at body level is a key again.
     expectingKey = true;
-    if (depth == 0) builder->popState();   // service body closed
+    if (depth == 0) { builder->popState(); }   // service body closed
     return true;
 }
 
 bool ServiceBuilder::OnSequenceStart() {
-    if (currentKey == "endpoints") inEndpoints = true;
-    else if (currentKey == "transport" || currentKey == "transports") inTransport = true;
+    if (currentKey == "endpoints") { inEndpoints = true; }
+    else if (currentKey == "transport" || currentKey == "transports") { inTransport = true; }
     return true;
 }
 
 bool ServiceBuilder::OnSequenceEnd() {
-    if (inTransport) inTransport = false;
-    else if (inEndpoints) inEndpoints = false;
+    if (inTransport) { inTransport = false; }
+    else if (inEndpoints) { inEndpoints = false; }
     // A sequence was the VALUE of the current key — what follows is a key again.
     // Without this the next key is read as another value: `transport: [rpc]`
     // followed by `auth: none` swallowed "auth" into the transport list and the
@@ -58,11 +58,12 @@ bool ServiceBuilder::OnScalar(const std::string& value, const std::string& tag) 
     }
 
     expectingKey = true;
-    if (currentKey == "name")      node_->name = value;
-    else if (currentKey == "base") node_->base = value;
-    else if (currentKey == "auth") node_->auth = value;
-    else if (currentKey == "transport" || currentKey == "transports")
+    if (currentKey == "name")      { node_->name = value; }
+    else if (currentKey == "base") { node_->base = value; }
+    else if (currentKey == "auth") { node_->auth = value; }
+    else if (currentKey == "transport" || currentKey == "transports") {
         node_->transports.push_back(value);   // scalar form: `transport: rpc`
+    }
     return true;
 }
 
