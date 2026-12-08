@@ -30,8 +30,8 @@ using IRValue = AIML::IRValue;
 // Helpers used by multiple handlers
 // ---------------------------------------------------------------------------
 static std::string extractTypeName(AIML::AST::Expr* expr) {
-    if (auto* v = dynamic_cast<AIML::AST::VariableExpr*>(expr); v != nullptr) { return v->name; }
-    if (auto* l = dynamic_cast<AIML::AST::LiteralExpr*>(expr); l != nullptr)   { return l->value; }
+    if (auto* const v = dynamic_cast<AIML::AST::VariableExpr*>(expr); v != nullptr) { return v->name; }
+    if (auto* const l = dynamic_cast<AIML::AST::LiteralExpr*>(expr); l != nullptr)   { return l->value; }
     return "unknown";
 }
 

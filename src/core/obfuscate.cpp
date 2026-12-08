@@ -27,7 +27,7 @@ namespace aiml {
 // (F73-15b).
 static llvm::GlobalVariable* opaqueState(llvm::Module& M, llvm::LLVMContext& C, uint64_t seed) {
     const char* const name = "__aiml_obf_state";
-    if (auto* g = M.getNamedGlobal(name); g != nullptr) { return g; }
+    if (auto* const g = M.getNamedGlobal(name); g != nullptr) { return g; }
     auto* const i64 = llvm::Type::getInt64Ty(C);
     return new llvm::GlobalVariable(
         M, i64, /*isConstant=*/false, llvm::GlobalValue::InternalLinkage,
@@ -103,7 +103,7 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     static const int32_t R1[5] = { 1, 1,-2, 0,-1};
     static const int32_t R2[5] = {-1,-1, 1, 1, 0};
     long a = (long)(rng() % 9) - 4;
-    long be = (long)(rng() % 9) - 4;        // [-4,4]
+    const long be = (long)(rng() % 9) - 4;        // [-4,4]
     if (a == 0 && be == 0) { a = 1; }
     long c[5]{};
     for (int32_t i = 0; i < 5; ++i) { c[i] = a * R1[i] + be * R2[i]; }

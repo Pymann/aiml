@@ -329,8 +329,8 @@ static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t d=h[3];
     uint32_t e=h[4];
     for (int32_t i = 0; i < 80; i++) {
-        uint32_t f;
-        uint32_t k;
+        uint32_t f{};
+        uint32_t k{};
         if      (i < 20) { f = (b & c) | (~b & d);          k = 0x5A827999U; }
         else if (i < 40) { f = b ^ c ^ d;                   k = 0x6ED9EBA1U; }
         else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDCU; }
@@ -402,9 +402,9 @@ static const char WS_GUID[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 // Compute Sec-WebSocket-Accept from client's Sec-WebSocket-Key
 static void ws_accept_key(const char* client_key, char out[29]) {
-    size_t klen = strlen(client_key);
-    size_t glen = sizeof(WS_GUID) - 1;
-    uint8_t* cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
+    const size_t klen = strlen(client_key);
+    const size_t glen = sizeof(WS_GUID) - 1;
+    uint8_t* const cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
     memcpy(cat, client_key, klen);
     memcpy(&cat[klen], WS_GUID, glen);
     uint8_t hash[20]{};
@@ -518,7 +518,7 @@ static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
 
 // Read until \r\n\r\n; returns malloc'd string (caller frees)
 static char* read_http_head(AimlWs* ws) {
-    char* buf = static_cast<char*>(aiml_xmalloc(8193));
+    char* const buf = static_cast<char*>(aiml_xmalloc(8193));
     int32_t pos = 0;
     while (pos < 8192) {
         char c{};
@@ -550,7 +550,7 @@ static char* hdr_get(const char* hdrs, const char* name) {
             while (e > v && (e[-1] == ' ' || e[-1] == '\t')) { e--; }
             const size_t vl = static_cast<size_t>((e - v));
             // Internal helper — caller uses plain free(), so keep raw malloc.
-            char* out = static_cast<char*>(aiml_xmalloc(vl + 1));
+            char* const out = static_cast<char*>(aiml_xmalloc(vl + 1));
             memcpy(out, v, vl);
             out[vl] = '\0';
             return out;
@@ -824,7 +824,7 @@ static void ws_pending_free(WsPending* p) {
 
 static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
                          const char* data, size_t len, bool masked) {
-    uint8_t hdr[14]; int32_t hl = 0;
+    uint8_t hdr[14]{}; int32_t hl = 0;
     hdr[hl] = 0x80 | opcode; ++hl;          // FIN=1
 
     const uint8_t mbit = masked ? 0x80 : 0;

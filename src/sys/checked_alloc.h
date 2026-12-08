@@ -20,19 +20,19 @@
 
 /* malloc(0) may return nullptr; one byte keeps "nullptr means failure". */
 inline void* aiml_xmalloc(std::size_t bytes) {
-    void* p = std::malloc(bytes != 0 ? bytes : 1);
+    void* const p = std::malloc(bytes != 0 ? bytes : 1);
     if (p == nullptr) { aiml_alloc_failed(bytes); }
     return p;
 }
 
 inline void* aiml_xcalloc(std::size_t count, std::size_t size) {
-    void* p = std::calloc(count != 0 ? count : 1, size != 0 ? size : 1);
+    void* const p = std::calloc(count != 0 ? count : 1, size != 0 ? size : 1);
     if (p == nullptr) { aiml_alloc_failed(count * size); }
     return p;
 }
 
 inline void* aiml_xrealloc(void* old, std::size_t bytes) {
-    void* p = std::realloc(old, bytes != 0 ? bytes : 1);
+    void* const p = std::realloc(old, bytes != 0 ? bytes : 1);
     if (p == nullptr) { aiml_alloc_failed(bytes); }
     return p;
 }

@@ -458,7 +458,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         if (f == nullptr) { gzclose(gz); return -4; }
         char buf[65536]{};
         size_t total = 0;
-        size_t n;
+        size_t n{};
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
             put(buf, n);
             total += n;
@@ -501,7 +501,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             if (f == nullptr) { failed = true; break; }
             char buf[65536]{};
             size_t total = 0;
-            size_t n;
+            size_t n{};
             while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
                 put(buf, n);
                 total += n;

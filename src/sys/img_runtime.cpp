@@ -179,10 +179,10 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
     } else {
         // COVER-crop: crop rectangle of the source matching the target aspect,
         // positioned by panx/pany along the overflowing axis.
-        int cw;
-        int ch;
-        int cx;
-        int cy;
+        int cw{};
+        int ch{};
+        int cx{};
+        int cy{};
         if (static_cast<int64_t>(sw) * dh > static_cast<int64_t>(sh) * dw) {   // source is wider → crop width
             ch = sh; cw = static_cast<int>((static_cast<int64_t>(sh) * dw / dh));
         } else {                                     // source is taller → crop height

@@ -129,9 +129,9 @@ std::string take(std::string& from, int32_t max_bytes) {
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
     if (!chan || !cmd) { return; }
-    int in_p[2];
-    int out_p[2];
-    int err_p[2];
+    int in_p[2]{};
+    int out_p[2]{};
+    int err_p[2]{};
     if (pipe(in_p) || pipe(out_p) || pipe(err_p)) { return; }
 
     const pid_t pid = fork();

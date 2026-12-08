@@ -19,8 +19,8 @@ static char* map_strdup(const char* s) { return s != nullptr ? strdup(s) : nullp
 }  // namespace
 
 extern "C" AimlHttpMap* aiml_http_map_new(void) {
-    AimlHttpMap* m = static_cast<AimlHttpMap*>(aiml_xcalloc(1, sizeof(AimlHttpMap)));
-    int32_t init_cap = 8;
+    AimlHttpMap* const m = static_cast<AimlHttpMap*>(aiml_xcalloc(1, sizeof(AimlHttpMap)));
+    const int32_t init_cap = 8;
     m->capacity = init_cap;
     m->occupied = static_cast<int8_t*>(calloc(init_cap, 1));
     m->keys     = static_cast<char**>(calloc(init_cap, sizeof(char*)));

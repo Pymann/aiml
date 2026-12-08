@@ -404,7 +404,7 @@ namespace AIML {
         llvm::PointerType* const p = llvm::PointerType::getUnqual(context);
         const std::string mangled = std::to_string(className.size()) + className;
         const std::string tiName  = "_ZTI" + mangled;
-        if (llvm::GlobalVariable* hit = module().getNamedGlobal(tiName)) { return hit; }
+        if (llvm::GlobalVariable* const hit = module().getNamedGlobal(tiName)) { return hit; }
 
         llvm::Constant* const nameInit = llvm::ConstantDataArray::getString(context, mangled, true);
         auto* const nameGV = new llvm::GlobalVariable(module(), nameInit->getType(), true,
@@ -1195,7 +1195,7 @@ namespace AIML {
     struct RpcMethodEntry { std::string method, argsModel, thunk; std::vector<std::pair<std::string, std::string>> params; };
     std::map<std::string, std::vector<RpcMethodEntry>> rpcMethodsByClass;
         llvm::StructType* rpcEventType() {
-        if (auto* t = llvm::StructType::getTypeByName(context, "rpc_event")) { return t; }
+        if (auto* const t = llvm::StructType::getTypeByName(context, "rpc_event")) { return t; }
         auto* const i8p = llvm::Type::getInt8Ty(context)->getPointerTo();
         auto* const i32 = llvm::Type::getInt32Ty(context);
         auto* const i64 = llvm::Type::getInt64Ty(context);

@@ -158,8 +158,8 @@ void* aiml_bytes_from_hex(const char* s) {
         return -1;
     };
     for (size_t i = 0; i < n / 2; ++i) {
-        int hi = val(s[2 * i]);
-        int lo = val(s[2 * i + 1]);
+        const int hi = val(s[2 * i]);
+        const int lo = val(s[2 * i + 1]);
         if (hi < 0 || lo < 0) { return make_hdr(nullptr, 0); }
         out[i] = static_cast<char>((hi << 4) | lo);
     }

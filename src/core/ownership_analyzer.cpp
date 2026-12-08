@@ -339,7 +339,7 @@ struct Analyzer {
                     }
                     Origin srcO = Origin::Unknown;
                     OwnershipId sid = NoOwnership;
-                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get()); v != nullptr) {
+                    if (auto* const v = dynamic_cast<const VariableExpr*>(set->value.get()); v != nullptr) {
                         if (v->name.find('.') == std::string::npos && v->name.find('<') == std::string::npos) {
                             sid = lookup(v->name);
                             auto it = st.slots.find(sid);
@@ -414,7 +414,7 @@ struct Analyzer {
                     // ownership (the RHS may be a shared view of another owner's heap → the
                     // slot's registered drop must NOT fire, else double-free).
                     bool selfAssign = false;
-                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get()); v != nullptr) {
+                    if (auto* const v = dynamic_cast<const VariableExpr*>(set->value.get()); v != nullptr) {
                         selfAssign = (v->name == local);
                     }
                     if (!selfAssign) {
@@ -426,7 +426,7 @@ struct Analyzer {
                         // (codegen increfs) → the slot holds its own reference and keeps its drop.
                         bool handleShare = false;
                         if (ctx.memV3 && tyIt != slotType.end() && ctx.isMemV3ContainerHandle(tyIt->second)) {
-                            if (auto* rv = dynamic_cast<const VariableExpr*>(set->value.get()); rv != nullptr) {
+                            if (auto* const rv = dynamic_cast<const VariableExpr*>(set->value.get()); rv != nullptr) {
                                 if (rv->name.find('.') == std::string::npos && rv->name.find('<') == std::string::npos) {
                                     auto rt = slotType.find(lookup(rv->name));
                                     handleShare = rt != slotType.end() && ctx.isMemV3ContainerHandle(rt->second);

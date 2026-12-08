@@ -44,7 +44,7 @@ static long long parse_int_or_fail(const char* arg, const char* value) {
     char* end = NULL;
     if (!*value || isspace(static_cast<unsigned char>(*value))) fail_value(arg, "an integer", value);
     errno = 0;   // right before the call: any library call in between may set errno
-    long long v = strtoll(value, &end, 10);
+    const long long v = strtoll(value, &end, 10);
     if (*end != 0 || errno == ERANGE) { fail_value(arg, "an integer", value); }
     return v;
 }
@@ -54,7 +54,7 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
     char* end = NULL;
     if (!*value || isspace((unsigned char)*value) || *value == '-') fail_value(arg, "a non-negative integer", value);
     errno = 0;
-    unsigned long long v = strtoull(value, &end, 10);
+    const unsigned long long v = strtoull(value, &end, 10);
     if (*end != 0 || errno == ERANGE) { fail_value(arg, "a non-negative integer", value); }
     return v;
 }
@@ -64,7 +64,7 @@ static double parse_real_or_fail(const char* arg, const char* value) {
     char* end = NULL;
     if (!*value || isspace((unsigned char)*value)) fail_value(arg, "a number", value);
     errno = 0;
-    double v = strtod(value, &end);
+    const double v = strtod(value, &end);
     if (*end != 0 || (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))) { fail_value(arg, "a number", value); }
     return v;
 }

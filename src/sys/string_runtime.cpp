@@ -337,8 +337,8 @@ static void free_list_elem_at(char* slot, int32_t elemKind, int64_t /*elemSize*/
                               void* serNodes, int32_t serNodesCount) {
     if (slot == nullptr) { return; }
     switch (elemKind) {
-        case 1: { char* s = *reinterpret_cast<char**>(slot); if (s != nullptr) { aiml_str_decref(s); } break; }
-        case 3: { char* m = *reinterpret_cast<char**>(slot); if (m != nullptr) { aiml_model_decref(m, serNodes, serNodesCount); } break; }
+        case 1: { char* const s = *reinterpret_cast<char**>(slot); if (s != nullptr) { aiml_str_decref(s); } break; }
+        case 3: { char* const m = *reinterpret_cast<char**>(slot); if (m != nullptr) { aiml_model_decref(m, serNodes, serNodesCount); } break; }
         case 4: { char* const box = *reinterpret_cast<char**>(slot);
                   if (box != nullptr) { if (serNodes != nullptr) { aiml_ser_free_decoded(box, serNodes, serNodesCount); } free(box); } break; }
         case 5: { if (serNodes != nullptr) { aiml_ser_free_decoded(slot, serNodes, serNodesCount); } break; }  // nested handle (slot-rooted)
@@ -609,18 +609,18 @@ extern "C" void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valS
     if (s->vals != nullptr) { memcpy(d->vals, s->vals, static_cast<size_t>(n) * static_cast<size_t>(valStride)); }
     if (keyKind == 1 && d->keys != nullptr) {
         char* const kb = reinterpret_cast<char*>(d->keys);
-        for (int32_t i = 0; i < n; ++i) { char* k = *reinterpret_cast<char**>(kb + static_cast<int64_t>(i)*keyStride); if (k != nullptr) { aiml_str_incref(k); } }
+        for (int32_t i = 0; i < n; ++i) { char* const k = *reinterpret_cast<char**>(kb + static_cast<int64_t>(i)*keyStride); if (k != nullptr) { aiml_str_incref(k); } }
     }
     if (valKind == 1 && d->vals != nullptr) {
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { char* v = *reinterpret_cast<char**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_str_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { char* const v = *reinterpret_cast<char**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_str_incref(v); } }
     } else if (valKind == 3 && d->vals != nullptr) {
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { void* v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_model_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { void* const v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_model_incref(v); } }
     } else if (valKind == 4 && d->vals != nullptr) {
         // spec/61 §5.7: shallow copy shares each nested container handle (rc at h-8 for list/map/buffer).
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { void* v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_list_handle_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { void* const v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_list_handle_incref(v); } }
     } else {
         // No other case.
     }

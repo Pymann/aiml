@@ -51,7 +51,7 @@ namespace AST {
 static llvm::Function* getOrCreateSretStub(CompilerContext& ctx,
                                            llvm::Function* realFn) {
     std::string stubName = realFn->getName().str() + "__sret_stub";
-    if (auto* existing = ctx.module().getFunction(stubName); existing != nullptr) { return existing; }
+    if (auto* const existing = ctx.module().getFunction(stubName); existing != nullptr) { return existing; }
 
     llvm::FunctionType* const realTy = realFn->getFunctionType();
     llvm::Type* const retTy = realTy->getReturnType();
@@ -107,7 +107,7 @@ static llvm::Function* getOrCreateSretStub(CompilerContext& ctx,
 // on its concrete type (kind-5 ScopeDrop). Idempotent (one per class, reused across interfaces).
 static llvm::Function* getOrCreateClassFree(CompilerContext& ctx, const std::string& className) {
     std::string name = "__free_" + className;
-    if (auto* existing = ctx.module().getFunction(name); existing != nullptr) { return existing; }
+    if (auto* const existing = ctx.module().getFunction(name); existing != nullptr) { return existing; }
     auto* const i8p = llvm::PointerType::get(ctx.context, 0);
     auto* const fnTy = llvm::FunctionType::get(llvm::Type::getVoidTy(ctx.context), {i8p}, false);
     auto* fn = llvm::Function::Create(
@@ -486,7 +486,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
     // frees, and the anchor points into nothing (two WASM crashes in cosmos).
     std::set<std::string> singletonGlobals;
     for (const auto& d : prog->declarations) {
-        if (auto* dec = dynamic_cast<DeclStmt*>(d.get())) {
+        if (auto* const dec = dynamic_cast<DeclStmt*>(d.get())) {
             if (dec->is_singleton) { singletonGlobals.insert(dec->varName); }
         }
     }
@@ -852,8 +852,8 @@ void Compiler::checkFrameBlocking(Program* prog) {
         scanStmt(fn->body.get(), id, encClass, vt);
     };
     for (const auto& d : prog->declarations) {
-        if (auto* fn = dynamic_cast<FunctionDecl*>(d.get())) { walkFn(fn, fnId(fn->name), ""); }
-        else if (auto* cd = dynamic_cast<ClassDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) { walkFn(fn, fnId(fn->name), ""); }
+        else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
             for (const auto& m : cd->methods) { walkFn(m.get(), cd->name + "::" + m->name, cd->name); }
         }
     }
@@ -1531,7 +1531,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
         // Pre-pass B: prefab-instance class members (single + list) -> M records
         // (so the Collections section can enumerate them even without a push).
         for (const auto& d : prog->declarations) {
-            if (auto* fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) { regHelper(fn); }
+            if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) { regHelper(fn); }
             else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
                 for (const auto& m : cd->methods) { regHelper(m.get()); }
                 for (const auto& mem : cd->members) {
@@ -2460,7 +2460,7 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
     // className → ClassDecl* (rules live on the AST, not in ctx).
     std::map<std::string, ClassDecl*> classByName;
     for (const auto& d : prog->declarations) {
-        if (auto* c = dynamic_cast<ClassDecl*>(d.get()); c != nullptr) {
+        if (auto* const c = dynamic_cast<ClassDecl*>(d.get()); c != nullptr) {
             classByName[c->name] = c;
         }
     }
@@ -2784,7 +2784,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
     if (prog == nullptr) { return; }
     std::map<std::string, ClassDecl*> classByName;
     for (const auto& d : prog->declarations) {
-        if (auto* c = dynamic_cast<ClassDecl*>(d.get())) { classByName[c->name] = c; }
+        if (auto* const c = dynamic_cast<ClassDecl*>(d.get())) { classByName[c->name] = c; }
     }
 
     auto optMatches = [&](const std::string& o, const std::string& token) -> bool {
@@ -3034,7 +3034,7 @@ void Compiler::mergeGroupMethods(Program* prog) {
     // yet in scope keeps its pending `groupmethods:` for the unit that has both.
     std::map<std::string, ClassGroupDecl*> groupByName;
     for (const auto& d : prog->declarations) {
-        if (auto* gg = dynamic_cast<ClassGroupDecl*>(d.get())) { groupByName[gg->name] = gg; }
+        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get())) { groupByName[gg->name] = gg; }
     }
     if (groupByName.empty()) { return; }
 
@@ -3104,7 +3104,7 @@ void Compiler::synthesizeServices(Program* prog) {
     if (prog == nullptr) { return; }
     std::vector<ServiceDecl*> services;
     for (auto& d : prog->declarations) {
-        if (auto* sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
+        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
     }
     if (services.empty()) { return; }
 
@@ -3116,7 +3116,7 @@ void Compiler::synthesizeServices(Program* prog) {
     // may already have brought it.
     bool haveRow = ctx.classes.count("ServiceEndpoint") > 0;
     for (auto& d : prog->declarations) {
-        if (auto* md = dynamic_cast<ModelDecl*>(d.get())) {
+        if (auto* const md = dynamic_cast<ModelDecl*>(d.get())) {
             if (md->name == "ServiceEndpoint") { haveRow = true; }
         }
     }
@@ -3137,7 +3137,7 @@ void Compiler::synthesizeServices(Program* prog) {
     // §8 — one error shape for every transport.
     bool haveErr = ctx.classes.count("ServiceError") > 0;
     for (auto& d : prog->declarations) {
-        if (auto* md = dynamic_cast<ModelDecl*>(d.get())) {
+        if (auto* const md = dynamic_cast<ModelDecl*>(d.get())) {
             if (md->name == "ServiceError") { haveErr = true; }
         }
     }
@@ -3473,7 +3473,7 @@ void Compiler::synthesizeServices(Program* prog) {
             else LOG_ERROR(ctx.fmtLoc(sv->sourceNode, sv->sourceLine, sv->sourceColumn) + "service '" + sv->name + "': internal — could not synthesize the gate global.");
         }
         if (auto facade = parseDeclSnippet(fy)) {
-            if (auto* fc = dynamic_cast<ClassDecl*>(facade.get())) {
+            if (auto* const fc = dynamic_cast<ClassDecl*>(facade.get())) {
                 for (auto& fm : fc->methods) { if (fm) { fm->serviceSynth = true; } }
             }
             toAppend.push_back(std::move(facade));
@@ -3490,7 +3490,7 @@ void Compiler::synthesizeServices(Program* prog) {
                              "          body:\n            - set: [<.timeout_ms, millis]\n" +
                              clientMethods;
             if (auto cc = parseDeclSnippet(cy)) {
-                if (auto* cd = dynamic_cast<ClassDecl*>(cc.get())) {
+                if (auto* const cd = dynamic_cast<ClassDecl*>(cc.get())) {
                     for (auto& cm : cd->methods) { if (cm) { cm->serviceSynth = true; } }
                 }
                 toAppend.push_back(std::move(cc));
@@ -3515,7 +3515,7 @@ void Compiler::synthesizeServiceBodies(Program* prog) {
     if (prog == nullptr) { return; }
     std::vector<ServiceDecl*> services;
     for (auto& d : prog->declarations) {
-        if (auto* sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
+        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
     }
     if (services.empty()) { return; }
 
@@ -3606,7 +3606,7 @@ void Compiler::checkServices(Program* prog) {
     if (prog == nullptr) { return; }
     std::vector<ServiceDecl*> services;
     for (const auto& d : prog->declarations) {
-        if (auto* sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
+        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
     }
     if (services.empty()) { return; }
 
@@ -3827,8 +3827,8 @@ void Compiler::checkClassGroups(Program* prog) {
     std::map<std::string, ClassDecl*> classByName;
     std::map<std::string, ClassGroupDecl*> groupByName;
     for (const auto& d : prog->declarations) {
-        if (auto* c = dynamic_cast<ClassDecl*>(d.get()); c != nullptr)       { classByName[c->name] = c; }
-        if (auto* gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
+        if (auto* const c = dynamic_cast<ClassDecl*>(d.get()); c != nullptr)       { classByName[c->name] = c; }
+        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
     }
 
     // Collect a class's method names, walking `extends`.  Uses ctx.classes (the
@@ -4053,7 +4053,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
     std::vector<std::unique_ptr<Node>> toAppend;
     std::map<std::string, ClassGroupDecl*> groupByName;
     for (auto& d : prog->declarations) {
-        if (auto* gg = dynamic_cast<ClassGroupDecl*>(d.get())) { groupByName[gg->name] = gg; }
+        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get())) { groupByName[gg->name] = gg; }
     }
 
     // A group under `- namespace:` synthesizes its classes in that namespace: they
@@ -4185,7 +4185,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                     // its FULL API — base methods AND its group `functions` — via
                     // ordinary member resolution + inheritance (spec/58 §5.1).
                     std::string sStrip = s;
-                    auto sc = sStrip.find(':'); if (sc != std::string::npos) { sStrip = sStrip.substr(0, sc); }
+                    const auto sc = sStrip.find(':'); if (sc != std::string::npos) { sStrip = sStrip.substr(0, sc); }
                     auto sd = sStrip.find('.');
                     std::string subT = (sd == std::string::npos)
                         ? subType(mName)                                   // same-group instance
@@ -4299,7 +4299,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
             // Pure-port sees are wired in __wire_ports, so they don't count.
             bool hasWiredSees = false;
             for (auto& s : inst.sees) {
-                std::string t = s; auto c = t.find(':'); if (c != std::string::npos) { t = t.substr(0, c); }
+                std::string t = s; const auto c = t.find(':'); if (c != std::string::npos) { t = t.substr(0, c); }
                 if (t.find('.') != std::string::npos) { hasWiredSees = true; break; } // subgroup.instance
                 if (!isPortName(t))                   { hasWiredSees = true; break; } // sibling
             }
@@ -4476,7 +4476,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
             }
             for (auto& inst : g->instances) {
                 for (auto& s : inst.sees) {
-                    std::string t = s; auto c = t.find(':'); if (c != std::string::npos) { t = t.substr(0, c); }
+                    std::string t = s; const auto c = t.find(':'); if (c != std::string::npos) { t = t.substr(0, c); }
                     if (t.find('.') == std::string::npos && isPortName(t)) {
                         wire += "      - set: [w_" + inst.instanceName + "." + t + ", <." + t + "]\n";
                     }
@@ -7052,7 +7052,7 @@ static bool ownedStringReturnExpr(const Expr* e,
                                   const std::map<std::string, std::string>& locals,
                                   CompilerContext& ctx) {
     if (e == nullptr) { return false; }
-    if (auto* lit = dynamic_cast<const LiteralExpr*>(e); lit != nullptr) { return lit->type == "string"; }
+    if (auto* const lit = dynamic_cast<const LiteralExpr*>(e); lit != nullptr) { return lit->type == "string"; }
     if ((dynamic_cast<const StringInterpolationExpr*>(e)) != nullptr) { return true; }   // fresh alloc
     if (auto* const call = dynamic_cast<const CallExpr*>(e)) {
         const std::string& fn = call->functionName;
@@ -7121,15 +7121,15 @@ static bool classifyOwnedStringReturn(FunctionDecl* fn, CompilerContext& ctx) {
 // spec/61 §8: does the body rebind plain local `name` (set: [name, …]) anywhere?
 static bool bodyRebinds(const BlockStmt* b, const std::string& name);
 static bool stmtRebinds(const Stmt* s, const std::string& name) {
-    if (auto* st = dynamic_cast<const SetStmt*>(s); st != nullptr) { return st->target == name; }
-    if (auto* i = dynamic_cast<const IfStmt*>(s); i != nullptr) { return bodyRebinds(i->thenBranch.get(), name) || bodyRebinds(i->elseBranch.get(), name); }
-    if (auto* w = dynamic_cast<const WhileStmt*>(s); w != nullptr) { return bodyRebinds(w->body.get(), name); }
+    if (auto* const st = dynamic_cast<const SetStmt*>(s); st != nullptr) { return st->target == name; }
+    if (auto* const i = dynamic_cast<const IfStmt*>(s); i != nullptr) { return bodyRebinds(i->thenBranch.get(), name) || bodyRebinds(i->elseBranch.get(), name); }
+    if (auto* const w = dynamic_cast<const WhileStmt*>(s); w != nullptr) { return bodyRebinds(w->body.get(), name); }
     if (auto* const t = dynamic_cast<const TryStmt*>(s)) {
         if (bodyRebinds(t->tryBlock.get(), name)) { return true; }
         for (auto* cb : t->catchBodies()) { if (bodyRebinds(cb, name)) { return true; } }
         return false;
     }
-    if (auto* b = dynamic_cast<const BlockStmt*>(s); b != nullptr) { return bodyRebinds(b, name); }
+    if (auto* const b = dynamic_cast<const BlockStmt*>(s); b != nullptr) { return bodyRebinds(b, name); }
     return false;
 }
 static bool bodyRebinds(const BlockStmt* b, const std::string& name) {
@@ -8541,7 +8541,7 @@ std::string Compiler::declaredTypeOfExpr(Expr* e) {
         return t;
     };
 
-    if (auto* ne = dynamic_cast<NewExpr*>(e); ne != nullptr) {
+    if (auto* const ne = dynamic_cast<NewExpr*>(e); ne != nullptr) {
         return ctx.classes.count(ne->typeName) != 0 ? ("ptr<" + ne->typeName + ">") : std::string();
     }
 

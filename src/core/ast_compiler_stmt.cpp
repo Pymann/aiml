@@ -46,8 +46,8 @@ static bool sizetrace_active(const std::string& fname) {
                 while (pos <= v.size()) {
                     size_t c = v.find(',', pos); if (c == std::string::npos) { c = v.size(); }
                     std::string t = v.substr(pos, c - pos);
-                    size_t s = t.find_first_not_of(" \t");
-                    size_t e = t.find_last_not_of(" \t");
+                    const size_t s = t.find_first_not_of(" \t");
+                    const size_t e = t.find_last_not_of(" \t");
                     if (s != std::string::npos) { tokens.push_back(t.substr(s, e - s + 1)); }
                     pos = c + 1;
                 }
@@ -505,15 +505,15 @@ void Compiler::visitStatement(Stmt* stmt) {
         traceSymbolTarget(ctx, "SET", setStmt->target);
         if (sizetrace_active(ctx.currentFunctionName)) { emitSizeTrace(ctx, setStmt->target); }
     }
-    else if (auto exprStmt = dynamic_cast<ExprStmt*>(stmt); exprStmt != nullptr) { visitExprStmt(exprStmt); }
-    else if (auto retStmt = dynamic_cast<RetStmt*>(stmt); retStmt != nullptr) { visitRetStmt(retStmt); }
-    else if (auto blockStmt = dynamic_cast<BlockStmt*>(stmt); blockStmt != nullptr) { visitBlockStmt(blockStmt); }
-    else if (auto ifStmt = dynamic_cast<IfStmt*>(stmt); ifStmt != nullptr) { visitIfStmt(ifStmt); }
-    else if (auto whileStmt = dynamic_cast<WhileStmt*>(stmt); whileStmt != nullptr) { visitWhileStmt(whileStmt); }
-    else if (auto tryStmt = dynamic_cast<TryStmt*>(stmt); tryStmt != nullptr) { visitTry(tryStmt); }
-    else if (auto throwStmt = dynamic_cast<ThrowStmt*>(stmt); throwStmt != nullptr) { visitThrow(throwStmt); }
-    else if (auto idxStmt = dynamic_cast<IdxStmt*>(stmt); idxStmt != nullptr) { visitIdxStmt(idxStmt); }
-    else if (auto storeStmt = dynamic_cast<StoreStmt*>(stmt); storeStmt != nullptr) { visitStoreStmt(storeStmt); } else {
+    else if (const auto exprStmt = dynamic_cast<ExprStmt*>(stmt); exprStmt != nullptr) { visitExprStmt(exprStmt); }
+    else if (const auto retStmt = dynamic_cast<RetStmt*>(stmt); retStmt != nullptr) { visitRetStmt(retStmt); }
+    else if (const auto blockStmt = dynamic_cast<BlockStmt*>(stmt); blockStmt != nullptr) { visitBlockStmt(blockStmt); }
+    else if (const auto ifStmt = dynamic_cast<IfStmt*>(stmt); ifStmt != nullptr) { visitIfStmt(ifStmt); }
+    else if (const auto whileStmt = dynamic_cast<WhileStmt*>(stmt); whileStmt != nullptr) { visitWhileStmt(whileStmt); }
+    else if (const auto tryStmt = dynamic_cast<TryStmt*>(stmt); tryStmt != nullptr) { visitTry(tryStmt); }
+    else if (const auto throwStmt = dynamic_cast<ThrowStmt*>(stmt); throwStmt != nullptr) { visitThrow(throwStmt); }
+    else if (const auto idxStmt = dynamic_cast<IdxStmt*>(stmt); idxStmt != nullptr) { visitIdxStmt(idxStmt); }
+    else if (const auto storeStmt = dynamic_cast<StoreStmt*>(stmt); storeStmt != nullptr) { visitStoreStmt(storeStmt); } else {
         // No other case.
     }
     decrefCurrentStmtTemps(ctx);
@@ -612,7 +612,7 @@ llvm::Value* Compiler::containerCopySource(Expr* arg, DeclStmt* decl, llvm::Valu
     tempSlot = nullptr; tempOwned = false;
     if (auto* const av = dynamic_cast<VariableExpr*>(arg)) {
         if (av->name.find('.') == std::string::npos && av->name.find('<') == std::string::npos) {
-            if (Symbol* src = resolveVariable(av->name); src != nullptr) {
+            if (Symbol* const src = resolveVariable(av->name); src != nullptr) {
                 return src->ir_alloca_inst != nullptr
                     ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(src->ir_alloca_inst)) : src->alloca_inst;
             }
@@ -775,7 +775,7 @@ void Compiler::movePtrArg(Expr* arg, const std::string& paramType, const std::st
         LOG_ERROR(ctx.fmtLoc() + "'" + fname + "': argument for parameter '" + pname + "' is a borrow, but '" + pname
             + "' is an owning ptr<T> parameter (it takes the box) — declare it ref<" + boxed + "> or pass an owned box (spec/61 §8)");
     };
-    if (auto* u = dynamic_cast<UnaryExpr*>(arg); u != nullptr) { if (u->op == "&") { reject(); } return; }
+    if (auto* const u = dynamic_cast<UnaryExpr*>(arg); u != nullptr) { if (u->op == "&") { reject(); } return; }
     if ((dynamic_cast<AtExpr*>(arg)) != nullptr) { reject(); return; }
     auto* const ve = dynamic_cast<VariableExpr*>(arg);
     if (ve == nullptr) { return; }   // new / producer call / literal: a fresh value is moved in
@@ -1318,7 +1318,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
     }
     bool isCopy = false;
     bool isClone = false;
-    if (iv) { if (auto* ce = dynamic_cast<CallExpr*>(iv)) {
+    if (iv) { if (auto* const ce = dynamic_cast<CallExpr*>(iv)) {
         if (ce->functionName == "sys.copy")  { isCopy  = true; }
         if (ce->functionName == "sys.clone") { isClone = true; }
     } }
@@ -1503,7 +1503,7 @@ void Compiler::emitBufferHandleDecl(DeclStmt* decl) {
         }
     }
     bool isCopyClone = false;
-    if (iv != nullptr) { if (auto* ce = dynamic_cast<CallExpr*>(iv); ce != nullptr) {
+    if (iv != nullptr) { if (auto* const ce = dynamic_cast<CallExpr*>(iv); ce != nullptr) {
         isCopyClone = (ce->functionName == "sys.copy" || ce->functionName == "sys.clone");
     } }
     if (!isCopyClone && isContainerAccessorCall(ctx, iv, decl->typeName)) { isShareMember = true; }
@@ -1794,7 +1794,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
             // memV3-only: under the legacy v2 `modelRefcount` flag a `ptr<T>` is itself a MODL, so
             // the realloc-and-raw-free adopt would be wrong there — keep v2 byte-identical.
             bool adoptFromPtr = false;
-            if (ctx.memV3) { if (auto* ve = dynamic_cast<VariableExpr*>(iv); ve != nullptr) {
+            if (ctx.memV3) { if (auto* const ve = dynamic_cast<VariableExpr*>(iv); ve != nullptr) {
                 Symbol* const ssym = resolveVariable(ve->name);
                 if (ssym != nullptr && ssym->typeName.rfind("ptr<", 0) == 0) { adoptFromPtr = true; }
             } }
@@ -2817,7 +2817,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                         // scope-drop decref.  §4.1: a source without a header (a buffer of the
                         // runtime) is copied instead, so the slot never holds foreign memory.
                         bool initIsLiteral = false;
-                        if (auto* lit = dynamic_cast<LiteralExpr*>(decl->initialValue.get()); lit != nullptr) { initIsLiteral = lit->type == "string"; }
+                        if (auto* const lit = dynamic_cast<LiteralExpr*>(decl->initialValue.get()); lit != nullptr) { initIsLiteral = lit->type == "string"; }
                         if (!initIsLiteral) {   // a literal is static (rule 6): kept as is
                             llvm::Function* const sh = ctx.getFunction("aiml_str_share", i8p, {i8p});
                             initVal = ctx.ir_gen->wrap(ctx.builder.CreateCall(sh, { iv }, "managed_share"));
@@ -3058,8 +3058,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                         // moved its bytes (inner heap pointers included) into the inline value-model slot,
                         // which now owns them and frees them at its scope-drop. Free the abandoned carrier
                         // shell here, else it leaks sizeof(T) per call (spec/61 §3/§6.1).
-                        if (auto* dc = llvm::dyn_cast<llvm::CallInst>(initRaw); dc != nullptr) {
-                            if (auto* cf = dc->getCalledFunction(); cf != nullptr) {
+                        if (auto* const dc = llvm::dyn_cast<llvm::CallInst>(initRaw); dc != nullptr) {
+                            if (auto* const cf = dc->getCalledFunction(); cf != nullptr) {
                                 if (cf->getName().starts_with("__aiml_deser_")) {
                                     static_cast<void>(ctx.builder.CreateCall(
                                         ctx.getFunction("free", ctx.builder.getVoidTy(), {ptrTy}), {initRaw}));
@@ -3130,7 +3130,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                             } else if (targetTy->isIntegerTy() && sv->getType()->isFloatingPointTy()) {
                                 initVal = ctx.ir_gen->wrap(coerceFloatToIntegral(ctx, sv, targetTy, decl->typeName));
                             } else if (targetTy->isFloatingPointTy() && sv->getType()->isFloatingPointTy()) {
-                                if (llvm::Constant* c = floatLiteralIn(decl->initialValue.get(), targetTy)) {
+                                if (llvm::Constant* const c = floatLiteralIn(decl->initialValue.get(), targetTy)) {
                                     initVal = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c));
                                 }   // spec/04_1 §7a
                                 else {
@@ -3255,7 +3255,7 @@ bool Compiler::borrowReadInfo(Expr* value, std::string& meth, std::string& recv)
     if (meth.empty()) { return false; }
     std::string rt;
     if (recv == "yaml") { rt = "yaml"; }   // builtin namespace: yaml.get → node view (borrow)
-    else if (Symbol* rs = resolveVariable(recv); rs != nullptr) { rt = rs->typeName; }
+    else if (Symbol* const rs = resolveVariable(recv); rs != nullptr) { rt = rs->typeName; }
     // A field path (`bag.notes.get`, `<.index.get`): the container is a member — the
     // read is just as much a borrow (the owning model/instance keeps the only reference).
     else if (recv.find('.') != std::string::npos) { rt = dottedPathType(recv); } else {
@@ -3325,7 +3325,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     if (setStmt->value && (dynamic_cast<AtExpr*>(setStmt->value.get())) != nullptr) {
         std::string tg = setStmt->target.rfind("<.", 0) == 0 ? "this." + setStmt->target.substr(2) : setStmt->target;
         std::string tt;
-        if (tg.find('.') == std::string::npos) { if (Symbol* ts = resolveVariable(tg); ts != nullptr) { tt = ts->typeName; } }
+        if (tg.find('.') == std::string::npos) { if (Symbol* const ts = resolveVariable(tg); ts != nullptr) { tt = ts->typeName; } }
         else { tt = dottedPathType(tg); }
         ctx.atAddressWanted = (tt.rfind("ptr<", 0) == 0 || tt.rfind("ref<", 0) == 0);
     }
@@ -3340,7 +3340,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             std::string base = tg.substr(0, dp);
             std::string bn = base.rfind("<.", 0) == 0 ? "this." + base.substr(2) : base;
             std::string bt;
-            if (bn.find('.') == std::string::npos) { if (Symbol* s = resolveVariable(bn); s != nullptr) { bt = s->typeName; } }
+            if (bn.find('.') == std::string::npos) { if (Symbol* const s = resolveVariable(bn); s != nullptr) { bt = s->typeName; } }
             else { bt = dottedPathType(bn); }
             if ((bt.rfind("ptr<", 0) == 0 || bt.rfind("ref<", 0) == 0) && bt.back() == '>') { bt = bt.substr(4, bt.size() - 5); }
             if (aiml::vocab::hasQueryProperties(bt)) {
@@ -3406,7 +3406,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
         if (tgt.rfind("<.", 0) == 0) { tgt = "this." + tgt.substr(2); }
         std::string tt;
         if (tgt.find('.') == std::string::npos) {
-            if (Symbol* ts = resolveVariable(tgt); ts != nullptr) { tt = ts->typeName; }
+            if (Symbol* const ts = resolveVariable(tgt); ts != nullptr) { tt = ts->typeName; }
         } else {
             tt = dottedPathType(tgt);
         }
@@ -3438,7 +3438,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     // spec/61 §5.4: a ptr<T> local must not be (re)bound to a container/store borrow read either.
     if (ctx.memV3 && setStmt->value && setStmt->target.find('.') == std::string::npos
         && setStmt->target.find('<') == std::string::npos) {
-        if (Symbol* ts = resolveVariable(setStmt->target); ts != nullptr) {
+        if (Symbol* const ts = resolveVariable(setStmt->target); ts != nullptr) {
             if (ts->typeName.rfind("ptr<", 0) == 0 && ts->typeName.back() == '>'
                 && rejectPtrBindOfBorrow(setStmt->value.get(), setStmt->target, ts->typeName, setStmt->sourceNode)) {
                 return;
@@ -3456,7 +3456,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     // spec/61 §5.5: a GLOBAL heap value model always owns its value (not tracked by the local
     // ownership plan) → a rebind releases the old heap too.
     if (setStmt->target.find('.') == std::string::npos && setStmt->target.find('<') == std::string::npos) {
-        if (Symbol* gs = resolveVariable(setStmt->target); gs != nullptr) {
+        if (Symbol* const gs = resolveVariable(setStmt->target); gs != nullptr) {
             if (gs->is_global && gs->lifetime != "persistent" && ctx.isOwnedValueReturn(gs->typeName)) {
                 rebindCopyFn = "aiml_ser_deep_copy_replace";
             }
@@ -3839,9 +3839,9 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     // spec/61 §8: a container param/global source is shared (incref in the handle-set path), never moved.
     // §5: so is a plain local source rebound into a plain local (`set: [a, b]`) — b keeps its drop.
     bool srcIsSharedHandle = false;
-    if (auto* sv = dynamic_cast<VariableExpr*>(setStmt->value.get()); sv != nullptr) {
+    if (auto* const sv = dynamic_cast<VariableExpr*>(setStmt->value.get()); sv != nullptr) {
         if (sv->name.find('.') == std::string::npos && sv->name.find('<') == std::string::npos) {
-            if (Symbol* ss = resolveVariable(sv->name); ss != nullptr) {
+            if (Symbol* const ss = resolveVariable(sv->name); ss != nullptr) {
                 srcIsSharedHandle = (ss->is_param || ss->is_global || setTargetSharesLocalHandle(setStmt))
                     && ctx.isMemV3ContainerHandle(ss->typeName);
             }
@@ -3851,9 +3851,9 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     // (emitResourceStore) — both keep their null-safe drop.
     bool srcIsResource = false;
     if (ctx.memV3 && ctx.lifetimeDropsEnabled) {
-        if (auto* sv = dynamic_cast<VariableExpr*>(setStmt->value.get()); sv != nullptr) {
+        if (auto* const sv = dynamic_cast<VariableExpr*>(setStmt->value.get()); sv != nullptr) {
             if (sv->name.find('.') == std::string::npos && sv->name.find('<') == std::string::npos) {
-                if (Symbol* ss = resolveVariable(sv->name); ss != nullptr) {
+                if (Symbol* const ss = resolveVariable(sv->name); ss != nullptr) {
                     srcIsResource = ss->typeName == "thread_handle"
                         || HashmapImpl::isHashmapType(ss->typeName)
                         || (ss->typeName.rfind("chan<", 0) == 0 && ss->typeName.back() == '>');
@@ -4071,7 +4071,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 if (auto* const rv = dynamic_cast<VariableExpr*>(rhs)) {
                     borrowSrc = (rv->name.find('.') != std::string::npos || rv->name.find('<') != std::string::npos);
                     if (!borrowSrc) {
-                        if (Symbol* ss = resolveVariable(rv->name); ss != nullptr) {
+                        if (Symbol* const ss = resolveVariable(rv->name); ss != nullptr) {
                             borrowSrc = ss->is_param || ss->is_global   // spec/61 §8: share, the source keeps its ref
                                 || (setTargetSharesLocalHandle(setStmt) && ctx.isMemV3ContainerHandle(ss->typeName));
                         }
@@ -4206,8 +4206,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     ctx.getSizeConst(structSize)
                 }));
                 // Free the abandoned sys.deserialize carrier shell (see visitDeclStmt, spec/61 §3/§6.1).
-                if (auto* dc = llvm::dyn_cast<llvm::CallInst>(rawVal); dc != nullptr) {
-                    if (auto* cf = dc->getCalledFunction(); cf != nullptr) {
+                if (auto* const dc = llvm::dyn_cast<llvm::CallInst>(rawVal); dc != nullptr) {
+                    if (auto* const cf = dc->getCalledFunction(); cf != nullptr) {
                         if (cf->getName().starts_with("__aiml_deser_")) {
                             static_cast<void>(ctx.builder.CreateCall(
                                 ctx.getFunction("free", ctx.builder.getVoidTy(), {ptrTy}), {rawVal}));
@@ -4315,7 +4315,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 // spec/61 §4 rule 6: a string LITERAL is static and never freed — the slot can
                 // hold it as is (a move without a reference); only a runtime source needs §4.1.
                 bool rhsIsLiteral = false;
-                if (auto* lit = dynamic_cast<LiteralExpr*>(setStmt->value.get()); lit != nullptr) { rhsIsLiteral = lit->type == "string"; }
+                if (auto* const lit = dynamic_cast<LiteralExpr*>(setStmt->value.get()); lit != nullptr) { rhsIsLiteral = lit->type == "string"; }
                 if (rhsWasOwnedStringTemp || rhsIsLiteral) {
                     llvm::Function* const mv = ctx.getFunction("aiml_str_assign_move",
                         ctx.builder.getVoidTy(), {i8p->getPointerTo(), i8p});
@@ -4547,9 +4547,9 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                         std::string sn = (dp == std::string::npos) ? fc->functionName : fc->functionName.substr(dp + 1);
                         fresh = ctx.ownsReturnMatches(sn, finalTypeName);
                     }
-                    if (auto* ve = dynamic_cast<VariableExpr*>(rv)) {
+                    if (auto* const ve = dynamic_cast<VariableExpr*>(rv)) {
                         if (ve->name.find('.') == std::string::npos) {
-                            if (Symbol* rs = resolveVariable(ve->name)) { fresh = rs->typeName == finalTypeName && !rs->is_param; }
+                            if (Symbol* const rs = resolveVariable(ve->name)) { fresh = rs->typeName == finalTypeName && !rs->is_param; }
                         }
                     }
                     llvm::Value* const dstSlot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(targetGep));
@@ -4835,7 +4835,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                             // sub-heap (fixes the shared value-model member-store double-free).
                             // spec/61 §5.5: a sys.deserialize carrier is a fresh owned value → move its
                             // fields into the member (old field released first), free the shell
-                            if (auto* dce = dynamic_cast<CallExpr*>(setStmt->value.get()); dce != nullptr) {
+                            if (auto* const dce = dynamic_cast<CallExpr*>(setStmt->value.get()); dce != nullptr) {
                                 if (dce->functionName == "sys.deserialize" && cIt->second.serNodesVar != nullptr) {
                                     const uint64_t dsz = ctx.module().getDataLayout().getTypeAllocSize(structTy);
                                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
@@ -5116,7 +5116,7 @@ void Compiler::visitExprStmt(ExprStmt* exprStmt) {
     IRValue* const dv = visitExpression(exprStmt->expr.get());
     ctx.popResultDiscarded = savedPop;
     auto resource = (dynamic_cast<CallExpr*>(exprStmt->expr.get())) != nullptr ? glOperandType(exprStmt->expr.get()) : "";
-    if (auto* pc = dynamic_cast<CallExpr*>(exprStmt->expr.get())) {
+    if (auto* const pc = dynamic_cast<CallExpr*>(exprStmt->expr.get())) {
         if (pc->functionName == "sys.exe" || pc->functionName == "sys.process_attach") { resource = "process"; }
     }
     if (dv != nullptr && ctx.lifetimeDropsEnabled && resource == "process") {   // spec/23 §5.2: discarded handle
@@ -5136,7 +5136,7 @@ void Compiler::visitExprStmt(ExprStmt* exprStmt) {
     auto* const dc = dynamic_cast<CallExpr*>(exprStmt->expr.get());
     if (dv != nullptr && dc && ctx.lifetimeDropsEnabled) {
         std::string mt;
-        if (auto* fi = resolveCallTarget(dc->functionName); fi != nullptr) { if (fi->ownsReturn) { mt = fi->returnTypeName; } }
+        if (auto* const fi = resolveCallTarget(dc->functionName); fi != nullptr) { if (fi->ownsReturn) { mt = fi->returnTypeName; } }
         else {
             const size_t dp = dc->functionName.rfind('.');
             std::string sn = (dp == std::string::npos) ? dc->functionName : dc->functionName.substr(dp + 1);
@@ -5422,7 +5422,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
     // A member of `this` (`<.field`) lives in the object, not in this frame: dropping the frame's
     // locals cannot free it (a value-model member is shared to the caller below, §8).
     bool retThisMember = false;
-    if (auto* rve = dynamic_cast<VariableExpr*>(retStmt->value.get()); rve != nullptr) {
+    if (auto* const rve = dynamic_cast<VariableExpr*>(retStmt->value.get()); rve != nullptr) {
         retThisMember = rve->name.rfind("<.", 0) == 0 || rve->name.rfind("this.", 0) == 0;
     }
     // A value model without heap fields is plain bytes: it cannot alias any local's heap.
@@ -5610,7 +5610,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
         if (ctx.memV3 && val != nullptr && retContainerSlot == nullptr
             && ctx.isMemV3ContainerHandle(ctx.currentFunctionReturnType)) {
             bool shareRet = false;
-            if (auto* rv = dynamic_cast<VariableExpr*>(retStmt->value.get()); rv != nullptr) {
+            if (auto* const rv = dynamic_cast<VariableExpr*>(retStmt->value.get()); rv != nullptr) {
                 shareRet = (rv->name.find('.') != std::string::npos || rv->name.find('<') != std::string::npos);
             }
             else if (dynamic_cast<AtExpr*>(retStmt->value.get())) { shareRet = true; }
@@ -5808,7 +5808,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                         if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
                             retIsBorrow = true;
                         }                       // member/field view
-                        else if (Symbol* rsym = resolveVariable(ve->name)) {
+                        else if (Symbol* const rsym = resolveVariable(ve->name)) {
                             // memV3: a shared<T> parameter co-owns for the call (§8) → its ref moves out
                             retIsBorrow = rsym->is_param && !(ctx.memV3 && ctx.lifetimeDropsEnabled);
                         }
@@ -5837,7 +5837,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                     bool memberView = false;
                     if (auto* const ve = dynamic_cast<VariableExpr*>(retStmt->value.get())) {
                         if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
-                            if (Symbol* rsym = resolveVariable(ve->name); rsym != nullptr) {
+                            if (Symbol* const rsym = resolveVariable(ve->name); rsym != nullptr) {
                                 borrowedSrc = (rsym->is_param && !rsym->paramOwnsRef) || rsym->is_global
                                               || rsym->lifetime == "persistent";
                             }
@@ -5879,7 +5879,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                         raw = ctx.builder.CreateSIToFP(raw, retTy, "ret_i2f");
                     }
                     else if (rt->isFloatingPointTy() && retTy->isFloatingPointTy()) {
-                        if (llvm::Constant* c = floatLiteralIn(retStmt->value.get(), retTy); c != nullptr) { raw = c; }  // spec/04_1 §7a
+                        if (llvm::Constant* const c = floatLiteralIn(retStmt->value.get(), retTy); c != nullptr) { raw = c; }  // spec/04_1 §7a
                         else { raw = ctx.builder.CreateFPCast(raw, retTy, "ret_fcast"); }
                     } else {
                         // No other case.
@@ -5973,8 +5973,8 @@ static bool aimlTraceSymbol(const std::string& name) {
     while (p <= s.size()) {
         const size_t c = s.find(',', p);
         std::string tok = s.substr(p, c == std::string::npos ? std::string::npos : c - p);
-        size_t a = tok.find_first_not_of(" \t");
-        size_t b = tok.find_last_not_of(" \t");
+        const size_t a = tok.find_first_not_of(" \t");
+        const size_t b = tok.find_last_not_of(" \t");
         if (a != std::string::npos) { tok = tok.substr(a, b - a + 1); } else { tok.clear(); }
         if (tok == name) { return true; }
         if (c == std::string::npos) { break; }
@@ -6669,7 +6669,7 @@ llvm::Function* Compiler::excFreeThunk(const std::string& cls) {
     auto ci = ctx.classes.find(cls);
     if (cls.empty() || ci == ctx.classes.end() || ci->second.type == nullptr) { return nullptr; }
     std::string name = "__aiml_exc_free_" + cls;
-    if (llvm::Function* f = ctx.module().getFunction(name); f != nullptr) { return f; }
+    if (llvm::Function* const f = ctx.module().getFunction(name); f != nullptr) { return f; }
     llvm::PointerType* const i8p = llvm::PointerType::getUnqual(ctx.context);
     llvm::Function* const f = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(), {i8p}, false),
         llvm::Function::InternalLinkage, name, ctx.module());
@@ -6810,7 +6810,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                 propSym.typeName       = fieldTy;
                 propSym.ir_alloca_inst = fieldPtr;
                 propSym.ir_type        = ctx.ir_gen->getPointerTy();
-                if (llvm::Type* lt = ctx.getLLVMType(fieldTy); lt != nullptr) {
+                if (llvm::Type* const lt = ctx.getLLVMType(fieldTy); lt != nullptr) {
                     propSym.ir_element_type = ctx.ir_gen->wrapType(lt);
                 }
                 sym = &propSym;
@@ -7270,7 +7270,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
             // spec/61 §5.5: a FRESH owned source (producer / copy / clone / deserialize call) cannot alias
             // the slot → free the old element and MOVE the temp in (deep-copying it would orphan it).
             bool freshModelSrc = false;
-            if (modelElem) { if (auto* fc = dynamic_cast<CallExpr*>(idx->value.get()); fc != nullptr) {
+            if (modelElem) { if (auto* const fc = dynamic_cast<CallExpr*>(idx->value.get()); fc != nullptr) {
                 const std::string& fn = fc->functionName;
                 freshModelSrc = fn == "sys.clone" || fn == "sys.copy" || fn == "sys.deserialize"
                     || !ownedModelCallType(fc).empty();
@@ -7436,7 +7436,7 @@ void Compiler::visitStoreStmt(StoreStmt* st) {
         } else if (innerTy->isFloatingPointTy() && storeVal->getType()->isIntegerTy()) {
             storeVal = ctx.builder.CreateSIToFP(storeVal, innerTy, "store_coerce_fp");
         } else if (innerTy->isFloatingPointTy() && storeVal->getType()->isFloatingPointTy()) {
-            if (llvm::Constant* c = floatLiteralIn(st->value.get(), innerTy); c != nullptr) { storeVal = c; }   // spec/04_1 §7a
+            if (llvm::Constant* const c = floatLiteralIn(st->value.get(), innerTy); c != nullptr) { storeVal = c; }   // spec/04_1 §7a
             else { storeVal = ctx.builder.CreateFPCast(storeVal, innerTy, "store_coerce_fp"); }
         } else {
             // No other case.

@@ -388,8 +388,8 @@ bool restore_outputs(const std::string& manifest, const std::string& ws, const s
     std::error_code ec;
     std::vector<std::tuple<std::string, unsigned, std::string>> todo;
     while (std::getline(lines, line)) {
-        size_t a = line.find('\t');
-        size_t b = line.find('\t', a == std::string::npos ? a : a + 1);
+        const size_t a = line.find('\t');
+        const size_t b = line.find('\t', a == std::string::npos ? a : a + 1);
         if (a == std::string::npos || b == std::string::npos) { return false; }
         const std::string sum = line.substr(0, a);
         const std::string rel = line.substr(b + 1);
@@ -787,7 +787,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     auto* pp = static_cast<PPipeline*>(p);
     // spec/62 F62-124a: COMPILE distributed keys, but do not RUN them
     // locally — here, before the first step, with reasoning and the way.
-    if (int32_t refused = aiml_pipeline_local_refusal(p); refused != 0) { return refused; }
+    if (const int32_t refused = aiml_pipeline_local_refusal(p); refused != 0) { return refused; }
     pp->reused   = 0;
     pp->ran      = 0;
     pp->attempts = 0;
@@ -1482,13 +1482,13 @@ static std::vector<Bindings> live_lanes(PPipeline* pp) {
 
 void aiml_stage_set_attr(void* g, const char* key, const char* val) {
     if (g == nullptr || key == nullptr || val == nullptr) { return; }
-    if (std::string* slot = stage_text(static_cast<PStage*>(g), key); slot != nullptr) { *slot = val; }
+    if (std::string* const slot = stage_text(static_cast<PStage*>(g), key); slot != nullptr) { *slot = val; }
     else LOG_ERROR(std::string("stage.set_attr: unknown key '") + key + "'");
 }
 
 void aiml_stage_set_limit(void* g, const char* key, int32_t value) {
     if (g == nullptr || key == nullptr) { return; }
-    if (int32_t* slot = stage_num(static_cast<PStage*>(g), key); slot != nullptr) { *slot = value; }
+    if (int32_t* const slot = stage_num(static_cast<PStage*>(g), key); slot != nullptr) { *slot = value; }
     else LOG_ERROR(std::string("stage.set_limit: unknown key '") + key + "'");
 }
 

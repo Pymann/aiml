@@ -16,7 +16,7 @@ namespace ChanImpl {
 //   9: i64        rc          (spec/61 Class 5 atomic refcount; AimlChanBlock in ser_runtime.cpp)
 
 llvm::StructType* getStructType(CompilerContext& ctx) {
-    if (auto* existing = llvm::StructType::getTypeByName(ctx.context, "__aiml_chan_struct"); existing != nullptr) {
+    if (auto* const existing = llvm::StructType::getTypeByName(ctx.context, "__aiml_chan_struct"); existing != nullptr) {
         return existing;
     }
     auto* const i8  = ctx.builder.getInt8Ty();
@@ -38,48 +38,48 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
 // ── pthread helpers ───────────────────────────────────────────────────────────
 
 static llvm::Function* getMalloc(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("malloc"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("malloc"); f != nullptr) { return f; }
     auto* const ty = llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(),
                                        {ctx.getSizeType()}, false);
     return llvm::Function::Create(ty, llvm::Function::ExternalLinkage, "malloc", ctx.module());
 }
 static llvm::Function* getMutexInit(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_mutex_init"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("pthread_mutex_init"); f != nullptr) { return f; }
     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_init", ctx.module());
 }
 static llvm::Function* getCondInit(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_cond_init"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("pthread_cond_init"); f != nullptr) { return f; }
     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_cond_init", ctx.module());
 }
 static llvm::Function* getMutexLock(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_mutex_lock"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("pthread_mutex_lock"); f != nullptr) { return f; }
     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_lock", ctx.module());
 }
 static llvm::Function* getMutexUnlock(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_mutex_unlock"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("pthread_mutex_unlock"); f != nullptr) { return f; }
     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_unlock", ctx.module());
 }
 static llvm::Function* getCondWait(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_cond_wait"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("pthread_cond_wait"); f != nullptr) { return f; }
     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_cond_wait", ctx.module());
 }
 static llvm::Function* getCondSignal(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("pthread_cond_signal"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("pthread_cond_signal"); f != nullptr) { return f; }
     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
@@ -130,7 +130,7 @@ static ChanFields computeFields(llvm::IRBuilder<>& builder, llvm::StructType* st
 //   signal cond_get → wait while size!=0 (cond_taken) → unlock
 
 static llvm::Function* emitSendFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_chan_send_i64"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("__aiml_chan_send_i64"); f != nullptr) { return f; }
 
     auto& builder  = ctx.builder;
     auto* const i8p      = builder.getInt8Ty()->getPointerTo();
@@ -242,7 +242,7 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
 //   signal cond_taken + cond_put → unlock → ret
 
 static llvm::Function* emitRecvFn(CompilerContext& ctx) {
-    if (auto* f = ctx.module().getFunction("__aiml_chan_recv_i64"); f != nullptr) { return f; }
+    if (auto* const f = ctx.module().getFunction("__aiml_chan_recv_i64"); f != nullptr) { return f; }
 
     auto& builder  = ctx.builder;
     auto* const i8p      = builder.getInt8Ty()->getPointerTo();

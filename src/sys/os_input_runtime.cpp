@@ -282,8 +282,8 @@ extern "C" void aiml_os_key_up(const char* name) {
  * has arrived before clicking. */
 extern "C" int32_t aiml_os_pointer_x(void) {
     if (!ensure_display()) { return -1; }
-    Window root_ret;
-    Window child_ret;
+    Window root_ret{};
+    Window child_ret{};
     int rx = -1;
     int ry = -1;
     int wx = 0;
@@ -296,8 +296,8 @@ extern "C" int32_t aiml_os_pointer_x(void) {
 
 extern "C" int32_t aiml_os_pointer_y(void) {
     if (!ensure_display()) { return -1; }
-    Window root_ret;
-    Window child_ret;
+    Window root_ret{};
+    Window child_ret{};
     int rx = 0;
     int ry = -1;
     int wx = 0;

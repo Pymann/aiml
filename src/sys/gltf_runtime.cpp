@@ -76,7 +76,7 @@ static int32_t live_index(const T* elem, T* cgltf_data::*arr, cgltf_size cgltf_d
 /* ── Buffer helpers ──────────────────────────────────────────────────────── */
 
 static AimlGltfBuffer* make_buffer(uint32_t byte_count) {
-    AimlGltfBuffer* b = static_cast<AimlGltfBuffer*>(aiml_xmalloc(sizeof(AimlGltfBuffer)));
+    AimlGltfBuffer* const b = static_cast<AimlGltfBuffer*>(aiml_xmalloc(sizeof(AimlGltfBuffer)));
     b->data       = byte_count != 0 ? static_cast<uint8_t*>(malloc(byte_count)) : nullptr;
     b->size       = static_cast<int32_t>(byte_count);
     b->capacity   = static_cast<int32_t>(byte_count);
@@ -251,7 +251,7 @@ extern "C" {
 /* ── Load / free ─────────────────────────────────────────────────────────── */
 
 void* aiml_gltf_load(const char* path) {
-    AimlGltfScene* s = static_cast<AimlGltfScene*>(aiml_xcalloc(1, sizeof(AimlGltfScene)));
+    AimlGltfScene* const s = static_cast<AimlGltfScene*>(aiml_xcalloc(1, sizeof(AimlGltfScene)));
 
     cgltf_options opts = {};
     cgltf_result  rc   = cgltf_parse_file(&opts, path, &s->data);
@@ -352,7 +352,7 @@ void aiml_gltf_scene_images_fill(void* scene, void* list_ptr) {
     auto* const lst = static_cast<AimlGltfListRaw*>(list_ptr);
     if (s == nullptr || s->data == nullptr) { return; }
     for (cgltf_size i = 0; i < s->data->images_count; ++i) {
-        AimlGltfImageRef* ref = static_cast<AimlGltfImageRef*>(aiml_xmalloc(sizeof(AimlGltfImageRef)));
+        AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(aiml_xmalloc(sizeof(AimlGltfImageRef)));
         ref->ptr  = &s->data->images[i];
         ref->data = s->data;
         list_push_ptr(lst, ref);
@@ -682,9 +682,9 @@ const char* aiml_gltf_scene_extras(void* scene) {
 
 void* aiml_gltf_tex_image(void* tex) {
     /* tex = cgltf_texture* */
-    auto* t = static_cast<cgltf_texture*>(tex);
+    auto* const t = static_cast<cgltf_texture*>(tex);
     if (t == nullptr || t->image == nullptr) return nullptr;
-    AimlGltfImageRef* ref = static_cast<AimlGltfImageRef*>(aiml_xmalloc(sizeof(AimlGltfImageRef)));
+    AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(aiml_xmalloc(sizeof(AimlGltfImageRef)));
     ref->ptr  = t->image;
     ref->data = nullptr; /* No scene backref from texture path — decode from URI if needed */
     return ref;
@@ -912,7 +912,7 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
         memcpy(out, va, sizeof(float) * static_cast<size_t>(nc));
         return true;
     }
-    float f = (tb > ta) ? (t - ta) / (tb - ta) : 0.F;
+    const float f = (tb > ta) ? (t - ta) / (tb - ta) : 0.F;
     if (path == cgltf_animation_path_type_rotation && nc == 4) {
         double dot = 0.0;
         for (int c = 0; c < 4; ++c) { dot += (double)va[c] * vb[c]; }
@@ -920,13 +920,13 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
         double wa = 1.0 - f;
         double wb = f;
         if (dot < 0.9995) {
-            double th = acos(dot);
-            double st = sin(th);
+            const double th = acos(dot);
+            const double st = sin(th);
             wa = sin((1.0 - f) * th) / st;
             wb = sin(f * th) / st;
         }
         double len = 0.0;
-        double q[4];
+        double q[4]{};
         for (int32_t c = 0; c < 4; ++c) { q[c] = wa * va[c] + wb * vb[c]; len += q[c] * q[c]; }
         len = len > 0.0 ? sqrt(len) : 1.0;
         for (int32_t c = 0; c < 4; ++c) { out[c] = static_cast<float>((q[c] / len)); }

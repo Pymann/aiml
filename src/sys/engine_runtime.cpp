@@ -212,8 +212,8 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 
     /* Initial viewport matches actual framebuffer (may differ from window size on HiDPI) */
     {
-        int fbw;
-        int fbh;
+        int fbw{};
+        int fbh{};
         glfwGetFramebufferSize(glfw, &fbw, &fbh);
         glViewport(0, 0, fbw, fbh);
     }
@@ -705,7 +705,7 @@ const char* aiml_engine_platform(void) {
 int32_t aiml_engine_screen_size_x(void) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     GLFWmonitor* const m = glfwGetPrimaryMonitor();
-    if (m != nullptr) { const GLFWvidmode* v = glfwGetVideoMode(m); if (v != nullptr) { return v->width; } }
+    if (m != nullptr) { const GLFWvidmode* const v = glfwGetVideoMode(m); if (v != nullptr) { return v->width; } }
 #endif
     return g_win != nullptr ? g_win->width : 0;
 }
@@ -713,7 +713,7 @@ int32_t aiml_engine_screen_size_x(void) {
 int32_t aiml_engine_screen_size_y(void) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     GLFWmonitor* const m = glfwGetPrimaryMonitor();
-    if (m != nullptr) { const GLFWvidmode* v = glfwGetVideoMode(m); if (v != nullptr) { return v->height; } }
+    if (m != nullptr) { const GLFWvidmode* const v = glfwGetVideoMode(m); if (v != nullptr) { return v->height; } }
 #endif
     return g_win != nullptr ? g_win->height : 0;
 }
@@ -722,8 +722,8 @@ float aiml_engine_dpi(void) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     GLFWmonitor* const m = glfwGetPrimaryMonitor();
     if (m != nullptr) {
-        float xs;
-        float ys;
+        float xs{};
+        float ys{};
         glfwGetMonitorContentScale(m, &xs, &ys);
         return xs;
     }

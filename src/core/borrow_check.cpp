@@ -107,8 +107,8 @@ struct BorrowChecker {
 
     // If `e` is `{at:[C,..]}` / `{get:[C,..]}` / `C.at(..)` / `C.get(..)` etc., return C's base.
     std::string borrowSourceContainer(const Expr* e) {
-        if (auto* at = dynamic_cast<const AtExpr*>(e)) {
-            if (auto* cv = dynamic_cast<const VariableExpr*>(at->container.get())) { return baseName(cv->name); }
+        if (auto* const at = dynamic_cast<const AtExpr*>(e)) {
+            if (auto* const cv = dynamic_cast<const VariableExpr*>(at->container.get())) { return baseName(cv->name); }
         }
         if (auto* const c = dynamic_cast<const CallExpr*>(e)) {
             const std::string& fn = c->functionName;
@@ -137,10 +137,10 @@ struct BorrowChecker {
             // (deref `?p`, addr `&p`, `!x`) is a read of its operand.
             scanUses(u->operand.get(), line); return;
         }
-        if (auto* c = dynamic_cast<const CallExpr*>(e); c != nullptr) { for (auto& a : c->args) { scanUses(a.get(), line); } applyCallEffects(*c, line); return; }
-        if (auto* s = dynamic_cast<const SpawnExpr*>(e); s != nullptr) { for (auto& a : s->args) { scanUses(a.get(), line); } return; }
-        if (auto* at = dynamic_cast<const AtExpr*>(e); at != nullptr) { scanUses(at->container.get(), line); for (auto& i : at->indices) { scanUses(i.get(), line); } return; }
-        if (auto* si = dynamic_cast<const StringInterpolationExpr*>(e); si != nullptr) { for (auto& p : si->parts) { scanUses(p.get(), line); } return; }
+        if (auto* const c = dynamic_cast<const CallExpr*>(e); c != nullptr) { for (auto& a : c->args) { scanUses(a.get(), line); } applyCallEffects(*c, line); return; }
+        if (auto* const s = dynamic_cast<const SpawnExpr*>(e); s != nullptr) { for (auto& a : s->args) { scanUses(a.get(), line); } return; }
+        if (auto* const at = dynamic_cast<const AtExpr*>(e); at != nullptr) { scanUses(at->container.get(), line); for (auto& i : at->indices) { scanUses(i.get(), line); } return; }
+        if (auto* const si = dynamic_cast<const StringInterpolationExpr*>(e); si != nullptr) { for (auto& p : si->parts) { scanUses(p.get(), line); } return; }
         if (auto* const ne = dynamic_cast<const NewExpr*>(e)) {
             for (auto& kv : ne->initValues) {
                 scanUses(kv.second.get(), line);
@@ -151,7 +151,7 @@ struct BorrowChecker {
             return;
         }
         if (auto* const na = dynamic_cast<const NewArrayExpr*>(e)) { scanUses(na->countExpr.get(), line); return; }
-        if (auto* dl = dynamic_cast<const DictLiteralExpr*>(e); dl != nullptr) { for (auto& kv : dl->entriesExpr) { scanUses(kv.second.get(), line); } return; }
+        if (auto* const dl = dynamic_cast<const DictLiteralExpr*>(e); dl != nullptr) { for (auto& kv : dl->entriesExpr) { scanUses(kv.second.get(), line); } return; }
     }
 
     bool memberIsOwningPtr(const std::string& cls, const std::string& field) {
@@ -187,7 +187,7 @@ struct BorrowChecker {
 
     // If `e` is a bare tracked-ptr variable, return its name; else "".
     std::string asPtrVar(const Expr* e) {
-        if (auto* v = dynamic_cast<const VariableExpr*>(e)) {
+        if (auto* const v = dynamic_cast<const VariableExpr*>(e)) {
             if (tracked(v->name)) { return v->name; }
         }
         return "";
@@ -450,8 +450,8 @@ struct BorrowChecker {
         if (e == nullptr) { return; }
         // `free: [p]` lowers to UnaryExpr("free", p) or CallExpr("free", [p]).
         const Expr* freeArg = nullptr;
-        if (auto* u = dynamic_cast<const UnaryExpr*>(e); u != nullptr) { if (u->op == "free") { freeArg = u->operand.get(); } }
-        if (auto* c = dynamic_cast<const CallExpr*>(e); c != nullptr) { if (c->functionName == "free" && !c->args.empty()) { freeArg = c->args[0].get(); } }
+        if (auto* const u = dynamic_cast<const UnaryExpr*>(e); u != nullptr) { if (u->op == "free") { freeArg = u->operand.get(); } }
+        if (auto* const c = dynamic_cast<const CallExpr*>(e); c != nullptr) { if (c->functionName == "free" && !c->args.empty()) { freeArg = c->args[0].get(); } }
         if (freeArg != nullptr) {
             std::string p = asPtrVar(freeArg);
             if (!p.empty()) {

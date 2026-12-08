@@ -201,12 +201,12 @@ bool scan_tree(xmlNodePtr n, std::set<std::string>& ids, std::string& why) {
 
 // xs:dateTime → epoch seconds.  "YYYY-MM-DDThh:mm:ss[.fff][Z|±hh:mm]"; -1 on error.
 long long parse_time(const std::string& s) {
-    int Y;
-    int M;
-    int D;
-    int h;
-    int m;
-    int sec;
+    int Y{};
+    int M{};
+    int D{};
+    int h{};
+    int m{};
+    int sec{};
     if (s.size() < 19 || sscanf(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) != 6) {
         return -1;
     }

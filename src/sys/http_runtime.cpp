@@ -120,7 +120,7 @@ static int32_t recv_n(int32_t fd, void* ssl, char* buf, int32_t n) {
 
 extern "C" AimlUrl* aiml_url_parse(const char* raw) {
     if (raw == nullptr) return nullptr;
-    AimlUrl* u = static_cast<AimlUrl*>(aiml_xcalloc(1, sizeof(AimlUrl)));
+    AimlUrl* const u = static_cast<AimlUrl*>(aiml_xcalloc(1, sizeof(AimlUrl)));
     u->get_param = aiml_http_map_new();
 
     std::string s(raw);
@@ -304,7 +304,7 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
     char port_str[16]{};
     snprintf(port_str, sizeof(port_str), "%d", port);
     struct addrinfo hints{};
-    struct addrinfo *res;
+    struct addrinfo *res{};
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(host, port_str, &hints, &res) != 0) { return -1; }
@@ -505,7 +505,7 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
         if (inet_pton(AF_INET, e.substr(0, slash).c_str(), &net) != 1) { return false; }
         if (inet_pton(AF_INET, h.c_str(), &ip) != 1) { return false; }
         const int bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
-        uint32_t mask = bits == 0 ? 0U : ~0U << (32 - bits);
+        const uint32_t mask = bits == 0 ? 0U : ~0U << (32 - bits);
         return (ntohl(net.s_addr) & mask) == (ntohl(ip.s_addr) & mask);
     }
     if (e.rfind("*.", 0) == 0) { e = e.substr(1); }             // "*.x" → ".x"
@@ -807,7 +807,7 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
     if (!open_conn(t, px, rq.timeout_ms, c)) { return nullptr; }
     if (!send_request(c, t, rq, send_auth)) { return nullptr; }
 
-    AimlHttpResponse* r = static_cast<AimlHttpResponse*>(aiml_xcalloc(1, sizeof(AimlHttpResponse)));
+    AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(aiml_xcalloc(1, sizeof(AimlHttpResponse)));
     r->headers = aiml_http_map_new();
     r->conn_fd = -1;
     r->status = read_head(c.fd, c.ssl, r->headers);
@@ -911,7 +911,7 @@ extern "C" void* aiml_http_head(void* url) {
  * ──────────────────────────────────────────────────────────────── */
 
 extern "C" void* aiml_http_new_request(const char* method, void* url) {
-    AimlHttpClient* c = static_cast<AimlHttpClient*>(aiml_xcalloc(1, sizeof(AimlHttpClient)));
+    AimlHttpClient* const c = static_cast<AimlHttpClient*>(aiml_xcalloc(1, sizeof(AimlHttpClient)));
     c->headers = aiml_http_map_new();
     c->method  = xstrdup(method != nullptr ? method : "GET");
     c->url     = static_cast<AimlUrl*>(url);
@@ -1141,7 +1141,7 @@ static bool recv_into_sink(int32_t fd, void* ssl, BodySink& sink, long long n, t
 static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeout_secs, long max_body_bytes,
                                           const char* spool_dir = nullptr, long long spool_threshold = 0,
                                           long long spool_max = 0) {
-    AimlHttpRequest* req = static_cast<AimlHttpRequest*>(aiml_xcalloc(1, sizeof(AimlHttpRequest)));
+    AimlHttpRequest* const req = static_cast<AimlHttpRequest*>(aiml_xcalloc(1, sizeof(AimlHttpRequest)));
     req->params      = aiml_http_map_new();
     req->req_headers = aiml_http_map_new();
     req->cookies     = aiml_http_map_new();
@@ -2467,7 +2467,7 @@ extern "C" void* aiml_http_server_start_async(void* srv_ptr) {
     AimlHttpServer* const s = static_cast<AimlHttpServer*>(srv_ptr);
     if (s == nullptr) { return nullptr; }
     s->running = 1;
-    ThreadHandle* h = static_cast<ThreadHandle*>(aiml_xcalloc(1, sizeof(ThreadHandle)));
+    ThreadHandle* const h = static_cast<ThreadHandle*>(aiml_xcalloc(1, sizeof(ThreadHandle)));
     pthread_t tid{};
     pthread_create(&tid, nullptr, accept_loop, s);
     s->accept_tid = tid;
@@ -2581,7 +2581,7 @@ extern "C" void aiml_http_route_filesystem(void* route_ptr, const char* prefix,
  * ──────────────────────────────────────────────────────────────── */
 
 extern "C" void* aiml_fs_options_new(void) {
-    AimlFsOptions* o = static_cast<AimlFsOptions*>(aiml_xcalloc(1, sizeof(AimlFsOptions)));
+    AimlFsOptions* const o = static_cast<AimlFsOptions*>(aiml_xcalloc(1, sizeof(AimlFsOptions)));
     o->index         = xstrdup("index.html");
     o->spa           = 0;
     o->cache_max_age = 0;

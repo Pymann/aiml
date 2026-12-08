@@ -143,8 +143,8 @@ void default_signals_in_child() {   // async-signal-safe
 }
 
 void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
-    char buf[24]; int32_t n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
-    char tmp[24]; int32_t t = 0;
+    char buf[24]{}; int32_t n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
+    char tmp[24]{}; int32_t t = 0;
     do { tmp[t] = static_cast<char>(('0' + u % 10)); ++t; u /= 10; } while (u != 0);
     if (neg) { buf[n] = '-'; ++n; }
     while (t != 0) { buf[n++] = tmp[--t]; }
@@ -155,7 +155,7 @@ void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
 // Read whatever is available on the open capture pipes (block up to wait_ms on the first poll).
 void drain(ProcessHandle* h, int32_t wait_ms) {
     for (;;) {
-        struct pollfd pf[2]; int32_t idx[2]; int32_t n = 0;
+        struct pollfd pf[2]; int32_t idx[2]{}; int32_t n = 0;
         for (int32_t i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n] = i; ++n; } }
         if (n == 0) { return; }
         const int32_t r = poll(pf, n, wait_ms);
@@ -240,7 +240,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     std::string err_abs = absolute(err_path);
     std::string st_abs = absolute(status_file);
     std::string st_tmp = st_abs.empty() ? "" : st_abs + ".tmp";
-    int32_t report[2];
+    int32_t report[2]{};
     if (pipe2(report, O_CLOEXEC) != 0) { return nullptr; }
 
     const pid_t monitor = fork();
@@ -262,7 +262,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
             if (ofd >= 0) { if (dup2(ofd, 1) < 0) { _exit(127); } if (ofd > 2) { static_cast<void>(close(ofd)); } }
             if (!err_abs.empty()) {
                 if (err_abs == out_abs) { if (dup2(1, 2) < 0) { _exit(127); } }
-                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { if (dup2(efd, 2) < 0) { _exit(127); } if (efd > 2) { static_cast<void>(close(efd)); } } }
+                else { const int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { if (dup2(efd, 2) < 0) { _exit(127); } if (efd > 2) { static_cast<void>(close(efd)); } } }
             }
             if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
             execve(prog.c_str(), cargv.data(), envp);
@@ -275,7 +275,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         setpgid(job, job);
         int32_t st = 0; bool timed_out = false;
         struct timespec start; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &start));
-        long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
+        const long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
         long term_at = -1;
         for (;;) {
             const pid_t r = waitpid(job, &st, timeout >= 0 ? WNOHANG : 0);
@@ -582,8 +582,8 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
     while (start <= list.size()) {
         const size_t comma = list.find(',', start);
         std::string one = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
-        size_t a = one.find_first_not_of(" \t");
-        size_t b = one.find_last_not_of(" \t");
+        const size_t a = one.find_first_not_of(" \t");
+        const size_t b = one.find_last_not_of(" \t");
         one = a == std::string::npos ? "" : one.substr(a, b - a + 1);
         if (one.rfind("SIG", 0) == 0) { one = one.substr(3); }
         if (!one.empty()) {

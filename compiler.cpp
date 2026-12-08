@@ -2337,13 +2337,13 @@ void AIMLCompiler::generateEntryPoint() {
             const std::string mdIv = env ? env : "";
             env = getenv("AIML_MEM_DIFF_ENDPOINT");   // HTTP receiver (memlog host) for WASM
             const std::string mdEnd = env ? env : "";
-            long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
+            const long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
             // int32 interval (fixed width): matches the C int32_t param on native AND wasm32 — `long`
             // is 32-bit on wasm32, so an i64 arg would mismatch the callee there (wasm-ld error).
-            llvm::Value* fileArg = mdFile.empty() == 0
+            llvm::Value* const fileArg = mdFile.empty() == 0
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdFile, "__aiml_memdiff_file"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
-            llvm::Value* endArg = mdEnd.empty() == 0
+            llvm::Value* const endArg = mdEnd.empty() == 0
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdEnd, "__aiml_memdiff_endpoint"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
             llvm::FunctionType* const ft = llvm::FunctionType::get(

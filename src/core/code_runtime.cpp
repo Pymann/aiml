@@ -42,7 +42,7 @@ struct AimlCode {
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
 static AimlList* aiml_list_new(int32_t capacity) {
-    AimlList* l = static_cast<AimlList*>(aiml_xmalloc(sizeof(AimlList)));
+    AimlList* const l = static_cast<AimlList*>(aiml_xmalloc(sizeof(AimlList)));
     l->size = 0;
     l->capacity = capacity < 4 ? 4 : capacity;
     l->data = static_cast<char**>(malloc(sizeof(char*) * l->capacity));
@@ -200,7 +200,7 @@ void* aiml_code_merge(void* a_raw, void* b_raw) {
     if (a->data_chunks != nullptr) { for (int32_t i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
     if (b->data_chunks != nullptr) { for (int32_t i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
 
-    AimlCode* result = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
+    AimlCode* const result = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
     result->id          = a->id;
     result->start_call  = a->start_call;
     result->code_chunks = cc;
@@ -224,7 +224,7 @@ void* aiml_code_from_string(const char* src, const char* start, int8_t new_ctx) 
     aiml_list_push_borrow(cc, aiml_str_dup(src));
     AimlList* const dc = aiml_list_new(1);
 
-    AimlCode* c    = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
+    AimlCode* const c    = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
     c->id          = aiml_str_dup("from_string");
     if (start != nullptr && start[0] != '\0') {
         std::string sc = std::string("{\"call\":[\"") + start + "\"]}";

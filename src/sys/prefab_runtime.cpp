@@ -801,7 +801,7 @@ static uint32_t color_with_alpha(uint32_t color_i32, float alpha) {
     const uint8_t r = (color_i32 >> 16) & 0xFF;
     const uint8_t g = (color_i32 >>  8) & 0xFF;
     const uint8_t b = (color_i32      ) & 0xFF;
-    uint8_t a = static_cast<uint8_t>((alpha * 255.0F));
+    const uint8_t a = static_cast<uint8_t>((alpha * 255.0F));
     /* Return in ABGR for OpenGL */
     return static_cast<uint32_t>(a) << 24 | static_cast<uint32_t>(b) << 16 | static_cast<uint32_t>(g) << 8 | r;
 }
@@ -811,7 +811,7 @@ static uint32_t rgba32_to_gl(uint32_t rgba, float alpha_mul) {
     const uint8_t r = (rgba >> 24) & 0xFF;
     const uint8_t g = (rgba >> 16) & 0xFF;
     const uint8_t b = (rgba >>  8) & 0xFF;
-    uint8_t a = static_cast<uint8_t>((((rgba & 0xFF) / 255.0F) * alpha_mul * 255.0F));
+    const uint8_t a = static_cast<uint8_t>((((rgba & 0xFF) / 255.0F) * alpha_mul * 255.0F));
     return static_cast<uint32_t>(a) << 24 | static_cast<uint32_t>(b) << 16 | static_cast<uint32_t>(g) << 8 | r;
 }
 
@@ -1807,7 +1807,7 @@ static void container_sync(AimlPrefabInstance* inst) {
                 if (g_scene != nullptr && g_scene->dragged == row) { ++slot; continue; }
                 /* A tree row steps right by its depth plus one step for
                  * the arrow column (drawn by the container, see render). */
-                float tree_dx = ch.tree ? static_cast<float>((tree_row_at(ch, k).depth + 1)) * ch.indent : 0.0F;
+                const float tree_dx = ch.tree ? static_cast<float>((tree_row_at(ch, k).depth + 1)) * ch.indent : 0.0F;
                 if (cflow_h) {
                     row->x = ch.x + slot * (row->def->width  + ch.gap);
                     row->y = ch.y;
@@ -2087,7 +2087,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                         // No other case.
                     }
                 } else if (w2.type == CHILD_TEXT_INPUT) {
-                    char buf[16]; snprintf(buf, sizeof(buf), "%d", static_cast<int>(sv));
+                    char buf[16]{}; snprintf(buf, sizeof(buf), "%d", static_cast<int>(sv));
                     w2.text = buf;
                 } else {
                     // No other case.
@@ -2113,7 +2113,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
          * expanded payload.                                                */
         if (do_spawn_or_layout) {
             const bool vertical = (ch.cascade_flow == "vertical");
-            float gap = 4.0F;
+            const float gap = 4.0F;
             float pos_x = vertical ? ch.x                    : ch.x + ch.width + 6.0F;
             float pos_y = vertical ? ch.y + ch.height + gap  : ch.y;
             /* Local right/bottom edge in a pi's own coord space, walking
@@ -2187,7 +2187,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                 const float right = pay_start + viewport;
                 for (auto* pi : ch.spawned_payload) {
                     if (pi == nullptr || pi->pending_delete) { continue; }
-                    float pw = pi->width_override > 0.0F
+                    const float pw = pi->width_override > 0.0F
                                  ? pi->width_override
                                  : (pi->def != nullptr ? pi->def->width : 0.0F);
                     pi->visible = (pi->x >= left - 0.5F && pi->x + pw <= right + 0.5F);
@@ -2300,8 +2300,8 @@ static void render_instance(AimlPrefabInstance* inst) {
     cascade_payload_sync(inst);
     PrefabScene* const s = g_scene;
 
-    float ox;
-    float oy;
+    float ox{};
+    float oy{};
     get_actual_pos(inst, ox, oy);
     float sx = inst->scale_x;
     float sy = inst->scale_y;
@@ -2309,8 +2309,8 @@ static void render_instance(AimlPrefabInstance* inst) {
      * parent's g_render_scale already carries rel_scale, so we skip it here
      * to avoid the same double-scale that hit position math. */
     if (inst->parent == nullptr) {
-        float rsx;
-        float rsy;
+        float rsx{};
+        float rsy{};
         get_rel_scale(rsx, rsy);
         sx *= rsx;
         sy *= rsy;
@@ -2328,8 +2328,8 @@ static void render_instance(AimlPrefabInstance* inst) {
     const float alpha = inst->alpha;
     const float rot = inst->rotation;
     /* Rotation center = center of the instance bounding box */
-    float rot_cx = ox + inst->def->width  * sx * 0.5F;
-    float rot_cy = oy + inst->def->height * sy * 0.5F;
+    const float rot_cx = ox + inst->def->width  * sx * 0.5F;
+    const float rot_cy = oy + inst->def->height * sy * 0.5F;
 
     /* 1) Base texture (card frame etc.) */
     if (inst->base_texture != 0) {
@@ -2375,10 +2375,10 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * scale to keep the tile at a constant screen size across
                  * design→screen resizes.  V-flipped UV to match sprite
                  * orientation (stb_image top-down rows vs. GL bottom-up). */
-                float wraps_x = (ch.tile_size > 0.0F)
+                const float wraps_x = (ch.tile_size > 0.0F)
                                     ? (cw / (ch.tile_size * sx))
                                     : 1.0F;
-                float wraps_y = (ch.tile_size > 0.0F)
+                const float wraps_y = (ch.tile_size > 0.0F)
                                     ? (ch_h / (ch.tile_size * sy))
                                     : 1.0F;
                 DrawBatch tile;
@@ -2389,7 +2389,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * (typically already dark for a dark theme) crushed the
                  * texture to near-black on dark backgrounds and made it
                  * look invisible. */
-                uint32_t col = color_with_alpha(0xFFFFFFU, alpha);
+                const uint32_t col = color_with_alpha(0xFFFFFFU, alpha);
                 push_quad(tile, cx, cy, cw, ch_h,
                           0.0F, wraps_y, wraps_x, 0.0F, col);
                 rotate_batch_verts(tile, 0, rot_cx, rot_cy, rot);
@@ -2488,12 +2488,12 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * inner opening — the artwork has ~6% padding on each side
                  * horizontally and ~30% vertically before the transparent
                  * hole starts. */
-                float fx_pad = cw * 0.06F;
-                float fy_pad = ch_h * 0.30F;
+                const float fx_pad = cw * 0.06F;
+                const float fy_pad = ch_h * 0.30F;
                 const float track_x = cx + fx_pad;
                 const float track_y = cy + fy_pad;
-                float track_w = cw - fx_pad * 2.0F;
-                float track_h = ch_h - fy_pad * 2.0F;
+                const float track_w = cw - fx_pad * 2.0F;
+                const float track_h = ch_h - fy_pad * 2.0F;
                 if (frac > 0.0F && ch.fill_color != 0) {
                     DrawBatch fill;
                     fill.tex  = s->white_tex;
@@ -2509,7 +2509,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 DrawBatch frame;
                 frame.tex  = ch.track_texture;
                 frame.mode = 1;
-                uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
+                const uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
                 push_quad(frame, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
                 rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
                 flush_batch(frame);
@@ -2542,23 +2542,23 @@ static void render_instance(AimlPrefabInstance* inst) {
              * the frame's inner opening so at value=min the knob sits at
              * the LEFT diamond marker and at value=max at the RIGHT one,
              * instead of half-hanging outside the ornate frame. */
-            float knob_h = ch_h * 1.6F;
-            float knob_w = ch_h * (ch.handle_texture != 0 ? 1.4F : 0.9F);
+            const float knob_h = ch_h * 1.6F;
+            const float knob_w = ch_h * (ch.handle_texture != 0 ? 1.4F : 0.9F);
             float travel_x0 = cx;
             float travel_w  = cw;
             if (ch.track_texture != 0) {
-                float fx_pad = cw * 0.06F;
+                const float fx_pad = cw * 0.06F;
                 travel_x0 = cx + fx_pad;
                 travel_w  = cw - fx_pad * 2.0F;
             }
-            float knob_x = travel_x0 + travel_w * frac - knob_w * 0.5F;
-            float knob_y = cy + (ch_h - knob_h) * 0.5F;
+            const float knob_x = travel_x0 + travel_w * frac - knob_w * 0.5F;
+            const float knob_y = cy + (ch_h - knob_h) * 0.5F;
             if (ch.handle_texture != 0) {
                 /* Metal grip — neutral tint, keeps its natural silver. */
                 DrawBatch knob;
                 knob.tex  = ch.handle_texture;
                 knob.mode = 1;
-                uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
+                const uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
                 push_quad(knob, knob_x, knob_y, knob_w, knob_h, 0, 1, 1, 0, tint);
                 rotate_batch_verts(knob, 0, rot_cx, rot_cy, rot);
                 flush_batch(knob);
@@ -2586,11 +2586,11 @@ static void render_instance(AimlPrefabInstance* inst) {
                     gem.mode = 1;
                     /* Grow the gem quad ~8 % when active — cheap bloom
                      * that reads as the gem "swelling" under the cursor. */
-                    float grow = active ? 1.08F : 1.0F;
+                    const float grow = active ? 1.08F : 1.0F;
                     const float gw = knob_w * grow;
                     const float gh = knob_h * grow;
-                    float gx = knob_x + (knob_w - gw) * 0.5F;
-                    float gy = knob_y + (knob_h - gh) * 0.5F;
+                    const float gx = knob_x + (knob_w - gw) * 0.5F;
+                    const float gy = knob_y + (knob_h - gh) * 0.5F;
                     push_quad(gem, gx, gy, gw, gh, 0, 1, 1, 0, gem_tint);
                     rotate_batch_verts(gem, 0, rot_cx, rot_cy, rot);
                     flush_batch(gem);
@@ -2629,8 +2629,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * stb_image returns top-down rows while GL expects bottom-up.
                  * `flip_h` mirrors horizontally so a single "left arrow" asset
                  * can serve as both prev/next by only setting the flag. */
-                float bu0 = ch.flip_h ? 1.0F : 0.0F;
-                float bu1 = ch.flip_h ? 0.0F : 1.0F;
+                const float bu0 = ch.flip_h ? 1.0F : 0.0F;
+                const float bu1 = ch.flip_h ? 0.0F : 1.0F;
                 push_quad(batch, cx, cy, cw, ch_h, bu0, 1, bu1, 0, tint);
                 rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
                 flush_batch(batch);
@@ -2664,10 +2664,10 @@ static void render_instance(AimlPrefabInstance* inst) {
                 float bg_h = ch_h - 2.0F * bg_inset;
                 if (bg_w < 1.0F) { bg_w = 1.0F; }
                 if (bg_h < 1.0F) { bg_h = 1.0F; }
-                float wraps_x = (ch.tile_size > 0.0F)
+                const float wraps_x = (ch.tile_size > 0.0F)
                                     ? (bg_w / (ch.tile_size * sx))
                                     : 1.0F;
-                float wraps_y = (ch.tile_size > 0.0F)
+                const float wraps_y = (ch.tile_size > 0.0F)
                                     ? (bg_h / (ch.tile_size * sy))
                                     : 1.0F;
                 DrawBatch tile;
@@ -2754,8 +2754,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * when the edge length does not divide evenly (e.g.
                  * straight_x=88 / fbs=6 → step=6.286 with floor → 0.29 px
                  * gap per edge; with ceil step=5.87 → 0.13 px overlap). */
-                float straight_x = cw   - 2.0F * R;
-                float straight_y = ch_h - 2.0F * R;
+                const float straight_x = cw   - 2.0F * R;
+                const float straight_y = ch_h - 2.0F * R;
                 int32_t nx = straight_x > 0.0F ? static_cast<int>(ceilf(straight_x / fbs)) : 0;
                 int32_t ny = straight_y > 0.0F ? static_cast<int>(ceilf(straight_y / fbs)) : 0;
                 if (nx < 1) { nx = 1; }
@@ -2764,22 +2764,22 @@ static void render_instance(AimlPrefabInstance* inst) {
                 const float step_y = ny > 0 ? straight_y / static_cast<float>(ny) : fbs;
                 /* Top edge — natural orientation. */
                 for (int32_t i = 0; i < nx; ++i) {
-                    float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
+                    const float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
                     tile(tx, cy + fbs * 0.5F, 0.0F);
                 }
                 /* Bottom edge — rotated 180° so ornament faces outward. */
                 for (int32_t i = 0; i < nx; ++i) {
-                    float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
+                    const float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
                     tile(tx, cy + ch_h - fbs * 0.5F, 180.0F);
                 }
                 /* Left edge — rotated 270° (-90°): ornament runs down the side. */
                 for (int32_t i = 0; i < ny; ++i) {
-                    float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
+                    const float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
                     tile(cx + fbs * 0.5F, ty, 270.0F);
                 }
                 /* Right edge — rotated 90°. */
                 for (int32_t i = 0; i < ny; ++i) {
-                    float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
+                    const float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
                     tile(cx + cw - fbs * 0.5F, ty, 90.0F);
                 }
                 /* Four corner arcs — N tiles each, rotating 90°/N per step.
@@ -2806,11 +2806,11 @@ static void render_instance(AimlPrefabInstance* inst) {
                 };
                 for (const auto& c : corners) {
                     for (int32_t k = 0; k < corner_n; ++k) {
-                        float t   = (static_cast<float>(k) + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
-                        float th  = c.base_theta + t * (pi_f * 0.5F);
+                        const float t   = (static_cast<float>(k) + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
+                        const float th  = c.base_theta + t * (pi_f * 0.5F);
                         const float px  = c.ax + arc_r * cosf(th);
                         const float py  = c.ay + arc_r * sinf(th);
-                        float deg = c.base_deg + t * 90.0F;
+                        const float deg = c.base_deg + t * 90.0F;
                         tile(px, py, deg);
                     }
                 }
@@ -2820,15 +2820,15 @@ static void render_instance(AimlPrefabInstance* inst) {
             /* Caption centered (skipped for icon-only buttons with empty text).
              * Reads ch.text so the AIML side can re-label a button via set_text. */
             if (!ch.text.empty() && s->font != nullptr) {
-                float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
                 if (lf != nullptr) {
                     DrawBatch batch;
                     batch.tex  = lf->atlas_tex;
                     batch.mode = 2;
                     const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    float text_cx = cx + cw * 0.5F;
-                    float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                    const float text_cx = cx + cw * 0.5F;
+                    const float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
                     /* Optional outline halo — same 8-tap ring used for
                      * CHILD_LABEL, ported so text buttons can get a coloured
                      * glow (e.g. light blue) around the caption.  Only runs
@@ -2878,11 +2878,11 @@ static void render_instance(AimlPrefabInstance* inst) {
                 std::string display = ch.is_secret
                                         ? std::string(ch.text.size(), '*')
                                         : ch.text;
-                float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
                 if (lf != nullptr) {
-                    float padding    = 8.0F * sx;
-                    float inner_w    = cw - 2.0F * padding;
+                    const float padding    = 8.0F * sx;
+                    const float inner_w    = cw - 2.0F * padding;
                     const float text_start = cx + padding;
                     const float line_h     = lf->line_height;
                     const int32_t dlen = static_cast<int32_t>(display.size());
@@ -2891,7 +2891,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     /* A field taller than ~1.8 lines is MULTI-LINE (wrap + vertical
                      * caret-follow scroll); otherwise SINGLE-LINE (horizontal
                      * caret-follow scroll).  Both clip to the inner box. */
-                    bool multiline = ch_h >= 1.8F * line_h;
+                    const bool multiline = ch_h >= 1.8F * line_h;
                     ch.ti_multiline = multiline;   /* read by the input pass */
 
                     const GLboolean prev_sc = glIsEnabled(GL_SCISSOR_TEST);
@@ -2937,7 +2937,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                             const float xlo = text_start - tsx + text_width_font(lf, display.substr(0, static_cast<size_t>(lo)).c_str());
                             const float xhi = text_start - tsx + text_width_font(lf, display.substr(0, static_cast<size_t>(hi)).c_str());
                             const float sel_h = line_h;
-                            float hy = cy + (ch_h - sel_h) * 0.5F;
+                            const float hy = cy + (ch_h - sel_h) * 0.5F;
                             DrawBatch hb; hb.tex = s->white_tex; hb.mode = 0;
                             const uint32_t hc = rgba32_to_gl(0x3A5FA0FF, alpha);
                             push_quad(hb, xlo, hy, xhi - xlo, sel_h, 0,0,1,1, hc);
@@ -2946,7 +2946,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                         }
                         if (!display.empty()) {
                             DrawBatch batch; batch.tex = lf->atlas_tex; batch.mode = 2;
-                            float text_cy = cy + (ch_h - line_h) * 0.5F;
+                            const float text_cy = cy + (ch_h - line_h) * 0.5F;
                             push_text_batch(batch, lf, display.c_str(),
                                             text_start - tsx, text_cy, 1.0e9F, col, "left");
                             rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
@@ -2954,7 +2954,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                         }
                         if (ch.focused) {
                             const float bx = text_start - tsx + caret_off;
-                            float by = cy + (ch_h - line_h) * 0.5F;
+                            const float by = cy + (ch_h - line_h) * 0.5F;
                             DrawBatch cbatch; cbatch.tex = s->white_tex; cbatch.mode = 0;
                             push_quad(cbatch, bx, by, 1.5F * sx, line_h, 0,0,1,1, col);
                             rotate_batch_verts(cbatch, 0, rot_cx, rot_cy, rot);
@@ -2964,7 +2964,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                         /* Multi-line: wrap at inner_w, top-aligned, vertical scroll
                          * follows the caret line.  The whole wrapped text is drawn
                          * shifted up by scroll_line*line_h; the scissor windows it. */
-                        float vpad = 4.0F * sx;
+                        const float vpad = 4.0F * sx;
                         int32_t visible_lines = static_cast<int>(floorf((ch_h - 2.0F * vpad) / line_h));
                         if (visible_lines < 1) { visible_lines = 1; }
                         /* ONE wrap computation for everything: drawing, cursor and
@@ -3140,8 +3140,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                                     const size_t n = ln.size();
                                     std::vector<uint32_t> cols(n, col);
                                     for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
-                                        int32_t rs = ch.color_runs[r];
-                                        int32_t rl = ch.color_runs[r+1];
+                                        const int32_t rs = ch.color_runs[r];
+                                        const int32_t rl = ch.color_runs[r+1];
                                         const uint32_t rc = (uint32_t)ch.color_runs[r+2];
                                         const int32_t a = rs > sb ? rs : sb;
                                         const int32_t b = (rs + rl) < (sb + (int32_t)n) ? (rs + rl) : (sb + (int32_t)n);
@@ -3186,10 +3186,10 @@ static void render_instance(AimlPrefabInstance* inst) {
                      * one does not see WHERE in the text one is.  Vertical always,
                      * horizontal only without wrapping. */
                     if (multiline && ch.tb_total > ch.tb_visible && ch.tb_visible > 0) {
-                        float sb_w    = 6.0F * sx;
-                        float sb_x    = cx + cw - sb_w - 2.0F * sx;
-                        float track_y = cy + 2.0F * sy;
-                        float track_h = ch_h - 4.0F * sy;
+                        const float sb_w    = 6.0F * sx;
+                        const float sb_x    = cx + cw - sb_w - 2.0F * sx;
+                        const float track_y = cy + 2.0F * sy;
+                        const float track_h = ch_h - 4.0F * sy;
                         { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
                           push_quad(tk, sb_x, track_y, sb_w, track_h, 0,0,1,1,
                                     rgba32_to_gl(0x101828A0, alpha));
@@ -3222,12 +3222,12 @@ static void render_instance(AimlPrefabInstance* inst) {
                 rotate_batch_verts(bb, 0, rot_cx, rot_cy, rot);
                 flush_batch(bb);
             }
-            float tb_target = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-            AimlUIFont* lf = (tb_target > 0.0F) ? font_for_size_named(s, ch.font_name, tb_target)
+            const float tb_target = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+            AimlUIFont* const lf = (tb_target > 0.0F) ? font_for_size_named(s, ch.font_name, tb_target)
                                                 : s->font;
             if (lf == nullptr) { break; }
-            float pad     = 6.0F * sx;
-            float inner_w = cw - 2.0F * pad - 8.0F * sx;     /* leave room for the scrollbar */
+            const float pad     = 6.0F * sx;
+            const float inner_w = cw - 2.0F * pad - 8.0F * sx;     /* leave room for the scrollbar */
             std::vector<std::pair<int32_t,int32_t>> spans;
             /* spec/44_6 §5f: without wrapping a line stays a line — for that
              * a width of 0 is enough, then `wrap_text_lines` only breaks at
@@ -3253,7 +3253,7 @@ static void render_instance(AimlPrefabInstance* inst) {
             }
             const int32_t   total   = static_cast<int>(lines.size());
             const float line_h  = lf->line_height;
-            float bar_room = (!ch.wrap) ? (8.0F * sy) : 0.0F;   /* room for the lower bar */
+            const float bar_room = (!ch.wrap) ? (8.0F * sy) : 0.0F;   /* room for the lower bar */
             int32_t   visible = (line_h > 0.0F) ? static_cast<int>(((ch_h - 2.0F * pad - bar_room) / line_h)) : total;
             if (visible < 1) { visible = 1; }
             const int32_t   max_off = total > visible ? total - visible : 0;
@@ -3298,8 +3298,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * text runs right onto the frame line (reported 2026-10-22).
                  * On the right the vertical bar stays free, at the bottom the
                  * horizontal one, if there is one. */
-                float bar_b = (!ch.wrap && ch.tb_content_w > inner_w) ? (8.0F * sy) : 0.0F;
-                int32_t sxp = static_cast<int>(ceilf(cx + 1.0F * sx));
+                const float bar_b = (!ch.wrap && ch.tb_content_w > inner_w) ? (8.0F * sy) : 0.0F;
+                const int32_t sxp = static_cast<int>(ceilf(cx + 1.0F * sx));
                 const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h - bar_b)));
                 int32_t swp = static_cast<int>(floorf(cw - 2.0F * sx - 8.0F * sx));
                 int32_t shp = static_cast<int>(floorf(ch_h - 2.0F * sy - bar_b));
@@ -3364,8 +3364,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                         if (n == 0) { ty += line_h; continue; }
                         std::vector<uint32_t> cols(n, col);
                         for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
-                            int32_t rs = ch.color_runs[r];
-                            int32_t rl = ch.color_runs[r+1];
+                            const int32_t rs = ch.color_runs[r];
+                            const int32_t rl = ch.color_runs[r+1];
                             const uint32_t rc = (uint32_t)ch.color_runs[r+2];
                             const int32_t a = rs > sb ? rs : sb;
                             const int32_t b = (rs + rl) < (sb + (int32_t)n) ? (rs + rl) : (sb + (int32_t)n);
@@ -3393,10 +3393,10 @@ static void render_instance(AimlPrefabInstance* inst) {
             if (tb_prev_sc) { glScissor(tb_prev_box[0], tb_prev_box[1], tb_prev_box[2], tb_prev_box[3]); }
             else            { glDisable(GL_SCISSOR_TEST); }
             if (total > visible) {
-                float sb_w    = 6.0F * sx;
-                float sb_x    = cx + cw - sb_w - 2.0F * sx;
-                float track_y = cy + 2.0F * sy;
-                float track_h = ch_h - 4.0F * sy;
+                const float sb_w    = 6.0F * sx;
+                const float sb_x    = cx + cw - sb_w - 2.0F * sx;
+                const float track_y = cy + 2.0F * sy;
+                const float track_h = ch_h - 4.0F * sy;
                 { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
                   push_quad(tk, sb_x, track_y, sb_w, track_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
                   rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
@@ -3411,10 +3411,10 @@ static void render_instance(AimlPrefabInstance* inst) {
              * only if the content really is wider.  A bar that has nothing
              * to scroll is a claim. */
             if (!ch.wrap && ch.tb_content_w > inner_w) {
-                float sb_h    = 6.0F * sy;
-                float sb_y    = cy + ch_h - sb_h - 2.0F * sy;
-                float track_x = cx + 2.0F * sx;
-                float track_w = cw - 4.0F * sx - 8.0F * sx;   /* room for the vertical one */
+                const float sb_h    = 6.0F * sy;
+                const float sb_y    = cy + ch_h - sb_h - 2.0F * sy;
+                const float track_x = cx + 2.0F * sx;
+                const float track_w = cw - 4.0F * sx - 8.0F * sx;   /* room for the vertical one */
                 { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
                   push_quad(tk, track_x, sb_y, track_w, sb_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
                   rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
@@ -3422,7 +3422,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 float thumb_w = track_w * frac;
                 if (thumb_w < 16.0F * sx) { thumb_w = 16.0F * sx; }
                 const float max_x   = ch.tb_content_w - inner_w;
-                float thumb_x = track_x + (track_w - thumb_w) * (max_x > 0.0F ? ch.tb_off_x / max_x : 0.0F);
+                const float thumb_x = track_x + (track_w - thumb_w) * (max_x > 0.0F ? ch.tb_off_x / max_x : 0.0F);
                 DrawBatch th; th.tex = s->white_tex; th.mode = 0;
                 push_quad(th, thumb_x, sb_y, thumb_w, sb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
                 rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
@@ -3441,10 +3441,10 @@ static void render_instance(AimlPrefabInstance* inst) {
                 if (visible < 1) { visible = 1; }
                 const int32_t total = container_total(ch);
                 if (total > visible) {
-                    float sb_w    = 6.0F * sx;
-                    float sb_x    = cx + cw - sb_w - 2.0F * sx;
-                    float track_y = cy + 2.0F * sy;
-                    float track_h = ch_h - 4.0F * sy;
+                    const float sb_w    = 6.0F * sx;
+                    const float sb_x    = cx + cw - sb_w - 2.0F * sx;
+                    const float track_y = cy + 2.0F * sy;
+                    const float track_h = ch_h - 4.0F * sy;
                     { DrawBatch tb; tb.tex = s->white_tex; tb.mode = 0;
                       push_quad(tb, sb_x, track_y, sb_w, track_h, 0,0,1,1,
                                 rgba32_to_gl(0x101828A0, alpha));
@@ -3467,7 +3467,7 @@ static void render_instance(AimlPrefabInstance* inst) {
              * it needs no glyph from the font. */
             if (ch.tree && !ch.spawned.empty()) {
                 DrawBatch ab; ab.tex = s->white_tex; ab.mode = 0;
-                uint32_t acol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xC8D2E0FFU, alpha);
+                const uint32_t acol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xC8D2E0FFU, alpha);
                 bool any = false;
                 for (size_t k = 0; k < ch.spawned.size(); ++k) {
                     AimlPrefabInstance* const row = ch.spawned[k];
@@ -3477,12 +3477,12 @@ static void render_instance(AimlPrefabInstance* inst) {
                     const float rh   = row->def->height;
                     float side = std::min(ch.indent, rh) * 0.55F;
                     if (side < 5.0F) { side = 5.0F; }
-                    float ax = static_cast<float>(tr.depth) * ch.indent + (ch.indent - side) * 0.5F;
-                    float ay = (row->y - ch.y) + (rh - side) * 0.5F;
+                    const float ax = static_cast<float>(tr.depth) * ch.indent + (ch.indent - side) * 0.5F;
+                    const float ay = (row->y - ch.y) + (rh - side) * 0.5F;
                     const bool open = tree_is_open(ch, tr.key);
                     /* one triangle: ▸ when closed, ▾ when open */
-                    float px[3];
-                    float py[3];
+                    float px[3]{};
+                    float py[3]{};
                     if (open) { px[0] = ax; py[0] = ay + side * 0.2F;
                                 px[1] = ax + side; py[1] = ay + side * 0.2F;
                                 px[2] = ax + side * 0.5F; py[2] = ay + side * 0.85F; }
@@ -3519,7 +3519,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 const int32_t edge = ch.checked      ? (ch.active_color != 0 ? ch.active_color : ch.border_color)
                             : ch.hot && ch.hover_color != 0 ? ch.hover_color
                             :                            ch.border_color;
-                float bw = ch.border_width > 0.0F
+                const float bw = ch.border_width > 0.0F
                              ? ch.border_width * sx
                              : (ch.checked ? 3.0F * sx : 0.0F);
                 if (edge != 0 && bw > 0.0F) {
@@ -3534,9 +3534,9 @@ static void render_instance(AimlPrefabInstance* inst) {
                 }
                 /* Tick overlay in top-right corner when checked. */
                 if (ch.checked) {
-                    float tick_size = (cw < ch_h ? cw : ch_h) * 0.30F;
-                    float tx = cx + cw - tick_size - 4.0F * sx;
-                    float ty = cy + 4.0F * sy;
+                    const float tick_size = (cw < ch_h ? cw : ch_h) * 0.30F;
+                    const float tx = cx + cw - tick_size - 4.0F * sx;
+                    const float ty = cy + 4.0F * sy;
                     DrawBatch tick;
                     tick.tex  = s->white_tex;
                     tick.mode = 3;
@@ -3563,7 +3563,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * is ALWAYS visible, it falls back to a discreet frame
                  * (overridable via border_color/border_width in the prefab). */
                 const uint32_t box_border = ch.border_color != 0 ? ch.border_color : 0x8899AACCU;
-                float    box_bw     = ch.border_width > 0.0F ? ch.border_width : 1.5F;
+                const float    box_bw     = ch.border_width > 0.0F ? ch.border_width : 1.5F;
                 const uint32_t fg = rgba32_to_gl(bg_rgba,     alpha);
                 const uint32_t bd = rgba32_to_gl(box_border,  alpha);
                 push_quad_sdf(batch, cx, cy, box_size, box_size, fg, bd,
@@ -3575,7 +3575,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 /* Bigger tick (15% inset = 70% of box width) for an obvious
                  * visual that survives small box sizes. Always white-ish so
                  * it contrasts against the active_color bg. */
-                float inset = box_size * 0.15F;
+                const float inset = box_size * 0.15F;
                 DrawBatch tick;
                 tick.tex  = s->white_tex;
                 tick.mode = 3;
@@ -3589,16 +3589,16 @@ static void render_instance(AimlPrefabInstance* inst) {
             }
             /* Label to the right of the box, vertically centered. */
             if (!ch.text.empty() && s->font != nullptr) {
-                float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
                 if (lf != nullptr) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
                     const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    float gap = 8.0F * sx;
+                    const float gap = 8.0F * sx;
                     const float text_cx = cx + box_size + gap;
-                    float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                    const float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
                     push_text_batch(tb, lf, ch.text.c_str(),
                                     text_cx, text_cy, cw - box_size - gap, lcol, "left");
                     rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
@@ -3641,16 +3641,16 @@ static void render_instance(AimlPrefabInstance* inst) {
                         }
                     }
                 }
-                float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
                 if (lf != nullptr) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
                     const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    float pad_l = 8.0F * sx;
+                    const float pad_l = 8.0F * sx;
                     const float text_cx = cx + pad_l;
-                    float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                    const float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
                     push_text_batch(tb, lf, current.c_str(),
                                     text_cx, text_cy, cw - 24.0F * sx, lcol, "left");
                     rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
@@ -3662,10 +3662,10 @@ static void render_instance(AimlPrefabInstance* inst) {
                         DrawBatch ab;
                         ab.tex  = s->white_tex;
                         ab.mode = 0;
-                        float arrow_w = 8.0F * sx;
-                        float arrow_h = 5.0F * sx;
-                        float arrow_cx = cx + cw - 12.0F * sx;
-                        float arrow_cy = cy + ch_h * 0.5F;
+                        const float arrow_w = 8.0F * sx;
+                        const float arrow_h = 5.0F * sx;
+                        const float arrow_cx = cx + cw - 12.0F * sx;
+                        const float arrow_cy = cy + ch_h * 0.5F;
                         PrefabVertex vl{ arrow_cx - arrow_w * 0.5F, arrow_cy - arrow_h * 0.5F,
                                          0, 0, lcol, 0,0,0,0,0 };
                         PrefabVertex vr{ arrow_cx + arrow_w * 0.5F, arrow_cy - arrow_h * 0.5F,
@@ -3687,8 +3687,8 @@ static void render_instance(AimlPrefabInstance* inst) {
             if (ch.payload_scroll && ch.payload_pitch > 0.0F && inst->def != nullptr) {
                 const float viewport = inst->def->width - ch.payload_start;
                 if (viewport > 0.0F && ch.payload_span > viewport + 0.5F) {
-                    float sb_h    = 6.0F * sy;
-                    float sb_y    = oy + (inst->def->height - 7.0F) * sy;
+                    const float sb_h    = 6.0F * sy;
+                    const float sb_y    = oy + (inst->def->height - 7.0F) * sy;
                     const float track_x = ox + ch.payload_start * sx;
                     const float track_w = viewport * sx;
                     { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
@@ -3697,7 +3697,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     float thumb_w = track_w * (viewport / ch.payload_span);
                     if (thumb_w < 16.0F * sx) { thumb_w = 16.0F * sx; }
                     const float max_off = ch.payload_span - viewport;
-                    float frac    = max_off > 0.0F ? ch.payload_scroll_x / max_off : 0.0F;
+                    const float frac    = max_off > 0.0F ? ch.payload_scroll_x / max_off : 0.0F;
                     const float thumb_x = track_x + (track_w - thumb_w) * frac;
                     DrawBatch th; th.tex = s->white_tex; th.mode = 0;
                     push_quad(th, thumb_x, sb_y, thumb_w, sb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
@@ -3715,7 +3715,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                             : ch.pressed_now && ch.active_color != 0 ? ch.active_color
                             : ch.hot         && ch.hover_color != 0  ? ch.hover_color
                             :                                     ch.bg_color;
-            float radius = box_size * 0.5F;
+            const float radius = box_size * 0.5F;
             {
                 DrawBatch batch;
                 batch.tex  = s->white_tex;
@@ -3728,7 +3728,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 flush_batch(batch);
             }
             if (ch.checked) {
-                float inset = box_size * 0.25F;
+                const float inset = box_size * 0.25F;
                 DrawBatch dot;
                 dot.tex  = s->white_tex;
                 dot.mode = 3;
@@ -3740,16 +3740,16 @@ static void render_instance(AimlPrefabInstance* inst) {
                 flush_batch(dot);
             }
             if (!ch.text.empty() && s->font != nullptr) {
-                float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
                 if (lf != nullptr) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
                     const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    float gap = 8.0F * sx;
+                    const float gap = 8.0F * sx;
                     const float text_cx = cx + box_size + gap;
-                    float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                    const float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
                     push_text_batch(tb, lf, ch.text.c_str(),
                                     text_cx, text_cy, cw - box_size - gap, lcol, "left");
                     rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
@@ -3761,7 +3761,7 @@ static void render_instance(AimlPrefabInstance* inst) {
         case CHILD_LABEL: {
             if (ch.text.empty() || s->font == nullptr) { break; }
             /* Select font for this label's font_size (cached per size). */
-            float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+            const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
             AimlUIFont* lf = (target_size > 0.0F)
                              ? font_for_size_named(s, ch.font_name, target_size)
                              : s->font;
@@ -3781,11 +3781,11 @@ static void render_instance(AimlPrefabInstance* inst) {
             if (target_size > 0.0F && ch.height > 0.0F &&
                 ch.text.find('\n') == std::string::npos &&
                 ch.text.find('|') == std::string::npos) {
-                float fit_w = ch.width > 0.0F ? ch.width * sx
+                const float fit_w = ch.width > 0.0F ? ch.width * sx
                                               : (inst->def != nullptr ? inst->def->width * sx : 0.0F);
                 const float box_h = ch.height * sx;
                 if (fit_w > 0.0F && box_h < 1.8F * lf->line_height) {
-                    float min_size = target_size * 0.4F;
+                    const float min_size = target_size * 0.4F;
                     float cur_size = target_size;
                     AimlUIFont* fitf = lf;
                     for (int32_t fit_it = 0; fit_it < 6; ++fit_it) {
@@ -3828,7 +3828,7 @@ static void render_instance(AimlPrefabInstance* inst) {
             if (valign != nullptr && strcmp(valign, "top") == 0) {
                 text_cy = cy;
             } else if (valign != nullptr && strcmp(valign, "bottom") == 0) {
-                float box_h = (ch.height > 0.0F) ? ch.height * sx : static_cast<float>(lf->line_height);
+                const float box_h = (ch.height > 0.0F) ? ch.height * sx : static_cast<float>(lf->line_height);
                 auto lines = wrap_text_lines(lf, ch.text.c_str(),
                                              ch.width > 0.0F ? ch.width * sx : inst->def->width * sx);
                 const float block_h = static_cast<float>(lines.size()) * lf->line_height;
@@ -3843,7 +3843,7 @@ static void render_instance(AimlPrefabInstance* inst) {
              * to be the centre or right-edge reference point (see the x formula
              * there: cx - tw*0.5f / cx - tw).  For labels, however, we have the
              * LEFT edge as cx — shift according to the anchor. */
-            float text_w = ch.width > 0.0F ? ch.width * sx : inst->def->width * sx;
+            const float text_w = ch.width > 0.0F ? ch.width * sx : inst->def->width * sx;
             float text_cx = cx;
             if (anchor != nullptr && strcmp(anchor, "center") == 0) {
                 text_cx = cx + text_w * 0.5F;
@@ -3884,10 +3884,10 @@ static void render_instance(AimlPrefabInstance* inst) {
      * If this instance is a clip/scroll container, scissor to its world
      * bounds and shift children by the scroll offset (local px). */
     if (!inst->child_instances.empty()) {
-        float s_ox = g_render_off_x;
-        float s_oy = g_render_off_y;
-        float s_sx = g_render_scale_x;
-        float s_sy = g_render_scale_y;
+        const float s_ox = g_render_off_x;
+        const float s_oy = g_render_off_y;
+        const float s_sx = g_render_scale_x;
+        const float s_sy = g_render_scale_y;
 
         const bool clipping = inst->clip_children;
         GLboolean prev_scissor = GL_FALSE;
@@ -4296,12 +4296,12 @@ int32_t aiml_prefab_is_alive(void* p) {
 /* ── Transform ───────────────────────────────────────────────────────────── */
 
 void aiml_prefab_set_pos(void* p, float x, float y) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst == nullptr) { return; }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst == nullptr) { return; }
     inst->x = x; inst->y = y;
     inst->is_relative = false;
 }
 void aiml_prefab_set_pos_rel(void* p, float rx, float ry) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst == nullptr) { return; }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst == nullptr) { return; }
     inst->x = rx; inst->y = ry;
     inst->is_relative = true;
 }
@@ -4318,37 +4318,37 @@ float aiml_prefab_get_scale(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->scale_x : 1;
 }
 void aiml_prefab_set_rotation(void* p, float r) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->rotation = r; }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->rotation = r; }
 }
 float aiml_prefab_get_rotation(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->rotation : 0;
 }
 void aiml_prefab_set_z(void* p, int32_t z) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->z_order = z; }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->z_order = z; }
 }
 int32_t aiml_prefab_get_z(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->z_order : 0;
 }
 void aiml_prefab_set_visible(void* p, int32_t v) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->visible = (v != 0); }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->visible = (v != 0); }
 }
 int32_t aiml_prefab_get_visible(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? (inst->visible ? 1 : 0) : 0;
 }
 void aiml_prefab_set_alpha(void* p, float a) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->alpha = a; }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->alpha = a; }
 }
 float aiml_prefab_get_alpha(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->alpha : 1;
 }
 void aiml_prefab_set_draggable(void* p, int32_t d) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->draggable = (d != 0); }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->draggable = (d != 0); }
 }
 void aiml_prefab_set_input_transparent(void* p, int32_t t) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->input_transparent = (t != 0); }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->input_transparent = (t != 0); }
 }
 void aiml_prefab_set_input_blocking(void* p, int32_t t) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->input_blocking = (t != 0); }
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); if (inst != nullptr) { inst->input_blocking = (t != 0); }
 }
 int32_t aiml_prefab_get_input_blocking(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? (inst->input_blocking ? 1 : 0) : 0;
@@ -5550,10 +5550,10 @@ static void inst_world_transform(AimlPrefabInstance* in,
         float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy;
     }
     if (in->parent != nullptr) {
-        float pwx;
-        float pwy;
-        float psx;
-        float psy;
+        float pwx{};
+        float pwy{};
+        float psx{};
+        float psy{};
         inst_world_transform(in->parent, pwx, pwy, psx, psy);
         wx = pwx + (lx - in->parent->scroll_x) * psx;
         wy = pwy + (ly - in->parent->scroll_y) * psy;
@@ -5569,8 +5569,8 @@ static void inst_world_transform(AimlPrefabInstance* in,
  * relative positioning, per-axis scale, and the full parent transform chain. */
 static void inst_bounds(AimlPrefabInstance* in,
                         float& x, float& y, float& w, float& h) {
-    float sx;
-    float sy;
+    float sx{};
+    float sy{};
     inst_world_transform(in, x, y, sx, sy);
     w = in->def->width * sx;
     h = in->def->height * sy;
@@ -5582,14 +5582,14 @@ static void inst_bounds(AimlPrefabInstance* in,
 static void connector_anchor_point(AimlPrefabInstance* in, float tx, float ty,
                                    int32_t idx, int32_t cnt, float& px, float& py) {
     float x{}, y{}, w{}, h{}; inst_bounds(in, x, y, w, h);
-    float cx = x + w * 0.5F;
-    float cy = y + h * 0.5F;
+    const float cx = x + w * 0.5F;
+    const float cy = y + h * 0.5F;
     if (in->connector_anchor == 0) {           /* center */
         px = cx; py = cy; return;
     }
     /* Decide which edge faces the partner (dominant axis of the delta). */
-    float dx = tx - cx;
-    float dy = ty - cy;
+    const float dx = tx - cx;
+    const float dy = ty - cy;
     const bool horizontal = fabsf(dx) >= fabsf(dy);
     /* Position along the facing edge: 0.5 for `edge` mode, spread for `distributed`. */
     float t = 0.5F;
@@ -5654,36 +5654,36 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
      * meets it at an angle.  Extending past the anchor by ≥ half-width lets
      * the (higher-z) prefab cover that slanted edge cleanly. */
     {
-        float dxe = x1 - x0;
-        float dye = y1 - y0;
+        const float dxe = x1 - x0;
+        const float dye = y1 - y0;
         const float dl  = sqrtf(dxe * dxe + dye * dye);
         if (dl > 1e-3F) {
-            float ex = dxe / dl;
-            float ey = dye / dl;
-            float overshoot = w * 0.5F + 2.0F;
+            const float ex = dxe / dl;
+            const float ey = dye / dl;
+            const float overshoot = w * 0.5F + 2.0F;
             x0 -= ex * overshoot; y0 -= ey * overshoot;
             x1 += ex * overshoot; y1 += ey * overshoot;
         }
     }
 
     const int32_t SEG = 24;
-    float mx = (x0 + x1) * 0.5F;
-    float my = (y0 + y1) * 0.5F;
+    const float mx = (x0 + x1) * 0.5F;
+    const float my = (y0 + y1) * 0.5F;
     /* Control point bowed perpendicular to the chord. */
-    float dx = x1 - x0;
-    float dy = y1 - y0;
+    const float dx = x1 - x0;
+    const float dy = y1 - y0;
     const float len = sqrtf(dx*dx + dy*dy);
     float nx = 0.0F;
     float ny = 0.0F;
     if (len > 1e-3F) { nx = -dy / len; ny = dx / len; }
     const float cxp = mx + nx * bow * len;
     const float cyp = my + ny * bow * len;
-    float half = w * 0.5F;
+    const float half = w * 0.5F;
     /* Edge anti-alias band in cross-units. cross goes -1..+1 over the full
      * width; the AA band corresponds to ~1 pixel along that axis. Slightly
      * narrower than 1/half to keep the cable solidly opaque except on the
      * outermost rim. */
-    float aa = (half > 0.5F) ? (0.6F / half) : 0.3F;
+    const float aa = (half > 0.5F) ? (0.6F / half) : 0.3F;
 
     float prevx = 0;
     float prevy = 0;
@@ -5691,7 +5691,7 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
     float ptany = 0;
     for (int32_t i = 0; i <= SEG; ++i) {
         const float t  = static_cast<float>(i) / static_cast<float>(SEG);
-        float omt = 1.0F - t;
+        const float omt = 1.0F - t;
         /* Quadratic Bézier point */
         const float bxp = omt*omt*x0 + 2*omt*t*cxp + t*t*x1;
         const float byp = omt*omt*y0 + 2*omt*t*cyp + t*t*y1;
@@ -5706,16 +5706,16 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
             const uint32_t cp = lerp_rgba(c0, c1, static_cast<float>((i-1)) / static_cast<float>(SEG));
             const uint32_t cc = lerp_rgba(c0, c1, t);
             /* Quad between previous slice and this slice. */
-            float pax = prevx + ptanx * half;
-            float pay = prevy + ptany * half; /* prev +n */
-            float pbx = prevx - ptanx * half;
-            float pby = prevy - ptany * half; /* prev -n */
-            float cax = bxp + n2x * half;
-            float cay = byp + n2y * half;       /* cur +n */
-            float cbx = bxp - n2x * half;
-            float cby = byp - n2y * half;       /* cur -n */
-            float up = (float)(i-1) / (float)SEG;
-            float uc = t;
+            const float pax = prevx + ptanx * half;
+            const float pay = prevy + ptany * half; /* prev +n */
+            const float pbx = prevx - ptanx * half;
+            const float pby = prevy - ptany * half; /* prev -n */
+            const float cax = bxp + n2x * half;
+            const float cay = byp + n2y * half;       /* cur +n */
+            const float cbx = bxp - n2x * half;
+            const float cby = byp - n2y * half;       /* cur -n */
+            const float up = (float)(i-1) / (float)SEG;
+            const float uc = t;
             PrefabVertex pa = {pax, pay, up, 0.0F, cp, 0,0, aa, 0, hl};
             PrefabVertex pb = {pbx, pby, up, 1.0F, cp, 0,0, aa, 0, hl};
             PrefabVertex ca = {cax, cay, uc, 0.0F, cc, 0,0, aa, 0, hl};
@@ -5739,14 +5739,14 @@ static void render_one_connector(AimlConnector* c) {
     connector_count_for(c->to,   tt, mt, c);
     float fbx{}, fby{}, fbw{}, fbh{}; inst_bounds(c->from, fbx, fby, fbw, fbh);
     float tbx{}, tby{}, tbw{}, tbh{}; inst_bounds(c->to,   tbx, tby, tbw, tbh);
-    float fcx = fbx + fbw*0.5F;
-    float fcy = fby + fbh*0.5F;
-    float tcx = tbx + tbw*0.5F;
-    float tcy = tby + tbh*0.5F;
-    float x0;
-    float y0;
-    float x1;
-    float y1;
+    const float fcx = fbx + fbw*0.5F;
+    const float fcy = fby + fbh*0.5F;
+    const float tcx = tbx + tbw*0.5F;
+    const float tcy = tby + tbh*0.5F;
+    float x0{};
+    float y0{};
+    float x1{};
+    float y1{};
     connector_anchor_point(c->from, tcx, tcy, mf, tf, x0, y0);
     connector_anchor_point(c->to,   fcx, fcy, mt, tt, x1, y1);
 
@@ -5934,7 +5934,7 @@ static inline void compute_popup_rect(float bx, float by, float bw, float bh,
     popup_x = bx;
     popup_w = bw;
     popup_h = row_h * static_cast<float>(visible);
-    float scr_h = g_scene != nullptr ? static_cast<float>(g_scene->screen_h) : 0.0F;
+    const float scr_h = g_scene != nullptr ? static_cast<float>(g_scene->screen_h) : 0.0F;
     /* Below the box normally. Flip above only if it truly won't fit — and
      * only if flipping up actually gives more headroom. */
     if (scr_h > 0.0F && (by + bh + popup_h) > scr_h && by >= popup_h) {
@@ -5951,10 +5951,10 @@ static void render_dropdown_popups(void) {
         for (auto& ch : inst->children) {
             if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open) { continue; }
             if (!ch.visible) { continue; }
-            float bx;
-            float by;
-            float bw;
-            float bh;
+            float bx{};
+            float by{};
+            float bw{};
+            float bh{};
             child_screen_bbox(inst, ch, bx, by, bw, bh);
             int32_t n_opts = ch.options.empty() ? 0 : 1;
             for (char c : ch.options) { if (c == '|') { n_opts++; } }
@@ -5967,10 +5967,10 @@ static void render_dropdown_popups(void) {
             if (ch.scroll_offset < 0) { ch.scroll_offset = 0; }
             const int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
             const float row_h = bh;
-            float popup_x;
-            float popup_y;
-            float popup_w;
-            float popup_h;
+            float popup_x{};
+            float popup_y{};
+            float popup_w{};
+            float popup_h{};
             compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
             float sx = 1.0F; { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; }
             /* Popup-Hintergrund */
@@ -5978,18 +5978,18 @@ static void render_dropdown_popups(void) {
                 DrawBatch bg;
                 bg.tex  = g_scene->white_tex;
                 bg.mode = 3;
-                uint32_t fg = rgba32_to_gl(0x0C1424FF, 1.0F);
+                const uint32_t fg = rgba32_to_gl(0x0C1424FF, 1.0F);
                 /* Border muted (formerly 0x88BBEE light blue) — now matches the
                  * dark popup and no longer draws attention away
                  * from the highlighted row. */
-                uint32_t bd = rgba32_to_gl(0x4A6890FF, 1.0F);
+                const uint32_t bd = rgba32_to_gl(0x4A6890FF, 1.0F);
                 push_quad_sdf(bg, popup_x, popup_y, popup_w, popup_h, fg, bd,
                               ch.corner_radius * sx, 1.5F * sx);
                 flush_batch(bg);
             }
             AimlUIFont* lf = nullptr;
             if (g_scene->font != nullptr) {
-                float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
                 lf = (target_size > 0.0F) ? font_for_size(g_scene, target_size) : g_scene->font;
             }
             std::vector<std::string> opts;
@@ -6017,11 +6017,11 @@ static void render_dropdown_popups(void) {
                  * NOT mask the low 24 bits (which would drop RR and keep
                  * alpha as if it were B — the old code turned every row
                  * into knallblau because 0xXX__.__.FF became R,G,255). */
-                uint32_t col = color_with_alpha(row_bg >> 8, 1.0F);
+                const uint32_t col = color_with_alpha(row_bg >> 8, 1.0F);
                 /* Inset the first/last visible row by 1 px vertically so
                  * the outer popup border stays visible at top and bottom —
                  * otherwise the row fill overdraws the SDF stroke. */
-                float row_y  = ry + (r == 0 ? 1.0F : 0.0F);
+                const float row_y  = ry + (r == 0 ? 1.0F : 0.0F);
                 const float row_bh = row_h
                              - (r == 0 ? 1.0F : 0.0F)
                              - (r == visible - 1 ? 1.0F : 0.0F);
@@ -6031,24 +6031,24 @@ static void render_dropdown_popups(void) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
-                    uint32_t lcol = rgba32_to_gl(0xFFFFFFFFU, 1.0F);
-                    float pad_l = 8.0F * sx;
-                    float text_cy = ry + (row_h - lf->line_height) * 0.5F;
+                    const uint32_t lcol = rgba32_to_gl(0xFFFFFFFFU, 1.0F);
+                    const float pad_l = 8.0F * sx;
+                    const float text_cy = ry + (row_h - lf->line_height) * 0.5F;
                     push_text_batch(tb, lf, opts[idx].c_str(),
                                     popup_x + pad_l, text_cy, popup_w - pad_l, lcol, "left");
                     flush_batch(tb);
                 }
             }
             if (n_opts > visible) {
-                float sb_w = 6.0F * sx;
-                float sb_x = popup_x + popup_w - sb_w - 2.0F * sx;
-                float track_y = popup_y + 2.0F * sx;
-                float track_h = popup_h - 4.0F * sx;
+                const float sb_w = 6.0F * sx;
+                const float sb_x = popup_x + popup_w - sb_w - 2.0F * sx;
+                const float track_y = popup_y + 2.0F * sx;
+                const float track_h = popup_h - 4.0F * sx;
                 /* Track-Hintergrund */
                 {
                     DrawBatch tb;
                     tb.tex = g_scene->white_tex; tb.mode = 0;
-                    uint32_t tcol = color_with_alpha(0x101828, 0.6F);
+                    const uint32_t tcol = color_with_alpha(0x101828, 0.6F);
                     push_quad(tb, sb_x, track_y, sb_w, track_h, 0, 0, 1, 1, tcol);
                     flush_batch(tb);
                 }
@@ -6062,7 +6062,7 @@ static void render_dropdown_popups(void) {
                 /* Thumb in the tone of the new dark palette (formerly 0x88BBEE
                  * light blue) — now sits with good contrast but calmly on the
                  * almost black popup. */
-                uint32_t col = color_with_alpha(0x3A5578, 0.95F);
+                const uint32_t col = color_with_alpha(0x3A5578, 0.95F);
                 push_quad(sb, sb_x, thumb_y, sb_w, thumb_h, 0, 0, 1, 1, col);
                 flush_batch(sb);
             }
@@ -6088,8 +6088,8 @@ void* aiml_prefab_hit_test(float mx, float my) {
         if (!claim_allows(inst)) { continue; }       /* spec/44_6: input claim */
         if (inst->parent != nullptr) { continue; }  /* nested children: not hit-tested (local coords) */
 
-        float ax;
-        float ay;
+        float ax{};
+        float ay{};
         get_actual_pos(inst, ax, ay);
         float sx = inst->scale_x;
         float sy = inst->scale_y;
@@ -6191,8 +6191,8 @@ static int32_t modal_block_z(float mx, float my, bool& found) {
         if (!inst || !inst->visible || inst->pending_delete) { continue; }
         if (!inst->input_blocking) { continue; }
         if (inst->parent) { continue; }   /* nested: own local coordinates */
-        float ax;
-        float ay;
+        float ax{};
+        float ay{};
         get_actual_pos(inst, ax, ay);
         float sx = inst->scale_x;
         float sy = inst->scale_y;
@@ -6213,10 +6213,10 @@ static void child_screen_bbox(AimlPrefabInstance* inst, const PrefabChild& ch,
      * rows) get their true world-space bounds — otherwise a widget's
      * hit-box would be computed as if the row were at the top-left of the
      * window, and clicks on the visible dropdown would miss it. */
-    float wx;
-    float wy;
-    float sx;
-    float sy;
+    float wx{};
+    float wy{};
+    float sx{};
+    float sy{};
     inst_world_transform(inst, wx, wy, sx, sy);
     bx = wx + ch.x * sx;
     by = wy + ch.y * sy;
@@ -6616,10 +6616,10 @@ void aiml_prefab_update_hover(float mx, float my) {
             if (!claim_allows(inst)) { continue; }        /* spec/44_6: input claim */
             for (auto& ch : inst->children) {
                 if (!ch.visible) { continue; }
-                float bx;
-                float by;
-                float bw;
-                float bh;
+                float bx{};
+                float by{};
+                float bw{};
+                float bh{};
                 child_screen_bbox(inst, ch, bx, by, bw, bh);
                 if (s_press_x < bx || s_press_x >= bx + bw
                  || s_press_y < by || s_press_y >= by + bh) { continue; }
@@ -6680,18 +6680,18 @@ void aiml_prefab_update_hover(float mx, float my) {
         if (!inst->visible) { continue; }
         for (auto& ch : inst->children) {
             if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open || !ch.visible) { continue; }
-            float bx;
-            float by;
-            float bw;
-            float bh;
+            float bx{};
+            float by{};
+            float bw{};
+            float bh{};
             child_screen_bbox(inst, ch, bx, by, bw, bh);
             int32_t n_opts = ch.options.empty() ? 0 : 1;
             for (char c : ch.options) { if (c == '|') { n_opts++; } }
             if (n_opts <= 0) { continue; }
-            float popup_x;
-            float popup_y;
-            float popup_w;
-            float popup_h;
+            float popup_x{};
+            float popup_y{};
+            float popup_w{};
+            float popup_h{};
             compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
             if (mx >= popup_x && mx < popup_x + popup_w
              && my >= popup_y && my < popup_y + popup_h) {
@@ -6749,15 +6749,15 @@ void aiml_prefab_update_hover(float mx, float my) {
                 continue;
             }
 
-            float bx;
-            float by;
-            float bw;
-            float bh;
+            float bx{};
+            float by{};
+            float bw{};
+            float bh{};
             child_screen_bbox(inst, ch, bx, by, bw, bh);
-            float hx = bx;
-            float hy = by;
-            float hw = bw;
-            float hh = bh;
+            const float hx = bx;
+            const float hy = by;
+            const float hw = bw;
+            const float hh = bh;
 #ifdef __EMSCRIPTEN__
             /* Touch hit-slop: a 20px design checkbox shrinks to a few screen
              * pixels on a phone (the 1280x720 board is scaled to fit) and is
@@ -6848,7 +6848,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                         const float zone_x = bx + (ch.payload_start - ch.x) * scx2;
                         const float zone_w = viewport * scx2;
                         const float row_y0 = by - ch.y * scy2;
-                        float bar_y  = row_y0 + (inst->def->height - 7.0F) * scy2;
+                        const float bar_y  = row_y0 + (inst->def->height - 7.0F) * scy2;
                         const bool on_zone = (mx >= zone_x && mx < zone_x + zone_w
                                      && my >= row_y0 && my < row_y0 + inst->def->height * scy2);
                         const bool on_bar  = (mx >= zone_x && mx < zone_x + zone_w
@@ -6902,7 +6902,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                 float drag_x0 = bx;
                 float drag_w  = bw;
                 if (ch.track_texture != 0) {
-                    float fx_pad = bw * 0.06F;
+                    const float fx_pad = bw * 0.06F;
                     drag_x0 = bx + fx_pad;
                     drag_w  = bw - fx_pad * 2.0F;
                 }
@@ -6974,14 +6974,14 @@ void aiml_prefab_update_hover(float mx, float my) {
                  * in every frame (reported 2026-10-22). */
                 bool on_bar = false;
                 if (ch.ti_multiline) {
-                    float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
-                    float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
+                    const float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
+                    const float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
                     const int32_t   max_l = ch.tb_total > ch.tb_visible ? ch.tb_total - ch.tb_visible : 0;
                     if (max_l > 0) {
-                        float sb_w    = 6.0F * scx;
-                        float sb_x    = bx + bw - sb_w - 2.0F * scx;
-                        float track_y = by + 2.0F * scy;
-                        float track_h = bh - 4.0F * scy;
+                        const float sb_w    = 6.0F * scx;
+                        const float sb_x    = bx + bw - sb_w - 2.0F * scx;
+                        const float track_y = by + 2.0F * scy;
+                        const float track_h = bh - 4.0F * scy;
                         float thumb_h = track_h * static_cast<float>(ch.tb_visible) / static_cast<float>(ch.tb_total);
                         if (thumb_h < 16.0F * scy) { thumb_h = 16.0F * scy; }
                         const float denom   = track_h - thumb_h;
@@ -7046,8 +7046,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                     const int32_t total   = container_total(ch);
                     const int32_t max_off = total > visible ? total - visible : 0;
                     if (total > visible) {
-                        float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
-                        float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
+                        const float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
+                        const float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
                         if (over) {
                             const float wy = aiml_input_mouse_scroll_y();
                             if      (wy > 0.0F && ch.scroll_offset > 0)       { ch.scroll_offset--; }
@@ -7055,14 +7055,14 @@ void aiml_prefab_update_hover(float mx, float my) {
                                 // No other case.
                             }
                         }
-                        float sb_w    = 6.0F * scx;
-                        float sb_x    = bx + bw - sb_w - 2.0F * scx;
-                        float track_y = by + 2.0F * scy;
-                        float track_h = bh - 4.0F * scy;
+                        const float sb_w    = 6.0F * scx;
+                        const float sb_x    = bx + bw - sb_w - 2.0F * scx;
+                        const float track_y = by + 2.0F * scy;
+                        const float track_h = bh - 4.0F * scy;
                         float thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(total);
                         if (thumb_h < 16.0F * scy) { thumb_h = 16.0F * scy; }
                         const float denom = track_h - thumb_h;
-                        float thumb_y = track_y + (denom > 0.0F ? denom * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, max_off)) : 0.0F);
+                        const float thumb_y = track_y + (denom > 0.0F ? denom * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, max_off)) : 0.0F);
                         const bool over_thumb = (mx >= sb_x && mx <= sb_x + sb_w && my >= thumb_y && my <= thumb_y + thumb_h);
                         if (mb_pressed != 0 && over_thumb) { ch.sb_dragging = true; }
                         if (ch.sb_dragging && aiml_input_mouse_button(0) != 0 && denom > 0.0F) {
@@ -7077,8 +7077,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                  * opens or closes it.  The column lies left of the row
                  * (rows are indented past it), so no row takes this click. */
                 if (ch.tree && mb_released != 0 && over && !ch.sb_dragging) {
-                    float tsx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
-                    float tsy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
+                    const float tsx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
+                    const float tsy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
                     for (size_t k = 0; k < ch.spawned.size(); ++k) {
                         AimlPrefabInstance* const row = ch.spawned[k];
                         if (row == nullptr || !row->visible || row->def == nullptr) { continue; }
@@ -7126,12 +7126,12 @@ void aiml_prefab_update_hover(float mx, float my) {
                      * on BOTH.  The lower one was missing: a drag on the horizontal
                      * handle selected text instead of scrolling (reported
                      * 2026-10-22). */
-                    float scx2 = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
-                    float scy2 = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
-                    float sb_w = 6.0F * scx2 + 4.0F * scx2;
+                    const float scx2 = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
+                    const float scy2 = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
+                    const float sb_w = 6.0F * scx2 + 4.0F * scx2;
                     if (mx >= bx + bw - sb_w) { on_scrollbar = true; }
                     if (!ch.wrap && ch.tb_content_w > ch.tb_inner_w) {
-                        float sb_h = 6.0F * scy2 + 4.0F * scy2;
+                        const float sb_h = 6.0F * scy2 + 4.0F * scy2;
                         if (my >= by + bh - sb_h) { on_scrollbar = true; }
                     }
                 }
@@ -7158,12 +7158,12 @@ void aiml_prefab_update_hover(float mx, float my) {
 
                 /* Scrollable text area: wheel over it + drag the thumb.  Line
                  * counts come from the render pass (tb_total / tb_visible). */
-                int total = ch.tb_total;
-                int visible = ch.tb_visible;
+                const int total = ch.tb_total;
+                const int visible = ch.tb_visible;
                 const int max_off = total > visible ? total - visible : 0;
                 if (max_off > 0) {
-                    float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
-                    float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
+                    const float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
+                    const float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
                     if (over) {
                         const float wy = aiml_input_mouse_scroll_y();
                         if      (wy > 0.0F && ch.scroll_offset > 0)       { ch.scroll_offset--; }
@@ -7171,14 +7171,14 @@ void aiml_prefab_update_hover(float mx, float my) {
                             // No other case.
                         }
                     }
-                    float sb_w    = 6.0F * scx;
-                    float sb_x    = bx + bw - sb_w - 2.0F * scx;
-                    float track_y = by + 2.0F * scy;
-                    float track_h = bh - 4.0F * scy;
+                    const float sb_w    = 6.0F * scx;
+                    const float sb_x    = bx + bw - sb_w - 2.0F * scx;
+                    const float track_y = by + 2.0F * scy;
+                    const float track_h = bh - 4.0F * scy;
                     float thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(std::max(1, total));
                     if (thumb_h < 16.0F * scy) { thumb_h = 16.0F * scy; }
                     const float denom = track_h - thumb_h;
-                    float thumb_y = track_y + (denom > 0.0F ? denom * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, max_off)) : 0.0F);
+                    const float thumb_y = track_y + (denom > 0.0F ? denom * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, max_off)) : 0.0F);
                     const bool over_thumb = (mx >= sb_x && mx <= sb_x + sb_w && my >= thumb_y && my <= thumb_y + thumb_h);
                     if (mb_pressed != 0 && over_thumb) { ch.sb_dragging = true; }
                     if (ch.sb_dragging && aiml_input_mouse_button(0) != 0 && denom > 0.0F) {
@@ -7215,8 +7215,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                  * a sign without a handle — one sees that it continues, and
                  * cannot get there. */
                 if (!ch.wrap && ch.tb_content_w > ch.tb_inner_w && ch.tb_inner_w > 0.0F) {
-                    float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
-                    float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
+                    const float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
+                    const float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
                     const float max_x = ch.tb_content_w - ch.tb_inner_w;
                     const bool shift_held = aiml_input_key_down("lshift") != 0 || aiml_input_key_down("rshift") != 0;
                     if (over && shift_held) {
@@ -7227,14 +7227,14 @@ void aiml_prefab_update_hover(float mx, float my) {
                             if (ch.tb_off_x > max_x) { ch.tb_off_x = max_x; }
                         }
                     }
-                    float sb_h    = 6.0F * scy;
-                    float sb_y    = by + bh - sb_h - 2.0F * scy;
-                    float track_x = bx + 2.0F * scx;
-                    float track_w = bw - 4.0F * scx - 8.0F * scx;
+                    const float sb_h    = 6.0F * scy;
+                    const float sb_y    = by + bh - sb_h - 2.0F * scy;
+                    const float track_x = bx + 2.0F * scx;
+                    const float track_w = bw - 4.0F * scx - 8.0F * scx;
                     float thumb_w = track_w * (ch.tb_inner_w / ch.tb_content_w);
                     if (thumb_w < 16.0F * scx) { thumb_w = 16.0F * scx; }
                     const float denom_x = track_w - thumb_w;
-                    float thumb_x = track_x + (denom_x > 0.0F && max_x > 0.0F
+                    const float thumb_x = track_x + (denom_x > 0.0F && max_x > 0.0F
                                                ? denom_x * (ch.tb_off_x / max_x) : 0.0F);
                     const bool over_tx = (my >= sb_y && my <= sb_y + sb_h &&
                                     mx >= thumb_x && mx <= thumb_x + thumb_w);
@@ -7242,7 +7242,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                      * and keeps dragging — otherwise one has to hit the narrow handle,
                      * and exactly that is the reason why a bar
                      * "won't move". */
-                    bool over_track = (my >= sb_y - 2.0F * scy && my <= sb_y + sb_h + 2.0F * scy &&
+                    const bool over_track = (my >= sb_y - 2.0F * scy && my <= sb_y + sb_h + 2.0F * scy &&
                                        mx >= track_x && mx <= track_x + track_w);
                     if (mb_pressed != 0 && (over_tx || over_track)) { ch.sb_dragging_x = true; }
                     if (ch.sb_dragging_x && aiml_input_mouse_button(0) != 0 && denom_x > 0.0F) {
@@ -7301,10 +7301,10 @@ void aiml_prefab_update_hover(float mx, float my) {
         if (!claim_allows(inst)) { continue; }   /* spec/44_6: input claim */
         for (auto& ch : inst->children) {
             if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open) { continue; }
-            float bx;
-            float by;
-            float bw;
-            float bh;
+            float bx{};
+            float by{};
+            float bw{};
+            float bh{};
             child_screen_bbox(inst, ch, bx, by, bw, bh);
             /* count the options */
             int32_t n_opts = ch.options.empty() ? 0 : 1;
@@ -7314,10 +7314,10 @@ void aiml_prefab_update_hover(float mx, float my) {
             const int32_t visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
             /* row height: bound to the font, approx. box height */
             const float row_h = bh;
-            float popup_x;
-            float popup_y;
-            float popup_w;
-            float popup_h;
+            float popup_x{};
+            float popup_y{};
+            float popup_w{};
+            float popup_h{};
             compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
             const bool over_popup = (mx >= popup_x && mx < popup_x + popup_w
                             && my >= popup_y && my < popup_y + popup_h);
@@ -7361,10 +7361,10 @@ void aiml_prefab_update_hover(float mx, float my) {
             /* Scrollbar-Drag: bbox rechts im Popup.  Start on press,
              * follow while held, release stops. */
             float sx2 = 1.0F; { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx2 *= rsx; }
-            float sb_w = 6.0F * sx2;
-            float sb_x = popup_x + popup_w - sb_w - 2.0F * sx2;
-            float sb_track_y = popup_y + 2.0F * sx2;
-            float sb_track_h = popup_h - 4.0F * sx2;
+            const float sb_w = 6.0F * sx2;
+            const float sb_x = popup_x + popup_w - sb_w - 2.0F * sx2;
+            const float sb_track_y = popup_y + 2.0F * sx2;
+            const float sb_track_h = popup_h - 4.0F * sx2;
             const bool over_sb = (n_opts > visible)
                         && (mx >= sb_x && mx < sb_x + sb_w
                             && my >= sb_track_y && my < sb_track_y + sb_track_h);
@@ -7796,10 +7796,10 @@ int32_t aiml_prefab_child_contains(void* inst_p, const char* child_name,
     if (inst == nullptr || child_name == nullptr) { return 0; }
     auto it = inst->child_index.find(child_name);
     if (it == inst->child_index.end()) { return 0; }
-    float bx;
-    float by;
-    float bw;
-    float bh;
+    float bx{};
+    float by{};
+    float bw{};
+    float bh{};
     child_screen_bbox(inst, inst->children[it->second], bx, by, bw, bh);
     return (sx >= bx && sx < bx + bw && sy >= by && sy < by + bh) ? 1 : 0;
 }
@@ -7895,10 +7895,10 @@ static bool prefab_drag_pick_at(float px, float py) {
         if (inst->pending_delete) { continue; }
         if (!claim_allows(inst)) { continue; }   /* spec/44_6: input claim */
         if (mod_found && effective_z(inst) < mod_z) { continue; }
-        float ax;
-        float ay;
-        float w;
-        float h;
+        float ax{};
+        float ay{};
+        float w{};
+        float h{};
         inst_bounds(inst, ax, ay, w, h);
         if (px >= ax && px <= ax + w && py >= ay && py <= ay + h) {
             inst->is_dragging = true;
@@ -7925,10 +7925,10 @@ static void prefab_drag_follow(float mx, float my) {
         d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
         d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
     } else if (d->parent != nullptr) {
-        float pwx;
-        float pwy;
-        float psx;
-        float psy;
+        float pwx{};
+        float pwy{};
+        float psx{};
+        float psy{};
         inst_world_transform(d->parent, pwx, pwy, psx, psy);
         if (psx <= 0.0F) { psx = 1.0F; }
         if (psy <= 0.0F) { psy = 1.0F; }
@@ -7998,7 +7998,7 @@ float aiml_prefab_text_width(const char* text) {
 /* spec/44_6 §5i */
 float aiml_prefab_text_width_sized(const char* text, float font_size) {
     if (g_scene == nullptr || text == nullptr) { return 0.0F; }
-    AimlUIFont* f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
+    AimlUIFont* const f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
                                        : g_scene->font;
     if (f == nullptr) { return 0.0F; }
     return text_width_font(f, text);
@@ -8006,7 +8006,7 @@ float aiml_prefab_text_width_sized(const char* text, float font_size) {
 
 float aiml_prefab_text_height(float font_size) {
     if (g_scene == nullptr) { return 0.0F; }
-    AimlUIFont* f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
+    AimlUIFont* const f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
                                        : g_scene->font;
     return f != nullptr ? f->line_height : 0.0F;
 }
@@ -8057,10 +8057,10 @@ void aiml_prefab_update_drag(float mx, float my, int32_t btn_down, int32_t btn_r
             d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
             d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
         } else if (d->parent != nullptr) {
-            float pwx;
-            float pwy;
-            float psx;
-            float psy;
+            float pwx{};
+            float pwy{};
+            float psx{};
+            float psy{};
             inst_world_transform(d->parent, pwx, pwy, psx, psy);
             if (psx <= 0.0F) { psx = 1.0F; }
             if (psy <= 0.0F) { psy = 1.0F; }
@@ -8165,10 +8165,10 @@ void aiml_prefab_set_scroll(void* p, float sx, float sy) {
     if (inst != nullptr) { inst->scroll_x = sx; inst->scroll_y = sy; }
 }
 float aiml_prefab_get_scroll_x(void* p) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->scroll_x : 0.0F;
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->scroll_x : 0.0F;
 }
 float aiml_prefab_get_scroll_y(void* p) {
-    auto* inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->scroll_y : 0.0F;
+    auto* const inst = static_cast<AimlPrefabInstance*>(p); return inst != nullptr ? inst->scroll_y : 0.0F;
 }
 
 /* ── Connectors (cables between instances) ───────────────────────────────── */
@@ -8186,27 +8186,27 @@ void aiml_connector_set_colors(void* p, int32_t c0, int32_t c1) {
     auto* const c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->color0 = static_cast<uint32_t>(c0); c->color1 = static_cast<uint32_t>(c1); }
 }
 void aiml_connector_set_highlight(void* p, int32_t hl) {
-    auto* c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->highlight = static_cast<uint32_t>(hl); }
+    auto* const c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->highlight = static_cast<uint32_t>(hl); }
 }
 void aiml_connector_set_width(void* p, float w) {
-    auto* c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->width = w; }
+    auto* const c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->width = w; }
 }
 void aiml_connector_set_bow(void* p, float bow) {
-    auto* c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->bow = bow; }
+    auto* const c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->bow = bow; }
 }
 void aiml_connector_set_visible(void* p, int32_t v) {
-    auto* c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->visible = (v != 0); }
+    auto* const c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->visible = (v != 0); }
 }
 void aiml_connector_set_z(void* p, int32_t z) {
-    auto* c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->z_order = z; }
+    auto* const c = static_cast<AimlConnector*>(p); if (c != nullptr) { c->z_order = z; }
 }
 void aiml_connector_set_port(void* p, void* tex, float scale) {
-    auto* c = static_cast<AimlConnector*>(p); if (c == nullptr) { return; }
+    auto* const c = static_cast<AimlConnector*>(p); if (c == nullptr) { return; }
     c->port_tex = tex != nullptr ? (static_cast<AimlGLTexture*>(tex))->id : 0;
     if (scale > 0.0F) { c->port_scale = scale; }
 }
 void aiml_connector_destroy(void* p) {
-    auto* c = static_cast<AimlConnector*>(p); if (c == nullptr || g_scene == nullptr) { return; }
+    auto* const c = static_cast<AimlConnector*>(p); if (c == nullptr || g_scene == nullptr) { return; }
     auto& v = g_scene->connectors;
     v.erase(std::remove(v.begin(), v.end(), c), v.end());
     delete c;
@@ -8223,10 +8223,10 @@ void aiml_prefab_set_connector_anchor(void* p, int32_t mode) {
 void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
     auto* const inst = (AimlPrefabInstance*)p;
     if (!inst || inst->is_dragging) { return; }
-    float cx;
-    float cy;
-    float cw;
-    float ch;
+    float cx{};
+    float cy{};
+    float cw{};
+    float ch{};
     if (aiml_ui_grid_cell_rect(col, 0, colspan, 1, &cx, &cy, &cw, &ch) != 0) { return; }
     inst->x = cx;
     if (inst->def->width > 0) {
@@ -8237,10 +8237,10 @@ void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
 void aiml_prefab_dock_y(void* p, int32_t row, int32_t rowspan) {
     auto* const inst = (AimlPrefabInstance*)p;
     if (!inst || inst->is_dragging) { return; }
-    float cx;
-    float cy;
-    float cw;
-    float ch;
+    float cx{};
+    float cy{};
+    float cw{};
+    float ch{};
     if (aiml_ui_grid_cell_rect(0, row, 1, rowspan, &cx, &cy, &cw, &ch) != 0) { return; }
     inst->y = cy;
     if (inst->def->height > 0) {
@@ -8258,7 +8258,7 @@ static void clear_font_cache(PrefabScene* s) {
 /* Return a font baked at the requested size, using the cache. */
 static AimlUIFont* font_for_size(PrefabScene* s, float font_size) {
     if (s->font == nullptr) { return nullptr; }
-    int32_t key = static_cast<int>(roundf(font_size * 10.0F));
+    const int32_t key = static_cast<int>(roundf(font_size * 10.0F));
     auto it = s->font_cache.find(key);
     if (it != s->font_cache.end()) { return it->second; }
     AimlUIFont* const f = static_cast<AimlUIFont*>(aiml_ui_bake_font_for_size(s->font, font_size));
@@ -8270,7 +8270,7 @@ static AimlUIFont* font_for_size_named(PrefabScene* s, const std::string& name, 
     if (name.empty()) { return font_for_size(s, font_size); }
     auto base = s->named_fonts.find(name);
     if (base == s->named_fonts.end() || base->second == nullptr) { return font_for_size(s, font_size); }
-    int32_t key = static_cast<int>(roundf(font_size * 10.0F));
+    const int32_t key = static_cast<int>(roundf(font_size * 10.0F));
     auto& cache = s->named_cache[name];
     auto it = cache.find(key);
     if (it != cache.end()) { return it->second; }

@@ -78,7 +78,7 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
 
     /* stderr — with optional color */
     if (stderr_is_tty()) {
-        const char* c = level_color(lvl);
+        const char* const c = level_color(lvl);
         fprintf(stderr, "%s %s[%-10s]\033" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     } else {
         fprintf(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");

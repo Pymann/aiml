@@ -3238,13 +3238,13 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
                 const uint8_t* fb = static_cast<const uint8_t*>(b) + ord_off;
                 int32_t cmp = 0;
                 if (ord_sz == 4) {
-                    int32_t va;
-                    int32_t vb;
+                    int32_t va{};
+                    int32_t vb{};
                     memcpy(&va, fa, 4); memcpy(&vb, fb, 4);
                     cmp = (va < vb) ? -1 : (va > vb) ? 1 : 0;
                 } else if (ord_sz == 8) {
-                    int64_t va;
-                    int64_t vb;
+                    int64_t va{};
+                    int64_t vb{};
                     memcpy(&va, fa, 8); memcpy(&vb, fb, 8);
                     cmp = (va < vb) ? -1 : (va > vb) ? 1 : 0;
                 } else {
