@@ -195,7 +195,9 @@ extern "C" AimlUrl* aiml_url_parse(const char* raw) {
         u->host = xstrdup(authority.c_str());
         // Default ports
         if (u->protocol != nullptr && strcmp(u->protocol, "https") == 0) { u->port = 443; }
-        else if (u->protocol != nullptr && strcmp(u->protocol, "http") == 0) { u->port = 80; }
+        else if (u->protocol != nullptr && strcmp(u->protocol, "http") == 0) { u->port = 80; } else {
+            // No other case.
+        }
     }
 
     return u;
@@ -493,6 +495,8 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
         const size_t colon = e.find(':');
         if (atoi(e.c_str() + colon + 1) != port) { return false; }
         e = e.substr(0, colon);
+    } else {
+        // No other case.
     }
     std::string h = str_tolower(host);
     const size_t slash = e.find('/');
@@ -746,7 +750,9 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     }
     const size_t body_len = rq.body_str != nullptr ? strlen(rq.body_str) : 0;
     if (body_fp != nullptr)           { req += "Content-Length: " + std::to_string(file_len) + "\r\n"; }
-    else if (body_len > 0) { req += "Content-Length: " + std::to_string(body_len) + "\r\n"; }
+    else if (body_len > 0) { req += "Content-Length: " + std::to_string(body_len) + "\r\n"; } else {
+        // No other case.
+    }
     req += "\r\n";
     if (body_fp == nullptr && body_len > 0) { req += rq.body_str; }
     bool sent = send_all_fd(c.fd, c.ssl, req.c_str(), static_cast<int>(req.size())) >= 0;
@@ -1072,6 +1078,8 @@ static bool match_pattern(const std::string& pattern, const std::string& path,
             aiml_http_map_put(params, pp[i].substr(1).c_str(), rp[i].c_str());
         } else if (pp[i] != rp[i]) {
             return false;
+        } else {
+            // No other case.
         }
     }
     return pp.size() == rp.size();
@@ -1336,6 +1344,8 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         if (!recv_into_sink(fd, ssl, sink, content_length, deadline)) {
             sink.discard(); req->reject_status = sink.failed ? 507 : 400; return req;
         }
+    } else {
+        // No other case.
     }
 
     if (sink.file != nullptr) {
@@ -1351,6 +1361,8 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         raw[sink.total] = '\0';
         req->body     = raw;
         req->body_len = sink.total;
+    } else {
+        // No other case.
     }
 
     return req;
@@ -1823,6 +1835,8 @@ static void serve_file(AimlHttpResponse* resp,
                 range_end = (e >= 0 && static_cast<size_t>(e) < total) ? static_cast<size_t>(e) : total - 1;
                 if (range_start >= total || range_start > range_end) { unsatisfiable = true; }
                 else { is_range = true; }
+            } else {
+                // No other case.
             }
         }
     }
@@ -2114,6 +2128,8 @@ static void* handle_connection(void* arg) {
                 fs_handle(req, resp, *matched);
             } else if (matched->handler != nullptr) {
                 (reinterpret_cast<AimlHandlerFn>(matched->handler))(req, resp);
+            } else {
+                // No other case.
             }
         }
     }
@@ -2183,6 +2199,8 @@ static std::string http_render_peer_ip(const struct sockaddr* sa) {
         } else {
             inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf));
         }
+    } else {
+        // No other case.
     }
     return std::string(buf);
 }

@@ -409,7 +409,11 @@ static bool store_wal_replay(AimlStore* s) {
             } else if (idx >= 0 && idx < s->capacity && s->active_ptr[idx] != 0) {
                 s->active_ptr[idx] = 0;
                 s->count--;
+            } else {
+                // No other case.
             }
+        } else {
+            // No other case.
         }
     }
 
@@ -1711,7 +1715,9 @@ static int32_t kv_live_count(AimlKv* kv) {
     for (auto& kvp : kv->index) {
         const bool im_dump = kv_idx_find(kv, kvp.first.data(), kvp.first.size(), nullptr);
         if (kvp.second.offset == KV_IDX_TOMB) { if (im_dump) { n--; } }
-        else if (!im_dump) { n++; }
+        else if (!im_dump) { n++; } else {
+            // No other case.
+        }
     }
     return n < 0 ? 0 : static_cast<int32_t>(n);
 }
@@ -2499,6 +2505,8 @@ extern "C" void aiml_db_kv_delete(void* kv_ptr, const char* key) {
         char* ptr = nullptr;
         memcpy(&ptr, it->second.data(), sizeof(char*));
         free(ptr);
+    } else {
+        // No other case.
     }
     kv->map.erase(it);
 }

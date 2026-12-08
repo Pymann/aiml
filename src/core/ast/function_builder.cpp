@@ -77,7 +77,9 @@ public:
         if (!pendingType.empty()) {
             // Continuation of a split type name (YAML comma inside angle brackets)
             pendingType += ", " + value;
-            for (char c : value) { if (c=='<') { ++typeDepth; } else if (c=='>') { --typeDepth; } }
+            for (char c : value) { if (c=='<') { ++typeDepth; } else if (c=='>') { --typeDepth; } else {
+                // No other case.
+            } }
             if (typeDepth <= 0) {
                 pushParam(currentArgName, pendingType);
                 currentArgName = "";
@@ -89,7 +91,9 @@ public:
         } else {
             // Check if the type name has unbalanced angle brackets (e.g. "fn<i32")
             int32_t d = 0;
-            for (char c : value) { if (c=='<') { ++d; } else if (c=='>') { --d; } }
+            for (char c : value) { if (c=='<') { ++d; } else if (c=='>') { --d; } else {
+                // No other case.
+            } }
             if (d > 0) {
                 pendingType = value;
                 typeDepth = d;
@@ -261,6 +265,8 @@ bool FunctionBuilder::OnSequenceStart() {
         expectingKey = true;
         expectingValue = false;
         return true;
+    } else {
+        // No other case.
     }
     return true;
 }
@@ -316,6 +322,8 @@ bool FunctionBuilder::OnScalar(const std::string& value, const std::string& tag)
             if (aiml::clearance::parseGrants(value, "def " + func->name, parsed)) {
                 func->grants = parsed;
             }
+        } else {
+            // No other case.
         }
 
         expectingKey = true;

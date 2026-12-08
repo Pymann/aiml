@@ -82,7 +82,9 @@ bool match_segment(const std::string& pat, const std::string& name) {
                 const size_t after = match_class(pat, p, name[n], hit);
                 if (after == std::string::npos) {
                     if (name[n] == '[') { ++p; ++n; advanced = true; }
-                } else if (hit) { p = after; ++n; advanced = true; }
+                } else if (hit) { p = after; ++n; advanced = true; } else {
+                    // No other case.
+                }
             } else {
                 char want = pat[p];
                 size_t width = 1;
@@ -185,7 +187,9 @@ void visit(AimlGlobber& g, const std::string& dir, size_t si) {
             for (const Entry& e : entries) {
                 if (!match_segment(next, e.name)) { continue; }
                 if (last) { g.ready.push_back(join(dir, e.name)); }
-                else if (e.dir) { children.push_back({join(dir, e.name), si + 2}); }
+                else if (e.dir) { children.push_back({join(dir, e.name), si + 2}); } else {
+                    // No other case.
+                }
             }
         }
     } else {
@@ -193,7 +197,9 @@ void visit(AimlGlobber& g, const std::string& dir, size_t si) {
         for (const Entry& e : entries) {
             if (!match_segment(seg, e.name)) { continue; }
             if (last) { g.ready.push_back(join(dir, e.name)); }
-            else if (e.dir) { children.push_back({join(dir, e.name), si + 1}); }
+            else if (e.dir) { children.push_back({join(dir, e.name), si + 1}); } else {
+                // No other case.
+            }
         }
     }
     std::sort(g.ready.begin(), g.ready.end());

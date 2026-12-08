@@ -339,7 +339,9 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     else if (strcmp(algo, "blake2b")  == 0) { md = EVP_blake2b512(); }
     else if (strcmp(algo, "blake2s")  == 0) { md = EVP_blake2s256(); }
     else if (strcmp(algo, "md5")      == 0) { md = EVP_md5(); }
-    else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); }
+    else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); } else {
+        // No other case.
+    }
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     EVP_DigestInit_ex(ctx, md, nullptr);
     if (data != nullptr && len > 0) { EVP_DigestUpdate(ctx, data, static_cast<size_t>(len)); }

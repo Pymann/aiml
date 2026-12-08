@@ -164,6 +164,8 @@ void relay_command(ssh_channel chan, const char* cmd) {
                     off += w;
                 }
             }
+        } else {
+            // No other case.
         }
 
         /* Kind → Kanal */
@@ -195,7 +197,9 @@ void relay_command(ssh_channel chan, const char* cmd) {
         if (!reaped) {
             const pid_t done = waitpid(pid, &st, WNOHANG);
             if (done == pid)      { reaped = true; }
-            else if (done < 0)    { reaped = true; st = -1; }
+            else if (done < 0)    { reaped = true; st = -1; } else {
+                // No other case.
+            }
         }
         if (reaped && !any) {
             /* Fetch the remainder before the status goes out — otherwise the last line is missing. */

@@ -226,8 +226,12 @@ extern "C" void aiml_os_scroll(float dx, float dy) {
     };
     const int32_t vy = static_cast<int>(std::lround(std::fabs(dy)));
     const int32_t vx = static_cast<int>(std::lround(std::fabs(dx)));
-    if (dy > 0) { clicks(4, vy); } else if (dy < 0) { clicks(5, vy); }
-    if (dx > 0) { clicks(6, vx); } else if (dx < 0) { clicks(7, vx); }
+    if (dy > 0) { clicks(4, vy); } else if (dy < 0) { clicks(5, vy); } else {
+        // No other case.
+    }
+    if (dx > 0) { clicks(6, vx); } else if (dx < 0) { clicks(7, vx); } else {
+        // No other case.
+    }
     XFlush(g_dpy);
 }
 

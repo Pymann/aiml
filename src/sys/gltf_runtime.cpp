@@ -827,6 +827,8 @@ void* aiml_gltf_img_to_gl_texture(void* img) {
         px = stbi_load_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch, 4);
     } else if (ci->uri != nullptr) {
         px = stbi_load(ci->uri, &w, &h, &ch, 4);
+    } else {
+        // No other case.
     }
 
     if (px == nullptr) { return nullptr; }

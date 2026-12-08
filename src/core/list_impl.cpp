@@ -613,6 +613,8 @@ namespace ListImpl {
             static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_retain", ctx.builder.getVoidTy(),
                 {i8p, i8p, ctx.builder.getInt32Ty()}),
                 { slot, serNodes, ctx.builder.getInt32(serNodesCount) }));
+        } else {
+            // No other case.
         }
         push(ctx, dstPtr, elem);
         static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateAdd(iVal, ctx.builder.getInt32(1)), iVar));
@@ -664,6 +666,8 @@ namespace ListImpl {
                 case 64: kind = isUnsigned ? AIML_SORT_U64 : AIML_SORT_I64; break;
                 default: break;
             }
+        } else {
+            // No other case.
         }
         if (kind == 0) { return; }
         llvm::Type* const p = llvm::PointerType::get(ctx.context, 0);

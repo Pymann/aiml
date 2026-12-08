@@ -46,7 +46,9 @@ bool ConfigBuilder::OnScalar(const std::string& value, const std::string& tag) {
         else if (currentKey == "stack_size") { configNode->stackSize = std::stoull(value); }
         else if (currentKey == "heap_size") { configNode->heapSize = std::stoull(value); }
         else if (currentKey == "target") { configNode->target = value; }
-        else if (currentKey == "version") { configNode->version = value; }
+        else if (currentKey == "version") { configNode->version = value; } else {
+            // No other case.
+        }
         expectingKey = true;
     }
     return true;

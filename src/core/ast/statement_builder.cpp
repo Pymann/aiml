@@ -229,11 +229,15 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          int32_t typeEndIdx = 1;
          {
              int32_t depth = 0;
-             for (char c : typeName) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
+             for (char c : typeName) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } else {
+                 // No other case.
+             } }
              while (depth > 0 && typeEndIdx + 1 < static_cast<int>(args.size())) {
                  ++typeEndIdx;
                  typeName += ", " + args[typeEndIdx].first;
-                 for (char c : args[typeEndIdx].first) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
+                 for (char c : args[typeEndIdx].first) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } else {
+                     // No other case.
+                 } }
              }
          }
          int32_t initStart = typeEndIdx + 1; // index of first init-value arg
@@ -271,6 +275,8 @@ std::unique_ptr<Node> StatementBuilder::finish() {
              decl->initialValue = buildSeqLiteral(innerSeqStart);
          } else if (initStart < static_cast<int>(args.size())) {
              decl->initialValue = parseScalarExpr(args[initStart].first, args[initStart].second);
+         } else {
+             // No other case.
          }
 
          decl->is_const    = is_const;
@@ -308,6 +314,8 @@ std::unique_ptr<Node> StatementBuilder::finish() {
              const std::string& val = args[1].first;
              const std::string& tag = args[1].second;
              exprArg = parseScalarExpr(val, tag);
+         } else {
+             // No other case.
          }
          auto set = std::make_unique<SetStmt>(args[0].first, std::move(exprArg));
          set->sourceLine = capturedLine;
@@ -407,7 +415,9 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          // `return: [a, b]` / `return: []` -- the elements are in args/innerSeqExprs.
          // The element type is determined by the declared return type (visitRetStmt sets
          // listLiteralArgType), which is why the empty list works too.
-         else if (retSeq) { ret->value = buildSeqLiteral(0); }
+         else if (retSeq) { ret->value = buildSeqLiteral(0); } else {
+             // No other case.
+         }
          ret->sourceLine = capturedLine;
         ret->sourceColumn = capturedColumn;
          return ret;

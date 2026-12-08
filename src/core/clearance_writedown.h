@@ -76,6 +76,8 @@ inline int32_t exprLevel(const Expr* e, const LevelEnv& env,
         for (const auto& x : bl->elements) { sub(x.get()); }
     } else if (auto* const d = dynamic_cast<const DictLiteralExpr*>(e)) {
         for (const auto& kv : d->entriesExpr) { sub(kv.second.get()); }
+    } else {
+        // No other case.
     }
     return best;
 }
@@ -130,6 +132,8 @@ inline int32_t walkBody(const BlockStmt* blk, const std::string& fname, const Le
             for (auto* cb : tr->catchBodies()) { bad += walkBody(cb, fname, env, bound, carried); }
         } else if (auto* const bs = dynamic_cast<BlockStmt*>(s)) {
             bad += walkBody(bs, fname, env, bound, carried);
+        } else {
+            // No other case.
         }
     }
     return bad;
@@ -145,6 +149,8 @@ inline int32_t checkWritedown(const Program* prog) {
             if (fn->level >= 0) { env.funcs[fn->name] = fn->level; }
         } else if (auto* const gd = dynamic_cast<const DeclStmt*>(d.get())) {
             if (gd->level >= 0) { env.globals[gd->varName] = gd->level; }
+        } else {
+            // No other case.
         }
     }
     int32_t bad = 0;

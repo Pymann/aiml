@@ -739,6 +739,8 @@ static void ws_render_peer_ip(const struct sockaddr* sa, char* out, size_t out_l
         } else {
             inet_ntop(AF_INET6, &a6->sin6_addr, out, static_cast<socklen_t>(out_len));
         }
+    } else {
+        // No other case.
     }
 }
 
@@ -881,6 +883,8 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
         if (ws_read_n(ws, e, 8) < 0) { return nullptr; }
         plen = 0;
         for (int32_t i = 0; i < 8; i++) { plen = (plen << 8) | e[i]; }
+    } else {
+        // No other case.
     }
 
     // Hard frame-size ceiling (spec/32_4 §6): reject an attacker-declared length BEFORE any

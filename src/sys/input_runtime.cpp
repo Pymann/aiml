@@ -360,6 +360,8 @@ static void glfw_key_cb(GLFWwindow*, int key, int /*scan*/, int action, int /*mo
     } else if (action == GLFW_RELEASE) {
         g_input->curr_keys[key] = 0;
         g_input->key_release_latch[key] = 1;
+    } else {
+        // No other case.
     }
     /* A repeat is NOT a press (spec/44_0 §3.1: one press, one key_down).  It gets
      * its own type instead of being dropped: a text field needs auto-repeat, and
@@ -426,6 +428,8 @@ static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
             dev.scroll_x = ds.acc_x;
             dev.scroll_y = ds.acc_y;
             g_input->events.push_back(dev);
+        } else {
+            // No other case.
         }
     }
 }
@@ -617,7 +621,9 @@ extern "C" void aiml_input_post_text(const char* s) {
         if      (*p < 0x80)        { cp = *p;            len = 1; }
         else if ((*p & 0xE0)==0xC0){ cp = *p & 0x1F;     len = 2; }
         else if ((*p & 0xF0)==0xE0){ cp = *p & 0x0F;     len = 3; }
-        else if ((*p & 0xF8)==0xF0){ cp = *p & 0x07;     len = 4; }
+        else if ((*p & 0xF8)==0xF0){ cp = *p & 0x07;     len = 4; } else {
+            // No other case.
+        }
         for (int32_t i = 1; i < len; i++) {
             if ((p[i] & 0xC0) != 0x80) { len = i; break; }   /* truncated → stop */
             cp = (cp << 6) | (p[i] & 0x3F);

@@ -1076,7 +1076,9 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             else                       { vv=ctx.builder.CreateCall(gJrMapValI32(ctx),{reader,fkey,idx},"v"); }
             MapImpl::put(ctx,mapTgt,kv,vv,mapTy,valTn=="string");
             if(intKey && keyDup) { static_cast<void>(ctx.builder.CreateCall(decf,{keyDup})); }   // reader dup of the int-key string
-            else if(!intKey)     { static_cast<void>(ctx.builder.CreateCall(decf,{kv})); }       // reader dup of the string key
+            else if(!intKey)     { static_cast<void>(ctx.builder.CreateCall(decf,{kv})); } else {
+                // No other case.
+            }       // reader dup of the string key
             if(valTn=="string")  { static_cast<void>(ctx.builder.CreateCall(decf,{vv})); }       // reader dup of the string value
             llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
             idx->addIncoming(ni,ctx.builder.GetInsertBlock());
@@ -1310,7 +1312,9 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     else                       { vv=ctx.builder.CreateCall(gJrMapValI32(ctx),{reader,ek,idx},"v"); }
     MapImpl::put(ctx,heap,kv,vv,mapTy,valTn=="string");
     if(intKey && keyDup) { static_cast<void>(ctx.builder.CreateCall(decf,{keyDup})); }
-    else if(!intKey)     { static_cast<void>(ctx.builder.CreateCall(decf,{kv})); }
+    else if(!intKey)     { static_cast<void>(ctx.builder.CreateCall(decf,{kv})); } else {
+        // No other case.
+    }
     if(valTn=="string")  { static_cast<void>(ctx.builder.CreateCall(decf,{vv})); }
     llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
     idx->addIncoming(ni,ctx.builder.GetInsertBlock());
@@ -1416,6 +1420,8 @@ llvm::Value* serialize(CompilerContext& ctx, llvm::Value* val,
         llvm::Function* const fn=emitSerializeMap(ctx,typeName);
         if (fn != nullptr) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
+    } else {
+        // No other case.
     }
 
     if(json == nullptr) { json = ctx.builder.CreateGlobalString("(unsupported)"); }

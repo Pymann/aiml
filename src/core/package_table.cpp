@@ -47,7 +47,9 @@ const Table& load(const std::string& file) {
                 std::string name = kv.first.as<std::string>();
                 std::string dir;
                 if (kv.second.IsMap() && kv.second["path"]) { dir = kv.second["path"].as<std::string>(); }
-                else if (kv.second.IsScalar()) { dir = kv.second.as<std::string>(); }
+                else if (kv.second.IsScalar()) { dir = kv.second.as<std::string>(); } else {
+                    // No other case.
+                }
                 if (dir.empty()) { continue; }
                 fs::path p(dir);
                 if (p.is_relative()) { p = base / p; }

@@ -195,7 +195,9 @@ int32_t exeEnvVerdict(const YAML::Node& node, bool defaultsHaveEnv) {
             int32_t here = defaultsHaveEnv ? 0 : 1;
             for (size_t i = 2; i < val.size(); ++i) {
                 if (val[i].IsMap()) { if (val[i]["env"]) { here = 0; } }
-                else if (val[i].IsScalar() && here == 1) { here = 2; }   // a model value
+                else if (val[i].IsScalar() && here == 1) { here = 2; } else {
+                    // No other case.
+                }   // a model value
             }
             worst = std::max(worst, here);
         }
@@ -770,6 +772,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 }
                 axes.push_back(ax);
             }
+        } else {
+            // No other case.
         }
         std::set<std::string> axisNames;
         std::map<std::string, std::string> axisTypes;
@@ -996,6 +1000,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                               "': beside `steps:` the probe is a body (a list), the default of "
                               "its `resolved` steps (spec/62 F62-160/163)");
                     ok = false;
+                } else {
+                    // No other case.
                 }
                 if (stg["run"]) {
                     // F62-163 = F62-16 on the stage, with the EFFECTIVE class.
@@ -1047,6 +1053,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                     ok = false;
                 } else if (stLayer.empty()) {
                     stLayer = stImage.empty() ? "none" : "own";
+                } else {
+                    // No other case.
                 }
 
                 // `layerstore:` — WHERE a kept stage layer lives (§18.7).  Not
@@ -1294,6 +1302,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                 LOG_WARNING(where + ": pipeline '" + pname + "': step '" + stepName +
                                             "' is pure, and a sys.exe in it takes its options from a "
                                             "value — whether it sets env is not visible here (spec/62 F62-31)");
+                            } else {
+                                // No other case.
                             }
                         }
 

@@ -149,6 +149,8 @@ extern "C" int32_t aiml_tls_set_verify(void* sock, const char* mode) {
         flags = SSL_VERIFY_PEER;
     } else if (std::strcmp(mode, "require") == 0) {
         flags = SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
+    } else {
+        // No other case.
     }
     SSL_CTX_set_verify(s->ctx, flags, nullptr);
     return 0;

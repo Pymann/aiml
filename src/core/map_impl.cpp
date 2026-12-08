@@ -98,6 +98,8 @@ namespace MapImpl {
              llvm::Function* const strcmpFunc = ctx.getFunction("strcmp", ctx.builder.getInt32Ty(), {i8Ptr, i8Ptr});
              llvm::Value* const res = ctx.builder.CreateCall(strcmpFunc, {k1, k2});
              return ctx.builder.CreateICmpEQ(res, ctx.builder.getInt32(0), "str_eq");
+        } else {
+            // No other case.
         }
         return ctx.builder.getInt1(false);
     }
@@ -160,6 +162,8 @@ namespace MapImpl {
             llvm::Value* const v = ctx.builder.CreateLoad(valType, valSlot, "map_rel_obj");
             static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_model_decref", ctx.builder.getVoidTy(),
                 {i8p, i8p, ctx.builder.getInt32Ty()}), { v, relDesc, ctx.builder.getInt32(relN) }));
+        } else {
+            // No other case.
         }
     }
 

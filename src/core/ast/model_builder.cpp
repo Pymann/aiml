@@ -54,7 +54,9 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
             curAlias = value;
         } else if (modifierKey == "db_indexed") {
             if (value == "true")       { curDbIndexed = true; }
-            else if (value == "lower") { curDbIndexed = true; curDbIndexedMode = "lower"; }
+            else if (value == "lower") { curDbIndexed = true; curDbIndexedMode = "lower"; } else {
+                // No other case.
+            }
             // "false" leaves curDbIndexed = false (default).
         } else if (modifierKey == "unique") {
             curDbIndexedUnique = (value == "true");
@@ -65,6 +67,8 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
             }
         } else if (modifierKey == "skip_empty") {
             curDbIndexedSkipEmpty = (value == "true");
+        } else {
+            // No other case.
         }
         modifierExpectingKey = true;
         return true;
@@ -122,6 +126,8 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
             memberAttrIndex++;
             return true;
         }
+    } else {
+        // No other case.
     }
 
     if (!insideFields && !insideSync && !insideRpc) { expectingKey = true; }
@@ -151,6 +157,8 @@ bool ModelBuilder::OnSequenceStart() {
         memberAttrIndex = 0;
         currentInitValue = nullptr;
         currentAccess = "public";
+    } else {
+        // No other case.
     }
     return true;
 }

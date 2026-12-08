@@ -593,6 +593,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             } else if (handle != nullptr) {
                 if (n.kind == AIML_TD_CHAN) { aiml_chan_retain(handle); }
                 else                        { aiml_hashmap_retain(handle); }
+            } else {
+                // No other case.
             }
         } else { g_dec_error = true; }
         memcpy(out, &handle, sizeof(handle));
@@ -879,6 +881,8 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         } else if (list->data != nullptr) {
             free(list->data);
             list->data = nullptr;
+        } else {
+            // No other case.
         }
         // do NOT free list itself — it is inline in the parent struct
         break;
@@ -931,6 +935,8 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             free(b->data);
         } else if (b->data != nullptr) {
             free(b->data);
+        } else {
+            // No other case.
         }
         // do NOT free b itself — it is inline in the parent struct
         break;

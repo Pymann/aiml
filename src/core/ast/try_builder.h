@@ -83,6 +83,8 @@ public:
             } else if (currentKey == "var") {
                 if (tryStmt->catches.empty()) { tryStmt->catches.push_back(CatchClause{}); }
                 tryStmt->catches.back().var = value;
+            } else {
+                // No other case.
             }
             expectingKey = true;
             return true;

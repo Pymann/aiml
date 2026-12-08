@@ -498,7 +498,9 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     // symbol (spec/31 §4.1).
                     std::string field;
                     if (var->name.rfind("<.", 0) == 0)         { field = var->name.substr(2); }
-                    else if (var->name.rfind("this.", 0) == 0) { field = var->name.substr(5); }
+                    else if (var->name.rfind("this.", 0) == 0) { field = var->name.substr(5); } else {
+                        // No other case.
+                    }
                     if (!field.empty() && field.find('.') == std::string::npos) {
                         std::string cls = ctx.currentClassName;
                         if (Symbol* const th = resolveVariable("this")) {
@@ -530,7 +532,9 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 else if (key == "order_by") { ctx.dbQueryOrderBy = val; }
                 else if (key == "dir")      { ctx.dbQueryOrderDir = (val == "desc") ? 1 : 0; }
                 else if (key == "limit")  { try { ctx.dbQueryLimit  = std::stoi(val); } catch (...) {} }
-                else if (key == "offset") { try { ctx.dbQueryOffset = std::stoi(val); } catch (...) {} }
+                else if (key == "offset") { try { ctx.dbQueryOffset = std::stoi(val); } catch (...) {} } else {
+                    // No other case.
+                }
             };
             for (size_t i = 1; i < call->args.size(); i++) {
                 if (auto* const d = dynamic_cast<AIML::AST::DictLiteralExpr*>(call->args[i].get())) {
@@ -567,6 +571,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         }
                         if (!val.empty()) { applyDbOpt(u->op, val); }
                     }
+                } else {
+                    // No other case.
                 }
             }
             // spec/31 §6.2.1: without a WAL there are no offsets a dump
@@ -615,6 +621,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     try { v = ctx.builder.getInt32(std::stoi(raw)); } catch (...) {}
                 } else if (key != "env") {
                     v = ctx.builder.CreateGlobalString(raw);
+                } else {
+                    // No other case.
                 }
                 if (v == nullptr) {
                     LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "sys.exe: cannot evaluate option '" + key + "'");
@@ -782,6 +790,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     if (Symbol* argv_sym = resolveVariable(argv_var->name); argv_sym != nullptr) {
                         arg_type = argv_sym->typeName;
                     }
+                } else {
+                    // No other case.
                 }
                 if (!arg_type.empty() && arg_type.rfind("list<", 0) != 0) {
                     LOG_ERROR(ctx.fmtLoc(call->sourceNode) +
@@ -813,7 +823,9 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                             if (auto* const ve = dynamic_cast<AIML::AST::VariableExpr*>(call->args[ai].get())) {
                                 std::string field;
                                 if (ve->name.rfind("<.", 0) == 0) { field = ve->name.substr(2); }
-                                else if (ve->name.rfind("this.", 0) == 0) { field = ve->name.substr(5); }
+                                else if (ve->name.rfind("this.", 0) == 0) { field = ve->name.substr(5); } else {
+                                    // No other case.
+                                }
                                 // the instance behind `<` is the `this` argument (namespace-qualified type)
                                 std::string cls = ctx.currentClassName;
                                 if (Symbol* const th = resolveVariable("this")) {
@@ -1060,6 +1072,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                              const size_t lt = cls.find('<');
                              if (lt != std::string::npos && cls.back() == '>') { cls = cls.substr(lt + 1, cls.size() - lt - 2); }
                          }
+                     } else {
+                         // No other case.
                      }
                      auto ci = ctx.classes.find(cls);
                      if (ci != ctx.classes.end() && field.find('.') == std::string::npos) {
@@ -1110,6 +1124,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
              }
          }
          return ctx.ir_gen->getInt32(0);
+    } else {
+        // No other case.
     }
     
     // Normal Call — prefer indirect call via fptable_current for hot-reload support
@@ -1347,6 +1363,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
         } else {
             callRes = ctx.ir_gen->createCall(f->getName().str(), argVals);
         }
+    } else {
+        // No other case.
     }
 
     // ── fn<...> variable — indirect call through stored function pointer ──────
@@ -1490,6 +1508,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
          // spec/61 §6.2: a shared<Class> handle points at the fields like ptr<Class>
          // (the rc sits in front of them), so methods dispatch the same way.
          className = className.substr(7, className.length() - 8);
+    } else {
+        // No other case.
     }
 
     // spec/71 §8: a retired collection name is a compile error that names its replacement.
@@ -1819,6 +1839,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
                             llvm::Function::ExternalLinkage, "aiml_http_map_len", ctx.module()); }
                         return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {fieldVal}));
+                    } else {
+                        // No other case.
                     }
                     LOG_ERROR(ctx.fmtLoc() + "Unknown chained sub-method: " + subMethod + " on field " + fieldName);
                     return ctx.ir_gen->getInt32(0);
@@ -2294,6 +2316,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             static_cast<void>(ctx.builder.CreateCall(fillFn, {strPtr, delimV, listAlloca}));
 
             return ctx.ir_gen->wrap(listAlloca);
+        } else {
+            // No other case.
         }
     }
 
@@ -2375,6 +2399,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                              if (mit != mm.end()) { argTy = mit->second.typeName; }
                          }
                      }
+                 } else {
+                     // No other case.
                  }
                  if (argTy.rfind("ptr<", 0) == 0 || argTy.rfind("ref<", 0) == 0
                      || argTy.rfind("shared<", 0) == 0) {
@@ -2612,11 +2638,15 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                              consumeLocalDrop(call->args[0].get());   // moved onto the heap — source must not free
                              pushVal = heapBox;
                              srcTy = "ptr<" + srcTy + ">";
+                         } else {
+                             // No other case.
                          }
                          llvm::Value* const fat = srcIsFat ? nullptr : buildInterfaceUpcast(pushVal, srcTy,
                                                                   llvm::cast<llvm::StructType>(llvmListElemType));
                          if (fat != nullptr) { pushVal = fat; }
                      }
+                 } else {
+                     // No other case.
                  }
              }
              // spec/61 §8 — the list OWNS an INDEPENDENT copy of every string element (dup at the
@@ -2725,7 +2755,9 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                                     || listElemName.rfind("cascade<", 0) == 0)) { retainFn = "aiml_list_handle_incref"; }
              else if (ctx.memV3 && listElemName.rfind("map<", 0) == 0)          { retainFn = "aiml_map_handle_incref"; }
              else if (ctx.memV3 && (listElemName == "buffer"
-                                    || listElemName.rfind("buffer<", 0) == 0))  { retainFn = "aiml_buffer_handle_incref"; }
+                                    || listElemName.rfind("buffer<", 0) == 0))  { retainFn = "aiml_buffer_handle_incref"; } else {
+                 // No other case.
+             }
              llvm::Value* const sl = ListImpl::slice(ctx, listP, startV, endV, sliceElemTy, retainFn);
              // spec/61 §5.1: inline value-model elements were bit-copied → retain each member-wise.
              auto sci = ctx.classes.find(listElemName);
@@ -2796,6 +2828,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  }
              } else if (ctx.isRefcountModel(listElemName) && insVal != nullptr && insVal->getType()->isPointerTy()) {
                  static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p}), { insVal }));
+             } else {
+                 // No other case.
              }
              ListImpl::insert(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0])), insVal);
              return nullptr;
@@ -3070,7 +3104,9 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                                     || listElemName.rfind("cascade<", 0) == 0)) { extRetainFn = "aiml_list_handle_incref"; }
              else if (ctx.memV3 && listElemName.rfind("map<", 0) == 0)          { extRetainFn = "aiml_map_handle_incref"; }
              else if (ctx.memV3 && (listElemName == "buffer"
-                                    || listElemName.rfind("buffer<", 0) == 0))  { extRetainFn = "aiml_buffer_handle_incref"; }
+                                    || listElemName.rfind("buffer<", 0) == 0))  { extRetainFn = "aiml_buffer_handle_incref"; } else {
+                 // No other case.
+             }
              llvm::Value* extSerNodes = nullptr;
              int32_t extSerCount = 0;
              if (extRetainFn == nullptr) {
@@ -3127,6 +3163,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)),
                  llvmListElemType, listElemName, methodName == "sort_desc");
              return nullptr;
+         } else {
+             // No other case.
          }
          // spec/10 §2: writing an element is a STATEMENT (`idx:`), not a method, and `idx:` is
          // only named in that section's header — so `list.set` sent people to remove/insert
@@ -3286,6 +3324,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              } else if (!valIsString && !handleVal) {
                  consumeStringTemp(valVal);
                  if (call->args.size() > 1) { consumeLocalDrop(call->args[1].get()); }
+             } else {
+                 // No other case.
              }
              if (deepCopyModel && valVal) {
                  auto ci = ctx.classes.find(vName);
@@ -3304,6 +3344,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  valVal = ctx.builder.CreateLoad(mt, tmp, "put_copy_val");
              } else if (inlineModelVal && valVal && valVal->getType()->isPointerTy()) {
                  valVal = ctx.builder.CreateLoad(ctx.classes.find(vName)->second.type, valVal, "put_val");
+             } else {
+                 // No other case.
              }
              // Interface upcast for put(key, ptr<Concrete>) when V = ptr<Interface>.
              // Centralised in Compiler::buildInterfaceUpcast.
@@ -3420,6 +3462,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              llvm::Value* const res1 = MapImpl::contains(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), keyVal, mapStructTy);
              llvm::Value* const res32 = ctx.builder.CreateZExt(res1, ctx.builder.getInt32Ty(), "contains_i32");
              return ctx.ir_gen->wrap(res32);
+         } else {
+             // No other case.
          }
          LOG_ERROR(ctx.fmtLoc() + "Unknown map method: " + methodName + " on " + className
                    + " (set, get, get_copy, has, delete, keys, clear; .len, .empty, .capacity are properties)");
@@ -3467,6 +3511,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             }
             ChanImpl::init(ctx, rawAlloca, cap);
             return nullptr;
+        } else {
+            // No other case.
         }
         LOG_ERROR(ctx.fmtLoc() + "Unknown channel method: " + methodName);
         return ctx.ir_gen->getInt32(0);
@@ -3511,6 +3557,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 elemSize = static_cast<int64_t>(dl.getTypeAllocSize(ctx.classes[elemName].type));
             } else if (ctx.classes.count(elemName) != 0 && ctx.classes[elemName].packed_size > 0) {
                 elemSize = static_cast<int64_t>(ctx.classes[elemName].packed_size);
+            } else {
+                // No other case.
             }
             llvm::Function* const f = ctx.getFunction("aiml_db_store_insert", i32, {i8p, i8p, i64});
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {storePtr, elemPtr,
@@ -3547,6 +3595,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 elemSize = static_cast<int64_t>(dl.getTypeAllocSize(ctx.classes[elemName].type));
             } else if (ctx.classes.count(elemName) != 0 && ctx.classes[elemName].packed_size > 0) {
                 elemSize = static_cast<int64_t>(ctx.classes[elemName].packed_size);
+            } else {
+                // No other case.
             }
             llvm::Function* const f = ctx.getFunction("aiml_db_store_update", i32, {i8p, i32, i8p, i64});
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(f,
@@ -3603,6 +3653,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         } else if (methodName == "len") {
             llvm::Function* const f = ctx.getFunction("aiml_db_store_len", i32, {i8p});
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {storePtr}));
+        } else {
+            // No other case.
         }
         LOG_ERROR(ctx.fmtLoc() + "Unknown Store method: " + methodName);
         return ctx.ir_gen->getInt32(0);
@@ -3622,6 +3674,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         else if (ctx.classes.count(vName) != 0 && ctx.classes[vName].type != nullptr) {
             llvm::DataLayout dl(ctx.module().getDataLayout());
             valSize = static_cast<int64_t>(dl.getTypeAllocSize(ctx.classes[vName].type));
+        } else {
+            // No other case.
         }
 
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -3742,6 +3796,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     static_cast<void>(ctx.builder.CreateStore(iNext, iAlloca));
                     static_cast<void>(ctx.builder.CreateBr(loopH));
                     ctx.builder.SetInsertPoint(loopE);
+                } else {
+                    // No other case.
                 }
                 // Other types: silently skipped (validated at findings_by site).
             };
@@ -3985,6 +4041,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             static_cast<void>(ctx.builder.CreateStore(iNext, iAlloca));
                             static_cast<void>(ctx.builder.CreateBr(lh));
                             ctx.builder.SetInsertPoint(le);
+                        } else {
+                            // No other case.
                         }
                     }
                     static_cast<void>(ctx.builder.CreateBr(contBB));
@@ -4209,6 +4267,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 LOG_ERROR(methodName + ": field '" + fieldName + "' has type '" +
                           fTy + "' which is not supported by db_indexed in V1");
                 return ctx.ir_gen->getInt32(0);
+            } else {
+                // No other case.
             }
 
             if (methodName == "finding_by") {
@@ -4248,6 +4308,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             static_cast<void>(ctx.builder.CreateCall(f, {idxHandle, searchVal, outPtr}));
             // Return the list struct by value (loaded from alloca).
             return ctx.ir_gen->wrap(ctx.builder.CreateLoad(listTy, outList, "findings_val"));
+        } else {
+            // No other case.
         }
         LOG_ERROR(ctx.fmtLoc() + "Unknown Kv method: " + methodName);
         return ctx.ir_gen->getInt32(0);
@@ -4278,6 +4340,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             static_cast<void>(ctx.builder.CreateCall(f, {iterPtr}));
             return nullptr;
 
+        } else {
+            // No other case.
         }
         LOG_ERROR(ctx.fmtLoc() + "Unknown iterator method: " + methodName);
         return ctx.ir_gen->getInt32(0);
@@ -4387,6 +4451,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         } else if (methodName == "len") {
             llvm::Function* const f = ctx.getFunction("aiml_db_vec_len", i32, {i8p});
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {vsPtr}));
+        } else {
+            // No other case.
         }
         LOG_ERROR(ctx.fmtLoc() + "Unknown VecStore method: " + methodName);
         return ctx.ir_gen->getInt32(0);
@@ -4479,6 +4545,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         } else if (methodName == "len") {
             llvm::Function* const f = ctx.getFunction("aiml_db_ts_len", i32t, {i8p});
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {tsPtr}));
+        } else {
+            // No other case.
         }
         LOG_ERROR(ctx.fmtLoc() + "Unknown TimeSeries method: " + methodName);
         return ctx.ir_gen->getInt32(0);
@@ -4775,6 +4843,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              }
          }
          return callResult;
+    } else {
+        // No other case.
     }
 
     // Suppress the follow-up message if the TYPE of the variable was already
@@ -4985,6 +5055,8 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
         }
 
         return ctx.ir_gen->wrap(SerializeImpl::deserialize(ctx, src, typeName));
+    } else {
+        // No other case.
     }
 
     return ctx.ir_gen->getInt32(0);
@@ -5062,7 +5134,9 @@ static void dfsCollect(CompilerContext& ctx,
             if (!visited.insert("global:" + gname).second) { continue; }
             auto git = ctx.globalSources.find(gname);
             if (git != ctx.globalSources.end()) { result.push_back(git->second); }
-            else if (missing != nullptr) { missing->insert(gname); }
+            else if (missing != nullptr) { missing->insert(gname); } else {
+                // No other case.
+            }
         }
         if (funcNames != nullptr) { funcNames->push_back(name); }
         if (!fi.sourceYaml.empty()) { result.push_back(fi.sourceYaml); }
@@ -5070,7 +5144,9 @@ static void dfsCollect(CompilerContext& ctx,
         // be bundled along — the receiver would get "Unknown
         // function".  This is the only point at which that is still visible at
         // BUILD TIME.
-        else if (missing != nullptr) { missing->insert(name); }
+        else if (missing != nullptr) { missing->insert(name); } else {
+            // No other case.
+        }
     } else if (ctx.classes.count(name) != 0) {
         auto& ci = ctx.classes[name];
         if (!ci.isBuiltin) {
@@ -5089,6 +5165,8 @@ static void dfsCollect(CompilerContext& ctx,
         result.push_back(ctx.enumSources[name]);
     } else if (ctx.interfaceSources.count(name) != 0) {
         result.push_back(ctx.interfaceSources[name]);
+    } else {
+        // No other case.
     }
 }
 

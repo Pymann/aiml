@@ -228,6 +228,8 @@ long long parse_time(const std::string& s) {
         epoch -= off;
     } else if (p < s.size() && s[p] != 'Z') {
         return -1;
+    } else {
+        // No other case.
     }
     return epoch;
 }

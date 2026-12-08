@@ -496,6 +496,8 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
         } else if (op.first == "lt" || op.first == "le") {
             const int32_t c = haveHi ? compareVersions(w, hi) : -1;
             if (c < 0 || (c == 0 && op.first == "lt")) { hi = w; hiStrict = op.first == "lt"; haveHi = true; }
+        } else {
+            // No other case.
         }
     }
     if (haveLo && haveHi) {
@@ -1052,6 +1054,8 @@ std::string rpathEntry(const std::string& dir) {
     } else if (fs::exists(alias, ec)) {
         say("  " + alias.string() + " exists and is no link — " + dir + " not added to the rpath");
         return "";
+    } else {
+        // No other case.
     }
     fs::create_directories(alias.parent_path(), ec);
     fs::create_directory_symlink(real, alias, ec);

@@ -72,7 +72,9 @@ bool ClassGroupBuilder::OnSequenceStart() {
     // onto the synthesized subclass); `functions:` is a legacy alias.
     else if (inInstanceMap && (currentKey == "methods" ||
                                currentKey == "functions")) { inFunctions = true; }
-    else if (inInstanceMap && currentKey == "constructor") { inCtor = true; }
+    else if (inInstanceMap && currentKey == "constructor") { inCtor = true; } else {
+        // No other case.
+    }
     return true;
 }
 
@@ -94,7 +96,9 @@ bool ClassGroupBuilder::OnSequenceEnd() {
     else if (inImplements) { inImplements = false; }
     else if (inFunctions)  { inFunctions = false; }
     else if (inCtor)       { inCtor = false; }
-    else if (inInstances)  { inInstances = false; }
+    else if (inInstances)  { inInstances = false; } else {
+        // No other case.
+    }
     expectingKey = true;
     return true;
 }
@@ -160,7 +164,9 @@ bool ClassGroupBuilder::OnScalar(const std::string& value, const std::string& /*
         if      (currentKey == "class")       { cur_.className    = value; }
         else if (currentKey == "instance")    { cur_.instanceName = value; }
         // `constructor: method` scalar shorthand (no args).
-        else if (currentKey == "constructor") { cur_.constructor.push_back(value); }
+        else if (currentKey == "constructor") { cur_.constructor.push_back(value); } else {
+            // No other case.
+        }
     } else if (depth == 1) {
         if (currentKey == "name") { node_->name = value; }
         else if (currentKey == "level") {   // spec/65 F65-19
@@ -168,7 +174,11 @@ bool ClassGroupBuilder::OnScalar(const std::string& value, const std::string& /*
             if (aiml::clearance::parseLevel(value, "classgroup " + node_->name, parsed)) {
                 node_->level = parsed;
             }
+        } else {
+            // No other case.
         }
+    } else {
+        // No other case.
     }
     expectingKey = true;
     return true;

@@ -120,7 +120,9 @@ static std::string receiverClassOf(CompilerContext& ctx, const std::string& base
     // or `<.member`, not as `this`/`this.member`.
     std::string base = baseIn;
     if (base == "<") { base = "this"; }
-    else if (base.rfind("<.", 0) == 0) { base = "this." + base.substr(2); }
+    else if (base.rfind("<.", 0) == 0) { base = "this." + base.substr(2); } else {
+        // No other case.
+    }
     auto memberType = [&](const std::string& cls, const std::string& mem) -> std::string {
         auto ci = ctx.classes.find(cls);
         if (ci == ctx.classes.end()) {
@@ -281,6 +283,8 @@ void coerceOrStoreFieldDefault(CompilerContext& ctx,
             storeVal = coerceFloatToIntegral(ctx, storeVal, targetTy, member.typeName);
         } else if (targetTy->isFloatingPointTy() && storeVal->getType()->isFloatingPointTy()) {
             storeVal = ctx.builder.CreateFPCast(storeVal, targetTy, "default_fp_cast");
+        } else {
+            // No other case.
         }
     }
 
@@ -377,6 +381,8 @@ void Compiler::trackCallArgument(Expr* expression, IRValue* value) {
         type = ctx.isRefcountModel(alloc->typeName) ? alloc->typeName
             : ctx.isRefcountModel(ctx.deserializeTargetType) ? ctx.deserializeTargetType
             : "ptr<" + alloc->typeName + ">";
+    } else {
+        // No other case.
     }
     const bool unique = type.rfind("ptr<", 0) == 0 && type.back() == '>';
     const bool shared = type.rfind("shared<", 0) == 0 && type.back() == '>';
@@ -507,7 +513,9 @@ void Compiler::visitStatement(Stmt* stmt) {
     else if (auto tryStmt = dynamic_cast<TryStmt*>(stmt); tryStmt != nullptr) { visitTry(tryStmt); }
     else if (auto throwStmt = dynamic_cast<ThrowStmt*>(stmt); throwStmt != nullptr) { visitThrow(throwStmt); }
     else if (auto idxStmt = dynamic_cast<IdxStmt*>(stmt); idxStmt != nullptr) { visitIdxStmt(idxStmt); }
-    else if (auto storeStmt = dynamic_cast<StoreStmt*>(stmt); storeStmt != nullptr) { visitStoreStmt(storeStmt); }
+    else if (auto storeStmt = dynamic_cast<StoreStmt*>(stmt); storeStmt != nullptr) { visitStoreStmt(storeStmt); } else {
+        // No other case.
+    }
     decrefCurrentStmtTemps(ctx);
     for (auto* marker : ctx.statementTemps.back().resetPoints) { marker->eraseFromParent(); }
     ctx.statementTemps.pop_back();
@@ -667,7 +675,9 @@ void Compiler::releaseModelValue(llvm::Value* v, const std::string& typeName) {
     if (v->getType()->isStructTy()) {
         addr = ctx.createEntryAlloca(v->getType(), "model_tmp");
         static_cast<void>(ctx.builder.CreateStore(v, addr));
-    } else if (!v->getType()->isPointerTy()) { return; }
+    } else if (!v->getType()->isPointerTy()) { return; } else {
+        // No other case.
+    }
     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
         {i8p, i8p, ctx.builder.getInt32Ty()}),
         { addr, ci->second.serNodesVar, ctx.builder.getInt32(ci->second.serNodesCount) }));
@@ -826,7 +836,9 @@ static std::string receiverTypeName(const CompilerContext& ctx, const std::strin
     std::string tn = it->second.typeName;
     while (dot != std::string::npos) {
         if (tn.rfind("ptr<", 0) == 0 || tn.rfind("ref<", 0) == 0) { tn = tn.substr(4, tn.size() - 5); }
-        else if (tn.rfind("shared<", 0) == 0) { tn = tn.substr(7, tn.size() - 8); }
+        else if (tn.rfind("shared<", 0) == 0) { tn = tn.substr(7, tn.size() - 8); } else {
+            // No other case.
+        }
         auto cls = ctx.classes.find(tn);
         if (cls == ctx.classes.end()) { return ""; }
         const size_t next = path.find('.', dot + 1);
@@ -1011,6 +1023,8 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
                     isShareAt = true;
                 }
             }
+        } else {
+            // No other case.
         }
     }
 
@@ -1404,6 +1418,8 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
                     v = ctx.builder.CreateZExtOrTrunc(v, vTyRaw, "mlit_v");
                 } else if (vTyRaw->isFloatingPointTy() && v->getType()->isFloatingPointTy() && v->getType() != vTyRaw) {
                     v = ctx.builder.CreateFPCast(v, vTyRaw, "mlit_v");
+                } else {
+                    // No other case.
                 }
                 MapImpl::put(ctx, handle, kVal, v, mapStructTy, vName == "string");
             }
@@ -1635,6 +1651,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 const std::string& fn = ce->functionName; const size_t dp = fn.rfind('.');
                 std::string sn = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
                 if (sn == "at" || sn == "get" || sn == "first" || sn == "last" || sn == "get_copy") { acc = sn; }
+            } else {
+                // No other case.
             }
             if (!acc.empty()) {
                 LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + "decl: '" + decl->varName + "' binds a VALUE '"
@@ -1792,6 +1810,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     && !ctx.ownsReturnMatches(sn, decl->typeName)) {
                     shareIncref = true;
                 }
+            } else {
+                // No other case.
             }
             // spec/61 §6.2: a `{ new: T }` initialising a shared<T> local must allocate a REFCOUNTED
             // [rc=1|fields] block. visitNewExpr keys that off deserializeTargetType (the decl's
@@ -1837,6 +1857,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
             } else if (objPtr != nullptr && shareIncref) {
                 llvm::Function* const inc = ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p});
                 static_cast<void>(ctx.builder.CreateCall(inc, { objPtr }));
+            } else {
+                // No other case.
             }
         }
         if (objPtr != nullptr) { static_cast<void>(ctx.builder.CreateStore(objPtr, pallocaRaw)); }
@@ -1973,6 +1995,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
         // recursively initialise container-typed members so e.g. `.push` works
         // immediately on a freshly-decl'd list<T>/map<K:V> field.
         initClassContainerMembers(unwrappedAlloca, tName);
+    } else {
+        // No other case.
     }
     
     if (!isPrePromotedGlobal) {
@@ -2031,6 +2055,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                         && !ctx.ownsReturnMatches(sn, decl->typeName)) {
                         sym.is_view_alias = true;
                     }
+                } else {
+                    // No other case.
                 }
             }
         }
@@ -2307,6 +2333,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     sd.ownershipId = declOid;
                     sd.debugName = decl->varName; sd.debugType = decl->typeName;
                     ctx.cleanupStack.back().push_back(sd);
+                } else {
+                    // No other case.
                 }
                 // Complete the handover: the source loses its drop, otherwise
                 // both would free (see transferFromLocal above).
@@ -2354,6 +2382,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 sd.debugName = decl->varName; sd.debugType = decl->typeName;
                 ctx.cleanupStack.back().push_back(sd);
             }
+        } else {
+            // No other case.
         }
 
         // spec/61 (A2/A3): a FRESH list<T> value-local owns its malloc'd data buffer → register
@@ -2568,6 +2598,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                                     v = ctx.builder.CreateZExtOrTrunc(v, vTy, "mlit_v");
                                 } else if (vTy->isFloatingPointTy() && v->getType()->isFloatingPointTy() && v->getType() != vTy) {
                                     v = ctx.builder.CreateFPCast(v, vTy, "mlit_v");
+                                } else {
+                                    // No other case.
                                 }
                                 MapImpl::put(ctx, unwrappedAlloca, kVal, v, mapStructTy, vName == "string");
                             }
@@ -2646,7 +2678,9 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
         llvm::Type* const savedLitTy = ctx.floatLitTy;
         llvm::Type* const savedResTy = ctx.floatResultTy;
         if (decl->typeName == "f64")      { ctx.floatLitTy = ctx.builder.getDoubleTy(); }
-        else if (decl->typeName == "f32") { ctx.floatLitTy = ctx.builder.getFloatTy(); }
+        else if (decl->typeName == "f32") { ctx.floatLitTy = ctx.builder.getFloatTy(); } else {
+            // No other case.
+        }
         if (ctx.floatLitTy != savedLitTy) { ctx.floatResultTy = ctx.floatLitTy; }   // spec/43_0 §7.1
         IRValue* initVal = visitExpression(decl->initialValue.get());
         ctx.floatLitTy = savedLitTy;
@@ -2912,6 +2946,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                                 "Use 'decl: [" + decl->varName + ", ref<" + innerName + ">, kv.get(k)]' "
                                 "for a view, or 'decl: [" + decl->varName + ", " + innerName + ", kv.get_copy(k)]' "
                                 "for an independent deep-copy.");
+                        } else {
+                            // No other case.
                         }
                     }
                     ctx.kvGetCalled = false;
@@ -2946,6 +2982,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                         } else if (auto* const ne = dynamic_cast<NewExpr*>(decl->initialValue.get())) {
                             // `decl: [s, ptr<Iface>, {new: Concrete}]` — upcast the fresh box directly.
                             if (ctx.classes.count(ne->typeName) != 0) { srcType = "ptr<" + ne->typeName + ">"; }
+                        } else {
+                            // No other case.
                         }
                         if (!srcType.empty() && objPtr != nullptr) {
                             auto* const fpTy = llvm::cast<llvm::StructType>(declTy);
@@ -3097,6 +3135,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                                 else {
                                     initVal = ctx.ir_gen->wrap(ctx.builder.CreateFPCast(sv, targetTy, "fp_cast"));
                                 }
+                            } else {
+                                // No other case.
                             }
                         }
                     }
@@ -3208,6 +3248,8 @@ bool Compiler::borrowReadInfo(Expr* value, std::string& meth, std::string& recv)
             if (auto* const cv = dynamic_cast<VariableExpr*>(ax->container.get()))
                 { meth = "at"; recv = cv->name; }
         }
+    } else {
+        // No other case.
     }
     if (meth.empty()) { return false; }
     std::string rt;
@@ -3215,7 +3257,9 @@ bool Compiler::borrowReadInfo(Expr* value, std::string& meth, std::string& recv)
     else if (Symbol* rs = resolveVariable(recv); rs != nullptr) { rt = rs->typeName; }
     // A field path (`bag.notes.get`, `<.index.get`): the container is a member — the
     // read is just as much a borrow (the owning model/instance keeps the only reference).
-    else if (recv.find('.') != std::string::npos) { rt = dottedPathType(recv); }
+    else if (recv.find('.') != std::string::npos) { rt = dottedPathType(recv); } else {
+        // No other case.
+    }
     // Scoped to KNOWN borrow-returning receivers so a user method happening to be named
     // `get` is not caught.
     const bool borrowSource = rt == "yaml"
@@ -3376,6 +3420,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             } else if ((dynamic_cast<VariableExpr*>(setStmt->value.get())) != nullptr) {
                 vt = declaredTypeOfExpr(setStmt->value.get());
                 shown = vt;
+            } else {
+                // No other case.
             }
             if (!vt.empty() && !isContainer(vt)) {
                 LOG_ERROR(ctx.fmtLoc() + "set: '" + setStmt->target + "' is " + tt
@@ -3597,6 +3643,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 auto mit = bci->second.members.find(propName);
                 if (mit != bci->second.members.end()) { tgtModelTy = mit->second.typeName; }
             }
+        } else {
+            // No other case.
         }
         if (!tgtModelTy.empty()
             && tgtModelTy.rfind("ptr<", 0) != 0 && tgtModelTy.rfind("ref<", 0) != 0
@@ -3783,6 +3831,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 auto mit = bci->second.members.find(propName);
                 if (mit != bci->second.members.end()) { targetIsRcShare = ctx.isRefcountModel(mit->second.typeName); }
             }
+        } else {
+            // No other case.
         }
     }
     // spec/61 §8: a container param/global source is shared (incref in the handle-set path), never moved.
@@ -3844,6 +3894,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             auto mit = cit->second.members.find(propName);
             if (mit != cit->second.members.end()) { ctx.deserializeTargetType = mit->second.typeName; }
         }
+    } else {
+        // No other case.
     }
     if (rejectVoidCallInit(ctx, setStmt->value.get(),
             "cannot assign to '" + targetStr + "'",
@@ -4226,6 +4278,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                         val = ctx.ir_gen->wrap(coerceFloatToIntegral(ctx, sv, targetTy, sym->typeName));
                     } else if (targetTy->isFloatingPointTy() && sv->getType()->isFloatingPointTy()) {
                         val = ctx.ir_gen->wrap(ctx.builder.CreateFPCast(sv, targetTy, "fp_cast"));
+                    } else {
+                        // No other case.
                     }
                 }
             }
@@ -4299,6 +4353,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     std::string sn = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
                     if ((sn == "at" || sn == "get" || sn == "first" || sn == "last")
                         && !ctx.ownsReturnMatches(sn, sym->typeName)) { shareIncref = true; }
+                } else {
+                    // No other case.
                 }
                 if (shareIncref) {
                     llvm::Function* const inc = ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p});
@@ -4454,6 +4510,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                             std::string sn = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
                             if ((sn == "at" || sn == "get" || sn == "first" || sn == "last")
                                 && !ctx.ownsReturnMatches(sn, finalTypeName)) { shareIncref = true; }
+                        } else {
+                            // No other case.
                         }
                         if (shareIncref) {
                             llvm::Function* const inc = ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p});
@@ -5015,6 +5073,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                             val = ctx.ir_gen->wrap(db < sb ? ctx.builder.CreateTrunc(sv3, fty, "fld_trunc")
                                 : sb == 1 ? ctx.builder.CreateZExt(sv3, fty, "fld_zext")
                                 : ctx.builder.CreateSExt(sv3, fty, "fld_sext"));
+                        } else {
+                            // No other case.
                         }
                     }
                 }
@@ -5095,6 +5155,8 @@ void Compiler::visitExprStmt(ExprStmt* exprStmt) {
                 static_cast<void>(ctx.builder.CreateStore(rv, addr));
             } else if (rv->getType()->isPointerTy()) {
                 addr = rv;   // method path: struct already spilled to a temp
+            } else {
+                // No other case.
             }
             if (addr != nullptr) { static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
                           {i8p, i8p, ctx.builder.getInt32Ty()}),
@@ -5130,7 +5192,9 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
             const std::string et = declaredTypeOfExpr(eins);
             const bool istLiteral = dynamic_cast<LiteralExpr*>(eins) != nullptr;
             if (et == rtDecl) { durchlass = true; }              // already the container
-            else if (!istLiteral && et.empty()) { durchlass = true; }  // call: the whole container
+            else if (!istLiteral && et.empty()) { durchlass = true; } else {
+                // No other case.
+            }  // call: the whole container
         }
         if (durchlass) {
             if (retLit->elements.size() == 1) {
@@ -5592,6 +5656,8 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                     if (it->paramRef || it->kind == 16 || it->kind == 17 || it->kind == 18 || it->kind == 19 || it->kind == 20 || it->kind == 21 || it->kind == 22) { emitScopeDrop(ctx, *it); }
                 }
             }
+        } else {
+            // No other case.
         }
         if (val != nullptr) {
             // Struct-by-value return (list/buffer/map): visitExpression often
@@ -5691,6 +5757,8 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                                         || rsym->lifetime == "persistent") {
                                         retIsView = true;
                                     }
+                                } else {
+                                    // No other case.
                                 }
                             } else if (auto* const ce = dynamic_cast<CallExpr*>(rv)) {
                                 const std::string& fn = ce->functionName;
@@ -5812,6 +5880,8 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                     else if (rt->isFloatingPointTy() && retTy->isFloatingPointTy()) {
                         if (llvm::Constant* c = floatLiteralIn(retStmt->value.get(), retTy); c != nullptr) { raw = c; }  // spec/04_1 §7a
                         else { raw = ctx.builder.CreateFPCast(raw, retTy, "ret_fcast"); }
+                    } else {
+                        // No other case.
                     }
                 }
                 ctx.ir_gen->createRet(ctx.ir_gen->wrap(raw));
@@ -6649,6 +6719,8 @@ void Compiler::visitThrow(ThrowStmt* throwStmt) {
                 }
             }
         }
+    } else {
+        // No other case.
     }
 
     IRValue* const excVal = visitExpression(throwStmt->value.get());
@@ -7365,6 +7437,8 @@ void Compiler::visitStoreStmt(StoreStmt* st) {
         } else if (innerTy->isFloatingPointTy() && storeVal->getType()->isFloatingPointTy()) {
             if (llvm::Constant* c = floatLiteralIn(st->value.get(), innerTy); c != nullptr) { storeVal = c; }   // spec/04_1 §7a
             else { storeVal = ctx.builder.CreateFPCast(storeVal, innerTy, "store_coerce_fp"); }
+        } else {
+            // No other case.
         }
     }
 

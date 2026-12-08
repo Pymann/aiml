@@ -220,6 +220,8 @@ namespace StringUtils {
                             // scan is now at the closing brace
                             break;
                         }
+                    } else {
+                        // No other case.
                     }
                 }
                 scan++;

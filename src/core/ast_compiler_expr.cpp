@@ -139,6 +139,8 @@ IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
             strVal = StringUtils::floatToString(ctx, val);
         } else if (ty->isDoubleTy()) {
             strVal = StringUtils::doubleToString(ctx, val);
+        } else {
+            // No other case.
         }
         
         // spec/61: register EVERY freshly-allocated interpolation string as an owned
@@ -417,6 +419,8 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
             LOG_ERROR(ctx.fmtLoc(lit->sourceNode) + "Invalid unknown literal (expected bool or number): " + sv);
             return ctx.ir_gen->getInt32(0);
         }
+    } else {
+        // No other case.
     }
     
     // Fallback stub
@@ -430,6 +434,8 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
         varName = "this";
     } else if (varName.find("<.") == 0) {
         varName = "this." + varName.substr(2);
+    } else {
+        // No other case.
     }
     
     const size_t dotPos = varName.find('.');
@@ -980,11 +986,15 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
              * 0.123456791043282, because the digits were already gone before widening. */
             if (lTy->isFloatingPointTy()) {
                 if (llvm::Constant* const c = floatLiteralIn(bin->rhs.get(), lTy)) { rhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(rv, lTy)) { rhs = ctx.ir_gen->wrap(c); handled = true; }
+                else if (llvm::Value* const c = asFloatConst(rv, lTy)) { rhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                    // No other case.
+                }
             }
             if (!handled && rTy->isFloatingPointTy()) {
                 if (llvm::Constant* const c = floatLiteralIn(bin->lhs.get(), rTy)) { lhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(lv, rTy)) { lhs = ctx.ir_gen->wrap(c); handled = true; }
+                else if (llvm::Value* const c = asFloatConst(lv, rTy)) { lhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                    // No other case.
+                }
             }
             if (!handled) {
                 auto typeName = [](llvm::Type* t) -> const char* {
@@ -1001,6 +1011,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                           + "{ cast: [value, " + typeName(lTy) + "] } (spec/04_1 §3, §7a)");
                 return nullptr;
             }
+        } else {
+            // No other case.
         }
         // The operation dispatch below must see the coerced LLVM types, not the
         // original pre-cast pair, otherwise CreateICmp* can still observe
@@ -1173,6 +1185,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                 lv = ctx.builder.CreateIntToPtr(lv, rawRTy);
             } else if (rawLTy->isPointerTy() && rawRTy->isPointerTy()) {
                 rv = ctx.builder.CreateBitCast(rv, rawLTy);
+            } else {
+                // No other case.
             }
         }
         llvm::Value* const cmp = isEq ? ctx.builder.CreateICmpEQ(lv, rv)
@@ -1260,7 +1274,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     // never matched, 10,000 articles discarded.)  `this.field` already worked.
                     std::string vname = varEx->name;
                     if (vname == "<") { vname = "this"; }
-                    else if (vname.rfind("<.", 0) == 0) { vname = "this." + vname.substr(2); }
+                    else if (vname.rfind("<.", 0) == 0) { vname = "this." + vname.substr(2); } else {
+                        // No other case.
+                    }
 
                     if (Symbol* s = resolveVariable(vname); s != nullptr) {
                         name = s->typeName;
@@ -1303,7 +1319,9 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                             if (strMeths.count(fn.substr(dp + 1)) != 0) {
                                 std::string recv = fn.substr(0, dp);
                                 if (recv == "<") { recv = "this"; }
-                                else if (recv.rfind("<.", 0) == 0) { recv = "this." + recv.substr(2); }
+                                else if (recv.rfind("<.", 0) == 0) { recv = "this." + recv.substr(2); } else {
+                                    // No other case.
+                                }
                                 std::string recvTy;
                                 if (Symbol* rs = resolveVariable(recv); rs != nullptr) {
                                     recvTy = rs->typeName;
@@ -1319,6 +1337,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                             }
                         }
                     }
+                } else {
+                    // No other case.
                 }
                 return name;
             };
@@ -1699,6 +1719,8 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
         varName = "this";
     } else if (varName.find("<.") == 0) {
         varName = "this." + varName.substr(2);
+    } else {
+        // No other case.
     }
 
     // Field-path resolution: "h.xs", "a.b.c.list", "ptr.field" — when the

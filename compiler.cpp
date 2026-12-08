@@ -218,6 +218,8 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
             } else if (!line.empty() && line[0] != ' ' && line[0] != '\t' && line[0] != '#') {
                 // Next top-level item arrived without `name:` — bail.
                 pendingKind.clear();
+            } else {
+                // No other case.
             }
         }
     }
@@ -247,6 +249,8 @@ bool fileDeclaresMain(const std::string& path) {
                 inDef = false;
             } else if (!line.empty() && line[0] != ' ' && line[0] != '\t' && line[0] != '#') {
                 inDef = false;
+            } else {
+                // No other case.
             }
         }
     }
@@ -361,6 +365,8 @@ void logAimlFileSizeDiagnostic(const std::string& path,
     } else if (lines >= kAimlFileWarningLines) {
         LOG_WARNING(path + ": AIML file large (" + std::to_string(lines) +
                     " lines). 1000+ lines should be split. (spec/49 §3)");
+    } else {
+        // No other case.
     }
 }
 
@@ -388,6 +394,8 @@ int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
         for (auto* cb : tryStmt->catchBodies()) {
             maxLine = std::max(maxLine, maxBlockSourceLine(cb));
         }
+    } else {
+        // No other case.
     }
     return maxLine;
 }
@@ -591,6 +599,8 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             c.attrs = (f.size() >= 7) ? f[6] : "";
             if (!c.spawnTgt.empty()) { spawnTargets.insert(c.spawnTgt); }
             P[f[1]].children.push_back(std::move(c));
+        } else {
+            // No other case.
         }
     }
     // Helper: render the behavioral "driven by" block for a prefab into `os`.
@@ -931,6 +941,8 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                 auto rel = abs.lexically_relative(cwd);
                 if (!rel.empty() && *rel.begin() != "..") { path = rel.string(); }
             } catch (...) {}
+        } else {
+            // No other case.
         }
 
         // One file, one spelling: collapse "dir/../" and "./" lexically.  Without this a file
@@ -1088,6 +1100,8 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                             sym.is_volatile    = d->is_volatile;
                             if (memV3HandleGlobal) { sym.is_byref_arg = true; }
                             ctx.symbol_table[d->varName] = sym;
+                        } else {
+                            // No other case.
                         }
                     }
                     // spec/58 §11: keep this imported AST alive for the rest of
@@ -1374,6 +1388,8 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         logAimlFunctionSizeDiagnostic(filename, method.get());
                         logAimlFunctionArgCountDiagnostic(filename, method.get());
                     }
+                } else {
+                    // No other case.
                 }
             }
 

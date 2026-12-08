@@ -151,6 +151,8 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
                     if (aiml::clearance::parseLevel(value, "cascade " + node_->name, parsed)) {
                         node_->level = parsed;
                     }
+                } else {
+                    // No other case.
                 }
                 expectingKey = true;
             }

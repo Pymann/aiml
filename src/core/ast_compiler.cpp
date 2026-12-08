@@ -172,6 +172,8 @@ void Compiler::initClassContainerMembers(llvm::Value* basePtr,
                 if (elemTy != nullptr) { ListImpl::initList(ctx, handle, elemTy, 4); }
             } else if (elemTy != nullptr) {
                 ListImpl::initList(ctx, fieldPtr, elemTy, 4);
+            } else {
+                // No other case.
             }
         } else if (mt.rfind("map<", 0) == 0 && mt.back() == '>') {
             std::string inner = mt.substr(4, mt.length() - 5);
@@ -193,6 +195,8 @@ void Compiler::initClassContainerMembers(llvm::Value* basePtr,
                     MapImpl::initMap(ctx, handle, kTy, vTy, 4);
                 } else if (kTy != nullptr && vTy) {
                     MapImpl::initMap(ctx, fieldPtr, kTy, vTy, 4);
+                } else {
+                    // No other case.
                 }
             }
         } else if (mt.rfind("chan<", 0) == 0 && mt.back() == '>') {
@@ -305,6 +309,8 @@ void Compiler::initClassContainerMembers(llvm::Value* basePtr,
                     static_cast<void>(ctx.builder.CreateStore(raw, fieldPtr));
                 }
             }
+        } else {
+            // No other case.
         }
     }
 }
@@ -360,6 +366,8 @@ void Compiler::checkStringComparisons(Program* prog) {
             for (auto& el : bl->elements) { scanExpr(el.get(), counts); }
         } else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) {
             for (auto& kv : dl->entriesExpr) { scanExpr(kv.second.get(), counts); }
+        } else {
+            // No other case.
         }
     };
     scanStmt = [&](Stmt* s, std::map<std::string, int>& counts) {
@@ -391,6 +399,8 @@ void Compiler::checkStringComparisons(Program* prog) {
         } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             scanStmt(tr->tryBlock.get(), counts);
             for (auto* cb : tr->catchBodies()) { scanStmt(cb, counts); }
+        } else {
+            // No other case.
         }
     };
     auto checkFn = [&](FunctionDecl* fn) {
@@ -419,6 +429,8 @@ void Compiler::checkStringComparisons(Program* prog) {
             checkFn(fn);
         } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
             for (const auto& m : cd->methods) { checkFn(m.get()); }
+        } else {
+            // No other case.
         }
     }
 }
@@ -494,6 +506,8 @@ void Compiler::checkPtrIndirection(Program* prog) {
         } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             collectDecls(tr->tryBlock.get(), vt);
             for (auto* cb : tr->catchBodies()) { collectDecls(cb, vt); }
+        } else {
+            // No other case.
         }
     };
     // Source pointer-depth of an argument expression, or INT_MIN when it can't be
@@ -599,6 +613,8 @@ void Compiler::checkPtrIndirection(Program* prog) {
             for (auto& el : bl->elements) { scanExpr(el.get(), vt); }
         } else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) {
             for (auto& kv : dl->entriesExpr) { scanExpr(kv.second.get(), vt); }
+        } else {
+            // No other case.
         }
     };
     scanStmt = [&](Stmt* s, std::map<std::string, std::string>& vt) {
@@ -630,6 +646,8 @@ void Compiler::checkPtrIndirection(Program* prog) {
         } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             scanStmt(tr->tryBlock.get(), vt);
             for (auto* cb : tr->catchBodies()) { scanStmt(cb, vt); }
+        } else {
+            // No other case.
         }
     };
     auto checkFn = [&](FunctionDecl* fn) {
@@ -645,6 +663,8 @@ void Compiler::checkPtrIndirection(Program* prog) {
             checkFn(fn);
         } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
             for (const auto& m : cd->methods) { checkFn(m.get()); }
+        } else {
+            // No other case.
         }
     }
 }
@@ -698,6 +718,8 @@ void Compiler::checkFrameBlocking(Program* prog) {
             }
         } else if (auto* const ds = dynamic_cast<DeclStmt*>(d.get())) {
             if (!ds->typeName.empty()) { globalTypes[ds->varName] = ds->typeName; }
+        } else {
+            // No other case.
         }
     }
 
@@ -730,7 +752,9 @@ void Compiler::checkFrameBlocking(Program* prog) {
             if (localTypes.count(recv) != 0) { vt = localTypes[recv]; }
             else if (!encClass.empty() && classFields.count(encClass)
                      && classFields[encClass].count(recv) != 0) { vt = classFields[encClass][recv]; }
-            else if (globalTypes.count(recv) != 0) { vt = globalTypes[recv]; }
+            else if (globalTypes.count(recv) != 0) { vt = globalTypes[recv]; } else {
+                // No other case.
+            }
             if (!vt.empty()) { recvType = baseType(vt); }
         }
         if (!recvType.empty()) {
@@ -748,7 +772,9 @@ void Compiler::checkFrameBlocking(Program* prog) {
         else if (auto* d = dynamic_cast<DeclStmt*>(s); d != nullptr) { if (!d->typeName.empty()) { vt[d->varName] = d->typeName; } }
         else if (auto* iff = dynamic_cast<IfStmt*>(s); iff != nullptr) { collectDecls(iff->thenBranch.get(), vt); collectDecls(iff->elseBranch.get(), vt); }
         else if (auto* wh = dynamic_cast<WhileStmt*>(s); wh != nullptr) { collectDecls(wh->body.get(), vt); }
-        else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) { collectDecls(tr->tryBlock.get(), vt); for (auto* cb : tr->catchBodies()) { collectDecls(cb, vt); } }
+        else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) { collectDecls(tr->tryBlock.get(), vt); for (auto* cb : tr->catchBodies()) { collectDecls(cb, vt); } } else {
+            // No other case.
+        }
     };
 
     // Walk a function body: gather direct-call edges, blocking-primitive call
@@ -795,7 +821,9 @@ void Compiler::checkFrameBlocking(Program* prog) {
         else if (auto* interp = dynamic_cast<StringInterpolationExpr*>(e); interp != nullptr) { for (auto& p : interp->parts) { scanExpr(p.get(), selfId, encClass, vt); } }
         else if (auto* ne = dynamic_cast<NewExpr*>(e); ne != nullptr) { for (auto& kv : ne->initValues) { scanExpr(kv.second.get(), selfId, encClass, vt); } }
         else if (auto* at = dynamic_cast<AtExpr*>(e); at != nullptr) { scanExpr(at->container.get(), selfId, encClass, vt); for (auto& i : at->indices) { scanExpr(i.get(), selfId, encClass, vt); } }
-        else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) { for (auto& kv : dl->entriesExpr) { scanExpr(kv.second.get(), selfId, encClass, vt); } }
+        else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) { for (auto& kv : dl->entriesExpr) { scanExpr(kv.second.get(), selfId, encClass, vt); } } else {
+            // No other case.
+        }
     };
     scanStmt = [&](Stmt* s, const std::string& selfId, const std::string& encClass,
                    std::map<std::string, std::string>& vt) {
@@ -811,7 +839,9 @@ void Compiler::checkFrameBlocking(Program* prog) {
         else if (auto* wh = dynamic_cast<WhileStmt*>(s); wh != nullptr) { scanExpr(wh->condition.get(), selfId, encClass, vt); scanStmt(wh->body.get(), selfId, encClass, vt); }
         else if (auto* rs = dynamic_cast<RetStmt*>(s); rs != nullptr) { scanExpr(rs->value.get(), selfId, encClass, vt); }
         else if (auto* th = dynamic_cast<ThrowStmt*>(s); th != nullptr) { scanExpr(th->value.get(), selfId, encClass, vt); }
-        else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) { scanStmt(tr->tryBlock.get(), selfId, encClass, vt); for (auto* cb : tr->catchBodies()) { scanStmt(cb, selfId, encClass, vt); } }
+        else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) { scanStmt(tr->tryBlock.get(), selfId, encClass, vt); for (auto* cb : tr->catchBodies()) { scanStmt(cb, selfId, encClass, vt); } } else {
+            // No other case.
+        }
     };
 
     auto walkFn = [&](FunctionDecl* fn, const std::string& id, const std::string& encClass) {
@@ -970,6 +1000,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
             for (auto& el : bl->elements) { scanExpr(el.get()); }
         } else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) {
             for (auto& kv : dl->entriesExpr) { scanExpr(kv.second.get()); }
+        } else {
+            // No other case.
         }
     };
     scanStmt = [&](Stmt* s) {
@@ -1002,6 +1034,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
         } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             scanStmt(tr->tryBlock.get());
             for (auto* cb : tr->catchBodies()) { scanStmt(cb); }
+        } else {
+            // No other case.
         }
     };
     auto checkFn = [&](FunctionDecl* fn) {
@@ -1013,6 +1047,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
             checkFn(fn);
         } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
             for (const auto& m : cd->methods) { checkFn(m.get()); }
+        } else {
+            // No other case.
         }
     }
 
@@ -1113,6 +1149,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
             for (auto& i : at->indices) { t2Expr(i.get(), bound); }
         } else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) {
             for (auto& kv : dl->entriesExpr) { t2Expr(kv.second.get(), bound); }
+        } else {
+            // No other case.
         }
     };
     t2Stmt = [&](Stmt* s, BoundMap& bound) {
@@ -1153,6 +1191,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
         } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             BoundMap trb = bound; t2Stmt(tr->tryBlock.get(), trb);
             for (auto* cbody : tr->catchBodies()) { BoundMap cb = bound; t2Stmt(cbody, cb); }
+        } else {
+            // No other case.
         }
     };
     auto checkFnT2 = [&](FunctionDecl* fn) {
@@ -1165,6 +1205,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
             checkFnT2(fn);
         } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
             for (const auto& m : cd->methods) { checkFnT2(m.get()); }
+        } else {
+            // No other case.
         }
     }
 
@@ -1208,6 +1250,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
             for (auto& el : bl->elements) { walkCallsE(el.get(), cb); }
         } else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) {
             for (auto& kv : dl->entriesExpr) { walkCallsE(kv.second.get(), cb); }
+        } else {
+            // No other case.
         }
     };
     walkCallsS = [&](Stmt* s, const std::function<void(CallExpr*)>& cb) {
@@ -1240,6 +1284,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
         } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             walkCallsS(tr->tryBlock.get(), cb);
             for (auto* cbody : tr->catchBodies()) { walkCallsS(cbody, cb); }
+        } else {
+            // No other case.
         }
     };
     // Collect `set: [<.field, engine.instantiate("X")]` bindings in a stmt tree.
@@ -1263,6 +1309,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
         } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             walkFieldBinds(tr->tryBlock.get(), cb);
             for (auto* cbody : tr->catchBodies()) { walkFieldBinds(cbody, cb); }
+        } else {
+            // No other case.
         }
     };
     for (const auto& d : prog->declarations) {
@@ -1278,7 +1326,9 @@ void Compiler::checkPrefabUsage(Program* prog) {
         auto note = [&](const std::string& field, const std::string& pname) {
             auto it = fieldPrefab.find(field);
             if (it == fieldPrefab.end()) { fieldPrefab[field] = pname; }
-            else if (it->second != pname) { ambiguous.insert(field); }
+            else if (it->second != pname) { ambiguous.insert(field); } else {
+                // No other case.
+            }
         };
         for (const auto& m : cd->methods) {
             if (m && m->body) { walkFieldBinds(m->body.get(), note); }
@@ -1467,7 +1517,9 @@ void Compiler::checkPrefabUsage(Program* prog) {
             } else if (auto* iff = dynamic_cast<IfStmt*>(s); iff != nullptr) { collInstE(iff->condition.get(),out); collInstS(iff->thenBranch.get(),out); collInstS(iff->elseBranch.get(),out);
             } else if (auto* wh = dynamic_cast<WhileStmt*>(s); wh != nullptr) { collInstE(wh->condition.get(),out); collInstS(wh->body.get(),out);
             } else if (auto* rs = dynamic_cast<RetStmt*>(s); rs != nullptr) { collInstE(rs->value.get(),out);
-            } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) { collInstS(tr->tryBlock.get(),out); for (auto* cb : tr->catchBodies()) { collInstS(cb,out); } }
+            } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) { collInstS(tr->tryBlock.get(),out); for (auto* cb : tr->catchBodies()) { collInstS(cb,out); } } else {
+                // No other case.
+            }
         };
         std::map<std::string, std::string> spawnHelpers;   // fn name -> prefab
         std::set<std::string> listFields;                  // "class\tfield" of type list<prefab_instance>
@@ -1490,6 +1542,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
                         if (isList) { listFields.insert(cd->name + "\t" + mem.name); }
                     }
                 }
+            } else {
+                // No other case.
             }
         }
         auto classifyOp = [](const std::string& op) -> const char* {
@@ -1524,6 +1578,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
             } else if (auto* v = dynamic_cast<VariableExpr*>(e); v != nullptr) {
                 auto it = bwLocals.find(v->name);
                 if (it != bwLocals.end()) { return it->second; }
+            } else {
+                // No other case.
             }
             return "";
         };
@@ -1596,6 +1652,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
                 for (auto& i : at->indices) { bwExpr(i.get()); }
             } else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) {
                 for (auto& kv : dl->entriesExpr) { bwExpr(kv.second.get()); }
+            } else {
+                // No other case.
             }
         };
         bwStmt = [&](Stmt* s) {
@@ -1637,6 +1695,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
             } else if (auto* tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
                 bwStmt(tr->tryBlock.get());
                 for (auto* cb : tr->catchBodies()) { bwStmt(cb); }
+            } else {
+                // No other case.
             }
         };
         for (const auto& d : prog->declarations) {
@@ -1648,6 +1708,8 @@ void Compiler::checkPrefabUsage(Program* prog) {
                     curClass = cd->name; curDef = m->name; bwLocals.clear();
                     if (m->body) { bwStmt(m->body.get()); }
                 }
+            } else {
+                // No other case.
             }
         }
     }
@@ -2214,6 +2276,8 @@ void Compiler::compile(Program* prog) {
                            (dynamic_cast<WhileStmt*>(stmt)) != nullptr || (dynamic_cast<IdxStmt*>(stmt)) != nullptr) {
                     LOG_ERROR(ctx.fmtLoc(stmt->sourceNode) + "top-level imperative statement (" +
                         stmt->toString() + ") — move into a `main` function (auto-called by compiler).");
+                } else {
+                    // No other case.
                 }
             }
         }
@@ -2570,7 +2634,9 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
                     int w = r->weight;
                     if (best == nullptr || sc > bestScore || (sc == bestScore && w > bestWeight)) {
                         best = r; bestScore = sc; bestWeight = w; tie = false;
-                    } else if (sc == bestScore && w == bestWeight) { tie = true; }
+                    } else if (sc == bestScore && w == bestWeight) { tie = true; } else {
+                        // No other case.
+                    }
                 }
                 if (best == nullptr) {
                     emit("cascade_class '" + pool.name + "': no handler for opcode '" +
@@ -3510,6 +3576,8 @@ void Compiler::synthesizeServiceBodies(Program* prog) {
                               "                      then:\n                        - set: [model." + fld.first +
                               ", { call: [val.parse_i32] }]\n"
                               "                      else:\n                        - set: [model." + fld.first + ", 1]\n";
+                    } else {
+                        // No other case.
                     }
                     // other types: V1 does not fill them (spec/09 only knows parse_i32/parse_f32)
                 }
@@ -3564,6 +3632,8 @@ void Compiler::checkServices(Program* prog) {
                         LOG_ERROR(ctx.fmtLoc() + "service '" + sv->name + "': auth class '" + sv->auth +
                                   "' has no method '" + needed + "' (spec/66 §6).");
                 }
+            } else {
+                // No other case.
             }
         }
 
@@ -3585,6 +3655,8 @@ void Compiler::checkServices(Program* prog) {
                 LOG_ERROR(ctx.fmtLoc() + where + "request type '" + ep.requestType +
                           "' is not a model; a scalar has no wire shape the transports share "
                           "(spec/66 §5.4).");
+            } else {
+                // No other case.
             }
             if (ep.returnType.empty() || ctx.classes.count(ep.returnType) == 0)
                 LOG_ERROR(ctx.fmtLoc() + where + "return type '" + ep.returnType +
@@ -5018,7 +5090,9 @@ static std::vector<AimlTypeNode> serBuildSubtree(
             const char c = inner[i];
             if (c == '<') { depth++; }
             else if (c == '>') { if (depth > 0) { depth--; } }
-            else if (c == ':' && depth == 0) { sep = i; break; }
+            else if (c == ':' && depth == 0) { sep = i; break; } else {
+                // No other case.
+            }
         }
         std::string elem = (sep == std::string::npos) ? inner : inner.substr(0, sep);
         // strip a shared<>/ptr<>/ref<> wrapper to find the underlying class for the heap check
@@ -5175,7 +5249,9 @@ bool Compiler::containsVfxResource(const std::string& type) {
                     if (visit(inner.substr(start, i - start))) { return true; }
                     start = i + 1;
                 } else if (inner[i] == '<') { ++depth; }
-                else if (inner[i] == '>') { --depth; }
+                else if (inner[i] == '>') { --depth; } else {
+                    // No other case.
+                }
             }
             return false;
         }
@@ -5602,7 +5678,9 @@ void Compiler::registerTypeDecl(Node* node) {
             
             if (astMember.access == "public") { member.access = AccessLevel::Public; }
             else if (astMember.access == "private") { member.access = AccessLevel::Private; }
-            else if (astMember.access == "protected") { member.access = AccessLevel::Protected; }
+            else if (astMember.access == "protected") { member.access = AccessLevel::Protected; } else {
+                // No other case.
+            }
             
             member.is_const = astMember.is_const;
             #ifdef LLVM 18
@@ -6061,10 +6139,14 @@ void Compiler::registerTypeDecl(Node* node) {
                         LOG_ERROR(ctx.fmtLoc(casc->sourceNode, casc->sourceLine, casc->sourceColumn) + "cascade '" + casName + "': node '" + n.name + "' id " +
                                   std::to_string(n.id) + " != " + casc->opcode + "." + n.name +
                                   " (" + std::to_string(mit->second) + ").");
+                } else {
+                    // No other case.
                 }
             } else if (n.id < 0) {
                 LOG_ERROR(ctx.fmtLoc(casc->sourceNode, casc->sourceLine, casc->sourceColumn) + "cascade '" + casName + "': node '" + n.name + "' has no numeric "
                           "id and the cascade has no `opcode:` to resolve it from.");
+            } else {
+                // No other case.
             }
             n.fields.reserve(src.fields.size());
             for (const auto& f : src.fields) {
@@ -6263,6 +6345,8 @@ void Compiler::registerTypeDecl(Node* node) {
         llvm::Function* const ff = llvm::Function::Create(ft, llvm::Function::ExternalLinkage, mangledName, ctx.module());
         registerForwardInfo(ctx, mangledName, ff, func, "");
         LOG_DEBUG("registerTypeDecl: forward-declared " + mangledName);
+    } else {
+        // No other case.
     }
 }
 void Compiler::visitExternBlock(ExternBlock* ext) {
@@ -6948,6 +7032,8 @@ void Compiler::visitTopLevel(Node* node) {
 
         LOG_INFO("visitTopLevel: emitted material register for '" + mat->name + "'"
                  + " (" + std::to_string(mat->uniforms.size()) + " uniforms)");
+    } else {
+        // No other case.
     }
 }
 // ── spec/61 §3.2: automatic string return-ownership classification ─────────────────────────────
@@ -7119,7 +7205,9 @@ void Compiler::visitFunction(FunctionDecl* func) {
     if (ctx.isRefcountModel(func->returnType)) { retTy = ctx.ir_gen->getPointerTy(); }
     // spec/61 §5 (memV3): a container return is a refcounted HANDLE → returned as a pointer.
     else if (ctx.isMemV3ContainerHandle(func->returnType)) { retTy = ctx.ir_gen->getPointerTy(); }
-    else if (!func->returnType.empty()) { retTy = ctx.ir_gen->resolveType(func->returnType); }
+    else if (!func->returnType.empty()) { retTy = ctx.ir_gen->resolveType(func->returnType); } else {
+        // No other case.
+    }
     if (retTy == nullptr) { retTy = ctx.ir_gen->resolveType("void"); }
     
     // Reuse forward-declared function if it exists (from registerTypeDecl), else create new
@@ -7351,6 +7439,8 @@ void Compiler::visitFunction(FunctionDecl* func) {
                         sd.addr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argAlloca));
                         sd.kind = 1;
                         ctx.pendingParamDrops.push_back(sd);
+                    } else {
+                        // No other case.
                     }
                 }
             }
@@ -7423,6 +7513,8 @@ void Compiler::visitFunction(FunctionDecl* func) {
                         sd.serNodes = bci->second.serNodesVar; sd.serNodesCount = bci->second.serNodesCount;
                     }
                     ok = true;
+                } else {
+                    // No other case.
                 }
                 if (ok) { ctx.pendingParamDrops.push_back(sd); }
             }
@@ -7748,6 +7840,8 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
          className = className.substr(4, className.length() - 5);
     } else if (className.rfind("shared<", 0) == 0 && className.back() == '>') {
          className = className.substr(7, className.length() - 8);  // spec/61 §6.2 shared<T> member access
+    } else {
+        // No other case.
     }
     // buffer<T> → "buffer" (all buffer variants share the same class registration)
     if (className.rfind("buffer<", 0) == 0 && className.back() == '>') {
@@ -7775,7 +7869,9 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
     {
         std::string vc = baseSym->typeName;
         if ((vc.rfind("ptr<", 0) == 0 || vc.rfind("ref<", 0) == 0) && vc.back() == '>') { vc = vc.substr(4, vc.size() - 5); }
-        else if (vc.rfind("shared<", 0) == 0 && vc.back() == '>') { vc = vc.substr(7, vc.size() - 8); }
+        else if (vc.rfind("shared<", 0) == 0 && vc.back() == '>') { vc = vc.substr(7, vc.size() - 8); } else {
+            // No other case.
+        }
         std::string repl = aiml::vocab::retiredProperty(vc, propName);
         if (!repl.empty()) {
             LOG_ERROR(ctx.fmtLoc() + aiml::vocab::retiredMessage(vc + "." + propName, repl));
@@ -7890,6 +7986,8 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
             llvm::Value* const len64 = ctx.builder.CreateCall(strlenFunc, {strVal});
             return ctx.ir_gen->wrap(ctx.builder.CreateZExtOrTrunc(len64, ctx.builder.getInt32Ty(), "str_len_i32"));
         }
+    } else {
+        // No other case.
     }
 
     // ── array<T:N[:M[:...]]> properties: .len, .data_ptr, .dim0, .dim1, ... ──
@@ -7933,7 +8031,9 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
     // Check classes (legacy + namespace)
     CompilerContext::ClassInfo* classInfo = nullptr;
     if (ctx.currentNs != nullptr && ctx.currentNs->classes.count(className) != 0) { classInfo = &ctx.currentNs->classes[className]; }
-    else if (ctx.classes.count(className) != 0) { classInfo = &ctx.classes[className]; }
+    else if (ctx.classes.count(className) != 0) { classInfo = &ctx.classes[className]; } else {
+        // No other case.
+    }
     
     if (classInfo != nullptr) {
         // Handle chained property access: "field.rest" or "field-idx"
@@ -8042,6 +8142,8 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
                                    || (member.typeName.rfind("buffer<", 0) == 0 && member.typeName.back() == '>'))) {
                             tmpSym.is_byref_arg = true;
                             tmpSym.ir_element_type = ctx.ir_gen->wrapType(ctx.getLLVMType("buffer"));
+                        } else {
+                            // No other case.
                         }
                         return resolveProperty(&tmpSym, rest);
                     }
@@ -8248,6 +8350,8 @@ IRValue* Compiler::resolvePropertyWritePtr(Symbol* baseSym, const std::string& p
         className = className.substr(4, className.length() - 5);
     } else if (className.rfind("shared<", 0) == 0 && className.back() == '>') {
         className = className.substr(7, className.length() - 8);  // spec/61 §6.2 shared<T> member write
+    } else {
+        // No other case.
     }
 
     IRValue* const baseAlloca = baseSym->ir_alloca_inst != nullptr ? baseSym->ir_alloca_inst : ctx.ir_gen->wrap(baseSym->alloca_inst);
@@ -8255,7 +8359,9 @@ IRValue* Compiler::resolvePropertyWritePtr(Symbol* baseSym, const std::string& p
 
     CompilerContext::ClassInfo* classInfo = nullptr;
     if (ctx.currentNs != nullptr && ctx.currentNs->classes.count(className) != 0) { classInfo = &ctx.currentNs->classes[className]; }
-    else if (ctx.classes.count(className) != 0) { classInfo = &ctx.classes[className]; }
+    else if (ctx.classes.count(className) != 0) { classInfo = &ctx.classes[className]; } else {
+        // No other case.
+    }
 
     if (classInfo == nullptr) { LOG_DEBUG("resolvePropertyWritePtr: no classInfo for " + className); return nullptr; }
     LOG_DEBUG("resolvePropertyWritePtr: class=" + className + " members=" + std::to_string(classInfo->members.size()) + " prop=" + propName);
@@ -8280,6 +8386,8 @@ IRValue* Compiler::resolvePropertyWritePtr(Symbol* baseSym, const std::string& p
                 } else if (member.access == AccessLevel::Protected && ctx.currentClassName != className) {
                     LOG_ERROR(ctx.fmtLoc() + "Cannot access protected member " + fieldName);
                     return nullptr;
+                } else {
+                    // No other case.
                 }
 
                 IRType* const structTy   = ctx.ir_gen->wrapType(classInfo->type);
@@ -8376,6 +8484,8 @@ IRValue* Compiler::resolvePropertyWritePtr(Symbol* baseSym, const std::string& p
         } else if (member.access == AccessLevel::Protected && ctx.currentClassName != className) {
             LOG_ERROR(ctx.fmtLoc() + "Cannot access protected member " + propName);
             return nullptr;
+        } else {
+            // No other case.
         }
         if (member.is_const) {
             LOG_ERROR(ctx.fmtLoc() + "Cannot assign to const member " + propName);

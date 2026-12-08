@@ -5612,6 +5612,8 @@ void registerBuiltins(CompilerContext& ctx) {
                     elemSize = static_cast<int64_t>(dl.getTypeAllocSize(ci.type));
                 } else if (ci.packed_size > 0) {
                     elemSize = static_cast<int64_t>(ci.packed_size);
+                } else {
+                    // No other case.
                 }
             }
 
@@ -5716,6 +5718,8 @@ void registerBuiltins(CompilerContext& ctx) {
             else if (ctx.classes.count(vName) != 0 && ctx.classes[vName].type != nullptr) {
                 llvm::DataLayout dl(ctx.module().getDataLayout());
                 valSize = static_cast<int64_t>(dl.getTypeAllocSize(ctx.classes[vName].type));
+            } else {
+                // No other case.
             }
 
             llvm::Value* nameVal = args.empty()
@@ -5809,7 +5813,9 @@ void registerBuiltins(CompilerContext& ctx) {
                     else if (fTy == "i64")                { tag = 2; }
                     // spec/61 §5: under memV3 a list<string> FIELD is a HANDLE pointer (tag 4), not the
                     // inline {size,cap,data} struct (tag 3) — the backfill must deref it.
-                    else if (fTy == "list<string>")       { tag = ctx.memV3 ? 4 : 3; }
+                    else if (fTy == "list<string>")       { tag = ctx.memV3 ? 4 : 3; } else {
+                        // No other case.
+                    }
                     if (tag < 0) { continue; }  // unsupported type: open only, no backfill
 
                     int32_t off = static_cast<int32_t>(sl->getElementOffset(static_cast<unsigned>(mem.index)));
@@ -5868,6 +5874,8 @@ void registerBuiltins(CompilerContext& ctx) {
                     elemSize = static_cast<int64_t>(dl.getTypeAllocSize(ci.type));
                 } else if (ci.packed_size > 0) {
                     elemSize = static_cast<int64_t>(ci.packed_size);
+                } else {
+                    // No other case.
                 }
             }
 
@@ -7588,7 +7596,9 @@ void registerBuiltins(CompilerContext& ctx) {
             if (ty == vec2Ty) { fnName="aiml_math_vec2_lerp"; structTy=vec2Ty; }
             else if (ty == vec3Ty) { fnName="aiml_math_vec3_lerp"; structTy=vec3Ty; }
             else if (ty == vec4Ty) { fnName="aiml_math_vec4_lerp"; structTy=vec4Ty; }
-            else if (ty == quatTy) { fnName="aiml_math_quat_lerp"; structTy=quatTy; }
+            else if (ty == quatTy) { fnName="aiml_math_quat_lerp"; structTy=quatTy; } else {
+                // No other case.
+            }
             if (fnName == nullptr) { return ctx.ir_gen->getInt32(0); }
             auto opty = llvm::PointerType::get(ctx.context,0);
             llvm::Function* fn = ctx.module().getFunction(fnName);
@@ -8663,7 +8673,9 @@ void registerBuiltins(CompilerContext& ctx) {
             if (!args.empty()) {
                 llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
                 if (v != nullptr && v->getType()->isIntegerTy())            { n = ctx.builder.CreateIntCast(v, i64, true); }
-                else if (v != nullptr && v->getType()->isFloatingPointTy()) { n = ctx.builder.CreateFPToSI(v, i64); }
+                else if (v != nullptr && v->getType()->isFloatingPointTy()) { n = ctx.builder.CreateFPToSI(v, i64); } else {
+                    // No other case.
+                }
             } else {
                 LOG_ERROR(ctx.fmtLoc() + "compress.zim_cache expects the number of clusters (spec/33_2 F33-2-26)");
             }
@@ -10843,7 +10855,9 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             llvm::Value* z = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
             if (z->getType()->isFloatingPointTy()) { z = ctx.builder.CreateFPToSI(z, i32); }
-            else if (z->getType() != i32)          { z = ctx.builder.CreateZExtOrTrunc(z, i32); }
+            else if (z->getType() != i32)          { z = ctx.builder.CreateZExtOrTrunc(z, i32); } else {
+                // No other case.
+            }
             static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_prefab_draw_scene_upto",
                 ctx.builder.getVoidTy(), {i32}), {z}));
             return nullptr;
@@ -13738,6 +13752,8 @@ void registerBuiltins(CompilerContext& ctx) {
                     llvm::AllocaInst* tmp = ctx.createEntryAlloca(g->getType());
                     static_cast<void>(ctx.builder.CreateStore(g, tmp));
                     g = ctx.builder.CreateLoad(i8p, tmp);
+                } else {
+                    // No other case.
                 }
                 llvm::Function* f = ctx.getFunction("aiml_audio_sound_set_group",
                                                     ctx.builder.getVoidTy(), {i8p, i8p});

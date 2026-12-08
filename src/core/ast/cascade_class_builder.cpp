@@ -44,7 +44,9 @@ bool CascadeClassBuilder::OnScalar(const std::string& value, const std::string& 
     else if (currentKey == "binds_cascade") { node_->bindsCascade = value; }
     else if (currentKey == "binds_enum")    { node_->bindsEnum    = value; }
     else if (currentKey == "carrier")       { node_->carrier      = value; }
-    else if (currentKey == "taker")         { node_->taker        = value; }
+    else if (currentKey == "taker")         { node_->taker        = value; } else {
+        // No other case.
+    }
     expectingKey = true;
     return true;
 }

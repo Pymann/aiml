@@ -79,6 +79,8 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
             } else if (tagMapKey == "float" || tagMapKey == "f") {
                 currentUniform.kind   = MaterialUniformInfo::K_FLOAT;
                 currentUniform.scalar = strtof(value.c_str(), nullptr);
+            } else {
+                // No other case.
             }
             tagMapKey.clear();
             return true;
@@ -105,7 +107,9 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
     }
 
     if (currentKey == "name")   { matNode->name   = value; }
-    else if (currentKey == "shader") { matNode->shader = value; }
+    else if (currentKey == "shader") { matNode->shader = value; } else {
+        // No other case.
+    }
 
     expectingKey = true;
     return true;

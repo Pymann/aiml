@@ -121,7 +121,9 @@ extern "C" void aiml_log_set_level(const char* level) {
     else if (strcmp(level, "info")    == 0) { g_threshold = LVL_INFO; }
     else if (strcmp(level, "warn")    == 0) { g_threshold = LVL_WARN; }
     else if (strcmp(level, "error")   == 0) { g_threshold = LVL_ERROR; }
-    else if (strcmp(level, "fatal")   == 0) { g_threshold = LVL_FATAL; }
+    else if (strcmp(level, "fatal")   == 0) { g_threshold = LVL_FATAL; } else {
+        // No other case.
+    }
 }
 
 extern "C" void aiml_log_set_file(const char* path) {

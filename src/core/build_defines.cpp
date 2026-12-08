@@ -627,7 +627,9 @@ void foldStmt(Stmt* s, const AstTable& tab) {
         CVal v;
         if (evalExpr(is->condition.get(), tab, v) && v.kind == Kind::Bool) {
             if (truthy(v)) { is->elseBranch.reset(); }
-            else if (is->thenBranch) { is->thenBranch->statements.clear(); }
+            else if (is->thenBranch) { is->thenBranch->statements.clear(); } else {
+                // No other case.
+            }
         }
         foldBlock(is->thenBranch.get(), tab);
         foldBlock(is->elseBranch.get(), tab);

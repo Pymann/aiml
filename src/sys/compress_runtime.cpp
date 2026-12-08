@@ -390,6 +390,8 @@ static void collect_entries(const char* base_root, const char* rel,
         closedir(d);
     } else if (S_ISREG(st.st_mode)) {
         if (rel != nullptr && rel[0]) { sv_push(files, rel); }
+    } else {
+        // No other case.
     }
 }
 
@@ -560,6 +562,8 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
             if (zs != nullptr) {
                 zip_file_add(za, child_rel, zs, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE);
             }
+        } else {
+            // No other case.
         }
     }
     closedir(d);

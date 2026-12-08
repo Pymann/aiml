@@ -1161,7 +1161,9 @@ static uint32_t decode_utf8_char(const char*& p) {
     /* 3-/4-byte sequences: consume + drop.  Not covered by the current
      * 32..255 atlas anyway. */
     if ((b0 & 0xF0) == 0xE0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } }
-    else if ((b0 & 0xF8) == 0xF0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } if (*p != 0) { ++p; } }
+    else if ((b0 & 0xF8) == 0xF0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } if (*p != 0) { ++p; } } else {
+        // No other case.
+    }
     return 0;
 }
 
@@ -2106,10 +2108,14 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                     } else if (sv >= 1) {
                         /* Legacy cascade-node dropdown with no cascade_type. */
                         w2.selected_index = sv - 1;
+                    } else {
+                        // No other case.
                     }
                 } else if (w2.type == CHILD_TEXT_INPUT) {
                     char buf[16]; snprintf(buf, sizeof(buf), "%d", static_cast<int>(sv));
                     w2.text = buf;
+                } else {
+                    // No other case.
                 }
             }
             inst->child_instances.push_back(pi);
@@ -3868,6 +3874,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                 text_cx = cx + text_w * 0.5F;
             } else if (anchor != nullptr && strcmp(anchor, "right") == 0) {
                 text_cx = cx + text_w;
+            } else {
+                // No other case.
             }
             /* Optional outline pass — before the main text is drawn.
              * 8-sample ring at ±outline_px in outline_color, then the text on top.
@@ -4624,6 +4632,8 @@ void aiml_prefab_sync_from_model(void* inst_ptr) {
         } else if (ch.bind_tag == 3) {     /* enum → dropdown */
             const int32_t idx = enum_index_of_value(ch.enum_type, *reinterpret_cast<int32_t*>(fld));
             ch.selected_index = idx >= 0 ? idx : 0;
+        } else {
+            // No other case.
         }
         /* bind_tag == 2 (string): Phase 2 */
     }
@@ -4644,6 +4654,8 @@ void aiml_prefab_sync_to_model(void* inst_ptr) {
         } else if (ch.bind_tag == 3) {     /* dropdown → enum */
             const int32_t ev = aiml_prefab_enum_value_at(ch.enum_type.c_str(), ch.selected_index);
             *reinterpret_cast<int32_t*>(fld) = ev >= 0 ? ev : 0;
+        } else {
+            // No other case.
         }
         /* bind_tag == 2 (string): Phase 2 */
     }
@@ -6191,6 +6203,8 @@ static void claim_sync(void) {
     } else if (g_scene->input_owner_implicit) {
         g_scene->input_owner = nullptr;
         g_scene->input_owner_implicit = false;
+    } else {
+        // No other case.
     }
 }
 
@@ -6406,6 +6420,8 @@ static void apply_text_events_to_focus() {
                 ch.sel_anchor = ch.cursor_pos;
                 g_scene->focused_input_inst = nullptr;
                 g_scene->focused_input_child_idx = -1;
+            } else {
+                // No other case.
             }
         }
         if (ch.cursor_pos < 0) { ch.cursor_pos = 0; } if (ch.cursor_pos > tlen) { ch.cursor_pos = tlen; }
@@ -6514,6 +6530,8 @@ static void apply_text_events_to_focus() {
                     const int32_t p = utf8_prev(ch.text, ch.cursor_pos);
                     ch.text.erase(static_cast<size_t>(p), static_cast<size_t>((ch.cursor_pos - p)));
                     ch.cursor_pos = p; ch.sel_anchor = p; changed = true;
+                } else {
+                    // No other case.
                 }
             } else if (strcmp(key, "Delete") == 0) {
                 if (has_sel()) { del_sel(); }
@@ -6521,6 +6539,8 @@ static void apply_text_events_to_focus() {
                     const int32_t q = utf8_next(ch.text, ch.cursor_pos);
                     ch.text.erase(static_cast<size_t>(ch.cursor_pos), static_cast<size_t>((q - ch.cursor_pos)));
                     ch.sel_anchor = ch.cursor_pos; changed = true;
+                } else {
+                    // No other case.
                 }
             } else if (strcmp(key, "Enter") == 0) {
                 /* A multi-line field is an EDITOR: the Enter key makes
@@ -6536,12 +6556,18 @@ static void apply_text_events_to_focus() {
                     changed = true;
                 } else if (!ch.on_change_fn.empty()) {
                     prefab_invoke_callback(ch.on_change_fn, inst);
+                } else {
+                    // No other case.
                 }
             } else if (strcmp(key, "Escape") == 0) {
                 ch.focused = false;
                 g_scene->focused_input_inst = nullptr;
                 g_scene->focused_input_child_idx = -1;
+            } else {
+                // No other case.
             }
+        } else {
+            // No other case.
         }
     }
     /* Clamp cursor+anchor into range (paranoia against desync). */
@@ -6641,6 +6667,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                      s_press_x, s_press_y);
             aiml_log_info(tbuf, "prefab_runtime.cpp");
         }
+    } else {
+        // No other case.
     }
 
     auto press_origin_in = [&](float rx, float ry, float rw, float rh) {
@@ -7027,6 +7055,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                     ch.sel_dragging = true;
                 } else if (ch.sel_dragging && ch.focused && aiml_input_mouse_button(0) != 0) {
                     ch.cursor_pos = idx_from_xy(mx, my);   /* drag → extend selection (anchor stays) */
+                } else {
+                    // No other case.
                 }
                 if (mb_released != 0) { ch.sel_dragging = false; }
             } else if (ch.type == CHILD_CONTAINER) {
@@ -7046,7 +7076,9 @@ void aiml_prefab_update_hover(float mx, float my) {
                         if (over) {
                             const float wy = aiml_input_mouse_scroll_y();
                             if      (wy > 0.0F && ch.scroll_offset > 0)       { ch.scroll_offset--; }
-                            else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; }
+                            else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; } else {
+                                // No other case.
+                            }
                         }
                         float sb_w    = 6.0F * scx;
                         float sb_x    = bx + bw - sb_w - 2.0F * scx;
@@ -7141,7 +7173,11 @@ void aiml_prefab_update_hover(float mx, float my) {
                     /* Dragging beyond the edge scrolls along. */
                     const int32_t max_off_sel = ch.tb_total > ch.tb_visible ? ch.tb_total - ch.tb_visible : 0;
                     if (my < by && ch.scroll_offset > 0)                    { ch.scroll_offset--; }
-                    else if (my > by + bh && ch.scroll_offset < max_off_sel) { ch.scroll_offset++; }
+                    else if (my > by + bh && ch.scroll_offset < max_off_sel) { ch.scroll_offset++; } else {
+                        // No other case.
+                    }
+                } else {
+                    // No other case.
                 }
                 if (mb_released != 0) { ch.tb_sel_dragging = false; }
 
@@ -7156,7 +7192,9 @@ void aiml_prefab_update_hover(float mx, float my) {
                     if (over) {
                         const float wy = aiml_input_mouse_scroll_y();
                         if      (wy > 0.0F && ch.scroll_offset > 0)       { ch.scroll_offset--; }
-                        else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; }
+                        else if (wy < 0.0F && ch.scroll_offset < max_off) { ch.scroll_offset++; } else {
+                            // No other case.
+                        }
                     }
                     float sb_w    = 6.0F * scx;
                     float sb_x    = bx + bw - sb_w - 2.0F * scx;
@@ -7240,6 +7278,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                     }
                 }
                 if (mb_released != 0) { ch.sb_dragging = false; ch.sb_dragging_x = false; }
+            } else {
+                // No other case.
             }
         }
     }
@@ -7380,6 +7420,8 @@ void aiml_prefab_update_hover(float mx, float my) {
                 ch.dropdown_open = false;
             } else if (mb_released != 0 && !over_popup && !over_box && !ch.sb_dragging) {
                 ch.dropdown_open = false;
+            } else {
+                // No other case.
             }
         }
     }
@@ -7575,7 +7617,9 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                     if (*p == '"') { parse_json_string(p); }
                     else if (*p == '[') {
                         int32_t depth = 1; p++;
-                        while (*p != 0 && depth != 0) { if (*p=='[') { depth++; } else if (*p==']') { depth--; } p++; }
+                        while (*p != 0 && depth != 0) { if (*p=='[') { depth++; } else if (*p==']') { depth--; } else {
+                            // No other case.
+                        } p++; }
                     }
                     else { parse_json_number(p); }
                 }

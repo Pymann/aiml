@@ -1387,6 +1387,8 @@ void aiml_tensor_begin_graph(void) {
             g_pending_free.push_back(t);
             collected++;
             stale++;
+        } else {
+            // No other case.
         }
     }
 
@@ -1664,6 +1666,8 @@ static void backward_matmul(GradNode& n) {
                             1.0F, b->grad, N);
             }
         }
+    } else {
+        // No other case.
     }
 }
 

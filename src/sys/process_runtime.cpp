@@ -165,7 +165,9 @@ void drain(ProcessHandle* h, int32_t wait_ms) {
             char buf[8192];
             const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
             if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
-            else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; }
+            else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; } else {
+                // No other case.
+            }
         }
     }
 }
@@ -191,7 +193,9 @@ void enforce_timeout(ProcessHandle* h) {
     const int64_t now = mono_ms();
     if (now < h->deadline) { return; }
     if (h->term_sent < 0) { kill(h->pid, SIGTERM); h->term_sent = now; h->timed_out = true; }
-    else if (now - h->term_sent >= kTermGraceMs) { kill(h->pid, SIGKILL); }
+    else if (now - h->term_sent >= kTermGraceMs) { kill(h->pid, SIGKILL); } else {
+        // No other case.
+    }
 }
 
 // One non-blocking status step; true while running.
@@ -280,7 +284,9 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
                 struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
                 const long ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
                 if (term_at < 0 && ms - t0 >= timeout) { kill(-job, SIGTERM); term_at = ms; timed_out = true; }
-                else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { kill(-job, SIGKILL); }
+                else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { kill(-job, SIGKILL); } else {
+                    // No other case.
+                }
                 struct timespec nap = {0, 10 * 1000 * 1000};
                 nanosleep(&nap, nullptr);
             }
@@ -730,6 +736,8 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
             missing += " " + one + "(hat ?)";                  /* F23-42 */
         } else if (have < need) {
             missing += " " + one + "(hat " + std::to_string(have) + ")";
+        } else {
+            // No other case.
         }
     }
     return aiml_str_dup(missing.c_str());

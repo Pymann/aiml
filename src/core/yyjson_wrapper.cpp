@@ -89,7 +89,9 @@ static std::string aiml_pretty_json_cpp(const char* json, const char* indent, co
             out += c;
             if (escaped) { escaped = false; }
             else if (c == '\\') { escaped = true; }
-            else if (c == '"') { inString = false; }
+            else if (c == '"') { inString = false; } else {
+                // No other case.
+            }
             continue;
         }
         switch (c) {
@@ -306,6 +308,8 @@ static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
         while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) {
             aiml_strip_type_keys(doc, elem);
         }
+    } else {
+        // No other case.
     }
 }
 
@@ -369,6 +373,8 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
         yyjson_mut_arr_iter ait;
         yyjson_mut_arr_iter_init(node, &ait);
         while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) { aiml_strip_empty(elem); }
+    } else {
+        // No other case.
     }
 }
 
@@ -414,6 +420,8 @@ static void jr_error(const std::string& msg) {
         g_jr_error += msg;
     } else if (g_jr_error_count == kJrMaxErrors) {
         g_jr_error += "\n…";
+    } else {
+        // No other case.
     }
     ++g_jr_error_count;
 }

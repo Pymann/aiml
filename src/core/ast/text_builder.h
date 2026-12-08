@@ -18,7 +18,9 @@ public:
     TextBuilder(Builder* b) : StateHandler(b) {}
     bool OnScalar(const std::string& value, const std::string&) override {
         if      (scalarCount == 0) { varName = value; }
-        else if (scalarCount == 2) { content = value; }
+        else if (scalarCount == 2) { content = value; } else {
+            // No other case.
+        }
         ++scalarCount;
         return true;
     }

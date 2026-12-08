@@ -2717,7 +2717,9 @@ int32_t cmdDepsFetch(const fs::path& root,
             std::string key = pin.name + "\t" + pin.arch + "\t" + pin.version;
             auto it = pins.find(key);
             if (it == pins.end()) { pins.emplace(key, pin); }
-            else if (it->second.digest.empty()) { it->second.digest = pin.digest; }
+            else if (it->second.digest.empty()) { it->second.digest = pin.digest; } else {
+                // No other case.
+            }
         }
     }
     if (pins.empty()) {

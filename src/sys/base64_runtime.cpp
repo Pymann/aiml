@@ -46,7 +46,9 @@ std::string encode(const unsigned char* p, size_t n, bool url) {
         if (i + 1 < n) { v |= static_cast<uint32_t>(p[i + 1]) << 8; }
         out += tbl[(v >> 18) & 63]; out += tbl[(v >> 12) & 63];
         if (i + 1 < n) { out += tbl[(v >> 6) & 63]; }
-        else if (!url) { out += '='; }
+        else if (!url) { out += '='; } else {
+            // No other case.
+        }
         if (!url) { out += '='; }
     }
     return out;

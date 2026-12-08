@@ -634,6 +634,8 @@ namespace AIML {
                        && (i == 0 || !(std::isalnum((unsigned char)t[i - 1]) || t[i - 1] == '_'))
                        && (i + 3 >= t.size() || !(std::isalnum((unsigned char)t[i + 3]) || t[i + 3] == '_'))) {
                 for (const char* k : kContainers) { if (open.back() == k) { return open.back(); } }
+            } else {
+                // No other case.
             }
         }
         return "";
@@ -888,6 +890,8 @@ namespace AIML {
             loc += ":" + std::to_string(currentLine);
         } else if (!currentFunctionName.empty()) {
             loc += " (in " + currentFunctionName + ")";
+        } else {
+            // No other case.
         }
         return loc + ": ";
     }

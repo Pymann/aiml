@@ -364,6 +364,8 @@ static void tcp_flush(AimlMirrorPeer* peer) {
     else if (peer->tx_off > (static_cast<size_t>(1) << 20)) {
         peer->tx.erase(peer->tx.begin(), peer->tx.begin() + static_cast<long>(peer->tx_off));
         peer->tx_off = 0;
+    } else {
+        // No other case.
     }
 }
 
@@ -392,6 +394,8 @@ static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
         }
     } else if (peer->transport.ws_ptr != nullptr) {
         aiml_ws_send_raw(peer->transport.ws_ptr, buf, static_cast<int32_t>(len));
+    } else {
+        // No other case.
     }
 }
 
@@ -670,6 +674,8 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
                         reg->last_decode_error = -2;   /* raw bytes never reach a typed object */
                     } else if (apply_typed_delta(reg, data + 6, static_cast<size_t>((data_len - 6))) == 0) {
                         accepted = true;
+                    } else {
+                        // No other case.
                     }
                     if (!accepted) {
                         fprintf(stderr, "[mirror] DELTA rejected net_id=%d rc=%d\n", net_id, reg->last_decode_error);
@@ -706,6 +712,8 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
                     if (copy_len > 0) { memcpy(reg->shadow, data + 6, static_cast<size_t>(copy_len)); }
                 }
                 accepted = true;   /* placeholder: the bound receivers validate */
+            } else {
+                // No other case.
             }
         } else {
             accepted = true;       /* unknown here: forward, receivers validate */
@@ -795,6 +803,8 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
             return;
         }
         rpc_enqueue(s, from_peer, ev);
+    } else {
+        // No other case.
     }
 }
 
@@ -818,6 +828,8 @@ static std::string mirror_peer_ip(const struct sockaddr* sa) {
         } else {
             inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf));
         }
+    } else {
+        // No other case.
     }
     return std::string(buf);
 }
@@ -891,6 +903,8 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         ev->net_id  = 0;
         ev->peer_id = peer->id;
         s->event_queue.push(ev);
+    } else {
+        // No other case.
     }
 }
 
@@ -911,6 +925,8 @@ static void tcp_consume(AimlMirrorSession* s, AimlMirrorPeer* peer) {
     else if (peer->rx_off > 0) {
         peer->rx.erase(peer->rx.begin(), peer->rx.begin() + static_cast<long>(peer->rx_off));
         peer->rx_off = 0;
+    } else {
+        // No other case.
     }
 }
 
@@ -1644,7 +1660,9 @@ void aiml_mirror_session_set_rpc_target(void* session, void* obj, const char* me
     if      (strcmp(target, "owner") == 0)  { t = 0; }
     else if (strcmp(target, "server") == 0) { t = 1; }
     else if (strcmp(target, "all") == 0)    { t = 2; }
-    else if (strcmp(target, "others") == 0) { t = 3; }
+    else if (strcmp(target, "others") == 0) { t = 3; } else {
+        // No other case.
+    }
     if (t < 0) {
         fprintf(stderr, "[mirror] set_rpc_target: unknown target '%s' (owner|server|all|others)\n", target);
         return;

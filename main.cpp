@@ -75,7 +75,9 @@ int main(int argc, char** argv) {
             else if (levelStr == "INFO") { logLevel = LogLevel::INFO; }
             else if (levelStr == "WARN") { logLevel = LogLevel::WARNING; }
             else if (levelStr == "ERROR") { logLevel = LogLevel::ERROR; }
-            else if (levelStr == "VERBOSE") { logLevel = LogLevel::VERBOSE; }
+            else if (levelStr == "VERBOSE") { logLevel = LogLevel::VERBOSE; } else {
+                // No other case.
+            }
         } else if (arg == "-r" || arg == "--run") {
             runMode = true;
         } else if (arg == "--emit-main") {

@@ -154,6 +154,8 @@ bool RootState::OnScalar(const std::string& value, const std::string& tag) {
             // ABI value ("C") comes as the scalar on the same line.
             // Do NOT push yet — wait for the value in the branch below.
             return true;
+        } else {
+            // No other case.
         }
 
         // spec/49 §2a, applied to the TOP level: an unknown key

@@ -118,6 +118,8 @@ public:
                 else { done_ = true; }
             } else if (rc != Z_OK && rc != Z_BUF_ERROR) {
                 return -1;
+            } else {
+                // No other case.
             }
         }
         return static_cast<long>((n - z_.avail_out));
@@ -148,7 +150,9 @@ public:
             pos_ = len_ - s_.avail_in;
             if (rc == LZMA_STREAM_END) { done_ = true; }
             else if (rc != LZMA_OK) { return -1; }
-            else if (action == LZMA_FINISH && s_.avail_out == n) { return -1; }   // truncated
+            else if (action == LZMA_FINISH && s_.avail_out == n) { return -1; } else {
+                // No other case.
+            }   // truncated
         }
         return static_cast<long>((n - s_.avail_out));
     }
@@ -299,7 +303,9 @@ void pax_records(const std::string& data, std::string& path, std::string& link, 
             std::string value = rec.substr(eq + 1);
             if (key == "path") { path = value; }
             else if (key == "linkpath") { link = value; }
-            else if (key == "size") { size = strtoull(value.c_str(), nullptr, 10); has_size = true; }
+            else if (key == "size") { size = strtoull(value.c_str(), nullptr, 10); has_size = true; } else {
+                // No other case.
+            }
         }
         at += len;
     }
@@ -354,7 +360,9 @@ private:
             if (!read_data(size, data)) { return kCorrupt; }
             if (type == 'L') { long_name_ = text(reinterpret_cast<const unsigned char*>(data.data()), data.size()); }
             else if (type == 'K') { long_link_ = text(reinterpret_cast<const unsigned char*>(data.data()), data.size()); }
-            else if (type == 'x') { pax_records(data, pax_path_, pax_link_, pax_size_, pax_has_size_); }
+            else if (type == 'x') { pax_records(data, pax_path_, pax_link_, pax_size_, pax_has_size_); } else {
+                // No other case.
+            }
             return kOk;                                     // 'g' (global) is skipped
         }
         std::string name = text(h, 100);
@@ -523,6 +531,8 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             if (at >= long_names.size()) { rc = kCorrupt; break; }
             const size_t end = long_names.find('\n', at);
             name = long_names.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        } else {
+            // No other case.
         }
         if (!name.empty() && name.back() == '/') { name.pop_back(); }   // GNU terminator
         if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) { rc = kUnsafe; break; }

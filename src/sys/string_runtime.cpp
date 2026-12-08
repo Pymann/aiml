@@ -304,6 +304,8 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
         for (int32_t i = 0; i < lst->size; ++i) {
             aiml_free_iface_elem(base + static_cast<int64_t>(i) * elemSize, serNodesCount);
         }
+    } else {
+        // No other case.
     }
     if (lst->data && aiml_trace_fre()) {
         fprintf(stderr, "[FRE] %-10s h=%p rc=%d  (elemKind=%d size=%d)\n", "LDATA", lst->data, elemKind, elemKind, lst->size);
@@ -435,6 +437,8 @@ extern "C" void* aiml_list_handle_copy(void* src, int64_t elemSize, int32_t elem
         for (int32_t i = 0; i < n; ++i) {
             if (e[i]) { ++(*reinterpret_cast<int32_t*>(static_cast<char*>(e[i]) - 8)); }
         }
+    } else {
+        // No other case.
     }
     return h;
 }
@@ -530,6 +534,8 @@ extern "C" void aiml_map_free(void* map_ptr, int32_t keyKind, int64_t keyStride,
                 char* const v = *reinterpret_cast<char**>(valBase + static_cast<int64_t>(i) * valStride);
                 aiml_trace_record("map_free3", map_ptr, reinterpret_cast<unsigned long>(v), static_cast<unsigned long>(i), "valK3");
                 if (v != nullptr) { aiml_model_decref(v, valNodes, valNodesCount); }
+            } else {
+                // No other case.
             }
         }
     }
@@ -599,6 +605,8 @@ extern "C" void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valS
         // spec/61 §5.7: shallow copy shares each nested container handle (rc at h-8 for list/map/buffer).
         char* const vb = reinterpret_cast<char*>(d->vals);
         for (int32_t i = 0; i < n; ++i) { void* v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_list_handle_incref(v); } }
+    } else {
+        // No other case.
     }
     return h;
 }

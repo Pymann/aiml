@@ -105,7 +105,9 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
         if (node["new"]) {
             std::string className;
             if (node["new"].IsScalar()) { className = node["new"].as<std::string>(); }
-            else if (node["new"].IsMap() && node["new"].begin()->first.as<std::string>() == "new") {} // Ignore
+            else if (node["new"].IsMap() && node["new"].begin()->first.as<std::string>() == "new") {} else {
+                // No other case.
+            } // Ignore
             
             auto newExpr = std::make_unique<NewExpr>(className);
             for (auto it = node.begin(); it != node.end(); ++it) {
@@ -126,6 +128,8 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
             if (argsNode[0].IsScalar()) { funcName = argsNode[0].as<std::string>(); }
             else if (argsNode[0].IsMap() && argsNode[0].begin()->first.as<std::string>() == "call") {
                 // Should not happen as function name
+            } else {
+                // No other case.
             }
             auto callExpr = std::make_unique<CallExpr>(funcName);
             callExpr->sourceNode = node; // preserve YAML Mark for source location
@@ -274,6 +278,8 @@ std::unique_ptr<Expr> parseInterpolatedString(const std::string& input) {
                       end = i;
                       break;
                  }
+             } else {
+                 // No other case.
              }
         }
         if (end == std::string::npos) { break; } // Malformed

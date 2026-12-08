@@ -209,6 +209,8 @@ struct Analyzer {
             for (auto* cb : t->catchBodies()) { assignIds(cb); }
         } else if (auto* const b = dynamic_cast<const BlockStmt*>(s)) {
             assignIds(b);
+        } else {
+            // No other case.
         }
     }
 
@@ -384,7 +386,11 @@ struct Analyzer {
                             // The source stays live; codegen retains before releasing the old field.
                             else if (ctx.memV3 && ctx.isMemV3ContainerHandle(tyIt->second)) {
                                 sp.transfer = Transfer::Share;
+                            } else {
+                                // No other case.
                             }
+                        } else {
+                            // No other case.
                         }
                     }
                     plan.statements[set] = sp;
@@ -460,6 +466,8 @@ struct Analyzer {
                             if (!indep && !keepBoxOwned && it->second.origin == Origin::Owned) {
                                 it->second.origin = Origin::Unknown;
                             }   // rebound → not provably owned
+                        } else {
+                            // No other case.
                         }
                     }
                 }

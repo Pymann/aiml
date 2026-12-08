@@ -76,7 +76,9 @@ struct BorrowChecker {
         std::string out = ctx.currentSourceFile;
         if (line > 0 && !out.empty()) { out += ":" + std::to_string(line); }
         if (!out.empty()) { out += ": "; }
-        else if (line > 0) { out = "line " + std::to_string(line) + ": "; }
+        else if (line > 0) { out = "line " + std::to_string(line) + ": "; } else {
+            // No other case.
+        }
         if (!fnName.empty()) { out += "(in " + fnName + ") "; }
         return out;
     }
@@ -268,7 +270,11 @@ struct BorrowChecker {
                     // Owning rebind, or an unknown slot (conservative: keep the legacy move so real
                     // owning aggregates not captured in declTypes still diagnose double ownership).
                     if (!src.empty() && src != tb) { markMoved(src, line); }
+                } else {
+                    // No other case.
                 }
+            } else {
+                // No other case.
             }
             // §5.4: re-binding a ref local (set:[r, {at:[C,i]}]) refreshes the borrow → Valid again.
             if (plainTarget && refBorrowOf.count(tb)) {
@@ -561,7 +567,9 @@ void checkOwningCyclesMemV3(const ::CompilerContext& ctx) {
                         "(ptr/shared/container/nested) with no ref<T> to break it — this structure can "
                         "leak (the refcounts never reach 0). Make one back-edge a ref<T> (§5.2).");
                 }
-            } else if (color[v] == 0) { dfs(v); }
+            } else if (color[v] == 0) { dfs(v); } else {
+                // No other case.
+            }
         } }
         color[u] = 2; stack.pop_back();
     };

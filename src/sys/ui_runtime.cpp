@@ -413,7 +413,9 @@ static uint32_t ui_decode_utf8_char(const char*& p) {
         return (static_cast<uint32_t>((b0 & 0x1F)) << 6) | (b1 & 0x3F);
     }
     if ((b0 & 0xF0) == 0xE0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } }
-    else if ((b0 & 0xF8) == 0xF0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } if (*p != 0) { ++p; } }
+    else if ((b0 & 0xF8) == 0xF0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } if (*p != 0) { ++p; } } else {
+        // No other case.
+    }
     return 0;
 }
 
@@ -870,6 +872,8 @@ void aiml_ui_begin(void* win) {
                         it->second.pop_back();
                     }
                 }
+            } else {
+                // No other case.
             }
         }
     }
@@ -1701,7 +1705,9 @@ int32_t aiml_ui_button(const char* label, void* preset) {
         GLuint use_tex = 0;
         if (is_active && st->active_tex) { use_tex = st->active_tex; }
         else if (is_hover && st->hover_tex) { use_tex = st->hover_tex; }
-        else if (st->bg_tex != 0) { use_tex = st->bg_tex; }
+        else if (st->bg_tex != 0) { use_tex = st->bg_tex; } else {
+            // No other case.
+        }
         if (use_tex != 0) {
             push_quad(ix, iy, bw, bh, 0, 0, 1, 1, 0xFFFFFFFFU, use_tex, 1, 0.0F, 0.0F, 0, false);
         } else {

@@ -28,7 +28,9 @@ bool AliasBuilder::OnScalar(const std::string& value, const std::string& /*tag*/
     else if (currentKey == "label")   { node_->label        = value; }
     else if (currentKey == "min")     { node_->minValue     = value; }
     else if (currentKey == "max")     { node_->maxValue     = value; }
-    else if (currentKey == "default") { node_->defaultValue = value; }
+    else if (currentKey == "default") { node_->defaultValue = value; } else {
+        // No other case.
+    }
     expectingKey = true;
     return true;
 }

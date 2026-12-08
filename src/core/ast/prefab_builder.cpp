@@ -191,7 +191,9 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
     /* Phase 6: `binds: TypeName` — this prefab is a view over an instance
      * of TypeName (model or cascade).  Runtime uses it to route child
      * bindings to the right model-instance per prefab-instance. */
-    else if (currentKey == "binds") { prefabNode->binds = value; }
+    else if (currentKey == "binds") { prefabNode->binds = value; } else {
+        // No other case.
+    }
 
     expectingKey = true;
     return true;
