@@ -34,8 +34,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus main as of 2026-12-08 (oculus#5: findings in C-linkage functions of C++ files and of C++ libraries back, three more false positives fixed).
-  OCULUS_PINNED_REF: c53d24e7f63a1858f79b0ee2122bdd4346cc6bfb
+  # Pymann/oculus main as of 2026-12-08: OC-0216 judges errno helpers at their call sites, OC-0237 counts names built by concatenation ("aiml_regex_" + name) as lookups.
+  OCULUS_PINNED_REF: a2d67057afc4ceb34d644870a0a62fd0026ca206
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
 jobs:

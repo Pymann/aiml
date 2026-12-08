@@ -92,7 +92,9 @@ unsigned    g_record_ticks = 0; // opportunistic periodic-check counter
 
 inline int  enabled_cached() { return g_on ? 1 : 0; }
 inline const char* out_file_cached() { return g_file; }
+#ifdef __EMSCRIPTEN__   // only the WASM record path polls the interval (native: timer thread)
 inline long interval_cached() { return g_interval; }
+#endif
 
 uint64_t hash_frames(void* const* fr, int n) {
     uint64_t h = 1469598103934665603ULL;         // FNV-1a

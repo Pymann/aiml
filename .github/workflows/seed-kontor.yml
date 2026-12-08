@@ -1,0 +1,82 @@
+name: Seed kontor (pinned debs)
+
+# One-off / on-demand: push every pinned apt .deb of the masterv2 configs into
+# kontor's generic store, so a cache-less tag release can fetch the LLVM
+# snapshots apt.llvm.org has dropped (spec/68 F68-100e). Run this before (re)cutting
+# a v2 release if the release failed to source an apt pin from kontor.
+#
+# The durable source of a dropped LLVM .deb is the masterv2 Actions apt cache,
+# so this restores that cache first; seed_kontor.py then fills any gap from the
+# mirror / Launchpad and verifies every .deb against its pinned sha256 before
+# upload. Run it on masterv2 (same branch whose cache holds the debs).
+
+on:
+  workflow_dispatch:
+    inputs:
+      best_effort:
+        description: "Keep going (and succeed) even if some pins cannot be sourced"
+        type: boolean
+        default: false
+      retry_release:
+        description: "After a clean seed, re-run the release CI for this tag (blank = don't)"
+        default: "v2.0.0.12"
+
+permissions:
+  contents: read
+  actions: write   # to re-run the release workflow
+
+jobs:
+  seed:
+    runs-on: ubuntu-24.04
+    env:
+      KONTOR_URL: ${{ secrets.KONTOR_URL }}
+      KONTOR_TOKEN: ${{ secrets.KONTOR_TOKEN }}
+      KONTOR_CA: ${{ secrets.KONTOR_CA }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Guard — kontor secrets present
+        run: |
+          if [ -z "${KONTOR_URL:-}" ] || [ -z "${KONTOR_TOKEN:-}" ] || [ -z "${KONTOR_CA:-}" ]; then
+            echo "::error::KONTOR_URL / KONTOR_TOKEN / KONTOR_CA secrets are not set — nothing to seed."
+            exit 1
+          fi
+
+      # So `apt-get download` can still see LLVM snapshots the Ubuntu mirror never had.
+      - name: apt.llvm.org source for the LLVM pins
+        continue-on-error: true
+        run: |
+          m=$(python3 tools/ci/llvm_bump.py current exodus.json) || { echo "no LLVM toolchain pinned"; exit 0; }
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$m main" | sudo tee /etc/apt/sources.list.d/llvm-$m.list
+          sudo apt-get update -qq || true
+
+      # The dropped LLVM debs live here on masterv2; restore so seed_kontor.py reuses them.
+      - name: Restore pinned .deb cache
+        uses: actions/cache/restore@v4
+        with:
+          path: __exodus_cache/apt
+          key: apt-${{ hashFiles('exodus.json', 'exodus2.json', 'exodus-test.json', 'exodus-zim.json', 'exodus-wasm-runtime.json') }}
+          restore-keys: apt-
+
+      - name: Seed kontor with every pinned deb
+        run: |
+          python3 tools/ci/seed_kontor.py \
+            ${{ inputs.best_effort && '--best-effort' || '' }} \
+            exodus.json exodus2.json exodus-test.json exodus-zim.json exodus-wasm-runtime.json
+
+      - name: Re-run the release for the tag
+        if: ${{ success() && inputs.retry_release != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.retry_release }}
+        run: |
+          set -eu
+          runid=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=push&per_page=50" \
+                    --jq "[.workflow_runs[] | select(.head_branch==\"${TAG}\")][0].id")
+          if [ -z "${runid:-}" ] || [ "$runid" = "null" ]; then
+            echo "::warning::no prior release run found for tag ${TAG}; push the tag to start one, or re-run manually."
+            exit 0
+          fi
+          echo "re-running release CI run $runid for tag ${TAG}"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${runid}/rerun"

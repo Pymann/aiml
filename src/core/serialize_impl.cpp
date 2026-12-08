@@ -86,7 +86,6 @@ static llvm::Function* gJwMapI32 (CompilerContext& c){return c.getFunction("aiml
 static llvm::Function* gJwMapI64 (CompilerContext& c){return c.getFunction("aiml_jw_map_i64",voidT(c),{ptrT(c),i8pT(c),i64T(c)});}
 static llvm::Function* gJwMapF32 (CompilerContext& c){return c.getFunction("aiml_jw_map_f32",voidT(c),{ptrT(c),i8pT(c),f32T(c)});}
 static llvm::Function* gJwMapF64 (CompilerContext& c){return c.getFunction("aiml_jw_map_f64",voidT(c),{ptrT(c),i8pT(c),f64T(c)});}
-static llvm::Function* gJwMapBool(CompilerContext& c){return c.getFunction("aiml_jw_map_bool",voidT(c),{ptrT(c),i8pT(c),i32T(c)});}
 static llvm::Function* gJwMapStr (CompilerContext& c){return c.getFunction("aiml_jw_map_str",voidT(c),{ptrT(c),i8pT(c),i8pT(c)});}
 static llvm::Function* gJwDone   (CompilerContext& c){return c.getFunction("aiml_jw_done",i8pT(c),{ptrT(c)});}
 static llvm::Function* gJsonStyleFmt(CompilerContext& c){return c.getFunction("aiml_json_style_format",i8pT(c),{i8pT(c),i32T(c),i8pT(c),i8pT(c),i32T(c),i32T(c)});}
@@ -95,12 +94,6 @@ static llvm::Function* gJsonStyleFmt(CompilerContext& c){return c.getFunction("a
 static llvm::Function* gJrParse    (CompilerContext& c){return c.getFunction("aiml_jr_parse",ptrT(c),{i8pT(c)});}
 static llvm::Function* gJrSub      (CompilerContext& c){return c.getFunction("aiml_jr_sub",ptrT(c),{ptrT(c),i8pT(c)});}
 static llvm::Function* gJrFree     (CompilerContext& c){return c.getFunction("aiml_jr_free",voidT(c),{ptrT(c)});}
-static llvm::Function* gJrI32      (CompilerContext& c){return c.getFunction("aiml_jr_i32",i32T(c),{ptrT(c),i8pT(c)});}
-static llvm::Function* gJrI64      (CompilerContext& c){return c.getFunction("aiml_jr_i64",i64T(c),{ptrT(c),i8pT(c)});}
-static llvm::Function* gJrF32      (CompilerContext& c){return c.getFunction("aiml_jr_f32",f32T(c),{ptrT(c),i8pT(c)});}
-static llvm::Function* gJrF64      (CompilerContext& c){return c.getFunction("aiml_jr_f64",f64T(c),{ptrT(c),i8pT(c)});}
-static llvm::Function* gJrBool     (CompilerContext& c){return c.getFunction("aiml_jr_bool",i32T(c),{ptrT(c),i8pT(c)});}
-static llvm::Function* gJrStr      (CompilerContext& c){return c.getFunction("aiml_jr_str",i8pT(c),{ptrT(c),i8pT(c)});}
 static llvm::Function* gJrArrLen   (CompilerContext& c){return c.getFunction("aiml_jr_arr_len",i32T(c),{ptrT(c),i8pT(c)});}
 static llvm::Function* gJrArrI32   (CompilerContext& c){return c.getFunction("aiml_jr_arr_i32",i32T(c),{ptrT(c),i8pT(c),i32T(c)});}
 static llvm::Function* gJrArrI64   (CompilerContext& c){return c.getFunction("aiml_jr_arr_i64",i64T(c),{ptrT(c),i8pT(c),i32T(c)});}

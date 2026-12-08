@@ -19,6 +19,7 @@
 #include <cstring>
 #include <cstdint>
 #include "../sys/string_runtime.h"
+#include "../sys/checked_alloc.h"
 
 // ── Internal struct mirrors ───────────────────────────────────────────────────
 
@@ -39,7 +40,7 @@ struct AimlCode {
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
 static AimlList* aiml_list_new(int capacity) {
-    AimlList* l = (AimlList*)malloc(sizeof(AimlList));
+    AimlList* l = (AimlList*)aiml_xmalloc(sizeof(AimlList));
     l->size = 0;
     l->capacity = capacity < 4 ? 4 : capacity;
     l->data = (char**)malloc(sizeof(char*) * l->capacity);
@@ -52,30 +53,6 @@ static void aiml_list_push_borrow(AimlList* l, char* s) {
         l->data = (char**)realloc(l->data, sizeof(char*) * l->capacity);
     }
     l->data[l->size++] = s;  // borrowed pointer; caller keeps ownership
-}
-
-// Concatenate all strings in list with '\n' separator. Caller must release
-// via aiml_str_decref (or, when stored in an AIML variable, automatic).
-static char* aiml_list_concat(AimlList* l) {
-    if (!l || l->size == 0) { return aiml_str_alloc(0); }
-    size_t total = 0;
-    for (int i = 0; i < l->size; i++) {
-        if (l->data[i]) { total += strlen(l->data[i]) + 1; }  // +1 for '\n'
-    }
-    if (total == 0) { return aiml_str_alloc(0); }
-    // aiml_str_alloc(total) gives `total` writable bytes + trailing \0.
-    char* buf = aiml_str_alloc(total);
-    char* p = buf;
-    for (int i = 0; i < l->size; i++) {
-        if (!l->data[i]) { continue; }
-        size_t len = strlen(l->data[i]);
-        memcpy(p, l->data[i], len);
-        p += len;
-        *p++ = '\n';
-    }
-    // Note: we wrote `total` bytes ending with '\n'; aiml_str_alloc already
-    // null-terminated at offset `total`, so the result is properly \0-terminated.
-    return buf;
 }
 
 // ── Public C API ──────────────────────────────────────────────────────────────
@@ -220,7 +197,7 @@ void* aiml_code_merge(void* a_raw, void* b_raw) {
     if (a->data_chunks) { for (int i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
     if (b->data_chunks) { for (int i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
 
-    AimlCode* result = (AimlCode*)malloc(sizeof(AimlCode));
+    AimlCode* result = (AimlCode*)aiml_xmalloc(sizeof(AimlCode));
     result->id          = a->id;
     result->start_call  = a->start_call;
     result->code_chunks = cc;
@@ -244,7 +221,7 @@ void* aiml_code_from_string(const char* src, const char* start, int8_t new_ctx) 
     aiml_list_push_borrow(cc, aiml_str_dup(src));
     AimlList* dc = aiml_list_new(1);
 
-    AimlCode* c    = (AimlCode*)malloc(sizeof(AimlCode));
+    AimlCode* c    = (AimlCode*)aiml_xmalloc(sizeof(AimlCode));
     c->id          = aiml_str_dup("from_string");
     if (start && start[0] != '\0') {
         std::string sc = std::string("{\"call\":[\"") + start + "\"]}";
