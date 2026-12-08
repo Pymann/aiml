@@ -2600,7 +2600,7 @@ extern "C" const char* aiml_last_thrown_message(void);
 
 int AIMLCompiler::jitRun() {
     // No program arguments: argv[0] only.
-    static char* dummyArgv[] = { static_cast<char*>("aiml_jit"), nullptr };
+    static char* dummyArgv[] = { const_cast<char*>("aiml_jit"), nullptr };
     return jitRun(1, dummyArgv);
 }
 
