@@ -153,7 +153,7 @@ bool ExpressionBuilder::OnScalar(const std::string& value, const std::string& ta
         if (tag == "!" || value.find("${") != std::string::npos) {
             pendingListLiteral->elements.push_back(
                 value.find("${") != std::string::npos ? parseInterpolatedString(value)
-                                                      : std::unique_ptr<Expr>(new LiteralExpr(value, "string")));
+                                                      : std::make_unique<LiteralExpr>(value, "string"));
         }
         else if (value == "null") {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>("null", "null"));

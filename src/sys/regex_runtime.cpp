@@ -88,7 +88,7 @@ struct Node {
 };
 using NodeP = std::unique_ptr<Node>;
 
-NodeP make(Node::Kind k) { NodeP n(new Node); n->kind = k; return n; }
+NodeP make(Node::Kind k) { NodeP n = std::make_unique<Node>(); n->kind = k; return n; }
 
 class Parser {
 public:

@@ -208,15 +208,15 @@ private:
 std::unique_ptr<Input> open_any(const char* path) {
     FILE* const f = fopen(path, "rbe");
     if (f == nullptr) { return nullptr; }
-    std::unique_ptr<Input> raw(new FileInput(f));
+    std::unique_ptr<Input> raw = std::make_unique<FileInput>(f);
     unsigned char magic[6] = {0};
     long n = raw->read(magic, sizeof(magic));
     if (n < 0) { return nullptr; }
-    std::unique_ptr<Input> file(new Rewound(std::move(raw), magic, static_cast<size_t>(n)));
-    if (n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b) { return std::unique_ptr<Input>(new GzipInput(std::move(file))); }
-    if (n >= 6 && memcmp(magic, "\xFD" "7zXZ\0", 6) == 0) { return std::unique_ptr<Input>(new XzInput(std::move(file))); }
+    std::unique_ptr<Input> file = std::make_unique<Rewound>(std::move(raw), magic, static_cast<size_t>(n));
+    if (n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b) { return std::make_unique<GzipInput>(std::move(file)); }
+    if (n >= 6 && memcmp(magic, "\xFD" "7zXZ\0", 6) == 0) { return std::make_unique<XzInput>(std::move(file)); }
     if (n >= 4 && magic[0] == 0x28 && magic[1] == 0xB5 && magic[2] == 0x2F && magic[3] == 0xFD) {
-        return std::unique_ptr<Input>(new ZstdInput(std::move(file)));
+        return std::make_unique<ZstdInput>(std::move(file));
     }
     return file;
 }
