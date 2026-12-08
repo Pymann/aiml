@@ -25,3 +25,13 @@ extern "C" {
     // spec/23 §5.6: what the environment must bring along; "" = everything there.
     char* aiml_sys_require_tools(const char* spec);
 }
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of process_runtime.cpp that compiled AIML code calls by name. */
+void* aiml_process_spawn_opts(void* argvList, const char* cwd, void* env, int32_t shell, int32_t timeout, int32_t capture, const char* stdin_path, const char* stdout_path, const char* stderr_path, int32_t detach, const char* status_file, int32_t env_empty_inherits);
+#ifdef __cplusplus
+}
+#endif
+

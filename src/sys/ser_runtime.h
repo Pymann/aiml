@@ -274,3 +274,13 @@ void    aiml_ser_dump(const void*          obj,
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of ser_runtime.cpp that compiled AIML code calls by name. */
+void aiml_ser_deep_copy_replace(void* dst, const void* src, const AimlTypeNode* nodes, int32_t n_nodes);
+#ifdef __cplusplus
+}
+#endif
+

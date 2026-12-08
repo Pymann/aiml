@@ -14,6 +14,7 @@
  *     (cosmos doc/spec/94 §94.3 S3), so it has to go over the channel.
  */
 
+#include "ssh_runtime.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

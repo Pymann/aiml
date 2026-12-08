@@ -20,3 +20,15 @@ extern "C" void aiml_fptable_update(int32_t func_idx, int32_t version, void* fn_
 // Saves and restores the caller's active context/engine around the inner JIT run.
 // Returns the exit code of the isolated program.
 extern "C" int32_t aiml_isolated_exec(void* raw);
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of exec_impl.cpp that compiled AIML code calls by name. */
+int32_t aiml_lib_load(void* raw);
+int32_t aiml_lib_count(void);
+int32_t aiml_exec_code_policy(void* raw, int32_t clearance, int32_t create_level, int32_t replace_level);
+#ifdef __cplusplus
+}
+#endif
+

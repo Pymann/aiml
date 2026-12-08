@@ -267,3 +267,18 @@ void  aiml_fs_options_set_cache_max_age(void* opts, int32_t max_age);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of http_runtime.cpp that compiled AIML code calls by name. */
+char* aiml_http_req_client_ip(void* req_ptr);
+void aiml_http_server_set_timeout(void* srv_ptr, int32_t secs);
+void aiml_http_server_set_max_connections(void* srv_ptr, int32_t n);
+void aiml_http_server_set_rate_limit(void* srv_ptr, int32_t max_per_window, int32_t window_secs);
+void aiml_http_server_secure_headers(void* srv_ptr, int32_t hsts);
+void aiml_http_resp_set_cookie(void* resp, const char* name, const char* value, int32_t max_age, const char* same_site);
+#ifdef __cplusplus
+}
+#endif
+

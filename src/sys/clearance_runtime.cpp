@@ -13,6 +13,7 @@
 // In a restricted session the call is not reachable — `sys` is closed as a
 // namespace (F65-35), the guard from §5 rejects it with `clearance-builtin`.  A
 // script that could export itself would set its own level.
+#include "clearance_runtime.h"
 #include <string>
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/DynamicLibrary.h>

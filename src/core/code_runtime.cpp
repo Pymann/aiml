@@ -12,6 +12,7 @@
 //     → matches code_impl.cpp getStructType() = { i8*, i8*, i8*, i8*, i8 }
 //     → on x86-64: offsets 0, 8, 16, 24, 32 (sizeof = 40 with 7 bytes padding)
 
+#include "code_runtime.h"
 #include <string>
 #include <set>
 #include <mutex>

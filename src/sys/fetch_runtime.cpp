@@ -12,6 +12,7 @@
 // (spec/32_2 F32-2-60…F32-2-65): the general form for a browser client of a
 // REST API — any method, "Name: value" header lines, a text body; the body
 // comes back whatever the status, the status from fetch_status().
+#include "fetch_runtime.h"
 #include "string_runtime.h"   // aiml_str_dup — refcounted result
 #include <cstdlib>
 #include <cstring>

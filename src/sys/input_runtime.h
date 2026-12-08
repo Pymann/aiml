@@ -133,3 +133,28 @@ void    aiml_input_drag_set_threshold(float px);     /* min pixels to start drag
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of input_runtime.cpp that compiled AIML code calls by name. */
+void aiml_input_post_mouse_move(float x, float y);
+void aiml_input_post_mouse_down(int32_t btn);
+void aiml_input_post_mouse_up(int32_t btn);
+void aiml_input_post_mouse_move_pending(float x, float y);
+void aiml_input_post_mouse_down_pending(int32_t btn);
+void aiml_input_post_mouse_up_pending(int32_t btn);
+void aiml_input_post_touch_cancel(void);
+void aiml_input_post_scroll(float dx, float dy);
+void aiml_input_post_focus_lost(void);
+int32_t aiml_input_is_key_name(const char* name);
+void aiml_input_post_key_down(const char* name);
+void aiml_input_post_key_repeat(const char* name);
+void aiml_input_post_key_up(const char* name);
+void aiml_input_post_text(const char* s);
+const char* aiml_input_clipboard_get(void);
+void aiml_input_clipboard_set(const char* s);
+#ifdef __cplusplus
+}
+#endif
+

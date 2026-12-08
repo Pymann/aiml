@@ -387,3 +387,19 @@ void        aiml_prefab_sync_to_model(void* inst_ptr);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Entry points of prefab_runtime.cpp that compiled AIML code calls by name. */
+int64_t aiml_cascade_row_count(const char* cascade_name, int32_t start_op, int32_t end_op);
+int32_t aiml_cascade_row_at(const char* cascade_name, int64_t k, int32_t start_op, int32_t end_op, void* out_list);
+int32_t aiml_cascade_describe(const char* cascade_name, const void* opcodes, int32_t opc_len, void* out_list);
+int32_t aiml_cascade_type_range(const char* type_name, void* out_list);
+const char* aiml_focused_copy_text(void);
+void aiml_prefab_trace_hits(int32_t on);
+const char* aiml_prefab_last_hit(void);
+#ifdef __cplusplus
+}
+#endif
+

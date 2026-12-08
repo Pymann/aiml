@@ -10,6 +10,7 @@
 //         String values are stored as owned RC references (aiml_str_dup) and handed out as
 //         BORROWS (get) — a binding local increfs them, so they stay valid after a later put/remove.
 // A missing key reads as 0 / 0.0 / "" (immortal empty string), never as null.
+#include "hashmap_runtime.h"
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>

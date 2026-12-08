@@ -17,6 +17,7 @@
 //
 // Invalid ranges never read out of bounds: they yield an empty buffer / -1.
 
+#include "bytes_runtime.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

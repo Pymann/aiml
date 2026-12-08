@@ -17,6 +17,7 @@
 // the browser (createImageBitmap / canvas / toBlob), where WebP is native and the
 // C++ codecs are stubbed out.
 
+#include "art_runtime.h"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
