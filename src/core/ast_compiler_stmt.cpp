@@ -294,7 +294,7 @@ void coerceOrStoreFieldDefault(CompilerContext& ctx,
 
 // Slots survive compile-time consume/release: ownership is represented by a zero
 // value at runtime, so a pad remains correct on all incoming paths.
-static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop& drop);
+static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop& it);
 static void resetTemp(CompilerContext& ctx, const CompilerContext::StatementTemp& temp) {
     static_cast<void>(ctx.builder.CreateStore(llvm::Constant::getNullValue(temp.storedType), temp.drop.addr));
 }

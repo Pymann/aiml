@@ -56,7 +56,6 @@ static void      material_apply_uniforms(Material* m, GLuint prog);
 static Material* material_find(const char* name);
 static void      register_material_def(const char* name, const char* shader_path,
                                        const char* uniforms_json);
-extern "C" int32_t aiml_input_mouse_button(int32_t btn);
 extern "C" float       aiml_input_drag_origin_x(int32_t btn);
 extern "C" float       aiml_input_drag_origin_y(int32_t btn);
 extern "C" int32_t     aiml_input_mouse_button(int32_t b);

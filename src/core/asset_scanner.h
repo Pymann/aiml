@@ -43,9 +43,9 @@ public:
 
     // Lookup helpers (used by builtin_registry for compile-time validation
     // and by asset_runtime at runtime).
-    bool        has_stem(AssetKind kind, const std::string& stem) const;
-    const char* lookup_rel_path(AssetKind kind, const std::string& stem) const;
-    const char* lookup_abs_path(AssetKind kind, const std::string& stem) const;
+    bool        has_stem(AssetKind k, const std::string& stem) const;
+    const char* lookup_rel_path(AssetKind k, const std::string& stem) const;
+    const char* lookup_abs_path(AssetKind k, const std::string& stem) const;
     // Does any kind contain this stem?  Used for "did you mean"-style hints.
     bool        any_kind_has_stem(const std::string& stem) const;
     // Returns true if `path` lies under any scan root (used to detect
@@ -55,7 +55,7 @@ public:
 
     // Test/debug helpers.
     void                                clear();
-    size_t                              count(AssetKind kind) const;
+    size_t                              count(AssetKind k) const;
     static AssetKind                    classify(const std::string& filename);
     static const char*                  kind_name(AssetKind k);
     // spec/74: a kind named on a `uses_assets` decorator — "texture".."mesh",
