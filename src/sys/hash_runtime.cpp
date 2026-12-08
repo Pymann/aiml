@@ -45,26 +45,29 @@ static AimlHashBuffer* make_hash_buffer(const uint8_t* bytes, int32_t len) {
 }
 
 /* Run OpenSSL EVP digest on a null-terminated string → hex string */
-static char* evp_hex(const EVP_MD* md, const char* s) {
+/* Digest of `len` bytes into `digest`; the length, or 0 when OpenSSL fails
+ * (no context memory, a digest the provider does not offer). */
+static uint32_t evp_digest(const EVP_MD* md, const void* data, size_t len, uint8_t* digest) {
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
-    EVP_DigestInit_ex(ctx, md, nullptr);
-    EVP_DigestUpdate(ctx, s, strlen(s));
-    uint8_t digest[EVP_MAX_MD_SIZE];
+    if (ctx == nullptr) { return 0; }
     uint32_t dlen = 0;
-    EVP_DigestFinal_ex(ctx, digest, &dlen);
+    const bool ok = EVP_DigestInit_ex(ctx, md, nullptr) == 1 &&
+                    (len == 0 || EVP_DigestUpdate(ctx, data, len) == 1) &&
+                    EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
     EVP_MD_CTX_free(ctx);
+    return ok ? dlen : 0;
+}
+
+static char* evp_hex(const EVP_MD* md, const char* s) {
+    uint8_t digest[EVP_MAX_MD_SIZE];
+    const uint32_t dlen = evp_digest(md, s, strlen(s), digest);
     return to_hex(digest, dlen);
 }
 
 /* Run OpenSSL EVP digest → raw AimlHashBuffer */
 static void* evp_raw(const EVP_MD* md, const char* s) {
-    EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
-    EVP_DigestInit_ex(ctx, md, nullptr);
-    EVP_DigestUpdate(ctx, s, strlen(s));
     uint8_t digest[EVP_MAX_MD_SIZE];
-    uint32_t dlen = 0;
-    EVP_DigestFinal_ex(ctx, digest, &dlen);
-    EVP_MD_CTX_free(ctx);
+    const uint32_t dlen = evp_digest(md, s, strlen(s), digest);
     return make_hash_buffer(digest, static_cast<int32_t>(dlen));
 }
 
@@ -348,13 +351,9 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); } else {
         // No other case.
     }
-    EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
-    EVP_DigestInit_ex(ctx, md, nullptr);
-    if (data != nullptr && len > 0) { EVP_DigestUpdate(ctx, data, static_cast<size_t>(len)); }
     uint8_t digest[EVP_MAX_MD_SIZE];
-    uint32_t dlen = 0;
-    EVP_DigestFinal_ex(ctx, digest, &dlen);
-    EVP_MD_CTX_free(ctx);
+    const size_t n = (data != nullptr && len > 0) ? static_cast<size_t>(len) : 0;
+    const uint32_t dlen = evp_digest(md, data, n, digest);
     return to_hex(digest, dlen);
 }
 

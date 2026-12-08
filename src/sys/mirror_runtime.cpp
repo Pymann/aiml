@@ -128,7 +128,7 @@ static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     static_cast<void>(fsync(STDERR_FILENO));
     struct sigaction sa = {};
     sa.sa_handler = SIG_DFL;
-    sigaction(sig, &sa, nullptr);
+    static_cast<void>(sigaction(sig, &sa, nullptr));
     raise(sig);
 }
 
@@ -138,9 +138,9 @@ static void aiml_install_crash_handler() {
     sa.sa_sigaction = aiml_crash_handler;
     sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
     static_cast<void>(sigemptyset(&sa.sa_mask));
-    sigaction(SIGSEGV, &sa, nullptr);
-    sigaction(SIGABRT, &sa, nullptr);
-    sigaction(SIGBUS,  &sa, nullptr);
+    static_cast<void>(sigaction(SIGSEGV, &sa, nullptr));
+    static_cast<void>(sigaction(SIGABRT, &sa, nullptr));
+    static_cast<void>(sigaction(SIGBUS,  &sa, nullptr));
 }
 }  // namespace
 #endif // !__EMSCRIPTEN__
@@ -841,15 +841,15 @@ static std::string mirror_peer_ip(const struct sockaddr* sa) {
     if (sa == nullptr) { return std::string(); }
     if (sa->sa_family == AF_INET) {
         const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-        inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf));
+        static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
     } else if (sa->sa_family == AF_INET6) {
         const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
         if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
             struct in_addr v4{};
             memcpy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
-            inet_ntop(AF_INET, &v4, buf, sizeof(buf));
+            static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
         } else {
-            inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf));
+            static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
         }
     } else {
         // No other case.

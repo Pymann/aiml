@@ -21,7 +21,7 @@ extern "C" int64_t time_mono_ms() {
     return (int64_t)emscripten_get_now();
 #else
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &ts));
     return static_cast<int64_t>(ts.tv_sec) * 1000 + static_cast<int64_t>(ts.tv_nsec) / 1000000;
 #endif
 }

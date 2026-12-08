@@ -646,10 +646,8 @@ void* aiml_gl_load_texture(const char* path) {
     // (stb cannot do WebP; hence format-detecting instead of stbi_load(path)).
     FILE* const fp = fopen(path, "rb");
     if (fp == nullptr) { fprintf(stderr, "[aiml_gl] load_texture: cannot open %s\n", path); return nullptr; }
-    fseek(fp, 0, SEEK_END);
-    const long flen = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    if (flen <= 0) { static_cast<void>(fclose(fp)); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
+    const long flen = (fseek(fp, 0, SEEK_END) == 0) ? ftell(fp) : -1;
+    if (flen <= 0 || fseek(fp, 0, SEEK_SET) != 0) { static_cast<void>(fclose(fp)); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
     std::vector<uint8_t> bytes(static_cast<size_t>(flen));
     const size_t rd = fread(bytes.data(), 1, static_cast<size_t>(flen), fp);
     static_cast<void>(fclose(fp));

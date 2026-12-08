@@ -240,7 +240,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     char ts[32] = {0};
     const time_t now = time(nullptr);
     struct tm tmv; localtime_r(&now, &tmv);
-    strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv);
+    static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv));
     std::string txt; txt.reserve(4096);
     char line[512];
     snprintf(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"

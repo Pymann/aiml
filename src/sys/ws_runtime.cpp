@@ -619,7 +619,7 @@ static const size_t kMaxPendingHandshakes = 64;
 
 static int64_t ws_mono_ms() {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &ts));
     return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
 }
 
@@ -1243,10 +1243,10 @@ extern "C" char* aiml_ws_recv(void* p) {
                 return out;
             }
             case 0x8:  // close — echo close frame, return null
-                ws_send_frame(ws, 0x8, "", 0, ws->is_client_side);
+                static_cast<void>(ws_send_frame(ws, 0x8, "", 0, ws->is_client_side));
                 free(payload); return nullptr;
             case 0x9:  // ping → auto-pong
-                ws_send_frame(ws, 0xA, payload, len, ws->is_client_side);
+                static_cast<void>(ws_send_frame(ws, 0xA, payload, len, ws->is_client_side));
                 free(payload); continue;
             case 0xA:  // pong — discard
                 free(payload); continue;
@@ -1279,11 +1279,11 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
                 if (out_len != nullptr) { *out_len = static_cast<int32_t>(len); }
                 return payload;
             case 0x8:  // close
-                ws_send_frame(ws, 0x8, "", 0, ws->is_client_side);
+                static_cast<void>(ws_send_frame(ws, 0x8, "", 0, ws->is_client_side));
                 ws_err(ws, "peer sent close", 0);
                 free(payload); return nullptr;
             case 0x9:  // ping → auto-pong
-                ws_send_frame(ws, 0xA, payload, len, ws->is_client_side);
+                static_cast<void>(ws_send_frame(ws, 0xA, payload, len, ws->is_client_side));
                 free(payload); continue;
             case 0xA:  // pong — discard
                 free(payload); continue;
@@ -1401,7 +1401,7 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
         if (errno != EINTR) { ws_err(ws, "poll failed", errno); return -1; }
         if (timeout_ms > 0) {                     // signal, not loss
             struct timespec t1;
-            clock_gettime(CLOCK_MONOTONIC, &t1);
+            static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &t1));
             const long weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
             rest = static_cast<int>((timeout_ms - weg));
             if (rest <= 0) { return 0; }

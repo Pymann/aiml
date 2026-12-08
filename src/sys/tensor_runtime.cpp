@@ -2563,42 +2563,45 @@ static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len)
     return s;
 }
 
-static void aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
+static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
     unsigned char b[4];
     b[0] = static_cast<unsigned char>((v & 0xFF));
     b[1] = static_cast<unsigned char>(((v >> 8) & 0xFF));
     b[2] = static_cast<unsigned char>(((v >> 16) & 0xFF));
     b[3] = static_cast<unsigned char>(((v >> 24) & 0xFF));
-    EVP_DigestUpdate(ctx, b, sizeof(b));
+    return EVP_DigestUpdate(ctx, b, sizeof(b)) == 1;
 }
 
+// nullptr when OpenSSL fails at any step: a digest over part of the tensor
+// would look valid and compare unequal for no visible reason.
 char* aiml_tensor_sha256(void* tv) {
     auto* const t = static_cast<AimlTensor*>(tv);
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     if (ctx == nullptr) { return nullptr; }
 
-    EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr);
+    bool ok = EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) == 1;
 
     const char magic[] = "AIML_TENSOR_SHA256_V1";
-    EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1);
+    ok = ok && EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1) == 1;
 
     if (t == nullptr) {
-        aiml_tensor_digest_i32(ctx, -1);
+        ok = ok && aiml_tensor_digest_i32(ctx, -1);
     } else {
-        aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim));
-        aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size));
+        ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim));
+        ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size));
         for (int32_t i = 0; i < t->ndim; ++i) {
-            aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i]));
+            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i]));
         }
         if (t->data != nullptr && t->size > 0) {
-            EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float));
+            ok = ok && EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float)) == 1;
         }
     }
 
     unsigned char digest[EVP_MAX_MD_SIZE];
     uint32_t dlen = 0;
-    EVP_DigestFinal_ex(ctx, digest, &dlen);
+    ok = ok && EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
     EVP_MD_CTX_free(ctx);
+    if (!ok) { return nullptr; }
     return aiml_tensor_digest_to_hex(digest, dlen);
 }
 

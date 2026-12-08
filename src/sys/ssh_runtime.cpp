@@ -346,12 +346,14 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
     int32_t p = port > 0 ? port : 22;
     long tmo = timeout_ms > 0 ? timeout_ms / 1000 : 10;
     if (tmo < 1) { tmo = 1; }
-    ssh_options_set(sess->s, SSH_OPTIONS_HOST, host);
-    ssh_options_set(sess->s, SSH_OPTIONS_PORT, &p);
-    ssh_options_set(sess->s, SSH_OPTIONS_USER, user);
-    ssh_options_set(sess->s, SSH_OPTIONS_TIMEOUT, &tmo);
+    // A rejected option (a host or user libssh cannot parse) must not leave a
+    // default in place: the session would connect somewhere else, or as someone else.
+    const bool options_ok = ssh_options_set(sess->s, SSH_OPTIONS_HOST, host) == SSH_OK &&
+                            ssh_options_set(sess->s, SSH_OPTIONS_PORT, &p) == SSH_OK &&
+                            ssh_options_set(sess->s, SSH_OPTIONS_USER, user) == SSH_OK &&
+                            ssh_options_set(sess->s, SSH_OPTIONS_TIMEOUT, &tmo) == SSH_OK;
 
-    if (ssh_connect(sess->s) != SSH_OK) {
+    if (!options_ok || ssh_connect(sess->s) != SSH_OK) {
         note_err(sess);
         fprintf(stderr, "[ssh] connect %s:%d failed: %s\n", host, p, sess->err.c_str());
         ssh_free(sess->s);

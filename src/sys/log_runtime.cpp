@@ -70,7 +70,7 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
     struct tm tm_buf;
     localtime_r(&now, &tm_buf);
     char ts[20];
-    strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf);
+    static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf));
 
     const char* const tag = level_tag(lvl);
 

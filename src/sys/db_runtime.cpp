@@ -398,7 +398,7 @@ static bool store_typed_assign_value(AimlStore* s, int32_t idx, const void* elem
 
 static bool store_wal_replay(AimlStore* s) {
     if (s->wal_fd < 0) { return true; }
-    lseek(s->wal_fd, 0, SEEK_SET);
+    static_cast<void>(lseek(s->wal_fd, 0, SEEK_SET));
 
     uint8_t op{};
     while (read(s->wal_fd, &op, 1) == 1) {
@@ -742,7 +742,7 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
         struct stat ws;
         fstat(s->wal_fd, &ws);
         if (ws.st_size > 0) { store_wal_replay(s); }
-        lseek(s->wal_fd, 0, SEEK_END);
+        static_cast<void>(lseek(s->wal_fd, 0, SEEK_END));
     }
 
     g_persistent_stores_by_name[registry_key] = s;
@@ -780,7 +780,7 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
             delete s;
             return nullptr;
         }
-        lseek(s->wal_fd, 0, SEEK_END);
+        static_cast<void>(lseek(s->wal_fd, 0, SEEK_END));
     }
 
     g_persistent_stores_by_name[registry_key] = s;
@@ -1776,7 +1776,7 @@ static int32_t kv_live_count(AimlKv* kv) {
 
 // Fallback route: build the index with read() if there is no mmap.
 static void kv_wal_replay_fd(AimlKv* kv) {
-    lseek(kv->wal_fd, (off_t)sizeof(AimlKvWalHeader), SEEK_SET);
+    static_cast<void>(lseek(kv->wal_fd, (off_t)sizeof(AimlKvWalHeader), SEEK_SET));
     off_t last_good_pos = (off_t)sizeof(AimlKvWalHeader);
     while (true) {
         uint8_t op{};
@@ -2908,7 +2908,7 @@ static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
 
 static void vec_wal_replay(AimlVecStore* vs) {
     if (vs->wal_fd < 0) { return; }
-    lseek(vs->wal_fd, 0, SEEK_SET);
+    static_cast<void>(lseek(vs->wal_fd, 0, SEEK_SET));
     const size_t emb_bytes = static_cast<size_t>(vs->dims) * sizeof(float);
     std::vector<float> buf(static_cast<size_t>(vs->dims));
     uint32_t tag{};
@@ -2944,7 +2944,7 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
     if (fd >= 0) {
         vs->wal_fd = fd;
         vec_wal_replay(vs);
-        lseek(fd, 0, SEEK_END); // append mode
+        static_cast<void>(lseek(fd, 0, SEEK_END)); // append mode
     }
     g_persistent_vecs_by_name[registry_key] = vs;
     g_persistent_vecs.push_back(vs);
@@ -3088,7 +3088,7 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
     if (fd >= 0) {
         ts->log_fd = fd;
         // Replay: each record = [int64 timestamp][elem_size bytes]
-        lseek(fd, 0, SEEK_SET);
+        static_cast<void>(lseek(fd, 0, SEEK_SET));
         std::vector<uint8_t> buf(static_cast<size_t>(elem_size));
         int64_t ts_val{};
         while (read(fd, &ts_val, sizeof(int64_t)) == (ssize_t)sizeof(int64_t)) {
@@ -3098,7 +3098,7 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
             ts->timestamps.push_back(ts_val);
             ts->count++;
         }
-        lseek(fd, 0, SEEK_END); // append mode
+        static_cast<void>(lseek(fd, 0, SEEK_END)); // append mode
     }
     g_persistent_ts_by_name[registry_key] = ts;
     g_persistent_ts.push_back(ts);
