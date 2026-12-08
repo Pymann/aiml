@@ -3,10 +3,13 @@
 # Proves spec/29_2 §11/§13 — an isolated context runs WITHOUT a JIT.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-[ -f ../../exvenv/bin/activate ] && source ../../exvenv/bin/activate
+# Self-built aiml replaces the retired `exodus` tool (it reads the same
+# exodus-*.json and self-provisions its toolchain). Default to the build-tree
+# binary; the corpus/CI may override $AIML.
+AIML="${AIML:-out/aiml/aiml}"
 LOG_DIR="tests/bundle_socket"
 for n in listener sender; do
-    AIML_MEM_V3=1 exodus build -c tests/bundle_socket/exodus-$n.json > "$LOG_DIR/build_$n.log" 2>&1 \
+    AIML_MEM_V3=1 "$AIML" build -c tests/bundle_socket/exodus-$n.json > "$LOG_DIR/build_$n.log" 2>&1 \
         || { echo "BUILD FAIL $n"; tail -5 "$LOG_DIR/build_$n.log"; exit 1; }
 done
 ./bs_listener > "$LOG_DIR/listener.out" 2>&1 &

@@ -8,13 +8,13 @@ namespace AIML {
 namespace AST {
 
 bool NamespaceBuilder::OnScalar(const std::string& value, const std::string& tag) {
-    if (nsNode->name.empty()) nsNode->name = value;
+    if (nsNode->name.empty()) { nsNode->name = value; }
     return true;
 }
 std::unique_ptr<Node> NamespaceBuilder::finish() { return std::move(nsNode); }
 
 bool ImportBuilder::OnScalar(const std::string& value, const std::string& tag) {
-    if (importNode->path.empty()) importNode->path = value;
+    if (importNode->path.empty()) { importNode->path = value; }
     return true;
 }
 std::unique_ptr<Node> ImportBuilder::finish() { return std::move(importNode); }
@@ -42,11 +42,11 @@ bool ConfigBuilder::OnScalar(const std::string& value, const std::string& tag) {
         return true;
     }
     if (insideConfig) {
-        if (currentKey == "entrypoint") configNode->entryPoint = value;
-        else if (currentKey == "stack_size") configNode->stackSize = std::stoull(value);
-        else if (currentKey == "heap_size") configNode->heapSize = std::stoull(value);
-        else if (currentKey == "target") configNode->target = value;
-        else if (currentKey == "version") configNode->version = value;
+        if (currentKey == "entrypoint") { configNode->entryPoint = value; }
+        else if (currentKey == "stack_size") { configNode->stackSize = std::stoull(value); }
+        else if (currentKey == "heap_size") { configNode->heapSize = std::stoull(value); }
+        else if (currentKey == "target") { configNode->target = value; }
+        else if (currentKey == "version") { configNode->version = value; }
         expectingKey = true;
     }
     return true;

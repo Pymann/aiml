@@ -54,8 +54,16 @@ if [ -n "$MESA" ]; then
 fi
 check "no package is lost or gained" \
   '[ "$(python3 -c "import json;print(len(json.load(open(\"exodus.json\"))[\"apt_packages\"]))")" = "$(python3 -c "import json;print(len(json.load(open(\"exodus.before\"))[\"apt_packages\"]))")" ]'
+# Compare semantically, not byte-for-byte: llvm_bump.py re-serializes with
+# json.dump(indent=4), so inline arrays in the committed configs (e.g. a
+# git_package's setup_commands) are re-flowed onto several lines. That is a
+# formatting change, not a content change. Normalise both sides through the same
+# serializer (json.tool, also indent=4) before filtering the llvm lines, so the
+# check tests intent ("nothing but llvm moved") rather than source whitespace.
+# (Before exodus was retired this passed only because exodus normalised the file
+# on disk first; now the corpus runs against the raw committed configs.)
 check "everything else is as it was (the diff is the bump)" \
-  '[ -z "$(diff <(grep -v -i "llvm\|clang-cpp\|\"digest\"\|\"version\": \"1:" exodus.before) <(grep -v -i "llvm\|clang-cpp\|\"digest\"\|\"version\": \"1:" exodus.json))" ]'
+  '[ -z "$(diff <(python3 -m json.tool exodus.before | grep -v -i "llvm\|clang-cpp\|\"digest\"\|\"version\": \"1:") <(python3 -m json.tool exodus.json | grep -v -i "llvm\|clang-cpp\|\"digest\"\|\"version\": \"1:"))" ]'
 cp "$ROOT/exodus-aot-repro.json" aot.json; cp aot.json aot.before; cp "$ROOT/exodus.json" fresh.json
 out=$($B rewrite --major $N --packages Packages fresh.json aot.json 2>&1)
 check "a configuration without LLVM is not written at all" 'cmp -s aot.json aot.before && echo "$out" | grep -q "aot.json: no LLVM $OLD in it"'

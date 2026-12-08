@@ -13,12 +13,12 @@ bool CascadeClassBuilder::OnMapStart() {
 
 bool CascadeClassBuilder::OnMapEnd() {
     --depth;
-    if (depth == 0) builder->popState();
+    if (depth == 0) { builder->popState(); }
     return true;
 }
 
 bool CascadeClassBuilder::OnSequenceStart() {
-    if (currentKey == "members") insideMembers = true;
+    if (currentKey == "members") { insideMembers = true; }
     return true;
 }
 
@@ -40,11 +40,11 @@ bool CascadeClassBuilder::OnScalar(const std::string& value, const std::string& 
         expectingKey = false;
         return true;
     }
-    if      (currentKey == "name")          node_->name         = value;
-    else if (currentKey == "binds_cascade") node_->bindsCascade = value;
-    else if (currentKey == "binds_enum")    node_->bindsEnum    = value;
-    else if (currentKey == "carrier")       node_->carrier      = value;
-    else if (currentKey == "taker")         node_->taker        = value;
+    if      (currentKey == "name")          { node_->name         = value; }
+    else if (currentKey == "binds_cascade") { node_->bindsCascade = value; }
+    else if (currentKey == "binds_enum")    { node_->bindsEnum    = value; }
+    else if (currentKey == "carrier")       { node_->carrier      = value; }
+    else if (currentKey == "taker")         { node_->taker        = value; }
     expectingKey = true;
     return true;
 }
