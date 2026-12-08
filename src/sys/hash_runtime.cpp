@@ -20,7 +20,7 @@ static char* to_hex(const uint8_t* bytes, size_t len) {
     // buffer has no header → that read is 8 bytes before the allocation (Invalid read → heap
     // corruption / crash), exactly like the sha256 hex() bug (sha256.cpp). Allocate with the rc
     // header, matching to_hex_rc / aiml_sha256_hex.
-    char* s = aiml_str_alloc(len * 2);
+    char* const s = aiml_str_alloc(len * 2);
     if (!s) { return nullptr; }
     static const char hex[] = "0123456789abcdef";
     for (size_t i = 0; i < len; i++) {
@@ -45,7 +45,7 @@ static AimlHashBuffer* make_hash_buffer(const uint8_t* bytes, int32_t len) {
 
 /* Run OpenSSL EVP digest on a null-terminated string → hex string */
 static char* evp_hex(const EVP_MD* md, const char* s) {
-    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+    EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     EVP_DigestInit_ex(ctx, md, nullptr);
     EVP_DigestUpdate(ctx, s, strlen(s));
     uint8_t digest[EVP_MAX_MD_SIZE];
@@ -57,7 +57,7 @@ static char* evp_hex(const EVP_MD* md, const char* s) {
 
 /* Run OpenSSL EVP digest → raw AimlHashBuffer */
 static void* evp_raw(const EVP_MD* md, const char* s) {
-    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+    EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     EVP_DigestInit_ex(ctx, md, nullptr);
     EVP_DigestUpdate(ctx, s, strlen(s));
     uint8_t digest[EVP_MAX_MD_SIZE];
@@ -168,16 +168,24 @@ static inline uint32_t rmd_fr(int r, uint32_t x, uint32_t y, uint32_t z) {
 }
 
 static void rmd160_compress(uint32_t* h, const uint32_t* w) {
-    uint32_t al=h[0],bl=h[1],cl=h[2],dl=h[3],el=h[4];
-    uint32_t ar=h[0],br=h[1],cr=h[2],dr=h[3],er=h[4];
+    uint32_t al=h[0];
+    uint32_t bl=h[1];
+    uint32_t cl=h[2];
+    uint32_t dl=h[3];
+    uint32_t el=h[4];
+    uint32_t ar=h[0];
+    uint32_t br=h[1];
+    uint32_t cr=h[2];
+    uint32_t dr=h[3];
+    uint32_t er=h[4];
     for (int i = 0; i < 80; i++) {
-        int r = i / 16;
-        uint32_t tl = ROL32(al + rmd_f(i, bl, cl, dl) + w[kRmdRL[i]] + kRmdKL[r], kRmdSL[i]) + el;
+        const int r = i / 16;
+        const uint32_t tl = ROL32(al + rmd_f(i, bl, cl, dl) + w[kRmdRL[i]] + kRmdKL[r], kRmdSL[i]) + el;
         al = el; el = dl; dl = ROL32(cl, 10); cl = bl; bl = tl;
-        uint32_t tr = ROL32(ar + rmd_fr(i, br, cr, dr) + w[kRmdRR[i]] + kRmdKR[r], kRmdSR[i]) + er;
+        const uint32_t tr = ROL32(ar + rmd_fr(i, br, cr, dr) + w[kRmdRR[i]] + kRmdKR[r], kRmdSR[i]) + er;
         ar = er; er = dr; dr = ROL32(cr, 10); cr = br; br = tr;
     }
-    uint32_t t = h[1] + cl + dr;
+    const uint32_t t = h[1] + cl + dr;
     h[1] = h[2] + dl + er;
     h[2] = h[3] + el + ar;
     h[3] = h[4] + al + br;
@@ -234,8 +242,11 @@ static const int kKeccakRotc[24] = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,2
 #define ROL64(x,n) (((x)<<(n))|((x)>>(64-(n))))
 
 static void keccak_f1600(uint64_t st[25]) {
-    int i, j, r;
-    uint64_t t, bc[5];
+    int i;
+    int j;
+    int r;
+    uint64_t t;
+    uint64_t bc[5];
     for (r = 0; r < 24; r++) {
         /* θ */
         for (i = 0; i < 5; i++) {
@@ -279,7 +290,7 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
     }
     /* Pad (Keccak: 0x01, NOT 0x06 as in SHA-3) */
     uint8_t last[136];
-    size_t rem = len - off;
+    const size_t rem = len - off;
     memset(last, 0, rate);
     memcpy(last, data + off, rem);
     last[rem] ^= 0x01;
@@ -329,7 +340,7 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     else if (strcmp(algo, "blake2s")  == 0) { md = EVP_blake2s256(); }
     else if (strcmp(algo, "md5")      == 0) { md = EVP_md5(); }
     else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); }
-    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+    EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     EVP_DigestInit_ex(ctx, md, nullptr);
     if (data && len > 0) { EVP_DigestUpdate(ctx, data, (size_t)len); }
     uint8_t digest[EVP_MAX_MD_SIZE];
@@ -348,7 +359,7 @@ char* aiml_hash_hmac_sha512(const char* key, const char* msg) { return hmac_hex(
 
 // Refcounted lowercase-hex of `len` bytes.
 static char* to_hex_rc(const uint8_t* bytes, size_t len) {
-    char* s = aiml_str_alloc(len * 2);          // payload len*2 (+ NUL, refcount=1)
+    char* const s = aiml_str_alloc(len * 2);          // payload len*2 (+ NUL, refcount=1)
     if (!s) { return nullptr; }
     static const char hx[] = "0123456789abcdef";
     for (size_t i = 0; i < len; i++) {
@@ -366,7 +377,7 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
     if (!salt)     { salt     = ""; }
     if (iterations < 1) { iterations = 100000; }    // sane floor if caller passes 0
     uint8_t out[32];
-    int ok = PKCS5_PBKDF2_HMAC(password, (int)strlen(password),
+    const int ok = PKCS5_PBKDF2_HMAC(password, (int)strlen(password),
                                (const unsigned char*)salt, (int)strlen(salt),
                                iterations, EVP_sha256(), (int)sizeof(out), out);
     if (ok != 1) { return aiml_str_alloc(0); }
@@ -380,7 +391,8 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
 // (length itself is not secret for fixed-size tokens).
 int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
     if (!a || !b) { return (a == b) ? 1 : 0; }
-    size_t la = strlen(a), lb = strlen(b);
+    size_t la = strlen(a);
+    size_t lb = strlen(b);
     if (la != lb) { return 0; }
     return CRYPTO_memcmp(a, b, la) == 0 ? 1 : 0;
 }
@@ -391,10 +403,10 @@ int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
 char* aiml_math_random_hex(int32_t nbytes) {
     if (nbytes < 1)    { nbytes = 16; }
     if (nbytes > 1024) { nbytes = 1024; }           // clamp: for salts/nonces/tokens
-    uint8_t* buf = (uint8_t*)malloc((size_t)nbytes);
+    uint8_t* const buf = (uint8_t*)malloc((size_t)nbytes);
     if (!buf) { return aiml_str_alloc(0); }
     if (RAND_bytes(buf, nbytes) != 1) { free(buf); return aiml_str_alloc(0); }
-    char* hex = to_hex_rc(buf, (size_t)nbytes);
+    char* const hex = to_hex_rc(buf, (size_t)nbytes);
     free(buf);
     return hex;
 }

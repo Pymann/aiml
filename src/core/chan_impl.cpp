@@ -19,8 +19,8 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
     if (auto* existing = llvm::StructType::getTypeByName(ctx.context, "__aiml_chan_struct")) {
         return existing;
     }
-    auto* i8  = ctx.builder.getInt8Ty();
-    auto* i64 = ctx.builder.getInt64Ty();
+    auto* const i8  = ctx.builder.getInt8Ty();
+    auto* const i64 = ctx.builder.getInt64Ty();
     return llvm::StructType::create(ctx.context, {
         llvm::ArrayType::get(i8, 40),   // 0: pthread_mutex_t
         llvm::ArrayType::get(i8, 48),   // 1: cond_put
@@ -39,48 +39,48 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
 
 static llvm::Function* getMalloc(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("malloc")) { return f; }
-    auto* ty = llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(),
+    auto* const ty = llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(),
                                        {ctx.getSizeType()}, false);
     return llvm::Function::Create(ty, llvm::Function::ExternalLinkage, "malloc", ctx.module());
 }
 static llvm::Function* getMutexInit(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("pthread_mutex_init")) { return f; }
-    auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_init", ctx.module());
 }
 static llvm::Function* getCondInit(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("pthread_cond_init")) { return f; }
-    auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_cond_init", ctx.module());
 }
 static llvm::Function* getMutexLock(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("pthread_mutex_lock")) { return f; }
-    auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_lock", ctx.module());
 }
 static llvm::Function* getMutexUnlock(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("pthread_mutex_unlock")) { return f; }
-    auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_mutex_unlock", ctx.module());
 }
 static llvm::Function* getCondWait(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("pthread_cond_wait")) { return f; }
-    auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_cond_wait", ctx.module());
 }
 static llvm::Function* getCondSignal(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("pthread_cond_signal")) { return f; }
-    auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     return llvm::Function::Create(
         llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, false),
         llvm::Function::ExternalLinkage, "pthread_cond_signal", ctx.module());
@@ -102,7 +102,7 @@ struct ChanFields {
 
 static ChanFields computeFields(llvm::IRBuilder<>& builder, llvm::StructType* structTy,
                                 llvm::Value* structPtr) {
-    auto* i8p = builder.getInt8Ty()->getPointerTo();
+    auto* const i8p = builder.getInt8Ty()->getPointerTo();
     ChanFields f;
     auto gep = [&](unsigned idx) -> llvm::Value* {
         return builder.CreateInBoundsGEP(structTy, structPtr,
@@ -133,9 +133,9 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_chan_send_i64")) { return f; }
 
     auto& builder  = ctx.builder;
-    auto* i8p      = builder.getInt8Ty()->getPointerTo();
-    auto* i64Ty    = builder.getInt64Ty();
-    auto* structTy = getStructType(ctx);
+    auto* const i8p      = builder.getInt8Ty()->getPointerTo();
+    auto* const i64Ty    = builder.getInt64Ty();
+    auto* const structTy = getStructType(ctx);
 
     auto* fn = llvm::Function::Create(
         llvm::FunctionType::get(builder.getVoidTy(), {i8p, i64Ty}, false),
@@ -146,29 +146,29 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
     auto savedIP = builder.saveIP();
 
     auto bb = [&](const char* name) { return llvm::BasicBlock::Create(ctx.context, name, fn); };
-    auto* entryBB      = bb("entry");
-    auto* bufCheckBB   = bb("buf_check");
-    auto* bufWaitBB    = bb("buf_wait");
-    auto* doSendBB     = bb("do_send");
-    auto* rvCheckBB    = bb("rv_check");
-    auto* rvWaitBB     = bb("rv_wait");
-    auto* rvStoreBB    = bb("rv_store");
-    auto* rvAckCheckBB = bb("rv_ack_check");
-    auto* rvAckWaitBB  = bb("rv_ack_wait");
-    auto* rvDoneBB     = bb("rv_done");
+    auto* const entryBB      = bb("entry");
+    auto* const bufCheckBB   = bb("buf_check");
+    auto* const bufWaitBB    = bb("buf_wait");
+    auto* const doSendBB     = bb("do_send");
+    auto* const rvCheckBB    = bb("rv_check");
+    auto* const rvWaitBB     = bb("rv_wait");
+    auto* const rvStoreBB    = bb("rv_store");
+    auto* const rvAckCheckBB = bb("rv_ack_check");
+    auto* const rvAckWaitBB  = bb("rv_ack_wait");
+    auto* const rvDoneBB     = bb("rv_done");
 
     // ── entry ──────────────────────────────────────────────────────────────
     builder.SetInsertPoint(entryBB);
-    auto* sp   = builder.CreateBitCast(chanArg, structTy->getPointerTo(), "sp");
+    auto* const sp   = builder.CreateBitCast(chanArg, structTy->getPointerTo(), "sp");
     auto f     = computeFields(builder, structTy, sp);
     builder.CreateCall(getMutexLock(ctx), {f.mutexI8});
-    auto* cap  = builder.CreateLoad(i64Ty, f.capGEP, "cap");
-    auto* isRv = builder.CreateICmpEQ(cap, builder.getInt64(0), "is_rv");
+    auto* const cap  = builder.CreateLoad(i64Ty, f.capGEP, "cap");
+    auto* const isRv = builder.CreateICmpEQ(cap, builder.getInt64(0), "is_rv");
     builder.CreateCondBr(isRv, rvCheckBB, bufCheckBB);
 
     // ── buffered path ──────────────────────────────────────────────────────
     builder.SetInsertPoint(bufCheckBB);
-    auto* size = builder.CreateLoad(i64Ty, f.sizeGEP, "size");
+    auto* const size = builder.CreateLoad(i64Ty, f.sizeGEP, "size");
     builder.CreateCondBr(builder.CreateICmpEQ(size, cap, "full"), bufWaitBB, doSendBB);
 
     builder.SetInsertPoint(bufWaitBB);
@@ -177,13 +177,13 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
 
     builder.SetInsertPoint(doSendBB);
     {
-        auto* tail   = builder.CreateLoad(i64Ty, f.tailGEP, "tail");
-        auto* bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf");
-        auto* bufI64 = builder.CreateBitCast(bufRaw, i64Ty->getPointerTo(), "buf_i64");
+        auto* const tail   = builder.CreateLoad(i64Ty, f.tailGEP, "tail");
+        auto* const bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf");
+        auto* const bufI64 = builder.CreateBitCast(bufRaw, i64Ty->getPointerTo(), "buf_i64");
         builder.CreateStore(valArg, builder.CreateInBoundsGEP(i64Ty, bufI64, tail, "ep"));
-        auto* newTail = builder.CreateURem(builder.CreateAdd(tail, builder.getInt64(1)), cap);
+        auto* const newTail = builder.CreateURem(builder.CreateAdd(tail, builder.getInt64(1)), cap);
         builder.CreateStore(newTail, f.tailGEP);
-        auto* sz2 = builder.CreateLoad(i64Ty, f.sizeGEP, "sz2");
+        auto* const sz2 = builder.CreateLoad(i64Ty, f.sizeGEP, "sz2");
         builder.CreateStore(builder.CreateAdd(sz2, builder.getInt64(1)), f.sizeGEP);
         builder.CreateCall(getCondSignal(ctx), {f.condGetI8});
         builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8});
@@ -194,7 +194,7 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
     // Phase 1: wait until slot is empty, then deposit
     builder.SetInsertPoint(rvCheckBB);
     {
-        auto* sz = builder.CreateLoad(i64Ty, f.sizeGEP, "rv_sz");
+        auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "rv_sz");
         builder.CreateCondBr(builder.CreateICmpNE(sz, builder.getInt64(0), "occ"), rvWaitBB, rvStoreBB);
     }
 
@@ -204,8 +204,8 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
 
     builder.SetInsertPoint(rvStoreBB);
     {
-        auto* bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf2");
-        auto* slot   = builder.CreateInBoundsGEP(i64Ty,
+        auto* const bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf2");
+        auto* const slot   = builder.CreateInBoundsGEP(i64Ty,
                            builder.CreateBitCast(bufRaw, i64Ty->getPointerTo()), builder.getInt64(0));
         builder.CreateStore(valArg, slot);
         builder.CreateStore(builder.getInt64(1), f.sizeGEP);
@@ -216,7 +216,7 @@ static llvm::Function* emitSendFn(CompilerContext& ctx) {
     // Phase 2: wait until receiver acknowledges (size back to 0)
     builder.SetInsertPoint(rvAckCheckBB);
     {
-        auto* sz = builder.CreateLoad(i64Ty, f.sizeGEP, "ack_sz");
+        auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "ack_sz");
         builder.CreateCondBr(builder.CreateICmpNE(sz, builder.getInt64(0)), rvAckWaitBB, rvDoneBB);
     }
 
@@ -245,9 +245,9 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_chan_recv_i64")) { return f; }
 
     auto& builder  = ctx.builder;
-    auto* i8p      = builder.getInt8Ty()->getPointerTo();
-    auto* i64Ty    = builder.getInt64Ty();
-    auto* structTy = getStructType(ctx);
+    auto* const i8p      = builder.getInt8Ty()->getPointerTo();
+    auto* const i64Ty    = builder.getInt64Ty();
+    auto* const structTy = getStructType(ctx);
 
     auto* fn = llvm::Function::Create(
         llvm::FunctionType::get(i64Ty, {i8p}, false),
@@ -257,27 +257,27 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
     auto savedIP = builder.saveIP();
 
     auto bb = [&](const char* name) { return llvm::BasicBlock::Create(ctx.context, name, fn); };
-    auto* entryBB    = bb("entry");
-    auto* bufCheckBB = bb("buf_check");
-    auto* bufWaitBB  = bb("buf_wait");
-    auto* doRecvBB   = bb("do_recv");
-    auto* rvCheckBB  = bb("rv_check");
-    auto* rvWaitBB   = bb("rv_wait");
-    auto* rvTakeBB   = bb("rv_take");
+    auto* const entryBB    = bb("entry");
+    auto* const bufCheckBB = bb("buf_check");
+    auto* const bufWaitBB  = bb("buf_wait");
+    auto* const doRecvBB   = bb("do_recv");
+    auto* const rvCheckBB  = bb("rv_check");
+    auto* const rvWaitBB   = bb("rv_wait");
+    auto* const rvTakeBB   = bb("rv_take");
 
     // ── entry ──────────────────────────────────────────────────────────────
     builder.SetInsertPoint(entryBB);
-    auto* sp   = builder.CreateBitCast(chanArg, structTy->getPointerTo(), "sp");
+    auto* const sp   = builder.CreateBitCast(chanArg, structTy->getPointerTo(), "sp");
     auto f     = computeFields(builder, structTy, sp);
     builder.CreateCall(getMutexLock(ctx), {f.mutexI8});
-    auto* cap  = builder.CreateLoad(i64Ty, f.capGEP, "cap");
-    auto* isRv = builder.CreateICmpEQ(cap, builder.getInt64(0), "is_rv");
+    auto* const cap  = builder.CreateLoad(i64Ty, f.capGEP, "cap");
+    auto* const isRv = builder.CreateICmpEQ(cap, builder.getInt64(0), "is_rv");
     builder.CreateCondBr(isRv, rvCheckBB, bufCheckBB);
 
     // ── buffered path ──────────────────────────────────────────────────────
     builder.SetInsertPoint(bufCheckBB);
     {
-        auto* sz = builder.CreateLoad(i64Ty, f.sizeGEP, "size");
+        auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "size");
         builder.CreateCondBr(builder.CreateICmpEQ(sz, builder.getInt64(0), "empty"), bufWaitBB, doRecvBB);
     }
 
@@ -287,14 +287,14 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
 
     builder.SetInsertPoint(doRecvBB);
     {
-        auto* head   = builder.CreateLoad(i64Ty, f.headGEP, "head");
-        auto* bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf");
-        auto* bufI64 = builder.CreateBitCast(bufRaw, i64Ty->getPointerTo(), "buf_i64");
-        auto* val    = builder.CreateLoad(i64Ty,
+        auto* const head   = builder.CreateLoad(i64Ty, f.headGEP, "head");
+        auto* const bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf");
+        auto* const bufI64 = builder.CreateBitCast(bufRaw, i64Ty->getPointerTo(), "buf_i64");
+        auto* const val    = builder.CreateLoad(i64Ty,
                            builder.CreateInBoundsGEP(i64Ty, bufI64, head, "ep"), "val");
-        auto* newHd  = builder.CreateURem(builder.CreateAdd(head, builder.getInt64(1)), cap);
+        auto* const newHd  = builder.CreateURem(builder.CreateAdd(head, builder.getInt64(1)), cap);
         builder.CreateStore(newHd, f.headGEP);
-        auto* sz2    = builder.CreateLoad(i64Ty, f.sizeGEP, "sz2");
+        auto* const sz2    = builder.CreateLoad(i64Ty, f.sizeGEP, "sz2");
         builder.CreateStore(builder.CreateSub(sz2, builder.getInt64(1)), f.sizeGEP);
         builder.CreateCall(getCondSignal(ctx), {f.condPutI8});
         builder.CreateCall(getMutexUnlock(ctx), {f.mutexI8});
@@ -304,7 +304,7 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
     // ── rendezvous path ────────────────────────────────────────────────────
     builder.SetInsertPoint(rvCheckBB);
     {
-        auto* sz = builder.CreateLoad(i64Ty, f.sizeGEP, "rv_sz");
+        auto* const sz = builder.CreateLoad(i64Ty, f.sizeGEP, "rv_sz");
         builder.CreateCondBr(builder.CreateICmpEQ(sz, builder.getInt64(0), "empty"), rvWaitBB, rvTakeBB);
     }
 
@@ -314,10 +314,10 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
 
     builder.SetInsertPoint(rvTakeBB);
     {
-        auto* bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf2");
-        auto* slot   = builder.CreateInBoundsGEP(i64Ty,
+        auto* const bufRaw = builder.CreateLoad(i8p, f.bufGEP, "buf2");
+        auto* const slot   = builder.CreateInBoundsGEP(i64Ty,
                            builder.CreateBitCast(bufRaw, i64Ty->getPointerTo()), builder.getInt64(0));
-        auto* val    = builder.CreateLoad(i64Ty, slot, "val2");
+        auto* const val    = builder.CreateLoad(i64Ty, slot, "val2");
         builder.CreateStore(builder.getInt64(0), f.sizeGEP);     // ack: slot now empty
         builder.CreateCall(getCondSignal(ctx), {f.condTakenI8}); // wake sender
         builder.CreateCall(getCondSignal(ctx), {f.condPutI8});   // wake next sender (if any)
@@ -333,13 +333,13 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
 
 void init(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* capacity) {
     auto& builder  = ctx.builder;
-    auto* i8p      = builder.getInt8Ty()->getPointerTo();
-    auto* i64Ty    = builder.getInt64Ty();
+    auto* const i8p      = builder.getInt8Ty()->getPointerTo();
+    auto* const i64Ty    = builder.getInt64Ty();
     auto* structTy = getStructType(ctx);
-    auto* null8p   = llvm::ConstantPointerNull::get(i8p);
+    auto* const null8p   = llvm::ConstantPointerNull::get(i8p);
 
-    uint64_t structSize = ctx.module().getDataLayout().getTypeAllocSize(structTy);
-    auto* rawPtr    = builder.CreateCall(getMalloc(ctx), {ctx.getSizeConst(structSize)}, "chan_raw");
+    const uint64_t structSize = ctx.module().getDataLayout().getTypeAllocSize(structTy);
+    auto* const rawPtr    = builder.CreateCall(getMalloc(ctx), {ctx.getSizeConst(structSize)}, "chan_raw");
     auto* structPtr = builder.CreateBitCast(rawPtr, structTy->getPointerTo(), "chan_struct");
     builder.CreateStore(rawPtr, chanAlloca);
 
@@ -360,17 +360,17 @@ void init(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* capacity) 
     builder.CreateStore(builder.getInt64(1), gep(9)); // rc
 
     // Buffer: rendezvous needs 1 handoff slot; buffered needs cap slots
-    auto* isRv  = builder.CreateICmpEQ(capacity, builder.getInt64(0), "is_rv");
-    auto* slots = builder.CreateSelect(isRv, builder.getInt64(1), capacity, "slots");
-    auto* bufSz = builder.CreateMul(slots, builder.getInt64(8), "buf_size");
+    auto* const isRv  = builder.CreateICmpEQ(capacity, builder.getInt64(0), "is_rv");
+    auto* const slots = builder.CreateSelect(isRv, builder.getInt64(1), capacity, "slots");
+    auto* const bufSz = builder.CreateMul(slots, builder.getInt64(8), "buf_size");
     builder.CreateStore(builder.CreateCall(getMalloc(ctx), {ctx.toSizeType(bufSz)}, "buf"), gep(7));
 }
 
 void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm::Type* elemType) {
     auto& builder = ctx.builder;
-    auto* i8p     = builder.getInt8Ty()->getPointerTo();
-    auto* i64Ty   = builder.getInt64Ty();
-    auto* chanPtr = builder.CreateLoad(i8p, chanAlloca, "chan_ptr");
+    auto* const i8p     = builder.getInt8Ty()->getPointerTo();
+    auto* const i64Ty   = builder.getInt64Ty();
+    auto* const chanPtr = builder.CreateLoad(i8p, chanAlloca, "chan_ptr");
 
     llvm::Value* valI64;
     if      (elemType->isIntegerTy(64)) { valI64 = val; }
@@ -383,9 +383,9 @@ void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm:
 
 llvm::Value* recv(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Type* elemType) {
     auto& builder = ctx.builder;
-    auto* i8p     = builder.getInt8Ty()->getPointerTo();
-    auto* chanPtr = builder.CreateLoad(i8p, chanAlloca, "chan_ptr");
-    auto* valI64  = builder.CreateCall(emitRecvFn(ctx), {chanPtr}, "recv_i64");
+    auto* const i8p     = builder.getInt8Ty()->getPointerTo();
+    auto* const chanPtr = builder.CreateLoad(i8p, chanAlloca, "chan_ptr");
+    auto* const valI64  = builder.CreateCall(emitRecvFn(ctx), {chanPtr}, "recv_i64");
 
     if      (elemType->isIntegerTy(64)) { return valI64; }
     else if (elemType->isPointerTy())   { return builder.CreateIntToPtr(valI64, elemType, "recv_ptr"); }

@@ -68,7 +68,7 @@ void clear_values(AimlHashMap* m) {
 }  // namespace
 
 extern "C" void* aiml_hashmap_new(int32_t key_kind, int32_t val_kind) {
-    auto* m = new AimlHashMap();
+    auto* const m = new AimlHashMap();
     m->key_kind = key_kind;
     m->val_kind = val_kind;
     return m;
@@ -82,7 +82,7 @@ extern "C" void aiml_cap_forget(const void* c);
 extern "C" void aiml_cap_copy(const void* from, const void* to);
 extern "C" void aiml_hashmap_release(void* h) {
     if (!h) { return; }
-    AimlHashMap* m = as_map(h);
+    AimlHashMap* const m = as_map(h);
     if (m->rc.fetch_sub(1, std::memory_order_acq_rel) == 1) {
         aiml_cap_forget(h);   // spec/71 §5
         clear_values(m);
@@ -93,8 +93,8 @@ extern "C" void aiml_hashmap_release(void* h) {
 // Deep copy (spec/61 clone): independent table, string values duplicated.
 extern "C" void* aiml_hashmap_clone(void* h) {
     if (!h) { return nullptr; }
-    AimlHashMap* src = as_map(h);
-    auto* m = new AimlHashMap();
+    AimlHashMap* const src = as_map(h);
+    auto* const m = new AimlHashMap();
     m->key_kind = src->key_kind;
     m->val_kind = src->val_kind;
     m->skeys = src->skeys;
@@ -118,24 +118,24 @@ extern "C" void aiml_hashmap_put_bits(void* h, const char* sk, int64_t ik, uint6
 
 extern "C" void aiml_hashmap_put_str(void* h, const char* sk, int64_t ik, const char* value) {
     if (!h) { return; }
-    AimlHashMap* m = as_map(h);
-    char* owned = aiml_str_dup(value ? value : "");   // acquire before releasing the old value
+    AimlHashMap* const m = as_map(h);
+    char* const owned = aiml_str_dup(value ? value : "");   // acquire before releasing the old value
     uint64_t& slot = slot_for(m, sk, ik);
-    uint64_t old = slot;
+    const uint64_t old = slot;
     slot = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(owned));
     release_value(m, old);
 }
 
 extern "C" uint64_t aiml_hashmap_get_bits(void* h, const char* sk, int64_t ik) {
     if (!h) { return 0; }
-    uint64_t* slot = find_slot(as_map(h), sk, ik);
+    uint64_t* const slot = find_slot(as_map(h), sk, ik);
     return slot ? *slot : 0;
 }
 
 extern "C" const char* aiml_hashmap_get_str(void* h, const char* sk, int64_t ik) {
     // spec/71 §3: a missing key yields the zero value of string — the null pointer.
     if (!h) { return nullptr; }
-    uint64_t* slot = find_slot(as_map(h), sk, ik);
+    uint64_t* const slot = find_slot(as_map(h), sk, ik);
     if (!slot || !*slot) { return nullptr; }
     return reinterpret_cast<const char*>(static_cast<uintptr_t>(*slot));
 }
@@ -144,7 +144,7 @@ extern "C" const char* aiml_hashmap_get_str(void* h, const char* sk, int64_t ik)
 extern "C" int64_t aiml_hashmap_add(void* h, const char* sk, int64_t ik, int64_t delta) {
     if (!h) { return 0; }
     uint64_t& slot = slot_for(as_map(h), sk, ik);
-    int64_t next = static_cast<int64_t>(slot) + delta;
+    const int64_t next = static_cast<int64_t>(slot) + delta;
     slot = static_cast<uint64_t>(next);
     return next;
 }
@@ -156,7 +156,7 @@ extern "C" int32_t aiml_hashmap_contains(void* h, const char* sk, int64_t ik) {
 
 extern "C" int32_t aiml_hashmap_remove(void* h, const char* sk, int64_t ik) {
     if (!h) { return 0; }
-    AimlHashMap* m = as_map(h);
+    AimlHashMap* const m = as_map(h);
     if (m->key_kind == 0) {
         auto it = m->skeys.find(sk ? std::string(sk) : std::string());
         if (it == m->skeys.end()) { return 0; }
@@ -173,7 +173,7 @@ extern "C" int32_t aiml_hashmap_remove(void* h, const char* sk, int64_t ik) {
 
 extern "C" int32_t aiml_hashmap_len(void* h) {
     if (!h) { return 0; }
-    AimlHashMap* m = as_map(h);
+    AimlHashMap* const m = as_map(h);
     return static_cast<int32_t>(m->key_kind == 0 ? m->skeys.size() : m->ikeys.size());
 }
 
@@ -185,7 +185,7 @@ extern "C" void aiml_hashmap_clear(void* h) {
 // initialised list handle {i32 size, i32 cap, data}; elem_size is 8 for string/i64, 4 for i32.
 extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_size) {
     if (!h || !list_ptr) { return 0; }
-    AimlHashMap* m = as_map(h);
+    AimlHashMap* const m = as_map(h);
     auto* list = static_cast<ListRaw*>(list_ptr);
     auto reserve = [&](int32_t need) -> bool {
         if (need <= list->capacity) { return true; }
@@ -203,7 +203,7 @@ extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_
         for (auto& kv : m->skeys) { keys.push_back(&kv.first); }
         std::sort(keys.begin(), keys.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
         if (!reserve(list->size + static_cast<int32_t>(keys.size()))) { return list->size; }
-        char** out = static_cast<char**>(list->data);
+        char** const out = static_cast<char**>(list->data);
         for (const std::string* k : keys) { out[list->size++] = aiml_str_dup(k->c_str()); }
         return list->size;
     }

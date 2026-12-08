@@ -47,7 +47,7 @@ std::string parse_string(const char*& p) {
     std::string out;
     while (*p && *p != '"') {
         if (*p == '\\' && p[1]) {
-            char c = p[1];
+            const char c = p[1];
             switch (c) {
                 case 'n':  out += '\n'; break;
                 case 't':  out += '\t'; break;
@@ -58,7 +58,7 @@ std::string parse_string(const char*& p) {
                 case 'u': {
                     if (p[2] && p[3] && p[4] && p[5]) {
                         char hex[5] = { p[2], p[3], p[4], p[5], 0 };
-                        unsigned code = (unsigned)std::strtoul(hex, nullptr, 16);
+                        const unsigned code = (unsigned)std::strtoul(hex, nullptr, 16);
                         /* UTF-8 encode (BMP only, no surrogate pairs) */
                         if (code < 0x80) {
                             out += (char)code;
@@ -92,7 +92,8 @@ bool skip_value(const char*& p) {
     skip_ws(p);
     if (*p == '"') { (void)parse_string(p); return true; }
     if (*p == '{' || *p == '[') {
-        char open = *p, close = (open == '{') ? '}' : ']';
+        char open = *p;
+        char close = (open == '{') ? '}' : ']';
         int depth = 0;
         do {
             if (*p == open)  { ++depth; }
@@ -165,7 +166,7 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
             skip_ws(p);
             std::string val = parse_string(p);
             char* end = nullptr;
-            long ki = std::strtol(key.c_str(), &end, 10);
+            const long ki = std::strtol(key.c_str(), &end, 10);
             if (end == key.c_str()) { continue; }
             lang_entries.push_back({ (int32_t)ki, std::move(val) });
             skip_ws(p);

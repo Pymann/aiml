@@ -91,7 +91,7 @@ bool load_smb() {
     if (!g_smb.handle) {
         // dlerror() clears the error it returns: call it ONCE. Calling it again
         // for the message gave nullptr, and std::string + nullptr crashed.
-        const char* why = dlerror();
+        const char* const why = dlerror();
         set_error(std::string("libsmbclient cannot be loaded: ") + (why ? why : "?"));
         return false;
     }
@@ -136,7 +136,7 @@ extern "C" {
 int32_t aiml_netfs_cred_from_file(const char* path) {
     std::lock_guard<std::mutex> lock(g_mtx);
     if (!path) { set_error("cred_from_file: no path"); return 0; }
-    FILE* f = fopen(path, "r");
+    FILE* const f = fopen(path, "r");
     if (!f) { set_error(std::string("cred_from_file: not readable: ") + path); return 0; }
     Cred c;
     char line[1024];
@@ -145,7 +145,8 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
         while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) { s.pop_back(); }
         const size_t eq = s.find('=');
         if (eq == std::string::npos) { continue; }
-        const std::string k = s.substr(0, eq), v = s.substr(eq + 1);
+        const std::string k = s.substr(0, eq);
+        const std::string v = s.substr(eq + 1);
         if      (k == "user" || k == "username") { c.user   = v; }
         else if (k == "password")                { c.pass   = v; }
         else if (k == "domain" || k == "workgroup") { c.domain = v; }
@@ -184,7 +185,7 @@ int32_t aiml_netfs_connect(const char* url, int32_t cred) {
 
 char* aiml_netfs_last_error(void) {
     std::lock_guard<std::mutex> lock(g_mtx);
-    char* out = aiml_str_alloc(g_last_error.size());
+    char* const out = aiml_str_alloc(g_last_error.size());
     if (!g_last_error.empty()) { memcpy(out, g_last_error.data(), g_last_error.size()); }
     return out;
 }
@@ -199,15 +200,15 @@ char* aiml_netfs_list(const char* rel) {
     const int dh = g_smb.opendir(url.c_str());
     if (dh < 0) { set_error("list: opendir failed for " + url); return aiml_str_alloc(0); }
     std::string out;
-    while (void* raw = g_smb.readdir((unsigned)dh)) {
-        auto* de = static_cast<smbc_dirent_head*>(raw);
+    while (void* const raw = g_smb.readdir((unsigned)dh)) {
+        auto* const de = static_cast<smbc_dirent_head*>(raw);
         const std::string nm(de->name, de->namelen);
         if (nm == "." || nm == "..") { continue; }
         out += nm;
         out += "\n";
     }
     g_smb.closedir(dh);
-    char* res = aiml_str_alloc(out.size());
+    char* const res = aiml_str_alloc(out.size());
     if (!out.empty()) { memcpy(res, out.data(), out.size()); }
     return res;
 }
@@ -226,7 +227,7 @@ char* aiml_netfs_read_file(const char* rel) {
         data.append(buf, (size_t)n);
     }
     g_smb.close(fd);
-    char* res = aiml_str_alloc(data.size());
+    char* const res = aiml_str_alloc(data.size());
     if (!data.empty()) { memcpy(res, data.data(), data.size()); }
     return res;
 }
@@ -236,7 +237,7 @@ int32_t aiml_netfs_write_file(const char* rel, const char* data) {
     if (!g_smb.handle || g_base_url.empty()) { set_error("write_file: not connected"); return -1; }
     std::string url = g_base_url + (rel && rel[0] == '/' ? rel : std::string("/") + (rel ? rel : ""));
     // O_WRONLY|O_CREAT|O_TRUNC = 0x241 on Linux.
-    const int fd = g_smb.open(url.c_str(), 0x241, 0644);
+    const int fd = g_smb.open(url.c_str(), 0x241, 0x1A4 /* rw-r--r-- */);
     if (fd < 0) { set_error("write_file: open failed for " + url); return -1; }
     const size_t len = data ? strlen(data) : 0;
     const ssize_t n = len ? g_smb.write(fd, data, len) : 0;

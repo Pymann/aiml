@@ -95,7 +95,7 @@ const AimlZimApi* module_api() {
 
 // Report "no module" in the shape every caller already handles.
 const AimlZimApi* api_or_fail(int32_t code) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     if (!api) { stub_fail(code, g_load_error); }
     return api;
 }
@@ -103,60 +103,60 @@ const AimlZimApi* api_or_fail(int32_t code) {
 } // namespace
 
 extern "C" int32_t aiml_zim_last_code(void) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->last_code() : g_stub_code;
 }
 
 extern "C" char* aiml_zim_last_message(void) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     if (api) { return api->last_message(); }
     return aiml_str_dup(g_stub_msg);
 }
 
 extern "C" void* aiml_zim_open(const char* path) {
     g_stub_code = AIML_ZIM_OK;
-    const AimlZimApi* api = api_or_fail(AIML_ZIM_E_OPEN);
+    const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
     return api ? api->open(path) : nullptr;
 }
 
 extern "C" void aiml_zim_close(void* handle) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     if (api) { api->close(handle); }
 }
 
 extern "C" int64_t aiml_zim_entry_count(void* handle) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->entry_count(handle) : 0;
 }
 
 extern "C" int64_t aiml_zim_article_count(void* handle) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->article_count(handle) : 0;
 }
 
 extern "C" int64_t aiml_zim_scan_count(void* handle) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->scan_count(handle) : 0;
 }
 
 extern "C" char* aiml_zim_uuid(void* handle) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->uuid(handle) : aiml_str_dup("");
 }
 
 extern "C" char* aiml_zim_metadata(void* handle, const char* key) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->metadata(handle, key) : aiml_str_dup("");
 }
 
 extern "C" int32_t aiml_zim_checksum_ok(void* handle) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->checksum_ok(handle) : 0;
 }
 
 extern "C" void aiml_zim_by_path(void* handle, const char* path, AimlZimEntry* out) {
     g_stub_code = AIML_ZIM_OK;
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     if (api) { api->by_path(handle, path, out); return; }
     // No module: report it rather than letting a caller read an uninitialised entry as "found".
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
@@ -166,7 +166,7 @@ extern "C" void aiml_zim_by_path(void* handle, const char* path, AimlZimEntry* o
 
 extern "C" void aiml_zim_by_title(void* handle, const char* title, AimlZimEntry* out) {
     g_stub_code = AIML_ZIM_OK;
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     if (api) { api->by_title(handle, title, out); return; }
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
     if (out) { memset(out, 0, sizeof(*out)); }
@@ -174,7 +174,7 @@ extern "C" void aiml_zim_by_title(void* handle, const char* title, AimlZimEntry*
 }
 
 extern "C" int32_t aiml_zim_resolve(void* handle, const AimlZimEntry* in, AimlZimEntry* out) {
-    const AimlZimApi* api = api_or_fail(AIML_ZIM_E_OPEN);
+    const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
     if (!api) {
         if (out) { memset(out, 0, sizeof(*out)); out->position = -1; }
         return g_stub_code;
@@ -183,22 +183,22 @@ extern "C" int32_t aiml_zim_resolve(void* handle, const AimlZimEntry* in, AimlZi
 }
 
 extern "C" char* aiml_zim_str(void* handle, const AimlZimEntry* entry, int32_t which) {
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     return api ? api->str(handle, entry, which) : aiml_str_dup("");
 }
 
 extern "C" void* aiml_zim_content(void* handle, const AimlZimEntry* entry) {
-    const AimlZimApi* api = api_or_fail(AIML_ZIM_E_OPEN);
+    const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
     return api ? api->content(handle, entry) : nullptr;
 }
 
 extern "C" char* aiml_zim_content_str(void* handle, const AimlZimEntry* entry) {
-    const AimlZimApi* api = api_or_fail(AIML_ZIM_E_OPEN);
+    const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
     return api ? api->content_str(handle, entry) : nullptr;
 }
 
 extern "C" int32_t aiml_zim_scan(void* handle, int64_t from, int32_t count, void* list_ptr) {
-    const AimlZimApi* api = api_or_fail(AIML_ZIM_E_OPEN);
+    const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
     return api ? api->scan(handle, from, count, list_ptr) : 0;
 }
 
@@ -211,6 +211,6 @@ extern "C" void aiml_zim_cache(int64_t clusters) {
 #if !defined(__wasm__) && !defined(__EMSCRIPTEN__)
     setenv("ZIM_CLUSTERCACHE", buf, 1);
 #endif
-    const AimlZimApi* api = module_api();
+    const AimlZimApi* const api = module_api();
     if (api) { api->cache(clusters); }
 }

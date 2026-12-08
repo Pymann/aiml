@@ -20,7 +20,7 @@ std::vector<std::string> split_segments(const std::string& text) {
     std::vector<std::string> out;
     size_t start = 0;
     while (start <= text.size()) {
-        size_t slash = text.find('/', start);
+        const size_t slash = text.find('/', start);
         std::string seg = text.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
         if (!seg.empty()) { out.push_back(seg); }
         if (slash == std::string::npos) { break; }
@@ -37,7 +37,7 @@ bool has_wildcard(const std::string& seg) {
 // after ']', or npos when the class is not closed (then '[' is literal).
 size_t match_class(const std::string& pat, size_t i, char c, bool& matched) {
     size_t j = i + 1;
-    bool negate = j < pat.size() && (pat[j] == '!' || pat[j] == '^');
+    const bool negate = j < pat.size() && (pat[j] == '!' || pat[j] == '^');
     if (negate) { ++j; }
     bool hit = false;
     bool first = true;
@@ -64,8 +64,10 @@ size_t match_class(const std::string& pat, size_t i, char c, bool& matched) {
 bool match_segment(const std::string& pat, const std::string& name) {
     if (name == "." || name == "..") { return pat == name; }
     if (!name.empty() && name[0] == '.' && (pat.empty() || pat[0] != '.')) { return false; }
-    size_t p = 0, n = 0;
-    size_t star_p = std::string::npos, star_n = 0;
+    size_t p = 0;
+    size_t n = 0;
+    size_t star_p = std::string::npos;
+    size_t star_n = 0;
     while (n < name.size()) {
         if (p < pat.size() && pat[p] == '*') {
             star_p = p++;
@@ -77,7 +79,7 @@ bool match_segment(const std::string& pat, const std::string& name) {
             if (pat[p] == '?') { ++p; ++n; advanced = true; }
             else if (pat[p] == '[') {
                 bool hit = false;
-                size_t after = match_class(pat, p, name[n], hit);
+                const size_t after = match_class(pat, p, name[n], hit);
                 if (after == std::string::npos) {
                     if (name[n] == '[') { ++p; ++n; advanced = true; }
                 } else if (hit) { p = after; ++n; advanced = true; }
@@ -122,9 +124,9 @@ struct Entry {
 
 std::vector<Entry> list_dir(const std::string& dir) {
     std::vector<Entry> out;
-    DIR* d = opendir(dir.empty() ? "." : dir.c_str());
+    DIR* const d = opendir(dir.empty() ? "." : dir.c_str());
     if (!d) { return out; }
-    while (struct dirent* e = readdir(d)) {
+    while (struct dirent* const e = readdir(d)) {
         std::string name = e->d_name;
         if (name == "." || name == "..") { continue; }
         bool is_dir = e->d_type == DT_DIR;
@@ -171,7 +173,7 @@ void visit(AimlGlobber& g, const std::string& dir, size_t si) {
     const std::string& seg = g.segs[si];
     std::vector<std::pair<std::string, size_t>> children;
     if (seg == "**") {
-        bool trailing = si + 1 == g.segs.size();
+        const bool trailing = si + 1 == g.segs.size();
         for (const Entry& e : entries) {
             if (e.name[0] == '.') { continue; }
             if (trailing) { g.ready.push_back(join(dir, e.name)); }
@@ -179,7 +181,7 @@ void visit(AimlGlobber& g, const std::string& dir, size_t si) {
         }
         if (!trailing) {                 // ** = zero levels: the next segment here
             const std::string& next = g.segs[si + 1];
-            bool last = si + 2 == g.segs.size();
+            const bool last = si + 2 == g.segs.size();
             for (const Entry& e : entries) {
                 if (!match_segment(next, e.name)) { continue; }
                 if (last) { g.ready.push_back(join(dir, e.name)); }
@@ -187,7 +189,7 @@ void visit(AimlGlobber& g, const std::string& dir, size_t si) {
             }
         }
     } else {
-        bool last = si + 1 == g.segs.size();
+        const bool last = si + 1 == g.segs.size();
         for (const Entry& e : entries) {
             if (!match_segment(seg, e.name)) { continue; }
             if (last) { g.ready.push_back(join(dir, e.name)); }
@@ -204,7 +206,7 @@ void visit(AimlGlobber& g, const std::string& dir, size_t si) {
 }  // namespace
 
 extern "C" void* aiml_glob_new(const char* pattern, int32_t max_per_step) {
-    AimlGlobber* g = new AimlGlobber;
+    AimlGlobber* const g = new AimlGlobber;
     g->pattern = pattern ? pattern : "";
     g->max_per_step = max_per_step < 1 ? 1 : max_per_step;
     std::vector<std::string> all = split_segments(g->pattern);
@@ -240,7 +242,7 @@ bool advance(AimlGlobber& g) {
 
 // The next batch: up to max_per_step matches of one directory.  0 = finished.
 extern "C" int32_t aiml_glob_next_fill(void* handle, void* list) {
-    AimlGlobber* g = static_cast<AimlGlobber*>(handle);
+    AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
     if (!g || g->done || !advance(*g)) { return 0; }
     int32_t n = 0;
     while (g->ready_at < g->ready.size() && n < g->max_per_step) {
@@ -252,17 +254,17 @@ extern "C" int32_t aiml_glob_next_fill(void* handle, void* list) {
 }
 
 extern "C" char* aiml_glob_location(void* handle) {
-    AimlGlobber* g = static_cast<AimlGlobber*>(handle);
+    AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
     return aiml_str_dup(g ? g->location.c_str() : "");
 }
 
 extern "C" char* aiml_glob_pattern(void* handle) {
-    AimlGlobber* g = static_cast<AimlGlobber*>(handle);
+    AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
     return aiml_str_dup(g ? g->pattern.c_str() : "");
 }
 
 extern "C" int32_t aiml_glob_done(void* handle) {
-    AimlGlobber* g = static_cast<AimlGlobber*>(handle);
+    AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
     return g ? g->done : 1;
 }
 
@@ -272,7 +274,7 @@ extern "C" void aiml_glob_free(void* handle) {
 
 // io.glob(pattern): every match, sorted by byte order.
 extern "C" int32_t aiml_glob_all_fill(const char* pattern, void* list) {
-    AimlGlobber* g = static_cast<AimlGlobber*>(aiml_glob_new(pattern, 1));
+    AimlGlobber* const g = static_cast<AimlGlobber*>(aiml_glob_new(pattern, 1));
     std::vector<std::string> all;
     while (advance(*g)) {
         all.insert(all.end(), g->ready.begin() + (long)g->ready_at, g->ready.end());
@@ -287,7 +289,8 @@ extern "C" int32_t aiml_glob_all_fill(const char* pattern, void* list) {
 
 // io.glob_match(pattern, text): the path text against the pattern, no filesystem.
 extern "C" int32_t aiml_glob_match(const char* pattern, const char* text) {
-    std::string pat = pattern ? pattern : "", path = text ? text : "";
+    std::string pat = pattern ? pattern : "";
+    std::string path = text ? text : "";
     if (pat.empty()) { return 0; }
     if ((pat[0] == '/') != (!path.empty() && path[0] == '/')) { return 0; }
     return match_from(split_segments(pat), 0, split_segments(path), 0) ? 1 : 0;

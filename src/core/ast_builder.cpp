@@ -61,12 +61,12 @@ std::string bareOperatorKey(const std::string& text) {
                                       "*", "%", ">", "|", "?", "&", "!", "~", "@", "`"};
     for (size_t i = 0; i < text.size(); ++i) {
         if (text[i] != '{' && text[i] != ',') { continue; }
-        size_t a = text.find_first_not_of(" \t", i + 1);
+        const size_t a = text.find_first_not_of(" \t", i + 1);
         if (a == std::string::npos) { break; }
         for (const char* op : kReserved) {
-            size_t n = std::strlen(op);
+            const size_t n = std::strlen(op);
             if (text.compare(a, n, op) != 0) { continue; }
-            size_t b = text.find_first_not_of(" \t", a + n);
+            const size_t b = text.find_first_not_of(" \t", a + n);
             if (b != std::string::npos && text[b] == ':') { return op; }
         }
     }
@@ -194,7 +194,7 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
              return std::make_unique<BinaryExpr>(op, nodeToExpr(argsNode[0]), nodeToExpr(argsNode[1]));
         }
         if (argsNode.IsSequence() && argsNode.size() > 2 && isKnownBinaryOperator(op)) {
-            size_t line = node.Mark().line + 1;
+            const size_t line = node.Mark().line + 1;
             if (isVariadicFoldBinaryOperator(op)) {
                 auto acc = std::make_unique<BinaryExpr>(op, nodeToExpr(argsNode[0]), nodeToExpr(argsNode[1]));
                 for (size_t i = 2; i < argsNode.size(); ++i) {
@@ -253,7 +253,7 @@ std::unique_ptr<Expr> parseInterpolatedString(const std::string& input) {
     const int zeile = g_builderLine;
     size_t pos = 0;
     while (pos < input.length()) {
-        size_t start = input.find("${", pos);
+        const size_t start = input.find("${", pos);
         if (start == std::string::npos) {
             std::string suffix = input.substr(pos);
             if (!suffix.empty()) { interp->parts.push_back(std::make_unique<LiteralExpr>(suffix, "string")); }

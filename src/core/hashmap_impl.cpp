@@ -19,7 +19,7 @@ llvm::Value* loadHandle(CompilerContext& ctx, llvm::Value* slot) {
 
 // Integer (any width) -> i64; bool/unsigned without, otherwise with sign extension.
 llvm::Value* toI64(CompilerContext& ctx, llvm::Value* v, bool zeroExtend) {
-    auto* i64 = ctx.builder.getInt64Ty();
+    auto* const i64 = ctx.builder.getInt64Ty();
     if (v->getType()->isIntegerTy(64)) { return v; }
     if (v->getType()->isIntegerTy()) {
         return zeroExtend || v->getType()->isIntegerTy(1) ? ctx.builder.CreateZExt(v, i64, "hm_zext")
@@ -48,9 +48,9 @@ llvm::Type* valueType(CompilerContext& ctx, const Kinds& k) {
 
 // i64-Bitmuster -> Werttyp V.
 llvm::Value* fromBits(CompilerContext& ctx, const Kinds& k, llvm::Value* bits) {
-    llvm::Type* vt = valueType(ctx, k);
+    llvm::Type* const vt = valueType(ctx, k);
     if (k.val == 1) {
-        llvm::Value* d = ctx.builder.CreateBitCast(bits, ctx.builder.getDoubleTy(), "hm_f64");
+        llvm::Value* const d = ctx.builder.CreateBitCast(bits, ctx.builder.getDoubleTy(), "hm_f64");
         if (vt && vt->isFloatTy()) { return ctx.builder.CreateFPTrunc(d, vt, "hm_f32"); }
         return d;
     }
@@ -81,15 +81,15 @@ bool expectArgs(CompilerContext& ctx, const std::string& methodName, const std::
 Kinds kinds(CompilerContext& ctx, const std::string& typeName, bool report) {
     Kinds k;
     std::string inner = typeName.substr(8, typeName.size() - 9);
-    size_t colon = inner.find(':');
+    const size_t colon = inner.find(':');
     if (colon == std::string::npos) {
         if (report) LOG_ERROR(ctx.fmtLoc() + "hashmap needs a key and a value type: hashmap<K:V>, got '" + typeName + "'");
         return k;
     }
     k.keyName = inner.substr(0, colon);
     k.valName = inner.substr(colon + 1);
-    bool keyEnum = ctx.enums.count(k.keyName) > 0;
-    bool valEnum = ctx.enums.count(k.valName) > 0;
+    const bool keyEnum = ctx.enums.count(k.keyName) > 0;
+    const bool valEnum = ctx.enums.count(k.valName) > 0;
     if (k.keyName == "string") { k.key = 0; }
     else if (isIntName(k.keyName) || keyEnum) { k.key = 1; }
     if (k.valName == "string") { k.val = 2; }
@@ -105,8 +105,8 @@ Kinds kinds(CompilerContext& ctx, const std::string& typeName, bool report) {
 
 llvm::Value* create(CompilerContext& ctx, const std::string& typeName) {
     Kinds k = kinds(ctx, typeName);
-    auto* i32 = ctx.builder.getInt32Ty();
-    llvm::Function* fn = ctx.getFunction("aiml_hashmap_new", i8p(ctx), {i32, i32});
+    auto* const i32 = ctx.builder.getInt32Ty();
+    llvm::Function* const fn = ctx.getFunction("aiml_hashmap_new", i8p(ctx), {i32, i32});
     return ctx.builder.CreateCall(fn, {ctx.builder.getInt32(k.key < 0 ? 0 : k.key),
                                        ctx.builder.getInt32(k.val < 0 ? 0 : k.val)}, "hm_new");
 }
@@ -141,7 +141,7 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
         keyArgs(ctx, k, args[0], sk, ik);
         checkNewKey();
         if (k.val == 2) {
-            llvm::Value* v = args[1]->getType()->isPointerTy() ? ctx.builder.CreateBitCast(args[1], ptr) : args[1];
+            llvm::Value* const v = args[1]->getType()->isPointerTy() ? ctx.builder.CreateBitCast(args[1], ptr) : args[1];
             ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_put_str", ctx.builder.getVoidTy(), {ptr, ptr, i64, ptr}),
                                    {h, sk, ik, v});
         } else {
@@ -180,7 +180,7 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
                 dflt = ctx.builder.CreateSExtOrTrunc(dflt, got->getType());
             }
         }
-        llvm::Value* has = ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_contains", i32, {ptr, ptr, i64}),
+        llvm::Value* const has = ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_contains", i32, {ptr, ptr, i64}),
                                                   {h, sk, ik}, "hm_has");
         return ctx.builder.CreateSelect(ctx.builder.CreateICmpNE(has, ctx.builder.getInt32(0)), got, dflt, "hm_get_or");
     }
@@ -192,14 +192,14 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
         }
         keyArgs(ctx, k, args[0], sk, ik);
         checkNewKey();
-        llvm::Value* sum = ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_add", i64, {ptr, ptr, i64, i64}),
+        llvm::Value* const sum = ctx.builder.CreateCall(ctx.getFunction("aiml_hashmap_add", i64, {ptr, ptr, i64, i64}),
                                                   {h, sk, ik, toI64(ctx, args[1], false)}, "hm_incr");
         return fromBits(ctx, k, sum);
     }
     if (methodName == "has" || methodName == "delete") {
         if (!expectArgs(ctx, methodName, args, 1)) { return nullptr; }
         keyArgs(ctx, k, args[0], sk, ik);
-        const char* fname = methodName == "delete" ? "aiml_hashmap_remove" : "aiml_hashmap_contains";
+        const char* const fname = methodName == "delete" ? "aiml_hashmap_remove" : "aiml_hashmap_contains";
         return ctx.builder.CreateCall(ctx.getFunction(fname, i32, {ptr, ptr, i64}), {h, sk, ik}, "hm_flag");
     }
     if (methodName == "len") {   // internal: the .len / .empty properties (spec/71 §2)
@@ -213,7 +213,7 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
         llvm::Type* elemTy = k.key == 0 ? ptr
             : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(k.keyName)));
         if (!elemTy) { elemTy = i64; }
-        int elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
+        const int elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
         if (elemSize != 4 && elemSize != 8) {
             LOG_ERROR(ctx.fmtLoc() + "hashmap.keys: key type '" + k.keyName + "' needs i32 or i64");
             return nullptr;

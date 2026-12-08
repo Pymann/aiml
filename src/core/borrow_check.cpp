@@ -18,7 +18,7 @@ enum class St { Live, Moved, Freed };
 
 // base name of a possibly-dotted/indexed target ("p.child" → "p", "p-0" → "p").
 static std::string baseName(const std::string& n) {
-    size_t c = n.find_first_of(".-<");
+    const size_t c = n.find_first_of(".-<");
     return (c == std::string::npos) ? n : n.substr(0, c);
 }
 
@@ -59,7 +59,7 @@ struct BorrowChecker {
         if (t.rfind("list<", 0) == 0 && t.back() == '>') { inner = t.substr(5, t.size() - 6); }
         else if (t.rfind("cascade<", 0) == 0) { return false; }      // list<i32> layout — inline
         else if (t.rfind("map<", 0) == 0 && t.back() == '>') {   // value type after ':'
-            std::string i = t.substr(4, t.size() - 5); size_t c = i.find(':');
+            std::string i = t.substr(4, t.size() - 5); const size_t c = i.find(':');
             inner = (c == std::string::npos) ? std::string() : i.substr(c + 1);
         } else { return false; }                                     // buffer etc.
         return inner.rfind("ptr<", 0) == 0 || inner.rfind("shared<", 0) == 0 || inner.rfind("ref<", 0) == 0;
@@ -86,7 +86,7 @@ struct BorrowChecker {
     void flagUse(const std::string& n, int line, const char* how) {
         std::string key = n + "|" + std::to_string(line) + "|" + how;
         auto it = state.find(n);
-        bool bad = (it != state.end() && (it->second == St::Moved || it->second == St::Freed));
+        const bool bad = (it != state.end() && (it->second == St::Moved || it->second == St::Freed));
         if (bad && !reported.insert(key).second) { return; }
         if (it != state.end()) {
             if (it->second == St::Moved)
@@ -108,9 +108,9 @@ struct BorrowChecker {
         if (auto* at = dynamic_cast<const AtExpr*>(e)) {
             if (auto* cv = dynamic_cast<const VariableExpr*>(at->container.get())) { return baseName(cv->name); }
         }
-        if (auto* c = dynamic_cast<const CallExpr*>(e)) {
+        if (auto* const c = dynamic_cast<const CallExpr*>(e)) {
             const std::string& fn = c->functionName;
-            size_t dot = fn.rfind('.');
+            const size_t dot = fn.rfind('.');
             if (dot != std::string::npos) {
                 std::string method = fn.substr(dot + 1);
                 if (method == "at" || method == "get" || method == "first" || method == "last") {
@@ -124,13 +124,13 @@ struct BorrowChecker {
     // Scan an expression for READS of tracked ptr locals in a bad state.
     void scanUses(const Expr* e, int line) {
         if (!e) { return; }
-        if (auto* v = dynamic_cast<const VariableExpr*>(e)) {
+        if (auto* const v = dynamic_cast<const VariableExpr*>(e)) {
             std::string b = baseName(v->name);
             if (tracked(b) || refBorrowOf.count(b)) { flagUse(b, line, "read"); }
             return;
         }
-        if (auto* b = dynamic_cast<const BinaryExpr*>(e)) { scanUses(b->lhs.get(), line); scanUses(b->rhs.get(), line); return; }
-        if (auto* u = dynamic_cast<const UnaryExpr*>(e)) {
+        if (auto* const b = dynamic_cast<const BinaryExpr*>(e)) { scanUses(b->lhs.get(), line); scanUses(b->rhs.get(), line); return; }
+        if (auto* const u = dynamic_cast<const UnaryExpr*>(e)) {
             // `free`/`clone`/`copy` unary forms are handled at the statement level; a bare unary
             // (deref `?p`, addr `&p`, `!x`) is a read of its operand.
             scanUses(u->operand.get(), line); return;
@@ -139,7 +139,7 @@ struct BorrowChecker {
         if (auto* s = dynamic_cast<const SpawnExpr*>(e)) { for (auto& a : s->args) { scanUses(a.get(), line); } return; }
         if (auto* at = dynamic_cast<const AtExpr*>(e)) { scanUses(at->container.get(), line); for (auto& i : at->indices) { scanUses(i.get(), line); } return; }
         if (auto* si = dynamic_cast<const StringInterpolationExpr*>(e)) { for (auto& p : si->parts) { scanUses(p.get(), line); } return; }
-        if (auto* ne = dynamic_cast<const NewExpr*>(e)) {
+        if (auto* const ne = dynamic_cast<const NewExpr*>(e)) {
             for (auto& kv : ne->initValues) {
                 scanUses(kv.second.get(), line);
                 // `{ new: T, field: p }` into an owning ptr<> member moves p (§6.2), like `set`.
@@ -148,7 +148,7 @@ struct BorrowChecker {
             }
             return;
         }
-        if (auto* na = dynamic_cast<const NewArrayExpr*>(e)) { scanUses(na->countExpr.get(), line); return; }
+        if (auto* const na = dynamic_cast<const NewArrayExpr*>(e)) { scanUses(na->countExpr.get(), line); return; }
         if (auto* dl = dynamic_cast<const DictLiteralExpr*>(e)) { for (auto& kv : dl->entriesExpr) { scanUses(kv.second.get(), line); } return; }
     }
 
@@ -163,7 +163,7 @@ struct BorrowChecker {
 
     // Declared type of a dotted member target (`a.b.c`), "" when unknown.
     std::string memberTypeOf(const std::string& target) {
-        size_t dot = target.find('.');
+        const size_t dot = target.find('.');
         if (dot == std::string::npos) { return ""; }
         std::string base = baseName(target.substr(0, dot));
         std::string t = declTypes.count(base) ? declTypes[base] : "";
@@ -174,7 +174,7 @@ struct BorrowChecker {
             }
             auto ci = ctx.classes.find(t);
             if (ci == ctx.classes.end()) { return ""; }
-            size_t d = rest.find('.');
+            const size_t d = rest.find('.');
             auto mi = ci->second.members.find(rest.substr(0, d));
             if (mi == ci->second.members.end()) { return ""; }
             if (d == std::string::npos) { return mi->second.typeName; }
@@ -201,13 +201,13 @@ struct BorrowChecker {
     void run(const BlockStmt* block) { if (block) { for (auto& s : block->statements) { stmt(s.get()); } } }
 
     void stmt(const Stmt* s) {
-        if (auto* d = dynamic_cast<const DeclStmt*>(s)) {
-            int line = d->sourceLine;
+        if (auto* const d = dynamic_cast<const DeclStmt*>(s)) {
+            const int line = d->sourceLine;
             scanUses(d->initialValue.get(), line);
             // A ptr/shared target adopting a ptr source is a MOVE of the source (§6.2). A ref
             // target is a borrow (no move). {share: p} is lowered to the bare `p` before here.
-            bool ptrTgt = d->typeName.rfind("ptr<", 0) == 0;
-            bool sharedTgt = d->typeName.rfind("shared<", 0) == 0;
+            const bool ptrTgt = d->typeName.rfind("ptr<", 0) == 0;
+            const bool sharedTgt = d->typeName.rfind("shared<", 0) == 0;
             if ((ptrTgt || sharedTgt) && d->initialValue) {
                 std::string src = asPtrVar(d->initialValue.get());
                 if (!src.empty()) { markMoved(src, line); }
@@ -233,11 +233,11 @@ struct BorrowChecker {
             else if (d->typeName == "buffer") { containerType[d->varName] = d->typeName; }
             return;
         }
-        if (auto* set = dynamic_cast<const SetStmt*>(s)) {
-            int line = set->sourceLine;
+        if (auto* const set = dynamic_cast<const SetStmt*>(s)) {
+            const int line = set->sourceLine;
             scanUses(set->value.get(), line);
             std::string tb = baseName(set->target);
-            bool plainTarget = (set->target.find_first_of(".-<") == std::string::npos);
+            const bool plainTarget = (set->target.find_first_of(".-<") == std::string::npos);
             // A member/index target (`p.child = …`) writes THROUGH p → that is a USE of p.
             if (!plainTarget && tracked(tb)) { flagUse(tb, line, "write through"); }
             // Storing a ptr local INTO a member/container slot moves it (§7 aggregate ownership); a
@@ -278,29 +278,29 @@ struct BorrowChecker {
             // member/index target (p.child = …) is a write THROUGH p → scanUses already flagged it.
             return;
         }
-        if (auto* st = dynamic_cast<const StoreStmt*>(s)) {
-            int line = st->sourceLine;
+        if (auto* const st = dynamic_cast<const StoreStmt*>(s)) {
+            const int line = st->sourceLine;
             if (tracked(st->target)) { flagUse(st->target, line, "deref-write"); }
             scanUses(st->value.get(), line);
             return;
         }
-        if (auto* ix = dynamic_cast<const IdxStmt*>(s)) {
-            int line = ix->sourceLine;
+        if (auto* const ix = dynamic_cast<const IdxStmt*>(s)) {
+            const int line = ix->sourceLine;
             std::string cb = baseName(ix->container);
             if (tracked(cb)) { flagUse(cb, line, "indexed-write"); }
             for (auto& i : ix->indices) { scanUses(i.get(), line); }
             scanUses(ix->value.get(), line);
             return;
         }
-        if (auto* r = dynamic_cast<const RetStmt*>(s)) {
-            int line = r->sourceLine;
+        if (auto* const r = dynamic_cast<const RetStmt*>(s)) {
+            const int line = r->sourceLine;
             scanUses(r->value.get(), line);
             if (r->value) { std::string src = asPtrVar(r->value.get()); if (!src.empty()) { state[src] = St::Moved; } }
             // §8 (probe n10): a `borrows: <anchor>` function must return a borrow of THAT param.
             // Returning a different ref<T> param is a wrong-anchor borrow return (would hand out a
             // borrow whose lifetime is tied to the wrong owner).
             if (!returnAnchor.empty() && r->value) {
-                if (auto* rv = dynamic_cast<const VariableExpr*>(r->value.get())) {
+                if (auto* const rv = dynamic_cast<const VariableExpr*>(r->value.get())) {
                     std::string b = baseName(rv->name);
                     if (refParams.count(b) && b != returnAnchor)
                         LOG_ERROR(loc(line) + "borrow-return anchor mismatch: this function declares "
@@ -311,9 +311,9 @@ struct BorrowChecker {
             }
             return;
         }
-        if (auto* es = dynamic_cast<const ExprStmt*>(s)) { exprStmt(es->expr.get(), es->sourceLine); return; }
-        if (auto* i = dynamic_cast<const IfStmt*>(s)) {
-            int line = i->sourceLine;
+        if (auto* const es = dynamic_cast<const ExprStmt*>(s)) { exprStmt(es->expr.get(), es->sourceLine); return; }
+        if (auto* const i = dynamic_cast<const IfStmt*>(s)) {
+            const int line = i->sourceLine;
             scanUses(i->condition.get(), line);
             auto pre = state; auto preRef = refInvalid;
             run(i->thenBranch.get());
@@ -327,21 +327,21 @@ struct BorrowChecker {
             if (i->elseBranch) {
                 for (auto& kv : ptrLocals) {
                     const std::string& n = kv.first;
-                    St a = afterThen.count(n) ? afterThen[n] : St::Live;
-                    St b = afterElse.count(n) ? afterElse[n] : St::Live;
+                    const St a = afterThen.count(n) ? afterThen[n] : St::Live;
+                    const St b = afterElse.count(n) ? afterElse[n] : St::Live;
                     if (a == b && a != St::Live) { state[n] = a; }
                 }
                 for (auto& kv : refBorrowOf) {
                     const std::string& n = kv.first;
-                    bool a = afterThenRef.count(n) && afterThenRef[n];
-                    bool b = afterElseRef.count(n) && afterElseRef[n];
+                    const bool a = afterThenRef.count(n) && afterThenRef[n];
+                    const bool b = afterElseRef.count(n) && afterElseRef[n];
                     if (a && b) { refInvalid[n] = true; }
                 }
             }
             return;
         }
-        if (auto* w = dynamic_cast<const WhileStmt*>(s)) {
-            int line = w->sourceLine;
+        if (auto* const w = dynamic_cast<const WhileStmt*>(s)) {
+            const int line = w->sourceLine;
             scanUses(w->condition.get(), line);
             auto pre = state; auto preRef = refInvalid;
             run(w->body.get());       // catch in-body violations (from the pre-loop state)
@@ -362,7 +362,7 @@ struct BorrowChecker {
             state = pre; refInvalid = preRef;   // conservative: body effects do not escape the loop
             return;
         }
-        if (auto* t = dynamic_cast<const TryStmt*>(s)) {
+        if (auto* const t = dynamic_cast<const TryStmt*>(s)) {
             auto pre = state; auto preRef = refInvalid;
             run(t->tryBlock.get());
             state = pre; refInvalid = preRef;
@@ -380,15 +380,15 @@ struct BorrowChecker {
     void applyCallEffects(const CallExpr& c, int line) {
         const std::string& fn = c.functionName;
         if (fn == "free") { return; }   // `free` is handled as a statement in exprStmt, not a move here
-        size_t dot = fn.rfind('.');
+        const size_t dot = fn.rfind('.');
         std::string method   = (dot == std::string::npos) ? fn : fn.substr(dot + 1);
         std::string recvBase = (dot == std::string::npos) ? "" : baseName(fn.substr(0, dot));
         // §5.4: growth (push/insert) invalidates element borrows only for INLINE-element containers;
         // remove/clear/sort/reverse invalidate regardless (probe 25).
         if (!recvBase.empty()) {
-            bool growth  = (method == "push" || method == "append" || method == "add" || method == "insert");
-            bool reorder = (method == "remove" || method == "clear" || method == "sort" || method == "reverse");
-            bool ptrElem = isPointerElementContainer(containerType.count(recvBase) ? containerType[recvBase] : "");
+            const bool growth  = (method == "push" || method == "append" || method == "add" || method == "insert");
+            const bool reorder = (method == "remove" || method == "clear" || method == "sort" || method == "reverse");
+            const bool ptrElem = isPointerElementContainer(containerType.count(recvBase) ? containerType[recvBase] : "");
             if (reorder || (growth && !ptrElem)) {
                 for (auto& rb : refBorrowOf) { if (rb.second == recvBase) { refInvalid[rb.first] = true; } }
             }
@@ -403,9 +403,10 @@ struct BorrowChecker {
         size_t argOffset = 0;   // a method's FunctionInfo starts with the implicit this
         if (fit == ctx.functions.end()) {
             // spec/61 §8: direct method (Class_method) or interface method on a typed local
-            size_t dot = fn.rfind('.');
+            const size_t dot = fn.rfind('.');
             if (dot != std::string::npos) {
-                std::string base = baseName(fn.substr(0, dot)), method = fn.substr(dot + 1);
+                std::string base = baseName(fn.substr(0, dot));
+                std::string method = fn.substr(dot + 1);
                 std::string t = declTypes.count(base) ? declTypes[base] : "";
                 if ((t.rfind("ptr<", 0) == 0 || t.rfind("ref<", 0) == 0 || t.rfind("shared<", 0) == 0) && t.back() == '>') {
                     t = t.substr(t.find('<') + 1, t.size() - t.find('<') - 2);
@@ -415,7 +416,7 @@ struct BorrowChecker {
                     for (const auto& m : ii->second.methods) {
                         if (m.name != method) { continue; }
                         for (size_t j = 0; j < c.args.size() && j < m.args.size(); ++j) {
-                            bool consumed = j < m.argLifetimes.size() && m.argLifetimes[j] == "consumed";
+                            const bool consumed = j < m.argLifetimes.size() && m.argLifetimes[j] == "consumed";
                             if (consumed || m.args[j].second.rfind("ptr<", 0) == 0) {
                                 std::string src = asPtrVar(c.args[j].get()); if (!src.empty()) { markMoved(src, line); }
                             }
@@ -431,9 +432,9 @@ struct BorrowChecker {
             const auto& lifos = fit->second.argLifetimes;
             const auto& tys   = fit->second.argTypeNames;
             for (size_t j = 0; j < c.args.size(); ++j) {
-                size_t k = j + argOffset;
-                bool consumed = (k < lifos.size() && lifos[k] == "consumed");
-                bool ptrParam = (k < tys.size() && tys[k].rfind("ptr<", 0) == 0);
+                const size_t k = j + argOffset;
+                const bool consumed = (k < lifos.size() && lifos[k] == "consumed");
+                const bool ptrParam = (k < tys.size() && tys[k].rfind("ptr<", 0) == 0);
                 if (consumed || ptrParam) { std::string src = asPtrVar(c.args[j].get()); if (!src.empty()) { markMoved(src, line); } }
             }
         }
@@ -513,7 +514,7 @@ static void collectOwnedModels(const ::CompilerContext& ctx, const std::string& 
     if (t.rfind("cascade<", 0) == 0 && t.back() == '>'){ collectOwnedModels(ctx, inner(t, 8), out); return; }
     if (t.rfind("buffer<", 0) == 0 && t.back() == '>') { collectOwnedModels(ctx, inner(t, 7), out); return; }
     if (t.rfind("map<", 0) == 0 && t.back() == '>') {          // values are owned; keys scalar/string
-        std::string i = inner(t, 4); size_t c = i.find(':');
+        std::string i = inner(t, 4); const size_t c = i.find(':');
         if (c != std::string::npos) { collectOwnedModels(ctx, i.substr(c + 1), out); }
         return;
     }

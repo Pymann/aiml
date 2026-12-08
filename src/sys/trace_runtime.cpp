@@ -27,8 +27,8 @@ public:
             if (comma == std::string::npos) { comma = val.size(); }
             std::string tok = val.substr(pos, comma - pos);
             // strip leading/trailing spaces
-            size_t s = tok.find_first_not_of(" \t");
-            size_t e = tok.find_last_not_of(" \t");
+            const size_t s = tok.find_first_not_of(" \t");
+            const size_t e = tok.find_last_not_of(" \t");
             if (s != std::string::npos) {
                 active_.insert(tok.substr(s, e - s + 1));
             }
@@ -39,7 +39,7 @@ public:
     void init() {
         if (initialized_) { return; }
         initialized_ = true;
-        const char* env = getenv("AIML_TRACE");
+        const char* const env = getenv("AIML_TRACE");
         if (!env || !*env) { return; }
         initFromString(std::string(env));
     }

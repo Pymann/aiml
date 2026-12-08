@@ -14,17 +14,17 @@ static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::s
          return nullptr;
     }
 
-    llvm::Value* basePtr = sym.alloca_inst; 
+    llvm::Value* const basePtr = sym.alloca_inst; 
     std::string className;
     bool isPointer = false;
     if (!sym.className.empty()) {
         className = sym.className;
         isPointer = sym.type->isPointerTy();
     } else if (sym.type->isStructTy()) {
-         llvm::StructType* st = llvm::cast<llvm::StructType>(sym.type);
+         llvm::StructType* const st = llvm::cast<llvm::StructType>(sym.type);
          if (st->hasName()) {
              className = st->getName().str();
-             size_t dotPos = className.rfind('.');
+             const size_t dotPos = className.rfind('.');
              if (dotPos != std::string::npos && className.find_first_not_of("0123456789", dotPos + 1) == std::string::npos) {
                  className = className.substr(0, dotPos);
              }
@@ -35,7 +35,7 @@ static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::s
         auto& classInfo = ctx.classes[className];
         if (classInfo.members.count(memberName)) {
              auto& member = classInfo.members[memberName];
-             int index = member.index;
+             const int index = member.index;
              
              if (member.access == AccessLevel::Private && ctx.currentClassName != className) {
                  LOG_ERROR(ctx.fmtLoc() + "Cannot access private member " + memberName);
@@ -77,14 +77,14 @@ static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::st
          return nullptr;
     }
     
-    size_t colonPos = indexStr.find(':');
+    const size_t colonPos = indexStr.find(':');
     if (colonPos != std::string::npos) {
         if (forWrite) { LOG_ERROR(ctx.fmtLoc() + "Slice assignment is not yet supported."); return nullptr; }
         
         std::string startStr = indexStr.substr(0, colonPos);
         std::string endStr = indexStr.substr(colonPos + 1);
         
-        llvm::Value* startVal = startStr.empty() ? ctx.builder.getInt32(0) : resolveValue(ctx, YAML::Node(startStr), evaluator);
+        llvm::Value* const startVal = startStr.empty() ? ctx.builder.getInt32(0) : resolveValue(ctx, YAML::Node(startStr), evaluator);
         llvm::Value* endVal = nullptr;
         
         if (endStr.empty()) {
@@ -103,11 +103,11 @@ static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::st
     }
      
     if (sym.type->isArrayTy()) {
-        llvm::Value* indexVal = resolveValue(ctx, YAML::Node(indexStr), evaluator); 
+        llvm::Value* const indexVal = resolveValue(ctx, YAML::Node(indexStr), evaluator); 
         std::vector<llvm::Value*> indices = {ctx.builder.getInt32(0), indexVal};
         return ctx.builder.CreateInBoundsGEP(sym.type, sym.alloca_inst, indices, varName + "_idx_" + indexStr);
     } else if (sym.type->isStructTy() && sym.type->getStructName().starts_with("list_")) {
-         llvm::Value* indexVal = resolveValue(ctx, YAML::Node(indexStr), evaluator);
+         llvm::Value* const indexVal = resolveValue(ctx, YAML::Node(indexStr), evaluator);
          return ListImpl::getElementPtr(ctx, sym.alloca_inst, indexVal, sym.element_type);
     }
     return nullptr;
@@ -116,13 +116,13 @@ static llvm::Value* resolveLValueArrayAccess(CompilerContext& ctx, const std::st
 
 llvm::Value* resolveLValue(CompilerContext& ctx, const std::string& argStr, CompilerContext::Evaluator evaluator, bool forWrite) {
     // 1. Member Access
-    size_t dotPos = argStr.rfind('.');
+    const size_t dotPos = argStr.rfind('.');
     if (dotPos != std::string::npos) {
         return resolveLValueMemberAccess(ctx, argStr.substr(0, dotPos), argStr.substr(dotPos + 1), forWrite);
     }
 
     // 2. Array Access
-    size_t hyphenPos = argStr.rfind('-'); 
+    const size_t hyphenPos = argStr.rfind('-'); 
     if (hyphenPos != std::string::npos) {
         return resolveLValueArrayAccess(ctx, argStr.substr(0, hyphenPos), argStr.substr(hyphenPos + 1), evaluator, forWrite);
     }
@@ -176,11 +176,11 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
          return load;
     }
     
-    size_t hyphenPos = argStr.rfind('-');
+    const size_t hyphenPos = argStr.rfind('-');
     if (hyphenPos != std::string::npos) {
          std::string varName = argStr.substr(0, hyphenPos);
          if (ctx.symbol_table.count(varName)) {
-             llvm::Type* type = ctx.symbol_table[varName].type;
+             llvm::Type* const type = ctx.symbol_table[varName].type;
              if (type->isArrayTy()) {
                  llvm::LoadInst* load = ctx.builder.CreateLoad(type->getArrayElementType(), lvalue, "arr_elem_load");
                  if (ctx.symbol_table[varName].is_volatile) { load->setVolatile(true); }
@@ -193,7 +193,7 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
          }
     }
     
-    size_t dotPos = argStr.rfind('.');
+    const size_t dotPos = argStr.rfind('.');
     if (dotPos != std::string::npos) {
          std::string objName = argStr.substr(0, dotPos);
          std::string memberName = argStr.substr(dotPos + 1);
@@ -205,7 +205,7 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
                  className = sym.className;
              } else if (sym.element_type && sym.element_type->isStructTy()) {
                  className = sym.element_type->getStructName().str();
-                 size_t dotPos = className.rfind('.');
+                 const size_t dotPos = className.rfind('.');
                  if (dotPos != std::string::npos && className.find_first_not_of("0123456789", dotPos + 1) == std::string::npos) {
                      className = className.substr(0, dotPos);
                  }
@@ -237,19 +237,19 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
     // 1. Literal Integer
     try {
         size_t idx;
-        int val = std::stoi(argStr, &idx, 0);
+        const int val = std::stoi(argStr, &idx, 0);
         if (idx == argStr.length()) { return ctx.builder.getInt32(val); }
     } catch (...) {}
 
     // 2. Property Access or Enum Reference
-    size_t dotPos = argStr.rfind('.');
+    const size_t dotPos = argStr.rfind('.');
     if (dotPos != std::string::npos) {
-         llvm::Value* prop = resolvePropertyOrEnum(ctx, argStr.substr(0, dotPos), argStr.substr(dotPos + 1));
+         llvm::Value* const prop = resolvePropertyOrEnum(ctx, argStr.substr(0, dotPos), argStr.substr(dotPos + 1));
          if (prop) { return prop; }
     }
 
     // 3. LValue Load
-    llvm::Value* lvalue = resolveLValue(ctx, argStr, evaluator);
+    llvm::Value* const lvalue = resolveLValue(ctx, argStr, evaluator);
     if (!lvalue) {
         if (ctx.symbol_table.count(argStr) || argStr.find('.') != std::string::npos || argStr.find('-') != std::string::npos) {
              // It's a known identifier or complex expression but resolveLValue failed (likely access violation)
@@ -257,7 +257,7 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
         }
     }
     else {
-        llvm::Value* loaded = resolveLValueLoad(ctx, argStr, lvalue);
+        llvm::Value* const loaded = resolveLValueLoad(ctx, argStr, lvalue);
         if (loaded) { return loaded; }
         LOG_ERROR(ctx.fmtLoc() + "Could not determine type for load: " + argStr);
         return ctx.builder.getInt32(0);

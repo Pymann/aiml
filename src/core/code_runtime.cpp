@@ -64,7 +64,7 @@ extern "C" {
 // pipelines it takes the place of the source text hash.
 const char* aiml_code_id(void* raw) {
     if (!raw) { return ""; }
-    AimlCode* c = (AimlCode*)raw;
+    AimlCode* const c = (AimlCode*)raw;
     return c->id ? c->id : "";
 }
 
@@ -72,8 +72,8 @@ const char* aiml_code_id(void* raw) {
 // Searches code_chunks for needle.
 int aiml_code_contains(void* raw, const char* needle) {
     if (!raw || !needle) { return 0; }
-    AimlCode* c = (AimlCode*)raw;
-    AimlList* cc = c->code_chunks;
+    AimlCode* const c = (AimlCode*)raw;
+    AimlList* const cc = c->code_chunks;
     if (cc) {
         for (int i = 0; i < cc->size; i++) {
             if (cc->data[i] && strstr(cc->data[i], needle)) { return 1; }
@@ -103,7 +103,7 @@ extern "C" void aiml_code_mark_pure(const char* id) {
 
 extern "C" int32_t aiml_code_is_pure(void* raw) {
     if (!raw) { return 0; }
-    AimlCode* c = (AimlCode*)raw;
+    AimlCode* const c = (AimlCode*)raw;
     if (!c->id) { return 0; }
     std::lock_guard<std::mutex> g(pure_mu());
     return pure_ids().count(c->id) ? 1 : 0;
@@ -126,12 +126,12 @@ static std::string chunks_as_sequence(AimlList* lst) {
     std::string out;
     if (!lst) { return out; }
     for (int i = 0; i < lst->size; i++) {
-        const char* raw = lst->data[i];
+        const char* const raw = lst->data[i];
         if (!raw || !*raw) { continue; }
         std::string chunk(raw);
         while (!chunk.empty() && (chunk.back() == '\n' || chunk.back() == '\r')) { chunk.pop_back(); }
         if (chunk.empty()) { continue; }
-        size_t head = chunk.find_first_not_of(" \t");
+        const size_t head = chunk.find_first_not_of(" \t");
         // Already a sequence element (e.g. a whole program from code_from)?
         // Then take it over unchanged, otherwise there would be a sequence inside
         // a sequence.
@@ -152,24 +152,24 @@ static std::string chunks_as_sequence(AimlList* lst) {
 
 char* aiml_code_tostring(void* raw) {
     if (!raw) { return aiml_str_alloc(0); }
-    AimlCode* c = (AimlCode*)raw;
+    AimlCode* const c = (AimlCode*)raw;
     std::string code_seq = chunks_as_sequence(c->code_chunks);
     std::string data_seq = chunks_as_sequence(c->data_chunks);
-    char* code_str = aiml_str_alloc(code_seq.size());
+    char* const code_str = aiml_str_alloc(code_seq.size());
     memcpy(code_str, code_seq.data(), code_seq.size());
-    char* data_str = aiml_str_alloc(data_seq.size());
+    char* const data_str = aiml_str_alloc(data_seq.size());
     memcpy(data_str, data_seq.data(), data_seq.size());
 
-    bool code_empty = (code_str[0] == '\0');
-    bool data_empty = (data_str[0] == '\0');
+    const bool code_empty = (code_str[0] == '\0');
+    const bool data_empty = (data_str[0] == '\0');
 
     if (code_empty && data_empty) { aiml_str_decref(data_str); return code_str; }
     if (data_empty)               { aiml_str_decref(data_str); return code_str; }
     if (code_empty)               { aiml_str_decref(code_str); return data_str; }
 
-    size_t clen = strlen(code_str);
-    size_t dlen = strlen(data_str);
-    char* result = aiml_str_alloc(clen + dlen);
+    const size_t clen = strlen(code_str);
+    const size_t dlen = strlen(data_str);
+    char* const result = aiml_str_alloc(clen + dlen);
     memcpy(result, code_str, clen);
     memcpy(result + clen, data_str, dlen);
     aiml_str_decref(code_str);
@@ -182,18 +182,18 @@ char* aiml_code_tostring(void* raw) {
 void* aiml_code_merge(void* a_raw, void* b_raw) {
     if (!a_raw) { return b_raw; }
     if (!b_raw) { return a_raw; }
-    AimlCode* a = (AimlCode*)a_raw;
-    AimlCode* b = (AimlCode*)b_raw;
+    AimlCode* const a = (AimlCode*)a_raw;
+    AimlCode* const b = (AimlCode*)b_raw;
 
-    int ca = (a->code_chunks) ? a->code_chunks->size : 0;
-    int cb = (b->code_chunks) ? b->code_chunks->size : 0;
-    AimlList* cc = aiml_list_new(ca + cb + 1);
+    const int ca = (a->code_chunks) ? a->code_chunks->size : 0;
+    const int cb = (b->code_chunks) ? b->code_chunks->size : 0;
+    AimlList* const cc = aiml_list_new(ca + cb + 1);
     if (a->code_chunks) { for (int i = 0; i < a->code_chunks->size; i++) { aiml_list_push_borrow(cc, a->code_chunks->data[i]); } }
     if (b->code_chunks) { for (int i = 0; i < b->code_chunks->size; i++) { aiml_list_push_borrow(cc, b->code_chunks->data[i]); } }
 
-    int da = (a->data_chunks) ? a->data_chunks->size : 0;
-    int db = (b->data_chunks) ? b->data_chunks->size : 0;
-    AimlList* dc = aiml_list_new(da + db + 1);
+    const int da = (a->data_chunks) ? a->data_chunks->size : 0;
+    const int db = (b->data_chunks) ? b->data_chunks->size : 0;
+    AimlList* const dc = aiml_list_new(da + db + 1);
     if (a->data_chunks) { for (int i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
     if (b->data_chunks) { for (int i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
 
@@ -217,9 +217,9 @@ void* aiml_code_merge(void* a_raw, void* b_raw) {
  *   new_ctx  — 1 = isolated context (the only thing that works in an AOT binary) */
 void* aiml_code_from_string(const char* src, const char* start, int8_t new_ctx) {
     if (!src) { return nullptr; }
-    AimlList* cc = aiml_list_new(1);
+    AimlList* const cc = aiml_list_new(1);
     aiml_list_push_borrow(cc, aiml_str_dup(src));
-    AimlList* dc = aiml_list_new(1);
+    AimlList* const dc = aiml_list_new(1);
 
     AimlCode* c    = (AimlCode*)aiml_xmalloc(sizeof(AimlCode));
     c->id          = aiml_str_dup("from_string");

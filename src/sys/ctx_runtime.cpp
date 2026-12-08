@@ -58,8 +58,8 @@ extern "C" char* aiml_str_ndup(const char* s, size_t len);
 static void list_push(AimlListRaw* list, const std::string& text) {
     if (!list) { return; }
     if (list->size >= list->capacity) {
-        int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
-        void** grown = static_cast<void**>(
+        const int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
+        void** const grown = static_cast<void**>(
             std::realloc(list->data, (size_t)newCap * sizeof(void*)));
         if (!grown) { return; }
         list->data     = grown;
@@ -107,9 +107,9 @@ std::string type_in_context(CompilerContext* c, const std::string& name, bool& f
 extern "C" {
 
 void aiml_ctx_record_symbols(void* handle) {
-    CtxSlot* slot = slot_of(handle);
+    CtxSlot* const slot = slot_of(handle);
     if (!slot || !slot->comp) { return; }
-    auto* c = static_cast<CompilerContext*>(slot->comp->contextState());
+    auto* const c = static_cast<CompilerContext*>(slot->comp->contextState());
     if (!c) { return; }
     std::lock_guard<std::mutex> lock(g_ctx_mu);
     for (const auto& fn : c->functions) {
@@ -124,7 +124,7 @@ void aiml_ctx_record_symbols(void* handle) {
 void* aiml_ctx_new(void) {
     auto slot = std::make_unique<CtxSlot>();
     slot->comp = std::make_unique<AIMLCompiler>();
-    void* handle = slot.get();
+    void* const handle = slot.get();
     {
         std::lock_guard<std::mutex> lock(g_ctx_mu);
         g_ctxs.push_back(std::move(slot));
@@ -145,7 +145,7 @@ void aiml_ctx_free(void* handle) {
 }
 
 void* aiml_ctx_compiler(void* handle) {
-    CtxSlot* slot = slot_of(handle);
+    CtxSlot* const slot = slot_of(handle);
     return (slot && slot->comp) ? static_cast<void*>(slot->comp.get()) : nullptr;
 }
 
@@ -159,7 +159,7 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
     const std::string nm   = name ? name : "";
     const std::string want = want_type ? want_type : "";
 
-    CtxSlot* slot = slot_of(handle);
+    CtxSlot* const slot = slot_of(handle);
     if (!slot || !slot->comp || nm.empty()) {
         s_msg = "ctx.symbol: no context or no name";
         if (out_msg) { *out_msg = s_msg.c_str(); }
@@ -174,7 +174,7 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
         if (it != slot->types.end()) { found = true; have = it->second; }
     }
     if (!found) {
-        auto* c = static_cast<CompilerContext*>(slot->comp->contextState());
+        auto* const c = static_cast<CompilerContext*>(slot->comp->contextState());
         have = type_in_context(c, nm, found);
     }
     if (!found) {
@@ -193,7 +193,7 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
     }
 
     if (have.rfind("fn(", 0) == 0) {
-        uint64_t addr = slot->comp->symbolAddress(nm);
+        const uint64_t addr = slot->comp->symbolAddress(nm);
         // Found in the table, but without an address: the bundle
         // DECLARED the function and never defined it.  That is not a type error
         // but a missing symbol — and it is reported exactly as such.
@@ -208,7 +208,7 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
 
     // Values: the address of the global.  The reader named the type and it
     // matches the one the context has noted.
-    uint64_t addr = slot->comp->symbolAddress(nm);
+    const uint64_t addr = slot->comp->symbolAddress(nm);
     if (!addr) {
         s_msg = "ctx.symbol: '" + nm + "' has no address";
         if (out_msg) { *out_msg = s_msg.c_str(); }
@@ -223,8 +223,8 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
 // reading it from the source text means reading the source text — i.e. exactly
 // what the context is supposed to take over.
 int32_t aiml_ctx_names_fill(void* handle, const char* want_type, void* list_ptr) {
-    CtxSlot* slot = slot_of(handle);
-    auto* list = static_cast<AimlListRaw*>(list_ptr);
+    CtxSlot* const slot = slot_of(handle);
+    auto* const list = static_cast<AimlListRaw*>(list_ptr);
     if (!slot || !list) { return 0; }
     const std::string want = squeeze(want_type ? want_type : "");
     int32_t found = 0;
@@ -240,15 +240,15 @@ int32_t aiml_ctx_names_fill(void* handle, const char* want_type, void* list_ptr)
 // spec/29_2 §14b (F29_2-…l): the messages of the LAST `exec`.
 // spec/21 §3.1: the package table for this context's `@name/…` imports.
 int32_t aiml_ctx_use_packages(void* handle, const char* path) {
-    CtxSlot* slot = slot_of(handle);
+    CtxSlot* const slot = slot_of(handle);
     if (!slot || !slot->comp) { return -1; }
     slot->comp->setPackageTable(path ? path : "");
     return 0;
 }
 
 int32_t aiml_ctx_errors_fill(void* handle, void* list_ptr) {
-    CtxSlot* slot = slot_of(handle);
-    auto* list = static_cast<AimlListRaw*>(list_ptr);
+    CtxSlot* const slot = slot_of(handle);
+    auto* const list = static_cast<AimlListRaw*>(list_ptr);
     if (!slot || !slot->comp || !list) { return 0; }
     int32_t count = 0;
     for (const std::string& why : slot->comp->ctxErrors()) {

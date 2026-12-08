@@ -50,7 +50,7 @@ size_t take_alloc_size(const void* obj) {
     std::lock_guard<std::mutex> lock(g_model_sizes_mutex);
     auto it = g_model_sizes.find(obj);
     if (it == g_model_sizes.end()) { return 0; }
-    size_t s = it->second;
+    const size_t s = it->second;
     g_model_sizes.erase(it);
     return s;
 }
@@ -68,12 +68,12 @@ void report_uaf(const char* op, void* obj, const AimlModelHeader* hdr) {
 } // namespace
 
 extern "C" void* aiml_model_alloc(size_t structSize) {
-    void* mem = malloc(sizeof(AimlModelHeader) + structSize);
+    void* const mem = malloc(sizeof(AimlModelHeader) + structSize);
     if (!mem) { return nullptr; }
-    AimlModelHeader* hdr = (AimlModelHeader*)mem;
+    AimlModelHeader* const hdr = (AimlModelHeader*)mem;
     hdr->magic    = AIML_MODEL_MAGIC;
     hdr->refcount = 1;
-    void* obj = (char*)mem + sizeof(AimlModelHeader);
+    void* const obj = (char*)mem + sizeof(AimlModelHeader);
     memset(obj, 0, structSize);   // aiml_ser_* precondition: heap pointer fields NULL
     aiml_memdiff_record(obj, sizeof(AimlModelHeader) + structSize);
     if (aiml_trace_level()) {
@@ -87,7 +87,7 @@ extern "C" void* aiml_model_adopt(void* oldObj, size_t structSize) {
     // spec/61 §6.2: ptr<T> [fields] → shared<T> [rc=1|fields]. New refcounted shell, move the
     // fields in verbatim (handles bit-copied, no incref), free the old ptr block as raw memory.
     if (!oldObj) { return nullptr; }
-    void* obj = aiml_model_alloc(structSize);        // [rc=1|fields], fields zeroed
+    void* const obj = aiml_model_alloc(structSize);        // [rc=1|fields], fields zeroed
     if (!obj) { return nullptr; }
     memcpy(obj, oldObj, structSize);                 // move fields (string/container handles verbatim)
     // The old block is a unique ptr<T> box: plain-allocated (calloc in visitNewExpr), no MODL
@@ -100,7 +100,7 @@ extern "C" void* aiml_model_adopt(void* oldObj, size_t structSize) {
 
 extern "C" void aiml_model_incref(void* obj) {
     if (!obj || (uintptr_t)obj < sizeof(AimlModelHeader)) { return; }
-    AimlModelHeader* hdr = (AimlModelHeader*)((char*)obj - sizeof(AimlModelHeader));
+    AimlModelHeader* const hdr = (AimlModelHeader*)((char*)obj - sizeof(AimlModelHeader));
     if (hdr->magic == AIML_MODEL_MAGIC) {
         hdr->refcount++;
         aiml_trace_record("incref", obj, AIML_MODEL_MAGIC, hdr->refcount, nullptr);
@@ -117,7 +117,7 @@ extern "C" void aiml_model_incref(void* obj) {
 // non-MODL, or already-freed pointers.
 static int model_dec_common(void* obj, const char* op) {
     if (!obj || (uintptr_t)obj < sizeof(AimlModelHeader)) { return 0; }
-    AimlModelHeader* hdr = (AimlModelHeader*)((char*)obj - sizeof(AimlModelHeader));
+    AimlModelHeader* const hdr = (AimlModelHeader*)((char*)obj - sizeof(AimlModelHeader));
     if (hdr->magic == AIML_MODEL_FREED_MAGIC) { report_uaf(op, obj, hdr); return 0; }
     if (hdr->magic != AIML_MODEL_MAGIC) {       // stack model / borrowed view — not freed here
         aiml_trace_record("decref?", obj, hdr->magic, 0, "non-MODL");
@@ -139,7 +139,7 @@ static int model_dec_common(void* obj, const char* op) {
 // (kept, not returned to the allocator).
 static bool quarantine_shell(void* obj) {
     if (aiml_trace_level() < 2) { return false; }
-    size_t sz = take_alloc_size(obj);
+    const size_t sz = take_alloc_size(obj);
     if (sz) { memset(obj, 0xDD, sz); }
     return true;   // keep the allocation; header stays FREE-poisoned
 }
@@ -158,7 +158,7 @@ extern "C" void aiml_model_decref(void* obj, const void* nodes, int32_t n_nodes)
 
 extern "C" uint32_t aiml_model_refcount(const void* obj) {
     if (!obj || (uintptr_t)obj < sizeof(AimlModelHeader)) { return 0; }
-    const AimlModelHeader* hdr = (const AimlModelHeader*)((const char*)obj - sizeof(AimlModelHeader));
+    const AimlModelHeader* const hdr = (const AimlModelHeader*)((const char*)obj - sizeof(AimlModelHeader));
     if (hdr->magic != AIML_MODEL_MAGIC) { return 0; }
     return hdr->refcount;
 }

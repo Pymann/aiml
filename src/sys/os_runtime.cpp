@@ -54,26 +54,26 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
     if (!src || !dst || !*src || !*dst) { return -1; }
     struct stat st;
     if (stat(src, &st) != 0 || !S_ISREG(st.st_mode)) { return -1; }
-    int in = open(src, O_RDONLY | O_CLOEXEC);
+    const int in = open(src, O_RDONLY | O_CLOEXEC);
     if (in < 0) { return -1; }
     std::string part = std::string(dst) + ".part";
-    int out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 07777);
+    const int out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0xFFF);
     if (out < 0) { close(in); return -1; }
     std::vector<char> buf(1 << 20);
     bool ok = true;
     for (;;) {
-        ssize_t got = read(in, buf.data(), buf.size());
+        const ssize_t got = read(in, buf.data(), buf.size());
         if (got == 0) { break; }
         if (got < 0) { ok = false; break; }
         for (ssize_t off = 0; off < got;) {
-            ssize_t put = write(out, buf.data() + off, (size_t)(got - off));
+            const ssize_t put = write(out, buf.data() + off, (size_t)(got - off));
             if (put <= 0) { ok = false; break; }
             off += put;
         }
         if (!ok) { break; }
     }
     close(in);
-    if (fchmod(out, st.st_mode & 07777) != 0) { ok = false; }   // the umask must not narrow it
+    if (fchmod(out, st.st_mode & 0xFFF) != 0) { ok = false; }   // the umask must not narrow it
     if (close(out) != 0) { ok = false; }
     if (ok && rename(part.c_str(), dst) == 0) { return 0; }
     unlink(part.c_str());
@@ -87,7 +87,7 @@ static std::set<int> g_locks;
 
 extern "C" int32_t aiml_io_lock(const char* p) {
     if (!p || !*p) { return -1; }
-    int fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    const int fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
     int rc;
     do { rc = flock(fd, LOCK_EX); } while (rc != 0 && errno == EINTR);

@@ -17,7 +17,7 @@ void checkUsesAssets(const FunctionDecl& func) {
     AssetScanner& sc = AssetScanner::instance();
     for (const auto& u : func.assetUses) {
         const std::string where = "uses_assets on '" + func.name + "': ";
-        AssetKind kind = AssetScanner::kind_from_name(u.kind);
+        const AssetKind kind = AssetScanner::kind_from_name(u.kind);
         if (kind == AssetKind::Unknown) {
             LOG_ERROR(where + "unknown asset kind '" + u.kind +
                       "' (texture|audio|shader|font|data|mesh) (spec/74 F74-2)");
@@ -46,9 +46,9 @@ void checkUsesAssets(const FunctionDecl& func) {
             std::ifstream mf(abs);
             std::string line;
             while (std::getline(mf, line)) {
-                size_t a = line.find_first_not_of(" \t\r\n");
+                const size_t a = line.find_first_not_of(" \t\r\n");
                 if (a == std::string::npos) { continue; }
-                size_t b = line.find_last_not_of(" \t\r\n");
+                const size_t b = line.find_last_not_of(" \t\r\n");
                 std::string stem = line.substr(a, b - a + 1);
                 if (stem.empty() || stem[0] == '#') { continue; }   // blank / comment line
                 if (!sc.has_stem(kind, stem))

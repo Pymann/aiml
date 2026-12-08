@@ -164,21 +164,26 @@ int usage() {
 
 // What a repository declares (F68-54).
 struct Manifest {
-    std::string name, version, package;
-    std::vector<std::string> programs, libraries;
+    std::string name;
+    std::string version;
+    std::string package;
+    std::vector<std::string> programs;
+    std::vector<std::string> libraries;
     std::vector<std::string> configs;   // empty: `build --all` (F68-53)
 };
 
 // What the venv remembers per installed tool (F68-56).
 struct Record {
-    std::string source, commit, version;
+    std::string source;
+    std::string commit;
+    std::string version;
     std::vector<std::string> files;   // relative to the venv
 };
 
 // The object cache (spec/29_2 §12): $AIML_CACHE, else ./__aiml_cache.  A venv
 // holds no cache (F68-2), so this is where a clone and its build live.
 fs::path cacheRoot() {
-    const char* env = std::getenv("AIML_CACHE");
+    const char* const env = std::getenv("AIML_CACHE");
     if (env && *env) { return fs::absolute(env); }
     std::error_code ec;
     fs::path cwd = fs::current_path(ec);
@@ -193,7 +198,7 @@ int runProg(const std::vector<std::string>& args, const fs::path& cwd,
             const std::vector<std::string>& envAdd, std::string* out) {
     int fds[2] = {-1, -1};
     if (out && pipe(fds) != 0) { return -1; }
-    pid_t pid = fork();
+    const pid_t pid = fork();
     if (pid < 0) {
         if (out) { close(fds[0]); close(fds[1]); }
         return -1;
@@ -202,7 +207,7 @@ int runProg(const std::vector<std::string>& args, const fs::path& cwd,
         if (out) { dup2(fds[1], 1); close(fds[0]); close(fds[1]); }
         if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
         for (const std::string& kv : envAdd) {
-            size_t eq = kv.find('=');
+            const size_t eq = kv.find('=');
             if (eq != std::string::npos) {
                 setenv(kv.substr(0, eq).c_str(), kv.substr(eq + 1).c_str(), 1);
             }
@@ -239,7 +244,7 @@ bool gitCommit(const std::string& url, const std::string& ref, std::string& sha,
     std::string want = ref.empty() ? "HEAD" : ref;
     if (want.size() == 40 && allHex(want)) { sha = want; return true; }
     std::string out;
-    int rc = runProg({"git", "ls-remote", url, want}, {}, {}, &out);
+    const int rc = runProg({"git", "ls-remote", url, want}, {}, {}, &out);
     if (rc == 127) { err = "git is not on PATH (F68-51)"; return false; }
     if (rc != 0) { err = "git ls-remote " + url + " failed (exit " + std::to_string(rc) + ")"; return false; }
     std::istringstream in(out);
@@ -626,11 +631,11 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
               const std::vector<std::pair<std::string, std::string>>& headers = {},
               bool kontorAuth = true, int32_t timeoutMs = 120000) {
     status = 0;
-    void* u = aiml_url_parse(url.c_str());
+    void* const u = aiml_url_parse(url.c_str());
     if (!u) { err = "not a URL: " + url; return false; }
-    void* req = aiml_http_new_request(method.c_str(), u);
+    void* const req = aiml_http_new_request(method.c_str(), u);
     if (!req) { err = "cannot build a request for " + url; return false; }
-    const char* token = kontorAuth ? std::getenv("KONTOR_TOKEN") : nullptr;   // never to another host
+    const char* const token = kontorAuth ? std::getenv("KONTOR_TOKEN") : nullptr;   // never to another host
     if (token && *token) {
         aiml_http_map_put(aiml_http_client_get_headers(req), "Authorization",
                           (std::string("Bearer ") + token).c_str());
@@ -641,15 +646,15 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     if (!bodyFile.empty()) { aiml_http_client_set_body_file(req, bodyFile.string().c_str()); }
     if (!toFile.empty()) { aiml_http_client_set_download_to(req, toFile.string().c_str()); }
     aiml_http_client_set_timeout(req, timeoutMs);
-    void* resp = aiml_http_client_send(req);
+    void* const resp = aiml_http_client_send(req);
     if (!resp) {
-        char* why = aiml_http_last_error();
+        char* const why = aiml_http_last_error();
         err = url + ": " + (why && *why ? why : "no answer");
         aiml_http_client_free(req);
         return false;
     }
     status = aiml_http_resp_status(resp);
-    char* text = aiml_http_resp_body(resp);
+    char* const text = aiml_http_resp_body(resp);
     body = text ? text : "";
     aiml_http_resp_free(resp);
     aiml_http_client_free(req);
@@ -722,14 +727,14 @@ bool kontorFetch(const std::string& base, const std::string& name, const std::st
     std::string unused;
     if (!httpGet(prefix + "/package", archive, unused, err)) { return false; }
 
-    char* hex = aiml_sha256_file(archive.string().c_str());
+    char* const hex = aiml_sha256_file(archive.string().c_str());
     digest = hex && *hex ? std::string("sha256:") + hex : std::string();
     if (digest.empty()) { err = "cannot read back " + archive.string(); return false; }
 
     fs::path tree = at / "tree";
     fs::remove_all(tree, ec);
     fs::create_directories(tree, ec);
-    int32_t rc = aiml_compress_untar(archive.string().c_str(), tree.string().c_str());
+    const int32_t rc = aiml_compress_untar(archive.string().c_str(), tree.string().c_str());
     if (rc != 0) {
         err = archive.string() + ": not a readable tar.gz (compress.untar " +
               std::to_string(rc) + ")";
@@ -758,14 +763,17 @@ int cmdInstallAll(const fs::path& root, const std::string& kontorUrl) {
         return fail("install --all needs a source: --kontor <url> (spec/68 F68-66) or --path <dir> "
                     "(F68-68)");
     }
-    std::string base = kontorBase(kontorUrl), err;
+    std::string base = kontorBase(kontorUrl);
+    std::string err;
     std::vector<std::pair<std::string, std::string>> projects;
     if (!kontorGraph(base, "", projects, err)) { return fail(err); }
     if (projects.empty()) {
         std::cout << "kontor at " << base << " holds no project" << std::endl;
         return 0;
     }
-    int installed = 0, skipped = 0, failed = 0;
+    int installed = 0;
+    int skipped = 0;
+    int failed = 0;
     for (const auto& p : projects) {
         // Looked at before installing, which fetches the archive a second
         // time: kontor may serve other bytes under the same version, so a
@@ -810,7 +818,9 @@ int cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
         }
         std::sort(tools.begin(), tools.end());
     }
-    int installed = 0, skipped = 0, failed = 0;
+    int installed = 0;
+    int skipped = 0;
+    int failed = 0;
     for (const fs::path& t : tools) {
         if (!fs::is_regular_file(t / "aiml.tool.json", ec)) {
             std::cout << "  - " << t.filename().string() << ": no aiml.tool.json — not an aiml tool"
@@ -837,14 +847,15 @@ int cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
 int cmdInstall(const fs::path& root, const std::string& name, const std::string& gitUrl,
                const std::string& ref, const std::string& localPath, const std::string& kontorUrl,
                const std::string& wantVersion) {
-    int sources = (!gitUrl.empty() ? 1 : 0) + (!localPath.empty() ? 1 : 0) +
+    const int sources = (!gitUrl.empty() ? 1 : 0) + (!localPath.empty() ? 1 : 0) +
                   (!kontorUrl.empty() ? 1 : 0);
     if (name.empty() || sources != 1) { return usage(); }
 
     fs::path recAt = recordFile(root);
     Records recs = readRecords(recAt);
 
-    std::string source, commit;
+    std::string source;
+    std::string commit;
     fs::path srcDir;
     std::error_code ec;
     if (!gitUrl.empty()) {
@@ -871,7 +882,9 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
         // F68-60…65.  The digest is only known once the bytes are here, so the
         // no-op of F68-57 comes after the fetch — it saves the build, which is
         // what costs.
-        std::string base = kontorBase(kontorUrl), err, version = wantVersion;
+        std::string base = kontorBase(kontorUrl);
+        std::string err;
+        std::string version = wantVersion;
         if (version.empty()) {
             std::vector<std::pair<std::string, std::string>> found;
             if (!kontorGraph(base, name, found, err)) { return fail(err); }
@@ -919,7 +932,7 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
         // §7: the venv's own `aiml build`, as a child of the target venv's
         // compiler — no exodus, no Python (F68-53).
         std::string aimlBin = (root / "bin" / "aiml").string();
-        const char* oldPath = std::getenv("PATH");
+        const char* const oldPath = std::getenv("PATH");
         std::vector<std::string> env = {
             "AIML_VENV=" + root.string(),
             "AIML=" + (root / "bin" / "aiml").string(),
@@ -942,7 +955,7 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
             }
         }
         for (const auto& cmd : builds) {
-            int rc = runProg(cmd, srcDir, env, nullptr);
+            const int rc = runProg(cmd, srcDir, env, nullptr);
             if (rc == 127) {
                 return fail("cannot run " + aimlBin + " build (F68-53)");
             }
@@ -990,11 +1003,12 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
     // along into lib/, under the name the loader asks for.
     {
         fs::path cache;
-        const char* ec_env = std::getenv("EXODUS_CACHE");
+        const char* const ec_env = std::getenv("EXODUS_CACHE");
         cache = ec_env && *ec_env ? fs::weakly_canonical(fs::absolute(ec_env), ec)
                                   : fs::weakly_canonical(srcDir / "__exodus_cache", ec);
         std::map<std::string, fs::path> wanted;   // SONAME → real file
-        bool askedLdd = false, haveLdd = true;
+        bool askedLdd = false;
+        bool haveLdd = true;
         auto never = [](const std::string& so) {
             static const char* const kSystem[] = {"libc.so", "libm.so", "libpthread.so", "libdl.so",
                                                   "librt.so", "ld-linux", "linux-vdso", "libresolv.so",
@@ -1008,17 +1022,17 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
             for (const auto& cp : copies) {
                 std::string out;
                 askedLdd = true;
-                int rc = runProg({"ldd", cp.first.string()}, {}, {}, &out);
+                const int rc = runProg({"ldd", cp.first.string()}, {}, {}, &out);
                 if (rc == 127) { haveLdd = false; break; }
                 std::istringstream lines(out);
                 std::string line;
                 while (std::getline(lines, line)) {
-                    size_t arrow = line.find(" => ");
+                    const size_t arrow = line.find(" => ");
                     if (arrow == std::string::npos) { continue; }
                     std::string so = line.substr(0, arrow);
                     so.erase(0, so.find_first_not_of(" \t"));
                     std::string rest = line.substr(arrow + 4);
-                    size_t paren = rest.find(" (");
+                    const size_t paren = rest.find(" (");
                     std::string path = paren == std::string::npos ? rest : rest.substr(0, paren);
                     if (path.empty() || path[0] != '/' || never(so)) { continue; }
                     fs::path real = fs::weakly_canonical(path, ec);
@@ -1077,7 +1091,7 @@ int cmdInstall(const fs::path& root, const std::string& name, const std::string&
                      | perms::others_read | perms::others_exec;
     const perms data = perms::owner_read | perms::owner_write | perms::group_read | perms::others_read;
     for (const auto& cp : copies) {
-        bool isProgram = cp.second.parent_path().filename() == "bin";
+        const bool isProgram = cp.second.parent_path().filename() == "bin";
         if (!installFile(cp.first, cp.second, isProgram ? exec : data, err)) { return fail(err); }
         // F68-55: checked, not patched.
         if (!runpathOk(cp.second)) {
@@ -1142,7 +1156,7 @@ std::string kontorMessage(const std::string& body) {
 bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::string>& files,
                   std::string& err) {
     std::string out;
-    int rc = runProg({"git", "-C", repo.string(), "ls-files", "-z"}, {}, {}, &out);
+    const int rc = runProg({"git", "-C", repo.string(), "ls-files", "-z"}, {}, {}, &out);
     if (rc == 127) { err = "git is not on PATH (F68-51)"; return false; }
     if (rc != 0) {
         err = repo.string() + " is no git checkout — publish packs what git tracks (F68-72)";
@@ -1156,7 +1170,8 @@ bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::
         std::string rel = out.substr(at, end - at);
         at = end + 1;
         if (rel.empty()) { continue; }
-        fs::path from = repo / rel, to = stage / rel;
+        fs::path from = repo / rel;
+        fs::path to = stage / rel;
         fs::file_status st = fs::symlink_status(from, ec);
         if (!fs::exists(st)) { continue; }            // deleted in the tree, not yet in git
         fs::create_directories(to.parent_path(), ec);
@@ -1172,7 +1187,7 @@ bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::
 int cmdPublish(const std::string& wantName, const std::string& pathArg, const std::string& kontorUrl,
                bool overwrite) {
     if (kontorUrl.empty()) { return fail("publish needs a target: --kontor <url> (spec/68 §6.3)"); }
-    const char* token = std::getenv("KONTOR_TOKEN");
+    const char* const token = std::getenv("KONTOR_TOKEN");
     if (!token || !*token) {
         return fail("publish needs $KONTOR_TOKEN, a kontor token with the role writer (F68-74)");
     }
@@ -1196,7 +1211,8 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
     // it must say the same name and version as aiml.tool.json.
     fs::path manifest = repo / "exodus.json";
     if (fs::is_regular_file(manifest, ec)) {
-        std::string en = jsonField(manifest, "name"), ev = jsonField(manifest, "version");
+        std::string en = jsonField(manifest, "name");
+        std::string ev = jsonField(manifest, "version");
         if (en != man.name || ev != man.version) {
             return fail("exodus.json says " + en + "@" + ev + ", aiml.tool.json says " +
                         man.name + "@" + man.version + " — one version, one name");
@@ -1249,7 +1265,7 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
     if (status != 404 && !(overwrite && (status == 200 || status == 410))) {
         return fail(prefix + "/package: HTTP " + std::to_string(status));
     }
-    bool replacing = status == 200 || status == 410;
+    const bool replacing = status == 200 || status == 410;
 
     std::vector<std::string> files;
     if (!stageTracked(repo, work / "stage" / dirName, files, err)) { return fail(err); }
@@ -1272,9 +1288,9 @@ int cmdPublish(const std::string& wantName, const std::string& pathArg, const st
     if (rc == 127) { return fail("gzip is not on PATH (F68-72)"); }
     if (rc != 0) { return fail("gzip failed (exit " + std::to_string(rc) + ")"); }
     fs::path archive = work / "package.tar.gz";
-    char* hex = aiml_sha256_file(archive.string().c_str());
+    char* const hex = aiml_sha256_file(archive.string().c_str());
     std::string digest = hex && *hex ? std::string("sha256:") + hex : std::string();
-    uintmax_t size = fs::file_size(archive, ec);
+    const uintmax_t size = fs::file_size(archive, ec);
 
     // F68-71: manifest first — kontor takes no package without one.
     struct Put { std::string what; fs::path file; std::string url; };
@@ -1309,7 +1325,9 @@ fs::path assetDir(const fs::path& root) { return root / "assets"; }
 fs::path assetRecordFile(const fs::path& root) { return root / "lib" / "aiml" / "aiml.assets.json"; }
 
 struct AssetRecord {
-    std::string source, version, digest;
+    std::string source;
+    std::string version;
+    std::string digest;
 };
 using AssetRecords = std::map<std::string, AssetRecord>;
 
@@ -1354,7 +1372,7 @@ bool snakeWord(const std::string& s) {
     if (s.empty() || s.front() == '_' || s.back() == '_') { return false; }
     char prev = 0;
     for (char c : s) {
-        bool word = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        const bool word = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
         if (!word && c != '_') { return false; }
         if (c == '_' && prev == '_') { return false; }
         prev = c;
@@ -1412,14 +1430,15 @@ void checkAssetTree(const fs::path& tree, bool inArchive, AssetIndex& index,
             problems.push_back(rel + ": a hard link — one file, one name (F68-124)");
             continue;
         }
-        size_t dot = leaf.find('.');
+        const size_t dot = leaf.find('.');
         if (dot == std::string::npos || leaf.find('.', dot + 1) != std::string::npos) {
             problems.push_back(rel + ": a file is <stem>.<ext> with exactly one dot (F68-122)");
             continue;
         }
-        std::string stem = leaf.substr(0, dot), ext = leaf.substr(dot + 1);
-        AIML::AssetKind kind = AIML::AssetScanner::classify(leaf);
-        bool lowerExt = std::none_of(ext.begin(), ext.end(), [](char c) { return std::isupper(static_cast<unsigned char>(c)); });
+        std::string stem = leaf.substr(0, dot);
+        std::string ext = leaf.substr(dot + 1);
+        const AIML::AssetKind kind = AIML::AssetScanner::classify(leaf);
+        const bool lowerExt = std::none_of(ext.begin(), ext.end(), [](char c) { return std::isupper(static_cast<unsigned char>(c)); });
         if (kind == AIML::AssetKind::Unknown) {
             problems.push_back(rel + ": '." + ext + "' is no asset kind of spec/44_7 (F68-124)");
             continue;
@@ -1494,7 +1513,7 @@ int cmdAssetPublish(const fs::path& root, const std::string& name, const std::st
         return fail("'" + name + "' is no asset package name: [a-z][a-z0-9]*(_[a-z0-9]+)* (F68-122)");
     }
     if (!assetVersion(version)) { return fail("'" + version + "' is no version (F68-122)"); }
-    const char* token = std::getenv("KONTOR_TOKEN");
+    const char* const token = std::getenv("KONTOR_TOKEN");
     if (!token || !*token) {
         return fail("asset publish needs $KONTOR_TOKEN, a kontor token with the role writer (F68-125)");
     }
@@ -1516,7 +1535,8 @@ int cmdAssetPublish(const fs::path& root, const std::string& name, const std::st
     if (ec) { return fail("cannot make " + work.string() + ": " + ec.message()); }
 
     int32_t status = 0;
-    std::string answer, err;
+    std::string answer;
+    std::string err;
     if (!httpCall("GET", url, {}, work / "existing", status, answer, err)) { return fail(err); }
     fs::remove(work / "existing", ec);
     if (status == 200 && !overwrite) {
@@ -1527,7 +1547,7 @@ int cmdAssetPublish(const fs::path& root, const std::string& name, const std::st
         return fail(url + ": HTTP " + std::to_string(status) + " — " + kontorMessage(answer));
     }
     if (status != 404 && status != 200) { return fail(url + ": HTTP " + std::to_string(status)); }
-    bool replacing = status == 200;
+    const bool replacing = status == 200;
 
     // F68-125/F68-72: reproducible — sorted, mtime 0, owner 0:0, gzip -n; the
     // root is the directory's content (F68-120).
@@ -1548,7 +1568,7 @@ int cmdAssetPublish(const fs::path& root, const std::string& name, const std::st
     fs::path archive = work / (name + ".tar.gz");
     std::string hex = sha256File(archive.string());
     if (hex.empty()) { return fail("cannot read back " + archive.string()); }
-    uintmax_t size = fs::file_size(archive, ec);
+    const uintmax_t size = fs::file_size(archive, ec);
 
     if (!httpCall("PUT", url, archive, {}, status, answer, err, {{"X-Checksum-Sha256", hex}})) { return fail(err); }
     if (status != 200 && status != 201) {
@@ -1573,7 +1593,8 @@ int cmdAssetInstall(const fs::path& root, const std::string& name, const std::st
     }
     if (!version.empty() && !assetVersion(version)) { return fail("'" + version + "' is no version (F68-122)"); }
     std::error_code ec;
-    std::string err, source;
+    std::string err;
+    std::string source;
     fs::path archive;
     fs::path at = cacheRoot() / "venv_assets" / name / (version.empty() ? std::string("_path") : version);
     fs::create_directories(at, ec);
@@ -1611,7 +1632,7 @@ int cmdAssetInstall(const fs::path& root, const std::string& name, const std::st
     fs::remove_all(stage, ec);
     fs::create_directories(stage, ec);
     auto cleanup = [&]() { std::error_code e; fs::remove_all(stage, e); };
-    int32_t urc = aiml_compress_untar(archive.string().c_str(), stage.string().c_str());
+    const int32_t urc = aiml_compress_untar(archive.string().c_str(), stage.string().c_str());
     if (urc != 0) {
         cleanup();
         return fail(archive.string() + ": not a readable tar.gz, or an entry outside the package "
@@ -1645,7 +1666,7 @@ int cmdAssetInstall(const fs::path& root, const std::string& name, const std::st
     if (ec) { std::string why = ec.message(); std::error_code e2; fs::remove_all(incoming, e2);
               return fail("cannot copy the package into " + root.string() + ": " + why); }
     fs::create_directories(assetDir(root), ec);
-    bool hadOld = fs::exists(target, ec);
+    const bool hadOld = fs::exists(target, ec);
     if (hadOld) {
         fs::rename(target, outgoing, ec);
         if (ec) { fs::remove_all(incoming, ec); return fail("cannot move " + target.string() + " aside: " + ec.message()); }
@@ -1720,7 +1741,7 @@ bool parseVersion(const std::string& raw, std::vector<long>& out) {
 }
 
 int cmpVersion(std::vector<long> a, std::vector<long> b) {   // a missing segment counts as 0
-    size_t n = std::max(a.size(), b.size());
+    const size_t n = std::max(a.size(), b.size());
     a.resize(n, 0);
     b.resize(n, 0);
     return a < b ? -1 : (a > b ? 1 : 0);
@@ -1737,13 +1758,15 @@ std::string firstLine(const fs::path& file) {
 fs::path releaseRecordFile(const fs::path& root) { return root / "lib" / "aiml" / "aiml.release.json"; }
 
 struct GithubRelease {
-    std::string tag, archiveUrl, sumUrl;
+    std::string tag;
+    std::string archiveUrl;
+    std::string sumUrl;
     std::vector<long> version;
 };
 
 // F68-130: the release listing, the only request that carries a GitHub token.
 bool githubReleases(const std::string& repo, std::vector<GithubRelease>& out, std::string& err) {
-    const char* apiEnv = std::getenv("AIML_GITHUB_API");
+    const char* const apiEnv = std::getenv("AIML_GITHUB_API");
     std::string api = apiEnv && *apiEnv ? apiEnv : "https://api.github.com";
     while (!api.empty() && api.back() == '/') { api.pop_back(); }
     std::string url = api + "/repos/" + repo + "/releases";
@@ -1818,16 +1841,19 @@ bool fetchTo(const std::string& url, const fs::path& file, std::string& err) {
 // touched; symbols stay, so -rdynamic lookups and backtraces keep working.
 
 struct OciBlob {
-    std::string hex, diffId, title, mediaType;
+    std::string hex;
+    std::string diffId;
+    std::string title;
+    std::string mediaType;
     uint64_t size = 0;
     fs::path path;
 };
 
 int64_t fixedMtime() {
-    const char* raw = std::getenv("SOURCE_DATE_EPOCH");
+    const char* const raw = std::getenv("SOURCE_DATE_EPOCH");
     if (!raw || !*raw) { return 0; }
     char* end = nullptr;
-    long long v = std::strtoll(raw, &end, 10);
+    const long long v = std::strtoll(raw, &end, 10);
     return (end && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
 }
 
@@ -1842,7 +1868,7 @@ void tarOctal(char* field, size_t width, uint64_t value) {
 
 bool tarWrite(std::ofstream& out, const char* data, size_t len) {
     out.write(data, static_cast<std::streamsize>(len));
-    size_t pad = (512 - len % 512) % 512;
+    const size_t pad = (512 - len % 512) % 512;
     static const char zeros[512] = {0};
     if (pad) { out.write(zeros, static_cast<std::streamsize>(pad)); }
     return static_cast<bool>(out);
@@ -1892,7 +1918,8 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
     for (const LayerEntry& e : entries) {
         struct stat st;
         if (lstat(e.src.c_str(), &st) != 0) { err = "cannot stat " + e.src.string(); return false; }
-        std::string name = e.rel, link;
+        std::string name = e.rel;
+        std::string link;
         char type;
         uint64_t size = 0;
         if (S_ISDIR(st.st_mode)) { type = '5'; name += "/"; }
@@ -1908,11 +1935,11 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (link.size() > 100) { pax += paxRecord("linkpath", link); }
         if (size > 077777777777ULL) { pax += paxRecord("size", std::to_string(size)); }
         if (!pax.empty()) {
-            tarHeader(h, "PaxHeaders/entry", 'x', 0644, pax.size(), mtime, "");
+            tarHeader(h, "PaxHeaders/entry", 'x', (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH), pax.size(), mtime, "");
             out.write(h, 512);
             tarWrite(out, pax.data(), pax.size());
         }
-        tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 07777), size, mtime, link);
+        tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 0xFFF), size, mtime, link);
         out.write(h, 512);
         if (type == '0') {
             std::ifstream in(e.src, std::ios::binary);
@@ -1920,13 +1947,13 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
             std::vector<char> buf(1 << 20);
             uint64_t left = size;
             while (left > 0) {
-                size_t want = static_cast<size_t>(std::min<uint64_t>(left, buf.size()));
+                const size_t want = static_cast<size_t>(std::min<uint64_t>(left, buf.size()));
                 in.read(buf.data(), static_cast<std::streamsize>(want));
                 if (static_cast<size_t>(in.gcount()) != want) { err = e.src.string() + " changed while it was read"; return false; }
                 out.write(buf.data(), static_cast<std::streamsize>(want));
                 left -= want;
             }
-            size_t pad = (512 - size % 512) % 512;
+            const size_t pad = (512 - size % 512) % 512;
             static const char zeros[512] = {0};
             if (pad) { out.write(zeros, static_cast<std::streamsize>(pad)); }
         }
@@ -1947,7 +1974,8 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
     z_stream zs;
     std::memset(&zs, 0, sizeof zs);
     if (deflateInit2(&zs, 6, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { err = "zlib"; return false; }
-    std::vector<char> inBuf(1 << 20), outBuf(1 << 20);
+    std::vector<char> inBuf(1 << 20);
+    std::vector<char> outBuf(1 << 20);
     int flush = Z_NO_FLUSH;
     do {
         in.read(inBuf.data(), static_cast<std::streamsize>(inBuf.size()));
@@ -2065,7 +2093,8 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         rels.push_back(fs::relative(it->path(), root, ec).generic_string());
     }
     std::sort(rels.begin(), rels.end());
-    std::vector<LayerEntry> libs, own;
+    std::vector<LayerEntry> libs;
+    std::vector<LayerEntry> own;
     bool libsDir = false;
     size_t stripped = 0;
     for (const std::string& rel : rels) {
@@ -2078,8 +2107,8 @@ int cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::vecto
         fs::file_status st = fs::symlink_status(src, ec);
         if (strip && fs::is_regular_file(st) && isElf(src)) {
             fs::path copy = work / "strip" / std::to_string(stripped);
-            const char* tool = std::getenv("STRIP");
-            int code = runProg({tool && *tool ? tool : "strip", "--strip-debug", "-o", copy.string(), src.string()},
+            const char* const tool = std::getenv("STRIP");
+            const int code = runProg({tool && *tool ? tool : "strip", "--strip-debug", "-o", copy.string(), src.string()},
                                {}, {}, nullptr);
             if (code != 0) { return fail("strip " + rel + " exited " + std::to_string(code) + " (F68-152)"); }
             fs::permissions(copy, fs::status(src, ec).permissions(), ec);
@@ -2164,7 +2193,8 @@ bool fetchOci(const std::string& base, const std::string& tag, const fs::path& a
     std::error_code ec;
     fs::path manFile = at / "manifest.json";
     int32_t status = 0;
-    std::string body, err;
+    std::string body;
+    std::string err;
     if (!httpCall("GET", base + "/v2/aiml/manifests/" + tag, {}, manFile, status, body, err,
                   {{"Accept", "application/vnd.oci.image.manifest.v1+json"}}, false)) { why = err; return false; }
     if (status != 200) { why = "aiml:" + tag + ": HTTP " + std::to_string(status); return false; }
@@ -2204,7 +2234,7 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
     // F68-131: the venv's version and its major.
     std::string current = firstLine(root / "lib" / "aiml.version");
     std::vector<long> curV;
-    bool released = parseVersion(current, curV);
+    const bool released = parseVersion(current, curV);
     std::vector<long> wantV;
     if (!wantVersion.empty() && !parseVersion(wantVersion, wantV)) {
         return fail("'" + wantVersion + "' is no version (F68-116)");
@@ -2219,7 +2249,10 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
                     std::to_string(curV[0]) + " — another major is a new venv, not an update (F68-131)");
     }
 
-    std::string tag, archiveUrl, sumUrl, source;
+    std::string tag;
+    std::string archiveUrl;
+    std::string sumUrl;
+    std::string source;
     if (kontorUrl.empty()) {
         std::string repo = githubRepo.empty() ? "Pymann/aiml" : githubRepo;
         std::vector<GithubRelease> rels;
@@ -2354,7 +2387,8 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
     const perms data = perms::owner_read | perms::owner_write | perms::group_read | perms::others_read;
     fs::create_directories(root / "lib" / "wasm32", ec);
     for (const std::string& f : files) {
-        fs::path src = rel / f, dst = root / f;
+        fs::path src = rel / f;
+        fs::path dst = root / f;
         fs::create_directories(dst.parent_path(), ec);
         if (fs::is_symlink(fs::symlink_status(src, ec))) {
             fs::path tmp = dst;
@@ -2365,7 +2399,7 @@ int cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::s
             if (ec) { return fail("cannot place " + dst.string() + ": " + ec.message()); }
             continue;
         }
-        bool isExec = (fs::status(src, ec).permissions() & perms::owner_exec) != perms::none;
+        const bool isExec = (fs::status(src, ec).permissions() & perms::owner_exec) != perms::none;
         if (!installFile(src, dst, (f == "bin/aiml" || isExec) ? exec : data, err)) { return fail(err); }
     }
     if (fs::is_empty(root / "lib" / "wasm32", ec)) { fs::remove(root / "lib" / "wasm32", ec); }
@@ -2488,7 +2522,7 @@ bool download(const std::string& url, const std::string& toFile, std::string& er
 }
 
 std::string sha256File(const std::string& path) {
-    char* hex = aiml_sha256_file(path.c_str());
+    char* const hex = aiml_sha256_file(path.c_str());
     return hex ? std::string(hex) : std::string();
 }
 
@@ -2521,11 +2555,11 @@ bool launchpadFetch(const std::string& name, const std::string& arch,
                     const std::string& version, const fs::path& dl,
                     std::string& err) {
     std::string bare = version;
-    size_t colon = bare.find(':');
+    const size_t colon = bare.find(':');
     if (colon != std::string::npos) { bare = bare.substr(colon + 1); }
     // F68-156: the +files base is overridable (a local mirror, or a test
     // server) via AIML_LAUNCHPAD_BASE; it must end with a slash.
-    const char* baseEnv = std::getenv("AIML_LAUNCHPAD_BASE");
+    const char* const baseEnv = std::getenv("AIML_LAUNCHPAD_BASE");
     std::string base = (baseEnv && *baseEnv)
                            ? std::string(baseEnv)
                            : "https://launchpad.net/ubuntu/+archive/primary/+files/";
@@ -2537,9 +2571,10 @@ bool launchpadFetch(const std::string& name, const std::string& arch,
         std::string url = base + file;
         for (int attempt = 0; attempt < 3; ++attempt) {
             int32_t status = 0;
-            std::string body, e;
+            std::string body;
+            std::string e;
             fs::path to = dl / file;
-            bool ok = httpCall("GET", url, {}, to, status, body, e, {},
+            const bool ok = httpCall("GET", url, {}, to, status, body, e, {},
                                /*kontorAuth=*/false);
             if (ok && status == 200) { return true; }
             std::error_code ec;
@@ -2577,7 +2612,7 @@ bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
     if (ec) { err = "cannot make " + dl.string() + ": " + ec.message(); return false; }
 
     std::string out;
-    int rc = runProg({"apt-get", "download", name + ":" + arch + "=" + version},
+    const int rc = runProg({"apt-get", "download", name + ":" + arch + "=" + version},
                      dl, {}, &out);
     fs::path deb = firstDebIn(dl);
     how = "mirror";
@@ -2603,7 +2638,7 @@ bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
     }
 
     fs::create_directories(payload, ec);
-    int xrc = runProg({"dpkg-deb", "-x", deb.string(), payload.string()}, {},
+    const int xrc = runProg({"dpkg-deb", "-x", deb.string(), payload.string()}, {},
                       {}, nullptr);
     if (xrc == 127) {
         err = "dpkg-deb is not on PATH (F68-157)";
@@ -2627,7 +2662,7 @@ int cmdDepsFetch(const fs::path& root,
     fs::path cache;
     if (!cacheArg.empty()) {
         cache = fs::absolute(cacheArg, ec);
-    } else if (const char* env = std::getenv("EXODUS_CACHE"); env && *env) {
+    } else if (const char* const env = std::getenv("EXODUS_CACHE"); env && *env) {
         cache = fs::absolute(env, ec);
     } else {
         cache = root / "__exodus_cache";
@@ -2690,10 +2725,14 @@ int cmdDepsFetch(const fs::path& root,
         return 0;
     }
 
-    int mirror = 0, launchpad = 0, cached = 0, errors = 0;
+    int mirror = 0;
+    int launchpad = 0;
+    int cached = 0;
+    int errors = 0;
     for (const auto& kv : pins) {
         const Pin& pin = kv.second;
-        std::string how, err;
+        std::string how;
+        std::string err;
         if (!fetchPinnedDeb(cache, pin.name, pin.arch, pin.version, pin.digest,
                             how, err)) {
             std::cerr << "ERROR: " << err << "\n";
@@ -2718,12 +2757,24 @@ int cmdDepsFetch(const fs::path& root,
 }
 
 int command(int argc, char** argv) {
-    std::string dirArg, runtimeArg, verb, name, sub;
-    std::string gitUrl, ref, pathArg, kontorUrl, versionArg;
-    bool all = false, overwrite = false, checkOnly = false;
-    std::string githubRepo, repoArg;
+    std::string dirArg;
+    std::string runtimeArg;
+    std::string verb;
+    std::string name;
+    std::string sub;
+    std::string gitUrl;
+    std::string ref;
+    std::string pathArg;
+    std::string kontorUrl;
+    std::string versionArg;
+    bool all = false;
+    bool overwrite = false;
+    bool checkOnly = false;
+    std::string githubRepo;
+    std::string repoArg;
     std::vector<std::string> tags;
-    bool oci = false, strip = false;
+    bool oci = false;
+    bool strip = false;
     std::vector<std::string> configArgs;   // §12/§13: --config (repeatable)
     std::string cacheArg;                   // §12: --cache
     std::string outputArg;                  // §13: cdb -o/--output

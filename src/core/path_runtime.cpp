@@ -37,7 +37,7 @@ static const char* intern_str(const std::string& norm) {
     std::lock_guard<std::mutex> lk(g_mutex);
     auto it = g_intern.find(norm);
     if (it != g_intern.end()) { return it->second; }
-    char* copy = new char[norm.size() + 1];
+    char* const copy = new char[norm.size() + 1];
     std::memcpy(copy, norm.c_str(), norm.size() + 1);
     g_intern[norm] = copy;
     return copy;
@@ -161,7 +161,7 @@ extern "C" const char* aiml_path_to_string(const char* p) {
 // ── Platform directories ─────────────────────────────────────────────────────
 
 extern "C" const char* aiml_path_home(void) {
-    const char* h = std::getenv("HOME");
+    const char* const h = std::getenv("HOME");
     if (h && h[0]) { return intern_str(normalize(h)); }
     // Fallback: read from /etc/passwd
     return intern_str("/");
@@ -183,18 +183,18 @@ extern "C" const char* aiml_path_cwd(void) {
 
 extern "C" const char* aiml_path_current_exe(void) {
     char buf[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (n > 0) { buf[n] = '\0'; return intern_str(buf); }
     return g_empty_path;
 }
 
 extern "C" const char* aiml_path_config_dir(const char* app_name) {
     std::string base;
-    const char* xdg = std::getenv("XDG_CONFIG_HOME");
+    const char* const xdg = std::getenv("XDG_CONFIG_HOME");
     if (xdg && xdg[0]) {
         base = xdg;
     } else {
-        const char* h = std::getenv("HOME");
+        const char* const h = std::getenv("HOME");
         base = h ? std::string(h) + "/.config" : "/tmp";
     }
     if (app_name && app_name[0]) {
@@ -313,8 +313,8 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
     for (;;) {
         size_t room = cap - len;
         if (room == 0) {
-            size_t ncap = cap * 2;
-            char* nbuf = aiml_str_alloc(ncap);
+            const size_t ncap = cap * 2;
+            char* const nbuf = aiml_str_alloc(ncap);
             if (!nbuf) { aiml_str_decref(buf); return nullptr; }
             std::memcpy(nbuf, buf, len);
             aiml_str_decref(buf);
@@ -322,7 +322,7 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
             cap = ncap;
             room = cap - len;
         }
-        size_t rd = std::fread(buf + len, 1, room, f);
+        const size_t rd = std::fread(buf + len, 1, room, f);
         len += rd;
         if (rd < room) { break; }          // EOF or error
     }
@@ -332,7 +332,7 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
 
 extern "C" char* aiml_io_read_file(const char* p) {
     if (!p || p[0] == '\0') { return aiml_str_dup(""); }
-    FILE* f = std::fopen(p, "rb");
+    FILE* const f = std::fopen(p, "rb");
     if (!f) { return aiml_str_dup(""); }
     long sz = 0;
     if (std::fseek(f, 0, SEEK_END) == 0) {
@@ -340,7 +340,7 @@ extern "C" char* aiml_io_read_file(const char* p) {
         std::rewind(f);
     }
     if (sz < 0) { sz = 0; }
-    char* buf = aiml_io_read_stream(f, static_cast<size_t>(sz));
+    char* const buf = aiml_io_read_stream(f, static_cast<size_t>(sz));
     std::fclose(f);
     if (!buf) { return aiml_str_dup(""); }
     return buf;
@@ -348,11 +348,11 @@ extern "C" char* aiml_io_read_file(const char* p) {
 
 extern "C" int aiml_io_write_file(const char* p, const char* content) {
     if (!p || p[0] == '\0') { return -1; }
-    FILE* f = std::fopen(p, "wb");
+    FILE* const f = std::fopen(p, "wb");
     if (!f) { return -1; }
-    size_t len = content ? std::strlen(content) : 0;
+    const size_t len = content ? std::strlen(content) : 0;
     if (len > 0) {
-        size_t written = std::fwrite(content, 1, len, f);
+        const size_t written = std::fwrite(content, 1, len, f);
         std::fclose(f);
         return (written == len) ? 0 : -1;
     }
@@ -364,11 +364,11 @@ extern "C" int aiml_io_write_file(const char* p, const char* content) {
 // writes exactly `len` bytes (embedded NULs included).
 extern "C" int aiml_io_write_file_buf(const char* p, const void* data, int32_t len) {
     if (!p || p[0] == '\0' || len < 0) { return -1; }
-    FILE* f = std::fopen(p, "wb");
+    FILE* const f = std::fopen(p, "wb");
     if (!f) { return -1; }
-    size_t n = static_cast<size_t>(len);
+    const size_t n = static_cast<size_t>(len);
     size_t written = (n > 0 && data) ? std::fwrite(data, 1, n, f) : 0;
-    int rc = std::fclose(f);
+    const int rc = std::fclose(f);
     if (n > 0 && !data) { return -1; }
     return (written == n && rc == 0) ? 0 : -1;
 }
@@ -379,11 +379,12 @@ extern "C" int aiml_io_write_file_buf(const char* p, const void* data, int32_t l
 extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     if (!dst || !src || dst[0] == '\0' || src[0] == '\0') { return -1; }
     if (std::strcmp(dst, src) == 0) { return -1; }      // would read what it writes
-    FILE* in = std::fopen(src, "rb");
+    FILE* const in = std::fopen(src, "rb");
     if (!in) { return -1; }
-    FILE* out = std::fopen(dst, "ab");
+    FILE* const out = std::fopen(dst, "ab");
     if (!out) { std::fclose(in); return -1; }
-    struct stat in_st {}, out_st {};
+    struct stat in_st {};
+    struct stat out_st {};
     if (::fstat(::fileno(in), &in_st) == 0 && ::fstat(::fileno(out), &out_st) == 0 &&
         in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino) {
         std::fclose(in); std::fclose(out); return -1;  // same file via another path
@@ -392,7 +393,7 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     int64_t total = 0;
     bool ok = true;
     while (true) {
-        size_t got = std::fread(buf.data(), 1, buf.size(), in);
+        const size_t got = std::fread(buf.data(), 1, buf.size(), in);
         if (got > 0 && std::fwrite(buf.data(), 1, got, out) != got) { ok = false; break; }
         total += static_cast<int64_t>(got);
         if (got < buf.size()) { if (std::ferror(in)) { ok = false; } break; }
@@ -411,15 +412,15 @@ struct AimlListRaw {
 
 extern "C" int aiml_io_list_dir_fill(const char* p, void* list_ptr) {
     if (!p || p[0] == '\0' || !list_ptr) { return -1; }
-    AimlListRaw* list = static_cast<AimlListRaw*>(list_ptr);
+    AimlListRaw* const list = static_cast<AimlListRaw*>(list_ptr);
     int count = 0;
     try {
         for (auto& entry : fs::directory_iterator(p)) {
-            const char* interned = intern_str(entry.path().lexically_normal().string());
+            const char* const interned = intern_str(entry.path().lexically_normal().string());
             // Grow data array if needed
             if (list->size >= list->capacity) {
-                int newCap = list->capacity * 2;
-                void** newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
+                const int newCap = list->capacity * 2;
+                void** const newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
                 if (!newData) { return count; }
                 list->data = newData;
                 list->capacity = newCap;

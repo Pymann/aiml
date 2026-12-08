@@ -31,7 +31,8 @@ static std::string fetch_upper(const char* method) {
 }
 
 static std::string fetch_trim(const std::string& s) {
-    size_t a = 0, b = s.size();
+    size_t a = 0;
+    size_t b = s.size();
     while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r')) { ++a; }
     while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) { --b; }
     return s.substr(a, b - a);
@@ -132,12 +133,12 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
 
 extern "C" char* aiml_fetch_text(const char* url) {
     if (!url) { return aiml_str_dup(""); }
-    AimlUrl* parsed = aiml_url_parse(url);       // aiml_http_get expects AimlUrl*
+    AimlUrl* const parsed = aiml_url_parse(url);       // aiml_http_get expects AimlUrl*
     if (!parsed) { return aiml_str_dup(""); }
-    void* resp = aiml_http_get(parsed);          // → AimlHttpResponse*
+    void* const resp = aiml_http_get(parsed);          // → AimlHttpResponse*
     if (!resp) { return aiml_str_dup(""); }
-    AimlHttpResponse* r = static_cast<AimlHttpResponse*>(resp);
-    char* out = aiml_str_dup(r->body ? r->body : "");
+    AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp);
+    char* const out = aiml_str_dup(r->body ? r->body : "");
     aiml_http_resp_free(resp);
     return out;
 }
@@ -146,22 +147,22 @@ extern "C" char* aiml_fetch_text(const char* url) {
 extern "C" char* aiml_fetch(const char* method, const char* url, const char* headers, const char* body) {
     g_fetch_status = 0;
     if (!url) { return aiml_str_dup(""); }
-    AimlUrl* parsed = aiml_url_parse(url);
+    AimlUrl* const parsed = aiml_url_parse(url);
     if (!parsed) { return aiml_str_dup(""); }
     std::string m = fetch_upper(method);
-    void* client = aiml_http_client_new(m.c_str(), parsed);
+    void* const client = aiml_http_client_new(m.c_str(), parsed);
     if (!client) { return aiml_str_dup(""); }
     AimlHttpMap* hmap = static_cast<AimlHttpMap*>(aiml_http_client_get_headers(client));
     fetch_each_header(headers, [&](const std::string& name, const std::string& value) {
         if (hmap) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
     });
     if (body && *body) { aiml_http_client_set_body(client, body); }
-    void* resp = aiml_http_client_send(client);
+    void* const resp = aiml_http_client_send(client);
     aiml_http_client_free(client);
     if (!resp) { return aiml_str_dup(""); }
-    AimlHttpResponse* r = static_cast<AimlHttpResponse*>(resp);
+    AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp);
     g_fetch_status = r->status;
-    char* out = aiml_str_dup(r->body ? r->body : "");
+    char* const out = aiml_str_dup(r->body ? r->body : "");
     aiml_http_resp_free(resp);
     return out;
 }

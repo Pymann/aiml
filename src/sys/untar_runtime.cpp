@@ -42,7 +42,7 @@ public:
     bool read_full(unsigned char* buf, size_t n) {
         size_t got = 0;
         while (got < n) {
-            long r = read(buf + got, n - got);
+            const long r = read(buf + got, n - got);
             if (r <= 0) { return false; }
             got += (size_t)r;
         }
@@ -51,7 +51,7 @@ public:
     bool skip(uint64_t n) {
         unsigned char tmp[65536];
         while (n > 0) {
-            size_t want = n < sizeof(tmp) ? (size_t)n : sizeof(tmp);
+            const size_t want = n < sizeof(tmp) ? (size_t)n : sizeof(tmp);
             if (!read_full(tmp, want)) { return false; }
             n -= want;
         }
@@ -89,7 +89,8 @@ protected:
     }
     std::unique_ptr<Input> raw_;
     std::vector<unsigned char> in_;
-    size_t pos_ = 0, len_ = 0;
+    size_t pos_ = 0;
+    size_t len_ = 0;
     bool eof_ = false;
 };
 
@@ -123,7 +124,8 @@ public:
     }
 private:
     z_stream z_;
-    bool ok_ = false, done_ = false;
+    bool ok_ = false;
+    bool done_ = false;
 };
 
 class XzInput : public Decoder {
@@ -152,7 +154,8 @@ public:
     }
 private:
     lzma_stream s_ = LZMA_STREAM_INIT;
-    bool ok_ = false, done_ = false;
+    bool ok_ = false;
+    bool done_ = false;
 };
 
 class ZstdInput : public Decoder {
@@ -199,7 +202,7 @@ private:
 };
 
 std::unique_ptr<Input> open_any(const char* path) {
-    FILE* f = fopen(path, "rbe");
+    FILE* const f = fopen(path, "rbe");
     if (!f) { return nullptr; }
     std::unique_ptr<Input> raw(new FileInput(f));
     unsigned char magic[6] = {0};
@@ -222,7 +225,7 @@ bool components(const std::string& path, std::vector<std::string>& out) {
     if (path.empty() || path[0] == '/') { return false; }
     size_t start = 0;
     while (start <= path.size()) {
-        size_t slash = path.find('/', start);
+        const size_t slash = path.find('/', start);
         std::string part = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
         if (part == "..") { return false; }
         if (!part.empty() && part != ".") { out.push_back(part); }
@@ -238,7 +241,7 @@ int open_parent(int root, const std::vector<std::string>& parts) {
     int fd = dup(root);
     for (size_t i = 0; fd >= 0 && i + 1 < parts.size(); ++i) {
         int next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (next < 0 && errno == ENOENT && mkdirat(fd, parts[i].c_str(), 0755) == 0) {
+        if (next < 0 && errno == ENOENT && mkdirat(fd, parts[i].c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) == 0) {
             next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         }
         close(fd);
@@ -275,7 +278,8 @@ std::string text(const unsigned char* field, size_t len) {
 }
 
 bool checksum_ok(const unsigned char* h) {
-    uint64_t want = number(h + 148, 8), sum = 0;
+    uint64_t want = number(h + 148, 8);
+    uint64_t sum = 0;
     for (int i = 0; i < 512; ++i) { sum += (i >= 148 && i < 156) ? ' ' : h[i]; }
     return sum == want;
 }
@@ -284,14 +288,15 @@ bool checksum_ok(const unsigned char* h) {
 void pax_records(const std::string& data, std::string& path, std::string& link, uint64_t& size, bool& has_size) {
     size_t at = 0;
     while (at < data.size()) {
-        size_t space = data.find(' ', at);
+        const size_t space = data.find(' ', at);
         if (space == std::string::npos) { break; }
-        size_t len = (size_t)strtoull(data.c_str() + at, nullptr, 10);
+        const size_t len = (size_t)strtoull(data.c_str() + at, nullptr, 10);
         if (len == 0 || at + len > data.size()) { break; }
         std::string rec = data.substr(space + 1, at + len - space - 2);   // without the "\n"
-        size_t eq = rec.find('=');
+        const size_t eq = rec.find('=');
         if (eq != std::string::npos) {
-            std::string key = rec.substr(0, eq), value = rec.substr(eq + 1);
+            std::string key = rec.substr(0, eq);
+            std::string value = rec.substr(eq + 1);
             if (key == "path") { path = value; }
             else if (key == "linkpath") { link = value; }
             else if (key == "size") { size = strtoull(value.c_str(), nullptr, 10); has_size = true; }
@@ -317,7 +322,7 @@ public:
             zeros = 0;
             if (!checksum_ok(h)) { return kCorrupt; }
             seen_ = true;
-            int rc = entry(h);
+            const int rc = entry(h);
             if (rc != kOk) { return rc; }
         }
     }
@@ -326,7 +331,10 @@ private:
     Input& in_;
     int root_;
     bool seen_ = false;
-    std::string long_name_, long_link_, pax_path_, pax_link_;
+    std::string long_name_;
+    std::string long_link_;
+    std::string pax_path_;
+    std::string pax_link_;
     uint64_t pax_size_ = 0;
     bool pax_has_size_ = false;
     std::vector<DirTimes> dirs_;
@@ -339,7 +347,7 @@ private:
     }
 
     int entry(const unsigned char* h) {
-        char type = (char)h[156];
+        const char type = (char)h[156];
         uint64_t size = number(h + 124, 12);
         if (type == 'L' || type == 'K' || type == 'x' || type == 'g') {
             std::string data;
@@ -363,21 +371,21 @@ private:
         long_name_.clear(); long_link_.clear(); pax_path_.clear(); pax_link_.clear();
         pax_has_size_ = false;
 
-        mode_t mode = (mode_t)(number(h + 100, 8) & 0777);
+        const mode_t mode = (mode_t)(number(h + 100, 8) & (S_IRWXU | S_IRWXG | S_IRWXO));
         struct timespec mtime = {(time_t)number(h + 136, 12), 0};
-        uint64_t padded = size + (512 - size % 512) % 512;
+        const uint64_t padded = size + (512 - size % 512) % 512;
 
         std::vector<std::string> parts;
         if (!components(name, parts)) { return kUnsafe; }
         if (parts.empty()) { return in_.skip(padded) ? kOk : kCorrupt; }   // "./" itself
-        int parent = open_parent(root_, parts);
+        const int parent = open_parent(root_, parts);
         if (parent < 0) { return kUnsafe; }
-        const char* leaf = parts.back().c_str();
+        const char* const leaf = parts.back().c_str();
         int rc = kOk;
         switch (type) {
             case '0': case '\0': case '7': rc = file(parent, leaf, size, padded, mode, mtime); break;
             case '5':
-                if (mkdirat(parent, leaf, 0755) != 0 && errno != EEXIST) { rc = kWrite; }
+                if (mkdirat(parent, leaf, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0 && errno != EEXIST) { rc = kWrite; }
                 else {
                     struct stat st;
                     if (fstatat(parent, leaf, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(st.st_mode)) { rc = kUnsafe; }
@@ -397,7 +405,7 @@ private:
             case '1': {
                 std::vector<std::string> target;
                 if (!components(link, target) || target.empty()) { rc = kUnsafe; break; }
-                int tparent = open_parent(root_, target);
+                const int tparent = open_parent(root_, target);
                 if (tparent < 0) { rc = kUnsafe; break; }
                 clear_slot(parent, leaf);
                 if (linkat(tparent, target.back().c_str(), parent, leaf, 0) != 0) { rc = kWrite; }
@@ -415,16 +423,16 @@ private:
 
     int file(int parent, const char* leaf, uint64_t size, uint64_t padded, mode_t mode, struct timespec mtime) {
         clear_slot(parent, leaf);
-        int fd = openat(parent, leaf, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        const int fd = openat(parent, leaf, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, (S_IRUSR | S_IWUSR));
         if (fd < 0) { return kWrite; }
         std::vector<unsigned char> buf(1 << 16);
         uint64_t left = size;
         int rc = kOk;
         while (left > 0 && rc == kOk) {
-            size_t want = left < buf.size() ? (size_t)left : buf.size();
+            const size_t want = left < buf.size() ? (size_t)left : buf.size();
             if (!in_.read_full(buf.data(), want)) { rc = kCorrupt; break; }
             for (size_t off = 0; off < want;) {
-                ssize_t put = write(fd, buf.data() + off, want - off);
+                const ssize_t put = write(fd, buf.data() + off, want - off);
                 if (put <= 0) { rc = kWrite; break; }
                 off += (size_t)put;
             }
@@ -446,11 +454,11 @@ private:
         for (auto it = dirs_.rbegin(); it != dirs_.rend(); ++it) {
             std::vector<std::string> parts;
             if (!components(it->path, parts) || parts.empty()) { continue; }
-            int parent = open_parent(root_, parts);
+            const int parent = open_parent(root_, parts);
             if (parent < 0) { continue; }
             struct timespec times[2] = {{0, UTIME_OMIT}, it->mtime};
             utimensat(parent, parts.back().c_str(), times, AT_SYMLINK_NOFOLLOW);
-            fchmodat(parent, parts.back().c_str(), it->mode | 0700, 0);   // we keep access to it
+            fchmodat(parent, parts.back().c_str(), it->mode | S_IRWXU, 0);   // we keep access to it
             close(parent);
         }
         return kOk;
@@ -471,33 +479,33 @@ extern "C" int32_t aiml_compress_untar(const char* src, const char* dst_dir) {
     if (!src || !dst_dir || !*src || !*dst_dir) { return kArgs; }
     std::unique_ptr<Input> in = open_any(src);
     if (!in) { return kOpen; }
-    int root = open_target(dst_dir);
+    const int root = open_target(dst_dir);
     if (root < 0) { return kWrite; }
-    int rc = Extractor(*in, root).run();
+    const int rc = Extractor(*in, root).run();
     close(root);
     return rc;
 }
 
 extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
     if (!src || !dst_dir || !*src || !*dst_dir) { return kArgs; }
-    FILE* f = fopen(src, "rbe");
+    FILE* const f = fopen(src, "rbe");
     if (!f) { return kOpen; }
     FileInput in(f);
     unsigned char magic[8];
     if (!in.read_full(magic, 8) || memcmp(magic, "!<arch>\n", 8) != 0) { return kCorrupt; }
-    int root = open_target(dst_dir);
+    const int root = open_target(dst_dir);
     if (root < 0) { return kWrite; }
     std::string long_names;                                  // GNU "//" member
     int rc = kOk;
     unsigned char h[60];
     while (rc == kOk && in.read_full(h, 60)) {
         if (h[58] != '`' || h[59] != '\n') { rc = kCorrupt; break; }
-        uint64_t size = strtoull(std::string((const char*)h + 48, 10).c_str(), nullptr, 10);   // decimal
+        const uint64_t size = strtoull(std::string((const char*)h + 48, 10).c_str(), nullptr, 10);   // decimal
         std::string name = text(h, 16);
         while (!name.empty() && name.back() == ' ') { name.pop_back(); }
         uint64_t body = size;
         if (name.rfind("#1/", 0) == 0) {                      // BSD: the name opens the data
-            size_t n = (size_t)strtoull(name.c_str() + 3, nullptr, 10);
+            const size_t n = (size_t)strtoull(name.c_str() + 3, nullptr, 10);
             std::string real(n, '\0');
             if (n > body || !in.read_full((unsigned char*)&real[0], n)) { rc = kCorrupt; break; }
             body -= n;
@@ -511,21 +519,21 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             if (!in.skip(size + (size & 1))) { rc = kCorrupt; }
             continue;
         } else if (name.size() > 1 && name[0] == '/') {      // GNU "/123" → long name
-            size_t at = (size_t)strtoull(name.c_str() + 1, nullptr, 10);
+            const size_t at = (size_t)strtoull(name.c_str() + 1, nullptr, 10);
             if (at >= long_names.size()) { rc = kCorrupt; break; }
-            size_t end = long_names.find('\n', at);
+            const size_t end = long_names.find('\n', at);
             name = long_names.substr(at, end == std::string::npos ? std::string::npos : end - at);
         }
         if (!name.empty() && name.back() == '/') { name.pop_back(); }   // GNU terminator
         if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) { rc = kUnsafe; break; }
         clear_slot(root, name.c_str());
-        int fd = openat(root, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-                        (mode_t)(strtoull(std::string((const char*)h + 40, 8).c_str(), nullptr, 8) & 0777));
+        const int fd = openat(root, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                        (mode_t)(strtoull(std::string((const char*)h + 40, 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO)));
         if (fd < 0) { rc = kWrite; break; }
         std::vector<unsigned char> buf(1 << 16);
         uint64_t left = body;
         while (left > 0 && rc == kOk) {
-            size_t want = left < buf.size() ? (size_t)left : buf.size();
+            const size_t want = left < buf.size() ? (size_t)left : buf.size();
             if (!in.read_full(buf.data(), want)) { rc = kCorrupt; break; }
             if (write(fd, buf.data(), want) != (ssize_t)want) { rc = kWrite; }
             left -= want;

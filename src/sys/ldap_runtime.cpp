@@ -35,11 +35,11 @@ struct AimlLdap {
 struct ListRaw { int32_t size; int32_t capacity; void** data; };
 
 bool push_managed(void* list_ptr, char* s) {
-    ListRaw* list = static_cast<ListRaw*>(list_ptr);
+    ListRaw* const list = static_cast<ListRaw*>(list_ptr);
     if (!list || !s) { return false; }
     if (list->size >= list->capacity) {
-        int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
-        void** nd = static_cast<void**>(realloc(list->data, size_t(newCap) * sizeof(void*)));
+        const int newCap = list->capacity > 0 ? list->capacity * 2 : 8;
+        void** const nd = static_cast<void**>(realloc(list->data, size_t(newCap) * sizeof(void*)));
         if (!nd) { return false; }
         list->data = nd;
         list->capacity = newCap;
@@ -69,7 +69,7 @@ void set_err(AimlLdap* h, const char* what, int rc) {
 
 extern "C" void* aiml_ldap_open(const char* url) {
     if (!url || !*url) { return nullptr; }
-    AimlLdap* h = new AimlLdap();
+    AimlLdap* const h = new AimlLdap();
     int rc = ldap_initialize(&h->ld, url);
     if (rc != LDAP_SUCCESS || !h->ld) { delete h; return nullptr; }
     int version = LDAP_VERSION3;
@@ -80,7 +80,7 @@ extern "C" void* aiml_ldap_open(const char* url) {
 }
 
 extern "C" int32_t aiml_ldap_start_tls(void* hp) {
-    AimlLdap* h = static_cast<AimlLdap*>(hp);
+    AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (!h || !h->ld) { return -1; }
     int rc = ldap_start_tls_s(h->ld, nullptr, nullptr);
     if (rc != LDAP_SUCCESS) { set_err(h, "start_tls", rc); return -1; }
@@ -88,7 +88,7 @@ extern "C" int32_t aiml_ldap_start_tls(void* hp) {
 }
 
 extern "C" int32_t aiml_ldap_bind(void* hp, const char* dn, const char* password) {
-    AimlLdap* h = static_cast<AimlLdap*>(hp);
+    AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (!h || !h->ld) { return -1; }
     if (!password || !*password) {
         h->err = "bind: empty password rejected (unauthenticated bind)";
@@ -108,7 +108,7 @@ extern "C" int32_t aiml_ldap_bind(void* hp, const char* dn, const char* password
 }
 
 extern "C" int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const char* filter, void* list_ptr) {
-    AimlLdap* h = static_cast<AimlLdap*>(hp);
+    AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (!h || !h->ld || !list_ptr) { return -1; }
     char noattrs[] = LDAP_NO_ATTRS;                       // "1.1": DNs only
     char* attrs[] = { noattrs, nullptr };
@@ -125,7 +125,7 @@ extern "C" int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const c
     }
     int n = 0;
     for (LDAPMessage* e = ldap_first_entry(h->ld, res); e; e = ldap_next_entry(h->ld, e)) {
-        char* dn = ldap_get_dn(h->ld, e);
+        char* const dn = ldap_get_dn(h->ld, e);
         if (dn) { if (push_managed(list_ptr, aiml_str_dup(dn))) { ++n; } ldap_memfree(dn); }
     }
     ldap_msgfree(res);
@@ -134,7 +134,7 @@ extern "C" int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const c
 }
 
 extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const char* attr, void* list_ptr) {
-    AimlLdap* h = static_cast<AimlLdap*>(hp);
+    AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (!h || !h->ld || !list_ptr || !dn || !*dn || !attr || !*attr) { return -1; }
     char* attrs[] = { const_cast<char*>(attr), nullptr };
     struct timeval tv;
@@ -148,9 +148,9 @@ extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const ch
         return -1;
     }
     int n = 0;
-    LDAPMessage* e = ldap_first_entry(h->ld, res);
+    LDAPMessage* const e = ldap_first_entry(h->ld, res);
     if (e) {
-        struct berval** vals = ldap_get_values_len(h->ld, e, attr);
+        struct berval** const vals = ldap_get_values_len(h->ld, e, attr);
         if (vals) {
             for (int i = 0; vals[i]; ++i) {
                 if (push_managed(list_ptr, aiml_str_ndup(vals[i]->bv_val, vals[i]->bv_len))) { ++n; }
@@ -164,19 +164,19 @@ extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const ch
 }
 
 extern "C" char* aiml_ldap_error(void* hp) {
-    AimlLdap* h = static_cast<AimlLdap*>(hp);
+    AimlLdap* const h = static_cast<AimlLdap*>(hp);
     return aiml_str_dup(h ? h->err.c_str() : "invalid ldap handle");
 }
 
 extern "C" void aiml_ldap_set_timeout(void* hp, int32_t ms) {
-    AimlLdap* h = static_cast<AimlLdap*>(hp);
+    AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (!h || !h->ld || ms <= 0) { return; }
     h->timeout_ms = ms;
     apply_timeouts(h);
 }
 
 extern "C" void aiml_ldap_close(void* hp) {
-    AimlLdap* h = static_cast<AimlLdap*>(hp);
+    AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (!h) { return; }
     if (h->ld) { ldap_unbind_ext_s(h->ld, nullptr, nullptr); }
     delete h;
@@ -188,7 +188,7 @@ extern "C" char* aiml_ldap_escape_filter(const char* s) {
     std::string out;
     static const char hex[] = "0123456789abcdef";
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
-        unsigned char c = *p;
+        const unsigned char c = *p;
         if (c == '*' || c == '(' || c == ')' || c == '\\') {
             out += '\\'; out += hex[c >> 4]; out += hex[c & 15];
         } else {
@@ -204,12 +204,12 @@ extern "C" char* aiml_ldap_escape_dn(const char* s) {
     if (!s) { return aiml_str_alloc(0); }
     std::string out;
     static const char hex[] = "0123456789abcdef";
-    size_t n = strlen(s);
+    const size_t n = strlen(s);
     for (size_t i = 0; i < n; ++i) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
+        const unsigned char c = static_cast<unsigned char>(s[i]);
         bool special = c == ',' || c == '+' || c == '"' || c == '\\' || c == '<' || c == '>' ||
                        c == ';' || c == '=';
-        bool edge = (i == 0 && (c == ' ' || c == '#')) || (i == n - 1 && c == ' ');
+        const bool edge = (i == 0 && (c == ' ' || c == '#')) || (i == n - 1 && c == ' ');
         if (c < 0x20 || c == 0x7f) {
             out += '\\'; out += hex[c >> 4]; out += hex[c & 15];
         } else if (special || edge) {

@@ -46,7 +46,7 @@ extern "C" {
 // Allocate a scratch AimlArtBuf with `cap` bytes of data.  Returns nullptr on OOM.
 static AimlArtBuf* art_scratch(int32_t cap) {
     if (cap <= 0) { return nullptr; }
-    AimlArtBuf* b = (AimlArtBuf*)malloc(sizeof(AimlArtBuf));
+    AimlArtBuf* const b = (AimlArtBuf*)malloc(sizeof(AimlArtBuf));
     if (!b) { return nullptr; }
     b->data = (char*)malloc((size_t)cap);
     if (!b->data) { free(b); return nullptr; }
@@ -65,12 +65,12 @@ static void art_scratch_free(AimlArtBuf* b) {
 // texture we build from decoded bytes must be flipped too or it renders upside down.
 static void art_flip_rows(uint8_t* px, int w, int h) {
     if (!px || w <= 0 || h <= 1) { return; }
-    int stride = w * 4;
-    uint8_t* row = (uint8_t*)malloc((size_t)stride);
+    const int stride = w * 4;
+    uint8_t* const row = (uint8_t*)malloc((size_t)stride);
     if (!row) { return; }
     for (int y = 0; y < h / 2; ++y) {
-        uint8_t* a = px + (size_t)y * stride;
-        uint8_t* b = px + (size_t)(h - 1 - y) * stride;
+        uint8_t* const a = px + (size_t)y * stride;
+        uint8_t* const b = px + (size_t)(h - 1 - y) * stride;
         memcpy(row, a, stride); memcpy(a, b, stride); memcpy(b, row, stride);
     }
     free(row);
@@ -311,17 +311,18 @@ extern "C" int32_t aiml_art_encode_source(void* dst_buf, int32_t dw, int32_t dh,
 // aiml_gl_create_texture_raw; no codec is re-linked here.
 extern "C" void* aiml_art_decode_texture(void* webp_buf) {
     if (!webp_buf) { return nullptr; }
-    AimlArtBuf* src = (AimlArtBuf*)webp_buf;
+    AimlArtBuf* const src = (AimlArtBuf*)webp_buf;
     if (!src->data || src->size <= 0) { return nullptr; }
     // Worst case RGBA size is unknown before decode; the art window is bounded,
     // so a 16 MiB scratch (≈2048×2048 RGBA) covers any sane card artwork.
-    AimlArtBuf* rgba = art_scratch(16 * 1024 * 1024);
+    AimlArtBuf* const rgba = art_scratch(16 * 1024 * 1024);
     if (!rgba) { return nullptr; }
     int64_t wh = aiml_img_decode(rgba, src->data, src->size);
     if (wh <= 0) { art_scratch_free(rgba); return nullptr; }
-    int w = (int)(wh >> 32), h = (int)(uint32_t)wh;
+    const int w = (int)(wh >> 32);
+    const int h = (int)(uint32_t)wh;
     art_flip_rows((uint8_t*)rgba->data, w, h);   // match the engine's bottom-up convention
-    void* tex = aiml_gl_create_texture_raw(w, h, (const uint8_t*)rgba->data);
+    void* const tex = aiml_gl_create_texture_raw(w, h, (const uint8_t*)rgba->data);
     art_scratch_free(rgba);
     return tex;
 }
@@ -329,9 +330,9 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
 // Try one file-dialog command; write the chosen path into `out` (out_cap incl.
 // NUL).  Returns 1 on success (non-empty path), 0 otherwise.
 static int art_run_dialog(const char* cmd, char* out, size_t out_cap) {
-    FILE* p = popen(cmd, "r");
+    FILE* const p = popen(cmd, "r");
     if (!p) { return 0; }
-    char* line = fgets(out, (int)out_cap, p);
+    char* const line = fgets(out, (int)out_cap, p);
     pclose(p);
     if (!line) { return 0; }
     size_t n = strlen(out);
@@ -341,13 +342,13 @@ static int art_run_dialog(const char* cmd, char* out, size_t out_cap) {
 
 // Read a whole file into a scratch buffer (caller frees).  nullptr on error.
 static AimlArtBuf* art_read_file(const char* path) {
-    FILE* f = fopen(path, "rb");
+    FILE* const f = fopen(path, "rb");
     if (!f) { return nullptr; }
     fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
+    const long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
     if (sz <= 0 || sz > 64 * 1024 * 1024) { fclose(f); return nullptr; }  // 64 MiB cap
-    AimlArtBuf* b = art_scratch((int32_t)sz);
+    AimlArtBuf* const b = art_scratch((int32_t)sz);
     if (!b) { fclose(f); return nullptr; }
     size_t rd = fread(b->data, 1, (size_t)sz, f);
     fclose(f);
@@ -358,7 +359,7 @@ static AimlArtBuf* art_read_file(const char* path) {
 
 extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int32_t mode) {
     if (!dst_buf || dw <= 0 || dh <= 0) { return 0; }
-    AimlArtBuf* dst = (AimlArtBuf*)dst_buf;
+    AimlArtBuf* const dst = (AimlArtBuf*)dst_buf;
     if (!dst->data || dst->cap <= 0) { return 0; }
 
     // Pick a file via whichever dialog is installed (zenity → kdialog).
@@ -373,19 +374,20 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     }
     if (!got) { return 0; }
 
-    AimlArtBuf* raw = art_read_file(path);
+    AimlArtBuf* const raw = art_read_file(path);
     if (!raw) { return 0; }
 
     // decode → RGBA (sw×sh)
-    AimlArtBuf* rgba = art_scratch(16 * 1024 * 1024);
+    AimlArtBuf* const rgba = art_scratch(16 * 1024 * 1024);
     if (!rgba) { art_scratch_free(raw); return 0; }
     int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
-    int sw = (int)(wh >> 32), sh = (int)(uint32_t)wh;
+    const int sw = (int)(wh >> 32);
+    const int sh = (int)(uint32_t)wh;
 
     // resize/crop → EXACT dw×dh RGBA
-    AimlArtBuf* fit = art_scratch(dw * dh * 4);
+    AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (!fit) { art_scratch_free(rgba); return 0; }
     int32_t fn = aiml_img_resize_crop(fit, rgba->data, rgba->size, sw, sh, dw, dh, mode, 0.5F, 0.5F);
     art_scratch_free(rgba);
@@ -403,7 +405,8 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
 // pick_source stashes the FULL decoded RGBA so the editor can re-crop it live at
 // any pan offset (preview) and encode the final WebP once, at save.
 static AimlArtBuf* g_art_src = nullptr;   // full decoded RGBA of the picked image
-static int         g_art_src_w = 0, g_art_src_h = 0;
+static int g_art_src_w = 0;
+static int g_art_src_h = 0;
 
 // Open a file picker, decode the chosen image, and stash it as the pan source.
 // Returns 1 on success, 0 on cancel/failure.
@@ -418,9 +421,9 @@ extern "C" int32_t aiml_art_pick_source(void) {
     }
     if (!got) { return 0; }
 
-    AimlArtBuf* raw = art_read_file(path);
+    AimlArtBuf* const raw = art_read_file(path);
     if (!raw) { return 0; }
-    AimlArtBuf* rgba = art_scratch(64 * 1024 * 1024);   // up to ~4096² RGBA
+    AimlArtBuf* const rgba = art_scratch(64 * 1024 * 1024);   // up to ~4096² RGBA
     if (!rgba) { art_scratch_free(raw); return 0; }
     int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
@@ -439,14 +442,14 @@ static void* g_art_preview_tex = nullptr;
 extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
                                          float panx, float pany) {
     if (!g_art_src || dw <= 0 || dh <= 0) { return nullptr; }
-    AimlArtBuf* fit = art_scratch(dw * dh * 4);
+    AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (!fit) { return nullptr; }
     int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
                                       g_art_src_w, g_art_src_h, dw, dh, mode, panx, pany);
     if (fn <= 0) { art_scratch_free(fit); return nullptr; }
     art_flip_rows((uint8_t*)fit->data, dw, dh);
     if (g_art_preview_tex) { aiml_gl_texture_delete(g_art_preview_tex); g_art_preview_tex = nullptr; }
-    void* tex = aiml_gl_create_texture_raw(dw, dh, (const uint8_t*)fit->data);
+    void* const tex = aiml_gl_create_texture_raw(dw, dh, (const uint8_t*)fit->data);
     art_scratch_free(fit);
     aiml_gl_texture_disown(tex);
     g_art_preview_tex = tex;
@@ -458,9 +461,9 @@ extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
 extern "C" int32_t aiml_art_encode_source(void* dst_buf, int32_t dw, int32_t dh, int32_t mode,
                                           float panx, float pany) {
     if (!g_art_src || !dst_buf || dw <= 0 || dh <= 0) { return 0; }
-    AimlArtBuf* dst = (AimlArtBuf*)dst_buf;
+    AimlArtBuf* const dst = (AimlArtBuf*)dst_buf;
     if (!dst->data || dst->cap <= 0) { return 0; }
-    AimlArtBuf* fit = art_scratch(dw * dh * 4);
+    AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (!fit) { return 0; }
     int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
                                       g_art_src_w, g_art_src_h, dw, dh, mode, panx, pany);

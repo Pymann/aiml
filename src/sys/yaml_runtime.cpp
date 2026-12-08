@@ -27,7 +27,8 @@ static char* copyString(const std::string& value) {
 // spec/60 §3/§8: live-handle registry — yaml.free really releases a document (spec/61 Class 4),
 // and a use of a freed/invalid handle is diagnosed instead of dereferencing freed memory.
 static std::mutex g_yamlMtx;
-static std::unordered_set<const void*> g_liveDocs, g_liveNodes;
+static std::unordered_set<const void*> g_liveDocs;
+static std::unordered_set<const void*> g_liveNodes;
 static void invalidHandle(const char* what, const void* raw) {
     fprintf(stderr, "[aiml] yaml: invalid or freed %s handle %p\n", what, raw);
 }
@@ -48,7 +49,7 @@ static void* makeNode(YamlDocument* document, const YAML::Node& value) {
     auto node = std::make_unique<YamlNode>();
     node->document = document;
     node->value = value;
-    void* raw = node.get();
+    void* const raw = node.get();
     document->nodes.push_back(std::move(node));
     std::lock_guard<std::mutex> lk(g_yamlMtx);
     g_liveNodes.insert(raw);
@@ -89,11 +90,11 @@ static YamlDocument* parseDocument(const char* source, bool fromFile) {
 extern "C" void* aiml_yaml_parse(const char* source) { return parseDocument(source, false); }
 extern "C" void* aiml_yaml_parse_file(const char* path) { return parseDocument(path, true); }
 extern "C" char* aiml_yaml_error(void* raw) {
-    auto* document = asDocument(raw);
+    auto* const document = asDocument(raw);
     return copyString(document && document->active ? document->error : "");
 }
 extern "C" void aiml_yaml_free(void* raw) {
-    auto* document = asDocument(raw);
+    auto* const document = asDocument(raw);
     if (!document) { return; }
     {
         std::lock_guard<std::mutex> lk(g_yamlMtx);
@@ -103,20 +104,20 @@ extern "C" void aiml_yaml_free(void* raw) {
     delete document;
 }
 extern "C" void* aiml_yaml_root(void* raw) {
-    auto* document = asDocument(raw);
+    auto* const document = asDocument(raw);
     return document && document->active && document->error.empty()
         ? makeNode(document, document->root) : nullptr;
 }
 extern "C" int32_t aiml_yaml_kind(void* raw) {
-    auto* node = asNode(raw); return node ? kindOf(node->value) : kYamlNull;
+    auto* const node = asNode(raw); return node ? kindOf(node->value) : kYamlNull;
 }
 extern "C" int32_t aiml_yaml_size(void* raw) {
-    auto* node = asNode(raw);
+    auto* const node = asNode(raw);
     return node && (node->value.IsSequence() || node->value.IsMap())
         ? static_cast<int32_t>(node->value.size()) : 0;
 }
 extern "C" char* aiml_yaml_scalar(void* raw) {
-    auto* node = asNode(raw);
+    auto* const node = asNode(raw);
     return copyString(node && node->value.IsScalar() ? node->value.Scalar() : "");
 }
 extern "C" int32_t aiml_yaml_line(void* raw) {
@@ -133,18 +134,18 @@ extern "C" char* aiml_yaml_dump(void* raw) {
     catch (const YAML::Exception&) { return copyString(""); }
 }
 extern "C" void* aiml_yaml_item(void* raw, int32_t index) {
-    auto* node = asNode(raw);
+    auto* const node = asNode(raw);
     if (!node || !node->value.IsSequence() || !validIndex(index, node->value.size())) { return nullptr; }
     return makeNode(node->document, node->value[static_cast<size_t>(index)]);
 }
 extern "C" char* aiml_yaml_key(void* raw, int32_t index) {
-    auto* node = asNode(raw);
+    auto* const node = asNode(raw);
     if (!node || !node->value.IsMap() || !validIndex(index, node->value.size())) { return copyString(""); }
     auto entry = entryAt(node->value, index);
     return entry->first.IsScalar() ? copyString(entry->first.Scalar()) : copyString("");
 }
 extern "C" void* aiml_yaml_value(void* raw, int32_t index) {
-    auto* node = asNode(raw);
+    auto* const node = asNode(raw);
     if (!node || !node->value.IsMap() || !validIndex(index, node->value.size())) { return nullptr; }
     return makeNode(node->document, entryAt(node->value, index)->second);
 }

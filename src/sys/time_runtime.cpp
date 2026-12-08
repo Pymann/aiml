@@ -12,7 +12,7 @@
 
 extern "C" int64_t time_now_ms() {
     struct timeval tv;
-    gettimeofday(&tv, NULL);
+    gettimeofday(&tv, nullptr);
     return (int64_t)tv.tv_sec * 1000 + (int64_t)tv.tv_usec / 1000;
 }
 
@@ -27,7 +27,7 @@ extern "C" int64_t time_mono_ms() {
 }
 
 extern "C" char* time_format_utc(int64_t ms) {
-    time_t secs = (time_t)(ms / 1000);
+    const time_t secs = (time_t)(ms / 1000);
     struct tm tmv;
     gmtime_r(&secs, &tmv);
     char buf[32];

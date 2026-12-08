@@ -90,7 +90,7 @@ inline PurityVerdict classifyCall(const std::string& ns, const std::string& fn,
 
     if (isMixedNamespace(ns)) {
         bool known = false;
-        bool pure  = mixedNamespacePure(ns, fn, known);
+        const bool pure  = mixedNamespacePure(ns, fn, known);
         return pure ? PurityVerdict::Allowed : PurityVerdict::Impure;
     }
 

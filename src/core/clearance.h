@@ -35,13 +35,13 @@ inline int sessionClearance() {
     int& slot = clearanceSlot();
     if (slot != -2) { return slot; }
     slot = 0;
-    const char* v = std::getenv("AIML_CLEARANCE");
+    const char* const v = std::getenv("AIML_CLEARANCE");
     if (!v || !*v) { return slot; }           // vertrauenswuerdiger Normalfall
     std::string s = v;
     size_t pos = 0;
     long val = 0;
     try { val = std::stol(s, &pos); } catch (...) { pos = 0; }
-    bool ok = (pos == s.size()) && (val >= 1) && (val <= kMax);
+    const bool ok = (pos == s.size()) && (val >= 1) && (val <= kMax);
     if (!ok) {
         LOG_ERROR("invalid-clearance: AIML_CLEARANCE=" + s +
                   " — valid is 1..255.  0 is the value of a forgotten field and "
@@ -80,7 +80,7 @@ inline bool restricted() { return sessionClearance() >= 1; }
 constexpr int kPolicyUnset = -1;
 
 inline int readEnvPolicy(const char* var) {
-    const char* v = std::getenv(var);
+    const char* const v = std::getenv(var);
     if (!v || !*v) { return kPolicyUnset; }
     std::string s = v;
     size_t pos = 0;
@@ -205,7 +205,7 @@ inline bool parseGrants(const std::string& text, const std::string& where, int& 
     } else {
         try { val = std::stol(text, &pos); } catch (...) { pos = 0; }
     }
-    bool bad = text.empty() || (pos != text.size()) || val < 0 || val > kMax;
+    const bool bad = text.empty() || (pos != text.size()) || val < 0 || val > kMax;
     if (bad) {
         LOG_ERROR("invalid-grants: `grants: " + text + "` at " + where +
                   " is not an integer 0..255 (spec/65 F65-10)");
