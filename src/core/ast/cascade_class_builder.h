@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include "../ast_nodes.h"
@@ -34,7 +35,7 @@ public:
 
 private:
     std::unique_ptr<CascadeClassDecl> node_;
-    int  depth = 0;
+    int32_t  depth = 0;
     bool expectingKey = true;
     bool insideMembers = false;
     std::string currentKey;

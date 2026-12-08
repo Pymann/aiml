@@ -20,7 +20,7 @@
 #include "../core/clearance_exports.h"
 #include "../../logger.h"
 
-extern "C" int aiml_clearance_export(const char* name, void* fn, int level) {
+extern "C" int32_t aiml_clearance_export(const char* name, void* fn, int32_t level) {
     if (name == nullptr || *name == 0) {
         LOG_ERROR("sys.export_symbol: empty name (spec/65 F65-37)");
         return -1;
@@ -45,6 +45,6 @@ extern "C" int aiml_clearance_export(const char* name, void* fn, int level) {
 }
 
 // spec/65 F65-32 — the three readers.  Read only: a setter would be self-certification.
-extern "C" int aiml_clearance_level()         { return aiml::clearance::sessionClearance(); }
-extern "C" int aiml_clearance_create_level()  { return aiml::clearance::createLevel(); }
-extern "C" int aiml_clearance_replace_level() { return aiml::clearance::replaceLevel(); }
+extern "C" int32_t aiml_clearance_level()         { return aiml::clearance::sessionClearance(); }
+extern "C" int32_t aiml_clearance_create_level()  { return aiml::clearance::createLevel(); }
+extern "C" int32_t aiml_clearance_replace_level() { return aiml::clearance::replaceLevel(); }

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include "context.h"
 #include <llvm/IR/IRBuilder.h>
 #include <regex>
@@ -191,7 +192,7 @@ namespace StringUtils {
             
             // Find closing brace matching ${
             size_t scan = start + 2;
-            int depth = 1; // Started with {
+            int32_t depth = 1; // Started with {
             bool inString = false;
             char quoteChar = 0;
             bool found = false;

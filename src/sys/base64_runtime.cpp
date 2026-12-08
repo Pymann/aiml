@@ -20,7 +20,7 @@ const char kUrl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456
 
 struct BufHeader { int32_t size, cap, rIdx, wIdx; char* data; };
 
-int sextet(unsigned char c, bool url) {
+int32_t sextet(unsigned char c, bool url) {
     if (c >= 'A' && c <= 'Z') { return c - 'A'; }
     if (c >= 'a' && c <= 'z') { return c - 'a' + 26; }
     if (c >= '0' && c <= '9') { return c - '0' + 52; }
@@ -67,7 +67,7 @@ bool decode(const char* s, bool url, std::string& out) {
         if (ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t') { continue; }
         if (ch == '=') { padding = true; ++pads; continue; }
         if (padding) { return false; }                 // data after padding
-        const int v = sextet(ch, url);
+        const int32_t v = sextet(ch, url);
         if (v < 0) { return false; }
         acc = (acc << 6) | static_cast<uint32_t>(v);
         bits += 6;

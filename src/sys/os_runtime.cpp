@@ -54,10 +54,10 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
     if (src == nullptr || dst == nullptr || *src == 0 || *dst == 0) { return -1; }
     struct stat st;
     if (stat(src, &st) != 0 || !S_ISREG(st.st_mode)) { return -1; }
-    const int in = open(src, O_RDONLY | O_CLOEXEC);
+    const int32_t in = open(src, O_RDONLY | O_CLOEXEC);
     if (in < 0) { return -1; }
     std::string part = std::string(dst) + ".part";
-    const int out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0xFFF);
+    const int32_t out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0xFFF);
     if (out < 0) { close(in); return -1; }
     std::vector<char> buf(1 << 20);
     bool ok = true;
@@ -87,9 +87,9 @@ static std::set<int> g_locks;
 
 extern "C" int32_t aiml_io_lock(const char* p) {
     if (p == nullptr || *p == 0) { return -1; }
-    const int fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    const int32_t fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
-    int rc;
+    int32_t rc;
     do { rc = flock(fd, LOCK_EX); } while (rc != 0 && errno == EINTR);
     if (rc != 0) { close(fd); return -1; }
     std::lock_guard<std::mutex> guard(g_lock_mtx);

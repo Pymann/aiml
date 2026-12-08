@@ -12,9 +12,9 @@ class ArgsBuilder : public StateHandler {
     std::vector<ParamMod>* mods_out;   // parallel to args_out; one entry per parameter
     std::string currentArgName;
     std::string pendingType;  // accumulates split type names like "fn<i32"
-    int typeDepth = 0;        // unbalanced '<' count in pendingType
-    int depth = 1; // Start at 1 because FunctionBuilder consumed the first OnSequenceStart
-    int mapDepth = 0;         // >0 while inside a per-parameter modifier map { ... }
+    int32_t typeDepth = 0;        // unbalanced '<' count in pendingType
+    int32_t depth = 1; // Start at 1 because FunctionBuilder consumed the first OnSequenceStart
+    int32_t mapDepth = 0;         // >0 while inside a per-parameter modifier map { ... }
     std::string modKey;       // current key inside a modifier map
     bool modExpectKey = true;
 
@@ -88,7 +88,7 @@ public:
             currentArgName = value;
         } else {
             // Check if the type name has unbalanced angle brackets (e.g. "fn<i32")
-            int d = 0;
+            int32_t d = 0;
             for (char c : value) { if (c=='<') { ++d; } else if (c=='>') { --d; } }
             if (d > 0) {
                 pendingType = value;
@@ -140,7 +140,7 @@ bool FunctionBuilder::OnMapEnd() {
 // Simple builder that collects scalar values into a string vector.
 class StringListBuilder : public StateHandler {
     std::vector<std::string>* out_;
-    int depth = 1;
+    int32_t depth = 1;
 public:
     StringListBuilder(Builder* b, std::vector<std::string>* out)
         : StateHandler(b), out_(out) {}
@@ -163,7 +163,7 @@ public:
 class DecoratorListBuilder : public StateHandler {
     std::vector<std::string>* names_;
     std::vector<FunctionDecl::AssetUse>* uses_;
-    int depth = 1;             // the outer list's `[` was consumed by FunctionBuilder
+    int32_t depth = 1;             // the outer list's `[` was consumed by FunctionBuilder
     bool inMap = false;        // inside a `{ name: [...] }` entry
     bool expectKey = false;    // next scalar in the map is its key
     bool inArgs = false;       // inside the entry's argument list
@@ -306,13 +306,13 @@ bool FunctionBuilder::OnScalar(const std::string& value, const std::string& tag)
             try { func->version = std::stoull(value); } catch (...) {}
         }
         else if (currentKey == "level") {   // spec/65 F65-19: check, do not enforce
-            int parsed = aiml::clearance::kAbsent;
+            int32_t parsed = aiml::clearance::kAbsent;
             if (aiml::clearance::parseLevel(value, "def " + func->name, parsed)) {
                 func->level = parsed;
             }
         }
         else if (currentKey == "grants") {  // spec/65 F65-10
-            int parsed = aiml::clearance::kAbsent;
+            int32_t parsed = aiml::clearance::kAbsent;
             if (aiml::clearance::parseGrants(value, "def " + func->name, parsed)) {
                 func->grants = parsed;
             }

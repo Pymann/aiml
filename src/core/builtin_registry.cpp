@@ -283,7 +283,7 @@ static void emitRpcTableRegistration(CompilerContext& ctx, llvm::Value* sess, ll
         const size_t wl = strlen(w);
         if (c.size() > wl && c.compare(0, wl, w) == 0 && c.back() == '>') { c = c.substr(wl, c.size() - wl - 1); break; }
     }
-    for (int guard = 0; !c.empty() && guard < 32; ++guard) {
+    for (int32_t guard = 0; !c.empty() && guard < 32; ++guard) {
         auto it = ctx.rpcMethodsByClass.find(c);
         if (it != ctx.rpcMethodsByClass.end()) {
             for (auto& e : it->second) { if (names.insert(e.method).second) { ents.push_back(&e); } }
@@ -5626,7 +5626,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 ctx.classes.count(elemName) != 0 && ctx.classes[elemName].type != nullptr) {
                 auto& ci = ctx.classes[elemName];
                 llvm::DataLayout dl(ctx.module().getDataLayout());
-                int n = static_cast<int>(ci.members.size());
+                int32_t n = static_cast<int>(ci.members.size());
                 std::vector<std::pair<int,int>> flds;
                 for (auto& [fname, fm] : ci.members) {
                     if (fm.type) { flds.push_back({fm.index, (int)dl.getTypeAllocSize(fm.type)}); }
@@ -11435,7 +11435,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             auto* i32 = ctx.builder.getInt32Ty();
             llvm::Value* a[5];
-            for (int j = 0; j < 5; ++j) {
+            for (int32_t j = 0; j < 5; ++j) {
                 a[j] = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[j].get())));
             }
             for (int j : {1, 3, 4}) {
@@ -15150,7 +15150,7 @@ void registerBuiltins(CompilerContext& ctx) {
         auto buildShapeArray = [](CompilerContext& ctx, const std::vector<IRValue*>& args, size_t startIdx)
                 -> std::pair<llvm::Value*, llvm::Value*> {
             auto* i32 = ctx.builder.getInt32Ty();
-            int ndim = static_cast<int>(args.size()) - static_cast<int>(startIdx);
+            int32_t ndim = static_cast<int>(args.size()) - static_cast<int>(startIdx);
             if (ndim <= 0) {
                 auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
                 return {llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)),
@@ -15158,7 +15158,7 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             llvm::ArrayType* arrTy = llvm::ArrayType::get(i32, ndim);
             llvm::Value* arrAlloca = ctx.createEntryAlloca(arrTy, "shape_arr");
-            for (int i = 0; i < ndim; ++i) {
+            for (int32_t i = 0; i < ndim; ++i) {
                 llvm::Value* gep = ctx.builder.CreateConstInBoundsGEP2_32(arrTy, arrAlloca, 0, i);
                 llvm::Value* val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[startIdx + i]));
                 static_cast<void>(ctx.builder.CreateStore(val, gep));

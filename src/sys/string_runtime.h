@@ -20,7 +20,7 @@ char* aiml_str_empty(void);
 // Instrumented strcmp used by AIML string ==/!= : delegates to strcmp but logs
 // (to stderr) when either operand is a corrupt/dangling pointer (bad magic AND
 // unterminated within 256 bytes) — pinpoints bad comparisons right before an OOB.
-int   aiml_dbg_strcmp(const char* a, const char* b);
+int32_t   aiml_dbg_strcmp(const char* a, const char* b);
 char* aiml_str_dup(const char* s);
 char* aiml_str_ndup(const char* s, size_t len);
 // Appends an owned copy of s[0..len) to a list<string> (the {size,cap,data} list a
@@ -74,7 +74,7 @@ char* aiml_str_replace(const char* s, const char* old_str, const char* new_str);
 
 // string.split(delimiter) -> list<string>  (fills AimlListRaw via out-pointer)
 // Returns number of parts written.
-int aiml_str_split_fill(const char* s, const char* delim, void* list_ptr);
+int32_t aiml_str_split_fill(const char* s, const char* delim, void* list_ptr);
 
 // string.parse_i32() -> i32 — like atoi but returns 0 for null/empty
 int32_t aiml_str_parse_i32(const char* s);

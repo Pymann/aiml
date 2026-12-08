@@ -20,7 +20,7 @@ namespace ListImpl {
         return t;
     }
 
-    void initList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType, int initialCapacity) {
+    void initList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType, int32_t initialCapacity) {
         llvm::Type* const sz  = ctx.getSizeType();
         llvm::Type* const ptrTy = llvm::PointerType::get(ctx.context, 0);
 
@@ -115,7 +115,7 @@ namespace ListImpl {
     }
 
     void pushDeepCopyModel(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* srcAddr,
-                           llvm::Type* elemType, llvm::Value* serNodes, int serCount) {
+                           llvm::Type* elemType, llvm::Value* serNodes, int32_t serCount) {
         // Append a zero-initialised slot (reuse push's grow/append), then deep-copy the source
         // model into it. The zeroed slot satisfies aiml_ser_deep_copy's "dst all-NULL" precondition.
         push(ctx, listPtr, llvm::Constant::getNullValue(elemType));
@@ -651,7 +651,7 @@ namespace ListImpl {
     // spec/10 F10-20: a stable O(n log n) sort in the runtime (aiml_list_sort).
     void sortList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType,
                   const std::string& elemTypeName, bool descending) {
-        int kind = 0;
+        int32_t kind = 0;
         if (elemTypeName == "string") { kind = AIML_SORT_STRING; }
         else if (elemType->isFloatTy()) { kind = AIML_SORT_F32; }
         else if (elemType->isDoubleTy()) { kind = AIML_SORT_F64; }

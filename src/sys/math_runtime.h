@@ -46,7 +46,7 @@ void  aiml_math_vec2_lerp     (const AimlVec2* a, const AimlVec2* b, float t, Ai
 float aiml_math_vec2_distance (const AimlVec2* a, const AimlVec2* b);
 float aiml_math_vec2_angle    (const AimlVec2* a);
 void  aiml_math_vec2_perp     (const AimlVec2* a,                     AimlVec2* out);
-int   aiml_math_vec2_eq       (const AimlVec2* a, const AimlVec2* b);
+int32_t   aiml_math_vec2_eq       (const AimlVec2* a, const AimlVec2* b);
 
 /* ── vec3 ─────────────────────────────────────────────────────────────── */
 void  aiml_math_vec3_add      (const AimlVec3* a, const AimlVec3* b, AimlVec3* out);
@@ -64,7 +64,7 @@ void  aiml_math_vec3_lerp     (const AimlVec3* a, const AimlVec3* b, float t, Ai
 float aiml_math_vec3_distance (const AimlVec3* a, const AimlVec3* b);
 void  aiml_math_vec3_reflect  (const AimlVec3* v, const AimlVec3* n, AimlVec3* out);
 void  aiml_math_vec3_refract  (const AimlVec3* v, const AimlVec3* n, float ior, AimlVec3* out);
-int   aiml_math_vec3_eq       (const AimlVec3* a, const AimlVec3* b);
+int32_t   aiml_math_vec3_eq       (const AimlVec3* a, const AimlVec3* b);
 
 /* ── vec4 ─────────────────────────────────────────────────────────────── */
 void  aiml_math_vec4_add      (const AimlVec4* a, const AimlVec4* b, AimlVec4* out);
@@ -74,7 +74,7 @@ void  aiml_math_vec4_scale    (const AimlVec4* a, float s,            AimlVec4* 
 void  aiml_math_vec4_div      (const AimlVec4* a, float s,            AimlVec4* out);
 void  aiml_math_vec4_neg      (const AimlVec4* a,                     AimlVec4* out);
 void  aiml_math_vec4_lerp     (const AimlVec4* a, const AimlVec4* b, float t, AimlVec4* out);
-int   aiml_math_vec4_eq       (const AimlVec4* a, const AimlVec4* b);
+int32_t   aiml_math_vec4_eq       (const AimlVec4* a, const AimlVec4* b);
 
 /* ── quat ─────────────────────────────────────────────────────────────── */
 void  aiml_math_quat_identity     (AimlQuat* out);
@@ -105,8 +105,8 @@ void  aiml_math_mat4_lookat      (const AimlVec3* eye, const AimlVec3* center, c
 void  aiml_math_mat4_inverse     (const AimlMat4* m,  AimlMat4* out);
 void  aiml_math_mat4_transpose   (const AimlMat4* m,  AimlMat4* out);
 void* aiml_math_mat4_to_buffer   (const AimlMat4* m);   /* returns heap-alloc'd AimlMathBuffer* */
-float aiml_math_mat4_get         (const AimlMat4* m, int row, int col);
-void  aiml_math_mat4_set         (AimlMat4* m, int row, int col, float val);
+float aiml_math_mat4_get         (const AimlMat4* m, int32_t row, int32_t col);
+void  aiml_math_mat4_set         (AimlMat4* m, int32_t row, int32_t col, float val);
 
 /* ── ivec ─────────────────────────────────────────────────────────────── */
 void aiml_math_ivec2_add          (const AimlIVec2* a, const AimlIVec2* b, AimlIVec2* out);

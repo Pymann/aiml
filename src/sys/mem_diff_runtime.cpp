@@ -52,15 +52,15 @@
 
 namespace {
 
-constexpr int kCaptureFrames = 28;   // frames grabbed per allocation (deep ser_decode nesting eats ~8)
-constexpr int kSkipFrames    = 2;    // drop aiml_memdiff_record + the leaf allocator frame
-constexpr int kPrintFrames   = 22;   // frames shown per site in the dump
-constexpr int kTopSites      = 30;   // sites listed per dump
+constexpr int32_t kCaptureFrames = 28;   // frames grabbed per allocation (deep ser_decode nesting eats ~8)
+constexpr int32_t kSkipFrames    = 2;    // drop aiml_memdiff_record + the leaf allocator frame
+constexpr int32_t kPrintFrames   = 22;   // frames shown per site in the dump
+constexpr int32_t kTopSites      = 30;   // sites listed per dump
 
 struct LiveBlock { size_t size; uint64_t site; };
 struct Site {
     void*  frames[kCaptureFrames];
-    int    n_frames = 0;
+    int32_t    n_frames = 0;
 #ifdef __EMSCRIPTEN__
     char   stack_text[1024] = {0};   // WASM has no backtrace() → a textual callstack per site instead
 #endif
@@ -88,17 +88,17 @@ const char* g_file = nullptr;   // AIML_MEM_DIFF_FILE (baked); the target filena
 const char* g_endpoint = nullptr; // AIML_MEM_DIFF_ENDPOINT (baked); HTTP receiver URL, else local file
 long        g_interval = 60;    // AIML_MEM_DIFF_INTERVAL seconds (baked); 0 → no periodic dump
 time_t      g_last_dump = 0;
-unsigned    g_record_ticks = 0; // opportunistic periodic-check counter
+uint32_t    g_record_ticks = 0; // opportunistic periodic-check counter
 
-inline int  enabled_cached() { return g_on ? 1 : 0; }
+inline int32_t  enabled_cached() { return g_on ? 1 : 0; }
 inline const char* out_file_cached() { return g_file; }
 #ifdef __EMSCRIPTEN__   // only the WASM record path polls the interval (native: timer thread)
 inline long interval_cached() { return g_interval; }
 #endif
 
-uint64_t hash_frames(void* const* fr, int n) {
+uint64_t hash_frames(void* const* fr, int32_t n) {
     uint64_t h = 1469598103934665603ULL;         // FNV-1a
-    for (int i = 0; i < n; ++i) {
+    for (int32_t i = 0; i < n; ++i) {
         const uint64_t p = reinterpret_cast<uint64_t>(fr[i]);
         h ^= p; h *= 1099511628211ULL;
     }
@@ -130,7 +130,7 @@ extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_secon
 #endif
 }
 
-extern "C" int aiml_memdiff_enabled(void) { return enabled_cached(); }
+extern "C" int32_t aiml_memdiff_enabled(void) { return enabled_cached(); }
 
 extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     if (enabled_cached() == 0 || ptr == nullptr || t_inside) { return; }
@@ -142,12 +142,12 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
         atexit([](){ aiml_memdiff_dump(); });
     }
     void* bt[kCaptureFrames + kSkipFrames];
-    int n = 0;
+    int32_t n = 0;
     uint64_t site;
 #ifndef __EMSCRIPTEN__
     n = backtrace(bt, kCaptureFrames + kSkipFrames);
-    const int start = (n > kSkipFrames) ? kSkipFrames : 0;
-    int cnt = n - start; if (cnt > kCaptureFrames) { cnt = kCaptureFrames; } if (cnt < 0) { cnt = 0; }
+    const int32_t start = (n > kSkipFrames) ? kSkipFrames : 0;
+    int32_t cnt = n - start; if (cnt > kCaptureFrames) { cnt = kCaptureFrames; } if (cnt < 0) { cnt = 0; }
     site = hash_frames(bt + start, cnt);
 #else
     // WASM: no execinfo backtrace → capture a TEXTUAL callstack (emscripten builds it from a JS
@@ -166,7 +166,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
 #ifndef __EMSCRIPTEN__
         if (s.n_frames == 0 && cnt > 0) {
             s.n_frames = cnt;
-            for (int i = 0; i < cnt; ++i) { s.frames[i] = bt[start + i]; }
+            for (int32_t i = 0; i < cnt; ++i) { s.frames[i] = bt[start + i]; }
         }
 #else
         if (s.stack_text[0] == 0 && stkbuf[0] != 0) {
@@ -261,7 +261,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         txt += line;
     }
 #endif
-    int shown = 0;
+    int32_t shown = 0;
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
         const long long delta = static_cast<long long>(s.live_bytes) - static_cast<long long>(s.last_dump_bytes);
@@ -271,7 +271,7 @@ extern "C" long long aiml_memdiff_dump(void) {
 #ifndef __EMSCRIPTEN__
         char** const syms = backtrace_symbols(const_cast<void* const*>(s.frames), s.n_frames);
         if (syms != nullptr) {
-            for (int i = 0; i < s.n_frames && i < kPrintFrames; ++i) {
+            for (int32_t i = 0; i < s.n_frames && i < kPrintFrames; ++i) {
                 txt += "        "; txt += syms[i]; txt += "\n";
             }
             free(syms);

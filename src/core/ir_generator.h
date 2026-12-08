@@ -40,7 +40,7 @@ namespace AIML {
          virtual IRType* resolveType(const std::string& typeName) = 0;
 
          // --- Constants ---
-         virtual IRValue* getInt32(int value) = 0;
+         virtual IRValue* getInt32(int32_t value) = 0;
          virtual IRValue* getInt64(uint64_t value) = 0;
          virtual IRValue* createGlobalStringPtr(const std::string& str) = 0;
 
@@ -68,11 +68,11 @@ namespace AIML {
          virtual IRValue* createLoad(IRType* type, IRValue* ptr, const std::string& name = "") = 0;
          virtual IRValue* createStore(IRValue* val, IRValue* ptr) = 0;
          virtual IRValue* createGEP(IRType* type, IRValue* ptr, const std::vector<IRValue*>& idxList, const std::string& name = "") = 0;
-         virtual IRValue* createStructGEP(IRType* type, IRValue* ptr, unsigned idx, const std::string& name = "") = 0;
+         virtual IRValue* createStructGEP(IRType* type, IRValue* ptr, uint32_t idx, const std::string& name = "") = 0;
 
          // Control Flow
          virtual IRValue* createFunction(const std::string& name, IRType* retTy, const std::vector<IRType*>& argTys) = 0;
-         virtual IRValue* getFunctionArg(IRValue* func, unsigned idx) = 0;
+         virtual IRValue* getFunctionArg(IRValue* func, uint32_t idx) = 0;
          virtual void setPersonalityFunction(IRValue* func, IRValue* persFn) = 0;
          virtual IRValue* createCall(const std::string& funcName, const std::vector<IRValue*>& args, const std::string& name = "") = 0;
          virtual IRValue* createCall(IRValue* func, const std::vector<IRValue*>& args, const std::string& name = "") = 0;
@@ -83,10 +83,10 @@ namespace AIML {
          virtual void createUnreachable() = 0;
          
          // Exceptions
-         virtual IRValue* createLandingPad(IRType* type, unsigned numClauses, const std::string& name = "") = 0;
+         virtual IRValue* createLandingPad(IRType* type, uint32_t numClauses, const std::string& name = "") = 0;
          virtual void addClauseToLandingPad(IRValue* landingPad, IRValue* clauseVal) = 0;
          virtual void setCleanupToLandingPad(IRValue* landingPad, bool isCleanup) = 0;
-         virtual IRValue* createExtractValue(IRValue* agg, unsigned idx, const std::string& name = "") = 0;
+         virtual IRValue* createExtractValue(IRValue* agg, uint32_t idx, const std::string& name = "") = 0;
          virtual bool hasPersonalityFunction() = 0;
          virtual void setPersonalityFunction(IRValue* func) = 0;
          virtual IRValue* getPersonalityFunction() = 0;

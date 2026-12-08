@@ -27,7 +27,7 @@
 struct AimlArtBuf { int32_t size, cap, rIdx, wIdx; char* data; };
 
 // Layout mirrors AimlGLTexture in gl_runtime.cpp (first three fields).
-struct AimlArtTex { uint32_t id; int width; int height; };
+struct AimlArtTex { uint32_t id; int32_t width; int32_t height; };
 
 // ── Cross-target extern-C helpers we build on ────────────────────────────────
 extern "C" {
@@ -63,12 +63,12 @@ static void art_scratch_free(AimlArtBuf* b) {
 // top-down rows, but the engine loads every other texture bottom-up
 // (stbi_set_flip_vertically_on_load) and the sprite samples V-flipped, so any
 // texture we build from decoded bytes must be flipped too or it renders upside down.
-static void art_flip_rows(uint8_t* px, int w, int h) {
+static void art_flip_rows(uint8_t* px, int32_t w, int32_t h) {
     if (px == nullptr || w <= 0 || h <= 1) { return; }
-    const int stride = w * 4;
+    const int32_t stride = w * 4;
     uint8_t* const row = static_cast<uint8_t*>(malloc(static_cast<size_t>(stride)));
     if (row == nullptr) { return; }
-    for (int y = 0; y < h / 2; ++y) {
+    for (int32_t y = 0; y < h / 2; ++y) {
         uint8_t* const a = px + static_cast<size_t>(y) * stride;
         uint8_t* const b = px + static_cast<size_t>((h - 1 - y)) * stride;
         memcpy(row, a, stride); memcpy(a, b, stride); memcpy(b, row, stride);
@@ -329,7 +329,7 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
 
 // Try one file-dialog command; write the chosen path into `out` (out_cap incl.
 // NUL).  Returns 1 on success (non-empty path), 0 otherwise.
-static int art_run_dialog(const char* cmd, char* out, size_t out_cap) {
+static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
     FILE* const p = popen(cmd, "r");
     if (p == nullptr) { return 0; }
     char* const line = fgets(out, static_cast<int>(out_cap), p);
@@ -364,7 +364,7 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
 
     // Pick a file via whichever dialog is installed (zenity → kdialog).
     char path[4096] = {0};
-    int got = art_run_dialog(
+    int32_t got = art_run_dialog(
         "zenity --file-selection --title='Card Artwork' "
         "--file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp *.gif' 2>/dev/null",
         path, sizeof(path));
@@ -412,7 +412,7 @@ static int g_art_src_h = 0;
 // Returns 1 on success, 0 on cancel/failure.
 extern "C" int32_t aiml_art_pick_source(void) {
     char path[4096] = {0};
-    int got = art_run_dialog(
+    int32_t got = art_run_dialog(
         "zenity --file-selection --title='Card Artwork' "
         "--file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp *.gif' 2>/dev/null",
         path, sizeof(path));

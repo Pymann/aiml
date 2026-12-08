@@ -80,7 +80,7 @@ static void meldeGeschlucktenOperator(Builder* builder) {
     if (!builder->sourceFile.empty() && builder->currentLine > 0) {
         std::ifstream qin(builder->sourceFile);
         std::string z;
-        for (int i = 0; i < builder->currentLine && std::getline(qin, z); ++i) {}
+        for (int32_t i = 0; i < builder->currentLine && std::getline(qin, z); ++i) {}
         const size_t a = z.find_first_not_of(" \t");
         if (a != std::string::npos) { zeilentext = " here: `" + z.substr(a) + "`"; }
     }

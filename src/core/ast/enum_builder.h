@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,13 +39,13 @@ class EnumBuilder : public StateHandler {
     bool expectingKey = false;
     bool insideValues = false;
     bool insideLabels = false;
-    int overrideValue = -1;
+    int32_t overrideValue = -1;
     std::string activeValueName;
     // Full-form value tracking (`- {id: N, name: X, label: L}`)
     bool inFullValueMap = false;
-    int fullValueDepth = 0;      // nested map depth inside values
+    int32_t fullValueDepth = 0;      // nested map depth inside values
     std::string fullValueKey;
-    int fullValueId = -1;
+    int32_t fullValueId = -1;
     std::string fullValueName;
     std::string fullValueLabel;
     // Labels map: key currently expected

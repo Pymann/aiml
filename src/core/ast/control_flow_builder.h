@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,8 +14,8 @@ class StateHandler;
 
 class ControlFlowBuilder : public StateHandler {
     std::string type;
-    int capturedLine = -1;
-    int capturedColumn = -1;  // spec/49 F49-100
+    int32_t capturedLine = -1;
+    int32_t capturedColumn = -1;  // spec/49 F49-100
     std::unique_ptr<Expr> condition;
     std::unique_ptr<BlockStmt> thenBranch;
     std::unique_ptr<BlockStmt> elseBranch; 

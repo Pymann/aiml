@@ -67,7 +67,7 @@ bool ensure_display() {
  * (that of GLFW).  X11 numbers differently (Button2=middle, Button3=right), so
  * this adapter must convert — before, it passed 1 through as Button2 and an
  * `os_mouse_down(1)` produced a MIDDLE click where the spec says right. */
-unsigned int x_button(int32_t btn) {
+uint32_t x_button(int32_t btn) {
     switch (btn) {
         case 0:  return Button1;   /* links  */
         case 1:  return Button3;   /* rechts */
@@ -115,12 +115,12 @@ void scan_spare() {
     int lo = 0;
     int hi = 0;
     XDisplayKeycodes(g_dpy, &lo, &hi);
-    int per = 0;
+    int32_t per = 0;
     KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
     if (map == nullptr) { return; }
-    for (int kc = lo; kc <= hi; ++kc) {
+    for (int32_t kc = lo; kc <= hi; ++kc) {
         bool empty = true;
-        for (int j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
+        for (int32_t j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
         if (empty) { g_spare.push_back(static_cast<KeyCode>(kc)); }
     }
     XFree(map);
@@ -131,7 +131,7 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
     shift = false;
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
     if (kc != 0) {
-        int per = 0;
+        int32_t per = 0;
         KeySym* const syms = XGetKeyboardMapping(g_dpy, kc, 1, &per);
         if (syms != nullptr) {
             const bool lvl0 = per > 0 && syms[0] == ks;
@@ -166,7 +166,7 @@ std::vector<uint32_t> code_points(const char* s) {
     const unsigned char* p = reinterpret_cast<const unsigned char*>(s);
     while (*p != 0) {
         uint32_t cp = 0;
-        int more = 0;
+        int32_t more = 0;
         if (*p < 0x80) { cp = *p; }
         else if ((*p & 0xE0) == 0xC0) { cp = *p & 0x1F; more = 1; }
         else if ((*p & 0xF0) == 0xE0) { cp = *p & 0x0F; more = 2; }
@@ -174,7 +174,7 @@ std::vector<uint32_t> code_points(const char* s) {
         else { ++p; continue; }
         ++p;
         bool ok = true;
-        for (int i = 0; i < more; ++i, ++p) {
+        for (int32_t i = 0; i < more; ++i, ++p) {
             if ((*p & 0xC0) != 0x80) { ok = false; break; }
             cp = (cp << 6) | (*p & 0x3F);
         }
@@ -219,13 +219,13 @@ extern "C" int32_t aiml_os_text(const char* s) {
 extern "C" void aiml_os_scroll(float dx, float dy) {
     if (!ensure_display()) { return; }
     auto clicks = [](unsigned int button, int count) {
-        for (int i = 0; i < count; ++i) {
+        for (int32_t i = 0; i < count; ++i) {
             XTestFakeButtonEvent(g_dpy, button, True, 0);
             XTestFakeButtonEvent(g_dpy, button, False, 0);
         }
     };
-    const int vy = static_cast<int>(std::lround(std::fabs(dy)));
-    const int vx = static_cast<int>(std::lround(std::fabs(dx)));
+    const int32_t vy = static_cast<int>(std::lround(std::fabs(dy)));
+    const int32_t vx = static_cast<int>(std::lround(std::fabs(dx)));
     if (dy > 0) { clicks(4, vy); } else if (dy < 0) { clicks(5, vy); }
     if (dx > 0) { clicks(6, vx); } else if (dx < 0) { clicks(7, vx); }
     XFlush(g_dpy);
@@ -239,7 +239,7 @@ extern "C" void aiml_os_mouse_move(int32_t root_x, int32_t root_y) {
 
 extern "C" void aiml_os_mouse_down(int32_t btn) {
     if (!ensure_display()) { return; }
-    const unsigned int b = x_button(btn);
+    const uint32_t b = x_button(btn);
     if (b == 0) { return; }
     XTestFakeButtonEvent(g_dpy, b, True, 0);
     XFlush(g_dpy);
@@ -247,7 +247,7 @@ extern "C" void aiml_os_mouse_down(int32_t btn) {
 
 extern "C" void aiml_os_mouse_up(int32_t btn) {
     if (!ensure_display()) { return; }
-    const unsigned int b = x_button(btn);
+    const uint32_t b = x_button(btn);
     if (b == 0) { return; }
     XTestFakeButtonEvent(g_dpy, b, False, 0);
     XFlush(g_dpy);
@@ -283,7 +283,7 @@ extern "C" int32_t aiml_os_pointer_x(void) {
     int ry = -1;
     int wx = 0;
     int wy = 0;
-    unsigned int mask = 0;
+    uint32_t mask = 0;
     XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
                   &rx, &ry, &wx, &wy, &mask);
     return static_cast<int32_t>(rx);
@@ -297,7 +297,7 @@ extern "C" int32_t aiml_os_pointer_y(void) {
     int ry = -1;
     int wx = 0;
     int wy = 0;
-    unsigned int mask = 0;
+    uint32_t mask = 0;
     XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
                   &rx, &ry, &wx, &wy, &mask);
     return static_cast<int32_t>(ry);

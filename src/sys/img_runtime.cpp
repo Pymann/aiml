@@ -53,7 +53,7 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     if (is_webp) {
         rgba = WebPDecodeRGBA(static_cast<const uint8_t*>(src_data), static_cast<size_t>(src_len), &w, &h);
     } else {
-        int ch = 0;
+        int32_t ch = 0;
         // Top-down, as the caller's pixel buffer expects.  Stated, not
         // assumed: stb's flip flag is global (see gl_runtime).
         stbi_set_flip_vertically_on_load(0);
@@ -168,7 +168,7 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
     if (panx < 0.0F) { panx = 0.0F; } if (panx > 1.0F) { panx = 1.0F; }
     if (pany < 0.0F) { pany = 0.0F; } if (pany > 1.0F) { pany = 1.0F; }
 
-    int ok;
+    int32_t ok;
     if (mode == 1) {
         // STRETCH: resize the whole source to the target (no crop, may distort).
         ok = stbir_resize_uint8(static_cast<const unsigned char*>(src_data), sw, sh, sw * 4,

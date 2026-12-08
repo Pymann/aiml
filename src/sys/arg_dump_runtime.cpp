@@ -19,7 +19,7 @@ extern "C" int32_t aiml_list_push_str_copy(void* list_ptr, const char* s, size_t
 // letters, digits, '_' or '-' — optionally "=value".  Anything else is a value or a
 // positional token: "-3" and "-0.5" (numbers), "-Flies(Tweety)" (a negated fact),
 // "--5 + 1" (an expression), "-" (stdin by convention).  "--" alone is handled by the caller.
-static int is_flag(const char* s) {
+static int32_t is_flag(const char* s) {
     if (s == nullptr || s[0] != '-') { return 0; }
     const char* p = s + 1;
     if (*p == '-') { p++; }
@@ -71,10 +71,10 @@ static double parse_real_or_fail(const char* arg, const char* value) {
 }
 
 // "--foo-bar=v" → name "foo_bar" in buf, *value = "v" (or NULL without '=').
-static void split_flag(const char* arg, char* buf, int bufsz, const char** value) {
+static void split_flag(const char* arg, char* buf, int32_t bufsz, const char** value) {
     const char* src = arg + 1;
     if (*src == '-') { src++; }
-    int i = 0;
+    int32_t i = 0;
     *value = nullptr;
     while (*src != 0 && i < bufsz - 1) {
         if (*src == '=') { *value = src + 1; break; }
@@ -84,7 +84,7 @@ static void split_flag(const char* arg, char* buf, int bufsz, const char** value
     buf[i] = '\0';
 }
 
-static void set_int(char* field, int code, long long v) {
+static void set_int(char* field, int32_t code, long long v) {
     switch (code) {
         case ARG_I8: case ARG_BOOL: *reinterpret_cast<int8_t*>(field) = static_cast<int8_t>(v); break;
         case ARG_I16: *reinterpret_cast<int16_t*>(field) = static_cast<int16_t>(v); break;
@@ -93,7 +93,7 @@ static void set_int(char* field, int code, long long v) {
     }
 }
 
-static void set_uint(char* field, int code, unsigned long long v) {
+static void set_uint(char* field, int32_t code, unsigned long long v) {
     switch (code) {
         case ARG_U8: *reinterpret_cast<uint8_t*>(field) = static_cast<uint8_t>(v); break;
         case ARG_U16: *reinterpret_cast<uint16_t*>(field) = static_cast<uint16_t>(v); break;
@@ -102,35 +102,35 @@ static void set_uint(char* field, int code, unsigned long long v) {
     }
 }
 
-static void* list_of(char* field, int code) {
+static void* list_of(char* field, int32_t code) {
     return code == ARG_LIST_HANDLE ? *reinterpret_cast<void**>(field) : static_cast<void*>(field);
 }
 
 void aiml_arg_dump_impl(void*        struct_ptr,
                         const char** names,
-                        const int*   types,
-                        const int*   offsets,
-                        int          num_fields,
+                        const int32_t*   types,
+                        const int32_t*   offsets,
+                        int32_t          num_fields,
                         const char*  struct_name,
-                        int          argc,
+                        int32_t          argc,
                         char**       argv) {
     aiml_arg_dump_impl2(struct_ptr, names, types, offsets, num_fields, struct_name, argc, argv, nullptr);
 }
 
 void aiml_arg_dump_impl2(void*        struct_ptr,
                          const char** names,
-                         const int*   types,
-                         const int*   offsets,
-                         int          num_fields,
+                         const int32_t*   types,
+                         const int32_t*   offsets,
+                         int32_t          num_fields,
                          const char*  struct_name,
-                         int          argc,
+                         int32_t          argc,
                          char**       argv,
                          const char** real_names) {
     char name[512];
-    int positional = -1;                       // field collecting positional tokens
-    int given = -1;                            // field collecting the names of the fields set (F23-64)
-    for (int fi = 0; fi < num_fields; fi++) {
-        const int is_list = types[fi] == ARG_LIST_HANDLE || types[fi] == ARG_LIST_INLINE;
+    int32_t positional = -1;                       // field collecting positional tokens
+    int32_t given = -1;                            // field collecting the names of the fields set (F23-64)
+    for (int32_t fi = 0; fi < num_fields; fi++) {
+        const int32_t is_list = types[fi] == ARG_LIST_HANDLE || types[fi] == ARG_LIST_INLINE;
         if (is_list != 0 && strcmp(names[fi], "positional") == 0) {
             positional = fi;
         }
@@ -139,8 +139,8 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         }
     }
     char* const recorded = (char*)calloc(num_fields > 0 ? (size_t)num_fields : 1, 1);
-    int flags_done = 0;
-    for (int argi = 1; argi < argc; argi++) {
+    int32_t flags_done = 0;
+    for (int32_t argi = 1; argi < argc; argi++) {
         const char* const arg = argv[argi];
         if (arg == nullptr) { continue; }
         if (flags_done == 0 && strcmp(arg, "--") == 0) { flags_done = 1; continue; }
@@ -154,7 +154,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         }
         const char* inline_value;
         split_flag(arg, name, (int)sizeof(name), &inline_value);
-        int fi = 0;
+        int32_t fi = 0;
         while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || strcmp(name, names[fi]) != 0)) { fi++; }
         if (fi == num_fields) {
             fprintf(stderr, "UnknownArgumentException: unknown flag '%s'", arg);
@@ -163,7 +163,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             exit(1);
         }
         char* const field = static_cast<char*>(struct_ptr) + offsets[fi];
-        const int code = types[fi];
+        const int32_t code = types[fi];
         const char* const next = (argi + 1 < argc) ? argv[argi + 1] : nullptr;
         // the value: "=v", else the next token (consumed) unless the field is a switch.
         // Only a bool is a switch; every other field needs its value — a missing one is an
@@ -173,7 +173,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         if (value == nullptr && code != ARG_BOOL && next != nullptr && strcmp(next, "--") != 0 && is_flag(next) == 0) { value = next; argi++; }
         switch (code) {
             case ARG_BOOL: {
-                int on = 1;
+                int32_t on = 1;
                 if (value != nullptr) {
                     if (strcmp(value, "1") == 0 || strcmp(value, "true") == 0) { on = 1; }
                     else if (strcmp(value, "0") == 0 || strcmp(value, "false") == 0) { on = 0; }

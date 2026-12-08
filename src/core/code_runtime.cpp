@@ -39,7 +39,7 @@ struct AimlCode {
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
-static AimlList* aiml_list_new(int capacity) {
+static AimlList* aiml_list_new(int32_t capacity) {
     AimlList* l = static_cast<AimlList*>(aiml_xmalloc(sizeof(AimlList)));
     l->size = 0;
     l->capacity = capacity < 4 ? 4 : capacity;
@@ -70,12 +70,12 @@ const char* aiml_code_id(void* raw) {
 
 // aiml_code_contains(void* code, const char* needle) -> int (1/0)
 // Searches code_chunks for needle.
-int aiml_code_contains(void* raw, const char* needle) {
+int32_t aiml_code_contains(void* raw, const char* needle) {
     if (raw == nullptr || needle == nullptr) { return 0; }
     AimlCode* const c = static_cast<AimlCode*>(raw);
     AimlList* const cc = c->code_chunks;
     if (cc != nullptr) {
-        for (int i = 0; i < cc->size; i++) {
+        for (int32_t i = 0; i < cc->size; i++) {
             if (cc->data[i] != nullptr && strstr(cc->data[i], needle) != nullptr) { return 1; }
         }
     }
@@ -125,7 +125,7 @@ extern "C" int32_t aiml_code_is_pure(void* raw) {
 static std::string chunks_as_sequence(AimlList* lst) {
     std::string out;
     if (lst == nullptr) { return out; }
-    for (int i = 0; i < lst->size; i++) {
+    for (int32_t i = 0; i < lst->size; i++) {
         const char* const raw = lst->data[i];
         if (raw == nullptr || *raw == 0) { continue; }
         std::string chunk(raw);
@@ -185,17 +185,17 @@ void* aiml_code_merge(void* a_raw, void* b_raw) {
     AimlCode* const a = static_cast<AimlCode*>(a_raw);
     AimlCode* const b = static_cast<AimlCode*>(b_raw);
 
-    const int ca = (a->code_chunks != nullptr) ? a->code_chunks->size : 0;
-    const int cb = (b->code_chunks != nullptr) ? b->code_chunks->size : 0;
+    const int32_t ca = (a->code_chunks != nullptr) ? a->code_chunks->size : 0;
+    const int32_t cb = (b->code_chunks != nullptr) ? b->code_chunks->size : 0;
     AimlList* const cc = aiml_list_new(ca + cb + 1);
-    if (a->code_chunks != nullptr) { for (int i = 0; i < a->code_chunks->size; i++) { aiml_list_push_borrow(cc, a->code_chunks->data[i]); } }
-    if (b->code_chunks != nullptr) { for (int i = 0; i < b->code_chunks->size; i++) { aiml_list_push_borrow(cc, b->code_chunks->data[i]); } }
+    if (a->code_chunks != nullptr) { for (int32_t i = 0; i < a->code_chunks->size; i++) { aiml_list_push_borrow(cc, a->code_chunks->data[i]); } }
+    if (b->code_chunks != nullptr) { for (int32_t i = 0; i < b->code_chunks->size; i++) { aiml_list_push_borrow(cc, b->code_chunks->data[i]); } }
 
-    const int da = (a->data_chunks != nullptr) ? a->data_chunks->size : 0;
-    const int db = (b->data_chunks != nullptr) ? b->data_chunks->size : 0;
+    const int32_t da = (a->data_chunks != nullptr) ? a->data_chunks->size : 0;
+    const int32_t db = (b->data_chunks != nullptr) ? b->data_chunks->size : 0;
     AimlList* const dc = aiml_list_new(da + db + 1);
-    if (a->data_chunks != nullptr) { for (int i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
-    if (b->data_chunks != nullptr) { for (int i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
+    if (a->data_chunks != nullptr) { for (int32_t i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
+    if (b->data_chunks != nullptr) { for (int32_t i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
 
     AimlCode* result = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
     result->id          = a->id;

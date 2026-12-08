@@ -114,7 +114,7 @@ class ModifierBuilder : public StateHandler {
     bool* is_volatile;
     bool* is_extern;
     std::string* lifetime;
-    int* level;                 // spec/65 F65-19: `{ level: N }` an 4. Position
+    int32_t* level;                 // spec/65 F65-19: `{ level: N }` an 4. Position
     std::string where;          // location for the diagnostic
     bool expectingKey = true;
     std::string currentKey;
@@ -144,7 +144,7 @@ public:
                 }
             }
             if (currentKey == "level") {     // spec/65: check, do not enforce
-                int parsed = aiml::clearance::kAbsent;
+                int32_t parsed = aiml::clearance::kAbsent;
                 if (aiml::clearance::parseLevel(value, where, parsed) && level != nullptr) {
                     *level = parsed;
                 }
@@ -205,10 +205,10 @@ void StatementBuilder::receiveChildNode(std::unique_ptr<Node> node) {
     }
 }
 
-std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int from) {
+std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int32_t from) {
     auto lit = std::make_unique<BufferLiteralExpr>();
     size_t nextExpr = 0;
-    for (int i = from; i <= static_cast<int>(args.size()); ++i) {
+    for (int32_t i = from; i <= static_cast<int>(args.size()); ++i) {
         // All expressions that arrived BEFORE the scalar args[i] (their position is <= i).
         while (nextExpr < innerSeqExprs.size() && innerSeqExprs[nextExpr].first <= i) {
             lit->elements.push_back(std::move(innerSeqExprs[nextExpr++].second));
@@ -226,9 +226,9 @@ std::unique_ptr<Node> StatementBuilder::finish() {
          // Rejoin type-name fragments split by YAML commas inside angle brackets.
          // e.g. args=["fp", "fn<i32", "i32:i32>"] → typeName="fn<i32, i32:i32>", initStart=2
          std::string typeName = args[1].first;
-         int typeEndIdx = 1;
+         int32_t typeEndIdx = 1;
          {
-             int depth = 0;
+             int32_t depth = 0;
              for (char c : typeName) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
              while (depth > 0 && typeEndIdx + 1 < static_cast<int>(args.size())) {
                  ++typeEndIdx;
@@ -236,7 +236,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
                  for (char c : args[typeEndIdx].first) { if (c=='<') { ++depth; } else if (c=='>') { --depth; } }
              }
          }
-         int initStart = typeEndIdx + 1; // index of first init-value arg
+         int32_t initStart = typeEndIdx + 1; // index of first init-value arg
 
          auto decl = std::make_unique<DeclStmt>(args[0].first, typeName);
          if (exprArg) {
@@ -321,7 +321,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
             return nullptr;
         }
         std::unique_ptr<Expr> val;
-        int depth = 1;
+        int32_t depth = 1;
         if (exprArg) {
             // store: [p, { '+': [a, b] }]  — value is a map (exprArg).
             // An optional depth then lands as the 2nd scalar in args.

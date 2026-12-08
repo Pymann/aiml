@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include "../ast_builder.h"
 #include "../ast_nodes.h"
 
@@ -12,7 +13,7 @@ namespace AST {
 class TextBuilder : public StateHandler {
     std::string varName;
     std::string content;
-    int scalarCount = 0; // 0=varname, 1="value" key (ignored), 2=content
+    int32_t scalarCount = 0; // 0=varname, 1="value" key (ignored), 2=content
 public:
     TextBuilder(Builder* b) : StateHandler(b) {}
     bool OnScalar(const std::string& value, const std::string&) override {

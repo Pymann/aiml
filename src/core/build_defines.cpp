@@ -334,21 +334,21 @@ ConstTable tableFor(const YAML::Node& doc) {
     return tab;
 }
 
-std::string loc(const std::string& where, int line0) { return where + ":" + std::to_string(line0 + 1) + ": "; }
+std::string loc(const std::string& where, int32_t line0) { return where + ":" + std::to_string(line0 + 1) + ": "; }
 
 // One top-level `when:` resolved.  1 = resolved one, 0 = none left, -1 = error.
-int resolveOneWhen(std::vector<std::string>& lines, const std::string& where) {
+int32_t resolveOneWhen(std::vector<std::string>& lines, const std::string& where) {
     YAML::Node doc;
     try { doc = YAML::Load(joinLines(lines)); } catch (const std::exception&) { return 0; }
     if (!doc.IsSequence()) { return 0; }
     std::vector<int> starts;
     for (const auto& item : doc) { starts.push_back(item.Mark().line); }
-    const int nlines = static_cast<int>(lines.size());
+    const int32_t nlines = static_cast<int>(lines.size());
     for (size_t i = 0; i < doc.size(); ++i) {
         const YAML::Node item = doc[i];
         if (!item.IsMap() || !item["when"]) { continue; }
-        const int wStart = starts[i];
-        const int wEnd = (i + 1 < starts.size() ? starts[i + 1] : nlines) - 1;
+        const int32_t wStart = starts[i];
+        const int32_t wEnd = (i + 1 < starts.size() ? starts[i + 1] : nlines) - 1;
         const YAML::Node w = item["when"];
         if (!w.IsMap() || !w["condition"]) {
             LOG_ERROR(loc(where, wStart) + "`when:` needs `condition:` and `then:` (spec/72 F72-11)");
@@ -396,20 +396,20 @@ int resolveOneWhen(std::vector<std::string>& lines, const std::string& where) {
         }
         std::sort(bounds.begin(), bounds.end());
         std::vector<std::string> next(lines.begin(), lines.end());
-        for (int ln = wStart; ln <= wEnd && ln < nlines; ++ln) { next[ln].clear(); }
+        for (int32_t ln = wStart; ln <= wEnd && ln < nlines; ++ln) { next[ln].clear(); }
         if (chosen) {
             for (const auto& e : chosen) {
-                const int s = e.Mark().line;
-                const int col = e.Mark().column;
-                const int dash = col - 2;
+                const int32_t s = e.Mark().line;
+                const int32_t col = e.Mark().column;
+                const int32_t dash = col - 2;
                 if (dash < 0 || s >= nlines || static_cast<int>(lines[s].size()) <= dash || lines[s][dash] != '-') {
                     LOG_ERROR(loc(where, s) + "`when:` expects each declaration of a branch as `- <key>:` "
                               "on a line of its own (spec/72 F72-13)");
                     return -1;
                 }
-                int e2 = wEnd;
-                for (int b : bounds) { if (b > s) { e2 = std::min(e2, b - 1); break; } }
-                for (int ln = s; ln <= e2; ++ln) {
+                int32_t e2 = wEnd;
+                for (int32_t b : bounds) { if (b > s) { e2 = std::min(e2, b - 1); break; } }
+                for (int32_t ln = s; ln <= e2; ++ln) {
                     const std::string& src = lines[ln];
                     size_t strip = 0;
                     while (strip < static_cast<size_t>(dash) && strip < src.size() && src[strip] == ' ') { ++strip; }
@@ -491,8 +491,8 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
 
     std::vector<std::string> lines = splitLines(text);
     // F72-11: every top-level `when:`, also the ones a chosen branch brings.
-    for (int guard = 0; guard < 256; ++guard) {
-        const int r = resolveOneWhen(lines, where);
+    for (int32_t guard = 0; guard < 256; ++guard) {
+        const int32_t r = resolveOneWhen(lines, where);
         if (r < 0) { return false; }
         if (r == 0) { break; }
         changed = true;
@@ -528,9 +528,9 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
                     return false;
                 }
                 // F72-4: the declaration, with the define's value, const.  Its lines stay lines.
-                const int s = starts[i];
-                const int e = (i + 1 < starts.size() ? starts[i + 1] : static_cast<int>(lines.size())) - 1;
-                for (int ln = s; ln <= e && ln < static_cast<int>(lines.size()); ++ln) { lines[ln].clear(); }
+                const int32_t s = starts[i];
+                const int32_t e = (i + 1 < starts.size() ? starts[i + 1] : static_cast<int>(lines.size())) - 1;
+                for (int32_t ln = s; ln <= e && ln < static_cast<int>(lines.size()); ++ln) { lines[ln].clear(); }
                 lines[s] = "- decl: [" + name + ", " + type + ", " + lit + ", { const: true }]";
                 changed = true;
             }

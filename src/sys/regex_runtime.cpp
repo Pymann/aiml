@@ -21,7 +21,7 @@ namespace {
 
 constexpr uint32_t kMaxCodePoint = 0x10FFFF;
 constexpr size_t   kMaxProgram   = 20000;   // instructions after expanding {n,m}
-constexpr int      kMaxRepeat    = 1000;
+constexpr int32_t      kMaxRepeat    = 1000;
 constexpr size_t   kCacheSize    = 64;
 
 /* ── program ─────────────────────────────────────────────────────────── */
@@ -31,8 +31,8 @@ enum class Op : uint8_t { Char, Any, AnyNL, Class, Match, Jmp, Split, Save, Bol,
 struct Inst {
     Op       op = Op::Match;
     uint32_t ch = 0;      // Char: code point (folded when case-insensitive)
-    int      x = 0;       // Jmp/Split: target (Split: preferred); Save: slot; Class: index
-    int      y = 0;       // Split: the other target
+    int32_t      x = 0;       // Jmp/Split: target (Split: preferred); Save: slot; Class: index
+    int32_t      y = 0;       // Split: the other target
 };
 
 struct CharClass {
@@ -48,7 +48,7 @@ struct CharClass {
 struct Program {
     std::vector<Inst>      code;
     std::vector<CharClass> classes;
-    int  groups = 1;           // including group 0 (the whole match)
+    int32_t  groups = 1;           // including group 0 (the whole match)
     bool icase = false;
     bool multiline = false;
     bool dotall = false;
@@ -62,10 +62,10 @@ uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
     unsigned char b = static_cast<unsigned char>(s[pos]);
     n = 1;
     if (b < 0x80) { return b; }
-    int extra = (b >= 0xF8) ? 0 : (b >= 0xF0) ? 3 : (b >= 0xE0) ? 2 : (b >= 0xC0) ? 1 : 0;
+    int32_t extra = (b >= 0xF8) ? 0 : (b >= 0xF0) ? 3 : (b >= 0xE0) ? 2 : (b >= 0xC0) ? 1 : 0;
     if (extra == 0) { return b; }                 // a stray continuation byte
     uint32_t cp = b & (0x3F >> extra);
-    for (int i = 1; i <= extra; ++i) {
+    for (int32_t i = 1; i <= extra; ++i) {
         if (pos + i >= len) { return b; }
         unsigned char nb = static_cast<unsigned char>(s[pos + i]);
         if ((nb & 0xC0) != 0x80) { return b; }
@@ -80,8 +80,8 @@ uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
 struct Node {
     enum Kind { Lit, Dot, Cls, Bol, Eol, WordB, NotWordB, Group, Concat, Alt, Repeat, Empty } kind = Empty;
     uint32_t ch = 0;
-    int      cls = -1;
-    int      capture = -1;        // Group: capture index, -1 = none
+    int32_t      cls = -1;
+    int32_t      capture = -1;        // Group: capture index, -1 = none
     int min = 0;
     int max = 0;    // Repeat: max -1 = unbounded
     bool     greedy = true;
@@ -146,7 +146,7 @@ private:
     }
 
     // {n}, {n,}, {n,m} at pos_; false (pos_ unchanged) when it is not one.
-    bool counted(int& lo, int& hi) {
+    bool counted(int32_t& lo, int32_t& hi) {
         size_t i = pos_ + 1;
         auto number = [&](int& out) {
             size_t start = i;
@@ -203,7 +203,7 @@ private:
         return cp;
     }
 
-    int add_class(CharClass cc) {
+    int32_t add_class(CharClass cc) {
         prog_.classes.push_back(std::move(cc));
         return static_cast<int>(prog_.classes.size()) - 1;
     }
@@ -380,18 +380,18 @@ private:
     bool too_big_ = false;
     Inst spare_;                     // write target once the program is too big
 
-    int add(Op op, int x = 0, uint32_t ch = 0) {
+    int32_t add(Op op, int32_t x = 0, uint32_t ch = 0) {
         if (prog_.code.size() >= kMaxProgram) { too_big_ = true; return -1; }
         Inst in;
         in.op = op; in.x = x; in.ch = ch;
         prog_.code.push_back(in);
         return static_cast<int>(prog_.code.size()) - 1;
     }
-    int here() const { return static_cast<int>(prog_.code.size()); }
-    Inst& at(int index) { return (index >= 0 && !too_big_) ? prog_.code[static_cast<size_t>(index)] : spare_; }
+    int32_t here() const { return static_cast<int>(prog_.code.size()); }
+    Inst& at(int32_t index) { return (index >= 0 && !too_big_) ? prog_.code[static_cast<size_t>(index)] : spare_; }
 
     // A split at `index` between `body` and `exit`; greedy prefers the body.
-    void branch(int index, int body, int exit, bool greedy) {
+    void branch(int32_t index, int32_t body, int32_t exit, bool greedy) {
         at(index).x = greedy ? body : exit;
         at(index).y = greedy ? exit : body;
     }
@@ -417,14 +417,14 @@ private:
                 // split(a, next); a; jmp end; next: split(b, next2); b; jmp end; … last
                 std::vector<int> exits;
                 for (size_t i = 0; i + 1 < n.kids.size(); ++i) {
-                    const int split = add(Op::Split);
-                    const int body = here();
+                    const int32_t split = add(Op::Split);
+                    const int32_t body = here();
                     node(*n.kids[i]);
                     exits.push_back(add(Op::Jmp));
                     branch(split, body, here(), true);
                 }
                 node(*n.kids.back());
-                for (int j : exits) { at(j).x = here(); }
+                for (int32_t j : exits) { at(j).x = here(); }
                 break;
             }
             case Node::Repeat: repeat(n); break;
@@ -433,18 +433,18 @@ private:
 
     void repeat(const Node& n) {
         const Node& body = *n.kids[0];
-        for (int i = 0; i < n.min; ++i) { node(body); }
+        for (int32_t i = 0; i < n.min; ++i) { node(body); }
         if (n.max == -1) {                       // loop: split(body, exit); body; jmp split
-            const int split = add(Op::Split);
-            const int start = here();
+            const int32_t split = add(Op::Split);
+            const int32_t start = here();
             node(body);
             add(Op::Jmp, split);
             branch(split, start, here(), n.greedy);
             return;
         }
         std::vector<std::pair<int, int>> optional;   // (split, body start) per optional copy
-        for (int i = n.min; i < n.max; ++i) {
-            const int split = add(Op::Split);
+        for (int32_t i = n.min; i < n.max; ++i) {
+            const int32_t split = add(Op::Split);
             optional.push_back({split, here()});
             node(body);
         }
@@ -455,7 +455,7 @@ private:
 /* ── the Pike VM ─────────────────────────────────────────────────────── */
 
 struct Thread {
-    int pc;
+    int32_t pc;
     std::vector<int> caps;
 };
 
@@ -546,7 +546,7 @@ private:
 
     // Follow the empty transitions from `pc` in priority order; each consuming
     // instruction (or Match) reached becomes a thread of `list`.
-    void add(std::vector<Thread>& list, size_t gen, int pc, const std::vector<int>& caps, size_t pos) {
+    void add(std::vector<Thread>& list, size_t gen, int32_t pc, const std::vector<int>& caps, size_t pos) {
         std::vector<Thread> stack;
         stack.push_back(Thread{pc, caps});
         while (!stack.empty()) {
@@ -614,7 +614,7 @@ template <typename F>
 void each_match(const Program& prog, const char* text, size_t len, F each) {
     Vm vm(prog, text, len);
     size_t from = 0;
-    int last_end = -1;
+    int32_t last_end = -1;
     std::vector<int> caps;
     while (from <= len) {
         if (!vm.run(from, false, caps)) { break; }
@@ -639,7 +639,7 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
     }
 }
 
-std::string group_text(const char* text, const std::vector<int>& caps, int g) {
+std::string group_text(const char* text, const std::vector<int>& caps, int32_t g) {
     if (static_cast<size_t>((2 * g + 1)) >= caps.size() || caps[static_cast<size_t>(2) * g] < 0 || caps[static_cast<size_t>(2) * g + 1] < 0) { return ""; }
     return std::string(text + caps[static_cast<size_t>(2) * g], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
 }
@@ -670,7 +670,7 @@ extern "C" int32_t aiml_regex_find_fill(const char* pattern, const char* text, v
     const char* const t = text != nullptr ? text : "";
     std::vector<int> caps;
     if (!Vm(*prog, t, strlen(t)).run(0, false, caps)) { return 0; }
-    for (int g = 0; g < prog->groups; ++g) {
+    for (int32_t g = 0; g < prog->groups; ++g) {
         std::string part = group_text(t, caps, g);
         aiml_list_push_str_copy(list, part.data(), part.size());
     }

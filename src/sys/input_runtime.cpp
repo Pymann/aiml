@@ -57,9 +57,9 @@ float aiml_input_event_delta_y(void* ev) { return ev != nullptr ? (static_cast<A
 /* ══════════════════════════════════════════════════════════════════════════ */
 
 /* Shared limits — referenced by both desktop and emscripten branches. */
-static constexpr int AIML_MAX_KEYS     = 400;    /* GLFW_KEY_LAST + ~50 spare */
-static constexpr int AIML_MAX_MOUSE    = 8;
-static constexpr int AIML_MAX_GAMEPADS = 4;
+static constexpr int32_t AIML_MAX_KEYS     = 400;    /* GLFW_KEY_LAST + ~50 spare */
+static constexpr int32_t AIML_MAX_MOUSE    = 8;
+static constexpr int32_t AIML_MAX_GAMEPADS = 4;
 
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 
@@ -116,8 +116,8 @@ struct AimlInputState {
     struct AxisEntry {
         std::string name;
         SrcType     src;
-        int         glfw_key;
-        int         component;     /* mouse: 0=x, 1=y */
+        int32_t         glfw_key;
+        int32_t         component;     /* mouse: 0=x, 1=y */
         int pad;
         int axis_idx;
         float       scale;
@@ -127,8 +127,8 @@ struct AimlInputState {
     struct ActionEntry {
         std::string name;
         SrcType     src;
-        int         glfw_key;
-        int         mouse_btn;
+        int32_t         glfw_key;
+        int32_t         mouse_btn;
         int pad;
         int btn_idx;
     };
@@ -159,7 +159,7 @@ static AimlInputState* g_input = nullptr;
 
 /* ── Key name → GLFW code ───────────────────────────────────────────────── */
 
-static int key_name_to_glfw(const char* name) {
+static int32_t key_name_to_glfw(const char* name) {
     if (name == nullptr || *name == 0) { return -1; }
     /* Single letters a-z / A-Z */
     if (name[1] == '\0') {
@@ -170,7 +170,7 @@ static int key_name_to_glfw(const char* name) {
     }
 
     /* Named keys (case-insensitive lookup) */
-    struct KV { const char* n; int k; };
+    struct KV { const char* n; int32_t k; };
     static const KV table[] = {
         {"space",       GLFW_KEY_SPACE},
         {"escape",      GLFW_KEY_ESCAPE},
@@ -233,7 +233,7 @@ static int key_name_to_glfw(const char* name) {
     };
     /* lowercase the input for comparison */
     char lower[32];
-    int len = 0;
+    int32_t len = 0;
     for (; name[len] != 0 && len < 31; len++) {
         lower[len] = (name[len] >= 'A' && name[len] <= 'Z')
                    ? static_cast<char>((name[len] + 32)) : name[len];
@@ -246,7 +246,7 @@ static int key_name_to_glfw(const char* name) {
 }
 
 /* Reverse: GLFW code → canonical AIML key name */
-static const char* glfw_key_to_name(int key) {
+static const char* glfw_key_to_name(int32_t key) {
     if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
         static char single[2] = {};
         single[0] = 'A' + (key - GLFW_KEY_A);
@@ -337,7 +337,7 @@ static bool key_latched(const char* name, const uint8_t* latch) {
     if (strcmp(name,"Shift")==0) { return latch[GLFW_KEY_LEFT_SHIFT] != 0   || latch[GLFW_KEY_RIGHT_SHIFT] != 0; }
     if (strcmp(name,"Ctrl")==0)  { return latch[GLFW_KEY_LEFT_CONTROL] != 0 || latch[GLFW_KEY_RIGHT_CONTROL] != 0; }
     if (strcmp(name,"Alt")==0)   { return latch[GLFW_KEY_LEFT_ALT] != 0     || latch[GLFW_KEY_RIGHT_ALT] != 0; }
-    const int k = key_name_to_glfw(name);
+    const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return latch[k] != 0;
 }
@@ -398,7 +398,7 @@ static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
     g_input->events.push_back(ev);
 
     /* Update drag accumulators for all held buttons */
-    for (int b = 0; b < AIML_MAX_MOUSE; b++) {
+    for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
         auto& ds = g_input->drag[b];
         if (!ds.held) { continue; }
         ds.acc_x = static_cast<float>(x) - ds.origin_x;
@@ -527,7 +527,7 @@ extern "C" void aiml_input_post_mouse_up_pending(int32_t btn) {
  * tracks "held" from edges would otherwise hang without any event at all. */
 static void release_keys_on_focus_loss(void) {
     if (g_input == nullptr) { return; }
-    for (int k = 0; k < AIML_MAX_KEYS; k++) {
+    for (int32_t k = 0; k < AIML_MAX_KEYS; k++) {
         if (g_input->curr_keys[k] == 0) { continue; }
         g_input->curr_keys[k]        = 0;
         g_input->key_release_latch[k] = 1;
@@ -539,7 +539,7 @@ static void release_keys_on_focus_loss(void) {
  * The same applies to held keys (§2.1). */
 static void glfw_focus_cb(GLFWwindow* /*w*/, int focused) {
     if (g_input == nullptr || focused != 0) { return; }
-    for (int b = 0; b < AIML_MAX_MOUSE; b++) {
+    for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
         if (g_input->curr_mouse[b] == 0) { continue; }
         g_input->curr_mouse[b]   = 0;
         g_input->cancel_latch[b] = 1;
@@ -552,7 +552,7 @@ static void glfw_focus_cb(GLFWwindow* /*w*/, int focused) {
 
 extern "C" void aiml_input_post_touch_cancel(void) {
     if (g_input == nullptr) { return; }
-    for (int b = 0; b < AIML_MAX_MOUSE; b++) {
+    for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
         if (g_input->curr_mouse[b] == 0) { continue; }
         g_input->curr_mouse[b]  = 0;
         g_input->cancel_latch[b] = 1;
@@ -576,12 +576,12 @@ extern "C" void aiml_input_post_focus_lost(void) {
  * an unknown name, so a scenario checks first (spec/44_9 §3: a typo must turn red). */
 extern "C" int32_t aiml_input_is_key_name(const char* name) {
     if (name == nullptr || *name == 0) { return 0; }
-    const int k = key_name_to_glfw(name);
+    const int32_t k = key_name_to_glfw(name);
     return (k >= 0 && k < AIML_MAX_KEYS) ? 1 : 0;
 }
 extern "C" void aiml_input_post_key_down(const char* name) {
     if (g_input == nullptr || name == nullptr) { return; }
-    const int k = key_name_to_glfw(name);
+    const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_down: unknown key name '%s'\n", name);
         return;
@@ -590,7 +590,7 @@ extern "C" void aiml_input_post_key_down(const char* name) {
 }
 extern "C" void aiml_input_post_key_repeat(const char* name) {
     if (g_input == nullptr || name == nullptr) { return; }
-    const int k = key_name_to_glfw(name);
+    const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_repeat: unknown key name '%s'\n", name);
         return;
@@ -599,7 +599,7 @@ extern "C" void aiml_input_post_key_repeat(const char* name) {
 }
 extern "C" void aiml_input_post_key_up(const char* name) {
     if (g_input == nullptr || name == nullptr) { return; }
-    const int k = key_name_to_glfw(name);
+    const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_up: unknown key name '%s'\n", name);
         return;
@@ -612,13 +612,13 @@ extern "C" void aiml_input_post_text(const char* s) {
     if (g_input == nullptr || s == nullptr) { return; }
     const unsigned char* p = reinterpret_cast<const unsigned char*>(s);
     while (*p != 0) {
-        unsigned int cp = 0;
-        int len = 1;
+        uint32_t cp = 0;
+        int32_t len = 1;
         if      (*p < 0x80)        { cp = *p;            len = 1; }
         else if ((*p & 0xE0)==0xC0){ cp = *p & 0x1F;     len = 2; }
         else if ((*p & 0xF0)==0xE0){ cp = *p & 0x0F;     len = 3; }
         else if ((*p & 0xF8)==0xF0){ cp = *p & 0x07;     len = 4; }
-        for (int i = 1; i < len; i++) {
+        for (int32_t i = 1; i < len; i++) {
             if ((p[i] & 0xC0) != 0x80) { len = i; break; }   /* truncated → stop */
             cp = (cp << 6) | (p[i] & 0x3F);
         }
@@ -682,12 +682,12 @@ void aiml_input_update(void) {
     /* New frame → rising-edge consumption for key_pressed_once resets, so the
      * first _once read this frame sees the edge (subsequent reads get 0). */
     memset(g_input->consumed_press, 0, AIML_MAX_KEYS);
-    for (int i = 0; i < AIML_MAX_GAMEPADS; i++) {
+    for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
         g_input->prev_gamepad[i] = g_input->curr_gamepad[i];
     }
 
     /* 2. Poll gamepad state (event-less) */
-    for (int i = 0; i < AIML_MAX_GAMEPADS; i++) {
+    for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
         if (glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + i) != 0) {
             glfwGetGamepadState(GLFW_JOYSTICK_1 + i, &g_input->curr_gamepad[i]);
         }
@@ -730,7 +730,7 @@ void aiml_input_update(void) {
     g_input->prev_pos_y = g_input->curr_pos_y;
 
     /* Reset per-frame drag flags */
-    for (int b = 0; b < AIML_MAX_MOUSE; b++) {
+    for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
         g_input->drag[b].started_this_frame   = false;
         g_input->drag[b].ended_this_frame     = false;
         g_input->drag[b].cancelled_this_frame = false;
@@ -745,11 +745,11 @@ void aiml_input_set_cursor(const char* shape) {
     if (g_input == nullptr || g_input->window == nullptr || shape == nullptr) { return; }
     static GLFWcursor* cache[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     static const char* names[6] = {"arrow", "text", "crosshair", "hand", "resize_ew", "resize_ns"};
-    static const int   codes[6] = {GLFW_ARROW_CURSOR, GLFW_IBEAM_CURSOR, GLFW_CROSSHAIR_CURSOR,
+    static const int32_t   codes[6] = {GLFW_ARROW_CURSOR, GLFW_IBEAM_CURSOR, GLFW_CROSSHAIR_CURSOR,
                                    GLFW_HAND_CURSOR, GLFW_HRESIZE_CURSOR, GLFW_VRESIZE_CURSOR};
-    static int current = -1;
-    int want = -1;
-    for (int i = 0; i < 6; ++i) { if (std::strcmp(shape, names[i]) == 0) { want = i; break; } }
+    static int32_t current = -1;
+    int32_t want = -1;
+    for (int32_t i = 0; i < 6; ++i) { if (std::strcmp(shape, names[i]) == 0) { want = i; break; } }
     if (want < 0) { return; }            /* an unknown name leaves the pointer alone */
     if (want == current) { return; }     /* setting the same shape every frame is a no-op */
     if (cache[want] == nullptr) { cache[want] = glfwCreateStandardCursor(codes[want]); }
@@ -786,12 +786,12 @@ extern "C" void aiml_input_clipboard_set(const char* s) {
 }
 
 /* Single per-frame consume slot for a key name (aliases → their left key). */
-static int consume_slot_for(const char* name) {
+static int32_t consume_slot_for(const char* name) {
     if (name == nullptr) { return -1; }
     if (strcmp(name,"Shift")==0) { return GLFW_KEY_LEFT_SHIFT; }
     if (strcmp(name,"Ctrl")==0)  { return GLFW_KEY_LEFT_CONTROL; }
     if (strcmp(name,"Alt")==0)   { return GLFW_KEY_LEFT_ALT; }
-    const int k = key_name_to_glfw(name);
+    const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return -1; }
     return k;
 }
@@ -802,7 +802,7 @@ static int consume_slot_for(const char* name) {
 int32_t aiml_input_key_pressed_once(const char* k) {
     if (g_input == nullptr) { return 0; }
     if (!key_latched(k, g_input->key_press_latch)) { return 0; }      /* not a rising edge */
-    const int slot = consume_slot_for(k);
+    const int32_t slot = consume_slot_for(k);
     if (slot < 0) { return 1; }                       /* edge but unmappable → report, no dedup */
     if (g_input->consumed_press[slot] != 0) { return 0; }  /* already consumed this frame */
     g_input->consumed_press[slot] = 1;

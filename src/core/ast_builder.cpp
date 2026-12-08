@@ -53,7 +53,7 @@ namespace AST {
 
 std::unique_ptr<Expr> parseInterpolatedString(const std::string& input);
 
-thread_local int g_builderLine = 0;
+thread_local int32_t g_builderLine = 0;
 
 std::string bareOperatorKey(const std::string& text) {
     // Long forms first, otherwise `>` swallows the `>=`.
@@ -78,8 +78,8 @@ void setCurrentParseFile(const std::string& file) { g_parseFile = file; }
 std::string currentParseFile() { return g_parseFile; }
 
 std::string locOf(const YAML::Node& node) {
-    const int line = node.IsDefined() ? node.Mark().line + 1 : 0;
-    const int col  = node.IsDefined() ? node.Mark().column + 1 : 0;
+    const int32_t line = node.IsDefined() ? node.Mark().line + 1 : 0;
+    const int32_t col  = node.IsDefined() ? node.Mark().column + 1 : 0;
     if (g_parseFile.empty()) {
         return line > 0 ? ("line " + std::to_string(line) + ": ") : std::string();
     }
@@ -250,7 +250,7 @@ std::unique_ptr<Expr> parseInterpolatedString(const std::string& input) {
     // The location applies to the WHOLE scalar.  It must be captured before the loop:
     // `nodeToExpr` below runs on the mini document of the expansion and sets
     // g_builderLine from ITS mark -- there everything is line 1.
-    const int zeile = g_builderLine;
+    const int32_t zeile = g_builderLine;
     size_t pos = 0;
     while (pos < input.length()) {
         const size_t start = input.find("${", pos);
@@ -265,7 +265,7 @@ std::unique_ptr<Expr> parseInterpolatedString(const std::string& input) {
         }
         
         size_t end = std::string::npos;
-        int braceDepth = 0;
+        int32_t braceDepth = 0;
         for (size_t i = start + 2; i < input.length(); ++i) {
              if (input[i] == '{') { braceDepth++; }
              else if (input[i] == '}') {

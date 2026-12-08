@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -60,7 +61,7 @@ private:
         LabelsMap,      // inside labels: { ... }
     };
     Where where = Where::TopLevel;
-    int depth = 0;                     // total map-depth from cascade-open
+    int32_t depth = 0;                     // total map-depth from cascade-open
 
     std::unique_ptr<CascadeDecl> node_;
 
@@ -71,8 +72,8 @@ private:
     std::string currentLabelKey;       // key inside labels:
     CascadeNode currentNode;
     CascadeField currentField;
-    int fieldItemPos = 0;              // 0=name, 1=type, 2=default
-    int compactPos = 0;                // 0=id, 1..=field types
+    int32_t fieldItemPos = 0;              // 0=name, 1=type, 2=default
+    int32_t compactPos = 0;                // 0=id, 1..=field types
 };
 
 } // namespace AST

@@ -46,20 +46,20 @@ struct AimlWindow {
 #else
     GLFWwindow* glfw;
 #endif
-    int     width;
-    int     height;
+    int32_t     width;
+    int32_t     height;
     double  start_time;
     double  last_time;
     float   dt;
     int64_t frame_count;
     float   target_frame_ms;   /* 0 = unlimited */
-    int     quit_requested;
+    int32_t     quit_requested;
     double  frame_mark;        /* end of the previous limited frame (spec/43_5 §8) */
-    int     dt_reset;          /* next swap reports dt=0 */
+    int32_t     dt_reset;          /* next swap reports dt=0 */
 
     /* FPS tracking — rolling average of last 60 frame durations */
     float   fps_samples[60];
-    int     fps_idx;
+    int32_t     fps_idx;
     float   fps_cached;
 };
 
@@ -313,7 +313,7 @@ int32_t aiml_engine_window_pos_x(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
-    int x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
+    int32_t x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
     return x;
 #else
     return 0;
@@ -324,7 +324,7 @@ int32_t aiml_engine_window_pos_y(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
-    int x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
+    int32_t x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
     return y;
 #else
     return 0;
@@ -335,7 +335,7 @@ int32_t aiml_engine_window_size_x(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
     return w;
 #else
@@ -347,7 +347,7 @@ int32_t aiml_engine_window_size_y(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
     return h;
 #else
@@ -383,7 +383,7 @@ static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(v
     win->fps_idx++;
     if (win->fps_idx >= 60) {
         float sum = 0;
-        for (int i = 0; i < 60; i++) { sum += win->fps_samples[i]; }
+        for (int32_t i = 0; i < 60; i++) { sum += win->fps_samples[i]; }
         win->fps_cached = (sum > 0) ? (60.0F / sum) : 0.0F;
     }
 
@@ -618,7 +618,7 @@ int32_t aiml_engine_framebuffer_size_x(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
     return w;
 #elif defined(__EMSCRIPTEN__)
     int w = 0, h = 0; emscripten_get_canvas_element_size(win->canvas_id, &w, &h);
@@ -632,7 +632,7 @@ int32_t aiml_engine_framebuffer_size_y(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
     return h;
 #elif defined(__EMSCRIPTEN__)
     int w = 0, h = 0; emscripten_get_canvas_element_size(win->canvas_id, &w, &h);

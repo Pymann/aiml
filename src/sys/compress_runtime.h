@@ -23,11 +23,11 @@ typedef struct {
  * level == 0 → algorithm default
  * Returns NULL on error.
  */
-AimlCompressBuffer* aiml_compress_gzip   (const char* data, int32_t len, int level);
-AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int level);
-AimlCompressBuffer* aiml_compress_zlib   (const char* data, int32_t len, int level);
-AimlCompressBuffer* aiml_compress_brotli (const char* data, int32_t len, int level);
-AimlCompressBuffer* aiml_compress_zstd   (const char* data, int32_t len, int level);
+AimlCompressBuffer* aiml_compress_gzip   (const char* data, int32_t len, int32_t level);
+AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int32_t level);
+AimlCompressBuffer* aiml_compress_zlib   (const char* data, int32_t len, int32_t level);
+AimlCompressBuffer* aiml_compress_brotli (const char* data, int32_t len, int32_t level);
+AimlCompressBuffer* aiml_compress_zstd   (const char* data, int32_t len, int32_t level);
 AimlCompressBuffer* aiml_compress_lz4    (const char* data, int32_t len);  /* no level */
 
 /* ── Decompress: AimlCompressBuffer* → AimlCompressBuffer* ─────────────── */

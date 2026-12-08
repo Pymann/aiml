@@ -78,7 +78,7 @@ void final(Ctx* c, uint8_t* hash) {
     if (c->datalen < 56) { c->data[i++] = 0x80; while (i < 56) { c->data[i++] = 0x00; } }
     else { c->data[i++] = 0x80; while (i < 64) { c->data[i++] = 0x00; } transform(c, c->data); memset(c->data, 0, 56); }
     c->bitlen += static_cast<uint64_t>(c->datalen) * 8;
-    for (int k = 7; k >= 0; --k) { c->data[56 + (7 - k)] = static_cast<uint8_t>((c->bitlen >> (k * 8))); }
+    for (int32_t k = 7; k >= 0; --k) { c->data[56 + (7 - k)] = static_cast<uint8_t>((c->bitlen >> (k * 8))); }
     transform(c, c->data);
     for (i = 0; i < 4; ++i) {
         for (uint32_t j = 0; j < 8; ++j) {

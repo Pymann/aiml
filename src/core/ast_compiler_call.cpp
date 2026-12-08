@@ -359,8 +359,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     { size_t st = 0, dp; while ((dp = receiverPath.find('.', st)) != std::string::npos) { segs.push_back(receiverPath.substr(st, dp - st)); st = dp + 1; } segs.push_back(receiverPath.substr(st)); }
                     // Static walk: which segment's value is a group interface?
                     std::string ty = receiverSym->typeName;
-                    int giAt = groupInterfaceOf(ty).empty() ? -2 : -1;   // -1 = the base itself
-                    for (int k = 0; giAt == -2 && k + 1 < static_cast<int>(segs.size()); ++k) {
+                    int32_t giAt = groupInterfaceOf(ty).empty() ? -2 : -1;   // -1 = the base itself
+                    for (int32_t k = 0; giAt == -2 && k + 1 < static_cast<int>(segs.size()); ++k) {
                         std::string cls = ty;
                         if ((cls.rfind("ptr<", 0) == 0 || cls.rfind("ref<", 0) == 0) && cls.back() == '>') { cls = cls.substr(4, cls.size() - 5); }
                         std::string key = ctx.classes.count(cls) != 0 ? cls : ctx.qualify(cls);
@@ -375,7 +375,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         if (giAt == -1) { giSym = *receiverSym; }
                         else {
                             std::string prefix = segs[0];
-                            for (int k = 1; k <= giAt; ++k) { prefix += "." + segs[k]; }
+                            for (int32_t k = 1; k <= giAt; ++k) { prefix += "." + segs[k]; }
                             std::string ptyName;
                             IRValue* const slot = resolvePropertyWritePtr(receiverSym, prefix, ptyName);
                             if (slot == nullptr) { return nullptr; }
@@ -1415,8 +1415,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
         // "unknown" — a misleading diagnostic is worse than a
         // refusal, and nothing needs hiding here (F65-16: levels are not secret).
         if (aiml::clearance::restricted()) {
-            const int lvl = aiml::clearance::exportedLevel(funcName);
-            const int own = aiml::clearance::sessionClearance();
+            const int32_t lvl = aiml::clearance::exportedLevel(funcName);
+            const int32_t own = aiml::clearance::sessionClearance();
             if (lvl == aiml::clearance::kAbsent) {
                 LOG_ERROR(ctx.fmtLoc(call->sourceNode) +
                           "clearance-denied: `" + funcName + "` is not reachable — the "
@@ -1535,7 +1535,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         if (ifaceIt != ctx.interfaces.end()
             && (sym->typeName.rfind("ptr<", 0) == 0 || sym->typeName.rfind("ref<", 0) == 0)) {
             const auto& iface = ifaceIt->second;
-            int slot = -1;
+            int32_t slot = -1;
             for (size_t i = 0; i < iface.methods.size(); ++i) {
                 if (iface.methods[i].name == methodName) { slot = static_cast<int>(i); break; }
             }
@@ -1880,7 +1880,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* const val = ctx.builder.CreateLoad(elemTy, elemPtr, "pop_val");
             static_cast<void>(ctx.builder.CreateStore(newBytes, szPtr));
             // the write and read cursors never point past the data
-            for (unsigned fi : {2U, 3U}) {
+            for (uint32_t fi : {2U, 3U}) {
                 llvm::Value* const cp = ctx.builder.CreateStructGEP(bufTy, buf, fi, "cur_ptr");
                 llvm::Value* const cv = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), cp, "cur");
                 static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateSelect(ctx.builder.CreateICmpSGT(cv, newBytes), newBytes, cv), cp));
@@ -2663,7 +2663,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              const bool popDiscarded = ctx.popResultDiscarded;
              ctx.popResultDiscarded = false;   // consume: nested pops are not this discard
              if (popDiscarded && ctx.lifetimeDropsEnabled) {
-                 int ek = 0; int64_t esz = ctx.ptrStride(); llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
+                 int32_t ek = 0; int64_t esz = ctx.ptrStride(); llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
                  classifyListElem(listElemName, ek, esz, sn, snc);
                  if (ek != 0) {
                      auto* const i8p = llvm::PointerType::get(ctx.context, 0);
@@ -2849,7 +2849,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      llvm::Value* const dataP = ctx.builder.CreateLoad(i8p,
                          ctx.builder.CreateStructGEP(lstTy, listP, 2, "rm_dataPtr"), "rm_dataBase");
                      llvm::Value* const slot = ctx.builder.CreateInBoundsGEP(fatTy, dataP, idxV, "rm_fatslot");
-                     const int mc = static_cast<int>(ctx.interfaces[listElemName.substr(4, listElemName.size() - 5)].methods.size());
+                     const int32_t mc = static_cast<int>(ctx.interfaces[listElemName.substr(4, listElemName.size() - 5)].methods.size());
                      static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
                          {i8p, ctx.builder.getInt32Ty()}), { slot, ctx.builder.getInt32(mc) }));
                  }
@@ -2904,7 +2904,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  llvm::Value* const listP = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
                  llvm::Value* const idxV  = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
                  if (ctx.lifetimeDropsEnabled) {
-                     int nc = 0; llvm::GlobalVariable* const ed = elemHandleSerNodes(listElemName, nc);
+                     int32_t nc = 0; llvm::GlobalVariable* const ed = elemHandleSerNodes(listElemName, nc);
                      if (ed != nullptr) {
                          llvm::StructType* const lstTy = ListImpl::getListStructType(ctx);
                          llvm::Value* const dataP = ctx.builder.CreateLoad(i8p,
@@ -2921,7 +2921,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              // spec/61 §5.4: a VALUE-MODEL element (inline at struct stride) releases its members before
              // the shift (tests/lifetime/74). A value copy taken from it (CopyRetain) owns its refs.
              if (ctx.lifetimeDropsEnabled && llvmListElemType != nullptr && llvmListElemType->isStructTy()) {
-                 int ek = 0; int64_t esz = ctx.ptrStride(); llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
+                 int32_t ek = 0; int64_t esz = ctx.ptrStride(); llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
                  classifyListElem(listElemName, ek, esz, sn, snc);
                  if (ek == 2 && sn != nullptr) {
                      auto* const i8p = llvm::PointerType::get(ctx.context, 0);
@@ -2943,7 +2943,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              // silently leaks all elements (it only zeroed size). Every element kind releases here,
              // incl. elemKind 2 (value-model inline, tests/lifetime/73).
              if (ctx.lifetimeDropsEnabled) {
-                 int ek = 0; int64_t esz = ctx.ptrStride(); llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
+                 int32_t ek = 0; int64_t esz = ctx.ptrStride(); llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
                  classifyListElem(listElemName, ek, esz, sn, snc);
                  if (ek != 0) {
                      auto* const i8p = llvm::PointerType::get(ctx.context, 0);
@@ -3182,7 +3182,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
          const bool handleVal = ctx.memV3 && ctx.isMemV3ContainerHandle(vName);
          if (handleVal) { vTy = ctx.builder.getInt8Ty()->getPointerTo(); }
          // spec/61 §5.4/§5.5/§5.7: how a stored value is released on replace/remove.
-         llvm::GlobalVariable* relDesc = nullptr; int relN = 0, relKind = 0;
+         llvm::GlobalVariable* relDesc = nullptr; int32_t relN = 0, relKind = 0;
          bool inlineModelVal = false;
          {
              auto ci = ctx.classes.find(vName);
@@ -5459,7 +5459,7 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
     std::sort(sortedFields.begin(), sortedFields.end(),
               [](auto& a, auto& b){ return a.second.index < b.second.index; });
 
-    const int numFields = static_cast<int>(sortedFields.size());
+    const int32_t numFields = static_cast<int>(sortedFields.size());
     if (numFields == 0) { return ctx.ir_gen->getInt32(0); }
 
     // Compute byte offsets via DataLayout
@@ -5505,10 +5505,10 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
     AllocaInst* const typesArr   = ctx.createEntryAlloca(i32ArrTy, "argdump_types");
     AllocaInst* const offsetsArr = ctx.createEntryAlloca(i32ArrTy, "argdump_offsets");
 
-    for (int fi = 0; fi < numFields; fi++) {
+    for (int32_t fi = 0; fi < numFields; fi++) {
         auto& [fname, fmem] = sortedFields[fi];
         const uint64_t byteOffset = sl->getElementOffset(fmem.index);
-        const int tc = typeCode(fmem.typeName);
+        const int32_t tc = typeCode(fmem.typeName);
 
         Value* const namePtr   = ctx.builder.CreateConstGEP2_32(ptrArrTy, namesArr,   0, fi);
         Value* const realPtr   = ctx.builder.CreateConstGEP2_32(ptrArrTy, realArr,    0, fi);
@@ -5642,7 +5642,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
     const bool hasEid = (fnTy->getNumParams() > 0 &&
                    fnTy->getParamType(0)->isIntegerTy(32));
 
-    const int numStoreArgs = static_cast<int>(call->args.size()) - 1;
+    const int32_t numStoreArgs = static_cast<int>(call->args.size()) - 1;
     if (numStoreArgs < 1) {
         LOG_ERROR(ctx.fmtLoc() + "db.run_system: need at least one store argument");
         return ctx.ir_gen->getInt32(0);
@@ -5653,7 +5653,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
 
     // Resolve store pointers (load from variable alloca)
     std::vector<llvm::Value*> storePtrs;
-    for (int i = 1; i < static_cast<int>(call->args.size()); i++) {
+    for (int32_t i = 1; i < static_cast<int>(call->args.size()); i++) {
         if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[i].get())) {
             Symbol* const sym = resolveVariable(varE->name);
             if (sym != nullptr) {

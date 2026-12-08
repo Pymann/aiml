@@ -84,23 +84,23 @@
 
 namespace {
 
-constexpr int kAimlFileWarningLines = 1000;
-constexpr int kAimlFileErrorLines = 1500;
-constexpr int kAimlFunctionErrorLines = 301;
-constexpr int kAimlFunctionMaxArgs = 5;
+constexpr int32_t kAimlFileWarningLines = 1000;
+constexpr int32_t kAimlFileErrorLines = 1500;
+constexpr int32_t kAimlFunctionErrorLines = 301;
+constexpr int32_t kAimlFunctionMaxArgs = 5;
 // Per-file structural limit: how many top-level model/class/interface
 // declarations are allowed in a single AIML source file.  Forces module
 // splitting at the declaration-level instead of the file-line-level alone.
-constexpr int kAimlMaxModelsPerFile = 3;
+constexpr int32_t kAimlMaxModelsPerFile = 3;
 
 // Effective lines: ignores pure comment lines (`# ...`) and
 // completely empty lines.  Documentation is free, the limit only counts code.
 // A line with code + trailing comment (`set: [x, 1]  # note`) is
 // counted — that is code.
-int countFileLines(const std::string& path) {
+int32_t countFileLines(const std::string& path) {
     std::ifstream in(path);
     if (!in.is_open()) { return -1; }
-    int lines = 0;
+    int32_t lines = 0;
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
@@ -119,7 +119,7 @@ std::string canonicalizeDiagPath(const std::string& path);
 // patterns, which is robust enough because top-level list items always
 // start at column 0 with "- " followed by the keyword.
 // Returns {n_models, n_classes, n_interfaces}.
-struct DeclCounts { int models = 0; int classes = 0; int interfaces = 0; };
+struct DeclCounts { int32_t models = 0; int32_t classes = 0; int32_t interfaces = 0; };
 DeclCounts countTopLevelDeclsInFile(const std::string& path) {
     DeclCounts c;
     std::ifstream in(path);
@@ -148,7 +148,7 @@ static bool fileOptsOutOfStaticChecks(const std::string& path) {
     std::ifstream in(path);
     if (!in) { return false; }
     std::string line;
-    int scanned = 0;
+    int32_t scanned = 0;
     while (std::getline(in, line) && scanned++ < 20) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
         // Strip leading whitespace.
@@ -171,7 +171,7 @@ void logAimlDeclCountDiagnostic(const std::string& path) {
     }
     if (fileOptsOutOfStaticChecks(path)) { return; }
     DeclCounts c = countTopLevelDeclsInFile(path);
-    const int total = c.models + c.classes + c.interfaces;
+    const int32_t total = c.models + c.classes + c.interfaces;
     if (total > kAimlMaxModelsPerFile) {
         LOG_ERROR(path + ": file declares " + std::to_string(total) +
                   " top-level types (" + std::to_string(c.models) + " model, " +
@@ -353,7 +353,7 @@ void logAimlFileSizeDiagnostic(const std::string& path,
         std::lock_guard<std::mutex> lk(s_mu);
         if (!s_seen.insert(canonicalizeDiagPath(path)).second) { return; }
     }
-    const int lines = countFileLines(path);
+    const int32_t lines = countFileLines(path);
     if (lines < 0) { return; }
     if (lines >= kAimlFileErrorLines) {
         LOG_ERROR(path + ": AIML file too large (" + std::to_string(lines) +
@@ -364,20 +364,20 @@ void logAimlFileSizeDiagnostic(const std::string& path,
     }
 }
 
-int maxStmtSourceLine(const AIML::AST::Stmt* stmt);
+int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt);
 
-int maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
+int32_t maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
     if (block == nullptr) { return -1; }
-    int maxLine = block->sourceLine;
+    int32_t maxLine = block->sourceLine;
     for (const auto& stmt : block->statements) {
         maxLine = std::max(maxLine, maxStmtSourceLine(stmt.get()));
     }
     return maxLine;
 }
 
-int maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
+int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
     if (stmt == nullptr) { return -1; }
-    int maxLine = stmt->sourceLine;
+    int32_t maxLine = stmt->sourceLine;
     if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt); ifStmt != nullptr) {
         maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->thenBranch.get()));
         maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->elseBranch.get()));
@@ -395,11 +395,11 @@ int maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
 // Count code lines (no pure comments, no empty ones) in the range
 // [startLine, endLine] of a file, inclusive.  Mirror image of
 // countFileLines, but for a subrange.  If the file is missing → raw span.
-int countCodeLinesInRange(const std::string& path, int startLine, int endLine) {
+int32_t countCodeLinesInRange(const std::string& path, int32_t startLine, int32_t endLine) {
     std::ifstream in(path);
     if (!in.is_open()) { return endLine - startLine + 1; }
-    int curLine = 0;
-    int count = 0;
+    int32_t curLine = 0;
+    int32_t count = 0;
     std::string line;
     while (std::getline(in, line)) {
         ++curLine;
@@ -420,9 +420,9 @@ void logAimlFunctionSizeDiagnostic(const std::string& path, const AIML::AST::Fun
     for (const auto& opt : func->staticOff) {
         if (opt == "lines") { return; }
     }
-    int endLine = maxBlockSourceLine(func->body.get());
+    int32_t endLine = maxBlockSourceLine(func->body.get());
     if (endLine < func->sourceLine) { endLine = func->sourceLine; }
-    int lines = countCodeLinesInRange(path, func->sourceLine, endLine);
+    int32_t lines = countCodeLinesInRange(path, func->sourceLine, endLine);
     if (lines >= kAimlFunctionErrorLines) {
         std::string key = "fn_lines|" + canonicalizeDiagPath(path) + "|" +
                           std::to_string(func->sourceLine) + "|" + func->name;
@@ -439,7 +439,7 @@ void logAimlFunctionArgCountDiagnostic(const std::string& path, const AIML::AST:
     for (const auto& opt : func->staticOff) {
         if (opt == "args") { return; }
     }
-    const int argc = static_cast<int>(func->args.size());
+    const int32_t argc = static_cast<int>(func->args.size());
     if (argc > kAimlFunctionMaxArgs) {
         std::string key = "fn_args|" + canonicalizeDiagPath(path) + "|" +
                           std::to_string(func->sourceLine) + "|" + func->name;
@@ -1120,7 +1120,7 @@ static std::string bareOpKeyHint(const std::string& filename, const YAML::Except
     std::ifstream in(filename);
     if (!in) { return ""; }
     std::string line;
-    for (int i = 0; i <= e.mark.line && std::getline(in, line); ++i) {}
+    for (int32_t i = 0; i <= e.mark.line && std::getline(in, line); ++i) {}
     std::string op = AIML::AST::bareOperatorKey(line);
     if (op.empty()) { return ""; }
     const size_t a = line.find_first_not_of(" \t");
@@ -1163,9 +1163,9 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     LOG_DEBUG("Compiling " + filename);
     // spec/72 F72-8: when the OUTERMOST compile ends (imports compile in nested ones), the
     // defines no file named are reported.
-    static thread_local int compileDepth = 0;
+    static thread_local int32_t compileDepth = 0;
     struct DefinesGuard {
-        int& depth;
+        int32_t& depth;
         explicit DefinesGuard(int& d) : depth(d) { ++depth; }
         ~DefinesGuard() { if (--depth == 0) { aiml::definesReportUnread(); } }
     } definesGuard{compileDepth};
@@ -1749,7 +1749,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             std::ifstream hin(filename);
             std::string line;
             std::string hits;
-            int ln = 0;
+            int32_t ln = 0;
             while (std::getline(hin, line)) {
                 ++ln;
                 const size_t at = line.find("${");
@@ -1935,11 +1935,11 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
     entryPointName = ctx.config.entryPointName;
 }
 
-int AIMLCompiler::compileAndRun(const std::string& yaml_source) {
+int32_t AIMLCompiler::compileAndRun(const std::string& yaml_source) {
     // Remember the error count BEFORE compiling: the caller (e.g. an agent that
     // has already executed bundles) may already have counted errors; we are
     // only interested in the ones from THIS run.
-    const int errsBefore = Logger::instance().errorCount();
+    const int32_t errsBefore = Logger::instance().errorCount();
     compileFromString(yaml_source);
     generateEntryPoint();
     // spec/29_2 §17: without this check a bundle with
@@ -1958,7 +1958,7 @@ int AIMLCompiler::compileAndRun(const std::string& yaml_source) {
 // compileDeclarationsOnly) — their calls become external symbols that
 // MCJIT resolves via DynamicLibrary.  That is the difference between
 // "compile the library along with every step" and "compile once, call often".
-int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
+int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     compileFromString(yaml_source);
 
     llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
@@ -1977,7 +1977,7 @@ int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     eng->finalizeObject();
 
     CompilerContext* const c = static_cast<CompilerContext*>(compiler_ctx_);
-    int registered = 0;
+    int32_t registered = 0;
     std::string missed;
     if (c != nullptr) {
         for (const auto& kv : c->functions) {
@@ -2054,18 +2054,18 @@ void AIMLCompiler::addImportObjects(llvm::ExecutionEngine* eng) {
 
 void AIMLCompiler::setPackageTable(const std::string& path) { packageTable_ = path; }
 
-int AIMLCompiler::execInContext(const std::string& yaml_source) {
+int32_t AIMLCompiler::execInContext(const std::string& yaml_source) {
     return compileInContext(yaml_source, /*run_entry=*/true);
 }
 
 // spec/29_2 §14b (F29_2-…n): compile AND link in, without calling the
 // entry point.  A controller that accepts foreign source text
 // wants to check and read it — not run it (cosmos F96-28).
-int AIMLCompiler::loadInContext(const std::string& yaml_source) {
+int32_t AIMLCompiler::loadInContext(const std::string& yaml_source) {
     return compileInContext(yaml_source, /*run_entry=*/false);
 }
 
-int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entry) {
+int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entry) {
     // A fresh module, if the previous one has passed to its engine.
     // The CONTEXT is created anew by compileFromString anyway — that is why
     // the earlier bundles are DECLARED again here: their signatures
@@ -2086,7 +2086,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
     logger.setCollect(true);
     ctx_errors_.clear();
 
-    const int errsBefore = logger.errorCount();
+    const int32_t errsBefore = logger.errorCount();
     compileFromString(yaml_source);
     generateEntryPoint();
 
@@ -2364,7 +2364,7 @@ void AIMLCompiler::generateEntryPoint() {
             }
         };
         for (const auto& [kind, store] : AIML::AssetScanner::instance().all_stores()) {
-            const int kidx = kindIdx(kind);
+            const int32_t kidx = kindIdx(kind);
             if (kidx < 0) { continue; }
             for (const auto& [stem, entry] : store) {
                 std::error_code rel_ec;
@@ -2598,7 +2598,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
 extern "C" void        aiml_note_thrown_message(const char* msg);
 extern "C" const char* aiml_last_thrown_message(void);
 
-int AIMLCompiler::jitRun() {
+int32_t AIMLCompiler::jitRun() {
     // No program arguments: argv[0] only.
     static char* dummyArgv[] = { static_cast<char*>("aiml_jit"), nullptr };
     return jitRun(1, dummyArgv);
@@ -2611,7 +2611,7 @@ int AIMLCompiler::jitRun() {
 // and call main directly, so any imported function was an unresolved (null)
 // address and multi-file programs crashed as soon as they received arguments.
 // argc/argv must remain valid for the entire duration of execution.
-int AIMLCompiler::jitRun(int argc, char** argv) {
+int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     // EXTREMELY IMPORTANT: Load host process symbols so JIT can find malloc, printf, etc.
     LOG_DEBUG("LoadLibraryPermanently...");
     const bool loadFailed = llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
@@ -2659,7 +2659,7 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
                             return;
                         }
                         // Try versioned names: libfoo.so.9 … libfoo.so.1
-                        for (int v = 9; v >= 1; --v) {
+                        for (int32_t v = 9; v >= 1; --v) {
                             std::string vfull = full + "." + std::to_string(v);
                             if (!llvm::sys::DynamicLibrary::LoadLibraryPermanently(vfull.c_str(), &err)) {
                                 LOG_DEBUG("JIT: loaded " + vfull);
@@ -4227,7 +4227,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     // Emit into a temp file and publish by rename only if the import (and its own
     // imports) compiled cleanly: a failed compile must never become a cache hit, and
     // concurrent runs only ever see complete objects (spec/37 §3).
-    const int errorsBefore = Logger::instance().errorCount();
+    const int32_t errorsBefore = Logger::instance().errorCount();
     subCompiler.compile(path, "/dev/null");
     if (!reportPrefabsMode && Logger::instance().errorCount() == errorsBefore) {
         const std::string tmpPath = objPath + ".tmp." + std::to_string(getpid());

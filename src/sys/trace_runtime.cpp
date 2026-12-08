@@ -74,7 +74,7 @@ void aiml_trace_init_baked(const char* val) {
     g_trace.initBaked(val);
 }
 
-int aiml_trace_active(const char* fname) {
+int32_t aiml_trace_active(const char* fname) {
     return g_trace.is_active(fname) ? 1 : 0;
 }
 

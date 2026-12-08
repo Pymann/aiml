@@ -17,7 +17,7 @@ void emitFptable(CompilerContext& ctx) {
     auto* const i8p = llvm::PointerType::get(C, 0);  // opaque pointer (LLVM 18+)
     auto* const i32 = llvm::Type::getInt32Ty(C);
 
-    const int N = ctx.fptable_next_index;  // total number of fptable slots
+    const int32_t N = ctx.fptable_next_index;  // total number of fptable slots
 
     // Collect unique entries ordered by fptable_index.
     // ctx.functions may store the same function under two keys (qualified + unqualified);
@@ -26,7 +26,7 @@ void emitFptable(CompilerContext& ctx) {
     std::vector<std::string> names(N);
 
     for (auto& [name, fi] : ctx.functions) {
-        const int idx = fi.fptable_index;
+        const int32_t idx = fi.fptable_index;
         if (idx < 0 || idx >= N) { continue; }
         if (entries[idx].first == -1) {
             entries[idx] = {idx, &fi};
@@ -39,7 +39,7 @@ void emitFptable(CompilerContext& ctx) {
     auto* const table_ty = llvm::ArrayType::get(row_ty, N);
 
     std::vector<llvm::Constant*> rows;
-    for (int i = 0; i < N; i++) {
+    for (int32_t i = 0; i < N; i++) {
         std::vector<llvm::Constant*> slots(AIML_MAX_VERSIONS,
                                            llvm::ConstantPointerNull::get(i8p));
         llvm::Function* const fn = entries[i].second != nullptr ? entries[i].second->func : nullptr;
@@ -54,7 +54,7 @@ void emitFptable(CompilerContext& ctx) {
     // ── 2. @__aiml_fptable_current  [N x i8*] ───────────────────────────────
     auto* const cur_ty = llvm::ArrayType::get(i8p, N);
     std::vector<llvm::Constant*> cur_ptrs;
-    for (int i = 0; i < N; i++) {
+    for (int32_t i = 0; i < N; i++) {
         llvm::Function* const fn = entries[i].second != nullptr ? entries[i].second->func : nullptr;
         cur_ptrs.push_back(fn
             ? llvm::ConstantExpr::getBitCast(fn, i8p)
@@ -68,7 +68,7 @@ void emitFptable(CompilerContext& ctx) {
     // ── 3. @__aiml_fptable_versions  [N x i32] ──────────────────────────────
     auto* const ver_ty = llvm::ArrayType::get(i32, N);
     std::vector<llvm::Constant*> vers;
-    for (int i = 0; i < N; i++) {
+    for (int32_t i = 0; i < N; i++) {
         const uint64_t v = entries[i].second != nullptr ? entries[i].second->compiled_version : 1;
         vers.push_back(llvm::ConstantInt::get(i32, static_cast<uint32_t>(v)));
     }
@@ -80,7 +80,7 @@ void emitFptable(CompilerContext& ctx) {
     // ── 4. @__aiml_func_names  [N x i8*] ────────────────────────────────────
     auto* const names_ty = llvm::ArrayType::get(i8p, N);
     std::vector<llvm::Constant*> name_ptrs;
-    for (int i = 0; i < N; i++) {
+    for (int32_t i = 0; i < N; i++) {
         const std::string& nm = names[i];
         auto* const str = llvm::ConstantDataArray::getString(C, nm, /*AddNull=*/true);
         auto* const gv  = new llvm::GlobalVariable(M, str->getType(), /*isConst=*/true,

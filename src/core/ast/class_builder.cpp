@@ -81,7 +81,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
     if (!insideMembers && !insideMethods && !insideModels && !insideImplements && !insideRules && !insideRpc) {
         if (currentKey == "name") { classNode->name = value; }
         else if (currentKey == "level") {   // spec/65 F65-19
-            int parsed = aiml::clearance::kAbsent;
+            int32_t parsed = aiml::clearance::kAbsent;
             if (aiml::clearance::parseLevel(value, "class " + classNode->name, parsed)) {
                 classNode->level = parsed;
             }
@@ -140,7 +140,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                     if (currentKey == "version") {
                         try { currentVersion = std::stoull(value); } catch(...) {}
                     } else if (currentKey == "level") {   // spec/65 F65-33
-                        int parsed = aiml::clearance::kAbsent;
+                        int32_t parsed = aiml::clearance::kAbsent;
                         if (aiml::clearance::parseLevel(value, "class member " + currentField, parsed)) {
                             currentLevel = parsed;
                         }

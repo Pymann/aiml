@@ -108,7 +108,7 @@ static void list_push_ptr(AimlGltfListRaw* lst, void* ptr) {
 static AimlGltfBuffer* accessor_to_float_buf(const cgltf_accessor* acc) {
     if (acc == nullptr || acc->count == 0) { return make_empty_buffer(); }
 
-    const int num_components = static_cast<int>(cgltf_num_components(acc->type));
+    const int32_t num_components = static_cast<int>(cgltf_num_components(acc->type));
     const uint32_t total     = static_cast<uint32_t>((acc->count * num_components));
     AimlGltfBuffer* const b  = make_buffer(total * sizeof(float));
     float* dst         = reinterpret_cast<float*>(b->data);
@@ -140,7 +140,7 @@ static AimlGltfBuffer* accessor_to_u32_buf(const cgltf_accessor* acc) {
 static AimlGltfBuffer* accessor_to_u16_buf(const cgltf_accessor* acc) {
     if (acc == nullptr || acc->count == 0) { return make_empty_buffer(); }
 
-    const int num_comp      = static_cast<int>(cgltf_num_components(acc->type));
+    const int32_t num_comp      = static_cast<int>(cgltf_num_components(acc->type));
     const uint32_t total    = static_cast<uint32_t>((acc->count * num_comp));
     AimlGltfBuffer* const b = make_buffer(total * sizeof(uint16_t));
     uint16_t* const dst     = reinterpret_cast<uint16_t*>(b->data);
@@ -159,7 +159,7 @@ static AimlGltfBuffer* accessor_to_u16_buf(const cgltf_accessor* acc) {
 /* ── find accessors by attribute name ───────────────────────────────────── */
 
 static const cgltf_accessor* find_attr(const cgltf_primitive* prim,
-                                       cgltf_attribute_type type, int idx) {
+                                       cgltf_attribute_type type, int32_t idx) {
     for (cgltf_size i = 0; i < prim->attributes_count; ++i) {
         auto& a = prim->attributes[i];
         if (a.type == type && a.index == idx) {
@@ -171,7 +171,7 @@ static const cgltf_accessor* find_attr(const cgltf_primitive* prim,
 
 /* ── Sampler constant → string ───────────────────────────────────────────── */
 
-static const char* wrap_str(int w) {
+static const char* wrap_str(int32_t w) {
     switch (w) {
         case 33071: return "CLAMP_TO_EDGE";
         case 33648: return "MIRRORED_REPEAT";
@@ -179,7 +179,7 @@ static const char* wrap_str(int w) {
     }
 }
 
-static const char* filter_str(int f) {
+static const char* filter_str(int32_t f) {
     switch (f) {
         case 9728: return "NEAREST";
         case 9729: return "LINEAR";
@@ -874,7 +874,7 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
                             cgltf_animation_path_type path, float t, float* out) {
     const cgltf_animation_sampler* s = find_channel_sampler(a, n, path);
     if (s == nullptr || s->input == nullptr || s->output == nullptr || s->input->count == 0) { return false; }
-    int nc = static_cast<int>(cgltf_num_components(s->output->type));
+    int32_t nc = static_cast<int>(cgltf_num_components(s->output->type));
     if (nc > 4) { nc = 4; }
     bool cubic = s->interpolation == cgltf_interpolation_type_cubic_spline;
     cgltf_size cnt = s->input->count;
@@ -923,12 +923,12 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
         }
         double len = 0.0;
         double q[4];
-        for (int c = 0; c < 4; ++c) { q[c] = wa * va[c] + wb * vb[c]; len += q[c] * q[c]; }
+        for (int32_t c = 0; c < 4; ++c) { q[c] = wa * va[c] + wb * vb[c]; len += q[c] * q[c]; }
         len = len > 0.0 ? sqrt(len) : 1.0;
-        for (int c = 0; c < 4; ++c) { out[c] = static_cast<float>((q[c] / len)); }
+        for (int32_t c = 0; c < 4; ++c) { out[c] = static_cast<float>((q[c] / len)); }
         return true;
     }
-    for (int c = 0; c < nc; ++c) { out[c] = va[c] + f * (vb[c] - va[c]); }
+    for (int32_t c = 0; c < nc; ++c) { out[c] = va[c] + f * (vb[c] - va[c]); }
     return true;
 }
 
@@ -947,7 +947,7 @@ static void node_rest_vec(const cgltf_node* n, cgltf_animation_path_type path, f
 }
 
 static float anim_component(void* anim, void* node, cgltf_animation_path_type path,
-                            int comp, float t) {
+                            int32_t comp, float t) {
     float v[4] = {0.F, 0.F, 0.F, 1.F};
     auto* const a = static_cast<cgltf_animation*>(anim); auto* const n = static_cast<cgltf_node*>(node);
     if (a == nullptr || n == nullptr || !anim_sample_vec(a, n, path, t, v)) { node_rest_vec(n, path, v); }
@@ -985,7 +985,7 @@ void* aiml_gltf_anim_sample_local_matrix(void* anim, void* node, float t) {
         const cgltf_animation_path_type paths[3] = {cgltf_animation_path_type_translation,
             cgltf_animation_path_type_rotation, cgltf_animation_path_type_scale};
         float* dst[3] = {tmp.translation, tmp.rotation, tmp.scale};
-        for (int k = 0; k < 3; ++k) {
+        for (int32_t k = 0; k < 3; ++k) {
             float v[4] = {0.F, 0.F, 0.F, 1.F};
             if (a == nullptr || !anim_sample_vec(a, n, paths[k], t, v)) { node_rest_vec(n, paths[k], v); }
             memcpy(dst[k], v, (k == 1 ? 4 : 3) * sizeof(float));

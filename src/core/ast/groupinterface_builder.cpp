@@ -41,7 +41,7 @@ bool GroupInterfaceBuilder::OnScalar(const std::string& value, const std::string
     if (expectingKey) { currentKey = value; expectingKey = false; return true; }
     if (currentKey == "name") { node_->name = value; }
     else if (currentKey == "level") {   // spec/65 F65-19
-        int parsed = aiml::clearance::kAbsent;
+        int32_t parsed = aiml::clearance::kAbsent;
         if (aiml::clearance::parseLevel(value, "groupinterface " + node_->name, parsed)) {
             node_->level = parsed;
         }

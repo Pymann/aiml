@@ -97,7 +97,7 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
 
 /* ── Debug logging (AIML_DEBUG=1 env var) ─────────────────────────────────── */
 
-static int g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
+static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 #define AIML_DBG(fmt, ...) do { if (g_aiml_debug) fprintf(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while(0)
 
 /* ── Crash handler (auto-installed via constructor) ──────────────────────── */
@@ -105,12 +105,12 @@ static int g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 #ifndef __EMSCRIPTEN__
 static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     char msg[256];
-    int n = snprintf(msg, sizeof(msg),
+    int32_t n = snprintf(msg, sizeof(msg),
         "\n=== AIML CRASH (signal %d at addr=%p tid=%ld) ===\n",
         sig, info != nullptr ? info->si_addr : nullptr, static_cast<long>(syscall(SYS_gettid)));
     (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
     void* bt[64];
-    int cnt = backtrace(bt, 64);
+    int32_t cnt = backtrace(bt, 64);
     n = snprintf(msg, sizeof(msg), "backtrace: %d frames\n", cnt);
     (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
     /* Flush stderr BEFORE backtrace_symbols_fd, so we get at least frame count
@@ -147,7 +147,7 @@ enum MirrorTransportType { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
 
 struct AimlMirrorTransport {
     MirrorTransportType type = MT_TCP;
-    int   tcp_fd  = -1;
+    int32_t   tcp_fd  = -1;
     void* ws_ptr  = nullptr;   /* AimlWs* */
 };
 
@@ -189,7 +189,7 @@ struct AimlMirrorRegistered {
         std::string name;
         const AimlTypeNode* nodes = nullptr; int32_t n_nodes = 0; int64_t args_size = 0;
         void (*thunk)(void* obj, void* args) = nullptr;
-        int target = 0;   /* 0 owner, 1 server, 2 all, 3 others */
+        int32_t target = 0;   /* 0 owner, 1 server, 2 all, 3 others */
     };
     std::vector<RpcMethod> rpc;
 };
@@ -265,7 +265,7 @@ static void rpc_receive_object_call(AimlMirrorSession* s, AimlMirrorPeer* from, 
 struct ParsedUrl {
     MirrorTransportType type;
     std::string host;
-    int         port;
+    int32_t         port;
     bool        ok;
 };
 
@@ -301,13 +301,13 @@ static ParsedUrl mirror_parse_url(const char* url) {
 
 /* ── TCP helpers ──────────────────────────────────────────────────────────── */
 
-static int tcp_set_nonblocking(int fd) {
-    const int fl = fcntl(fd, F_GETFL, 0);
+static int32_t tcp_set_nonblocking(int32_t fd) {
+    const int32_t fl = fcntl(fd, F_GETFL, 0);
     return fcntl(fd, F_SETFL, fl | O_NONBLOCK);
 }
 
 /* Check if `fd` has readable data (select timeout = 0) */
-static bool tcp_readable(int fd) {
+static bool tcp_readable(int32_t fd) {
     if (fd < 0) { return false; }
     fd_set fds; FD_ZERO(&fds); FD_SET(fd, &fds);
     struct timeval tv = {0, 0};
@@ -351,7 +351,7 @@ static void mirror_mark_dead(AimlMirrorPeer* peer, const char* why) {
 /* Flush a TCP peer's unsent backlog (non-blocking; the rest waits for the next update). */
 static void tcp_flush(AimlMirrorPeer* peer) {
     if (peer == nullptr || peer->dead || peer->transport.type != MT_TCP) { return; }
-    const int fd = peer->transport.tcp_fd;
+    const int32_t fd = peer->transport.tcp_fd;
     while (peer->tx_off < peer->tx.size()) {
         const ssize_t n = send(fd, peer->tx.data() + peer->tx_off, peer->tx.size() - peer->tx_off, MSG_NOSIGNAL);
         if (n > 0) { peer->tx_off += static_cast<size_t>(n); continue; }
@@ -406,7 +406,7 @@ static PktParse mirror_packet_length(AimlMirrorSession* s, const uint8_t* d, siz
                                      bool framed, size_t* total);
 
 struct RpcFields {
-    int      version    = 2;
+    int32_t      version    = 2;
     uint8_t  kind       = 0;
     uint64_t request_id = 0;
     const char* method  = nullptr;  size_t method_len = 0;
@@ -618,7 +618,7 @@ static void send_delta_pkt(AimlMirrorSession* s, AimlMirrorRegistered* reg, Aiml
 }
 
 /* spec/44_5 §10: complete, bounded, transactional apply; the replica changes only on success. */
-static int apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob, size_t len) {
+static int32_t apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob, size_t len) {
     if (reg->obj_ptr == nullptr || reg->obj_size <= 0 || reg->ser_nodes == nullptr || reg->ser_n <= 0) {
         return reg->last_decode_error = -1;
     }
@@ -653,7 +653,7 @@ static void erase_registration(AimlMirrorSession* s, AimlMirrorRegistered* reg) 
 
 /* `data` is ONE complete packet of exactly data_len bytes (mirror_packet_length). */
 static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
-                            const uint8_t* data, int data_len) {
+                            const uint8_t* data, int32_t data_len) {
     if (data_len < 6) { return; }
     const int32_t net_id = read_i32_le(data);
     const uint8_t  type  = data[4];
@@ -676,8 +676,8 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
                     }
                 } else if (reserved == 0) {
                     /* legacy C API raw object */
-                    const int payload_len = data_len - 6;
-                    const int copy_len = (reg->obj_size > 0 && payload_len > 0)
+                    const int32_t payload_len = data_len - 6;
+                    const int32_t copy_len = (reg->obj_size > 0 && payload_len > 0)
                         ? (payload_len < static_cast<int>(reg->obj_size) ? payload_len : static_cast<int>(reg->obj_size))
                         : 0;
                     if (copy_len > 0) { memcpy(reg->obj_ptr, data + 6, static_cast<size_t>(copy_len)); }
@@ -688,7 +688,7 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
                 }
             } else if (!reg->is_owner && reg->obj_ptr == nullptr) {
                 /* register_id not yet called: keep the latest DELTA with its format */
-                const int blob_len = data_len - 6;
+                const int32_t blob_len = data_len - 6;
                 if (blob_len > 0) {
                     uint8_t* const copy = static_cast<uint8_t*>(malloc(static_cast<size_t>(blob_len)));
                     if (copy != nullptr) {
@@ -701,7 +701,7 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
                 }
                 if (reserved == 0 && reg->shadow != nullptr) {
                     /* raw cache for a later untyped register_id */
-                    const int copy_len = (reg->obj_size > 0 && blob_len > 0)
+                    const int32_t copy_len = (reg->obj_size > 0 && blob_len > 0)
                         ? (blob_len < static_cast<int>(reg->obj_size) ? blob_len : static_cast<int>(reg->obj_size)) : 0;
                     if (copy_len > 0) { memcpy(reg->shadow, data + 6, static_cast<size_t>(copy_len)); }
                 }
@@ -832,11 +832,11 @@ static void mirror_try_accept(AimlMirrorSession* s) {
     if (static_cast<int>(s->peers.size()) >= s->max_peers) { return; }
 
     if (s->listener.type == MT_TCP) {
-        const int srv_fd = s->listener.tcp_fd;
+        const int32_t srv_fd = s->listener.tcp_fd;
         if (srv_fd < 0) { return; }
         if (!tcp_readable(srv_fd)) { return; }
         struct sockaddr_storage addr{}; socklen_t len = sizeof(addr);
-        const int client_fd = accept4(srv_fd, reinterpret_cast<struct sockaddr*>(&addr), &len, SOCK_CLOEXEC);
+        const int32_t client_fd = accept4(srv_fd, reinterpret_cast<struct sockaddr*>(&addr), &len, SOCK_CLOEXEC);
         if (client_fd < 0) { return; }
         tcp_set_nonblocking(client_fd);
 
@@ -864,7 +864,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         s->event_queue.push(ev);
     } else if (s->listener.ws_ptr != nullptr) {
         /* WS/WSS accept — poll listener via WS layer (avoids raw fd leak) */
-        int poll_r = aiml_ws_poll_listener(s->listener.ws_ptr, 0);
+        int32_t poll_r = aiml_ws_poll_listener(s->listener.ws_ptr, 0);
         if (poll_r != 1) { return; }
         void* const ws_client = aiml_ws_accept(s->listener.ws_ptr);
         if (ws_client == nullptr) { return; }
@@ -922,7 +922,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
             /* Non-blocking: read what is there, keep partial packets for the next update. */
             tcp_flush(peer);
             bool closed = false;
-            for (int iter = 0; iter < 64 && !peer->dead; ++iter) {
+            for (int32_t iter = 0; iter < 64 && !peer->dead; ++iter) {
                 /* read straight into the receive buffer — a 64 KiB stack chunk overflows the
                  * 64 KiB WASM stack */
                 const size_t kChunk = 65536;
@@ -949,13 +949,13 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
             /* WS: drain available frames; every message must be exactly one valid packet.
              * aiml_ws_poll instead of tcp_readable(aiml_ws_fd) — the "fd" is target-specific
              * (real socket on native, opaque handle on wasm/emscripten). */
-            for (int iter = 0; iter < 64; ++iter) {
+            for (int32_t iter = 0; iter < 64; ++iter) {
                 if (peer->transport.ws_ptr == nullptr) { break; }
                 /* Both abort branches name their reason (spec/44_5 §8) — they
                  * used to throw the peer away SILENTLY, and a session that
                  * vanishes without a trace cannot be told apart from a network
                  * error. */
-                int pr = aiml_ws_poll(peer->transport.ws_ptr, 0);
+                int32_t pr = aiml_ws_poll(peer->transport.ws_ptr, 0);
                 if (pr == 0) { break; }                       /* no data ready */
                 if (pr < 0) {
                     mirror_mark_dead(peer, aiml_ws_last_error(peer->transport.ws_ptr));
@@ -1037,7 +1037,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
          * refused every IPv6 client while DNS kept advertising the AAAA. */
         const bool wildcard = pu.host.empty() || pu.host == "0.0.0.0"
                            || pu.host == "::" || pu.host == "*";
-        int srv = -1;
+        int32_t srv = -1;
         if (wildcard) {
             srv = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (srv >= 0) {
@@ -1065,9 +1065,9 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 delete s; return nullptr;
             }
             for (struct addrinfo* ai = res; ai != nullptr && srv < 0; ai = ai->ai_next) {
-                int cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+                int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
                 if (cand < 0) { continue; }
-                int opt = 1;
+                int32_t opt = 1;
                 setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
                 if (bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && listen(cand, 16) == 0) { srv = cand; }
                 else { close(cand); }
@@ -1149,14 +1149,14 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
         if (getaddrinfo(pu.host.c_str(), port_str.c_str(), &hints, &res) != 0 || res == nullptr) {
             delete peer; delete s; return nullptr;
         }
-        int n_addrs = 0;
+        int32_t n_addrs = 0;
         for (struct addrinfo* ai = res; ai != nullptr; ai = ai->ai_next) { ++n_addrs; }
         int32_t per_ms = (n_addrs > 1 && ms > 0) ? (ms / n_addrs) : ms;
         if (per_ms < 250 && ms > 0) { per_ms = ms < 250 ? ms : 250; }
 
-        int fd = -1;
+        int32_t fd = -1;
         for (struct addrinfo* ai = res; ai != nullptr && fd < 0; ai = ai->ai_next) {
-            int cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (cand < 0) { continue; }
             tcp_set_nonblocking(cand);
             if (connect(cand, ai->ai_addr, ai->ai_addrlen) != 0 && errno != EINPROGRESS) {
@@ -1167,7 +1167,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
             tv.tv_sec  = per_ms / 1000;
             tv.tv_usec = (per_ms % 1000) * 1000;
             if (select(cand + 1, nullptr, &wfds, nullptr, &tv) <= 0) { close(cand); continue; }
-            int err = 0; socklen_t errlen = sizeof(err);
+            int32_t err = 0; socklen_t errlen = sizeof(err);
             getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen);
             if (err != 0) { close(cand); continue; }
             fd = cand;
@@ -1432,7 +1432,7 @@ void aiml_mirror_session_register_id_typed(void* session, void* obj, int64_t obj
             s->by_ptr[obj] = existing;
             /* A DELTA that arrived before binding: same rules as a live one (spec/44_5 §10) */
             if (existing->pending_blob != nullptr) {
-                const int rc = existing->pending_format == 2
+                const int32_t rc = existing->pending_format == 2
                     ? apply_typed_delta(existing, existing->pending_blob, static_cast<size_t>(existing->pending_blob_len))
                     : (existing->last_decode_error = -2);
                 if (rc != 0) {
@@ -1640,7 +1640,7 @@ void aiml_mirror_session_set_rpc_target(void* session, void* obj, const char* me
         fprintf(stderr, "[mirror] set_rpc_target: '%s' is not an rpc method of this object\n", method);
         return;
     }
-    int t = -1;
+    int32_t t = -1;
     if      (strcmp(target, "owner") == 0)  { t = 0; }
     else if (strcmp(target, "server") == 0) { t = 1; }
     else if (strcmp(target, "all") == 0)    { t = 2; }
@@ -1780,7 +1780,7 @@ static std::vector<uint8_t> rpc_build_v3(int32_t object_id, uint8_t kind, uint64
  * to `target` (> 0: exactly that peer — an unknown id sends nothing; 0: explicit broadcast).
  * Per destination: v3 if its HELLO announced >= 3, else v2.  A request (needs correlation) is
  * never downgraded — returns the number of peers the packet went to. */
-static int mirror_send_rpc_any(AimlMirrorSession* s, int32_t target, uint8_t kind, uint64_t request_id,
+static int32_t mirror_send_rpc_any(AimlMirrorSession* s, int32_t target, uint8_t kind, uint64_t request_id,
                                const char* method, uint8_t arg_kind, int32_t arg_i32,
                                const uint8_t* blob, uint32_t blob_len)
 {
@@ -1800,7 +1800,7 @@ static int mirror_send_rpc_any(AimlMirrorSession* s, int32_t target, uint8_t kin
     }
     std::vector<uint8_t> v2;
     std::vector<uint8_t> v3;
-    int sent = 0;
+    int32_t sent = 0;
     for (auto* peer : s->peers) {
         if (peer == nullptr || peer->dead) { continue; }
         if (s->is_host && target > 0 && peer->id != target) { continue; }
@@ -1821,7 +1821,7 @@ static int mirror_send_rpc_any(AimlMirrorSession* s, int32_t target, uint8_t kin
 
 /* Encode a typed payload with the RPC fingerprint header; returns malloc'd blob or null. */
 static char* rpc_encode(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes, uint32_t* total) {
-    const int prev_rpc = aiml_ser_set_rpc(1);
+    const int32_t prev_rpc = aiml_ser_set_rpc(1);
     char* const blob = aiml_ser_encode(obj, nodes, n_nodes);
     aiml_ser_set_rpc(prev_rpc);
     if (blob == nullptr) { return nullptr; }
@@ -1969,7 +1969,7 @@ int64_t aiml_mirror_session_send_request(void* session, int32_t target, const ch
     auto* const s = static_cast<AimlMirrorSession*>(session);
     if (s == nullptr || method == nullptr) { return 0; }
     const uint64_t id = rpc_new_request_id(s);
-    int sent;
+    int32_t sent;
     if (obj != nullptr && nodes && n_nodes > 0) {
         uint32_t total = 0;
         char* const blob = rpc_encode(obj, nodes, n_nodes, &total);
@@ -2041,7 +2041,7 @@ int32_t aiml_rpc_event_decode_into(void* ev_ptr, void* out,
     auto* const ev = static_cast<AimlRpcEvent*>(ev_ptr);
     if (ev == nullptr || out == nullptr || nodes == nullptr || n_nodes <= 0) { return -1; }
     if (ev->arg_kind != 1 || ev->arg_blob == nullptr || ev->arg_blob_len <= 0) { return -1; }
-    int rc = aiml_ser_decode_sized(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len), out, nodes, n_nodes);
+    int32_t rc = aiml_ser_decode_sized(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len), out, nodes, n_nodes);
     if (rc == 0) { return 0; }
     aiml_ser_free_decoded(out, nodes, n_nodes);
     aiml_ser_init_empty_containers(out, nodes, n_nodes);
@@ -2074,7 +2074,7 @@ int32_t aiml_mirror_session_take_rpc(void* session, const char* method, void* ou
             && aiml_ser_rpc_blob_matches_sized(reinterpret_cast<const char*>(e->arg_blob), static_cast<size_t>(e->arg_blob_len), nodes, n_nodes) != 0;
     });
     if (ev == nullptr) { return 0; }
-    int rc = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
+    int32_t rc = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
                                       out, static_cast<size_t>(out_size), nodes, n_nodes, 1);
     aiml_free_rpc_event(ev);
     return rc == 0 ? 1 : 0;

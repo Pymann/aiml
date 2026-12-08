@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <iostream>
 #include <string>
 #include <mutex>
@@ -36,8 +37,8 @@ public:
         errorCount_ = 0;
     }
 
-    int errorCount() const { return errorCount_; }
-    void setErrorCount(int n) { errorCount_ = n; }
+    int32_t errorCount() const { return errorCount_; }
+    void setErrorCount(int32_t n) { errorCount_ = n; }
 
     // Suppress all output (errors still counted but not printed)
     void setSuppressed(bool s) { suppressed_ = s; }
@@ -53,7 +54,7 @@ public:
     const std::vector<Diag>& diags() const { return diags_; }
 
     template<typename T>
-    void log(LogLevel level, const T& msg, const char* file = nullptr, int line = 0) {
+    void log(LogLevel level, const T& msg, const char* file = nullptr, int32_t line = 0) {
         if (collect_ && (level == LogLevel::ERROR || level == LogLevel::WARNING)) {
             std::ostringstream os; os << msg;
             std::string org;
@@ -109,7 +110,7 @@ public:
 private:
     Logger() : level_(LogLevel::INFO), errorCount_(0), suppressed_(false), collect_(false) {}
     LogLevel level_;
-    int errorCount_;
+    int32_t errorCount_;
     bool collect_;
     std::vector<Diag> diags_;
     bool suppressed_;

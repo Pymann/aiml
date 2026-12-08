@@ -38,7 +38,7 @@ bool RootState::OnMapEnd() {
 }
 
 class SkipBuilder : public StateHandler {
-    int depth = 0;
+    int32_t depth = 0;
 public:
     SkipBuilder(Builder* b) : StateHandler(b) {}
     bool OnMapStart() override { depth++; return true; }

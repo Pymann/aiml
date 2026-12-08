@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include "../ast_nodes.h"
@@ -36,7 +37,7 @@ public:
 
 private:
     std::unique_ptr<GroupMethodsDecl> node_;
-    int  depth = 0;                 // map depth: 1 = body, 2 = instance, 3 = method-element
+    int32_t  depth = 0;                 // map depth: 1 = body, 2 = instance, 3 = method-element
     bool expectingKey = true;
     std::string currentKey;
     bool inInstances   = false;     // inside `instances:` sequence

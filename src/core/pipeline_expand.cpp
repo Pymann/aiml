@@ -181,8 +181,8 @@ void seedExeOptionDecls(YAML::Node node) {
 
 // F62-31: how a `sys.exe` in a body passes `env`.  0 = it does, 1 = it does not,
 // 2 = through a value whose fields the source does not show.  The worst over the body.
-int exeEnvVerdict(const YAML::Node& node, bool defaultsHaveEnv) {
-    int worst = 0;
+int32_t exeEnvVerdict(const YAML::Node& node, bool defaultsHaveEnv) {
+    int32_t worst = 0;
     if (node.IsSequence()) {
         for (const auto& c : node) { worst = std::max(worst, exeEnvVerdict(c, defaultsHaveEnv)); }
         return worst;
@@ -192,7 +192,7 @@ int exeEnvVerdict(const YAML::Node& node, bool defaultsHaveEnv) {
         const YAML::Node& val = it->second;
         if (it->first.Scalar() == "call" && val.IsSequence() && val.size() >= 2 &&
             val[0].IsScalar() && val[0].Scalar() == "sys.exe") {
-            int here = defaultsHaveEnv ? 0 : 1;
+            int32_t here = defaultsHaveEnv ? 0 : 1;
             for (size_t i = 2; i < val.size(); ++i) {
                 if (val[i].IsMap()) { if (val[i]["env"]) { here = 0; } }
                 else if (val[i].IsScalar() && here == 1) { here = 2; }   // a model value
@@ -503,7 +503,7 @@ std::string textAt(const YAML::Node& node, const char* key) {
 }
 
 // spec/62 §7: the order of the reuse classes, weakest first (F62-161).
-int cacheRank(const std::string& cls) {
+int32_t cacheRank(const std::string& cls) {
     if (cls == "pure") { return 2; }
     if (cls == "resolved") { return 1; }
     return 0;
@@ -840,7 +840,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         }
 
         // ── Stages and steps ────────────────────────────────────────────────
-        int stageNo = 0;
+        int32_t stageNo = 0;
         std::set<std::string> declaredStages;
         if (pl["steps"] && pl["steps"].IsSequence()) {
             for (const auto& stWrap : pl["steps"]) {
@@ -1076,7 +1076,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 ctor += limitLine(svar, "pids",    stPids);
                 ctor += limitLine(svar, "timeout", stTimeout);
 
-                int stepNo = 0;
+                int32_t stepNo = 0;
                 if (stg["steps"] && stg["steps"].IsSequence()) {
                     for (const auto& spWrap : stg["steps"]) {
                         const YAML::Node sp = spWrap["step"] ? spWrap["step"] : spWrap;
@@ -1284,7 +1284,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         // F62-31: a pure step passes env; where the call shows its options,
                         // that is checked here, otherwise it is said.
                         if (cache == "pure" && sp["body"]) {
-                            const int verdict = exeEnvVerdict(sp["body"], execEnv);
+                            const int32_t verdict = exeEnvVerdict(sp["body"], execEnv);
                             if (verdict == 1) {
                                 LOG_ERROR(where + ": pipeline '" + pname + "': step '" + stepName +
                                           "' is pure, and a sys.exe in it inherits the environment — "

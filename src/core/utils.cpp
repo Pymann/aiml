@@ -35,7 +35,7 @@ static llvm::Value* resolveLValueMemberAccess(CompilerContext& ctx, const std::s
         auto& classInfo = ctx.classes[className];
         if (classInfo.members.count(memberName) != 0) {
              auto& member = classInfo.members[memberName];
-             const int index = member.index;
+             const int32_t index = member.index;
              
              if (member.access == AccessLevel::Private && ctx.currentClassName != className) {
                  LOG_ERROR(ctx.fmtLoc() + "Cannot access private member " + memberName);
@@ -237,7 +237,7 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
     // 1. Literal Integer
     try {
         size_t idx;
-        const int val = std::stoi(argStr, &idx, 0);
+        const int32_t val = std::stoi(argStr, &idx, 0);
         if (idx == argStr.length()) { return ctx.builder.getInt32(val); }
     } catch (...) {}
 

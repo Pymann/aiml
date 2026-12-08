@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <string>
 #include <vector>
 #include <memory>
@@ -19,11 +20,11 @@ public:
     // Original YAML node for exact line numbers/error reporting
     YAML::Node sourceNode;
     // 1-based line number in the AIML source file (-1 = unknown)
-    int sourceLine = -1;
+    int32_t sourceLine = -1;
     // Column for sourceLine, 1-based (spec/49 F49-100).  Without it
     // a diagnostic from an AST pass could only name the line; spec/49
     // listed that as the open item "the column is partial".
-    int sourceColumn = -1;
+    int32_t sourceColumn = -1;
 };
 
 // --- Expressions (Evaluate to a value) ---
@@ -180,7 +181,7 @@ public:
 
     // spec/65 F65-19/F65-34: 4th-position modifier `{ level: N }`.  -1 = no
     // annotation (NOT level 0).  Only carried here, not enforced.
-    int level = -1;
+    int32_t level = -1;
 
     DeclStmt(std::string n, std::string t) : varName(n), typeName(t) {}
     std::string toString() const override { return "Decl(" + typeName + " " + varName + ")"; }
@@ -204,7 +205,7 @@ class StoreStmt : public Stmt {
 public:
     std::string target;             // pointer-variable name
     std::unique_ptr<Expr> value;
-    int depth;                      // dereference count (>=1)
+    int32_t depth;                      // dereference count (>=1)
 
     StoreStmt(std::string t, std::unique_ptr<Expr> v, int d = 1)
         : target(t), value(std::move(v)), depth(d) {}
@@ -360,8 +361,8 @@ public:
     std::vector<std::string> meta;
 
     // spec/65 F65-19/F65-10: `level:`/`grants:` as def keys.  -1 = absent.
-    int level = -1;
-    int grants = -1;
+    int32_t level = -1;
+    int32_t grants = -1;
 
     std::string toString() const override { return "FunctionDecl(" + name + ")"; }
 };
@@ -377,7 +378,7 @@ struct StructMember {
     uint64_t version = 1;
     std::string access = "public";
     bool is_const = false;
-    int level = -1;              // spec/65 F65-33: binding, not type.  -1 = absent.
+    int32_t level = -1;              // spec/65 F65-33: binding, not type.  -1 = absent.
     bool is_volatile = false;
     // classgroup sees-member: a wired COLLABORATOR pointer, not owned data.
     // Serialization skips it (spec/58 §9: skip / re-inject on load), which also
@@ -415,7 +416,7 @@ public:
     Mask              on;                      // the handled element
     std::vector<Mask> after;                  // following history (suffix HEAD)
     bool              hasAfter = false;        // true even for `after: []` (terminal)
-    int               weight = 0;
+    int32_t               weight = 0;
     bool              hasWeight = false;
     std::unique_ptr<FunctionDecl> def;         // the handler method
 
@@ -424,7 +425,7 @@ public:
 
 class ClassDecl : public Node {
 public:
-    int level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
     std::string name;
     std::string parentName; // for "extends"
     uint64_t version = 1;
@@ -444,7 +445,7 @@ public:
 
 class ModelDecl : public Node {
 public:
-    int level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
     std::string name;
     std::string parentName;   // for "inherits"
     uint64_t version = 1;
@@ -458,7 +459,7 @@ public:
 
 class InterfaceDecl : public Node {
 public:
-    int level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
     std::string name;
     std::vector<MethodSignature> methods;
     // spec/58 §12: a `groupinterface:` parses to an interface whose methods are the
@@ -472,7 +473,7 @@ public:
 
 class EnumDecl : public Node {
 public:
-    int level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
     // spec/49 §18.2a: vocabulary of an interface — all members count as
     // used, even if THIS build does not name them.
     bool wire = false;
@@ -498,14 +499,14 @@ struct CascadeField {
 /// nested cascade-fields expand recursively in place.
 struct CascadeNode {
     std::string name;                    // "draw_card"
-    int id = -1;                         // bytecode id (== list[0] at wire)
+    int32_t id = -1;                         // bytecode id (== list[0] at wire)
     std::vector<CascadeField> fields;
     std::string label;                   // optional display label
 };
 
 class CascadeDecl : public Node {
 public:
-    int level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
     std::string name;                    // "EffectCode", "ValueType", ...
     std::string opcode;                  // optional: enum typing element 0 (node id).
                                          // When set, node ids/names are resolved and
@@ -524,7 +525,7 @@ public:
 // classes, wired in a later milestone).
 class CascadeClassDecl : public Node {
 public:
-    int level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
     std::string name;
     std::string bindsCascade;   // exactly one of bindsCascade / bindsEnum is set
     std::string bindsEnum;
@@ -559,7 +560,7 @@ struct ClassGroupInstance {
 // + phase 1 sees back-patch) via a synthesized __ctor invoked on {new: <group>}.
 class ClassGroupDecl : public Node {
 public:
-    int level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
     std::string name;
     // External config the group needs (name, type) — becomes container members,
     // set at {new: <group>, param: val}, and readable by constructors in phase 0.
@@ -604,7 +605,7 @@ struct ServiceEndpoint {
     std::vector<std::string> roles;
     std::vector<std::string> cli;   // §4.3 Unterkommando(s)
     bool hasRoles = false;
-    int  argCount = 0;
+    int32_t  argCount = 0;
     bool captured = false;
 };
 
@@ -662,8 +663,8 @@ struct PrefabChildInfo {
     // Location of the child in the source (spec/49 F49-100).  Tier 4 reports AT THE
     // CHILD, not at the prefab line: a prefab often has twenty children, and
     // a finding that points to the declaration line leaves the reader searching.
-    int src_line = -1;
-    int src_col  = -1;
+    int32_t src_line = -1;
+    int32_t src_col  = -1;
     std::string name;
     std::string type;      // "sprite", "label", "rect", "button", "text_input"
     float x = 0;

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include "../ast_nodes.h"
@@ -39,7 +40,7 @@ public:
 
 private:
     std::unique_ptr<ClassGroupDecl> node_;
-    int  depth = 0;                 // map depth: 1 = group body, 2 = instance, 3 = fn-element
+    int32_t  depth = 0;                 // map depth: 1 = group body, 2 = instance, 3 = fn-element
     bool expectingKey = true;
     std::string currentKey;
     bool inInstances  = false;      // inside `instances:` sequence
@@ -50,20 +51,20 @@ private:
     bool inFunctions  = false;      // inside an instance's `functions:` sequence
     bool inCtor       = false;      // inside an instance's `constructor:` list
     bool inParams     = false;      // inside the group-level `params:` sequence
-    int  paramsDepth  = 0;          // 1 = outer params seq, 2 = one [name,type] pair
-    int  paramField   = 0;          // 0 = expect name, 1 = expect type
+    int32_t  paramsDepth  = 0;          // 1 = outer params seq, 2 = one [name,type] pair
+    int32_t  paramField   = 0;          // 0 = expect name, 1 = expect type
     std::pair<std::string, std::string> curParam;  // param pair under construction
     bool inSubgroups  = false;      // inside the group-level `subgroups:` sequence
-    int  subgDepth    = 0;          // 1 = outer subgroups seq, 2 = one [name,type,{ports}] entry
-    int  subgField    = 0;          // 0 = expect name, 1 = expect group-type, 2 = done (opt ports map)
+    int32_t  subgDepth    = 0;          // 1 = outer subgroups seq, 2 = one [name,type,{ports}] entry
+    int32_t  subgField    = 0;          // 0 = expect name, 1 = expect group-type, 2 = done (opt ports map)
     std::pair<std::string, std::string> curSubg;   // subgroup pair under construction
     bool inSubgPortMap = false;     // inside a subgroup entry's optional `{port: inst}` map
     bool subgPortKey   = true;      // expecting a port-binding key vs its value
     std::string curSubgPortKey;     // port-binding key under construction
     std::vector<std::pair<std::string, std::string>> curSubgPorts;  // bindings for curSubg
     bool inPorts      = false;      // inside the group-level `requires:` sequence
-    int  portsDepth   = 0;          // 1 = outer requires seq, 2 = one [name,class] pair
-    int  portField    = 0;          // 0 = expect port name, 1 = expect base class
+    int32_t  portsDepth   = 0;          // 1 = outer requires seq, 2 = one [name,class] pair
+    int32_t  portField    = 0;          // 0 = expect port name, 1 = expect base class
     std::pair<std::string, std::string> curPort;   // requires pair under construction
     bool inExports    = false;      // inside the group-level `export:` sequence
     ClassGroupInstance cur_;        // instance under construction

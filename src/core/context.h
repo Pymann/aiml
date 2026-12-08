@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include "prefab_meta.h"
 #include "clearance.h"
 #include <llvm/IR/LLVMContext.h>
@@ -118,11 +119,11 @@ namespace AIML {
             AccessLevel access = AccessLevel::Public;
             // spec/65 F65-9: level/gateway of the function, taken over from FunctionDecl.
             // -1 = no annotation (NOT level 0, see F65-5/F65-22).
-            int clearance_level  = -1;
-            int clearance_grants = -1;
+            int32_t clearance_level  = -1;
+            int32_t clearance_grants = -1;
             uint64_t version = 1;             // Latest version (updated by visitTopLevel re-def)
             uint64_t compiled_version = 1;    // Version actually compiled into IR (set once in visitFunction)
-            int fptable_index = -1;           // Index in __aiml_fptable / fptable_current (-1 = not in table)
+            int32_t fptable_index = -1;           // Index in __aiml_fptable / fptable_current (-1 = not in table)
             std::string sourceYaml;           // YAML dump of the function AST node (for sys.bundle)
             std::set<std::string> referencedTypes; // User-defined types referenced in the body
             // spec/29_2 §16: user-defined functions that this body CALLS.
@@ -150,7 +151,7 @@ namespace AIML {
         };
 
         struct StructMember {
-            int index;
+            int32_t index;
             llvm::Type* type;
             std::string typeName;
             std::string alias;   // spec/15: externer Name, leer = Feldname
@@ -234,8 +235,8 @@ namespace AIML {
 
             // Hot-Reload: size info for calloc padding
             uint64_t compiled_version = 1; // Version actually compiled into IR (set once, never updated by re-def)
-            int packed_size = 0;   // Actual size of all declared fields (LLVM DataLayout)
-            int padded_size = 0;   // Next power-of-2 of packed_size (allocation size for calloc)
+            int32_t packed_size = 0;   // Actual size of all declared fields (LLVM DataLayout)
+            int32_t padded_size = 0;   // Next power-of-2 of packed_size (allocation size for calloc)
 
             // Mirror: sync/rpc annotations (from model: sync:[...] rpc:[...])
             std::vector<std::string> syncFields;
@@ -390,7 +391,7 @@ namespace AIML {
         return module().getDataLayout().getTypeAllocSize(getExcRecordType());
     }
     // Field of the exception record: 0 = object, 1 = free thunk, 2 = type tag.
-    llvm::Value* excRecordField(llvm::Value* rec, unsigned idx, const char* name = "") {
+    llvm::Value* excRecordField(llvm::Value* rec, uint32_t idx, const char* name = "") {
         return builder.CreateStructGEP(getExcRecordType(), rec, idx, name);
     }
 
@@ -454,7 +455,7 @@ namespace AIML {
         llvm::Value*          addr = nullptr;        // alloca of the owned value-local
         llvm::GlobalVariable* serNodes = nullptr;    // its class's @__aiml_sernodes global
         int32_t               serNodesCount = 0;
-        int                   kind = 0;              // 0 = model (aiml_ser_free_decoded),
+        int32_t                   kind = 0;              // 0 = model (aiml_ser_free_decoded),
                                                      // 1 = string (load char* → aiml_str_decref),
                                                      // 2 = list  (aiml_list_free(addr, elemKind, …)),
                                                      // 3 = map   (aiml_map_free(addr, keyKind, …)),
@@ -463,10 +464,10 @@ namespace AIML {
                                                      // 5 = owned interface fat-pointer box (load {obj,vtable}
                                                      //     → call vtable's trailing __free_<Class> slot on obj)
         llvm::Type*           fatPtrType = nullptr;   // kind 5: AimlFatPtr_<Iface> struct type (GEP obj/vtable)
-        int                   ifaceMethodCount = 0;   // kind 5: interface method count = free-slot index
-        int                   elemKind = 0;          // kind 2: 0=scalar,1=string,2=model. kind 3: VALUE kind
+        int32_t                   ifaceMethodCount = 0;   // kind 5: interface method count = free-slot index
+        int32_t                   elemKind = 0;          // kind 2: 0=scalar,1=string,2=model. kind 3: VALUE kind
         int64_t               elemSize = 0;          // kind 2 elemKind 2: elem stride. kind 3: VALUE stride
-        int                   keyKind = 0;           // kind 3: key kind (0 = scalar, 1 = string)
+        int32_t                   keyKind = 0;           // kind 3: key kind (0 = scalar, 1 = string)
         int64_t               keyStride = 0;         // kind 3: key element stride
         AIML::AST::OwnershipId ownershipId = AIML::AST::NoOwnership;  // spec/61 §4: owning slot (mayDrop-gated)
         // spec/61 §7 managed string local (kind 1): the slot invariant is "null | one owned RC ref".
@@ -556,9 +557,9 @@ namespace AIML {
     // functions.  density 1/2/3 = low/medium/high.  seed drives the per-site
     // randomness (0 = pick a fixed default).  A function opts in with
     // `decorator: [obfuscate]` and out with `decorator: [no_obfuscate]` (spec/55).
-    int      obfuscateLevel   = 0;
+    int32_t      obfuscateLevel   = 0;
     uint64_t obfuscateSeed    = 0;
-    int      obfuscateDensity = 2;
+    int32_t      obfuscateDensity = 2;
 
     // spec/04_1 §3 + §7a: the type a written-out real literal is BUILT in, set by the context
     // that is about to consume it (an f64 decl, return, parameter or store).  nullptr = no
@@ -687,7 +688,7 @@ namespace AIML {
     };
     struct CascadeNodeInfo {
         std::string name;
-        int         id = -1;
+        int32_t         id = -1;
         std::string label;
         std::vector<CascadeFieldInfo> fields;
     };
@@ -852,7 +853,7 @@ namespace AIML {
     // Source location tracking for log.* calls (Spec 46)
     std::string currentSourceFile;   // Relative path of file being compiled
     std::string currentFunctionName; // Name of the function/method currently being compiled
-    int         currentLine = -1;    // 1-based line of the statement being compiled (-1 = unknown)
+    int32_t         currentLine = -1;    // 1-based line of the statement being compiled (-1 = unknown)
     // Decorator list of the function currently being compiled (spec/55).
     // Set at visitFunction entry, restored at exit.  Empty vector = plain fn.
     std::vector<std::string> currentFunctionDecorators;
@@ -895,13 +896,13 @@ namespace AIML {
         if (currentSourceFile.empty()) { return ""; }
         std::string loc = currentSourceFile;
         if (node.IsDefined()) {
-            const int ln = node.Mark().line;
+            const int32_t ln = node.Mark().line;
             if (ln >= 0) {
                 /* file:line:col — the column was already available in Mark() and was
                  * never printed, so a tool could only map a finding to the
                  * line, not to the token (cosmos spec/98 F98-9). */
                 loc += ":" + std::to_string(ln + 1);
-                const int cl = node.Mark().column;
+                const int32_t cl = node.Mark().column;
                 if (cl >= 0) { loc += ":" + std::to_string(cl + 1); }
                 return loc + ": ";
             }
@@ -924,7 +925,7 @@ namespace AIML {
     // the END of the file.  A diagnostic that names the wrong line costs exactly
     // the time it was meant to save (measured 2026-10-15 on the prefab child check:
     // location line 29, reported line 120 = last line).
-    std::string fmtLoc(const YAML::Node& node, int fallbackLine) const {
+    std::string fmtLoc(const YAML::Node& node, int32_t fallbackLine) const {
         return fmtLoc(node, fallbackLine, -1);
     }
 
@@ -932,8 +933,8 @@ namespace AIML {
     // sourceLine AND sourceColumn (set where capturedLine is set).  Without
     // the column fallback every check that runs over an AST node without a
     // YAML mark reported column 0 -- that was the "column is partial" item.
-    std::string fmtLoc(const YAML::Node& node, int fallbackLine,
-                       int fallbackColumn) const {
+    std::string fmtLoc(const YAML::Node& node, int32_t fallbackLine,
+                       int32_t fallbackColumn) const {
         if (node.IsDefined() && node.Mark().line >= 0) { return fmtLoc(node); }
         if (!currentSourceFile.empty() && fallbackLine > 0) {
             std::string loc = currentSourceFile + ":" + std::to_string(fallbackLine);
@@ -950,7 +951,7 @@ namespace AIML {
     // `kind` describes the role for the diagnostic (e.g. "variable", "argument").
     bool validateIdentifier(const std::string& name, const std::string& kind,
                             const YAML::Node& srcNode,
-                            int fallbackLine = -1, int fallbackColumn = -1) const {
+                            int32_t fallbackLine = -1, int32_t fallbackColumn = -1) const {
         if (name.size() >= 3) { return true; }
         // Empty names indicate a parser bug, reported elsewhere — don't double-log.
         if (name.empty()) { return true; }
@@ -977,7 +978,7 @@ namespace AIML {
     }
 
     // Hot-Reload: next free fptable slot index (incremented in visitFunction)
-    int fptable_next_index = 0;
+    int32_t fptable_next_index = 0;
 
     // When non-empty, name of the function/class currently being compiled.
     // getLLVMType uses this to record transitive type dependencies for sys.bundle.

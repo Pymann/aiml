@@ -25,7 +25,7 @@ namespace MapImpl {
         return llvm::StructType::get(ctx.context, members);
     }
 
-    void initMap(CompilerContext& ctx, llvm::Value* mapPtr, llvm::Type* keyType, llvm::Type* valType, int initialCapacity) {
+    void initMap(CompilerContext& ctx, llvm::Value* mapPtr, llvm::Type* keyType, llvm::Type* valType, int32_t initialCapacity) {
         llvm::StructType* const structType = getMapStructType(ctx, keyType, valType);
         
         // Use the actual type of mapPtr if it is a pointer to a struct
@@ -130,7 +130,7 @@ namespace MapImpl {
 
     // Release the value stored in valSlot per relKind (see map_impl.h).
     static void releaseValSlot(CompilerContext& ctx, llvm::Value* valSlot, llvm::Type* valType,
-                               llvm::Value* relDesc, int relN, int relKind) {
+                               llvm::Value* relDesc, int32_t relN, int32_t relKind) {
         if (relKind == 0 || (relDesc == nullptr && relKind != 3 && relKind != 6)) { return; }
         auto* const i8p = llvm::PointerType::get(ctx.context, 0);
         if (relKind == 6) {   // owning interface fat pointer {obj, vtable}
@@ -164,7 +164,7 @@ namespace MapImpl {
     }
 
     void put(CompilerContext& ctx, llvm::Value* mapPtr, llvm::Value* keyVal, llvm::Value* valVal, llvm::StructType* mapType, bool valIsString,
-             llvm::Value* relDesc, int relN, int relKind) {
+             llvm::Value* relDesc, int32_t relN, int32_t relKind) {
         // Implement Put (Linear Scan)
         llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(mapType, mapPtr, 0, "sizePtr");
         llvm::Value* const capPtr = ctx.builder.CreateStructGEP(mapType, mapPtr, 1, "capPtr");
@@ -402,7 +402,7 @@ namespace MapImpl {
     // key and value.  `map` had no `clear` until 2026-11-01 (backlog item 8).
     void clear(CompilerContext& ctx, llvm::Value* mapPtr, llvm::Type* keyType, llvm::Type* valType,
                llvm::StructType* mapType, bool keyIsString, bool valIsString,
-               llvm::Value* relDesc, int relN, int relKind) {
+               llvm::Value* relDesc, int32_t relN, int32_t relKind) {
         llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(mapType, mapPtr, 0, "clr_sizePtr");
         llvm::Value* const sizeVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), sizePtr);
         llvm::Value* const keysPtr = ctx.builder.CreateLoad(llvm::PointerType::get(ctx.context, 0),
@@ -440,7 +440,7 @@ namespace MapImpl {
     }
 
     void remove(CompilerContext& ctx, llvm::Value* mapPtr, llvm::Value* keyVal, llvm::Type* valType, llvm::StructType* mapType, bool valIsString,
-                llvm::Value* relDesc, int relN, int relKind) {
+                llvm::Value* relDesc, int32_t relN, int32_t relKind) {
         llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(mapType, mapPtr, 0, "sizePtr");
         llvm::Value* const sizeVal = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), sizePtr);
         

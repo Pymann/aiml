@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,7 +17,7 @@ class PrefabBuilder : public StateHandler {
     bool expectingKey = false;
     bool insideChildren = false;
     bool insideChildObj = false;
-    int mapDepth = 0;
+    int32_t mapDepth = 0;
 
     // Current child being parsed
     PrefabChildInfo currentChild;

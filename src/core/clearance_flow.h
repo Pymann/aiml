@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 // spec/65 §4 — flow check over the call edges (F65-9), OPT-IN (F65-17).
 //
 // The call site alone does not decide: if a function open to everyone internally
@@ -28,13 +29,13 @@ inline bool flowCheckEnabled() {
 }
 
 // F65-5: without an annotation level 0 applies — the closed end.
-inline int effLevel(int level) { return level < 0 ? 0 : level; }
+inline int32_t effLevel(int32_t level) { return level < 0 ? 0 : level; }
 
 // A node of the call graph, as the compiler already keeps it
 // (FunctionInfo::referencedFuncs, spec/29_2 §16).
 struct FlowNode {
-    int level  = -1;                  // -1 = no annotation
-    int grants = -1;                  // -1 = no gateway
+    int32_t level  = -1;                  // -1 = no annotation
+    int32_t grants = -1;                  // -1 = no gateway
     std::set<std::string> calls;      // gerufene benutzerdefinierte Funktionen
 };
 
@@ -73,16 +74,16 @@ inline std::string callerPath(const std::map<std::string, FlowNode>& g,
 
 // F65-9.  Returns the number of violations; each one is a hard error,
 // because it is a defect of the HOST's API surface, not of the script.
-inline int checkFlow(const std::map<std::string, FlowNode>& graph) {
-    int bad = 0;
+inline int32_t checkFlow(const std::map<std::string, FlowNode>& graph) {
+    int32_t bad = 0;
     for (const auto& [from, node] : graph) {
-        const int lvFrom = effLevel(node.level);
+        const int32_t lvFrom = effLevel(node.level);
         // `grants` lowers the barrier WITHIN this body (F65-10).
-        const int floor = (node.grants >= 0 && node.grants < lvFrom) ? node.grants : lvFrom;
+        const int32_t floor = (node.grants >= 0 && node.grants < lvFrom) ? node.grants : lvFrom;
         for (const auto& to : node.calls) {
             auto it = graph.find(to);
             if (it == graph.end()) { continue; }          // unknown: do not report here
-            const int lvTo = effLevel(it->second.level);
+            const int32_t lvTo = effLevel(it->second.level);
             if (lvTo >= floor) { continue; }
             ++bad;
             LOG_ERROR("clearance-flow: `" + from + "` (level " + std::to_string(lvFrom) +

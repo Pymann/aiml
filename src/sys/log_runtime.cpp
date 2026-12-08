@@ -34,7 +34,7 @@ static bool stderr_is_tty() {
     return g_stderr_tty == 1;
 }
 
-static const char* level_tag(int lvl) {
+static const char* level_tag(int32_t lvl) {
     switch (lvl) {
         case LVL_VERBOSE: return "VERBOSE";
         case LVL_DEBUG:   return "DEBUG";
@@ -49,7 +49,7 @@ static const char* level_tag(int lvl) {
 }
 
 /* ANSI color codes */
-static const char* level_color(int lvl) {
+static const char* level_color(int32_t lvl) {
     switch (lvl) {
         case LVL_VERBOSE: return "\033" "[90m";        /* dark gray  */
         case LVL_DEBUG:   return "\033" "[36m";        /* cyan       */
@@ -63,7 +63,7 @@ static const char* level_color(int lvl) {
     }
 }
 
-static void emit(int lvl, const char* msg, const char* loc) {
+static void emit(int32_t lvl, const char* msg, const char* loc) {
     /* Timestamp */
     const time_t now = time(nullptr);
     struct tm tm_buf;
@@ -92,7 +92,7 @@ static void emit(int lvl, const char* msg, const char* loc) {
 
 /* ── Filterable levels ───────────────────────────────────────────────────── */
 
-static inline void log_filtered(int lvl, const char* msg, const char* loc) {
+static inline void log_filtered(int32_t lvl, const char* msg, const char* loc) {
     if (lvl >= g_threshold) { emit(lvl, msg, loc); }
 }
 
@@ -145,24 +145,24 @@ struct TraceEvent {
     char          note[24]; /* short inline note (copied)                      */
 };
 
-constexpr int TRACE_RING = 1024;
+constexpr int32_t TRACE_RING = 1024;
 
 std::mutex               g_trace_mutex;
 TraceEvent               g_trace_ring[TRACE_RING];
 unsigned long            g_trace_next = 0;     /* write cursor (mod TRACE_RING) */
 std::atomic<unsigned long> g_trace_seq{0};
 
-int compute_trace_level() {
+int32_t compute_trace_level() {
     const char* const v = getenv("AIML_MODEL_TRACE");
     if (v == nullptr || v[0] == 0) { return 0; }
-    const int n = atoi(v);
+    const int32_t n = atoi(v);
     return n > 0 ? n : (strcmp(v, "0") == 0 ? 0 : 1);
 }
 
 } // namespace
 
-extern "C" int aiml_trace_level(void) {
-    static int cached = compute_trace_level();   /* thread-safe init (C++11)   */
+extern "C" int32_t aiml_trace_level(void) {
+    static int32_t cached = compute_trace_level();   /* thread-safe init (C++11)   */
     return cached;
 }
 

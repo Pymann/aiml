@@ -264,8 +264,8 @@ void coerceOrStoreFieldDefault(CompilerContext& ctx,
 
     if (targetTy != nullptr && targetTy != storeVal->getType()) {
         if (targetTy->isIntegerTy() && storeVal->getType()->isIntegerTy()) {
-            const unsigned dstBits = targetTy->getIntegerBitWidth();
-            const unsigned srcBits = storeVal->getType()->getIntegerBitWidth();
+            const uint32_t dstBits = targetTy->getIntegerBitWidth();
+            const uint32_t srcBits = storeVal->getType()->getIntegerBitWidth();
             if (dstBits < srcBits) {
                 storeVal = ctx.builder.CreateTrunc(storeVal, targetTy, "default_trunc");
             }
@@ -518,9 +518,9 @@ void Compiler::visitStatement(Stmt* stmt) {
 // AIML_TRACE_SYMBOL lifetime-value tracing (defined below, used by decl/set/drop).
 static bool aimlTraceSymbol(const std::string& name);
 static void emitSymbolValueTrace(CompilerContext& ctx, const char* phase, const std::string& name,
-                                 int kind, const std::string& typeName, llvm::Value* addr);
+                                 int32_t kind, const std::string& typeName, llvm::Value* addr);
 // Map a declared type name to the trace "kind": 1=string, 2=list, 3=map, 0=model, -1=skip(scalar).
-static int aimlTraceKind(CompilerContext& ctx, const std::string& tn) {
+static int32_t aimlTraceKind(CompilerContext& ctx, const std::string& tn) {
     if (tn == "string") { return 1; }
     if (tn.rfind("list<", 0) == 0) { return 2; }
     if (tn.rfind("map<", 0) == 0) { return 3; }
@@ -547,7 +547,7 @@ static int aimlTraceKind(CompilerContext& ctx, const std::string& tn) {
 // emitListHandleDecl below (kept in sync); used by clear()/discarded-pop() so mid-lifetime element
 // release agrees with the scope-drop. Does NOT compute the LLVM elem type (callers that need it
 // resolve it separately).
-void Compiler::classifyListElem(const std::string& elemName, int& elemKind, int64_t& elemSize,
+void Compiler::classifyListElem(const std::string& elemName, int32_t& elemKind, int64_t& elemSize,
                                 llvm::GlobalVariable*& serNodes, int32_t& serNodesCount) {
     // spec/61 §5.7: pointer-sized slots stride with ctx.ptrStride() (4 on wasm32),
     // never with a literal 8 — that cost the WASM client (2026-10-15).
@@ -580,7 +580,7 @@ void Compiler::classifyListElem(const std::string& elemName, int& elemKind, int6
     } else if (ctx.memV3 && ctx.isMemV3ContainerHandle(elemName)) {
         elemKind = 5;
         elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getPointerSize());
-        int nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = static_cast<int32_t>(nc);
+        int32_t nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = static_cast<int32_t>(nc);
     } else {
         auto ci = ctx.classes.find(elemName);
         if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar != nullptr && ci->second.type != nullptr) {
@@ -808,7 +808,7 @@ void Compiler::releaseContainerHandle(llvm::Value* handle, const std::string& ty
 void Compiler::releaseContainerCopyTemp(llvm::Value* tempSlot, bool tempOwned, const std::string& typeName) {
     if (tempSlot == nullptr || !tempOwned) { return; }
     llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
-    int nc = 0; llvm::GlobalVariable* const d = elemHandleSerNodes(typeName, nc);
+    int32_t nc = 0; llvm::GlobalVariable* const d = elemHandleSerNodes(typeName, nc);
     if (d != nullptr) { static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
                {i8p, i8p, ctx.builder.getInt32Ty()}), { tempSlot, d, ctx.builder.getInt32(nc) })); }
 }
@@ -875,7 +875,7 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
     // Element classification (mirrors the list scope-drop logic below).
     std::string elemName = isCascade ? std::string("i32")
         : decl->typeName.substr(5, decl->typeName.length() - 6);
-    int elemKind; int64_t elemSize; llvm::GlobalVariable* serNodes = nullptr; int32_t serNodesCount = 0;
+    int32_t elemKind; int64_t elemSize; llvm::GlobalVariable* serNodes = nullptr; int32_t serNodesCount = 0;
     llvm::Type* elemTy;
     if (elemName == "string") {
         elemKind = 1; elemSize = ctx.ptrStride();     // spec/61 §5.7
@@ -929,7 +929,7 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
         // decref the inner handle, recursively freeing at its rc 0).
         elemKind = 5;
         elemSize = static_cast<int64_t>(ctx.module().getDataLayout().getPointerSize());
-        int nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = static_cast<int32_t>(nc);
+        int32_t nc = 0; serNodes = elemHandleSerNodes(elemName, nc); serNodesCount = static_cast<int32_t>(nc);
         elemTy = i8p;
     } else {
         auto ci = ctx.classes.find(elemName);
@@ -1174,7 +1174,7 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
 // (incref); { copy: M } → independent-spine map; scope-exit decref (kind 3, isListHandle→map).
 // spec/61 §5: key/value release classification of a map<K:V> handle (copy + drop descriptors).
 void Compiler::classifyMapKV(const std::string& kName, const std::string& vName, llvm::Type* kTy, llvm::Type* vTyRaw,
-                             int& keyKind, int64_t& keyStride, int& valKind, int64_t& valStride,
+                             int32_t& keyKind, int64_t& keyStride, int32_t& valKind, int64_t& valStride,
                              llvm::GlobalVariable*& valNodes, int32_t& valNodesCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     keyKind = (kName == "string") ? 1 : 0;
@@ -1266,7 +1266,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
     if (vTyRaw == nullptr) { vTyRaw = i32Ty; }
     llvm::DataLayout dl(ctx.module().getDataLayout());
 
-    int keyKind; int64_t keyStride; int valKind; int64_t valStride;
+    int32_t keyKind; int64_t keyStride; int32_t valKind; int64_t valStride;
     llvm::GlobalVariable* valNodes = nullptr; int32_t valNodesCount = 0;
     classifyMapKV(kName, vName, kTy, vTyRaw, keyKind, keyStride, valKind, valStride, valNodes, valNodesCount);
 
@@ -1369,7 +1369,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
         // was empty at runtime (deck_limit_tbl.contains → 0; legacy/OFF populated it, memV3 did not).
         // Populate the fresh handle with one put per entry, mirroring the inline path (line ~1594).
         auto* const dictLit = dynamic_cast<DictLiteralExpr*>(iv);
-        int initCap = 4;
+        int32_t initCap = 4;
         if (dictLit != nullptr && static_cast<int>(dictLit->entriesExpr.size()) > initCap) { initCap = static_cast<int>(dictLit->entriesExpr.size()); }
         MapImpl::initMap(ctx, handle, kTy, vTyRaw, initCap);
         if (dictLit != nullptr && !dictLit->entriesExpr.empty()) {
@@ -1439,7 +1439,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
         sd.serNodesCount = valNodesCount;
         if (ctx.memV3 && ctx.isMemV3ContainerHandle(vName)) {
             // spec/61 §5.7 outer drop: decref each nested container value via its handle-rooted descriptor.
-            int nc = 0;
+            int32_t nc = 0;
             if (llvm::GlobalVariable* const hd = elemHandleSerNodes(vName, nc)) {
                 sd.elemKind = 2; sd.elemSize = valStride; sd.serNodes = hd; sd.serNodesCount = nc;
             }
@@ -2708,7 +2708,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 // limit, fields of the source were set up fresh and arrived
                 // empty (icon_path, outcome_tags -- measured 2026-11-21 in the
                 // datacreatures gate).
-                unsigned ownFrom = 0;
+                uint32_t ownFrom = 0;
                 for (const auto& [sm_name, sm] : srcIt->second.members) {
                     if (sm.index + 1 > ownFrom) { ownFrom = (unsigned)(sm.index + 1); }
                 }
@@ -3075,8 +3075,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                         llvm::Type* const targetTy = ctx.getLLVMType(decl->typeName);
                         if (targetTy != nullptr && targetTy != sv->getType()) {
                             if (targetTy->isIntegerTy() && sv->getType()->isIntegerTy()) {
-                                const unsigned dstBits = targetTy->getIntegerBitWidth();
-                                const unsigned srcBits = sv->getType()->getIntegerBitWidth();
+                                const uint32_t dstBits = targetTy->getIntegerBitWidth();
+                                const uint32_t srcBits = sv->getType()->getIntegerBitWidth();
                                 if (dstBits < srcBits) {
                                     initVal = ctx.ir_gen->wrap(ctx.builder.CreateTrunc(sv, targetTy, "trunc_narrow"));
                                 }
@@ -3129,7 +3129,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
     // AIML_TRACE_SYMBOL: log the symbol's value at declaration (birth of its lifetime).
     if (aimlTraceSymbol(decl->varName)) {
         auto sit = ctx.symbol_table.find(decl->varName);
-        const int kind = aimlTraceKind(ctx, decl->typeName);
+        const int32_t kind = aimlTraceKind(ctx, decl->typeName);
         if (kind >= 0 && sit != ctx.symbol_table.end() && sit->second.ir_alloca_inst != nullptr) {
             llvm::Value* const a = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sit->second.ir_alloca_inst));
             ctx.traceDeclarationSites[a] = ctx.fmtLoc();
@@ -3168,7 +3168,7 @@ static std::string scalarStoreMismatch(CompilerContext& ctx,
 
 // True if `derived` is `base` or transitively inherits from it (parentName chain).
 static bool modelIsAncestor(CompilerContext& ctx, std::string derived, const std::string& base) {
-    int guard = 0;
+    int32_t guard = 0;
     while (!derived.empty() && guard++ < 64) {
         if (derived == base) { return true; }
         auto it = ctx.classes.find(derived);
@@ -3459,7 +3459,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             freshBox = ctx.ownsReturnMatches(sn, bs != nullptr ? bs->typeName : "");
         }
         if (boxDrop != nullptr && freshBox) {
-            llvm::Value* const bnodes = boxDrop->serNodes; const int bnc = boxDrop->serNodesCount;
+            llvm::Value* const bnodes = boxDrop->serNodes; const int32_t bnc = boxDrop->serNodesCount;
             IRValue* const nv = visitExpression(setStmt->value.get());
             llvm::Value* const newP = nv != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(nv)) : nullptr;
             if (newP != nullptr && newP->getType()->isPointerTy()) {
@@ -4047,7 +4047,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     std::string en = sym->typeName.rfind("cascade<",0)==0 ? "i32" : sym->typeName.substr(5, sym->typeName.size()-6);
                     // spec/61 §5.5: release the old elements by their class (value models with heap
                     // fields included — elemKind 2 + descriptor), exactly like the scope drop.
-                    int ek = 0; int64_t es = 8; llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
+                    int32_t ek = 0; int64_t es = 8; llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
                     classifyListElem(en, ek, es, sn, snc);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_release", ctx.builder.getVoidTy(), {i8p, i32Ty, i64Ty, i8p, i32Ty}),
                         { oldH, ctx.builder.getInt32(ek), ctx.builder.getInt64(es), sn != nullptr ? static_cast<llvm::Value*>(sn) : nullp, ctx.builder.getInt32(snc) }));
@@ -4056,7 +4056,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     const size_t col = inr.find(':');
                     std::string kn = col==std::string::npos?inr:inr.substr(0,col);
                     std::string vn = col==std::string::npos?std::string("i32"):inr.substr(col+1);
-                    const int kk = (kn=="string")?1:0; const int vk = (vn=="string")?1:(ctx.isRefcountModel(vn)?3:0);
+                    const int32_t kk = (kn=="string")?1:0; const int32_t vk = (vn=="string")?1:(ctx.isRefcountModel(vn)?3:0);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_release", ctx.builder.getVoidTy(), {i8p, i32Ty, i64Ty, i32Ty, i64Ty, i8p, i32Ty}),
                         { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(8), ctx.builder.getInt32(vk), ctx.builder.getInt64(8), nullp, ctx.builder.getInt32(0) }));
                 }
@@ -4209,8 +4209,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 llvm::Type* const targetTy = ctx.getLLVMType(sym->typeName);
                 if (targetTy != nullptr && targetTy != sv->getType()) {
                     if (targetTy->isIntegerTy() && sv->getType()->isIntegerTy()) {
-                        const unsigned dstBits = targetTy->getIntegerBitWidth();
-                        const unsigned srcBits = sv->getType()->getIntegerBitWidth();
+                        const uint32_t dstBits = targetTy->getIntegerBitWidth();
+                        const uint32_t srcBits = sv->getType()->getIntegerBitWidth();
                         if (dstBits < srcBits) {
                             val = ctx.ir_gen->wrap(ctx.builder.CreateTrunc(sv, targetTy, "trunc_narrow"));
                         }
@@ -4543,7 +4543,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                                 ctx.builder.getVoidTy(), {i8p}), {newH}));
                         }
                         if (ctx.lifetimeDropsEnabled) {
-                            int nc = 0;
+                            int32_t nc = 0;
                             llvm::GlobalVariable* const descriptor = elemHandleSerNodes(finalTypeName, nc);
                             if (descriptor == nullptr) {
                                 LOG_ERROR(ctx.fmtLoc() + "Missing container release descriptor: " + finalTypeName);
@@ -4590,8 +4590,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     if (sv != nullptr && sv->getType()->isIntegerTy()) {
                         llvm::Type* const targetTy = ctx.getLLVMType(finalTypeName);
                         if (targetTy != nullptr && targetTy->isIntegerTy() && targetTy != sv->getType()) {
-                            const unsigned dstBits = targetTy->getIntegerBitWidth();
-                            const unsigned srcBits = sv->getType()->getIntegerBitWidth();
+                            const uint32_t dstBits = targetTy->getIntegerBitWidth();
+                            const uint32_t srcBits = sv->getType()->getIntegerBitWidth();
                             if (dstBits < srcBits) {
                                 val = ctx.ir_gen->wrap(ctx.builder.CreateTrunc(sv, targetTy, "trunc_member"));
                             }
@@ -5916,7 +5916,7 @@ static bool aimlTraceSymbol(const std::string& name) {
 // DROP). string → its content; list/map → element count + address; model → address. Lets you
 // watch a symbol's value from birth until it is dropped/cleaned up (find poison / premature free).
 static void emitSymbolValueTrace(CompilerContext& ctx, const char* phase, const std::string& name,
-                                 int kind, const std::string& typeName, llvm::Value* addr) {
+                                 int32_t kind, const std::string& typeName, llvm::Value* addr) {
     if (addr == nullptr) { return; }
     llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
     llvm::FunctionType* const pfTy = llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p}, /*varArg=*/true);
@@ -6003,7 +6003,7 @@ static void traceSymbolTarget(CompilerContext& ctx, const char* phase, const std
         tn = member->second.typeName;
         dot = next;
     }
-    const int kind = aimlTraceKind(ctx, tn);
+    const int32_t kind = aimlTraceKind(ctx, tn);
     if (kind >= 0) { emitSymbolValueTrace(ctx, phase, target, kind, tn, addr); }
 }
 
@@ -6518,7 +6518,7 @@ void Compiler::visitTry(TryStmt* tryStmt) {
         out.insert(base);
         for (const auto& kv : ctx.classes) {
             std::string cur = kv.second.parentName;
-            for (int guard = 0; !cur.empty() && guard < 32; ++guard) {
+            for (int32_t guard = 0; !cur.empty() && guard < 32; ++guard) {
                 if (cur == base) { out.insert(kv.first); break; }
                 auto it = ctx.classes.find(cur);
                 if (it == ctx.classes.end()) { break; }
@@ -7006,7 +7006,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_release", ctx.builder.getVoidTy(), {p8}), { oldH }));
                 } else if (kind == "list") {
                     std::string en = fldTypeName.substr(5, fldTypeName.size() - 6);
-                    int ek = 0; int64_t es = 8; llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
+                    int32_t ek = 0; int64_t es = 8; llvm::GlobalVariable* sn = nullptr; int32_t snc = 0;
                     classifyListElem(en, ek, es, sn, snc);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_release", ctx.builder.getVoidTy(), {p8, i32Ty, i64Ty, p8, i32Ty}),
                         { oldH, ctx.builder.getInt32(ek), ctx.builder.getInt64(es), sn != nullptr ? static_cast<llvm::Value*>(sn) : nullp, ctx.builder.getInt32(snc) }));
@@ -7015,8 +7015,8 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                     const size_t col = inr.find(':');
                     std::string kn = col == std::string::npos ? inr : inr.substr(0, col);
                     std::string vn = col == std::string::npos ? std::string("i32") : inr.substr(col + 1);
-                    const int kk = (kn == "string") ? 1 : 0;
-                    const int vk = (vn == "string") ? 1 : (ctx.isRefcountModel(vn) ? 3 : 0);
+                    const int32_t kk = (kn == "string") ? 1 : 0;
+                    const int32_t vk = (vn == "string") ? 1 : (ctx.isRefcountModel(vn) ? 3 : 0);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_release", ctx.builder.getVoidTy(), {p8, i32Ty, i64Ty, i32Ty, i64Ty, p8, i32Ty}),
                         { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(8), ctx.builder.getInt32(vk), ctx.builder.getInt64(8), nullp, ctx.builder.getInt32(0) }));
                 }
@@ -7103,7 +7103,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                 static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { newHp }));
             }
             if (ctx.lifetimeDropsEnabled) {
-                int nc = 0; llvm::GlobalVariable* const ed = elemHandleSerNodes(elemName, nc);
+                int32_t nc = 0; llvm::GlobalVariable* const ed = elemHandleSerNodes(elemName, nc);
                 if (ed != nullptr) {
                     llvm::Function* const dfree = ctx.getFunction("aiml_ser_free_decoded",
                         ctx.builder.getVoidTy(), {i8p, i8p, ctx.builder.getInt32Ty()});
@@ -7327,7 +7327,7 @@ void Compiler::visitStoreStmt(StoreStmt* st) {
     }
     // Determine innermost pointed-to type by stripping `depth` `ptr<...>`/`ref<...>`-layers.
     std::string remaining = sym->typeName;
-    for (int i = 0; i < st->depth; ++i) {
+    for (int32_t i = 0; i < st->depth; ++i) {
         if (!isPtrLike(remaining)) {
             LOG_ERROR(ctx.fmtLoc() + "store: depth=" + std::to_string(st->depth)
                       + " exceeds pointer nesting of '" + sym->typeName + "'");
@@ -7374,7 +7374,7 @@ void Compiler::visitStoreStmt(StoreStmt* st) {
     llvm::Value* cur = sym->ir_alloca_inst
         ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst))
         : sym->alloca_inst;
-    for (int i = 0; i < st->depth; ++i) {
+    for (int32_t i = 0; i < st->depth; ++i) {
         cur = ctx.builder.CreateLoad(ptrTy, cur, "store_chain_" + std::to_string(i));
     }
 

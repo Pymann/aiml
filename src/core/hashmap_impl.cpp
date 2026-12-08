@@ -213,7 +213,7 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
         llvm::Type* elemTy = k.key == 0 ? ptr
             : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(k.keyName)));
         if (elemTy == nullptr) { elemTy = i64; }
-        const int elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
+        const int32_t elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
         if (elemSize != 4 && elemSize != 8) {
             LOG_ERROR(ctx.fmtLoc() + "hashmap.keys: key type '" + k.keyName + "' needs i32 or i64");
             return nullptr;

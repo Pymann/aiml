@@ -18,6 +18,6 @@ namespace aiml {
 // density: 1 = low, 2 = medium, 3 = high (F73-17).  seed drives all random
 // choices so a build is reproducible and two seeds diverge (F73-4, F73-16).
 void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
-                       uint64_t seed, int level, int density);
+                       uint64_t seed, int32_t level, int32_t density);
 
 } // namespace aiml

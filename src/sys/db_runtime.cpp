@@ -136,8 +136,8 @@ struct AimlStore {
 
     // ── Persistent mode (WAL + mmap) ─────────────────────────────────────────
     bool     persistent = false;
-    int      db_fd  = -1;
-    int      wal_fd = -1;
+    int32_t      db_fd  = -1;
+    int32_t      wal_fd = -1;
     void*    mmap_ptr  = nullptr;
     size_t   mmap_size = 0;
     uint8_t* data_ptr   = nullptr;   // mmap_ptr + sizeof(AimlDbHeader)
@@ -186,7 +186,7 @@ struct AimlKv {
     std::unordered_map<std::string, std::list<std::string>::iterator> decoded_lru_pos;
     // Persistence (WAL)
     bool        persistent = false;
-    int         wal_fd     = -1;
+    int32_t         wal_fd     = -1;
     std::string wal_path;
     // ── mmap backing (step 2) ───────────────────────────────────────────────
     void*       wal_mmap      = nullptr;   // base pointer (initial KV_MMAP_RESERVE_INITIAL)
@@ -216,7 +216,7 @@ struct AimlVecStore {
     std::vector<float>       norms;       // precomputed L2 norm per embedding
     // Persist fields
     bool        persistent = false;
-    int         wal_fd     = -1;
+    int32_t         wal_fd     = -1;
     std::string wal_path;
     std::mutex  mtx;
 };
@@ -244,7 +244,7 @@ struct AimlTimeSeries {
     int32_t              count = 0;
     // Persistence (binary log)
     bool        persistent = false;
-    int         log_fd     = -1;
+    int32_t         log_fd     = -1;
     std::string log_path;
 };
 
@@ -304,7 +304,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 // value.  Save/restore makes it nesting-safe (e.g. kv_set → store_wal_write).
 // The guard makes stale on-disk blobs (written by an incompatible struct layout)
 // fail with a clear diagnostic instead of decoding as garbage → SIGSEGV.
-namespace { struct SerGuardOn { int prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { aiml_ser_set_guard(prev); } }; }
+namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { aiml_ser_set_guard(prev); } }; }
 
 static void store_wal_write(AimlStore* s, uint8_t op, int32_t id, const void* data) {
     SerGuardOn _sg_;
@@ -551,7 +551,7 @@ static std::unordered_map<std::string, AimlTimeSeries*>& g_non_persist_ts_by_nam
 
 static int32_t store_col_insert(AimlStore* s, const void* elem) {
     const uint8_t* const src = static_cast<const uint8_t*>(elem);
-    for (int i = 0; i < s->n_fields; i++) {
+    for (int32_t i = 0; i < s->n_fields; i++) {
         const uint8_t* const fsrc = src + s->col_field_offsets[i];
         s->col_data[i].insert(s->col_data[i].end(), fsrc, fsrc + s->col_field_sizes[i]);
     }
@@ -565,7 +565,7 @@ static void* store_col_get(AimlStore* s, int32_t idx) {
     if (idx < 0 || idx >= s->total) { return nullptr; }
     if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return nullptr; }
     s->view_buf.resize(static_cast<size_t>(s->elem_size));
-    for (int i = 0; i < s->n_fields; i++) {
+    for (int32_t i = 0; i < s->n_fields; i++) {
         memcpy(s->view_buf.data() + s->col_field_offsets[i],
                s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
                static_cast<size_t>(s->col_field_sizes[i]));
@@ -758,7 +758,7 @@ extern "C" void* aiml_db_store_open_col(const char* name, const char* type_name,
     s->col_data.resize(n_fields);
 
     int32_t offset = 0;
-    for (int i = 0; i < n_fields; i++) {
+    for (int32_t i = 0; i < n_fields; i++) {
         s->col_field_sizes.push_back(field_sizes[i]);
         s->col_field_offsets.push_back(offset);
         offset += field_sizes[i];
@@ -1354,7 +1354,7 @@ static void kv_wal_replay(AimlKv* kv, size_t from = 0);  // forward decl
 
 // Write a fresh header to an empty WAL file. fd is left positioned right
 // after the header. Returns true on success.
-static bool kv_wal_init_header(int fd, bool typed, int64_t val_size) {
+static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     AimlKvWalHeader hdr = {};
     memcpy(hdr.magic, KV_WAL_MAGIC, 8);
     hdr.version  = KV_WAL_VERSION;
@@ -1371,7 +1371,7 @@ static bool kv_wal_init_header(int fd, bool typed, int64_t val_size) {
 // Validate the header of an existing WAL file. On magic/version mismatch,
 // prints a fatal message and exits — old-format files are unrecoverable.
 // Returns true if the header is well-formed.
-static bool kv_wal_check_header(int fd, const std::string& path,
+static bool kv_wal_check_header(int32_t fd, const std::string& path,
                                 bool want_typed, int64_t want_val_size) {
     AimlKvWalHeader hdr;
     if (lseek(fd, 0, SEEK_SET) < 0) { return false; }
@@ -1420,9 +1420,9 @@ static bool kv_wal_check_header(int fd, const std::string& path,
 // Open a KV WAL file and either initialize a fresh header (empty file) or
 // validate an existing one. Returns fd on success, -1 if open() itself
 // failed. On header-mismatch this function does not return — it _exit()s.
-static int kv_wal_open_with_header(const std::string& path, bool typed,
+static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
                                     int64_t val_size) {
-    const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    const int32_t fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
     struct stat st;
     if (fstat(fd, &st) != 0) { close(fd); return -1; }
@@ -1452,9 +1452,9 @@ static void kv_sidx_unlink_all(AimlKv* kv);
 // Lexicographic like std::string: common part, then the length.  Must
 // match the sort order used when writing, otherwise the binary search finds
 // nothing -- and does so silently.
-static inline int kv_idx_cmp(const char* a, size_t alen, const char* b, size_t blen) {
+static inline int32_t kv_idx_cmp(const char* a, size_t alen, const char* b, size_t blen) {
     const size_t n = alen < blen ? alen : blen;
-    const int c = n != 0 ? memcmp(a, b, n) : 0;
+    const int32_t c = n != 0 ? memcmp(a, b, n) : 0;
     if (c != 0) { return c; }
     if (alen == blen) { return 0; }
     return alen < blen ? -1 : 1;
@@ -1475,7 +1475,7 @@ static uint64_t kv_idx_fingerprint(const uint8_t* base, size_t start, size_t end
     mix(reinterpret_cast<const uint8_t*>(&seed), sizeof(seed));
     const size_t CH = 4096;
     if (len <= 64 * 1024) { mix(base + start, len); return h; }
-    for (unsigned i = 0; i < 16; i++) {
+    for (uint32_t i = 0; i < 16; i++) {
         const size_t off = start + static_cast<size_t>(((static_cast<uint64_t>(i) * static_cast<uint64_t>((len - CH))) / 15ULL));
         mix(base + off, CH);
     }
@@ -1498,7 +1498,7 @@ static void kv_idx_detach(AimlKv* kv) {
 static uint64_t kv_idx_try_load(AimlKv* kv) {
     kv_idx_detach(kv);
     if (!kv->index_dump || kv->idx_path.empty() || kv->wal_mmap == nullptr) { return 0; }
-    int fd = open(kv->idx_path.c_str(), O_RDONLY | O_CLOEXEC);
+    int32_t fd = open(kv->idx_path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return 0; }
     struct stat st{};
     if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlKvIdxHeader)) { close(fd); return 0; }
@@ -1568,7 +1568,7 @@ static bool kv_idx_find(AimlKv* kv, const char* key, size_t key_len, AimlKvValue
     while (lo < hi) {
         const uint64_t mid = lo + (hi - lo) / 2;
         const AimlKvIdxEntry& e = kv->idx_entries[mid];
-        const int c = kv_idx_cmp(kv->idx_keys + e.key_off, e.key_len, key, key_len);
+        const int32_t c = kv_idx_cmp(kv->idx_keys + e.key_off, e.key_len, key, key_len);
         if (c == 0) { if (out != nullptr) { *out = AimlKvValueLoc{e.val_off, e.val_len}; } return true; }
         if (c < 0) { lo = mid + 1; } else { hi = mid; }
     }
@@ -1617,7 +1617,7 @@ static bool kv_idx_write_items(
 
     const std::string tmp = kv->idx_path + ".tmp";
     unlink(tmp.c_str());
-    int fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    int32_t fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return false; }
 
     struct stat ws{};
@@ -1834,7 +1834,7 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
     kv->wal_path   = dir + nm + ".kvwal";
     kv->index_dump = index_dump;
     kv->idx_path   = index_dump ? (dir + nm + ".kvidx") : std::string();
-    int fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/false, val_size);
+    int32_t fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/false, val_size);
     if (fd < 0) {
         // A persistent KV whose backing WAL cannot be opened is reported LOUDLY, but we
         // MUST NOT take down the whole server (an earlier version _exit(1)'d here — that
@@ -1892,7 +1892,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     unlink(temp_path.c_str());
 
     // 2. Open temp file, write header, ftruncate to initial reserve, mmap
-    const int temp_fd = open(temp_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    const int32_t temp_fd = open(temp_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (temp_fd < 0) {
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: cannot create temp '%s' (errno=%d)\n",
@@ -1926,7 +1926,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     // 3. Save old state, point kv at temp for the rewrite loop
     void*  const old_mmap      = kv->wal_mmap;
     const size_t old_mmap_size = kv->wal_mmap_size;
-    const int    old_fd        = kv->wal_fd;
+    const int32_t    old_fd        = kv->wal_fd;
     auto   old_index     = std::move(kv->index);
     // spec/31 §6.2.1: the dump entries also point into old_mmap and
     // must be copied over as well.  If the checkpoint only iterated over the overflow,
@@ -2103,7 +2103,7 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
     kv->wal_path   = dir + nm + ".kvwal";
     kv->index_dump = index_dump;
     kv->idx_path   = index_dump ? (dir + nm + ".kvidx") : std::string();
-    int fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/true, val_size);
+    int32_t fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/true, val_size);
     if (fd >= 0) {
         kv->wal_fd = fd;
         if (!kv_mmap_attach(kv)) {
@@ -2393,7 +2393,7 @@ extern "C" int32_t aiml_db_kv_get_copy_at(void* kv_ptr, const char* key, void* d
         // refill, then decode a fresh independent deep-copy into it.  No cache touch.
         aiml_ser_free_decoded(dst, kv->ser_nodes, kv->ser_n);
         memset(dst, 0, static_cast<size_t>(kv->val_size));
-        int rc = aiml_ser_decode(val_ptr, dst, kv->ser_nodes, kv->ser_n);
+        int32_t rc = aiml_ser_decode(val_ptr, dst, kv->ser_nodes, kv->ser_n);
         if (rc != 0) {
             // Invalid blob (schema mismatch = -2, structural error = -1).  decode()
             // may have partially populated dst before failing → deep-free the partial
@@ -2649,7 +2649,7 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 struct AimlIterator {
-    int type;               // 0 = kv_keys (future: 1=list, 2=store, 3=map)
+    int32_t type;               // 0 = kv_keys (future: 1=list, 2=store, 3=map)
     // KV live iterator — no copy, points directly into either index (persistent)
     // or map (non-persistent). Caller must NOT modify the KV during iteration.
     AimlKv* kv;
@@ -2862,7 +2862,7 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
     vs->dims       = dims;
     vs->persistent = true;
     vs->wal_path   = dir + nm + ".vecwal";
-    int fd = open(vs->wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    int32_t fd = open(vs->wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd >= 0) {
         vs->wal_fd = fd;
         vec_wal_replay(vs);
@@ -3001,7 +3001,7 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
     ts->elem_size   = elem_size;
     ts->persistent  = true;
     ts->log_path    = dir + nm + ".tslog";
-    int fd = open(ts->log_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    int32_t fd = open(ts->log_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd >= 0) {
         ts->log_fd = fd;
         // Replay: each record = [int64 timestamp][elem_size bytes]
@@ -3150,7 +3150,7 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
             [ord_off, ord_sz, ord_dir](const void* a, const void* b) {
                 const uint8_t* fa = static_cast<const uint8_t*>(a) + ord_off;
                 const uint8_t* fb = static_cast<const uint8_t*>(b) + ord_off;
-                int cmp = 0;
+                int32_t cmp = 0;
                 if (ord_sz == 4) {
                     int32_t va;
                     int32_t vb;
@@ -3370,7 +3370,7 @@ static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) 
     while (lo < hi) {
         const uint32_t mid = lo + (hi - lo) / 2;
         const AimlSidxVal& v = idx->dvals[mid];
-        const int c = kv_idx_cmp(base + v.val_off, v.val_len, k.data(), k.size());
+        const int32_t c = kv_idx_cmp(base + v.val_off, v.val_len, k.data(), k.size());
         if (c == 0) { return &v; }
         if (c < 0) { lo = mid + 1; } else { hi = mid; }
     }
@@ -3387,7 +3387,7 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
     if (kv->wal_fd < 0 || kv->wal_mmap == nullptr) { return false; }
     idx->path = sidx_path(kv, field);
 
-    int fd = open(idx->path.c_str(), O_RDONLY | O_CLOEXEC);
+    int32_t fd = open(idx->path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return false; }
     struct stat st{};
     if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlSidxHeader)) { close(fd); return false; }
@@ -3573,7 +3573,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         const std::string pfad = sidx_path(kv, field);
         const std::string tmp  = pfad + ".tmp";
         unlink(tmp.c_str());
-        int fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+        int32_t fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
         if (fd < 0) { return; }
         struct stat ws{};
         if (fstat(kv->wal_fd, &ws) != 0) { close(fd); unlink(tmp.c_str()); return; }

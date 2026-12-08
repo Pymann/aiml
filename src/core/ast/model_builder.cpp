@@ -59,7 +59,7 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
         } else if (modifierKey == "unique") {
             curDbIndexedUnique = (value == "true");
         } else if (modifierKey == "level") {   // spec/65: check, do not enforce
-            int parsed = aiml::clearance::kAbsent;
+            int32_t parsed = aiml::clearance::kAbsent;
             if (aiml::clearance::parseLevel(value, "model field " + currentField, parsed)) {
                 curLevel = parsed;
             }
@@ -87,7 +87,7 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
     }
     else if (currentKey == "primary_key") { modelNode->primaryKey = value; }
     else if (currentKey == "level") {   // spec/65 F65-19
-        int parsed = aiml::clearance::kAbsent;
+        int32_t parsed = aiml::clearance::kAbsent;
         if (aiml::clearance::parseLevel(value, "model " + modelNode->name, parsed)) {
             modelNode->level = parsed;
         }

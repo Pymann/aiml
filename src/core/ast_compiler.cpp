@@ -145,7 +145,7 @@ static llvm::Function* getOrCreateClassFree(CompilerContext& ctx, const std::str
 // a class instance at `basePtr`.  See ast_compiler.h.
 void Compiler::initClassContainerMembers(llvm::Value* basePtr,
                                          const std::string& className,
-                                         unsigned fromIndex) {
+                                         uint32_t fromIndex) {
     auto it = ctx.classes.find(className);
     if (it == ctx.classes.end()) { return; }
     auto& info = it->second;
@@ -448,7 +448,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
     // `&ptr`/`&ref` (address of a pointer → depth 2) and `ptr<ptr<T>>`/`ref<ptr<T>>` (depth 2) → ref<T>
     // (depth 1). A by-value `T` parameter stays depth 0, so a ptr<T> passed to it still warns.
     auto ptrDepth = [](const std::string& t) {
-        int d = 0; size_t p = 0;
+        int32_t d = 0; size_t p = 0;
         for (;;) {
             if      (t.compare(p, 4, "ptr<")    == 0) { d++; p += 4; }
             else if (t.compare(p, 4, "ref<")    == 0) { d++; p += 4; }
@@ -498,7 +498,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
     };
     // Source pointer-depth of an argument expression, or INT_MIN when it can't be
     // determined statically (complex expr, unknown variable) → caller skips it.
-    const int UNKNOWN = std::numeric_limits<int>::min();
+    const int32_t UNKNOWN = std::numeric_limits<int>::min();
     std::function<int(Expr*, std::map<std::string, std::string>&, std::string&)> argDepth;
     argDepth = [&](Expr* e, std::map<std::string, std::string>& vt,
                    std::string& baseVar) -> int {
@@ -512,7 +512,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
             bool allAmp = un->op.find_first_not_of('&') == std::string::npos;
             bool allDeref = un->op.find_first_not_of('?') == std::string::npos;
             if (allAmp || allDeref) {
-                int inner = argDepth(un->operand.get(), vt, baseVar);
+                int32_t inner = argDepth(un->operand.get(), vt, baseVar);
                 if (inner == UNKNOWN) { return UNKNOWN; }
                 return inner + (allAmp ? static_cast<int>(un->op.size()) : -static_cast<int>(un->op.size()));
             }
@@ -546,10 +546,10 @@ void Compiler::checkPtrIndirection(Program* prog) {
                     }
                 }
             }
-            int ad = argDepth(args[i].get(), vt, baseVar);
+            int32_t ad = argDepth(args[i].get(), vt, baseVar);
             if (ad == UNKNOWN) { continue; }
             if (haveSig && i < sig->second.size()) {
-                int pd = ptrDepth(sig->second[i]);
+                int32_t pd = ptrDepth(sig->second[i]);
                 if (ad > pd) {
                     LOG_WARNING(ctx.fmtLoc(loc) + "call to '" + fname +
                         "': argument " + std::to_string(i + 1) + " ('" + baseVar +
@@ -882,9 +882,9 @@ void Compiler::checkPrefabUsage(Program* prog) {
     // `currentLine` — the end of the file in a post-parse pass.  The walks are
     // depth-first and synchronous, so a single cursor updated at each statement
     // yields the right line at every call site.
-    int curStmtLine = -1;
+    int32_t curStmtLine = -1;
     auto locOf = [&](CallExpr* c) -> std::string {
-        int ln = (c != nullptr && c->sourceLine > 0) ? c->sourceLine : curStmtLine;
+        int32_t ln = (c != nullptr && c->sourceLine > 0) ? c->sourceLine : curStmtLine;
         return ctx.fmtLoc(c != nullptr ? c->sourceNode : YAML::Node(), ln);
     };
     // Tier 4 (spec/44_8): which instance methods are called on instances of a
@@ -2462,7 +2462,7 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
         return m.options.size() == 1 ? 2 : 1;
     };
     auto specificity = [&](const RuleDecl* r) -> int {
-        int s = slotScore(r->on);
+        int32_t s = slotScore(r->on);
         for (const auto& m : r->before) { s += slotScore(m); }
         for (const auto& m : r->after)  { s += slotScore(m); }
         return s;
@@ -2561,7 +2561,7 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
                 std::vector<std::string> prefix(path.begin(), path.begin() + i);
                 std::vector<std::string> suffix(path.begin() + i + 1, path.end());
                 // Most-specific wins; `weight:` breaks a tie; unresolved tie = error.
-                RuleDecl* best = nullptr; int bestScore = -1, bestWeight = 0; bool tie = false;
+                RuleDecl* best = nullptr; int32_t bestScore = -1, bestWeight = 0; bool tie = false;
                 for (auto* r : rules) {
                     if (!maskMatches(r->on, path[i])) { continue; }
                     if (!beforeMatches(r->before, prefix)) { continue; }
@@ -2772,7 +2772,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
         return m.options.size() == 1 ? 2 : 1;
     };
     auto specificity = [&](const RuleDecl* r) -> int {
-        int s = slotScore(r->on);
+        int32_t s = slotScore(r->on);
         for (const auto& m : r->before) { s += slotScore(m); }
         for (const auto& m : r->after)  { s += slotScore(m); }
         return s;
@@ -2814,7 +2814,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
         for (auto* r : rules) { if (r->before.size() + 1 > maxBeforeLen) { maxBeforeLen = r->before.size() + 1; } }
 
         std::map<RuleDecl*, std::string> methodName;   // handler rule → method name
-        int mctr = 0;
+        int32_t mctr = 0;
         auto handlerMethod = [&](RuleDecl* r) -> std::string {
             auto it = methodName.find(r);
             if (it != methodName.end()) { return it->second; }
@@ -2824,7 +2824,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
         // Best rule for (onTok, prefix, suffix); nullptr on gap/tie (already reported by M2).
         auto resolve = [&](const std::string& onTok, const std::vector<std::string>& prefix,
                            const std::vector<std::string>& suffix) -> RuleDecl* {
-            RuleDecl* best = nullptr; int bs = -1, bw = 0; bool tie = false;
+            RuleDecl* best = nullptr; int32_t bs = -1, bw = 0; bool tie = false;
             for (auto* r : rules) {
                 if (!maskMatches(r->on, onTok) || !beforeMatches(r->before, prefix) ||
                     !afterMatches(r, suffix)) { continue; }
@@ -2838,7 +2838,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
 
         std::vector<std::string> dispatchDefs;              // AIML text per dispatch method
         std::map<std::string, std::string> dispatchMemo;    // ctx-key → dispatch method name
-        int dctr = 0; bool ok = true;
+        int32_t dctr = 0; bool ok = true;
         // Recursively generate (and memoise) a dispatch method for cascade `C` reached with
         // `prefix` (type-token context).  Returns the method name.
         std::function<std::string(const CompilerContext::CascadeInfo&, std::vector<std::string>)>
@@ -3155,7 +3155,7 @@ void Compiler::synthesizeServices(Program* prog) {
                                "    static_off: [\"str_cmp\", \"same_arg\", \"lines\"]\n"
                                "    body:\n"
                                "      - decl: [rows, \"list<ServiceEndpoint>\"]\n";
-        int rowNo = 0;
+        int32_t rowNo = 0;
         for (auto& ep : sv->endpoints) {
             if (!ep.fn) { continue; }
             FunctionDecl* const f = ep.fn.get();
@@ -3216,7 +3216,7 @@ void Compiler::synthesizeServices(Program* prog) {
                      "            - call: [sess.reply_rpc, evt, \"set_error\", 400, bad]\n"
                      "            - return: 1\n";
                 if (guarded) {
-                    int roleNo = 0;
+                    int32_t roleNo = 0;
                     for (const auto& r : ep.roles) {
                         const std::string ok = "role_ok_" + std::to_string(roleNo++);
                         h += "      - decl: [" + ok + ", i32, { call: [gate.has_role, "
@@ -3296,7 +3296,7 @@ void Compiler::synthesizeServices(Program* prog) {
                           httpFail("            ", 401, "\"service gate not set\"", "no_gate") +
                           "            - call: [htresp.send]\n"
                           "            - { return }\n";
-                    int roleNo = 0;
+                    int32_t roleNo = 0;
                     for (const auto& r : ep.roles) {
                         const std::string ok = "http_role_ok_" + std::to_string(roleNo++);
                         ht += "      - decl: [" + ok + ", i32, { call: [" + gateGlobal + ".has_role, "
@@ -4587,9 +4587,9 @@ void Compiler::registerTypes(Program* prog) {
     // invoked from several phases (imports, siblings, main, compileFromString),
     // and a final-pass error here would fire prematurely in earlier phases
     // before later phases have a chance to register the missing pieces.
-    constexpr int MAX_REGISTRATION_PASSES = 16;
+    constexpr int32_t MAX_REGISTRATION_PASSES = 16;
     size_t prevTotal = 0;
-    for (int pass = 0; pass < MAX_REGISTRATION_PASSES; ++pass) {
+    for (int32_t pass = 0; pass < MAX_REGISTRATION_PASSES; ++pass) {
         for (const auto& decl : prog->declarations) {
             registerTypeDecl(decl.get());
         }
@@ -4675,14 +4675,14 @@ static std::vector<AimlTypeNode> serBuildStructNodes(
     // children_start[j] = index in result where fsubs[j][1..] begin
     std::vector<int32_t> cs;
     int32_t acc = 1 + nf;
-    for (int j = 0; j < nf; ++j) { cs.push_back(acc); acc += static_cast<int32_t>(fsubs[j].size()) - 1; }
+    for (int32_t j = 0; j < nf; ++j) { cs.push_back(acc); acc += static_cast<int32_t>(fsubs[j].size()) - 1; }
 
     std::vector<AimlTypeNode> out;
     out.push_back({AIML_TD_STRUCT, nf, 1, offset, struct_sz, 0}); // root
-    for (int j = 0; j < nf; ++j) {                                  // field roots
+    for (int32_t j = 0; j < nf; ++j) {                                  // field roots
         out.push_back(snShift(fsubs[j][0], cs[j] - 1));
     }
-    for (int j = 0; j < nf; ++j) {                                // field children
+    for (int32_t j = 0; j < nf; ++j) {                                // field children
         const int32_t d = cs[j] - 1;
         for (size_t k = 1; k < fsubs[j].size(); ++k) {
             out.push_back(snShift(fsubs[j][k], d));
@@ -5013,7 +5013,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         std::string inner = typeName.substr(6, typeName.size() - 7);   // "string:3" / "map<string:i32>:3" / "T:3:4"
         // Element type = up to the FIRST top-level ':' (dimensions follow). A ':' inside a nested
         // generic (map<K:V>, list<...>) is NOT the dimension separator — track <> depth (P2/§11.2).
-        size_t sep = std::string::npos; int depth = 0;
+        size_t sep = std::string::npos; int32_t depth = 0;
         for (size_t i = 0; i < inner.size(); ++i) {
             const char c = inner[i];
             if (c == '<') { depth++; }
@@ -5169,7 +5169,7 @@ bool Compiler::containsVfxResource(const std::string& type) {
         auto open = t.find('<');
         if (open != std::string::npos && t.back() == '>') {
             std::string inner = t.substr(open + 1, t.size() - open - 2);
-            int depth = 0; size_t start = 0;
+            int32_t depth = 0; size_t start = 0;
             for (size_t i = 0; i <= inner.size(); ++i) {
                 if (i == inner.size() || ((inner[i] == ':' || inner[i] == ',') && depth == 0)) {
                     if (visit(inner.substr(start, i - start))) { return true; }
@@ -5231,7 +5231,7 @@ void Compiler::emitContainerCloneDeep(llvm::Value* dstSlot, llvm::Value* srcSlot
 // emitContainerFieldFree and emitContainerFieldDeepCopy. Returns null gv (and sets nodeCount 0)
 // when the type has no descriptor.
 static llvm::GlobalVariable* getFieldSerNodesGlobal(CompilerContext& ctx, const std::string& typeName,
-                                                    int& nodeCount) {
+                                                    int32_t& nodeCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     std::vector<AimlTypeNode> nodes = serBuildSubtree(typeName, 0, ctx, dl);
     nodeCount = static_cast<int>(nodes.size());
@@ -5270,7 +5270,7 @@ static llvm::GlobalVariable* getFieldSerNodesGlobal(CompilerContext& ctx, const 
 // to release each nested-container element via aiml_ser_free_decoded (decref the inner handle,
 // recursively releasing at its rc 0). Distinct symbol from the inline getFieldSerNodesGlobal.
 static llvm::GlobalVariable* getElemHandleSerNodesGlobal(CompilerContext& ctx, const std::string& typeName,
-                                                         int& nodeCount) {
+                                                         int32_t& nodeCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     std::vector<AimlTypeNode> nodes = serFieldSubtree(typeName, 0, ctx, dl);
     nodeCount = static_cast<int>(nodes.size());
@@ -5300,7 +5300,7 @@ static llvm::GlobalVariable* getElemHandleSerNodesGlobal(CompilerContext& ctx, c
 }
 
 // Public wrapper (Compiler method) so ast_compiler_stmt.cpp can obtain the element-handle descriptor.
-llvm::GlobalVariable* Compiler::elemHandleSerNodes(const std::string& typeName, int& nodeCount) {
+llvm::GlobalVariable* Compiler::elemHandleSerNodes(const std::string& typeName, int32_t& nodeCount) {
     return getElemHandleSerNodesGlobal(ctx, typeName, nodeCount);
 }
 
@@ -5322,7 +5322,7 @@ bool Compiler::emitContainerFieldFree(llvm::Value* dstPtr, llvm::Value* srcPtr,
     auto emitFree = [&]() -> bool {
         if (typeName.rfind("list<", 0) == 0 && typeName.back() == '>') {
             std::string elemName = typeName.substr(5, typeName.size() - 6);
-            int elemKind = 0; int nodeCount = 0; int64_t elemSize = 0;
+            int32_t elemKind = 0; int32_t nodeCount = 0; int64_t elemSize = 0;
             llvm::Value* nodes = llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(ptrTy));
             if (elemName == "string") {
                 elemKind = 1;
@@ -5354,7 +5354,7 @@ bool Compiler::emitContainerFieldFree(llvm::Value* dstPtr, llvm::Value* srcPtr,
             return true;
         }
         // map<>/buffer<>/other container field → generic descriptor free.
-        int nodeCount = 0;
+        int32_t nodeCount = 0;
         llvm::GlobalVariable* gv = getFieldSerNodesGlobal(ctx, typeName, nodeCount);
         if (gv == nullptr) { return false; }
         llvm::Function* sfF = ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
@@ -5400,7 +5400,7 @@ bool Compiler::emitContainerFieldDeepCopy(llvm::Value* dstPtr, llvm::Value* srcP
     llvm::LLVMContext& lctx = ctx.context;
     llvm::Type* const i32Ty = llvm::Type::getInt32Ty(lctx);
     llvm::Type* const ptrTy = llvm::PointerType::get(lctx, 0);
-    int nodeCount = 0;
+    int32_t nodeCount = 0;
     llvm::GlobalVariable* const gv = getFieldSerNodesGlobal(ctx, typeName, nodeCount);
     if (gv == nullptr) { return false; }
     // spec/61: the destination container field usually already owns heap — either the empty
@@ -5523,7 +5523,7 @@ void Compiler::registerTypeDecl(Node* node) {
         classInfo.sourceYaml = aiml::dumpPreservingQuotes(cls->sourceNode);
         
         std::vector<std::pair<std::string, CompilerContext::StructMember>> orderedMembers;
-        int currentIndex = 0;
+        int32_t currentIndex = 0;
         
         // 0. Defer if parent or any model isn't registered yet.  The
         // fixed-point loop in registerTypes will retry on the next pass.
@@ -5625,7 +5625,7 @@ void Compiler::registerTypeDecl(Node* node) {
         // preserved but the class's struct layout might place that field
         // at a different position — causing GEPs to address the wrong field.
         std::vector<llvm::Type*> llvmMemberTypes;
-        int finalIdx = 0;
+        int32_t finalIdx = 0;
         for (auto& [name, member] : orderedMembers) {
             CompilerContext::StructMember m = member;
             m.index = finalIdx++;
@@ -5639,9 +5639,9 @@ void Compiler::registerTypeDecl(Node* node) {
 
         // Compute packed_size / padded_size for hot-reload calloc padding
         {
-            const int packed = static_cast<int>(ctx.module().getDataLayout().getTypeAllocSize(structType));
+            const int32_t packed = static_cast<int>(ctx.module().getDataLayout().getTypeAllocSize(structType));
             classInfo.packed_size = packed;
-            int padded = 1;
+            int32_t padded = 1;
             while (padded < packed) { padded <<= 1; }
             classInfo.padded_size = padded;
         }
@@ -5782,7 +5782,7 @@ void Compiler::registerTypeDecl(Node* node) {
         classInfo.version = mod->version;
 
         std::vector<llvm::Type*> fieldTypes;
-        int index = 0;
+        int32_t index = 0;
 
         // Inherited parent model fields first
         if (!mod->parentName.empty()) {
@@ -5890,9 +5890,9 @@ void Compiler::registerTypeDecl(Node* node) {
 
         // Compute packed_size / padded_size for hot-reload calloc padding
         {
-            const int packed = static_cast<int>(ctx.module().getDataLayout().getTypeAllocSize(structType));
+            const int32_t packed = static_cast<int>(ctx.module().getDataLayout().getTypeAllocSize(structType));
             classInfo.packed_size = packed;
-            int padded = 1;
+            int32_t padded = 1;
             while (padded < packed) { padded <<= 1; }
             classInfo.padded_size = padded;
         }
@@ -8097,7 +8097,7 @@ IRValue* Compiler::resolveProperty(Symbol* baseSym, const std::string& propName)
         if ((propName == "len" || propName == "byte_len" || propName == "capacity" || propName == "empty")
             && baseSym->typeName.rfind("buffer<", 0) == 0 && baseSym->typeName.back() == '>') {
             llvm::Value* const rawBuf = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
-            const unsigned fld = propName == "capacity" ? 1 : 0;
+            const uint32_t fld = propName == "capacity" ? 1 : 0;
             llvm::Value* const fPtr  = ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), rawBuf, fld, "buf_q_ptr");
             llvm::Value* const bytes = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), fPtr, "buf_bytes");
             if (propName == "byte_len") { return ctx.ir_gen->wrap(bytes); }

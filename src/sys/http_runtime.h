@@ -44,12 +44,12 @@ typedef struct AimlHttpResponse {
     void*        body_bytes;   /* AimlBuffer* or NULL */
     char*        body_file;    /* path or NULL */
     /* --- internal (server-side) --- */
-    int          conn_fd;      /* -1 for client-side responses */
+    int32_t          conn_fd;      /* -1 for client-side responses */
     void*        ssl;          /* SSL* or NULL */
     int8_t       resp_sent;    /* 1 after send/write/close */
     int8_t       chunked;      /* 1 while chunked transfer active */
     char**       set_cookies;  /* NULL or malloc'd array of full Set-Cookie header values */
-    int          n_set_cookies;/* count in set_cookies (0 → none). calloc-zeroed. */
+    int32_t          n_set_cookies;/* count in set_cookies (0 → none). calloc-zeroed. */
     char*        req_range;    /* server-side: the request's Range header (or NULL), for body_file */
     /* client-side: the received body, binary-safe (`body` stops at the first NUL) */
     char*        raw_body;     /* malloc'd, NULL when empty */
@@ -69,7 +69,7 @@ typedef struct AimlHttpRequest {
     void*        body_bytes;   /* AimlBuffer* or NULL */
     AimlHttpMap* req_headers;  /* all request headers, never NULL */
     AimlHttpMap* cookies;      /* parsed Cookie: header, never NULL */
-    int          reject_status; /* 0 = ok; else an HTTP error to send instead of
+    int32_t          reject_status; /* 0 = ok; else an HTTP error to send instead of
                                  * dispatching (413/431/414/400) — parser limit hit */
     char*        peer_ip;      /* trusted socket peer IP (dotted), set server-side; NULL client-side */
     int64_t      body_len;     /* exact byte length of body (binary-safe; body may contain NULs) */
@@ -175,7 +175,7 @@ void* aiml_http_server_tls(const char* host, int32_t port,
                             const char* cert_path, const char* key_path);
 /* mTLS: require a client cert signed by the CA bundle at ca_path (PEM).
  * Server must be TLS. Returns 0 on success, -1 on error. */
-int   aiml_http_server_require_client_cert(void* srv, const char* ca_path);
+int32_t   aiml_http_server_require_client_cert(void* srv, const char* ca_path);
 
 /* ══════════════════════════════════════════════════════════════
  * http_server_handle API

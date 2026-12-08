@@ -473,7 +473,7 @@ struct Analyzer {
         }
         if (auto* const wh = dynamic_cast<const WhileStmt*>(s)) {
             FlowState head = st;
-            for (int guard = 0; guard < 10000; ++guard) {
+            for (int32_t guard = 0; guard < 10000; ++guard) {
                 FlowState back = analyzeBlock(wh->body.get(), head);
                 FlowState next = joinStates(st, back);
                 if (sameState(next, head)) { return next; }

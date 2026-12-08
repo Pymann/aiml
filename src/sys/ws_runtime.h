@@ -27,13 +27,13 @@ void    aiml_ws_set_client_insecure(int32_t on);  /* 1 = disable wss server-cert
 int32_t aiml_ws_client_insecure(void);            /* current insecure flag (shared by http client) */
 
 // ── I/O ───────────────────────────────────────────────────────────────────────
-int     aiml_ws_send(void* ws, const char* text);        // UTF-8 text frame
-int     aiml_ws_send_binary(void* ws, void* buf_ptr);    // binary frame from buffer
+int32_t     aiml_ws_send(void* ws, const char* text);        // UTF-8 text frame
+int32_t     aiml_ws_send_binary(void* ws, void* buf_ptr);    // binary frame from buffer
 char*   aiml_ws_recv(void* ws);                          // recv next text/binary payload (malloc'd)
-int     aiml_ws_ping(void* ws);                          // send ping frame
+int32_t     aiml_ws_ping(void* ws);                          // send ping frame
 
 // ── Raw binary I/O (used by mirror transport) ────────────────────────────────
-int     aiml_ws_send_raw(void* ws, const void* data, int32_t len); // binary frame from raw ptr+len
+int32_t     aiml_ws_send_raw(void* ws, const void* data, int32_t len); // binary frame from raw ptr+len
 void*   aiml_ws_recv_raw(void* ws, int32_t* out_len);              // recv next frame, sets length (caller frees)
 
 // ── Media transport (chunked artwork streaming) ──────────────────────────────
@@ -42,10 +42,10 @@ int32_t aiml_ws_recv_append(void* ws, void* dst_buf);             // recv frame 
 int32_t aiml_ws_send_kv_blob(void* ws, void* kv, const char* key); // zero-copy: stream a KV blob (mmap) as one binary frame
 
 // ── Common ────────────────────────────────────────────────────────────────────
-int     aiml_ws_close(void* ws);   // send close frame, shutdown, free
+int32_t     aiml_ws_close(void* ws);   // send close frame, shutdown, free
 int32_t aiml_ws_fd(void* ws);      // raw TCP fd
-int     aiml_ws_poll(void* ws, int32_t timeout_ms);          // 1=data ready, 0=timeout, -1=error
-int     aiml_ws_poll_listener(void* srv, int32_t timeout_ms); // 1=handshaken client ready, 0=timeout, -1=error
+int32_t     aiml_ws_poll(void* ws, int32_t timeout_ms);          // 1=data ready, 0=timeout, -1=error
+int32_t     aiml_ws_poll_listener(void* srv, int32_t timeout_ms); // 1=handshaken client ready, 0=timeout, -1=error
 int32_t aiml_ws_set_timeout(void* ws, int32_t ms);           // listener: handshake timeout; conn: recv/send timeout
 const char* aiml_ws_last_error(void* ws);  // why the last read/poll gave up (spec/44_5 §8); never null
 

@@ -108,12 +108,12 @@ struct AimlGLShader {
 
 struct AimlGLTexture {
     GLuint id;
-    int    width  = 0;
-    int    height = 0;
-    int    channels_unused = 0;   /* keeps ui_runtime's mirror layout */
+    int32_t    width  = 0;
+    int32_t    height = 0;
+    int32_t    channels_unused = 0;   /* keeps ui_runtime's mirror layout */
     GLenum format = 0;            /* spec/43_5 §4; 0 = legacy path */
-    int    levels = 0;
-    int    owned = 1;             /* spec/43_2 §5.5: 1 owned, 0 runtime-held, 2 view of an attachment */
+    int32_t    levels = 0;
+    int32_t    owned = 1;             /* spec/43_2 §5.5: 1 owned, 0 runtime-held, 2 view of an attachment */
 };
 
 struct AimlGLFramebuffer {
@@ -187,7 +187,7 @@ static AimlGLBuffer* make_buffer(GLenum target, const AimlGLRawBuf* src, GLenum 
     return b;
 }
 
-static void upload_texture(GLuint id, int w, int h, const uint8_t* rgba) {
+static void upload_texture(GLuint id, int32_t w, int32_t h, const uint8_t* rgba) {
     glBindTexture(GL_TEXTURE_2D, id);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     glGenerateMipmap(GL_TEXTURE_2D);
@@ -629,7 +629,7 @@ void aiml_gl_shader_delete(void* shader) {
 // browser GL context (no GLFW), so just always upload.
 #ifndef AIML_WASM_BUILD
 extern "C" void* glfwGetCurrentContext(void);
-extern "C" void  glfwGetFramebufferSize(void* win, int* w, int* h);
+extern "C" void  glfwGetFramebufferSize(void* win, int32_t* w, int32_t* h);
 static inline bool aiml_gl_has_context() { return glfwGetCurrentContext() != nullptr; }
 #else
 static inline bool aiml_gl_has_context() { return true; }
@@ -681,11 +681,11 @@ void* aiml_gl_load_texture(const char* path) {
     if (is_webp) {
         px = WebPDecodeRGBA(bytes.data(), static_cast<size_t>(flen), &w, &h);   // top-down
         if (px != nullptr) {  // flip to bottom-up (engine convention like stbi flip-on-load)
-            const int stride = w * 4;
-            for (int y = 0; y < h / 2; ++y) {
+            const int32_t stride = w * 4;
+            for (int32_t y = 0; y < h / 2; ++y) {
                 uint8_t* const a = px + static_cast<size_t>(y) * stride;
                 uint8_t* const b = px + static_cast<size_t>((h - 1 - y)) * stride;
-                for (int x = 0; x < stride; ++x) { const uint8_t tmp = a[x]; a[x] = b[x]; b[x] = tmp; }
+                for (int32_t x = 0; x < stride; ++x) { const uint8_t tmp = a[x]; a[x] = b[x]; b[x] = tmp; }
             }
         }
     } else {
@@ -698,7 +698,7 @@ void* aiml_gl_load_texture(const char* path) {
         // path decodes in the browser).  Set it for OUR call, then put it
         // back; every other call site states what it wants.
         stbi_set_flip_vertically_on_load(1);
-        int ch = 0;
+        int32_t ch = 0;
         px = stbi_load_from_memory(bytes.data(), static_cast<int>(flen), &w, &h, &ch, 4);
         stbi_set_flip_vertically_on_load(0);
     }
@@ -1051,9 +1051,9 @@ int32_t aiml_gl_mesh_set_attribute(void* mesh, int32_t location, int32_t compone
     if (m == nullptr || d == nullptr || d->data == nullptr || d->size <= 0) { return 0; }
     if (location < 6 || location > 15 || components < 1 || components > 4) { return 0; }
     if (d->size % (components * 4) != 0) { return 0; }
-    int slot = -1;
-    for (int i = 0; i < 4; ++i) { if (m->vbo_extra[i] != 0 && m->extra_loc[i] == location) { slot = i; } }
-    if (slot < 0) { for (int i = 0; i < 4 && slot < 0; ++i) { if (m->vbo_extra[i] == 0) { slot = i; } } }
+    int32_t slot = -1;
+    for (int32_t i = 0; i < 4; ++i) { if (m->vbo_extra[i] != 0 && m->extra_loc[i] == location) { slot = i; } }
+    if (slot < 0) { for (int32_t i = 0; i < 4 && slot < 0; ++i) { if (m->vbo_extra[i] == 0) { slot = i; } } }
     if (slot < 0) { return 0; }
     const GLuint vbo = upload_vbo(d);
     if (vbo == 0) { return 0; }
@@ -1074,7 +1074,7 @@ int32_t aiml_gl_mesh_set_attribute(void* mesh, int32_t location, int32_t compone
 void aiml_gl_mesh_delete(void* mesh) {
     if (mesh == nullptr) { return; }
     auto* const m = static_cast<AimlGLMesh*>(mesh);
-    for (int i = 0; i < 4; ++i) { if (m->vbo_extra[i] != 0) glDeleteBuffers(1, &m->vbo_extra[i]); }
+    for (int32_t i = 0; i < 4; ++i) { if (m->vbo_extra[i] != 0) glDeleteBuffers(1, &m->vbo_extra[i]); }
     glDeleteVertexArrays(1, &m->vao);
     glDeleteBuffers(1, &m->ibo);
     if (m->vbo_pos != 0)  glDeleteBuffers(1, &m->vbo_pos);
@@ -1483,8 +1483,8 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
 
 struct AimlGLCubemap {
     GLuint id;
-    int    size;
-    int    levels;
+    int32_t    size;
+    int32_t    levels;
 };
 
 static GLenum cube_face_target(int32_t face) {
@@ -1509,9 +1509,9 @@ void* aiml_gl_create_cubemap(int32_t size, int32_t levels) {
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_CUBE_MAP, id);
     std::vector<float> zeros(static_cast<size_t>(size) * size * 4, 0.0F);
-    for (int lvl = 0; lvl < levels; ++lvl) {
-        int dim = size >> lvl; if (dim < 1) { dim = 1; }
-        for (int f = 0; f < 6; ++f) {
+    for (int32_t lvl = 0; lvl < levels; ++lvl) {
+        int32_t dim = size >> lvl; if (dim < 1) { dim = 1; }
+        for (int32_t f = 0; f < 6; ++f) {
             glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, lvl, GL_RGBA16F, dim, dim, 0, GL_RGBA, GL_FLOAT, zeros.data());
         }
     }
@@ -1544,7 +1544,7 @@ int32_t aiml_gl_cubemap_upload_face(void* cube, int32_t face, int32_t level, voi
         fprintf(stderr, "[aiml_gl] upload_face: invalid face %d / level %d\n", face, level);
         return 0;
     }
-    int dim = c->size >> level; if (dim < 1) { dim = 1; }
+    int32_t dim = c->size >> level; if (dim < 1) { dim = 1; }
     auto* const b = static_cast<AimlGLRawBuf*>(px_buf);
     const int64_t need = static_cast<int64_t>(dim) * dim * 4 * (int64_t)sizeof(float);
     if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) != need) {
@@ -1581,7 +1581,7 @@ void aiml_gl_bind_cubemap(void* cube, int32_t unit) {
 /* Owner drop / cube.delete(): null-safe single close. */
 #ifndef __EMSCRIPTEN__
 // spec/43_5 §9: TIME_ELAPSED queries; one active at a time, results never waited for.
-struct AimlGLTimerQuery { GLuint id; int state; int64_t result; };   // state 0 idle, 1 active, 2 pending, 3 done
+struct AimlGLTimerQuery { GLuint id; int32_t state; int64_t result; };   // state 0 idle, 1 active, 2 pending, 3 done
 static AimlGLTimerQuery* g_active_timer = nullptr;
 
 void* aiml_gl_create_timer_query(void) {

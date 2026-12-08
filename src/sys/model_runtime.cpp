@@ -115,7 +115,7 @@ extern "C" void aiml_model_incref(void* obj) {
 // use-after-free on a poisoned shell, and returns 1 iff the caller should free
 // (refcount reached 0, header now poisoned). Returns 0 for still-referenced,
 // non-MODL, or already-freed pointers.
-static int model_dec_common(void* obj, const char* op) {
+static int32_t model_dec_common(void* obj, const char* op) {
     if (obj == nullptr || reinterpret_cast<uintptr_t>(obj) < sizeof(AimlModelHeader)) { return 0; }
     AimlModelHeader* const hdr = reinterpret_cast<AimlModelHeader*>((static_cast<char*>(obj) - sizeof(AimlModelHeader)));
     if (hdr->magic == AIML_MODEL_FREED_MAGIC) { report_uaf(op, obj, hdr); return 0; }
@@ -163,7 +163,7 @@ extern "C" uint32_t aiml_model_refcount(const void* obj) {
     return hdr->refcount;
 }
 
-extern "C" int aiml_model_dec_hits_zero(void* obj) {
+extern "C" int32_t aiml_model_dec_hits_zero(void* obj) {
     // Same validation + poisoning as decref, but the caller frees the inner heap
     // (its field descriptors start at a subtree index, not node 0) and the shell.
     return model_dec_common(obj, "dec_hits_zero");

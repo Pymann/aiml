@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -34,7 +35,7 @@ const char* aiml_last_thrown_message(void);
  * Level from AIML_MODEL_TRACE: "1" = record + loud on corruption; "2" (or more)
  * also asks subsystems to quarantine freed shells so a later dangling read hits
  * a deterministic poison pattern instead of reused memory. */
-int  aiml_trace_level(void);   /* cached: 0 = off, else the integer value of AIML_MODEL_TRACE */
+int32_t  aiml_trace_level(void);   /* cached: 0 = off, else the integer value of AIML_MODEL_TRACE */
 
 /* Record one event. `op` must be a string literal / static (stored by pointer);
  * `a`/`b` are op-specific numbers (e.g. magic, refcount); `note` is copied into a

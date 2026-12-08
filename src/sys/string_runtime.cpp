@@ -23,11 +23,11 @@ struct AimlListRaw {
 // the handle-block pointer + rc, to pinpoint a double-free (an address whose rc
 // drops to 0 and is freed, then freed again). No-op unless AIML_TRACE_FRE is set.
 static inline bool aiml_trace_fre() {
-    static int on = -1;
+    static int32_t on = -1;
     if (on < 0) { const char* const e = getenv("AIML_TRACE_FRE"); on = (e != nullptr && *e != 0) ? 1 : 0; }
     return on == 1;
 }
-extern "C" void aiml_trace_fre_log(const char* tag, void* h, int rc) {
+extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc) {
     if (aiml_trace_fre() && h != nullptr) {
         fprintf(stderr, "[FRE] %-10s h=%p rc=%d\n", tag, h, rc);
     }
@@ -83,7 +83,7 @@ extern "C" char* aiml_str_empty(void) {
 // direct `strcmp` for AIML string ==/!= again (the instrumented variant was a
 // WASM string-corruption hunt, root-caused to a serializer stride bug — see
 // container_abi.h).  Kept so the exported symbol/header decl stay valid.
-extern "C" int aiml_dbg_strcmp(const char* a, const char* b) {
+extern "C" int32_t aiml_dbg_strcmp(const char* a, const char* b) {
     return strcmp(a, b);
 }
 
@@ -727,7 +727,7 @@ extern "C" char* aiml_index_message(int32_t index, int32_t len) {
 
 // ── string.split ─────────────────────────────────────────────────────────────
 // Fills an AimlListRaw (same layout as GenericList) with refcounted parts.
-extern "C" int aiml_str_split_fill(const char* s, const char* delim, void* list_ptr) {
+extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* list_ptr) {
     AimlListRaw* const list = static_cast<AimlListRaw*>(list_ptr);
     if (s == nullptr || delim == nullptr || list == nullptr) { return 0; }
 
@@ -737,7 +737,7 @@ extern "C" int aiml_str_split_fill(const char* s, const char* delim, void* list_
         const size_t slen = strlen(s);
         for (size_t i = 0; i < slen; ++i) {
             if (list->size >= list->capacity) {
-                const int newCap = list->capacity * 2;
+                const int32_t newCap = list->capacity * 2;
                 void** const newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
                 if (newData == nullptr) { return list->size; }
                 list->data = newData;
@@ -749,14 +749,14 @@ extern "C" int aiml_str_split_fill(const char* s, const char* delim, void* list_
     }
 
     const char* p = s;
-    int count = 0;
+    int32_t count = 0;
     while (true) {
         const char* const hit = strstr(p, delim);
         const size_t part_len = hit != nullptr ? static_cast<size_t>((hit - p)) : strlen(p);
 
         // Grow if needed
         if (list->size >= list->capacity) {
-            const int newCap = list->capacity * 2;
+            const int32_t newCap = list->capacity * 2;
             void** const newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
             if (newData == nullptr) { return count; }
             list->data = newData;
@@ -792,7 +792,7 @@ extern "C" char* aiml_sys_format_fixed(double value, int32_t decimals) {
     if (decimals < 0)  { decimals = 0; }
     if (decimals > 17) { decimals = 17; }
     char buf[512];
-    const int n = snprintf(buf, sizeof(buf), "%.*f", static_cast<int>(decimals), value);
+    const int32_t n = snprintf(buf, sizeof(buf), "%.*f", static_cast<int>(decimals), value);
     if (n < 0) { return aiml_str_dup(""); }
     if (static_cast<size_t>(n) < sizeof(buf)) { return aiml_str_dup(buf); }
     // a huge magnitude needs more room than the stack buffer

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,7 +23,7 @@ class StatementBuilder : public StateHandler {
     bool expectingValue = false;
     // Number of scalars REALLY seen.  `args.size()` is no good for that: the
     // expectingValue branch in OnScalar returns early, before it lands in args.
-    int scalarCount = 0;
+    int32_t scalarCount = 0;
     // spec/10: a list literal as a call argument.  Without this every element moves
     // individually into orderedCallArgs and is thus fanned out into several arguments
     // (backlog item 3).  During the inner sequence we collect here.
@@ -37,12 +38,12 @@ class StatementBuilder : public StateHandler {
     bool is_volatile = false;
     bool is_extern = false;
     std::string decl_lifetime = "scope";   // {lifetime: scope|persistent|consumed} (spec/61)
-    int decl_level = -1;                   // {level: N} (spec/65 F65-19); -1 = absent
-    int seqDepth = 0;       // nesting depth of sequences seen
+    int32_t decl_level = -1;                   // {level: N} (spec/65 F65-19); -1 = absent
+    int32_t seqDepth = 0;       // nesting depth of sequences seen
     bool retSeq = false;    // `return: [a, b]` -- the value was a sequence (spec/10)
-    int innerSeqStart = -1; // args[] index where inner sequence elements begin
-    int capturedLine = -1;  // 1-based line of this statement in the AIML source
-    int capturedColumn = -1;  // the associated column (spec/49 F49-100)
+    int32_t innerSeqStart = -1; // args[] index where inner sequence elements begin
+    int32_t capturedLine = -1;  // 1-based line of this statement in the AIML source
+    int32_t capturedColumn = -1;  // the associated column (spec/49 F49-100)
 public:
     StatementBuilder(Builder* b, std::string t) : StateHandler(b), type(t), capturedLine(b->currentLine), capturedColumn(b->currentColumn) {}
     bool OnSequenceStart() override;
@@ -54,7 +55,7 @@ public:
     std::unique_ptr<Node> finish() override;
 private:
     // Builds the literal from args[from..] and weaves the expressions in at their position.
-    std::unique_ptr<BufferLiteralExpr> buildSeqLiteral(int from);
+    std::unique_ptr<BufferLiteralExpr> buildSeqLiteral(int32_t from);
     // Are we currently INSIDE the inner sequence of a literal?  Then a map is an
     // ELEMENT and not a modifier block.
     // For `decl`/`set` the literal sits ONE level deeper, for `return` it is the

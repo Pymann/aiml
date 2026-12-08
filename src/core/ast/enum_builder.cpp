@@ -71,7 +71,7 @@ bool EnumBuilder::OnScalar(const std::string& value, const std::string& tag) {
             expectingKey = false;
         } else {
             try {
-                int id = std::stoi(currentLabelKey);
+                int32_t id = std::stoi(currentLabelKey);
                 enumNode->labels[id] = value;
             } catch (...) {
                 LOG_ERROR(builder->fmtLoc() + "enum labels: expected integer id key, got '" + currentLabelKey + "' (spec/14)");

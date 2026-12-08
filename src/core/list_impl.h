@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <functional>
 #include "context.h"
 #include <llvm/IR/IRBuilder.h>
@@ -20,7 +21,7 @@ namespace ListImpl {
     // Let's define a helper to get/create the layout.
     
     llvm::StructType* getListStructType(CompilerContext& ctx);
-    void initList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType, int initialCapacity = 4);
+    void initList(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType, int32_t initialCapacity = 4);
     void push(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* val);
     // spec/61 §7.0 — append a value-MODEL element by DEEP-COPYING the source model at `srcAddr`
     // into a fresh (zero-initialised) slot, so the list element owns an INDEPENDENT heap. Used
@@ -28,7 +29,7 @@ namespace ListImpl {
     // local already moved) → otherwise a shallow struct store would share the source's inner heap
     // and the owner drops would double-free it. `serNodes`/`serCount` describe the element model.
     void pushDeepCopyModel(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* srcAddr,
-                           llvm::Type* elemType, llvm::Value* serNodes, int serCount);
+                           llvm::Type* elemType, llvm::Value* serNodes, int32_t serCount);
     llvm::Value* pop(CompilerContext& ctx, llvm::Value* listPtr, llvm::Type* elemType);
     llvm::Value* get(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* indexVal, llvm::Type* elemType);
     // spec/10: an index outside [0, len) throws IndexOutOfBoundsException ("index 5 of 1").

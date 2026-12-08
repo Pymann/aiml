@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 // spec/65 §5a — the host's export table (F65-23/F65-24).
 //
 // ONE table, not two: per offered symbol one row with name, level and
@@ -50,7 +51,7 @@ inline std::map<std::string, int>& exportTable() {
         std::string rest = line.substr(bar + 1);
         const size_t bar2 = rest.find('|');
         if (bar2 != std::string::npos) { rest = rest.substr(0, bar2); }
-        int level = kAbsent;
+        int32_t level = kAbsent;
         if (!parseLevelSyntax(rest, "AIML_EXPORTS " + name, level)) { continue; }
         if (!name.empty()) { table[name] = level; }
     }
@@ -59,7 +60,7 @@ inline std::map<std::string, int>& exportTable() {
 
 // Level of the offered symbol, or kAbsent if the host does not offer it.
 // F65-5: omission never grants — "not offered" is not "open".
-inline int exportedLevel(const std::string& name) {
+inline int32_t exportedLevel(const std::string& name) {
     auto& table = exportTable();
     auto it = table.find(name);
     return it == table.end() ? kAbsent : it->second;
@@ -68,12 +69,12 @@ inline int exportedLevel(const std::string& name) {
 // F65-37: the host enters a row (name + level).  The caller has already registered the
 // address via `AddSymbol`; here the policy is added, so that both come from
 // ONE call and cannot drift (F65-23).
-inline void registerExport(const std::string& name, int level) {
+inline void registerExport(const std::string& name, int32_t level) {
     exportTable()[name] = level;
 }
 
 inline bool exportReachable(const std::string& name) {
-    const int level = exportedLevel(name);
+    const int32_t level = exportedLevel(name);
     if (level == kAbsent) { return false; }
     return sessionClearance() <= level;
 }
