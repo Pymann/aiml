@@ -89,7 +89,7 @@ static double now_sec() {
 static void limit_frame(AimlWindow* win) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     double now = now_sec();
-    if (win->target_frame_ms > 0.0f && win->frame_mark > 0.0) {
+    if (win->target_frame_ms > 0.0F && win->frame_mark > 0.0) {
         double sleep_ms = (double)win->target_frame_ms - (now - win->frame_mark) * 1000.0;
         if (sleep_ms > 0.5) {
             struct timespec ts;
@@ -237,7 +237,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
     win->height      = h;
     win->start_time  = glfwGetTime();
     win->last_time   = win->start_time;
-    win->fps_cached  = 60.0f;
+    win->fps_cached  = 60.0F;
     g_win = win;
     return win;
 #endif
@@ -266,7 +266,7 @@ void* aiml_engine_create_window_fullscreen(const char* title) {
     win->height     = vm->height;
     win->start_time = glfwGetTime();
     win->last_time  = win->start_time;
-    win->fps_cached = 60.0f;
+    win->fps_cached = 60.0F;
     g_win = win;
     return win;
 #endif
@@ -373,7 +373,7 @@ void aiml_engine_set_vsync(int32_t on) {
 static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(void)) {
     double now = now_sec();
     float  raw = (float)(now - win->last_time);
-    win->dt    = (raw < 0.1f) ? raw : 0.1f;
+    win->dt    = (raw < 0.1F) ? raw : 0.1F;
     win->last_time = now;
     win->frame_count++;
 
@@ -383,7 +383,7 @@ static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(v
     if (win->fps_idx >= 60) {
         float sum = 0;
         for (int i = 0; i < 60; i++) sum += win->fps_samples[i];
-        win->fps_cached = (sum > 0) ? (60.0f / sum) : 0.0f;
+        win->fps_cached = (sum > 0) ? (60.0F / sum) : 0.0F;
     }
 
     /* user-update first; THEN input_update saves prev=curr so that the next
@@ -558,7 +558,7 @@ void aiml_engine_swap(void* win_ptr) {
     /* Update timing for manual-loop style */
     double now = now_sec();
     float  raw = (float)(now - win->last_time);
-    win->dt    = win->dt_reset ? 0.0f : ((raw < 0.1f) ? raw : 0.1f);
+    win->dt    = win->dt_reset ? 0.0F : ((raw < 0.1F) ? raw : 0.1F);
     win->dt_reset  = 0;
     win->last_time = now;
     win->frame_count++;
@@ -667,20 +667,20 @@ void aiml_engine_reset_frame_clock(void* win_ptr) {
     double now = now_sec();
     win->last_time  = now;
     win->frame_mark = now;
-    win->dt         = 0.0f;
+    win->dt         = 0.0F;
     win->dt_reset   = 1;
 }
 
 /* ── Frame timing ─────────────────────────────────────────────────────────── */
 
-float   aiml_engine_dt   (void) { return g_win ? g_win->dt         : 0.016f; }
+float   aiml_engine_dt   (void) { return g_win ? g_win->dt         : 0.016F; }
 double  aiml_engine_time (void) { return g_win ? (now_sec() - g_win->start_time) : 0.0; }
-float   aiml_engine_fps  (void) { return g_win ? g_win->fps_cached  : 0.0f;  }
+float   aiml_engine_fps  (void) { return g_win ? g_win->fps_cached  : 0.0F;  }
 int64_t aiml_engine_frame(void) { return g_win ? g_win->frame_count : 0;     }
 
 void aiml_engine_target_fps(int32_t fps) {
     if (!g_win) return;
-    g_win->target_frame_ms = (fps > 0) ? (1000.0f / (float)fps) : 0.0f;
+    g_win->target_frame_ms = (fps > 0) ? (1000.0F / (float)fps) : 0.0F;
 }
 
 /* ── Platform information ────────────────────────────────────────────────── */
@@ -720,7 +720,7 @@ float aiml_engine_dpi(void) {
         return xs;
     }
 #endif
-    return 1.0f;
+    return 1.0F;
 }
 
 int32_t aiml_engine_is_mobile(void) {

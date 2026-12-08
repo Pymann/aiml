@@ -279,7 +279,7 @@ static bool needs_grad(AimlTensor* a, AimlTensor* b = nullptr) {
 }
 
 static void record_node(OpType op, AimlTensor* out, AimlTensor* a, AimlTensor* b = nullptr,
-                         float scalar = 0.0f, int intarg = 0, int* intdata = nullptr) {
+                         float scalar = 0.0F, int intarg = 0, int* intdata = nullptr) {
     GradNode node;
     node.op = op;
     node.inputs[0] = a;
@@ -323,7 +323,7 @@ void* aiml_tensor_zeros(const int32_t* shape, int32_t ndim) {
 
 void* aiml_tensor_ones(const int32_t* shape, int32_t ndim) {
     auto* t = alloc_tensor(shape, ndim, false, /*is_param_hint=*/1);
-    for (int i = 0; i < t->size; i++) t->data[i] = 1.0f;
+    for (int i = 0; i < t->size; i++) t->data[i] = 1.0F;
     return t;
 }
 
@@ -352,7 +352,7 @@ static float tensor_rand_unit(void) {
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
     z = z ^ (z >> 31);
-    return (float)(z >> 40) / 16777216.0f;       // 2^24
+    return (float)(z >> 40) / 16777216.0F;       // 2^24
 }
 
 void* aiml_tensor_randn(const int32_t* shape, int32_t ndim, float mean, float stddev) {
@@ -361,9 +361,9 @@ void* aiml_tensor_randn(const int32_t* shape, int32_t ndim, float mean, float st
     for (int i = 0; i < t->size; i += 2) {
         float u1 = tensor_rand_unit();
         float u2 = tensor_rand_unit();
-        if (u1 < 1e-10f) u1 = 1e-10f;
-        float z0 = sqrtf(-2.0f * logf(u1)) * cosf(2.0f * (float)M_PI * u2);
-        float z1 = sqrtf(-2.0f * logf(u1)) * sinf(2.0f * (float)M_PI * u2);
+        if (u1 < 1e-10F) u1 = 1e-10F;
+        float z0 = sqrtf(-2.0F * logf(u1)) * cosf(2.0F * (float)M_PI * u2);
+        float z1 = sqrtf(-2.0F * logf(u1)) * sinf(2.0F * (float)M_PI * u2);
         t->data[i] = mean + stddev * z0;
         if (i + 1 < t->size) t->data[i + 1] = mean + stddev * z1;
     }
@@ -444,7 +444,7 @@ void aiml_tensor_free(void* tv) {
 
 float aiml_tensor_get_flat(void* tv, int32_t idx) {
     auto* t = (AimlTensor*)tv;
-    if (idx < 0 || idx >= t->size) return 0.0f;
+    if (idx < 0 || idx >= t->size) return 0.0F;
     return t->data[idx];
 }
 
@@ -455,7 +455,7 @@ void aiml_tensor_set_flat(void* tv, int32_t idx, float val) {
 
 float aiml_tensor_item(void* tv) {
     auto* t = (AimlTensor*)tv;
-    return (t && t->size > 0) ? t->data[0] : 0.0f;
+    return (t && t->size > 0) ? t->data[0] : 0.0F;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -715,10 +715,10 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         }
         // C = alpha * A * B + beta * C
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                    M, N, K, 1.0f,
+                    M, N, K, 1.0F,
                     a->data, K,    // A: M x K, lda = K
                     b->data, N,    // B: K x N, ldb = N
-                    0.0f,
+                    0.0F,
                     out->data, N); // C: M x N, ldc = N
         if (needs_grad(a, b)) {
             out->requires_grad = 1;
@@ -752,10 +752,10 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         if (!out || !out->data) return nullptr;
         for (int bi = 0; bi < batch; bi++) {
             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                        M, N, K, 1.0f,
+                        M, N, K, 1.0F,
                         a->data + bi * M * K, K,
                         b->data + bi * K * N, N,
-                        0.0f,
+                        0.0F,
                         out->data + bi * M * N, N);
         }
         if (needs_grad(a, b)) {
@@ -778,10 +778,10 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         if (!out || !out->data) return nullptr;
         for (int bi = 0; bi < B; bi++) {
             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                        M, N, K, 1.0f,
+                        M, N, K, 1.0F,
                         a->data + bi * M * K, K,
                         b->data, N,
-                        0.0f,
+                        0.0F,
                         out->data + bi * M * N, N);
         }
         if (needs_grad(a, b)) {
@@ -811,7 +811,7 @@ void* aiml_tensor_sum(void* tv, int32_t dim) {
         out->data[0] = s;
         if (needs_grad(t)) {
             out->requires_grad = 1;
-            record_node(OP_SUM, out, t, nullptr, 0.0f, -1);
+            record_node(OP_SUM, out, t, nullptr, 0.0F, -1);
         }
         return out;
     }
@@ -841,7 +841,7 @@ void* aiml_tensor_sum(void* tv, int32_t dim) {
     }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_SUM, out, t, nullptr, 0.0f, dim);
+        record_node(OP_SUM, out, t, nullptr, 0.0F, dim);
     }
     return out;
 }
@@ -857,7 +857,7 @@ void* aiml_tensor_mean(void* tv, int32_t dim) {
         out->data[0] = s / (float)t->size;
         if (needs_grad(t)) {
             out->requires_grad = 1;
-            record_node(OP_MEAN, out, t, nullptr, 0.0f, -1);
+            record_node(OP_MEAN, out, t, nullptr, 0.0F, -1);
         }
         return out;
     }
@@ -895,7 +895,7 @@ void* aiml_tensor_exp(void* tv) {
 void* aiml_tensor_log_op(void* tv) {
     auto* t = (AimlTensor*)tv;
     auto* out = alloc_tensor(t->shape, t->ndim, false);
-    for (int i = 0; i < t->size; i++) out->data[i] = logf(t->data[i] + 1e-10f);
+    for (int i = 0; i < t->size; i++) out->data[i] = logf(t->data[i] + 1e-10F);
     if (needs_grad(t)) {
         out->requires_grad = 1;
         record_node(OP_LOG, out, t);
@@ -918,7 +918,7 @@ void* aiml_tensor_relu(void* tv) {
     TENSOR_NULL_CHECK(tv, "tensor.relu", "t", nullptr);
     auto* t = (AimlTensor*)tv;
     auto* out = alloc_tensor(t->shape, t->ndim, false);
-    for (int i = 0; i < t->size; i++) out->data[i] = t->data[i] > 0.0f ? t->data[i] : 0.0f;
+    for (int i = 0; i < t->size; i++) out->data[i] = t->data[i] > 0.0F ? t->data[i] : 0.0F;
     if (needs_grad(t)) {
         out->requires_grad = 1;
         record_node(OP_RELU, out, t);
@@ -931,11 +931,11 @@ void* aiml_tensor_gelu(void* tv) {
     auto* t = (AimlTensor*)tv;
     auto* out = alloc_tensor(t->shape, t->ndim, false);
     // GELU approximation: x * 0.5 * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))
-    const float c = 0.7978845608f; // sqrt(2/pi)
+    const float c = 0.7978845608F; // sqrt(2/pi)
     for (int i = 0; i < t->size; i++) {
         float x = t->data[i];
-        float inner = c * (x + 0.044715f * x * x * x);
-        out->data[i] = 0.5f * x * (1.0f + tanhf(inner));
+        float inner = c * (x + 0.044715F * x * x * x);
+        out->data[i] = 0.5F * x * (1.0F + tanhf(inner));
     }
     if (needs_grad(t)) {
         out->requires_grad = 1;
@@ -991,7 +991,7 @@ void* aiml_tensor_softmax(void* tv, int32_t dim) {
 
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_SOFTMAX, out, t, nullptr, 0.0f, dim);
+        record_node(OP_SOFTMAX, out, t, nullptr, 0.0F, dim);
     }
     return out;
 }
@@ -1024,7 +1024,7 @@ void* aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float eps) {
             var += d * d;
         }
         var /= (float)last_dim;
-        float inv_std = 1.0f / sqrtf(var + eps);
+        float inv_std = 1.0F / sqrtf(var + eps);
         // Normalize + scale + shift
         for (int i = 0; i < last_dim; i++) {
             float normed = (row[i] - mean) * inv_std;
@@ -1079,7 +1079,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
         }
         if (needs_grad(w)) {
             out->requires_grad = 1;
-            record_node(OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0f, total, int_ids);
+            record_node(OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, total, int_ids);
         } else {
             free(int_ids);
         }
@@ -1100,7 +1100,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
     }
     if (needs_grad(w)) {
         out->requires_grad = 1;
-        record_node(OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0f, seq_len, int_ids);
+        record_node(OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, seq_len, int_ids);
     } else {
         free(int_ids);
     }
@@ -1143,11 +1143,11 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
         log_sum_exp = mx + logf(log_sum_exp);
         total_loss += -(row[target] - log_sum_exp);
     }
-    out->data[0] = (valid_count > 0) ? total_loss / (float)valid_count : 0.0f;
+    out->data[0] = (valid_count > 0) ? total_loss / (float)valid_count : 0.0F;
 
     if (needs_grad(logits)) {
         out->requires_grad = 1;
-        record_node(OP_CROSS_ENTROPY, out, logits, nullptr, 0.0f, batch_size, int_targets);
+        record_node(OP_CROSS_ENTROPY, out, logits, nullptr, 0.0F, batch_size, int_targets);
     } else {
         free(int_targets);
     }
@@ -1190,11 +1190,11 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
         log_sum_exp = mx + logf(log_sum_exp);
         total_loss += w * (-(row[target] - log_sum_exp));
     }
-    out->data[0] = (Z > 0) ? total_loss / Z : 0.0f;
+    out->data[0] = (Z > 0) ? total_loss / Z : 0.0F;
 
     if (needs_grad(logits)) {
         out->requires_grad = 1;
-        record_node(OP_WEIGHTED_CROSS_ENTROPY, out, logits, wt, 0.0f, batch_size, int_targets);
+        record_node(OP_WEIGHTED_CROSS_ENTROPY, out, logits, wt, 0.0F, batch_size, int_targets);
     } else {
         free(int_targets);
     }
@@ -1219,7 +1219,7 @@ void* aiml_tensor_sign(void* tv) {
     auto* out = alloc_tensor(t->shape, t->ndim);
     for (int i = 0; i < t->size; i++) {
         float x = t->data[i];
-        out->data[i] = (x > 0) ? 1.0f : (x < 0) ? -1.0f : 0.0f;
+        out->data[i] = (x > 0) ? 1.0F : (x < 0) ? -1.0F : 0.0F;
     }
     return out;
 }
@@ -1230,7 +1230,7 @@ void* aiml_tensor_step(void* tv) {
     auto* out = alloc_tensor(t->shape, t->ndim);
     for (int i = 0; i < t->size; i++) {
         float x = t->data[i];
-        out->data[i] = (x > 0) ? 1.0f : (x < 0) ? 0.0f : 0.5f;
+        out->data[i] = (x > 0) ? 1.0F : (x < 0) ? 0.0F : 0.5F;
     }
     return out;
 }
@@ -1552,13 +1552,13 @@ static void backward_matmul(GradNode& n) {
         if (a->requires_grad) {
             ensure_grad(a);
             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                        M, K, N, 1.0f, og, N, b->data, N, 1.0f, a->grad, K);
+                        M, K, N, 1.0F, og, N, b->data, N, 1.0F, a->grad, K);
         }
         // ∂b = a^T @ og  (K x M) @ (M x N) = (K x N)
         if (b->requires_grad) {
             ensure_grad(b);
             cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                        K, N, M, 1.0f, a->data, K, og, N, 1.0f, b->grad, N);
+                        K, N, M, 1.0F, a->data, K, og, N, 1.0F, b->grad, N);
         }
     } else if (a->ndim == 1 && b->ndim == 1) {
         // Dot product backward: ∂a = og * b, ∂b = og * a
@@ -1577,18 +1577,18 @@ static void backward_matmul(GradNode& n) {
             if (a->requires_grad) {
                 ensure_grad(a);
                 cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                            M, K, N, 1.0f,
+                            M, K, N, 1.0F,
                             og + bi * M * N, N,
                             b->data + bi * K * N, N,
-                            1.0f, a->grad + bi * M * K, K);
+                            1.0F, a->grad + bi * M * K, K);
             }
             if (b->requires_grad) {
                 ensure_grad(b);
                 cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                            K, N, M, 1.0f,
+                            K, N, M, 1.0F,
                             a->data + bi * M * K, K,
                             og + bi * M * N, N,
-                            1.0f, b->grad + bi * K * N, N);
+                            1.0F, b->grad + bi * K * N, N);
             }
         }
     } else if (a->ndim == 3 && b->ndim == 2) {
@@ -1600,18 +1600,18 @@ static void backward_matmul(GradNode& n) {
             if (a->requires_grad) {
                 ensure_grad(a);
                 cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                            M, K, N, 1.0f,
+                            M, K, N, 1.0F,
                             og + bi * M * N, N,
                             b->data, N,
-                            1.0f, a->grad + bi * M * K, K);
+                            1.0F, a->grad + bi * M * K, K);
             }
             if (b->requires_grad) {
                 ensure_grad(b);
                 cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                            K, N, M, 1.0f,
+                            K, N, M, 1.0F,
                             a->data + bi * M * K, K,
                             og + bi * M * N, N,
-                            1.0f, b->grad, N);
+                            1.0F, b->grad, N);
             }
         }
     }
@@ -1623,7 +1623,7 @@ static void backward_relu(GradNode& n) {
         float* og = n.output->grad;
         float* inp = n.inputs[0]->data;
         for (int i = 0; i < n.inputs[0]->size; i++)
-            n.inputs[0]->grad[i] += og[i] * (inp[i] > 0.0f ? 1.0f : 0.0f);
+            n.inputs[0]->grad[i] += og[i] * (inp[i] > 0.0F ? 1.0F : 0.0F);
     }
 }
 
@@ -1632,14 +1632,14 @@ static void backward_gelu(GradNode& n) {
         ensure_grad(n.inputs[0]);
         float* og = n.output->grad;
         float* x = n.inputs[0]->data;
-        const float c = 0.7978845608f;
+        const float c = 0.7978845608F;
         for (int i = 0; i < n.inputs[0]->size; i++) {
             float xi = x[i];
-            float inner = c * (xi + 0.044715f * xi * xi * xi);
+            float inner = c * (xi + 0.044715F * xi * xi * xi);
             float tanh_val = tanhf(inner);
-            float sech2 = 1.0f - tanh_val * tanh_val;
-            float inner_deriv = c * (1.0f + 3.0f * 0.044715f * xi * xi);
-            float gelu_grad = 0.5f * (1.0f + tanh_val) + 0.5f * xi * sech2 * inner_deriv;
+            float sech2 = 1.0F - tanh_val * tanh_val;
+            float inner_deriv = c * (1.0F + 3.0F * 0.044715F * xi * xi);
+            float gelu_grad = 0.5F * (1.0F + tanh_val) + 0.5F * xi * sech2 * inner_deriv;
             n.inputs[0]->grad[i] += og[i] * gelu_grad;
         }
     }
@@ -1651,7 +1651,7 @@ static void backward_tanh(GradNode& n) {
         float* og = n.output->grad;
         float* out_data = n.output->data;
         for (int i = 0; i < n.inputs[0]->size; i++)
-            n.inputs[0]->grad[i] += og[i] * (1.0f - out_data[i] * out_data[i]);
+            n.inputs[0]->grad[i] += og[i] * (1.0F - out_data[i] * out_data[i]);
     }
 }
 
@@ -1671,7 +1671,7 @@ static void backward_log(GradNode& n) {
         float* og = n.output->grad;
         float* inp = n.inputs[0]->data;
         for (int i = 0; i < n.inputs[0]->size; i++)
-            n.inputs[0]->grad[i] += og[i] / (inp[i] + 1e-10f);
+            n.inputs[0]->grad[i] += og[i] / (inp[i] + 1e-10F);
     }
 }
 
@@ -1777,7 +1777,7 @@ static void backward_layer_norm(GradNode& n) {
         float var = 0;
         for (int i = 0; i < last_dim; i++) { float d = row[i] - mean; var += d * d; }
         var /= (float)last_dim;
-        float inv_std = 1.0f / sqrtf(var + eps);
+        float inv_std = 1.0F / sqrtf(var + eps);
 
         // Compute x_hat for this row
         std::vector<float> xhat(last_dim);
@@ -1797,7 +1797,7 @@ static void backward_layer_norm(GradNode& n) {
                 sum_dout += d;
                 sum_dout_xhat += d * xhat[i];
             }
-            float N_inv = 1.0f / (float)last_dim;
+            float N_inv = 1.0F / (float)last_dim;
             for (int i = 0; i < last_dim; i++) {
                 float d = grow[i] * gamma->data[i];
                 inp->grad[b * last_dim + i] += inv_std * (d - N_inv * sum_dout - N_inv * xhat[i] * sum_dout_xhat);
@@ -1854,7 +1854,7 @@ static void backward_cross_entropy(GradNode& n) {
         for (int c = 0; c < classes; c++) sum += expf(row[c] - mx);
         for (int c = 0; c < classes; c++) {
             float sm = expf(row[c] - mx) / sum;
-            float target_val = (c == t) ? 1.0f : 0.0f;
+            float target_val = (c == t) ? 1.0F : 0.0F;
             grow[c] += (sm - target_val) * scale;
         }
     }
@@ -1910,7 +1910,7 @@ static void backward_weighted_cross_entropy(GradNode& n) {
         for (int c = 0; c < classes; c++) sum += expf(row[c] - mx);
         for (int c = 0; c < classes; c++) {
             float sm = expf(row[c] - mx) / sum;
-            float target_val = (c == t) ? 1.0f : 0.0f;
+            float target_val = (c == t) ? 1.0F : 0.0F;
             grow[c] += (sm - target_val) * scale;
         }
     }
@@ -1923,7 +1923,7 @@ static void backward_abs(GradNode& n) {
     float* og = n.output->grad;
     for (int i = 0; i < inp->size; i++) {
         float x = inp->data[i];
-        float s = (x > 0) ? 1.0f : (x < 0) ? -1.0f : 0.0f;
+        float s = (x > 0) ? 1.0F : (x < 0) ? -1.0F : 0.0F;
         inp->grad[i] += og[i] * s;
     }
 }
@@ -1933,7 +1933,7 @@ void aiml_tensor_backward(void* lv) {
     auto* loss = (AimlTensor*)lv;
     // Initialize loss gradient to 1.0
     ensure_grad(loss);
-    for (int i = 0; i < loss->size; i++) loss->grad[i] = 1.0f;
+    for (int i = 0; i < loss->size; i++) loss->grad[i] = 1.0F;
 
     // Backward dispatch table — indexed by OpType, O(1) lookup
     using BackwardFn = void(*)(GradNode&);
@@ -1992,13 +1992,13 @@ void aiml_tensor_adam_step(void* pv, void* mv, void* vv,
     v->is_param = 1;  v->keep = 1;  v->alloc_epoch = g_graph_epoch;
     if (!p->grad) return;
 
-    float bc1 = 1.0f - powf(beta1, (float)step);
-    float bc2 = 1.0f - powf(beta2, (float)step);
+    float bc1 = 1.0F - powf(beta1, (float)step);
+    float bc2 = 1.0F - powf(beta2, (float)step);
 
     for (int i = 0; i < p->size; i++) {
         float g = p->grad[i];
-        m->data[i] = beta1 * m->data[i] + (1.0f - beta1) * g;
-        v->data[i] = beta2 * v->data[i] + (1.0f - beta2) * g * g;
+        m->data[i] = beta1 * m->data[i] + (1.0F - beta1) * g;
+        v->data[i] = beta2 * v->data[i] + (1.0F - beta2) * g * g;
         float m_hat = m->data[i] / bc1;
         float v_hat = v->data[i] / bc2;
         p->data[i] -= lr * m_hat / (sqrtf(v_hat) + eps);
@@ -2019,13 +2019,13 @@ void aiml_tensor_adam_step_with_grad(void* pv, void* mv, void* vv, void* gv,
     m->is_param = 1;  m->keep = 1;  m->alloc_epoch = g_graph_epoch;
     v->is_param = 1;  v->keep = 1;  v->alloc_epoch = g_graph_epoch;
 
-    float bc1 = 1.0f - powf(beta1, (float)step);
-    float bc2 = 1.0f - powf(beta2, (float)step);
+    float bc1 = 1.0F - powf(beta1, (float)step);
+    float bc2 = 1.0F - powf(beta2, (float)step);
 
     for (int i = 0; i < p->size; i++) {
         float gi = g->data[i];
-        m->data[i] = beta1 * m->data[i] + (1.0f - beta1) * gi;
-        v->data[i] = beta2 * v->data[i] + (1.0f - beta2) * gi * gi;
+        m->data[i] = beta1 * m->data[i] + (1.0F - beta1) * gi;
+        v->data[i] = beta2 * v->data[i] + (1.0F - beta2) * gi * gi;
         float m_hat = m->data[i] / bc1;
         float v_hat = v->data[i] / bc2;
         p->data[i] -= lr * m_hat / (sqrtf(v_hat) + eps);
@@ -2104,7 +2104,7 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
 
     if (needs_grad(a, b)) {
         out->requires_grad = 1;
-        record_node(OP_CONCAT, out, a, b, 0.0f, dim);
+        record_node(OP_CONCAT, out, a, b, 0.0F, dim);
     }
     return out;
 }
@@ -2125,7 +2125,7 @@ void* aiml_tensor_causal_mask(int32_t seq_len) {
     AimlTensor* t = alloc_tensor(shape, 2, false, /*is_param_hint=*/1);
     for (int i = 0; i < seq_len; i++)
         for (int j = 0; j < seq_len; j++)
-            t->data[i * seq_len + j] = (j > i) ? -1e9f : 0.0f;
+            t->data[i * seq_len + j] = (j > i) ? -1e9F : 0.0F;
     g_causal_mask_cache[seq_len] = t;
     return t;
 }
@@ -2176,13 +2176,13 @@ static void mha_forward_single(const float* x_row, float* out_row,
                                 const float* wv_data, const float* wo_data,
                                 int S, int E, int n_heads) {
     int D = E / n_heads;
-    float scale = 1.0f / sqrtf((float)D);
+    float scale = 1.0F / sqrtf((float)D);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                S, E, E, 1.0f, x_row, E, wq_data, E, 0.0f, g_mha_Q, E);
+                S, E, E, 1.0F, x_row, E, wq_data, E, 0.0F, g_mha_Q, E);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                S, E, E, 1.0f, x_row, E, wk_data, E, 0.0f, g_mha_K, E);
+                S, E, E, 1.0F, x_row, E, wk_data, E, 0.0F, g_mha_K, E);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                S, E, E, 1.0f, x_row, E, wv_data, E, 0.0f, g_mha_V, E);
+                S, E, E, 1.0F, x_row, E, wv_data, E, 0.0F, g_mha_V, E);
     float* qh = (float*)alloca(S * D * sizeof(float));
     float* kh = (float*)alloca(S * D * sizeof(float));
     float* vh = (float*)alloca(S * D * sizeof(float));
@@ -2195,27 +2195,27 @@ static void mha_forward_single(const float* x_row, float* out_row,
             memcpy(vh + s * D, g_mha_V + s * E + off, D * sizeof(float));
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                    S, S, D, scale, qh, D, kh, D, 0.0f, g_mha_scores, S);
+                    S, S, D, scale, qh, D, kh, D, 0.0F, g_mha_scores, S);
         for (int i = 0; i < S; i++) {
-            for (int j = i + 1; j < S; j++) g_mha_scores[i * S + j] = -1e9f;
+            for (int j = i + 1; j < S; j++) g_mha_scores[i * S + j] = -1e9F;
             float max_val = g_mha_scores[i * S];
             for (int j = 1; j < S; j++)
                 if (g_mha_scores[i * S + j] > max_val) max_val = g_mha_scores[i * S + j];
-            float sum = 0.0f;
+            float sum = 0.0F;
             for (int j = 0; j < S; j++) {
                 g_mha_attn[i * S + j] = expf(g_mha_scores[i * S + j] - max_val);
                 sum += g_mha_attn[i * S + j];
             }
-            float inv_sum = 1.0f / (sum + 1e-10f);
+            float inv_sum = 1.0F / (sum + 1e-10F);
             for (int j = 0; j < S; j++) g_mha_attn[i * S + j] *= inv_sum;
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                    S, D, S, 1.0f, g_mha_attn, S, vh, D, 0.0f, oh, D);
+                    S, D, S, 1.0F, g_mha_attn, S, vh, D, 0.0F, oh, D);
         for (int s = 0; s < S; s++)
             memcpy(g_mha_cat + s * E + off, oh + s * D, D * sizeof(float));
     }
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                S, E, E, 1.0f, g_mha_cat, E, wo_data, E, 0.0f, out_row, E);
+                S, E, E, 1.0F, g_mha_cat, E, wo_data, E, 0.0F, out_row, E);
 }
 
 void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov,
@@ -2247,7 +2247,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
             node.inputs[0] = x; node.inputs[1] = wq; node.inputs[2] = wk;
             node.inputs[3] = wv; node.inputs[4] = wo;
             node.n_inputs = 5; node.output = out;
-            node.scalar_arg = 0.0f; node.int_arg = n_heads; node.int_data = nullptr;
+            node.scalar_arg = 0.0F; node.int_arg = n_heads; node.int_data = nullptr;
             out->grad_node_id = (int)g_graph.size();
             out->is_param = 0;
             g_graph.push_back(node);
@@ -2270,7 +2270,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
         node.inputs[0] = x; node.inputs[1] = wq; node.inputs[2] = wk;
         node.inputs[3] = wv; node.inputs[4] = wo;
         node.n_inputs = 5; node.output = out;
-        node.scalar_arg = 0.0f; node.int_arg = n_heads; node.int_data = nullptr;
+        node.scalar_arg = 0.0F; node.int_arg = n_heads; node.int_data = nullptr;
         out->grad_node_id = (int)g_graph.size();
         out->is_param = 0;
         g_graph.push_back(node);
@@ -2290,18 +2290,18 @@ static void mha_backward_single(
         int S, int E, int n_heads,
         bool need_dx, bool need_dwq, bool need_dwk, bool need_dwv, bool need_dwo) {
     int D = E / n_heads;
-    float scale = 1.0f / sqrtf((float)D);
+    float scale = 1.0F / sqrtf((float)D);
 
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                S, E, E, 1.0f, x_row, E, wq->data, E, 0.0f, g_mha_Q, E);
+                S, E, E, 1.0F, x_row, E, wq->data, E, 0.0F, g_mha_Q, E);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                S, E, E, 1.0f, x_row, E, wk->data, E, 0.0f, g_mha_K, E);
+                S, E, E, 1.0F, x_row, E, wk->data, E, 0.0F, g_mha_K, E);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                S, E, E, 1.0f, x_row, E, wv->data, E, 0.0f, g_mha_V, E);
+                S, E, E, 1.0F, x_row, E, wv->data, E, 0.0F, g_mha_V, E);
 
     float* d_cat = (float*)calloc(S * E, sizeof(float));
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                S, E, E, 1.0f, dout_row, E, wo->data, E, 0.0f, d_cat, E);
+                S, E, E, 1.0F, dout_row, E, wo->data, E, 0.0F, d_cat, E);
 
     float* d_Q = (float*)calloc(S * E, sizeof(float));
     float* d_K = (float*)calloc(S * E, sizeof(float));
@@ -2326,35 +2326,35 @@ static void mha_backward_single(
             memcpy(d_oh + s * D, d_cat + s * E + off, D * sizeof(float));
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                    S, S, D, scale, qh, D, kh, D, 0.0f, g_mha_scores, S);
+                    S, S, D, scale, qh, D, kh, D, 0.0F, g_mha_scores, S);
         for (int i = 0; i < S; i++) {
-            for (int j = i + 1; j < S; j++) g_mha_scores[i * S + j] = -1e9f;
+            for (int j = i + 1; j < S; j++) g_mha_scores[i * S + j] = -1e9F;
             float max_val = g_mha_scores[i * S];
             for (int j = 1; j < S; j++) if (g_mha_scores[i * S + j] > max_val) max_val = g_mha_scores[i * S + j];
-            float sum = 0.0f;
+            float sum = 0.0F;
             for (int j = 0; j < S; j++) { g_mha_attn[i * S + j] = expf(g_mha_scores[i * S + j] - max_val); sum += g_mha_attn[i * S + j]; }
-            float inv = 1.0f / (sum + 1e-10f);
+            float inv = 1.0F / (sum + 1e-10F);
             for (int j = 0; j < S; j++) g_mha_attn[i * S + j] *= inv;
         }
         float* oh_tmp = (float*)alloca(S * D * sizeof(float));
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                    S, D, S, 1.0f, g_mha_attn, S, vh, D, 0.0f, oh_tmp, D);
+                    S, D, S, 1.0F, g_mha_attn, S, vh, D, 0.0F, oh_tmp, D);
         for (int s = 0; s < S; s++)
             memcpy(g_mha_cat + s * E + off, oh_tmp + s * D, D * sizeof(float));
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                    S, S, D, 1.0f, d_oh, D, vh, D, 0.0f, d_attn, S);
+                    S, S, D, 1.0F, d_oh, D, vh, D, 0.0F, d_attn, S);
         cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                    S, D, S, 1.0f, g_mha_attn, S, d_oh, D, 0.0f, d_vh, D);
+                    S, D, S, 1.0F, g_mha_attn, S, d_oh, D, 0.0F, d_vh, D);
         for (int i = 0; i < S; i++) {
-            float dot = 0.0f;
+            float dot = 0.0F;
             for (int j = 0; j < S; j++) dot += d_attn[i * S + j] * g_mha_attn[i * S + j];
             for (int j = 0; j < S; j++)
                 d_scores[i * S + j] = g_mha_attn[i * S + j] * (d_attn[i * S + j] - dot);
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                    S, D, S, scale, d_scores, S, kh, D, 0.0f, d_qh, D);
+                    S, D, S, scale, d_scores, S, kh, D, 0.0F, d_qh, D);
         cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                    S, D, S, scale, d_scores, S, qh, D, 0.0f, d_kh, D);
+                    S, D, S, scale, d_scores, S, qh, D, 0.0F, d_kh, D);
         for (int s = 0; s < S; s++) {
             for (int d = 0; d < D; d++) {
                 d_Q[s * E + off + d] += d_qh[s * D + d];
@@ -2364,20 +2364,20 @@ static void mha_backward_single(
         }
     }
     if (need_dwq) cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                               E, E, S, 1.0f, x_row, E, d_Q, E, 1.0f, wq->grad, E);
+                               E, E, S, 1.0F, x_row, E, d_Q, E, 1.0F, wq->grad, E);
     if (need_dwk) cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                               E, E, S, 1.0f, x_row, E, d_K, E, 1.0f, wk->grad, E);
+                               E, E, S, 1.0F, x_row, E, d_K, E, 1.0F, wk->grad, E);
     if (need_dwv) cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                               E, E, S, 1.0f, x_row, E, d_V, E, 1.0f, wv->grad, E);
+                               E, E, S, 1.0F, x_row, E, d_V, E, 1.0F, wv->grad, E);
     if (need_dwo) cblas_sgemm(CblasRowMajor, CblasTrans, CblasNoTrans,
-                               E, E, S, 1.0f, g_mha_cat, E, dout_row, E, 1.0f, wo->grad, E);
+                               E, E, S, 1.0F, g_mha_cat, E, dout_row, E, 1.0F, wo->grad, E);
     if (need_dx && d_x_row) {
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                    S, E, E, 1.0f, d_Q, E, wq->data, E, 1.0f, d_x_row, E);
+                    S, E, E, 1.0F, d_Q, E, wq->data, E, 1.0F, d_x_row, E);
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                    S, E, E, 1.0f, d_K, E, wk->data, E, 1.0f, d_x_row, E);
+                    S, E, E, 1.0F, d_K, E, wk->data, E, 1.0F, d_x_row, E);
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                    S, E, E, 1.0f, d_V, E, wv->data, E, 1.0f, d_x_row, E);
+                    S, E, E, 1.0F, d_V, E, wv->data, E, 1.0F, d_x_row, E);
     }
     free(d_cat); free(d_Q); free(d_K); free(d_V);
 }
@@ -2520,8 +2520,8 @@ extern "C" void aiml_tensor_scale_inplace(void* tv, float s) {
 
 extern "C" float aiml_tensor_l2_norm_sq(void* tv) {
     auto* t = (AimlTensor*)tv;
-    if (!t) return 0.0f;
-    float sum = 0.0f;
+    if (!t) return 0.0F;
+    float sum = 0.0F;
     for (int i = 0; i < t->size; i++) sum += t->data[i] * t->data[i];
     return sum;
 }
@@ -2530,9 +2530,9 @@ extern "C" float aiml_tensor_l2_norm_sq(void* tv) {
 // clip_norm <= 0 or norm_sq == 0: returns 1.0 (no clipping).
 // Otherwise: returns min(1.0, clip_norm / sqrt(norm_sq)).
 extern "C" float aiml_compute_clip_scale(float norm_sq, float clip_norm) {
-    if (clip_norm <= 0.0f || norm_sq <= 0.0f) return 1.0f;
+    if (clip_norm <= 0.0F || norm_sq <= 0.0F) return 1.0F;
     float norm = sqrtf(norm_sq);
-    return norm > clip_norm ? clip_norm / norm : 1.0f;
+    return norm > clip_norm ? clip_norm / norm : 1.0F;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

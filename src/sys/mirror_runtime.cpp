@@ -170,7 +170,7 @@ struct AimlMirrorRegistered {
     uint8_t* shadow   = nullptr;   /* malloc(obj_size) */
     int32_t  net_id   = 0;
     bool     is_owner = false;
-    float    sync_rate   = 0.0f;   /* Hz; 0 = every update */
+    float    sync_rate   = 0.0F;   /* Hz; 0 = every update */
     bool     manual_sync = false;
     /* Typed serialization (spec/44_5 §10 DELTA format 2) */
     const AimlTypeNode* ser_nodes   = nullptr;
@@ -452,7 +452,7 @@ static bool mirror_parse_rpc(const uint8_t* d, size_t len, RpcFields& f) {
     if (f.arg_kind == 0 && f.blob_len != 0) return false;
     if (f.arg_kind == 1) {
         if (f.blob_len < 4 || read_u32_le(f.blob) != f.blob_len - 4) return false;
-        if (f.version == 3 && (f.blob_len < 12 || read_u32_le(f.blob + 4) != 0xA1F5C0DFu)) return false;
+        if (f.version == 3 && (f.blob_len < 12 || read_u32_le(f.blob + 4) != 0xA1F5C0DFU)) return false;
     }
     return true;
 }

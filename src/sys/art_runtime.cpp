@@ -386,7 +386,7 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     // resize/crop → EXACT dw×dh RGBA
     AimlArtBuf* fit = art_scratch(dw * dh * 4);
     if (!fit) { art_scratch_free(rgba); return 0; }
-    int32_t fn = aiml_img_resize_crop(fit, rgba->data, rgba->size, sw, sh, dw, dh, mode, 0.5f, 0.5f);
+    int32_t fn = aiml_img_resize_crop(fit, rgba->data, rgba->size, sw, sh, dw, dh, mode, 0.5F, 0.5F);
     art_scratch_free(rgba);
     if (fn <= 0) { art_scratch_free(fit); return 0; }
 

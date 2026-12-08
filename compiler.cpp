@@ -1562,7 +1562,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         for (const auto& ch : meta.children) {
                             if (!kBoxed.count(ch.type)) continue;   // label/text: box does not count
                             // F44_8-3 — child without an area
-                            if (ch.width <= 0.0f || ch.height <= 0.0f) {
+                            if (ch.width <= 0.0F || ch.height <= 0.0F) {
                                 LOG_ERROR(ch.loc + "prefab '" + pname + "': child '" + ch.name +
                                     "' has size " + fmtSize(ch.width) + "x" + fmtSize(ch.height) +
                                     " — a child without area is drawn nowhere and hit nowhere "
@@ -1570,8 +1570,8 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                                 continue;
                             }
                             // F44_8-2 — child outside the instance's hit area
-                            if (!meta.inputTransparent && meta.width > 0.0f && meta.height > 0.0f &&
-                                (ch.pos_x < 0.0f || ch.pos_y < 0.0f ||
+                            if (!meta.inputTransparent && meta.width > 0.0F && meta.height > 0.0F &&
+                                (ch.pos_x < 0.0F || ch.pos_y < 0.0F ||
                                  ch.pos_x + ch.width  > meta.width ||
                                  ch.pos_y + ch.height > meta.height)) {
                                 LOG_WARNING(ch.loc + "prefab '" + pname + "': child '" + ch.name +
@@ -1603,11 +1603,11 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         for (size_t ia = 0; ia < meta.children.size(); ++ia) {
                             const auto& cha = meta.children[ia];
                             if (!kInteractive.count(cha.type) || !cha.visible) continue;
-                            if (cha.width <= 0.0f || cha.height <= 0.0f) continue;
+                            if (cha.width <= 0.0F || cha.height <= 0.0F) continue;
                             for (size_t ib = ia + 1; ib < meta.children.size(); ++ib) {
                                 const auto& chb = meta.children[ib];
                                 if (!kInteractive.count(chb.type) || !chb.visible) continue;
-                                if (chb.width <= 0.0f || chb.height <= 0.0f) continue;
+                                if (chb.width <= 0.0F || chb.height <= 0.0F) continue;
                                 const bool apart =
                                     cha.pos_x + cha.width  <= chb.pos_x ||
                                     chb.pos_x + chb.width  <= cha.pos_x ||

@@ -327,8 +327,8 @@ static void fill_ustar_header(char hdr[USTAR_BLOCK], const char* name,
     memset(hdr, 0, USTAR_BLOCK);
     strncpy(hdr,          name, 99);
     snprintf(hdr + 100,  8,  "%07o",    (unsigned)(mode & 07777));
-    snprintf(hdr + 108,  8,  "%07o",    0u);  /* uid */
-    snprintf(hdr + 116,  8,  "%07o",    0u);  /* gid */
+    snprintf(hdr + 108,  8,  "%07o",    0U);  /* uid */
+    snprintf(hdr + 116,  8,  "%07o",    0U);  /* gid */
     snprintf(hdr + 124,  12, "%011llo",  (unsigned long long)size);
     snprintf(hdr + 136,  12, "%011llo",  (unsigned long long)(unsigned long)mtime);
     hdr[156] = type;

@@ -329,7 +329,7 @@ private:
     std::vector<DirTimes> dirs_;
 
     bool read_data(uint64_t size, std::string& out) {
-        if (size > (64u << 20)) return false;             // a header record, not file data
+        if (size > (64U << 20)) return false;             // a header record, not file data
         out.resize((size_t)size);
         if (size && !in_.read_full((unsigned char*)&out[0], (size_t)size)) return false;
         return in_.skip((512 - size % 512) % 512);

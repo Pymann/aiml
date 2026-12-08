@@ -1165,7 +1165,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
         else todo.push_back({src, obj});
     }
     if (todo.empty()) return objects;
-    if (jobs <= 0) jobs = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    if (jobs <= 0) jobs = static_cast<int>(std::max(1U, std::thread::hardware_concurrency()));
     jobs = std::min<int>(jobs, static_cast<int>(todo.size()));
     std::atomic<size_t> next{0};
     std::atomic<bool> failed{false};

@@ -162,8 +162,8 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
     int64_t need = (int64_t)dw * dh * 4;
     if (need > (int64_t)dst->cap) return 0;
     if ((int64_t)sw * sh * 4 > (int64_t)src_len) return 0;
-    if (panx < 0.0f) panx = 0.0f; if (panx > 1.0f) panx = 1.0f;
-    if (pany < 0.0f) pany = 0.0f; if (pany > 1.0f) pany = 1.0f;
+    if (panx < 0.0F) panx = 0.0F; if (panx > 1.0F) panx = 1.0F;
+    if (pany < 0.0F) pany = 0.0F; if (pany > 1.0F) pany = 1.0F;
 
     int ok;
     if (mode == 1) {
@@ -183,8 +183,8 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
         if (ch <= 0) ch = 1;
         if (cw > sw) cw = sw;
         if (ch > sh) ch = sh;
-        cx = (int)((float)(sw - cw) * panx + 0.5f);
-        cy = (int)((float)(sh - ch) * pany + 0.5f);
+        cx = (int)((float)(sw - cw) * panx + 0.5F);
+        cy = (int)((float)(sh - ch) * pany + 0.5F);
         if (cx < 0) cx = 0; if (cx > sw - cw) cx = sw - cw;
         if (cy < 0) cy = 0; if (cy > sh - ch) cy = sh - ch;
         const unsigned char* in = (const unsigned char*)src_data

@@ -1569,7 +1569,7 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
             {i8p, ctx.builder.getInt32Ty()});
         llvm::LandingPadInst* lp = ctx.builder.CreateLandingPad(lpTy, 1, "lp");
         lp->addClause(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
-        llvm::Value* excPtr = ctx.builder.CreateExtractValue(lp, {0u});
+        llvm::Value* excPtr = ctx.builder.CreateExtractValue(lp, {0U});
         llvm::Function* beginCatch = ctx.getFunction("__cxa_begin_catch", i8p, {i8p});
         ctx.builder.CreateCall(beginCatch, {excPtr});
         llvm::Function* endCatch = ctx.getFunction("__cxa_end_catch", ctx.builder.getVoidTy(), {});

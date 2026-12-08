@@ -290,7 +290,7 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
             auto* condbr = llvm::BranchInst::Create(cold, cont, pred);
             llvm::ReplaceInstWithInst(uncond, condbr);
             condbr->setMetadata(llvm::LLVMContext::MD_prof,
-                                mdb.createBranchWeights(1, 1u << 20));
+                                mdb.createBranchWeights(1, 1U << 20));
 
             ++inserted;
             BB = cont;   // chain further insertions down the tail

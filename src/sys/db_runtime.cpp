@@ -96,7 +96,7 @@ static const char     KV_WAL_MAGIC[8] = {'A','I','M','L','K','V','W','L'};
 // Version 2 (step 4): strings in the WAL now have a null terminator
 // (val_bytes = strlen+1). Makes zero-copy reads possible.
 static const uint32_t KV_WAL_VERSION  = 2;
-static const uint32_t KV_WAL_FLAG_TYPED = 1u << 0;
+static const uint32_t KV_WAL_FLAG_TYPED = 1U << 0;
 
 // Initial sparse reserve for every Kv WAL file. The kernel only allocates
 // pages that are actually written, but the `apparent size` of the file
@@ -1354,7 +1354,7 @@ static bool kv_wal_init_header(int fd, bool typed, int64_t val_size) {
     AimlKvWalHeader hdr = {};
     memcpy(hdr.magic, KV_WAL_MAGIC, 8);
     hdr.version  = KV_WAL_VERSION;
-    hdr.flags    = typed ? KV_WAL_FLAG_TYPED : 0u;
+    hdr.flags    = typed ? KV_WAL_FLAG_TYPED : 0U;
     hdr.val_size = val_size;
     hdr.wal_used = sizeof(hdr);
     if (lseek(fd, 0, SEEK_SET) < 0) return false;
@@ -1605,7 +1605,7 @@ static bool kv_idx_write_items(
     for (auto& it : items) key_bytes += it.first.size();
     // key_off is 32 bits.  With more than 4 GiB of key bytes there is no
     // dump -- better no dump than a silent overflow.
-    if (key_bytes > 0xFFFFFFFFull) return false;
+    if (key_bytes > 0xFFFFFFFFULL) return false;
     // Sorted on the list itself, not on a pointer list next to it.
     std::sort(items.begin(), items.end(),
               [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -1637,10 +1637,10 @@ static bool kv_idx_write_items(
     // millions of keys, be a third copy of the same list, and exactly these
     // copies are what §6.2.1 "After the checkpoint" is meant to save.
     std::string buf;
-    buf.reserve(1u << 20);
+    buf.reserve(1U << 20);
     auto spuel = [&](bool erzwingen) {
         if (!ok) return;
-        if (!erzwingen && buf.size() < (1u << 20)) return;
+        if (!erzwingen && buf.size() < (1U << 20)) return;
         if (!buf.empty() && write(fd, buf.data(), buf.size()) != (ssize_t)buf.size()) ok = false;
         buf.clear();
     };
@@ -2775,7 +2775,7 @@ extern "C" void* aiml_db_vec_open(const char* name, int32_t dims) {
 // WAL format per record: [id_len:u32][id:N bytes][dims * sizeof(float) bytes] sets an id;
 // [id_len | VEC_WAL_DELETE : u32][id:N bytes] deletes it (spec/71 §1.4).  Files written before
 // delete existed never have the bit set (ids are capped at 1 MiB).
-static const uint32_t VEC_WAL_DELETE = 0x80000000u;
+static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 
 static void vec_wal_write_insert(AimlVecStore* vs, const char* id, const float* emb) {
     if (vs->wal_fd < 0) return;
@@ -2800,7 +2800,7 @@ static long vec_find(const AimlVecStore* vs, const std::string& id) {
 
 // spec/71 §1.4: set(k, vec) — one vector per id; an existing id is overwritten.
 static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* emb) {
-    float norm = 0.0f;
+    float norm = 0.0F;
     for (int32_t d = 0; d < vs->dims; d++) norm += emb[d] * emb[d];
     long at = vec_find(vs, id);
     if (at >= 0) {
@@ -2908,10 +2908,10 @@ extern "C" int32_t aiml_db_vec_delete(void* vs_ptr, const char* id) {
 static float cosine_sim_prenorm(const float* a, float norm_a,
                                 const float* b, float norm_b,
                                 int32_t dims) {
-    float dot = 0.0f;
+    float dot = 0.0F;
     for (int32_t i = 0; i < dims; i++) dot += a[i] * b[i];
     float denom = norm_a * norm_b;
-    return (denom < 1e-10f) ? 0.0f : dot / denom;
+    return (denom < 1e-10F) ? 0.0F : dot / denom;
 }
 
 extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, void* result_list) {
@@ -2925,7 +2925,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, 
     if (n == 0 || k <= 0) return;
 
     // Compute query norm once
-    float qnorm = 0.0f;
+    float qnorm = 0.0F;
     for (int32_t d = 0; d < vs->dims; d++) qnorm += query[d] * query[d];
     qnorm = sqrtf(qnorm);
 
@@ -3250,8 +3250,8 @@ struct AimlIndexBucket {
 // search finds nothing, and does so silently.
 static const char     KV_SIDX_MAGIC[8] = {'A','I','M','L','K','V','S','X'};
 static const uint32_t KV_SIDX_VERSION  = 1;
-static const uint32_t KV_SIDX_F_UNIQUE = 1u << 0;
-static const uint32_t KV_SIDX_F_LOWER  = 1u << 1;
+static const uint32_t KV_SIDX_F_UNIQUE = 1U << 0;
+static const uint32_t KV_SIDX_F_LOWER  = 1U << 1;
 
 struct AimlSidxHeader {     // 64 Byte, natuerlich ausgerichtet
     char     magic[8];
@@ -3539,7 +3539,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         // nach_wert holds the field-value strings until the file is written:
         // vals[].val points into it.  That is why this block only ends after
         // writing -- see below.
-        if (vals.size() > 0xFFFFFFFFull || keys.size() > 0xFFFFFFFFull) return;
+        if (vals.size() > 0xFFFFFFFFULL || keys.size() > 0xFFFFFFFFULL) return;
 
         std::sort(vals.begin(), vals.end(), [](const Tmp& a, const Tmp& b) {
             return kv_idx_cmp(a.val, a.val_len, b.val, b.val_len) < 0;
@@ -3552,7 +3552,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         size_t str_bytes = 0;
         for (auto& v : vals)  str_bytes += (size_t)v.val_len + 1;
         for (auto& k : keys)  str_bytes += (size_t)k.second + 1;
-        if (str_at + str_bytes > 0xFFFFFFFFull) return;   // 32-Bit-Offsets
+        if (str_at + str_bytes > 0xFFFFFFFFULL) return;   // 32-Bit-Offsets
 
         const std::string pfad = sidx_path(kv, field);
         const std::string tmp  = pfad + ".tmp";
@@ -3567,7 +3567,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         bool ok = true;
         auto spuel = [&](bool erzwingen) {
             if (!ok) return;
-            if (!erzwingen && buf.size() < (1u << 20)) return;
+            if (!erzwingen && buf.size() < (1U << 20)) return;
             if (!buf.empty() && write(fd, buf.data(), buf.size()) != (ssize_t)buf.size()) ok = false;
             buf.clear();
         };

@@ -1826,7 +1826,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* val = ctx.builder.CreateLoad(elemTy, elemPtr, "pop_val");
             ctx.builder.CreateStore(newBytes, szPtr);
             // the write and read cursors never point past the data
-            for (unsigned fi : {2u, 3u}) {
+            for (unsigned fi : {2U, 3U}) {
                 llvm::Value* cp = ctx.builder.CreateStructGEP(bufTy, buf, fi, "cur_ptr");
                 llvm::Value* cv = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), cp, "cur");
                 ctx.builder.CreateStore(ctx.builder.CreateSelect(ctx.builder.CreateICmpSGT(cv, newBytes), newBytes, cv), cp);
@@ -5057,8 +5057,8 @@ static void warnIfIncomplete(CompilerContext& ctx, AIML::AST::CallExpr* call,
 
 // FNV-1a 32-bit hash, returned as 8-char hex string.
 static std::string fnv1a_hex(const std::string& s) {
-    uint32_t h = 2166136261u;
-    for (unsigned char c : s) { h ^= c; h *= 16777619u; }
+    uint32_t h = 2166136261U;
+    for (unsigned char c : s) { h ^= c; h *= 16777619U; }
     char buf[9];
     std::snprintf(buf, sizeof(buf), "%08x", h);
     return std::string(buf);

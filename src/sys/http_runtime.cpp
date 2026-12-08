@@ -498,7 +498,7 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
         if (inet_pton(AF_INET, e.substr(0, slash).c_str(), &net) != 1) return false;
         if (inet_pton(AF_INET, h.c_str(), &ip) != 1) return false;
         int bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
-        uint32_t mask = bits == 0 ? 0u : ~0u << (32 - bits);
+        uint32_t mask = bits == 0 ? 0U : ~0U << (32 - bits);
         return (ntohl(net.s_addr) & mask) == (ntohl(ip.s_addr) & mask);
     }
     if (e.rfind("*.", 0) == 0) e = e.substr(1);             // "*.x" → ".x"

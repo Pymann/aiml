@@ -47,7 +47,7 @@ extern "C" void aiml_trace_fre_log(const char* tag, void* h, int rc) {
 // aliased those string pointers into local variables.  Refcounting keeps the
 // strings alive as long as any reference exists.
 // Repro: tests/test_mirror_close_string_uaf.aiml
-#define AIML_STR_MAGIC 0x5354524Eu   // "STRN" in little-endian memory
+#define AIML_STR_MAGIC 0x5354524EU   // "STRN" in little-endian memory
 
 struct AimlStrHeader {
     uint32_t magic;
@@ -72,7 +72,7 @@ extern "C" char* aiml_str_alloc(size_t len) {
 // decref's every string field, and decref of a raw literal reads its `-8` header (may fault at a
 // page boundary, or false-positive the STRN magic and free() rodata → SIGSEGV, the drops-on
 // ZoneEntry-free crash). This immortal, header-carrying "" is safe to decref (no-op), `.len`→0.
-#define AIML_STR_IMMORTAL 0xFFFFFFFFu
+#define AIML_STR_IMMORTAL 0xFFFFFFFFU
 extern "C" char* aiml_str_empty(void) {
     static struct { AimlStrHeader hdr; char data[1]; } g_empty = { { AIML_STR_MAGIC, AIML_STR_IMMORTAL }, { '\0' } };
     return g_empty.data;
@@ -769,7 +769,7 @@ extern "C" int32_t aiml_str_parse_i32(const char* s) {
 
 // ── string.parse_f32 ────────────────────────────────────────────────────────
 extern "C" float aiml_str_parse_f32(const char* s) {
-    if (!s || !*s) return 0.0f;
+    if (!s || !*s) return 0.0F;
     return strtof(s, nullptr);
 }
 

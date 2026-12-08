@@ -574,7 +574,7 @@ int32_t aiml_jr_i32(void* rv, const char* key)  { return aiml_jr_i32d(rv, key, 0
 // i64 through yyjson's signed 64-bit read (an `int` read truncated timestamps,
 // measured 2026-10-13: 1760000000000 -> -936591360).
 int64_t aiml_jr_i64(void* rv, const char* key)  { return aiml_jr_i64d(rv, key, 0); }
-float   aiml_jr_f32(void* rv, const char* key)  { return aiml_jr_f32d(rv, key, 0.0f); }
+float   aiml_jr_f32(void* rv, const char* key)  { return aiml_jr_f32d(rv, key, 0.0F); }
 double  aiml_jr_f64(void* rv, const char* key)  { return aiml_jr_f64d(rv, key, 0.0); }
 int     aiml_jr_bool(void* rv, const char* key) { return aiml_jr_boold(rv, key, 0); }
 char*   aiml_jr_str(void* rv, const char* key)  { return aiml_jr_strd(rv, key, ""); }

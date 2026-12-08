@@ -34,7 +34,7 @@ extern "C" void aiml_ai_embedding_update(uint8_t* flat_data, int32_t token_id,
 
 // ── dot product ──
 extern "C" float aiml_ai_dot(const float* a, const float* b, int32_t dim) {
-    float sum = 0.0f;
+    float sum = 0.0F;
     for (int32_t d = 0; d < dim; d++)
         sum += a[d] * b[d];
     return sum;
@@ -51,7 +51,7 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
         for (int32_t d = 0; d < dim; d++)
             result[d] += emb[d];
     }
-    float inv = 1.0f / n_tokens;
+    float inv = 1.0F / n_tokens;
     for (int32_t d = 0; d < dim; d++)
         result[d] *= inv;
 }
@@ -62,16 +62,16 @@ extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t 
                                                float* result) {
     std::memset(result, 0, dim * sizeof(float));
     if (n_tokens <= 0) return;
-    float weight_sum = 0.0f;
+    float weight_sum = 0.0F;
     for (int32_t i = 0; i < n_tokens; i++) {
         float pos = (float)i / (float)n_tokens;
-        float w = 1.0f + 0.5f * std::fabs(2.0f * pos - 1.0f);
+        float w = 1.0F + 0.5F * std::fabs(2.0F * pos - 1.0F);
         const float* emb = reinterpret_cast<const float*>(emb_flat + (int64_t)token_ids[i] * dim * 4);
         for (int32_t d = 0; d < dim; d++)
             result[d] += emb[d] * w;
         weight_sum += w;
     }
-    float inv = 1.0f / weight_sum;
+    float inv = 1.0F / weight_sum;
     for (int32_t d = 0; d < dim; d++)
         result[d] *= inv;
 }
@@ -79,7 +79,7 @@ extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t 
 // ── triplet_loss: max(0, ||q-pos||² - ||q-neg||² + margin) ──
 extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const float* neg,
                                        float margin, int32_t dim) {
-    float dist_pos = 0.0f, dist_neg = 0.0f;
+    float dist_pos = 0.0F, dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
         float dp = q[d] - pos[d];
         float dn = q[d] - neg[d];
@@ -87,7 +87,7 @@ extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const fl
         dist_neg += dn * dn;
     }
     float loss = dist_pos - dist_neg + margin;
-    return loss > 0.0f ? loss : 0.0f;
+    return loss > 0.0F ? loss : 0.0F;
 }
 
 // ── triplet_grad: gradient w.r.t. query embedding ──
@@ -95,7 +95,7 @@ extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const fl
 extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const float* neg,
                                       float margin, int32_t dim, float* grad_out) {
     // Check if loss > 0 first
-    float dist_pos = 0.0f, dist_neg = 0.0f;
+    float dist_pos = 0.0F, dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
         float dp = q[d] - pos[d];
         float dn = q[d] - neg[d];
@@ -103,12 +103,12 @@ extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const flo
         dist_neg += dn * dn;
     }
     float loss = dist_pos - dist_neg + margin;
-    if (loss <= 0.0f) {
+    if (loss <= 0.0F) {
         std::memset(grad_out, 0, dim * sizeof(float));
         return;
     }
     for (int32_t d = 0; d < dim; d++)
-        grad_out[d] = 2.0f * (neg[d] - pos[d]);
+        grad_out[d] = 2.0F * (neg[d] - pos[d]);
 }
 
 // ── sample_logits: temperature-scaled top-k sampling from tensor ──
@@ -119,7 +119,7 @@ struct AimlTensorView { float* data; int* shape; int ndim; int size; };
 extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, int32_t top_k) {
     // Thread-local RNG — reproducible per-thread, no shared state
     static thread_local std::mt19937 rng(std::random_device{}());
-    static thread_local std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+    static thread_local std::uniform_real_distribution<float> dist(0.0F, 1.0F);
 
     auto* t = static_cast<AimlTensorView*>(tensor_ptr);
     if (!t || !t->data) return 0;
@@ -135,18 +135,18 @@ extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, in
         [&](int32_t a, int32_t b) { return logits[a] > logits[b]; });
 
     // Clamp temperature — must be positive; ≤0 collapses to argmax
-    if (temperature <= 0.0f) return indices[0];
+    if (temperature <= 0.0F) return indices[0];
 
     // Temperature-scaled softmax over top-k
     float max_val = logits[indices[0]];
     std::vector<float> probs(top_k);
-    float sum = 0.0f;
+    float sum = 0.0F;
     for (int32_t i = 0; i < top_k; i++) {
         probs[i] = std::exp((logits[indices[i]] - max_val) / temperature);
         sum += probs[i];
     }
     // Guard: NaN/Inf sum → argmax fallback
-    if (!std::isfinite(sum) || sum <= 0.0f) return indices[0];
+    if (!std::isfinite(sum) || sum <= 0.0F) return indices[0];
     for (int32_t i = 0; i < top_k; i++) {
         probs[i] /= sum;
         if (!std::isfinite(probs[i])) return indices[0];
@@ -154,7 +154,7 @@ extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, in
 
     // Weighted random sample via thread-local mt19937
     float r = dist(rng);
-    float cumulative = 0.0f;
+    float cumulative = 0.0F;
     for (int32_t i = 0; i < top_k; i++) {
         cumulative += probs[i];
         if (r <= cumulative) return indices[i];

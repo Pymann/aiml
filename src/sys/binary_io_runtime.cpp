@@ -102,8 +102,8 @@ extern "C" int64_t aiml_io_read_i64_le(void* f) {
 }
 
 extern "C" float aiml_io_read_f32_le(void* f) {
-    if (!f) return 0.0f;
-    float v = 0.0f;
+    if (!f) return 0.0F;
+    float v = 0.0F;
     fread(&v, 4, 1, (FILE*)f);
     return v;
 }

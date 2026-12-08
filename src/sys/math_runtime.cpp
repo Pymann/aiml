@@ -19,7 +19,7 @@ float aiml_math_vec2_length   (const AimlVec2* a)                               
 float aiml_math_vec2_length_sq(const AimlVec2* a)                                   { return a->x*a->x + a->y*a->y; }
 void  aiml_math_vec2_normalize(const AimlVec2* a, AimlVec2* o) {
     float len = aiml_math_vec2_length(a);
-    if (len < 1e-8f) { o->x=0; o->y=0; return; }
+    if (len < 1e-8F) { o->x=0; o->y=0; return; }
     o->x=a->x/len; o->y=a->y/len;
 }
 void  aiml_math_vec2_lerp    (const AimlVec2* a, const AimlVec2* b, float t, AimlVec2* o) {
@@ -64,7 +64,7 @@ float aiml_math_vec3_length   (const AimlVec3* a)                    { return v3
 float aiml_math_vec3_length_sq(const AimlVec3* a)                    { return a->x*a->x+a->y*a->y+a->z*a->z; }
 void  aiml_math_vec3_normalize(const AimlVec3* a, AimlVec3* o) {
     float len = aiml_math_vec3_length(a);
-    if (len < 1e-8f) { o->x=0; o->y=0; o->z=0; o->_w=0; return; }
+    if (len < 1e-8F) { o->x=0; o->y=0; o->z=0; o->_w=0; return; }
     o->x=a->x/len; o->y=a->y/len; o->z=a->z/len; o->_w=0;
 }
 void  aiml_math_vec3_lerp     (const AimlVec3* a, const AimlVec3* b, float t, AimlVec3* o) {
@@ -74,13 +74,13 @@ float aiml_math_vec3_distance (const AimlVec3* a, const AimlVec3* b) {
     float dx=a->x-b->x, dy=a->y-b->y, dz=a->z-b->z; return sqrtf(dx*dx+dy*dy+dz*dz);
 }
 void  aiml_math_vec3_reflect  (const AimlVec3* v, const AimlVec3* n, AimlVec3* o) {
-    float d = 2.0f * aiml_math_vec3_dot(v, n);
+    float d = 2.0F * aiml_math_vec3_dot(v, n);
     o->x=v->x-d*n->x; o->y=v->y-d*n->y; o->z=v->z-d*n->z; o->_w=0;
 }
 void  aiml_math_vec3_refract  (const AimlVec3* v, const AimlVec3* n, float eta, AimlVec3* o) {
     float nd = aiml_math_vec3_dot(n, v);
-    float k  = 1.0f - eta*eta*(1.0f - nd*nd);
-    if (k < 0.0f) { o->x=0; o->y=0; o->z=0; o->_w=0; }
+    float k  = 1.0F - eta*eta*(1.0F - nd*nd);
+    if (k < 0.0F) { o->x=0; o->y=0; o->z=0; o->_w=0; }
     else {
         float s = eta*nd + sqrtf(k);
         o->x=eta*v->x-s*n->x; o->y=eta*v->y-s*n->y; o->z=eta*v->z-s*n->z; o->_w=0;
@@ -121,18 +121,18 @@ int   aiml_math_vec4_eq   (const AimlVec4* a, const AimlVec4* b) {
 void aiml_math_quat_identity(AimlQuat* o) { o->x=0; o->y=0; o->z=0; o->w=1; }
 
 void aiml_math_quat_axis_angle(const AimlVec3* axis, float angle, AimlQuat* o) {
-    float s = sinf(angle * 0.5f);
+    float s = sinf(angle * 0.5F);
     o->x = axis->x * s;
     o->y = axis->y * s;
     o->z = axis->z * s;
-    o->w = cosf(angle * 0.5f);
+    o->w = cosf(angle * 0.5F);
 }
 
 void aiml_math_quat_euler(float ex, float ey, float ez, AimlQuat* o) {
     /* XYZ order */
-    float cx=cosf(ex*0.5f), sx=sinf(ex*0.5f);
-    float cy=cosf(ey*0.5f), sy=sinf(ey*0.5f);
-    float cz=cosf(ez*0.5f), sz=sinf(ez*0.5f);
+    float cx=cosf(ex*0.5F), sx=sinf(ex*0.5F);
+    float cy=cosf(ey*0.5F), sy=sinf(ey*0.5F);
+    float cz=cosf(ez*0.5F), sz=sinf(ez*0.5F);
     o->x = sx*cy*cz + cx*sy*sz;
     o->y = cx*sy*cz - sx*cy*sz;
     o->z = cx*cy*sz + sx*sy*cz;
@@ -148,14 +148,14 @@ void aiml_math_quat_mul(const AimlQuat* a, const AimlQuat* b, AimlQuat* o) {
 
 void aiml_math_quat_normalize(const AimlQuat* q, AimlQuat* o) {
     float len = sqrtf(q->x*q->x + q->y*q->y + q->z*q->z + q->w*q->w);
-    if (len < 1e-8f) { o->x=0; o->y=0; o->z=0; o->w=1; return; }
+    if (len < 1e-8F) { o->x=0; o->y=0; o->z=0; o->w=1; return; }
     o->x=q->x/len; o->y=q->y/len; o->z=q->z/len; o->w=q->w/len;
 }
 
 void aiml_math_quat_inverse(const AimlQuat* q, AimlQuat* o) {
     /* conjugate / length^2  */
     float ls = q->x*q->x + q->y*q->y + q->z*q->z + q->w*q->w;
-    if (ls < 1e-16f) { o->x=0; o->y=0; o->z=0; o->w=1; return; }
+    if (ls < 1e-16F) { o->x=0; o->y=0; o->z=0; o->w=1; return; }
     o->x=-q->x/ls; o->y=-q->y/ls; o->z=-q->z/ls; o->w=q->w/ls;
 }
 
@@ -181,8 +181,8 @@ void aiml_math_quat_lerp(const AimlQuat* a, const AimlQuat* b, float t, AimlQuat
 void aiml_math_quat_slerp(const AimlQuat* a, const AimlQuat* b, float t, AimlQuat* o) {
     float dot = a->x*b->x + a->y*b->y + a->z*b->z + a->w*b->w;
     AimlQuat bb = *b;
-    if (dot < 0.0f) { bb.x=-bb.x; bb.y=-bb.y; bb.z=-bb.z; bb.w=-bb.w; dot=-dot; }
-    if (dot > 0.9995f) { aiml_math_quat_lerp(a, &bb, t, o); return; }
+    if (dot < 0.0F) { bb.x=-bb.x; bb.y=-bb.y; bb.z=-bb.z; bb.w=-bb.w; dot=-dot; }
+    if (dot > 0.9995F) { aiml_math_quat_lerp(a, &bb, t, o); return; }
     float theta0 = acosf(dot);
     float theta  = theta0 * t;
     float s0 = cosf(theta) - dot * sinf(theta) / sinf(theta0);
@@ -210,29 +210,29 @@ void aiml_math_mat4_to_quat(const AimlMat4* m, AimlQuat* o) {
     /* Shepperd's method */
     float trace = m->m[0]+m->m[5]+m->m[10];
     if (trace > 0) {
-        float s = 0.5f / sqrtf(trace+1.0f);
-        o->w = 0.25f/s;
+        float s = 0.5F / sqrtf(trace+1.0F);
+        o->w = 0.25F/s;
         o->x = (m->m[6]-m->m[9])*s;
         o->y = (m->m[8]-m->m[2])*s;
         o->z = (m->m[1]-m->m[4])*s;
     } else if (m->m[0]>m->m[5] && m->m[0]>m->m[10]) {
-        float s = 2.0f * sqrtf(1.0f+m->m[0]-m->m[5]-m->m[10]);
+        float s = 2.0F * sqrtf(1.0F+m->m[0]-m->m[5]-m->m[10]);
         o->w = (m->m[6]-m->m[9])/s;
-        o->x = 0.25f*s;
+        o->x = 0.25F*s;
         o->y = (m->m[4]+m->m[1])/s;
         o->z = (m->m[8]+m->m[2])/s;
     } else if (m->m[5]>m->m[10]) {
-        float s = 2.0f * sqrtf(1.0f+m->m[5]-m->m[0]-m->m[10]);
+        float s = 2.0F * sqrtf(1.0F+m->m[5]-m->m[0]-m->m[10]);
         o->w = (m->m[8]-m->m[2])/s;
         o->x = (m->m[4]+m->m[1])/s;
-        o->y = 0.25f*s;
+        o->y = 0.25F*s;
         o->z = (m->m[9]+m->m[6])/s;
     } else {
-        float s = 2.0f * sqrtf(1.0f+m->m[10]-m->m[0]-m->m[5]);
+        float s = 2.0F * sqrtf(1.0F+m->m[10]-m->m[0]-m->m[5]);
         o->w = (m->m[1]-m->m[4])/s;
         o->x = (m->m[8]+m->m[2])/s;
         o->y = (m->m[9]+m->m[6])/s;
-        o->z = 0.25f*s;
+        o->z = 0.25F*s;
     }
 }
 
@@ -242,7 +242,7 @@ void aiml_math_mat4_to_quat(const AimlMat4* m, AimlQuat* o) {
 
 void aiml_math_mat4_identity(AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
-    M(o,0,0)=M(o,1,1)=M(o,2,2)=M(o,3,3)=1.0f;
+    M(o,0,0)=M(o,1,1)=M(o,2,2)=M(o,3,3)=1.0F;
 }
 
 void aiml_math_mat4_mul(const AimlMat4* a, const AimlMat4* b, AimlMat4* o) {
@@ -297,23 +297,23 @@ void aiml_math_mat4_scale(const AimlVec3* v, AimlMat4* o) {
 
 void aiml_math_mat4_perspective(float fov, float aspect, float nearZ, float farZ, AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
-    float f = 1.0f / tanf(fov * 0.5f);
+    float f = 1.0F / tanf(fov * 0.5F);
     M(o,0,0) = f / aspect;
     M(o,1,1) = f;
     M(o,2,2) = (farZ + nearZ) / (nearZ - farZ);
-    M(o,2,3) = (2.0f * farZ * nearZ) / (nearZ - farZ);
-    M(o,3,2) = -1.0f;
+    M(o,2,3) = (2.0F * farZ * nearZ) / (nearZ - farZ);
+    M(o,3,2) = -1.0F;
 }
 
 void aiml_math_mat4_ortho(float l, float r, float b, float t, float nearZ, float farZ, AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
-    M(o,0,0) =  2.0f/(r-l);
-    M(o,1,1) =  2.0f/(t-b);
-    M(o,2,2) = -2.0f/(farZ-nearZ);
+    M(o,0,0) =  2.0F/(r-l);
+    M(o,1,1) =  2.0F/(t-b);
+    M(o,2,2) = -2.0F/(farZ-nearZ);
     M(o,0,3) = -(r+l)/(r-l);
     M(o,1,3) = -(t+b)/(t-b);
     M(o,2,3) = -(farZ+nearZ)/(farZ-nearZ);
-    M(o,3,3) = 1.0f;
+    M(o,3,3) = 1.0F;
 }
 
 void aiml_math_mat4_lookat(const AimlVec3* eye, const AimlVec3* center, const AimlVec3* up, AimlMat4* o) {
@@ -332,7 +332,7 @@ void aiml_math_mat4_lookat(const AimlVec3* eye, const AimlVec3* center, const Ai
     M(o,0,3)=-(s.x*eye->x+s.y*eye->y+s.z*eye->z);
     M(o,1,3)=-(u.x*eye->x+u.y*eye->y+u.z*eye->z);
     M(o,2,3)= (f.x*eye->x+f.y*eye->y+f.z*eye->z);
-    M(o,3,3)= 1.0f;
+    M(o,3,3)= 1.0F;
 }
 
 void aiml_math_mat4_transpose(const AimlMat4* m, AimlMat4* o) {
@@ -362,8 +362,8 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
     inv[11] = -s[0]*s[5]*s[11] +s[0]*s[7]*s[9]  +s[4]*s[1]*s[11]-s[4]*s[3]*s[9] -s[8]*s[1]*s[7]  +s[8]*s[3]*s[5];
     inv[15] =  s[0]*s[5]*s[10] -s[0]*s[6]*s[9]  -s[4]*s[1]*s[10]+s[4]*s[2]*s[9] +s[8]*s[1]*s[6]  -s[8]*s[2]*s[5];
     float det = s[0]*inv[0]+s[1]*inv[4]+s[2]*inv[8]+s[3]*inv[12];
-    if (det == 0.0f) { memcpy(o, m, sizeof(AimlMat4)); return; }
-    det = 1.0f/det;
+    if (det == 0.0F) { memcpy(o, m, sizeof(AimlMat4)); return; }
+    det = 1.0F/det;
     for (int i=0; i<16; i++) o->m[i] = inv[i]*det;
 }
 
@@ -390,13 +390,13 @@ void aiml_math_ivec3_add    (const AimlIVec3* a, const AimlIVec3* b, AimlIVec3* 
 
 /* ── list / raw-array reductions ──────────────────────────────────────── */
 float aiml_math_fmin_list(const float* d, int32_t n) {
-    if (n <= 0) return 0.0f;
+    if (n <= 0) return 0.0F;
     float r = d[0];
     for (int32_t i = 1; i < n; i++) if (d[i] < r) r = d[i];
     return r;
 }
 float aiml_math_fmax_list(const float* d, int32_t n) {
-    if (n <= 0) return 0.0f;
+    if (n <= 0) return 0.0F;
     float r = d[0];
     for (int32_t i = 1; i < n; i++) if (d[i] > r) r = d[i];
     return r;

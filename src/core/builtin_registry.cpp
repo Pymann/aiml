@@ -7099,8 +7099,8 @@ void registerBuiltins(CompilerContext& ctx) {
 
         // Constructors ─────────────────────────────────────────────────────
         math.builtinFuncs["vec2"] = [vec2Ty, toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
-            llvm::Value* x = args.size()>0 ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))) : ctx.builder.CreateFPCast(llvm::ConstantFP::get(ctx.context, llvm::APFloat(0.0f)), ctx.builder.getFloatTy());
-            llvm::Value* y = args.size()>1 ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))) : ctx.builder.CreateFPCast(llvm::ConstantFP::get(ctx.context, llvm::APFloat(0.0f)), ctx.builder.getFloatTy());
+            llvm::Value* x = args.size()>0 ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))) : ctx.builder.CreateFPCast(llvm::ConstantFP::get(ctx.context, llvm::APFloat(0.0F)), ctx.builder.getFloatTy());
+            llvm::Value* y = args.size()>1 ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))) : ctx.builder.CreateFPCast(llvm::ConstantFP::get(ctx.context, llvm::APFloat(0.0F)), ctx.builder.getFloatTy());
             llvm::Value* v = llvm::UndefValue::get(vec2Ty);
             v = ctx.builder.CreateInsertValue(v, x, 0);
             v = ctx.builder.CreateInsertValue(v, y, 1);
@@ -7181,15 +7181,15 @@ void registerBuiltins(CompilerContext& ctx) {
         math.builtinFuncs["to_radians"] = [toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
             llvm::Value* v = args.empty() ? llvm::ConstantFP::get(ctx.builder.getFloatTy(), 0.0)
                                           : toF32(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])));
-            llvm::Value* pi = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 3.14159265358979323846f);
-            llvm::Value* d180 = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 180.0f);
+            llvm::Value* pi = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 3.14159265358979323846F);
+            llvm::Value* d180 = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 180.0F);
             return ctx.ir_gen->wrap(ctx.builder.CreateFMul(v, ctx.builder.CreateFDiv(pi, d180)));
         };
         math.builtinFuncs["to_degrees"] = [toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
             llvm::Value* v = args.empty() ? llvm::ConstantFP::get(ctx.builder.getFloatTy(), 0.0)
                                           : toF32(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])));
-            llvm::Value* pi = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 3.14159265358979323846f);
-            llvm::Value* d180 = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 180.0f);
+            llvm::Value* pi = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 3.14159265358979323846F);
+            llvm::Value* d180 = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 180.0F);
             return ctx.ir_gen->wrap(ctx.builder.CreateFMul(v, ctx.builder.CreateFDiv(d180, pi)));
         };
 
@@ -7445,8 +7445,8 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Value* a0 = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
             // list<f32>: single struct arg {i32, i32, i8*}
             if (args.size() == 1 && isListStruct(a0->getType())) {
-                llvm::Value* len  = ctx.builder.CreateExtractValue(a0, {0u});
-                llvm::Value* data = ctx.builder.CreateExtractValue(a0, {2u});
+                llvm::Value* len  = ctx.builder.CreateExtractValue(a0, {0U});
+                llvm::Value* data = ctx.builder.CreateExtractValue(a0, {2U});
                 return ctx.ir_gen->wrap(callListReduce(ctx, "aiml_math_fmin_list", data, len));
             }
             // ptr+len: (i8*, i32)
@@ -7466,8 +7466,8 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Value* a0 = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
             // list<f32>: single struct arg {i32, i32, i8*}
             if (args.size() == 1 && isListStruct(a0->getType())) {
-                llvm::Value* len  = ctx.builder.CreateExtractValue(a0, {0u});
-                llvm::Value* data = ctx.builder.CreateExtractValue(a0, {2u});
+                llvm::Value* len  = ctx.builder.CreateExtractValue(a0, {0U});
+                llvm::Value* data = ctx.builder.CreateExtractValue(a0, {2U});
                 return ctx.ir_gen->wrap(callListReduce(ctx, "aiml_math_fmax_list", data, len));
             }
             // ptr+len: (i8*, i32)
@@ -13676,9 +13676,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (call->args.empty()) return ctx.ir_gen->wrap(ctx.builder.getInt32(0));
                 llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
                 if (v->getType() != vec3Ty) return ctx.ir_gen->wrap(ctx.builder.getInt32(0));
-                llvm::Value* x = ctx.builder.CreateExtractValue(v, {0u});
-                llvm::Value* y = ctx.builder.CreateExtractValue(v, {1u});
-                llvm::Value* z = ctx.builder.CreateExtractValue(v, {2u});
+                llvm::Value* x = ctx.builder.CreateExtractValue(v, {0U});
+                llvm::Value* y = ctx.builder.CreateExtractValue(v, {1U});
+                llvm::Value* z = ctx.builder.CreateExtractValue(v, {2U});
                 llvm::Function* f = ctx.getFunction("aiml_audio_sound_set_position",
                     ctx.builder.getVoidTy(), {i8p, f32, f32, f32});
                 ctx.builder.CreateCall(f, {p, x, y, z});
@@ -13695,9 +13695,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (call->args.empty()) return ctx.ir_gen->wrap(ctx.builder.getInt32(0));
                 llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
                 if (v->getType() != vec3Ty) return ctx.ir_gen->wrap(ctx.builder.getInt32(0));
-                llvm::Value* x = ctx.builder.CreateExtractValue(v, {0u});
-                llvm::Value* y = ctx.builder.CreateExtractValue(v, {1u});
-                llvm::Value* z = ctx.builder.CreateExtractValue(v, {2u});
+                llvm::Value* x = ctx.builder.CreateExtractValue(v, {0U});
+                llvm::Value* y = ctx.builder.CreateExtractValue(v, {1U});
+                llvm::Value* z = ctx.builder.CreateExtractValue(v, {2U});
                 llvm::Function* f = ctx.getFunction("aiml_audio_sound_set_velocity",
                     ctx.builder.getVoidTy(), {i8p, f32, f32, f32});
                 ctx.builder.CreateCall(f, {p, x, y, z});
@@ -13874,9 +13874,9 @@ void registerBuiltins(CompilerContext& ctx) {
                     llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(irv));
                     return ctx.builder.CreateExtractValue(v, {idx});
                 };
-                llvm::Value* px = extract(args[0], 0u); llvm::Value* py = extract(args[0], 1u); llvm::Value* pz = extract(args[0], 2u);
-                llvm::Value* fx = extract(args[1], 0u); llvm::Value* fy = extract(args[1], 1u); llvm::Value* fz = extract(args[1], 2u);
-                llvm::Value* ux = extract(args[2], 0u); llvm::Value* uy = extract(args[2], 1u); llvm::Value* uz = extract(args[2], 2u);
+                llvm::Value* px = extract(args[0], 0U); llvm::Value* py = extract(args[0], 1U); llvm::Value* pz = extract(args[0], 2U);
+                llvm::Value* fx = extract(args[1], 0U); llvm::Value* fy = extract(args[1], 1U); llvm::Value* fz = extract(args[1], 2U);
+                llvm::Value* ux = extract(args[2], 0U); llvm::Value* uy = extract(args[2], 1U); llvm::Value* uz = extract(args[2], 2U);
                 llvm::Function* fn = ctx.getFunction("aiml_audio_set_listener",
                     ctx.builder.getVoidTy(), {f32,f32,f32, f32,f32,f32, f32,f32,f32});
                 ctx.builder.CreateCall(fn, {px,py,pz, fx,fy,fz, ux,uy,uz});
@@ -13889,9 +13889,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Type* f32 = ctx.builder.getFloatTy();
                 if (args.empty()) return ctx.ir_gen->wrap(ctx.builder.getInt32(0));
                 llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
-                llvm::Value* vx = ctx.builder.CreateExtractValue(v, {0u});
-                llvm::Value* vy = ctx.builder.CreateExtractValue(v, {1u});
-                llvm::Value* vz = ctx.builder.CreateExtractValue(v, {2u});
+                llvm::Value* vx = ctx.builder.CreateExtractValue(v, {0U});
+                llvm::Value* vy = ctx.builder.CreateExtractValue(v, {1U});
+                llvm::Value* vz = ctx.builder.CreateExtractValue(v, {2U});
                 llvm::Function* fn = ctx.getFunction("aiml_audio_set_listener_velocity",
                     ctx.builder.getVoidTy(), {f32, f32, f32});
                 ctx.builder.CreateCall(fn, {vx, vy, vz});

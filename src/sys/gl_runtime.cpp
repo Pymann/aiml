@@ -1484,7 +1484,7 @@ void* aiml_gl_create_cubemap(int32_t size, int32_t levels) {
     GLuint id = 0;
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_CUBE_MAP, id);
-    std::vector<float> zeros((size_t)size * size * 4, 0.0f);
+    std::vector<float> zeros((size_t)size * size * 4, 0.0F);
     for (int lvl = 0; lvl < levels; ++lvl) {
         int dim = size >> lvl; if (dim < 1) dim = 1;
         for (int f = 0; f < 6; ++f)

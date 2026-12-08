@@ -95,10 +95,10 @@ inline const char* out_file_cached() { return g_file; }
 inline long interval_cached() { return g_interval; }
 
 uint64_t hash_frames(void* const* fr, int n) {
-    uint64_t h = 1469598103934665603ull;         // FNV-1a
+    uint64_t h = 1469598103934665603ULL;         // FNV-1a
     for (int i = 0; i < n; ++i) {
         uint64_t p = reinterpret_cast<uint64_t>(fr[i]);
-        h ^= p; h *= 1099511628211ull;
+        h ^= p; h *= 1099511628211ULL;
     }
     return h;
 }

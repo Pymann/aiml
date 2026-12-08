@@ -122,7 +122,7 @@ char* aiml_sha256_file(const char* path) {
     if (!path || !*path) return hex(nullptr, 0);
     FILE* fobj = fopen(path, "rbe");       // e: close-on-exec, like io.open
     if (!fobj) return hex(nullptr, 0);
-    const size_t chunk = 1u << 20;         // 1 MiB
+    const size_t chunk = 1U << 20;         // 1 MiB
     uint8_t* buf = (uint8_t*)malloc(chunk);
     if (!buf) { fclose(fobj); return hex(nullptr, 0); }
     Ctx c; init(&c);

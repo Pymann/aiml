@@ -97,7 +97,7 @@ static void crc32_init(void) {
     for (uint32_t i = 0; i < 256; i++) {
         uint32_t c = i;
         for (int j = 0; j < 8; j++)
-            c = (c >> 1) ^ (c & 1u ? 0xEDB88320u : 0u);
+            c = (c >> 1) ^ (c & 1U ? 0xEDB88320U : 0U);
         s_crc32_table[i] = c;
     }
     s_crc32_initialized = 1;
@@ -105,10 +105,10 @@ static void crc32_init(void) {
 
 int32_t aiml_hash_crc32(const char* s) {
     if (!s_crc32_initialized) crc32_init();
-    uint32_t crc = 0xFFFFFFFFu;
+    uint32_t crc = 0xFFFFFFFFU;
     while (*s)
         crc = (crc >> 8) ^ s_crc32_table[(crc ^ (uint8_t)*s++) & 0xFF];
-    return (int32_t)(crc ^ 0xFFFFFFFFu);
+    return (int32_t)(crc ^ 0xFFFFFFFFU);
 }
 
 /* ── RIPEMD-160 (handrolled — avoids OpenSSL 3.x legacy-provider issues) ─ */
@@ -146,8 +146,8 @@ static const int kRmdSR[80] = {
     8,5,12,9,12,5,14,6,8,13,6,5,15,13,11,11
 };
 /* Round constants */
-static const uint32_t kRmdKL[5] = {0x00000000u,0x5A827999u,0x6ED9EBA1u,0x8F1BBCDCu,0xA953FD4Eu};
-static const uint32_t kRmdKR[5] = {0x50A28BE6u,0x5C4DD124u,0x6D703EF3u,0x7A6D76E9u,0x00000000u};
+static const uint32_t kRmdKL[5] = {0x00000000U,0x5A827999U,0x6ED9EBA1U,0x8F1BBCDCU,0xA953FD4EU};
+static const uint32_t kRmdKR[5] = {0x50A28BE6U,0x5C4DD124U,0x6D703EF3U,0x7A6D76E9U,0x00000000U};
 
 static inline uint32_t rmd_f(int r, uint32_t x, uint32_t y, uint32_t z) {
     if (r < 16) return x ^ y ^ z;
@@ -183,7 +183,7 @@ static void rmd160_compress(uint32_t* h, const uint32_t* w) {
 }
 
 static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
-    uint32_t h[5] = {0x67452301u,0xEFCDAB89u,0x98BADCFEu,0x10325476u,0xC3D2E1F0u};
+    uint32_t h[5] = {0x67452301U,0xEFCDAB89U,0x98BADCFEU,0x10325476U,0xC3D2E1F0U};
     /* MD-padding: same as MD4/MD5 */
     size_t padlen = ((len + 8) / 64 + 1) * 64;
     uint8_t* buf = (uint8_t*)calloc(padlen, 1);

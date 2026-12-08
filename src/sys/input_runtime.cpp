@@ -42,13 +42,13 @@ static AimlInputEvent g_current_event;
 const char* aiml_input_event_type    (void* ev) { return ev ? ((AimlInputEvent*)ev)->type     : ""; }
 const char* aiml_input_event_key     (void* ev) { return ev ? ((AimlInputEvent*)ev)->key      : ""; }
 int32_t     aiml_input_event_btn     (void* ev) { return ev ? ((AimlInputEvent*)ev)->btn      : 0;  }
-float       aiml_input_event_pos_x   (void* ev) { return ev ? ((AimlInputEvent*)ev)->pos_x    : 0.f;}
-float       aiml_input_event_pos_y   (void* ev) { return ev ? ((AimlInputEvent*)ev)->pos_y    : 0.f;}
-float       aiml_input_event_scroll_x(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_x : 0.f;}
-float       aiml_input_event_scroll_y(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_y : 0.f;}
+float       aiml_input_event_pos_x   (void* ev) { return ev ? ((AimlInputEvent*)ev)->pos_x    : 0.F;}
+float       aiml_input_event_pos_y   (void* ev) { return ev ? ((AimlInputEvent*)ev)->pos_y    : 0.F;}
+float       aiml_input_event_scroll_x(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_x : 0.F;}
+float       aiml_input_event_scroll_y(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_y : 0.F;}
 const char* aiml_input_event_char_   (void* ev) { return ev ? ((AimlInputEvent*)ev)->char_buf : ""; }
-float aiml_input_event_delta_x(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_x : 0.f; }
-float aiml_input_event_delta_y(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_y : 0.f; }
+float aiml_input_event_delta_x(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_x : 0.F; }
+float aiml_input_event_delta_y(void* ev) { return ev ? ((AimlInputEvent*)ev)->scroll_y : 0.F; }
 
 /* ══════════════════════════════════════════════════════════════════════════ */
 /* DESKTOP IMPLEMENTATION                                                     */
@@ -139,7 +139,7 @@ struct AimlInputState {
     };
     ButtonDragState drag[AIML_MAX_MOUSE] = {};
     void*  drag_payload   = nullptr;
-    float  drag_threshold = 5.0f;
+    float  drag_threshold = 5.0F;
 };
 
 static AimlInputState* g_input = nullptr;
@@ -440,8 +440,8 @@ static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
          * kept, not discarded).  aiml_input_update cleans them up. */
         ds.origin_x = (float)g_input->curr_pos_x;
         ds.origin_y = (float)g_input->curr_pos_y;
-        ds.acc_x = 0.f;
-        ds.acc_y = 0.f;
+        ds.acc_x = 0.F;
+        ds.acc_y = 0.F;
     } else { /* RELEASE */
         auto& ds = g_input->drag[btn];
         if (ds.active) {
@@ -683,11 +683,11 @@ void aiml_input_update(void) {
     /* 3. Drain scroll accumulator */
     g_input->scroll_this_x   = g_input->scroll_accum_x;
     g_input->scroll_this_y   = g_input->scroll_accum_y;
-    g_input->scroll_accum_x  = 0.f;
-    g_input->scroll_accum_y  = 0.f;
+    g_input->scroll_accum_x  = 0.F;
+    g_input->scroll_accum_y  = 0.F;
 
     /* 4. Push scroll event if any */
-    if (g_input->scroll_this_x != 0.f || g_input->scroll_this_y != 0.f) {
+    if (g_input->scroll_this_x != 0.F || g_input->scroll_this_y != 0.F) {
         AimlInputEvent ev = {};
         ev.type     = "mouse_scroll";
         ev.scroll_x = g_input->scroll_this_x;
@@ -793,12 +793,12 @@ int32_t aiml_input_key_pressed_once(const char* k) {
 
 /* ── Raw polling: mouse ──────────────────────────────────────────────────── */
 
-float   aiml_input_mouse_pos_x   (void) { return g_input ? (float)g_input->curr_pos_x : 0.f; }
-float   aiml_input_mouse_pos_y   (void) { return g_input ? (float)g_input->curr_pos_y : 0.f; }
-float   aiml_input_mouse_delta_x (void) { return g_input ? g_input->delta_x : 0.f; }
-float   aiml_input_mouse_delta_y (void) { return g_input ? g_input->delta_y : 0.f; }
-float   aiml_input_mouse_scroll_x(void) { return g_input ? g_input->scroll_this_x : 0.f; }
-float   aiml_input_mouse_scroll_y(void) { return g_input ? g_input->scroll_this_y : 0.f; }
+float   aiml_input_mouse_pos_x   (void) { return g_input ? (float)g_input->curr_pos_x : 0.F; }
+float   aiml_input_mouse_pos_y   (void) { return g_input ? (float)g_input->curr_pos_y : 0.F; }
+float   aiml_input_mouse_delta_x (void) { return g_input ? g_input->delta_x : 0.F; }
+float   aiml_input_mouse_delta_y (void) { return g_input ? g_input->delta_y : 0.F; }
+float   aiml_input_mouse_scroll_x(void) { return g_input ? g_input->scroll_this_x : 0.F; }
+float   aiml_input_mouse_scroll_y(void) { return g_input ? g_input->scroll_this_y : 0.F; }
 
 int32_t aiml_input_mouse_button  (int32_t b) {
     if (!g_input || b < 0 || b >= AIML_MAX_MOUSE) return 0;
@@ -819,10 +819,10 @@ int32_t aiml_input_mouse_cancelled(int32_t b) {
 
 /* ── Raw polling: gamepad ────────────────────────────────────────────────── */
 
-static float apply_deadzone(float v, float dz = 0.1f) {
-    if (fabsf(v) < dz) return 0.f;
-    float s = (v > 0.f) ? 1.f : -1.f;
-    return s * (fabsf(v) - dz) / (1.f - dz);
+static float apply_deadzone(float v, float dz = 0.1F) {
+    if (fabsf(v) < dz) return 0.F;
+    float s = (v > 0.F) ? 1.F : -1.F;
+    return s * (fabsf(v) - dz) / (1.F - dz);
 }
 
 int32_t aiml_input_gamepad_connected(int32_t pad) {
@@ -830,8 +830,8 @@ int32_t aiml_input_gamepad_connected(int32_t pad) {
     return glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + pad) ? 1 : 0;
 }
 float aiml_input_gamepad_axis(int32_t pad, int32_t axis) {
-    if (!g_input || pad < 0 || pad >= AIML_MAX_GAMEPADS) return 0.f;
-    if (axis < 0 || axis >= GLFW_GAMEPAD_AXIS_LAST + 1) return 0.f;
+    if (!g_input || pad < 0 || pad >= AIML_MAX_GAMEPADS) return 0.F;
+    if (axis < 0 || axis >= GLFW_GAMEPAD_AXIS_LAST + 1) return 0.F;
     return apply_deadzone(g_input->curr_gamepad[pad].axes[axis]);
 }
 int32_t aiml_input_gamepad_button(int32_t pad, int32_t btn) {
@@ -949,11 +949,11 @@ void aiml_input_clear_mappings(void) {
 /* ── Mapping: query ──────────────────────────────────────────────────────── */
 
 float aiml_input_axis(const char* name) {
-    if (!g_input || !name) return 0.f;
-    float sum = 0.f;
+    if (!g_input || !name) return 0.F;
+    float sum = 0.F;
     for (auto& e : g_input->axes) {
         if (e.name != name) continue;
-        float contrib = 0.f;
+        float contrib = 0.F;
         switch (e.src) {
         case AimlInputState::SRC_KEY:
             if (e.glfw_key >= 0 && e.glfw_key < AIML_MAX_KEYS && g_input->curr_keys[e.glfw_key])
@@ -969,8 +969,8 @@ float aiml_input_axis(const char* name) {
         }
         sum += contrib;
     }
-    if (sum >  1.f) sum =  1.f;
-    if (sum < -1.f) sum = -1.f;
+    if (sum >  1.F) sum =  1.F;
+    if (sum < -1.F) sum = -1.F;
     return sum;
 }
 
@@ -1046,35 +1046,35 @@ int32_t aiml_input_drag_cancelled(int32_t btn) {
     return g_input->drag[btn].cancelled_this_frame ? 1 : 0;
 }
 float aiml_input_drag_origin_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].origin_x;
 }
 float aiml_input_drag_origin_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].origin_y;
 }
 float aiml_input_drag_start_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].start_x;
 }
 float aiml_input_drag_start_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].start_y;
 }
 float aiml_input_drag_end_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].end_x;
 }
 float aiml_input_drag_end_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].end_y;
 }
 float aiml_input_drag_delta_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].acc_x;
 }
 float aiml_input_drag_delta_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.f;
+    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) return 0.F;
     return g_input->drag[btn].acc_y;
 }
 void aiml_input_drag_set_payload(void* data) {
@@ -1084,7 +1084,7 @@ void* aiml_input_drag_get_payload(void) {
     return g_input ? g_input->drag_payload : nullptr;
 }
 void aiml_input_drag_set_threshold(float px) {
-    if (g_input) g_input->drag_threshold = (px > 0.f) ? px : 0.f;
+    if (g_input) g_input->drag_threshold = (px > 0.F) ? px : 0.F;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════ */

@@ -31,7 +31,7 @@ static_assert(sizeof(AimlModelHeader) == 8, "MODL header must stay 8 bytes (8-by
 // incref/decref/read on a dangling model pointer is recognisably a use-after-free
 // ("FREE" in little-endian memory) rather than an ambiguous zero. See the loud
 // reports below and doc/aiml_v2_impl_plan.md (heisenbug hunt).
-static const uint32_t AIML_MODEL_FREED_MAGIC = 0x45455246u;  // 'F''R''E''E'
+static const uint32_t AIML_MODEL_FREED_MAGIC = 0x45455246U;  // 'F''R''E''E'
 
 // ── Trace bookkeeping (AIML_MODEL_TRACE only) ────────────────────────────────
 // A side table of live shell sizes, populated at alloc and consulted at free so

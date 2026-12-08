@@ -66,9 +66,9 @@ extern "C" void aiml_thread_handle_drop(void* h) {
 static uint64_t aiml_proc_stamp() {
     static const uint64_t stamp = [] {
         uint64_t mix = (uint64_t)(uintptr_t)&errno;                 // ASLR
-        mix ^= (uint64_t)getpid() * 0x9E3779B97F4A7C15ull;          // Prozess
+        mix ^= (uint64_t)getpid() * 0x9E3779B97F4A7C15ULL;          // Prozess
         mix ^= (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
-        return mix ? mix : 0x5BAD5EEDull;                           // never 0
+        return mix ? mix : 0x5BAD5EEDULL;                           // never 0
     }();
     return stamp;
 }
@@ -116,9 +116,9 @@ static thread_local int g_ser_depth = 0;
 // Cost: 8 bytes/value + one compare per decode; fp is O(n_nodes), computed per
 // call but n_nodes is tiny (struct field count).  Set AIML_SER_NOGUARD=1 to
 // bypass the check (emergency read of legacy data).
-static const uint32_t AIML_SER_MAGIC = 0xA1F5C0DEu;
+static const uint32_t AIML_SER_MAGIC = 0xA1F5C0DEU;
 // spec/44_5: typed-RPC payload header [RPC_MAGIC][rpc_fp] — structural, layout-independent type check.
-static const uint32_t AIML_RPC_MAGIC = 0xA1F5C0DFu;
+static const uint32_t AIML_RPC_MAGIC = 0xA1F5C0DFU;
 static thread_local bool g_ser_rpc = false;
 extern "C" int aiml_ser_set_rpc(int on) {
     int prev = g_ser_rpc ? 1 : 0;
@@ -148,15 +148,15 @@ extern "C" int aiml_ser_set_guard(int on) {
 // struct fingerprint differently across processes/builds → false mismatches.
 static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
                              int32_t idx, uint32_t& h, int depth) {
-    if (idx < 0 || idx >= n || depth > 64) { h = (h ^ 0xDEADBEEFu) * 16777619u; return; }
+    if (idx < 0 || idx >= n || depth > 64) { h = (h ^ 0xDEADBEEFU) * 16777619U; return; }
     const AimlTypeNode& nd = nodes[idx];
-    h = (h ^ (uint32_t)nd.kind)      * 16777619u;
-    h = (h ^ (uint32_t)nd.offset)    * 16777619u;
-    h = (h ^ (uint32_t)nd.elem_size) * 16777619u;
+    h = (h ^ (uint32_t)nd.kind)      * 16777619U;
+    h = (h ^ (uint32_t)nd.offset)    * 16777619U;
+    h = (h ^ (uint32_t)nd.elem_size) * 16777619U;
     switch (nd.kind) {
         case AIML_TD_STRUCT: {
             int nf = nd.param1, first = nd.param2;
-            h = (h ^ (uint32_t)nf) * 16777619u;
+            h = (h ^ (uint32_t)nf) * 16777619U;
             for (int i = 0; i < nf; i++) aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1);
             break;
         }
@@ -174,10 +174,10 @@ static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
             aiml_ser_fp_walk(nodes, n, nd.param2, h, depth + 1);
             break;
         case AIML_TD_PTR_REF:
-            h = (h ^ (uint32_t)nd.param1) * 16777619u;   // recursive type-id (registry ref)
+            h = (h ^ (uint32_t)nd.param1) * 16777619U;   // recursive type-id (registry ref)
             break;
         case AIML_TD_RAWBYTES:
-            h = (h ^ (uint32_t)nd.param1) * 16777619u;   // byte count
+            h = (h ^ (uint32_t)nd.param1) * 16777619U;   // byte count
             break;
         default: break;                                  // primitives: kind already mixed in
     }
@@ -185,12 +185,12 @@ static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
 // spec/44_5: RPC fingerprint — kinds + nesting only (no offset/elem_size/registry ids), so a 32-bit
 // WASM peer and a 64-bit native peer compute the same value for the same model.
 static void aiml_ser_rpc_fp_walk(const AimlTypeNode* nodes, int32_t n, int32_t idx, uint32_t& h, int depth) {
-    if (idx < 0 || idx >= n || depth > 64) { h = (h ^ 0xDEADBEEFu) * 16777619u; return; }
+    if (idx < 0 || idx >= n || depth > 64) { h = (h ^ 0xDEADBEEFU) * 16777619U; return; }
     const AimlTypeNode& nd = nodes[idx];
-    h = (h ^ (uint32_t)nd.kind) * 16777619u;
+    h = (h ^ (uint32_t)nd.kind) * 16777619U;
     switch (nd.kind) {
         case AIML_TD_STRUCT:
-            h = (h ^ (uint32_t)nd.param1) * 16777619u;
+            h = (h ^ (uint32_t)nd.param1) * 16777619U;
             for (int i = 0; i < nd.param1; i++) aiml_ser_rpc_fp_walk(nodes, n, nd.param2 + i, h, depth + 1);
             break;
         case AIML_TD_LIST: case AIML_TD_BUFFER: case AIML_TD_PTR_STRUCT: case AIML_TD_MODEL:
@@ -202,18 +202,18 @@ static void aiml_ser_rpc_fp_walk(const AimlTypeNode* nodes, int32_t n, int32_t i
             aiml_ser_rpc_fp_walk(nodes, n, nd.param2, h, depth + 1);
             break;
         case AIML_TD_RAWBYTES:
-            h = (h ^ (uint32_t)nd.param1) * 16777619u;   // wire byte count
+            h = (h ^ (uint32_t)nd.param1) * 16777619U;   // wire byte count
             break;
         default: break;
     }
 }
 static uint32_t aiml_ser_rpc_fp(const AimlTypeNode* nodes, int32_t n_nodes) {
-    uint32_t h = 2166136261u;
+    uint32_t h = 2166136261U;
     aiml_ser_rpc_fp_walk(nodes, n_nodes, 0, h, 0);
     return h;
 }
 static uint32_t aiml_ser_schema_fp(const AimlTypeNode* nodes, int32_t n_nodes) {
-    uint32_t h = 2166136261u;               // FNV-1a offset basis
+    uint32_t h = 2166136261U;               // FNV-1a offset basis
     aiml_ser_fp_walk(nodes, n_nodes, 0, h, 0);   // root node is always index 0
     return h;
 }
@@ -221,7 +221,7 @@ static uint32_t aiml_ser_schema_fp(const AimlTypeNode* nodes, int32_t n_nodes) {
 // spec/31 §6.10: the same value, handed out.  The KV registry needs
 // it to check a second open against the first.
 extern "C" uint32_t aiml_ser_schema_fingerprint(const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!nodes || n_nodes <= 0) return 0u;
+    if (!nodes || n_nodes <= 0) return 0U;
     return aiml_ser_schema_fp(nodes, n_nodes);
 }
 
@@ -1192,7 +1192,7 @@ extern "C" int32_t aiml_ser_encoded_size(const void*         obj,
 // String fields are magic-checked before strlen so a corrupt/garbage pointer is
 // reported as **INVALID** instead of crashing the dump.  For hunting WASM decode
 // corruption.  Bound to `sys.dump(model)`.
-#define AIML_DUMP_STR_MAGIC 0x5354524Eu   // "STRN" — matches string_runtime.cpp
+#define AIML_DUMP_STR_MAGIC 0x5354524EU   // "STRN" — matches string_runtime.cpp
 static void dump_walk(const uint8_t* data, int idx, const AimlTypeNode* ns, int nn, int depth) {
     if (!data || idx < 0 || idx >= nn || depth > 10) return;
     const AimlTypeNode& n = ns[idx];

@@ -183,7 +183,7 @@ KeySym keysym_of(uint32_t cp) {
     if (cp == '\n' || cp == '\r') return XK_Return;
     if (cp == '\t') return XK_Tab;
     if ((cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF)) return (KeySym)cp;
-    return (KeySym)(0x01000000u | cp);
+    return (KeySym)(0x01000000U | cp);
 }
 
 } // namespace

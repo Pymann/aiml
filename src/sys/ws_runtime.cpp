@@ -322,10 +322,10 @@ static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t a=h[0], b=h[1], c=h[2], d=h[3], e=h[4];
     for (int i = 0; i < 80; i++) {
         uint32_t f, k;
-        if      (i < 20) { f = (b & c) | (~b & d);          k = 0x5A827999u; }
-        else if (i < 40) { f = b ^ c ^ d;                   k = 0x6ED9EBA1u; }
-        else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDCu; }
-        else             { f = b ^ c ^ d;                   k = 0xCA62C1D6u; }
+        if      (i < 20) { f = (b & c) | (~b & d);          k = 0x5A827999U; }
+        else if (i < 40) { f = b ^ c ^ d;                   k = 0x6ED9EBA1U; }
+        else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDCU; }
+        else             { f = b ^ c ^ d;                   k = 0xCA62C1D6U; }
         uint32_t t = rot32(a, 5) + f + e + k + w[i];
         e = d; d = c; c = rot32(b, 30); b = a; a = t;
     }
@@ -333,7 +333,7 @@ static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
 }
 
 static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
-    uint32_t h[5] = { 0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u };
+    uint32_t h[5] = { 0x67452301U, 0xEFCDAB89U, 0x98BADCFEU, 0x10325476U, 0xC3D2E1F0U };
 
     size_t i = 0;
     for (; i + 64 <= len; i += 64) sha1_compress(h, data + i);

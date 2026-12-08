@@ -191,14 +191,14 @@ static const char* filter_str(int f) {
 
 static void mat4_identity(float* m) {
     memset(m, 0, 16 * sizeof(float));
-    m[0] = m[5] = m[10] = m[15] = 1.f;
+    m[0] = m[5] = m[10] = m[15] = 1.F;
 }
 
 static void mat4_mul(float* out, const float* a, const float* b) {
     float tmp[16];
     for (int c = 0; c < 4; ++c)
         for (int r = 0; r < 4; ++r) {
-            float s = 0.f;
+            float s = 0.F;
             for (int k = 0; k < 4; ++k)
                 s += a[k*4+r] * b[c*4+k];
             tmp[c*4+r] = s;
@@ -380,43 +380,43 @@ const char* aiml_gltf_node_name(void* node) {
 }
 float aiml_gltf_node_translation_x(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_translation) ? n->translation[0] : 0.f;
+    return (n && n->has_translation) ? n->translation[0] : 0.F;
 }
 float aiml_gltf_node_translation_y(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_translation) ? n->translation[1] : 0.f;
+    return (n && n->has_translation) ? n->translation[1] : 0.F;
 }
 float aiml_gltf_node_translation_z(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_translation) ? n->translation[2] : 0.f;
+    return (n && n->has_translation) ? n->translation[2] : 0.F;
 }
 float aiml_gltf_node_rotation_x(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_rotation) ? n->rotation[0] : 0.f;
+    return (n && n->has_rotation) ? n->rotation[0] : 0.F;
 }
 float aiml_gltf_node_rotation_y(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_rotation) ? n->rotation[1] : 0.f;
+    return (n && n->has_rotation) ? n->rotation[1] : 0.F;
 }
 float aiml_gltf_node_rotation_z(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_rotation) ? n->rotation[2] : 0.f;
+    return (n && n->has_rotation) ? n->rotation[2] : 0.F;
 }
 float aiml_gltf_node_rotation_w(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_rotation) ? n->rotation[3] : 1.f;
+    return (n && n->has_rotation) ? n->rotation[3] : 1.F;
 }
 float aiml_gltf_node_scale_x(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_scale) ? n->scale[0] : 1.f;
+    return (n && n->has_scale) ? n->scale[0] : 1.F;
 }
 float aiml_gltf_node_scale_y(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_scale) ? n->scale[1] : 1.f;
+    return (n && n->has_scale) ? n->scale[1] : 1.F;
 }
 float aiml_gltf_node_scale_z(void* node) {
     auto* n = (cgltf_node*)node;
-    return (n && n->has_scale) ? n->scale[2] : 1.f;
+    return (n && n->has_scale) ? n->scale[2] : 1.F;
 }
 void* aiml_gltf_node_mesh(void* node) {
     auto* n = (cgltf_node*)node;
@@ -550,44 +550,44 @@ const char* aiml_gltf_mat_extras(void* mat) {
 float aiml_gltf_mat_base_color_r(void* mat) {
     auto* m = (cgltf_material*)mat;
     return (m && m->has_pbr_metallic_roughness)
-        ? m->pbr_metallic_roughness.base_color_factor[0] : 1.f;
+        ? m->pbr_metallic_roughness.base_color_factor[0] : 1.F;
 }
 float aiml_gltf_mat_base_color_g(void* mat) {
     auto* m = (cgltf_material*)mat;
     return (m && m->has_pbr_metallic_roughness)
-        ? m->pbr_metallic_roughness.base_color_factor[1] : 1.f;
+        ? m->pbr_metallic_roughness.base_color_factor[1] : 1.F;
 }
 float aiml_gltf_mat_base_color_b(void* mat) {
     auto* m = (cgltf_material*)mat;
     return (m && m->has_pbr_metallic_roughness)
-        ? m->pbr_metallic_roughness.base_color_factor[2] : 1.f;
+        ? m->pbr_metallic_roughness.base_color_factor[2] : 1.F;
 }
 float aiml_gltf_mat_base_color_a(void* mat) {
     auto* m = (cgltf_material*)mat;
     return (m && m->has_pbr_metallic_roughness)
-        ? m->pbr_metallic_roughness.base_color_factor[3] : 1.f;
+        ? m->pbr_metallic_roughness.base_color_factor[3] : 1.F;
 }
 float aiml_gltf_mat_metallic(void* mat) {
     auto* m = (cgltf_material*)mat;
     return (m && m->has_pbr_metallic_roughness)
-        ? m->pbr_metallic_roughness.metallic_factor : 0.f;
+        ? m->pbr_metallic_roughness.metallic_factor : 0.F;
 }
 float aiml_gltf_mat_roughness(void* mat) {
     auto* m = (cgltf_material*)mat;
     return (m && m->has_pbr_metallic_roughness)
-        ? m->pbr_metallic_roughness.roughness_factor : 1.f;
+        ? m->pbr_metallic_roughness.roughness_factor : 1.F;
 }
 float aiml_gltf_mat_emissive_r(void* mat) {
     auto* m = (cgltf_material*)mat;
-    return m ? m->emissive_factor[0] : 0.f;
+    return m ? m->emissive_factor[0] : 0.F;
 }
 float aiml_gltf_mat_emissive_g(void* mat) {
     auto* m = (cgltf_material*)mat;
-    return m ? m->emissive_factor[1] : 0.f;
+    return m ? m->emissive_factor[1] : 0.F;
 }
 float aiml_gltf_mat_emissive_b(void* mat) {
     auto* m = (cgltf_material*)mat;
-    return m ? m->emissive_factor[2] : 0.f;
+    return m ? m->emissive_factor[2] : 0.F;
 }
 
 static AimlGltfTexRef* make_tex_ref(cgltf_texture* tex, cgltf_data* data) {
@@ -636,7 +636,7 @@ const char* aiml_gltf_mat_alpha_mode(void* mat) {
 }
 float aiml_gltf_mat_alpha_cutoff(void* mat) {
     auto* m = (cgltf_material*)mat;
-    return m ? m->alpha_cutoff : 0.5f;
+    return m ? m->alpha_cutoff : 0.5F;
 }
 int32_t aiml_gltf_mat_double_sided(void* mat) {
     auto* m = (cgltf_material*)mat;
@@ -662,15 +662,15 @@ int32_t aiml_gltf_mat_index(void* mat) {
 }
 float aiml_gltf_mat_normal_scale(void* mat) {
     auto* m = (cgltf_material*)mat;
-    return (m && m->normal_texture.texture) ? m->normal_texture.scale : 1.0f;
+    return (m && m->normal_texture.texture) ? m->normal_texture.scale : 1.0F;
 }
 float aiml_gltf_mat_occlusion_strength(void* mat) {
     auto* m = (cgltf_material*)mat;
-    return (m && m->occlusion_texture.texture) ? m->occlusion_texture.scale : 1.0f;
+    return (m && m->occlusion_texture.texture) ? m->occlusion_texture.scale : 1.0F;
 }
 float aiml_gltf_mat_emissive_strength(void* mat) {
     auto* m = (cgltf_material*)mat;
-    return (m && m->has_emissive_strength) ? m->emissive_strength.emissive_strength : 1.0f;
+    return (m && m->has_emissive_strength) ? m->emissive_strength.emissive_strength : 1.0F;
 }
 int32_t aiml_gltf_mat_texture_coord(void* mat, const char* slot) {
     const cgltf_texture_view* v = mat_slot(mat, slot);
@@ -852,12 +852,12 @@ const char* aiml_gltf_anim_name(void* anim) {
 
 float aiml_gltf_anim_duration(void* anim) {
     auto* a = (cgltf_animation*)anim;
-    if (!a) return 0.f;
-    float dur = 0.f;
+    if (!a) return 0.F;
+    float dur = 0.F;
     for (cgltf_size i = 0; i < a->samplers_count; ++i) {
         const cgltf_accessor* inp = a->samplers[i].input;
         if (inp && inp->count > 0) {
-            float t = 0.f;
+            float t = 0.F;
             cgltf_accessor_read_float(inp, inp->count - 1, &t, 1);
             if (t > dur) dur = t;
         }
@@ -891,18 +891,18 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     auto read_key = [&](cgltf_size k, float* dst) {
         cgltf_accessor_read_float(s->output, cubic ? 3 * k + 1 : k, dst, (cgltf_size)nc);
     };
-    float t0 = 0.f, t1 = 0.f;
+    float t0 = 0.F, t1 = 0.F;
     cgltf_accessor_read_float(s->input, 0, &t0, 1);
     cgltf_accessor_read_float(s->input, cnt - 1, &t1, 1);
     if (cnt == 1 || t <= t0) { read_key(0, out); return true; }
     if (t >= t1) { read_key(cnt - 1, out); return true; }
     cgltf_size seg = 0;
     for (cgltf_size i = 0; i + 1 < cnt; ++i) {
-        float ta = 0.f;
+        float ta = 0.F;
         cgltf_accessor_read_float(s->input, i, &ta, 1);
         if (ta <= t) seg = i; else break;
     }
-    float ta = 0.f, tb = 0.f;
+    float ta = 0.F, tb = 0.F;
     cgltf_accessor_read_float(s->input, seg, &ta, 1);
     cgltf_accessor_read_float(s->input, seg + 1, &tb, 1);
     float va[4] = {}, vb[4] = {};
@@ -912,7 +912,7 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
         memcpy(out, va, sizeof(float) * (size_t)nc);
         return true;
     }
-    float f = (tb > ta) ? (t - ta) / (tb - ta) : 0.f;
+    float f = (tb > ta) ? (t - ta) / (tb - ta) : 0.F;
     if (path == cgltf_animation_path_type_rotation && nc == 4) {
         double dot = 0.0;
         for (int c = 0; c < 4; ++c) dot += (double)va[c] * vb[c];
@@ -934,7 +934,7 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
 }
 
 static void node_rest_vec(const cgltf_node* n, cgltf_animation_path_type path, float* out) {
-    float zero[4] = {0.f, 0.f, 0.f, 1.f}, one[3] = {1.f, 1.f, 1.f};
+    float zero[4] = {0.F, 0.F, 0.F, 1.F}, one[3] = {1.F, 1.F, 1.F};
     if (path == cgltf_animation_path_type_translation)
         memcpy(out, n && n->has_translation ? n->translation : zero, 3 * sizeof(float));
     else if (path == cgltf_animation_path_type_rotation)
@@ -945,7 +945,7 @@ static void node_rest_vec(const cgltf_node* n, cgltf_animation_path_type path, f
 
 static float anim_component(void* anim, void* node, cgltf_animation_path_type path,
                             int comp, float t) {
-    float v[4] = {0.f, 0.f, 0.f, 1.f};
+    float v[4] = {0.F, 0.F, 0.F, 1.F};
     auto* a = (cgltf_animation*)anim; auto* n = (cgltf_node*)node;
     if (!a || !n || !anim_sample_vec(a, n, path, t, v)) node_rest_vec(n, path, v);
     return v[comp];
@@ -983,7 +983,7 @@ void* aiml_gltf_anim_sample_local_matrix(void* anim, void* node, float t) {
             cgltf_animation_path_type_rotation, cgltf_animation_path_type_scale};
         float* dst[3] = {tmp.translation, tmp.rotation, tmp.scale};
         for (int k = 0; k < 3; ++k) {
-            float v[4] = {0.f, 0.f, 0.f, 1.f};
+            float v[4] = {0.F, 0.F, 0.F, 1.F};
             if (!a || !anim_sample_vec(a, n, paths[k], t, v)) node_rest_vec(n, paths[k], v);
             memcpy(dst[k], v, (k == 1 ? 4 : 3) * sizeof(float));
         }
