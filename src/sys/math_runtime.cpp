@@ -373,7 +373,7 @@ void aiml_math_mat4_transpose(const AimlMat4* m, AimlMat4* o) {
 void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
     /* Cofactor expansion (correct for 4x4) */
     const float* const s = m->m;
-    float inv[16];
+    float inv[16]{};
     inv[0]  =  s[5]*s[10]*s[15]-s[5]*s[11]*s[14]-s[9]*s[6]*s[15]+s[9]*s[7]*s[14]+s[13]*s[6]*s[11]-s[13]*s[7]*s[10];
     inv[4]  = -s[4]*s[10]*s[15]+s[4]*s[11]*s[14]+s[8]*s[6]*s[15]-s[8]*s[7]*s[14]-s[12]*s[6]*s[11]+s[12]*s[7]*s[10];
     inv[8]  =  s[4]*s[9]*s[15] -s[4]*s[11]*s[13]-s[8]*s[5]*s[15]+s[8]*s[7]*s[13]+s[12]*s[5]*s[11]-s[12]*s[7]*s[9];

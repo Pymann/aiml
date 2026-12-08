@@ -60,7 +60,7 @@ size_t take_alloc_size(const void* obj) {
 // Report a use-after-free on a poisoned (already-freed) shell: dump the object's
 // recent lifetime history so the premature decref that freed it is visible.
 void report_uaf(const char* op, void* obj, const AimlModelHeader* hdr) {
-    char buf[96];
+    char buf[96]{};
     snprintf(buf, sizeof(buf), "v2 model use-after-free: %s on freed shell (magic=FREE, rc=%u)",
              op, hdr->refcount);
     aiml_log_error(buf, "model_runtime");

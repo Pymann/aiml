@@ -10,7 +10,7 @@
 // spec/23 §5.1: io.open — fopen with close-on-exec ("e"), so a sys.exe child never inherits it.
 extern "C" void* aiml_io_open(const char* path, const char* mode) {
     if (path == nullptr || mode == nullptr) { return nullptr; }
-    char m[16];
+    char m[16]{};
     size_t n = strlen(mode);
     if (n > sizeof(m) - 2) { return fopen(path, mode); }
     memcpy(m, mode, n);
@@ -122,7 +122,7 @@ extern "C" double aiml_io_read_f64_le(void* f) {
 /* Read null-terminated string from current position; returns strdup'd copy. */
 extern "C" char* aiml_io_read_cstring(void* f) {
     if (f == nullptr) { return strdup(""); }
-    char buf[4096];
+    char buf[4096]{};
     int32_t len = 0;
     int32_t c{};
     while (len < (int)sizeof(buf) - 1 && (c = fgetc(static_cast<FILE*>(f))) != EOF && c != '\0') {

@@ -5657,7 +5657,7 @@ void registerBuiltins(CompilerContext& ctx) {
             if (ctx.dbOpenPersist) {
                 // path:nullptr → C-Resolver (resolve_aiondb_dir) nutzt
                 // db.set_path / AIONDB_PATH / Fallback einheitlich.
-                llvm::Value* pathVal = ctx.dbOpenBasePathVal
+                llvm::Value* pathVal = (ctx.dbOpenBasePathVal != nullptr)
                     ? ctx.dbOpenBasePathVal
                     : llvm::ConstantPointerNull::get(
                           llvm::PointerType::getUnqual(ctx.context));
@@ -5736,7 +5736,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* nodesPtr = ci.serNodesVar;
                 llvm::Value* nNodes   = ctx.builder.getInt32(static_cast<uint32_t>(ci.serNodesCount));
                 if (ctx.dbOpenPersist) {
-                    llvm::Value* pathVal = ctx.dbOpenBasePathVal
+                    llvm::Value* pathVal = (ctx.dbOpenBasePathVal != nullptr)
                         ? ctx.dbOpenBasePathVal
                         : llvm::ConstantPointerNull::get(
                               llvm::PointerType::getUnqual(ctx.context));
@@ -5764,7 +5764,7 @@ void registerBuiltins(CompilerContext& ctx) {
             } else if (ctx.dbOpenPersist) {
                 // path:nullptr → C-Resolver (resolve_aiondb_dir) nutzt
                 // db.set_path / AIONDB_PATH / Fallback einheitlich.
-                llvm::Value* pathVal = ctx.dbOpenBasePathVal
+                llvm::Value* pathVal = (ctx.dbOpenBasePathVal != nullptr)
                     ? ctx.dbOpenBasePathVal
                     : llvm::ConstantPointerNull::get(
                           llvm::PointerType::getUnqual(ctx.context));
@@ -5842,7 +5842,7 @@ void registerBuiltins(CompilerContext& ctx) {
             if (ctx.dbOpenPersist) {
                 // path:nullptr → C-Resolver (resolve_aiondb_dir) nutzt
                 // db.set_path / AIONDB_PATH / Fallback einheitlich.
-                llvm::Value* pathVal = ctx.dbOpenBasePathVal
+                llvm::Value* pathVal = (ctx.dbOpenBasePathVal != nullptr)
                     ? ctx.dbOpenBasePathVal
                     : llvm::ConstantPointerNull::get(
                           llvm::PointerType::getUnqual(ctx.context));
@@ -5885,7 +5885,7 @@ void registerBuiltins(CompilerContext& ctx) {
             if (ctx.dbOpenPersist) {
                 // path:nullptr → C-Resolver (resolve_aiondb_dir) nutzt
                 // db.set_path / AIONDB_PATH / Fallback einheitlich.
-                llvm::Value* pathVal = ctx.dbOpenBasePathVal
+                llvm::Value* pathVal = (ctx.dbOpenBasePathVal != nullptr)
                     ? ctx.dbOpenBasePathVal
                     : llvm::ConstantPointerNull::get(
                           llvm::PointerType::getUnqual(ctx.context));
@@ -6456,7 +6456,7 @@ void registerBuiltins(CompilerContext& ctx) {
                     }
                     if (sym == nullptr && ctx.symbol_table.count(vx->name) != 0) { sym = &ctx.symbol_table[vx->name]; }
                     if (sym != nullptr) {
-                        llvm::Value* av = sym->alloca_inst
+                        llvm::Value* av = (sym->alloca_inst != nullptr)
                             ? static_cast<llvm::Value*>(sym->alloca_inst)
                             : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                         if (ctx.memV3) {
@@ -14360,7 +14360,7 @@ void registerBuiltins(CompilerContext& ctx) {
                             if (isPtr) { tn = tn.substr(4, tn.size()-5); }
                             if (ctx.classes.count(tn) != 0 && ctx.classes[tn].serNodesVar != nullptr) {
                                 auto& ci2 = ctx.classes[tn];
-                            llvm::Value* objAv = sym->alloca_inst
+                            llvm::Value* objAv = (sym->alloca_inst != nullptr)
                                 ? static_cast<llvm::Value*>(sym->alloca_inst)
                                 : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                             // The alloca holds a POINTER to the struct when the arg is a ptr<X> OR,

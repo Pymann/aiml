@@ -294,7 +294,7 @@ void coerceOrStoreFieldDefault(CompilerContext& ctx,
 
 // Slots survive compile-time consume/release: ownership is represented by a zero
 // value at runtime, so a pad remains correct on all incoming paths.
-static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop& drop);
+static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop& it);
 static void resetTemp(CompilerContext& ctx, const CompilerContext::StatementTemp& temp) {
     static_cast<void>(ctx.builder.CreateStore(llvm::Constant::getNullValue(temp.storedType), temp.drop.addr));
 }
@@ -613,7 +613,7 @@ llvm::Value* Compiler::containerCopySource(Expr* arg, DeclStmt* decl, llvm::Valu
     if (auto* const av = dynamic_cast<VariableExpr*>(arg)) {
         if (av->name.find('.') == std::string::npos && av->name.find('<') == std::string::npos) {
             if (Symbol* src = resolveVariable(av->name); src != nullptr) {
-                return src->ir_alloca_inst
+                return src->ir_alloca_inst != nullptr
                     ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(src->ir_alloca_inst)) : src->alloca_inst;
             }
         }
@@ -768,7 +768,7 @@ void Compiler::movePtrArg(Expr* arg, const std::string& paramType, const std::st
     std::string boxed = paramType.substr(4, paramType.size() - 5);
     auto bci = ctx.classes.find(boxed);
     const bool userBox = ctx.interfaces.count(boxed)
-        || (bci != ctx.classes.end() && !bci->second.isBuiltin && bci->second.type
+        || (bci != ctx.classes.end() && !bci->second.isBuiltin && bci->second.type != nullptr
             && ctx.classGroupContainers.count(boxed) == 0 && ctx.cascadeClasses.count(boxed) == 0);
     if (!userBox || arg == nullptr) { return; }
     auto reject = [&]() {
@@ -993,13 +993,13 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
             if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
                 isShareAt = true;
             }
-            else if (ve->name.find('-') != std::string::npos)
+            else if (ve->name.find('-') != std::string::npos) {
                 // a SLICE expression (`lst-1-3`, `lst-2-`, `lst--2`) parses as a VariableExpr whose
                 // name carries dashes; it returns a FRESH owned handle → adopt (no incref). Without
                 // this it was misclassified isShareVar, resolveVariable("lst-1-3") failed → the local
                 // stayed null → crash on first use (test_list_slice).
                 isAdoptExpr = true;
-            else {
+            } else {
                 isShareVar = true;
             }                    // decl:[b, list<T>, a] → SHARE (incref)
         } else if ((dynamic_cast<AtExpr*>(iv)) != nullptr) {
@@ -1200,7 +1200,7 @@ void Compiler::classifyMapKV(const std::string& kName, const std::string& vName,
         valKind = 6; valStride = static_cast<int64_t>(dl.getTypeAllocSize(vTyRaw));   // fat pointer
         valNodesCount = static_cast<int32_t>(ctx.interfaces[vName.substr(4, vName.size() - 5)].methods.size());
     }
-    else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>' && ctx.classes.count(vName.substr(4, vName.size() - 5))
+    else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>' && ctx.classes.count(vName.substr(4, vName.size() - 5)) != 0
              && ctx.classGroupContainers.count(vName.substr(4, vName.size() - 5)) == 0
              && ctx.cascadeClasses.count(vName.substr(4, vName.size() - 5)) == 0) {
         // owning box value: drop frees fields + shell (valKind 5)
@@ -1397,7 +1397,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
                 } else if (kName == "i64") {
                     kVal = ctx.builder.getInt64(std::stoll(keyStr));
                 } else if (ctx.enums.count(kName) != 0 || ctx.enums.count(ctx.qualify(kName)) != 0) {
-                    const auto& enumVals = ctx.enums.count(kName)
+                    const auto& enumVals = (ctx.enums.count(kName) != 0)
                         ? ctx.enums[kName] : ctx.enums[ctx.qualify(kName)];
                     auto it = enumVals.find(keyStr);
                     if (it == enumVals.end()) {
@@ -1828,7 +1828,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 // Size from the BARE class T (`ci` above already resolved it).
                 const uint64_t allocSize = (ci != ctx.classes.end() && ci->second.padded_size > 0)
                     ? static_cast<uint64_t>(ci->second.padded_size)
-                    : (ci != ctx.classes.end() && ci->second.type
+                    : (ci != ctx.classes.end() && ci->second.type != nullptr
                         ? ctx.module().getDataLayout().getTypeAllocSize(ci->second.type) : 0);
                 llvm::Function* const adoptFn = ctx.getFunction("aiml_model_adopt", i8p, { i8p, ctx.getSizeType() });
                 objPtr = ctx.builder.CreateCall(adoptFn, { objPtr, ctx.getSizeConst(allocSize) }, "model_adopt");
@@ -2040,13 +2040,14 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
                         sym.is_view_alias = true;
                     }
-                    else
+                    else {
                         // spec/61 §7: copy from another LOCAL — member-wise, with an incref
                         // per shared field.  Without the incref the next member store of the
                         // copy frees the original's string (probe
                         // tests/test_value_model_copy_share.aiml).  Lockstep: freshOwned in
                         // ownership_analyzer.cpp and the two retain sites below.
                         sym.is_copy_retain = true;
+                    }
                 } else if (auto* const ce = dynamic_cast<CallExpr*>(iv)) {
                     const std::string& fn = ce->functionName;
                     const size_t dp = fn.rfind('.');
@@ -2248,7 +2249,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     if (auto* const ve = dynamic_cast<VariableExpr*>(decl->initialValue.get())) {
                         if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
                             auto sit = ctx.symbol_table.find(ve->name);
-                            if (sit != ctx.symbol_table.end() && sit->second.ir_alloca_inst
+                            if (sit != ctx.symbol_table.end() && sit->second.ir_alloca_inst != nullptr
                                 && sit->second.typeName.rfind("ptr<", 0) == 0) {
                                 llvm::Value* const srcAddr =
                                     static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sit->second.ir_alloca_inst));
@@ -2289,7 +2290,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     sd.debugName = decl->varName; sd.debugType = decl->typeName;
                     ctx.cleanupStack.back().push_back(sd);
                 }
-                if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar
+                if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar != nullptr
                     && bi->second.type != nullptr && ctx.classGroupContainers.count(boxed) == 0
                     // spec/58: cascade_class instances borrow the shared, loaded-once cascade buffer
                     // (every `new` points at the same global rows) → a box-drop double-frees it.
@@ -2316,7 +2317,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     sd.ownershipId = declOid;
                     sd.debugName = decl->varName; sd.debugType = decl->typeName;
                     ctx.cleanupStack.back().push_back(sd);
-                } else if (bi != ctx.classes.end() && bi->second.type
+                } else if (bi != ctx.classes.end() && bi->second.type != nullptr
                            && ctx.classGroupContainers.count(boxed) == 0
                            && ctx.cascadeClasses.count(boxed) == 0) {
                     // spec/61 §6.2 (round8 §4): a POD box — a plain class with NO heap fields
@@ -2576,7 +2577,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                                     /* Enum-typed key — resolve the string
                                      * (e.g. "flying") to its integer value
                                      * via the enum's value map. */
-                                    const auto& enumVals = ctx.enums.count(kName)
+                                    const auto& enumVals = (ctx.enums.count(kName) != 0)
                                         ? ctx.enums[kName]
                                         : ctx.enums[ctx.qualify(kName)];
                                     auto it = enumVals.find(keyStr);
@@ -2713,7 +2714,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 && dstIt != ctx.classes.end() && srcIt != ctx.classes.end()
                 && dstIt->second.isModel && srcIt->second.isModel
                 && srcIt->second.type != nullptr && dstIt->second.type
-                && initRawB
+                && initRawB != nullptr
                 && modelIsAncestor(ctx, decl->typeName, srcTypeName)) {
                 // Depending on the expression, evaluation yields a POINTER to the
                 // source or the struct value itself -- a value is first put into
@@ -3699,7 +3700,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 // local→local DEEP-COPY (which passes both ALLOCAS to aiml_ser_deep_copy) would read
                 // the %M* slot as a struct base → crash (lifetime lab 08). Skip it so the v2 rebind
                 // branch below (incref-new / decref-old / store the %M*) handles it by reference.
-                if (tci != ctx.classes.end() && tci->second.hasHeapFields && tci->second.serNodesVar
+                if (tci != ctx.classes.end() && tci->second.hasHeapFields && tci->second.serNodesVar != nullptr
                     && !ctx.isRefcountModel(sym->typeName)
                     && ssym != nullptr && ssym->typeName == sym->typeName && !ssym->is_global
                     && ssym->ir_alloca_inst != nullptr) {
@@ -3732,7 +3733,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
         if (ctx.lifetimeDropsEnabled && !sym->is_global
             && (dynamic_cast<AtExpr*>(setStmt->value.get())) != nullptr) {
             auto tci = ctx.classes.find(sym->typeName);
-            if (tci != ctx.classes.end() && tci->second.hasHeapFields && tci->second.serNodesVar
+            if (tci != ctx.classes.end() && tci->second.hasHeapFields && tci->second.serNodesVar != nullptr
                 && tci->second.type != nullptr && !ctx.isRefcountModel(sym->typeName)) {
                 if (sym->is_const) {
                     LOG_ERROR(ctx.fmtLoc() + "Cannot assign to const variable " + targetStr);
@@ -4172,7 +4173,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
         // here would write the struct's bytes into the 8-byte pointer slot (storing the first field
         // as the "pointer"). The v2 rebind branch below stores the %M* reference instead.
         auto classIt = ctx.classes.find(sym->typeName);
-        if (classIt != ctx.classes.end() && !classIt->second.isBuiltin && classIt->second.type
+        if (classIt != ctx.classes.end() && !classIt->second.isBuiltin && classIt->second.type != nullptr
             && !ctx.isRefcountModel(sym->typeName)) {
             llvm::StructType* const structTy = classIt->second.type;
             const uint64_t structSize = ctx.module().getDataLayout().getTypeAllocSize(structTy);
@@ -4789,7 +4790,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                                 srcTn = srcTn.substr(4, srcTn.size() - 5);
                             }
                             if (!srcTn.empty() && srcTn != finalTypeName
-                                && ctx.classes.count(srcTn)
+                                && ctx.classes.count(srcTn) != 0
                                 && modelIsAncestor(ctx, finalTypeName, srcTn)) {
                                 LOG_ERROR(ctx.fmtLoc(setStmt->sourceNode)
                                     + "a value of the BASE model '" + srcTn + "' cannot be assigned to"
@@ -5300,7 +5301,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
         const bool builtinFresh = shortName == "substr" || shortName == "lower" || shortName == "upper"
             || shortName == "title" || shortName == "trim" || shortName == "replace"
             || shortName == "split" || shortName == "slice";
-        if (builtinFresh || ctx.stringProducerFns.count(shortName)
+        if (builtinFresh || ctx.stringProducerFns.count(shortName) != 0
             || ctx.ownsReturnMatches(shortName, ctx.currentFunctionReturnType)) {
             retFreshOwned = true;
         }
@@ -5428,7 +5429,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
     bool retPodModel = false;
     {
         auto pci = ctx.classes.find(ctx.currentFunctionReturnType);
-        retPodModel = pci != ctx.classes.end() && !pci->second.isBuiltin && pci->second.type
+        retPodModel = pci != ctx.classes.end() && !pci->second.isBuiltin && pci->second.type != nullptr
                       && !pci->second.hasHeapFields && !ctx.isRefcountModel(ctx.currentFunctionReturnType);
         // spec/43_0: the math value types are plain f32/i32 structs (builtin only for their methods)
         static const std::set<std::string> mathValues = {"vec2", "vec3", "vec4", "quat", "mat4", "ivec2", "ivec3"};
@@ -7445,7 +7446,7 @@ void Compiler::visitStoreStmt(StoreStmt* st) {
     // Walk pointer-chain: start at sym->alloca (slot), then `depth` loads of ptr-type
     // give us the final write-address.
     llvm::Type* const ptrTy = llvm::PointerType::get(ctx.context, 0);
-    llvm::Value* cur = sym->ir_alloca_inst
+    llvm::Value* cur = (sym->ir_alloca_inst != nullptr)
         ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst))
         : sym->alloca_inst;
     for (int32_t i = 0; i < st->depth; ++i) {

@@ -105,7 +105,7 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     long a = (long)(rng() % 9) - 4;
     long be = (long)(rng() % 9) - 4;        // [-4,4]
     if (a == 0 && be == 0) { a = 1; }
-    long c[5];
+    long c[5]{};
     for (int32_t i = 0; i < 5; ++i) { c[i] = a * R1[i] + be * R2[i]; }
     // verify identically zero on every truth-table row
     for (int32_t r = 0; r < 4; ++r) {

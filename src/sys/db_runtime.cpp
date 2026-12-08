@@ -3927,14 +3927,14 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
             }
             case AIML_IDX_FT_I32: {
                 int32_t v = *reinterpret_cast<const int32_t*>(field);
-                char buf[16];
+                char buf[16]{};
                 std::snprintf(buf, sizeof(buf), "%d", v);
                 aiml_db_index_add(idx, buf, key.c_str());
                 break;
             }
             case AIML_IDX_FT_I64: {
                 int64_t v = *reinterpret_cast<const int64_t*>(field);
-                char buf[32];
+                char buf[32]{};
                 std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(v));
                 aiml_db_index_add(idx, buf, key.c_str());
                 break;

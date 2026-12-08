@@ -49,7 +49,7 @@ public:
         return true;
     }
     bool skip(uint64_t n) {
-        unsigned char tmp[65536];
+        unsigned char tmp[65536]{};
         while (n > 0) {
             const size_t want = n < sizeof(tmp) ? static_cast<size_t>(n) : sizeof(tmp);
             if (!read_full(tmp, want)) { return false; }
@@ -318,7 +318,7 @@ public:
     Extractor(Input& in, int root) : in_(in), root_(root) {}
 
     int32_t run() {
-        unsigned char h[512];
+        unsigned char h[512]{};
         int32_t zeros = 0;
         while (true) {
             if (!in_.read_full(h, 512)) { return zeros > 0 || seen_ ? finish() : kCorrupt; }
@@ -499,13 +499,13 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
     FILE* const f = fopen(src, "rbe");
     if (f == nullptr) { return kOpen; }
     FileInput in(f);
-    unsigned char magic[8];
+    unsigned char magic[8]{};
     if (!in.read_full(magic, 8) || memcmp(magic, "!<arch>\n", 8) != 0) { return kCorrupt; }
     const int32_t root = open_target(dst_dir);
     if (root < 0) { return kWrite; }
     std::string long_names;                                  // GNU "//" member
     int32_t rc = kOk;
-    unsigned char h[60];
+    unsigned char h[60]{};
     while (rc == kOk && in.read_full(h, 60)) {
         if (h[58] != '`' || h[59] != '\n') { rc = kCorrupt; break; }
         const uint64_t size = strtoull(std::string(reinterpret_cast<const char*>(h) + 48, 10).c_str(), nullptr, 10);   // decimal

@@ -107,12 +107,12 @@ static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 #ifndef __EMSCRIPTEN__
 namespace {
 static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
-    char msg[256];
+    char msg[256]{};
     int32_t n = snprintf(msg, sizeof(msg),
         "\n=== AIML CRASH (signal %d at addr=%p tid=%ld) ===\n",
         sig, info != nullptr ? info->si_addr : nullptr, static_cast<long>(syscall(SYS_gettid)));
     (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
-    void* bt[64];
+    void* bt[64]{};
     int32_t cnt = backtrace(bt, 64);
     n = snprintf(msg, sizeof(msg), "backtrace: %d frames\n", cnt);
     (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
@@ -538,7 +538,7 @@ static void broadcast_pkt(AimlMirrorSession* s, const uint8_t* pkt, size_t pkt_l
 }
 
 static void send_register_pkt(AimlMirrorPeer* peer, int32_t net_id, int32_t obj_size) {
-    uint8_t pkt[14];
+    uint8_t pkt[14]{};
     write_u32_le(pkt, static_cast<uint32_t>(net_id));
     pkt[4] = PKT_REGISTER; pkt[5] = 0;
     write_i32_le(&pkt[6], net_id);
@@ -547,7 +547,7 @@ static void send_register_pkt(AimlMirrorPeer* peer, int32_t net_id, int32_t obj_
 }
 
 static void send_unregister_pkt(AimlMirrorSession* s, int32_t net_id, AimlMirrorPeer* exclude) {
-    uint8_t pkt[6];
+    uint8_t pkt[6]{};
     write_u32_le(pkt, static_cast<uint32_t>(net_id));
     pkt[4] = PKT_UNREGISTER; pkt[5] = 0;
     broadcast_pkt(s, pkt, 6, exclude);
@@ -977,7 +977,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 if (n == 0) { mirror_mark_dead(peer, "peer closed"); closed = true; break; }
                 if (errno == EINTR) { continue; }             /* signal, not loss */
                 if (errno != EAGAIN && errno != EWOULDBLOCK) {
-                    char why[96];
+                    char why[96]{};
                     snprintf(why, sizeof(why), "recv failed: %s", strerror(errno));
                     mirror_mark_dead(peer, why);          /* only the message, printed immediately */
                     closed = true;
@@ -2057,7 +2057,7 @@ int32_t aiml_mirror_session_take_response(void* session, int64_t id, const char*
     s->outstanding.erase(rid);
     int32_t rc = -1;
     if (ev->method != nullptr && (expect_method == nullptr || *expect_method == 0 || std::strcmp(ev->method, expect_method) == 0)
-        && ev->arg_kind == 1 && ev->arg_blob
+        && ev->arg_kind == 1 && ev->arg_blob != nullptr
         && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
                                     out, static_cast<size_t>(out_size), nodes, n_nodes, 1) == 0) {
         rc = 1;
@@ -2206,7 +2206,7 @@ int32_t aiml_mirror_session_send_and_await(
             s->outstanding.erase(rid);
             int32_t ok = 0;
             if (ev->method != nullptr && (expect_method == nullptr || std::strcmp(ev->method, expect_method) == 0)
-                && ev->arg_kind == 1 && ev->arg_blob
+                && ev->arg_kind == 1 && ev->arg_blob != nullptr
                 && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
                                             out_obj, static_cast<size_t>(out_size), out_nodes, out_n_nodes, 1) == 0) {
                 ok = 1;

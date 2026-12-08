@@ -299,12 +299,12 @@ static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
         yyjson_mut_obj_remove_key(node, "__type");
         yyjson_mut_obj_iter it;
         yyjson_mut_obj_iter_init(node, &it);
-        yyjson_mut_val* key;
+        yyjson_mut_val* key{};
         while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
             aiml_strip_type_keys(doc, yyjson_mut_obj_iter_get_val(key));
         }
     } else if (yyjson_mut_is_arr(node)) {
-        yyjson_mut_val* elem;
+        yyjson_mut_val* elem{};
         yyjson_mut_arr_iter ait;
         yyjson_mut_arr_iter_init(node, &ait);
         while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) {
@@ -349,7 +349,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
         {
             yyjson_mut_obj_iter it;
             yyjson_mut_obj_iter_init(node, &it);
-            yyjson_mut_val* key;
+            yyjson_mut_val* key{};
             while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
                 aiml_strip_empty(yyjson_mut_obj_iter_get_val(key));
             }
@@ -360,7 +360,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
         {
             yyjson_mut_obj_iter it;
             yyjson_mut_obj_iter_init(node, &it);
-            yyjson_mut_val* key;
+            yyjson_mut_val* key{};
             while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
                 yyjson_mut_val* const val = yyjson_mut_obj_iter_get_val(key);
                 const char* const name = yyjson_mut_get_str(key);
@@ -371,7 +371,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
             yyjson_mut_obj_remove_key(node, name.c_str());
         }
     } else if (yyjson_mut_is_arr(node)) {
-        yyjson_mut_val* elem;
+        yyjson_mut_val* elem{};
         yyjson_mut_arr_iter ait;
         yyjson_mut_arr_iter_init(node, &ait);
         while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) { aiml_strip_empty(elem); }

@@ -75,7 +75,7 @@ extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) 
     AimlSocket* const s = to_sock(sock);
     const int32_t fd = s->fd;
 
-    char port_str[16];
+    char port_str[16]{};
     std::snprintf(port_str, sizeof(port_str), "%d", port);
 
     struct addrinfo hints{};

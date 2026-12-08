@@ -258,7 +258,7 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
         return 127;
     }
     if (out != nullptr) {
-        char buf[4096];
+        char buf[4096]{};
         ssize_t n{};
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
         static_cast<void>(close(fds[0]));

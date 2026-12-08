@@ -59,21 +59,21 @@ static uint32_t evp_digest(const EVP_MD* md, const void* data, size_t len, uint8
 }
 
 static char* evp_hex(const EVP_MD* md, const char* s) {
-    uint8_t digest[EVP_MAX_MD_SIZE];
+    uint8_t digest[EVP_MAX_MD_SIZE]{};
     const uint32_t dlen = evp_digest(md, s, strlen(s), digest);
     return to_hex(digest, dlen);
 }
 
 /* Run OpenSSL EVP digest → raw AimlHashBuffer */
 static void* evp_raw(const EVP_MD* md, const char* s) {
-    uint8_t digest[EVP_MAX_MD_SIZE];
+    uint8_t digest[EVP_MAX_MD_SIZE]{};
     const uint32_t dlen = evp_digest(md, s, strlen(s), digest);
     return make_hash_buffer(digest, static_cast<int32_t>(dlen));
 }
 
 /* HMAC helper → hex string */
 static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
-    uint8_t digest[EVP_MAX_MD_SIZE];
+    uint8_t digest[EVP_MAX_MD_SIZE]{};
     uint32_t dlen = 0;
     HMAC(md,
          static_cast<const void*>(key), static_cast<int>(strlen(key)),
@@ -84,7 +84,7 @@ static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
 
 /* HMAC helper → raw buffer */
 static void* hmac_raw(const EVP_MD* md, const char* key, const char* msg) {
-    uint8_t digest[EVP_MAX_MD_SIZE];
+    uint8_t digest[EVP_MAX_MD_SIZE]{};
     uint32_t dlen = 0;
     HMAC(md,
          static_cast<const void*>(key), static_cast<int>(strlen(key)),
@@ -209,7 +209,7 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint64_t bits = static_cast<uint64_t>(len) * 8;
     memcpy(buf + padlen - 8, &bits, 8); /* little-endian on LE host */
     for (size_t i = 0; i < padlen; i += 64) {
-        uint32_t w[16];
+        uint32_t w[16]{};
         memcpy(w, &buf[i], 64);
         rmd160_compress(h, w);
     }
@@ -219,13 +219,13 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
 }  // namespace
 
 char* aiml_hash_ripemd160(const char* s) {
-    uint8_t digest[20];
+    uint8_t digest[20]{};
     rmd160_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return to_hex(digest, 20);
 }
 
 void* aiml_hash_ripemd160_raw(const char* s) {
-    uint8_t digest[20];
+    uint8_t digest[20]{};
     rmd160_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return make_hash_buffer(digest, 20);
 }
@@ -284,7 +284,7 @@ static void keccak_f1600(uint64_t st[25]) {
 
 static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
     const size_t rate = 136; /* 1088 bits */
-    uint64_t A[25];
+    uint64_t A[25]{};
     memset(A, 0, sizeof(A));
     /* Absorb */
     size_t off = 0;
@@ -297,7 +297,7 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
         off += rate;
     }
     /* Pad (Keccak: 0x01, NOT 0x06 as in SHA-3) */
-    uint8_t last[136];
+    uint8_t last[136]{};
     const size_t rem = len - off;
     memset(last, 0, rate);
     memcpy(last, &data[off], rem);
@@ -313,13 +313,13 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
 }  // namespace
 
 char* aiml_hash_keccak256(const char* s) {
-    uint8_t digest[32];
+    uint8_t digest[32]{};
     keccak256_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return to_hex(digest, 32);
 }
 
 void* aiml_hash_keccak256_raw(const char* s) {
-    uint8_t digest[32];
+    uint8_t digest[32]{};
     keccak256_hash(reinterpret_cast<const uint8_t*>(s), strlen(s), digest);
     return make_hash_buffer(digest, 32);
 }
@@ -351,7 +351,7 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); } else {
         // No other case.
     }
-    uint8_t digest[EVP_MAX_MD_SIZE];
+    uint8_t digest[EVP_MAX_MD_SIZE]{};
     const size_t n = (data != nullptr && len > 0) ? static_cast<size_t>(len) : 0;
     const uint32_t dlen = evp_digest(md, data, n, digest);
     return to_hex(digest, dlen);
@@ -385,7 +385,7 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
     if (password == nullptr) { password = ""; }
     if (salt == nullptr)     { salt     = ""; }
     if (iterations < 1) { iterations = 100000; }    // sane floor if caller passes 0
-    uint8_t out[32];
+    uint8_t out[32]{};
     const int32_t ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(strlen(password)),
                                reinterpret_cast<const unsigned char*>(salt), static_cast<int>(strlen(salt)),
                                iterations, EVP_sha256(), (int)sizeof(out), out);

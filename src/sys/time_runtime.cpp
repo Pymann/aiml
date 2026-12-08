@@ -30,7 +30,7 @@ extern "C" char* time_format_utc(int64_t ms) {
     const time_t secs = static_cast<time_t>((ms / 1000));
     struct tm tmv;
     gmtime_r(&secs, &tmv);
-    char buf[32];
+    char buf[32]{};
     // "YYYY-MM-DD HH:MM" (UTC) — stabil in nativem + WASM-Build (gmtime_r/strftime).
     if (strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tmv) == 0) { buf[0] = '\0'; }
     return aiml_str_dup(buf);

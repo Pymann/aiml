@@ -37,7 +37,7 @@ extern "C" int32_t aiml_sys_isatty(int32_t fd) {
 }
 
 extern "C" char* aiml_io_realpath(const char* p) {
-    char buf[PATH_MAX];
+    char buf[PATH_MAX]{};
     if (p == nullptr || *p == 0 || realpath(p, buf) == nullptr) { return aiml_str_dup(""); }
     return aiml_str_dup(buf);
 }

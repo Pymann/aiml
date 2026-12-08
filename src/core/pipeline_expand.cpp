@@ -1206,7 +1206,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                                 // i32 one can compute with.  The channel
                                 // carries text, so it is converted here — once,
                                 // in one place.
-                                const std::string axType = axisTypes.count(axis)
+                                const std::string axType = (axisTypes.count(axis) != 0)
                                                                ? axisTypes[axis] : "string";
                                 if (axType == "string") {
                                     prelude += "      - decl: [" + axis +

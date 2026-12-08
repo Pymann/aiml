@@ -1092,7 +1092,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                      if (dtor != nullptr) { static_cast<void>(ctx.builder.CreateCall(dtor, { ptrVal })); }
                  } else {
                      auto bi = ctx.classes.find(boxed);
-                     if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar
+                     if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar != nullptr
                          && bi->second.type != nullptr && ctx.cascadeClasses.count(boxed) == 0) {
                          llvm::Function* const dfree = ctx.getFunction("aiml_ser_free_decoded",
                              ctx.builder.getVoidTy(), {i8p, i8p, ctx.builder.getInt32Ty()});
@@ -2357,8 +2357,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              // A method call returning the element model BY VALUE comes back as its sret slot
              // pointer; it is a fresh value (§5.4 push = copy/move in), loaded below.
              bool valueCallResult = false;
-             if (!call->args.empty() && ctx.classes.count(listElemName)
-                 && !ctx.classes[listElemName].isBuiltin && ctx.classes[listElemName].type
+             if (!call->args.empty() && ctx.classes.count(listElemName) != 0
+                 && !ctx.classes[listElemName].isBuiltin && ctx.classes[listElemName].type != nullptr
                  && !ctx.isRefcountModel(listElemName)) {
                  // Resolve the pushed expression's static type (the cases that yield a pointer):
                  //   user fn call → its return type; recv.get/at/first/last on a list<Model> → ptr<M>;
@@ -2582,7 +2582,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              const bool interfaceValue = aggregateValue &&
                  llvm::cast<llvm::StructType>(llvmListElemType)->hasName() &&
                  llvm::cast<llvm::StructType>(llvmListElemType)->getName().starts_with("AimlFatPtr_");
-             if (aggregateValue && !interfaceValue && valueCallResult && pushVal
+             if (aggregateValue && !interfaceValue && valueCallResult && pushVal != nullptr
                  && pushVal->getType()->isPointerTy()) {
                  pushVal = ctx.builder.CreateLoad(llvmListElemType, pushVal, "push_callval");
              }
@@ -3111,7 +3111,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              int32_t extSerCount = 0;
              if (extRetainFn == nullptr) {
                  auto eci = ctx.classes.find(listElemName);
-                 if (eci != ctx.classes.end() && eci->second.hasHeapFields && eci->second.serNodesVar
+                 if (eci != ctx.classes.end() && eci->second.hasHeapFields && eci->second.serNodesVar != nullptr
                      && eci->second.type != nullptr && !ctx.isRefcountModel(listElemName)) {
                      extSerNodes = eci->second.serNodesVar;
                      extSerCount = eci->second.serNodesCount;
@@ -4074,7 +4074,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 std::string prop = (dot != std::string::npos) ? vn.substr(dot + 1) : "";
                 Symbol* const sym = resolveVariable(base);
                 if (sym != nullptr && prop.empty()) {
-                    bufAlloca = sym->alloca_inst
+                    bufAlloca = (sym->alloca_inst != nullptr)
                         ? static_cast<llvm::Value*>(sym->alloca_inst)
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                     // spec/61 §5: a memV3 buffer (LOCAL or GLOBAL) slot holds the handle POINTER, not
@@ -4135,7 +4135,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 std::string prop = (dot != std::string::npos) ? vn.substr(dot + 1) : "";
                 Symbol* const sym = resolveVariable(base);
                 if (sym != nullptr && prop.empty()) {
-                    bufAlloca = sym->alloca_inst
+                    bufAlloca = (sym->alloca_inst != nullptr)
                         ? static_cast<llvm::Value*>(sym->alloca_inst)
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                     // spec/61 §5: a memV3 buffer (LOCAL or GLOBAL) slot holds the handle POINTER, not
@@ -4362,7 +4362,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 // Try direct variable first
                 Symbol* sym = resolveVariable(vname);
                 if (sym != nullptr) {
-                    return sym->alloca_inst
+                    return sym->alloca_inst != nullptr
                         ? static_cast<llvm::Value*>(sym->alloca_inst)
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                 }
@@ -4381,7 +4381,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             auto& ci = ctx.classes[clsName];
                             if (ci.type != nullptr && ci.members.count(field) != 0) {
                                 auto& mem = ci.members[field];
-                                llvm::Value* parentAlloca = baseSym->alloca_inst
+                                llvm::Value* parentAlloca = (baseSym->alloca_inst != nullptr)
                                     ? static_cast<llvm::Value*>(baseSym->alloca_inst)
                                     : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseSym->ir_alloca_inst));
                                 if (baseSym->typeName.find("ref<") == 0) {
@@ -4473,7 +4473,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             if (auto* varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[argIdx].get()); varE != nullptr) {
                 Symbol* sym = resolveVariable(varE->name);
                 if (sym != nullptr) {
-                    return sym->alloca_inst
+                    return sym->alloca_inst != nullptr
                         ? static_cast<llvm::Value*>(sym->alloca_inst)
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
                 }
@@ -5250,7 +5250,7 @@ static void warnIfIncomplete(CompilerContext& ctx, AIML::AST::CallExpr* call,
 static std::string fnv1a_hex(const std::string& s) {
     uint32_t h = 2166136261U;
     for (unsigned char c : s) { h ^= c; h *= 16777619U; }
-    char buf[9];
+    char buf[9]{};
     std::snprintf(buf, sizeof(buf), "%08x", h);
     return std::string(buf);
 }

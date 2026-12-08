@@ -29,7 +29,7 @@ void transform(Ctx* c, const uint8_t* d) {
         0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
         0x748f82ee,0x78a5636f,0x84c87814U,0x8cc70208U,0x90befffaU,0xa4506cebU,0xbef9a3f7U,0xc67178f2U
     };
-    uint32_t m[64];
+    uint32_t m[64]{};
     for (uint32_t i = 0, j = 0; i < 16; ++i, j += 4) {
         m[i] = (d[j] << 24) | (d[j+1] << 16) | (d[j+2] << 8) | d[j+3];
     }
@@ -107,7 +107,7 @@ extern "C" {
 char* aiml_sha256_hex(const void* data, int32_t len) {
     Ctx c; init(&c);
     if (data != nullptr && len > 0) { update(&c, static_cast<const uint8_t*>(data), static_cast<size_t>(len)); }
-    uint8_t digest[32];
+    uint8_t digest[32]{};
     final(&c, digest);
     return hex(digest, 32);
 }
@@ -140,7 +140,7 @@ char* aiml_sha256_file(const char* path) {
     free(buf);
     static_cast<void>(fclose(fobj));
     if (failed) { return hex(nullptr, 0); }
-    uint8_t digest[32];
+    uint8_t digest[32]{};
     final(&c, digest);
     return hex(digest, 32);
 }

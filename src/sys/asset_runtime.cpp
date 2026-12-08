@@ -95,7 +95,7 @@ extern "C" void* aiml_asset_get_music(const char* stem) {
 extern "C" void* aiml_asset_get_font(const char* stem, float size) {
     if (stem == nullptr) { return nullptr; }
     // Quantize size to one decimal so 18.0 and 18.00 share a cache slot.
-    char key[256];
+    char key[256]{};
     std::snprintf(key, sizeof(key), "%s|%.1f", stem, size);
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_font_cache.find(key);

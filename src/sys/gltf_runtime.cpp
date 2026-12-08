@@ -256,14 +256,14 @@ void* aiml_gltf_load(const char* path) {
     cgltf_options opts = {};
     cgltf_result  rc   = cgltf_parse_file(&opts, path, &s->data);
     if (rc != cgltf_result_success) {
-        char buf[256];
+        char buf[256]{};
         snprintf(buf, sizeof(buf), "cgltf_parse_file failed: %d", static_cast<int>(rc));
         s->error_msg = strdup(buf);
         return s;
     }
     rc = cgltf_load_buffers(&opts, s->data, path);
     if (rc != cgltf_result_success) {
-        char buf[256];
+        char buf[256]{};
         snprintf(buf, sizeof(buf), "cgltf_load_buffers failed: %d", static_cast<int>(rc));
         s->error_msg = strdup(buf);
         cgltf_free(s->data);

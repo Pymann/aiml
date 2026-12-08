@@ -97,7 +97,7 @@ void note_err(AimlSshSession* sess) {
 /* Reads what is available right now into the buffers.  timeout_ms applies per stream. */
 void pump(AimlSshChannel* ch, int32_t timeout_ms) {
     if (ch == nullptr || ch->c == nullptr) { return; }
-    char buf[16384];
+    char buf[16384]{};
     for (int32_t stream = 0; stream < 2; stream++) {
         for (;;) {
             int32_t avail = ssh_channel_poll_timeout(ch->c, stream == 0 ? timeout_ms : 0, stream);
@@ -149,7 +149,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
     bool child_in_open = true;
     bool reaped = false;
     int32_t  st = 0;
-    char buf[16384];
+    char buf[16384]{};
     for (;;) {
         /* Kanal → Kind */
         const int32_t cin = ssh_channel_poll_timeout(chan, 20, 0);

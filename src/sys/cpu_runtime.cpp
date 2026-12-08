@@ -45,7 +45,7 @@ int32_t read_physical(int32_t logical) {
     std::set<std::pair<long, long>> cores;
     for (int32_t cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (have_mask && !CPU_ISSET(cpu, &set)) { continue; }
-        char path[160];
+        char path[160]{};
         long pkg = 0;
         long core = -1;
         snprintf(path, sizeof(path),

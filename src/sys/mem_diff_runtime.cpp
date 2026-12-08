@@ -141,7 +141,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
         g_dump_registered = true;
         atexit([](){ aiml_memdiff_dump(); });
     }
-    void* bt[kCaptureFrames + kSkipFrames];
+    void* bt[kCaptureFrames + kSkipFrames]{};
     int32_t n = 0;
     uint64_t site{};
 #ifndef __EMSCRIPTEN__
@@ -242,7 +242,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     struct tm tmv; localtime_r(&now, &tmv);
     static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv));
     std::string txt; txt.reserve(4096);
-    char line[512];
+    char line[512]{};
     snprintf(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"
              " (top %d by growth since last dump)\n",
              ts, total, g_total_live_count, snapshot.size(), kTopSites);

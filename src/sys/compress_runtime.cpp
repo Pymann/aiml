@@ -364,7 +364,7 @@ static void sv_free(StrVec* v) {
 /* Recursively collect dirs and regular files relative to base_root */
 static void collect_entries(const char* base_root, const char* rel,
                              StrVec* dirs, StrVec* files) {
-    char full[4096];
+    char full[4096]{};
     if (rel != nullptr && rel[0]) {
         snprintf(full, sizeof(full), "%s/%s", base_root, rel);
     }
@@ -382,7 +382,7 @@ static void collect_entries(const char* base_root, const char* rel,
         struct dirent* ent = nullptr;
         while (((ent = readdir(d)) != nullptr)) {
             if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
-            char child[4096];
+            char child[4096]{};
             if (rel != nullptr && rel[0]) {
                 snprintf(child, sizeof(child), "%s/%s", rel, ent->d_name);
             }
@@ -401,7 +401,7 @@ static void collect_entries(const char* base_root, const char* rel,
 
 /* mkdir -p implementation */
 static void mkdir_p(const char* path) {
-    char tmp[4096];
+    char tmp[4096]{};
     snprintf(tmp, sizeof(tmp), "%s", path);
     size_t len = strlen(tmp);
     if (len > 0 && tmp[len - 1] == '/') { --len; tmp[len] = '\0'; }
@@ -423,8 +423,8 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     if (lstat(src, &src_stat) != 0) { return -2; }
 
     /* Derive base_root (parent dir of src) and arc_name (name in archive) */
-    char base_root[4096];
-    char arc_name[256];
+    char base_root[4096]{};
+    char arc_name[256]{};
     const char* const slash = strrchr(src, '/');
     if (slash != nullptr && slash[1] != '\0') {
         const size_t plen = static_cast<size_t>((slash - src));
@@ -439,8 +439,8 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     const gzFile gz = gzopen(dst, "wb");
     if (gz == nullptr) { return -3; }
 
-    char hdr[USTAR_BLOCK];
-    char zero_block[USTAR_BLOCK];
+    char hdr[USTAR_BLOCK]{};
+    char zero_block[USTAR_BLOCK]{};
     memset(zero_block, 0, USTAR_BLOCK);
     // Every write is checked: a short write (full disk) or a member whose size
     // differs from its header leaves an archive that cannot be read back.
@@ -456,7 +456,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
 
         FILE* const f = fopen(src, "rb");
         if (f == nullptr) { gzclose(gz); return -4; }
-        char buf[65536];
+        char buf[65536]{};
         size_t total = 0;
         size_t n;
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
@@ -474,13 +474,13 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         collect_entries(base_root, arc_name, &dirs, &files);
 
         /* Root directory entry */
-        char dname[260];
+        char dname[260]{};
         snprintf(dname, sizeof(dname), "%s/", arc_name);
         fill_ustar_header(hdr, dname, src_stat.st_mode, 0, src_stat.st_mtime, '5');
         put(hdr, USTAR_BLOCK);
 
         for (int32_t i = 0; i < dirs.n; i++) {
-            char full[4096];
+            char full[4096]{};
             snprintf(full, sizeof(full), "%s/%s", base_root, dirs.items[i]);
             struct stat st; lstat(full, &st);
             snprintf(dname, sizeof(dname), "%s/", dirs.items[i]);
@@ -489,7 +489,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         }
 
         for (int32_t i = 0; i < files.n; i++) {
-            char full[4096];
+            char full[4096]{};
             snprintf(full, sizeof(full), "%s/%s", base_root, files.items[i]);
             struct stat st; lstat(full, &st);
             fill_ustar_header(hdr, files.items[i], st.st_mode,
@@ -499,7 +499,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             // The header above announced st_size bytes: a member that cannot be
             // read would leave the archive out of step.
             if (f == nullptr) { failed = true; break; }
-            char buf[65536];
+            char buf[65536]{};
             size_t total = 0;
             size_t n;
             while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
@@ -540,7 +540,7 @@ int32_t aiml_compress_untar_gz(const char* src, const char* dst_dir) {
 
 namespace {
 static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir) {
-    char full[4096];
+    char full[4096]{};
     if (rel_dir != nullptr && rel_dir[0]) {
         snprintf(full, sizeof(full), "%s/%s", base_root, rel_dir);
     }
@@ -555,7 +555,7 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
     while (((ent = readdir(d)) != nullptr)) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
 
-        char child_rel[4096];
+        char child_rel[4096]{};
         if (rel_dir != nullptr && rel_dir[0]) {
             snprintf(child_rel, sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
         }
@@ -563,14 +563,14 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
             snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
         }
 
-        char child_full[4096];
+        char child_full[4096]{};
         snprintf(child_full, sizeof(child_full), "%s/%s", full, ent->d_name);
 
         struct stat st;
         if (lstat(child_full, &st) != 0) { continue; }
 
         if (S_ISDIR(st.st_mode)) {
-            char dir_entry[4096];
+            char dir_entry[4096]{};
             snprintf(dir_entry, sizeof(dir_entry), "%s/", child_rel);
             zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8);
             add_dir_to_zip(za, base_root, child_rel);
@@ -607,7 +607,7 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
         const char* const slash    = strrchr(src, '/');
         const char* const arc_base = (slash != nullptr && slash[1] != '\0') ? slash + 1 : src;
 
-        char base_root[4096];
+        char base_root[4096]{};
         if (slash != nullptr && slash[1] != '\0') {
             const size_t plen = static_cast<size_t>((slash - src));
             memcpy(base_root, src, plen);
@@ -616,7 +616,7 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
             snprintf(base_root, sizeof(base_root), ".");
         }
 
-        char dir_entry[512];
+        char dir_entry[512]{};
         snprintf(dir_entry, sizeof(dir_entry), "%s/", arc_base);
         zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8);
         add_dir_to_zip(za, base_root, arc_base);
@@ -646,7 +646,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
         /* Security: block path traversal */
         if (strstr(st.name, "..") != nullptr) { continue; }
 
-        char out_path[4096];
+        char out_path[4096]{};
         snprintf(out_path, sizeof(out_path), "%s/%s", dst_dir, st.name);
 
         const size_t name_len = strlen(st.name);
@@ -654,7 +654,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
             mkdir_p(out_path);
         } else {
             /* Create parent directories */
-            char parent[4096];
+            char parent[4096]{};
             snprintf(parent, sizeof(parent), "%s", out_path);
             char* const sl = strrchr(parent, '/');
             if (sl != nullptr) { *sl = '\0'; mkdir_p(parent); }
@@ -666,7 +666,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
             if (f == nullptr) {
                 write_failed = true;
             } else {
-                char buf[65536];
+                char buf[65536]{};
                 zip_int64_t n{};
                 while ((n = zip_fread(zf, buf, sizeof(buf))) > 0) {
                     if (fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
@@ -762,7 +762,7 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
     int32_t   cap   = 16;
     void** data = static_cast<void**>(malloc(static_cast<size_t>(cap) * sizeof(void*)));
     int32_t   count = 0;
-    char  hdr[USTAR_BLOCK];
+    char  hdr[USTAR_BLOCK]{};
     int32_t   zero_count = 0;
 
     for (;;) {
@@ -796,7 +796,7 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
 
         /* Skip data blocks without reading content */
         const uint64_t data_blocks = (sz + USTAR_BLOCK - 1) / USTAR_BLOCK;
-        char skip[USTAR_BLOCK];
+        char skip[USTAR_BLOCK]{};
         for (uint64_t i = 0; i < data_blocks; i++) { gzread(gz, skip, USTAR_BLOCK); }
     }
     gzclose(gz);

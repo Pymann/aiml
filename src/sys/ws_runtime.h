@@ -29,12 +29,12 @@ int32_t aiml_ws_client_insecure(void);            /* current insecure flag (shar
 // ── I/O ───────────────────────────────────────────────────────────────────────
 int32_t     aiml_ws_send(void* h, const char* text);        // UTF-8 text frame
 int32_t     aiml_ws_send_binary(void* h, void* buf_ptr);    // binary frame from buffer
-char*   aiml_ws_recv(void* h);                          // recv next text/binary payload (malloc'd)
+char*   aiml_ws_recv(void* p);                          // recv next text/binary payload (malloc'd)
 int32_t     aiml_ws_ping(void*);                          // send ping frame
 
 // ── Raw binary I/O (used by mirror transport) ────────────────────────────────
 int32_t     aiml_ws_send_raw(void* h, const void* data, int32_t len); // binary frame from raw ptr+len
-void*   aiml_ws_recv_raw(void* h, int32_t* out_len);              // recv next frame, sets length (caller frees)
+void*   aiml_ws_recv_raw(void* p, int32_t* out_len);              // recv next frame, sets length (caller frees)
 
 // ── Media transport (chunked artwork streaming) ──────────────────────────────
 int32_t aiml_ws_recv_binary(void* conn, void* dst_buf);              // recv frame into AIML buffer; ret len / 0 close / -1 err / -2 overflow
@@ -43,11 +43,11 @@ int32_t aiml_ws_send_kv_blob(void*, void*, const char*); // zero-copy: stream a 
 
 // ── Common ────────────────────────────────────────────────────────────────────
 int32_t     aiml_ws_close(void* h);   // send close frame, shutdown, free
-int32_t aiml_ws_fd(void* h);      // raw TCP fd
+int32_t aiml_ws_fd(void* p);      // raw TCP fd
 int32_t     aiml_ws_poll(void* h, int32_t timeout_ms);          // 1=data ready, 0=timeout, -1=error
 int32_t     aiml_ws_poll_listener(void*, int32_t); // 1=handshaken client ready, 0=timeout, -1=error
 int32_t aiml_ws_set_timeout(void*, int32_t);           // listener: handshake timeout; conn: recv/send timeout
-const char* aiml_ws_last_error(void* h);  // why the last read/poll gave up (spec/44_5 §8); never null
+const char* aiml_ws_last_error(void* p);  // why the last read/poll gave up (spec/44_5 §8); never null
 
 #ifdef __cplusplus
 }

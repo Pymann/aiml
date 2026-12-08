@@ -314,7 +314,7 @@ int aiml_ws_poll_listener(void*, int32_t) { errno = ENOTSUP; return -1; }
 static inline uint32_t rot32(uint32_t x, int32_t n) { return (x << n) | (x >> (32 - n)); }
 
 static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
-    uint32_t w[80];
+    uint32_t w[80]{};
     for (int i = 0; i < 16; i++) {
         w[i] = (static_cast<uint32_t>(blk[i*4])   << 24) | (static_cast<uint32_t>(blk[i*4+1]) << 16)
              | (static_cast<uint32_t>(blk[i*4+2]) <<  8) |  static_cast<uint32_t>(blk[i*4+3]);
@@ -407,7 +407,7 @@ static void ws_accept_key(const char* client_key, char out[29]) {
     uint8_t* cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
     memcpy(cat, client_key, klen);
     memcpy(&cat[klen], WS_GUID, glen);
-    uint8_t hash[20];
+    uint8_t hash[20]{};
     sha1(cat, klen + glen, hash);
     free(cat);
     b64_encode(hash, 20, out);
@@ -415,7 +415,7 @@ static void ws_accept_key(const char* client_key, char out[29]) {
 
 // Generate a random 16-byte client key, base64-encoded
 static void ws_gen_key(char out[25]) {
-    uint8_t raw[16];
+    uint8_t raw[16]{};
     FILE* const f = fopen("/dev/urandom", "rb");
     if (f != nullptr) { fread(raw, 1, 16, f); static_cast<void>(fclose(f)); }
     else   { for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>((rand() >> 3)); } }
@@ -587,10 +587,10 @@ static int32_t ws_client_handshake(AimlWs* ws, const char* host, int32_t port, c
                                int32_t timeout_ms = 10000) {
     if (timeout_ms <= 0) { timeout_ms = 10000; }
     ws_set_rcv_timeout(ws->fd, timeout_ms);
-    char key[25];
+    char key[25]{};
     ws_gen_key(key);
 
-    char req[1024];
+    char req[1024]{};
     snprintf(req, sizeof(req),
         "GET %s HTTP/1.1\r\n"
         "Host: %s:%d\r\n"
@@ -682,7 +682,7 @@ static int32_t hs_step(WsHs* h) {
         }
         char* const key = hdr_get(h->head.c_str(), "Sec-WebSocket-Key");
         if (key == nullptr) { return -1; }
-        char accept[29];
+        char accept[29]{};
         ws_accept_key(key, accept);
         free(key);
         h->out = std::string("HTTP/1.1 101 Switching Protocols\r\n"
@@ -851,7 +851,7 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
     if (!masked) { return ws_write_n(ws, data, static_cast<int>(len)) < 0 ? -1 : 0; }
 
     // Masked: XOR payload in 4 KB chunks, send each chunk immediately
-    char chunk[4096];
+    char chunk[4096]{};
     size_t sent = 0;
     while (sent < len) {
         size_t batch = len - sent;
@@ -867,7 +867,7 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
 
 // Returns malloc'd payload (caller frees), sets out_opcode and out_len
 static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len) {
-    uint8_t h2[2];
+    uint8_t h2[2]{};
     if (ws_read_n(ws, h2, 2) < 0) { return nullptr; }
 
     const uint8_t opcode  = h2[0] & 0x0F;
@@ -875,11 +875,11 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
     uint64_t plen   = h2[1] & 0x7F;
 
     if (plen == 126) {
-        uint8_t e[2];
+        uint8_t e[2]{};
         if (ws_read_n(ws, e, 2) < 0) { return nullptr; }
         plen = (static_cast<uint64_t>(e[0]) << 8) | e[1];
     } else if (plen == 127) {
-        uint8_t e[8];
+        uint8_t e[8]{};
         if (ws_read_n(ws, e, 8) < 0) { return nullptr; }
         plen = 0;
         for (int32_t i = 0; i < 8; i++) { plen = (plen << 8) | e[i]; }
@@ -970,7 +970,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
  * candidate (a blackholed address must not double the wait the caller asked for).
  */
 static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 5000) {
-    char ps[16];
+    char ps[16]{};
     snprintf(ps, sizeof(ps), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res = nullptr;
@@ -1036,7 +1036,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
         /* fall through: no IPv6 in this kernel (or v6only forced) → IPv4 only */
     }
 
-    char ps[16];
+    char ps[16]{};
     snprintf(ps, sizeof(ps), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res = nullptr;

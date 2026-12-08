@@ -208,7 +208,7 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
     }
     if (out != nullptr) {
         static_cast<void>(close(fds[1]));
-        char buf[4096];
+        char buf[4096]{};
         ssize_t n{};
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
         static_cast<void>(close(fds[0]));
@@ -1877,7 +1877,7 @@ void tarHeader(char* h, const std::string& name, char type, uint32_t mode, uint6
     std::memset(&h[148], ' ', 8);
     uint32_t sum = 0;
     for (int32_t i = 0; i < 512; ++i) { sum += static_cast<unsigned char>(h[i]); }
-    char chk[8];
+    char chk[8]{};
     std::snprintf(chk, sizeof chk, "%06o", sum);
     std::memcpy(&h[148], chk, 7);
     h[155] = ' ';
@@ -1901,7 +1901,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
     std::ofstream out(tarFile, std::ios::binary | std::ios::trunc);
     if (!out) { err = "cannot write " + tarFile.string(); return false; }
     const int64_t mtime = fixedMtime();
-    char h[512];
+    char h[512]{};
     for (const LayerEntry& e : entries) {
         struct stat st;
         if (lstat(e.src.c_str(), &st) != 0) { err = "cannot stat " + e.src.string(); return false; }

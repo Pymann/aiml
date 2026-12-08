@@ -126,7 +126,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
                          int32_t          argc,
                          char**       argv,
                          const char** real_names) {
-    char name[512];
+    char name[512]{};
     int32_t positional = -1;                       // field collecting positional tokens
     int32_t given = -1;                            // field collecting the names of the fields set (F23-64)
     for (int32_t fi = 0; fi < num_fields; fi++) {

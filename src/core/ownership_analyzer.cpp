@@ -156,7 +156,7 @@ struct Analyzer {
             if (ownedInit) {
                 std::string boxed = t.substr(4, t.size() - 5);
                 auto bi = ctx.classes.find(boxed);
-                if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar
+                if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar != nullptr
                     && bi->second.type != nullptr && ctx.classGroupContainers.count(boxed) == 0
                     // spec/58: a cascade_class instance (`new MkpEffPool`) holds a BORROW of the
                     // shared, loaded-once cascade buffer in a heap field — every instance points at
@@ -178,7 +178,7 @@ struct Analyzer {
                 // OWNS its outer `new` allocation and gets a SHELL-ONLY kind-4 drop. Classify it as
                 // fresh-owned so that drop is not suppressed. classgroup/cascade borrows excluded.
                 // MUST stay in lockstep with the box-drop registration in visitDeclStmt.
-                if (bi != ctx.classes.end() && bi->second.type
+                if (bi != ctx.classes.end() && bi->second.type != nullptr
                     && ctx.classGroupContainers.count(boxed) == 0 && ctx.cascadeClasses.count(boxed) == 0) {
                     return true;
                 }

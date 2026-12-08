@@ -708,7 +708,7 @@ static GLuint compile_shader(GLenum type, const char* src) {
     glCompileShader(s);
     GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
-        char buf[512]; glGetShaderInfoLog(s, 512, nullptr, buf);
+        char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
         fprintf(stderr, "[ui] shader error: %s\n", buf);
     }
     return s;
@@ -1802,7 +1802,7 @@ int32_t aiml_ui_radio(const char* id, int32_t option, int32_t current, void* pre
     if (id == nullptr || g_ui->cell_stack.empty()) { return current; }
     AimlUIButtonStyle* const st = static_cast<AimlUIButtonStyle*>(preset);
     if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
-    char wid_str[64]; snprintf(wid_str, 64, "%s_%d", id, option);
+    char wid_str[64]{}; snprintf(wid_str, 64, "%s_%d", id, option);
     const uint32_t wid = fnv1a(wid_str);
     const float sz = lp(cur_style().font_size);
     float ix;
@@ -2111,7 +2111,7 @@ float aiml_ui_drag_f32(const char* id, float value, float speed, void* preset) {
     if (scissor[2] > 0) { push_scissor_cmd(scissor); }
     const int32_t bg = (g_ui->active_w == wid) ? cur_style().active_color : cur_style().bg_color;
     draw_filled_rect(x, y, w, h, bg);
-    char buf[64]; snprintf(buf, 64, "%.3f", value);
+    char buf[64]{}; snprintf(buf, 64, "%.3f", value);
     draw_label_in_rect(buf, x, y, w, h, cur_style().color);
     if (scissor[2] > 0) {
         int32_t clear[4] = {0,0,0,0};

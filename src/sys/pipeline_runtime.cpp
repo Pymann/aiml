@@ -373,7 +373,7 @@ bool capture_outputs(const std::vector<std::string>& patterns, const std::string
         }
         struct stat sb {};
         const uint32_t mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 0xFFF) : (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-        char modeTxt[8];
+        char modeTxt[8]{};
         std::snprintf(modeTxt, sizeof modeTxt, "%o", mode);
         manifest += sum + "\t" + modeTxt + "\t" + rel + "\n";
     }
@@ -713,7 +713,7 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
     auto it = g_cur.need_lists.find(key);
     if (it == g_cur.need_lists.end()) {
         LOG_ERROR("step.need_results('" + key + "'): " +
-                  (g_cur.need_results.count(key)
+                  (g_cur.need_results.count(key) != 0
                        ? std::string("there is one result, not one per lane — read it with step.need_result")
                        : std::string("this step is not in the needs (spec/62 F62-119)")) +
                   " (spec/62 F62-8)");
@@ -1068,7 +1068,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 // F62-168: the (lane, stage) workspace, where a hit writes its tree back.
                 std::string ws_here = pp->workspace_root;
                 if (!ws_here.empty() && ws_here[0] != '/') {
-                    char cwdbuf[4096];
+                    char cwdbuf[4096]{};
                     if (getcwd(cwdbuf, sizeof(cwdbuf)) != nullptr) { ws_here = std::string(cwdbuf) + "/" + ws_here; }
                 }
                 ws_here += "/" + pp->name + "/" + (btxt.empty() ? std::string("_") : btxt) + "/" + stg.name;
@@ -1123,7 +1123,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     // why lanes may run in threads at all).
                     std::string ws_root = pp->workspace_root;
                     if (!ws_root.empty() && ws_root[0] != '/') {
-                        char cwdbuf[4096];
+                        char cwdbuf[4096]{};
                         if (getcwd(cwdbuf, sizeof(cwdbuf)) != nullptr) {
                             ws_root = std::string(cwdbuf) + "/" + ws_root;
                         }
