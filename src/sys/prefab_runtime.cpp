@@ -7466,11 +7466,14 @@ static std::string read_text_file(const char* path) {
         fprintf(stderr, "[material] cannot open shader file '%s'\n", path);
         return "";
     }
-    fseek(f, 0, SEEK_END);
-    const long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    std::string s; s.resize(static_cast<size_t>(n));
-    if (n > 0) { (void)fread(&s[0], 1, static_cast<size_t>(n), f); }
+    const long n = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    std::string s;
+    // ftell gives -1 on failure, which resize would take as a huge size.
+    if (n > 0 && fseek(f, 0, SEEK_SET) == 0) {
+        s.resize(static_cast<size_t>(n));
+        s.resize(fread(&s[0], 1, static_cast<size_t>(n), f));
+    }
+    if (n < 0) { fprintf(stderr, "[material] cannot read shader file '%s'\n", path); }
     static_cast<void>(fclose(f));
     return s;
 }

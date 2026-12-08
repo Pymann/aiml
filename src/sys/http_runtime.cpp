@@ -1448,9 +1448,12 @@ static void send_response(AimlHttpResponse* resp) {
     if (resp->body_file != nullptr && resp->body == nullptr && resp->head_only == 0) {
         FILE* const f = fopen(resp->body_file, "rb");
         if (f != nullptr) {
-            fseek(f, 0, SEEK_END); const long sz = ftell(f); rewind(f);
-            file_body.resize(static_cast<size_t>(sz));
-            fread(&file_body[0], 1, static_cast<size_t>(sz), f);
+            // ftell gives -1 on failure; a short read must not send zero bytes as content.
+            const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+            if (sz > 0 && fseek(f, 0, SEEK_SET) == 0) {
+                file_body.resize(static_cast<size_t>(sz));
+                file_body.resize(fread(&file_body[0], 1, static_cast<size_t>(sz), f));
+            }
             static_cast<void>(fclose(f));
         }
     }

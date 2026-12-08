@@ -201,11 +201,14 @@ static void upload_texture(GLuint id, int32_t w, int32_t h, const uint8_t* rgba)
 static char* read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return nullptr; }
-    fseek(f, 0, SEEK_END);
-    const long sz = ftell(f);
-    rewind(f);
-    char* const buf = static_cast<char*>(malloc(sz + 1));
-    if (buf != nullptr) { fread(buf, 1, sz, f); buf[sz] = '\0'; }
+    // ftell gives -1 on failure: buf[sz] would then write before the buffer.
+    const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return nullptr; }
+    char* buf = static_cast<char*>(malloc(static_cast<size_t>(sz) + 1));
+    if (buf != nullptr) {
+        if (fread(buf, 1, static_cast<size_t>(sz), f) == static_cast<size_t>(sz)) { buf[sz] = '\0'; }
+        else { free(buf); buf = nullptr; }
+    }
     static_cast<void>(fclose(f));
     return buf;
 }

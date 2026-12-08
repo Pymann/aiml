@@ -2389,10 +2389,17 @@ void* aiml_ui_load_font(void* path_ptr, float size) {
     const char* const path = static_cast<const char*>(path_ptr);
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { fprintf(stderr, "[ui] load_font: cannot open %s\n", path); return nullptr; }
-    fseek(f, 0, SEEK_END); const int32_t sz = static_cast<int>(ftell(f)); fseek(f, 0, SEEK_SET);
-    unsigned char* const data = static_cast<unsigned char*>(malloc(sz));
+    const long len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    if (len <= 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) {
+        static_cast<void>(fclose(f)); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
+    }
+    const int32_t sz = static_cast<int32_t>(len);
+    unsigned char* const data = static_cast<unsigned char*>(malloc(static_cast<size_t>(sz)));
     if (data == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
-    fread(data, 1, sz, f); static_cast<void>(fclose(f));
+    const size_t got = fread(data, 1, static_cast<size_t>(sz), f); static_cast<void>(fclose(f));
+    if (got != static_cast<size_t>(sz)) {
+        free(data); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
+    }
     AimlUIFont* const font = bake_font(data, sz, size * cur_dpi());
     free(data);
     return font;
@@ -2412,9 +2419,12 @@ void* aiml_ui_load_font_default(float size) {
     for (int32_t i = 0; candidates[i] != nullptr; i++) {
         FILE* const f = fopen(candidates[i], "rb");
         if (f == nullptr) { continue; }
-        fseek(f, 0, SEEK_END); int32_t sz = static_cast<int>(ftell(f)); fseek(f, 0, SEEK_SET);
-        unsigned char* data = static_cast<unsigned char*>(aiml_xmalloc(sz));
-        fread(data, 1, sz, f); static_cast<void>(fclose(f));
+        const long len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+        if (len <= 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); continue; }
+        const int32_t sz = static_cast<int32_t>(len);
+        unsigned char* data = static_cast<unsigned char*>(aiml_xmalloc(static_cast<size_t>(sz)));
+        const size_t got = fread(data, 1, static_cast<size_t>(sz), f); static_cast<void>(fclose(f));
+        if (got != static_cast<size_t>(sz)) { free(data); continue; }
         AimlUIFont* const font = bake_font(data, sz, size);
         free(data);
         if (font != nullptr) { return font; }
