@@ -116,7 +116,7 @@ int32_t aiml_hash_crc32(const char* s) {
     while (*s != 0) {
         crc = (crc >> 8) ^ s_crc32_table[(crc ^ static_cast<uint8_t>(*s++)) & 0xFF];
     }
-    return (int32_t)(crc ^ 0xFFFFFFFFU);
+    return static_cast<int32_t>((crc ^ 0xFFFFFFFFU));
 }
 
 /* ── RIPEMD-160 (handrolled — avoids OpenSSL 3.x legacy-provider issues) ─ */

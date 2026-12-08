@@ -21,9 +21,9 @@ static int32_t is_flag(const char* s) {
     if (s == nullptr || s[0] != '-') { return 0; }
     const char* p = &s[1];
     if (*p == '-') { p++; }
-    if (!(isalpha((unsigned char)*p) != 0 || *p == '_')) { return 0; }
+    if (!(isalpha(static_cast<unsigned char>(*p)) != 0 || *p == '_')) { return 0; }
     for (p++; *p != 0 && *p != '='; p++) {
-        if (!(isalnum((unsigned char)*p) != 0 || *p == '_' || *p == '-')) { return 0; }
+        if (!(isalnum(static_cast<unsigned char>(*p)) != 0 || *p == '_' || *p == '-')) { return 0; }
     }
     return 1;
 }
@@ -52,7 +52,7 @@ static long long parse_int_or_fail(const char* arg, const char* value) {
 // Unsigned: no sign, the full u64 range.
 static unsigned long long parse_uint_or_fail(const char* arg, const char* value) {
     char* end = NULL;
-    if (!*value || isspace((unsigned char)*value) != 0 || *value == '-') fail_value(arg, "a non-negative integer", value);
+    if (!*value || isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') fail_value(arg, "a non-negative integer", value);
     errno = 0;
     const unsigned long long v = strtoull(value, &end, 10);
     if (*end != 0 || errno == ERANGE) { fail_value(arg, "a non-negative integer", value); }
@@ -62,7 +62,7 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
 // A real: overflow is an error, underflow to a subnormal or 0 is a valid value.
 static double parse_real_or_fail(const char* arg, const char* value) {
     char* end = NULL;
-    if (!*value || isspace((unsigned char)*value) != 0) fail_value(arg, "a number", value);
+    if (!*value || isspace(static_cast<unsigned char>(*value)) != 0) fail_value(arg, "a number", value);
     errno = 0;
     const double v = strtod(value, &end);
     if (*end != 0 || (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))) { fail_value(arg, "a number", value); }
@@ -138,7 +138,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             given = fi;
         }
     }
-    char* const recorded = (char*)calloc(num_fields > 0 ? (size_t)num_fields : 1, 1);
+    char* const recorded = static_cast<char*>(calloc(num_fields > 0 ? static_cast<size_t>(num_fields) : 1, 1));
     int32_t flags_done = 0;
     for (int32_t argi = 1; argi < argc; argi++) {
         const char* const arg = argv[argi];

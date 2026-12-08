@@ -13,8 +13,8 @@ namespace AST {
 bool StatementBuilder::OnSequenceStart() {
     seqDepth++;
     // Detect inner sequence in `decl: [name, buffer<T>, [v1, v2, ...]]`
-    if (seqDepth == 2 && type == "decl" && (int)args.size() == 2) {
-        innerSeqStart = (int)args.size();
+    if (seqDepth == 2 && type == "decl" && static_cast<int>(args.size()) == 2) {
+        innerSeqStart = static_cast<int>(args.size());
     } // always 2, but keep it explicit
     // spec/10: the same literal on the right-hand side of `set: [target, [v1, v2, ...]]`.
     // `expectingValue` must GO here, otherwise OnScalar swallows the first element as a
@@ -213,7 +213,7 @@ std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int32_t fro
         while (nextExpr < innerSeqExprs.size() && innerSeqExprs[nextExpr].first <= i) {
             lit->elements.push_back(std::move(innerSeqExprs[nextExpr].second)); ++nextExpr;
         }
-        if (i < (int)args.size()) {
+        if (i < static_cast<int>(args.size())) {
             lit->elements.push_back(parseScalarExpr(args[i].first, args[i].second));
         }
     }

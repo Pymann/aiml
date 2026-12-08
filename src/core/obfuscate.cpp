@@ -102,8 +102,8 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     static const int32_t col[5][4] = {{0,0,1,1},{0,1,0,1},{0,0,0,1},{0,1,1,1},{0,1,1,0}};
     static const int32_t R1[5] = { 1, 1,-2, 0,-1};
     static const int32_t R2[5] = {-1,-1, 1, 1, 0};
-    long a = (long)(rng() % 9) - 4;
-    const long be = (long)(rng() % 9) - 4;        // [-4,4]
+    long a = static_cast<long>((rng() % 9)) - 4;
+    const long be = static_cast<long>((rng() % 9)) - 4;        // [-4,4]
     if (a == 0 && be == 0) { a = 1; }
     long c[5]{};
     for (int32_t i = 0; i < 5; ++i) { c[i] = a * R1[i] + be * R2[i]; }

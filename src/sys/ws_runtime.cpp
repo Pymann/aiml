@@ -859,7 +859,7 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
         for (size_t i = 0; i < batch; i++) {
             chunk[i] = data[sent + i] ^ mk[(sent + i) & 3];
         }
-        if (ws_write_n(ws, chunk, (int)batch) < 0) { return -1; }
+        if (ws_write_n(ws, chunk, static_cast<int>(batch)) < 0) { return -1; }
         sent += batch;
     }
     return 0;

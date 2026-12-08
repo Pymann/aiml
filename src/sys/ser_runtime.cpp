@@ -173,7 +173,7 @@ static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
         case AIML_TD_STRUCT: {
             const int nf = nd.param1;
             const int first = nd.param2;
-            h = (h ^ (uint32_t)nf) * 16777619U;
+            h = (h ^ static_cast<uint32_t>(nf)) * 16777619U;
             for (int i = 0; i < nf; i++) { aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1); }
             break;
         }
@@ -1688,9 +1688,9 @@ extern "C" int32_t aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNod
 extern "C" int32_t aiml_ser_decode_sized(const char* blob, size_t blob_size, void* out,
                                      const AimlTypeNode* nodes, int32_t n_nodes) {
     if (!blob || !out || !nodes || n_nodes <= 0 || blob_size < 4) { return -1; }
-    const uint8_t* const b = (const uint8_t*)blob;
-    const uint32_t data_len = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
-    if (data_len == 0 || data_len != blob_size - 4 || data_len > (uint32_t)INT32_MAX) { return -1; }
+    const uint8_t* const b = reinterpret_cast<const uint8_t*>(blob);
+    const uint32_t data_len = static_cast<uint32_t>(b[0]) | (static_cast<uint32_t>(b[1]) << 8) | (static_cast<uint32_t>(b[2]) << 16) | (static_cast<uint32_t>(b[3]) << 24);
+    if (data_len == 0 || data_len != blob_size - 4 || data_len > static_cast<uint32_t>(INT32_MAX)) { return -1; }
     size_t start = 4;
     size_t dlen = data_len;
     if (data_len >= 8) {

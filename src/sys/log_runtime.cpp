@@ -194,8 +194,8 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
         fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
                 reason != nullptr ? reason : "?", ptr);
     }
-    const unsigned long total = g_trace_next < (unsigned long)TRACE_RING ? g_trace_next : (unsigned long)TRACE_RING;
-    const unsigned long start = g_trace_next >= (unsigned long)TRACE_RING ? g_trace_next - TRACE_RING : 0;
+    const unsigned long total = g_trace_next < static_cast<unsigned long>(TRACE_RING) ? g_trace_next : static_cast<unsigned long>(TRACE_RING);
+    const unsigned long start = g_trace_next >= static_cast<unsigned long>(TRACE_RING) ? g_trace_next - TRACE_RING : 0;
     for (unsigned long i = 0; i < total; ++i) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
         if (ptr != nullptr && e.ptr != ptr) { continue; }

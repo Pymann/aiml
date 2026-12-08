@@ -976,8 +976,8 @@ void aiml_ui_end(void) {
     glViewport(0, 0, g_ui->win_w, g_ui->win_h);
 
     /* Ortho projection: y increases downward */
-    const float W = (float)g_ui->win_w;
-    const float H = (float)g_ui->win_h;
+    const float W = static_cast<float>(g_ui->win_w);
+    const float H = static_cast<float>(g_ui->win_h);
     float proj[16] = {
         2.0F/W, 0,       0, 0,
         0,     -2.0F/H,  0, 0,
@@ -1596,7 +1596,7 @@ const char* aiml_ui_password_mask(const char* text) {
     static thread_local std::string out;
     out.clear();
     if (text != nullptr) {
-        for (const unsigned char* p = (const unsigned char*)text; *p != 0; ++p) {
+        for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); *p != 0; ++p) {
             if ((*p & 0xC0) != 0x80) { out += "\xE2\x80\xA2"; }
         }
     }
@@ -1750,7 +1750,7 @@ int32_t aiml_ui_button_icon(const char* label, void* tex) {
 
 int32_t aiml_ui_checkbox(const char* id, int32_t value, void* preset) {
     if (!id || g_ui->cell_stack.empty()) { return value; }
-    AimlUIButtonStyle* const st = (AimlUIButtonStyle*)preset;
+    AimlUIButtonStyle* const st = static_cast<AimlUIButtonStyle*>(preset);
     if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
     const uint32_t wid = fnv1a(id);
     const float sz = lp(cur_style().font_size);
@@ -1843,7 +1843,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
             opts.emplace_back(sl->data[i] != nullptr ? sl->data[i] : "");
         }
     }
-    const int n_opts = (int)opts.size();
+    const int n_opts = static_cast<int>(opts.size());
     if (current < 0) { current = 0; }
     if (n_opts > 0 && current >= n_opts) { current = n_opts - 1; }
     const char* const cur_label = n_opts > 0 ? opts[current].c_str() : "";
@@ -2179,7 +2179,7 @@ void aiml_ui_image(void* tex) {
     /* Aspect-ratio preserve */
     const float cw = cell.w;
     const float ch = cell.h - cell.cursor_y;
-    const float aspect = (t->height > 0) ? (float)t->width / t->height : 1.0F;
+    const float aspect = (t->height > 0) ? static_cast<float>(t->width) / t->height : 1.0F;
     float iw{};
     float ih{};
     if (cw / ch > aspect) { ih = ch; iw = ih * aspect; }
@@ -2192,7 +2192,7 @@ void aiml_ui_image(void* tex) {
 
 void aiml_ui_image_sized(void* tex, float w, float h) {
     if (!tex || g_ui->cell_stack.empty()) { return; }
-    AimlGLTexture* const t = (AimlGLTexture*)tex;
+    AimlGLTexture* const t = static_cast<AimlGLTexture*>(tex);
     const float pw = lp(w);
     const float ph = lp(h);
     float ix{};

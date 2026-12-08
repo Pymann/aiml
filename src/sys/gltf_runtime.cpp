@@ -574,7 +574,7 @@ float aiml_gltf_mat_emissive_g(void* mat) {
     return m != nullptr ? m->emissive_factor[1] : 0.F;
 }
 float aiml_gltf_mat_emissive_b(void* mat) {
-    auto* const m = (cgltf_material*)mat;
+    auto* const m = static_cast<cgltf_material*>(mat);
     return m != nullptr ? m->emissive_factor[2] : 0.F;
 }
 
@@ -730,7 +730,7 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
         ci->buffer_view->buffer->data != nullptr) {
         const uint8_t* const raw  = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
                               + ci->buffer_view->offset;
-        const int len             = (int)ci->buffer_view->size;
+        const int len             = static_cast<int>(ci->buffer_view->size);
         int w = 0;
         int h = 0;
         int ch = 0;
@@ -915,7 +915,7 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     const float f = (tb > ta) ? (t - ta) / (tb - ta) : 0.F;
     if (path == cgltf_animation_path_type_rotation && nc == 4) {
         double dot = 0.0;
-        for (int c = 0; c < 4; ++c) { dot += (double)va[c] * vb[c]; }
+        for (int c = 0; c < 4; ++c) { dot += static_cast<double>(va[c]) * vb[c]; }
         if (dot < 0.0) { for (int c = 0; c < 4; ++c) { vb[c] = -vb[c]; } dot = -dot; }
         double wa = 1.0 - f;
         double wb = f;

@@ -5631,7 +5631,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 int32_t n = static_cast<int>(ci.members.size());
                 std::vector<std::pair<int,int>> flds;
                 for (auto& [fname, fm] : ci.members) {
-                    if (fm.type != nullptr) { flds.push_back({fm.index, (int)dl.getTypeAllocSize(fm.type)}); }
+                    if (fm.type != nullptr) { flds.push_back({fm.index, static_cast<int>(dl.getTypeAllocSize(fm.type))}); }
                 }
                 std::sort(flds.begin(), flds.end());
 

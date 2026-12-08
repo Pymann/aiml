@@ -2745,7 +2745,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 // datacreatures gate).
                 uint32_t ownFrom = 0;
                 for (const auto& [sm_name, sm] : srcIt->second.members) {
-                    if (sm.index + 1 > ownFrom) { ownFrom = (unsigned)(sm.index + 1); }
+                    if (sm.index + 1 > ownFrom) { ownFrom = static_cast<unsigned>((sm.index + 1)); }
                 }
                 // The copy SHARES the prefix's strings and lists with
                 // the source.  Without a ref count of its own the source frees them at

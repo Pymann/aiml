@@ -1276,7 +1276,7 @@ void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, in
 
 void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
     if (!fbo) { return; }
-    auto* const fb = (AimlGLFramebuffer*)fbo;
+    auto* const fb = static_cast<AimlGLFramebuffer*>(fbo);
     GLint draw = 0;
     GLint units = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
@@ -1470,10 +1470,10 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
         fprintf(stderr, "[aiml_gl] read_rgba8: rectangle %d,%d %dx%d outside %dx%d\n", x, y, w, h, lim_w, lim_h);
         return out;
     }
-    const size_t row = (size_t)w * 4;
-    const size_t n = row * (size_t)h;
-    uint8_t* const px = (uint8_t*)malloc(n);
-    uint8_t* const tmp = (uint8_t*)malloc(row);
+    const size_t row = static_cast<size_t>(w) * 4;
+    const size_t n = row * static_cast<size_t>(h);
+    uint8_t* const px = static_cast<uint8_t*>(malloc(n));
+    uint8_t* const tmp = static_cast<uint8_t*>(malloc(row));
     if (px == nullptr || tmp == nullptr) { free(px); free(tmp); return out; }
     GLint pack = 4;
     glGetIntegerv(GL_PACK_ALIGNMENT, &pack);

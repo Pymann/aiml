@@ -3453,7 +3453,7 @@ static void sidx_detach(AimlIndex* idx) {
 // Binary search in the mapped dump -- no build-up, no allocation.
 static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) {
     if (!idx->loaded || idx->dval_count == 0) { return nullptr; }
-    const char* const base = (const char*)idx->dump;
+    const char* const base = static_cast<const char*>(idx->dump);
     uint32_t lo = 0;
     uint32_t hi = idx->dval_count;
     while (lo < hi) {
@@ -3742,7 +3742,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
 static void kv_sidx_for_all(AimlKv* kv, const std::function<void(AimlIndex*, const std::string&)>& fn) {
     std::lock_guard<std::mutex> lk(g_index_registry_mtx);
     for (auto& e : g_index_registry) {
-        if (e.first.parent_kv == (void*)kv) { fn(e.second, e.first.field_name); }
+        if (e.first.parent_kv == static_cast<void*>(kv)) { fn(e.second, e.first.field_name); }
     }
 }
 

@@ -321,8 +321,8 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
     if (rgba == nullptr) { return nullptr; }
     int64_t wh = aiml_img_decode(rgba, src->data, src->size);
     if (wh <= 0) { art_scratch_free(rgba); return nullptr; }
-    const int w = (int)(wh >> 32);
-    const int h = (int)(uint32_t)wh;
+    const int w = static_cast<int>((wh >> 32));
+    const int h = static_cast<int>(static_cast<uint32_t>(wh));
     art_flip_rows(reinterpret_cast<uint8_t*>(rgba->data), w, h);   // match the engine's bottom-up convention
     void* const tex = aiml_gl_create_texture_raw(w, h, reinterpret_cast<const uint8_t*>(rgba->data));
     art_scratch_free(rgba);
@@ -385,8 +385,8 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
-    const int sw = (int)(wh >> 32);
-    const int sh = (int)(uint32_t)wh;
+    const int sw = static_cast<int>((wh >> 32));
+    const int sh = static_cast<int>(static_cast<uint32_t>(wh));
 
     // resize/crop → EXACT dw×dh RGBA
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);

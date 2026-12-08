@@ -3020,7 +3020,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                             }
                             caret_lx = all_cx[best];
                             for (size_t r = 0; r + 1 < all_rows.size(); ++r) {
-                                if ((int32_t)best >= all_rows[r]) { caret_line = (int)r; }
+                                if (static_cast<int32_t>(best) >= all_rows[r]) { caret_line = static_cast<int>(r); }
                             }
                         } else {
                             /* secret mode: the drawn dots say nothing
@@ -3142,9 +3142,9 @@ static void render_instance(AimlPrefabInstance* inst) {
                                     for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
                                         const int32_t rs = ch.color_runs[r];
                                         const int32_t rl = ch.color_runs[r+1];
-                                        const uint32_t rc = (uint32_t)ch.color_runs[r+2];
+                                        const uint32_t rc = static_cast<uint32_t>(ch.color_runs[r+2]);
                                         const int32_t a = rs > sb ? rs : sb;
-                                        const int32_t b = (rs + rl) < (sb + (int32_t)n) ? (rs + rl) : (sb + (int32_t)n);
+                                        const int32_t b = (rs + rl) < (sb + static_cast<int32_t>(n)) ? (rs + rl) : (sb + static_cast<int32_t>(n));
                                         for (int32_t q = a; q < b; ++q) {
                                             cols[static_cast<size_t>((q - sb))] = rgba32_to_gl(rc, alpha);
                                         }
@@ -3316,8 +3316,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                 const uint32_t hc = rgba32_to_gl(0x3A5FA0FF, alpha);
                 const int32_t rows = static_cast<int>(ch.tb_row_y.size());
                 for (int32_t r = 0; r < rows; ++r) {
-                    const int32_t a = ch.tb_row_start[(size_t)r];
-                    const int32_t b = ch.tb_row_start[(size_t)r + 1];
+                    const int32_t a = ch.tb_row_start[static_cast<size_t>(r)];
+                    const int32_t b = ch.tb_row_start[static_cast<size_t>(r) + 1];
                     if (b <= a) { continue; }
                     float xlo = -1.0F;
                     float xhi = -1.0F;
@@ -3366,9 +3366,9 @@ static void render_instance(AimlPrefabInstance* inst) {
                         for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
                             const int32_t rs = ch.color_runs[r];
                             const int32_t rl = ch.color_runs[r+1];
-                            const uint32_t rc = (uint32_t)ch.color_runs[r+2];
+                            const uint32_t rc = static_cast<uint32_t>(ch.color_runs[r+2]);
                             const int32_t a = rs > sb ? rs : sb;
-                            const int32_t b = (rs + rl) < (sb + (int32_t)n) ? (rs + rl) : (sb + (int32_t)n);
+                            const int32_t b = (rs + rl) < (sb + static_cast<int32_t>(n)) ? (rs + rl) : (sb + static_cast<int32_t>(n));
                             for (int32_t q = a; q < b; ++q) {
                                 cols[static_cast<size_t>((q - sb))] = rgba32_to_gl(rc, alpha);
                             }
@@ -4577,7 +4577,7 @@ static int32_t enum_index_of_value(const std::string& enum_type, int32_t value) 
     if (it == g_enum_values.end()) { return -1; }
     const std::vector<int>& vals = it->second;
     for (size_t i = 0; i < vals.size(); ++i) {
-        if (vals[i] == value) { return (int)i; }
+        if (vals[i] == value) { return static_cast<int>(i); }
     }
     return -1;
 }
@@ -5629,10 +5629,10 @@ static inline uint32_t lerp_rgba(uint32_t a, uint32_t b, float t) {
     const float bg = (b >> 16) & 0xFF;
     const float bb = (b >> 8) & 0xFF;
     const float ba = b & 0xFF;
-    const uint32_t r = (uint32_t)(ar + (br - ar) * t);
-    const uint32_t g = (uint32_t)(ag + (bg - ag) * t);
-    const uint32_t bl= (uint32_t)(ab + (bb - ab) * t);
-    const uint32_t al= (uint32_t)(aa + (ba - aa) * t);
+    const uint32_t r = static_cast<uint32_t>((ar + (br - ar) * t));
+    const uint32_t g = static_cast<uint32_t>((ag + (bg - ag) * t));
+    const uint32_t bl= static_cast<uint32_t>((ab + (bb - ab) * t));
+    const uint32_t al= static_cast<uint32_t>((aa + (ba - aa) * t));
     return (r << 24) | (g << 16) | (bl << 8) | al;
 }
 
@@ -5714,7 +5714,7 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
             const float cay = byp + n2y * half;       /* cur +n */
             const float cbx = bxp - n2x * half;
             const float cby = byp - n2y * half;       /* cur -n */
-            const float up = (float)(i-1) / (float)SEG;
+            const float up = static_cast<float>((i-1)) / static_cast<float>(SEG);
             const float uc = t;
             PrefabVertex pa = {pax, pay, up, 0.0F, cp, 0,0, aa, 0, hl};
             PrefabVertex pb = {pbx, pby, up, 1.0F, cp, 0,0, aa, 0, hl};
@@ -6283,7 +6283,7 @@ static void tb_move_rows(PrefabChild& ch, const char* key, bool shift_h, int32_t
     const int32_t rows = static_cast<int>(ksp.size());
     int32_t cur_row = 0;
     for (int r = 0; r < rows; ++r) {
-        if (ch.cursor_pos >= ksp[(size_t)r].first) { cur_row = r; }
+        if (ch.cursor_pos >= ksp[static_cast<size_t>(r)].first) { cur_row = r; }
     }
     int32_t col = ch.cursor_pos - ksp[static_cast<size_t>(cur_row)].first;
     if (col < 0) { col = 0; }
@@ -6954,7 +6954,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                     }
                     int32_t r = 0;
                     for (int k = 0; k < rows; ++k) {
-                        if (y >= ch.tb_row_y[(size_t)k]) { r = k; }
+                        if (y >= ch.tb_row_y[static_cast<size_t>(k)]) { r = k; }
                     }
                     if (y < ch.tb_row_y[0]) { r = 0; }
                     int32_t a = ch.tb_row_start[static_cast<size_t>(r)];
@@ -8221,7 +8221,7 @@ void aiml_prefab_set_connector_anchor(void* p, int32_t mode) {
 /* ── Dock to UI grid cell ────────────────────────────────────────────────── */
 
 void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
-    auto* const inst = (AimlPrefabInstance*)p;
+    auto* const inst = static_cast<AimlPrefabInstance*>(p);
     if (!inst || inst->is_dragging) { return; }
     float cx{};
     float cy{};
@@ -8235,7 +8235,7 @@ void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
 }
 
 void aiml_prefab_dock_y(void* p, int32_t row, int32_t rowspan) {
-    auto* const inst = (AimlPrefabInstance*)p;
+    auto* const inst = static_cast<AimlPrefabInstance*>(p);
     if (!inst || inst->is_dragging) { return; }
     float cx{};
     float cy{};
