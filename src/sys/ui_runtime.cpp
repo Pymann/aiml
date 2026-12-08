@@ -292,7 +292,7 @@ static uint32_t rgba_to_gl(int32_t rgba) {
 
 static AimlUIStyle default_style() {
     AimlUIStyle s{};
-    s.color        = (int32_t)0xEEEEEEFF;   /* light gray text */
+    s.color        = (int32_t)0xEEEEEEFFU;   /* light gray text */
     s.bg_color     = (int32_t)0x2A2A3EFF;   /* dark blue-gray background */
     s.hover_color  = (int32_t)0x3D3D6AFF;   /* brighter on hover */
     s.active_color = (int32_t)0x5566CCFF;   /* blue on click */
@@ -763,7 +763,7 @@ void aiml_ui_init(void) {
     glBindVertexArray(0);
 
     /* 1×1 white texture (solid color quads) */
-    uint32_t white = 0xFFFFFFFF;
+    uint32_t white = 0xFFFFFFFFU;
     glGenTextures(1, &g_ui->white_tex);
     glBindTexture(GL_TEXTURE_2D, g_ui->white_tex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &white);
@@ -1454,7 +1454,7 @@ void aiml_ui_draw_image(float x, float y, float w, float h, void* tex) {
     int sc[4];
     const bool clip = cell_clip_scissor(sc);
     if (clip) { push_scissor_cmd(sc); }
-    push_quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, t->id, 1, 0.0F, 0.0F, 0, false);
+    push_quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFFU, t->id, 1, 0.0F, 0.0F, 0, false);
     if (clip) { int clear[4] = {0,0,0,0}; push_scissor_cmd(clear); }
 }
 
@@ -1656,7 +1656,7 @@ int32_t aiml_ui_button(const char* label, void* preset) {
         else if (is_hover && st->hover_tex) { use_tex = st->hover_tex; }
         else if (st->bg_tex) { use_tex = st->bg_tex; }
         if (use_tex) {
-            push_quad(ix, iy, bw, bh, 0, 0, 1, 1, 0xFFFFFFFF, use_tex, 1, 0.0F, 0.0F, 0, false);
+            push_quad(ix, iy, bw, bh, 0, 0, 1, 1, 0xFFFFFFFFU, use_tex, 1, 0.0F, 0.0F, 0, false);
         } else {
             int32_t bg;
             if (is_active)    { bg = cur_style().active_color; }
@@ -1707,7 +1707,7 @@ int32_t aiml_ui_checkbox(const char* id, int32_t value, void* preset) {
         const GLuint use_tex = (new_val && st->active_tex) ? st->active_tex :
                          (!new_val && st->bg_tex) ? st->bg_tex : 0;
         if (use_tex) {
-            push_quad(ix, iy, sz, sz, 0, 0, 1, 1, 0xFFFFFFFF, use_tex, 1, 0.0F, 0.0F, 0, false);
+            push_quad(ix, iy, sz, sz, 0, 0, 1, 1, 0xFFFFFFFFU, use_tex, 1, 0.0F, 0.0F, 0, false);
         } else {
             const int32_t bg = hot ? cur_style().hover_color : cur_style().bg_color;
             draw_filled_rect(ix, iy, sz, sz, bg);
@@ -1963,7 +1963,7 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
         (void)tw;
         track_y = y + (h - track_h) * 0.5F;
         push_quad(x, track_y, w, track_h, 0, 0, 1, 1,
-                  0xFFFFFFFF, track_tex, 1,
+                  0xFFFFFFFFU, track_tex, 1,
                   0.0F, 0.0F, 0, false);
     } else {
         track_h = h * 0.2F;
@@ -1984,7 +1984,7 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
     const float tx = x + fval * (w - thumb_w);
     float ty = y + (h - thumb_h) * 0.5F;
     if (thumb_tex) {
-        const uint32_t tint = (hot || g_ui->active_w == wid) ? 0xFFFFFFFF : 0xCCCCCCFF;
+        const uint32_t tint = (hot || g_ui->active_w == wid) ? 0xFFFFFFFFU : 0xCCCCCCFFU;
         push_quad(tx, ty, thumb_w, thumb_h, 0, 0, 1, 1,
                   tint, thumb_tex, 1,
                   0.0F, 0.0F, 0, false);
@@ -2077,7 +2077,7 @@ void aiml_ui_progress_bar_colored(float value, int32_t fg, int32_t bg, void* pre
 
     /* Background */
     if (st && st->bg_tex) {
-        push_quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, st->bg_tex, 1, 0.0F, 0.0F, 0, false);
+        push_quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFFU, st->bg_tex, 1, 0.0F, 0.0F, 0, false);
     } else {
         draw_widget_rect(x, y, w, h, bg, cur_style().border_color,
                          lp(cur_style().border_width), bar_r);
@@ -2085,7 +2085,7 @@ void aiml_ui_progress_bar_colored(float value, int32_t fg, int32_t bg, void* pre
     /* Fill */
     if (value > 0.0F) {
         if (st && st->fill_tex) {
-            push_quad(x, y, w * value, h, 0, 0, value, 1, 0xFFFFFFFF, st->fill_tex, 1, 0.0F, 0.0F, 0, false);
+            push_quad(x, y, w * value, h, 0, 0, value, 1, 0xFFFFFFFFU, st->fill_tex, 1, 0.0F, 0.0F, 0, false);
         } else {
             draw_filled_rect(x, y, w * value, h, fg);
         }
@@ -2111,7 +2111,7 @@ void aiml_ui_image(void* tex) {
     float ix = cell.x + (cw - iw) * 0.5F;
     const float iy = cell.y + cell.cursor_y;
     cell_advance(iw, ih, nullptr, nullptr);
-    push_quad(ix, iy, iw, ih, 0, 0, 1, 1, 0xFFFFFFFF, t->id, 1);
+    push_quad(ix, iy, iw, ih, 0, 0, 1, 1, 0xFFFFFFFFU, t->id, 1);
 }
 
 void aiml_ui_image_sized(void* tex, float w, float h) {
@@ -2120,7 +2120,7 @@ void aiml_ui_image_sized(void* tex, float w, float h) {
     float pw = lp(w), ph = lp(h);
     float ix, iy;
     cell_advance(pw, ph, &ix, &iy);
-    push_quad(ix, iy, pw, ph, 0, 0, 1, 1, 0xFFFFFFFF, t->id, 1);
+    push_quad(ix, iy, pw, ph, 0, 0, 1, 1, 0xFFFFFFFFU, t->id, 1);
 }
 
 void aiml_ui_rect(int32_t color) {
@@ -2147,7 +2147,7 @@ void aiml_ui_rect_rounded(int32_t color, float radius, void* preset) {
 
     if (st && st->bg_tex) {
         push_quad(wr.x, wr.y, wr.w, wr.h,
-                  0, 0, 1, 1, 0xFFFFFFFF, st->bg_tex, 1, 0.0F, 0.0F, 0, false);
+                  0, 0, 1, 1, 0xFFFFFFFFU, st->bg_tex, 1, 0.0F, 0.0F, 0, false);
     } else {
         draw_widget_rect(wr.x, wr.y, wr.w, wr.h,
                          color, cur_style().border_color,
@@ -2429,8 +2429,8 @@ int32_t aiml_ui_begin_notebook(const char* id) {
             const bool rm_active = (g_ui->active_w == rm_wid && rm_hot);
             const bool rm_hover  = rm_hot && !rm_active;
             int32_t rm_bg;
-            if (rm_active)     { rm_bg = (int32_t)0xCC3333FF; }
-            else if (rm_hover) { rm_bg = (int32_t)0x993333FF; }
+            if (rm_active)     { rm_bg = (int32_t)0xCC3333FFU; }
+            else if (rm_hover) { rm_bg = (int32_t)0x993333FFU; }
             else               { rm_bg = cur_style().bg_color; }
             draw_widget_rect(cx, cy, minus_w, tab_h, rm_bg,
                              cur_style().border_color,

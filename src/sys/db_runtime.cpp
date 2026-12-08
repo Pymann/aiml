@@ -462,7 +462,7 @@ static void db_mkdir_p(const std::string& dir) {
         if (!part.empty()) {
             if (!acc.empty() && acc.back() != '/') { acc += "/"; }
             acc += part;
-            mkdir(acc.c_str(), 0755);   // already exists → EEXIST, does not matter
+            mkdir(acc.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));   // already exists → EEXIST, does not matter
         }
         if (sl == std::string::npos) { break; }
         i = sl + 1;
@@ -640,7 +640,7 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
 
     db_mkdir_p(bp);  // create dir (ignore if exists)
 
-    s->db_fd = open(db_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    s->db_fd = open(db_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->db_fd < 0) { delete s; return nullptr; }
 
     const size_t hdr_sz = sizeof(AimlDbHeader);
@@ -690,7 +690,7 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
         s->active_ptr = (uint8_t*)ptr + hdr_sz + (size_t)init_cap * s->elem_size;
     }
 
-    s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
         fstat(s->wal_fd, &ws);
@@ -724,7 +724,7 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
     s->ser_n = n_nodes;
 
     std::string wal_path = dir + nm + ".wal";
-    s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
         fstat(s->wal_fd, &ws);
@@ -1423,7 +1423,7 @@ static bool kv_wal_check_header(int fd, const std::string& path,
 // failed. On header-mismatch this function does not return — it _exit()s.
 static int kv_wal_open_with_header(const std::string& path, bool typed,
                                     int64_t val_size) {
-    const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
     struct stat st;
     if (fstat(fd, &st) != 0) { close(fd); return -1; }
@@ -1617,7 +1617,7 @@ static bool kv_idx_write_items(
 
     const std::string tmp = kv->idx_path + ".tmp";
     unlink(tmp.c_str());
-    int fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, 0644);
+    int fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return false; }
 
     struct stat ws{};
@@ -1892,7 +1892,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     unlink(temp_path.c_str());
 
     // 2. Open temp file, write header, ftruncate to initial reserve, mmap
-    const int temp_fd = open(temp_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, 0644);
+    const int temp_fd = open(temp_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (temp_fd < 0) {
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: cannot create temp '%s' (errno=%d)\n",
@@ -2862,7 +2862,7 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
     vs->dims       = dims;
     vs->persistent = true;
     vs->wal_path   = dir + nm + ".vecwal";
-    int fd = open(vs->wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    int fd = open(vs->wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd >= 0) {
         vs->wal_fd = fd;
         vec_wal_replay(vs);
@@ -3001,7 +3001,7 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
     ts->elem_size   = elem_size;
     ts->persistent  = true;
     ts->log_path    = dir + nm + ".tslog";
-    int fd = open(ts->log_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    int fd = open(ts->log_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd >= 0) {
         ts->log_fd = fd;
         // Replay: each record = [int64 timestamp][elem_size bytes]
@@ -3567,7 +3567,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         const std::string pfad = sidx_path(kv, field);
         const std::string tmp  = pfad + ".tmp";
         unlink(tmp.c_str());
-        int fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, 0644);
+        int fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
         if (fd < 0) { return; }
         struct stat ws{};
         if (fstat(kv->wal_fd, &ws) != 0) { close(fd); unlink(tmp.c_str()); return; }

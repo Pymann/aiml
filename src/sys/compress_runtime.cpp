@@ -329,7 +329,7 @@ static void fill_ustar_header(char hdr[USTAR_BLOCK], const char* name,
                                time_t mtime, char type) {
     memset(hdr, 0, USTAR_BLOCK);
     strncpy(hdr,          name, 99);
-    snprintf(hdr + 100,  8,  "%07o",    (unsigned)(mode & 07777));
+    snprintf(hdr + 100,  8,  "%07o",    (unsigned)(mode & 0xFFF));
     snprintf(hdr + 108,  8,  "%07o",    0U);  /* uid */
     snprintf(hdr + 116,  8,  "%07o",    0U);  /* gid */
     snprintf(hdr + 124,  12, "%011llo",  (unsigned long long)size);
@@ -402,11 +402,11 @@ static void mkdir_p(const char* path) {
     for (char* p = tmp + 1; *p; p++) {
         if (*p == '/') {
             *p = '\0';
-            mkdir(tmp, 0755);
+            mkdir(tmp, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));
             *p = '/';
         }
     }
-    mkdir(tmp, 0755);
+    mkdir(tmp, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));
 }
 
 int32_t aiml_compress_tar_gz(const char* src, const char* dst) {

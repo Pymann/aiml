@@ -958,20 +958,20 @@ void* aiml_gl_create_mesh(void* pos_buf, void* uvs_buf, void* normals_buf, void*
     /* Attrib 0: position (xyz, 3×f32, stride 12) */
     glBindBuffer(GL_ARRAY_BUFFER, m->vbo_pos);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
 
     /* Attrib 1: UV (uv, 2×f32, stride 8) */
     if (m->vbo_uv) {
         glBindBuffer(GL_ARRAY_BUFFER, m->vbo_uv);
         glEnableVertexAttribArray(1);
-        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 8, (void*)0);
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 8, nullptr);
     }
 
     /* Attrib 2: normal (xyz, 3×f32, stride 12) */
     if (m->vbo_norm) {
         glBindBuffer(GL_ARRAY_BUFFER, m->vbo_norm);
         glEnableVertexAttribArray(2);
-        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 12, (void*)0);
+        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
     }
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -1010,7 +1010,7 @@ void aiml_gl_mesh_set_tangents(void* mesh, void* tan_buf) {
     glBindVertexArray(m->vao);
     glBindBuffer(GL_ARRAY_BUFFER, m->vbo_tan);
     glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 16, (void*)0);
+    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 }
@@ -1028,10 +1028,10 @@ void aiml_gl_mesh_set_skin(void* mesh, void* joint_buf, void* weight_buf) {
     glBindVertexArray(m->vao);
     glBindBuffer(GL_ARRAY_BUFFER, m->vbo_joint);
     glEnableVertexAttribArray(4);
-    glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, 16, (void*)0);
+    glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, m->vbo_weight);
     glEnableVertexAttribArray(5);
-    glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, 16, (void*)0);
+    glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 }
@@ -1056,7 +1056,7 @@ int32_t aiml_gl_mesh_set_attribute(void* mesh, int32_t location, int32_t compone
     glBindVertexArray(m->vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glEnableVertexAttribArray((GLuint)location);
-    glVertexAttribPointer((GLuint)location, components, GL_FLOAT, GL_FALSE, components * 4, (void*)0);
+    glVertexAttribPointer((GLuint)location, components, GL_FLOAT, GL_FALSE, components * 4, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray((GLuint)prev_vao);
     return 1;

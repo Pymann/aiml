@@ -238,7 +238,7 @@ int open_parent(int root, const std::vector<std::string>& parts) {
     int fd = dup(root);
     for (size_t i = 0; fd >= 0 && i + 1 < parts.size(); ++i) {
         int next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (next < 0 && errno == ENOENT && mkdirat(fd, parts[i].c_str(), 0755) == 0) {
+        if (next < 0 && errno == ENOENT && mkdirat(fd, parts[i].c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) == 0) {
             next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         }
         close(fd);
@@ -363,7 +363,7 @@ private:
         long_name_.clear(); long_link_.clear(); pax_path_.clear(); pax_link_.clear();
         pax_has_size_ = false;
 
-        const mode_t mode = (mode_t)(number(h + 100, 8) & 0777);
+        const mode_t mode = (mode_t)(number(h + 100, 8) & (S_IRWXU | S_IRWXG | S_IRWXO));
         struct timespec mtime = {(time_t)number(h + 136, 12), 0};
         const uint64_t padded = size + (512 - size % 512) % 512;
 
@@ -377,7 +377,7 @@ private:
         switch (type) {
             case '0': case '\0': case '7': rc = file(parent, leaf, size, padded, mode, mtime); break;
             case '5':
-                if (mkdirat(parent, leaf, 0755) != 0 && errno != EEXIST) { rc = kWrite; }
+                if (mkdirat(parent, leaf, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0 && errno != EEXIST) { rc = kWrite; }
                 else {
                     struct stat st;
                     if (fstatat(parent, leaf, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(st.st_mode)) { rc = kUnsafe; }
@@ -415,7 +415,7 @@ private:
 
     int file(int parent, const char* leaf, uint64_t size, uint64_t padded, mode_t mode, struct timespec mtime) {
         clear_slot(parent, leaf);
-        const int fd = openat(parent, leaf, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        const int fd = openat(parent, leaf, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, (S_IRUSR | S_IWUSR));
         if (fd < 0) { return kWrite; }
         std::vector<unsigned char> buf(1 << 16);
         uint64_t left = size;
@@ -450,7 +450,7 @@ private:
             if (parent < 0) { continue; }
             struct timespec times[2] = {{0, UTIME_OMIT}, it->mtime};
             utimensat(parent, parts.back().c_str(), times, AT_SYMLINK_NOFOLLOW);
-            fchmodat(parent, parts.back().c_str(), it->mode | 0700, 0);   // we keep access to it
+            fchmodat(parent, parts.back().c_str(), it->mode | S_IRWXU, 0);   // we keep access to it
             close(parent);
         }
         return kOk;
@@ -520,7 +520,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
         if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) { rc = kUnsafe; break; }
         clear_slot(root, name.c_str());
         const int fd = openat(root, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-                        (mode_t)(strtoull(std::string((const char*)h + 40, 8).c_str(), nullptr, 8) & 0777));
+                        (mode_t)(strtoull(std::string((const char*)h + 40, 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO)));
         if (fd < 0) { rc = kWrite; break; }
         std::vector<unsigned char> buf(1 << 16);
         uint64_t left = body;

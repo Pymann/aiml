@@ -251,11 +251,11 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
             setpgid(0, 0);
             default_signals_in_child();
             close(keep);
-            const int ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            const int ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
             if (ofd >= 0) { dup2(ofd, 1); if (ofd > 2) { close(ofd); } }
             if (!err_abs.empty()) {
                 if (err_abs == out_abs) { dup2(1, 2); }
-                else { int efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { close(efd); } } }
+                else { int efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { close(efd); } } }
             }
             if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
             execve(prog.c_str(), cargv.data(), envp);
@@ -284,7 +284,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         }
         const int code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
-            const int sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            const int sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
             if (sfd >= 0) { write_int(sfd, code); fsync(sfd); close(sfd); rename(st_tmp.c_str(), st_abs.c_str()); }
         }
         _exit(code & 0xff);
@@ -338,10 +338,10 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
         }
         posix_spawn_file_actions_addopen(&fa, 0, in_path.c_str(), O_RDONLY, 0);
     }
-    if (redirect[0]) { posix_spawn_file_actions_addopen(&fa, 1, out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644); }
+    if (redirect[0]) { posix_spawn_file_actions_addopen(&fa, 1, out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); }
     if (redirect[1]) {
         if (redirect[0] && err_path == out_path) { posix_spawn_file_actions_adddup2(&fa, 1, 2); }
-        else { posix_spawn_file_actions_addopen(&fa, 2, err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644); }
+        else { posix_spawn_file_actions_addopen(&fa, 2, err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); }
     }
     if (!cwd.empty()) { posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str()); }
     posix_spawn_file_actions_addclosefrom_np(&fa, 3);

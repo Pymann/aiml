@@ -369,7 +369,7 @@ bool capture_outputs(const std::vector<std::string>& patterns, const std::string
             if (ec) { fs::remove(tmp, ec); }
         }
         struct stat sb {};
-        const unsigned mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 07777) : 0644;
+        const unsigned mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 0xFFF) : (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
         char modeTxt[8];
         std::snprintf(modeTxt, sizeof modeTxt, "%o", mode);
         manifest += sum + "\t" + modeTxt + "\t" + rel + "\n";

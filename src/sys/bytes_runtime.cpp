@@ -356,7 +356,7 @@ int32_t aiml_fsmeta_chmod(const char* p, int64_t mode) {
     struct stat st;
     if (lstat(p, &st) != 0) { return -1; }
     if (S_ISLNK(st.st_mode)) { return 0; }
-    return chmod(p, static_cast<mode_t>(mode & 07777)) == 0 ? 0 : -1;
+    return chmod(p, static_cast<mode_t>(mode & 0xFFF)) == 0 ? 0 : -1;
 }
 
 // fsmeta.chown(path, uid, gid) → 0 / -1 (lchown; -1 keeps that id).

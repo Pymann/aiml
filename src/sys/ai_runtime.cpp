@@ -278,7 +278,7 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
         if (bestCount <= 1) { break; }  // No more useful merges
 
         const int32_t leftId  = static_cast<int32_t>(bestPair >> 32);
-        const int32_t rightId = static_cast<int32_t>(bestPair & 0xFFFFFFFF);
+        const int32_t rightId = static_cast<int32_t>(bestPair & 0xFFFFFFFFU);
 
         // Ensure id→token mapping is complete
         if (idToToken.size() <= static_cast<size_t>(std::max(leftId, rightId))) {

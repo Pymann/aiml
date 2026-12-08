@@ -2597,7 +2597,7 @@ static void render_instance(AimlPrefabInstance* inst) {
             } else {
                 const uint32_t knob_rgba = ch.slider_dragging && ch.active_color ? ch.active_color
                                   : ch.hot              && ch.hover_color  ? ch.hover_color
-                                  : (ch.fill_color ? ch.fill_color : 0xFFFFFFFF);
+                                  : (ch.fill_color ? ch.fill_color : 0xFFFFFFFFU);
                 const uint32_t kc = rgba32_to_gl(knob_rgba, alpha);
                 const uint32_t kb = rgba32_to_gl(ch.border_color ? ch.border_color : 0x00000080, alpha);
                 DrawBatch knob;
@@ -2622,7 +2622,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 DrawBatch batch;
                 batch.tex  = ch.texture;
                 batch.mode = 1;
-                const uint32_t tint = rgba32_to_gl(bg_rgba ? bg_rgba : 0xFFFFFFFF, alpha);
+                const uint32_t tint = rgba32_to_gl(bg_rgba ? bg_rgba : 0xFFFFFFFFU, alpha);
                 /* V-flipped UV (v0=1, v1=0) — same as CHILD_SPRITE.
                  * Without the flip, asymmetric icons render upside-down because
                  * stb_image returns top-down rows while GL expects bottom-up.
@@ -2825,7 +2825,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     DrawBatch batch;
                     batch.tex  = lf->atlas_tex;
                     batch.mode = 2;
-                    const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFF, alpha);
+                    const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFFU, alpha);
                     float text_cx = cx + cw * 0.5F;
                     float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
                     /* Optional outline halo — same 8-tap ring used for
@@ -2886,7 +2886,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     const float line_h     = lf->line_height;
                     const int32_t dlen = (int32_t)display.size();
                     const size_t cpos0 = (size_t)ch.cursor_pos <= display.size() ? (size_t)ch.cursor_pos : display.size();
-                    const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFF, alpha);
+                    const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFFU, alpha);
                     /* A field taller than ~1.8 lines is MULTI-LINE (wrap + vertical
                      * caret-follow scroll); otherwise SINGLE-LINE (horizontal
                      * caret-follow scroll).  Both clip to the inner box. */
@@ -3333,7 +3333,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 flush_batch(hb);
             }
             {
-                const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFF, alpha);
+                const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFFU, alpha);
                 float ty = cy + pad;
                 if (ch.color_runs.empty()) {
                     DrawBatch tbx; tbx.tex = lf->atlas_tex; tbx.mode = 2;
@@ -3506,7 +3506,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 DrawBatch tex;
                 tex.tex  = ch.texture;
                 tex.mode = 1;
-                const uint32_t tint = rgba32_to_gl(0xFFFFFFFF, alpha);
+                const uint32_t tint = rgba32_to_gl(0xFFFFFFFFU, alpha);
                 push_quad(tex, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
                 rotate_batch_verts(tex, 0, rot_cx, rot_cy, rot);
                 flush_batch(tex);
@@ -3535,7 +3535,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     DrawBatch tick;
                     tick.tex  = s->white_tex;
                     tick.mode = 3;
-                    const uint32_t tfill = rgba32_to_gl(0xFFFFFFFF, alpha);
+                    const uint32_t tfill = rgba32_to_gl(0xFFFFFFFFU, alpha);
                     push_quad_sdf(tick, tx, ty, tick_size, tick_size, tfill, 0,
                                   tick_size * 0.4F, 0);
                     rotate_batch_verts(tick, 0, rot_cx, rot_cy, rot);
@@ -3557,7 +3557,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                  * the box would be invisible (fg==bg often 0).  So that a checkbox
                  * is ALWAYS visible, it falls back to a discreet frame
                  * (overridable via border_color/border_width in the prefab). */
-                const uint32_t box_border = ch.border_color ? ch.border_color : 0x8899AACC;
+                const uint32_t box_border = ch.border_color ? ch.border_color : 0x8899AACCU;
                 float    box_bw     = ch.border_width > 0.0F ? ch.border_width : 1.5F;
                 const uint32_t fg = rgba32_to_gl(bg_rgba,     alpha);
                 const uint32_t bd = rgba32_to_gl(box_border,  alpha);
@@ -3574,7 +3574,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 DrawBatch tick;
                 tick.tex  = s->white_tex;
                 tick.mode = 3;
-                const uint32_t tick_fill = rgba32_to_gl(0xFFFFFFFF, alpha);
+                const uint32_t tick_fill = rgba32_to_gl(0xFFFFFFFFU, alpha);
                 push_quad_sdf(tick, cx + inset, cy + inset,
                               box_size - 2.0F * inset, box_size - 2.0F * inset,
                               tick_fill, 0,
@@ -3590,7 +3590,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
-                    const uint32_t lcol = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFF, alpha);
+                    const uint32_t lcol = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFFU, alpha);
                     float gap = 8.0F * sx;
                     const float text_cx = cx + box_size + gap;
                     float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
@@ -3642,7 +3642,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
-                    const uint32_t lcol = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFF, alpha);
+                    const uint32_t lcol = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFFU, alpha);
                     float pad_l = 8.0F * sx;
                     const float text_cx = cx + pad_l;
                     float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
@@ -3727,7 +3727,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 DrawBatch dot;
                 dot.tex  = s->white_tex;
                 dot.mode = 3;
-                const uint32_t dot_fill = rgba32_to_gl(0xFFFFFFFF, alpha);
+                const uint32_t dot_fill = rgba32_to_gl(0xFFFFFFFFU, alpha);
                 push_quad_sdf(dot, cx + inset, cy + inset,
                               box_size - 2.0F * inset, box_size - 2.0F * inset,
                               dot_fill, 0, radius * 0.5F, 0);
@@ -3741,7 +3741,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
-                    const uint32_t lcol = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFF, alpha);
+                    const uint32_t lcol = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFFU, alpha);
                     float gap = 8.0F * sx;
                     const float text_cx = cx + box_size + gap;
                     float text_cy = cy + (ch_h - lf->line_height) * 0.5F;
@@ -3802,7 +3802,7 @@ static void render_instance(AimlPrefabInstance* inst) {
             /* Consistent with all other UI widgets: read .color as 0xRRGGBBAA
              * via rgba32_to_gl. The legacy 0xRRGGBB interpretation would
              * shift channels and disagree with button/checkbox labels. */
-            const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFF, alpha);
+            const uint32_t col = rgba32_to_gl(ch.color ? ch.color : 0xFFFFFFFFU, alpha);
             /* anchor + valign from the def (PrefabChild is only a render snapshot;
              * layout hints live in PrefabChildDef). */
             const char* anchor = "left";
@@ -5976,7 +5976,7 @@ static void render_dropdown_popups(void) {
                     DrawBatch tb;
                     tb.tex  = lf->atlas_tex;
                     tb.mode = 2;
-                    uint32_t lcol = rgba32_to_gl(0xFFFFFFFF, 1.0F);
+                    uint32_t lcol = rgba32_to_gl(0xFFFFFFFFU, 1.0F);
                     float pad_l = 8.0F * sx;
                     float text_cy = ry + (row_h - lf->line_height) * 0.5F;
                     push_text_batch(tb, lf, opts[idx].c_str(),

@@ -8438,7 +8438,7 @@ void registerBuiltins(CompilerContext& ctx) {
         fns.builtinFuncs["chmod"] = [](CompilerContext& ctx, const BF& args) -> IRValue* {
             llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo(); llvm::Type* i32 = ctx.builder.getInt32Ty(); llvm::Type* i64 = ctx.builder.getInt64Ty();
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_fsmeta_chmod", i32, {i8p, i64}),
-                {FsHelp::cstr(ctx, args, 0), BytesHelp::i64arg(ctx, args, 1, 0644)}));
+                {FsHelp::cstr(ctx, args, 0), BytesHelp::i64arg(ctx, args, 1, 0x1A4 /* rw-r--r-- */)}));
         };
         // fsmeta.chown(path, uid, gid) → i32
         fns.builtinFuncs["chown"] = [](CompilerContext& ctx, const BF& args) -> IRValue* {

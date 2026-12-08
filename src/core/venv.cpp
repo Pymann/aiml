@@ -1908,11 +1908,11 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (link.size() > 100) { pax += paxRecord("linkpath", link); }
         if (size > 077777777777ULL) { pax += paxRecord("size", std::to_string(size)); }
         if (!pax.empty()) {
-            tarHeader(h, "PaxHeaders/entry", 'x', 0644, pax.size(), mtime, "");
+            tarHeader(h, "PaxHeaders/entry", 'x', (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH), pax.size(), mtime, "");
             out.write(h, 512);
             tarWrite(out, pax.data(), pax.size());
         }
-        tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 07777), size, mtime, link);
+        tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 0xFFF), size, mtime, link);
         out.write(h, 512);
         if (type == '0') {
             std::ifstream in(e.src, std::ios::binary);
