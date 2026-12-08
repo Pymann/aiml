@@ -1030,3 +1030,112 @@ source of truth, no Python.
 Tests: `tests/build/run.sh` writes a project with a `.cpp`, a `.c` and an `.aiml` source and runs
 `cdb` under a PATH that forbids exodus and Python — the database is valid JSON with an entry for
 each C/C++ unit (the `.aiml` excluded), carrying the search path and defines, and nothing is built.
+
+## 14. Workflows — packages, package types and venvs (overview)
+
+This section draws together every package and venv use-case the sections above decide, so the whole
+picture is in one place. Nothing here is new behaviour; it is a map of §§4–13.
+
+### 14.1 A package becomes part of a build
+
+`aiml build` (§7) and `aiml venv <dir> deps fetch` (§12) provision the three package types a
+configuration can declare. Each type has its own path to the `$EXODUS_CACHE`; from there the build
+links against it. There is one cache root (`__exodus_cache/`) with `apt/` (one payload per package),
+`git/` (one build output per package) and `rpath/` (alias symlinks, below).
+
+```mermaid
+flowchart TD
+  cfg["exodus.json — apt_packages, git_packages, conan_packages"] --> ty{"package type"}
+  ty -->|"apt pin (name, arch, version, digest)"| A0
+  ty -->|"git (url, ref, digest, setup_commands)"| G0
+  ty -->|"conan"| C0
+
+  subgraph APT["apt package — §7.2, F68-100"]
+    A0{"in cache?<br/>payload + .deb, sha256 == digest"}
+    A0 -->|yes| ADONE["use payload (F68-100a)"]
+    A0 -->|no| A1["apt-get download — Ubuntu/apt.llvm.org mirror"]
+    A1 -->|found| AV
+    A1 -->|"missing (superseded)"| A2["Launchpad permanent archive<br/>Ubuntu packages only"]
+    A2 -->|found| AV
+    A2 -->|"missing (e.g. apt.llvm.org snapshot)"| A3["kontor generic store<br/>generic/apt/&lt;name&gt;/&lt;arch&gt;/&lt;sha256&gt;.deb — F68-100e"]
+    A3 -->|found| AV
+    A3 -->|missing| AFAIL["required → fail, naming every place tried;<br/>optional → skip (F68-100c)"]
+    AV["verify sha256 == pin digest — F68-100b"] --> AX["dpkg-deb -x → payload/"]
+    AX --> AR["payload lib dir joins the RUNPATH<br/>absolute; a ':' version → __exodus_cache/rpath/…%3a… alias — F68-102/102a"]
+  end
+
+  subgraph GIT["git package — §7.3"]
+    G0{"in cache?<br/>__exodus_cache/git/&lt;name&gt;/current → digest"}
+    G0 -->|yes| GDONE["use build output"]
+    G0 -->|no| G1["clone + checkout ref/digest"]
+    G1 --> G2["run setup_commands = build from source<br/>e.g. OpenSSL 3.5 ./Configure && make; emsdk install+activate"]
+    G2 --> GC["cache at __exodus_cache/git/&lt;name&gt;/current"]
+  end
+
+  subgraph CON["conan package"]
+    C0["declared by schema; none pinned today"]
+  end
+
+  ADONE --> LINK["link the target against the cache"]
+  AR --> LINK
+  GDONE --> LINK
+  GC --> LINK
+```
+
+### 14.2 A venv is assembled and moved
+
+`aiml venv <dir>` (§2) turns a build tree — or an existing venv — into a self-contained venv, and
+`package_release` does the same for the release. The binary that carries the venv is scanned with
+`ldd`; every shared object it needs that resolves **under the cache** is copied into `lib/` under the
+name the loader asks for, and the RUNPATH is rewritten to `$ORIGIN/../lib`, so the venv no longer
+depends on `$EXODUS_CACHE` existing (F68-58a). This is why the cache RUNPATHs of §14.1 must be
+absolute: a relative entry would not resolve when `ldd` runs from elsewhere, and the library would be
+silently dropped (F68-102a).
+
+```mermaid
+flowchart LR
+  SRC["source of the aiml: a build tree (out/aiml + out/libaiml)<br/>or a venv (lib/libaiml.so) or --runtime &lt;libaiml.so&gt;"] --> CP["copy bin/aiml + lib/libaiml.so"]
+  CP --> LDD["ldd the carried binaries"]
+  LDD --> PICK{"each needed .so:<br/>resolves under $EXODUS_CACHE?"}
+  PICK -->|yes| BUNDLE["copy into lib/&lt;soname&gt;"]
+  PICK -->|"no (system lib, or already in a venv)"| SKIP["leave to the loader"]
+  BUNDLE --> RP["RUNPATH → $ORIGIN/../lib"]
+  SKIP --> RP
+  RP --> META["write env, lib/aiml/aiml.packages.json, aiml.version (§1, §3, §4)"]
+  META --> VENV["portable venv: bin/, lib/, env — no cache needed (F68-2)"]
+  VENV --> LAYER["publish as OCI layers / bundle in kontor — §11, §6.3"]
+```
+
+### 14.3 kontor and the self-hosting loop
+
+kontor is the durable store that makes both §14.1's apt fallback and the self-build possible. A
+masterv2 build **seeds** kontor with the pinned `.deb`s it provisioned (content-addressed by sha256)
+and **publishes** the venv bundle it built; a later build (and every downstream project) **pulls** a
+prebuilt aiml from kontor and builds the next one with it — no exodus, no Python in the build path.
+
+```mermaid
+flowchart TD
+  subgraph CI["masterv2 build"]
+    SEED["pull seed aiml from kontor<br/>generic/aiml/selfbuild-seed"] --> BUILD["aiml build ×N<br/>(provisions apt+git per §14.1)"]
+    BUILD --> SDEB["seed each .deb → kontor<br/>generic/apt/…/&lt;sha256&gt;.deb — F68-100e"]
+    BUILD --> PKG["assemble venv (§14.2)"]
+    PKG --> PUB["publish bundle + OCI layers → kontor<br/>keys: &lt;sha&gt;, selfbuild-seed, v-tag, latest"]
+  end
+  PUB -. "becomes the seed for the next build" .-> SEED
+  SDEB -. "durable deb source for §14.1 fallback" .-> BUILD
+  PUB --> REL["v-tag → GitHub release asset"]
+  PUB --> DOWN["downstream (cosmos, datacreatures): pull aiml,<br/>then aiml build their own .aiml — never compiles the compiler"]
+```
+
+### 14.4 The commands, by use-case
+
+| Use-case | Command | Section |
+| --- | --- | --- |
+| Build a target (compiler, runtime, tool) from source | `aiml build -c <cfg>` | §7 |
+| Provision only the pinned apt packages into the cache | `aiml venv <dir> deps fetch` | §12 |
+| A clang compilation database for editors/clangd | `aiml venv <dir> cdb` | §13 |
+| Create / refresh a portable venv from a build or venv | `aiml venv <dir> [--runtime …]` | §2, §14.2 |
+| Install a built tool into a venv (from git or kontor) | `aiml venv <dir> install <name> <source>` | §6 |
+| Add an asset package to a venv | `aiml venv <dir> asset …` | §9 |
+| Publish a venv to kontor (bundle + OCI layers) | `aiml venv <dir> publish` | §6.3, §11 |
+| Update a venv's aiml from kontor | `aiml venv <dir> update [--kontor …]` | §10 |
