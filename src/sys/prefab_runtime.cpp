@@ -1496,7 +1496,7 @@ static std::vector<PrefabChildDef> parse_children_json(const char* json) {
 
         PrefabChildDef cd;
         cd.type = CHILD_SPRITE;
-        cd.x = cd.y = cd.width = cd.height = 0;
+        cd.x = 0; cd.y = 0; cd.width = 0; cd.height = 0;
         cd.font_size = 12;
         cd.color = 0xFFFFFF;
         cd.anchor = "left";

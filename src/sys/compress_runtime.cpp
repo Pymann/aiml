@@ -354,7 +354,7 @@ static void sv_push(StrVec* v, const char* s) {
 static void sv_free(StrVec* v) {
     for (int32_t i = 0; i < v->n; i++) { free(v->items[i]); }
     free(v->items);
-    v->items = nullptr; v->n = v->cap = 0;
+    v->items = nullptr; v->n = 0; v->cap = 0;
 }
 
 /* Recursively collect dirs and regular files relative to base_root */

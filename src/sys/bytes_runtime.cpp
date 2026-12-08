@@ -39,7 +39,7 @@ BufHdr* make_hdr(const uint8_t* src, int64_t len) {
         if (h->data == nullptr) { h->size = 0; return h; }
         if (src != nullptr) { memcpy(h->data, src, static_cast<size_t>(len)); }
     }
-    h->size = h->capacity = h->write_idx = static_cast<int32_t>(len);
+    h->write_idx = static_cast<int32_t>(len); h->capacity = h->write_idx; h->size = h->capacity;
     return h;
 }
 
@@ -48,7 +48,7 @@ BufHdr* adopt_hdr(uint8_t* data, int64_t len) {
     BufHdr* const h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
     if (h == nullptr) { free(data); return nullptr; }
     h->data = data;
-    h->size = h->capacity = h->write_idx = static_cast<int32_t>(len);
+    h->write_idx = static_cast<int32_t>(len); h->capacity = h->write_idx; h->size = h->capacity;
     return h;
 }
 
@@ -182,7 +182,7 @@ void* aiml_bytes_read_file(const char* path) {
     fseek(f, 0, SEEK_SET);
     BufHdr* const h = make_hdr(nullptr, len);
     if (h != nullptr && h->data && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
-        free(h->data); h->data = nullptr; h->size = h->capacity = h->write_idx = 0;
+        free(h->data); h->data = nullptr; h->size = 0; h->capacity = 0; h->write_idx = 0;
     }
     static_cast<void>(fclose(f));
     return h;
@@ -380,8 +380,8 @@ int32_t aiml_fsmeta_mknod(const char* p, int64_t mode, int64_t maj, int64_t min)
 int32_t aiml_fsmeta_set_mtime(const char* p, int64_t sec, int64_t nsec) {
     if (p == nullptr) { return -1; }
     struct timespec ts[2];
-    ts[0].tv_sec = ts[1].tv_sec = static_cast<time_t>(sec);
-    ts[0].tv_nsec = ts[1].tv_nsec = static_cast<long>(nsec);
+    ts[1].tv_sec = static_cast<time_t>(sec); ts[0].tv_sec = ts[1].tv_sec;
+    ts[1].tv_nsec = static_cast<long>(nsec); ts[0].tv_nsec = ts[1].tv_nsec;
     return utimensat(AT_FDCWD, p, ts, AT_SYMLINK_NOFOLLOW) == 0 ? 0 : -1;
 }
 

@@ -112,7 +112,7 @@ extern "C" void* aiml_b64_decode_buf(const char* s, int32_t url) {
     if (b->data == nullptr) { free(b); return nullptr; }
     if (!bytes.empty()) { memcpy(b->data, bytes.data(), bytes.size()); }
     b->data[bytes.size()] = '\0';
-    b->size = b->cap = b->wIdx = static_cast<int32_t>(bytes.size());
+    b->wIdx = static_cast<int32_t>(bytes.size()); b->cap = b->wIdx; b->size = b->cap;
     return b;
 }
 

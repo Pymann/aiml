@@ -262,7 +262,7 @@ void aiml_math_mat4_to_quat(const AimlMat4* m, AimlQuat* o) {
 
 void aiml_math_mat4_identity(AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
-    M(o,0,0)=M(o,1,1)=M(o,2,2)=M(o,3,3)=1.0F;
+    M(o,0,0) = 1.0F; M(o,1,1) = 1.0F; M(o,2,2) = 1.0F; M(o,3,3) = 1.0F;
 }
 
 void aiml_math_mat4_mul(const AimlMat4* a, const AimlMat4* b, AimlMat4* o) {

@@ -195,7 +195,7 @@ static const char* filter_str(int32_t f) {
 
 static void mat4_identity(float* m) {
     memset(m, 0, 16 * sizeof(float));
-    m[0] = m[5] = m[10] = m[15] = 1.F;
+    m[0] = 1.F; m[5] = 1.F; m[10] = 1.F; m[15] = 1.F;
 }
 
 static void node_local_matrix(const cgltf_node* n, float* m) {
@@ -992,7 +992,7 @@ void* aiml_gltf_anim_sample_local_matrix(void* anim, void* node, float t) {
             if (a == nullptr || !anim_sample_vec(a, n, paths[k], t, v)) { node_rest_vec(n, paths[k], v); }
             memcpy(dst[k], v, (k == 1 ? 4 : 3) * sizeof(float));
         }
-        tmp.has_translation = tmp.has_rotation = tmp.has_scale = 1;
+        tmp.has_translation = 1; tmp.has_rotation = 1; tmp.has_scale = 1;
     }
     node_local_matrix(&tmp, reinterpret_cast<float*>(b->data));
     return b;

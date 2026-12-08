@@ -357,7 +357,7 @@ static void ensure_cmd(GLuint tex, int32_t image_mode) {
         c.offset     = static_cast<int>(g_ui->verts.size());
         c.count      = 0;
         c.image_mode = image_mode;
-        c.scissor[0] = c.scissor[1] = c.scissor[2] = c.scissor[3] = 0;
+        c.scissor[0] = 0; c.scissor[1] = 0; c.scissor[2] = 0; c.scissor[3] = 0;
         g_ui->cmds.push_back(c);
     }
 }
@@ -554,7 +554,7 @@ static WidgetRect apply_widget_layout(float cell_x, float cell_y,
             out_scissor[2] = sw;
             out_scissor[3] = sh;
         } else {
-            out_scissor[0] = out_scissor[1] = out_scissor[2] = out_scissor[3] = 0;
+            out_scissor[0] = 0; out_scissor[1] = 0; out_scissor[2] = 0; out_scissor[3] = 0;
         }
     }
 
@@ -813,7 +813,7 @@ void aiml_ui_init(void) {
     g_ui->next_gap_v = 4.0F;
     strcpy(g_ui->next_align_h, "left");
     strcpy(g_ui->next_align_v, "top");
-    g_ui->hot = g_ui->active_w = g_ui->focused = 0;
+    g_ui->hot = 0; g_ui->active_w = 0; g_ui->focused = 0;
     g_ui->default_font = nullptr;
     g_ui->initialized  = true;
 }
@@ -1102,7 +1102,7 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
 
     /* Scroll setup — consume pending_scroll */
     cs.scroll_id = 0;
-    cs.scroll_x = cs.scroll_y = false;
+    cs.scroll_x = false; cs.scroll_y = false;
     cs.orig_x = x; cs.orig_y = y;
     cs.orig_w = w; cs.orig_h = h;
 
