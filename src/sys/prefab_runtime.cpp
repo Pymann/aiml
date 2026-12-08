@@ -997,7 +997,7 @@ static void setup_quad_vao(PrefabScene* s) {
     /* a_pos = location 0 */
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(PrefabVertex),
-                          static_cast<void*>(offsetof(PrefabVertex, x)));
+                          reinterpret_cast<void*>(offsetof(PrefabVertex, x)));
     /* a_uv = location 1 */
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(PrefabVertex),
