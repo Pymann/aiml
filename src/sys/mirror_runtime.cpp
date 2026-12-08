@@ -258,7 +258,7 @@ struct AimlMirrorPeer;
 static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent* ev);
 static AimlRpcEvent* rpc_take_at(AimlMirrorSession* s, size_t idx);
 struct RpcFields;
-static void rpc_receive_object_call(AimlMirrorSession* s, AimlMirrorPeer* from, int32_t net_id, const RpcFields& f);
+static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* from, int32_t net_id, const RpcFields& f);
 
 /* ── URL parsing ──────────────────────────────────────────────────────────── */
 
