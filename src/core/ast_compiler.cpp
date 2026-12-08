@@ -750,7 +750,7 @@ void Compiler::checkFrameBlocking(Program* prog) {
         } else {                                            // recv var: local/param/field/global
             std::string vt;
             if (localTypes.count(recv) != 0) { vt = localTypes[recv]; }
-            else if (!encClass.empty() && classFields.count(encClass)
+            else if (!encClass.empty() && classFields.count(encClass) != 0
                      && classFields[encClass].count(recv) != 0) { vt = classFields[encClass][recv]; }
             else if (globalTypes.count(recv) != 0) { vt = globalTypes[recv]; } else {
                 // No other case.
@@ -2487,7 +2487,7 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
                 const auto& ci = cp.second;
                 if (ci.opcode.empty() || ci.byName.count(token) == 0) { continue; }
                 std::string oek = ctx.enums.count(ci.opcode) != 0 ? ci.opcode
-                                : (ctx.enums.count(ctx.qualify(ci.opcode))
+                                : (ctx.enums.count(ctx.qualify(ci.opcode)) != 0
                                        ? ctx.qualify(ci.opcode) : ci.opcode);
                 if (oek == ek) { return true; }
             }
@@ -2537,7 +2537,7 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
         if (pool.bindsEnum) { continue; }   // enum-bound pools: later slice
 
         std::string cn = ctx.cascades.count(pool.boundName) != 0 ? pool.boundName
-                       : ctx.cascades.count(ctx.qualify(pool.boundName))
+                       : ctx.cascades.count(ctx.qualify(pool.boundName)) != 0
                              ? ctx.qualify(pool.boundName) : "";
         if (cn.empty()) { continue; }       // already reported by checkCascadeClasses
         const auto& casc = ctx.cascades[cn];
@@ -2804,7 +2804,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
                 const auto& ci = cp.second;
                 if (ci.opcode.empty() || ci.byName.count(token) == 0) { continue; }
                 std::string oek = ctx.enums.count(ci.opcode) != 0 ? ci.opcode
-                                : (ctx.enums.count(ctx.qualify(ci.opcode))
+                                : (ctx.enums.count(ctx.qualify(ci.opcode)) != 0
                                        ? ctx.qualify(ci.opcode) : ci.opcode);
                 if (oek == ek) { return true; }
             }
@@ -2850,7 +2850,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
         auto& pool = kv.second;
         if (pool.bindsEnum) { continue; }
         std::string cn = ctx.cascades.count(pool.boundName) != 0 ? pool.boundName
-                       : (ctx.cascades.count(ctx.qualify(pool.boundName))
+                       : (ctx.cascades.count(ctx.qualify(pool.boundName)) != 0
                               ? ctx.qualify(pool.boundName) : "");
         if (cn.empty()) { continue; }
         const auto& casc = ctx.cascades[cn];
@@ -4972,7 +4972,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         // while Owner is mid-expansion).  Following it would loop forever, so we
         // fall through to the opaque raw-pointer leaf instead — the back-ref is a
         // wired reference, not owned data, and must not be deep-serialised.
-        if (pit != ctx.classes.end() && !pit->second.isBuiltin && pit->second.type
+        if (pit != ctx.classes.end() && !pit->second.isBuiltin && pit->second.type != nullptr
             && g_serActivePath.count(inner) == 0) {
             const int32_t inner_sz = static_cast<int32_t>(dl.getTypeAllocSize(pit->second.type));
             auto sub = serBuildSubtree(inner, 0, ctx, dl, purpose);
@@ -4986,7 +4986,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         // finite recursive chain is deep-cloned/freed instead of shared. OFF keeps the raw-pointer
         // cut (byte-identical). Only for owning ptr<T> — a ref<T> weak edge stays a raw pointer.
         if (ctx.memV3 && typeName.rfind("ptr<", 0) == 0
-            && pit != ctx.classes.end() && !pit->second.isBuiltin && pit->second.type
+            && pit != ctx.classes.end() && !pit->second.isBuiltin && pit->second.type != nullptr
             && g_serActivePath.count(inner) != 0) {
             const int32_t inner_sz = static_cast<int32_t>(dl.getTypeAllocSize(pit->second.type));
             const int32_t tid = ctx.getModelTypeId(inner);
@@ -5813,7 +5813,7 @@ void Compiler::registerTypeDecl(Node* node) {
                     retTy = i8p;   // spec/61 §5 (memV3): container return = handle pointer
                 } else {
                     IRType* const irt = ctx.ir_gen->resolveType(method->returnType);
-                    retTy = irt
+                    retTy = (irt != nullptr)
                         ? static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(irt))
                         : i8p;
                 }
@@ -7506,7 +7506,7 @@ void Compiler::visitFunction(FunctionDecl* func) {
                         sd.ifaceMethodCount = static_cast<int>(ctx.interfaces[boxed].methods.size());
                         ok = true;
                     }
-                } else if (bci != ctx.classes.end() && !bci->second.isBuiltin && bci->second.type
+                } else if (bci != ctx.classes.end() && !bci->second.isBuiltin && bci->second.type != nullptr
                            && ctx.classGroupContainers.count(boxed) == 0 && ctx.cascadeClasses.count(boxed) == 0) {
                     sd.kind = 4;
                     if (bci->second.hasHeapFields && bci->second.serNodesVar != nullptr) {

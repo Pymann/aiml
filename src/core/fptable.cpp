@@ -56,7 +56,7 @@ void emitFptable(CompilerContext& ctx) {
     std::vector<llvm::Constant*> cur_ptrs;
     for (int32_t i = 0; i < N; i++) {
         llvm::Function* const fn = entries[i].second != nullptr ? entries[i].second->func : nullptr;
-        cur_ptrs.push_back(fn
+        cur_ptrs.push_back(fn != nullptr
             ? llvm::ConstantExpr::getBitCast(fn, i8p)
             : llvm::ConstantPointerNull::get(i8p));
     }

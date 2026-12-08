@@ -713,7 +713,7 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
     auto it = g_cur.need_lists.find(key);
     if (it == g_cur.need_lists.end()) {
         LOG_ERROR("step.need_results('" + key + "'): " +
-                  (g_cur.need_results.count(key)
+                  (g_cur.need_results.count(key) != 0
                        ? std::string("there is one result, not one per lane — read it with step.need_result")
                        : std::string("this step is not in the needs (spec/62 F62-119)")) +
                   " (spec/62 F62-8)");

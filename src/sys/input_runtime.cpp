@@ -322,7 +322,7 @@ static const char* glfw_key_to_name(int32_t key) {
 static bool curr_key_active(const char* name) {
     if (!g_input) { return false; }
     if (strcmp(name,"Shift")==0) {
-        return g_input->curr_keys[GLFW_KEY_LEFT_SHIFT] || g_input->curr_keys[GLFW_KEY_RIGHT_SHIFT];
+        return g_input->curr_keys[GLFW_KEY_LEFT_SHIFT] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_SHIFT] != 0;
     }
     if (strcmp(name,"Ctrl")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_CONTROL] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_CONTROL] != 0;

@@ -2057,7 +2057,7 @@ int32_t aiml_mirror_session_take_response(void* session, int64_t id, const char*
     s->outstanding.erase(rid);
     int32_t rc = -1;
     if (ev->method != nullptr && (expect_method == nullptr || *expect_method == 0 || std::strcmp(ev->method, expect_method) == 0)
-        && ev->arg_kind == 1 && ev->arg_blob
+        && ev->arg_kind == 1 && ev->arg_blob != nullptr
         && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
                                     out, static_cast<size_t>(out_size), nodes, n_nodes, 1) == 0) {
         rc = 1;
@@ -2206,7 +2206,7 @@ int32_t aiml_mirror_session_send_and_await(
             s->outstanding.erase(rid);
             int32_t ok = 0;
             if (ev->method != nullptr && (expect_method == nullptr || std::strcmp(ev->method, expect_method) == 0)
-                && ev->arg_kind == 1 && ev->arg_blob
+                && ev->arg_kind == 1 && ev->arg_blob != nullptr
                 && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
                                             out_obj, static_cast<size_t>(out_size), out_nodes, out_n_nodes, 1) == 0) {
                 ok = 1;
