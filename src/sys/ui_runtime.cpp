@@ -701,7 +701,7 @@ static GLuint compile_shader(GLenum type, const char* src) {
     const GLuint s = glCreateShader(type);
     glShaderSource(s, 1, &src, nullptr);
     glCompileShader(s);
-    GLint ok; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
         char buf[512]; glGetShaderInfoLog(s, 512, nullptr, buf);
         fprintf(stderr, "[ui] shader error: %s\n", buf);
@@ -980,7 +980,7 @@ void aiml_ui_end(void) {
     };
 
     /* GL state for 2D UI */
-    GLboolean prev_depth; glGetBooleanv(GL_DEPTH_TEST, &prev_depth);
+    GLboolean prev_depth{}; glGetBooleanv(GL_DEPTH_TEST, &prev_depth);
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1711,7 +1711,7 @@ int32_t aiml_ui_button(const char* label, void* preset) {
         if (use_tex != 0) {
             push_quad(ix, iy, bw, bh, 0, 0, 1, 1, 0xFFFFFFFFU, use_tex, 1, 0.0F, 0.0F, 0, false);
         } else {
-            int32_t bg;
+            int32_t bg{};
             if (is_active)    { bg = cur_style().active_color; }
             else if (is_hover) { bg = cur_style().hover_color; }
             else               { bg = cur_style().bg_color; }
@@ -1719,7 +1719,7 @@ int32_t aiml_ui_button(const char* label, void* preset) {
                              lp(cur_style().border_width), lp(cur_style().corner_radius));
         }
     } else {
-        int32_t bg;
+        int32_t bg{};
         if (is_active)    { bg = cur_style().active_color; }
         else if (is_hover) { bg = cur_style().hover_color; }
         else               { bg = cur_style().bg_color; }
@@ -2478,7 +2478,7 @@ int32_t aiml_ui_begin_notebook(const char* id) {
             const bool hot = widget_hot(tid, cx, cy, tab_w, tab_h);
             if (hot && g_ui->mouse_released) { nb.active_tab = i; }
 
-            int32_t bg;
+            int32_t bg{};
             if (is_active)  { bg = cur_style().active_color; }
             else if (hot)   { bg = cur_style().hover_color; }
             else            { bg = cur_style().bg_color; }
@@ -2500,7 +2500,7 @@ int32_t aiml_ui_begin_notebook(const char* id) {
             if (rm_hot && g_ui->mouse_pressed) { g_ui->active_w = rm_wid; }
             const bool rm_active = (g_ui->active_w == rm_wid && rm_hot);
             const bool rm_hover  = rm_hot && !rm_active;
-            int32_t rm_bg;
+            int32_t rm_bg{};
             if (rm_active)     { rm_bg = static_cast<int32_t>(0xCC3333FFU); }
             else if (rm_hover) { rm_bg = static_cast<int32_t>(0x993333FFU); }
             else               { rm_bg = cur_style().bg_color; }

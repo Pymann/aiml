@@ -222,7 +222,7 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
     if (out != nullptr) {
         close(fds[1]);
         char buf[4096];
-        ssize_t n;
+        ssize_t n{};
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
         close(fds[0]);
     }
@@ -1920,7 +1920,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (lstat(e.src.c_str(), &st) != 0) { err = "cannot stat " + e.src.string(); return false; }
         std::string name = e.rel;
         std::string link;
-        char type;
+        char type{};
         uint64_t size = 0;
         if (S_ISDIR(st.st_mode)) { type = '5'; name += "/"; }
         else if (S_ISLNK(st.st_mode)) {

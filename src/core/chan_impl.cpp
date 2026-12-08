@@ -372,7 +372,7 @@ void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm:
     auto* const i64Ty   = builder.getInt64Ty();
     auto* const chanPtr = builder.CreateLoad(i8p, chanAlloca, "chan_ptr");
 
-    llvm::Value* valI64;
+    llvm::Value* valI64 = nullptr;
     if      (elemType->isIntegerTy(64)) { valI64 = val; }
     else if (elemType->isPointerTy())   { valI64 = builder.CreatePtrToInt(val, i64Ty, "vi64"); }
     else if (elemType->isIntegerTy())   { valI64 = builder.CreateZExt(val, i64Ty, "vi64"); }

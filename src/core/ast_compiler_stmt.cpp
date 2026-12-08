@@ -887,8 +887,8 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
     // Element classification (mirrors the list scope-drop logic below).
     std::string elemName = isCascade ? std::string("i32")
         : decl->typeName.substr(5, decl->typeName.length() - 6);
-    int32_t elemKind; int64_t elemSize; llvm::GlobalVariable* serNodes = nullptr; int32_t serNodesCount = 0;
-    llvm::Type* elemTy;
+    int32_t elemKind{}; int64_t elemSize{}; llvm::GlobalVariable* serNodes = nullptr; int32_t serNodesCount = 0;
+    llvm::Type* elemTy = nullptr;
     if (elemName == "string") {
         elemKind = 1; elemSize = ctx.ptrStride();     // spec/61 §5.7
         elemTy = i8p;
@@ -965,8 +965,8 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
     IRType* const ptrTy = ctx.ir_gen->getPointerTy();
     auto gsymIt = ctx.symbol_table.find(decl->varName);
     const bool isGlobalDecl = (gsymIt != ctx.symbol_table.end() && gsymIt->second.is_global);
-    IRValue* alloca;
-    llvm::Value* slot;
+    IRValue* alloca = nullptr;
+    llvm::Value* slot = nullptr;
     if (isGlobalDecl) {
         alloca = gsymIt->second.ir_alloca_inst;
         slot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(alloca));
@@ -1280,7 +1280,7 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
     if (vTyRaw == nullptr) { vTyRaw = i32Ty; }
     llvm::DataLayout dl(ctx.module().getDataLayout());
 
-    int32_t keyKind; int64_t keyStride; int32_t valKind; int64_t valStride;
+    int32_t keyKind{}; int64_t keyStride{}; int32_t valKind{}; int64_t valStride{};
     llvm::GlobalVariable* valNodes = nullptr; int32_t valNodesCount = 0;
     classifyMapKV(kName, vName, kTy, vTyRaw, keyKind, keyStride, valKind, valStride, valNodes, valNodesCount);
 
@@ -1288,8 +1288,8 @@ void Compiler::emitMapHandleDecl(DeclStmt* decl) {
     IRType* const ptrTy = ctx.ir_gen->getPointerTy();
     auto gsymIt = ctx.symbol_table.find(decl->varName);
     const bool isGlobalDecl = (gsymIt != ctx.symbol_table.end() && gsymIt->second.is_global);
-    IRValue* alloca;
-    llvm::Value* slot;
+    IRValue* alloca = nullptr;
+    llvm::Value* slot = nullptr;
     if (isGlobalDecl) {
         alloca = gsymIt->second.ir_alloca_inst;
         slot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(alloca));
@@ -1476,8 +1476,8 @@ void Compiler::emitBufferHandleDecl(DeclStmt* decl) {
     IRType* const ptrTy = ctx.ir_gen->getPointerTy();
     auto gsymIt = ctx.symbol_table.find(decl->varName);
     const bool isGlobalDecl = (gsymIt != ctx.symbol_table.end() && gsymIt->second.is_global);
-    IRValue* alloca;
-    llvm::Value* slot;
+    IRValue* alloca = nullptr;
+    llvm::Value* slot = nullptr;
     if (isGlobalDecl) {
         alloca = gsymIt->second.ir_alloca_inst;   // memV3 container global reuses its global var (§5)
         slot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(alloca));
@@ -3742,7 +3742,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 llvm::Value* const rval = rv != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rv)) : nullptr;
                 if (rval != nullptr) {
                     llvm::Type* const p = llvm::PointerType::get(ctx.context, 0);
-                    llvm::Value* srcAddr;
+                    llvm::Value* srcAddr = nullptr;
                     if (rval->getType()->isPointerTy()) {
                         srcAddr = rval;                       // `at` already gave the element pointer
                     } else {
@@ -4008,7 +4008,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 if (rhsIsView) {
                     llvm::Value* const rawVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
                     llvm::Type* const p = llvm::PointerType::get(ctx.context, 0);
-                    llvm::Value* srcAddr;
+                    llvm::Value* srcAddr = nullptr;
                     if (rawVal->getType()->isPointerTy()) {
                         srcAddr = rawVal;
                     } else {
@@ -6737,7 +6737,7 @@ void Compiler::visitThrow(ThrowStmt* throwStmt) {
         ctx.getFunction("__cxa_allocate_exception", ptrTy, {ctx.getSizeType()}),
         {ctx.getSizeConst(ctx.getExcRecordSize())}, "exc_alloc");
     static_cast<void>(ctx.builder.CreateStore(rawObj, ctx.excRecordField(excAlloc, 0, "exc_obj_slot")));
-    llvm::Value* thunk;
+    llvm::Value* thunk = nullptr;
     if (rethrowRec != nullptr) {
         llvm::Value* const rec = ctx.builder.CreateLoad(ptrTy, rethrowRec, "rethrow_rec");
         llvm::Value* const oldThunkSlot = ctx.excRecordField(rec, 1, "exc_thunk_slot");
@@ -6751,7 +6751,7 @@ void Compiler::visitThrow(ThrowStmt* throwStmt) {
 
     // spec/22: the class name travels ALONG — without it no catch can select by type
     // (until 2026-10-18 __cxa_throw got nullptr as type info and every handler caught everything).
-    llvm::Value* typeTag;
+    llvm::Value* typeTag = nullptr;
     if (rethrowRec != nullptr) {
         llvm::Value* const rec = ctx.builder.CreateLoad(ptrTy, rethrowRec, "rethrow_rec2");
         typeTag = ctx.builder.CreateLoad(ptrTy, ctx.excRecordField(rec, 2, "exc_tag_slot"),
@@ -7023,7 +7023,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
         // the member path on it, then coerce+store the value into the final field.
         if (!idx->memberPath.empty()) {
             auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
-            llvm::Value* elemBase;
+            llvm::Value* elemBase = nullptr;
             if (ctx.isRefcountModel(elemName)) {
                 llvm::Value* const slot = ListImpl::getElementPtr(ctx, listPtr, indexVals[0], i8p);
                 elemBase = ctx.builder.CreateLoad(i8p, slot, "idx_mp_modelptr");
@@ -7291,7 +7291,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
             }
             if (modelElem) {
                 // source address: an element pointer directly, or spill the loaded struct to a temp
-                llvm::Value* srcAddr;
+                llvm::Value* srcAddr = nullptr;
                 if (storeVal->getType()->isPointerTy()) {
                     srcAddr = storeVal;
                 } else {

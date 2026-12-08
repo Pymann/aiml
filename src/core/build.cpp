@@ -146,7 +146,7 @@ fs::path cacheRoot() {
 // F68-85 / F68-101: __exodus_cache, then $AIML_VENV (it starts with $AIML), then
 // $AIML; nothing else — $ORIGIN stays.
 std::string expand(std::string s) {
-    size_t at;
+    size_t at{};
     const std::string cacheWord = "__exodus_cache";
     if (s.find(cacheWord) != std::string::npos) {
         std::string root = cacheRoot().string();
@@ -260,7 +260,7 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     }
     if (out != nullptr) {
         char buf[4096];
-        ssize_t n;
+        ssize_t n{};
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
         close(fds[0]);
     }

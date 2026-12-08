@@ -4882,7 +4882,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
     // ── list<T> ───────────────────────────────────────────────────────────────
     if (typeName.size()>5 && typeName.substr(0,5)=="list<") {
         std::string inner = typeName.substr(5, typeName.size()-6);
-        int32_t esz;
+        int32_t esz{};
         // Determine element size without calling getLLVMType on unregistered types
         // (which would log spurious errors during Phase-A sibling type registration).
         if (ctx.isMemV3ContainerHandle(inner)) {
@@ -4944,7 +4944,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         auto vsub = serFieldSubtree(vT, 0, ctx, dl, purpose);
         const int32_t kc = static_cast<int32_t>(ksub.size());
         // AIML v2 P3/P6: map<K:Model> stores %M* references (pointer value stride).
-        int32_t vsz;
+        int32_t vsz{};
         if (ctx.isMemV3ContainerHandle(vT)) { vsz = static_cast<int32_t>(dl.getPointerSize()); }  // §5.7 nested handle value
         else if (ctx.isRefcountModel(vT)) { vsz = static_cast<int32_t>(dl.getPointerSize()); }  // §5.7 target stride
         else { llvm::Type* const vLT = ctx.getLLVMType(vT); vsz = vLT != nullptr ? static_cast<int32_t>(dl.getTypeAllocSize(vLT)) : 0; }

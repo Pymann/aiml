@@ -120,7 +120,7 @@ static inline bool header_readable(const char* s) {
     static const uintptr_t page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
     const uintptr_t p = reinterpret_cast<uintptr_t>(s);
     if ((p & (page - 1)) >= sizeof(AimlStrHeader)) { return true; }
-    unsigned char resident;
+    unsigned char resident{};
     return mincore(reinterpret_cast<void*>(((p - sizeof(AimlStrHeader)) & ~(page - 1))), 1, &resident) == 0;
 #endif
 }

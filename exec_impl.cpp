@@ -633,7 +633,7 @@ extern "C" int32_t aiml_exec_code_policy(void* raw, int32_t clearance, int32_t c
                                      int32_t replace_level) {
     const aiml::clearance::Policy before =
         aiml::clearance::pushSessionPolicy(clearance, create_level, replace_level);
-    int32_t rc;
+    int32_t rc{};
     try {
         rc = aiml_exec_code(raw);
     } catch (...) {

@@ -2676,7 +2676,7 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
     void* const blob = aiml_db_kv_get_blob(kv, key, &blob_size);
     if (blob == nullptr || blob_size < (int)sizeof(int32_t)) { return nullptr; }
     const char* p = static_cast<const char*>(blob);
-    int32_t ndim;
+    int32_t ndim{};
     memcpy(&ndim, p, sizeof(int32_t));
     p += sizeof(int32_t);
     if (ndim <= 0 || ndim > 8) { return nullptr; }

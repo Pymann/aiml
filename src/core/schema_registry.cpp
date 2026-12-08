@@ -77,7 +77,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
 
         std::vector<llvm::Constant*> field_consts;
         for (int32_t fi = 0; fi < AIML_MAX_FIELDS; fi++) {
-            llvm::Constant* fname_ptr;
+            llvm::Constant* fname_ptr = nullptr;
             if (fi < static_cast<int>(ordered.size())) {
                 const std::string& fn = ordered[fi].second;
                 auto* const fn_data = llvm::ConstantDataArray::getString(C, fn, true);

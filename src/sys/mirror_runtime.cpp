@@ -428,7 +428,7 @@ static void write_u64_le(uint8_t* p, uint64_t v) {
 
 /* Validate a complete RPC packet (v2 or v3) of exactly len bytes; fills f on success. */
 static bool mirror_parse_rpc(const uint8_t* d, size_t len, RpcFields& f) {
-    size_t o;
+    size_t o{};
     if (d[4] == PKT_RPC) {
         if (len < 7) { return false; }
         f.version = 2;
@@ -1987,7 +1987,7 @@ int64_t aiml_mirror_session_send_request(void* session, int32_t target, const ch
     auto* const s = static_cast<AimlMirrorSession*>(session);
     if (s == nullptr || method == nullptr) { return 0; }
     const uint64_t id = rpc_new_request_id(s);
-    int32_t sent;
+    int32_t sent{};
     if (obj != nullptr && nodes && n_nodes > 0) {
         uint32_t total = 0;
         char* const blob = rpc_encode(obj, nodes, n_nodes, &total);

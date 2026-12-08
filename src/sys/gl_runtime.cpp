@@ -813,7 +813,7 @@ int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instan
     if (ib == nullptr || static_cast<uint64_t>(count) * 4 > ib->indices.size()) { return 0; }
     uint32_t maximum = 0;
     for (int32_t i = 0; i < count; ++i) {
-        uint32_t index;
+        uint32_t index{};
         memcpy(&index, ib->indices.data() + static_cast<size_t>(i) * 4, 4);
         maximum = std::max(maximum, index);
     }

@@ -407,7 +407,7 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
         ctx.builder.SetInsertPoint(lb);
         static_cast<void>(ctx.builder.CreateBr(we));     // every slot < size is occupied
         ctx.builder.SetInsertPoint(we);
-        llvm::Value* ks;
+        llvm::Value* ks = nullptr;
         if(intKey){
             // enum/integer key: key array stores i32 values → convert to string for JSON
             llvm::Value* const kep = ctx.builder.CreateGEP(i32T(ctx),kp,idx,"kep");
@@ -601,7 +601,7 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(lb);
     static_cast<void>(ctx.builder.CreateBr(we));     // every slot < size is occupied
     ctx.builder.SetInsertPoint(we);
-    llvm::Value* ks;
+    llvm::Value* ks = nullptr;
     if(intKey){
         llvm::Value* const kep = ctx.builder.CreateGEP(i32T(ctx),kp,idx,"kep");
         llvm::Value* const kv  = ctx.builder.CreateLoad(i32T(ctx),kep,"kv");
@@ -674,7 +674,7 @@ static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Valu
         else { haveNum = parseLiteralNumber(dflt->value, num); }
     }
     const std::string strDef = (dflt != nullptr && dflt->type=="string") ? dflt->value : std::string();
-    llvm::Value* v;
+    llvm::Value* v = nullptr;
     if(tn=="string"){
         llvm::Value* const def = ctx.builder.CreateGlobalString(strDef, "sdef");
         v=ctx.builder.CreateCall(gJrStrd(ctx),{reader,fkey,def},"sv");
@@ -1054,7 +1054,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             idx->addIncoming(ctx.builder.getInt32(0),ph);
             static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(idx,cnt),lb,le));
             ctx.builder.SetInsertPoint(lb);
-            llvm::Value* kv;
+            llvm::Value* kv = nullptr;
             // aiml_jr_map_key / _val_str return OWNED heap dups (yyjson_wrapper). MapImpl::put now
             // DUPS string keys/values into map-owned storage (§8), so free the reader's dup after
             // put — otherwise it leaks (was leaking regardless, pre-§8).
@@ -1068,7 +1068,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             } else {
                 kv = ctx.builder.CreateCall(gJrMapKey(ctx),{reader,fkey,idx},"k");
             }
-            llvm::Value* vv;
+            llvm::Value* vv = nullptr;
             if(valTn=="string")        { vv=ctx.builder.CreateCall(gJrMapValStr(ctx),{reader,fkey,idx},"v"); }
             else if(valTn=="i64"||valTn=="u64") { vv=ctx.builder.CreateCall(gJrMapValI64(ctx),{reader,fkey,idx},"v"); }
             else if(valTn=="f32")      { vv=ctx.builder.CreateCall(gJrMapValF32(ctx),{reader,fkey,idx},"v"); }
@@ -1154,7 +1154,7 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
     // `decl` adopts and later releases it, so it must come from the handle
     // allocator (a bare malloc'd struct made that release read the missing
     // header in front of it).
-    llvm::Value* heap;
+    llvm::Value* heap = nullptr;
     if(ctx.memV3 && ctx.isMemV3ContainerHandle(listTn)){
         heap = ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new",ptrT(ctx),{}),{},"hp");
     } else {
@@ -1269,7 +1269,7 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
 
     llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
     // spec/61 §5 (memV3): a map value is a refcounted HANDLE (see the list case).
-    llvm::Value* heap;
+    llvm::Value* heap = nullptr;
     if(ctx.memV3 && ctx.isMemV3ContainerHandle(mapTn)){
         heap = ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_new",ptrT(ctx),{}),{},"hp");
     } else {
@@ -1292,7 +1292,7 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     idx->addIncoming(ctx.builder.getInt32(0),ph);
     static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(idx,cnt),lb,le));
     ctx.builder.SetInsertPoint(lb);
-    llvm::Value* kv;
+    llvm::Value* kv = nullptr;
     // aiml_jr_map_key / _val_str return OWNED heap dups; MapImpl::put DUPS string key/value into
     // map-owned storage (§8) → free the reader's dup after put.
     llvm::Function* const decf = ctx.getFunction("aiml_str_decref",ctx.builder.getVoidTy(),{i8pT(ctx)});
@@ -1304,7 +1304,7 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     } else {
         kv = ctx.builder.CreateCall(gJrMapKey(ctx),{reader,ek,idx},"k");
     }
-    llvm::Value* vv;
+    llvm::Value* vv = nullptr;
     if(valTn=="string")        { vv=ctx.builder.CreateCall(gJrMapValStr(ctx),{reader,ek,idx},"v"); }
     else if(valTn=="i64"||valTn=="u64") { vv=ctx.builder.CreateCall(gJrMapValI64(ctx),{reader,ek,idx},"v"); }
     else if(valTn=="f32")      { vv=ctx.builder.CreateCall(gJrMapValF32(ctx),{reader,ek,idx},"v"); }

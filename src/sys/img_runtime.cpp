@@ -168,7 +168,7 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
     if (panx < 0.0F) { panx = 0.0F; } if (panx > 1.0F) { panx = 1.0F; }
     if (pany < 0.0F) { pany = 0.0F; } if (pany > 1.0F) { pany = 1.0F; }
 
-    int32_t ok;
+    int32_t ok{};
     if (mode == 1) {
         // STRETCH: resize the whole source to the target (no crop, may distort).
         ok = stbir_resize_uint8(static_cast<const unsigned char*>(src_data), sw, sh, sw * 4,

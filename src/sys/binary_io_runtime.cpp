@@ -122,7 +122,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
     if (f == nullptr) { return strdup(""); }
     char buf[4096];
     int32_t len = 0;
-    int32_t c;
+    int32_t c{};
     while (len < (int)sizeof(buf) - 1 && (c = fgetc(static_cast<FILE*>(f))) != EOF && c != '\0') {
         buf[len++] = static_cast<char>(c);
     }

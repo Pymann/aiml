@@ -62,7 +62,7 @@ int64_t mono_ms() {
 void reap_orphans() {
     std::lock_guard<std::mutex> lock(g_orphan_mtx);
     for (size_t i = 0; i < g_orphans.size();) {
-        int32_t st;
+        int32_t st{};
         const pid_t r = waitpid(g_orphans[i], &st, WNOHANG);
         if (r == g_orphans[i] || (r < 0 && errno == ECHILD)) { g_orphans.erase(g_orphans.begin() + i); }
         else { ++i; }
@@ -213,7 +213,7 @@ bool step(ProcessHandle* h) {
         return false;
     }
     enforce_timeout(h);
-    int32_t st;
+    int32_t st{};
     pid_t r = waitpid(h->child, &st, WNOHANG);
     if (r == h->child) {
         h->finished = true;
@@ -300,11 +300,11 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     }
     close(report[1]);
     long job_pid = -1;
-    ssize_t got;
+    ssize_t got{};
     do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && errno == EINTR);
     close(report[0]);
     if (got != (ssize_t)sizeof(job_pid) || job_pid <= 0) {
-        int32_t st; waitpid(monitor, &st, 0);
+        int32_t st{}; waitpid(monitor, &st, 0);
         return nullptr;
     }
     auto* const h = new ProcessHandle();
@@ -456,8 +456,8 @@ extern "C" int32_t process_wait(void* handle) {
     if (h == nullptr) { return -1; }
     while (step(h)) {
         if (!h->attached && h->deadline < 0 && h->fds[0] < 0 && h->fds[1] < 0) {
-            int32_t st;   // nothing to drain or enforce: block in waitpid
-            pid_t r;
+            int32_t st{};   // nothing to drain or enforce: block in waitpid
+            pid_t r{};
             do { r = waitpid(h->child, &st, 0); } while (r < 0 && errno == EINTR);
             h->finished = true;
             h->returncode = r == h->child ? decode_status(st) : -1;
@@ -547,7 +547,7 @@ extern "C" void aiml_process_release(void* handle) {
     }
     if (h->pidfd >= 0) { close(h->pidfd); }
     if (!h->finished && h->child > 0) {
-        int32_t st;
+        int32_t st{};
         if (waitpid(h->child, &st, WNOHANG) != h->child) {
             std::lock_guard<std::mutex> lock(g_orphan_mtx);
             g_orphans.push_back(h->child);

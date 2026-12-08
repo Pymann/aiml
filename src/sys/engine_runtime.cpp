@@ -335,7 +335,7 @@ int32_t aiml_engine_window_size_x(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int32_t w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w{}, h{}; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
     return w;
 #else
@@ -347,7 +347,7 @@ int32_t aiml_engine_window_size_y(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int32_t w, h; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w{}, h{}; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
     return h;
 #else

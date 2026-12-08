@@ -270,7 +270,7 @@ namespace ListImpl {
         // aiml_list_handle_release. slice must return a real HEAP handle — a stack alloca made the
         // receiving `sliced` local "own" stack memory, so its scope-drop released a stack pointer
         // (garbage rc header → crash in aiml_list_handle_release, test_list_slice). Mirrors str.split.
-        llvm::Value* newList;
+        llvm::Value* newList = nullptr;
         if (ctx.memV3) {
             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
             llvm::Function* const nw = ctx.getFunction("aiml_list_handle_new", i8p, {});

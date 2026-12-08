@@ -152,7 +152,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             continue;
         }
-        const char* inline_value;
+        const char* inline_value = nullptr;
         split_flag(arg, name, (int)sizeof(name), &inline_value);
         int32_t fi = 0;
         while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || strcmp(name, names[fi]) != 0)) { fi++; }

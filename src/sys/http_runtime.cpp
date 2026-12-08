@@ -69,7 +69,7 @@ static std::string url_decode(const std::string& s) {
 static int32_t send_all_fd(int32_t fd, void* ssl, const char* buf, int32_t len) {
     int32_t sent = 0;
     while (sent < len) {
-        int32_t n;
+        int32_t n{};
         if (ssl != nullptr) {
             n = SSL_write(static_cast<SSL*>(ssl), buf + sent, len - sent);
             if (n <= 0) { return -1; }
@@ -86,8 +86,8 @@ static int32_t send_all_fd(int32_t fd, void* ssl, const char* buf, int32_t len) 
 static int32_t recv_line(int32_t fd, void* ssl, char* buf, int32_t max) {
     int32_t i = 0;
     while (i < max - 1) {
-        char c;
-        int32_t n;
+        char c{};
+        int32_t n{};
         if (ssl != nullptr) { n = SSL_read(static_cast<SSL*>(ssl), &c, 1); }
         else     { n = static_cast<int>(::recv(fd, &c, 1, 0)); }
         if (n <= 0) { break; }
@@ -101,7 +101,7 @@ static int32_t recv_line(int32_t fd, void* ssl, char* buf, int32_t max) {
 static int32_t recv_n(int32_t fd, void* ssl, char* buf, int32_t n) {
     int32_t got = 0;
     while (got < n) {
-        int32_t r;
+        int32_t r{};
         if (ssl != nullptr) { r = SSL_read(static_cast<SSL*>(ssl), buf + got, n - got); }
         else     { r = static_cast<int>(::recv(fd, buf + got, static_cast<size_t>(n - got), 0)); }
         if (r <= 0) { return got; }
@@ -2256,7 +2256,7 @@ static void* accept_loop(void* arg) {
 
         srv->active_conns.fetch_add(1, std::memory_order_relaxed);
         ConnCtx* c = new ConnCtx{cfd, nullptr, srv, peer_ip};
-        pthread_t tid;
+        pthread_t tid{};
         pthread_create(&tid, nullptr, handle_connection, c);
         pthread_detach(tid);
     }
@@ -2465,7 +2465,7 @@ extern "C" void* aiml_http_server_start_async(void* srv_ptr) {
     if (s == nullptr) { return nullptr; }
     s->running = 1;
     ThreadHandle* h = static_cast<ThreadHandle*>(aiml_xcalloc(1, sizeof(ThreadHandle)));
-    pthread_t tid;
+    pthread_t tid{};
     pthread_create(&tid, nullptr, accept_loop, s);
     s->accept_tid = tid;
     h->tid = static_cast<int64_t>(tid);

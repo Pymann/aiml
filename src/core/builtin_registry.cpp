@@ -815,7 +815,7 @@ void registerBuiltins(CompilerContext& ctx) {
             // STACK alloca made the caller's local own stack memory, so its scope-drop released a
             // stack pointer (garbage rc → crash: do_deal_damage's eff_pos → field_indices, the
             // test_creature_damage/effect rc134 cluster). Mirror the `.split` fix.
-            llvm::Value* outAlloca;
+            llvm::Value* outAlloca = nullptr;
             if (ctx.memV3) {
                 outAlloca = ctx.builder.CreateCall(
                     ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "casc_fidx_h");
@@ -884,7 +884,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* ptrTy = llvm::PointerType::get(ctx.context, 0);
             llvm::StructType* listTy = ListImpl::getListStructType(ctx);
             // spec/61 §5 (memV3): return a HEAP handle, not a stack alloca (see field_indices).
-            llvm::Value* outAlloca;
+            llvm::Value* outAlloca = nullptr;
             if (ctx.memV3) {
                 outAlloca = ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "casc_row_h");
                 ListImpl::initList(ctx, outAlloca, i32, 8);
@@ -920,7 +920,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* ptrTy = llvm::PointerType::get(ctx.context, 0);
             llvm::StructType* listTy = ListImpl::getListStructType(ctx);
             // spec/61 §5 (memV3): return a HEAP handle, not a stack alloca (see field_indices).
-            llvm::Value* out;
+            llvm::Value* out = nullptr;
             if (ctx.memV3) {
                 out = ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "casc_range_h");
                 ListImpl::initList(ctx, out, i32, 8);
@@ -946,7 +946,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* ptrTy = llvm::PointerType::get(ctx.context, 0);
             llvm::StructType* listTy = ListImpl::getListStructType(ctx);
             // spec/61 §5 (memV3): return a HEAP handle, not a stack alloca (see field_indices).
-            llvm::Value* out;
+            llvm::Value* out = nullptr;
             if (ctx.memV3) {
                 out = ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "casc_desc_h");
                 ListImpl::initList(ctx, out, i8p, 8);
@@ -3589,7 +3589,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* i8p   = ctx.builder.getInt8Ty()->getPointerTo();
             auto* ptrTy = llvm::PointerType::get(ctx.context, 0);
             llvm::StructType* listTy = ListImpl::getListStructType(ctx);
-            llvm::Value* outAlloca;
+            llvm::Value* outAlloca = nullptr;
             if (ctx.memV3) {
                 outAlloca = ctx.builder.CreateCall(
                     ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "yaml_tok_h");
@@ -3886,7 +3886,7 @@ void registerBuiltins(CompilerContext& ctx) {
 
             // spec/61 §5 (memV3): the result is an owned list HANDLE, never a stack alloca (its
             // scope drop would free stack memory — "free(): invalid size"); cf. field_indices.
-            llvm::Value* listAlloca;
+            llvm::Value* listAlloca = nullptr;
             if (ctx.memV3) {
                 listAlloca = ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "listdir_h");
             } else {
@@ -4983,7 +4983,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 uint64_t szBytes = ctx.module().getDataLayout().getTypeAllocSize(bt);
                 // Same ownership move as io.read_bytes: the heap header becomes the buffer
                 // (memV3: an owned buffer handle; otherwise a stack buffer value).
-                llvm::Value* out;
+                llvm::Value* out = nullptr;
                 if (ctx.memV3) {
                     out = ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_new", i8p, {}), {}, "b64_buf_h");
                 }
@@ -8263,7 +8263,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Function* const mcf = ctx.getFunction("memcpy", i8p, {i8p, i8p, ctx.getSizeType()});
                 llvm::Function* const frf = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
                 const uint64_t szBytes = ctx.module().getDataLayout().getTypeAllocSize(bt);
-                llvm::Value* out;
+                llvm::Value* out = nullptr;
                 if (ctx.memV3) {
                     out = ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_new", i8p, {}), {}, "bytes_buf_h");
                 }
@@ -10944,8 +10944,8 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* i32 = ctx.builder.getInt32Ty();
             llvm::Value* listVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(listArg));
             llvm::StructType* listStructTy = ListImpl::getListStructType(ctx);
-            llvm::Value* sizePtrOrField;
-            llvm::Value* dataPtrOrField;
+            llvm::Value* sizePtrOrField = nullptr;
+            llvm::Value* dataPtrOrField = nullptr;
             if (listVal->getType()->isPointerTy()) {
                 // Pointer to AimlList → GEP into the struct in-place
                 llvm::Value* sizeGEP = ctx.builder.CreateStructGEP(listStructTy, listVal, 0, "list_size_gep");
@@ -14366,7 +14366,7 @@ void registerBuiltins(CompilerContext& ctx) {
                             // The alloca holds a POINTER to the struct when the arg is a ptr<X> OR,
                             // under AIML v2, a value-model whose local slot holds a %M* — load it.
                             // Otherwise (v1 inline value struct) the alloca IS the struct.
-                            llvm::Value* objPtr;
+                            llvm::Value* objPtr = nullptr;
                             if (isPtr || ctx.isRefcountModel(tn)) {
                                 objPtr = ctx.builder.CreateLoad(i8p, objAv, "pay_ptr");
                             } else {

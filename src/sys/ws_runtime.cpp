@@ -521,7 +521,7 @@ static char* read_http_head(AimlWs* ws) {
     char* buf = static_cast<char*>(aiml_xmalloc(8193));
     int32_t pos = 0;
     while (pos < 8192) {
-        char c;
+        char c{};
         if (ws_read_n(ws, &c, 1) < 0) { free(buf); return nullptr; }
         buf[pos++] = c;
         if (pos >= 4 && buf[pos-4]=='\r' && buf[pos-3]=='\n'
@@ -671,7 +671,7 @@ static int32_t hs_step(WsHs* h) {
     }
     if (h->stage == 1) {
         for (;;) {
-            char c;
+            char c{};
             if (ws->ssl != nullptr) { ERR_clear_error(); }
             const int32_t r = ws->ssl != nullptr ? SSL_read(ws->ssl, &c, 1) : static_cast<int>(::recv(ws->fd, &c, 1, 0));
             if (r <= 0) { return hs_blocked(h, r, false); }
@@ -784,7 +784,7 @@ static int32_t ws_listener_wait(AimlWs* srv, int32_t timeout_ms) {
     const int64_t end = timeout_ms < 0 ? INT64_MAX : ws_mono_ms() + timeout_ms;
     std::vector<struct pollfd> fds;
     for (;;) {
-        int64_t wait;
+        int64_t wait{};
         {
             std::lock_guard<std::mutex> g(p->mtx);
             ws_pump(srv, p);
@@ -1230,7 +1230,7 @@ extern "C" char* aiml_ws_recv(void* p) {
     if (p == nullptr) { return nullptr; }
     AimlWs* const ws = to_ws(p);
     while (true) {
-        uint8_t opcode; size_t len;
+        uint8_t opcode{}; size_t len{};
         char* const payload = ws_recv_frame_raw(ws, &opcode, &len);
         if (payload == nullptr) { return nullptr; }
         switch (opcode) {
@@ -1269,7 +1269,7 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
     if (out_len != nullptr) { *out_len = 0; }
     AimlWs* const ws = to_ws(p);
     while (true) {
-        uint8_t opcode; size_t len;
+        uint8_t opcode{}; size_t len{};
         char* const payload = ws_recv_frame_raw(ws, &opcode, &len);
         if (payload == nullptr) { return nullptr; }
         switch (opcode) {

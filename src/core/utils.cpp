@@ -254,7 +254,7 @@ llvm::Value* resolveValue(CompilerContext& ctx, const YAML::Node& argNode, Compi
     
     // 1. Literal Integer
     try {
-        size_t idx;
+        size_t idx{};
         const int32_t val = std::stoi(argStr, &idx, 0);
         if (idx == argStr.length()) { return ctx.builder.getInt32(val); }
     } catch (...) {}

@@ -369,9 +369,9 @@ static bool store_wal_replay(AimlStore* s) {
     if (s->wal_fd < 0) { return true; }
     lseek(s->wal_fd, 0, SEEK_SET);
 
-    uint8_t op;
+    uint8_t op{};
     while (read(s->wal_fd, &op, 1) == 1) {
-        int32_t id;
+        int32_t id{};
         if (read(s->wal_fd, &id, 4) != 4) { break; }
         const int32_t idx = id - 1;
 
@@ -957,7 +957,7 @@ static void store_delete_impl(void* store, int32_t id) {
 extern "C" int32_t aiml_db_store_delete(void* store, int32_t id) {
     if (store == nullptr) { return 0; }
     AimlStore* const s = static_cast<AimlStore*>(store);
-    int32_t before;
+    int32_t before{};
     { std::lock_guard<std::mutex> lock(s->mtx); before = s->count; }
     store_delete_impl(store, id);
     std::lock_guard<std::mutex> lock(s->mtx);
@@ -1727,14 +1727,14 @@ static void kv_wal_replay_fd(AimlKv* kv) {
     lseek(kv->wal_fd, (off_t)sizeof(AimlKvWalHeader), SEEK_SET);
     off_t last_good_pos = (off_t)sizeof(AimlKvWalHeader);
     while (true) {
-        uint8_t op;
+        uint8_t op{};
         if (read(kv->wal_fd, &op, 1) != 1) { break; }
-        uint32_t key_len;
+        uint32_t key_len{};
         if (read(kv->wal_fd, &key_len, 4) != 4) { break; }
         std::string key(key_len, '\0');
         if (static_cast<uint32_t>(read(kv->wal_fd, key.data(), key_len)) != key_len) { break; }
         if (op == KV_WAL_SET || op == KV_WAL_SET_BLOB) {
-            uint32_t val_bytes;
+            uint32_t val_bytes{};
             if (read(kv->wal_fd, &val_bytes, 4) != 4) { break; }
             off_t value_offset = lseek(kv->wal_fd, 0, SEEK_CUR);
             if (op == KV_WAL_SET_BLOB) { kv->blob_only = true; }
@@ -1777,14 +1777,14 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
     size_t last_good = p;
     while (p + 5 <= n) {
         const uint8_t op = base[p];
-        uint32_t key_len;
+        uint32_t key_len{};
         memcpy(&key_len, base + p + 1, 4);
         const size_t key_at = p + 5;
         if (key_len > n - key_at) { break; }   // abgeschnitten
         if (op == KV_WAL_SET || op == KV_WAL_SET_BLOB) {
             const size_t vb_at = key_at + key_len;
             if (vb_at + 4 > n) { break; }
-            uint32_t val_bytes;
+            uint32_t val_bytes{};
             memcpy(&val_bytes, base + vb_at, 4);
             const size_t value_offset = vb_at + 4;
             if (val_bytes > n - value_offset) { break; }
@@ -2180,7 +2180,7 @@ extern "C" void aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, i
         } else {
             kv_decoded_evict(kv, key);
         }
-        int32_t data_len;
+        int32_t data_len{};
         memcpy(&data_len, blob, 4);
         const uint32_t total_blob = static_cast<uint32_t>((4 + data_len));
         if (kv->persistent && kv->wal_fd >= 0) {
@@ -2841,7 +2841,7 @@ static void vec_wal_replay(AimlVecStore* vs) {
     lseek(vs->wal_fd, 0, SEEK_SET);
     const size_t emb_bytes = static_cast<size_t>(vs->dims) * sizeof(float);
     std::vector<float> buf(static_cast<size_t>(vs->dims));
-    uint32_t tag;
+    uint32_t tag{};
     while (read(vs->wal_fd, &tag, 4) == 4) {
         const bool del = (tag & VEC_WAL_DELETE) != 0;
         const uint32_t id_len = tag & ~VEC_WAL_DELETE;
@@ -3015,7 +3015,7 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
         // Replay: each record = [int64 timestamp][elem_size bytes]
         lseek(fd, 0, SEEK_SET);
         std::vector<uint8_t> buf(static_cast<size_t>(elem_size));
-        int64_t ts_val;
+        int64_t ts_val{};
         while (read(fd, &ts_val, sizeof(int64_t)) == (ssize_t)sizeof(int64_t)) {
             const ssize_t n = read(fd, buf.data(), static_cast<size_t>(elem_size));
             if (n != static_cast<ssize_t>(elem_size)) { break; }
@@ -3534,7 +3534,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         std::unordered_map<std::string, size_t> nach_wert;
         sidx_for_each(idx, [&](const std::string& val, const char* key, uint32_t klen) {
             auto it = nach_wert.find(val);
-            size_t at;
+            size_t at{};
             if (it == nach_wert.end()) {
                 at = vals.size();
                 nach_wert.emplace(val, at);

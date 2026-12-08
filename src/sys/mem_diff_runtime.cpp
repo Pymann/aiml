@@ -143,7 +143,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     }
     void* bt[kCaptureFrames + kSkipFrames];
     int32_t n = 0;
-    uint64_t site;
+    uint64_t site{};
 #ifndef __EMSCRIPTEN__
     n = backtrace(bt, kCaptureFrames + kSkipFrames);
     const int32_t start = (n > kSkipFrames) ? kSkipFrames : 0;
@@ -216,7 +216,7 @@ extern "C" void aiml_memdiff_forget(void* ptr) {
 extern "C" long long aiml_memdiff_dump(void) {
     if (enabled_cached() == 0) { return 0; }
     std::vector<Site> snapshot;
-    long long total;
+    long long total{};
     {
         std::lock_guard<std::mutex> lk(g_mtx);
         snapshot.reserve(g_sites.size());

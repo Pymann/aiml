@@ -284,7 +284,7 @@ static void w_u8(std::vector<uint8_t>& b, uint8_t v) {
 }
 
 static void w_i32(std::vector<uint8_t>& b, int32_t v) {
-    uint32_t u;
+    uint32_t u{};
     memcpy(&u, &v, 4);
     b.push_back(static_cast<uint8_t>(( u        & 0xFF)));
     b.push_back(static_cast<uint8_t>(((u >>  8) & 0xFF)));
@@ -306,7 +306,7 @@ static int32_t r_i32(const uint8_t* blob, int32_t& pos, int32_t end) {
               | (static_cast<uint32_t>(blob[pos+2]) << 16)
               | (static_cast<uint32_t>(blob[pos+3]) << 24);
     pos += 4;
-    int32_t v; memcpy(&v, &u, 4); return v;
+    int32_t v{}; memcpy(&v, &u, 4); return v;
 }
 
 // ── Key stride helper ─────────────────────────────────────────────────────────
@@ -621,7 +621,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
 
     case AIML_TD_STRING: {
         const int32_t len = r_i32(blob, pos, end);
-        char* str;
+        char* str = nullptr;
         // Overflow-safe bound (P0.1): NEVER compute pos+len — `len` is blob-controlled
         // and pos+len can signed-overflow, defeating the check → giant aiml_str_alloc /
         // OOB memcpy.  pos<=end holds by construction, so compare against remaining
@@ -1215,12 +1215,12 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
     const AimlTypeNode& n = ns[idx];
     char ind[24]; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } memset(ind, ' ', ni); ind[ni] = 0;
     switch (n.kind) {
-    case AIML_TD_I8:  { int8_t  v; memcpy(&v, data, 1); fprintf(stderr, "%si8=%d\n",  ind, static_cast<int>(v)); break; }
-    case AIML_TD_I16: { int16_t v; memcpy(&v, data, 2); fprintf(stderr, "%si16=%d\n", ind, static_cast<int>(v)); break; }
-    case AIML_TD_I32: { int32_t v; memcpy(&v, data, 4); fprintf(stderr, "%si32=%d\n", ind, v); break; }
-    case AIML_TD_I64: { int64_t v; memcpy(&v, data, 8); fprintf(stderr, "%si64=%lld\n", ind, static_cast<long long>(v)); break; }
+    case AIML_TD_I8:  { int8_t  v{}; memcpy(&v, data, 1); fprintf(stderr, "%si8=%d\n",  ind, static_cast<int>(v)); break; }
+    case AIML_TD_I16: { int16_t v{}; memcpy(&v, data, 2); fprintf(stderr, "%si16=%d\n", ind, static_cast<int>(v)); break; }
+    case AIML_TD_I32: { int32_t v{}; memcpy(&v, data, 4); fprintf(stderr, "%si32=%d\n", ind, v); break; }
+    case AIML_TD_I64: { int64_t v{}; memcpy(&v, data, 8); fprintf(stderr, "%si64=%lld\n", ind, static_cast<long long>(v)); break; }
     case AIML_TD_STRING: {
-        char* str; memcpy(&str, data, sizeof(char*));
+        char* str = nullptr; memcpy(&str, data, sizeof(char*));
         if (str == nullptr) { fprintf(stderr, "%sstr=NULL\n", ind); break; }
         uint32_t magic = 0; memcpy(&magic, str - 8, 4);  // AimlStrHeader {u32 magic; u32 refcount}
         if (magic != AIML_DUMP_STR_MAGIC) {
