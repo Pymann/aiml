@@ -312,7 +312,7 @@ std::string now_iso() {
     struct tm g;
     gmtime_r(&t, &g);
     char buf[32];
-    strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g);
+    static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
     return buf;
 }
 

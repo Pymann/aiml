@@ -6,7 +6,9 @@
 #include "checked_alloc.h"
 
 /* ── Helpers ──────────────────────────────────────────────────────────── */
+namespace {
 static inline float v3len(float x, float y, float z) { return sqrtf(x*x + y*y + z*z); }
+}  // namespace
 
 /* ── vec2 ─────────────────────────────────────────────────────────────── */
 void  aiml_math_vec2_add      (const AimlVec2* a, const AimlVec2* b, AimlVec2* o) { o->x=a->x+b->x; o->y=a->y+b->y; }
@@ -430,10 +432,12 @@ float aiml_math_fmax_list(const float* d, int32_t n) {
 }
 
 /* ── random ───────────────────────────────────────────────────────────── */
+namespace {
 static std::mt19937& aiml_rng() {
     static thread_local std::mt19937 rng(std::random_device{}());
     return rng;
 }
+}  // namespace
 
 extern "C" float aiml_math_random_f32(float lo, float hi) {
     if (hi <= lo) { return lo; }

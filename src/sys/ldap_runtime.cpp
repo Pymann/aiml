@@ -50,8 +50,9 @@ void apply_timeouts(const AimlLdap* h) {
     struct timeval tv;
     tv.tv_sec  = h->timeout_ms / 1000;
     tv.tv_usec = (h->timeout_ms % 1000) * 1000;
-    ldap_set_option(h->ld, LDAP_OPT_NETWORK_TIMEOUT, &tv);
-    ldap_set_option(h->ld, LDAP_OPT_TIMEOUT, &tv);
+    // best effort: without a timeout a call waits for the server as before
+    static_cast<void>(ldap_set_option(h->ld, LDAP_OPT_NETWORK_TIMEOUT, &tv));
+    static_cast<void>(ldap_set_option(h->ld, LDAP_OPT_TIMEOUT, &tv));
 }
 
 void set_err(AimlLdap* h, const char* what, int32_t rc) {
@@ -71,8 +72,14 @@ extern "C" void* aiml_ldap_open(const char* url) {
     int32_t rc = ldap_initialize(&h->ld, url);
     if (rc != LDAP_SUCCESS || h->ld == nullptr) { delete h; return nullptr; }
     int32_t version = LDAP_VERSION3;
-    ldap_set_option(h->ld, LDAP_OPT_PROTOCOL_VERSION, &version);
-    ldap_set_option(h->ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF);
+    // LDAPv3 is required for StartTLS and SASL; following referrals would send the
+    // bind credentials to whatever server a referral names.
+    if (ldap_set_option(h->ld, LDAP_OPT_PROTOCOL_VERSION, &version) != LDAP_OPT_SUCCESS ||
+        ldap_set_option(h->ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF) != LDAP_OPT_SUCCESS) {
+        static_cast<void>(ldap_unbind_ext_s(h->ld, nullptr, nullptr));
+        delete h;
+        return nullptr;
+    }
     apply_timeouts(h);
     return h;
 }

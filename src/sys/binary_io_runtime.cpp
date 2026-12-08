@@ -134,6 +134,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
 
 /* ── helpers for AimlBinBuffer ─────────────────────────────────────────────── */
 
+namespace {
 static AimlBinBuffer* aiml_binbuf_alloc(int32_t n) {
     AimlBinBuffer* const b = static_cast<AimlBinBuffer*>(malloc(sizeof(AimlBinBuffer)));
     if (b == nullptr) { return nullptr; }
@@ -145,6 +146,7 @@ static AimlBinBuffer* aiml_binbuf_alloc(int32_t n) {
     b->write_idx = 0;
     return b;
 }
+}  // namespace
 
 extern "C" void aiml_io_buf_free(AimlBinBuffer* buf) {
     if (buf == nullptr) { return; }
@@ -166,7 +168,9 @@ extern "C" AimlBinBuffer* aiml_io_read_bytes(void* f, int32_t n) {
 }
 
 /* AimlListRaw layout: { int32_t size, int32_t capacity, void** data } */
+namespace {
 typedef struct { int32_t size; int32_t capacity; void* data; } AimlListRaw;
+}  // namespace
 
 /*
  * Fill an AIML list<f32> alloca with n floats read from f.

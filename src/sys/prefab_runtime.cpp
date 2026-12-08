@@ -5784,7 +5784,7 @@ static void scene_frame_prologue(void) {
      * shaders read this via `uniform float u_time;`. */
     {
         struct timespec ts;
-        clock_gettime(CLOCK_MONOTONIC, &ts);
+        static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &ts));
         const double now = static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) * 1e-9;
         if (g_scene->t_start_sec == 0.0) { g_scene->t_start_sec = now; }
         g_scene->u_time = static_cast<float>((now - g_scene->t_start_sec));

@@ -81,6 +81,7 @@ extern "C" const char* aiml_rt_rpc_phase(void) {
  * WASM: emscripten_get_callstack gives a mixed JS+wasm trace (needs -g for
  * names).  Native: fall back to a plain marker line.  Shipped to the browser
  * log-bridge via stderr. */
+namespace {
 static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t waited_ms) {
 #if defined(__EMSCRIPTEN__)
     char buf[4096];
@@ -98,11 +99,13 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
 /* ── Debug logging (AIML_DEBUG=1 env var) ─────────────────────────────────── */
 
 static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
+}  // namespace
 #define AIML_DBG(fmt, ...) do { if (g_aiml_debug) fprintf(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while(0)
 
 /* ── Crash handler (auto-installed via constructor) ──────────────────────── */
 
 #ifndef __EMSCRIPTEN__
+namespace {
 static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     char msg[256];
     int32_t n = snprintf(msg, sizeof(msg),
@@ -125,7 +128,7 @@ static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     static_cast<void>(fsync(STDERR_FILENO));
     struct sigaction sa = {};
     sa.sa_handler = SIG_DFL;
-    sigaction(sig, &sa, nullptr);
+    static_cast<void>(sigaction(sig, &sa, nullptr));
     raise(sig);
 }
 
@@ -135,14 +138,16 @@ static void aiml_install_crash_handler() {
     sa.sa_sigaction = aiml_crash_handler;
     sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
     static_cast<void>(sigemptyset(&sa.sa_mask));
-    sigaction(SIGSEGV, &sa, nullptr);
-    sigaction(SIGABRT, &sa, nullptr);
-    sigaction(SIGBUS,  &sa, nullptr);
+    static_cast<void>(sigaction(SIGSEGV, &sa, nullptr));
+    static_cast<void>(sigaction(SIGABRT, &sa, nullptr));
+    static_cast<void>(sigaction(SIGBUS,  &sa, nullptr));
 }
+}  // namespace
 #endif // !__EMSCRIPTEN__
 
 /* ── Internal structs ─────────────────────────────────────────────────────── */
 
+namespace {
 enum MirrorTransportType : int32_t { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
 
 struct AimlMirrorTransport {
@@ -150,6 +155,7 @@ struct AimlMirrorTransport {
     int32_t   tcp_fd  = -1;
     void* ws_ptr  = nullptr;   /* AimlWs* */
 };
+}  // namespace
 
 struct AimlMirrorPeer {
     AimlMirrorTransport transport;
@@ -164,6 +170,7 @@ struct AimlMirrorPeer {
     char    dead_reason[96] = {0};   /* a copy, not a pointer: the reason may come from a stack buffer */
 };
 
+namespace {
 struct AimlMirrorRegistered {
     void*    obj_ptr  = nullptr;
     int64_t  obj_size = 0;
@@ -193,6 +200,7 @@ struct AimlMirrorRegistered {
     };
     std::vector<RpcMethod> rpc;
 };
+}  // namespace
 
 struct AimlMirrorEvent {
     const char*     type    = nullptr;
@@ -243,7 +251,9 @@ struct AimlMirrorSession {
 };
 
 /* spec/44_5 §7.1: object → session for automatic object RPCs (an object routes in ONE session). */
+namespace {
 static std::mutex g_rpc_obj_mu;
+}  // namespace
 static std::unordered_map<void*, AimlMirrorSession*> g_rpc_obj_session;
 static void rpc_obj_forget(void* obj, const AimlMirrorSession* s) {
     std::lock_guard<std::mutex> lk(g_rpc_obj_mu);
@@ -262,6 +272,7 @@ static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* 
 
 /* ── URL parsing ──────────────────────────────────────────────────────────── */
 
+namespace {
 struct ParsedUrl {
     MirrorTransportType type;
     std::string host;
@@ -313,6 +324,7 @@ static bool tcp_readable(int32_t fd) {
     struct timeval tv = {0, 0};
     return select(fd + 1, &fds, nullptr, nullptr, &tv) == 1;
 }
+}  // namespace
 
 
 
@@ -326,6 +338,7 @@ static bool tcp_readable(int32_t fd) {
 #define PKT_HELLO      0x06
 
 #define AIML_RPC_VERSION 3                                /* highest RPC protocol we speak */
+namespace {
 static const size_t kMaxRpcFrame   = static_cast<size_t>(8) << 20;    /* spec/44_5 §10: max RPC / object payload */
 static const size_t kMaxPacket     = kMaxRpcFrame + 512; /* + headers / method name */
 static const size_t kMaxTxBacklog  = static_cast<size_t>(64) << 20;   /* unsent bytes per peer before disconnect */
@@ -338,6 +351,7 @@ static uint32_t read_u32_le(const uint8_t* p) {
 }
 static void write_i32_le(uint8_t* p, int32_t v) { write_u32_le(p, static_cast<uint32_t>(v)); }
 static int32_t read_i32_le(const uint8_t* p)    { return static_cast<int32_t>(read_u32_le(p)); }
+}  // namespace
 
 /* ── Transport send/recv ──────────────────────────────────────────────────── */
 
@@ -419,12 +433,14 @@ struct RpcFields {
     const uint8_t* blob = nullptr;  uint32_t blob_len = 0;
 };
 
+namespace {
 static uint64_t read_u64_le(const uint8_t* p) {
     return static_cast<uint64_t>(read_u32_le(p)) | (static_cast<uint64_t>(read_u32_le(&p[4])) << 32);
 }
 static void write_u64_le(uint8_t* p, uint64_t v) {
     write_u32_le(p, static_cast<uint32_t>(v)); write_u32_le(&p[4], static_cast<uint32_t>((v >> 32)));
 }
+}  // namespace
 
 /* Validate a complete RPC packet (v2 or v3) of exactly len bytes; fills f on success. */
 static bool mirror_parse_rpc(const uint8_t* d, size_t len, RpcFields& f) {
@@ -539,10 +555,12 @@ static void send_unregister_pkt(AimlMirrorSession* s, int32_t net_id, AimlMirror
 
 /* spec/44_5 §10 test hook (optional, production code): while the file named by
  * AIML_MIRROR_TEST_HOLD_DELTA does not exist, outgoing DELTAs are held per peer, in order. */
+namespace {
 static bool delta_hold_active() {
     static const char* path = getenv("AIML_MIRROR_TEST_HOLD_DELTA");
     return path != nullptr && *path != 0 && access(path, F_OK) != 0;
 }
+}  // namespace
 
 static void flush_held_deltas(AimlMirrorPeer* peer) {
     while (!peer->held_deltas.empty()) {
@@ -560,6 +578,7 @@ static void send_delta_bytes(AimlMirrorPeer* peer, const std::vector<uint8_t>& p
 
 /* Encode a typed registration as a DELTA format 2 blob ([len][magic][fp][fields]); the caller
  * owns the returned blob.  nullptr if encoding fails or the blob exceeds the frame limit. */
+namespace {
 static char* encode_delta_blob(const AimlMirrorRegistered* reg, size_t* blob_len) {
     char* const blob = aiml_ser_encode_wire(reg->obj_ptr, reg->ser_nodes, reg->ser_n);
     if (blob == nullptr) { return nullptr; }
@@ -605,6 +624,7 @@ static void remember_sent(AimlMirrorRegistered* reg, char* blob, size_t len) {
     }
     memcpy(reg->shadow, reg->obj_ptr, static_cast<size_t>(reg->obj_size));
 }
+}  // namespace
 
 /* Send the current state to a single peer.  Does NOT update the shadow. */
 static void send_delta_to_peer(AimlMirrorPeer* peer, AimlMirrorRegistered* reg) {
@@ -622,6 +642,7 @@ static void send_delta_pkt(AimlMirrorSession* s, AimlMirrorRegistered* reg, cons
 }
 
 /* spec/44_5 §10: complete, bounded, transactional apply; the replica changes only on success. */
+namespace {
 static int32_t apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob, size_t len) {
     if (reg->obj_ptr == nullptr || reg->obj_size <= 0 || reg->ser_nodes == nullptr || reg->ser_n <= 0) {
         return reg->last_decode_error = -1;
@@ -635,6 +656,7 @@ static int32_t apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob,
     if (reg->shadow != nullptr) { memcpy(reg->shadow, reg->obj_ptr, static_cast<size_t>(reg->obj_size)); }
     return 0;
 }
+}  // namespace
 
 /* Remove a registration from every lookup and free what the session allocated for it.  The
  * object and its fields belong to the AIML caller (spec/44_5 §4: the session borrows). */
@@ -813,26 +835,28 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
 /* Peer address → string, any family.  A dual-stack listener (spec/32_4 §1.1)
  * delivers IPv4 peers as V4-MAPPED (::ffff:a.b.c.d); unwrap those so bans and
  * rate-limit keys stay comparable with the dotted form stored elsewhere. */
+namespace {
 static std::string mirror_peer_ip(const struct sockaddr* sa) {
     char buf[INET6_ADDRSTRLEN] = {0};
     if (sa == nullptr) { return std::string(); }
     if (sa->sa_family == AF_INET) {
         const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-        inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf));
+        static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
     } else if (sa->sa_family == AF_INET6) {
         const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
         if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
             struct in_addr v4{};
             memcpy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
-            inet_ntop(AF_INET, &v4, buf, sizeof(buf));
+            static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
         } else {
-            inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf));
+            static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
         }
     } else {
         // No other case.
     }
     return std::string(buf);
 }
+}  // namespace
 
 static void mirror_send_hello(AimlMirrorPeer* peer) {
     uint8_t pkt[6] = {0, 0, 0, 0, PKT_HELLO, AIML_RPC_VERSION};
@@ -1031,6 +1055,7 @@ static AimlMirrorSession* mirror_make_session() {
 
 // Shared listen implementation. For a wss:// URL, cert+key (PEM paths) are
 // required — the WSS server needs a certificate to complete a TLS handshake.
+namespace {
 static void* mirror_listen_impl(const char* url, int32_t max_peers,
                                 const char* cert, const char* key) {
     ParsedUrl pu = mirror_parse_url(url);
@@ -1110,6 +1135,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
 
     return s;
 }
+}  // namespace
 
 void* aiml_mirror_listen(const char* url) {
     return mirror_listen_impl(url, 64, nullptr, nullptr);
@@ -1405,11 +1431,13 @@ void aiml_mirror_session_unregister(void* session, void* obj) {
 
 /* ── Typed registration ───────────────────────────────────────────────────── */
 
+namespace {
 static bool typed_syncable(const AimlTypeNode* nodes, int32_t n_nodes) {
     if (aiml_ser_wire_syncable(nodes, n_nodes) != 0) { return true; }
     fprintf(stderr, "[mirror] register: model has a recursive or resource field and cannot be synchronized\n");
     return false;
 }
+}  // namespace
 
 int32_t aiml_mirror_session_register_typed(void* session, void* obj, int64_t obj_size,
                                             const AimlTypeNode* nodes, int32_t n_nodes) {
@@ -1607,10 +1635,12 @@ void aiml_mirror_session_set_sync_mode(void* session, void* obj, const char* mod
 }
 
 /* spec/44_5 §7.1: attach the class's rpc table (compiler-emitted) to a registered object. */
+namespace {
 struct AimlRpcTableEntry {
     const char* method; const AimlTypeNode* nodes; int32_t n_nodes; int64_t args_size;
     void (*thunk)(void*, void*);
 };
+}  // namespace
 void aiml_mirror_session_set_rpc_table(void* session, void* obj, const void* table, int32_t count) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
     if (s == nullptr || obj == nullptr || table == nullptr || count <= 0) { return; }
@@ -1637,11 +1667,13 @@ void aiml_mirror_session_set_rpc_table(void* session, void* obj, const void* tab
     }
 }
 
+namespace {
 static AimlMirrorRegistered::RpcMethod* rpc_find_method(AimlMirrorRegistered* reg, const char* method) {
     if (reg == nullptr || method == nullptr) { return nullptr; }
     for (auto& m : reg->rpc) { if (m.name == method) { return &m; } }
     return nullptr;
 }
+}  // namespace
 
 void aiml_mirror_session_set_rpc_target(void* session, void* obj, const char* method, const char* target) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
@@ -1757,6 +1789,7 @@ static uint64_t rpc_new_request_id(AimlMirrorSession* s) {
     return id;
 }
 
+namespace {
 static std::vector<uint8_t> rpc_build_v2(int32_t target, const char* method, uint8_t arg_kind,
                                          int32_t arg_i32, const uint8_t* blob, uint32_t blob_len) {
     const size_t mlen = strlen(method);
@@ -1793,6 +1826,7 @@ static std::vector<uint8_t> rpc_build_v3(int32_t object_id, uint8_t kind, uint64
     if (blob_len != 0 && blob) { memcpy(pkt.data() + o + 9, blob, blob_len); }
     return pkt;
 }
+}  // namespace
 
 /* Send one RPC.  Routing (spec/44_5 §7, AP3): a client sends to the server only; the host sends
  * to `target` (> 0: exactly that peer — an unknown id sends nothing; 0: explicit broadcast).
@@ -1838,6 +1872,7 @@ static int32_t mirror_send_rpc_any(AimlMirrorSession* s, int32_t target, uint8_t
 }
 
 /* Encode a typed payload with the RPC fingerprint header; returns malloc'd blob or null. */
+namespace {
 static char* rpc_encode(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes, uint32_t* total) {
     const int32_t prev_rpc = aiml_ser_set_rpc(1);
     char* const blob = aiml_ser_encode(obj, nodes, n_nodes);
@@ -1846,6 +1881,7 @@ static char* rpc_encode(const void* obj, const AimlTypeNode* nodes, int32_t n_no
     *total = static_cast<uint32_t>(read_i32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
     return blob;
 }
+}  // namespace
 
 /* ── automatic object RPCs (spec/44_5 §7.1) ─────────────────────────────── */
 
@@ -1860,6 +1896,7 @@ static void rpc_send_object_call(AimlMirrorSession* s, int32_t net_id, const cha
     }
 }
 
+namespace {
 static void rpc_execute(const AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMethod* m,
                         const uint8_t* blob, uint32_t len) {
     if (reg->obj_ptr == nullptr || m->thunk == nullptr || m->args_size <= 0) { return; }
@@ -1874,6 +1911,7 @@ static void rpc_execute(const AimlMirrorRegistered* reg, AimlMirrorRegistered::R
     aiml_ser_free_decoded(args, m->nodes, m->n_nodes);
     free(args);
 }
+}  // namespace
 
 static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* from, int32_t net_id, const RpcFields& f) {
     auto it = s->by_net_id.find(net_id);

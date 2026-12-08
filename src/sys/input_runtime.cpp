@@ -57,7 +57,9 @@ float aiml_input_event_delta_y(void* ev) { return ev != nullptr ? (static_cast<A
 /* ══════════════════════════════════════════════════════════════════════════ */
 
 /* Shared limits — referenced by both desktop and emscripten branches. */
+namespace {
 static constexpr int32_t AIML_MAX_KEYS     = 400;    /* GLFW_KEY_LAST + ~50 spare */
+}  // namespace
 static constexpr int32_t AIML_MAX_MOUSE    = 8;
 static constexpr int32_t AIML_MAX_GAMEPADS = 4;
 
@@ -246,6 +248,7 @@ static int32_t key_name_to_glfw(const char* name) {
 }
 
 /* Reverse: GLFW code → canonical AIML key name */
+namespace {
 static const char* glfw_key_to_name(int32_t key) {
     if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
         static char single[2] = {};
@@ -314,6 +317,7 @@ static const char* glfw_key_to_name(int32_t key) {
     default:                     return "";
     }
 }
+}  // namespace
 
 static bool curr_key_active(const char* name) {
     if (!g_input) { return false; }
@@ -332,6 +336,7 @@ static bool curr_key_active(const char* name) {
 }
 
 /* Latched edge (press_latch / release_latch) for a key name, aliases cover both physical keys. */
+namespace {
 static bool key_latched(const char* name, const uint8_t* latch) {
     if (g_input == nullptr) { return false; }
     if (strcmp(name,"Shift")==0) { return latch[GLFW_KEY_LEFT_SHIFT] != 0   || latch[GLFW_KEY_RIGHT_SHIFT] != 0; }
@@ -479,6 +484,7 @@ static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
         ds.active = false;
     }
 }
+}  // namespace
 
 /* ── Input injection (spec/44_0 §8) ─────────────────────────────────────────
  *
@@ -529,6 +535,7 @@ extern "C" void aiml_input_post_mouse_up_pending(int32_t btn) {
  * 2026-11-15).  For keys there is no cancel channel as for the mouse, so
  * the focus loss is reported as a RELEASE -- the lesser evil, because whoever
  * tracks "held" from edges would otherwise hang without any event at all. */
+namespace {
 static void release_keys_on_focus_loss(void) {
     if (g_input == nullptr) { return; }
     for (int32_t k = 0; k < AIML_MAX_KEYS; k++) {
@@ -553,6 +560,7 @@ static void glfw_focus_cb(GLFWwindow* /*w*/, int focused) {
     }
     release_keys_on_focus_loss();
 }
+}  // namespace
 
 extern "C" void aiml_input_post_touch_cancel(void) {
     if (g_input == nullptr) { return; }
@@ -792,6 +800,7 @@ extern "C" void aiml_input_clipboard_set(const char* s) {
 }
 
 /* Single per-frame consume slot for a key name (aliases → their left key). */
+namespace {
 static int32_t consume_slot_for(const char* name) {
     if (name == nullptr) { return -1; }
     if (strcmp(name,"Shift")==0) { return GLFW_KEY_LEFT_SHIFT; }
@@ -801,6 +810,7 @@ static int32_t consume_slot_for(const char* name) {
     if (k < 0 || k >= AIML_MAX_KEYS) { return -1; }
     return k;
 }
+}  // namespace
 /* key_pressed_once: rising edge, but consumed on first read per frame — so a
  * handler polled multiple times per frame (e.g. from render() called after each
  * action) fires exactly ONCE per physical press.  Use for edge-triggered actions

@@ -25,6 +25,7 @@ extern "C" void  aiml_map_handle_incref(void*);
 extern "C" void  aiml_buffer_handle_incref(void*);
 
 // spec/61 Class 5: mirror of ChanImpl's __aiml_chan_struct (chan_impl.cpp) — keep in lockstep.
+namespace {
 struct AimlChanBlock {
     char    mutex[40]; char cond_put[48]; char cond_get[48];
     int64_t capacity;
@@ -35,6 +36,7 @@ struct AimlChanBlock {
     char    cond_taken[48];
     int64_t rc;
 };
+}  // namespace
 extern "C" void  aiml_hashmap_retain(void* h);
 extern "C" void  aiml_hashmap_release(void* h);
 extern "C" void* aiml_hashmap_clone(void* h);
@@ -54,7 +56,9 @@ extern "C" void aiml_chan_release(void* ch) {
     free(c);
 }
 // spec/61 Class 4: thread_handle {i64 tid, i8 joined, i8 detached} — an unjoined thread is detached.
+namespace {
 struct AimlThreadHandle { int64_t tid; int8_t joined; int8_t detached; };
+}  // namespace
 extern "C" void aiml_thread_handle_drop(void* h) {
     if (h == nullptr) { return; }
     auto* const t = static_cast<AimlThreadHandle*>(h);
@@ -68,6 +72,7 @@ extern "C" void aiml_thread_handle_drop(void* h) {
 // the pointer is touched at all.  Without this a reader accesses an address
 // that a long-finished process wrote (measured in datacreatures:
 // SIGSEGV when reading a months-old KV store).
+namespace {
 static uint64_t aiml_proc_stamp() {
     static const uint64_t stamp = [] {
         uint64_t mix = (uint64_t)(uintptr_t)&errno;                 // ASLR
@@ -105,8 +110,10 @@ static thread_local std::unordered_set<const void*>* g_fre_seen = nullptr;
 
 /* ── Debug logging (AIML_DEBUG=1 env var) ─────────────────────────────────── */
 static int32_t g_aiml_ser_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
+}  // namespace
 #define SER_DBG(fmt, ...) do { if (g_aiml_ser_debug) fprintf(stderr, "[ser-DBG] " fmt "\n", ##__VA_ARGS__); } while(0)
 // Depth-limited: only log STRUCT field traces up to depth 3 to avoid noise.
+namespace {
 static thread_local int32_t g_ser_depth = 0;
 
 // ── Schema-Format-Guard ──────────────────────────────────────────────────────
@@ -125,11 +132,13 @@ static const uint32_t AIML_SER_MAGIC = 0xA1F5C0DEU;
 // spec/44_5: typed-RPC payload header [RPC_MAGIC][rpc_fp] — structural, layout-independent type check.
 static const uint32_t AIML_RPC_MAGIC = 0xA1F5C0DFU;
 static thread_local bool g_ser_rpc = false;
+}  // namespace
 extern "C" int32_t aiml_ser_set_rpc(int32_t on) {
     const int32_t prev = g_ser_rpc ? 1 : 0;
     g_ser_rpc = (on != 0);
     return prev;
 }
+namespace {
 static int32_t g_ser_noguard = (getenv("AIML_SER_NOGUARD") != nullptr) ? 1 : 0;
 
 // The guard is OPT-IN per operation via this thread-local flag — enabled ONLY by
@@ -139,6 +148,7 @@ static int32_t g_ser_noguard = (getenv("AIML_SER_NOGUARD") != nullptr) ? 1 : 0;
 // different import sets legitimately produce different node arrays and must still
 // interoperate without a fingerprint check.
 static thread_local bool g_ser_guard = false;
+}  // namespace
 // Returns the PREVIOUS value so callers can save/restore (nesting-safe RAII).
 extern "C" int32_t aiml_ser_set_guard(int32_t on) {
     const int32_t prev = g_ser_guard ? 1 : 0;
@@ -151,6 +161,7 @@ extern "C" int32_t aiml_ser_set_guard(int32_t on) {
 // those are positions in the flat node array and depend on the compilation
 // context (import set, type count), so hashing them would make the same logical
 // struct fingerprint differently across processes/builds → false mismatches.
+namespace {
 static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
                              int32_t idx, uint32_t& h, int32_t depth) {
     if (idx < 0 || idx >= n || depth > 64) { h = (h ^ 0xDEADBEEFU) * 16777619U; return; }
@@ -223,6 +234,7 @@ static uint32_t aiml_ser_schema_fp(const AimlTypeNode* nodes, int32_t n_nodes) {
     aiml_ser_fp_walk(nodes, n_nodes, 0, h, 0);   // root node is always index 0
     return h;
 }
+}  // namespace
 
 // spec/31 §6.10: the same value, handed out.  The KV registry needs
 // it to check a second open against the first.
@@ -280,6 +292,7 @@ static_assert(sizeof(SerBuffer) == 20, "SerBuffer size mismatch (32-bit) — che
 
 // ── Write helpers (little-endian) ─────────────────────────────────────────────
 
+namespace {
 static void w_u8(std::vector<uint8_t>& b, uint8_t v) {
     b.push_back(v);
 }
@@ -327,15 +340,18 @@ static int32_t key_stride(int32_t key_idx, const AimlTypeNode* ns, int32_t nn) {
 // ── spec/61 §5.1 runtime type-descriptor registry (AIML_TD_PTR_REF, recursive ptr<T>) ─────────
 struct AimlTypeReg { const AimlTypeNode* nodes; int32_t n; int32_t size; };
 static std::vector<AimlTypeReg> g_type_registry;
+}  // namespace
 extern "C" void aiml_ser_register_type(int32_t id, const AimlTypeNode* nodes, int32_t n, int32_t size) {
     if (id < 0) { return; }
     if (static_cast<size_t>(id) >= g_type_registry.size()) { g_type_registry.resize(static_cast<size_t>(id) + 1, AimlTypeReg{nullptr, 0, 0}); }
     g_type_registry[static_cast<size_t>(id)] = AimlTypeReg{ nodes, n, size };
 }
+namespace {
 static const AimlTypeReg* aiml_ser_lookup_type(int32_t id) {
     if (id < 0 || static_cast<size_t>(id) >= g_type_registry.size() || g_type_registry[static_cast<size_t>(id)].nodes == nullptr) { return nullptr; }
     return &g_type_registry[static_cast<size_t>(id)];
 }
+}  // namespace
 
 // ── Forward declarations ──────────────────────────────────────────────────────
 
@@ -358,6 +374,7 @@ extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc);  // AI
 // (idx/kind/offset + value) so the corrupt field is named, and SKIPS it (free: skip; encode: emit
 // empty) so the server keeps running instead of segfaulting. Off by default → no behaviour change.
 // See memory endphase-crash-nested-free.
+namespace {
 static bool ser_fre_guard() {
     static int32_t on = -1;
     if (on < 0) { const char* const e = getenv("AIML_SER_FRE_GUARD"); on = (e != nullptr && *e != 0 && *e != '0') ? 1 : 0; }
@@ -365,6 +382,7 @@ static bool ser_fre_guard() {
 }
 static inline bool ser_size_bad(long sz)  { return sz < 0 || sz > (1L << 24); }        // >16M elems = impossible
 static inline bool ser_ptr_bad(const void* p) { return p != nullptr && reinterpret_cast<uintptr_t>(p) < 0x1000; } // near-null garbage
+}  // namespace
 
 // ── Encode (recursive) ────────────────────────────────────────────────────────
 
@@ -1140,6 +1158,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
 // counterpart to `fre` (which decrefs). Used by aiml_ser_retain after a struct bit-copy so a
 // `store: [ref<Model>, view]` shares the source's heap instead of aliasing it unbalanced (which
 // double-freed) or deep-copying it (which §7 forbids — deep independence is `clone`).
+namespace {
 static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) {
     if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
@@ -1186,6 +1205,7 @@ static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         break;
     }
 }
+}  // namespace
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -1211,6 +1231,7 @@ extern "C" int32_t aiml_ser_encoded_size(const void*         obj,
 // reported as **INVALID** instead of crashing the dump.  For hunting WASM decode
 // corruption.  Bound to `sys.dump(model)`.
 #define AIML_DUMP_STR_MAGIC 0x5354524EU   // "STRN" — matches string_runtime.cpp
+namespace {
 static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, int32_t nn, int32_t depth) {
     if (data == nullptr || idx < 0 || idx >= nn || depth > 10) { return; }
     const AimlTypeNode& n = ns[idx];
@@ -1273,6 +1294,7 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
     default: fprintf(stderr, "%skind=%d (unhandled)\n", ind, n.kind); break;
     }
 }
+}  // namespace
 
 extern "C" void aiml_ser_dump(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes) {
     if (obj == nullptr || nodes == nullptr || n_nodes <= 0) { fprintf(stderr, "[dump] (null obj/nodes)\n"); return; }
@@ -1362,6 +1384,7 @@ extern "C" void aiml_ser_deep_copy_replace(void*               dst,
 // redirected to that object's clone in a second phase. `weakFixups` records each weak slot to
 // redirect; `finishWeakCloneRefs` runs once after the whole walk (the target may be cloned AFTER
 // the weak slot is visited — a one-pass memo lookup is insufficient, round4 §2).
+namespace {
 struct WeakCloneFixup { uint8_t* destinationSlot; const void* originalTarget; };
 struct CloneContext {
     std::unordered_map<const void*, void*> ownedMemo;   // owned src → clone (DAG/cycle memo)
@@ -1628,6 +1651,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
     }
     }
 }
+}  // namespace
 
 extern "C" void aiml_clone_deep(void*               dst,
                                 const void*         src,
@@ -1719,9 +1743,11 @@ extern "C" char* aiml_ser_encode_wire(const void* obj, const AimlTypeNode* nodes
     return aiml_ser_encode(obj, nodes, n_nodes);
 }
 
+namespace {
 static uint32_t wire_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
 }
+}  // namespace
 
 extern "C" int32_t aiml_ser_decode_delta_tx(const char* blob, size_t len, void* out, size_t out_size,
                                         const AimlTypeNode* nodes, int32_t n_nodes) {
@@ -1814,6 +1840,7 @@ extern "C" int32_t aiml_ser_decode(const char*         blob,
 // next `.len` would deref null → SIGSEGV. This walker re-establishes the invariant: allocate an EMPTY
 // handle for each null LIST_PTR/MAP_PTR/BUFFER_PTR field (recursing through inline STRUCTs). ptr<T>/
 // model fields legitimately stay null (not "always live"), so they are left untouched.
+namespace {
 static void initEmptyContainers(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) {
     if (idx < 0 || idx >= nn) { return; }
     const AimlTypeNode& n = ns[idx];
@@ -1842,6 +1869,7 @@ static void initEmptyContainers(int32_t idx, const AimlTypeNode* ns, int32_t nn,
     default: break;   // ptr/model/scalar fields: null is a valid state, nothing to init
     }
 }
+}  // namespace
 
 extern "C" void aiml_ser_init_empty_containers(void*               obj,
                                                const AimlTypeNode* nodes,

@@ -37,6 +37,7 @@
 
 /* ── Internal window struct ──────────────────────────────────────────────── */
 
+namespace {
 struct AimlWindow {
 #if defined(__EMSCRIPTEN__)
     char canvas_id[64];
@@ -71,7 +72,9 @@ static AimlWindow*  g_win          = nullptr;
 /* spec/43_5 §8 wake reasons since the last wait_events: 1 input, 2 resize/expose,
  * 4 focus/visibility, 8 close. */
 static std::atomic<int32_t> g_evt_flags{0};
+}  // namespace
 extern "C" void aiml_engine_note_event(int32_t flag) { g_evt_flags.fetch_or(flag); }
+namespace {
 static void       (*g_input_update)(void) = nullptr;
 
 /* ── Helper: get current time in seconds ─────────────────────────────────── */
@@ -105,6 +108,7 @@ static void limit_frame(AimlWindow* win) {
     (void)win;
 #endif
 }
+}  // namespace
 
 /* ── Window creation ─────────────────────────────────────────────────────── */
 
@@ -373,6 +377,7 @@ void aiml_engine_set_vsync(int32_t on) {
 
 /* ── Game loop ───────────────────────────────────────────────────────────── */
 
+namespace {
 static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(void)) {
     const double now = now_sec();
     const float  raw = static_cast<float>((now - win->last_time));
@@ -397,6 +402,7 @@ static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(v
     render();
     if (g_input_update != nullptr) { g_input_update(); }
 }
+}  // namespace
 
 /* ── Render-loop watchdog heartbeat ──────────────────────────────────────────
  * aiml_rt_bump_frame() is called at the top of every web frame.  A JS-side

@@ -187,8 +187,7 @@ void* aiml_bytes_read_file(const char* path) {
     if (f == nullptr) { return make_hdr(nullptr, 0); }
     if (fseek(f, 0, SEEK_END) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     const long len = ftell(f);
-    if (len < 0 || len > INT32_MAX) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
-    fseek(f, 0, SEEK_SET);
+    if (len < 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     BufHdr* const h = make_hdr(nullptr, len);
     if (h != nullptr && h->data && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
         free(h->data); h->data = nullptr; h->size = 0; h->capacity = 0; h->write_idx = 0;

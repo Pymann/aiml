@@ -16,6 +16,7 @@
 
 /* ── Internal structs ─────────────────────────────────────────────────────── */
 
+namespace {
 struct AimlAudioEngine {
     ma_engine engine;
     bool      initialized;
@@ -45,6 +46,7 @@ static void aiml_audio_ensure_init() {
     }
     g_audio.initialized = true;
 }
+}  // namespace
 
 /* ── Engine lifecycle ─────────────────────────────────────────────────────── */
 
@@ -118,8 +120,10 @@ void* aiml_audio_create_group(void) {
 
 /* ── audio_sound: helpers ─────────────────────────────────────────────────── */
 
+namespace {
 static inline AimlAudioSound* snd(void* p) { return static_cast<AimlAudioSound*>(p); }
 static inline bool snd_ok(void* p) { return p != nullptr && snd(p)->initialized; }
+}  // namespace
 
 /* ── audio_sound: playback control ───────────────────────────────────────── */
 
@@ -248,7 +252,9 @@ void aiml_audio_sound_set_directional_attenuation(void* p, float factor) {
 /* ── audio_group methods ──────────────────────────────────────────────────── */
 
 static inline AimlAudioGroup* grp(void* p) { return static_cast<AimlAudioGroup*>(p); }
+namespace {
 static inline bool grp_ok(void* p) { return p != nullptr && grp(p)->initialized; }
+}  // namespace
 
 void aiml_audio_group_set_volume(void* p, float v) {
     if (!grp_ok(p)) { return; }

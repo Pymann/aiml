@@ -14,7 +14,9 @@
 #include <cstdint>
 #include "checked_alloc.h"
 
+namespace {
 static char* map_strdup(const char* s) { return s != nullptr ? strdup(s) : nullptr; }
+}  // namespace
 
 extern "C" AimlHttpMap* aiml_http_map_new(void) {
     AimlHttpMap* m = static_cast<AimlHttpMap*>(aiml_xcalloc(1, sizeof(AimlHttpMap)));
@@ -26,6 +28,7 @@ extern "C" AimlHttpMap* aiml_http_map_new(void) {
     return m;
 }
 
+namespace {
 static void map_grow(AimlHttpMap* m) {
     const int32_t new_cap = m->capacity * 2;
     m->occupied = static_cast<int8_t*>(realloc(m->occupied, new_cap));
@@ -34,6 +37,7 @@ static void map_grow(AimlHttpMap* m) {
     memset(&m->occupied[m->capacity], 0, new_cap - m->capacity);
     m->capacity = new_cap;
 }
+}  // namespace
 
 extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* val) {
     if (m == nullptr || key == nullptr) { return; }

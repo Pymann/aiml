@@ -513,6 +513,7 @@ const llvm::Module& AIMLCompiler::getModule() const {
 // --prefab-report: format the merged wiring facts (tab-separated records
 // D/I/S/C, see checkPrefabUsage) into a per-prefab report and print to stdout.
 // The report is the deliverable, so it goes to std::cout, not the logger.
+namespace {
 static void printPrefabReport(const std::vector<std::string>& rawLines,
                               const std::string& entry,
                               const std::string& filter) {
@@ -871,6 +872,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     os << "=============================================================\n";
     std::cout << os.str() << std::endl;
 }
+}  // namespace
 
 // ── installImportResolver ────────────────────────────────────────────────────
 // The import callback for one compile: resolves the path (project-relative,
@@ -1133,6 +1135,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
 // exactly at the character; with it the line can be fetched and the cause named.
 // The search is purely lexical and also hits data in quotation marks -- that is
 // harmless here, because it only explains a failure that is ALREADY certain.
+namespace {
 static std::string bareOpKeyHint(const std::string& filename, const YAML::Exception& e) {
     if (e.mark.line < 0) { return ""; }
     std::ifstream in(filename);
@@ -1156,6 +1159,7 @@ static double phaseNowMs() {
     return std::chrono::duration<double, std::milli>(
                std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+}  // namespace
 
 // F70-90 — tab-separated on STDERR, because stdout belongs to the compiled program
 // (and under --check to the diagnostics).  Under --parse-only the phases
@@ -3944,6 +3948,7 @@ namespace fs = std::filesystem;
 
 // ── JIT import cache (spec/37 §3) ────────────────────────────────────────────
 
+namespace {
 static std::string sha256Hex(llvm::StringRef data) {
     auto digest = llvm::SHA256::hash(llvm::arrayRefFromStringRef(data));
     return llvm::toHex(digest, /*LowerCase=*/true);
@@ -4066,6 +4071,7 @@ static std::string cacheRevDir(const std::string& compilerPath) {
     dir = own.string();
     return dir;
 }
+}  // namespace
 
 void AIMLCompiler::collectTransitiveImports(const std::string& path,
                                             std::set<std::string>& visited) const {
@@ -4130,6 +4136,7 @@ std::string AIMLCompiler::computeImportCacheKey(const std::string& sourcePath,
     return sha256Hex(keyText.str());
 }
 
+namespace {
 static std::string keyedObjectPath(const std::string& cacheDir,
                                    const std::string& sourcePath,
                                    const std::string& cacheKey) {
@@ -4139,6 +4146,7 @@ static std::string keyedObjectPath(const std::string& cacheDir,
     }
     return cacheDir + "/" + sanitized + "__" + cacheKey.substr(0, 32) + ".o";
 }
+}  // namespace
 
 // Hit iff the keyed object exists: the file name carries the key (spec/37 §3).
 bool AIMLCompiler::checkCache(const std::string& sourcePath,

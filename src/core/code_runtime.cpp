@@ -24,6 +24,7 @@
 
 // ── Internal struct mirrors ───────────────────────────────────────────────────
 
+namespace {
 struct AimlList {
     int32_t size;
     int32_t capacity;
@@ -55,6 +56,7 @@ static void aiml_list_push_borrow(AimlList* l, char* s) {
     }
     l->data[l->size] = s; ++l->size;  // borrowed pointer; caller keeps ownership
 }
+}  // namespace
 
 // ── Public C API ──────────────────────────────────────────────────────────────
 extern "C" {

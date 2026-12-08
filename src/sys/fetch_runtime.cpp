@@ -21,10 +21,13 @@
 #include <string>
 
 // Status of the last http.fetch on this thread (0 = no answer / none yet).
+namespace {
 static thread_local int32_t g_fetch_status = 0;
+}  // namespace
 
 extern "C" int32_t aiml_fetch_status(void) { return g_fetch_status; }
 
+namespace {
 static std::string fetch_upper(const char* method) {
     std::string m = (method != nullptr && *method != 0) ? method : "GET";
     for (auto& ch : m) { ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); }
@@ -58,6 +61,7 @@ static void fetch_each_header(const char* headers, Put put) {
         pos = nl + 1;
     }
 }
+}  // namespace
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>

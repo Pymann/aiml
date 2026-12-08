@@ -153,6 +153,7 @@ std::string join(const std::string& dir, const std::string& name) {
 
 /* ── the walker ──────────────────────────────────────────────────────── */
 
+namespace {
 struct AimlGlobber {
     std::string pattern;
     std::vector<std::string> segs;       // pattern segments after the literal base
@@ -165,6 +166,7 @@ struct AimlGlobber {
     std::string location;
     int32_t     done = 0;
 };
+}  // namespace
 
 namespace {
 

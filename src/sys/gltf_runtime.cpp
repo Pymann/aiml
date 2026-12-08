@@ -30,6 +30,7 @@
 
 /* ── Internal helpers ────────────────────────────────────────────────────── */
 
+namespace {
 struct AimlGltfScene {
     cgltf_data* data;
     char*       error_msg;
@@ -237,6 +238,7 @@ static void node_local_matrix(const cgltf_node* n, float* m) {
         m[10] *= n->scale[2];
     }
 }
+}  // namespace
 
 /* ── Animation sampling ──────────────────────────────────────────────────── */
 
@@ -852,7 +854,7 @@ float aiml_gltf_anim_duration(void* anim) {
         const cgltf_accessor* const inp = a->samplers[i].input;
         if (inp != nullptr && inp->count > 0) {
             float t = 0.F;
-            cgltf_accessor_read_float(inp, inp->count - 1, &t, 1);
+            static_cast<void>(cgltf_accessor_read_float(inp, inp->count - 1, &t, 1));
             if (t > dur) { dur = t; }
         }
     }
@@ -888,20 +890,20 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     };
     float t0 = 0.F;
     float t1 = 0.F;
-    cgltf_accessor_read_float(s->input, 0, &t0, 1);
-    cgltf_accessor_read_float(s->input, cnt - 1, &t1, 1);
+    static_cast<void>(cgltf_accessor_read_float(s->input, 0, &t0, 1));
+    static_cast<void>(cgltf_accessor_read_float(s->input, cnt - 1, &t1, 1));
     if (cnt == 1 || t <= t0) { read_key(0, out); return true; }
     if (t >= t1) { read_key(cnt - 1, out); return true; }
     cgltf_size seg = 0;
     for (cgltf_size i = 0; i + 1 < cnt; ++i) {
         float ta = 0.F;
-        cgltf_accessor_read_float(s->input, i, &ta, 1);
+        static_cast<void>(cgltf_accessor_read_float(s->input, i, &ta, 1));
         if (ta <= t) { seg = i; } else { break; }
     }
     float ta = 0.F;
     float tb = 0.F;
-    cgltf_accessor_read_float(s->input, seg, &ta, 1);
-    cgltf_accessor_read_float(s->input, seg + 1, &tb, 1);
+    static_cast<void>(cgltf_accessor_read_float(s->input, seg, &ta, 1));
+    static_cast<void>(cgltf_accessor_read_float(s->input, seg + 1, &tb, 1));
     float va[4] = {};
     float vb[4] = {};
     read_key(seg, va);

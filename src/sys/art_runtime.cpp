@@ -26,10 +26,12 @@
 
 // Layout mirrors AimlImgBuf in img_runtime.cpp and the buffer runtime: the AIML
 // `buffer` type is {size, cap, rIdx, wIdx, data}.
+namespace {
 struct AimlArtBuf { int32_t size, cap, rIdx, wIdx; char* data; };
 
 // Layout mirrors AimlGLTexture in gl_runtime.cpp (first three fields).
 struct AimlArtTex { uint32_t id; int32_t width; int32_t height; };
+}  // namespace
 
 // ── Cross-target extern-C helpers we build on ────────────────────────────────
 extern "C" {
@@ -42,6 +44,7 @@ extern "C" {
 }
 
 // Allocate a scratch AimlArtBuf with `cap` bytes of data.  Returns nullptr on OOM.
+namespace {
 static AimlArtBuf* art_scratch(int32_t cap) {
     if (cap <= 0) { return nullptr; }
     AimlArtBuf* const b = static_cast<AimlArtBuf*>(malloc(sizeof(AimlArtBuf)));
@@ -73,6 +76,7 @@ static void art_flip_rows(uint8_t* px, int32_t w, int32_t h) {
     }
     free(row);
 }
+}  // namespace
 
 #ifdef __EMSCRIPTEN__
 // ─── WASM (browser) ──────────────────────────────────────────────────────────
@@ -327,6 +331,7 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
 
 // Try one file-dialog command; write the chosen path into `out` (out_cap incl.
 // NUL).  Returns 1 on success (non-empty path), 0 otherwise.
+namespace {
 static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
     FILE* const p = popen(cmd, "r");
     if (p == nullptr) { return 0; }
@@ -342,10 +347,8 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
 static AimlArtBuf* art_read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return nullptr; }
-    fseek(f, 0, SEEK_END);
-    const long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (sz <= 0 || sz > 64 * 1024 * 1024) { static_cast<void>(fclose(f)); return nullptr; }  // 64 MiB cap
+    const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) { static_cast<void>(fclose(f)); return nullptr; }  // 64 MiB cap
     AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
     if (b == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
     size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
@@ -354,6 +357,7 @@ static AimlArtBuf* art_read_file(const char* path) {
     b->size = static_cast<int32_t>(sz); b->wIdx = static_cast<int32_t>(sz);
     return b;
 }
+}  // namespace
 
 extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int32_t mode) {
     if (dst_buf == nullptr || dw <= 0 || dh <= 0) { return 0; }
@@ -402,7 +406,9 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
 // ── Retained-source flow (interactive pan-crop) ──────────────────────────────
 // pick_source stashes the FULL decoded RGBA so the editor can re-crop it live at
 // any pan offset (preview) and encode the final WebP once, at save.
+namespace {
 static AimlArtBuf* g_art_src = nullptr;   // full decoded RGBA of the picked image
+}  // namespace
 static int g_art_src_w = 0;
 static int g_art_src_h = 0;
 

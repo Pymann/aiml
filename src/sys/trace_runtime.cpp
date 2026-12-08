@@ -9,6 +9,7 @@
 // ── TraceRuntime ──────────────────────────────────────────────────────────────
 // Internal C++ class — one singleton, owns the active-function set.
 
+namespace {
 class TraceRuntime {
     bool initialized_ = false;
     bool trace_all_   = false;
@@ -63,6 +64,7 @@ public:
 };
 
 static TraceRuntime g_trace;
+}  // namespace
 
 extern "C" {
 

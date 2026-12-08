@@ -71,6 +71,7 @@ static_assert(offsetof(AimlUIStyle, font) == 48, "font must be at offset 48");
 
 /* ── Internal structs ────────────────────────────────────────────────────── */
 
+namespace {
 struct AimlUIFont {
     stbtt_fontinfo info;
     unsigned char* ttf_data;   /* malloc'd copy */
@@ -319,6 +320,7 @@ static uint32_t rgba_to_gl(int32_t rgba) {
     const uint8_t a = (rgba      ) & 0xFF;
     return (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(g) << 8) | r;
 }
+}  // namespace
 
 static AimlUIStyle default_style() {
     AimlUIStyle s{};
@@ -348,6 +350,7 @@ static AimlUIStyle& cur_style() {
 
 /* ── Batch renderer ──────────────────────────────────────────────────────── */
 
+namespace {
 static void ensure_cmd(GLuint tex, int32_t image_mode) {
     if (g_ui->cmds.empty()
         || g_ui->cmds.back().tex != tex
@@ -613,6 +616,7 @@ static void compute_sizes(const AimlGLRawBuf* buf, float total, float gap,
     }
     *n_out = n;
 }
+}  // namespace
 
 /* ── Shader ──────────────────────────────────────────────────────────────── */
 
@@ -623,6 +627,7 @@ static void compute_sizes(const AimlGLRawBuf* buf, float total, float gap,
 #  define AIML_GLSL_VERSION "#version 330 core\n"
 #endif
 
+namespace {
 static const char* VERT_SRC = AIML_GLSL_VERSION R"(
 layout(location=0) in vec2 a_pos;
 layout(location=1) in vec2 a_uv;
@@ -755,6 +760,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
 
     return f;
 }
+}  // namespace
 
 /* ── Public API ──────────────────────────────────────────────────────────── */
 

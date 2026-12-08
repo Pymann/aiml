@@ -32,6 +32,7 @@
 
 // ── Mirror structs (must match code_runtime.cpp + code_impl.cpp) ─────────────
 
+namespace {
 struct ExecList {
     int32_t size;
     int32_t capacity;
@@ -60,6 +61,7 @@ static int32_t      g_func_count       = 0;
 
 // Hot-reloaded AIMLCompiler instances must stay alive (they own the JIT engines).
 static std::vector<AIMLCompiler*> g_aot_compilers;
+}  // namespace
 
 extern "C" void aiml_set_active_context(void* ctx, void* ee) {
     g_active_context = static_cast<CompilerContext*>(ctx);
@@ -74,6 +76,7 @@ extern "C" void aiml_set_active_context(void* ctx, void* ee) {
 
 // ── cache_fptable_globals ─────────────────────────────────────────────────────
 
+namespace {
 static void cache_fptable_globals() {
     if (g_fptable_current != nullptr) { return; }  // already cached
 
@@ -116,6 +119,7 @@ static void cache_fptable_globals() {
 #endif
     }
 }
+}  // namespace
 
 // ── aiml_fptable_find / aiml_fptable_update ───────────────────────────────────
 
@@ -169,6 +173,7 @@ extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
 //
 // Before compiling, all currently compiled user functions are exported to
 // llvm::sys::DynamicLibrary so the new JIT module can resolve calls to them.
+namespace {
 static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
     if (cc == nullptr || cc->size == 0 || g_active_context == nullptr || g_active_ee == nullptr) { return 0; }
 
@@ -224,6 +229,7 @@ static std::string parseStartCallFuncName(const char* sc) {
     } catch (...) {}
     return "";
 }
+}  // namespace
 
 // ── aiml_exec_code ────────────────────────────────────────────────────────────
 
@@ -252,6 +258,7 @@ static std::vector<std::unique_ptr<AIMLCompiler>>& lib_compilers() {
     static auto* const compilers = new std::vector<std::unique_ptr<AIMLCompiler>>();
     return *compilers;
 }
+namespace {
 static std::vector<std::string>                   g_lib_sources;
 
 // Helper: build YAML source text from the code_chunks of a bundle.
@@ -283,6 +290,7 @@ static std::string exec_chunks_to_yaml(const ExecCode* code) {
         return std::string();
     }
 }
+}  // namespace
 
 extern "C" int32_t aiml_lib_load(void* raw) {
     if (raw == nullptr) { return -2; }

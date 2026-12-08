@@ -13,6 +13,7 @@
 #endif
 
 // Must match GenericList layout (list_impl.cpp / path_runtime.cpp)
+namespace {
 struct AimlListRaw {
     int32_t size;
     int32_t capacity;
@@ -28,6 +29,7 @@ static inline bool aiml_trace_fre() {
     if (on < 0) { const char* const e = getenv("AIML_TRACE_FRE"); on = (e != nullptr && *e != 0) ? 1 : 0; }
     return on == 1;
 }
+}  // namespace
 extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc) {
     if (aiml_trace_fre() && h != nullptr) {
         fprintf(stderr, "[FRE] %-10s h=%p rc=%d\n", tag, h, rc);
@@ -51,10 +53,12 @@ extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc) {
 // Repro: tests/test_mirror_close_string_uaf.aiml
 #define AIML_STR_MAGIC 0x5354524EU   // "STRN" in little-endian memory
 
+namespace {
 struct AimlStrHeader {
     uint32_t magic;
     uint32_t refcount;
 };
+}  // namespace
 
 extern "C" char* aiml_str_alloc(size_t len) {
     void* const mem = malloc(sizeof(AimlStrHeader) + len + 1);
@@ -113,6 +117,7 @@ extern "C" char* aiml_str_ndup(const char* s, size_t len) {
 // mapping (JIT rodata), that page may be unmapped — reading it faulted (seen in
 // tests/lifetime/173: a "" literal landed at a page start once the code layout shifted).
 // Rare (1 string in 512), so the syscall in that case costs nothing measurable.
+namespace {
 static inline bool header_readable(const char* s) {
 #if defined(__wasm__)
     (void)s;
@@ -125,6 +130,7 @@ static inline bool header_readable(const char* s) {
     return mincore(reinterpret_cast<void*>(((p - sizeof(AimlStrHeader)) & ~(page - 1))), 1, &resident) == 0;
 #endif
 }
+}  // namespace
 
 extern "C" void aiml_str_incref(char* s) {
     if (s == nullptr || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return; }
@@ -181,11 +187,13 @@ extern "C" void aiml_str_assign_move(char** dst, char* next) {
 // schedule.  Sharing that pointer left the slot dangling (cosmosd: a global set from
 // rpc.method, freed by the next poll_rpc).  Such a source is COPIED into a managed string.
 // Literals are copied too: a header-less pointer cannot be told apart safely.
+namespace {
 static inline bool str_is_managed(const char* s) {
     if (s == nullptr || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return false; }
     const AimlStrHeader* const hdr = reinterpret_cast<const AimlStrHeader*>((s - sizeof(AimlStrHeader)));
     return hdr->magic == AIML_STR_MAGIC;
 }
+}  // namespace
 
 extern "C" char* aiml_str_share(char* s) {
     if (s == nullptr) { return s; }
@@ -224,6 +232,7 @@ extern "C" void aiml_ser_retain(void* obj, const void* nodes, int32_t n_nodes);
 // spec/61 §5.5: release one owning interface fat pointer {obj, vtable}. The vtable's trailing slot
 // (index = interface method count) is the concrete class's __free_ (fields + shell); without a
 // vtable / method count the shell is freed shallow.
+namespace {
 static void aiml_free_iface_elem(char* slot, int32_t methodCount) {
     void* const obj = *reinterpret_cast<void**>(slot);
     if (obj == nullptr) { return; }
@@ -234,15 +243,18 @@ static void aiml_free_iface_elem(char* slot, int32_t methodCount) {
     }
     free(obj);
 }
+}  // namespace
 extern "C" void aiml_iface_elem_free(void* slot, int32_t methodCount) {
     if (slot != nullptr) { aiml_free_iface_elem(static_cast<char*>(slot), methodCount); }
 }
 // A list<process> element (spec/23 §5.5).  Weak: runtimes without processes
 // (WASM) link this file without process_runtime.
 extern "C" void aiml_process_release(void* handle) __attribute__((weak));
+namespace {
 static void release_process_elem(void* handle) {
     if (handle != nullptr && aiml_process_release) { aiml_process_release(handle); }
 }
+}  // namespace
 
 extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
                                int64_t elemSize, void* serNodes, int32_t serNodesCount) {
@@ -320,6 +332,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
 // the list's scope drop. clear()/pop() shrink `size` after the release, so aiml_list_free never
 // revisits these slots. elemKind 2 (value-model inline) is released too: since CopyRetain a value
 // copy taken from the element owns its own refs and survives (tests/lifetime/73).
+namespace {
 static void free_list_elem_at(char* slot, int32_t elemKind, int64_t /*elemSize*/,
                               void* serNodes, int32_t serNodesCount) {
     if (slot == nullptr) { return; }
@@ -335,6 +348,7 @@ static void free_list_elem_at(char* slot, int32_t elemKind, int64_t /*elemSize*/
         default: break;  // elemKind 0: scalar/POD, nothing to free
     }
 }
+}  // namespace
 
 // spec/61 §5.4: clear() — release every element's owned heap, then reset size to 0 KEEPING the data
 // buffer/capacity for reuse.
@@ -455,7 +469,9 @@ extern "C" void aiml_list_retain_elems(void* list, int64_t elemSize, const void*
 // i32 write, i8* data } = 24 bytes on 64-bit. Handle = [i32 rc][i32 pad][AimlBufRaw]; the stored
 // pointer targets the AimlBufRaw so every BufferImpl op is unchanged. No element ownership (raw
 // bytes) → release just frees the data buffer + block. memV3-only (buffer stays inline under OFF).
+namespace {
 struct AimlBufRaw { int32_t size; int32_t capacity; int32_t read_idx; int32_t write_idx; void* data; };
+}  // namespace
 extern "C" void* aiml_buffer_handle_new() {
     char* const block = static_cast<char*>(calloc(1, 8 + sizeof(AimlBufRaw)));
     if (block == nullptr) { return nullptr; }
@@ -495,7 +511,9 @@ extern "C" void* aiml_buffer_handle_copy(void* src) {
 // buffers and, per occupied slot, decref's string keys/values (kind 1) and frees model
 // values' heap (kind 2, via valStride + valNodes).  Same safety profile as list-drop:
 // a map<K:V> value-local is a stack struct (by-ref), it does not escape by design.
+namespace {
 struct AimlMapRaw { int32_t size; int32_t capacity; uint8_t* occ; void* keys; void* vals; };
+}  // namespace
 extern "C" void aiml_map_free(void* map_ptr, int32_t keyKind, int64_t keyStride,
                               int32_t valKind, int64_t valStride,
                               void* valNodes, int32_t valNodesCount) {

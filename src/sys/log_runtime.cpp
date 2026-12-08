@@ -13,6 +13,7 @@
 
 /* ── Internal state ──────────────────────────────────────────────────────── */
 
+namespace {
 enum LogLevel : int {
     LVL_VERBOSE = 0,
     LVL_DEBUG   = 1,
@@ -69,7 +70,7 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
     struct tm tm_buf;
     localtime_r(&now, &tm_buf);
     char ts[20];
-    strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf);
+    static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf));
 
     const char* const tag = level_tag(lvl);
 
@@ -95,6 +96,7 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
 static inline void log_filtered(int32_t lvl, const char* msg, const char* loc) {
     if (lvl >= g_threshold) { emit(lvl, msg, loc); }
 }
+}  // namespace
 
 extern "C" void aiml_log_verbose(const char* msg, const char* loc)    { log_filtered(LVL_VERBOSE, msg, loc); }
 extern "C" void aiml_log_debug(const char* msg, const char* loc)      { log_filtered(LVL_DEBUG,   msg, loc); }
@@ -210,7 +212,9 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
 
 /* ── spec/22: Nachricht des letzten Wurfs ────────────────────────────────── */
 
+namespace {
 static thread_local std::string g_last_thrown_msg;
+}  // namespace
 
 extern "C" void aiml_note_thrown_message(const char* msg) {
     g_last_thrown_msg = msg != nullptr ? msg : "";

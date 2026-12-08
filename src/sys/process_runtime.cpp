@@ -25,8 +25,10 @@
 
 extern char** environ;
 
+namespace {
 struct AimlList { int32_t size; int32_t capacity; void* data; };
 struct AimlMapRaw { int32_t size; int32_t capacity; uint8_t* occ; void* keys; void* vals; };
+}  // namespace
 
 namespace {
 
@@ -54,7 +56,7 @@ std::vector<pid_t> g_orphans;   // released handles whose child was not reaped y
 
 int64_t mono_ms() {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &ts));
     return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
 }
 
@@ -272,7 +274,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         if (job < 0) { _exit(127); }
         setpgid(job, job);
         int32_t st = 0; bool timed_out = false;
-        struct timespec start; clock_gettime(CLOCK_MONOTONIC, &start);
+        struct timespec start; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &start));
         long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
         long term_at = -1;
         for (;;) {
@@ -280,7 +282,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
             if (r == job) { break; }
             if (r < 0 && errno != EINTR) { st = 0; break; }
             if (timeout >= 0) {
-                struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+                struct timespec now; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &now));
                 const long ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
                 if (term_at < 0 && ms - t0 >= timeout) { kill(-job, SIGTERM); term_at = ms; timed_out = true; }
                 else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { kill(-job, SIGKILL); } else {
@@ -655,6 +657,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
  * produces three runs instead of one.  ONE place for this question (F23-43):
  * `requires:` in aiml spec/62 and the cosmos agent call the same code.
  */
+namespace {
 static bool rt_tool_in_path(const std::string& name) {
     if (name.find('/') != std::string::npos) {
         return access(name.c_str(), X_OK) == 0;
@@ -690,6 +693,7 @@ static long rt_tool_version(const std::string& tool) {
     }
     return -1;
 }
+}  // namespace
 
 extern "C" char* aiml_sys_require_tools(const char* spec) {
     std::string missing;
