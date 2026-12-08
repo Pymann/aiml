@@ -149,40 +149,22 @@ jobs:
             echo "::warning::seed is release $tag -- a seed older than the null-pin fix (#48) cannot self-build"
           fi
           test -x "$seed/venv/bin/aiml"
-          echo "AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
+          echo "SEED_AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
           [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
           [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
           "$seed/venv/bin/aiml" --version || true
 
       - name: Build compiler (aiml build -c exodus.json)
-        run: ${AIML} build -c exodus.json -j "$(nproc)"
+        run: ${SEED_AIML} build -c exodus.json -j "$(nproc)"
 
       - name: Build runtime (aiml build -c exodus2.json)
-        run: ${AIML} build -c exodus2.json -j "$(nproc)"
+        run: ${SEED_AIML} build -c exodus2.json -j "$(nproc)"
 
       - name: Build ZIM support (aiml build -c exodus-zim.json)
-        run: ${AIML} build -c exodus-zim.json -j "$(nproc)"
+        run: ${SEED_AIML} build -c exodus-zim.json -j "$(nproc)"
 
       - name: Build wasm32 runtime (aiml build -c exodus-wasm-runtime.json)
-        run: ${AIML} build -c exodus-wasm-runtime.json -j "$(nproc)"
-
-      # TEMP DIAGNOSTIC (remove before merge): why can't a venv made from the
-      # self-built aiml load libyaml-cpp.so.0.8?  Dumps the binary's RUNPATH, its
-      # ldd from a neutral CWD, and what `aiml venv` actually bundles.
-      - name: DIAG self-built aiml rpath + venv bundling
-        continue-on-error: true
-        run: |
-          echo "=== readelf -d out/aiml/aiml (RUNPATH/NEEDED) ==="
-          readelf -d out/aiml/aiml | grep -iE 'RPATH|RUNPATH|NEEDED' || true
-          echo "=== libyaml-cpp.so.0.8 in cache ==="
-          find __exodus_cache -name 'libyaml-cpp.so.0.8*' 2>/dev/null
-          echo "=== ldd out/aiml/aiml from /tmp (relative rpaths won't resolve here) ==="
-          ( cd /tmp && ldd "$GITHUB_WORKSPACE/out/aiml/aiml" 2>&1 | grep -iE 'yaml|not found|llvm|crypto' || true )
-          echo "=== make a venv and inspect it ==="
-          rm -rf /tmp/diagvenv
-          out/aiml/aiml venv /tmp/diagvenv 2>&1 | tail -20 || true
-          echo "--- /tmp/diagvenv/lib ---"; ls -l /tmp/diagvenv/lib 2>/dev/null | grep -iE 'yaml|total|\.so' | head -40 || true
-          echo "--- ldd the venv aiml ---"; ldd /tmp/diagvenv/bin/aiml 2>&1 | grep -iE 'yaml|not found' || true
+        run: ${SEED_AIML} build -c exodus-wasm-runtime.json -j "$(nproc)"
 
       - name: Save pinned .deb cache
         if: steps.debcache.outputs.cache-hit != 'true'
