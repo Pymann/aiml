@@ -835,8 +835,9 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
 static HttpTarget resolve_location(const HttpTarget& from, const std::string& loc) {
     HttpTarget next;
     if (parse_absolute(loc, next)) { return next; }
-    if (loc.rfind("//", 0) == 0 && parse_absolute((from.tls ? "https:" : "http:") + loc, next))
+    if (loc.rfind("//", 0) == 0 && parse_absolute((from.tls ? "https:" : "http:") + loc, next)) {
         return next;                                        // scheme-relative
+    }
     next = from;
     std::string path = loc.substr(0, loc.find('#'));
     std::string dir = from.target.substr(0, from.target.find('?'));

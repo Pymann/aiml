@@ -993,13 +993,13 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
             if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
                 isShareAt = true;
             }
-            else if (ve->name.find('-') != std::string::npos)
+            else if (ve->name.find('-') != std::string::npos) {
                 // a SLICE expression (`lst-1-3`, `lst-2-`, `lst--2`) parses as a VariableExpr whose
                 // name carries dashes; it returns a FRESH owned handle → adopt (no incref). Without
                 // this it was misclassified isShareVar, resolveVariable("lst-1-3") failed → the local
                 // stayed null → crash on first use (test_list_slice).
                 isAdoptExpr = true;
-            else {
+            } else {
                 isShareVar = true;
             }                    // decl:[b, list<T>, a] → SHARE (incref)
         } else if ((dynamic_cast<AtExpr*>(iv)) != nullptr) {
@@ -2040,13 +2040,14 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
                         sym.is_view_alias = true;
                     }
-                    else
+                    else {
                         // spec/61 §7: copy from another LOCAL — member-wise, with an incref
                         // per shared field.  Without the incref the next member store of the
                         // copy frees the original's string (probe
                         // tests/test_value_model_copy_share.aiml).  Lockstep: freshOwned in
                         // ownership_analyzer.cpp and the two retain sites below.
                         sym.is_copy_retain = true;
+                    }
                 } else if (auto* const ce = dynamic_cast<CallExpr*>(iv)) {
                     const std::string& fn = ce->functionName;
                     const size_t dp = fn.rfind('.');
