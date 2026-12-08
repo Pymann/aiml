@@ -81,6 +81,9 @@
 #include "src/core/ast_builder.h"
 #include "src/core/ast_compiler.h"
 #include <unordered_set>
+#include <set>
+#include <llvm/Support/SHA256.h>
+#include <llvm/ADT/StringExtras.h>
 
 namespace {
 
@@ -3937,16 +3940,6 @@ llvm::Function* AIMLCompiler::getPrintfPrototype(llvm::Module& module, llvm::IRB
     
     return llvm::Function::Create(printfType, llvm::Function::ExternalLinkage, "printf", module);
 }
-#include <iostream>
-#include <fstream>
-#include <sstream>
-#include <set>
-#include <filesystem>
-#include <unistd.h>
-#include <yaml-cpp/yaml.h>
-#include <llvm/Support/SHA256.h>
-#include <llvm/ADT/StringExtras.h>
-#include "compiler.h"
 
 namespace fs = std::filesystem;
 

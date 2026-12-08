@@ -20,6 +20,7 @@
 #include <errno.h>
 #include <time.h>
 #include <fcntl.h>
+#include <stddef.h>  /* for offsetof */
 
 /* ── Buffer helpers ──────────────────────────────────────────────────────── */
 
@@ -677,7 +678,6 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
 
 /* ── Archive traversal ──────────────────────────────────────────────────── */
 
-#include <stddef.h>  /* for offsetof */
 static_assert(sizeof(AimlZipEntry) == 40, "AimlZipEntry size mismatch");
 static_assert(sizeof(AimlTarEntry) == 24, "AimlTarEntry size mismatch");
 static_assert(offsetof(AimlZipEntry, name)            == 0,  "");

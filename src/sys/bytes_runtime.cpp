@@ -23,6 +23,14 @@
 #include <cstring>
 #include <string>
 #include <zlib.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <sys/types.h>
+#include <sys/xattr.h>
+#include <unistd.h>
+#include <vector>
+#include <cerrno>
 
 extern "C" char* aiml_str_alloc(size_t len);
 
@@ -320,13 +328,6 @@ bad:
 // fsmeta.* — file metadata a byte-level snapshot of a filesystem needs
 // (layer tooling: ownership, mode bits, device nodes, xattrs, mtimes).
 // Nothing follows symlinks: every call acts on the link itself.
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/sysmacros.h>
-#include <sys/types.h>
-#include <sys/xattr.h>
-#include <unistd.h>
-#include <vector>
 
 extern "C" {
 
@@ -431,7 +432,6 @@ int32_t aiml_fsmeta_xattr_set(const char* p, const char* name, const uint8_t* da
 // File streaming (spec/68 addendum, 2026-10-28): what a tool that writes and
 // reads large archives needs without holding a file in memory — the OCI layer
 // code of ufo (layers of many GB).  All return -1 on any error.
-#include <cerrno>
 
 extern "C" {
 

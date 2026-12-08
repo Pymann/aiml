@@ -2,14 +2,6 @@
 #include "string_runtime.h"
 #include "model_runtime.h"   // AIML v2: aiml_model_alloc / dec_hits_zero / free_shell (AIML_TD_MODEL)
 #include "tensor_runtime.h"  // round4 §3: aiml_tensor_clone / aiml_tensor_free (AIML_TD_TENSOR)
-// spec/61 §5 Option B (memV3): list/map-handle allocators (string_runtime.cpp).
-extern "C" void  aiml_zim_close(void*);   // spec/33_2 §6.1, AIML_TD_ZIM scope drop
-extern "C" void* aiml_list_handle_new();
-extern "C" void* aiml_map_handle_new();
-extern "C" void* aiml_buffer_handle_new();
-extern "C" void  aiml_list_handle_incref(void*);
-extern "C" void  aiml_map_handle_incref(void*);
-extern "C" void  aiml_buffer_handle_incref(void*);
 #include <cstring>
 #include <chrono>
 #include <cerrno>
@@ -18,10 +10,19 @@ extern "C" void  aiml_buffer_handle_incref(void*);
 #include <vector>
 #include <cstdint>
 #include <cstdio>
-#include <unistd.h>
 #include <unordered_set>
 #include <pthread.h>
 #include "checked_alloc.h"
+#include <unordered_map>
+
+// spec/61 §5 Option B (memV3): list/map-handle allocators (string_runtime.cpp).
+extern "C" void  aiml_zim_close(void*);   // spec/33_2 §6.1, AIML_TD_ZIM scope drop
+extern "C" void* aiml_list_handle_new();
+extern "C" void* aiml_map_handle_new();
+extern "C" void* aiml_buffer_handle_new();
+extern "C" void  aiml_list_handle_incref(void*);
+extern "C" void  aiml_map_handle_incref(void*);
+extern "C" void  aiml_buffer_handle_incref(void*);
 
 // spec/61 Class 5: mirror of ChanImpl's __aiml_chan_struct (chan_impl.cpp) — keep in lockstep.
 struct AimlChanBlock {
@@ -1361,8 +1362,6 @@ extern "C" void aiml_ser_deep_copy_replace(void*               dst,
 // redirected to that object's clone in a second phase. `weakFixups` records each weak slot to
 // redirect; `finishWeakCloneRefs` runs once after the whole walk (the target may be cloned AFTER
 // the weak slot is visited — a one-pass memo lookup is insufficient, round4 §2).
-#include <unordered_map>
-#include <vector>
 struct WeakCloneFixup { uint8_t* destinationSlot; const void* originalTarget; };
 struct CloneContext {
     std::unordered_map<const void*, void*> ownedMemo;   // owned src → clone (DAG/cycle memo)

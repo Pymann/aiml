@@ -25,13 +25,6 @@
 #include <libssh/libssh.h>
 #include <libssh/server.h>
 
-/* RC-managed copy (spec/61) — NOT strdup: the returned string carries
- * the aiml refcount header, so that the receiving local frees it correctly.
- * A pointer to internal state would be doubly wrong here: read_out and
- * read_err would otherwise share a buffer, and the second call would overwrite
- * what the result of the first still points to (exactly the bug that made stdout
- * appear swapped with stderr). */
-extern "C" char* aiml_str_dup(const char* s);
 #include <pthread.h>
 #include <poll.h>
 #include <unistd.h>
@@ -41,6 +34,14 @@ extern "C" char* aiml_str_dup(const char* s);
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+
+/* RC-managed copy (spec/61) — NOT strdup: the returned string carries
+ * the aiml refcount header, so that the receiving local frees it correctly.
+ * A pointer to internal state would be doubly wrong here: read_out and
+ * read_err would otherwise share a buffer, and the second call would overwrite
+ * what the result of the first still points to (exactly the bug that made stdout
+ * appear swapped with stderr). */
+extern "C" char* aiml_str_dup(const char* s);
 
 namespace {
 
