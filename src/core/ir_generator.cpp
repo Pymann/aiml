@@ -18,9 +18,9 @@ namespace AIML {
         llvm::Type* ty;
         LLVMIRType(llvm::Type* t) : ty(t) {}
         void* getRawPtr() override { return ty; }
-        bool isPointer() override { return ty && ty->isPointerTy(); }
-        bool isInteger() override { return ty && ty->isIntegerTy(); }
-        bool isStruct() override { return ty && ty->isStructTy(); }
+        bool isPointer() override { return ty != nullptr && ty->isPointerTy(); }
+        bool isInteger() override { return ty != nullptr && ty->isIntegerTy(); }
+        bool isStruct() override { return ty != nullptr && ty->isStructTy(); }
     };
 
     struct LLVMIRBlock : public IRBlock {
@@ -32,13 +32,13 @@ namespace AIML {
     class LLVMGenerator : public IRGenerator {
         CompilerContext& ctx;
     
-        llvm::Value* unwrapLocal(IRValue* v) { return v ? static_cast<LLVMIRValue*>(v)->val : nullptr; }
-        llvm::Type* unwrapLocal(IRType* t) { return t ? static_cast<LLVMIRType*>(t)->ty : nullptr; }
-        llvm::BasicBlock* unwrapLocal(IRBlock* b) { return b ? static_cast<LLVMIRBlock*>(b)->bb : nullptr; }
+        llvm::Value* unwrapLocal(IRValue* v) { return v != nullptr ? static_cast<LLVMIRValue*>(v)->val : nullptr; }
+        llvm::Type* unwrapLocal(IRType* t) { return t != nullptr ? static_cast<LLVMIRType*>(t)->ty : nullptr; }
+        llvm::BasicBlock* unwrapLocal(IRBlock* b) { return b != nullptr ? static_cast<LLVMIRBlock*>(b)->bb : nullptr; }
 
-        IRValue* wrapLocal(llvm::Value* v) { return v ? new LLVMIRValue(v) : nullptr; }
-        IRType* wrapLocal(llvm::Type* t) { return t ? new LLVMIRType(t) : nullptr; }
-        IRBlock* wrapLocal(llvm::BasicBlock* b) { return b ? new LLVMIRBlock(b) : nullptr; }
+        IRValue* wrapLocal(llvm::Value* v) { return v != nullptr ? new LLVMIRValue(v) : nullptr; }
+        IRType* wrapLocal(llvm::Type* t) { return t != nullptr ? new LLVMIRType(t) : nullptr; }
+        IRBlock* wrapLocal(llvm::BasicBlock* b) { return b != nullptr ? new LLVMIRBlock(b) : nullptr; }
         
     public:
         // Migration Helpers Interface Implementation
@@ -121,7 +121,7 @@ namespace AIML {
 
         IRValue* createCall(const std::string& funcName, const std::vector<IRValue*>& args, const std::string& name) override {
             llvm::Function* func = ctx.module().getFunction(funcName);
-            if (!func) { return nullptr; }
+            if (func == nullptr) { return nullptr; }
             std::vector<llvm::Value*> rawArgs;
             for (auto* a : args) { rawArgs.push_back(unwrapLocal(a)); }
             // Void-returning calls must not have a result name — LLVM verifier rejects it.
@@ -137,7 +137,7 @@ namespace AIML {
 
         IRValue* createInvoke(const std::string& funcName, IRBlock* normalBlock, IRBlock* unwindBlock, const std::vector<IRValue*>& args, const std::string& name) override {
             llvm::Function* func = ctx.module().getFunction(funcName);
-            if (!func) { return nullptr; }
+            if (func == nullptr) { return nullptr; }
             std::vector<llvm::Value*> rawArgs;
             for (auto* a : args) { rawArgs.push_back(unwrapLocal(a)); }
             return wrapLocal(ctx.builder.CreateInvoke(func, unwrapLocal(normalBlock), unwrapLocal(unwindBlock), rawArgs, name));
@@ -148,7 +148,7 @@ namespace AIML {
             ctx.builder.CreateCondBr(unwrapLocal(cond), unwrapLocal(trueBlock), unwrapLocal(falseBlock));
         }
         void createRet(IRValue* val) override {
-            if (val) { ctx.builder.CreateRet(unwrapLocal(val)); }
+            if (val != nullptr) { ctx.builder.CreateRet(unwrapLocal(val)); }
             else { ctx.builder.CreateRetVoid(); }
         }
         void createUnreachable() override { ctx.builder.CreateUnreachable(); }
@@ -157,12 +157,12 @@ namespace AIML {
             return wrapLocal(ctx.builder.CreateLandingPad(unwrapLocal(type), numClauses, name));
         }
         void addClauseToLandingPad(IRValue* landingPad, IRValue* clauseVal) override {
-            if (auto* lp = llvm::dyn_cast<llvm::LandingPadInst>(unwrapLocal(landingPad))) {
+            if (auto* lp = llvm::dyn_cast<llvm::LandingPadInst>(unwrapLocal(landingPad)); lp != nullptr) {
                 lp->addClause(llvm::cast<llvm::Constant>(unwrapLocal(clauseVal)));
             }
         }
         void setCleanupToLandingPad(IRValue* landingPad, bool isCleanup) override {
-            if (auto* lp = llvm::dyn_cast<llvm::LandingPadInst>(unwrapLocal(landingPad))) {
+            if (auto* lp = llvm::dyn_cast<llvm::LandingPadInst>(unwrapLocal(landingPad)); lp != nullptr) {
                 lp->setCleanup(isCleanup);
             }
         }
@@ -201,7 +201,7 @@ namespace AIML {
     };
 
     inline IRType* LLVMIRValue::getType() {
-        return val ? new LLVMIRType(val->getType()) : nullptr;
+        return val != nullptr ? new LLVMIRType(val->getType()) : nullptr;
     }
 
     std::unique_ptr<IRGenerator> createLLVMGenerator(CompilerContext& ctx) {

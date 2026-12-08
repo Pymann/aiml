@@ -59,11 +59,11 @@ struct Analyzer {
             Expr* const iv = d->initialValue.get();
             // SHARE: incref of a VISIBLE handle (plain-local alias, `obj.field`, at-element) →
             // the source keeps its own ref, this local owns an INDEPENDENT one → safe to drop.
-            if (dynamic_cast<VariableExpr*>(iv)) { return true; }
-            if (dynamic_cast<AtExpr*>(iv)) { return true; }
+            if ((dynamic_cast<VariableExpr*>(iv)) != nullptr) { return true; }
+            if ((dynamic_cast<AtExpr*>(iv)) != nullptr) { return true; }
             // spec/61 §8: a container return is always an owning reference (copy/clone/slice fresh,
             // accessors incref'd at the decl, any other call moves its ref) → the caller drops it.
-            if (dynamic_cast<CallExpr*>(iv)) { return true; }
+            if ((dynamic_cast<CallExpr*>(iv)) != nullptr) { return true; }
             return false;
         }
         // spec/61 §7: managed string-local ownership (kill-switch kManagedStringLocals). ON → every
@@ -73,7 +73,7 @@ struct Analyzer {
         if (t == "string") {
             if (kManagedStringLocals) { return true; }
             if (d->initialValue) {
-                if (dynamic_cast<StringInterpolationExpr*>(d->initialValue.get())) { return true; }
+                if ((dynamic_cast<StringInterpolationExpr*>(d->initialValue.get())) != nullptr) { return true; }
                 if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get())) {
                     const std::string& fn = c->functionName;
                     const size_t dp = fn.rfind('.');
@@ -86,23 +86,23 @@ struct Analyzer {
         // spec/61 §5.6: a dyn_array<T> from new_array owns its single malloc (kind-9 drop registered
         // at the decl, ast_compiler_stmt.cpp); `.free` nulls the slot → the drop is a null no-op.
         if (ctx.memV3 && t.rfind("dyn_array<", 0) == 0 && t.back() == '>') {
-            return d->initialValue && dynamic_cast<const NewArrayExpr*>(d->initialValue.get());
+            return d->initialValue && (dynamic_cast<const NewArrayExpr*>(d->initialValue.get())) != nullptr;
         }
         auto ci = ctx.classes.find(t);
-        if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar) {
+        if (ci != ctx.classes.end() && ci->second.hasHeapFields && ci->second.serNodesVar != nullptr) {
             if (!d->initialValue) { return true; }
             // spec/61 §5.4/§7 CopyRetain (endphase-crash fix): a value-model materialised from a
             // sharing VIEW (at / obj.field / a container accessor) is OWNED — codegen retains its
             // shareable field handles so x holds its own refs; it must drop them at scope exit (else a
             // later member-store's release-old freed a handle the container still referenced:
             // mana_choice double-free). Lockstep with is_view_alias retain/drop in ast_compiler_stmt.cpp.
-            if (dynamic_cast<const AtExpr*>(d->initialValue.get())) { return true; }
+            if ((dynamic_cast<const AtExpr*>(d->initialValue.get())) != nullptr) { return true; }
             // A DOTTED name (`obj.field`) is a view; a PLAIN name is a copy from
             // another local (spec/61 §7) — both share the field handles and after
             // the incref own their OWN references, so both must give them up at the end.  When that was missing
             // for the plain name, the next member store of the copy freed the
             // original's string (probe tests/test_value_model_copy_share.aiml).
-            if (dynamic_cast<const VariableExpr*>(d->initialValue.get())) { return true; }
+            if ((dynamic_cast<const VariableExpr*>(d->initialValue.get())) != nullptr) { return true; }
             if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get())) {
                 // spec/61 §5.1: `{ clone: X }` / `{ copy: X }` produce a FRESH, INDEPENDENT owned
                 // value model → owned, dropped at scope exit (else the cloned heap leaks; probes
@@ -157,13 +157,13 @@ struct Analyzer {
                 std::string boxed = t.substr(4, t.size() - 5);
                 auto bi = ctx.classes.find(boxed);
                 if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar
-                    && bi->second.type && !ctx.classGroupContainers.count(boxed)
+                    && bi->second.type != nullptr && ctx.classGroupContainers.count(boxed) == 0
                     // spec/58: a cascade_class instance (`new MkpEffPool`) holds a BORROW of the
                     // shared, loaded-once cascade buffer in a heap field — every instance points at
                     // the same global rows. A kind-4 box-drop would free that shared buffer, so the
                     // next instance (or a later score call) double-frees it. Exclude cascade classes
                     // from the owned-box drop (they borrow; the global cascade store persists).
-                    && !ctx.cascadeClasses.count(boxed)) {
+                    && ctx.cascadeClasses.count(boxed) == 0) {
                     return true;
                 }
                 // Interface fat-pointer box (owns_return call only; you cannot `{ new: Iface }`):
@@ -179,7 +179,7 @@ struct Analyzer {
                 // fresh-owned so that drop is not suppressed. classgroup/cascade borrows excluded.
                 // MUST stay in lockstep with the box-drop registration in visitDeclStmt.
                 if (bi != ctx.classes.end() && bi->second.type
-                    && !ctx.classGroupContainers.count(boxed) && !ctx.cascadeClasses.count(boxed)) {
+                    && ctx.classGroupContainers.count(boxed) == 0 && ctx.cascadeClasses.count(boxed) == 0) {
                     return true;
                 }
             }
@@ -189,7 +189,7 @@ struct Analyzer {
 
     // ── Pass 1: assign ids + resources to all decls, recursively ────────────
     void assignIds(const BlockStmt* block) {
-        if (!block) { return; }
+        if (block == nullptr) { return; }
         for (const auto& s : block->statements) { assignIdsStmt(s.get()); }
     }
     void assignIdsStmt(const Stmt* s) {
@@ -227,7 +227,7 @@ struct Analyzer {
     // moves a fresh owned call result.
     bool rebindDeepCopies(const std::string& type, const Expr* rhs) {
         auto ci = ctx.classes.find(type);
-        if (ci == ctx.classes.end() || !ci->second.hasHeapFields || !ci->second.serNodesVar
+        if (ci == ctx.classes.end() || !ci->second.hasHeapFields || ci->second.serNodesVar == nullptr
             || ctx.isRefcountModel(type)) {
             return false;
         }
@@ -263,7 +263,7 @@ struct Analyzer {
 
     // ── Pass 2: forward flow ─────────────────────────────────────────────────
     FlowState analyzeBlock(const BlockStmt* block, FlowState in) {
-        if (!block) { return in; }
+        if (block == nullptr) { return in; }
         scopes.emplace_back();
         std::vector<OwnershipId> blockLocals;
         FlowState st = std::move(in);
@@ -295,7 +295,7 @@ struct Analyzer {
             st.slots[id] = std::move(f);
             return st;
         }
-        if (auto* set = dynamic_cast<const SetStmt*>(s)) {
+        if (auto* set = dynamic_cast<const SetStmt*>(s); set != nullptr) {
             // spec/61 §7.0 (Increment C): for a MEMBER store, record whether the source is an
             // owned local (→ Move, shallow, current) or anything else — a param/view/rebound
             // local (→ DeepCopy, so the member gets an INDEPENDENT heap and the aggregate cannot
@@ -337,7 +337,7 @@ struct Analyzer {
                     }
                     Origin srcO = Origin::Unknown;
                     OwnershipId sid = NoOwnership;
-                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get())) {
+                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get()); v != nullptr) {
                         if (v->name.find('.') == std::string::npos && v->name.find('<') == std::string::npos) {
                             sid = lookup(v->name);
                             auto it = st.slots.find(sid);
@@ -377,7 +377,7 @@ struct Analyzer {
                         else if (sid != NoOwnership && tyIt != slotType.end()) {
                             auto ci = ctx.classes.find(tyIt->second);
                             if (ci != ctx.classes.end() && ci->second.hasHeapFields
-                                && ci->second.serNodesVar && !ctx.isRefcountModel(tyIt->second)) {
+                                && ci->second.serNodesVar != nullptr && !ctx.isRefcountModel(tyIt->second)) {
                                 sp.transfer = Transfer::DeepCopy;
                             }
                             // spec/61 §5: named container assignment shares its handle.
@@ -408,7 +408,7 @@ struct Analyzer {
                     // ownership (the RHS may be a shared view of another owner's heap → the
                     // slot's registered drop must NOT fire, else double-free).
                     bool selfAssign = false;
-                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get())) {
+                    if (auto* v = dynamic_cast<const VariableExpr*>(set->value.get()); v != nullptr) {
                         selfAssign = (v->name == local);
                     }
                     if (!selfAssign) {
@@ -420,7 +420,7 @@ struct Analyzer {
                         // (codegen increfs) → the slot holds its own reference and keeps its drop.
                         bool handleShare = false;
                         if (ctx.memV3 && tyIt != slotType.end() && ctx.isMemV3ContainerHandle(tyIt->second)) {
-                            if (auto* rv = dynamic_cast<const VariableExpr*>(set->value.get())) {
+                            if (auto* rv = dynamic_cast<const VariableExpr*>(set->value.get()); rv != nullptr) {
                                 if (rv->name.find('.') == std::string::npos && rv->name.find('<') == std::string::npos) {
                                     auto rt = slotType.find(lookup(rv->name));
                                     handleShare = rt != slotType.end() && ctx.isMemV3ContainerHandle(rt->second);
@@ -496,7 +496,7 @@ struct Analyzer {
         if (auto* const b = dynamic_cast<const BlockStmt*>(s)) {
             return analyzeBlock(b, std::move(st));
         }
-        if (dynamic_cast<const RetStmt*>(s)) {
+        if ((dynamic_cast<const RetStmt*>(s)) != nullptr) {
             plan.earlyExits[s] = st;
             st.reachable = false;   // statements after a return on this path are dead
             return st;

@@ -210,7 +210,7 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
                 size_t i = pos + 5;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
-                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) || line[i] == '_')) {
+                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
                     name += line[i++];
                 }
                 if (!name.empty()) { out.push_back({name, pendingKind}); }
@@ -240,7 +240,7 @@ bool fileDeclaresMain(const std::string& path) {
                 size_t i = pos + 5;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
-                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) || line[i] == '_')) {
+                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
                     name += line[i++];
                 }
                 if (name == "main") { return true; }
@@ -271,7 +271,7 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
             // Read a (possibly fully qualified) class name: `Holder` or
             // `demo.lib.Holder`.  Classes are declared by their short name, so
             // a qualified instantiation is recorded under its last segment.
-            while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) || line[i] == '_' || line[i] == '.')) {
+            while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_' || line[i] == '.')) {
                 name += line[i++];
             }
             while (!name.empty() && name.back() == '.') { name.pop_back(); }
@@ -367,7 +367,7 @@ void logAimlFileSizeDiagnostic(const std::string& path,
 int maxStmtSourceLine(const AIML::AST::Stmt* stmt);
 
 int maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
-    if (!block) { return -1; }
+    if (block == nullptr) { return -1; }
     int maxLine = block->sourceLine;
     for (const auto& stmt : block->statements) {
         maxLine = std::max(maxLine, maxStmtSourceLine(stmt.get()));
@@ -376,14 +376,14 @@ int maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
 }
 
 int maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
-    if (!stmt) { return -1; }
+    if (stmt == nullptr) { return -1; }
     int maxLine = stmt->sourceLine;
-    if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt)) {
+    if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt); ifStmt != nullptr) {
         maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->thenBranch.get()));
         maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->elseBranch.get()));
-    } else if (const auto whileStmt = dynamic_cast<const AIML::AST::WhileStmt*>(stmt)) {
+    } else if (const auto whileStmt = dynamic_cast<const AIML::AST::WhileStmt*>(stmt); whileStmt != nullptr) {
         maxLine = std::max(maxLine, maxBlockSourceLine(whileStmt->body.get()));
-    } else if (const auto tryStmt = dynamic_cast<const AIML::AST::TryStmt*>(stmt)) {
+    } else if (const auto tryStmt = dynamic_cast<const AIML::AST::TryStmt*>(stmt); tryStmt != nullptr) {
         maxLine = std::max(maxLine, maxBlockSourceLine(tryStmt->tryBlock.get()));
         for (auto* cb : tryStmt->catchBodies()) {
             maxLine = std::max(maxLine, maxBlockSourceLine(cb));
@@ -415,7 +415,7 @@ int countCodeLinesInRange(const std::string& path, int startLine, int endLine) {
 }
 
 void logAimlFunctionSizeDiagnostic(const std::string& path, const AIML::AST::FunctionDecl* func) {
-    if (!func || func->sourceLine <= 0 || !func->body) { return; }
+    if (func == nullptr || func->sourceLine <= 0 || !func->body) { return; }
     // Respect static_off: ["lines"] — skip line-count check for this function
     for (const auto& opt : func->staticOff) {
         if (opt == "lines") { return; }
@@ -435,7 +435,7 @@ void logAimlFunctionSizeDiagnostic(const std::string& path, const AIML::AST::Fun
 }
 
 void logAimlFunctionArgCountDiagnostic(const std::string& path, const AIML::AST::FunctionDecl* func) {
-    if (!func || func->sourceLine <= 0) { return; }
+    if (func == nullptr || func->sourceLine <= 0) { return; }
     for (const auto& opt : func->staticOff) {
         if (opt == "args") { return; }
     }
@@ -466,7 +466,7 @@ AIMLCompiler::AIMLCompiler() {
     auto targetTriple = llvm::sys::getDefaultTargetTriple();
     const auto target = llvm::TargetRegistry::lookupTarget(aiml_llvm::triple(targetTriple), error);
     
-    if (!target) {
+    if (target == nullptr) {
         LOG_ERROR("Failed to lookup target: " + error);
         return;
     }
@@ -489,7 +489,7 @@ AIMLCompiler::~AIMLCompiler() {
     // engine_ is only set by compileChunkAndGetAddress (hot-reload path).
     // The ExecutionEngine took ownership of module_ via std::move, so do NOT
     // delete module_ separately when engine_ is set.
-    if (engine_) { delete engine_; engine_ = nullptr; }
+    if (engine_ != nullptr) { delete engine_; engine_ = nullptr; }
 }
 
 const llvm::Module& AIMLCompiler::getModule() const {
@@ -611,7 +611,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
                 for (auto& o : fit->second) { buckets.insert(o.bucket); }
             }
             for (const char* b : order) {
-                if (!buckets.count(b)) { continue; }
+                if (buckets.count(b) == 0) { continue; }
                 // collect defs -> ops for this bucket
                 std::map<std::string, std::vector<std::string>> byDef;
                 for (auto& o : fit->second) {
@@ -659,7 +659,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
         ++total;
-        if (!kv.second.inst.empty() || spawnTargets.count(kv.first)) { ++reached; } else { ++dead; }
+        if (!kv.second.inst.empty() || spawnTargets.count(kv.first) != 0) { ++reached; } else { ++dead; }
     }
     std::ostringstream os;
     os << "\n===================== PREFAB WIRING TREE =====================\n";
@@ -698,16 +698,16 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             bool last = (i + 1 == kids.size());
             os << prefix << (last ? "\\-- " : "|-- ") << c.name << " (" << c.type << ")";
             if (c.type == "button") {
-                os << (clicked.count(c.name) ? "  [click]" : "  [click: NO HANDLER]");
+                os << (clicked.count(c.name) != 0 ? "  [click]" : "  [click: NO HANDLER]");
             }
             if (it->second.childAccess.count(c.name)) { os << "  [set_*]"; }
             if (!c.attrs.empty()) { os << "  " << c.attrs; }
             os << "\n";
             std::string deep = prefix + (last ? "    " : "|   ");
             if (!c.spawnTgt.empty()) {
-                if (vis.count(c.spawnTgt)) {
+                if (vis.count(c.spawnTgt) != 0) {
                     os << deep << "\\-> " << c.spawnTgt << "  (" << c.channel << ", recursion cut)\n";
-                } else if (P.count(c.spawnTgt) && P[c.spawnTgt].declared) {
+                } else if (P.count(c.spawnTgt) != 0 && P[c.spawnTgt].declared) {
                     os << deep << "\\-> " << c.spawnTgt << "  (" << c.channel << ")   ["
                        << P[c.spawnTgt].declLoc << "]\n";
                     vis.insert(c.spawnTgt);
@@ -778,7 +778,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     // DEAD prefabs: declared, never instantiated AND never a spawn target.
     std::vector<std::string> deadList;
     for (auto& kv : P) {
-        if (kv.second.declared && kv.second.inst.empty() && !spawnTargets.count(kv.first)) {
+        if (kv.second.declared && kv.second.inst.empty() && spawnTargets.count(kv.first) == 0) {
             deadList.push_back(kv.first);
         }
     }
@@ -843,7 +843,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
         if (kv.second.drag) { ++dragPrefabs; }
         for (auto& b : kv.second.buttons) {
             ++btnTotal;
-            if (!clicked.count(b)) { ++btnUnwired; unwired.push_back(kv.first + "." + b); }
+            if (clicked.count(b) == 0) { ++btnUnwired; unwired.push_back(kv.first + "." + b); }
         }
     }
     os << "\n===================== INTERACTION SUMMARY ====================\n";
@@ -974,7 +974,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
 
         // Per-instance guard: header-propagate into THIS context at most once per file.
         // Each sub-compiler gets its own headerDone set, so it always sees all imported types.
-        if (headerDone->count(path)) { return; }
+        if (headerDone->count(path) != 0) { return; }
         headerDone->insert(path);
 
         // Header-Only Mode for current compiler: Parse the import for signatures!
@@ -1024,21 +1024,21 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                     // Bodies are emitted only in the defining unit's own compile().
                     subCompiler.synthesizeImportedGroups(subProg.get());
                     for (const auto& decl : subProg->declarations) {
-                        if (auto func = dynamic_cast<AIML::AST::FunctionDecl*>(decl.get())) {
+                        if (auto func = dynamic_cast<AIML::AST::FunctionDecl*>(decl.get()); func != nullptr) {
                             logAimlFunctionSizeDiagnostic(path, func);
                             logAimlFunctionArgCountDiagnostic(path, func);
                             subCompiler.visitFunction(func);
-                        } else if (auto cls = dynamic_cast<AIML::AST::ClassDecl*>(decl.get())) {
+                        } else if (auto cls = dynamic_cast<AIML::AST::ClassDecl*>(decl.get()); cls != nullptr) {
                             // Register class method signatures (header-only
                             // mode will skip bodies in visitFunction).
                             subCompiler.visitTopLevel(cls);
-                        } else if (auto mod = dynamic_cast<AIML::AST::ModelDecl*>(decl.get())) {
+                        } else if (auto mod = dynamic_cast<AIML::AST::ModelDecl*>(decl.get()); mod != nullptr) {
                             subCompiler.visitTopLevel(mod);
-                        } else if (auto d = dynamic_cast<AIML::AST::DeclStmt*>(decl.get())) {
+                        } else if (auto d = dynamic_cast<AIML::AST::DeclStmt*>(decl.get()); d != nullptr) {
                             // Extern decl matching ast_compiler.cpp Pass 1 naming:
                             // {extern: true} → plain __lib_<varName>
                             // otherwise      → file-qualified __lib_<sanitized_path>_<varName>
-                            if (ctx.symbol_table.count(d->varName)) { continue; }
+                            if (ctx.symbol_table.count(d->varName) != 0) { continue; }
                             // §5 storage-location invariance: a memV3 container global is a HANDLE —
                             // the defining unit declares it as a ptr slot (ast_compiler.cpp Pass 1).
                             // The consuming unit's EXTERN view MUST match: declare it ptr and mark the
@@ -1048,7 +1048,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                             // (mkp_math reading mkp_tables' global tables → strength 0 / INT_MAX).
                             bool memV3HandleGlobal = ctx.memV3 && ctx.isMemV3ContainerHandle(d->typeName);
                             AIML::IRType* ty = ctx.ir_gen->resolveType(d->typeName);
-                            if (!ty && !memV3HandleGlobal) { continue; }
+                            if (ty == nullptr && !memV3HandleGlobal) { continue; }
                             llvm::Type* llvmTy = memV3HandleGlobal
                                 ? llvm::PointerType::get(ctx.context, 0)
                                 : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ty));
@@ -1057,11 +1057,11 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                                 symName = "__lib_" + d->varName;
                             } else {
                                 std::string importSuffix;
-                                for (char c : path) { importSuffix += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_'); }
+                                for (char c : path) { importSuffix += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_'); }
                                 symName = "__lib_" + importSuffix + "_" + d->varName;
                             }
                             llvm::GlobalVariable* gv = ctx.module().getGlobalVariable(symName);
-                            if (gv && gv->getValueType() != llvmTy) {
+                            if (gv != nullptr && gv->getValueType() != llvmTy) {
                                 // A prior reference created it with the wrong (inline struct) type.
                                 gv->setName(symName + ".mismatch");
                                 auto* fixed = new llvm::GlobalVariable(
@@ -1072,7 +1072,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                                 gv->eraseFromParent();
                                 gv = fixed;
                             }
-                            if (!gv) {
+                            if (gv == nullptr) {
                                 gv = new llvm::GlobalVariable(
                                     ctx.module(), llvmTy, false,
                                     llvm::GlobalValue::ExternalLinkage,
@@ -1344,7 +1344,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             // signature names it.
             for (size_t hi = 0; hi < programAST->declarations.size(); ++hi) {
                 auto* const md = dynamic_cast<AIML::AST::ModelDecl*>(programAST->declarations[hi].get());
-                if (md && md->name == "ExeOptions" && hi > 0) {
+                if (md != nullptr && md->name == "ExeOptions" && hi > 0) {
                     auto node = std::move(programAST->declarations[hi]);
                     programAST->declarations.erase(programAST->declarations.begin() + hi);
                     programAST->declarations.insert(programAST->declarations.begin(), std::move(node));
@@ -1366,10 +1366,10 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             astCompiler.synthesizeServiceBodies(programAST.get());   // spec/66 §4.3
 
             for (const auto& decl : programAST->declarations) {
-                if (const auto func = dynamic_cast<AIML::AST::FunctionDecl*>(decl.get())) {
+                if (const auto func = dynamic_cast<AIML::AST::FunctionDecl*>(decl.get()); func != nullptr) {
                     logAimlFunctionSizeDiagnostic(filename, func);
                     logAimlFunctionArgCountDiagnostic(filename, func);
-                } else if (const auto cls = dynamic_cast<AIML::AST::ClassDecl*>(decl.get())) {
+                } else if (const auto cls = dynamic_cast<AIML::AST::ClassDecl*>(decl.get()); cls != nullptr) {
                     for (const auto& method : cls->methods) {
                         logAimlFunctionSizeDiagnostic(filename, method.get());
                         logAimlFunctionArgCountDiagnostic(filename, method.get());
@@ -1428,7 +1428,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                 std::map<std::string, aiml::clearance::FlowNode> flowGraph;
                 for (const auto& kv : ctx.functions) {
                     // Own bodies only: a declaration carries no level here.
-                    if (!kv.second.func || kv.second.func->isDeclaration()) { continue; }   // spec/65
+                    if (kv.second.func == nullptr || kv.second.func->isDeclaration()) { continue; }   // spec/65
                     aiml::clearance::FlowNode n;
                     n.level  = kv.second.clearance_level;
                     n.grants = kv.second.clearance_grants;
@@ -1498,7 +1498,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                 // spec/66 §5.6 — a service that nothing in the build touches is dead
                 // code: the endpoints would never be reachable.  An ERROR, not a warning.
                 for (const auto& sv : allServiceDecls) {
-                    if (!allServiceUses.count(sv.first))
+                    if (allServiceUses.count(sv.first) == 0)
                         LOG_ERROR(sv.second + "service '" + sv.first + "' is declared but "
                             "nothing in this build uses it — no endpoint call, no '" + sv.first +
                             "__describe', no instance. Serve it or remove the declaration "
@@ -1507,7 +1507,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
 
                 for (const auto& kvPrefab : allPrefabDecls) {
                     const std::string& pname = kvPrefab.first;
-                    if (!allPrefabUses.count(pname)) {
+                    if (allPrefabUses.count(pname) == 0) {
                         LOG_WARNING(kvPrefab.second + "prefab '" + pname + "' is declared but never "
                             "instantiated in this build — no engine.instantiate(\"" +
                             pname + "\") anywhere. Remove the dead `- prefab:` "
@@ -1561,13 +1561,13 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         return s;
                     };
                     const char* const hintEnv = std::getenv("AIML_LINT_PREFAB_INPUT");
-                    const bool prefabInputHints = hintEnv && std::string(hintEnv) != "0";
+                    const bool prefabInputHints = hintEnv != nullptr && std::string(hintEnv) != "0";
                     for (const auto& kvMeta : allPrefabMeta) {
                         const std::string& pname = kvMeta.first;
                         const aiml::prefab::Meta& meta = kvMeta.second;
                         // Never instantiated?  Tier 3 already reports that -- do not
                         // pile anything on here.
-                        if (!allPrefabUses.count(pname)) { continue; }
+                        if (allPrefabUses.count(pname) == 0) { continue; }
                         auto methodsIt = allPrefabInstMethods.find(pname);
                         auto hasMethod = [&](const std::string& m) {
                             return methodsIt != allPrefabInstMethods.end() &&
@@ -1575,13 +1575,13 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         };
                         bool anyInteractive = false;
                         for (const auto& ch : meta.children) {
-                            if (kInteractive.count(ch.type)) { anyInteractive = true; break; }
+                            if (kInteractive.count(ch.type) != 0) { anyInteractive = true; break; }
                         }
 
                         // F44_8-1 — click-through prefab with an interactive child
                         if (meta.inputTransparent && !hasMethod("set_input_transparent")) {
                             for (const auto& ch : meta.children) {
-                                if (!kInteractive.count(ch.type)) { continue; }
+                                if (kInteractive.count(ch.type) == 0) { continue; }
                                 LOG_ERROR(ch.loc + "prefab '" + pname + "': child '" + ch.name +
                                     "' is a " + ch.type + ", but the prefab is declared "
                                     "`input_transparent: true` — hit_test AND the widget pass "
@@ -1593,7 +1593,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         }
 
                         for (const auto& ch : meta.children) {
-                            if (!kBoxed.count(ch.type)) { continue; }   // label/text: box does not count
+                            if (kBoxed.count(ch.type) == 0) { continue; }   // label/text: box does not count
                             // F44_8-3 — child without an area
                             if (ch.width <= 0.0F || ch.height <= 0.0F) {
                                 LOG_ERROR(ch.loc + "prefab '" + pname + "': child '" + ch.name +
@@ -1631,15 +1631,15 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                             if (mv != allPrefabVisibleManaged.end()) { managed = &mv->second; }
                         }
                         auto visManaged = [&](const std::string& childName) {
-                            return managed && managed->count(childName) != 0;
+                            return managed != nullptr && managed->count(childName) != 0;
                         };
                         for (size_t ia = 0; ia < meta.children.size(); ++ia) {
                             const auto& cha = meta.children[ia];
-                            if (!kInteractive.count(cha.type) || !cha.visible) { continue; }
+                            if (kInteractive.count(cha.type) == 0 || !cha.visible) { continue; }
                             if (cha.width <= 0.0F || cha.height <= 0.0F) { continue; }
                             for (size_t ib = ia + 1; ib < meta.children.size(); ++ib) {
                                 const auto& chb = meta.children[ib];
-                                if (!kInteractive.count(chb.type) || !chb.visible) { continue; }
+                                if (kInteractive.count(chb.type) == 0 || !chb.visible) { continue; }
                                 if (chb.width <= 0.0F || chb.height <= 0.0F) { continue; }
                                 const bool apart =
                                     cha.pos_x + cha.width  <= chb.pos_x ||
@@ -1691,7 +1691,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                         }
 
                         // F44_8-6 — declared widget that nobody reads
-                        if (anyInteractive && !allPrefabDynamicChild.count(pname)) {
+                        if (anyInteractive && allPrefabDynamicChild.count(pname) == 0) {
                             bool read = false;
                             for (const auto& m : kWidgetRead) {
                                 if (hasMethod(m)) { read = true; break; }
@@ -1699,7 +1699,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                             if (!read) {
                                 std::string names;
                                 for (const auto& ch : meta.children) {
-                                    if (!kInteractive.count(ch.type)) { continue; }
+                                    if (kInteractive.count(ch.type) == 0) { continue; }
                                     if (!names.empty()) { names += ", "; }
                                     names += "'" + ch.name + "'";
                                 }
@@ -1723,7 +1723,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                     const std::string& enumName = kv.first;
                     auto usedIt = allEnumUsedMembers.find(enumName);
                     for (const auto& member : kv.second) {
-                        if (usedIt != allEnumUsedMembers.end() && usedIt->second.count(member)) {
+                        if (usedIt != allEnumUsedMembers.end() && usedIt->second.count(member) != 0) {
                             continue;
                         }
                         auto locIt = allEnumDeclLoc.find(enumName);
@@ -1883,7 +1883,7 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
             // signature names it.
             for (size_t hi = 0; hi < programAST->declarations.size(); ++hi) {
                 auto* const md = dynamic_cast<AIML::AST::ModelDecl*>(programAST->declarations[hi].get());
-                if (md && md->name == "ExeOptions" && hi > 0) {
+                if (md != nullptr && md->name == "ExeOptions" && hi > 0) {
                     auto node = std::move(programAST->declarations[hi]);
                     programAST->declarations.erase(programAST->declarations.begin() + hi);
                     programAST->declarations.insert(programAST->declarations.begin(), std::move(node));
@@ -1912,7 +1912,7 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
                 std::map<std::string, aiml::clearance::FlowNode> flowGraph;
                 for (const auto& kv : ctx.functions) {
                     // Own bodies only: a declaration carries no level here.
-                    if (!kv.second.func || kv.second.func->isDeclaration()) { continue; }   // spec/65
+                    if (kv.second.func == nullptr || kv.second.func->isDeclaration()) { continue; }   // spec/65
                     aiml::clearance::FlowNode n;
                     n.level  = kv.second.clearance_level;
                     n.grants = kv.second.clearance_grants;
@@ -1969,7 +1969,7 @@ int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     eb.setErrorStr(&errStr);
     eb.setEngineKind(llvm::EngineKind::JIT);
     llvm::ExecutionEngine* eng = eb.create();
-    if (!eng) {
+    if (eng == nullptr) {
         LOG_ERROR("compileLibraryAndRegister: engine creation failed: " + errStr);
         return -1;
     }
@@ -1979,11 +1979,11 @@ int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     CompilerContext* const c = static_cast<CompilerContext*>(compiler_ctx_);
     int registered = 0;
     std::string missed;
-    if (c) {
+    if (c != nullptr) {
         for (const auto& kv : c->functions) {
             if (kv.first.empty()) { continue; }
             const uint64_t addr = eng->getFunctionAddress(kv.first);
-            if (!addr) { missed += " " + kv.first; continue; }
+            if (addr == 0) { missed += " " + kv.first; continue; }
             llvm::sys::DynamicLibrary::AddSymbol(kv.first, reinterpret_cast<void*>(static_cast<intptr_t>(addr)));
             ++registered;
         }
@@ -1994,7 +1994,7 @@ int AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     // registered point into nothing.
     engine_ = eng;
     LOG_WARNING("compileLibraryAndRegister: " + std::to_string(registered) + " of " +
-                std::to_string(c ? c->functions.size() : 0) + " entries registered");
+                std::to_string(c != nullptr ? c->functions.size() : 0) + " entries registered");
     return registered;
 }
 
@@ -2032,7 +2032,7 @@ void AIMLCompiler::compileDeclarationsOnly(const std::string& yaml_source) {
 // one published (DynamicLibrary), and a second copy would be a duplicate.
 void AIMLCompiler::addImportObjects(llvm::ExecutionEngine* eng) {
     for (const auto& objPath : linkedObjects) {
-        if (ctx_loaded_objects_.count(objPath)) { continue; }
+        if (ctx_loaded_objects_.count(objPath) != 0) { continue; }
         auto bufferOrErr = llvm::MemoryBuffer::getFile(objPath);
         if (std::error_code EC = bufferOrErr.getError()) {
             LOG_ERROR("import object " + objPath + ": " + EC.message());
@@ -2092,7 +2092,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
 
     const std::vector<Logger::Diag>& diags = logger.diags();
     for (size_t i = diagsBefore; i < diags.size(); ++i) {
-        if (diags[i].sev && std::string(diags[i].sev) == "error") {
+        if (diags[i].sev != nullptr && std::string(diags[i].sev) == "error") {
             ctx_errors_.push_back(diags[i].text);
         }
     }
@@ -2104,7 +2104,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
     }
 
     llvm::Function* const mainFunc = module_->getFunction("main");
-    if (!mainFunc && run_entry) {
+    if (mainFunc == nullptr && run_entry) {
         LOG_ERROR("execInContext: no entry point in the bundle");
         return -1;
     }
@@ -2117,7 +2117,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
     eb.setErrorStr(&errStr);
     eb.setEngineKind(llvm::EngineKind::JIT);
     llvm::ExecutionEngine* eng = eb.create();
-    if (!eng) {
+    if (eng == nullptr) {
         LOG_ERROR("execInContext: cannot build engine: " + errStr);
         return -1;
     }
@@ -2128,11 +2128,11 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
     // Make known what this bundle defined — for the next one.
     // The context is the one compileFromString has just created.
     CompilerContext* const c = static_cast<CompilerContext*>(compiler_ctx_);
-    if (!c) { return -2; }
+    if (c == nullptr) { return -2; }
     for (const auto& fn : c->functions) {
         if (fn.first.empty()) { continue; }
         const uint64_t addr = eng->getFunctionAddress(fn.first);
-        if (addr) { llvm::sys::DynamicLibrary::AddSymbol(fn.first, reinterpret_cast<void*>(addr)); }
+        if (addr != 0) { llvm::sys::DynamicLibrary::AddSymbol(fn.first, reinterpret_cast<void*>(addr)); }
     }
 
     ctx_sources_.push_back(yaml_source);
@@ -2157,7 +2157,7 @@ int AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entr
 uint64_t AIMLCompiler::symbolAddress(const std::string& name) const {
     for (auto it = ctx_engines_.rbegin(); it != ctx_engines_.rend(); ++it) {
         const uint64_t addr = (*it)->getFunctionAddress(name);
-        if (addr) { return addr; }
+        if (addr != 0) { return addr; }
     }
     return 0;
 }
@@ -2178,7 +2178,7 @@ uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
     eb.setEngineKind(llvm::EngineKind::JIT);
 
     llvm::ExecutionEngine* eng = eb.create();
-    if (!eng) {
+    if (eng == nullptr) {
         LOG_ERROR("compileChunkAndGetAddress: engine creation failed: " + errStr);
         return 0;
     }
@@ -2186,14 +2186,14 @@ uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
 
     // Try to look up the function by name.
     const uint64_t addr = eng->getFunctionAddress(funcName);
-    if (addr) {
+    if (addr != 0) {
         engine_ = eng;
         return addr;
     }
 
     // No callable function found — check if it's a class/model (sentinel 1 = success).
     CompilerContext* const ctx = static_cast<CompilerContext*>(compiler_ctx_);
-    if (ctx && ctx->classes.count(funcName)) {
+    if (ctx != nullptr && ctx->classes.count(funcName)) {
         engine_ = eng;
         return 1;  // sentinel: class/model compiled successfully
     }
@@ -2212,7 +2212,7 @@ void AIMLCompiler::generateEntryPoint() {
     
     // 1. Check for User-Defined 'main' (or custom entry point)
     llvm::Function* userMain = module_->getFunction(entryPointName);
-    if (userMain) {
+    if (userMain != nullptr) {
         LOG_DEBUG("User defined entry point found. Renaming to __aiml_user_" + entryPointName);
         userMain->setName("__aiml_user_" + entryPointName);
     }
@@ -2252,7 +2252,7 @@ void AIMLCompiler::generateEntryPoint() {
     {
         llvm::Type* const i8p = builder.getInt8Ty()->getPointerTo();
         llvm::GlobalVariable* stdoutGV = module_->getGlobalVariable("stdout");
-        if (!stdoutGV) {
+        if (stdoutGV == nullptr) {
             stdoutGV = new llvm::GlobalVariable(
                 *module_, i8p, false,
                 llvm::GlobalValue::ExternalLinkage,
@@ -2281,7 +2281,7 @@ void AIMLCompiler::generateEntryPoint() {
     // Otherwise fall back to reading the env var at runtime (JIT default).
     {
         const char* const baked_trace = getenv("AIML_TRACE");
-        if (baked_trace && *baked_trace) {
+        if (baked_trace != nullptr && *baked_trace) {
             // Bake the compile-time AIML_TRACE value as a string literal into the binary.
             llvm::Value* const bakedStr = builder.CreateGlobalString(baked_trace, "__aiml_trace_baked");
             std::vector<llvm::Type*> traceInitBakedArgs = {builder.getPtrTy()};
@@ -2302,8 +2302,8 @@ void AIMLCompiler::generateEntryPoint() {
     // AIML_MEM_DIFF_FILE / AIML_MEM_DIFF_INTERVAL (compile-time), so the running app needs no env.
     {
         const char* const md = getenv("AIML_MEM_DIFF");
-        const bool md_on = md && *md && strcmp(md, "0") && strcmp(md, "off") && strcmp(md, "OFF")
-                     && strcmp(md, "false") && strcmp(md, "FALSE");
+        const bool md_on = md != nullptr && *md != 0 && strcmp(md, "0") != 0 && strcmp(md, "off") != 0 && strcmp(md, "OFF")
+                     && strcmp(md, "false") != 0 && strcmp(md, "FALSE") != 0;
         if (md_on) {
             // Copied at once: a later getenv may overwrite the string an earlier one returned.
             const char* env = getenv("AIML_MEM_DIFF_FILE");
@@ -2316,10 +2316,10 @@ void AIMLCompiler::generateEntryPoint() {
             long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
             // int32 interval (fixed width): matches the C int32_t param on native AND wasm32 — `long`
             // is 32-bit on wasm32, so an i64 arg would mismatch the callee there (wasm-ld error).
-            llvm::Value* fileArg = !mdFile.empty()
+            llvm::Value* fileArg = mdFile.empty() == 0
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdFile, "__aiml_memdiff_file"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
-            llvm::Value* endArg = !mdEnd.empty()
+            llvm::Value* endArg = mdEnd.empty() == 0
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdEnd, "__aiml_memdiff_endpoint"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
             llvm::FunctionType* const ft = llvm::FunctionType::get(
@@ -2379,14 +2379,14 @@ void AIMLCompiler::generateEntryPoint() {
 
     // 4. Call __aiml_init()
     llvm::Function* const initFunc = module_->getFunction("__aiml_init");
-    if (initFunc) {
+    if (initFunc != nullptr) {
         builder.CreateCall(initFunc);
     } else {
         LOG_WARNING("__aiml_init not found, skipping initialization.");
     }
     
     // 5. Call User Main (if exists)
-    if (userMain) {
+    if (userMain != nullptr) {
         // Check signature of user main
         // We support:
         // - void main()
@@ -2432,7 +2432,7 @@ void AIMLCompiler::setTargetTriple(const std::string& triple) {
 
     std::string err;
     auto* const target = llvm::TargetRegistry::lookupTarget(aiml_llvm::triple(triple), err);
-    if (!target) {
+    if (target == nullptr) {
         LOG_ERROR("setTargetTriple: " + err);
         return;
     }
@@ -2523,7 +2523,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
     std::string error;
     const auto target = llvm::TargetRegistry::lookupTarget(aiml_llvm::triple(targetTriple), error);
 
-    if (!target) {
+    if (target == nullptr) {
         LOG_ERROR("Target not found: " + error);
         return;
     }
@@ -2636,7 +2636,7 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
                     const char* const exoCache = std::getenv("EXODUS_CACHE");
                     for (const auto& lp : ecfg["linker"]["library_paths"]) {
                         std::string p = lp.as<std::string>();
-                        if (exoCache && *exoCache && p.rfind("__exodus_cache", 0) == 0) {
+                        if (exoCache != nullptr && *exoCache && p.rfind("__exodus_cache", 0) == 0) {
                             p = std::string(exoCache) + p.substr(std::string("__exodus_cache").size());
                         }
                         libPaths.push_back(p);
@@ -3836,14 +3836,14 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
     builder.setEngineKind(llvm::EngineKind::JIT);
     
     llvm::ExecutionEngine* engine = builder.create();
-    if (!engine) {
+    if (engine == nullptr) {
         LOG_ERROR("Failed to create ExecutionEngine: " + errStr);
         return 1;
     }
     LOG_DEBUG("Engine created.");
 
     llvm::Function* const mainFunc = engine->FindFunctionNamed("main");
-    if (!mainFunc) {
+    if (mainFunc == nullptr) {
         LOG_ERROR("Function 'main' not found in module.");
         return 1;
     }
@@ -3904,7 +3904,7 @@ int AIMLCompiler::jitRun(int argc, char** argv) {
         aiml_set_active_context(nullptr, nullptr);
         const char* const thrown = aiml_last_thrown_message();
         std::fprintf(stderr, "Unhandled AIML exception: %s\n",
-                     thrown ? thrown : "(no message)");
+                     thrown != nullptr ? thrown : "(no message)");
         return 2;
     }
     aiml_set_active_context(nullptr, nullptr);
@@ -4009,7 +4009,7 @@ static std::string compilerBinaryRev(const std::string& compilerPath) {
     std::string rev = artifactRev(compilerPath);
     if (rev.empty()) {
         Dl_info info;
-        if (dladdr(reinterpret_cast<void*>(&artifactRev), &info) && info.dli_fname) {
+        if (dladdr(reinterpret_cast<void*>(&artifactRev), &info) != 0 && info.dli_fname != nullptr) {
             rev = artifactRev(info.dli_fname);
         }
     }
@@ -4023,7 +4023,7 @@ static std::string compilerBinaryRev(const std::string& compilerPath) {
 
 static std::string cacheBaseDir() {
     const char* const envCache = std::getenv("AIML_CACHE");
-    if (envCache && std::strlen(envCache) > 0) { return std::string(envCache); }
+    if (envCache != nullptr && std::strlen(envCache) > 0) { return std::string(envCache); }
     return "__aiml_cache";
 }
 
@@ -4062,7 +4062,7 @@ static std::string cacheRevDir(const std::string& compilerPath) {
 void AIMLCompiler::collectTransitiveImports(const std::string& path,
                                             std::set<std::string>& visited) const {
     std::string norm = normalizePath(path);
-    if (visited.count(norm)) { return; }       // cycle / dup guard
+    if (visited.count(norm) != 0) { return; }       // cycle / dup guard
     visited.insert(norm);
 
     if (!fs::exists(norm)) { return; }

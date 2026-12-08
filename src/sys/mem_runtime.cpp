@@ -33,9 +33,9 @@ extern "C" char* aiml_str_dup(const char* s);
 // corruption ("corrupted size vs. prev_size" at exit, test_system).
 void* aiml_sys_env(void) {
     void* const handle = aiml_map_handle_new();       // returns a pointer at the AimlMapRaw part
-    if (!handle) { return handle; }
+    if (handle == nullptr) { return handle; }
     AimlHttpMap* const m = static_cast<AimlHttpMap*>(handle);  // AimlHttpMap == AimlMapRaw layout
-    if (!environ) { return handle; }
+    if (environ == nullptr) { return handle; }
     int32_t n = 0;
     for (char** e = environ; *e != nullptr; ++e) { ++n; }
     if (n == 0) { return handle; }
@@ -43,12 +43,12 @@ void* aiml_sys_env(void) {
     m->values   = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
     m->occupied = nullptr;                       // dense store; occ bitmap is vestigial
     m->capacity = n;
-    if (!m->keys || !m->values) { m->size = 0; return handle; }
+    if (m->keys == nullptr || m->values == nullptr) { m->size = 0; return handle; }
     int32_t idx = 0;
     for (char** e = environ; *e != nullptr; ++e) {
         const char* const entry = *e;
         const char* const eq = strchr(entry, '=');
-        if (!eq) { continue; }                       // skip malformed entries
+        if (eq == nullptr) { continue; }                       // skip malformed entries
         std::string key(entry, static_cast<size_t>((eq - entry)));
         m->keys[idx]   = aiml_str_dup(key.c_str());
         m->values[idx] = aiml_str_dup(eq + 1);

@@ -51,14 +51,14 @@ int32_t read_physical(int32_t logical) {
         snprintf(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
         FILE* f = fopen(path, "r");
-        if (!f) { continue; }                      // CPU does not exist (or no sysfs)
+        if (f == nullptr) { continue; }                      // CPU does not exist (or no sysfs)
         if (fscanf(f, "%ld", &core) != 1) { core = -1; }
         fclose(f);
         if (core < 0) { continue; }
         snprintf(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
         f = fopen(path, "r");
-        if (f) {
+        if (f != nullptr) {
             if (fscanf(f, "%ld", &pkg) != 1) { pkg = 0; }
             fclose(f);
         }

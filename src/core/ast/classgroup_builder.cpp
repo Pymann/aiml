@@ -177,7 +177,7 @@ bool ClassGroupBuilder::OnScalar(const std::string& value, const std::string& /*
 void ClassGroupBuilder::receiveChildNode(std::unique_ptr<Node> node) {
     // A completed `- def:` from FunctionBuilder → this instance's coordination
     // method.  (FunctionDecl is a Node subclass.)
-    if (auto* fn = dynamic_cast<FunctionDecl*>(node.get())) {
+    if (auto* fn = dynamic_cast<FunctionDecl*>(node.get()); fn != nullptr) {
         node.release();
         cur_.functions.push_back(std::unique_ptr<FunctionDecl>(fn));
     }

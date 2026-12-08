@@ -55,7 +55,7 @@ bool BlockBuilder::OnScalar(const std::string& value, const std::string& tag) {
 }
 
 void BlockBuilder::receiveChildNode(std::unique_ptr<Node> node) {
-    if (auto stmt = dynamic_cast<Stmt*>(node.release())) {
+    if (auto stmt = dynamic_cast<Stmt*>(node.release()); stmt != nullptr) {
         block->statements.push_back(std::unique_ptr<Stmt>(stmt));
     }
 }

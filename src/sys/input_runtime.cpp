@@ -41,16 +41,16 @@ static AimlInputEvent g_current_event;
 
 /* ── Field accessors ─────────────────────────────────────────────────────── */
 
-const char* aiml_input_event_type    (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->type     : ""; }
-const char* aiml_input_event_key     (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->key      : ""; }
-int32_t     aiml_input_event_btn     (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->btn      : 0;  }
-float       aiml_input_event_pos_x   (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->pos_x    : 0.F;}
-float       aiml_input_event_pos_y   (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->pos_y    : 0.F;}
-float       aiml_input_event_scroll_x(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F;}
-float       aiml_input_event_scroll_y(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F;}
-const char* aiml_input_event_char_   (void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->char_buf : ""; }
-float aiml_input_event_delta_x(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F; }
-float aiml_input_event_delta_y(void* ev) { return ev ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F; }
+const char* aiml_input_event_type    (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->type     : ""; }
+const char* aiml_input_event_key     (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->key      : ""; }
+int32_t     aiml_input_event_btn     (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->btn      : 0;  }
+float       aiml_input_event_pos_x   (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->pos_x    : 0.F;}
+float       aiml_input_event_pos_y   (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->pos_y    : 0.F;}
+float       aiml_input_event_scroll_x(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F;}
+float       aiml_input_event_scroll_y(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F;}
+const char* aiml_input_event_char_   (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->char_buf : ""; }
+float aiml_input_event_delta_x(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F; }
+float aiml_input_event_delta_y(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F; }
 
 /* ══════════════════════════════════════════════════════════════════════════ */
 /* DESKTOP IMPLEMENTATION                                                     */
@@ -160,7 +160,7 @@ static AimlInputState* g_input = nullptr;
 /* ── Key name → GLFW code ───────────────────────────────────────────────── */
 
 static int key_name_to_glfw(const char* name) {
-    if (!name || !*name) { return -1; }
+    if (name == nullptr || *name == 0) { return -1; }
     /* Single letters a-z / A-Z */
     if (name[1] == '\0') {
         const char c = name[0];
@@ -234,7 +234,7 @@ static int key_name_to_glfw(const char* name) {
     /* lowercase the input for comparison */
     char lower[32];
     int len = 0;
-    for (; name[len] && len < 31; len++) {
+    for (; name[len] != 0 && len < 31; len++) {
         lower[len] = (name[len] >= 'A' && name[len] <= 'Z')
                    ? static_cast<char>((name[len] + 32)) : name[len];
     }
@@ -321,10 +321,10 @@ static bool curr_key_active(const char* name) {
         return g_input->curr_keys[GLFW_KEY_LEFT_SHIFT] || g_input->curr_keys[GLFW_KEY_RIGHT_SHIFT];
     }
     if (strcmp(name,"Ctrl")==0) {
-        return g_input->curr_keys[GLFW_KEY_LEFT_CONTROL] || g_input->curr_keys[GLFW_KEY_RIGHT_CONTROL];
+        return g_input->curr_keys[GLFW_KEY_LEFT_CONTROL] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_CONTROL] != 0;
     }
     if (strcmp(name,"Alt")==0) {
-        return g_input->curr_keys[GLFW_KEY_LEFT_ALT] || g_input->curr_keys[GLFW_KEY_RIGHT_ALT];
+        return g_input->curr_keys[GLFW_KEY_LEFT_ALT] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_ALT] != 0;
     }
     const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
@@ -333,10 +333,10 @@ static bool curr_key_active(const char* name) {
 
 /* Latched edge (press_latch / release_latch) for a key name, aliases cover both physical keys. */
 static bool key_latched(const char* name, const uint8_t* latch) {
-    if (!g_input) { return false; }
-    if (strcmp(name,"Shift")==0) { return latch[GLFW_KEY_LEFT_SHIFT]   || latch[GLFW_KEY_RIGHT_SHIFT]; }
-    if (strcmp(name,"Ctrl")==0)  { return latch[GLFW_KEY_LEFT_CONTROL] || latch[GLFW_KEY_RIGHT_CONTROL]; }
-    if (strcmp(name,"Alt")==0)   { return latch[GLFW_KEY_LEFT_ALT]     || latch[GLFW_KEY_RIGHT_ALT]; }
+    if (g_input == nullptr) { return false; }
+    if (strcmp(name,"Shift")==0) { return latch[GLFW_KEY_LEFT_SHIFT] != 0   || latch[GLFW_KEY_RIGHT_SHIFT] != 0; }
+    if (strcmp(name,"Ctrl")==0)  { return latch[GLFW_KEY_LEFT_CONTROL] != 0 || latch[GLFW_KEY_RIGHT_CONTROL] != 0; }
+    if (strcmp(name,"Alt")==0)   { return latch[GLFW_KEY_LEFT_ALT] != 0     || latch[GLFW_KEY_RIGHT_ALT] != 0; }
     const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return latch[k] != 0;
@@ -346,14 +346,14 @@ static bool key_latched(const char* name, const uint8_t* latch) {
 
 static void glfw_scroll_cb(GLFWwindow*, double x, double y) {
     aiml_engine_note_event(1);
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     g_input->scroll_accum_x += static_cast<float>(x);
     g_input->scroll_accum_y += static_cast<float>(y);
 }
 
 static void glfw_key_cb(GLFWwindow*, int key, int /*scan*/, int action, int /*mods*/) {
     aiml_engine_note_event(1);
-    if (!g_input || key < 0 || key >= AIML_MAX_KEYS) { return; }
+    if (g_input == nullptr || key < 0 || key >= AIML_MAX_KEYS) { return; }
     if (action == GLFW_PRESS || action == GLFW_REPEAT) {
         if (action == GLFW_PRESS) { g_input->key_press_latch[key] = 1; }
         g_input->curr_keys[key] = 1;
@@ -374,7 +374,7 @@ static void glfw_key_cb(GLFWwindow*, int key, int /*scan*/, int action, int /*mo
 
 static void glfw_char_cb(GLFWwindow*, unsigned int cp) {
     aiml_engine_note_event(1);
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     AimlInputEvent ev = {};
     ev.type = "text";
     /* Encode codepoint as UTF-8 in char_buf */
@@ -388,7 +388,7 @@ static void glfw_char_cb(GLFWwindow*, unsigned int cp) {
 
 static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
     aiml_engine_note_event(1);
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     g_input->curr_pos_x = x;
     g_input->curr_pos_y = y;
     AimlInputEvent ev = {};
@@ -432,7 +432,7 @@ static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
 
 static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
     aiml_engine_note_event(1);
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return; }
     if (action == GLFW_PRESS)   { g_input->curr_mouse[btn] = 1; g_input->press_latch[btn] = 1; }
     if (action == GLFW_RELEASE) { g_input->curr_mouse[btn] = 0; g_input->release_latch[btn] = 1; }
     AimlInputEvent ev = {};
@@ -486,15 +486,15 @@ static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
  * In-process: the OS cursor is never moved, so a running test cannot steal the
  * pointer from whoever is at the machine (spec/44_0 §8.1). */
 extern "C" void aiml_input_post_mouse_move(float x, float y) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     glfw_cursor_cb(nullptr, static_cast<double>(x), static_cast<double>(y));
 }
 extern "C" void aiml_input_post_mouse_down(int32_t btn) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     glfw_mbtn_cb(nullptr, static_cast<int>(btn), GLFW_PRESS, 0);
 }
 extern "C" void aiml_input_post_mouse_up(int32_t btn) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     glfw_mbtn_cb(nullptr, static_cast<int>(btn), GLFW_RELEASE, 0);
 }
 
@@ -526,9 +526,9 @@ extern "C" void aiml_input_post_mouse_up_pending(int32_t btn) {
  * the focus loss is reported as a RELEASE -- the lesser evil, because whoever
  * tracks "held" from edges would otherwise hang without any event at all. */
 static void release_keys_on_focus_loss(void) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     for (int k = 0; k < AIML_MAX_KEYS; k++) {
-        if (!g_input->curr_keys[k]) { continue; }
+        if (g_input->curr_keys[k] == 0) { continue; }
         g_input->curr_keys[k]        = 0;
         g_input->key_release_latch[k] = 1;
     }
@@ -538,9 +538,9 @@ static void release_keys_on_focus_loss(void) {
  * completed — cancel it (spec/44_0 §2.2) instead of leaving it stuck down.
  * The same applies to held keys (§2.1). */
 static void glfw_focus_cb(GLFWwindow* /*w*/, int focused) {
-    if (!g_input || focused) { return; }
+    if (g_input == nullptr || focused != 0) { return; }
     for (int b = 0; b < AIML_MAX_MOUSE; b++) {
-        if (!g_input->curr_mouse[b]) { continue; }
+        if (g_input->curr_mouse[b] == 0) { continue; }
         g_input->curr_mouse[b]   = 0;
         g_input->cancel_latch[b] = 1;
         auto& ds = g_input->drag[b];
@@ -551,9 +551,9 @@ static void glfw_focus_cb(GLFWwindow* /*w*/, int focused) {
 }
 
 extern "C" void aiml_input_post_touch_cancel(void) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     for (int b = 0; b < AIML_MAX_MOUSE; b++) {
-        if (!g_input->curr_mouse[b]) { continue; }
+        if (g_input->curr_mouse[b] == 0) { continue; }
         g_input->curr_mouse[b]  = 0;
         g_input->cancel_latch[b] = 1;
         auto& ds = g_input->drag[b];
@@ -562,25 +562,25 @@ extern "C" void aiml_input_post_touch_cancel(void) {
     }
 }
 extern "C" void aiml_input_post_scroll(float dx, float dy) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     glfw_scroll_cb(nullptr, static_cast<double>(dx), static_cast<double>(dy));
 }
 /* spec/44_0 §8.2: the window loses focus -- every running press is
  * cancelled, every held key released.  That makes §2.1 testable
  * without opening a second window. */
 extern "C" void aiml_input_post_focus_lost(void) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     glfw_focus_cb(nullptr, 0);
 }
 /* spec/44_0 §8.2: is `name` a key name post_key_* accept?  1/0.  post_key_* only warn on
  * an unknown name, so a scenario checks first (spec/44_9 §3: a typo must turn red). */
 extern "C" int32_t aiml_input_is_key_name(const char* name) {
-    if (!name || !*name) { return 0; }
+    if (name == nullptr || *name == 0) { return 0; }
     const int k = key_name_to_glfw(name);
     return (k >= 0 && k < AIML_MAX_KEYS) ? 1 : 0;
 }
 extern "C" void aiml_input_post_key_down(const char* name) {
-    if (!g_input || !name) { return; }
+    if (g_input == nullptr || name == nullptr) { return; }
     const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_down: unknown key name '%s'\n", name);
@@ -589,7 +589,7 @@ extern "C" void aiml_input_post_key_down(const char* name) {
     glfw_key_cb(nullptr, k, 0, GLFW_PRESS, 0);
 }
 extern "C" void aiml_input_post_key_repeat(const char* name) {
-    if (!g_input || !name) { return; }
+    if (g_input == nullptr || name == nullptr) { return; }
     const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_repeat: unknown key name '%s'\n", name);
@@ -598,7 +598,7 @@ extern "C" void aiml_input_post_key_repeat(const char* name) {
     glfw_key_cb(nullptr, k, 0, GLFW_REPEAT, 0);
 }
 extern "C" void aiml_input_post_key_up(const char* name) {
-    if (!g_input || !name) { return; }
+    if (g_input == nullptr || name == nullptr) { return; }
     const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_up: unknown key name '%s'\n", name);
@@ -609,9 +609,9 @@ extern "C" void aiml_input_post_key_up(const char* name) {
 /* One "text" event per code point, exactly as typing produces them — decoding
  * UTF-8 so a multi-byte character arrives as ONE event, not as its bytes. */
 extern "C" void aiml_input_post_text(const char* s) {
-    if (!g_input || !s) { return; }
+    if (g_input == nullptr || s == nullptr) { return; }
     const unsigned char* p = reinterpret_cast<const unsigned char*>(s);
-    while (*p) {
+    while (*p != 0) {
         unsigned int cp = 0;
         int len = 1;
         if      (*p < 0x80)        { cp = *p;            len = 1; }
@@ -631,11 +631,11 @@ extern "C" void aiml_input_post_text(const char* s) {
 
 void aiml_input_init(void* win_handle) {
     GLFWwindow* const glfw = static_cast<GLFWwindow*>(aiml_engine_glfw_window(win_handle));
-    if (!glfw) {
+    if (glfw == nullptr) {
         fprintf(stderr, "[input] aiml_input_init: no GLFWwindow available\n");
         return;
     }
-    if (g_input) { delete g_input; }
+    if (g_input != nullptr) { delete g_input; }
     g_input = new AimlInputState();   // value-init: PODs = 0, C++ members properly constructed
     g_input->window = glfw;
 
@@ -666,7 +666,7 @@ void aiml_input_init(void* win_handle) {
 }
 
 void aiml_input_update(void) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
 
     /* 0. Clear events from previous frame (prevents unbounded deque growth) */
     g_input->events.clear();
@@ -688,7 +688,7 @@ void aiml_input_update(void) {
 
     /* 2. Poll gamepad state (event-less) */
     for (int i = 0; i < AIML_MAX_GAMEPADS; i++) {
-        if (glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + i)) {
+        if (glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + i) != 0) {
             glfwGetGamepadState(GLFW_JOYSTICK_1 + i, &g_input->curr_gamepad[i]);
         }
         else {
@@ -742,7 +742,7 @@ void aiml_input_update(void) {
  * silently mapped to something else -- a cursor that means the wrong thing is worse
  * than one that did not change. */
 void aiml_input_set_cursor(const char* shape) {
-    if (!g_input || !g_input->window || !shape) { return; }
+    if (g_input == nullptr || g_input->window == nullptr || shape == nullptr) { return; }
     static GLFWcursor* cache[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     static const char* names[6] = {"arrow", "text", "crosshair", "hand", "resize_ew", "resize_ns"};
     static const int   codes[6] = {GLFW_ARROW_CURSOR, GLFW_IBEAM_CURSOR, GLFW_CROSSHAIR_CURSOR,
@@ -752,42 +752,42 @@ void aiml_input_set_cursor(const char* shape) {
     for (int i = 0; i < 6; ++i) { if (std::strcmp(shape, names[i]) == 0) { want = i; break; } }
     if (want < 0) { return; }            /* an unknown name leaves the pointer alone */
     if (want == current) { return; }     /* setting the same shape every frame is a no-op */
-    if (!cache[want]) { cache[want] = glfwCreateStandardCursor(codes[want]); }
-    if (!cache[want]) { return; }
+    if (cache[want] == nullptr) { cache[want] = glfwCreateStandardCursor(codes[want]); }
+    if (cache[want] == nullptr) { return; }
     glfwSetCursor(g_input->window, cache[want]);
     current = want;
 }
 
 void aiml_input_set_capture(int32_t on) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     g_input->captured = (on != 0);
-    if (g_input->window) {
+    if (g_input->window != nullptr) {
         glfwSetInputMode(g_input->window, GLFW_CURSOR,
-            on ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+            on != 0 ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
     }
 }
 
 /* ── Raw polling: keyboard ───────────────────────────────────────────────── */
 
 int32_t aiml_input_key_down    (const char* k) { return curr_key_active(k) ? 1 : 0; }
-int32_t aiml_input_key_pressed (const char* k) { return (g_input && key_latched(k, g_input->key_press_latch)) ? 1 : 0; }
-int32_t aiml_input_key_released(const char* k) { return (g_input && key_latched(k, g_input->key_release_latch)) ? 1 : 0; }
+int32_t aiml_input_key_pressed (const char* k) { return (g_input != nullptr && key_latched(k, g_input->key_press_latch)) ? 1 : 0; }
+int32_t aiml_input_key_released(const char* k) { return (g_input != nullptr && key_latched(k, g_input->key_release_latch)) ? 1 : 0; }
 
 /* System clipboard (text_input copy/paste).  Backed by the GLFW window; empty
  * string when no window/clipboard is available. */
 extern "C" const char* aiml_input_clipboard_get(void) {
-    if (!g_input || !g_input->window) { return ""; }
+    if (g_input == nullptr || g_input->window == nullptr) { return ""; }
     const char* const s = glfwGetClipboardString(g_input->window);
-    return s ? s : "";
+    return s != nullptr ? s : "";
 }
 extern "C" void aiml_input_clipboard_set(const char* s) {
-    if (!g_input || !g_input->window || !s) { return; }
+    if (g_input == nullptr || g_input->window == nullptr || s == nullptr) { return; }
     glfwSetClipboardString(g_input->window, s);
 }
 
 /* Single per-frame consume slot for a key name (aliases → their left key). */
 static int consume_slot_for(const char* name) {
-    if (!name) { return -1; }
+    if (name == nullptr) { return -1; }
     if (strcmp(name,"Shift")==0) { return GLFW_KEY_LEFT_SHIFT; }
     if (strcmp(name,"Ctrl")==0)  { return GLFW_KEY_LEFT_CONTROL; }
     if (strcmp(name,"Alt")==0)   { return GLFW_KEY_LEFT_ALT; }
@@ -800,39 +800,39 @@ static int consume_slot_for(const char* name) {
  * action) fires exactly ONCE per physical press.  Use for edge-triggered actions
  * (skip, toggles); key_pressed stays idempotent for queries. */
 int32_t aiml_input_key_pressed_once(const char* k) {
-    if (!g_input) { return 0; }
+    if (g_input == nullptr) { return 0; }
     if (!key_latched(k, g_input->key_press_latch)) { return 0; }      /* not a rising edge */
     const int slot = consume_slot_for(k);
     if (slot < 0) { return 1; }                       /* edge but unmappable → report, no dedup */
-    if (g_input->consumed_press[slot]) { return 0; }  /* already consumed this frame */
+    if (g_input->consumed_press[slot] != 0) { return 0; }  /* already consumed this frame */
     g_input->consumed_press[slot] = 1;
     return 1;
 }
 
 /* ── Raw polling: mouse ──────────────────────────────────────────────────── */
 
-float   aiml_input_mouse_pos_x   (void) { return g_input ? static_cast<float>(g_input->curr_pos_x) : 0.F; }
-float   aiml_input_mouse_pos_y   (void) { return g_input ? static_cast<float>(g_input->curr_pos_y) : 0.F; }
-float   aiml_input_mouse_delta_x (void) { return g_input ? g_input->delta_x : 0.F; }
-float   aiml_input_mouse_delta_y (void) { return g_input ? g_input->delta_y : 0.F; }
-float   aiml_input_mouse_scroll_x(void) { return g_input ? g_input->scroll_this_x : 0.F; }
-float   aiml_input_mouse_scroll_y(void) { return g_input ? g_input->scroll_this_y : 0.F; }
+float   aiml_input_mouse_pos_x   (void) { return g_input != nullptr ? static_cast<float>(g_input->curr_pos_x) : 0.F; }
+float   aiml_input_mouse_pos_y   (void) { return g_input != nullptr ? static_cast<float>(g_input->curr_pos_y) : 0.F; }
+float   aiml_input_mouse_delta_x (void) { return g_input != nullptr ? g_input->delta_x : 0.F; }
+float   aiml_input_mouse_delta_y (void) { return g_input != nullptr ? g_input->delta_y : 0.F; }
+float   aiml_input_mouse_scroll_x(void) { return g_input != nullptr ? g_input->scroll_this_x : 0.F; }
+float   aiml_input_mouse_scroll_y(void) { return g_input != nullptr ? g_input->scroll_this_y : 0.F; }
 
 int32_t aiml_input_mouse_button  (int32_t b) {
-    if (!g_input || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
-    return g_input->curr_mouse[b] ? 1 : 0;
+    if (g_input == nullptr || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
+    return g_input->curr_mouse[b] != 0 ? 1 : 0;
 }
 int32_t aiml_input_mouse_pressed (int32_t b) {
-    if (!g_input || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
-    return g_input->press_latch[b] ? 1 : 0;
+    if (g_input == nullptr || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
+    return g_input->press_latch[b] != 0 ? 1 : 0;
 }
 int32_t aiml_input_mouse_released(int32_t b) {
-    if (!g_input || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
-    return g_input->release_latch[b] ? 1 : 0;
+    if (g_input == nullptr || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
+    return g_input->release_latch[b] != 0 ? 1 : 0;
 }
 int32_t aiml_input_mouse_cancelled(int32_t b) {
-    if (!g_input || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
-    return g_input->cancel_latch[b] ? 1 : 0;
+    if (g_input == nullptr || b < 0 || b >= AIML_MAX_MOUSE) { return 0; }
+    return g_input->cancel_latch[b] != 0 ? 1 : 0;
 }
 
 /* ── Raw polling: gamepad ────────────────────────────────────────────────── */
@@ -845,20 +845,20 @@ static float apply_deadzone(float v, float dz = 0.1F) {
 
 int32_t aiml_input_gamepad_connected(int32_t pad) {
     if (pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0; }
-    return glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + pad) ? 1 : 0;
+    return glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + pad) != 0 ? 1 : 0;
 }
 float aiml_input_gamepad_axis(int32_t pad, int32_t axis) {
-    if (!g_input || pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0.F; }
+    if (g_input == nullptr || pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0.F; }
     if (axis < 0 || axis >= GLFW_GAMEPAD_AXIS_LAST + 1) { return 0.F; }
     return apply_deadzone(g_input->curr_gamepad[pad].axes[axis]);
 }
 int32_t aiml_input_gamepad_button(int32_t pad, int32_t btn) {
-    if (!g_input || pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0; }
+    if (g_input == nullptr || pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0; }
     if (btn < 0 || btn > GLFW_GAMEPAD_BUTTON_LAST) { return 0; }
     return g_input->curr_gamepad[pad].buttons[btn] == GLFW_PRESS ? 1 : 0;
 }
 int32_t aiml_input_gamepad_pressed(int32_t pad, int32_t btn) {
-    if (!g_input || pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0; }
+    if (g_input == nullptr || pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0; }
     if (btn < 0 || btn > GLFW_GAMEPAD_BUTTON_LAST) { return 0; }
     return (g_input->curr_gamepad[pad].buttons[btn] == GLFW_PRESS &&
             g_input->prev_gamepad[pad].buttons[btn] != GLFW_PRESS) ? 1 : 0;
@@ -867,11 +867,11 @@ int32_t aiml_input_gamepad_pressed(int32_t pad, int32_t btn) {
 /* ── Event queue ─────────────────────────────────────────────────────────── */
 
 int32_t aiml_input_has_event(void) {
-    return (g_input && !g_input->events.empty()) ? 1 : 0;
+    return (g_input != nullptr && !g_input->events.empty()) ? 1 : 0;
 }
 
 void* aiml_input_next_event(void) {
-    if (!g_input || g_input->events.empty()) {
+    if (g_input == nullptr || g_input->events.empty()) {
         memset(&g_current_event, 0, sizeof(g_current_event));
         g_current_event.type = "";
         g_current_event.key  = "";
@@ -881,19 +881,19 @@ void* aiml_input_next_event(void) {
     g_current_event = g_input->events.front();
     g_input->events.pop_front();
     /* char_ is always the char_buf of g_current_event (copy-on-pop) */
-    if (!g_current_event.type) { g_current_event.type = ""; }
-    if (!g_current_event.key)  { g_current_event.key  = ""; }
+    if (g_current_event.type == nullptr) { g_current_event.type = ""; }
+    if (g_current_event.key == nullptr)  { g_current_event.key  = ""; }
     return &g_current_event;
 }
 
 void aiml_input_clear_events(void) {
-    if (g_input) { g_input->events.clear(); }
+    if (g_input != nullptr) { g_input->events.clear(); }
 }
 
 /* ── Mapping: axis ────────────────────────────────────────────────────────── */
 
 void aiml_input_map_axis(const char* name, const char* key, float scale) {
-    if (!g_input || !name || !key) { return; }
+    if (g_input == nullptr || name == nullptr || key == nullptr) { return; }
     AimlInputState::AxisEntry e;
     e.name     = name;
     e.src      = AimlInputState::SRC_KEY;
@@ -902,7 +902,7 @@ void aiml_input_map_axis(const char* name, const char* key, float scale) {
     g_input->axes.push_back(e);
 }
 void aiml_input_map_axis_mouse(const char* name, const char* comp, float scale) {
-    if (!g_input || !name || !comp) { return; }
+    if (g_input == nullptr || name == nullptr || comp == nullptr) { return; }
     AimlInputState::AxisEntry e;
     e.name      = name;
     e.src       = AimlInputState::SRC_MOUSE;
@@ -911,7 +911,7 @@ void aiml_input_map_axis_mouse(const char* name, const char* comp, float scale) 
     g_input->axes.push_back(e);
 }
 void aiml_input_map_axis_gamepad(const char* name, int32_t pad, int32_t axis, float scale) {
-    if (!g_input || !name) { return; }
+    if (g_input == nullptr || name == nullptr) { return; }
     AimlInputState::AxisEntry e;
     e.name     = name;
     e.src      = AimlInputState::SRC_GAMEPAD;
@@ -924,7 +924,7 @@ void aiml_input_map_axis_gamepad(const char* name, int32_t pad, int32_t axis, fl
 /* ── Mapping: action ─────────────────────────────────────────────────────── */
 
 void aiml_input_map_action(const char* name, const char* key) {
-    if (!g_input || !name || !key) { return; }
+    if (g_input == nullptr || name == nullptr || key == nullptr) { return; }
     AimlInputState::ActionEntry e;
     e.name     = name;
     e.src      = AimlInputState::SRC_KEY;
@@ -932,7 +932,7 @@ void aiml_input_map_action(const char* name, const char* key) {
     g_input->actions.push_back(e);
 }
 void aiml_input_map_action_mouse(const char* name, int32_t btn) {
-    if (!g_input || !name) { return; }
+    if (g_input == nullptr || name == nullptr) { return; }
     AimlInputState::ActionEntry e;
     e.name      = name;
     e.src       = AimlInputState::SRC_MOUSE;
@@ -940,7 +940,7 @@ void aiml_input_map_action_mouse(const char* name, int32_t btn) {
     g_input->actions.push_back(e);
 }
 void aiml_input_map_action_gamepad(const char* name, int32_t pad, int32_t btn) {
-    if (!g_input || !name) { return; }
+    if (g_input == nullptr || name == nullptr) { return; }
     AimlInputState::ActionEntry e;
     e.name    = name;
     e.src     = AimlInputState::SRC_GAMEPAD;
@@ -952,14 +952,14 @@ void aiml_input_map_action_gamepad(const char* name, int32_t pad, int32_t btn) {
 /* ── Mapping: removal ────────────────────────────────────────────────────── */
 
 void aiml_input_unmap(const char* name) {
-    if (!g_input || !name) { return; }
+    if (g_input == nullptr || name == nullptr) { return; }
     auto& ax = g_input->axes;
     ax.erase(std::remove_if(ax.begin(), ax.end(), [&](auto& e){ return e.name == name; }), ax.end());
     auto& ac = g_input->actions;
     ac.erase(std::remove_if(ac.begin(), ac.end(), [&](auto& e){ return e.name == name; }), ac.end());
 }
 void aiml_input_clear_mappings(void) {
-    if (!g_input) { return; }
+    if (g_input == nullptr) { return; }
     g_input->axes.clear();
     g_input->actions.clear();
 }
@@ -967,14 +967,14 @@ void aiml_input_clear_mappings(void) {
 /* ── Mapping: query ──────────────────────────────────────────────────────── */
 
 float aiml_input_axis(const char* name) {
-    if (!g_input || !name) { return 0.F; }
+    if (g_input == nullptr || name == nullptr) { return 0.F; }
     float sum = 0.F;
     for (auto& e : g_input->axes) {
         if (e.name != name) { continue; }
         float contrib = 0.F;
         switch (e.src) {
         case AimlInputState::SRC_KEY:
-            if (e.glfw_key >= 0 && e.glfw_key < AIML_MAX_KEYS && g_input->curr_keys[e.glfw_key]) {
+            if (e.glfw_key >= 0 && e.glfw_key < AIML_MAX_KEYS && g_input->curr_keys[e.glfw_key] != 0) {
                 contrib = e.scale;
             }
             break;
@@ -1031,13 +1031,13 @@ int32_t aiml_input_action_down(const char* name) {
     return 0;
 }
 int32_t aiml_input_action_pressed(const char* name) {
-    if (!g_input || !name) return 0;
+    if (g_input == nullptr || name == nullptr) return 0;
     for (auto& e : g_input->actions)
         if (e.name == name && action_source_active_curr(e) && !action_source_active_prev(e)) return 1;
     return 0;
 }
 int32_t aiml_input_action_released(const char* name) {
-    if (!g_input || !name) { return 0; }
+    if (g_input == nullptr || name == nullptr) { return 0; }
     for (auto& e : g_input->actions) {
         if (e.name == name && !action_source_active_curr(e) && action_source_active_prev(e)) {
             return 1;
@@ -1049,61 +1049,61 @@ int32_t aiml_input_action_released(const char* name) {
 /* ── Drag-and-drop polling ───────────────────────────────────────────────── */
 
 int32_t aiml_input_drag_active(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
     return g_input->drag[btn].active ? 1 : 0;
 }
 int32_t aiml_input_drag_started(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
     return g_input->drag[btn].started_this_frame ? 1 : 0;
 }
 int32_t aiml_input_drag_ended(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
     return g_input->drag[btn].ended_this_frame ? 1 : 0;
 }
 int32_t aiml_input_drag_cancelled(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0; }
     return g_input->drag[btn].cancelled_this_frame ? 1 : 0;
 }
 float aiml_input_drag_origin_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].origin_x;
 }
 float aiml_input_drag_origin_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].origin_y;
 }
 float aiml_input_drag_start_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].start_x;
 }
 float aiml_input_drag_start_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].start_y;
 }
 float aiml_input_drag_end_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].end_x;
 }
 float aiml_input_drag_end_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].end_y;
 }
 float aiml_input_drag_delta_x(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].acc_x;
 }
 float aiml_input_drag_delta_y(int32_t btn) {
-    if (!g_input || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
+    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return 0.F; }
     return g_input->drag[btn].acc_y;
 }
 void aiml_input_drag_set_payload(void* data) {
-    if (g_input) { g_input->drag_payload = data; }
+    if (g_input != nullptr) { g_input->drag_payload = data; }
 }
 void* aiml_input_drag_get_payload(void) {
-    return g_input ? g_input->drag_payload : nullptr;
+    return g_input != nullptr ? g_input->drag_payload : nullptr;
 }
 void aiml_input_drag_set_threshold(float px) {
-    if (g_input) { g_input->drag_threshold = (px > 0.F) ? px : 0.F; }
+    if (g_input != nullptr) { g_input->drag_threshold = (px > 0.F) ? px : 0.F; }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════ */

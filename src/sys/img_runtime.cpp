@@ -40,9 +40,9 @@ extern "C" {
 // Returns ((int64)w << 32) | (uint32)h, or 0 on failure.  dst must be
 // pre-allocated; if it cannot hold w*h*4 bytes the decode is rejected.
 int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
-    if (!dst_buf || !src_data || src_len <= 0) { return 0; }
+    if (dst_buf == nullptr || src_data == nullptr || src_len <= 0) { return 0; }
     AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) { return 0; }
+    if (dst->data == nullptr || dst->cap <= 0) { return 0; }
 
     int w = 0;
     int h = 0;
@@ -59,7 +59,7 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
         stbi_set_flip_vertically_on_load(0);
         rgba = stbi_load_from_memory(static_cast<const stbi_uc*>(src_data), src_len, &w, &h, &ch, 4);
     }
-    if (!rgba) { return 0; }
+    if (rgba == nullptr) { return 0; }
 
     const int64_t need = static_cast<int64_t>(w) * static_cast<int64_t>(h) * 4;
     if (need <= 0 || need > static_cast<int64_t>(dst->cap)) {
@@ -77,9 +77,9 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
 // count, or 0 on failure.  dst must be pre-allocated large enough.
 int32_t aiml_img_encode_webp(void* dst_buf, const void* src_data, int32_t src_len,
                              int32_t width, int32_t height, int32_t quality) {
-    if (!dst_buf || !src_data) { return 0; }
+    if (dst_buf == nullptr || src_data == nullptr) { return 0; }
     AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) { return 0; }
+    if (dst->data == nullptr || dst->cap <= 0) { return 0; }
     if (width <= 0 || height <= 0) { return 0; }
     if (static_cast<int64_t>(width) * static_cast<int64_t>(height) * 4 > static_cast<int64_t>(src_len)) { return 0; }
 
@@ -108,9 +108,9 @@ static void png_put32(uint8_t* p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; 
 
 int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len,
                             int32_t width, int32_t height) {
-    if (!dst_buf || !src_data || width <= 0 || height <= 0) { return 0; }
+    if (dst_buf == nullptr || src_data == nullptr || width <= 0 || height <= 0) { return 0; }
     AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) { return 0; }
+    if (dst->data == nullptr || dst->cap <= 0) { return 0; }
     const int64_t row = static_cast<int64_t>(width) * 4;
     if (row * height > static_cast<int64_t>(src_len)) { return 0; }
     const int64_t raw_len = (row + 1) * height;
@@ -132,7 +132,7 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
     auto chunk = [&](const char* type, const uint8_t* body, uint32_t len) {
         png_put32(out + pos, len);
         memcpy(out + pos + 4, type, 4);
-        if (len) { memcpy(out + pos + 8, body, len); }
+        if (len != 0) { memcpy(out + pos + 8, body, len); }
         uLong crc = crc32(0L, out + pos + 4, len + 4);
         png_put32(out + pos + 8 + len, static_cast<uint32_t>(crc));
         pos += 12 + len;
@@ -158,9 +158,9 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
 int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_len,
                              int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
                              float panx, float pany) {
-    if (!dst_buf || !src_data) { return 0; }
+    if (dst_buf == nullptr || src_data == nullptr) { return 0; }
     AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) { return 0; }
+    if (dst->data == nullptr || dst->cap <= 0) { return 0; }
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) { return 0; }
     const int64_t need = static_cast<int64_t>(dw) * dh * 4;
     if (need > static_cast<int64_t>(dst->cap)) { return 0; }
@@ -198,7 +198,7 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
         ok = stbir_resize_uint8(in, cw, ch, sw * 4,
                                 reinterpret_cast<unsigned char*>(dst->data), dw, dh, dw * 4, 4);
     }
-    if (!ok) { return 0; }
+    if (ok == 0) { return 0; }
     dst->size = static_cast<int32_t>(need); dst->wIdx = static_cast<int32_t>(need); dst->rIdx = 0;
     return static_cast<int32_t>(need);
 }

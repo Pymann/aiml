@@ -30,7 +30,7 @@ thread_local char    g_stub_msg[512];
 
 void stub_fail(int32_t code, const char* msg) {
     g_stub_code = code;
-    snprintf(g_stub_msg, sizeof(g_stub_msg), "%s", msg ? msg : "");
+    snprintf(g_stub_msg, sizeof(g_stub_msg), "%s", msg != nullptr ? msg : "");
 }
 
 const char* g_load_error = nullptr;
@@ -52,13 +52,13 @@ const AimlZimApi* module_api() {
     // out/<name>/ folder.
     void* handle = nullptr;
     Dl_info info;
-    if (dladdr(reinterpret_cast<void*>(&module_api), &info) && info.dli_fname) {
+    if (dladdr(reinterpret_cast<void*>(&module_api), &info) != 0 && info.dli_fname != nullptr) {
         const char* slash = strrchr(info.dli_fname, '/');
-        if (slash) {
+        if (slash != nullptr) {
             size_t dir = static_cast<size_t>((slash - info.dli_fname)) + 1;
             static const char* const rel[] = { "libaiml_zim.so",
                                                "../libaiml_zim/libaiml_zim.so" };
-            for (size_t i = 0; i < sizeof(rel) / sizeof(rel[0]) && !handle; i++) {
+            for (size_t i = 0; i < sizeof(rel) / sizeof(rel[0]) && handle == nullptr; i++) {
                 char path[4096];
                 size_t n = strlen(rel[i]) + 1;
                 if (dir + n > sizeof(path)) { continue; }
@@ -69,8 +69,8 @@ const AimlZimApi* module_api() {
         }
     }
     // Then the ordinary search (rpath, LD_LIBRARY_PATH, ld.so.conf).
-    if (!handle) { handle = dlopen("libaiml_zim.so", RTLD_NOW | RTLD_LOCAL); }
-    if (!handle) {
+    if (handle == nullptr) { handle = dlopen("libaiml_zim.so", RTLD_NOW | RTLD_LOCAL); }
+    if (handle == nullptr) {
         g_load_error = "ZIM support is not installed: libaiml_zim.so could not be loaded "
                        "(build it with `exodus build --all`, and fetch libzim with "
                        "`exodus pkg install`)";
@@ -79,12 +79,12 @@ const AimlZimApi* module_api() {
 
     typedef const AimlZimApi* (*api_fn)(void);
     api_fn get = reinterpret_cast<api_fn>(dlsym(handle, "aiml_zim_module_api"));
-    if (!get) {
+    if (get == nullptr) {
         g_load_error = "libaiml_zim.so does not export aiml_zim_module_api — a stale module";
         return nullptr;
     }
     const AimlZimApi* candidate = get();
-    if (!candidate || candidate->version != AIML_ZIM_API_VERSION) {
+    if (candidate == nullptr || candidate->version != AIML_ZIM_API_VERSION) {
         g_load_error = "libaiml_zim.so was built against a different ZIM API version";
         return nullptr;
     }
@@ -96,7 +96,7 @@ const AimlZimApi* module_api() {
 // Report "no module" in the shape every caller already handles.
 const AimlZimApi* api_or_fail(int32_t code) {
     const AimlZimApi* const api = module_api();
-    if (!api) { stub_fail(code, g_load_error); }
+    if (api == nullptr) { stub_fail(code, g_load_error); }
     return api;
 }
 
@@ -104,79 +104,79 @@ const AimlZimApi* api_or_fail(int32_t code) {
 
 extern "C" int32_t aiml_zim_last_code(void) {
     const AimlZimApi* const api = module_api();
-    return api ? api->last_code() : g_stub_code;
+    return api != nullptr ? api->last_code() : g_stub_code;
 }
 
 extern "C" char* aiml_zim_last_message(void) {
     const AimlZimApi* const api = module_api();
-    if (api) { return api->last_message(); }
+    if (api != nullptr) { return api->last_message(); }
     return aiml_str_dup(g_stub_msg);
 }
 
 extern "C" void* aiml_zim_open(const char* path) {
     g_stub_code = AIML_ZIM_OK;
     const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
-    return api ? api->open(path) : nullptr;
+    return api != nullptr ? api->open(path) : nullptr;
 }
 
 extern "C" void aiml_zim_close(void* handle) {
     const AimlZimApi* const api = module_api();
-    if (api) { api->close(handle); }
+    if (api != nullptr) { api->close(handle); }
 }
 
 extern "C" int64_t aiml_zim_entry_count(void* handle) {
     const AimlZimApi* const api = module_api();
-    return api ? api->entry_count(handle) : 0;
+    return api != nullptr ? api->entry_count(handle) : 0;
 }
 
 extern "C" int64_t aiml_zim_article_count(void* handle) {
     const AimlZimApi* const api = module_api();
-    return api ? api->article_count(handle) : 0;
+    return api != nullptr ? api->article_count(handle) : 0;
 }
 
 extern "C" int64_t aiml_zim_scan_count(void* handle) {
     const AimlZimApi* const api = module_api();
-    return api ? api->scan_count(handle) : 0;
+    return api != nullptr ? api->scan_count(handle) : 0;
 }
 
 extern "C" char* aiml_zim_uuid(void* handle) {
     const AimlZimApi* const api = module_api();
-    return api ? api->uuid(handle) : aiml_str_dup("");
+    return api != nullptr ? api->uuid(handle) : aiml_str_dup("");
 }
 
 extern "C" char* aiml_zim_metadata(void* handle, const char* key) {
     const AimlZimApi* const api = module_api();
-    return api ? api->metadata(handle, key) : aiml_str_dup("");
+    return api != nullptr ? api->metadata(handle, key) : aiml_str_dup("");
 }
 
 extern "C" int32_t aiml_zim_checksum_ok(void* handle) {
     const AimlZimApi* const api = module_api();
-    return api ? api->checksum_ok(handle) : 0;
+    return api != nullptr ? api->checksum_ok(handle) : 0;
 }
 
 extern "C" void aiml_zim_by_path(void* handle, const char* path, AimlZimEntry* out) {
     g_stub_code = AIML_ZIM_OK;
     const AimlZimApi* const api = module_api();
-    if (api) { api->by_path(handle, path, out); return; }
+    if (api != nullptr) { api->by_path(handle, path, out); return; }
     // No module: report it rather than letting a caller read an uninitialised entry as "found".
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
-    if (out) { memset(out, 0, sizeof(*out)); }
-    if (out) { out->position = -1; }
+    if (out != nullptr) { memset(out, 0, sizeof(*out)); }
+    if (out != nullptr) { out->position = -1; }
 }
 
 extern "C" void aiml_zim_by_title(void* handle, const char* title, AimlZimEntry* out) {
     g_stub_code = AIML_ZIM_OK;
     const AimlZimApi* const api = module_api();
-    if (api) { api->by_title(handle, title, out); return; }
+    if (api != nullptr) { api->by_title(handle, title, out); return; }
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
-    if (out) { memset(out, 0, sizeof(*out)); }
-    if (out) { out->position = -1; }
+    if (out != nullptr) { memset(out, 0, sizeof(*out)); }
+    if (out != nullptr) { out->position = -1; }
 }
 
 extern "C" int32_t aiml_zim_resolve(void* handle, const AimlZimEntry* in, AimlZimEntry* out) {
     const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
-    if (!api) {
-        if (out) { memset(out, 0, sizeof(*out)); out->position = -1; }
+    if (api == nullptr) {
+        if (out != nullptr) { memset(out, 0, sizeof(*out)); out->position = -1; }
         return g_stub_code;
     }
     return api->resolve(handle, in, out);
@@ -184,22 +184,22 @@ extern "C" int32_t aiml_zim_resolve(void* handle, const AimlZimEntry* in, AimlZi
 
 extern "C" char* aiml_zim_str(void* handle, const AimlZimEntry* entry, int32_t which) {
     const AimlZimApi* const api = module_api();
-    return api ? api->str(handle, entry, which) : aiml_str_dup("");
+    return api != nullptr ? api->str(handle, entry, which) : aiml_str_dup("");
 }
 
 extern "C" void* aiml_zim_content(void* handle, const AimlZimEntry* entry) {
     const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
-    return api ? api->content(handle, entry) : nullptr;
+    return api != nullptr ? api->content(handle, entry) : nullptr;
 }
 
 extern "C" char* aiml_zim_content_str(void* handle, const AimlZimEntry* entry) {
     const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
-    return api ? api->content_str(handle, entry) : nullptr;
+    return api != nullptr ? api->content_str(handle, entry) : nullptr;
 }
 
 extern "C" int32_t aiml_zim_scan(void* handle, int64_t from, int32_t count, void* list_ptr) {
     const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
-    return api ? api->scan(handle, from, count, list_ptr) : 0;
+    return api != nullptr ? api->scan(handle, from, count, list_ptr) : 0;
 }
 
 extern "C" void aiml_zim_cache(int64_t clusters) {
@@ -212,5 +212,5 @@ extern "C" void aiml_zim_cache(int64_t clusters) {
     setenv("ZIM_CLUSTERCACHE", buf, 1);
 #endif
     const AimlZimApi* const api = module_api();
-    if (api) { api->cache(clusters); }
+    if (api != nullptr) { api->cache(clusters); }
 }

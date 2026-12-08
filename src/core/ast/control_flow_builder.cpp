@@ -59,7 +59,7 @@ bool ControlFlowBuilder::OnScalar(const std::string& value, const std::string& t
              if (tag == "!") {
                  if (value.find("${") != std::string::npos) { condition = parseInterpolatedString(value); }
                  else { condition = std::make_unique<LiteralExpr>(value, "string"); }
-             } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) || (value.length() > 0 && value[0] == '-')) {
+             } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
                  condition = std::make_unique<LiteralExpr>(value, "unknown");
              } else {
                  condition = std::make_unique<VariableExpr>(value);
@@ -79,7 +79,7 @@ bool ControlFlowBuilder::OnSequenceEnd() {
 }
 
 void ControlFlowBuilder::receiveChildNode(std::unique_ptr<Node> node) {
-    if (auto e = dynamic_cast<Expr*>(node.get())) {
+    if (auto e = dynamic_cast<Expr*>(node.get()); e != nullptr) {
         e = dynamic_cast<Expr*>(node.release());
         if (type == "ret") {
             condition = std::unique_ptr<Expr>(e);
@@ -87,7 +87,7 @@ void ControlFlowBuilder::receiveChildNode(std::unique_ptr<Node> node) {
             // currentKey.empty() handles the array form: if: [condition, true]
             condition = std::unique_ptr<Expr>(e);
         }
-    } else if (auto b = dynamic_cast<BlockStmt*>(node.get())) {
+    } else if (auto b = dynamic_cast<BlockStmt*>(node.get()); b != nullptr) {
         b = dynamic_cast<BlockStmt*>(node.release());
         if (currentKey == "then") { thenBranch = std::unique_ptr<BlockStmt>(b); }
         else if (currentKey == "else") { elseBranch = std::unique_ptr<BlockStmt>(b); }

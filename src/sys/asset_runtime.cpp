@@ -28,13 +28,13 @@ std::unordered_map<std::string, void*> g_font_cache;  // key = "stem|size"
 }  // namespace
 
 extern "C" void* aiml_asset_get_texture(const char* stem) {
-    if (!stem) { return nullptr; }
+    if (stem == nullptr) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_tex_cache.find(stem);
     if (it != g_tex_cache.end()) { return it->second; }
     const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Texture, stem);
-    if (!abs) {
+    if (abs == nullptr) {
         LOG_ERROR(std::string("gl.tex: stem '") + stem + "' not in texture store");
         return nullptr;
     }
@@ -48,7 +48,7 @@ extern "C" void* aiml_asset_get_texture(const char* stem) {
 // so load_texture_cached / aiml_asset_get_texture resolve a sprite's texture_path
 // to it — the hook for dynamically decoded card artwork.  Idempotent overwrite.
 extern "C" void aiml_asset_register_texture(const char* stem, void* tex) {
-    if (!stem || !tex) { return; }
+    if (stem == nullptr || tex == nullptr) { return; }
     std::lock_guard<std::mutex> lk(g_mtx);
     aiml_gl_texture_disown(tex);
     g_tex_cache[stem] = tex;
@@ -57,47 +57,47 @@ extern "C" void aiml_asset_register_texture(const char* stem, void* tex) {
 // True (1) if a texture is already registered under this stem — lets the client
 // skip re-fetch/decode when the artwork is cached.
 extern "C" int32_t aiml_asset_has_texture(const char* stem) {
-    if (!stem) { return 0; }
+    if (stem == nullptr) { return 0; }
     std::lock_guard<std::mutex> lk(g_mtx);
-    return g_tex_cache.count(stem) ? 1 : 0;
+    return g_tex_cache.count(stem) != 0 ? 1 : 0;
 }
 
 // SFX: full decode + cache.  One-shot playback via audio_sound.play().
 extern "C" void* aiml_asset_get_sfx(const char* stem) {
-    if (!stem) { return nullptr; }
+    if (stem == nullptr) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_sfx_cache.find(stem);
     if (it != g_sfx_cache.end()) { return it->second; }
     const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Audio, stem);
-    if (!abs) {
+    if (abs == nullptr) {
         LOG_ERROR(std::string("audio.sfx: stem '") + stem + "' not in audio store");
         return nullptr;
     }
     void* const h = aiml_audio_load(abs);
-    if (h) { g_sfx_cache[stem] = h; }
+    if (h != nullptr) { g_sfx_cache[stem] = h; }
     return h;
 }
 
 // Music: streamed (no full decode) since tracks can be multi-minute long.
 extern "C" void* aiml_asset_get_music(const char* stem) {
-    if (!stem) { return nullptr; }
+    if (stem == nullptr) { return nullptr; }
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_music_cache.find(stem);
     if (it != g_music_cache.end()) { return it->second; }
     const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Audio, stem);
-    if (!abs) {
+    if (abs == nullptr) {
         LOG_ERROR(std::string("audio.music: stem '") + stem + "' not in audio store");
         return nullptr;
     }
     void* const h = aiml_audio_load_stream(abs);
-    if (h) { g_music_cache[stem] = h; }
+    if (h != nullptr) { g_music_cache[stem] = h; }
     return h;
 }
 
 extern "C" void* aiml_asset_get_font(const char* stem, float size) {
-    if (!stem) { return nullptr; }
+    if (stem == nullptr) { return nullptr; }
     // Quantize size to one decimal so 18.0 and 18.00 share a cache slot.
     char key[256];
     std::snprintf(key, sizeof(key), "%s|%.1f", stem, size);
@@ -106,7 +106,7 @@ extern "C" void* aiml_asset_get_font(const char* stem, float size) {
     if (it != g_font_cache.end()) { return it->second; }
     const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Font, stem);
-    if (!abs) {
+    if (abs == nullptr) {
         LOG_ERROR(std::string("gl.font: stem '") + stem + "' not in font store");
         return nullptr;
     }
@@ -122,16 +122,16 @@ extern "C" void* aiml_asset_get_font(const char* stem, float size) {
 // instead of a raw fopen path that silently fell back to the default shader.
 // Returns nullptr if the stem is not in the shader store.
 extern "C" const char* aiml_asset_shader_path(const char* stem) {
-    if (!stem) { return nullptr; }
+    if (stem == nullptr) { return nullptr; }
     return AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Shader, stem);
 }
 
 extern "C" const char* aiml_asset_mesh_path(const char* stem) {
-    if (!stem) { return nullptr; }
+    if (stem == nullptr) { return nullptr; }
     const char* const path = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Mesh, stem);
-    if (!path) {
+    if (path == nullptr) {
         LOG_ERROR(std::string("gltf.model: stem '") + stem + "' not in mesh store");
         return nullptr;
     }
@@ -139,12 +139,12 @@ extern "C" const char* aiml_asset_mesh_path(const char* stem) {
 }
 
 extern "C" void aiml_asset_init_runtime(const char* roots) {
-    if (!roots || !*roots) { return; }
+    if (roots == nullptr || *roots == 0) { return; }
     AIML::AssetScanner::instance().scan(roots);
 }
 
 extern "C" void aiml_asset_runtime_register(int32_t kind_int, const char* stem, const char* path) {
-    if (!stem || !path) { return; }
+    if (stem == nullptr || path == nullptr) { return; }
     AIML::AssetKind k = AIML::AssetKind::Unknown;
     switch (kind_int) {
         case 0: k = AIML::AssetKind::Texture; break;
@@ -159,10 +159,10 @@ extern "C" void aiml_asset_runtime_register(int32_t kind_int, const char* stem, 
 }
 
 extern "C" const char* aiml_asset_read_data(const char* stem) {
-    if (!stem) { return nullptr; }
+    if (stem == nullptr) { return nullptr; }
     const char* const rel = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Data, stem);
-    if (!rel) {
+    if (rel == nullptr) {
         LOG_ERROR(std::string("io.read_asset: stem '") + stem + "' not in data store");
         return nullptr;
     }

@@ -32,7 +32,7 @@ void sort_numbers(void* data, int32_t n, bool descending) {
 
 extern "C" void aiml_list_sort(void* listPtr, int32_t kind, int32_t descending) {
     auto* const list = static_cast<ListRaw*>(listPtr);
-    if (!list || list->size < 2 || !list->data) { return; }
+    if (list == nullptr || list->size < 2 || list->data == nullptr) { return; }
     const bool desc = descending != 0;
     switch (kind) {
         case AIML_SORT_I8:  sort_numbers<int8_t>(list->data, list->size, desc); break;
@@ -47,7 +47,7 @@ extern "C" void aiml_list_sort(void* listPtr, int32_t kind, int32_t descending) 
         case AIML_SORT_F64: sort_numbers<double>(list->data, list->size, desc); break;
         case AIML_SORT_STRING: {
             char** const first = static_cast<char**>(list->data);
-            auto less = [](const char* a, const char* b) { return std::strcmp(a ? a : "", b ? b : "") < 0; };
+            auto less = [](const char* a, const char* b) { return std::strcmp(a != nullptr ? a : "", b != nullptr ? b : "") < 0; };
             if (desc) { std::stable_sort(first, first + list->size, [&](const char* a, const char* b) { return less(b, a); }); }
             else      { std::stable_sort(first, first + list->size, less); }
             break;
@@ -59,11 +59,11 @@ extern "C" void aiml_list_sort(void* listPtr, int32_t kind, int32_t descending) 
 extern "C" char* aiml_list_join(void* listPtr, const char* sep) {
     auto* const list = static_cast<ListRaw*>(listPtr);
     std::string out;
-    if (list && list->data) {
+    if (list != nullptr && list->data) {
         char** const items = static_cast<char**>(list->data);
         for (int32_t i = 0; i < list->size; ++i) {
-            if (i > 0 && sep) { out += sep; }
-            if (items[i]) { out += items[i]; }
+            if (i > 0 && sep != nullptr) { out += sep; }
+            if (items[i] != nullptr) { out += items[i]; }
         }
     }
     return aiml_str_ndup(out.data(), out.size());
@@ -72,7 +72,7 @@ extern "C" char* aiml_list_join(void* listPtr, const char* sep) {
 extern "C" int32_t aiml_map_keys_fill(void* mapPtr, void* out) {
     auto* const map = static_cast<MapRaw*>(mapPtr);
     std::vector<const char*> keys;
-    if (map && map->keys) {                   // MapImpl keeps entries dense in [0, size)
+    if (map != nullptr && map->keys) {                   // MapImpl keeps entries dense in [0, size)
         char** const slots = static_cast<char**>(map->keys);
         for (int32_t i = 0; i < map->size; ++i) {
             if (slots[i]) { keys.push_back(slots[i]); }
@@ -102,7 +102,7 @@ std::unordered_map<const void*, int32_t>& capTable() {
 
 // The maximum of `c`, 0 = unbounded.
 extern "C" int32_t aiml_cap_get(const void* c) {
-    if (!c || aiml_cap_active == 0) { return 0; }
+    if (c == nullptr || aiml_cap_active == 0) { return 0; }
     std::lock_guard<std::mutex> g(capMutex());
     auto it = capTable().find(c);
     return it == capTable().end() ? 0 : it->second;
@@ -110,7 +110,7 @@ extern "C" int32_t aiml_cap_get(const void* c) {
 
 // F71-1/F71-3: set the maximum; refused (returns 1, nothing changes) below the current len.
 extern "C" int32_t aiml_cap_set(const void* c, int32_t n, int32_t len) {
-    if (!c) { return 0; }
+    if (c == nullptr) { return 0; }
     if (n < 0) { n = 0; }
     if (n > 0 && n < len) { return 1; }
     std::lock_guard<std::mutex> g(capMutex());
@@ -129,7 +129,7 @@ extern "C" int32_t aiml_cap_exceeds(const void* c, int32_t new_len) {
 // A freed container takes its maximum with it, so a new container at the same address starts
 // unbounded.
 extern "C" void aiml_cap_forget(const void* c) {
-    if (!c || aiml_cap_active == 0) { return; }
+    if (c == nullptr || aiml_cap_active == 0) { return; }
     std::lock_guard<std::mutex> g(capMutex());
     capTable().erase(c);
     aiml_cap_active = static_cast<int32_t>(capTable().size());
@@ -149,7 +149,7 @@ extern "C" char* aiml_capacity_message(int32_t new_len, const void* c) {
 
 // spec/71 §2: string.len / .byte_len — bytes of the UTF-8 text; a null string has length 0.
 extern "C" int32_t aiml_str_len_safe(const char* s) {
-    return s ? static_cast<int32_t>(std::strlen(s)) : 0;
+    return s != nullptr ? static_cast<int32_t>(std::strlen(s)) : 0;
 }
 
 // spec/71 §6: a dyn_array<T> knows its length.  new_array allocates a 16-byte header in front
@@ -158,16 +158,16 @@ extern "C" int32_t aiml_str_len_safe(const char* s) {
 extern "C" void* aiml_darr_new(int64_t count, int64_t elem_size) {
     if (count < 0) { count = 0; }
     char* const base = static_cast<char*>(std::malloc(16 + static_cast<size_t>(count) * static_cast<size_t>(elem_size)));
-    if (!base) { return nullptr; }
+    if (base == nullptr) { return nullptr; }
     *reinterpret_cast<int64_t*>(base) = count;
     return base + 16;
 }
 
 extern "C" int32_t aiml_darr_len(const void* data) {
-    if (!data) { return 0; }
+    if (data == nullptr) { return 0; }
     return static_cast<int32_t>(*reinterpret_cast<const int64_t*>(static_cast<const char*>(data) - 16));
 }
 
 extern "C" void aiml_darr_free(void* data) {
-    if (data) { std::free(static_cast<char*>(data) - 16); }
+    if (data != nullptr) { std::free(static_cast<char*>(data) - 16); }
 }

@@ -131,7 +131,7 @@ namespace MapImpl {
     // Release the value stored in valSlot per relKind (see map_impl.h).
     static void releaseValSlot(CompilerContext& ctx, llvm::Value* valSlot, llvm::Type* valType,
                                llvm::Value* relDesc, int relN, int relKind) {
-        if (relKind == 0 || (!relDesc && relKind != 3 && relKind != 6)) { return; }
+        if (relKind == 0 || (relDesc == nullptr && relKind != 3 && relKind != 6)) { return; }
         auto* const i8p = llvm::PointerType::get(ctx.context, 0);
         if (relKind == 6) {   // owning interface fat pointer {obj, vtable}
             ctx.builder.CreateCall(ctx.getFunction("aiml_iface_elem_free", ctx.builder.getVoidTy(),
@@ -146,7 +146,7 @@ namespace MapImpl {
             llvm::BasicBlock* const doneBB = llvm::BasicBlock::Create(ctx.context, "map_box_done", fn);
             ctx.builder.CreateCondBr(ctx.builder.CreateIsNotNull(box), relBB, doneBB);
             ctx.builder.SetInsertPoint(relBB);
-            if (relDesc) { ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
+            if (relDesc != nullptr) { ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
                 {i8p, i8p, ctx.builder.getInt32Ty()}), { box, relDesc, ctx.builder.getInt32(relN) }); }
             ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p}), { box });
             ctx.builder.CreateBr(doneBB);

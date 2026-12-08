@@ -63,10 +63,10 @@ public:
 class FileInput : public Input {
 public:
     explicit FileInput(FILE* f) : f_(f) {}
-    ~FileInput() override { if (f_) { fclose(f_); } }
+    ~FileInput() override { if (f_ != nullptr) { fclose(f_); } }
     long read(unsigned char* buf, size_t n) override {
         size_t got = fread(buf, 1, n, f_);
-        if (got == 0 && ferror(f_)) { return -1; }
+        if (got == 0 && ferror(f_) != 0) { return -1; }
         return static_cast<long>(got);
     }
 private:
@@ -161,18 +161,18 @@ private:
 class ZstdInput : public Decoder {
 public:
     explicit ZstdInput(std::unique_ptr<Input> raw) : Decoder(std::move(raw)), d_(ZSTD_createDStream()) {
-        if (d_) { ZSTD_initDStream(d_); }
+        if (d_ != nullptr) { ZSTD_initDStream(d_); }
     }
-    ~ZstdInput() override { if (d_) { ZSTD_freeDStream(d_); } }
+    ~ZstdInput() override { if (d_ != nullptr) { ZSTD_freeDStream(d_); } }
     long read(unsigned char* buf, size_t n) override {
-        if (!d_) { return -1; }
+        if (d_ == nullptr) { return -1; }
         ZSTD_outBuffer out = {buf, n, 0};
         while (out.pos == 0) {
             if (pos_ >= len_ && !refill()) { return last_ == 0 ? 0 : -1; }   // mid-frame end = truncated
             ZSTD_inBuffer in = {in_.data() + pos_, len_ - pos_, 0};
             last_ = ZSTD_decompressStream(d_, &out, &in);
             pos_ += in.pos;
-            if (ZSTD_isError(last_)) { return -1; }
+            if (ZSTD_isError(last_) != 0) { return -1; }
         }
         return static_cast<long>(out.pos);
     }
@@ -203,7 +203,7 @@ private:
 
 std::unique_ptr<Input> open_any(const char* path) {
     FILE* const f = fopen(path, "rbe");
-    if (!f) { return nullptr; }
+    if (f == nullptr) { return nullptr; }
     std::unique_ptr<Input> raw(new FileInput(f));
     unsigned char magic[6] = {0};
     long n = raw->read(magic, sizeof(magic));
@@ -259,7 +259,7 @@ void clear_slot(int parent, const char* leaf) {
 }
 
 uint64_t number(const unsigned char* field, size_t len) {
-    if (field[0] & 0x80) {                                   // base-256 (GNU, star)
+    if ((field[0] & 0x80) != 0) {                                   // base-256 (GNU, star)
         uint64_t v = field[0] & 0x3f;
         for (size_t i = 1; i < len; ++i) { v = (v << 8) | field[i]; }
         return v;
@@ -273,7 +273,7 @@ uint64_t number(const unsigned char* field, size_t len) {
 
 std::string text(const unsigned char* field, size_t len) {
     size_t n = 0;
-    while (n < len && field[n]) { ++n; }
+    while (n < len && field[n] != 0) { ++n; }
     return std::string(reinterpret_cast<const char*>(field), n);
 }
 
@@ -342,7 +342,7 @@ private:
     bool read_data(uint64_t size, std::string& out) {
         if (size > (64U << 20)) { return false; }             // a header record, not file data
         out.resize(static_cast<size_t>(size));
-        if (size && !in_.read_full(reinterpret_cast<unsigned char*>(&out[0]), static_cast<size_t>(size))) { return false; }
+        if (size != 0 && !in_.read_full(reinterpret_cast<unsigned char*>(&out[0]), static_cast<size_t>(size))) { return false; }
         return in_.skip((512 - size % 512) % 512);
     }
 
@@ -476,7 +476,7 @@ int open_target(const char* dst_dir) {
 }  // namespace
 
 extern "C" int32_t aiml_compress_untar(const char* src, const char* dst_dir) {
-    if (!src || !dst_dir || !*src || !*dst_dir) { return kArgs; }
+    if (src == nullptr || dst_dir == nullptr || *src == 0 || *dst_dir == 0) { return kArgs; }
     std::unique_ptr<Input> in = open_any(src);
     if (!in) { return kOpen; }
     const int root = open_target(dst_dir);
@@ -487,9 +487,9 @@ extern "C" int32_t aiml_compress_untar(const char* src, const char* dst_dir) {
 }
 
 extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
-    if (!src || !dst_dir || !*src || !*dst_dir) { return kArgs; }
+    if (src == nullptr || dst_dir == nullptr || *src == 0 || *dst_dir == 0) { return kArgs; }
     FILE* const f = fopen(src, "rbe");
-    if (!f) { return kOpen; }
+    if (f == nullptr) { return kOpen; }
     FileInput in(f);
     unsigned char magic[8];
     if (!in.read_full(magic, 8) || memcmp(magic, "!<arch>\n", 8) != 0) { return kCorrupt; }
@@ -512,8 +512,8 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             name = text(reinterpret_cast<const unsigned char*>(real.data()), n);
         } else if (name == "//") {                            // GNU long-name table
             long_names.assign(static_cast<size_t>(body), '\0');
-            if (body && !in.read_full(reinterpret_cast<unsigned char*>(&long_names[0]), static_cast<size_t>(body))) { rc = kCorrupt; break; }
-            if ((size & 1) && !in.skip(1)) { rc = kCorrupt; }
+            if (body != 0 && !in.read_full(reinterpret_cast<unsigned char*>(&long_names[0]), static_cast<size_t>(body))) { rc = kCorrupt; break; }
+            if (((size & 1) != 0) && !in.skip(1)) { rc = kCorrupt; }
             continue;
         } else if (name == "/" || name == "/SYM64/") {        // symbol tables
             if (!in.skip(size + (size & 1))) { rc = kCorrupt; }
@@ -539,7 +539,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             left -= want;
         }
         if (close(fd) != 0 && rc == kOk) { rc = kWrite; }
-        if (rc == kOk && (size & 1) && !in.skip(1)) { rc = kCorrupt; }
+        if (rc == kOk && ((size & 1) != 0) && !in.skip(1)) { rc = kCorrupt; }
     }
     close(root);
     return rc;

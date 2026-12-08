@@ -27,11 +27,11 @@ namespace aiml {
 // (F73-15b).
 static llvm::GlobalVariable* opaqueState(llvm::Module& M, llvm::LLVMContext& C, uint64_t seed) {
     const char* const name = "__aiml_obf_state";
-    if (auto* g = M.getNamedGlobal(name)) { return g; }
+    if (auto* g = M.getNamedGlobal(name); g != nullptr) { return g; }
     auto* const i64 = llvm::Type::getInt64Ty(C);
     return new llvm::GlobalVariable(
         M, i64, /*isConstant=*/false, llvm::GlobalValue::InternalLinkage,
-        llvm::ConstantInt::get(i64, seed ? seed : 0x9E3779B97F4A7C15ULL), name);
+        llvm::ConstantInt::get(i64, seed != 0 ? seed : 0x9E3779B97F4A7C15ULL), name);
 }
 
 // spec/73 §2, stage 2 (MBA).  The stage-1 predicate ((x*(x+1))&1)==1 is a *known*
@@ -128,7 +128,7 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
 // A zero sub-expression: a fixed template or a parameterised linear-MBA zero (stage 5).
 static llvm::Value* someZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
                              std::mt19937_64& rng) {
-    return (rng() % 2) ? linearMbaZero(b, pool, rng) : zeroTemplate(b, pool, rng);
+    return ((rng() % 2) != 0) ? linearMbaZero(b, pool, rng) : zeroTemplate(b, pool, rng);
 }
 
 // A structurally-random expression equal to 0; `steps` grows it (and the diversity).
@@ -202,7 +202,7 @@ static void entangleFunction(llvm::Function& F, llvm::LLVMContext& C,
     for (llvm::Instruction* I : cands) {
         if (n >= maxSites) { break; }
         llvm::Instruction* const ip = I->getNextNode();   // I is not a PHI/terminator
-        if (!ip) { continue; }
+        if (ip == nullptr) { continue; }
         llvm::IRBuilder<> b(ip);
         llvm::LoadInst* x = b.CreateLoad(i64, g, "ent.x");
         x->setVolatile(true);
@@ -238,7 +238,7 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
     std::vector<llvm::BasicBlock*> blocks;
     for (auto& BB : F) {
         llvm::Instruction* const term = BB.getTerminator();
-        if (!term) { continue; }
+        if (term == nullptr) { continue; }
         if (!llvm::isa<llvm::BranchInst>(term) && !llvm::isa<llvm::ReturnInst>(term)) { continue; }
         if (BB.isLandingPad()) { continue; }
         bool pad = false;
@@ -255,7 +255,7 @@ void obfuscateFunction(llvm::Function& F, llvm::Module& M, llvm::LLVMContext& C,
     size_t inserted = 0;
 
     for (size_t bi = 0; bi < blocks.size(); ++bi) {
-        if (stride == 2 && (bi % 2)) { continue; }
+        if (stride == 2 && ((bi % 2) != 0)) { continue; }
         llvm::BasicBlock* BB = blocks[bi];
         for (int k = 0; k < perBlock && inserted < cap; ++k) {
             llvm::Instruction* const term = BB->getTerminator();

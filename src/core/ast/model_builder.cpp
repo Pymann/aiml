@@ -114,7 +114,7 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
         if (memberAttrIndex == 2) {
             if (tag == "!") {
                 currentInitValue = std::make_unique<LiteralExpr>(value, "string");
-            } else if (value == "true" || value == "false" || (!value.empty() && (isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-'))) {
+            } else if (value == "true" || value == "false" || (!value.empty() && (isdigit(static_cast<unsigned char>(value[0])) != 0 || value[0] == '-'))) {
                 currentInitValue = std::make_unique<LiteralExpr>(value, "unknown");
             } else {
                 currentInitValue = std::make_unique<VariableExpr>(value);
@@ -210,7 +210,7 @@ bool ModelBuilder::OnSequenceEnd() {
 
 void ModelBuilder::receiveChildNode(std::unique_ptr<Node> node) {
     if (insideFields && memberAttrIndex == 2) {
-        if (auto* e = dynamic_cast<Expr*>(node.get())) {
+        if (auto* e = dynamic_cast<Expr*>(node.get()); e != nullptr) {
             currentInitValue = std::unique_ptr<Expr>(e);
             node.release();
             memberAttrIndex++;

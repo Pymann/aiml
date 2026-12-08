@@ -126,7 +126,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                  } else if (value == "null") {
                      // `null` default: pointer/handle zero-init, not a variable lookup.
                      currentInitValue = std::make_unique<LiteralExpr>(value, "null");
-                 } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) || (value.length() > 0 && value[0] == '-')) {
+                 } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
                      currentInitValue = std::make_unique<LiteralExpr>(value, "unknown");
                  } else {
                      currentInitValue = std::make_unique<VariableExpr>(value);
@@ -274,7 +274,7 @@ bool ClassBuilder::OnSequenceEnd() {
 }
 
 void ClassBuilder::receiveChildNode(std::unique_ptr<Node> node) {
-    if (auto e = dynamic_cast<Expr*>(node.get())) {
+    if (auto e = dynamic_cast<Expr*>(node.get()); e != nullptr) {
         e = dynamic_cast<Expr*>(node.release());
         if (insideMembers && sequenceDepth == 2) {
              if (memberAttrIndex == 2) {
@@ -284,14 +284,14 @@ void ClassBuilder::receiveChildNode(std::unique_ptr<Node> node) {
              return;
         }
     }
-    if (auto r = dynamic_cast<RuleDecl*>(node.get())) {
+    if (auto r = dynamic_cast<RuleDecl*>(node.get()); r != nullptr) {
         LOG_DEBUG("ClassBuilder received rule");
         (void)r;
         classNode->rules.push_back(std::unique_ptr<RuleDecl>(static_cast<RuleDecl*>(node.release())));
         expectingKey = true; // wait for next rule map or end of sequence
         return;
     }
-    if (auto f = dynamic_cast<FunctionDecl*>(node.get())) {
+    if (auto f = dynamic_cast<FunctionDecl*>(node.get()); f != nullptr) {
         LOG_DEBUG("ClassBuilder received method: " + f->name);
         classNode->methods.push_back(std::unique_ptr<FunctionDecl>(static_cast<FunctionDecl*>(node.release())));
         expectingKey = true; // wait for next map or end of sequence

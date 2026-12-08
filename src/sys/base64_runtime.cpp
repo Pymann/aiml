@@ -56,13 +56,13 @@ std::string encode(const unsigned char* p, size_t n, bool url) {
 // impossible length (a single trailing sextet carries no whole byte).
 bool decode(const char* s, bool url, std::string& out) {
     out.clear();
-    if (!s) { return false; }
+    if (s == nullptr) { return false; }
     uint32_t acc = 0;
     int bits = 0;
     int groupLen = 0;
     bool padding = false;
     size_t pads = 0;
-    for (const char* c = s; *c; ++c) {
+    for (const char* c = s; *c != 0; ++c) {
         const unsigned char ch = static_cast<unsigned char>(*c);
         if (ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t') { continue; }
         if (ch == '=') { padding = true; ++pads; continue; }
@@ -79,25 +79,25 @@ bool decode(const char* s, bool url, std::string& out) {
     }
     if (groupLen == 1) { return false; }
     if (pads > 2) { return false; }
-    if (pads && (groupLen + pads) % 4 != 0) { return false; }
+    if (pads != 0 && (groupLen + pads) % 4 != 0) { return false; }
     return true;
 }
 
 char* managed(const std::string& s) {
     char* const d = aiml_str_alloc(s.size());
-    if (d && !s.empty()) { memcpy(d, s.data(), s.size()); }
+    if (d != nullptr && !s.empty()) { memcpy(d, s.data(), s.size()); }
     return d;
 }
 
 }  // namespace
 
 extern "C" char* aiml_b64_encode(const void* data, int32_t len, int32_t url) {
-    if (!data || len <= 0) { return aiml_str_alloc(0); }
+    if (data == nullptr || len <= 0) { return aiml_str_alloc(0); }
     return managed(encode(static_cast<const unsigned char*>(data), static_cast<size_t>(len), url != 0));
 }
 
 extern "C" char* aiml_b64_encode_str(const char* s, int32_t url) {
-    if (!s) { return aiml_str_alloc(0); }
+    if (s == nullptr) { return aiml_str_alloc(0); }
     return managed(encode(reinterpret_cast<const unsigned char*>(s), strlen(s), url != 0));
 }
 
@@ -105,9 +105,9 @@ extern "C" void* aiml_b64_decode_buf(const char* s, int32_t url) {
     std::string bytes;
     if (!decode(s, url != 0, bytes)) { bytes.clear(); }
     BufHeader* const b = static_cast<BufHeader*>(calloc(1, sizeof(BufHeader)));
-    if (!b) { return nullptr; }
+    if (b == nullptr) { return nullptr; }
     b->data = static_cast<char*>(malloc(bytes.size() + 1));
-    if (!b->data) { free(b); return nullptr; }
+    if (b->data == nullptr) { free(b); return nullptr; }
     if (!bytes.empty()) { memcpy(b->data, bytes.data(), bytes.size()); }
     b->data[bytes.size()] = '\0';
     b->size = b->cap = b->wIdx = static_cast<int32_t>(bytes.size());

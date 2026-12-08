@@ -67,9 +67,9 @@ void aiml_audio_set_volume(float v) {
 
 void* aiml_audio_load(const char* path) {
     aiml_audio_ensure_init();
-    if (!path) { return nullptr; }
+    if (path == nullptr) { return nullptr; }
     AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
-    if (!s) { return nullptr; }
+    if (s == nullptr) { return nullptr; }
     const ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
                                           MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION,
                                           nullptr, nullptr, &s->sound);
@@ -84,9 +84,9 @@ void* aiml_audio_load(const char* path) {
 
 void* aiml_audio_load_stream(const char* path) {
     aiml_audio_ensure_init();
-    if (!path) { return nullptr; }
+    if (path == nullptr) { return nullptr; }
     AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
-    if (!s) { return nullptr; }
+    if (s == nullptr) { return nullptr; }
     /* streaming: no MA_SOUND_FLAG_DECODE — decode on the fly */
     const ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
                                           MA_SOUND_FLAG_NO_SPATIALIZATION,
@@ -105,7 +105,7 @@ void* aiml_audio_load_stream(const char* path) {
 void* aiml_audio_create_group(void) {
     aiml_audio_ensure_init();
     AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(calloc(1, sizeof(AimlAudioGroup)));
-    if (!g) { return nullptr; }
+    if (g == nullptr) { return nullptr; }
     const ma_result r = ma_sound_group_init(&g_audio.engine, 0, nullptr, &g->group);
     if (r != MA_SUCCESS) {
         fprintf(stderr, "[audio] create_group failed: %d\n", static_cast<int>(r));
@@ -119,7 +119,7 @@ void* aiml_audio_create_group(void) {
 /* ── audio_sound: helpers ─────────────────────────────────────────────────── */
 
 static inline AimlAudioSound* snd(void* p) { return static_cast<AimlAudioSound*>(p); }
-static inline bool snd_ok(void* p) { return p && snd(p)->initialized; }
+static inline bool snd_ok(void* p) { return p != nullptr && snd(p)->initialized; }
 
 /* ── audio_sound: playback control ───────────────────────────────────────── */
 
@@ -141,7 +141,7 @@ void aiml_audio_sound_stop(void* p) {
 
 void aiml_audio_sound_set_loop(void* p, int32_t on) {
     if (!snd_ok(p)) { return; }
-    ma_sound_set_looping(&snd(p)->sound, on ? MA_TRUE : MA_FALSE);
+    ma_sound_set_looping(&snd(p)->sound, on != 0 ? MA_TRUE : MA_FALSE);
 }
 
 void aiml_audio_sound_set_volume(void* p, float v) {
@@ -203,7 +203,7 @@ float aiml_audio_sound_position(void* p) {
 void aiml_audio_sound_set_group(void* p, void* grp) {
     if (!snd_ok(p)) { return; }
     AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(grp);
-    if (!g || !g->initialized) { return; }
+    if (g == nullptr || !g->initialized) { return; }
     /* miniaudio: attach node to group */
     ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0);
 }
@@ -223,7 +223,7 @@ void aiml_audio_sound_set_velocity(void* p, float x, float y, float z) {
 void aiml_audio_sound_set_attenuation(void* p, const char* model, float min_dist, float max_dist) {
     if (!snd_ok(p)) { return; }
     ma_attenuation_model m = ma_attenuation_model_linear;
-    if (model) {
+    if (model != nullptr) {
         if (strcmp(model, "inverse")     == 0) { m = ma_attenuation_model_inverse; }
         else if (strcmp(model, "exponential") == 0) { m = ma_attenuation_model_exponential; }
         /* "linear" is default */
@@ -235,7 +235,7 @@ void aiml_audio_sound_set_attenuation(void* p, const char* model, float min_dist
 
 void aiml_audio_sound_set_spatialization(void* p, int32_t on) {
     if (!snd_ok(p)) { return; }
-    ma_sound_set_spatialization_enabled(&snd(p)->sound, on ? MA_TRUE : MA_FALSE);
+    ma_sound_set_spatialization_enabled(&snd(p)->sound, on != 0 ? MA_TRUE : MA_FALSE);
 }
 
 void aiml_audio_sound_set_directional_attenuation(void* p, float factor) {
@@ -246,7 +246,7 @@ void aiml_audio_sound_set_directional_attenuation(void* p, float factor) {
 /* ── audio_group methods ──────────────────────────────────────────────────── */
 
 static inline AimlAudioGroup* grp(void* p) { return static_cast<AimlAudioGroup*>(p); }
-static inline bool grp_ok(void* p) { return p && grp(p)->initialized; }
+static inline bool grp_ok(void* p) { return p != nullptr && grp(p)->initialized; }
 
 void aiml_audio_group_set_volume(void* p, float v) {
     if (!grp_ok(p)) { return; }

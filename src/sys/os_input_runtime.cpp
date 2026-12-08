@@ -43,7 +43,7 @@ bool ensure_display() {
     if (g_probed) { return g_have_xtest; }
     g_probed = true;
     g_dpy = XOpenDisplay(nullptr);
-    if (!g_dpy) {
+    if (g_dpy == nullptr) {
         fprintf(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
         return false;
     }
@@ -80,7 +80,7 @@ unsigned int x_button(int32_t btn) {
  * else is attempted via the name as a single character, so that "a".."z"/"0".."9"
  * work without a table. */
 KeySym keysym_for(const char* name) {
-    if (!name || !*name) { return NoSymbol; }
+    if (name == nullptr || *name == 0) { return NoSymbol; }
     struct { const char* n; KeySym k; } map[] = {
         {"Return", XK_Return}, {"Enter", XK_Return}, {"Escape", XK_Escape},
         {"Tab", XK_Tab}, {"Backspace", XK_BackSpace}, {"Delete", XK_Delete},
@@ -117,7 +117,7 @@ void scan_spare() {
     XDisplayKeycodes(g_dpy, &lo, &hi);
     int per = 0;
     KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
-    if (!map) { return; }
+    if (map == nullptr) { return; }
     for (int kc = lo; kc <= hi; ++kc) {
         bool empty = true;
         for (int j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
@@ -130,10 +130,10 @@ void scan_spare() {
 KeyCode keycode_for(KeySym ks, bool& shift) {
     shift = false;
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
-    if (kc) {
+    if (kc != 0) {
         int per = 0;
         KeySym* const syms = XGetKeyboardMapping(g_dpy, kc, 1, &per);
-        if (syms) {
+        if (syms != nullptr) {
             const bool lvl0 = per > 0 && syms[0] == ks;
             const bool lvl1 = per > 1 && syms[1] == ks;
             XFree(syms);
@@ -164,7 +164,7 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
 std::vector<uint32_t> code_points(const char* s) {
     std::vector<uint32_t> out;
     const unsigned char* p = reinterpret_cast<const unsigned char*>(s);
-    while (*p) {
+    while (*p != 0) {
         uint32_t cp = 0;
         int more = 0;
         if (*p < 0x80) { cp = *p; }
@@ -197,13 +197,13 @@ extern "C" int32_t aiml_os_input_available(void) { return ensure_display() ? 1 :
 /* spec/44_0 §8.5: `s` typed through the X server, Unicode included.  Returns the number of
  * characters sent (a character no keycode could be made for is left out and reported). */
 extern "C" int32_t aiml_os_text(const char* s) {
-    if (!s || !ensure_display()) { return 0; }
+    if (s == nullptr || !ensure_display()) { return 0; }
     const KeyCode shiftKc = XKeysymToKeycode(g_dpy, XK_Shift_L);
     int32_t sent = 0;
     for (uint32_t cp : code_points(s)) {
         bool shift = false;
         const KeyCode kc = keycode_for(keysym_of(cp), shift);
-        if (!kc) { fprintf(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
+        if (kc == 0) { fprintf(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
         if (shift && shiftKc) { XTestFakeKeyEvent(g_dpy, shiftKc, True, 0); }
         XTestFakeKeyEvent(g_dpy, kc, True, 0);
         XTestFakeKeyEvent(g_dpy, kc, False, 0);
@@ -240,7 +240,7 @@ extern "C" void aiml_os_mouse_move(int32_t root_x, int32_t root_y) {
 extern "C" void aiml_os_mouse_down(int32_t btn) {
     if (!ensure_display()) { return; }
     const unsigned int b = x_button(btn);
-    if (!b) { return; }
+    if (b == 0) { return; }
     XTestFakeButtonEvent(g_dpy, b, True, 0);
     XFlush(g_dpy);
 }
@@ -248,7 +248,7 @@ extern "C" void aiml_os_mouse_down(int32_t btn) {
 extern "C" void aiml_os_mouse_up(int32_t btn) {
     if (!ensure_display()) { return; }
     const unsigned int b = x_button(btn);
-    if (!b) { return; }
+    if (b == 0) { return; }
     XTestFakeButtonEvent(g_dpy, b, False, 0);
     XFlush(g_dpy);
 }
@@ -256,9 +256,9 @@ extern "C" void aiml_os_mouse_up(int32_t btn) {
 extern "C" void aiml_os_key_down(const char* name) {
     if (!ensure_display()) { return; }
     const KeySym ks = keysym_for(name);
-    if (ks == NoSymbol) { fprintf(stderr, "[os_input] unknown key '%s'\n", name ? name : "(null)"); return; }
+    if (ks == NoSymbol) { fprintf(stderr, "[os_input] unknown key '%s'\n", name != nullptr ? name : "(null)"); return; }
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
-    if (!kc) { fprintf(stderr, "[os_input] no keycode mapping for '%s'\n", name); return; }
+    if (kc == 0) { fprintf(stderr, "[os_input] no keycode mapping for '%s'\n", name); return; }
     XTestFakeKeyEvent(g_dpy, kc, True, 0);
     XFlush(g_dpy);
 }
@@ -268,7 +268,7 @@ extern "C" void aiml_os_key_up(const char* name) {
     const KeySym ks = keysym_for(name);
     if (ks == NoSymbol) { return; }
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
-    if (!kc) { return; }
+    if (kc == 0) { return; }
     XTestFakeKeyEvent(g_dpy, kc, False, 0);
     XFlush(g_dpy);
 }

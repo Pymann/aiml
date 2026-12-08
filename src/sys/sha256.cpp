@@ -94,7 +94,7 @@ char* hex(const uint8_t* bytes, size_t len) {
     // bytes before the allocation (Invalid read) and never released it (leak: auth legacy verify +
     // artwork upload, leak_probes/round3 §1). aiml_str_alloc allocates payload len*2 (+ NUL, rc=1).
     char* const s = aiml_str_alloc(len * 2);
-    if (!s) { return nullptr; }
+    if (s == nullptr) { return nullptr; }
     static const char hx[] = "0123456789abcdef";
     for (size_t i = 0; i < len; ++i) { s[i*2] = hx[bytes[i] >> 4]; s[i*2+1] = hx[bytes[i] & 0xF]; }
     s[len * 2] = '\0';
@@ -107,7 +107,7 @@ extern "C" {
 
 char* aiml_sha256_hex(const void* data, int32_t len) {
     Ctx c; init(&c);
-    if (data && len > 0) { update(&c, static_cast<const uint8_t*>(data), static_cast<size_t>(len)); }
+    if (data != nullptr && len > 0) { update(&c, static_cast<const uint8_t*>(data), static_cast<size_t>(len)); }
     uint8_t digest[32];
     final(&c, digest);
     return hex(digest, 32);
@@ -116,7 +116,7 @@ char* aiml_sha256_hex(const void* data, int32_t len) {
 // String form of hash.sha256 (used by the REG_HASH1B "sha256" surface for a
 // string arg).  Lives here so native + WASM share one implementation.
 char* aiml_hash_sha256(const char* s) {
-    return aiml_sha256_hex(s, s ? static_cast<int32_t>(strlen(s)) : 0);
+    return aiml_sha256_hex(s, s != nullptr ? static_cast<int32_t>(strlen(s)) : 0);
 }
 
 // Content-address of a FILE, read in 1 MiB blocks: memory use is independent of
@@ -128,12 +128,12 @@ char* aiml_hash_sha256(const char* s) {
 // cannot be opened or read — never null, so AIML callers never see a null
 // string.  "" is unambiguous: an empty FILE hashes to e3b0c442….
 char* aiml_sha256_file(const char* path) {
-    if (!path || !*path) { return hex(nullptr, 0); }
+    if (path == nullptr || *path == 0) { return hex(nullptr, 0); }
     FILE* const fobj = fopen(path, "rbe");       // e: close-on-exec, like io.open
-    if (!fobj) { return hex(nullptr, 0); }
+    if (fobj == nullptr) { return hex(nullptr, 0); }
     const size_t chunk = 1U << 20;         // 1 MiB
     uint8_t* const buf = static_cast<uint8_t*>(malloc(chunk));
-    if (!buf) { fclose(fobj); return hex(nullptr, 0); }
+    if (buf == nullptr) { fclose(fobj); return hex(nullptr, 0); }
     Ctx c; init(&c);
     size_t got;
     while ((got = fread(buf, 1, chunk, fobj)) > 0) { update(&c, buf, got); }

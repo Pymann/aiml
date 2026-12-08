@@ -235,7 +235,7 @@ struct PPipeline {
 std::string store_root(const PPipeline& p) {
     if (!p.store_dir.empty()) { return p.store_dir; }
     const char* const env = std::getenv("AIML_PIPELINE_STORE");
-    if (env && *env) { return env; }
+    if (env != nullptr && *env) { return env; }
     return p.workspace_root + "/store";
 }
 
@@ -258,8 +258,8 @@ int store_load(const std::string& root, const std::string& key, PPipeline::Cache
         out.rc = std::stoi(rcLine);
         const size_t len = static_cast<size_t>(std::stoull(lenLine));
         std::string body(len, '\0');
-        if (len) { in.read(&body[0], static_cast<std::streamsize>(len)); }
-        if (static_cast<size_t>(in.gcount()) != len && len) { return -1; }
+        if (len != 0) { in.read(&body[0], static_cast<std::streamsize>(len)); }
+        if (static_cast<size_t>(in.gcount()) != len && len != 0) { return -1; }
         out.result = body;
         out.outputs.clear();
         if (magic == "aiml-step-entry-2") {          // F62-168: the manifest follows
@@ -268,8 +268,8 @@ int store_load(const std::string& root, const std::string& key, PPipeline::Cache
             if (!std::getline(in, nl) || !std::getline(in, olen)) { return -1; }
             const size_t on = static_cast<size_t>(std::stoull(olen));
             std::string man(on, '\0');
-            if (on) { in.read(&man[0], static_cast<std::streamsize>(on)); }
-            if (on && static_cast<size_t>(in.gcount()) != on) { return -1; }
+            if (on != 0) { in.read(&man[0], static_cast<std::streamsize>(on)); }
+            if (on != 0 && static_cast<size_t>(in.gcount()) != on) { return -1; }
             out.outputs = man;
         }
     } catch (const std::exception&) {
@@ -362,8 +362,8 @@ bool capture_outputs(const std::vector<std::string>& patterns, const std::string
         std::ifstream in(src, std::ios::binary);
         std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         char* const hex = aiml_sha256_hex(data.data(), static_cast<int32_t>(data.size()));
-        std::string sum = hex ? hex : "";
-        if (hex) { aiml_str_decref(hex); }
+        std::string sum = hex != nullptr ? hex : "";
+        if (hex != nullptr) { aiml_str_decref(hex); }
         const std::string blob = store + "/blobs/" + sum;
         if (!fs::exists(blob, ec)) {
             const std::string tmp = blob + ".tmp." + std::to_string(::getpid());
@@ -443,7 +443,7 @@ std::string step_key(const PStep& st, const Bindings& bind, const std::vector<st
     std::string mat;
     auto part = [&mat](const std::string& v) { mat += std::to_string(v.size()) + ":" + v; };
     const char* const bundle_id = aiml_code_id(st.body);
-    part(bundle_id ? bundle_id : "");
+    part(bundle_id != nullptr ? bundle_id : "");
     part(std::to_string(st.cache));
     part(std::to_string(st.args.size()));
     for (const auto& axis : st.args) {               // already sorted (use_arg)
@@ -456,8 +456,8 @@ std::string step_key(const PStep& st, const Bindings& bind, const std::vector<st
     for (const auto& [name, val] : hostValues) { part(name + "=" + val); }   // std::map: sorted
     part(resolved);                                  // empty for pure/opaque (§9)
     char* const hex = aiml_sha256_hex(mat.data(), static_cast<int32_t>(mat.size()));
-    std::string key = hex ? hex : "";
-    if (hex) { aiml_str_decref(hex); }
+    std::string key = hex != nullptr ? hex : "";
+    if (hex != nullptr) { aiml_str_decref(hex); }
     return key;
 }
 
@@ -466,11 +466,11 @@ std::string step_key(const PStep& st, const Bindings& bind, const std::vector<st
 extern "C" {
 
 void* aiml_step_new(void) { return new PStep(); }
-void  aiml_step_set_name(void* s, const char* n) { if (s && n) { static_cast<PStep*>(s)->name = n; } }
-void  aiml_step_set_body(void* s, void* code)    { if (s) { static_cast<PStep*>(s)->body = code; } }
-void  aiml_step_set_cache(void* s, int32_t c)    { if (s) { static_cast<PStep*>(s)->cache = c; } }
+void  aiml_step_set_name(void* s, const char* n) { if (s != nullptr && n) { static_cast<PStep*>(s)->name = n; } }
+void  aiml_step_set_body(void* s, void* code)    { if (s != nullptr) { static_cast<PStep*>(s)->body = code; } }
+void  aiml_step_set_cache(void* s, int32_t c)    { if (s != nullptr) { static_cast<PStep*>(s)->cache = c; } }
 void  aiml_step_use_arg(void* s, const char* a)  {
-    if (!s || !a) { return; }
+    if (s == nullptr || a == nullptr) { return; }
     auto* const st = static_cast<PStep*>(s);
     // insert sorted: key formation must not depend on the
     // order of calls (spec/62 §8).
@@ -480,22 +480,22 @@ void  aiml_step_use_arg(void* s, const char* a)  {
     std::sort(st->args.begin(), st->args.end());
 }
 
-void aiml_step_set_resolve(void* s, void* fn) { if (s) { static_cast<PStep*>(s)->resolve = fn; } }
+void aiml_step_set_resolve(void* s, void* fn) { if (s != nullptr) { static_cast<PStep*>(s)->resolve = fn; } }
 
 void* aiml_stage_new(void) { return new PStage(); }
-void  aiml_stage_set_name(void* g, const char* n)     { if (g && n) { static_cast<PStage*>(g)->name = n; } }
-void  aiml_stage_set_runs_on(void* g, const char* l)  { if (g && l) { static_cast<PStage*>(g)->runs_on = l; } }
+void  aiml_stage_set_name(void* g, const char* n)     { if (g != nullptr && n) { static_cast<PStage*>(g)->name = n; } }
+void  aiml_stage_set_runs_on(void* g, const char* l)  { if (g != nullptr && l) { static_cast<PStage*>(g)->runs_on = l; } }
 void  aiml_stage_add_step(void* g, void* s) {
-    if (!g || !s) { return; }
+    if (g == nullptr || s == nullptr) { return; }
     static_cast<PStage*>(g)->steps.push_back(*static_cast<PStep*>(s));
 }
 
 void* aiml_pipeline_new(void) { return new PPipeline(); }
-void  aiml_pipeline_set_name(void* p, const char* n) { if (p && n) { static_cast<PPipeline*>(p)->name = n; } }
+void  aiml_pipeline_set_name(void* p, const char* n) { if (p != nullptr && n) { static_cast<PPipeline*>(p)->name = n; } }
 
 void aiml_pipeline_add_param(void* p, const char* axis, const char* type, const void* values) {
-    if (!p || !axis || !values) { return; }
-    if (type && *type) { static_cast<PPipeline*>(p)->param_types[axis] = type; }
+    if (p == nullptr || axis == nullptr || values == nullptr) { return; }
+    if (type != nullptr && *type) { static_cast<PPipeline*>(p)->param_types[axis] = type; }
     const auto* const lst = static_cast<const AimlStringList*>(values);
     std::vector<std::string> vals;
     for (int32_t i = 0; i < lst->size; ++i) {
@@ -520,23 +520,23 @@ static std::map<std::string, std::string> parse_partial(const std::string& txt) 
 }
 
 void aiml_step_set_on_fail(void* st, int32_t reach) {
-    if (st && reach >= 0 && reach <= 2) { static_cast<PStep*>(st)->on_fail = reach; }
+    if (st != nullptr && reach >= 0 && reach <= 2) { static_cast<PStep*>(st)->on_fail = reach; }
 }
 void aiml_step_set_timeout(void* st, int32_t ms) {
-    if (st && ms >= 0) { static_cast<PStep*>(st)->timeout_ms = ms; }
+    if (st != nullptr && ms >= 0) { static_cast<PStep*>(st)->timeout_ms = ms; }
 }
 void aiml_step_set_retry(void* st, int32_t tries) {
-    if (st && tries >= 1) { static_cast<PStep*>(st)->retry = tries; }
+    if (st != nullptr && tries >= 1) { static_cast<PStep*>(st)->retry = tries; }
 }
-int32_t aiml_step_status(void* st) { return st ? static_cast<PStep*>(st)->status : -1; }
+int32_t aiml_step_status(void* st) { return st != nullptr ? static_cast<PStep*>(st)->status : -1; }
 void aiml_step_set_pause_before(void* st, int32_t on) {
-    if (st) { static_cast<PStep*>(st)->pause_before = (on != 0) ? 1 : 0; }
+    if (st != nullptr) { static_cast<PStep*>(st)->pause_before = (on != 0) ? 1 : 0; }
 }
 void aiml_step_set_per(void* st, int32_t per) {
-    if (st && per >= 0 && per <= 1) { static_cast<PStep*>(st)->per = per; }
+    if (st != nullptr && per >= 0 && per <= 1) { static_cast<PStep*>(st)->per = per; }
 }
 void aiml_step_use_host(void* s, const char* name) {   // F62-7, §8 host_values
-    if (!s || !name || !*name) { return; }
+    if (s == nullptr || name == nullptr || *name == 0) { return; }
     auto* const st = static_cast<PStep*>(s);
     for (const auto& have : st->hosts) { if (have == name) { return; } }
     st->hosts.push_back(name);
@@ -544,11 +544,11 @@ void aiml_step_use_host(void* s, const char* name) {   // F62-7, §8 host_values
 }
 
 void aiml_step_add_output(void* st, const char* pattern) {   // F62-168
-    if (st && pattern && *pattern) { static_cast<PStep*>(st)->outputs.push_back(pattern); }
+    if (st != nullptr && pattern && *pattern != 0) { static_cast<PStep*>(st)->outputs.push_back(pattern); }
 }
 
 void aiml_step_add_need(void* st, const char* name) {
-    if (st && name && *name) { static_cast<PStep*>(st)->needs.push_back(name); }
+    if (st != nullptr && name && *name != 0) { static_cast<PStep*>(st)->needs.push_back(name); }
 }
 
 // F62-90: without a running step this is an ERROR, not a silent no-op — otherwise
@@ -563,16 +563,16 @@ void aiml_step_status_set(int32_t status) {
 void aiml_step_fail_lane(const char* msg) {
     if (!g_cur.active) { LOG_ERROR("fail_lane: no running step"); return; }
     g_cur.fail_reach = 0;
-    g_cur.fail_msg   = msg ? msg : "";
+    g_cur.fail_msg   = msg != nullptr ? msg : "";
 }
 void aiml_step_fail_pipeline(const char* msg) {
     if (!g_cur.active) { LOG_ERROR("fail_pipeline: no running step"); return; }
     g_cur.fail_reach = 1;
-    g_cur.fail_msg   = msg ? msg : "";
+    g_cur.fail_msg   = msg != nullptr ? msg : "";
 }
 
 void aiml_pipeline_add_exclude(void* p, const char* partial) {
-    if (!p || !partial) { return; }
+    if (p == nullptr || partial == nullptr) { return; }
     static_cast<PPipeline*>(p)->excludes.push_back(parse_partial(partial));
 }
 
@@ -593,12 +593,12 @@ static bool excluded(const std::vector<std::map<std::string, std::string>>& excl
 }
 
 void aiml_pipeline_add_stage(void* p, void* g) {
-    if (!p || !g) { return; }
+    if (p == nullptr || g == nullptr) { return; }
     static_cast<PPipeline*>(p)->stages.push_back(*static_cast<PStage*>(g));
 }
 
 int32_t aiml_pipeline_lane_count(void* p) {
-    if (!p) { return 0; }
+    if (p == nullptr) { return 0; }
     auto* const pp = static_cast<PPipeline*>(p);
     std::vector<Bindings> lanes;
     expand(pp->params, 0, Bindings{}, lanes);
@@ -607,54 +607,54 @@ int32_t aiml_pipeline_lane_count(void* p) {
     return n;
 }
 
-int32_t aiml_pipeline_reused_count(void* p) { return p ? static_cast<PPipeline*>(p)->reused : 0; }
-int32_t aiml_pipeline_ran_count(void* p)    { return p ? static_cast<PPipeline*>(p)->ran    : 0; }
-int32_t aiml_pipeline_attempt_count(void* p) { return p ? static_cast<PPipeline*>(p)->attempts : 0; }
-int32_t aiml_pipeline_status(void* p)        { return p ? static_cast<PPipeline*>(p)->status   : -1; }
+int32_t aiml_pipeline_reused_count(void* p) { return p != nullptr ? static_cast<PPipeline*>(p)->reused : 0; }
+int32_t aiml_pipeline_ran_count(void* p)    { return p != nullptr ? static_cast<PPipeline*>(p)->ran    : 0; }
+int32_t aiml_pipeline_attempt_count(void* p) { return p != nullptr ? static_cast<PPipeline*>(p)->attempts : 0; }
+int32_t aiml_pipeline_status(void* p)        { return p != nullptr ? static_cast<PPipeline*>(p)->status   : -1; }
 
 // §5.9: pause from outside.  Takes effect AFTER the running step (F62-55) — a
 // body has live child processes, and stopping it in the middle of the run would leave
 // a half-written workspace behind, which would then be hashed and
 // delivered later as a hit.
 void aiml_pipeline_request_pause(void* p) {
-    if (p) { static_cast<PPipeline*>(p)->pause_wanted = true; }
+    if (p != nullptr) { static_cast<PPipeline*>(p)->pause_wanted = true; }
 }
 void aiml_pipeline_release(void* p, const char* name) {
-    if (p && name) { static_cast<PPipeline*>(p)->released.insert(name); }
+    if (p != nullptr && name) { static_cast<PPipeline*>(p)->released.insert(name); }
 }
 // Resuming needs no state of its own (F62-56): only clear the
 // flag.  What is resumed is in the cache.
 void aiml_pipeline_resume(void* p) {
-    if (!p) { return; }
+    if (p == nullptr) { return; }
     auto* const pp = static_cast<PPipeline*>(p);
     pp->pause_wanted = false;
     pp->lifecycle    = 0;
 }
-int32_t aiml_pipeline_lifecycle(void* p) { return p ? static_cast<PPipeline*>(p)->lifecycle : 0; }
+int32_t aiml_pipeline_lifecycle(void* p) { return p != nullptr ? static_cast<PPipeline*>(p)->lifecycle : 0; }
 
 // §6 / F62-98: limits concurrent LANES, not processes.  Not
 // key material — two runs with 1 and with 8 must yield the same
 // keys.
 void aiml_pipeline_set_parallel(void* p, int32_t n) {
-    if (p && n >= 0) { static_cast<PPipeline*>(p)->parallel = n; }
+    if (p != nullptr && n >= 0) { static_cast<PPipeline*>(p)->parallel = n; }
 }
 
 void aiml_pipeline_set_store(void* p, const char* dir) {   // F62-24
-    if (p && dir) { static_cast<PPipeline*>(p)->store_dir = dir; }
+    if (p != nullptr && dir) { static_cast<PPipeline*>(p)->store_dir = dir; }
 }
 
 void aiml_pipeline_set_workspace_root(void* p, const char* root) {
-    if (p && root && *root) { static_cast<PPipeline*>(p)->workspace_root = root; }
+    if (p != nullptr && root && *root != 0) { static_cast<PPipeline*>(p)->workspace_root = root; }
 }
 
 // §13.5e: the body reads its lane.  Without a running step this is an error —
 // the same principle as for set_status (F62-90): no silent no-op.
 char* aiml_step_arg(const char* axis) {
     if (!g_cur.active) { LOG_ERROR("step.arg: no running step"); return aiml_str_alloc(0); }
-    std::string name = axis ? axis : "";
+    std::string name = axis != nullptr ? axis : "";
     // F62-106: undeclared means error, not empty.  An empty value
     // would hide exactly the hole the key is supposed to close.
-    if (!g_cur.declared.count(name)) {
+    if (g_cur.declared.count(name) == 0) {
         LOG_ERROR("step.arg('" + name + "'): this axis is not declared with use_arg — "
                   "it would act on the result without being in the key "
                   "(spec/62 F62-106)");
@@ -673,7 +673,7 @@ char* aiml_step_arg(const char* axis) {
 // decimal — what is recorded is the serialised form (F62-118).
 void aiml_step_set_result(const char* value) {
     if (!g_cur.active) { LOG_ERROR("step.set_result: no running step"); return; }
-    g_cur.result     = value ? value : "";
+    g_cur.result     = value != nullptr ? value : "";
     g_cur.result_set = true;
 }
 
@@ -682,9 +682,9 @@ void aiml_step_set_result(const char* value) {
 // — exactly the blind key that §1.1 describes.
 char* aiml_step_need_result(const char* name) {
     if (!g_cur.active) { LOG_ERROR("step.need_result: no running step"); return aiml_str_alloc(0); }
-    std::string key = name ? name : "";
+    std::string key = name != nullptr ? name : "";
     auto it = g_cur.need_results.find(key);
-    if (it == g_cur.need_results.end() && g_cur.need_lists.count(key)) {
+    if (it == g_cur.need_results.end() && g_cur.need_lists.count(key) != 0) {
         LOG_ERROR("step.need_result('" + key + "'): '" + key + "' runs per lane and this step "
                   "once — it has one result per lane; read them with step.need_results (spec/62 F62-8)");
         g_cur.fail_reach = 0;
@@ -708,7 +708,7 @@ char* aiml_step_need_result(const char* name) {
 // `per: once` step.  A lane that produced none (it failed) contributes nothing.
 int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
     struct ListRaw { int32_t size; int32_t capacity; void** data; };
-    std::string key = name ? name : "";
+    std::string key = name != nullptr ? name : "";
     if (!g_cur.active) { LOG_ERROR("step.need_results: no running step"); return 0; }
     auto it = g_cur.need_lists.find(key);
     if (it == g_cur.need_lists.end()) {
@@ -722,13 +722,13 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
         return 0;
     }
     auto* const list = static_cast<ListRaw*>(list_ptr);
-    if (!list) { return 0; }
+    if (list == nullptr) { return 0; }
     int32_t n = 0;
     for (const auto& one : it->second) {
         if (list->size >= list->capacity) {
             const int32_t cap = list->capacity > 0 ? list->capacity * 2 : 8;
             void** const nd = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
-            if (!nd) { break; }
+            if (nd == nullptr) { break; }
             list->data = nd;
             list->capacity = cap;
         }
@@ -772,7 +772,7 @@ char* aiml_step_workspace(void) {
 
 char* aiml_step_host(const char* name) {
     if (!g_cur.active) { LOG_ERROR("step.host: no running step"); return aiml_str_alloc(0); }
-    auto it = g_cur.host.find(name ? name : "");
+    auto it = g_cur.host.find(name != nullptr ? name : "");
     const std::string val = (it != g_cur.host.end()) ? it->second : std::string();
     char* const out = aiml_str_alloc(val.size());
     if (!val.empty()) { memcpy(out, val.data(), val.size()); }
@@ -783,11 +783,11 @@ int32_t aiml_pipeline_run(void* p) { return aiml_pipeline_run_observed(p, nullpt
 
 int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     auto observer = reinterpret_cast<AimlStepObserver>(observer_raw);
-    if (!p) { return -2; }
+    if (p == nullptr) { return -2; }
     auto* pp = static_cast<PPipeline*>(p);
     // spec/62 F62-124a: COMPILE distributed keys, but do not RUN them
     // locally — here, before the first step, with reasoning and the way.
-    if (int32_t refused = aiml_pipeline_local_refusal(p)) { return refused; }
+    if (int32_t refused = aiml_pipeline_local_refusal(p); refused != 0) { return refused; }
     pp->reused   = 0;
     pp->ran      = 0;
     pp->attempts = 0;
@@ -805,7 +805,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
         for (const auto& stg : pp->stages) {
             for (const auto& st : stg.steps) {
                 for (const auto& need : st.needs) {
-                    if (!seen.count(need)) {
+                    if (seen.count(need) == 0) {
                         LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name +
                                   "' needs '" + need + "' — that is not an earlier "
                                   "declared step (spec/62 F62-9)");
@@ -823,14 +823,14 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
     }
     for (const auto& stg : pp->stages) {
         for (const auto& st : stg.steps) {
-            if (!st.body) {
+            if (st.body == nullptr) {
                 LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name + "' has no body");
                 return -1;
             }
             // F62-16: 'resolved' without a probe is pointless — the key would have
             // nothing that resolves the moving name, and the step would hit
             // the same entry forever.
-            if (st.cache == 1 && !st.resolve) {
+            if (st.cache == 1 && st.resolve == nullptr) {
                 LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name +
                           "' is 'resolved', but has no probe (set_resolve)");
                 return -1;
@@ -845,7 +845,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
             // body is a bundle); aborting a run because a
             // CHECK is missing would make the pipeline hostage to a setting that
             // the author may have deliberately left out.
-            if (st.cache == 2 && !aiml_code_is_pure(st.body)) {
+            if (st.cache == 2 && aiml_code_is_pure(st.body) == 0) {
                 LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
                             "' is 'pure', but its body was not checked with "
                             "sys.bundle(..., pure: true) — 'pure' holds here "
@@ -861,7 +861,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                           "(spec/62 F62-115)");
                 return -1;
             }
-            if (st.cache == 2 && st.resolve) {
+            if (st.cache == 2 && st.resolve != nullptr) {
                 LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name +
                           "' is 'pure' and still has a probe — a probe "
                           "belongs to 'resolved'");
@@ -877,7 +877,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 return -1;
             }
             for (const auto& a : st.args) {
-                if (!axes.count(a)) {
+                if (axes.count(a) == 0) {
                     LOG_ERROR("pipeline '" + pp->name + "': step '" + st.name +
                               "' uses the axis '" + a + "', which the pipeline does not have");
                     return -1;
@@ -893,7 +893,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
         for (const auto& kv : ex) {
             const std::vector<std::string>* dom = nullptr;
             for (const auto& pr : pp->params) { if (pr.first == kv.first) { dom = &pr.second; break; } }
-            if (!dom) {
+            if (dom == nullptr) {
                 LOG_ERROR("pipeline '" + pp->name + "': exclude names the axis '" + kv.first +
                           "', which the pipeline does not have");
                 return -1;
@@ -977,10 +977,10 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 // probe — a skipped step resolves nothing.
                 {
                     std::lock_guard<std::mutex> g(state.mu);
-                    if (state.skipped.count(st.name)) { continue; }
+                    if (state.skipped.count(st.name) != 0) { continue; }
                     bool blocked = false;
                     for (const auto& need : st.needs) {
-                        if (state.skipped.count(need)) { blocked = true; break; }
+                        if (state.skipped.count(need) != 0) { blocked = true; break; }
                     }
                     if (blocked) {
                         state.skipped.insert(st.name);
@@ -993,7 +993,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 // §5.9 / F62-54: the declared gate.  Before the probe, because a
                 // gate means "no further work here" — not even
                 // resolving.
-                if (st.pause_before && !pp->released.count(st.name)) {
+                if (st.pause_before != 0 && pp->released.count(st.name) == 0) {
                     std::lock_guard<std::mutex> g(state.mu);
                     LOG_INFO("pipeline '" + pp->name + "': paused before step '" +
                              st.name + "' (pause_before)");
@@ -1008,11 +1008,11 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 // name in the key again.  User code, hence
                 // under `mu`.
                 std::string resolved;
-                if (st.resolve) {
+                if (st.resolve != nullptr) {
                     std::lock_guard<std::mutex> g(state.mu);
                     auto fn = reinterpret_cast<AimlResolveFn>(st.resolve);
                     const char* out = fn();
-                    if (out) { resolved = out; }
+                    if (out != nullptr) { resolved = out; }
                 }
                 // F62-114: the keys of the `needs` go as `input_keys`
                 // into the own key (§8) — that way a change further up
@@ -1027,7 +1027,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                             // one depends on EVERY lane of it — all their keys, in
                             // lane order, as one component.  A lane without a key
                             // (it did not get there) is an empty part of it.
-                            if (lane_idx == -1 && perOf.count(need) && perOf[need] == 0) {
+                            if (lane_idx == -1 && perOf.count(need) != 0 && perOf[need] == 0) {
                                 std::string all;
                                 for (size_t li = 0; li < lanes.size(); ++li) {
                                     auto it = state.keyOf.find({need, static_cast<int32_t>(li)});
@@ -1051,7 +1051,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 std::map<std::string, std::string> hostValues;
                 for (const auto& hn : st.hosts) {
                     const char* hv = std::getenv(hn.c_str());
-                    hostValues[hn] = hv ? hv : "";
+                    hostValues[hn] = hv != nullptr ? hv : "";
                 }
                 std::string key = step_key(st, bind, ks, hostValues, resolved);
                 {
@@ -1069,7 +1069,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 std::string ws_here = pp->workspace_root;
                 if (!ws_here.empty() && ws_here[0] != '/') {
                     char cwdbuf[4096];
-                    if (getcwd(cwdbuf, sizeof(cwdbuf))) { ws_here = std::string(cwdbuf) + "/" + ws_here; }
+                    if (getcwd(cwdbuf, sizeof(cwdbuf)) != nullptr) { ws_here = std::string(cwdbuf) + "/" + ws_here; }
                 }
                 ws_here += "/" + pp->name + "/" + (btxt.empty() ? std::string("_") : btxt) + "/" + stg.name;
                 if (st.cache != 0) {
@@ -1124,7 +1124,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     std::string ws_root = pp->workspace_root;
                     if (!ws_root.empty() && ws_root[0] != '/') {
                         char cwdbuf[4096];
-                        if (getcwd(cwdbuf, sizeof(cwdbuf))) {
+                        if (getcwd(cwdbuf, sizeof(cwdbuf)) != nullptr) {
                             ws_root = std::string(cwdbuf) + "/" + ws_root;
                         }
                     }
@@ -1144,7 +1144,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                         {
                             std::lock_guard<std::mutex> g(state.mu);
                             for (const auto& need : st.needs) {
-                                if (lane_idx == -1 && perOf.count(need) && perOf[need] == 0) {
+                                if (lane_idx == -1 && perOf.count(need) != 0 && perOf[need] == 0) {
                                     auto& lst = g_cur.need_lists[need];      // F62-8
                                     for (size_t li = 0; li < lanes.size(); ++li) {
                                         auto rit = state.resultOf.find({need, static_cast<int32_t>(li)});
@@ -1278,7 +1278,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     // only the assignment stands here, in ONE place: 1 (green)
                     // succeeded, 4 (cyan) hit, 0 (red) failed.
                     int32_t st_status = (st.status >= 0) ? st.status
-                                                         : ((rc != 0) ? 0 : (reused ? 4 : 1));
+                                                         : ((rc != 0) ? 0 : (reused != 0 ? 4 : 1));
                     st.status  = st_status;
                     pp->status = status_max(pp->status, st_status);
 
@@ -1287,7 +1287,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     // (F62-78).  It gets a copy, not a ref<> (F62-80).
                     // Serialised (F62-100): the order is then not
                     // the source order, but every call is on its own.
-                    if (observer) {
+                    if (observer != nullptr) {
                         // spec/61 §4.1: the strings are managed copies, so an observer that
                         // keeps one (a global, a field) holds a reference of its own; the
                         // runtime's reference goes when the call returns.  c_str() of the
@@ -1481,19 +1481,19 @@ static std::vector<Bindings> live_lanes(PPipeline* pp) {
 }
 
 void aiml_stage_set_attr(void* g, const char* key, const char* val) {
-    if (!g || !key || !val) { return; }
-    if (std::string* slot = stage_text(static_cast<PStage*>(g), key)) { *slot = val; }
+    if (g == nullptr || key == nullptr || val == nullptr) { return; }
+    if (std::string* slot = stage_text(static_cast<PStage*>(g), key); slot != nullptr) { *slot = val; }
     else LOG_ERROR(std::string("stage.set_attr: unknown key '") + key + "'");
 }
 
 void aiml_stage_set_limit(void* g, const char* key, int32_t value) {
-    if (!g || !key) { return; }
-    if (int32_t* slot = stage_num(static_cast<PStage*>(g), key)) { *slot = value; }
+    if (g == nullptr || key == nullptr) { return; }
+    if (int32_t* slot = stage_num(static_cast<PStage*>(g), key); slot != nullptr) { *slot = value; }
     else LOG_ERROR(std::string("stage.set_limit: unknown key '") + key + "'");
 }
 
 char* aiml_stage_attr(void* g, const char* key) {
-    if (!g || !key) { return aiml_str_alloc(0); }
+    if (g == nullptr || key == nullptr) { return aiml_str_alloc(0); }
     // F62-161: a stage with steps is as reusable as its weakest step.
     // Computed from the steps, so the composed form (§13.3) reads the same
     // as the declared one — there is no rewrite there to resolve it.
@@ -1506,29 +1506,29 @@ char* aiml_stage_attr(void* g, const char* key) {
         return str_out(weakest == 2 ? "pure" : (weakest == 1 ? "resolved" : "opaque"));
     }
     std::string* const slot = stage_text(static_cast<PStage*>(g), key);
-    return str_out(slot ? *slot : std::string());
+    return str_out(slot != nullptr ? *slot : std::string());
 }
 
 int32_t aiml_stage_limit(void* g, const char* key) {
-    if (!g || !key) { return 0; }
+    if (g == nullptr || key == nullptr) { return 0; }
     int32_t* const slot = stage_num(static_cast<PStage*>(g), key);
-    return slot ? *slot : 0;
+    return slot != nullptr ? *slot : 0;
 }
 
 int32_t aiml_stage_step_count(void* g) {
-    return g ? (int32_t)static_cast<PStage*>(g)->steps.size() : 0;
+    return g != nullptr ? (int32_t)static_cast<PStage*>(g)->steps.size() : 0;
 }
 
 // nullptr for an index out of range: the caller (builtin_registry) then throws.
 void* aiml_stage_step_at(void* g, int32_t idx) {
-    if (!g) { return nullptr; }
+    if (g == nullptr) { return nullptr; }
     auto* const st = static_cast<PStage*>(g);
     if (idx < 0 || idx >= static_cast<int32_t>(st->steps.size())) { return nullptr; }
     return &st->steps[static_cast<size_t>(idx)];
 }
 
 char* aiml_step_attr(void* s, const char* key) {
-    if (!s || !key) { return aiml_str_alloc(0); }
+    if (s == nullptr || key == nullptr) { return aiml_str_alloc(0); }
     auto* const st = static_cast<PStep*>(s);
     const std::string k(key);
     if (k == "name")    { return str_out(st->name); }
@@ -1538,11 +1538,11 @@ char* aiml_step_attr(void* s, const char* key) {
 }
 
 int32_t aiml_step_needs_count(void* s) {
-    return s ? (int32_t)static_cast<PStep*>(s)->needs.size() : 0;
+    return s != nullptr ? (int32_t)static_cast<PStep*>(s)->needs.size() : 0;
 }
 
 char* aiml_step_need_at(void* s, int32_t idx) {
-    if (!s) { return aiml_str_alloc(0); }
+    if (s == nullptr) { return aiml_str_alloc(0); }
     auto* const st = static_cast<PStep*>(s);
     if (idx < 0 || idx >= static_cast<int32_t>(st->needs.size())) {
         LOG_ERROR("step.need_at: index " + std::to_string(idx) + " out of range");
@@ -1552,24 +1552,24 @@ char* aiml_step_need_at(void* s, int32_t idx) {
 }
 
 void aiml_pipeline_add_push(void* p, const char* from, const char* to, const char* tag) {
-    if (!p || !from || !to) { return; }
+    if (p == nullptr || from == nullptr || to == nullptr) { return; }
     PPush push;
     push.from = from;
     push.to   = to;
-    push.tag  = tag ? tag : "";
+    push.tag  = tag != nullptr ? tag : "";
     static_cast<PPipeline*>(p)->pushes.push_back(push);
 }
 
 char* aiml_pipeline_name_of(void* p) {
-    return p ? str_out(static_cast<PPipeline*>(p)->name) : aiml_str_alloc(0);
+    return p != nullptr ? str_out(static_cast<PPipeline*>(p)->name) : aiml_str_alloc(0);
 }
 
 int32_t aiml_pipeline_stage_count(void* p) {
-    return p ? (int32_t)static_cast<PPipeline*>(p)->stages.size() : 0;
+    return p != nullptr ? (int32_t)static_cast<PPipeline*>(p)->stages.size() : 0;
 }
 
 void* aiml_pipeline_stage_at(void* p, int32_t idx) {
-    if (!p) { return nullptr; }
+    if (p == nullptr) { return nullptr; }
     auto* const pp = static_cast<PPipeline*>(p);
     if (idx < 0 || idx >= static_cast<int32_t>(pp->stages.size())) { return nullptr; }
     return &pp->stages[static_cast<size_t>(idx)];
@@ -1577,7 +1577,7 @@ void* aiml_pipeline_stage_at(void* p, int32_t idx) {
 
 // The binding text of the i-th lane — the same form as in the observer (F62-152).
 char* aiml_pipeline_lane_bindings(void* p, int32_t idx) {
-    if (!p) { return aiml_str_alloc(0); }
+    if (p == nullptr) { return aiml_str_alloc(0); }
     std::vector<Bindings> lanes = live_lanes(static_cast<PPipeline*>(p));
     if (idx < 0 || idx >= static_cast<int32_t>(lanes.size())) {
         LOG_ERROR("pipeline.lane_bindings: index " + std::to_string(idx) + " out of range");
@@ -1587,11 +1587,11 @@ char* aiml_pipeline_lane_bindings(void* p, int32_t idx) {
 }
 
 int32_t aiml_pipeline_axis_count(void* p) {
-    return p ? (int32_t)static_cast<PPipeline*>(p)->params.size() : 0;
+    return p != nullptr ? (int32_t)static_cast<PPipeline*>(p)->params.size() : 0;
 }
 
 char* aiml_pipeline_axis_name(void* p, int32_t idx) {
-    if (!p) { return aiml_str_alloc(0); }
+    if (p == nullptr) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
     if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) {
         LOG_ERROR("pipeline.axis_name: index " + std::to_string(idx) + " out of range");
@@ -1601,7 +1601,7 @@ char* aiml_pipeline_axis_name(void* p, int32_t idx) {
 }
 
 char* aiml_pipeline_axis_type(void* p, int32_t idx) {
-    if (!p) { return aiml_str_alloc(0); }
+    if (p == nullptr) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
     if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) { return aiml_str_alloc(0); }
     auto it = pp->param_types.find(pp->params[static_cast<size_t>(idx)].first);
@@ -1609,14 +1609,14 @@ char* aiml_pipeline_axis_type(void* p, int32_t idx) {
 }
 
 int32_t aiml_pipeline_axis_value_count(void* p, int32_t idx) {
-    if (!p) { return 0; }
+    if (p == nullptr) { return 0; }
     auto* const pp = static_cast<PPipeline*>(p);
     if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) { return 0; }
     return static_cast<int32_t>(pp->params[static_cast<size_t>(idx)].second.size());
 }
 
 char* aiml_pipeline_axis_value(void* p, int32_t axis, int32_t vix) {
-    if (!p) { return aiml_str_alloc(0); }
+    if (p == nullptr) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
     if (axis < 0 || axis >= static_cast<int32_t>(pp->params.size())) { return aiml_str_alloc(0); }
     const auto& vals = pp->params[static_cast<size_t>(axis)].second;
@@ -1628,11 +1628,11 @@ char* aiml_pipeline_axis_value(void* p, int32_t axis, int32_t vix) {
 }
 
 int32_t aiml_pipeline_push_count(void* p) {
-    return p ? (int32_t)static_cast<PPipeline*>(p)->pushes.size() : 0;
+    return p != nullptr ? (int32_t)static_cast<PPipeline*>(p)->pushes.size() : 0;
 }
 
 char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {
-    if (!p || !which) { return aiml_str_alloc(0); }
+    if (p == nullptr || which == nullptr) { return aiml_str_alloc(0); }
     auto* const pp = static_cast<PPipeline*>(p);
     if (idx < 0 || idx >= static_cast<int32_t>(pp->pushes.size())) {
         LOG_ERROR("pipeline.push_*: index " + std::to_string(idx) + " out of range");
@@ -1649,7 +1649,7 @@ char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {
 // compile time.  The message names three things: what is requested, that there is
 // no runtime here, and the way to get there (F62-124).
 int32_t aiml_pipeline_local_refusal(void* p) {
-    if (!p) { return 0; }
+    if (p == nullptr) { return 0; }
     auto* const pp = static_cast<PPipeline*>(p);
     for (const auto& stg : pp->stages) {
         if (!stg.image.empty()) {

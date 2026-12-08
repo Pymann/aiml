@@ -71,7 +71,7 @@ AssetKind AssetScanner::classify(const std::string& filename) {
 }
 
 static bool has_uppercase(const std::string& s) {
-    for (char c : s) { if (std::isupper(static_cast<unsigned char>(c))) { return true; } }
+    for (char c : s) { if (std::isupper(static_cast<unsigned char>(c)) != 0) { return true; } }
     return false;
 }
 

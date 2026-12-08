@@ -47,15 +47,15 @@ extern "C" {
 static AimlArtBuf* art_scratch(int32_t cap) {
     if (cap <= 0) { return nullptr; }
     AimlArtBuf* const b = static_cast<AimlArtBuf*>(malloc(sizeof(AimlArtBuf)));
-    if (!b) { return nullptr; }
+    if (b == nullptr) { return nullptr; }
     b->data = static_cast<char*>(malloc(static_cast<size_t>(cap)));
-    if (!b->data) { free(b); return nullptr; }
+    if (b->data == nullptr) { free(b); return nullptr; }
     b->size = 0; b->cap = cap; b->rIdx = 0; b->wIdx = 0;
     return b;
 }
 static void art_scratch_free(AimlArtBuf* b) {
-    if (!b) { return; }
-    if (b->data) { free(b->data); }
+    if (b == nullptr) { return; }
+    if (b->data != nullptr) { free(b->data); }
     free(b);
 }
 
@@ -64,10 +64,10 @@ static void art_scratch_free(AimlArtBuf* b) {
 // (stbi_set_flip_vertically_on_load) and the sprite samples V-flipped, so any
 // texture we build from decoded bytes must be flipped too or it renders upside down.
 static void art_flip_rows(uint8_t* px, int w, int h) {
-    if (!px || w <= 0 || h <= 1) { return; }
+    if (px == nullptr || w <= 0 || h <= 1) { return; }
     const int stride = w * 4;
     uint8_t* const row = static_cast<uint8_t*>(malloc(static_cast<size_t>(stride)));
-    if (!row) { return; }
+    if (row == nullptr) { return; }
     for (int y = 0; y < h / 2; ++y) {
         uint8_t* const a = px + static_cast<size_t>(y) * stride;
         uint8_t* const b = px + static_cast<size_t>((h - 1 - y)) * stride;
@@ -310,13 +310,13 @@ extern "C" int32_t aiml_art_encode_source(void* dst_buf, int32_t dw, int32_t dh,
 // Decode WebP/PNG/JPG bytes → RGBA → GPU texture.  Composes aiml_img_decode +
 // aiml_gl_create_texture_raw; no codec is re-linked here.
 extern "C" void* aiml_art_decode_texture(void* webp_buf) {
-    if (!webp_buf) { return nullptr; }
+    if (webp_buf == nullptr) { return nullptr; }
     AimlArtBuf* const src = static_cast<AimlArtBuf*>(webp_buf);
-    if (!src->data || src->size <= 0) { return nullptr; }
+    if (src->data == nullptr || src->size <= 0) { return nullptr; }
     // Worst case RGBA size is unknown before decode; the art window is bounded,
     // so a 16 MiB scratch (≈2048×2048 RGBA) covers any sane card artwork.
     AimlArtBuf* const rgba = art_scratch(16 * 1024 * 1024);
-    if (!rgba) { return nullptr; }
+    if (rgba == nullptr) { return nullptr; }
     int64_t wh = aiml_img_decode(rgba, src->data, src->size);
     if (wh <= 0) { art_scratch_free(rgba); return nullptr; }
     const int w = (int)(wh >> 32);
@@ -331,10 +331,10 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
 // NUL).  Returns 1 on success (non-empty path), 0 otherwise.
 static int art_run_dialog(const char* cmd, char* out, size_t out_cap) {
     FILE* const p = popen(cmd, "r");
-    if (!p) { return 0; }
+    if (p == nullptr) { return 0; }
     char* const line = fgets(out, static_cast<int>(out_cap), p);
     pclose(p);
-    if (!line) { return 0; }
+    if (line == nullptr) { return 0; }
     size_t n = strlen(out);
     while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) { out[--n] = '\0'; }
     return n > 0 ? 1 : 0;
@@ -343,13 +343,13 @@ static int art_run_dialog(const char* cmd, char* out, size_t out_cap) {
 // Read a whole file into a scratch buffer (caller frees).  nullptr on error.
 static AimlArtBuf* art_read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
-    if (!f) { return nullptr; }
+    if (f == nullptr) { return nullptr; }
     fseek(f, 0, SEEK_END);
     const long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
     if (sz <= 0 || sz > 64 * 1024 * 1024) { fclose(f); return nullptr; }  // 64 MiB cap
     AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
-    if (!b) { fclose(f); return nullptr; }
+    if (b == nullptr) { fclose(f); return nullptr; }
     size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
     fclose(f);
     if (rd != static_cast<size_t>(sz)) { art_scratch_free(b); return nullptr; }
@@ -358,9 +358,9 @@ static AimlArtBuf* art_read_file(const char* path) {
 }
 
 extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int32_t mode) {
-    if (!dst_buf || dw <= 0 || dh <= 0) { return 0; }
+    if (dst_buf == nullptr || dw <= 0 || dh <= 0) { return 0; }
     AimlArtBuf* const dst = static_cast<AimlArtBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) { return 0; }
+    if (dst->data == nullptr || dst->cap <= 0) { return 0; }
 
     // Pick a file via whichever dialog is installed (zenity → kdialog).
     char path[4096] = {0};
@@ -368,18 +368,18 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
         "zenity --file-selection --title='Card Artwork' "
         "--file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp *.gif' 2>/dev/null",
         path, sizeof(path));
-    if (!got) {
+    if (got == 0) {
         got = art_run_dialog("kdialog --getopenfilename . 'image/*' 2>/dev/null",
                              path, sizeof(path));
     }
     if (!got) { return 0; }
 
     AimlArtBuf* const raw = art_read_file(path);
-    if (!raw) { return 0; }
+    if (raw == nullptr) { return 0; }
 
     // decode → RGBA (sw×sh)
     AimlArtBuf* const rgba = art_scratch(16 * 1024 * 1024);
-    if (!rgba) { art_scratch_free(raw); return 0; }
+    if (rgba == nullptr) { art_scratch_free(raw); return 0; }
     int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
@@ -388,7 +388,7 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
 
     // resize/crop → EXACT dw×dh RGBA
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
-    if (!fit) { art_scratch_free(rgba); return 0; }
+    if (fit == nullptr) { art_scratch_free(rgba); return 0; }
     int32_t fn = aiml_img_resize_crop(fit, rgba->data, rgba->size, sw, sh, dw, dh, mode, 0.5F, 0.5F);
     art_scratch_free(rgba);
     if (fn <= 0) { art_scratch_free(fit); return 0; }
@@ -416,19 +416,19 @@ extern "C" int32_t aiml_art_pick_source(void) {
         "zenity --file-selection --title='Card Artwork' "
         "--file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp *.gif' 2>/dev/null",
         path, sizeof(path));
-    if (!got) {
+    if (got == 0) {
         got = art_run_dialog("kdialog --getopenfilename . 'image/*' 2>/dev/null", path, sizeof(path));
     }
     if (!got) { return 0; }
 
     AimlArtBuf* const raw = art_read_file(path);
-    if (!raw) { return 0; }
+    if (raw == nullptr) { return 0; }
     AimlArtBuf* const rgba = art_scratch(64 * 1024 * 1024);   // up to ~4096² RGBA
-    if (!rgba) { art_scratch_free(raw); return 0; }
+    if (rgba == nullptr) { art_scratch_free(raw); return 0; }
     int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
-    if (g_art_src) { art_scratch_free(g_art_src); }
+    if (g_art_src != nullptr) { art_scratch_free(g_art_src); }
     g_art_src = rgba;
     g_art_src_w = static_cast<int>((wh >> 32));
     g_art_src_h = static_cast<int>(static_cast<uint32_t>(wh));
@@ -441,14 +441,14 @@ extern "C" int32_t aiml_art_pick_source(void) {
 static void* g_art_preview_tex = nullptr;
 extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
                                          float panx, float pany) {
-    if (!g_art_src || dw <= 0 || dh <= 0) { return nullptr; }
+    if (g_art_src == nullptr || dw <= 0 || dh <= 0) { return nullptr; }
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
-    if (!fit) { return nullptr; }
+    if (fit == nullptr) { return nullptr; }
     int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
                                       g_art_src_w, g_art_src_h, dw, dh, mode, panx, pany);
     if (fn <= 0) { art_scratch_free(fit); return nullptr; }
     art_flip_rows(reinterpret_cast<uint8_t*>(fit->data), dw, dh);
-    if (g_art_preview_tex) { aiml_gl_texture_delete(g_art_preview_tex); g_art_preview_tex = nullptr; }
+    if (g_art_preview_tex != nullptr) { aiml_gl_texture_delete(g_art_preview_tex); g_art_preview_tex = nullptr; }
     void* const tex = aiml_gl_create_texture_raw(dw, dh, reinterpret_cast<const uint8_t*>(fit->data));
     art_scratch_free(fit);
     aiml_gl_texture_disown(tex);
@@ -460,11 +460,11 @@ extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
 // Returns byte count, 0 on failure.  Used for the final upload at save.
 extern "C" int32_t aiml_art_encode_source(void* dst_buf, int32_t dw, int32_t dh, int32_t mode,
                                           float panx, float pany) {
-    if (!g_art_src || !dst_buf || dw <= 0 || dh <= 0) { return 0; }
+    if (g_art_src == nullptr || dst_buf == nullptr || dw <= 0 || dh <= 0) { return 0; }
     AimlArtBuf* const dst = static_cast<AimlArtBuf*>(dst_buf);
-    if (!dst->data || dst->cap <= 0) { return 0; }
+    if (dst->data == nullptr || dst->cap <= 0) { return 0; }
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
-    if (!fit) { return 0; }
+    if (fit == nullptr) { return 0; }
     int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
                                       g_art_src_w, g_art_src_h, dw, dh, mode, panx, pany);
     if (fn <= 0) { art_scratch_free(fit); return 0; }

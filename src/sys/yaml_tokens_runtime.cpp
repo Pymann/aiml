@@ -25,11 +25,11 @@ namespace {
 struct AimlI32ListRaw { int32_t size; int32_t capacity; int32_t* data; };
 
 void tok_push(AimlI32ListRaw* l, int32_t v) {
-    if (!l) { return; }
+    if (l == nullptr) { return; }
     if (l->size >= l->capacity) {
         const int32_t cap = l->capacity > 0 ? l->capacity * 2 : 16;
         int32_t* const nd = static_cast<int32_t*>(realloc(l->data, static_cast<size_t>(cap) * sizeof(int32_t)));
-        if (!nd) { return; }
+        if (nd == nullptr) { return; }
         l->data = nd; l->capacity = cap;
     }
     l->data[l->size++] = v;
@@ -71,7 +71,7 @@ bool scalar_is_keyword(const std::string& s) {
 
 extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
     AimlI32ListRaw* const out = static_cast<AimlI32ListRaw*>(out_list);
-    if (!text || !out) { return 0; }
+    if (text == nullptr || out == nullptr) { return 0; }
     const std::string src(text);
     const int32_t n = static_cast<int32_t>(src.size());
     int32_t i = 0;

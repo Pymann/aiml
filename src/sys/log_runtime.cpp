@@ -30,7 +30,7 @@ static std::atomic<int> g_stderr_tty{-1};  /* -1 = uninitialized */
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 
 static bool stderr_is_tty() {
-    if (g_stderr_tty < 0) { g_stderr_tty = isatty(STDERR_FILENO) ? 1 : 0; }
+    if (g_stderr_tty < 0) { g_stderr_tty = isatty(STDERR_FILENO) != 0 ? 1 : 0; }
     return g_stderr_tty == 1;
 }
 
@@ -78,14 +78,14 @@ static void emit(int lvl, const char* msg, const char* loc) {
     /* stderr — with optional color */
     if (stderr_is_tty()) {
         const char* c = level_color(lvl);
-        fprintf(stderr, "%s %s[%-10s]\033" "[0m %s  (%s)\n", ts, c, tag, msg ? msg : "", loc ? loc : "?");
+        fprintf(stderr, "%s %s[%-10s]\033" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     } else {
-        fprintf(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg ? msg : "", loc ? loc : "?");
+        fprintf(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     }
 
     /* file mirror — never colored */
-    if (g_log_file) {
-        fprintf(g_log_file, "%s [%-10s] %s  (%s)\n", ts, tag, msg ? msg : "", loc ? loc : "?");
+    if (g_log_file != nullptr) {
+        fprintf(g_log_file, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
         fflush(g_log_file);
     }
 }
@@ -115,7 +115,7 @@ extern "C" void aiml_log_system(const char* msg, const char* loc)     { emit(101
 /* ── Configuration ───────────────────────────────────────────────────────── */
 
 extern "C" void aiml_log_set_level(const char* level) {
-    if (!level) { return; }
+    if (level == nullptr) { return; }
     if      (strcmp(level, "verbose") == 0) { g_threshold = LVL_VERBOSE; }
     else if (strcmp(level, "debug")   == 0) { g_threshold = LVL_DEBUG; }
     else if (strcmp(level, "info")    == 0) { g_threshold = LVL_INFO; }
@@ -126,8 +126,8 @@ extern "C" void aiml_log_set_level(const char* level) {
 
 extern "C" void aiml_log_set_file(const char* path) {
     std::lock_guard<std::mutex> lock(g_log_mutex);
-    if (g_log_file) { fclose(g_log_file); g_log_file = nullptr; }
-    if (path && path[0] != '\0') {
+    if (g_log_file != nullptr) { fclose(g_log_file); g_log_file = nullptr; }
+    if (path != nullptr && path[0] != '\0') {
         g_log_file = fopen(path, "ae");   // e: close-on-exec (spec/23 §5.1)
     }
 }
@@ -154,7 +154,7 @@ std::atomic<unsigned long> g_trace_seq{0};
 
 int compute_trace_level() {
     const char* const v = getenv("AIML_MODEL_TRACE");
-    if (!v || !v[0]) { return 0; }
+    if (v == nullptr || v[0] == 0) { return 0; }
     const int n = atoi(v);
     return n > 0 ? n : (strcmp(v, "0") == 0 ? 0 : 1);
 }
@@ -168,42 +168,42 @@ extern "C" int aiml_trace_level(void) {
 
 extern "C" void aiml_trace_record(const char* op, const void* ptr,
                                   unsigned long a, unsigned long b, const char* note) {
-    if (!aiml_trace_level()) { return; }
+    if (aiml_trace_level() == 0) { return; }
     std::lock_guard<std::mutex> lock(g_trace_mutex);
     TraceEvent& e = g_trace_ring[g_trace_next % TRACE_RING];
     e.ptr = ptr;
-    e.op  = op ? op : "?";
+    e.op  = op != nullptr ? op : "?";
     e.a   = a;
     e.b   = b;
     e.seq = ++g_trace_seq;
-    if (note) { strncpy(e.note, note, sizeof(e.note) - 1); e.note[sizeof(e.note) - 1] = '\0'; }
+    if (note != nullptr) { strncpy(e.note, note, sizeof(e.note) - 1); e.note[sizeof(e.note) - 1] = '\0'; }
     else      { e.note[0] = '\0'; }
     ++g_trace_next;
 }
 
 extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
-    if (!aiml_trace_level()) { return; }
+    if (aiml_trace_level() == 0) { return; }
     std::lock_guard<std::mutex> lock(g_trace_mutex);
     fprintf(stderr, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
-            reason ? reason : "?", ptr);
-    if (g_log_file) {
+            reason != nullptr ? reason : "?", ptr);
+    if (g_log_file != nullptr) {
         fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
-                reason ? reason : "?", ptr);
+                reason != nullptr ? reason : "?", ptr);
     }
     const unsigned long total = g_trace_next < (unsigned long)TRACE_RING ? g_trace_next : (unsigned long)TRACE_RING;
     const unsigned long start = g_trace_next >= (unsigned long)TRACE_RING ? g_trace_next - TRACE_RING : 0;
     for (unsigned long i = 0; i < total; ++i) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
-        if (ptr && e.ptr != ptr) { continue; }
+        if (ptr != nullptr && e.ptr != ptr) { continue; }
         fprintf(stderr, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                 e.seq, e.op, e.ptr, e.a, e.b, e.note);
-        if (g_log_file) {
+        if (g_log_file != nullptr) {
             fprintf(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                     e.seq, e.op, e.ptr, e.a, e.b, e.note);
         }
     }
     fprintf(stderr, "==== end dump ====\n\n");
-    if (g_log_file) { fprintf(g_log_file, "==== end dump ====\n\n"); fflush(g_log_file); }
+    if (g_log_file != nullptr) { fprintf(g_log_file, "==== end dump ====\n\n"); fflush(g_log_file); }
 }
 
 /* ── spec/22: Nachricht des letzten Wurfs ────────────────────────────────── */
@@ -211,7 +211,7 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
 static thread_local std::string g_last_thrown_msg;
 
 extern "C" void aiml_note_thrown_message(const char* msg) {
-    g_last_thrown_msg = msg ? msg : "";
+    g_last_thrown_msg = msg != nullptr ? msg : "";
 }
 
 extern "C" const char* aiml_last_thrown_message(void) {

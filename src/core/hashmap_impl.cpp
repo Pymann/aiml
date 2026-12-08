@@ -51,10 +51,10 @@ llvm::Value* fromBits(CompilerContext& ctx, const Kinds& k, llvm::Value* bits) {
     llvm::Type* const vt = valueType(ctx, k);
     if (k.val == 1) {
         llvm::Value* const d = ctx.builder.CreateBitCast(bits, ctx.builder.getDoubleTy(), "hm_f64");
-        if (vt && vt->isFloatTy()) { return ctx.builder.CreateFPTrunc(d, vt, "hm_f32"); }
+        if (vt != nullptr && vt->isFloatTy()) { return ctx.builder.CreateFPTrunc(d, vt, "hm_f32"); }
         return d;
     }
-    if (vt && vt->isIntegerTy() && !vt->isIntegerTy(64)) { return ctx.builder.CreateTrunc(bits, vt, "hm_trunc"); }
+    if (vt != nullptr && vt->isIntegerTy() && !vt->isIntegerTy(64)) { return ctx.builder.CreateTrunc(bits, vt, "hm_trunc"); }
     return bits;
 }
 
@@ -212,7 +212,7 @@ llvm::Value* method(CompilerContext& ctx, const std::string& typeName, llvm::Val
     if (methodName == "keys") {
         llvm::Type* elemTy = k.key == 0 ? ptr
             : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(k.keyName)));
-        if (!elemTy) { elemTy = i64; }
+        if (elemTy == nullptr) { elemTy = i64; }
         const int elemSize = elemTy->isPointerTy() ? 8 : static_cast<int>(elemTy->getPrimitiveSizeInBits() / 8);
         if (elemSize != 4 && elemSize != 8) {
             LOG_ERROR(ctx.fmtLoc() + "hashmap.keys: key type '" + k.keyName + "' needs i32 or i64");

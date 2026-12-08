@@ -21,11 +21,11 @@
 #include "../../logger.h"
 
 extern "C" int aiml_clearance_export(const char* name, void* fn, int level) {
-    if (!name || !*name) {
+    if (name == nullptr || *name == 0) {
         LOG_ERROR("sys.export_symbol: empty name (spec/65 F65-37)");
         return -1;
     }
-    if (!fn) {
+    if (fn == nullptr) {
         LOG_ERROR("sys.export_symbol: null pointer for '" + std::string(name) +
                   "' — a function pointer to the host's own `def` is expected "
                   "(spec/65 F65-37, spec/12_1)");

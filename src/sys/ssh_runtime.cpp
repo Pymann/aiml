@@ -87,14 +87,14 @@ bool trace_on() {
 }
 
 void note_err(AimlSshSession* sess) {
-    if (!sess || !sess->s) { return; }
+    if (sess == nullptr || sess->s == nullptr) { return; }
     const char* const m = ssh_get_error(sess->s);
-    sess->err = m ? m : "";
+    sess->err = m != nullptr ? m : "";
 }
 
 /* Reads what is available right now into the buffers.  timeout_ms applies per stream. */
 void pump(AimlSshChannel* ch, int timeout_ms) {
-    if (!ch || !ch->c) { return; }
+    if (ch == nullptr || ch->c == nullptr) { return; }
     char buf[16384];
     for (int stream = 0; stream < 2; stream++) {
         for (;;) {
@@ -172,7 +172,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
         bool any = false;
         if (pr > 0) {
             for (int i = 0; i < 2; i++) {
-                if (!(pfd[i].revents & (POLLIN | POLLHUP))) { continue; }
+                if (!((pfd[i].revents & (POLLIN | POLLHUP)) != 0)) { continue; }
                 const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
                 if (n > 0) {
                     any = true;
@@ -237,13 +237,13 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
     long tmo_usec = 100000;
     ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec);
     for (;;) {
-        if (!srv->running) { break; }
+        if (srv->running == 0) { break; }
         const ssh_message m = ssh_message_get(s);
-        if (!m) {
+        if (m == nullptr) {
             /* No message does NOT necessarily mean "connection gone" — after
              * a finished channel there used to be a break here, the session was
              * disconnected, and every further exec of the client failed. */
-            if (ssh_is_connected(s)) { continue; }
+            if (ssh_is_connected(s) != 0) { continue; }
             break;
         }
         const int type = ssh_message_type(m);
@@ -257,7 +257,7 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
             if (type == SSH_REQUEST_AUTH && sub == SSH_AUTH_METHOD_PASSWORD) {
                 const char* const u = ssh_message_auth_user(m);
                 const char* const p = ssh_message_auth_password(m);
-                if (u && p && srv->user == u && srv->pass == p) {
+                if (u != nullptr && p && srv->user == u && srv->pass == p) {
                     authed = true;
                     ssh_message_auth_reply_success(m, 0);
                     ssh_message_free(m);
@@ -274,9 +274,9 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
             ssh_message_free(m);
             continue;
         }
-        if (type == SSH_REQUEST_CHANNEL && sub == SSH_CHANNEL_REQUEST_EXEC && chan) {
+        if (type == SSH_REQUEST_CHANNEL && sub == SSH_CHANNEL_REQUEST_EXEC && chan != nullptr) {
             const char* const cmd = ssh_message_channel_request_command(m);
-            std::string copy = cmd ? cmd : "";
+            std::string copy = cmd != nullptr ? cmd : "";
             ssh_message_channel_request_reply_success(m);
             ssh_message_free(m);
             relay_command(chan, copy.c_str());
@@ -287,7 +287,7 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
         ssh_message_reply_default(m);
         ssh_message_free(m);
     }
-    if (chan) { ssh_channel_free(chan); }
+    if (chan != nullptr) { ssh_channel_free(chan); }
 }
 
 void* serve_loop(void* arg) {
@@ -298,13 +298,13 @@ void* serve_loop(void* arg) {
      * alone was not enough — ssh_bind_accept stayed blocked, the
      * thread never saw `running == 0`, and stop()+join hung. */
     int bfd = ssh_bind_get_fd(srv->b);
-    while (srv->running) {
+    while (srv->running != 0) {
         struct pollfd lpf = { bfd, POLLIN, 0 };
         int lp = poll(&lpf, 1, 50);
         if (lp <= 0) { continue; }
 
         ssh_session s = ssh_new();
-        if (!s) { break; }
+        if (s == nullptr) { break; }
         int rc = ssh_bind_accept(srv->b, s);
         if (rc != SSH_OK) {
             ssh_free(s);
@@ -322,7 +322,7 @@ void* serve_loop(void* arg) {
         ssh_disconnect(s);
         ssh_free(s);
     }
-    if (srv->b) { ssh_bind_free(srv->b); srv->b = nullptr; }
+    if (srv->b != nullptr) { ssh_bind_free(srv->b); srv->b = nullptr; }
     return nullptr;
 }
 
@@ -332,10 +332,10 @@ void* serve_loop(void* arg) {
 
 extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
                                   const char* user, int32_t timeout_ms) {
-    if (!host || !user) { return nullptr; }
+    if (host == nullptr || user == nullptr) { return nullptr; }
     AimlSshSession* const sess = new AimlSshSession();
     sess->s = ssh_new();
-    if (!sess->s) { delete sess; return nullptr; }
+    if (sess->s == nullptr) { delete sess; return nullptr; }
 
     int p = port > 0 ? port : 22;
     long tmo = timeout_ms > 0 ? timeout_ms / 1000 : 10;
@@ -361,7 +361,7 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
         size_t hlen = 0;
         if (ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_SHA256, &hash, &hlen) == 0) {
             char* const fp = ssh_get_fingerprint_hash(SSH_PUBLICKEY_HASH_SHA256, hash, hlen);
-            if (fp) { sess->fp = fp; ssh_string_free_char(fp); }
+            if (fp != nullptr) { sess->fp = fp; ssh_string_free_char(fp); }
             ssh_clean_pubkey_hash(&hash);
         }
         ssh_key_free(key);
@@ -371,14 +371,14 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
 
 extern "C" const char* aiml_ssh_fingerprint(void* s) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
-    return aiml_str_dup(sess ? sess->fp.c_str() : "");
+    return aiml_str_dup(sess != nullptr ? sess->fp.c_str() : "");
 }
 
 extern "C" int32_t aiml_ssh_accept_host(void* s, const char* expected) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
-    if (!sess) { return 0; }
+    if (sess == nullptr) { return 0; }
     if (sess->fp.empty()) { return 0; }          /* no key, no trust */
-    if (!expected || !*expected) {            /* trust on first use, ausgeschrieben */
+    if (expected == nullptr || *expected == 0) {            /* trust on first use, ausgeschrieben */
         sess->verified = true;
         return 1;
     }
@@ -391,15 +391,15 @@ extern "C" int32_t aiml_ssh_accept_host(void* s, const char* expected) {
 
 extern "C" int32_t aiml_ssh_auth_password(void* s, const char* pw) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
-    if (!sess || !sess->s || !sess->verified) { return 0; }
-    int rc = ssh_userauth_password(sess->s, nullptr, pw ? pw : "");
+    if (sess == nullptr || sess->s == nullptr || !sess->verified) { return 0; }
+    int rc = ssh_userauth_password(sess->s, nullptr, pw != nullptr ? pw : "");
     if (rc != SSH_AUTH_SUCCESS) { note_err(sess); }
     return rc == SSH_AUTH_SUCCESS ? 1 : 0;
 }
 
 extern "C" int32_t aiml_ssh_auth_pubkey_auto(void* s) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
-    if (!sess || !sess->s || !sess->verified) { return 0; }
+    if (sess == nullptr || sess->s == nullptr || !sess->verified) { return 0; }
     int rc = ssh_userauth_publickey_auto(sess->s, nullptr, nullptr);
     if (rc != SSH_AUTH_SUCCESS) { note_err(sess); }
     return rc == SSH_AUTH_SUCCESS ? 1 : 0;
@@ -407,9 +407,9 @@ extern "C" int32_t aiml_ssh_auth_pubkey_auto(void* s) {
 
 extern "C" void* aiml_ssh_exec(void* s, const char* cmd) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
-    if (!sess || !sess->s || !sess->verified || !cmd) { return nullptr; }
+    if (sess == nullptr || sess->s == nullptr || !sess->verified || cmd == nullptr) { return nullptr; }
     const ssh_channel c = ssh_channel_new(sess->s);
-    if (!c) { note_err(sess); return nullptr; }
+    if (c == nullptr) { note_err(sess); return nullptr; }
     if (ssh_channel_open_session(c) != SSH_OK) {
         note_err(sess); ssh_channel_free(c); return nullptr;
     }
@@ -424,27 +424,27 @@ extern "C" void* aiml_ssh_exec(void* s, const char* cmd) {
 
 extern "C" int32_t aiml_ssh_ch_write(void* c, const char* text) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
-    if (!ch || !ch->c || !text) { return 0; }
+    if (ch == nullptr || ch->c == nullptr || text == nullptr) { return 0; }
     int n = ssh_channel_write(ch->c, text, static_cast<uint32_t>(strlen(text)));
     return n > 0 ? n : 0;
 }
 
 extern "C" int32_t aiml_ssh_ch_write_buffer(void* c, void* data, int32_t len) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
-    if (!ch || !ch->c || !data || len <= 0) { return 0; }
+    if (ch == nullptr || ch->c == nullptr || data == nullptr || len <= 0) { return 0; }
     int n = ssh_channel_write(ch->c, data, static_cast<uint32_t>(len));
     return n > 0 ? n : 0;
 }
 
 extern "C" int32_t aiml_ssh_ch_send_eof(void* c) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
-    if (!ch || !ch->c) { return 0; }
+    if (ch == nullptr || ch->c == nullptr) { return 0; }
     return ssh_channel_send_eof(ch->c) == SSH_OK ? 1 : 0;
 }
 
 extern "C" const char* aiml_ssh_ch_read_out(void* c, int32_t max_bytes) {
     AimlSshChannel* ch = static_cast<AimlSshChannel*>(c);
-    if (!ch) { return ""; }
+    if (ch == nullptr) { return ""; }
     if (ch->out_buf.empty()) { pump(ch, 2000); }
     std::string taken = take(ch->out_buf, max_bytes);
     return aiml_str_dup(taken.c_str());
@@ -452,7 +452,7 @@ extern "C" const char* aiml_ssh_ch_read_out(void* c, int32_t max_bytes) {
 
 extern "C" const char* aiml_ssh_ch_read_err(void* c, int32_t max_bytes) {
     AimlSshChannel* ch = static_cast<AimlSshChannel*>(c);
-    if (!ch) { return ""; }
+    if (ch == nullptr) { return ""; }
     if (ch->err_buf.empty()) { pump(ch, 2000); }
     std::string taken = take(ch->err_buf, max_bytes);
     return aiml_str_dup(taken.c_str());
@@ -460,14 +460,14 @@ extern "C" const char* aiml_ssh_ch_read_err(void* c, int32_t max_bytes) {
 
 extern "C" int32_t aiml_ssh_ch_is_eof(void* c) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
-    if (!ch || !ch->c) { return 1; }
+    if (ch == nullptr || ch->c == nullptr) { return 1; }
     pump(ch, 0);
     return ch->eof_seen ? 1 : 0;
 }
 
 extern "C" int32_t aiml_ssh_ch_exit_code(void* c) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
-    if (!ch || !ch->c) { return -1; }
+    if (ch == nullptr || ch->c == nullptr) { return -1; }
     /* Pump until the status is there — the output lands in the buffers on the way
      * and stays fetchable for read_out/read_err.  Do NOT stop at EOF: the
      * exit-status request comes as a channel request of its own and can arrive after the
@@ -486,8 +486,8 @@ extern "C" int32_t aiml_ssh_ch_exit_code(void* c) {
 
 extern "C" void aiml_ssh_ch_close(void* c) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
-    if (!ch) { return; }
-    if (ch->c) {
+    if (ch == nullptr) { return; }
+    if (ch->c != nullptr) {
         ssh_channel_close(ch->c);
         ssh_channel_free(ch->c);
         ch->c = nullptr;
@@ -497,14 +497,14 @@ extern "C" void aiml_ssh_ch_close(void* c) {
 
 extern "C" void aiml_ssh_close(void* s) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
-    if (!sess) { return; }
-    if (sess->s) { ssh_disconnect(sess->s); ssh_free(sess->s); sess->s = nullptr; }
+    if (sess == nullptr) { return; }
+    if (sess->s != nullptr) { ssh_disconnect(sess->s); ssh_free(sess->s); sess->s = nullptr; }
     delete sess;
 }
 
 extern "C" const char* aiml_ssh_last_error(void* s) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
-    return aiml_str_dup(sess ? sess->err.c_str() : "");
+    return aiml_str_dup(sess != nullptr ? sess->err.c_str() : "");
 }
 
 /* ── Test server (spec/32_6 §7) — ONLY for tests ─────────────────────────────
@@ -512,14 +512,14 @@ extern "C" const char* aiml_ssh_last_error(void* s) {
  * credential pair, a one-time host key per run, and `test_` in the name. */
 
 extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char* pass) {
-    if (!user || !pass || port <= 0) { return nullptr; }
+    if (user == nullptr || pass == nullptr || port <= 0) { return nullptr; }
     AimlSshTestServer* const srv = new AimlSshTestServer();
     srv->user = user; srv->pass = pass; srv->port = port;
     srv->b = ssh_bind_new();
-    if (!srv->b) { delete srv; return nullptr; }
+    if (srv->b == nullptr) { delete srv; return nullptr; }
 
     ssh_key host_key = nullptr;
-    if (ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &host_key) != SSH_OK || !host_key) {
+    if (ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &host_key) != SSH_OK || host_key == nullptr) {
         ssh_bind_free(srv->b); delete srv; return nullptr;
     }
     /* IMPORT_KEY takes the key in memory — no file on disk
@@ -537,7 +537,7 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
     size_t hlen = 0;
     if (ssh_get_publickey_hash(host_key, SSH_PUBLICKEY_HASH_SHA256, &hash, &hlen) == 0) {
         char* const fp = ssh_get_fingerprint_hash(SSH_PUBLICKEY_HASH_SHA256, hash, hlen);
-        if (fp) { srv->fp = fp; ssh_string_free_char(fp); }
+        if (fp != nullptr) { srv->fp = fp; ssh_string_free_char(fp); }
         ssh_clean_pubkey_hash(&hash);
     }
 
@@ -556,16 +556,16 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
 
 extern "C" const char* aiml_ssh_test_fingerprint(void* s) {
     AimlSshTestServer* const srv = static_cast<AimlSshTestServer*>(s);
-    return aiml_str_dup(srv ? srv->fp.c_str() : "");
+    return aiml_str_dup(srv != nullptr ? srv->fp.c_str() : "");
 }
 
 extern "C" void* aiml_ssh_test_serve_async(void* s) {
     AimlSshTestServer* const srv = static_cast<AimlSshTestServer*>(s);
-    if (!srv) { return nullptr; }
+    if (srv == nullptr) { return nullptr; }
     srv->running = 1;
     ThreadHandle* const h = static_cast<ThreadHandle*>(calloc(1, sizeof(ThreadHandle)));
     pthread_create(&srv->tid, nullptr, serve_loop, srv);
-    if (h) { h->tid = static_cast<int64_t>(srv->tid); }
+    if (h != nullptr) { h->tid = static_cast<int64_t>(srv->tid); }
     return h;
 }
 
@@ -582,7 +582,7 @@ extern "C" void* aiml_ssh_test_serve_async(void* s) {
  * may still be called afterwards. */
 extern "C" void aiml_ssh_test_stop(void* s) {
     AimlSshTestServer* const srv = static_cast<AimlSshTestServer*>(s);
-    if (!srv) { return; }
+    if (srv == nullptr) { return; }
     srv->running = 0;
 }
 

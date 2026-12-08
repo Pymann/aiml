@@ -85,7 +85,7 @@ std::string which(const std::string& prog) {
         return fs::is_regular_file(prog, ec) && access(prog.c_str(), X_OK) == 0 ? prog : "";
     }
     const char* const path = std::getenv("PATH");
-    if (!path) { return ""; }
+    if (path == nullptr) { return ""; }
     std::string all = path;
     size_t at = 0;
     while (at <= all.size()) {
@@ -104,16 +104,16 @@ std::string which(const std::string& prog) {
 // F68-21: $AIML, else $AIML_VENV/bin/aiml, else aiml from PATH.
 std::string compilerFromEnv() {
     const char* const a = std::getenv("AIML");
-    if (a && *a) { return a; }
+    if (a != nullptr && *a) { return a; }
     const char* const v = std::getenv("AIML_VENV");
-    if (v && *v) { return (fs::path(v) / "bin" / "aiml").string(); }
+    if (v != nullptr && *v) { return (fs::path(v) / "bin" / "aiml").string(); }
     return which("aiml");
 }
 
 // F68-23: $AIML_VENV, else the venv the resolved compiler belongs to.
 std::string venvRoot() {
     const char* const v = std::getenv("AIML_VENV");
-    if (v && *v) { return v; }
+    if (v != nullptr && *v) { return v; }
     std::string comp = compilerFromEnv();
     if (!comp.empty()) {
         std::error_code ec;
@@ -139,7 +139,7 @@ std::string compilerVenvAssets(const std::string& compiler) {
 fs::path cacheRoot() {
     const char* const env = std::getenv("EXODUS_CACHE");
     std::error_code ec;
-    if (env && *env) { return fs::weakly_canonical(fs::absolute(env), ec); }
+    if (env != nullptr && *env) { return fs::weakly_canonical(fs::absolute(env), ec); }
     return fs::absolute(fs::current_path() / "__exodus_cache");
 }
 
@@ -192,7 +192,7 @@ std::string show(const std::vector<std::string>& cmd) {
 int spawnWait(const std::vector<std::string>& args, const std::vector<std::string>& envAdd,
               const std::string& cwd, bool quiet, std::string* out = nullptr) {
     std::map<std::string, std::string> env;
-    for (char** e = environ; e && *e; ++e) {
+    for (char** e = environ; e != nullptr && *e != nullptr; ++e) {
         std::string kv = *e;
         const size_t eq = kv.find('=');
         if (eq != std::string::npos) { env[kv.substr(0, eq)] = kv.substr(eq + 1); }
@@ -234,7 +234,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     int fds[2] = {-1, -1};
-    if (out) {
+    if (out != nullptr) {
         if (pipe(fds) != 0) { posix_spawn_file_actions_destroy(&fa); return 127; }
         posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
         posix_spawn_file_actions_addclose(&fa, fds[0]);
@@ -253,12 +253,12 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
     const int rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
     if (!oldCwd.empty() && chdir(oldCwd.c_str()) != 0) {}
     posix_spawn_file_actions_destroy(&fa);
-    if (out) { close(fds[1]); }
+    if (out != nullptr) { close(fds[1]); }
     if (rc != 0) {
-        if (out) { close(fds[0]); }
+        if (out != nullptr) { close(fds[0]); }
         return 127;
     }
-    if (out) {
+    if (out != nullptr) {
         char buf[4096];
         ssize_t n;
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
@@ -409,7 +409,7 @@ bool parseVersion(std::string text, std::vector<unsigned long>& out) {
             if (seg.empty() || seg.size() > 9) { return false; }
             out.push_back(std::stoul(seg));
             seg.clear();
-        } else if (std::isdigit(static_cast<unsigned char>(text[i]))) {
+        } else if (std::isdigit(static_cast<unsigned char>(text[i])) != 0) {
             seg += text[i];
         } else {
             return false;
@@ -446,7 +446,7 @@ bool admits(const Pin& pin, const std::vector<unsigned long>& v) {
 std::string showPin(const Pin& pin) {
     std::string out = "{";
     for (size_t i = 0; i < pin.ops.size(); ++i) {
-        out += (i ? ", " : "") + pin.ops[i].first + " " + pin.ops[i].second;
+        out += (i != 0 ? ", " : "") + pin.ops[i].first + " " + pin.ops[i].second;
     }
     return out + "}";
 }
@@ -512,9 +512,9 @@ std::string firstLine(const fs::path& file) {
     std::ifstream in(file);
     std::string line;
     if (!in || !std::getline(in, line)) { return ""; }
-    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) { line.pop_back(); }
+    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
     size_t at = 0;
-    while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at]))) { ++at; }
+    while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at])) != 0) { ++at; }
     return line.substr(at);
 }
 
@@ -523,7 +523,7 @@ std::string toJson(const YAML::Node& n) {
     if (!n || n.IsNull()) { return "null"; }
     if (n.IsSequence()) {
         std::string out = "[";
-        for (size_t i = 0; i < n.size(); ++i) { out += (i ? "," : "") + toJson(n[i]); }
+        for (size_t i = 0; i < n.size(); ++i) { out += (i != 0 ? "," : "") + toJson(n[i]); }
         return out + "]";
     }
     if (n.IsMap()) {
@@ -720,7 +720,7 @@ Config load(const std::string& file) {
     std::string defaultLinker = "cc";
     if (wasm) {
         const char* const em = std::getenv("EMCC");
-        defaultLinker = em && *em ? em : "em++";
+        defaultLinker = em != nullptr && *em != 0 ? em : "em++";
     }
     if (c.outputType == "static_lib") { defaultLinker = "ar"; }     // F68-113
     c.linker = expand(scalar(link ? link["name"] : YAML::Node(), defaultLinker));
@@ -754,7 +754,7 @@ Config load(const std::string& file) {
 
 std::string safeName(const std::string& name) {
     std::string out;
-    for (char ch : name) { out += (std::isalnum(static_cast<unsigned char>(ch)) || ch == '-' || ch == '_' || ch == '.') ? ch : '_'; }
+    for (char ch : name) { out += (std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '-' || ch == '_' || ch == '.') ? ch : '_'; }
     return out.empty() ? "project" : out;
 }
 
@@ -834,7 +834,7 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     std::string tried = "apt-get download " + what;
     if (fromWhere.empty()) {
         const char* const baseEnv = std::getenv("AIML_DEB_URL");
-        std::string base = baseEnv && *baseEnv ? baseEnv : kLaunchpad;
+        std::string base = baseEnv != nullptr && *baseEnv != 0 ? baseEnv : kLaunchpad;
         while (!base.empty() && base.back() == '/') { base.pop_back(); }
         std::string bare = p.version.find(':') == std::string::npos ? p.version : p.version.substr(p.version.find(':') + 1);
         std::vector<std::string> arches = {p.arch};
@@ -859,8 +859,8 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     // up this way (and the mirror/archive were its only sources anyway).
     if (fromWhere.empty() && !p.digest.empty()) {
         const char* kurl = std::getenv("AIML_KONTOR_URL");
-        if (!kurl || !*kurl) { kurl = std::getenv("KONTOR_URL"); }
-        if (kurl && *kurl) {
+        if (kurl == nullptr || *kurl == 0) { kurl = std::getenv("KONTOR_URL"); }
+        if (kurl != nullptr && *kurl) {
             std::string base = kurl;
             while (!base.empty() && base.back() == '/') { base.pop_back(); }
             std::string url = base + "/generic/apt/" + p.name + "/" + p.arch + "/" + p.digest + ".deb";
@@ -930,9 +930,9 @@ void repairLinks(const std::vector<fs::path>& payloads) {
 // ── §7.3: git packages ────────────────────────────────────────────────────
 
 std::string trim(std::string s) {
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) { s.pop_back(); }
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back())) != 0) { s.pop_back(); }
     size_t i = 0;
-    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) { ++i; }
+    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i])) != 0) { ++i; }
     return s.substr(i);
 }
 
@@ -1065,11 +1065,11 @@ std::string rpathEntry(const std::string& dir) {
 // The first x.y.z in a text, "" when there is none.
 std::string firstVersion(const std::string& text) {
     for (size_t i = 0; i < text.size(); ++i) {
-        if (!std::isdigit(static_cast<unsigned char>(text[i]))) { continue; }
-        if (i > 0 && (std::isalnum(static_cast<unsigned char>(text[i - 1])) || text[i - 1] == '.')) { continue; }
+        if (std::isdigit(static_cast<unsigned char>(text[i])) == 0) { continue; }
+        if (i > 0 && (std::isalnum(static_cast<unsigned char>(text[i - 1])) != 0 || text[i - 1] == '.')) { continue; }
         size_t j = i;
         int dots = 0;
-        while (j < text.size() && (std::isdigit(static_cast<unsigned char>(text[j])) || text[j] == '.')) {
+        while (j < text.size() && (std::isdigit(static_cast<unsigned char>(text[j])) != 0 || text[j] == '.')) {
             if (text[j] == '.') { ++dots; }
             ++j;
         }
@@ -1345,7 +1345,7 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
             }
             if (!c.assets.empty()) {
                 std::string roots = "--asset-roots=";
-                for (size_t i = 0; i < c.assets.size(); ++i) { roots += (i ? "," : "") + c.assets[i]; }
+                for (size_t i = 0; i < c.assets.size(); ++i) { roots += (i != 0 ? "," : "") + c.assets[i]; }
                 cmd.push_back(roots);
             }
             cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
@@ -1407,7 +1407,7 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
         const char* const tool = std::getenv("STRIP");
         std::error_code sec;
         const auto before = fs::file_size(output, sec);
-        run({tool && *tool ? tool : "strip", "--strip-debug", output.string()}, c.env, file + ": stripping " + outName);
+        run({tool != nullptr && *tool != 0 ? tool : "strip", "--strip-debug", output.string()}, c.env, file + ": stripping " + outName);
         say("stripped " + output.string() + ": " + std::to_string(before) + " → " +
             std::to_string(fs::file_size(output, sec)) + " bytes");
     }
@@ -1499,7 +1499,7 @@ int compileCommands(const std::vector<std::string>& configs, const std::string& 
             body += "    \"file\": " + jsonString(fs::absolute(src).lexically_normal().string()) + ",\n";
             body += "    \"output\": " + jsonString(obj.lexically_normal().string()) + ",\n";
             body += "    \"arguments\": [";
-            for (size_t i = 0; i < cmd.size(); ++i) { body += (i ? ", " : "") + jsonString(cmd[i]); }
+            for (size_t i = 0; i < cmd.size(); ++i) { body += (i != 0 ? ", " : "") + jsonString(cmd[i]); }
             body += "]\n  }";
             ++units;
         }

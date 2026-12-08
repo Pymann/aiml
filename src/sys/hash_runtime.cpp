@@ -21,7 +21,7 @@ static char* to_hex(const uint8_t* bytes, size_t len) {
     // corruption / crash), exactly like the sha256 hex() bug (sha256.cpp). Allocate with the rc
     // header, matching to_hex_rc / aiml_sha256_hex.
     char* const s = aiml_str_alloc(len * 2);
-    if (!s) { return nullptr; }
+    if (s == nullptr) { return nullptr; }
     static const char hex[] = "0123456789abcdef";
     for (size_t i = 0; i < len; i++) {
         s[i*2]   = hex[bytes[i] >> 4];
@@ -332,7 +332,7 @@ char* aiml_hash_sha1      (const char* s) { return evp_hex(EVP_sha1(),       s);
 // hash.<algo> surface works on binary data (e.g. content-addressing WebP bytes).
 char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     // sha256 (also the default) → shared portable impl, identical to the WASM client.
-    if (!algo || strcmp(algo, "sha256") == 0) { return aiml_sha256_hex(data, len); }
+    if (algo == nullptr || strcmp(algo, "sha256") == 0) { return aiml_sha256_hex(data, len); }
     const EVP_MD* md = EVP_sha256();
     if      (strcmp(algo, "sha512")   == 0) { md = EVP_sha512(); }
     else if (strcmp(algo, "sha3_256") == 0) { md = EVP_sha3_256(); }
@@ -342,7 +342,7 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); }
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
     EVP_DigestInit_ex(ctx, md, nullptr);
-    if (data && len > 0) { EVP_DigestUpdate(ctx, data, static_cast<size_t>(len)); }
+    if (data != nullptr && len > 0) { EVP_DigestUpdate(ctx, data, static_cast<size_t>(len)); }
     uint8_t digest[EVP_MAX_MD_SIZE];
     unsigned int dlen = 0;
     EVP_DigestFinal_ex(ctx, digest, &dlen);
@@ -360,7 +360,7 @@ char* aiml_hash_hmac_sha512(const char* key, const char* msg) { return hmac_hex(
 // Refcounted lowercase-hex of `len` bytes.
 static char* to_hex_rc(const uint8_t* bytes, size_t len) {
     char* const s = aiml_str_alloc(len * 2);          // payload len*2 (+ NUL, refcount=1)
-    if (!s) { return nullptr; }
+    if (s == nullptr) { return nullptr; }
     static const char hx[] = "0123456789abcdef";
     for (size_t i = 0; i < len; i++) {
         s[i*2]   = hx[bytes[i] >> 4];
@@ -373,8 +373,8 @@ static char* to_hex_rc(const uint8_t* bytes, size_t len) {
 // PBKDF2-HMAC-SHA256(password, salt, iterations) → 32-byte key, hex (64 chars).
 // A deliberately slow password hash; pair with a per-user random salt (hash.random_hex).
 char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iterations) {
-    if (!password) { password = ""; }
-    if (!salt)     { salt     = ""; }
+    if (password == nullptr) { password = ""; }
+    if (salt == nullptr)     { salt     = ""; }
     if (iterations < 1) { iterations = 100000; }    // sane floor if caller passes 0
     uint8_t out[32];
     const int ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(strlen(password)),
@@ -404,7 +404,7 @@ char* aiml_math_random_hex(int32_t nbytes) {
     if (nbytes < 1)    { nbytes = 16; }
     if (nbytes > 1024) { nbytes = 1024; }           // clamp: for salts/nonces/tokens
     uint8_t* const buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(nbytes)));
-    if (!buf) { return aiml_str_alloc(0); }
+    if (buf == nullptr) { return aiml_str_alloc(0); }
     if (RAND_bytes(buf, nbytes) != 1) { free(buf); return aiml_str_alloc(0); }
     char* const hex = to_hex_rc(buf, static_cast<size_t>(nbytes));
     free(buf);

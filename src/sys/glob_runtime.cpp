@@ -125,7 +125,7 @@ struct Entry {
 std::vector<Entry> list_dir(const std::string& dir) {
     std::vector<Entry> out;
     DIR* const d = opendir(dir.empty() ? "." : dir.c_str());
-    if (!d) { return out; }
+    if (d == nullptr) { return out; }
     while (struct dirent* const e = readdir(d)) {
         std::string name = e->d_name;
         if (name == "." || name == "..") { continue; }
@@ -207,7 +207,7 @@ void visit(AimlGlobber& g, const std::string& dir, size_t si) {
 
 extern "C" void* aiml_glob_new(const char* pattern, int32_t max_per_step) {
     AimlGlobber* const g = new AimlGlobber;
-    g->pattern = pattern ? pattern : "";
+    g->pattern = pattern != nullptr ? pattern : "";
     g->max_per_step = max_per_step < 1 ? 1 : max_per_step;
     std::vector<std::string> all = split_segments(g->pattern);
     std::string base = (!g->pattern.empty() && g->pattern[0] == '/') ? "/" : "";
@@ -243,7 +243,7 @@ bool advance(AimlGlobber& g) {
 // The next batch: up to max_per_step matches of one directory.  0 = finished.
 extern "C" int32_t aiml_glob_next_fill(void* handle, void* list) {
     AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
-    if (!g || g->done || !advance(*g)) { return 0; }
+    if (g == nullptr || g->done != 0 || !advance(*g)) { return 0; }
     int32_t n = 0;
     while (g->ready_at < g->ready.size() && n < g->max_per_step) {
         const std::string& hit = g->ready[g->ready_at++];
@@ -255,17 +255,17 @@ extern "C" int32_t aiml_glob_next_fill(void* handle, void* list) {
 
 extern "C" char* aiml_glob_location(void* handle) {
     AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
-    return aiml_str_dup(g ? g->location.c_str() : "");
+    return aiml_str_dup(g != nullptr ? g->location.c_str() : "");
 }
 
 extern "C" char* aiml_glob_pattern(void* handle) {
     AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
-    return aiml_str_dup(g ? g->pattern.c_str() : "");
+    return aiml_str_dup(g != nullptr ? g->pattern.c_str() : "");
 }
 
 extern "C" int32_t aiml_glob_done(void* handle) {
     AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
-    return g ? g->done : 1;
+    return g != nullptr ? g->done : 1;
 }
 
 extern "C" void aiml_glob_free(void* handle) {

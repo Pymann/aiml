@@ -32,7 +32,7 @@ int32_t                                                 g_current_language = 0;
 /* ── Mini JSON parser (see prefab_runtime.cpp for the template) ──────── */
 
 void skip_ws(const char*& p) {
-    while (*p && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) {
+    while (*p != 0 && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) {
         ++p;
     }
 }
@@ -45,8 +45,8 @@ std::string parse_string(const char*& p) {
     if (*p != '"') { return std::string(); }
     ++p;
     std::string out;
-    while (*p && *p != '"') {
-        if (*p == '\\' && p[1]) {
+    while (*p != 0 && *p != '"') {
+        if (*p == '\\' && p[1] != 0) {
             const char c = p[1];
             switch (c) {
                 case 'n':  out += '\n'; break;
@@ -56,7 +56,7 @@ std::string parse_string(const char*& p) {
                 case '"':  out += '"';  break;
                 case '/':  out += '/';  break;
                 case 'u': {
-                    if (p[2] && p[3] && p[4] && p[5]) {
+                    if (p[2] != 0 && p[3] != 0 && p[4] != 0 && p[5] != 0) {
                         char hex[5] = { p[2], p[3], p[4], p[5], 0 };
                         const unsigned code = static_cast<unsigned>(std::strtoul(hex, nullptr, 16));
                         /* UTF-8 encode (BMP only, no surrogate pairs) */
@@ -99,11 +99,11 @@ bool skip_value(const char*& p) {
             if (*p == open)  { ++depth; }
             if (*p == close) { --depth; }
             ++p;
-        } while (*p && depth > 0);
+        } while (*p != 0 && depth > 0);
         return depth == 0;
     }
     /* number / true / false / null — skip until delimiter */
-    while (*p && *p != ',' && *p != '}' && *p != ']') { ++p; }
+    while (*p != 0 && *p != ',' && *p != '}' && *p != ']') { ++p; }
     return true;
 }
 
@@ -137,7 +137,7 @@ bool parse_string_array(const char*& p, std::vector<std::string>& out) {
 
 extern "C"
 int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
-    if (!languages_json || !vocab_json) { return -1; }
+    if (languages_json == nullptr || vocab_json == nullptr) { return -1; }
 
     /* Reset state. */
     g_language_codes.clear();
@@ -245,7 +245,7 @@ const char* aiml_vocab_language_code(int32_t idx) {
 
 extern "C"
 const char* aiml_vocab_lookup(const char* source) {
-    if (!source) { return ""; }
+    if (source == nullptr) { return ""; }
     /* Fast paths: no vocab loaded OR current language is the source
      * (index 0) → pass through without map lookup. */
     if (g_vocab.empty() || g_current_language <= 0) { return source; }

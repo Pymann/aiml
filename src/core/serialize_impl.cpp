@@ -133,7 +133,7 @@ static llvm::Function* gJrValSub   (CompilerContext& c){return c.getFunction("ai
 using MemberList = std::vector<std::pair<std::string, CompilerContext::StructMember>>;
 static MemberList sortedMembers(CompilerContext& ctx, const std::string& typeName){
     MemberList r;
-    if(!ctx.classes.count(typeName)) { return r; }
+    if(ctx.classes.count(typeName) == 0) { return r; }
     for(auto& [n,m]:ctx.classes[typeName].members) { r.emplace_back(n,m); }
     std::sort(r.begin(),r.end(),[](auto& a,auto& b){return a.second.index<b.second.index;});
     return r;
@@ -196,7 +196,7 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
     ctx.builder.SetInsertPoint(lb);
     llvm::Value* const ep = ctx.builder.CreateGEP(elemTy, dp, idx, lbl+"_ep");
 
-    if(elemIsRefModel && ctx.classes.count(elemTn) && ctx.classes[elemTn].type) {
+    if(elemIsRefModel && ctx.classes.count(elemTn) && ctx.classes[elemTn].type != nullptr) {
         // v2: element slot holds a %M* → load it, null→{}, else serialize the pointee's fields.
         llvm::Value* const rp = ctx.builder.CreateLoad(ptrT(ctx), ep, lbl+"_mrp");
         auto* const okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mok", parentFn);
@@ -214,7 +214,7 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
         ctx.builder.CreateCall(gJwArrObjEnd(ctx), {writer});
         ctx.builder.CreateBr(dnBB);
         ctx.builder.SetInsertPoint(dnBB);
-    } else if(ctx.classes.count(elemTn) && ctx.classes[elemTn].type) {
+    } else if(ctx.classes.count(elemTn) != 0 && ctx.classes[elemTn].type != nullptr) {
         ctx.builder.CreateCall(gJwArrObjBgn(ctx), {writer});
         emitWriteStructFields(ctx, writer, ep, elemTn);
         ctx.builder.CreateCall(gJwArrObjEnd(ctx), {writer});
@@ -223,7 +223,7 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
         // Load the pointer, null-check, then inline-serialize T's fields.
         // Null elements become {} (empty object) — picked up as zero-struct on read.
         std::string innerTn = isRefType(elemTn) ? refInner(elemTn) : ptrInner(elemTn);
-        if(ctx.classes.count(innerTn) && ctx.classes[innerTn].type){
+        if(ctx.classes.count(innerTn) != 0 && ctx.classes[innerTn].type != nullptr){
             llvm::Value* const rp = ctx.builder.CreateLoad(ptrT(ctx), ep, lbl+"_rp");
             auto* const okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rok", parentFn);
             auto* const dnBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rdn", parentFn);
@@ -311,9 +311,9 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
 // from structPtr into the already-open yyjson writer object.
 static void emitWriteStructFields(CompilerContext& ctx, llvm::Value* writer,
                                   llvm::Value* structPtr, const std::string& typeName){
-    if(!ctx.classes.count(typeName)) { return; }
+    if(ctx.classes.count(typeName) == 0) { return; }
     llvm::StructType* const st = ctx.classes[typeName].type;
-    if(!st) { return; }
+    if(st == nullptr) { return; }
     for(auto& [fn,fm]: sortedMembers(ctx, typeName)) {
         emitWriteField(ctx, writer, structPtr, st, fn, fm);
     }
@@ -329,7 +329,7 @@ static llvm::Value* memv3LoadContainerHandleOrEmpty(CompilerContext& ctx, llvm::
     llvm::Value* const h = ctx.builder.CreateLoad(ptr, fp, "conh");
     const char* const gname = "__aiml_container_zero64";
     llvm::GlobalVariable* zg = ctx.module().getGlobalVariable(gname);
-    if(!zg){
+    if(zg == nullptr){
         llvm::ArrayType* const at = llvm::ArrayType::get(i8T(ctx), 64);
         zg = new llvm::GlobalVariable(ctx.module(), at, /*const=*/true,
             llvm::GlobalValue::PrivateLinkage, llvm::ConstantAggregateZero::get(at), gname);
@@ -449,7 +449,7 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
     }
 
     // ── nested struct field ───────────────────────────────────────────────────
-    if(ctx.classes.count(tn) && ctx.classes[tn].type){
+    if(ctx.classes.count(tn) != 0 && ctx.classes[tn].type != nullptr){
         llvm::Value* const fp = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"sfp");
         ctx.builder.CreateCall(gJwObjBgn(ctx),{writer,fkey});
         emitWriteStructFields(ctx,writer,fp,tn);
@@ -477,7 +477,7 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
         ctx.builder.CreateCall(gJwSetBool(ctx),{writer,fkey,v32});
     } else {
         // i32/u32/i16/u16/i8/u8/enum → cast to i32
-        llvm::Type* const fty = fm.type ? fm.type : i32T(ctx);
+        llvm::Type* const fty = fm.type != nullptr ? fm.type : i32T(ctx);
         llvm::Value* v=ctx.builder.CreateLoad(fty,fp,"v");
         if(!v->getType()->isIntegerTy(32)) {
             v=ctx.builder.CreateIntCast(v,i32T(ctx),true,"vc");
@@ -491,10 +491,10 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
 static llvm::Function* emitSerializeStruct(CompilerContext& ctx,
                                            const std::string& typeName){
     std::string fnName = "__aiml_ser_"+typeName;
-    if(auto* f=ctx.module().getFunction(fnName)) { return f; }
-    if(!ctx.classes.count(typeName)) { return nullptr; }
+    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(ctx.classes.count(typeName) == 0) { return nullptr; }
     llvm::StructType* const st = ctx.classes[typeName].type;
-    if(!st) { return nullptr; }
+    if(st == nullptr) { return nullptr; }
 
     auto savedIP = ctx.builder.saveIP();
     auto* const ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
@@ -518,7 +518,7 @@ static llvm::Function* emitSerializeStruct(CompilerContext& ctx,
 static llvm::Function* emitSerializeList(CompilerContext& ctx,
                                          const std::string& listTn){
     std::string fnName = "__aiml_ser_"+sanitize(listTn);
-    if(auto* f=ctx.module().getFunction(fnName)) { return f; }
+    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string elemTn = listElem(listTn);
     llvm::Type* const elemTy = ctx.getLLVMType(elemTn);
     llvm::Type* const listTy = ctx.getLLVMType(listTn);
@@ -561,7 +561,7 @@ static llvm::Function* emitSerializeList(CompilerContext& ctx,
 static llvm::Function* emitSerializeMap(CompilerContext& ctx,
                                         const std::string& mapTn){
     std::string fnName = "__aiml_ser_"+sanitize(mapTn);
-    if(auto* f=ctx.module().getFunction(fnName)) { return f; }
+    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string keyTn = mapKeyTn(mapTn);
     std::string valTn = mapValTn(mapTn);
     const bool intKey = (keyTn != "string");
@@ -648,7 +648,7 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
 static const AIML::AST::LiteralExpr* literalDefault(const CompilerContext::StructMember& fm){
     if(!fm.initValue) { return nullptr; }
     auto* const lit = dynamic_cast<const AIML::AST::LiteralExpr*>(fm.initValue.get());
-    if(!lit || lit->type=="null") { return nullptr; }
+    if(lit == nullptr || lit->type=="null") { return nullptr; }
     return lit;
 }
 
@@ -657,10 +657,10 @@ static bool parseLiteralNumber(const std::string& text, double& out){
     char* end=nullptr;
     if(text.size()>2 && text[0]=='0' && (text[1]=='x'||text[1]=='X')){
         out = static_cast<double>(std::strtoull(text.c_str(), &end, 16));
-        return end && *end==0;
+        return end != nullptr && *end==0;
     }
     out = std::strtod(text.c_str(), &end);
-    return end && *end==0;
+    return end != nullptr && *end==0;
 }
 
 static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Value* fkey,
@@ -668,12 +668,12 @@ static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Valu
                            const AIML::AST::LiteralExpr* dflt){
     double num = 0.0;
     bool haveNum = false;
-    if(dflt && dflt->type!="string"){
+    if(dflt != nullptr && dflt->type!="string"){
         if(dflt->value=="true"){ num=1.0; haveNum=true; }
         else if(dflt->value=="false"){ num=0.0; haveNum=true; }
         else { haveNum = parseLiteralNumber(dflt->value, num); }
     }
-    const std::string strDef = (dflt && dflt->type=="string") ? dflt->value : std::string();
+    const std::string strDef = (dflt != nullptr && dflt->type=="string") ? dflt->value : std::string();
     llvm::Value* v;
     if(tn=="string"){
         llvm::Value* const def = ctx.builder.CreateGlobalString(strDef, "sdef");
@@ -699,7 +699,7 @@ static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Valu
         v=ctx.builder.CreateTrunc(bv,i8T(ctx));
     } else {
         v=ctx.builder.CreateCall(gJrI32d(ctx),{reader,fkey,ctx.builder.getInt32(haveNum?static_cast<int32_t>(static_cast<int64_t>(num)):0)},"sv");
-        if(fmType && !fmType->isIntegerTy(32)) {
+        if(fmType != nullptr && !fmType->isIntegerTy(32)) {
             v=ctx.builder.CreateIntCast(v,fmType,true,"sc");
         }
     }
@@ -755,7 +755,7 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
     ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(idx, cnt), lb, le);
     ctx.builder.SetInsertPoint(lb);
 
-    if(ctx.classes.count(elemTn) && ctx.classes[elemTn].type){
+    if(ctx.classes.count(elemTn) != 0 && ctx.classes[elemTn].type != nullptr){
         llvm::StructType* const subSt = ctx.classes[elemTn].type;
         const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
         llvm::Value* const sr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "sr");
@@ -777,7 +777,7 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
         // list<ref<T>> / list<ptr<T>>: deserialize each JSON object into a
         // fresh heap struct, then push the pointer into the list.
         std::string innerTn = isRefType(elemTn) ? refInner(elemTn) : ptrInner(elemTn);
-        if(ctx.classes.count(innerTn) && ctx.classes[innerTn].type){
+        if(ctx.classes.count(innerTn) != 0 && ctx.classes[innerTn].type != nullptr){
             llvm::StructType* const subSt = ctx.classes[innerTn].type;
             const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
             llvm::Value* const sr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "sr");
@@ -790,7 +790,7 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
             // calloc(1, subSz) — heap-allocate inner struct, zero-init
             ctx.builder.SetInsertPoint(srOk);
             llvm::Function* callocFn = ctx.module().getFunction("calloc");
-            if(!callocFn){
+            if(callocFn == nullptr){
                 llvm::FunctionType* const ct = llvm::FunctionType::get(
                     ptrT(ctx), {szT(ctx), szT(ctx)}, false);
                 callocFn = llvm::Function::Create(ct, llvm::Function::ExternalLinkage,
@@ -862,9 +862,9 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
 static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                                   llvm::Value* structPtr, const std::string& typeName,
                                   llvm::Function* parentFn){
-    if(!ctx.classes.count(typeName)) { return; }
+    if(ctx.classes.count(typeName) == 0) { return; }
     llvm::StructType* const st = ctx.classes[typeName].type;
-    if(!st) { return; }
+    if(st == nullptr) { return; }
     for(auto& [fname,fm]: sortedMembers(ctx,typeName)){
         const std::string& fkeyName = fm.alias.empty() ? fname : fm.alias;   // spec/15
         llvm::Value* const fkey = ctx.builder.CreateGlobalString(fkeyName,"fk_"+fname);
@@ -899,7 +899,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(idx,cnt),lb,le);
             ctx.builder.SetInsertPoint(lb);
 
-            if(ctx.isRefcountModel(elemTn) && ctx.classes.count(elemTn) && ctx.classes[elemTn].type){
+            if(ctx.isRefcountModel(elemTn) && ctx.classes.count(elemTn) != 0 && ctx.classes[elemTn].type != nullptr){
                 // AIML v2: list<Model> element is a %M* → alloc a refcounted MODL shell (rc=1,
                 // zeroed = decode precondition), decode the sub-object into it, push the POINTER
                 // (the list owns that reference). Null sub-reader → push null (index alignment).
@@ -924,7 +924,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                 ListImpl::push(ctx,listTgt,llvm::Constant::getNullValue(ptrT(ctx)));
                 ctx.builder.CreateBr(srDone);
                 ctx.builder.SetInsertPoint(srDone);
-            } else if(ctx.classes.count(elemTn) && ctx.classes[elemTn].type){
+            } else if(ctx.classes.count(elemTn) != 0 && ctx.classes[elemTn].type != nullptr){
                 // list<Struct>: sub-reader per element
                 llvm::StructType* const subSt = ctx.classes[elemTn].type;
                 const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
@@ -952,7 +952,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                 // deserialize into it, push the pointer into the list.  Null
                 // sub-reader → push null pointer (preserves index alignment).
                 std::string innerTn = isRefType(elemTn) ? refInner(elemTn) : ptrInner(elemTn);
-                if(ctx.classes.count(innerTn) && ctx.classes[innerTn].type){
+                if(ctx.classes.count(innerTn) != 0 && ctx.classes[innerTn].type != nullptr){
                     llvm::StructType* const subSt = ctx.classes[innerTn].type;
                     const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
                     llvm::Value* const sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"rsr");
@@ -963,7 +963,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                         ctx.builder.CreateICmpNE(sr,llvm::Constant::getNullValue(ptrT(ctx))),srOk,srNull);
                     ctx.builder.SetInsertPoint(srOk);
                     llvm::Function* callocFn = ctx.module().getFunction("calloc");
-                    if(!callocFn){
+                    if(callocFn == nullptr){
                         llvm::FunctionType* const ct = llvm::FunctionType::get(
                             ptrT(ctx), {szT(ctx), szT(ctx)}, false);
                         callocFn = llvm::Function::Create(ct, llvm::Function::ExternalLinkage,
@@ -1082,7 +1082,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             idx->addIncoming(ni,ctx.builder.GetInsertBlock());
             ctx.builder.CreateBr(lc);
             ctx.builder.SetInsertPoint(le);
-        } else if(ctx.classes.count(tn) && ctx.classes[tn].type){
+        } else if(ctx.classes.count(tn) != 0 && ctx.classes[tn].type != nullptr){
             // nested struct.  A missing sub-object reads through a NULL reader:
             // every read is null-safe and yields the field's default, so the
             // struct gets its declared defaults, "" strings and empty
@@ -1102,10 +1102,10 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
 static llvm::Function* emitDeserializeStruct(CompilerContext& ctx,
                                              const std::string& typeName){
     std::string fnName = "__aiml_deser_"+typeName;
-    if(auto* f=ctx.module().getFunction(fnName)) { return f; }
-    if(!ctx.classes.count(typeName)) { return nullptr; }
+    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(ctx.classes.count(typeName) == 0) { return nullptr; }
     llvm::StructType* const st = ctx.classes[typeName].type;
-    if(!st) { return nullptr; }
+    if(st == nullptr) { return nullptr; }
 
     auto savedIP = ctx.builder.saveIP();
     auto* const ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
@@ -1134,7 +1134,7 @@ static llvm::Function* emitDeserializeStruct(CompilerContext& ctx,
 static llvm::Function* emitDeserializeList(CompilerContext& ctx,
                                            const std::string& listTn){
     std::string fnName = "__aiml_deser_"+sanitize(listTn);
-    if(auto* f=ctx.module().getFunction(fnName)) { return f; }
+    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string elemTn = listElem(listTn);
     llvm::Type* const elemTy = listElemStrideTy(ctx, elemTn);  // §5.7 nested container element = ptr stride
     llvm::Type* const listTy = ctx.getLLVMType(listTn);
@@ -1175,7 +1175,7 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
     idx->addIncoming(ctx.builder.getInt32(0),ph);
     ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(idx,cnt),lb,le);
     ctx.builder.SetInsertPoint(lb);
-    if(ctx.classes.count(elemTn) && ctx.classes[elemTn].type){
+    if(ctx.classes.count(elemTn) != 0 && ctx.classes[elemTn].type != nullptr){
         // list<Struct>: sub-reader, deserialize into temp alloca, push
         llvm::StructType* const subSt = ctx.classes[elemTn].type;
         const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
@@ -1249,7 +1249,7 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
 static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
                                           const std::string& mapTn){
     std::string fnName = "__aiml_deser_"+sanitize(mapTn);
-    if(auto* f=ctx.module().getFunction(fnName)) { return f; }
+    if(auto* f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string keyTn = mapKeyTn(mapTn);
     std::string valTn = mapValTn(mapTn);
     const bool intKey = (keyTn != "string");
@@ -1332,7 +1332,7 @@ static bool isScalarSerializable(CompilerContext& ctx, const std::string& t){
 
 bool isSerializable(CompilerContext& ctx, const std::string& typeName){
     if(isPrimitive(typeName)) { return true; }
-    if(ctx.enums.count(typeName)) { return true; }
+    if(ctx.enums.count(typeName) != 0) { return true; }
     if(typeName=="any"||typeName=="Code"||
        typeName=="lock"||typeName=="thread_handle") { return false; }
     if(typeName.rfind("chan<",0)==0) { return false; }
@@ -1363,7 +1363,7 @@ bool isSerializable(CompilerContext& ctx, const std::string& typeName){
             "i8","u8","i16","u16","i32","u32","i64","u64","f32","f64","bool"};
         return POD.count(et) > 0;
     }
-    if(ctx.classes.count(typeName)){
+    if(ctx.classes.count(typeName) != 0){
         for(auto& [n,m]:ctx.classes[typeName].members) {
             if(!isSerializable(ctx,m.typeName)) { return false; }
         }
@@ -1383,7 +1383,7 @@ llvm::Value* serialize(CompilerContext& ctx, llvm::Value* val,
     bool jsonOwned = false;
 
     // Enums → plain integer string
-    if(ctx.enums.count(typeName)) {
+    if(ctx.enums.count(typeName) != 0) {
         json = StringUtils::intToString(ctx,val);
     }
 
@@ -1402,25 +1402,25 @@ llvm::Value* serialize(CompilerContext& ctx, llvm::Value* val,
     }
 
     // Compound types — val is a raw pointer (alloca / heap struct)
-    else if(ctx.classes.count(typeName)){
+    else if(ctx.classes.count(typeName) != 0){
         llvm::Function* const fn=emitSerializeStruct(ctx,typeName);
-        if (fn) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
+        if (fn != nullptr) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
     }
     else if(isListType(typeName)){
         llvm::Function* const fn=emitSerializeList(ctx,typeName);
-        if (fn) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
+        if (fn != nullptr) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
     }
     else if(isMapType(typeName)){
         llvm::Function* const fn=emitSerializeMap(ctx,typeName);
-        if (fn) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
+        if (fn != nullptr) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
     }
 
-    if(!json) { json = ctx.builder.CreateGlobalString("(unsupported)"); }
+    if(json == nullptr) { json = ctx.builder.CreateGlobalString("(unsupported)"); }
 
-    if (stylePtr) {
+    if (stylePtr != nullptr) {
         auto* const prettyPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 0, "jsonstyle_pretty_ptr");
         auto* const indentPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 1, "jsonstyle_indent_ptr");
         auto* const newlinePtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 2, "jsonstyle_newline_ptr");
@@ -1479,25 +1479,25 @@ llvm::Value* deserialize(CompilerContext& ctx, llvm::Value* jsonStr,
         llvm::Function* const fn=ctx.getFunction("atof",f64,{i8p});
         return ctx.builder.CreateCall(fn,{jsonStr},"dv");
     }
-    if(isPrimitive(typeName)||ctx.enums.count(typeName)){
+    if(isPrimitive(typeName)||ctx.enums.count(typeName) != 0){
         llvm::Function* const fn=ctx.getFunction("atoi",i32,{i8p});
         return ctx.builder.CreateCall(fn,{jsonStr},"iv");
     }
 
     // Compound types
-    if(ctx.classes.count(typeName)){
+    if(ctx.classes.count(typeName) != 0){
         llvm::Function* const fn=emitDeserializeStruct(ctx,typeName);
-        if(!fn) { return llvm::Constant::getNullValue(ptrT(ctx)); }
+        if(fn == nullptr) { return llvm::Constant::getNullValue(ptrT(ctx)); }
         return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
     }
     if(isListType(typeName)){
         llvm::Function* const fn=emitDeserializeList(ctx,typeName);
-        if(!fn) { return llvm::Constant::getNullValue(ptrT(ctx)); }
+        if(fn == nullptr) { return llvm::Constant::getNullValue(ptrT(ctx)); }
         return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
     }
     if(isMapType(typeName)){
         llvm::Function* const fn=emitDeserializeMap(ctx,typeName);
-        if(!fn) { return llvm::Constant::getNullValue(ptrT(ctx)); }
+        if(fn == nullptr) { return llvm::Constant::getNullValue(ptrT(ctx)); }
         return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
     }
 

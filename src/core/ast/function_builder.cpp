@@ -22,7 +22,7 @@ class ArgsBuilder : public StateHandler {
     // vectors index-synced.  The modifier map (if any) follows the pair and edits mods_out->back().
     void pushParam(const std::string& name, const std::string& type) {
         args_out->push_back({name, type});
-        if (mods_out) { mods_out->emplace_back(); }
+        if (mods_out != nullptr) { mods_out->emplace_back(); }
     }
 public:
     ArgsBuilder(Builder* b, std::vector<std::pair<std::string, std::string>>* out,
@@ -59,7 +59,7 @@ public:
             // Inside a parameter modifier map — parse key/value pairs into mods_out->back().
             if (modExpectKey) { modKey = value; modExpectKey = false; return true; }
             modExpectKey = true;
-            if (!mods_out || mods_out->empty()) { return true; }  // defensive: no param to attach to
+            if (mods_out == nullptr || mods_out->empty()) { return true; }  // defensive: no param to attach to
             ParamMod& pm = mods_out->back();
             if (modKey == "lifetime") {
                 if (value == "scope" || value == "persistent" || value == "consumed") {
@@ -327,7 +327,7 @@ bool FunctionBuilder::OnScalar(const std::string& value, const std::string& tag)
 
 void FunctionBuilder::receiveChildNode(std::unique_ptr<Node> node) {
     if (currentKey == "body") {
-        if (auto b = dynamic_cast<BlockStmt*>(node.release())) {
+        if (auto b = dynamic_cast<BlockStmt*>(node.release()); b != nullptr) {
             func->body = std::unique_ptr<BlockStmt>(b);
         }
         expectingKey = true;

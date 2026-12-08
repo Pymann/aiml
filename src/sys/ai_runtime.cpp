@@ -15,7 +15,7 @@
 // ── embedding_lookup: 1 memcpy replaces dim × seek/read/push ──
 extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token_id,
                                           int32_t dim, float* result) {
-    if (token_id < 0 || !flat_data || dim <= 0) {
+    if (token_id < 0 || flat_data == nullptr || dim <= 0) {
         std::memset(result, 0, static_cast<size_t>(dim) * sizeof(float));
         return;
     }
@@ -26,7 +26,7 @@ extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token
 // ── embedding_update: pointer arithmetic replaces dim × seek/read/write ──
 extern "C" void aiml_ai_embedding_update(uint8_t* flat_data, int32_t token_id,
                                           const float* grad_data, float lr, int32_t dim) {
-    if (token_id < 0 || !flat_data || dim <= 0) { return; }
+    if (token_id < 0 || flat_data == nullptr || dim <= 0) { return; }
     float* const base = reinterpret_cast<float*>(flat_data + static_cast<int64_t>(token_id) * dim * 4);
     for (int32_t d = 0; d < dim; d++) {
         base[d] -= lr * grad_data[d];
@@ -131,7 +131,7 @@ extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, in
     static thread_local std::uniform_real_distribution<float> dist(0.0F, 1.0F);
 
     auto* const t = static_cast<AimlTensorView*>(tensor_ptr);
-    if (!t || !t->data) { return 0; }
+    if (t == nullptr || t->data == nullptr) { return 0; }
     const float* logits = t->data;
     const int32_t vocab_size = t->size;
     if (vocab_size <= 0) { return 0; }
@@ -197,16 +197,16 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
     // 1. Split all texts into words, count word frequencies
     std::unordered_map<std::string, int32_t> wordFreq;
     for (int32_t i = 0; i < n_texts; i++) {
-        if (!texts[i]) { continue; }
+        if (texts[i] == nullptr) { continue; }
         std::string text(texts[i]);
         // Lowercase
         for (auto& c : text) { c = std::tolower(static_cast<unsigned char>(c)); }
         // Split on whitespace
         size_t pos = 0;
         while (pos < text.size()) {
-            while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos]))) { pos++; }
+            while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])) != 0) { pos++; }
             const size_t start = pos;
-            while (pos < text.size() && !std::isspace(static_cast<unsigned char>(text[pos]))) { pos++; }
+            while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])) == 0) { pos++; }
             if (pos > start) {
                 std::string word = text.substr(start, pos - start);
                 if (word.size() <= 48) {
@@ -349,7 +349,7 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
 }
 
 extern "C" void aiml_bpe_merge_result_free(AimlBpeMergeResult* r) {
-    if (!r) { return; }
+    if (r == nullptr) { return; }
     for (int32_t i = 0; i < r->count; i++) {
         std::free(r->left[i]);
         std::free(r->right[i]);

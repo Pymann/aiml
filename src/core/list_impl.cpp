@@ -10,7 +10,7 @@ namespace ListImpl {
         // (separate sub-compiler instances each have their own context), so a static
         // pointer from a previous context would be a dangling reference.
         llvm::StructType* t = llvm::StructType::getTypeByName(ctx.context, "GenericList");
-        if (!t) {
+        if (t == nullptr) {
             t = llvm::StructType::create(ctx.context, {
                 ctx.builder.getInt32Ty(), // size
                 ctx.builder.getInt32Ty(), // capacity
@@ -183,7 +183,7 @@ namespace ListImpl {
     static llvm::Value* capActive(CompilerContext& ctx) {
         llvm::Type* const i32 = ctx.builder.getInt32Ty();
         llvm::GlobalVariable* g = ctx.module().getNamedGlobal("aiml_cap_active");
-        if (!g) { g = new llvm::GlobalVariable(ctx.module(), i32, false,
+        if (g == nullptr) { g = new llvm::GlobalVariable(ctx.module(), i32, false,
                                              llvm::GlobalValue::ExternalLinkage, nullptr, "aiml_cap_active"); }
         return ctx.builder.CreateLoad(i32, g, "cap_active");
     }
@@ -302,12 +302,12 @@ namespace ListImpl {
         ctx.builder.SetInsertPoint(bodyBB);
         llvm::Value* const elem = get(ctx, listPtr, iVal, elemType);
         push(ctx, newList, elem);
-        if (retainFnName) {
+        if (retainFnName != nullptr) {
             // §5.4: co-own the shared element (incref) — balances the slice's per-element scope drop.
             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
             llvm::Value* const elemP = (elem->getType() == i8p) ? elem
                 : (elem->getType()->isPointerTy() ? ctx.builder.CreateBitCast(elem, i8p) : nullptr);
-            if (elemP) {
+            if (elemP != nullptr) {
                 llvm::Function* const inc = ctx.getFunction(retainFnName, ctx.builder.getVoidTy(), {i8p});
                 ctx.builder.CreateCall(inc, { elemP });
             }
@@ -604,10 +604,10 @@ namespace ListImpl {
         llvm::Value* const elem = get(ctx, srcPtr, iVal, elemType);   // by-value copy
         // The copy is a second owner of the same referent: without this incref the appended
         // element dangles as soon as the source list is released (spec/61 §5.4).
-        if (retainFnName) {
+        if (retainFnName != nullptr) {
             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
             ctx.builder.CreateCall(ctx.getFunction(retainFnName, ctx.builder.getVoidTy(), {i8p}), { elem });
-        } else if (serNodes && serNodesCount > 0) {
+        } else if (serNodes != nullptr && serNodesCount > 0) {
             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
             llvm::Value* const slot = getElementPtr(ctx, srcPtr, iVal, elemType);
             ctx.builder.CreateCall(ctx.getFunction("aiml_ser_retain", ctx.builder.getVoidTy(),
@@ -665,7 +665,7 @@ namespace ListImpl {
                 default: break;
             }
         }
-        if (!kind) { return; }
+        if (kind == 0) { return; }
         llvm::Type* const p = llvm::PointerType::get(ctx.context, 0);
         llvm::Type* const i32 = ctx.builder.getInt32Ty();
         ctx.builder.CreateCall(ctx.getFunction("aiml_list_sort", ctx.builder.getVoidTy(), {p, i32, i32}),
