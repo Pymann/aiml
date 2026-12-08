@@ -57,7 +57,7 @@ public:
     void                                clear();
     size_t                              count(AssetKind kind) const;
     static AssetKind                    classify(const std::string& filename);
-    static const char*                  kind_name(AssetKind kind);
+    static const char*                  kind_name(AssetKind k);
     // spec/74: a kind named on a `uses_assets` decorator — "texture".."mesh",
     // or a bare extension like "png" as a synonym (mapped via classify).  Unknown → Unknown.
     static AssetKind                    kind_from_name(const std::string& name);
@@ -68,8 +68,7 @@ public:
     // Runtime-side: insert an already-known (stem, path) entry.  Used by
     // the compiler-emitted aiml_asset_runtime_register call sequence so
     // the wasm/aot binary can rebuild the store without filesystem walks.
-    void register_runtime_entry(AssetKind kind, const std::string& stem,
-                                const std::string& path);
+    void register_runtime_entry(AssetKind k, const std::string& stem, const std::string& path);
 
     // Read-only iteration over all entries, used by the compiler to emit
     // the runtime-register call sequence.
@@ -80,7 +79,7 @@ public:
 
 private:
     AssetScanner() = default;
-    void scan_root(const std::string& root);
+    void scan_root(const std::string& root_arg);
     void register_file(const std::string& abs_path, const std::string& root);
 
     std::unordered_map<AssetKind,

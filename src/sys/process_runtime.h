@@ -12,7 +12,7 @@ extern "C" {
     int32_t process_wait(void* handle);
     void process_kill(void* handle);
     int32_t aiml_process_signal(void* handle, int32_t sig);          // 0 sent, -1 not
-    int32_t aiml_sys_wait_any(void* procs, int32_t timeout_ms);      // list<process> → index, -1
+    int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms);      // list<process> → index, -1
     int32_t aiml_sys_catch_signals(const char* names);               // "INT,TERM" → 0, -1 unknown
     int32_t aiml_sys_caught_signal(void);                            // last caught (cleared), 0 none
     int64_t aiml_process_pid(void* handle);

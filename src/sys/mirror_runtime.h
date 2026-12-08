@@ -97,11 +97,9 @@ void    aiml_mirror_session_send_rpc_model(void* session, int32_t net_id,
 /* Decode a received typed-RPC payload into a caller-allocated, zero-initialised
  * struct. Heap fields inside the decoded struct must be released with
  * aiml_ser_free_decoded() when no longer needed. Returns 0 on success, -1 on error. */
-int32_t aiml_rpc_event_decode_into(void* ev, void* out,
-                                   const AimlTypeNode* nodes, int32_t n_nodes);
+int32_t aiml_rpc_event_decode_into(void* ev_ptr, void* out, const AimlTypeNode* nodes, int32_t n_nodes);
 /* Transactional decode (spec/44_5): failure leaves `out` untouched; success releases its old heap. */
-int32_t aiml_rpc_event_decode_tx(void* ev, void* out, int64_t out_size,
-                                 const AimlTypeNode* nodes, int32_t n_nodes);
+int32_t aiml_rpc_event_decode_tx(void* ev_ptr, void* out, int64_t out_size, const AimlTypeNode* nodes, int32_t n_nodes);
 
 /* Poll pending RPCs (PKT_RPC received from peers).  Event lifetime: the AimlRpcEvent* returned by
  * next_rpc/poll_rpc is BORROWED until the next next_rpc/poll_rpc call or session close (the runtime
@@ -120,8 +118,7 @@ int32_t aiml_mirror_session_take_rpc(void* session, const char* method, void* ou
 
 /* spec/44_5 §7 request/response (RPC v3).  reply_rpc answers the request in `ev` (sender peer +
  * request id from the event); obj/nodes may be null for an i32-only reply. */
-void    aiml_mirror_session_reply_rpc(void* session, void* ev, const char* method, int32_t arg_i32,
-                                      const void* obj, const AimlTypeNode* nodes, int32_t n_nodes);
+void    aiml_mirror_session_reply_rpc(void* session, void* ev_ptr, const char* method, int32_t arg_i32, const void* obj, const AimlTypeNode* nodes, int32_t n_nodes);
 /* Async request: id > 0, or 0 when not sent (no v3 peer).  take_response: 1 = decoded,
  * 0 = not yet, -1 = protocol error (request finished).  cancel_request drops interest. */
 int64_t aiml_mirror_session_send_request(void* session, int32_t target, const char* method, int32_t arg_i32,

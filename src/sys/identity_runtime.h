@@ -27,13 +27,13 @@ char* aiml_b64_decode_str(const char* s, int32_t url);
 
 // ── LDAP ─────────────────────────────────────────────────────────────────────
 void*   aiml_ldap_open(const char* url);                 // AimlLdap* or nullptr
-int32_t aiml_ldap_start_tls(void* h);                    // 1 ok, -1 error
-int32_t aiml_ldap_bind(void* h, const char* dn, const char* password); // 1 ok, 0 bad creds, -1 error
-int32_t aiml_ldap_search_dns_fill(void* h, const char* base, const char* filter, void* list_ptr);
-int32_t aiml_ldap_attr_values_fill(void* h, const char* dn, const char* attr, void* list_ptr);
-char*   aiml_ldap_error(void* h);                        // managed string ("" if none)
-void    aiml_ldap_set_timeout(void* h, int32_t ms);
-void    aiml_ldap_close(void* h);
+int32_t aiml_ldap_start_tls(void* hp);                    // 1 ok, -1 error
+int32_t aiml_ldap_bind(void* hp, const char* dn, const char* password); // 1 ok, 0 bad creds, -1 error
+int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const char* filter, void* list_ptr);
+int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const char* attr, void* list_ptr);
+char*   aiml_ldap_error(void* hp);                        // managed string ("" if none)
+void    aiml_ldap_set_timeout(void* hp, int32_t ms);
+void    aiml_ldap_close(void* hp);
 char*   aiml_ldap_escape_filter(const char* s);          // RFC 4515 value escaping
 char*   aiml_ldap_escape_dn(const char* s);              // RFC 4514 value escaping
 

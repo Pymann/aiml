@@ -38,7 +38,7 @@ const char* aiml_asset_shader_path(const char* stem);
 // the same roots the compiler used.  For WASM, std::filesystem walks of
 // preloaded directories are unreliable, so the compiler emits explicit
 // `aiml_asset_runtime_register` calls instead (see below).
-void aiml_asset_init_runtime(const char* comma_separated_roots);
+void aiml_asset_init_runtime(const char* roots);
 
 // Explicit per-entry registration emitted by the compiler.  At
 // generateEntryPoint() the compiler iterates the build-time AssetScanner
@@ -46,6 +46,6 @@ void aiml_asset_init_runtime(const char* comma_separated_roots);
 // cwd-relative so it works in both native (`assets/items/hammer.png` from
 // project root) and WASM (`/assets/items/hammer.png` after emcc preload).
 // kind: 0=texture, 1=audio, 2=shader, 3=font, 4=data, 5=mesh.
-void aiml_asset_runtime_register(int32_t kind, const char* stem, const char* path);
+void aiml_asset_runtime_register(int32_t kind_int, const char* stem, const char* path);
 
 }  // extern "C"

@@ -62,7 +62,7 @@ public:
 
     // Compile a complete AIML program from an in-memory YAML string (no file I/O).
     // Used by aiml_isolated_exec to run Code objects in a fresh LLVM context.
-    void compileFromString(const std::string& yaml_source);
+    void compileFromString(const std::string& yaml_source_in);
 
     // spec/29_2 §14a: ONE compiler, MANY bundles — the reusable
     // context.  Every call compiles into a FRESH module (the previous one has

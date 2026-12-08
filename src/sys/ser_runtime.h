@@ -132,8 +132,7 @@ char* aiml_ser_encode_wire(const void* obj, const AimlTypeNode* nodes, int32_t n
 // Transactional DELTA apply: 0 ok, -1 decode error, -2 missing magic / foreign fingerprint.
 // `out` must be a fully initialised model owned by the caller; its previous heap is released
 // only on success, on failure it is untouched.
-int32_t   aiml_ser_decode_delta_tx(const char* blob, size_t blob_size, void* out, size_t out_size,
-                               const AimlTypeNode* nodes, int32_t n_nodes);
+int32_t   aiml_ser_decode_delta_tx(const char* blob, size_t len, void* out, size_t out_size, const AimlTypeNode* nodes, int32_t n_nodes);
 // 1 if the descriptor can travel as a DELTA (no recursive PTR_REF / weak / tensor / resource leaf).
 int32_t   aiml_ser_wire_syncable(const AimlTypeNode* nodes, int32_t n_nodes);
 
@@ -239,10 +238,7 @@ void    aiml_clone_deep(void*                dst,
 // spec/61 §5.1: register a model type's descriptor under a runtime TYPE-ID, so the clone/free
 // walkers can follow an AIML_TD_PTR_REF (a recursive ptr<T> edge that the static descriptor could
 // not inline). Called once per referenced recursive type from the module-init prologue.
-void    aiml_ser_register_type(int32_t              type_id,
-                               const AimlTypeNode*  nodes,
-                               int32_t              n_nodes,
-                               int32_t              struct_size);
+void    aiml_ser_register_type(int32_t id, const AimlTypeNode* nodes, int32_t n, int32_t size);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

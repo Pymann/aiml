@@ -10,9 +10,9 @@ enum AimlSortKind {
 
 extern "C" {
 // Stable in-place sort of a list's elements, O(n log n); NaN sorts last.
-void    aiml_list_sort(void* list, int32_t kind, int32_t descending);
+void    aiml_list_sort(void* listPtr, int32_t kind, int32_t descending);
 // list<string>.join(sep) → a new managed string.
-char*   aiml_list_join(void* list, const char* sep);
+char*   aiml_list_join(void* listPtr, const char* sep);
 // map<string:V>.keys() → every key (copies) appended to `out`, in byte order.
-int32_t aiml_map_keys_fill(void* map, void* out);
+int32_t aiml_map_keys_fill(void* mapPtr, void* out);
 }

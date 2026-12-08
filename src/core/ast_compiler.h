@@ -82,7 +82,7 @@ private:
     void checkGroupImplements(ClassGroupDecl* g);              // GI-5..10
     std::string resolveIfaceName(const std::string& raw, const std::string& ns);
     std::string groupInterfaceOf(const std::string& typeName); // "" unless ptr/ref<GroupIface>
-    bool classImplementsIface(const std::string& cls, const std::string& ifaceQ);
+    bool classImplementsIface(const std::string& cls0, const std::string& ifaceQ);
     // x.<export> on a group-interface value (§12.2): the export as a ref<Iface>
     // value.  `slot` holds the group-interface fat pointer.  GI-11 on a non-export.
     IRValue* emitGroupExport(Symbol* giSym, const std::string& gq, const std::string& exportName,
@@ -220,7 +220,7 @@ private:
     IRValue* visitSysExecCall(CallExpr* call);
     IRValue* visitSysArgDumpCall(CallExpr* call);
     IRValue* visitDbRunSystem(CallExpr* call);
-    IRValue* visitStringCompare(bool negate, llvm::Value* lhs, llvm::Value* rhs);
+    IRValue* visitStringCompare(bool negate, llvm::Value* rawLhs, llvm::Value* rawRhs);
     IRValue* visitNewExpr(NewExpr* newExpr);
     IRValue* visitNewArrayExpr(NewArrayExpr* na);
     IRValue* visitStringInterpolation(StringInterpolationExpr* expr);
