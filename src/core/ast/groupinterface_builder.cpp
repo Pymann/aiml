@@ -24,7 +24,7 @@ bool GroupInterfaceBuilder::OnSequenceStart() {
 
 bool GroupInterfaceBuilder::OnSequenceEnd() {
     if (exportsDepth == 2) {
-        if (!cur.first.empty()) node_->groupExports.push_back(cur);
+        if (!cur.first.empty()) { node_->groupExports.push_back(cur); }
         exportsDepth = 1;
         return true;
     }
@@ -39,11 +39,12 @@ bool GroupInterfaceBuilder::OnScalar(const std::string& value, const std::string
         return true;
     }
     if (expectingKey) { currentKey = value; expectingKey = false; return true; }
-    if (currentKey == "name") node_->name = value;
+    if (currentKey == "name") { node_->name = value; }
     else if (currentKey == "level") {   // spec/65 F65-19
         int parsed = aiml::clearance::kAbsent;
-        if (aiml::clearance::parseLevel(value, "groupinterface " + node_->name, parsed))
+        if (aiml::clearance::parseLevel(value, "groupinterface " + node_->name, parsed)) {
             node_->level = parsed;
+        }
     }
     expectingKey = true;
     return true;
@@ -54,7 +55,7 @@ std::unique_ptr<Node> GroupInterfaceBuilder::finish() {
     // reported by checkGroupInterfaces from groupExports).
     std::set<std::string> seen;
     for (const auto& ex : node_->groupExports) {
-        if (!seen.insert(ex.first).second) continue;
+        if (!seen.insert(ex.first).second) { continue; }
         MethodSignature sig;
         sig.name = "__gi_" + ex.first;
         sig.returnType = "ref<" + ex.second + ">";

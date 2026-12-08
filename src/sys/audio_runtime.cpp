@@ -6,7 +6,7 @@
 /* ── miniaudio single-header implementation ──────────────────────────────── */
 #define MINIAUDIO_IMPLEMENTATION
 #define MA_NO_GENERATION         /* no synthesizers needed */
-#include "../vendor/miniaudio.h"
+#include "../vendor/miniaudio_third_party.h"
 
 #include "audio_runtime.h"
 #include <cstdlib>

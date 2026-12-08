@@ -4,7 +4,7 @@
 
 #define YYJSON_DISABLE_READER 0
 #define YYJSON_DISABLE_WRITER 0
-#include "yyjson.h"
+#include "yyjson_third_party.h"
 #include "yyjson_wrapper.h"
 #include "../sys/string_runtime.h"
 #include <cstdlib>

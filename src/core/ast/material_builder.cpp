@@ -104,8 +104,8 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
         return true;
     }
 
-    if (currentKey == "name")   matNode->name   = value;
-    else if (currentKey == "shader") matNode->shader = value;
+    if (currentKey == "name")   { matNode->name   = value; }
+    else if (currentKey == "shader") { matNode->shader = value; }
 
     expectingKey = true;
     return true;
@@ -124,9 +124,9 @@ bool MaterialBuilder::OnSequenceStart() {
 bool MaterialBuilder::OnSequenceEnd() {
     if (insideVecSeq) {
         MaterialUniformInfo u;
-        if (currentVec.size() == 2) u.kind = MaterialUniformInfo::K_VEC2;
-        else if (currentVec.size() == 3) u.kind = MaterialUniformInfo::K_VEC3;
-        else                              u.kind = MaterialUniformInfo::K_VEC4;
+        if (currentVec.size() == 2) { u.kind = MaterialUniformInfo::K_VEC2; }
+        else if (currentVec.size() == 3) { u.kind = MaterialUniformInfo::K_VEC3; }
+        else                            { u.kind = MaterialUniformInfo::K_VEC4; }
         u.vec = currentVec;
         matNode->uniforms.emplace_back(uniformKey, u);
         uniformKey.clear();

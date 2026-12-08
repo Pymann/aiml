@@ -57,8 +57,8 @@ bool ControlFlowBuilder::OnScalar(const std::string& value, const std::string& t
     if (!expectingKey) {
         if (currentKey == "cond" || currentKey == "condition" || type == "ret") {
              if (tag == "!") {
-                 if (value.find("${") != std::string::npos) condition = parseInterpolatedString(value);
-                 else condition = std::make_unique<LiteralExpr>(value, "string");
+                 if (value.find("${") != std::string::npos) { condition = parseInterpolatedString(value); }
+                 else { condition = std::make_unique<LiteralExpr>(value, "string"); }
              } else if (value == "true" || value == "false" || isdigit(value[0]) || (value.length() > 0 && value[0] == '-')) {
                  condition = std::make_unique<LiteralExpr>(value, "unknown");
              } else {
@@ -89,9 +89,9 @@ void ControlFlowBuilder::receiveChildNode(std::unique_ptr<Node> node) {
         }
     } else if (auto b = dynamic_cast<BlockStmt*>(node.get())) {
         b = dynamic_cast<BlockStmt*>(node.release());
-        if (currentKey == "then") thenBranch = std::unique_ptr<BlockStmt>(b);
-        else if (currentKey == "else") elseBranch = std::unique_ptr<BlockStmt>(b);
-        else if (currentKey == "body") body = std::unique_ptr<BlockStmt>(b);
+        if (currentKey == "then") { thenBranch = std::unique_ptr<BlockStmt>(b); }
+        else if (currentKey == "else") { elseBranch = std::unique_ptr<BlockStmt>(b); }
+        else if (currentKey == "body") { body = std::unique_ptr<BlockStmt>(b); }
     }
     expectingKey = true; // Prepare for next key
 }
