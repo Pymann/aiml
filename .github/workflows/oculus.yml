@@ -34,8 +34,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus main as of 2026-12-07 (oculus#4: false positives found on AIML fixed).
-  OCULUS_PINNED_REF: 205afc2ae8e8ead46b6aa316d4f427ade8482660
+  # Pymann/oculus main as of 2026-12-08 (oculus#5: findings in C-linkage functions of C++ files and of C++ libraries back, three more false positives fixed).
+  OCULUS_PINNED_REF: c53d24e7f63a1858f79b0ee2122bdd4346cc6bfb
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
 jobs:
