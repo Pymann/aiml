@@ -245,7 +245,7 @@ struct AimlMirrorSession {
 /* spec/44_5 §7.1: object → session for automatic object RPCs (an object routes in ONE session). */
 static std::mutex g_rpc_obj_mu;
 static std::unordered_map<void*, AimlMirrorSession*> g_rpc_obj_session;
-static void rpc_obj_forget(void* obj, AimlMirrorSession* s) {
+static void rpc_obj_forget(void* obj, const AimlMirrorSession* s) {
     std::lock_guard<std::mutex> lk(g_rpc_obj_mu);
     auto it = g_rpc_obj_session.find(obj);
     if (it != g_rpc_obj_session.end() && (s == nullptr || it->second == s)) { g_rpc_obj_session.erase(it); }
@@ -514,7 +514,7 @@ static PktParse mirror_packet_length(AimlMirrorSession* s, const uint8_t* d, siz
 
 /* ── Packet send helpers ──────────────────────────────────────────────────── */
 
-static void broadcast_pkt(AimlMirrorSession* s, const uint8_t* pkt, size_t pkt_len, AimlMirrorPeer* exclude) {
+static void broadcast_pkt(AimlMirrorSession* s, const uint8_t* pkt, size_t pkt_len, const AimlMirrorPeer* exclude) {
     for (auto* peer : s->peers) {
         if (peer == exclude) { continue; }
         mirror_send(peer, pkt, pkt_len);
@@ -560,7 +560,7 @@ static void send_delta_bytes(AimlMirrorPeer* peer, const std::vector<uint8_t>& p
 
 /* Encode a typed registration as a DELTA format 2 blob ([len][magic][fp][fields]); the caller
  * owns the returned blob.  nullptr if encoding fails or the blob exceeds the frame limit. */
-static char* encode_delta_blob(AimlMirrorRegistered* reg, size_t* blob_len) {
+static char* encode_delta_blob(const AimlMirrorRegistered* reg, size_t* blob_len) {
     char* const blob = aiml_ser_encode_wire(reg->obj_ptr, reg->ser_nodes, reg->ser_n);
     if (blob == nullptr) { return nullptr; }
     const size_t len = static_cast<size_t>(read_u32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
@@ -613,7 +613,7 @@ static void send_delta_to_peer(AimlMirrorPeer* peer, AimlMirrorRegistered* reg) 
     if (build_delta(reg, pkt, nullptr, nullptr)) { send_delta_bytes(peer, pkt); }
 }
 
-static void send_delta_pkt(AimlMirrorSession* s, AimlMirrorRegistered* reg, AimlMirrorPeer* exclude) {
+static void send_delta_pkt(AimlMirrorSession* s, AimlMirrorRegistered* reg, const AimlMirrorPeer* exclude) {
     std::vector<uint8_t> pkt;
     char* blob = nullptr; size_t len = 0;
     if (!build_delta(reg, pkt, &blob, &len)) { return; }
@@ -1860,7 +1860,7 @@ static void rpc_send_object_call(AimlMirrorSession* s, int32_t net_id, const cha
     }
 }
 
-static void rpc_execute(AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMethod* m,
+static void rpc_execute(const AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMethod* m,
                         const uint8_t* blob, uint32_t len) {
     if (reg->obj_ptr == nullptr || m->thunk == nullptr || m->args_size <= 0) { return; }
     void* const args = calloc(1, static_cast<size_t>(m->args_size));
@@ -1875,7 +1875,7 @@ static void rpc_execute(AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMeth
     free(args);
 }
 
-static void rpc_receive_object_call(AimlMirrorSession* s, AimlMirrorPeer* from, int32_t net_id, const RpcFields& f) {
+static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* from, int32_t net_id, const RpcFields& f) {
     auto it = s->by_net_id.find(net_id);
     std::string method(f.method, f.method_len);
     AimlMirrorRegistered::RpcMethod* const m = (it != s->by_net_id.end()) ? rpc_find_method(it->second, method.c_str()) : nullptr;

@@ -432,7 +432,7 @@ extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, 
 }
 
 // Legacy entry (pre spec/23 §5 option bag).
-extern "C" void* sys_exe_runtime(void* argvList, char* cwd, void*, bool, int32_t, bool) {
+extern "C" void* sys_exe_runtime(void* argvList, const char* cwd, void*, bool, int32_t, bool) {
     return aiml_process_spawn(argvList, cwd, nullptr, 0, -1, 0, nullptr, nullptr, nullptr, 0, nullptr);
 }
 

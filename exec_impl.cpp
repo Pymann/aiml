@@ -254,7 +254,7 @@ static std::vector<std::string>                   g_lib_sources;
 // (Exactly this bug made `sys.lib_load` register only ONE symbol,
 // although the bundle contained four functions.)  Instead, like
 // aiml_isolated_exec: parse every chunk and put it into ONE sequence.
-static std::string exec_chunks_to_yaml(ExecCode* code) {
+static std::string exec_chunks_to_yaml(const ExecCode* code) {
     ExecList* const cc = code != nullptr ? code->code_chunks : nullptr;
     if (cc == nullptr || cc->size == 0) { return std::string(); }
     try {

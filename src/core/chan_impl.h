@@ -23,7 +23,7 @@ void init(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* capacity);
 
 // Emit (once) and call __aiml_chan_send_i64(i8* chan, i64 val).
 // val is widened/bitcast to i64 as needed.
-void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm::Type* elemType);
+void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, const llvm::Type* elemType);
 
 // Emit (once) and call __aiml_chan_recv_i64(i8* chan) -> i64.
 // Result is truncated/bitcast back to elemType.

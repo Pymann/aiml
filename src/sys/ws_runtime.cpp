@@ -500,7 +500,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     return done;
 }
 
-static int32_t ws_write_n(AimlWs* ws, const void* buf, int32_t n) {
+static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
         const int32_t r = ws->ssl
@@ -746,7 +746,7 @@ static void ws_render_peer_ip(const struct sockaddr* sa, char* out, size_t out_l
 
 // Accept new connections, advance pending handshakes, drop failed/expired ones.
 // Caller holds p->mtx.
-static void ws_pump(AimlWs* srv, WsPending* p) {
+static void ws_pump(const AimlWs* srv, WsPending* p) {
     for (;;) {
         struct sockaddr_storage addr{};
         socklen_t len = sizeof(addr);

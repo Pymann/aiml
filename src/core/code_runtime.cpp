@@ -122,7 +122,7 @@ extern "C" int32_t aiml_code_is_pure(void* raw) {
 // the socket test sent run_pipeline + lib_greet and lost run_pipeline.
 // An aiml program IS a sequence, so the sequence is also the right
 // serialisation (spec/29_2 §21).  exec_chunks_to_yaml does the same.
-static std::string chunks_as_sequence(AimlList* lst) {
+static std::string chunks_as_sequence(const AimlList* lst) {
     std::string out;
     if (lst == nullptr) { return out; }
     for (int32_t i = 0; i < lst->size; i++) {

@@ -48,7 +48,7 @@ bool push_managed(void* list_ptr, char* s) {
     return true;
 }
 
-void apply_timeouts(AimlLdap* h) {
+void apply_timeouts(const AimlLdap* h) {
     struct timeval tv;
     tv.tv_sec  = h->timeout_ms / 1000;
     tv.tv_usec = (h->timeout_ms % 1000) * 1000;

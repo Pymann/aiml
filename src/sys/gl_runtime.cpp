@@ -587,22 +587,22 @@ void aiml_gl_shader_uniform_i32(void* shader, const char* name, int32_t v) {
     glUniform1i((static_cast<AimlGLShader*>(shader))->location(name), v);
 }
 
-void aiml_gl_shader_uniform_vec2(void* shader, const char* name, float* v) {
+void aiml_gl_shader_uniform_vec2(void* shader, const char* name, const float* v) {
     if (shader == nullptr || v == nullptr) { return; }
     glUniform2fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
 }
 
-void aiml_gl_shader_uniform_vec3(void* shader, const char* name, float* v) {
+void aiml_gl_shader_uniform_vec3(void* shader, const char* name, const float* v) {
     if (shader == nullptr || v == nullptr) { return; }
     glUniform3fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
 }
 
-void aiml_gl_shader_uniform_vec4(void* shader, const char* name, float* v) {
+void aiml_gl_shader_uniform_vec4(void* shader, const char* name, const float* v) {
     if (shader == nullptr || v == nullptr) { return; }
     glUniform4fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
 }
 
-void aiml_gl_shader_uniform_mat4(void* shader, const char* name, float* m) {
+void aiml_gl_shader_uniform_mat4(void* shader, const char* name, const float* m) {
     if (shader == nullptr || m == nullptr) { return; }
     glUniformMatrix4fv((static_cast<AimlGLShader*>(shader))->location(name), 1, GL_FALSE, m);
 }

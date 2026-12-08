@@ -55,7 +55,7 @@ static void live_add(cgltf_data* d) {
     std::lock_guard<std::mutex> lk(g_live_mu);
     g_live.push_back(d);
 }
-static void live_remove(cgltf_data* d) {
+static void live_remove(const cgltf_data* d) {
     std::lock_guard<std::mutex> lk(g_live_mu);
     for (size_t i = 0; i < g_live.size(); ++i) {
         if (g_live[i] == d) { g_live.erase(g_live.begin() + static_cast<long>(i)); return; }

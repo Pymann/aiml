@@ -445,7 +445,7 @@ static void push_text(AimlUIFont* font, const char* text,
     }
 }
 
-static float text_width(AimlUIFont* font, const char* text) {
+static float text_width(const AimlUIFont* font, const char* text) {
     if (font == nullptr || text == nullptr) { return 0; }
     float w = 0;
     while (*text != 0) {
@@ -496,7 +496,7 @@ static void cell_advance(float item_w, float item_h, float* out_x, float* out_y)
 
 /* Push a new draw cmd that inherits tex/image_mode from the previous one but
  * sets a new scissor rect.  scissor[2]==0 means "disable scissor". */
-static void push_scissor_cmd(int32_t scissor[4]) {
+static void push_scissor_cmd(const int32_t scissor[4]) {
     if (g_ui->cmds.empty()) { return; }
     UiDrawCmd c = g_ui->cmds.back();
     c.offset = static_cast<int>(g_ui->verts.size());
@@ -581,7 +581,7 @@ static bool widget_hot(uint32_t id, float x, float y, float w, float h) {
 
 /* Compute cell sizes from a buffer<f32>.
  * fixed_fraction < 1.0; flexible == 1.0 shares the remainder equally. */
-static void compute_sizes(AimlGLRawBuf* buf, float total, float gap,
+static void compute_sizes(const AimlGLRawBuf* buf, float total, float gap,
                           int32_t* n_out, float* offsets, float* sizes) {
     if (buf == nullptr || buf->data == nullptr || buf->size <= 0) {
         *n_out = 1;
@@ -711,7 +711,7 @@ static GLuint compile_shader(GLenum type, const char* src) {
 
 /* ── Font loading ─────────────────────────────────────────────────────────── */
 
-static AimlUIFont* bake_font(unsigned char* ttf_data, int32_t ttf_size, float size_px) {
+static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, float size_px) {
     AimlUIFont* f = new AimlUIFont();
     f->ttf_data      = static_cast<unsigned char*>(aiml_xmalloc(ttf_size));
     f->ttf_size      = ttf_size;

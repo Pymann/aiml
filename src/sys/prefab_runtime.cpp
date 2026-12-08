@@ -785,7 +785,7 @@ static inline void get_rel_scale(float& rsx, float& rsy) {
  * or whatever scene_init was called with).  Rendering scales by
  * screen_w/design_w  so that the UI grows along on window resize/maximize.
  * is_relative=true: x,y as 0..1 ratios (legacy). */
-static inline void get_actual_pos(AimlPrefabInstance* inst,
+static inline void get_actual_pos(const AimlPrefabInstance* inst,
                                    float& ax, float& ay) {
     if (g_scene == nullptr) { ax = inst->x; ay = inst->y; return; }
     if (inst->is_relative) {
@@ -1167,7 +1167,7 @@ static uint32_t decode_utf8_char(const char*& p) {
     return 0;
 }
 
-static float text_width_font(AimlUIFont* font, const char* text) {
+static float text_width_font(const AimlUIFont* font, const char* text) {
     if (font == nullptr || text == nullptr) { return 0; }
     float w = 0;
     const char* p = text;
@@ -4247,7 +4247,7 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
  * `focused_input_inst` dangled: it is STICKY (stays until the next
  * click elsewhere), so every further key press wrote into freed
  * memory. */
-static void scene_forget_instance(AimlPrefabInstance* inst) {
+static void scene_forget_instance(const AimlPrefabInstance* inst) {
     if (inst == nullptr || g_scene == nullptr) { return; }
     if (g_scene->dragged == inst) { g_scene->dragged = nullptr; }
     if (g_scene->drag_source == inst) { g_scene->drag_source = nullptr; }
@@ -4436,11 +4436,11 @@ namespace {
         if (entries == nullptr || idx < 0 || idx >= count) { return nullptr; }
         return static_cast<AimlPrefabInstance*>(entries[idx]);
     }
-    inline float layout_w(AimlPrefabInstance* pi) {
+    inline float layout_w(const AimlPrefabInstance* pi) {
         if (pi == nullptr || pi->def == nullptr) { return 0.0F; }
         return pi->def->width * pi->scale_x;
     }
-    inline float layout_h(AimlPrefabInstance* pi) {
+    inline float layout_h(const AimlPrefabInstance* pi) {
         if (pi == nullptr || pi->def == nullptr) { return 0.0F; }
         return pi->def->height * pi->scale_y;
     }
@@ -5631,8 +5631,8 @@ static void connector_anchor_point(AimlPrefabInstance* in, float tx, float ty,
 }
 
 /* Per-instance counters for distributed anchoring (filled each frame). */
-static void connector_count_for(AimlPrefabInstance* in, int32_t& total, int32_t& mine,
-                                AimlConnector* self) {
+static void connector_count_for(const AimlPrefabInstance* in, int32_t& total, int32_t& mine,
+                                const AimlConnector* self) {
     total = 0; mine = -1;
     if (in->connector_anchor != 2) { return; }      /* only distributed needs ordering */
     for (auto* c : g_scene->connectors) {

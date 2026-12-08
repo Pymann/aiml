@@ -366,7 +366,7 @@ void init(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* capacity) 
     static_cast<void>(builder.CreateStore(builder.CreateCall(getMalloc(ctx), {ctx.toSizeType(bufSz)}, "buf"), gep(7)));
 }
 
-void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, llvm::Type* elemType) {
+void send(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* val, const llvm::Type* elemType) {
     auto& builder = ctx.builder;
     auto* const i8p     = builder.getInt8Ty()->getPointerTo();
     auto* const i64Ty   = builder.getInt64Ty();

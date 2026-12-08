@@ -37,7 +37,7 @@ struct aiml_jr_t {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-static yyjson_mut_val* jw_cur(aiml_jw_t* w) { return w->stack[w->depth]; }
+static yyjson_mut_val* jw_cur(const aiml_jw_t* w) { return w->stack[w->depth]; }
 
 static void jw_push(aiml_jw_t* w, yyjson_mut_val* v) {
     assert(w->depth + 1 < aiml_jw_t::MAX_DEPTH);
@@ -332,7 +332,7 @@ static std::string aiml_json_bare_cpp(const char* json) {
 // Bottom up, so that an object that becomes empty through the removal of its
 // members falls away itself (F29-19).  Array ELEMENTS stay,
 // empty ones too — a removed entry shifts all following ones (F29-20).
-static bool aiml_json_is_empty_val(yyjson_mut_val* v) {
+static bool aiml_json_is_empty_val(const yyjson_mut_val* v) {
     if (v == nullptr) { return false; }
     if (yyjson_mut_is_str(v)) { const char* const t = yyjson_mut_get_str(v); return t != nullptr && *t == 0; }
     if (yyjson_mut_is_arr(v)) { return yyjson_mut_arr_size(v) == 0; }
@@ -426,7 +426,7 @@ static void jr_error(const std::string& msg) {
     ++g_jr_error_count;
 }
 
-static const char* jr_kind(yyjson_val* v) {
+static const char* jr_kind(const yyjson_val* v) {
     if (v == nullptr) { return "nothing"; }
     switch (yyjson_get_type(v)) {
         case YYJSON_TYPE_NULL: return "null";
@@ -465,7 +465,7 @@ static aiml_jr_t* jr_new(yyjson_val* v, std::string path) {
 // The member `key` of the reader's object.  A ROOT reader also accepts the
 // unwrapped forms of its container (F29-23): `[…]` stands for {"values":[…]}
 // and a plain object for {"entries":{…}} (unless it carries __type/entries).
-static yyjson_val* jr_get(aiml_jr_t* r, const char* key) {
+static yyjson_val* jr_get(const aiml_jr_t* r, const char* key) {
     if (r == nullptr || r->val == nullptr || key == nullptr) { return nullptr; }
     if (r->owns_doc) {
         if (yyjson_is_arr(r->val) && strcmp(key, "values") == 0) { return r->val; }
@@ -479,7 +479,7 @@ static yyjson_val* jr_get(aiml_jr_t* r, const char* key) {
 }
 
 // Number conversions with type check: `where` names the value for the error.
-static bool jr_absent(yyjson_val* v) { return v == nullptr || yyjson_is_null(v); }
+static bool jr_absent(const yyjson_val* v) { return v == nullptr || yyjson_is_null(v); }
 
 static int64_t jr_as_i64(yyjson_val* v, int64_t def, const std::string& where) {
     if (jr_absent(v)) { return def; }
@@ -657,7 +657,7 @@ static yyjson_val* jr_map_obj(aiml_jr_t* r, const char* key) {
     return (v != nullptr && yyjson_is_obj(v)) ? v : nullptr;
 }
 
-static yyjson_val* jr_map_nth_key(yyjson_val* obj, int32_t idx) {
+static yyjson_val* jr_map_nth_key(const yyjson_val* obj, int32_t idx) {
     if (obj == nullptr) { return nullptr; }
     yyjson_obj_iter iter = yyjson_obj_iter_with(obj);
     yyjson_val* key = nullptr;
@@ -729,7 +729,7 @@ int32_t aiml_jr_val_len(void* rv) {
     return static_cast<int>(yyjson_arr_size(r->val));
 }
 
-static yyjson_val* jr_val_at(aiml_jr_t* r, int32_t idx) {
+static yyjson_val* jr_val_at(const aiml_jr_t* r, int32_t idx) {
     return (r != nullptr && r->val != nullptr && yyjson_is_arr(r->val)) ? yyjson_arr_get(r->val, static_cast<size_t>(idx)) : nullptr;
 }
 

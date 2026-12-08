@@ -336,7 +336,7 @@ static void wal_put(std::string& rec, const void* data, size_t n) {
     rec.append(static_cast<const char*>(data), n);
 }
 
-static void store_wal_write(AimlStore* s, uint8_t op, int32_t id, const void* data) {
+static void store_wal_write(const AimlStore* s, uint8_t op, int32_t id, const void* data) {
     SerGuardOn _sg_;
     if (s->wal_fd < 0) { return; }
     char* blob = nullptr;
@@ -1069,7 +1069,7 @@ extern "C" int32_t aiml_db_checkpoint_all(void) {
 // as a class member read a record with a foreign layout).  AIML_DB_ALLOW_RETYPE=1
 // turns this into a warning -- for tools that deliberately read a store with
 // a different layout (migration, export).
-static void kv_guard_reopen(AimlKv* kv, const std::string& nm, int64_t val_size,
+static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val_size,
                             const AimlTypeNode* nodes, int32_t n_nodes) {
     if (kv == nullptr) { return; }
     const bool want_typed = (nodes != nullptr && n_nodes > 0);
@@ -1264,7 +1264,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
 }
 
 // Writes the current wal_used value into the header and syncs only the first page.
-static void kv_mmap_persist_used(AimlKv* kv) {
+static void kv_mmap_persist_used(const AimlKv* kv) {
     if (kv->wal_mmap == nullptr) { return; }
     AimlKvWalHeader* const hdr = static_cast<AimlKvWalHeader*>(kv->wal_mmap);
     hdr->wal_used = kv->wal_used;
@@ -1599,7 +1599,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
 }
 
 // Binary search in the mapped dump -- no build-up, no allocation.
-static bool kv_idx_find(AimlKv* kv, const char* key, size_t key_len, AimlKvValueLoc* out) {
+static bool kv_idx_find(const AimlKv* kv, const char* key, size_t key_len, AimlKvValueLoc* out) {
     if (!kv->idx_entries || kv->idx_count == 0) { return false; }
     uint64_t lo = 0;
     uint64_t hi = kv->idx_count;
@@ -2829,7 +2829,7 @@ extern "C" void* aiml_db_vec_open(const char* name, int32_t dims) {
 // delete existed never have the bit set (ids are capped at 1 MiB).
 static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 
-static void vec_wal_write_insert(AimlVecStore* vs, const char* id, const float* emb) {
+static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float* emb) {
     if (vs->wal_fd < 0) { return; }
     uint32_t id_len = static_cast<uint32_t>(strlen(id));
     std::string rec;
@@ -2839,7 +2839,7 @@ static void vec_wal_write_insert(AimlVecStore* vs, const char* id, const float* 
     static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
 }
 
-static void vec_wal_write_delete(AimlVecStore* vs, const char* id) {
+static void vec_wal_write_delete(const AimlVecStore* vs, const char* id) {
     if (vs->wal_fd < 0) { return; }
     const uint32_t id_len = static_cast<uint32_t>(strlen(id));
     uint32_t tag = id_len | VEC_WAL_DELETE;

@@ -112,7 +112,7 @@ AimlCompressBuffer* aiml_compress_gzip(const char* data, int32_t len, int32_t le
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
 
-AimlCompressBuffer* aiml_compress_gunzip(AimlCompressBuffer* in) {
+AimlCompressBuffer* aiml_compress_gunzip(const AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
     return inflate_all(in->data, in->size, 15 | 32); /* 32 = auto gzip/zlib */
 }
@@ -147,7 +147,7 @@ AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int32_t
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
 
-AimlCompressBuffer* aiml_compress_inflate(AimlCompressBuffer* in) {
+AimlCompressBuffer* aiml_compress_inflate(const AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
     return inflate_all(in->data, in->size, -15); /* raw deflate */
 }
@@ -180,7 +180,7 @@ AimlCompressBuffer* aiml_compress_zlib(const char* data, int32_t len, int32_t le
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
 
-AimlCompressBuffer* aiml_compress_zlib_decompress(AimlCompressBuffer* in) {
+AimlCompressBuffer* aiml_compress_zlib_decompress(const AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
     return inflate_all(in->data, in->size, 15); /* zlib format */
 }
@@ -208,7 +208,7 @@ AimlCompressBuffer* aiml_compress_brotli(const char* data, int32_t len, int32_t 
     return make_cbuf(out, static_cast<int32_t>(out_size));
 }
 
-AimlCompressBuffer* aiml_compress_brotli_decompress(AimlCompressBuffer* in) {
+AimlCompressBuffer* aiml_compress_brotli_decompress(const AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
 
     size_t out_size = static_cast<size_t>(in->size) * 8 + 4096;
@@ -241,7 +241,7 @@ AimlCompressBuffer* aiml_compress_zstd(const char* data, int32_t len, int32_t le
     return make_cbuf(out, static_cast<int32_t>(result));
 }
 
-AimlCompressBuffer* aiml_compress_zstd_decompress(AimlCompressBuffer* in) {
+AimlCompressBuffer* aiml_compress_zstd_decompress(const AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
 
     unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
@@ -287,7 +287,7 @@ AimlCompressBuffer* aiml_compress_lz4(const char* data, int32_t len) {
     return make_cbuf(out, comp_size + 4);
 }
 
-AimlCompressBuffer* aiml_compress_lz4_decompress(AimlCompressBuffer* in) {
+AimlCompressBuffer* aiml_compress_lz4_decompress(const AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size < 4) { return nullptr; }
 
     int32_t orig_size{};

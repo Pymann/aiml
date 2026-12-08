@@ -203,7 +203,7 @@ extern "C" AimlUrl* aiml_url_parse(const char* raw) {
     return u;
 }
 
-extern "C" char* aiml_url_to_string(AimlUrl* u) {
+extern "C" char* aiml_url_to_string(const AimlUrl* u) {
     if (u == nullptr) { return xstrdup(""); }
     std::string s;
     if (u->protocol != nullptr) { s += u->protocol; s += "://"; }
@@ -234,17 +234,17 @@ extern "C" char* aiml_url_to_string(AimlUrl* u) {
     return xstrdup(s.c_str());
 }
 
-extern "C" int8_t aiml_url_is_https(AimlUrl* u) {
+extern "C" int8_t aiml_url_is_https(const AimlUrl* u) {
     return u != nullptr && u->protocol != nullptr && strcmp(u->protocol, "https") == 0;
 }
 
-extern "C" char*    aiml_url_protocol(AimlUrl* u)   { return u != nullptr ? u->protocol : nullptr; }
-extern "C" char*    aiml_url_host(AimlUrl* u)        { return u != nullptr ? u->host : nullptr; }
-extern "C" char*    aiml_url_path(AimlUrl* u)        { return u != nullptr ? u->path : nullptr; }
-extern "C" char*    aiml_url_fragment(AimlUrl* u)    { return u != nullptr ? u->fragment : nullptr; }
-extern "C" int32_t  aiml_url_port(AimlUrl* u)        { return u != nullptr ? u->port : 0; }
-extern "C" void*    aiml_url_get_param(AimlUrl* u)   { return u != nullptr ? u->get_param : nullptr; }
-extern "C" void*    aiml_url_credential(AimlUrl* u)  { return u != nullptr ? u->credential : nullptr; }
+extern "C" char*    aiml_url_protocol(const AimlUrl* u)   { return u != nullptr ? u->protocol : nullptr; }
+extern "C" char*    aiml_url_host(const AimlUrl* u)        { return u != nullptr ? u->host : nullptr; }
+extern "C" char*    aiml_url_path(const AimlUrl* u)        { return u != nullptr ? u->path : nullptr; }
+extern "C" char*    aiml_url_fragment(const AimlUrl* u)    { return u != nullptr ? u->fragment : nullptr; }
+extern "C" int32_t  aiml_url_port(const AimlUrl* u)        { return u != nullptr ? u->port : 0; }
+extern "C" void*    aiml_url_get_param(const AimlUrl* u)   { return u != nullptr ? u->get_param : nullptr; }
+extern "C" void*    aiml_url_credential(const AimlUrl* u)  { return u != nullptr ? u->credential : nullptr; }
 
 // ── memV3 (spec/61 §4/§5) views of the request/url string tables ────────────
 // The parser keeps params/query/cookies in an AimlHttpMap (open addressing,
@@ -293,8 +293,8 @@ extern "C" char* aiml_http_str_adopt(char* s) {
     free(s);
     return managed;
 }
-extern "C" char*    aiml_url_cred_user(AimlUrlCredential* c) { return c != nullptr ? c->user : nullptr; }
-extern "C" char*    aiml_url_cred_pass(AimlUrlCredential* c) { return c != nullptr ? c->pass : nullptr; }
+extern "C" char*    aiml_url_cred_user(const AimlUrlCredential* c) { return c != nullptr ? c->user : nullptr; }
+extern "C" char*    aiml_url_cred_pass(const AimlUrlCredential* c) { return c != nullptr ? c->pass : nullptr; }
 
 /* ────────────────────────────────────────────────────────────────
  * HTTP/1.1 client helpers
@@ -878,7 +878,7 @@ static AimlHttpResponse* http_request(const AimlUrl* u, RequestSpec rq) {
     }
 }
 
-static AimlHttpResponse* do_http_request(const char* method, AimlUrl* u, const char* body_str) {
+static AimlHttpResponse* do_http_request(const char* method, const AimlUrl* u, const char* body_str) {
     RequestSpec rq;
     rq.method = method;
     rq.body_str = body_str;
@@ -1928,7 +1928,7 @@ static void serve_file(AimlHttpResponse* resp,
     static_cast<void>(::close(ffd));
 }
 
-static void fs_handle(AimlHttpRequest* req, AimlHttpResponse* resp,
+static void fs_handle(const AimlHttpRequest* req, AimlHttpResponse* resp,
                        const RouteEntry& route) {
     std::string req_path = req->path != nullptr ? req->path : "/";
     // URL-decode BEFORE the traversal check so percent-encoded escapes

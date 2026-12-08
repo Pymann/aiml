@@ -278,7 +278,7 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
     return t;
 }
 
-static bool needs_grad(AimlTensor* a, AimlTensor* b = nullptr) {
+static bool needs_grad(const AimlTensor* a, const AimlTensor* b = nullptr) {
     if (g_no_grad) { return false; }
     if (a != nullptr && a->requires_grad) { return true; }
     if (b != nullptr && b->requires_grad) { return true; }
@@ -1463,7 +1463,7 @@ void aiml_tensor_thread_cleanup(void) {
 
 // Helper: accumulate with broadcast reduce — when input is smaller than output,
 // sum the output gradient along the broadcast dimensions.
-static void accum_grad_broadcast(AimlTensor* input, float* og, int32_t out_size) {
+static void accum_grad_broadcast(AimlTensor* input, const float* og, int32_t out_size) {
     ensure_grad(input);
     const int32_t in_size = input->size;
     if (in_size == out_size) {
@@ -2378,7 +2378,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
 static void mha_backward_single(
         const float* x_row, const float* dout_row,
         float* d_x_row,  // may be nullptr if not needed
-        AimlTensor* wq, AimlTensor* wk, AimlTensor* wv, AimlTensor* wo,
+        const AimlTensor* wq, const AimlTensor* wk, const AimlTensor* wv, const AimlTensor* wo,
         int32_t S, int32_t E, int32_t n_heads,
         bool need_dx, bool need_dwq, bool need_dwk, bool need_dwv, bool need_dwo) {
     int32_t D = E / n_heads;
