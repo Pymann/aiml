@@ -42,30 +42,30 @@ static void fail_value(const char* arg, const char* what, const char* got) {
 
 // The whole token must be a number: "12" yes; "12abc", "", " 12" and "abc" no.
 static long long parse_int_or_fail(const char* arg, const char* value) {
-    char* end = nullptr;
-    errno = 0;
-    if (!*value || isspace((unsigned char)*value)) { fail_value(arg, "an integer", value); }
-    const long long v = strtoll(value, &end, 10);
+    char* end = NULL;
+    if (!*value || isspace((unsigned char)*value)) fail_value(arg, "an integer", value);
+    errno = 0;   // right before the call: any library call in between may set errno
+    long long v = strtoll(value, &end, 10);
     if (*end || errno == ERANGE) { fail_value(arg, "an integer", value); }
     return v;
 }
 
 // Unsigned: no sign, the full u64 range.
 static unsigned long long parse_uint_or_fail(const char* arg, const char* value) {
-    char* end = nullptr;
+    char* end = NULL;
+    if (!*value || isspace((unsigned char)*value) || *value == '-') fail_value(arg, "a non-negative integer", value);
     errno = 0;
-    if (!*value || isspace((unsigned char)*value) || *value == '-') { fail_value(arg, "a non-negative integer", value); }
-    const unsigned long long v = strtoull(value, &end, 10);
+    unsigned long long v = strtoull(value, &end, 10);
     if (*end || errno == ERANGE) { fail_value(arg, "a non-negative integer", value); }
     return v;
 }
 
 // A real: overflow is an error, underflow to a subnormal or 0 is a valid value.
 static double parse_real_or_fail(const char* arg, const char* value) {
-    char* end = nullptr;
+    char* end = NULL;
+    if (!*value || isspace((unsigned char)*value)) fail_value(arg, "a number", value);
     errno = 0;
-    if (!*value || isspace((unsigned char)*value)) { fail_value(arg, "a number", value); }
-    const double v = strtod(value, &end);
+    double v = strtod(value, &end);
     if (*end || (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))) { fail_value(arg, "a number", value); }
     return v;
 }

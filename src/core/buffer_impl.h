@@ -40,11 +40,9 @@ namespace BufferImpl {
         llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
         
         // Check if it is a Class
-        bool isClass = false;
         if (type->isStructTy()) {
              llvm::StructType* const st = llvm::cast<llvm::StructType>(type);
              if (st->hasName() && ctx.classes.count(st->getName().str())) {
-                  isClass = true;
                   // WRITE VERSION (u64)
                   const uint64_t ver = ctx.classes[st->getName().str()].version;
                   

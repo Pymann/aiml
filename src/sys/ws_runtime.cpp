@@ -1,5 +1,6 @@
 #include "ws_runtime.h"
 #include "string_runtime.h"
+#include "checked_alloc.h"
 
 #ifdef __EMSCRIPTEN__
 // ══════════════════════════════════════════════════════════════════════════════
@@ -401,9 +402,9 @@ static const char WS_GUID[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 // Compute Sec-WebSocket-Accept from client's Sec-WebSocket-Key
 static void ws_accept_key(const char* client_key, char out[29]) {
-    const size_t klen = strlen(client_key);
-    const size_t glen = sizeof(WS_GUID) - 1;
-    uint8_t* const cat = (uint8_t*)malloc(klen + glen);
+    size_t klen = strlen(client_key);
+    size_t glen = sizeof(WS_GUID) - 1;
+    uint8_t* cat = (uint8_t*)aiml_xmalloc(klen + glen);
     memcpy(cat, client_key, klen);
     memcpy(cat + klen, WS_GUID, glen);
     uint8_t hash[20];
@@ -517,7 +518,7 @@ static int ws_write_n(AimlWs* ws, const void* buf, int n) {
 
 // Read until \r\n\r\n; returns malloc'd string (caller frees)
 static char* read_http_head(AimlWs* ws) {
-    char* const buf = (char*)malloc(8193);
+    char* buf = (char*)aiml_xmalloc(8193);
     int pos = 0;
     while (pos < 8192) {
         char c;
@@ -549,7 +550,7 @@ static char* hdr_get(const char* hdrs, const char* name) {
             while (e > v && (e[-1] == ' ' || e[-1] == '\t')) { e--; }
             const size_t vl = (size_t)(e - v);
             // Internal helper — caller uses plain free(), so keep raw malloc.
-            char* const out = (char*)malloc(vl + 1);
+            char* out = (char*)aiml_xmalloc(vl + 1);
             memcpy(out, v, vl);
             out[vl] = '\0';
             return out;

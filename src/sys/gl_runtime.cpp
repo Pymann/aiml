@@ -45,6 +45,7 @@
 #ifndef __EMSCRIPTEN__
 #include <webp/decode.h>
 #endif
+#include "checked_alloc.h"
 extern "C" void* aiml_art_decode_texture(void* enc_buf);   // bytes → GL-Textur (WASM: browser)
 
 /* ── Interne Struct-Definitionen ────────────────────────────────────────── */
@@ -1447,9 +1448,8 @@ static void read_target_size(int32_t* w, int32_t* h) {
 
 /* Owned buffer<u8> of w*h*4 bytes, top row first; empty on invalid input. */
 void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
-    auto* const out = (AimlGLRawBuf*)calloc(1, sizeof(AimlGLRawBuf));
-    int32_t lim_w = 0;
-    int32_t lim_h = 0;
+    auto* out = (AimlGLRawBuf*)aiml_xcalloc(1, sizeof(AimlGLRawBuf));
+    int32_t lim_w = 0, lim_h = 0;
     read_target_size(&lim_w, &lim_h);
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || (int64_t)x + w > lim_w || (int64_t)y + h > lim_h) {
         fprintf(stderr, "[aiml_gl] read_rgba8: rectangle %d,%d %dx%d outside %dx%d\n", x, y, w, h, lim_w, lim_h);

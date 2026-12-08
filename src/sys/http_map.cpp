@@ -12,12 +12,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
+#include "checked_alloc.h"
 
 static char* map_strdup(const char* s) { return s ? strdup(s) : nullptr; }
 
 extern "C" AimlHttpMap* aiml_http_map_new(void) {
-    AimlHttpMap* const m = static_cast<AimlHttpMap*>(calloc(1, sizeof(AimlHttpMap)));
-    const int init_cap = 8;
+    AimlHttpMap* m = static_cast<AimlHttpMap*>(aiml_xcalloc(1, sizeof(AimlHttpMap)));
+    int init_cap = 8;
     m->capacity = init_cap;
     m->occupied = static_cast<int8_t*>(calloc(init_cap, 1));
     m->keys     = static_cast<char**>(calloc(init_cap, sizeof(char*)));

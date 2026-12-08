@@ -12,6 +12,7 @@
 #include <cassert>
 #include <string>
 #include <vector>
+#include "../sys/checked_alloc.h"
 
 // ── Internal types ────────────────────────────────────────────────────────────
 
@@ -140,7 +141,7 @@ static std::string aiml_pretty_json_cpp(const char* json, const char* indent, co
 extern "C" {
 
 void* aiml_jw_new() {
-    auto* const w = (aiml_jw_t*)malloc(sizeof(aiml_jw_t));
+    auto* w = (aiml_jw_t*)aiml_xmalloc(sizeof(aiml_jw_t));
     w->doc   = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val* const root = yyjson_mut_obj(w->doc);
     yyjson_mut_doc_set_root(w->doc, root);

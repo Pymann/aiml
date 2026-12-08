@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "checked_alloc.h"
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
 
@@ -31,8 +32,8 @@ static char* to_hex(const uint8_t* bytes, size_t len) {
 }
 
 static AimlHashBuffer* make_hash_buffer(const uint8_t* bytes, int32_t len) {
-    AimlHashBuffer* const buf = (AimlHashBuffer*)malloc(sizeof(AimlHashBuffer));
-    uint8_t* const data = (uint8_t*)malloc(len);
+    AimlHashBuffer* buf = (AimlHashBuffer*)aiml_xmalloc(sizeof(AimlHashBuffer));
+    uint8_t* data = (uint8_t*)aiml_xmalloc(len);
     memcpy(data, bytes, len);
     buf->size      = len;
     buf->capacity  = len;
@@ -195,8 +196,8 @@ static void rmd160_compress(uint32_t* h, const uint32_t* w) {
 static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint32_t h[5] = {0x67452301U,0xEFCDAB89U,0x98BADCFEU,0x10325476U,0xC3D2E1F0U};
     /* MD-padding: same as MD4/MD5 */
-    const size_t padlen = ((len + 8) / 64 + 1) * 64;
-    uint8_t* const buf = (uint8_t*)calloc(padlen, 1);
+    size_t padlen = ((len + 8) / 64 + 1) * 64;
+    uint8_t* buf = (uint8_t*)aiml_xcalloc(padlen, 1);
     memcpy(buf, data, len);
     buf[len] = 0x80;
     uint64_t bits = (uint64_t)len * 8;

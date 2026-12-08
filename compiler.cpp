@@ -2305,16 +2305,21 @@ void AIMLCompiler::generateEntryPoint() {
         const bool md_on = md && *md && strcmp(md, "0") && strcmp(md, "off") && strcmp(md, "OFF")
                      && strcmp(md, "false") && strcmp(md, "FALSE");
         if (md_on) {
-            const char* const mdFile = getenv("AIML_MEM_DIFF_FILE");
-            const char* const mdIv   = getenv("AIML_MEM_DIFF_INTERVAL");
-            const char* const mdEnd  = getenv("AIML_MEM_DIFF_ENDPOINT");   // HTTP receiver (memlog host) for WASM
-            const long ivVal = mdIv ? atol(mdIv) : 60;
+            // Copied at once: a later getenv may overwrite the string an earlier one returned.
+            const char* env = getenv("AIML_MEM_DIFF_FILE");
+            const std::string mdFile = env ? env : "";
+            env = getenv("AIML_MEM_DIFF_INTERVAL");
+            const bool hasIv = env != nullptr;
+            const std::string mdIv = env ? env : "";
+            env = getenv("AIML_MEM_DIFF_ENDPOINT");   // HTTP receiver (memlog host) for WASM
+            const std::string mdEnd = env ? env : "";
+            long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
             // int32 interval (fixed width): matches the C int32_t param on native AND wasm32 — `long`
             // is 32-bit on wasm32, so an i64 arg would mismatch the callee there (wasm-ld error).
-            llvm::Value* const fileArg = (mdFile && *mdFile)
+            llvm::Value* fileArg = !mdFile.empty()
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdFile, "__aiml_memdiff_file"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
-            llvm::Value* const endArg = (mdEnd && *mdEnd)
+            llvm::Value* endArg = !mdEnd.empty()
                 ? static_cast<llvm::Value*>(builder.CreateGlobalString(mdEnd, "__aiml_memdiff_endpoint"))
                 : llvm::ConstantPointerNull::get(builder.getPtrTy());
             llvm::FunctionType* const ft = llvm::FunctionType::get(

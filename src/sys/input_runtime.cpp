@@ -315,11 +315,6 @@ static const char* glfw_key_to_name(int key) {
     }
 }
 
-/* Check an alias key name that may cover two physical keys */
-static bool is_alias_key(const char* name) {
-    return strcmp(name,"Shift")==0 || strcmp(name,"Ctrl")==0 || strcmp(name,"Alt")==0;
-}
-
 static bool curr_key_active(const char* name) {
     if (!g_input) { return false; }
     if (strcmp(name,"Shift")==0) {
@@ -1036,14 +1031,9 @@ int32_t aiml_input_action_down(const char* name) {
     return 0;
 }
 int32_t aiml_input_action_pressed(const char* name) {
-    if (!g_input || !name) { return 0; }
-    bool was_down = false;
-    for (auto& e : g_input->actions) {
-        if (e.name == name) {
-            if (action_source_active_curr(e) && !action_source_active_prev(e)) { return 1; }
-            if (action_source_active_prev(e)) { was_down = true; }
-        }
-    }
+    if (!g_input || !name) return 0;
+    for (auto& e : g_input->actions)
+        if (e.name == name && action_source_active_curr(e) && !action_source_active_prev(e)) return 1;
     return 0;
 }
 int32_t aiml_input_action_released(const char* name) {

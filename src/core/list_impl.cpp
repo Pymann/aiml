@@ -517,26 +517,6 @@ namespace ListImpl {
             if (elemType->isFloatingPointTy()) { return ctx.builder.CreateFCmpOEQ(a, b); }
             return ctx.builder.CreateICmpEQ(a, b);
         }
-        bool isUnsignedElem(const std::string& t) {
-            return t == "u8" || t == "u16" || t == "u32" || t == "u64" || t == "bool";
-        }
-        // Null-safe "a < b" for sort.  string: null treated as "" (empty). float:
-        // olt (NaN never < x → sinks toward the end under insertion sort).
-        llvm::Value* emitElemLt(CompilerContext& ctx, llvm::Value* a, llvm::Value* b,
-                                llvm::Type* elemType, const std::string& elemTypeName) {
-            if (elemTypeName == "string") {
-                llvm::Value* const empty = ctx.builder.CreateGlobalString("", "lstr_empty");
-                llvm::Value* const aa = ctx.builder.CreateSelect(ctx.builder.CreateIsNull(a), empty, a);
-                llvm::Value* const bb = ctx.builder.CreateSelect(ctx.builder.CreateIsNull(b), empty, b);
-                llvm::Function* const strcmpFn = ctx.getFunction("strcmp", ctx.builder.getInt32Ty(),
-                                                           {ptrTy(ctx), ptrTy(ctx)});
-                llvm::Value* const r = ctx.builder.CreateCall(strcmpFn, {aa, bb});
-                return ctx.builder.CreateICmpSLT(r, ctx.builder.getInt32(0));
-            }
-            if (elemType->isFloatingPointTy()) { return ctx.builder.CreateFCmpOLT(a, b); }
-            if (isUnsignedElem(elemTypeName)) { return ctx.builder.CreateICmpULT(a, b); }
-            return ctx.builder.CreateICmpSLT(a, b);
-        }
     } // anonymous namespace
 
     llvm::Value* indexOf(CompilerContext& ctx, llvm::Value* listPtr, llvm::Value* needle,

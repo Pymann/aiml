@@ -93,16 +93,6 @@ std::string needBinding(const std::string& need, const std::string& type, bool f
     return out;
 }
 
-// How a field that needs a runtime is reported.
-std::string runtimeFieldMessage(const std::string& where, const std::string& pname,
-                                const char* field, const char* what, const char* level) {
-    return where + ": pipeline '" + pname + "': " + level + " field '" + field +
-           "' requires " + what + " — this run is LOCAL and has no runtime "
-           "(spec/62 §18.1 F62-124).  Either leave the field out (then the "
-           "pipeline runs against this machine, F62-125), or start the run through a host "
-           "that can do containers (cosmos doc/spec/110).";
-}
-
 std::string indentBlock(const std::string& text, const std::string& pad) {
     std::string out = pad;
     for (char ch : text) {

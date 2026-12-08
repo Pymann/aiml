@@ -33,6 +33,7 @@
 #include <poll.h>
 #include <chrono>
 #include "string_runtime.h"   // aiml_str_dup: refcounted copy (AIML decref frees it, no leak)
+#include "checked_alloc.h"
 
 /* ────────────────────────────────────────────────────────────────
  * Helpers
@@ -118,8 +119,8 @@ static int recv_n(int fd, void* ssl, char* buf, int n) {
  * ──────────────────────────────────────────────────────────────── */
 
 extern "C" AimlUrl* aiml_url_parse(const char* raw) {
-    if (!raw) { return nullptr; }
-    AimlUrl* const u = static_cast<AimlUrl*>(calloc(1, sizeof(AimlUrl)));
+    if (!raw) return nullptr;
+    AimlUrl* u = static_cast<AimlUrl*>(aiml_xcalloc(1, sizeof(AimlUrl)));
     u->get_param = aiml_http_map_new();
 
     std::string s(raw);
@@ -798,7 +799,7 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
     if (!open_conn(t, px, rq.timeout_ms, c)) { return nullptr; }
     if (!send_request(c, t, rq, send_auth)) { return nullptr; }
 
-    AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(calloc(1, sizeof(AimlHttpResponse)));
+    AimlHttpResponse* r = static_cast<AimlHttpResponse*>(aiml_xcalloc(1, sizeof(AimlHttpResponse)));
     r->headers = aiml_http_map_new();
     r->conn_fd = -1;
     r->status = read_head(c.fd, c.ssl, r->headers);
@@ -901,7 +902,7 @@ extern "C" void* aiml_http_head(void* url) {
  * ──────────────────────────────────────────────────────────────── */
 
 extern "C" void* aiml_http_new_request(const char* method, void* url) {
-    AimlHttpClient* const c = static_cast<AimlHttpClient*>(calloc(1, sizeof(AimlHttpClient)));
+    AimlHttpClient* c = static_cast<AimlHttpClient*>(aiml_xcalloc(1, sizeof(AimlHttpClient)));
     c->headers = aiml_http_map_new();
     c->method  = xstrdup(method ? method : "GET");
     c->url     = static_cast<AimlUrl*>(url);
@@ -1129,7 +1130,7 @@ static bool recv_into_sink(int fd, void* ssl, BodySink& sink, long long n, time_
 static AimlHttpRequest* parse_http_request(int fd, void* ssl, int timeout_secs, long max_body_bytes,
                                           const char* spool_dir = nullptr, long long spool_threshold = 0,
                                           long long spool_max = 0) {
-    AimlHttpRequest* const req = static_cast<AimlHttpRequest*>(calloc(1, sizeof(AimlHttpRequest)));
+    AimlHttpRequest* req = static_cast<AimlHttpRequest*>(aiml_xcalloc(1, sizeof(AimlHttpRequest)));
     req->params      = aiml_http_map_new();
     req->req_headers = aiml_http_map_new();
     req->cookies     = aiml_http_map_new();
@@ -1643,25 +1644,6 @@ static std::string strip_url_prefix(const std::string& url_prefix,
     return rel;
 }
 
-// Read whole file into a buffer. Returns true on success.
-static bool read_file_bytes(const std::string& path, std::vector<char>& out) {
-    FILE* const f = fopen(path.c_str(), "rb");
-    if (!f) { return false; }
-    fseek(f, 0, SEEK_END);
-    const long sz = ftell(f);
-    rewind(f);
-    if (sz < 0) { fclose(f); return false; }
-    out.resize(static_cast<size_t>(sz));
-    if (sz > 0) {
-        if (fread(out.data(), 1, static_cast<size_t>(sz), f) != static_cast<size_t>(sz)) {
-            fclose(f);
-            return false;
-        }
-    }
-    fclose(f);
-    return true;
-}
-
 static bool is_directory(const std::string& path) {
     struct stat st;
     if (stat(path.c_str(), &st) != 0) { return false; }
@@ -2044,7 +2026,7 @@ static void* handle_connection(void* arg) {
     }
     // Parser limit hit → send a clean protocol error and skip dispatch entirely.
     if (req->reject_status != 0) {
-        AimlHttpResponse* er = static_cast<AimlHttpResponse*>(calloc(1, sizeof(AimlHttpResponse)));
+        AimlHttpResponse* er = static_cast<AimlHttpResponse*>(aiml_xcalloc(1, sizeof(AimlHttpResponse)));
         er->status  = req->reject_status;
         er->headers = aiml_http_map_new();
         er->conn_fd = fd;
@@ -2087,7 +2069,7 @@ static void* handle_connection(void* arg) {
     }
 
     // Build response
-    AimlHttpResponse* resp = static_cast<AimlHttpResponse*>(calloc(1, sizeof(AimlHttpResponse)));
+    AimlHttpResponse* resp = static_cast<AimlHttpResponse*>(aiml_xcalloc(1, sizeof(AimlHttpResponse)));
     resp->status  = 200;
     resp->headers = aiml_http_map_new();
     resp->conn_fd = fd;
@@ -2461,7 +2443,7 @@ extern "C" void* aiml_http_server_start_async(void* srv_ptr) {
     AimlHttpServer* const s = static_cast<AimlHttpServer*>(srv_ptr);
     if (!s) { return nullptr; }
     s->running = 1;
-    ThreadHandle* const h = static_cast<ThreadHandle*>(calloc(1, sizeof(ThreadHandle)));
+    ThreadHandle* h = static_cast<ThreadHandle*>(aiml_xcalloc(1, sizeof(ThreadHandle)));
     pthread_t tid;
     pthread_create(&tid, nullptr, accept_loop, s);
     s->accept_tid = tid;
@@ -2575,7 +2557,7 @@ extern "C" void aiml_http_route_filesystem(void* route_ptr, const char* prefix,
  * ──────────────────────────────────────────────────────────────── */
 
 extern "C" void* aiml_fs_options_new(void) {
-    AimlFsOptions* const o = static_cast<AimlFsOptions*>(calloc(1, sizeof(AimlFsOptions)));
+    AimlFsOptions* o = static_cast<AimlFsOptions*>(aiml_xcalloc(1, sizeof(AimlFsOptions)));
     o->index         = xstrdup("index.html");
     o->spa           = 0;
     o->cache_max_age = 0;

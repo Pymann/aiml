@@ -9,6 +9,7 @@
 #include <sstream>
 #include <cstring>
 #include <cmath>
+#include "checked_alloc.h"
 
 // Loaders from sibling runtimes.  Declared here so we don't drag in the full
 // gl_runtime / ui_runtime / audio_runtime headers.
@@ -170,7 +171,7 @@ extern "C" const char* aiml_asset_read_data(const char* stem) {
     std::ostringstream ss;
     ss << ifs.rdbuf();
     std::string s = ss.str();
-    char* const buf = (char*)malloc(s.size() + 1);
+    char* buf = (char*)aiml_xmalloc(s.size() + 1);
     memcpy(buf, s.data(), s.size());
     buf[s.size()] = '\0';
     return buf;
