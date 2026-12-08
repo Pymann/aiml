@@ -705,10 +705,12 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     }
 
     if (!valid_existing) {
-        ftruncate(s->db_fd, 0);
         const int32_t init_cap = 16;
         const size_t init_sz = hdr_sz + static_cast<size_t>(init_cap) * (static_cast<size_t>(elem_size) + 1);
-        ftruncate(s->db_fd, static_cast<off_t>(init_sz));
+        // A file that is not init_sz long would make the mapping below fault (SIGBUS).
+        if (ftruncate(s->db_fd, 0) != 0 || ftruncate(s->db_fd, static_cast<off_t>(init_sz)) != 0) {
+            static_cast<void>(close(s->db_fd)); delete s; return nullptr;
+        }
         void* const ptr = mmap(nullptr, init_sz, PROT_READ | PROT_WRITE, MAP_SHARED, s->db_fd, 0);
         if (ptr == MAP_FAILED) { static_cast<void>(close(s->db_fd)); delete s; return nullptr; }
         memset(ptr, 0, init_sz);
@@ -1009,8 +1011,7 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     std::lock_guard<std::mutex> lock(s->mtx);
     if (s->typed_persistent && s->ser_nodes != nullptr) {
         if (!s->persistent || s->wal_fd < 0) { return 0; }
-        ftruncate(s->wal_fd, 0);
-        lseek(s->wal_fd, 0, SEEK_SET);
+        if (ftruncate(s->wal_fd, 0) != 0 || lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
         for (int32_t slot = 1; slot <= s->total; slot++) {
             const int32_t idx = slot - 1;
             if (idx >= static_cast<int32_t>(s->mem_active.size()) || s->mem_active[static_cast<size_t>(idx)] == 0) { continue; }
@@ -1019,15 +1020,18 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
             if (decoded.empty()) { continue; }
             store_wal_write(s, WAL_INSERT, slot, decoded.data());
         }
-        fsync(s->wal_fd);
-        return 0;
+        return fsync(s->wal_fd) == 0 ? 0 : -1;
     }
     if (!s->persistent || s->mmap_ptr == nullptr) { return 0; }
     AimlDbHeader* const hdr = static_cast<AimlDbHeader*>(s->mmap_ptr);
     hdr->total = s->total;
     hdr->count = s->count;
-    msync(s->mmap_ptr, s->mmap_size, MS_SYNC);
-    if (s->wal_fd >= 0) { ftruncate(s->wal_fd, 0); lseek(s->wal_fd, 0, SEEK_SET); }
+    // The log may only be emptied once the data file is on disk: after a failed
+    // msync the log is still the only durable copy of the recent changes.
+    if (msync(s->mmap_ptr, s->mmap_size, MS_SYNC) != 0) { return -1; }
+    if (s->wal_fd >= 0) {
+        if (ftruncate(s->wal_fd, 0) != 0 || lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
+    }
     return 0;
 }
 
@@ -1172,7 +1176,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
         }
         // mmap failed: reset the file size and try the next candidate
         if (static_cast<size_t>(st.st_size) < reserve) {
-            ftruncate(kv->wal_fd, st.st_size);
+            static_cast<void>(ftruncate(kv->wal_fd, st.st_size));
         }
     }
     fprintf(stderr,
@@ -1210,7 +1214,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
         void* const p = mremap(kv->wal_mmap, kv->wal_mmap_size, cand, MREMAP_MAYMOVE);
         if (p == MAP_FAILED) {
             // reset the file size, try the next smaller candidate
-            ftruncate(kv->wal_fd, static_cast<off_t>(cur));
+            static_cast<void>(ftruncate(kv->wal_fd, static_cast<off_t>(cur)));
             continue;
         }
         kv->wal_mmap      = p;
@@ -1240,7 +1244,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
         void* const p = mmap(nullptr, cand, PROT_READ | PROT_WRITE,
                        MAP_SHARED | MAP_NORESERVE, kv->wal_fd, 0);
         if (p == MAP_FAILED) {
-            ftruncate(kv->wal_fd, static_cast<off_t>(old_size));
+            static_cast<void>(ftruncate(kv->wal_fd, static_cast<off_t>(old_size)));
             kv->wal_mmap = mmap(nullptr, old_size, PROT_READ | PROT_WRITE,
                                 MAP_SHARED | MAP_NORESERVE, kv->wal_fd, 0);
             if (kv->wal_mmap == MAP_FAILED) { kv->wal_mmap = nullptr; }
@@ -1399,8 +1403,7 @@ static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     if (lseek(fd, 0, SEEK_SET) < 0) { return false; }
     const ssize_t n = write(fd, &hdr, sizeof(hdr));
     if (n != (ssize_t)sizeof(hdr)) { return false; }
-    fsync(fd);
-    return true;
+    return fsync(fd) == 0;
 }
 
 // Validate the header of an existing WAL file. On magic/version mismatch,
@@ -1704,8 +1707,7 @@ static bool kv_idx_write_items(
         spuel(false);
     }
     spuel(true);
-    if (!ok) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
-    fsync(fd);
+    if (!ok || fsync(fd) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
     static_cast<void>(close(fd));
     // Link in atomically, as the checkpoint does with the WAL: a half-written
     // dump must never stand under the name.
@@ -2030,7 +2032,14 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
 
     // 5. Persist + sync temp
     kv_mmap_persist_used(kv);
-    fsync(temp_fd);
+    if (fsync(temp_fd) != 0) {
+        // The old log is still complete; it must not be replaced by a copy that
+        // may not be on disk.
+        fprintf(stderr,
+            "[AionDB] FATAL: kv_checkpoint: fsync '%s' failed (errno=%d)\n",
+            temp_path.c_str(), errno);
+        _exit(1);
+    }
 
     // 6. Detach old mmap + close old fd (data fully captured in temp now)
     if (old_mmap != nullptr) { static_cast<void>(munmap(old_mmap, old_mmap_size)); }
@@ -2588,9 +2597,8 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
         // Truncate WAL — clear is atomic. Detach mmap first (truncate would
         // invalidate the mapping), re-init header, re-attach mmap.
         kv_mmap_detach(kv);
-        ftruncate(kv->wal_fd, 0);
         const bool typed = (kv->ser_nodes != nullptr);
-        if (!kv_wal_init_header(kv->wal_fd, typed, kv->val_size)) {
+        if (ftruncate(kv->wal_fd, 0) != 0 || !kv_wal_init_header(kv->wal_fd, typed, kv->val_size)) {
             fprintf(stderr,
                 "[AionDB] FATAL: kv_clear: cannot rewrite header for '%s'\n",
                 kv->wal_path.c_str());
@@ -2660,7 +2668,7 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
                     kv->wal_mmap      = p;
                     kv->wal_mmap_size = aligned_used;
                     // ftruncate gives back the apparent file size — Antigravity-friendly
-                    ftruncate(kv->wal_fd, static_cast<off_t>(aligned_used));
+                    static_cast<void>(ftruncate(kv->wal_fd, static_cast<off_t>(aligned_used)));
                 }
                 // ignore mremap-shrink errors — the data stays valid,
                 // only the footprint stays in its current state
@@ -3073,8 +3081,7 @@ extern "C" int32_t aiml_db_ts_checkpoint(void* ts_ptr) {
     AimlTimeSeries* const ts = static_cast<AimlTimeSeries*>(ts_ptr);
     std::lock_guard<std::mutex> lock(ts->mtx);
     if (!ts->persistent || ts->log_fd < 0) { return 0; }
-    fsync(ts->log_fd);
-    return 0;
+    return fsync(ts->log_fd) == 0 ? 0 : -1;
 }
 
 extern "C" void aiml_db_ts_append(void* ts_ptr, const void* elem,
@@ -3685,8 +3692,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
             }
         }
         spuel(true);
-        if (!ok) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
-        fsync(fd);
+        if (!ok || fsync(fd) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
         static_cast<void>(close(fd));
         // Link in atomically: a half-written dump must never stand under the
         // name.
