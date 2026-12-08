@@ -6754,10 +6754,10 @@ void aiml_prefab_update_hover(float mx, float my) {
             float bw{};
             float bh{};
             child_screen_bbox(inst, ch, bx, by, bw, bh);
-            const float hx = bx;
-            const float hy = by;
-            const float hw = bw;
-            const float hh = bh;
+            float hx = bx;
+            float hy = by;
+            float hw = bw;
+            float hh = bh;
 #ifdef __EMSCRIPTEN__
             /* Touch hit-slop: a 20px design checkbox shrinks to a few screen
              * pixels on a phone (the 1280x720 board is scaled to fit) and is
