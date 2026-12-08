@@ -9,7 +9,7 @@ namespace BufferImpl {
 
     inline void alloc(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Value* sizeVal) {
         // Initialize indices
-        llvm::Value* zero = ctx.builder.getInt32(0);
+        llvm::Value* const zero = ctx.builder.getInt32(0);
         
         ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 0)); // size
         ctx.builder.CreateStore(sizeVal, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 1)); // capacity
@@ -19,10 +19,10 @@ namespace BufferImpl {
         // Malloc data — use target's size_t (i64 on x86_64, i32 on wasm32) so
         // the call signature matches the target libc. ZExtOrTrunc handles both
         // widths from sizeVal (i32).
-        llvm::Type* sz = ctx.getSizeType();
-        llvm::Function* mallocFunc = ctx.getFunction("malloc", ctx.builder.getInt8Ty()->getPointerTo(), {sz});
-        llvm::Value* sizeArg = ctx.builder.CreateZExtOrTrunc(sizeVal, sz);
-        llvm::Value* dataPtr = ctx.builder.CreateCall(mallocFunc, {sizeArg});
+        llvm::Type* const sz = ctx.getSizeType();
+        llvm::Function* const mallocFunc = ctx.getFunction("malloc", ctx.builder.getInt8Ty()->getPointerTo(), {sz});
+        llvm::Value* const sizeArg = ctx.builder.CreateZExtOrTrunc(sizeVal, sz);
+        llvm::Value* const dataPtr = ctx.builder.CreateCall(mallocFunc, {sizeArg});
 
         ctx.builder.CreateStore(dataPtr, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 4));
     }
@@ -37,58 +37,58 @@ namespace BufferImpl {
             return;
         }
         
-        llvm::StructType* bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
+        llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
         
         // Check if it is a Class
         bool isClass = false;
         if (type->isStructTy()) {
-             llvm::StructType* st = llvm::cast<llvm::StructType>(type);
+             llvm::StructType* const st = llvm::cast<llvm::StructType>(type);
              if (st->hasName() && ctx.classes.count(st->getName().str())) {
                   isClass = true;
                   // WRITE VERSION (u64)
-                  uint64_t ver = ctx.classes[st->getName().str()].version;
+                  const uint64_t ver = ctx.classes[st->getName().str()].version;
                   
                   // We need to write u64. Recursive call to write? 
                   // or just duplicate primitive write logic for u64?
                   // Recursive is cleaner but beware infinite loop?
                   // write(ctx, bufPtr, const_u64, u64Ty) -> u64 is primitive, so no loop.
-                  llvm::Value* verVal = ctx.builder.getInt64(ver);
+                  llvm::Value* const verVal = ctx.builder.getInt64(ver);
                   write(ctx, bufPtr, verVal, ctx.builder.getInt64Ty());
              }
         }
 
         // Get Write Index
-        llvm::Value* writeIdxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 3);
-        llvm::Value* writeIdx = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), writeIdxPtr);
+        llvm::Value* const writeIdxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 3);
+        llvm::Value* const writeIdx = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), writeIdxPtr);
         
         // Calculate Size of Type
         const llvm::DataLayout& dl = ctx.module().getDataLayout();
-        uint64_t typeSize = dl.getTypeAllocSize(type);
-        llvm::Value* typeSizeVal = ctx.builder.getInt32(typeSize);
+        const uint64_t typeSize = dl.getTypeAllocSize(type);
+        llvm::Value* const typeSizeVal = ctx.builder.getInt32(typeSize);
         
         // spec/11 §Exception Behaviour: writeIndex + sizeof(value) > capacity raises
         // BufferOverflowException (nothing is written).  Skipped in compiler-synthesized helpers,
         // which size their own buffers (a throw there would unwind with the caller's cleanups).
         {
-            llvm::Function* pf = ctx.builder.GetInsertBlock()->getParent();
+            llvm::Function* const pf = ctx.builder.GetInsertBlock()->getParent();
             if (!(pf->hasInternalLinkage() && pf->getName().starts_with("__aiml_"))) {
-                llvm::Value* capV = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
+                llvm::Value* const capV = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
                                         ctx.builder.CreateStructGEP(bufType, bufPtr, 1), "buf_cap");
-                llvm::Value* over = ctx.builder.CreateICmpSGT(ctx.builder.CreateAdd(writeIdx, typeSizeVal), capV, "buf_over");
+                llvm::Value* const over = ctx.builder.CreateICmpSGT(ctx.builder.CreateAdd(writeIdx, typeSizeVal), capV, "buf_over");
                 AIML::AST::aimlEmitThrowIf(ctx, over, "BufferOverflowException",
                     ctx.builder.CreateGlobalString("buffer write past its capacity (alloc more first)", "buf_over_msg"));
             }
         }
 
         // Get Data Pointer
-        llvm::Value* dataPtrPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 4);
-        llvm::Value* dataPtr = ctx.builder.CreateLoad(ctx.builder.getInt8Ty()->getPointerTo(), dataPtrPtr);
+        llvm::Value* const dataPtrPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 4);
+        llvm::Value* const dataPtr = ctx.builder.CreateLoad(ctx.builder.getInt8Ty()->getPointerTo(), dataPtrPtr);
         
         // Offset Logic
-        llvm::Value* currentPtr = ctx.builder.CreateInBoundsGEP(ctx.builder.getInt8Ty(), dataPtr, writeIdx);
+        llvm::Value* const currentPtr = ctx.builder.CreateInBoundsGEP(ctx.builder.getInt8Ty(), dataPtr, writeIdx);
         
         // Bitcast Data Pointer to Type*
-        llvm::Value* castPtr = ctx.builder.CreateBitCast(currentPtr, type->getPointerTo());
+        llvm::Value* const castPtr = ctx.builder.CreateBitCast(currentPtr, type->getPointerTo());
         
         // Store Value
         if (type->isStructTy()) {
@@ -98,15 +98,15 @@ namespace BufferImpl {
         }
         
         // Update Write Index
-        llvm::Value* newWriteIdx = ctx.builder.CreateAdd(writeIdx, typeSizeVal);
+        llvm::Value* const newWriteIdx = ctx.builder.CreateAdd(writeIdx, typeSizeVal);
         ctx.builder.CreateStore(newWriteIdx, writeIdxPtr);
         
         // Update Size if needed (max(size, writeIdx))
-        llvm::Value* sizePtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 0);
-        llvm::Value* currentSize = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), sizePtr);
+        llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 0);
+        llvm::Value* const currentSize = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), sizePtr);
         
-        llvm::Value* isLarger = ctx.builder.CreateICmpSGT(newWriteIdx, currentSize);
-        llvm::Value* maxSize = ctx.builder.CreateSelect(isLarger, newWriteIdx, currentSize);
+        llvm::Value* const isLarger = ctx.builder.CreateICmpSGT(newWriteIdx, currentSize);
+        llvm::Value* const maxSize = ctx.builder.CreateSelect(isLarger, newWriteIdx, currentSize);
         ctx.builder.CreateStore(maxSize, sizePtr);
     }
     
@@ -118,25 +118,25 @@ namespace BufferImpl {
         
         // If Class, Consume Version Header first
         if (type->isStructTy()) {
-             llvm::StructType* st = llvm::cast<llvm::StructType>(type);
+             llvm::StructType* const st = llvm::cast<llvm::StructType>(type);
              if (st->hasName() && ctx.classes.count(st->getName().str())) {
                   read(ctx, bufPtr, ctx.builder.getInt64Ty());
              }
         }
 
-        llvm::StructType* bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
+        llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
         
         // Get Read Index
-        llvm::Value* readIdxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 2);
-        llvm::Value* readIdx = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), readIdxPtr);
+        llvm::Value* const readIdxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 2);
+        llvm::Value* const readIdx = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), readIdxPtr);
         // spec/11 §Exception Behaviour: reading past the written data raises BufferUnderflowException.
         {
-            llvm::Function* pf = ctx.builder.GetInsertBlock()->getParent();
+            llvm::Function* const pf = ctx.builder.GetInsertBlock()->getParent();
             if (!(pf->hasInternalLinkage() && pf->getName().starts_with("__aiml_"))) {
-                uint64_t rsz = ctx.module().getDataLayout().getTypeAllocSize(type);
-                llvm::Value* sizeV = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
+                const uint64_t rsz = ctx.module().getDataLayout().getTypeAllocSize(type);
+                llvm::Value* const sizeV = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
                                          ctx.builder.CreateStructGEP(bufType, bufPtr, 0), "buf_size");
-                llvm::Value* under = ctx.builder.CreateICmpSGT(
+                llvm::Value* const under = ctx.builder.CreateICmpSGT(
                     ctx.builder.CreateAdd(readIdx, ctx.builder.getInt32((uint32_t)rsz)), sizeV, "buf_under");
                 AIML::AST::aimlEmitThrowIf(ctx, under, "BufferUnderflowException",
                     ctx.builder.CreateGlobalString("buffer read past the written data", "buf_under_msg"));
@@ -144,14 +144,14 @@ namespace BufferImpl {
         }
         
         // Get Data Pointer
-        llvm::Value* dataPtrPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 4);
-        llvm::Value* dataPtr = ctx.builder.CreateLoad(ctx.builder.getInt8Ty()->getPointerTo(), dataPtrPtr);
+        llvm::Value* const dataPtrPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 4);
+        llvm::Value* const dataPtr = ctx.builder.CreateLoad(ctx.builder.getInt8Ty()->getPointerTo(), dataPtrPtr);
         
         // Offset
-        llvm::Value* currentPtr = ctx.builder.CreateInBoundsGEP(ctx.builder.getInt8Ty(), dataPtr, readIdx);
+        llvm::Value* const currentPtr = ctx.builder.CreateInBoundsGEP(ctx.builder.getInt8Ty(), dataPtr, readIdx);
         
         // Bitcast and Load
-        llvm::Value* castPtr = ctx.builder.CreateBitCast(currentPtr, type->getPointerTo());
+        llvm::Value* const castPtr = ctx.builder.CreateBitCast(currentPtr, type->getPointerTo());
         
         llvm::Value* val = nullptr;
         if (type->isPointerTy()) {
@@ -165,23 +165,23 @@ namespace BufferImpl {
         
         // Update Read Index
         const llvm::DataLayout& dl = ctx.module().getDataLayout();
-        uint64_t typeSize = dl.getTypeAllocSize(type);
-        llvm::Value* newReadIdx = ctx.builder.CreateAdd(readIdx, ctx.builder.getInt32(typeSize));
+        const uint64_t typeSize = dl.getTypeAllocSize(type);
+        llvm::Value* const newReadIdx = ctx.builder.CreateAdd(readIdx, ctx.builder.getInt32(typeSize));
         ctx.builder.CreateStore(newReadIdx, readIdxPtr);
         
         return val;
     }
 
     inline void seek(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Value* pos, bool isRead) {
-        llvm::StructType* bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
-        int index = isRead ? 2 : 3;
-        llvm::Value* idxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, index);
+        llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
+        const int index = isRead ? 2 : 3;
+        llvm::Value* const idxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, index);
         ctx.builder.CreateStore(pos, idxPtr);
     }
     
     inline void reset(CompilerContext& ctx, llvm::Value* bufPtr) {
-        llvm::StructType* bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
-        llvm::Value* zero = ctx.builder.getInt32(0);
+        llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
+        llvm::Value* const zero = ctx.builder.getInt32(0);
         ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 0)); // size
         ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 2)); // read
         ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 3)); // write
@@ -198,7 +198,7 @@ namespace BufferImpl {
              return read(ctx, bufPtr, type);
         }
         
-        llvm::StructType* structTy = llvm::cast<llvm::StructType>(type);
+        llvm::StructType* const structTy = llvm::cast<llvm::StructType>(type);
         std::string className;
         if (structTy->hasName()) { className = structTy->getName().str(); }
         
@@ -231,7 +231,7 @@ namespace BufferImpl {
              // Migration: read old buffer. Old buffer was written with `buffer.write`. So it HAS header.
              // So we should ALWAYS read the header to advance pointer?
              // But if we override it, we ignore the read value.
-             llvm::Value* fileVer = read(ctx, bufPtr, ctx.builder.getInt64Ty());
+             llvm::Value* const fileVer = read(ctx, bufPtr, ctx.builder.getInt64Ty());
              // if explicitVersion, use it. Else use fileVer.
              
              // Wait, if explicitVersion provided, maybe we shouldn't read?
@@ -244,7 +244,7 @@ namespace BufferImpl {
         }
         
         auto& classInfo = ctx.classes[className];
-        llvm::Value* alloca = ctx.createEntryAlloca(type, "read_obj");
+        llvm::Value* const alloca = ctx.createEntryAlloca(type, "read_obj");
         
         // Initialize with Defaults
         for(auto& [memName, member] : classInfo.members) {
@@ -255,7 +255,7 @@ namespace BufferImpl {
                  initVal = llvm::Constant::getNullValue(member.type);
              }
              if (initVal) {
-                 llvm::Value* memPtr = ctx.builder.CreateStructGEP(type, alloca, member.index);
+                 llvm::Value* const memPtr = ctx.builder.CreateStructGEP(type, alloca, member.index);
                  ctx.builder.CreateStore(initVal, memPtr);
              }
         }
@@ -270,17 +270,17 @@ namespace BufferImpl {
         
         for (const auto* member : sortedMembers) {
              // Verify version
-             llvm::Function* func = ctx.builder.GetInsertBlock()->getParent();
-             llvm::BasicBlock* readBlock = llvm::BasicBlock::Create(ctx.context, "ver_read", func);
-             llvm::BasicBlock* skipBlock = llvm::BasicBlock::Create(ctx.context, "ver_skip", func);
+             llvm::Function* const func = ctx.builder.GetInsertBlock()->getParent();
+             llvm::BasicBlock* const readBlock = llvm::BasicBlock::Create(ctx.context, "ver_read", func);
+             llvm::BasicBlock* const skipBlock = llvm::BasicBlock::Create(ctx.context, "ver_skip", func);
              
              llvm::Value* dataVer64 = dataVersion;
              if (dataVersion->getType()->isIntegerTy(32)) {
                   dataVer64 = ctx.builder.CreateZExt(dataVersion, ctx.builder.getInt64Ty(), "ver_ext");
              }
              
-             llvm::Value* verReq = ctx.builder.getInt64(member->version);
-             llvm::Value* cond = ctx.builder.CreateICmpUGE(dataVer64, verReq); 
+             llvm::Value* const verReq = ctx.builder.getInt64(member->version);
+             llvm::Value* const cond = ctx.builder.CreateICmpUGE(dataVer64, verReq); 
              
              ctx.builder.CreateCondBr(cond, readBlock, skipBlock);
              
@@ -295,7 +295,7 @@ namespace BufferImpl {
                  LOG_ERROR("Failed to read versioned value from buffer for member index: " + std::to_string(member->index));
                  val = llvm::Constant::getNullValue(member->type);
              }
-             llvm::Value* memPtr = ctx.builder.CreateStructGEP(type, alloca, member->index);
+             llvm::Value* const memPtr = ctx.builder.CreateStructGEP(type, alloca, member->index);
              ctx.builder.CreateStore(val, memPtr);
              ctx.builder.CreateBr(skipBlock);
              

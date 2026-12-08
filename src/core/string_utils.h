@@ -11,35 +11,35 @@ namespace StringUtils {
 
     // Emit __aiml_str_concat once per module; subsequent calls just emit a call instruction.
     inline llvm::Value* concat(CompilerContext& ctx, llvm::Value* s1, llvm::Value* s2) {
-        llvm::PointerType* i8Ptr = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::PointerType* const i8Ptr = ctx.builder.getInt8Ty()->getPointerTo();
         // size_t-equivalent: i64 on x86_64, i32 on wasm32. Must match target libc.
-        llvm::Type* sz = ctx.getSizeType();
+        llvm::Type* const sz = ctx.getSizeType();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_str_concat");
         if (!impl) {
-            llvm::Function* strlenFunc    = ctx.getFunction("strlen", sz, {i8Ptr});
-            llvm::Function* strAllocFunc  = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
-            llvm::Function* strcpyFunc    = ctx.getFunction("strcpy", i8Ptr, {i8Ptr, i8Ptr});
-            llvm::Function* strcatFunc    = ctx.getFunction("strcat", i8Ptr, {i8Ptr, i8Ptr});
+            llvm::Function* const strlenFunc    = ctx.getFunction("strlen", sz, {i8Ptr});
+            llvm::Function* const strAllocFunc  = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
+            llvm::Function* const strcpyFunc    = ctx.getFunction("strcpy", i8Ptr, {i8Ptr, i8Ptr});
+            llvm::Function* const strcatFunc    = ctx.getFunction("strcat", i8Ptr, {i8Ptr, i8Ptr});
 
             llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
-            llvm::FunctionType* ft = llvm::FunctionType::get(i8Ptr, {i8Ptr, i8Ptr}, false);
+            llvm::FunctionType* const ft = llvm::FunctionType::get(i8Ptr, {i8Ptr, i8Ptr}, false);
             impl = llvm::Function::Create(ft, llvm::Function::InternalLinkage, "__aiml_str_concat", ctx.module());
             impl->addFnAttr(llvm::Attribute::NoInline);
-            llvm::BasicBlock* entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
+            llvm::BasicBlock* const entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
             ctx.builder.SetInsertPoint(entry);
 
-            llvm::Value* a1 = impl->getArg(0);
-            llvm::Value* a2 = impl->getArg(1);
-            llvm::Value* nullPtr  = llvm::ConstantPointerNull::get(i8Ptr);
-            llvm::Value* emptyStr = ctx.builder.CreateGlobalString("", "empty");
-            llvm::Value* safeS1 = ctx.builder.CreateSelect(ctx.builder.CreateICmpEQ(a1, nullPtr), emptyStr, a1);
-            llvm::Value* safeS2 = ctx.builder.CreateSelect(ctx.builder.CreateICmpEQ(a2, nullPtr), emptyStr, a2);
-            llvm::Value* len1 = ctx.builder.CreateCall(strlenFunc, {safeS1});
-            llvm::Value* len2 = ctx.builder.CreateCall(strlenFunc, {safeS2});
+            llvm::Value* const a1 = impl->getArg(0);
+            llvm::Value* const a2 = impl->getArg(1);
+            llvm::Value* const nullPtr  = llvm::ConstantPointerNull::get(i8Ptr);
+            llvm::Value* const emptyStr = ctx.builder.CreateGlobalString("", "empty");
+            llvm::Value* const safeS1 = ctx.builder.CreateSelect(ctx.builder.CreateICmpEQ(a1, nullPtr), emptyStr, a1);
+            llvm::Value* const safeS2 = ctx.builder.CreateSelect(ctx.builder.CreateICmpEQ(a2, nullPtr), emptyStr, a2);
+            llvm::Value* const len1 = ctx.builder.CreateCall(strlenFunc, {safeS1});
+            llvm::Value* const len2 = ctx.builder.CreateCall(strlenFunc, {safeS2});
             // aiml_str_alloc(len1+len2) — header + (len+1) bytes, refcount=1.
-            llvm::Value* totalLen = ctx.builder.CreateAdd(len1, len2);
-            llvm::Value* newStr = ctx.builder.CreateCall(strAllocFunc, {totalLen});
+            llvm::Value* const totalLen = ctx.builder.CreateAdd(len1, len2);
+            llvm::Value* const newStr = ctx.builder.CreateCall(strAllocFunc, {totalLen});
             ctx.builder.CreateCall(strcpyFunc, {newStr, safeS1});
             ctx.builder.CreateCall(strcatFunc, {newStr, safeS2});
             ctx.builder.CreateRet(newStr);
@@ -51,23 +51,23 @@ namespace StringUtils {
 
     // Emit __aiml_int_to_string once per module.
     inline llvm::Value* intToString(CompilerContext& ctx, llvm::Value* intVal) {
-        llvm::PointerType* i8Ptr = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* sz = ctx.getSizeType();
+        llvm::PointerType* const i8Ptr = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const sz = ctx.getSizeType();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_int_to_string");
         if (!impl) {
-            llvm::Function* strAllocFunc = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
-            llvm::Function* sprintfFunc  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8Ptr, i8Ptr}, true);
+            llvm::Function* const strAllocFunc = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
+            llvm::Function* const sprintfFunc  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8Ptr, i8Ptr}, true);
 
             llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
-            llvm::FunctionType* ft = llvm::FunctionType::get(i8Ptr, {ctx.builder.getInt32Ty()}, false);
+            llvm::FunctionType* const ft = llvm::FunctionType::get(i8Ptr, {ctx.builder.getInt32Ty()}, false);
             impl = llvm::Function::Create(ft, llvm::Function::InternalLinkage, "__aiml_int_to_string", ctx.module());
             impl->addFnAttr(llvm::Attribute::NoInline);
-            llvm::BasicBlock* entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
+            llvm::BasicBlock* const entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
             ctx.builder.SetInsertPoint(entry);
             // Worst case for i32 decimal: 11 chars + \0.  aiml_str_alloc(11) → 11 payload + \0.
-            llvm::Value* buf = ctx.builder.CreateCall(strAllocFunc, {ctx.getSizeConst(11)});
-            llvm::Value* fmt = ctx.builder.CreateGlobalString("%d", "fmt_d");
+            llvm::Value* const buf = ctx.builder.CreateCall(strAllocFunc, {ctx.getSizeConst(11)});
+            llvm::Value* const fmt = ctx.builder.CreateGlobalString("%d", "fmt_d");
             ctx.builder.CreateCall(sprintfFunc, {buf, fmt, impl->getArg(0)});
             ctx.builder.CreateRet(buf);
             ctx.builder.restoreIP(savedIP);
@@ -78,24 +78,24 @@ namespace StringUtils {
 
     // Emit __aiml_int64_to_string once per module.
     inline llvm::Value* int64ToString(CompilerContext& ctx, llvm::Value* intVal) {
-        llvm::PointerType* i8Ptr = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* i64 = ctx.builder.getInt64Ty();  // function arg type — actual i64 value
-        llvm::Type* sz  = ctx.getSizeType();           // size_t for malloc
+        llvm::PointerType* const i8Ptr = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i64 = ctx.builder.getInt64Ty();  // function arg type — actual i64 value
+        llvm::Type* const sz  = ctx.getSizeType();           // size_t for malloc
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_int64_to_string");
         if (!impl) {
-            llvm::Function* strAllocFunc = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
-            llvm::Function* sprintfFunc  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8Ptr, i8Ptr}, true);
+            llvm::Function* const strAllocFunc = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
+            llvm::Function* const sprintfFunc  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8Ptr, i8Ptr}, true);
 
             llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
-            llvm::FunctionType* ft = llvm::FunctionType::get(i8Ptr, {i64}, false);
+            llvm::FunctionType* const ft = llvm::FunctionType::get(i8Ptr, {i64}, false);
             impl = llvm::Function::Create(ft, llvm::Function::InternalLinkage, "__aiml_int64_to_string", ctx.module());
             impl->addFnAttr(llvm::Attribute::NoInline);
-            llvm::BasicBlock* entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
+            llvm::BasicBlock* const entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
             ctx.builder.SetInsertPoint(entry);
             // Worst case for i64 decimal: 20 chars + sign + \0.
-            llvm::Value* buf = ctx.builder.CreateCall(strAllocFunc, {ctx.getSizeConst(23)});
-            llvm::Value* fmt = ctx.builder.CreateGlobalString("%ld", "fmt_ld");
+            llvm::Value* const buf = ctx.builder.CreateCall(strAllocFunc, {ctx.getSizeConst(23)});
+            llvm::Value* const fmt = ctx.builder.CreateGlobalString("%ld", "fmt_ld");
             ctx.builder.CreateCall(sprintfFunc, {buf, fmt, impl->getArg(0)});
             ctx.builder.CreateRet(buf);
             ctx.builder.restoreIP(savedIP);
@@ -105,25 +105,25 @@ namespace StringUtils {
 
     // Emit __aiml_f32_to_string once per module: sprintf(buf, "%.6g", val) -> i8*
     inline llvm::Value* floatToString(CompilerContext& ctx, llvm::Value* floatVal) {
-        llvm::PointerType* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type*        i64  = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
-        llvm::Type*        f32  = ctx.builder.getFloatTy();
+        llvm::PointerType* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type*        const i64  = ctx.builder.getInt64Ty();
+        llvm::Type* const sz  = ctx.getSizeType();
+        llvm::Type*        const f32  = ctx.builder.getFloatTy();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_f32_to_string");
         if (!impl) {
-            llvm::Function* strAllocFn = ctx.getFunction("aiml_str_alloc", i8p, {sz});
-            llvm::Function* sprintfFn  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8p, i8p}, true);
+            llvm::Function* const strAllocFn = ctx.getFunction("aiml_str_alloc", i8p, {sz});
+            llvm::Function* const sprintfFn  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8p, i8p}, true);
             llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
-            llvm::FunctionType* ft = llvm::FunctionType::get(i8p, {f32}, false);
+            llvm::FunctionType* const ft = llvm::FunctionType::get(i8p, {f32}, false);
             impl = llvm::Function::Create(ft, llvm::Function::InternalLinkage, "__aiml_f32_to_string", ctx.module());
             impl->addFnAttr(llvm::Attribute::NoInline);
-            llvm::BasicBlock* entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
+            llvm::BasicBlock* const entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
             ctx.builder.SetInsertPoint(entry);
-            llvm::Value* buf = ctx.builder.CreateCall(strAllocFn, {ctx.getSizeConst(31)});
-            llvm::Value* fmt = ctx.builder.CreateGlobalString("%.6g", "fmt_f32");
+            llvm::Value* const buf = ctx.builder.CreateCall(strAllocFn, {ctx.getSizeConst(31)});
+            llvm::Value* const fmt = ctx.builder.CreateGlobalString("%.6g", "fmt_f32");
             // widen f32 to f64 for vararg sprintf
-            llvm::Value* ext = ctx.builder.CreateFPExt(impl->getArg(0), ctx.builder.getDoubleTy());
+            llvm::Value* const ext = ctx.builder.CreateFPExt(impl->getArg(0), ctx.builder.getDoubleTy());
             ctx.builder.CreateCall(sprintfFn, {buf, fmt, ext});
             ctx.builder.CreateRet(buf);
             ctx.builder.restoreIP(savedIP);
@@ -134,23 +134,23 @@ namespace StringUtils {
 
     // Emit __aiml_f64_to_string once per module: sprintf(buf, "%.15g", val) -> i8*
     inline llvm::Value* doubleToString(CompilerContext& ctx, llvm::Value* dblVal) {
-        llvm::PointerType* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type*        i64 = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
-        llvm::Type*        f64 = ctx.builder.getDoubleTy();
+        llvm::PointerType* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type*        const i64 = ctx.builder.getInt64Ty();
+        llvm::Type* const sz  = ctx.getSizeType();
+        llvm::Type*        const f64 = ctx.builder.getDoubleTy();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_f64_to_string");
         if (!impl) {
-            llvm::Function* strAllocFn = ctx.getFunction("aiml_str_alloc", i8p, {sz});
-            llvm::Function* sprintfFn  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8p, i8p}, true);
+            llvm::Function* const strAllocFn = ctx.getFunction("aiml_str_alloc", i8p, {sz});
+            llvm::Function* const sprintfFn  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8p, i8p}, true);
             llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
-            llvm::FunctionType* ft = llvm::FunctionType::get(i8p, {f64}, false);
+            llvm::FunctionType* const ft = llvm::FunctionType::get(i8p, {f64}, false);
             impl = llvm::Function::Create(ft, llvm::Function::InternalLinkage, "__aiml_f64_to_string", ctx.module());
             impl->addFnAttr(llvm::Attribute::NoInline);
-            llvm::BasicBlock* entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
+            llvm::BasicBlock* const entry = llvm::BasicBlock::Create(ctx.context, "entry", impl);
             ctx.builder.SetInsertPoint(entry);
-            llvm::Value* buf = ctx.builder.CreateCall(strAllocFn, {ctx.getSizeConst(31)});
-            llvm::Value* fmt = ctx.builder.CreateGlobalString("%.15g", "fmt_f64");
+            llvm::Value* const buf = ctx.builder.CreateCall(strAllocFn, {ctx.getSizeConst(31)});
+            llvm::Value* const fmt = ctx.builder.CreateGlobalString("%.15g", "fmt_f64");
             ctx.builder.CreateCall(sprintfFn, {buf, fmt, impl->getArg(0)});
             ctx.builder.CreateRet(buf);
             ctx.builder.restoreIP(savedIP);
@@ -160,9 +160,9 @@ namespace StringUtils {
 
     // bool (i8) -> "true" or "false" via select on a constant
     inline llvm::Value* boolToString(CompilerContext& ctx, llvm::Value* boolVal) {
-        llvm::Value* trueStr  = ctx.builder.CreateGlobalString("true",  "str_true");
-        llvm::Value* falseStr = ctx.builder.CreateGlobalString("false", "str_false");
-        llvm::Value* cond = ctx.builder.CreateICmpNE(boolVal, ctx.builder.getInt8(0), "bool_cond");
+        llvm::Value* const trueStr  = ctx.builder.CreateGlobalString("true",  "str_true");
+        llvm::Value* const falseStr = ctx.builder.CreateGlobalString("false", "str_false");
+        llvm::Value* const cond = ctx.builder.CreateICmpNE(boolVal, ctx.builder.getInt8(0), "bool_cond");
         return ctx.builder.CreateSelect(cond, trueStr, falseStr, "bool_str");
     }
 
@@ -173,7 +173,7 @@ namespace StringUtils {
         LOG_DEBUG("Expanding Expression: " + input);
         
         while (pos < input.length()) {
-            size_t start = input.find("${", pos);
+            const size_t start = input.find("${", pos);
             if (start == std::string::npos) {
                 // No more expressions
                 std::string suffix = input.substr(pos);
@@ -199,11 +199,11 @@ namespace StringUtils {
             // LOG_DEBUG("Scanning from: " + std::to_string(scan));
             
             while (scan < input.length()) {
-                char c = input[scan];
+                const char c = input[scan];
                 
                 if (inString) {
                     if (c == quoteChar) {
-                         bool escaped = (scan > 0 && input[scan-1] == '\\');
+                         const bool escaped = (scan > 0 && input[scan-1] == '\\');
                          if (!escaped) { inString = false; }
                     }
                 } else {
@@ -227,10 +227,10 @@ namespace StringUtils {
             if (found) {
                 std::string content = input.substr(start + 2, scan - (start + 2));
                 // Trim whitespace
-                size_t first = content.find_first_not_of(" \t");
+                const size_t first = content.find_first_not_of(" \t");
                 if (first == std::string::npos) { content = ""; }
                 else {
-                    size_t last = content.find_last_not_of(" \t");
+                    const size_t last = content.find_last_not_of(" \t");
                     content = content.substr(first, (last - first + 1));
                 }
                 
@@ -266,7 +266,7 @@ namespace StringUtils {
                              || val->getType()->isIntegerTy(8)
                              || val->getType()->isIntegerTy(16)) {
                          // bool / i8 / i16 — widen to i32 before converting
-                         llvm::Value* wide = ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty());
+                         llvm::Value* const wide = ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty());
                          varStr = intToString(ctx, wide);
                      } else if (val->getType()->isFloatTy()) {
                          varStr = floatToString(ctx, val);

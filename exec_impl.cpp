@@ -82,11 +82,11 @@ static void cache_fptable_globals() {
         auto ga = [](const char* nm) -> uint64_t {
             return g_active_ee->getGlobalValueAddress(nm);
         };
-        uint64_t cur  = ga("__aiml_fptable_current");
-        uint64_t tbl  = ga("__aiml_fptable");
-        uint64_t vers = ga("__aiml_fptable_versions");
-        uint64_t nms  = ga("__aiml_func_names");
-        uint64_t cnt  = ga("__aiml_func_count");
+        const uint64_t cur  = ga("__aiml_fptable_current");
+        const uint64_t tbl  = ga("__aiml_fptable");
+        const uint64_t vers = ga("__aiml_fptable_versions");
+        const uint64_t nms  = ga("__aiml_func_names");
+        const uint64_t cnt  = ga("__aiml_func_count");
 
         if (!cur) {
             LOG_WARNING("exec_impl: __aiml_fptable_current not found in engine");
@@ -108,7 +108,7 @@ static void cache_fptable_globals() {
             dlsym(RTLD_DEFAULT, "__aiml_fptable_versions"));
         g_func_names       = static_cast<const char**>(
             dlsym(RTLD_DEFAULT, "__aiml_func_names"));
-        int32_t* cnt       = static_cast<int32_t*>(
+        int32_t* const cnt       = static_cast<int32_t*>(
             dlsym(RTLD_DEFAULT, "__aiml_func_count"));
         g_func_count       = cnt ? *cnt : 0;
         if (!g_fptable_current)
@@ -255,7 +255,7 @@ static std::vector<std::string>                   g_lib_sources;
 // although the bundle contained four functions.)  Instead, like
 // aiml_isolated_exec: parse every chunk and put it into ONE sequence.
 static std::string exec_chunks_to_yaml(ExecCode* code) {
-    ExecList* cc = code ? code->code_chunks : nullptr;
+    ExecList* const cc = code ? code->code_chunks : nullptr;
     if (!cc || cc->size == 0) { return std::string(); }
     try {
         YAML::Node seq(YAML::NodeType::Sequence);
@@ -278,14 +278,14 @@ static std::string exec_chunks_to_yaml(ExecCode* code) {
 
 extern "C" int aiml_lib_load(void* raw) {
     if (!raw) { return -2; }
-    ExecCode* code = static_cast<ExecCode*>(raw);
+    ExecCode* const code = static_cast<ExecCode*>(raw);
     std::string src = exec_chunks_to_yaml(code);
     if (src.empty()) {
         LOG_WARNING("aiml_lib_load: empty bundle — nothing to load");
         return 0;
     }
     auto comp = std::make_unique<AIMLCompiler>();
-    int n = comp->compileLibraryAndRegister(src);
+    const int n = comp->compileLibraryAndRegister(src);
     if (n < 0) { return -1; }
     g_lib_compilers.push_back(std::move(comp));
     g_lib_sources.push_back(src);
@@ -296,7 +296,7 @@ extern "C" int aiml_lib_count(void) { return (int)g_lib_sources.size(); }
 
 extern "C" int aiml_isolated_exec(void* raw) {
     if (!raw) { return -2; }
-    ExecCode* code = static_cast<ExecCode*>(raw);
+    ExecCode* const code = static_cast<ExecCode*>(raw);
 
     // ── Source text from the code_chunks (one place: exec_chunks_to_yaml)
     std::string yaml_source = exec_chunks_to_yaml(code);
@@ -331,9 +331,9 @@ extern "C" int aiml_isolated_exec(void* raw) {
              std::to_string(yaml_source.size()) + " bytes)");
 
     // ── Save caller's global context ──────────────────────────────────────────
-    auto* saved_ctx      = g_active_context;
-    auto* saved_ee       = g_active_ee;
-    auto* saved_fptable  = g_fptable_current;
+    auto* const saved_ctx      = g_active_context;
+    auto* const saved_ee       = g_active_ee;
+    auto* const saved_fptable  = g_fptable_current;
 
     // ── Compile + run in isolated AIMLCompiler ────────────────────────────────
     int rc = -1;
@@ -385,16 +385,16 @@ extern "C" int32_t aiml_ctx_exec_code(void* handle, void* raw) {
 
 static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
     if (!handle || !raw) { return -2; }
-    ExecCode* code = static_cast<ExecCode*>(raw);
+    ExecCode* const code = static_cast<ExecCode*>(raw);
     std::string yaml_source = exec_chunks_to_yaml(code);
     if (yaml_source.empty()) {
         LOG_WARNING("aiml_ctx_exec_code: empty bundle — nothing to compile");
         return 0;
     }
 
-    auto* saved_ctx     = g_active_context;
-    auto* saved_ee      = g_active_ee;
-    auto* saved_fptable = g_fptable_current;
+    auto* const saved_ctx     = g_active_context;
+    auto* const saved_ee      = g_active_ee;
+    auto* const saved_fptable = g_fptable_current;
 
     // The handle is a table entry; the instance fetches the table.
     auto* comp = static_cast<AIMLCompiler*>(aiml_ctx_compiler(handle));
@@ -402,7 +402,7 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
         LOG_ERROR("aiml_ctx_exec_code: unknown context handle");
         return -2;
     }
-    int rc = run_entry ? comp->execInContext(yaml_source)
+    const int rc = run_entry ? comp->execInContext(yaml_source)
                        : comp->loadInContext(yaml_source);
     // The context remembers what this bundle defined (F29_2-…f):
     // the CompilerContext itself is discarded with the next bundle.
@@ -420,7 +420,7 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int run_entry) {
 
 extern "C" int aiml_exec_code(void* raw) {
     if (!raw) { return -2; }
-    ExecCode* code = static_cast<ExecCode*>(raw);
+    ExecCode* const code = static_cast<ExecCode*>(raw);
 
     // Isolated context: compile code_chunks in a fresh LLVM engine (no shared state)
     if (code->new_context) {
@@ -552,7 +552,7 @@ extern "C" int aiml_exec_code(void* raw) {
     }
 
     // ── 2. data_chunks: deferred ──────────────────────────────────────────────
-    ExecList* dc = code->data_chunks;
+    ExecList* const dc = code->data_chunks;
     if (dc && dc->size > 0)
         LOG_WARNING("sys.exec: data_chunks execution not yet implemented");
 
@@ -577,15 +577,15 @@ extern "C" int aiml_exec_code(void* raw) {
 
     // Try fptable_current first (covers hot-reload case for both JIT and AOT)
     if (g_fptable_current) {
-        int fidx = aiml_fptable_find(funcName.c_str());
+        const int fidx = aiml_fptable_find(funcName.c_str());
         if (fidx >= 0 && g_fptable_current[fidx]) {
-            llvm::Function* llvmFn = getLlvmFn();
+            llvm::Function* const llvmFn = getLlvmFn();
             if (llvmFn && llvmFn->arg_size() > 0) {
                 LOG_WARNING("sys.exec: start_call '" + funcName +
                             "' requires arguments — skipped");
                 return 0;
             }
-            void* fp = g_fptable_current[fidx];
+            void* const fp = g_fptable_current[fidx];
             if (llvmFn && llvmFn->getReturnType()->isVoidTy()) {
                 ((void(*)())fp)();
                 return 0;
@@ -597,13 +597,13 @@ extern "C" int aiml_exec_code(void* raw) {
     // Fallback: direct engine lookup (JIT, function not in fptable or fptable unavailable)
     if (!g_active_ee) { return -2; }
 
-    uint64_t addr = g_active_ee->getFunctionAddress(funcName);
+    const uint64_t addr = g_active_ee->getFunctionAddress(funcName);
     if (!addr) {
         LOG_ERROR("sys.exec: function not found: " + funcName);
         return -1;
     }
 
-    llvm::Function* llvmFn = getLlvmFn();
+    llvm::Function* const llvmFn = getLlvmFn();
     if (llvmFn && llvmFn->arg_size() > 0) {
         LOG_WARNING("sys.exec: start_call '" + funcName +
                     "' requires arguments — skipped");

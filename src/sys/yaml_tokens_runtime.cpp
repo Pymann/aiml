@@ -27,8 +27,8 @@ struct AimlI32ListRaw { int32_t size; int32_t capacity; int32_t* data; };
 void tok_push(AimlI32ListRaw* l, int32_t v) {
     if (!l) { return; }
     if (l->size >= l->capacity) {
-        int32_t cap = l->capacity > 0 ? l->capacity * 2 : 16;
-        int32_t* nd = (int32_t*)realloc(l->data, (size_t)cap * sizeof(int32_t));
+        const int32_t cap = l->capacity > 0 ? l->capacity * 2 : 16;
+        int32_t* const nd = (int32_t*)realloc(l->data, (size_t)cap * sizeof(int32_t));
         if (!nd) { return; }
         l->data = nd; l->capacity = cap;
     }
@@ -69,7 +69,7 @@ bool scalar_is_keyword(const std::string& s) {
 } // namespace
 
 extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
-    AimlI32ListRaw* out = static_cast<AimlI32ListRaw*>(out_list);
+    AimlI32ListRaw* const out = static_cast<AimlI32ListRaw*>(out_list);
     if (!text || !out) { return 0; }
     const std::string src(text);
     const int32_t n = (int32_t)src.size();
@@ -93,11 +93,11 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
         }
 
         while (p < line_end) {
-            char c = src[(size_t)p];
+            const char c = src[(size_t)p];
             if (c == ' ' || c == '\t') { ++p; continue; }
             if (c == '#') { emit(out, p, line_end - p, kTokComment); p = line_end; break; }
             if (c == '\'' || c == '"') {
-                char q = c; int32_t st = p; ++p;
+                const char q = c; const int32_t st = p; ++p;
                 while (p < line_end) {
                     if (src[(size_t)p] == '\\' && q == '"') { p += 2; continue; }
                     if (src[(size_t)p] == q) { ++p; break; }
@@ -109,7 +109,7 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
                 continue;
             }
             if (c == '&' || c == '*') {
-                int32_t st = p; ++p;
+                const int32_t st = p; ++p;
                 while (p < line_end && !is_punct(src[(size_t)p]) &&
                        src[(size_t)p] != ' ' && src[(size_t)p] != '\t') { ++p; }
                 emit(out, st, p - st, kTokAnchor);
@@ -117,7 +117,7 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
                 continue;
             }
             if (c == '!') {
-                int32_t st = p; ++p;
+                const int32_t st = p; ++p;
                 while (p < line_end && src[(size_t)p] != ' ' && src[(size_t)p] != '\t' &&
                        !is_punct(src[(size_t)p])) { ++p; }
                 emit(out, st, p - st, kTokTag);
@@ -134,7 +134,7 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
             /* Scalar up to the next separator.  The leading '-' of a negative
                number is taken along — otherwise the loop stalls (it is punctuation)
                and the outer loop reads the same character again forever. */
-            int32_t st = p;
+            const int32_t st = p;
             if (neg) { ++p; }
             while (p < line_end && !is_punct(src[(size_t)p]) && src[(size_t)p] != '#') { ++p; }
             int32_t e = p;

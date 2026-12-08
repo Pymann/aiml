@@ -63,7 +63,7 @@ void reap_orphans() {
     std::lock_guard<std::mutex> lock(g_orphan_mtx);
     for (size_t i = 0; i < g_orphans.size();) {
         int st;
-        pid_t r = waitpid(g_orphans[i], &st, WNOHANG);
+        const pid_t r = waitpid(g_orphans[i], &st, WNOHANG);
         if (r == g_orphans[i] || (r < 0 && errno == ECHILD)) { g_orphans.erase(g_orphans.begin() + i); }
         else { ++i; }
     }
@@ -78,8 +78,8 @@ int32_t decode_status(int st) {
 std::vector<std::string> list_strings(void* listPtr) {
     std::vector<std::string> out;
     if (!listPtr) { return out; }
-    auto* l = static_cast<AimlList*>(listPtr);
-    char** data = static_cast<char**>(l->data);
+    auto* const l = static_cast<AimlList*>(listPtr);
+    char** const data = static_cast<char**>(l->data);
     for (int32_t i = 0; i < l->size; ++i) { out.emplace_back(data && data[i] ? data[i] : ""); }
     return out;
 }
@@ -88,9 +88,9 @@ std::vector<std::string> env_strings(void* mapPtr, bool& has_env) {
     std::vector<std::string> out;
     has_env = mapPtr != nullptr;
     if (!mapPtr) { return out; }
-    auto* m = static_cast<AimlMapRaw*>(mapPtr);
-    char** keys = static_cast<char**>(m->keys);
-    char** vals = static_cast<char**>(m->vals);
+    auto* const m = static_cast<AimlMapRaw*>(mapPtr);
+    char** const keys = static_cast<char**>(m->keys);
+    char** const vals = static_cast<char**>(m->vals);
     for (int32_t i = 0; i < m->size; ++i) {
         if (keys && keys[i]) { out.push_back(std::string(keys[i]) + "=" + (vals && vals[i] ? vals[i] : "")); }
     }
@@ -111,10 +111,10 @@ std::string resolve_program(const std::string& prog, const std::vector<std::stri
     if (has_env) {
         for (auto& e : envv) { if (e.rfind("PATH=", 0) == 0) { path = e.substr(5); } }
     }
-    if (path.empty()) { const char* p = getenv("PATH"); path = p ? p : "/usr/bin:/bin"; }
+    if (path.empty()) { const char* const p = getenv("PATH"); path = p ? p : "/usr/bin:/bin"; }
     size_t start = 0;
     while (start <= path.size()) {
-        size_t end = path.find(':', start);
+        const size_t end = path.find(':', start);
         std::string dir = path.substr(start, end == std::string::npos ? std::string::npos : end - start);
         std::string cand = (dir.empty() ? "." : dir) + "/" + prog;
         if (access(cand.c_str(), X_OK) == 0) { return cand; }
@@ -142,13 +142,13 @@ void default_signals_in_child() {   // async-signal-safe
 }
 
 void write_int(int fd, long v) {   // async-signal-safe decimal + "\n"
-    char buf[24]; int n = 0; bool neg = v < 0; unsigned long u = neg ? -v : v;
+    char buf[24]; int n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
     char tmp[24]; int t = 0;
     do { tmp[t++] = (char)('0' + u % 10); u /= 10; } while (u);
     if (neg) { buf[n++] = '-'; }
     while (t) { buf[n++] = tmp[--t]; }
     buf[n++] = '\n';
-    ssize_t w = write(fd, buf, n); (void)w;
+    const ssize_t w = write(fd, buf, n); (void)w;
 }
 
 // Read whatever is available on the open capture pipes (block up to wait_ms on the first poll).
@@ -157,13 +157,13 @@ void drain(ProcessHandle* h, int wait_ms) {
         struct pollfd pf[2]; int idx[2]; int n = 0;
         for (int i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n++] = i; } }
         if (n == 0) { return; }
-        int r = poll(pf, n, wait_ms);
+        const int r = poll(pf, n, wait_ms);
         if (r <= 0) { return; }
         wait_ms = 0;
         for (int k = 0; k < n; ++k) {
             if (!(pf[k].revents & (POLLIN | POLLHUP | POLLERR))) { continue; }
             char buf[8192];
-            ssize_t got = read(pf[k].fd, buf, sizeof(buf));
+            const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
             if (got > 0) { h->bufs[idx[k]].append(buf, (size_t)got); }
             else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; }
         }
@@ -172,7 +172,7 @@ void drain(ProcessHandle* h, int wait_ms) {
 
 bool attached_status(ProcessHandle* h) {   // status file present → finished
     if (h->status_file.empty()) { return false; }
-    FILE* f = fopen(h->status_file.c_str(), "re");
+    FILE* const f = fopen(h->status_file.c_str(), "re");
     if (!f) { return false; }
     int code = -1;
     if (fscanf(f, "%d", &code) != 1) { code = -1; }
@@ -188,7 +188,7 @@ bool pid_alive(pid_t pid) {
 
 void enforce_timeout(ProcessHandle* h) {
     if (h->deadline < 0 || h->finished) { return; }
-    int64_t now = mono_ms();
+    const int64_t now = mono_ms();
     if (now < h->deadline) { return; }
     if (h->term_sent < 0) { kill(h->pid, SIGTERM); h->term_sent = now; h->timed_out = true; }
     else if (now - h->term_sent >= kTermGraceMs) { kill(h->pid, SIGKILL); }
@@ -230,28 +230,28 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     if (prog.empty()) { return nullptr; }
     std::vector<char*> cargv = cvec(argv);
     std::vector<char*> cenv = has_env ? cvec(envv) : std::vector<char*>();
-    char* const* envp = has_env ? cenv.data() : environ;
+    char* const* const envp = has_env ? cenv.data() : environ;
     std::string out_abs = absolute(out_path), err_abs = absolute(err_path), st_abs = absolute(status_file);
     std::string st_tmp = st_abs.empty() ? "" : st_abs + ".tmp";
     int report[2];
     if (pipe2(report, O_CLOEXEC) != 0) { return nullptr; }
 
-    pid_t monitor = fork();
+    const pid_t monitor = fork();
     if (monitor < 0) { close(report[0]); close(report[1]); return nullptr; }
     if (monitor == 0) {
         // ── monitor: own session, keeps none of the parent's descriptors ──
         setsid();
-        int keep = report[1];
+        const int keep = report[1];
         if (keep > 3) { close_range(3, keep - 1, 0); }
         close_range(keep + 1, ~0U, 0);
-        int devnull = open("/dev/null", O_RDWR);
+        const int devnull = open("/dev/null", O_RDWR);
         if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); if (devnull > 2) { close(devnull); } }
-        pid_t job = fork();
+        const pid_t job = fork();
         if (job == 0) {
             setpgid(0, 0);
             default_signals_in_child();
             close(keep);
-            int ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            const int ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
             if (ofd >= 0) { dup2(ofd, 1); if (ofd > 2) { close(ofd); } }
             if (!err_abs.empty()) {
                 if (err_abs == out_abs) { dup2(1, 2); }
@@ -262,7 +262,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
             _exit(127);
         }
         long reported = job > 0 ? (long)job : -1L;
-        ssize_t w = write(keep, &reported, sizeof(reported)); (void)w;
+        const ssize_t w = write(keep, &reported, sizeof(reported)); (void)w;
         close(keep);
         if (job < 0) { _exit(127); }
         setpgid(job, job);
@@ -270,21 +270,21 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         struct timespec start; clock_gettime(CLOCK_MONOTONIC, &start);
         long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000, term_at = -1;
         for (;;) {
-            pid_t r = waitpid(job, &st, timeout >= 0 ? WNOHANG : 0);
+            const pid_t r = waitpid(job, &st, timeout >= 0 ? WNOHANG : 0);
             if (r == job) { break; }
             if (r < 0 && errno != EINTR) { st = 0; break; }
             if (timeout >= 0) {
                 struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
-                long ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
+                const long ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
                 if (term_at < 0 && ms - t0 >= timeout) { kill(-job, SIGTERM); term_at = ms; timed_out = true; }
                 else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { kill(-job, SIGKILL); }
                 struct timespec nap = {0, 10 * 1000 * 1000};
                 nanosleep(&nap, nullptr);
             }
         }
-        int code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
+        const int code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
-            int sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            const int sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
             if (sfd >= 0) { write_int(sfd, code); fsync(sfd); close(sfd); rename(st_tmp.c_str(), st_abs.c_str()); }
         }
         _exit(code & 0xff);
@@ -298,7 +298,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         int st; waitpid(monitor, &st, 0);
         return nullptr;
     }
-    auto* h = new ProcessHandle();
+    auto* const h = new ProcessHandle();
     h->pid = (pid_t)job_pid;
     h->child = monitor;
     h->detached = true;
@@ -349,7 +349,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     std::vector<char*> cargv = cvec(argv);
     std::vector<char*> cenv = has_env ? cvec(envv) : std::vector<char*>();
     pid_t pid = -1;
-    int rc = posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
+    const int rc = posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
     for (int i = 0; i < 2; ++i) { if (pipes[i][1] >= 0) { close(pipes[i][1]); } }
@@ -357,7 +357,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
         for (int i = 0; i < 2; ++i) { if (pipes[i][0] >= 0) { close(pipes[i][0]); } }
         return nullptr;
     }
-    auto* h = new ProcessHandle();
+    auto* const h = new ProcessHandle();
     h->pid = pid;
     h->child = pid;
     h->fds[0] = pipes[0][0];
@@ -413,7 +413,7 @@ extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, 
     std::string cwd_s = cwd ? cwd : "", in_s = stdin_path ? stdin_path : "",
                 out_s = stdout_path ? stdout_path : "",
                 err_s = stderr_path ? stderr_path : "", st_s = status_file ? status_file : "";
-    ProcessHandle* h = detach
+    ProcessHandle* const h = detach
         ? spawn_detached(argv, cwd_s, envv, has_env, timeout, out_s, err_s, st_s)
         : spawn_attached(argv, cwd_s, envv, has_env, timeout, capture != 0, in_s, out_s, err_s);
     if (!h) LOG_DEBUG("[Runtime] sys.exe: spawn failed for " + argv[0]);
@@ -428,7 +428,7 @@ extern "C" void* sys_exe_runtime(void* argvList, char* cwd, void*, bool, int32_t
 }
 
 extern "C" void* aiml_process_attach(int64_t pid, const char* status_file) {
-    auto* h = new ProcessHandle();
+    auto* const h = new ProcessHandle();
     h->pid = (pid_t)pid;
     h->attached = true;
     h->status_file = absolute(status_file ? status_file : "");
@@ -436,14 +436,14 @@ extern "C" void* aiml_process_attach(int64_t pid, const char* status_file) {
 }
 
 extern "C" bool aiml_process_running(void* handle) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h) { return false; }
     drain(h, 0);
     return step(h);
 }
 
 extern "C" int32_t process_wait(void* handle) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h) { return -1; }
     while (step(h)) {
         if (!h->attached && h->deadline < 0 && h->fds[0] < 0 && h->fds[1] < 0) {
@@ -465,32 +465,32 @@ extern "C" int32_t process_wait(void* handle) {
 }
 
 extern "C" void process_kill(void* handle) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h || h->finished || h->pid <= 0) { return; }
     kill(h->detached || h->attached ? -h->pid : h->pid, SIGKILL);
 }
 
 // process.signal(sig): 0 sent, -1 not (finished, unknown process or signal).
 extern "C" int32_t aiml_process_signal(void* handle, int32_t sig) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h || h->finished || h->pid <= 0 || sig <= 0 || sig >= NSIG) { return -1; }
     return kill(h->detached || h->attached ? -h->pid : h->pid, sig) == 0 ? 0 : -1;
 }
 
 extern "C" int64_t aiml_process_pid(void* handle) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     return h ? (int64_t)h->pid : -1;
 }
 
 extern "C" int32_t aiml_process_returncode(void* handle) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     return h && h->finished ? h->returncode : -1;
 }
 
 // Property read: an rc string owned by the handle (like a string field) — readers that keep
 // it incref; the handle drops its reference on refresh and at release.
 extern "C" char* aiml_process_buffer(void* handle, int32_t which) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h || which < 0 || which > 1) { return aiml_str_dup(""); }
     drain(h, 0);
     if (h->cached[which] && h->bufs[which] == h->cached[which]) { return h->cached[which]; }
@@ -500,18 +500,18 @@ extern "C" char* aiml_process_buffer(void* handle, int32_t which) {
 }
 
 extern "C" char* aiml_process_read_line(void* handle, int32_t which) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h || which < 0 || which > 1) { return aiml_str_dup(""); }
     for (;;) {
         std::string& b = h->bufs[which];
-        size_t nl = b.find('\n');
+        const size_t nl = b.find('\n');
         if (nl != std::string::npos) {
-            char* line = aiml_str_dup(b.substr(0, nl).c_str());
+            char* const line = aiml_str_dup(b.substr(0, nl).c_str());
             b.erase(0, nl + 1);
             return line;
         }
         if (h->fds[which] < 0) {
-            char* rest = aiml_str_dup(b.c_str());
+            char* const rest = aiml_str_dup(b.c_str());
             b.clear();
             return rest;
         }
@@ -521,7 +521,7 @@ extern "C" char* aiml_process_read_line(void* handle, int32_t which) {
 }
 
 extern "C" bool aiml_process_eof(void* handle) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h) { return true; }
     drain(h, 0);
     if (step(h)) { return false; }
@@ -530,7 +530,7 @@ extern "C" bool aiml_process_eof(void* handle) {
 }
 
 extern "C" void aiml_process_release(void* handle) {
-    auto* h = static_cast<ProcessHandle*>(handle);
+    auto* const h = static_cast<ProcessHandle*>(handle);
     if (!h) { return; }
     for (int i = 0; i < 2; ++i) {
         if (h->fds[i] >= 0) { close(h->fds[i]); }
@@ -574,13 +574,13 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
     std::string list = names ? names : "";
     size_t start = 0;
     while (start <= list.size()) {
-        size_t comma = list.find(',', start);
+        const size_t comma = list.find(',', start);
         std::string one = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
         size_t a = one.find_first_not_of(" \t"), b = one.find_last_not_of(" \t");
         one = a == std::string::npos ? "" : one.substr(a, b - a + 1);
         if (one.rfind("SIG", 0) == 0) { one = one.substr(3); }
         if (!one.empty()) {
-            int sig = signal_number(one);
+            const int sig = signal_number(one);
             if (!sig) { return -1; }
             sigs.push_back(sig);
         }
@@ -606,9 +606,9 @@ extern "C" int32_t aiml_sys_caught_signal(void) {
 // timeout, an empty list or a caught signal.  Capture pipes are drained and
 // timeouts enforced while waiting; the wait itself is poll(2) on pidfds.
 extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
-    auto* list = static_cast<AimlList*>(listPtr);
+    auto* const list = static_cast<AimlList*>(listPtr);
     if (!list || list->size <= 0) { return -1; }
-    auto** procs = static_cast<ProcessHandle**>(list->data);
+    auto** const procs = static_cast<ProcessHandle**>(list->data);
     const unsigned signals_before = g_signal_count.load();
     const int64_t deadline = timeout_ms < 0 ? -1 : mono_ms() + timeout_ms;
     std::vector<struct pollfd> fds;
@@ -616,7 +616,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
         bool need_ticks = false;          // something no descriptor reports (timeouts, attached jobs)
         fds.clear();
         for (int32_t i = 0; i < list->size; ++i) {
-            ProcessHandle* h = procs[i];
+            ProcessHandle* const h = procs[i];
             if (!h) { continue; }
             drain(h, 0);
             if (!step(h)) { reap_orphans(); return i; }
@@ -629,7 +629,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
         if (g_signal_count.load() != signals_before) { return -1; }
         int wait = -1;
         if (deadline >= 0) {
-            int64_t left = deadline - mono_ms();
+            const int64_t left = deadline - mono_ms();
             if (left <= 0) { return -1; }
             wait = (int)std::min<int64_t>(left, 1 << 30);
         }
@@ -654,12 +654,12 @@ static bool rt_tool_in_path(const std::string& name) {
     if (name.find('/') != std::string::npos) {
         return access(name.c_str(), X_OK) == 0;
     }
-    const char* pathEnv = getenv("PATH");
+    const char* const pathEnv = getenv("PATH");
     if (!pathEnv) { return false; }
     std::string paths(pathEnv);
     size_t from = 0;
     while (from <= paths.size()) {
-        size_t cut = paths.find(':', from);
+        const size_t cut = paths.find(':', from);
         std::string dir = paths.substr(from, cut == std::string::npos ? std::string::npos : cut - from);
         if (!dir.empty()) {
             std::string full = dir + "/" + name;
@@ -674,10 +674,10 @@ static bool rt_tool_in_path(const std::string& name) {
 /* First number of the first output line of `<tool> --version`; -1 = none. */
 static long rt_tool_version(const std::string& tool) {
     std::string cmd = tool + " --version 2>/dev/null";
-    FILE* pipe = popen(cmd.c_str(), "r");
+    FILE* const pipe = popen(cmd.c_str(), "r");
     if (!pipe) { return -1; }
     char line[512] = {0};
-    char* got = fgets(line, sizeof(line), pipe);
+    char* const got = fgets(line, sizeof(line), pipe);
     pclose(pipe);
     if (!got) { return -1; }
     for (const char* p = line; *p; ++p) {
@@ -690,10 +690,10 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
     std::string missing;
     if (!spec || !*spec) { return aiml_str_dup(""); }
     std::string all(spec);
-    bool havePkgConfig = rt_tool_in_path("pkg-config");
+    const bool havePkgConfig = rt_tool_in_path("pkg-config");
     size_t from = 0;
     while (from <= all.size()) {
-        size_t cut = all.find(',', from);
+        const size_t cut = all.find(',', from);
         std::string one = all.substr(from, cut == std::string::npos ? std::string::npos : cut - from);
         if (cut == std::string::npos) { from = all.size() + 1; } else { from = cut + 1; }
         /* trimmen */
@@ -712,7 +712,7 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
             continue;
         }
 
-        size_t ge = one.find(">=");
+        const size_t ge = one.find(">=");
         if (ge == std::string::npos) {
             if (!rt_tool_in_path(one)) { missing += " " + one; }
             continue;
@@ -720,8 +720,8 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
         std::string tool = one.substr(0, ge);
         std::string want = one.substr(ge + 2);
         if (!rt_tool_in_path(tool)) { missing += " " + one; continue; }
-        long have = rt_tool_version(tool);
-        long need = strtol(want.c_str(), nullptr, 10);
+        const long have = rt_tool_version(tool);
+        const long need = strtol(want.c_str(), nullptr, 10);
         if (have < 0) {
             missing += " " + one + "(hat ?)";                  /* F23-42 */
         } else if (have < need) {
@@ -737,7 +737,7 @@ extern "C" const char* aiml_sys_exe_path(void) {
     if (!done) {
         done = true;
 #if defined(__linux__)
-        ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
+        const ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
         path[n > 0 ? n : 0] = '\0';
 #endif
     }

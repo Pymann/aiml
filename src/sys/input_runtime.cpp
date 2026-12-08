@@ -150,7 +150,7 @@ static int key_name_to_glfw(const char* name) {
     if (!name || !*name) { return -1; }
     /* Single letters a-z / A-Z */
     if (name[1] == '\0') {
-        char c = name[0];
+        const char c = name[0];
         if (c >= 'A' && c <= 'Z') { return GLFW_KEY_A + (c - 'A'); }
         if (c >= 'a' && c <= 'z') { return GLFW_KEY_A + (c - 'a'); }
         if (c >= '0' && c <= '9') { return GLFW_KEY_0 + (c - '0'); }
@@ -318,7 +318,7 @@ static bool curr_key_active(const char* name) {
     if (strcmp(name,"Alt")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_ALT] || g_input->curr_keys[GLFW_KEY_RIGHT_ALT];
     }
-    int k = key_name_to_glfw(name);
+    const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return g_input->curr_keys[k] != 0;
 }
@@ -329,7 +329,7 @@ static bool key_latched(const char* name, const uint8_t* latch) {
     if (strcmp(name,"Shift")==0) { return latch[GLFW_KEY_LEFT_SHIFT]   || latch[GLFW_KEY_RIGHT_SHIFT]; }
     if (strcmp(name,"Ctrl")==0)  { return latch[GLFW_KEY_LEFT_CONTROL] || latch[GLFW_KEY_RIGHT_CONTROL]; }
     if (strcmp(name,"Alt")==0)   { return latch[GLFW_KEY_LEFT_ALT]     || latch[GLFW_KEY_RIGHT_ALT]; }
-    int k = key_name_to_glfw(name);
+    const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return latch[k] != 0;
 }
@@ -568,12 +568,12 @@ extern "C" void aiml_input_post_focus_lost(void) {
  * an unknown name, so a scenario checks first (spec/44_9 §3: a typo must turn red). */
 extern "C" int32_t aiml_input_is_key_name(const char* name) {
     if (!name || !*name) { return 0; }
-    int k = key_name_to_glfw(name);
+    const int k = key_name_to_glfw(name);
     return (k >= 0 && k < AIML_MAX_KEYS) ? 1 : 0;
 }
 extern "C" void aiml_input_post_key_down(const char* name) {
     if (!g_input || !name) { return; }
-    int k = key_name_to_glfw(name);
+    const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_down: unknown key name '%s'\n", name);
         return;
@@ -582,7 +582,7 @@ extern "C" void aiml_input_post_key_down(const char* name) {
 }
 extern "C" void aiml_input_post_key_repeat(const char* name) {
     if (!g_input || !name) { return; }
-    int k = key_name_to_glfw(name);
+    const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_repeat: unknown key name '%s'\n", name);
         return;
@@ -591,7 +591,7 @@ extern "C" void aiml_input_post_key_repeat(const char* name) {
 }
 extern "C" void aiml_input_post_key_up(const char* name) {
     if (!g_input || !name) { return; }
-    int k = key_name_to_glfw(name);
+    const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
         fprintf(stderr, "[input] post_key_up: unknown key name '%s'\n", name);
         return;
@@ -622,7 +622,7 @@ extern "C" void aiml_input_post_text(const char* s) {
 /* ── Lifecycle ───────────────────────────────────────────────────────────── */
 
 void aiml_input_init(void* win_handle) {
-    GLFWwindow* glfw = (GLFWwindow*)aiml_engine_glfw_window(win_handle);
+    GLFWwindow* const glfw = (GLFWwindow*)aiml_engine_glfw_window(win_handle);
     if (!glfw) {
         fprintf(stderr, "[input] aiml_input_init: no GLFWwindow available\n");
         return;
@@ -767,7 +767,7 @@ int32_t aiml_input_key_released(const char* k) { return (g_input && key_latched(
  * string when no window/clipboard is available. */
 extern "C" const char* aiml_input_clipboard_get(void) {
     if (!g_input || !g_input->window) { return ""; }
-    const char* s = glfwGetClipboardString(g_input->window);
+    const char* const s = glfwGetClipboardString(g_input->window);
     return s ? s : "";
 }
 extern "C" void aiml_input_clipboard_set(const char* s) {
@@ -781,7 +781,7 @@ static int consume_slot_for(const char* name) {
     if (strcmp(name,"Shift")==0) { return GLFW_KEY_LEFT_SHIFT; }
     if (strcmp(name,"Ctrl")==0)  { return GLFW_KEY_LEFT_CONTROL; }
     if (strcmp(name,"Alt")==0)   { return GLFW_KEY_LEFT_ALT; }
-    int k = key_name_to_glfw(name);
+    const int k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return -1; }
     return k;
 }
@@ -792,7 +792,7 @@ static int consume_slot_for(const char* name) {
 int32_t aiml_input_key_pressed_once(const char* k) {
     if (!g_input) { return 0; }
     if (!key_latched(k, g_input->key_press_latch)) { return 0; }      /* not a rising edge */
-    int slot = consume_slot_for(k);
+    const int slot = consume_slot_for(k);
     if (slot < 0) { return 1; }                       /* edge but unmappable → report, no dedup */
     if (g_input->consumed_press[slot]) { return 0; }  /* already consumed this frame */
     g_input->consumed_press[slot] = 1;

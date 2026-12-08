@@ -38,17 +38,17 @@ static std::string extractTypeName(AIML::AST::Expr* expr) {
 // Emit an unconditional __cxa_throw at the current insert point.
 // The current basic block MUST be terminated after this call.
 static void emitThrow(CompilerContext& ctx, const std::string& excClass) {
-    llvm::PointerType* ptrTy = llvm::PointerType::getUnqual(ctx.context);
+    llvm::PointerType* const ptrTy = llvm::PointerType::getUnqual(ctx.context);
 
     llvm::Function* allocFn = ctx.module().getFunction("__cxa_allocate_exception");
     if (!allocFn) {
-        auto* fty = llvm::FunctionType::get(ptrTy, {ctx.getSizeType()}, false);
+        auto* const fty = llvm::FunctionType::get(ptrTy, {ctx.getSizeType()}, false);
         allocFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage,
             "__cxa_allocate_exception", ctx.module());
     }
     llvm::Function* throwFn = ctx.module().getFunction("__cxa_throw");
     if (!throwFn) {
-        auto* fty = llvm::FunctionType::get(ctx.builder.getVoidTy(), {ptrTy, ptrTy, ptrTy}, false);
+        auto* const fty = llvm::FunctionType::get(ctx.builder.getVoidTy(), {ptrTy, ptrTy, ptrTy}, false);
         throwFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage,
             "__cxa_throw", ctx.module());
     }
@@ -56,7 +56,7 @@ static void emitThrow(CompilerContext& ctx, const std::string& excClass) {
     // spec/61 §9.3 record layout {object, free thunk, type tag}; a runtime throw has
     // no object and no thunk, but it does have a NAME — spec/22 lists the
     // built-in exceptions, and without a tag no `catch` could select them by type.
-    llvm::Value* excAlloc = ctx.builder.CreateCall(allocFn,
+    llvm::Value* const excAlloc = ctx.builder.CreateCall(allocFn,
         {ctx.getSizeConst(ctx.getExcRecordSize())}, "exc_alloc");
     ctx.builder.CreateStore(llvm::ConstantPointerNull::get(ptrTy),
         ctx.excRecordField(excAlloc, 0, "exc_obj_slot"));
@@ -64,13 +64,13 @@ static void emitThrow(CompilerContext& ctx, const std::string& excClass) {
         ctx.excRecordField(excAlloc, 1, "exc_thunk_slot"));
     ctx.builder.CreateStore(ctx.builder.CreateGlobalString(excClass, "builtin_exc_tag"),
         ctx.excRecordField(excAlloc, 2, "exc_tag_slot"));
-    llvm::Value* null = llvm::ConstantPointerNull::get(ptrTy);
-    llvm::Constant* tinfo = ctx.getExcTypeInfo(excClass);
+    llvm::Value* const null = llvm::ConstantPointerNull::get(ptrTy);
+    llvm::Constant* const tinfo = ctx.getExcTypeInfo(excClass);
 
-    llvm::BasicBlock* ud = AIML::AST::aimlUnwindDest(ctx, true);
+    llvm::BasicBlock* const ud = AIML::AST::aimlUnwindDest(ctx, true);
     if (ud) {
-        llvm::Function* fn = ctx.builder.GetInsertBlock()->getParent();
-        llvm::BasicBlock* unreachBB = llvm::BasicBlock::Create(ctx.context, "throw_unreach", fn);
+        llvm::Function* const fn = ctx.builder.GetInsertBlock()->getParent();
+        llvm::BasicBlock* const unreachBB = llvm::BasicBlock::Create(ctx.context, "throw_unreach", fn);
         ctx.builder.CreateInvoke(throwFn, unreachBB, ud, {excAlloc, tinfo, null});
         ctx.builder.SetInsertPoint(unreachBB);
     } else {
@@ -88,17 +88,17 @@ static void emitThrow(CompilerContext& ctx, const std::string& excClass) {
 // on the reason without reading the text.
 static void emitThrowMsg(CompilerContext& ctx, const std::string& excClass,
                          llvm::Value* msgPtr, llvm::Value* codeVal = nullptr) {
-    llvm::PointerType* ptrTy = llvm::PointerType::getUnqual(ctx.context);
+    llvm::PointerType* const ptrTy = llvm::PointerType::getUnqual(ctx.context);
 
     llvm::Function* allocFn = ctx.module().getFunction("__cxa_allocate_exception");
     if (!allocFn) {
-        auto* fty = llvm::FunctionType::get(ptrTy, {ctx.getSizeType()}, false);
+        auto* const fty = llvm::FunctionType::get(ptrTy, {ctx.getSizeType()}, false);
         allocFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage,
             "__cxa_allocate_exception", ctx.module());
     }
     llvm::Function* throwFn = ctx.module().getFunction("__cxa_throw");
     if (!throwFn) {
-        auto* fty = llvm::FunctionType::get(ctx.builder.getVoidTy(), {ptrTy, ptrTy, ptrTy}, false);
+        auto* const fty = llvm::FunctionType::get(ctx.builder.getVoidTy(), {ptrTy, ptrTy, ptrTy}, false);
         throwFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage,
             "__cxa_throw", ctx.module());
     }
@@ -108,12 +108,12 @@ static void emitThrowMsg(CompilerContext& ctx, const std::string& excClass,
     llvm::Value* obj = llvm::ConstantPointerNull::get(ptrTy);
     auto it = ctx.classes.find(excClass);
     if (msgPtr && it != ctx.classes.end()) {
-        if (auto* st = llvm::dyn_cast_or_null<llvm::StructType>(it->second.type)) {
-            uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(st);
+        if (auto* const st = llvm::dyn_cast_or_null<llvm::StructType>(it->second.type)) {
+            const uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(st);
             // size_t, not a fixed i64: on wasm32 the rest of the code declares
             // `malloc(i32)` (ctx.getSizeType()), and a different width
             // makes the whole module invalid.
-            llvm::Function* mallocFn = ctx.getFunction("malloc", ptrTy, {ctx.getSizeType()});
+            llvm::Function* const mallocFn = ctx.getFunction("malloc", ptrTy, {ctx.getSizeType()});
             obj = ctx.builder.CreateCall(mallocFn, {ctx.getSizeConst(sz)}, "exc_obj");
             ctx.builder.CreateStore(msgPtr,
                 ctx.builder.CreateStructGEP(st, obj, 0, "exc_msg_slot"));
@@ -133,20 +133,20 @@ static void emitThrowMsg(CompilerContext& ctx, const std::string& excClass,
                                                ctx.builder.getVoidTy(), {ptrTy}), {msgPtr});
     }
 
-    llvm::Value* excAlloc = ctx.builder.CreateCall(allocFn,
+    llvm::Value* const excAlloc = ctx.builder.CreateCall(allocFn,
         {ctx.getSizeConst(ctx.getExcRecordSize())}, "exc_alloc");
     ctx.builder.CreateStore(obj, ctx.excRecordField(excAlloc, 0, "exc_obj_slot"));
     ctx.builder.CreateStore(llvm::ConstantPointerNull::get(ptrTy),
         ctx.excRecordField(excAlloc, 1, "exc_thunk_slot"));
     ctx.builder.CreateStore(ctx.builder.CreateGlobalString(excClass, "builtin_exc_tag"),
         ctx.excRecordField(excAlloc, 2, "exc_tag_slot"));
-    llvm::Value* null = llvm::ConstantPointerNull::get(ptrTy);
-    llvm::Constant* tinfo = ctx.getExcTypeInfo(excClass);
+    llvm::Value* const null = llvm::ConstantPointerNull::get(ptrTy);
+    llvm::Constant* const tinfo = ctx.getExcTypeInfo(excClass);
 
-    llvm::BasicBlock* ud = AIML::AST::aimlUnwindDest(ctx, true);
+    llvm::BasicBlock* const ud = AIML::AST::aimlUnwindDest(ctx, true);
     if (ud) {
-        llvm::Function* fn = ctx.builder.GetInsertBlock()->getParent();
-        llvm::BasicBlock* unreachBB = llvm::BasicBlock::Create(ctx.context, "throw_unreach", fn);
+        llvm::Function* const fn = ctx.builder.GetInsertBlock()->getParent();
+        llvm::BasicBlock* const unreachBB = llvm::BasicBlock::Create(ctx.context, "throw_unreach", fn);
         ctx.builder.CreateInvoke(throwFn, unreachBB, ud, {excAlloc, tinfo, null});
         ctx.builder.SetInsertPoint(unreachBB);
     } else {
@@ -178,10 +178,10 @@ static llvm::BasicBlock* emitGuardMsgCode(CompilerContext& ctx, llvm::Value* fla
                                           const std::string& continueLabel,
                                           const std::string& excClass,
                                           llvm::Value* msgPtr, llvm::Value* codeVal) {
-    llvm::Function* fn = ctx.builder.GetInsertBlock()->getParent();
-    llvm::Value* isSet = ctx.builder.CreateICmpNE(flag, ctx.builder.getInt8(0), throwLabel + "_cmp");
-    llvm::BasicBlock* throwBB    = llvm::BasicBlock::Create(ctx.context, throwLabel, fn);
-    llvm::BasicBlock* continueBB = llvm::BasicBlock::Create(ctx.context, continueLabel, fn);
+    llvm::Function* const fn = ctx.builder.GetInsertBlock()->getParent();
+    llvm::Value* const isSet = ctx.builder.CreateICmpNE(flag, ctx.builder.getInt8(0), throwLabel + "_cmp");
+    llvm::BasicBlock* const throwBB    = llvm::BasicBlock::Create(ctx.context, throwLabel, fn);
+    llvm::BasicBlock* const continueBB = llvm::BasicBlock::Create(ctx.context, continueLabel, fn);
     ctx.builder.CreateCondBr(isSet, throwBB, continueBB);
     ctx.builder.SetInsertPoint(throwBB);
     emitThrowMsg(ctx, excClass, msgPtr, codeVal);
@@ -203,10 +203,10 @@ static llvm::BasicBlock* emitGuard(CompilerContext& ctx, llvm::Value* flag,
                                     const std::string& throwLabel,
                                     const std::string& continueLabel,
                                     const std::string& excClass) {
-    llvm::Function* fn = ctx.builder.GetInsertBlock()->getParent();
-    llvm::Value* isSet = ctx.builder.CreateICmpNE(flag, ctx.builder.getInt8(0), throwLabel + "_cmp");
-    llvm::BasicBlock* throwBB    = llvm::BasicBlock::Create(ctx.context, throwLabel, fn);
-    llvm::BasicBlock* continueBB = llvm::BasicBlock::Create(ctx.context, continueLabel, fn);
+    llvm::Function* const fn = ctx.builder.GetInsertBlock()->getParent();
+    llvm::Value* const isSet = ctx.builder.CreateICmpNE(flag, ctx.builder.getInt8(0), throwLabel + "_cmp");
+    llvm::BasicBlock* const throwBB    = llvm::BasicBlock::Create(ctx.context, throwLabel, fn);
+    llvm::BasicBlock* const continueBB = llvm::BasicBlock::Create(ctx.context, continueLabel, fn);
     ctx.builder.CreateCondBr(isSet, throwBB, continueBB);
     ctx.builder.SetInsertPoint(throwBB);
     emitThrow(ctx, excClass);
@@ -240,14 +240,14 @@ static llvm::Value* rpcSymbolStorage(CompilerContext& ctx, Symbol* sym) {
                             : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
 }
 static bool rpcModelArg(CompilerContext& ctx, AIML::AST::Expr* expr, RpcModelArg& out) {
-    auto* vx = dynamic_cast<AIML::AST::VariableExpr*>(expr);
+    auto* const vx = dynamic_cast<AIML::AST::VariableExpr*>(expr);
     if (!vx) { return false; }
-    Symbol* sym = rpcLookupSymbol(ctx, vx->name);
+    Symbol* const sym = rpcLookupSymbol(ctx, vx->name);
     if (!sym) { return false; }
     std::string tn = sym->typeName;
     bool indirect = false;
     for (const char* w : {"ptr<", "ref<", "shared<"}) {
-        size_t wl = strlen(w);
+        const size_t wl = strlen(w);
         if (tn.size() > wl && tn.compare(0, wl, w) == 0 && tn.back() == '>') {
             tn = tn.substr(wl, tn.size() - wl - 1); indirect = true; break;
         }
@@ -255,8 +255,8 @@ static bool rpcModelArg(CompilerContext& ctx, AIML::AST::Expr* expr, RpcModelArg
     auto ci = ctx.classes.find(tn);
     if (ci == ctx.classes.end() || !ci->second.serNodesVar || !ci->second.type) { return false; }
     if (!indirect && ctx.isRefcountModel(tn)) { indirect = true; }
-    llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-    llvm::Value* av = rpcSymbolStorage(ctx, sym);
+    llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    llvm::Value* const av = rpcSymbolStorage(ctx, sym);
     out.ptr   = indirect ? ctx.builder.CreateLoad(i8p, av, "rpc_obj") : ctx.builder.CreateBitCast(av, i8p);
     out.nodes = ci->second.serNodesVar;
     out.n     = ctx.builder.getInt32((uint32_t)ci->second.serNodesCount);
@@ -265,9 +265,9 @@ static bool rpcModelArg(CompilerContext& ctx, AIML::AST::Expr* expr, RpcModelArg
     return true;
 }
 static llvm::Value* rpcEventArg(CompilerContext& ctx, AIML::AST::Expr* expr) {
-    auto* vx = dynamic_cast<AIML::AST::VariableExpr*>(expr);
+    auto* const vx = dynamic_cast<AIML::AST::VariableExpr*>(expr);
     if (!vx) { return nullptr; }
-    Symbol* sym = rpcLookupSymbol(ctx, vx->name);
+    Symbol* const sym = rpcLookupSymbol(ctx, vx->name);
     if (!sym || sym->typeName != "rpc_event") { return nullptr; }
     return ctx.builder.CreateBitCast(rpcSymbolStorage(ctx, sym), ctx.builder.getInt8Ty()->getPointerTo());
 }
@@ -280,7 +280,7 @@ static void emitRpcTableRegistration(CompilerContext& ctx, llvm::Value* sess, ll
     std::set<std::string> names;
     std::string c = className;
     for (const char* w : {"ptr<", "ref<", "shared<"}) {
-        size_t wl = strlen(w);
+        const size_t wl = strlen(w);
         if (c.size() > wl && c.compare(0, wl, w) == 0 && c.back() == '>') { c = c.substr(wl, c.size() - wl - 1); break; }
     }
     for (int guard = 0; !c.empty() && guard < 32; ++guard) {
@@ -293,10 +293,10 @@ static void emitRpcTableRegistration(CompilerContext& ctx, llvm::Value* sess, ll
         c = ci->second.parentName;
     }
     if (ents.empty()) { return; }
-    llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-    llvm::Type* i32 = ctx.builder.getInt32Ty();
-    llvm::Type* i64 = ctx.builder.getInt64Ty();
-    llvm::StructType* entTy = llvm::StructType::get(ctx.context, {i8p, i8p, i32, i64, i8p});
+    llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    llvm::Type* const i32 = ctx.builder.getInt32Ty();
+    llvm::Type* const i64 = ctx.builder.getInt64Ty();
+    llvm::StructType* const entTy = llvm::StructType::get(ctx.context, {i8p, i8p, i32, i64, i8p});
     std::vector<llvm::Constant*> rows;
     for (auto* e : ents) {
         auto ai = ctx.classes.find(e->argsModel);
@@ -309,7 +309,7 @@ static void emitRpcTableRegistration(CompilerContext& ctx, llvm::Value* sess, ll
             th = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(), {i8p, i8p}, false),
                                         llvm::Function::ExternalLinkage, e->thunk, ctx.module());
         }
-        uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(ai->second.type);
+        const uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(ai->second.type);
         rows.push_back(llvm::ConstantStruct::get(entTy, {
             ctx.builder.CreateGlobalString(e->method, "rpc_m"),
             llvm::cast<llvm::Constant>(ai->second.serNodesVar),
@@ -318,8 +318,8 @@ static void emitRpcTableRegistration(CompilerContext& ctx, llvm::Value* sess, ll
             th }));
     }
     if (rows.empty()) { return; }
-    auto* arrTy = llvm::ArrayType::get(entTy, rows.size());
-    auto* gv = new llvm::GlobalVariable(ctx.module(), arrTy, true, llvm::GlobalValue::PrivateLinkage,
+    auto* const arrTy = llvm::ArrayType::get(entTy, rows.size());
+    auto* const gv = new llvm::GlobalVariable(ctx.module(), arrTy, true, llvm::GlobalValue::PrivateLinkage,
                                         llvm::ConstantArray::get(arrTy, rows), "__aiml_rpc_table_" + className);
     ctx.builder.CreateCall(
         ctx.getFunction("aiml_mirror_session_set_rpc_table", ctx.builder.getVoidTy(), {i8p, i8p, i8p, i32}),
@@ -332,7 +332,7 @@ static bool mirrorIsPtrLike(const std::string& t) {
 }
 static std::string mirrorInnerType(const std::string& t) {
     for (const char* w : {"ptr<", "ref<", "shared<"}) {
-        size_t wl = strlen(w);
+        const size_t wl = strlen(w);
         if (t.size() > wl && t.compare(0, wl, w) == 0 && t.back() == '>') { return t.substr(wl, t.size() - wl - 1); }
     }
     return t;
@@ -349,12 +349,12 @@ static bool mirrorSyncableType(CompilerContext& ctx, const std::string& tn) {
 // A buffer argument arrives as a loaded {size, cap, rIdx, wIdx, data} struct (local) or as a
 // pointer to it (member / handle): read data pointer and size either way.
 static void bufferArgDataLen(CompilerContext& ctx, llvm::Value* v, llvm::Value*& data, llvm::Value*& len) {
-    llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+    llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     if (v->getType()->isStructTy()) {
         data = ctx.builder.CreateExtractValue(v, {4}, "buf_arg_data");
         len  = ctx.builder.CreateExtractValue(v, {0}, "buf_arg_len");
     } else {
-        llvm::Type* bufTy = ctx.getLLVMType("buffer");
+        llvm::Type* const bufTy = ctx.getLLVMType("buffer");
         data = ctx.builder.CreateLoad(i8p, ctx.builder.CreateStructGEP(bufTy, v, 4), "buf_arg_data");
         len  = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), ctx.builder.CreateStructGEP(bufTy, v, 0), "buf_arg_len");
     }
@@ -393,7 +393,7 @@ static llvm::Value* argOrEmpty(CompilerContext& ctx, const std::vector<IRValue*>
 static llvm::Value* bufferArgAddress(CompilerContext& ctx, llvm::Value* v) {
     if (v->getType()->isPointerTy()) { return v; }
     if (auto* load = llvm::dyn_cast<llvm::LoadInst>(v)) { return load->getPointerOperand(); }
-    auto* tmp = ctx.createEntryAlloca(ctx.getLLVMType("buffer"), "buf_arg_tmp");
+    auto* const tmp = ctx.createEntryAlloca(ctx.getLLVMType("buffer"), "buf_arg_tmp");
     ctx.builder.CreateStore(v, tmp);
     return tmp;
 }
@@ -401,7 +401,7 @@ static llvm::Value* bufferArgAddress(CompilerContext& ctx, llvm::Value* v) {
 // spec/43_5 call lowering. sig chars: i=i32 (bool too), f=f32, p=pointer/string/handle,
 // b=buffer (address). ret: v=void, i=i32, p=pointer, B=owned heap buffer -> buffer value.
 static llvm::Value* gl43Arg(CompilerContext& ctx, llvm::Value* v, char k) {
-    auto* i32 = ctx.builder.getInt32Ty();
+    auto* const i32 = ctx.builder.getInt32Ty();
     if (k == 'i') {
         if (v->getType()->isIntegerTy(1) || v->getType()->isIntegerTy(8)) { return ctx.builder.CreateZExt(v, i32); }
         return ctx.builder.CreateSExtOrTrunc(v, i32);
@@ -411,7 +411,7 @@ static llvm::Value* gl43Arg(CompilerContext& ctx, llvm::Value* v, char k) {
         return v->getType()->isFloatTy() ? v : ctx.builder.CreateFPCast(v, ctx.builder.getFloatTy());
     }
     if (k == 'b' && !v->getType()->isPointerTy()) {
-        auto* a = ctx.createEntryAlloca(ctx.getLLVMType("buffer"), "gl43_buf_in");
+        auto* const a = ctx.createEntryAlloca(ctx.getLLVMType("buffer"), "gl43_buf_in");
         ctx.builder.CreateStore(v, a);
         return a;
     }
@@ -436,14 +436,14 @@ static IRValue* gl43Emit(CompilerContext& ctx, const char* cName, const std::str
                          std::vector<llvm::Value*> vals) {
     std::vector<llvm::Type*> tys;
     for (char k : sig) { tys.push_back(gl43Ty(ctx, k)); }
-    llvm::Value* r = ctx.builder.CreateCall(ctx.getFunction(cName, gl43Ty(ctx, ret == 'B' ? 'p' : ret), tys), vals);
+    llvm::Value* const r = ctx.builder.CreateCall(ctx.getFunction(cName, gl43Ty(ctx, ret == 'B' ? 'p' : ret), tys), vals);
     if (ret == 'v') { return nullptr; }
     if (ret == 'z') { return ctx.ir_gen->wrap(ctx.builder.CreateICmpNE(r, ctx.builder.getInt32(0), "gl43_bool")); }
     if (ret == 'B') {
-        auto* p   = llvm::PointerType::get(ctx.context, 0);
-        auto* bt  = ctx.getLLVMType("buffer");
-        uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(bt);
-        llvm::Value* out = ctx.memV3
+        auto* const p   = llvm::PointerType::get(ctx.context, 0);
+        auto* const bt  = ctx.getLLVMType("buffer");
+        const uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(bt);
+        llvm::Value* const out = ctx.memV3
             ? static_cast<llvm::Value*>(ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_new", p, {}), {}, "gl43_buf_h"))
             : static_cast<llvm::Value*>(ctx.createEntryAlloca(bt, "gl43_buf"));
         ctx.builder.CreateCall(ctx.getFunction("memcpy", p, {p, p, ctx.getSizeType()}),
@@ -461,7 +461,7 @@ static bool glVfxCall(const char* name) {
         || std::string(name) == "aiml_gl_draw_elements_instanced";
 }
 static bool glVfxArg(CompilerContext& ctx, llvm::Value* value, char kind, const char* name) {
-    bool ok = value && ((kind == 'i' && value->getType()->isIntegerTy(32))
+    const bool ok = value && ((kind == 'i' && value->getType()->isIntegerTy(32))
         || (kind == 'p' && value->getType()->isPointerTy())
         || (kind == 'b' && (value->getType()->isPointerTy() || value->getType() == ctx.getLLVMType("buffer"))));
     if (!ok) LOG_ERROR(ctx.fmtLoc() + std::string(name) + ": invalid argument type (expected "
@@ -553,7 +553,7 @@ void registerBuiltins(CompilerContext& ctx) {
     // work via resolveProperty's GEP path. Must be registered before db namespace.
     // -----------------------------------------------------------------------
     {
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::StructType* vrTy = llvm::StructType::getTypeByName(ctx.context, "VecResult");
         if (!vrTy) {
             vrTy = llvm::StructType::create(ctx.context,
@@ -584,8 +584,8 @@ void registerBuiltins(CompilerContext& ctx) {
     // Layout: { i32 pretty, ptr indent, ptr newline, i32 bare, i32 skip_empty }
     // -----------------------------------------------------------------------
     {
-        llvm::Type* i32 = ctx.builder.getInt32Ty();
-        llvm::Type* p   = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const i32 = ctx.builder.getInt32Ty();
+        llvm::Type* const p   = llvm::PointerType::get(ctx.context, 0);
         llvm::StructType* jsTy = llvm::StructType::getTypeByName(ctx.context, "JsonStyle");
         if (!jsTy) {
             jsTy = llvm::StructType::create(ctx.context, {i32, p, p, i32, i32}, "JsonStyle");
@@ -619,10 +619,10 @@ void registerBuiltins(CompilerContext& ctx) {
     // Layout: { ptr name, i64 size, i64 compressed_size, i32 is_dir, i32 crc32, i32 method, i32 _pad }
     // -----------------------------------------------------------------------
     {
-        llvm::Type* p   = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
-        llvm::Type* i32 = ctx.builder.getInt32Ty();
+        llvm::Type* const p   = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const i64 = ctx.builder.getInt64Ty();
+        llvm::Type* const sz  = ctx.getSizeType();
+        llvm::Type* const i32 = ctx.builder.getInt32Ty();
         llvm::StructType* zeTy = llvm::StructType::getTypeByName(ctx.context, "zip_entry");
         if (!zeTy) { zeTy = llvm::StructType::create(ctx.context, {p, i64, i64, i32, i32, i32, i32}, "zip_entry"); }
 
@@ -650,10 +650,10 @@ void registerBuiltins(CompilerContext& ctx) {
     // Layout: { ptr name, i64 size, i32 is_dir, i32 mode }
     // -----------------------------------------------------------------------
     {
-        llvm::Type* p   = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
-        llvm::Type* i32 = ctx.builder.getInt32Ty();
+        llvm::Type* const p   = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const i64 = ctx.builder.getInt64Ty();
+        llvm::Type* const sz  = ctx.getSizeType();
+        llvm::Type* const i32 = ctx.builder.getInt32Ty();
         llvm::StructType* teTy = llvm::StructType::getTypeByName(ctx.context, "tar_entry");
         if (!teTy) { teTy = llvm::StructType::create(ctx.context, {p, i64, i32, i32}, "tar_entry"); }
 
@@ -686,8 +686,8 @@ void registerBuiltins(CompilerContext& ctx) {
     // and friends — because only the archive can answer them anyway.
     // -----------------------------------------------------------------------
     {
-        llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* i8  = ctx.builder.getInt8Ty();
+        llvm::Type* const i64 = ctx.builder.getInt64Ty();
+        llvm::Type* const i8  = ctx.builder.getInt8Ty();
         llvm::StructType* zeTy = llvm::StructType::getTypeByName(ctx.context, "zim_entry");
         if (!zeTy) { zeTy = llvm::StructType::create(ctx.context, {i64, i64, i64, i8, i8}, "zim_entry"); }
 
@@ -1879,9 +1879,9 @@ void registerBuiltins(CompilerContext& ctx) {
     // -----------------------------------------------------------------------
     auto& storage = ctx.namespaces["storage"];
     {
-        auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        auto* i32 = ctx.builder.getInt32Ty();
-        auto* vd  = ctx.builder.getVoidTy();
+        auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        auto* const i32 = ctx.builder.getInt32Ty();
+        auto* const vd  = ctx.builder.getVoidTy();
 
         // spec/71 §3: get(k) / get(k, d) — a missing key is d, else null; never throws.
         storage.builtinFuncs["get"] = [i8p](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
@@ -2866,9 +2866,9 @@ void registerBuiltins(CompilerContext& ctx) {
     // are preserved.
     // -----------------------------------------------------------------------
     {
-        auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        auto* i32 = ctx.builder.getInt32Ty();
-        auto* vd  = ctx.builder.getVoidTy();
+        auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        auto* const i32 = ctx.builder.getInt32Ty();
+        auto* const vd  = ctx.builder.getVoidTy();
 
         // Helper lambdas: method with (string) / (i32) / (handle) / () signature.
         // An argument that could not be compiled is nullptr — the
@@ -3269,8 +3269,8 @@ void registerBuiltins(CompilerContext& ctx) {
         // spec/62 §13.1: StepRun — what the observer gets.
         // The layout MUST match AimlStepRun in pipeline_runtime.h.
         {
-            auto* pTy  = llvm::PointerType::get(ctx.context, 0);
-            auto* i32t = ctx.builder.getInt32Ty();
+            auto* const pTy  = llvm::PointerType::get(ctx.context, 0);
+            auto* const i32t = ctx.builder.getInt32Ty();
             llvm::StructType* srTy = llvm::StructType::getTypeByName(ctx.context, "StepRun");
             if (!srTy) { srTy = llvm::StructType::create(ctx.context,
                 {pTy, pTy, pTy, i32t, i32t, i32t}, "StepRun"); }
@@ -3394,10 +3394,10 @@ void registerBuiltins(CompilerContext& ctx) {
         pi.name      = "path";
         pi.isBuiltin = true;
 
-        llvm::Type* i8p_ty = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-        llvm::Type* i32_ty = llvm::Type::getInt32Ty(ctx.context);
-        llvm::Type* i8_ty  = llvm::Type::getInt8Ty(ctx.context);
-        llvm::Type* i64_ty = llvm::Type::getInt64Ty(ctx.context);
+        llvm::Type* const i8p_ty = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+        llvm::Type* const i32_ty = llvm::Type::getInt32Ty(ctx.context);
+        llvm::Type* const i8_ty  = llvm::Type::getInt8Ty(ctx.context);
+        llvm::Type* const i64_ty = llvm::Type::getInt64Ty(ctx.context);
 
         // Helper: load i8* from the alloca
         auto loadPath = [](CompilerContext& ctx, llvm::Value* alloca) -> llvm::Value* {
@@ -3994,9 +3994,9 @@ void registerBuiltins(CompilerContext& ctx) {
     // ── net namespace ────────────────────────────────────────────────────────
     {
         auto& net = ctx.namespaces["net"];
-        llvm::Type* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* i32  = ctx.builder.getInt32Ty();
-        llvm::Type* ptrTy = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i32  = ctx.builder.getInt32Ty();
+        llvm::Type* const ptrTy = llvm::PointerType::get(ctx.context, 0);
 
         // net.socket(proto) → socket_handle (i8*)
         net.builtinFuncs["socket"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
@@ -4249,9 +4249,9 @@ void registerBuiltins(CompilerContext& ctx) {
     // ── tls namespace ─────────────────────────────────────────────────────────
     {
         auto& tls = ctx.namespaces["tls"];
-        llvm::Type* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* i32  = ctx.builder.getInt32Ty();
-        llvm::Type* ptrTy = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i32  = ctx.builder.getInt32Ty();
+        llvm::Type* const ptrTy = llvm::PointerType::get(ctx.context, 0);
 
         // tls.socket() → tls_socket_handle (i8*)
         tls.builtinFuncs["socket"] = [](CompilerContext& ctx, const std::vector<IRValue*>&) -> IRValue* {
@@ -5257,9 +5257,9 @@ void registerBuiltins(CompilerContext& ctx) {
     // ── ws namespace ──────────────────────────────────────────────────────────
     {
         auto& ws = ctx.namespaces["ws"];
-        llvm::Type* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* i32  = ctx.builder.getInt32Ty();
-        llvm::Type* ptrTy = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i32  = ctx.builder.getInt32Ty();
+        llvm::Type* const ptrTy = llvm::PointerType::get(ctx.context, 0);
 
         // ws.connect(host, port, path) → ws_handle
         ws.builtinFuncs["connect"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
@@ -5432,8 +5432,8 @@ void registerBuiltins(CompilerContext& ctx) {
     // ── wss namespace ─────────────────────────────────────────────────────────
     {
         auto& wss = ctx.namespaces["wss"];
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* i32 = ctx.builder.getInt32Ty();
+        llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i32 = ctx.builder.getInt32Ty();
 
         // wss.connect(host, port, path) → ws_handle  (TLS)
         wss.builtinFuncs["connect"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
@@ -5487,8 +5487,8 @@ void registerBuiltins(CompilerContext& ctx) {
         // clear message instead of a link error on every build.
         {
             auto& netfs = ctx.namespaces["netfs"];
-            auto* i8p   = ctx.builder.getInt8Ty()->getPointerTo();
-            auto* i32t  = ctx.builder.getInt32Ty();
+            auto* const i8p   = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* const i32t  = ctx.builder.getInt32Ty();
             netfs.builtinFuncs["available"] =
                 [](CompilerContext& ctx, const std::vector<IRValue*>&) -> IRValue* {
                     return ctx.ir_gen->wrap(ctx.builder.CreateCall(
@@ -6058,7 +6058,7 @@ void registerBuiltins(CompilerContext& ctx) {
         llvm::Type* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* i32t = ctx.builder.getInt32Ty();
         llvm::Type* i8t  = ctx.builder.getInt8Ty();
-        llvm::Type* voidT = ctx.builder.getVoidTy();
+        llvm::Type* const voidT = ctx.builder.getVoidTy();
 
         // Helper: call a void* → i8* C function with a base ptr
         auto callGet = [&](const char* fnName, llvm::Value* base) -> IRValue* {
@@ -6957,17 +6957,17 @@ void registerBuiltins(CompilerContext& ctx) {
     {
         llvm::Type* f32  = llvm::Type::getFloatTy(ctx.context);
         llvm::Type* i32  = llvm::Type::getInt32Ty(ctx.context);
-        llvm::Type* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* voidT = ctx.builder.getVoidTy();
 
         // Ensure struct types exist (getLLVMType has the same logic, call it to be safe)
         llvm::StructType* vec2Ty  = static_cast<llvm::StructType*>(ctx.getLLVMType("vec2"));
         llvm::StructType* vec3Ty  = static_cast<llvm::StructType*>(ctx.getLLVMType("vec3"));
-        llvm::StructType* vec4Ty  = static_cast<llvm::StructType*>(ctx.getLLVMType("vec4"));
+        llvm::StructType* const vec4Ty  = static_cast<llvm::StructType*>(ctx.getLLVMType("vec4"));
         llvm::StructType* quatTy  = static_cast<llvm::StructType*>(ctx.getLLVMType("quat"));
         llvm::StructType* mat4Ty  = static_cast<llvm::StructType*>(ctx.getLLVMType("mat4"));
-        llvm::StructType* ivec2Ty = static_cast<llvm::StructType*>(ctx.getLLVMType("ivec2"));
-        llvm::StructType* ivec3Ty = static_cast<llvm::StructType*>(ctx.getLLVMType("ivec3"));
+        llvm::StructType* const ivec2Ty = static_cast<llvm::StructType*>(ctx.getLLVMType("ivec2"));
+        llvm::StructType* const ivec3Ty = static_cast<llvm::StructType*>(ctx.getLLVMType("ivec3"));
 
         // ── Helper lambdas ────────────────────────────────────────────────
 
@@ -7006,13 +7006,13 @@ void registerBuiltins(CompilerContext& ctx) {
         };
 
         // Pointer types (opaque for passing structs by reference)
-        llvm::Type* pVec2  = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* pVec3  = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* pVec4  = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* pQuat  = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* pMat4  = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* pIVec2 = llvm::PointerType::get(ctx.context, 0);
-        llvm::Type* pIVec3 = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const pVec2  = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const pVec3  = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const pVec4  = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const pQuat  = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const pMat4  = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const pIVec2 = llvm::PointerType::get(ctx.context, 0);
+        llvm::Type* const pIVec3 = llvm::PointerType::get(ctx.context, 0);
         (void)pVec2; (void)pVec3; (void)pVec4; (void)pQuat; (void)pMat4;
         (void)pIVec2; (void)pIVec3;
 
@@ -8032,7 +8032,7 @@ void registerBuiltins(CompilerContext& ctx) {
     // -----------------------------------------------------------------------
     {
         auto& hash = ctx.namespaces["hash"];
-        auto* i32t = ctx.builder.getInt32Ty();
+        auto* const i32t = ctx.builder.getInt32Ty();
 
         /* Helper: declare or get (ptr→ptr) function for 1-arg hash functions */
         auto declHash1 = [&](const char* name) -> llvm::Function* {
@@ -8212,26 +8212,26 @@ void registerBuiltins(CompilerContext& ctx) {
         struct BytesHelp {
             // (data ptr, i32 len) of argument i — buffer or string.
             static std::pair<llvm::Value*, llvm::Value*> view(CompilerContext& ctx, const std::vector<IRValue*>& args, size_t i) {
-                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* const i32 = ctx.builder.getInt32Ty();
                 if (args.size() <= i || !args[i]) {
                     return { llvm::Constant::getNullValue(i8p), ctx.builder.getInt32(0) };
                 }
-                llvm::Value* a = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
+                llvm::Value* const a = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
                 if (a->getType() == ctx.getLLVMType("buffer")) {
                     return { ctx.builder.CreateExtractValue(a, {4}, "bytes_data"),
                              ctx.builder.CreateExtractValue(a, {0}, "bytes_len") };
                 }
                 if (a->getType()->isPointerTy()) {
-                    llvm::Value* n = ctx.builder.CreateCall(ctx.getFunction("strlen", ctx.getSizeType(), {i8p}), {a});
+                    llvm::Value* const n = ctx.builder.CreateCall(ctx.getFunction("strlen", ctx.getSizeType(), {i8p}), {a});
                     return { a, ctx.builder.CreateTrunc(n, i32, "str_len") };
                 }
                 return { llvm::Constant::getNullValue(i8p), ctx.builder.getInt32(0) };
             }
             static llvm::Value* i64arg(CompilerContext& ctx, const std::vector<IRValue*>& args, size_t i, int64_t dflt) {
-                llvm::Type* i64 = ctx.builder.getInt64Ty();
+                llvm::Type* const i64 = ctx.builder.getInt64Ty();
                 if (args.size() <= i || !args[i]) { return ctx.builder.getInt64(dflt); }
-                llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
+                llvm::Value* const v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
                 if (v->getType()->isIntegerTy()) { return ctx.builder.CreateSExtOrTrunc(v, i64); }
                 if (v->getType()->isFloatingPointTy()) { return ctx.builder.CreateFPToSI(v, i64); }
                 return ctx.builder.getInt64(dflt);
@@ -8241,11 +8241,11 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             // Moves a runtime header into a buffer value (memV3: owned handle).
             static IRValue* buf(CompilerContext& ctx, llvm::Value* hdr) {
-                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-                llvm::Type* bt  = ctx.getLLVMType("buffer");
-                llvm::Function* mcf = ctx.getFunction("memcpy", i8p, {i8p, i8p, ctx.getSizeType()});
-                llvm::Function* frf = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
-                uint64_t szBytes = ctx.module().getDataLayout().getTypeAllocSize(bt);
+                llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* const bt  = ctx.getLLVMType("buffer");
+                llvm::Function* const mcf = ctx.getFunction("memcpy", i8p, {i8p, i8p, ctx.getSizeType()});
+                llvm::Function* const frf = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
+                const uint64_t szBytes = ctx.module().getDataLayout().getTypeAllocSize(bt);
                 llvm::Value* out;
                 if (ctx.memV3) {
                     out = ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_new", i8p, {}), {}, "bytes_buf_h");
@@ -8422,7 +8422,7 @@ void registerBuiltins(CompilerContext& ctx) {
         struct FsHelp {
             static llvm::Value* cstr(CompilerContext& ctx, const std::vector<IRValue*>& args, size_t i) {
                 if (args.size() > i && args[i]) {
-                    llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
+                    llvm::Value* const v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]));
                     if (v->getType()->isPointerTy()) { return v; }
                 }
                 return ctx.builder.CreateGlobalString("");
@@ -10451,14 +10451,14 @@ void registerBuiltins(CompilerContext& ctx) {
         }
 
         auto& eng = ctx.namespaces["engine"];
-        auto* p   = llvm::PointerType::get(ctx.context, 0);
-        auto* i32 = ctx.builder.getInt32Ty();
-        auto* f32 = ctx.builder.getFloatTy();
-        auto* f64 = ctx.builder.getDoubleTy();
-        auto* i64 = ctx.builder.getInt64Ty();
-        auto* vd  = ctx.builder.getVoidTy();
-        auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
+        auto* const p   = llvm::PointerType::get(ctx.context, 0);
+        auto* const i32 = ctx.builder.getInt32Ty();
+        auto* const f32 = ctx.builder.getFloatTy();
+        auto* const f64 = ctx.builder.getDoubleTy();
+        auto* const i64 = ctx.builder.getInt64Ty();
+        auto* const vd  = ctx.builder.getVoidTy();
+        auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        const auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
 
 #define ENG_WIN_RET_PTR(name, cName) \
         eng.builtinFuncs[name] = [](CompilerContext& ctx, \
@@ -11114,10 +11114,10 @@ void registerBuiltins(CompilerContext& ctx) {
         ci.name = "prefab_instance"; ci.isBuiltin = true;
         ci.preLoadBase = true;
 
-        auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        auto* f32 = ctx.builder.getFloatTy();
-        auto* i32 = ctx.builder.getInt32Ty();
-        auto* vd  = ctx.builder.getVoidTy();
+        auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        auto* const f32 = ctx.builder.getFloatTy();
+        auto* const i32 = ctx.builder.getInt32Ty();
+        auto* const vd  = ctx.builder.getVoidTy();
 
         // set_pos(x, y)
         ci.builtinMethods["set_pos"] = [](CompilerContext& ctx, llvm::Value* base,
@@ -12097,12 +12097,12 @@ void registerBuiltins(CompilerContext& ctx) {
         }
 
         auto& inp = ctx.namespaces["input"];
-        auto* p   = llvm::PointerType::get(ctx.context, 0);
-        auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        auto* i32 = ctx.builder.getInt32Ty();
-        auto* f32 = ctx.builder.getFloatTy();
-        auto* vd  = ctx.builder.getVoidTy();
-        auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
+        auto* const p   = llvm::PointerType::get(ctx.context, 0);
+        auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        auto* const i32 = ctx.builder.getInt32Ty();
+        auto* const f32 = ctx.builder.getFloatTy();
+        auto* const vd  = ctx.builder.getVoidTy();
+        const auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
 
         // Helper: get string arg i (i8*)
         // Helper: get i32 arg i
@@ -12728,12 +12728,12 @@ void registerBuiltins(CompilerContext& ctx) {
     // ui — Immediate-Mode UI (Grid-Layout + 2D Batch-Renderer + stb_truetype)
     // ==========================================================================
     {
-        auto* p    = llvm::PointerType::get(ctx.context, 0);
-        auto* i8p  = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-        auto* i32  = ctx.builder.getInt32Ty();
-        auto* f32  = ctx.builder.getFloatTy();
-        auto* vd   = ctx.builder.getVoidTy();
-        auto  null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
+        auto* const p    = llvm::PointerType::get(ctx.context, 0);
+        auto* const i8p  = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+        auto* const i32  = ctx.builder.getInt32Ty();
+        auto* const f32  = ctx.builder.getFloatTy();
+        auto* const vd   = ctx.builder.getVoidTy();
+        const auto  null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
 
         // Helper: get arg[i] as pointer (buffer<T> → store to alloca if struct value)
         // ui_style passed by value → store to alloca → pass alloca ptr
@@ -13625,11 +13625,11 @@ void registerBuiltins(CompilerContext& ctx) {
         using CI = CompilerContext::ClassInfo;
         using MH = CompilerContext::MethodHandler;
 
-        llvm::Type* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* i32  = ctx.builder.getInt32Ty();
-        llvm::Type* f32  = ctx.builder.getFloatTy();
-        llvm::Type* vd   = ctx.builder.getVoidTy();
-        llvm::StructType* vec3Ty = static_cast<llvm::StructType*>(ctx.getLLVMType("vec3"));
+        llvm::Type* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i32  = ctx.builder.getInt32Ty();
+        llvm::Type* const f32  = ctx.builder.getFloatTy();
+        llvm::Type* const vd   = ctx.builder.getVoidTy();
+        llvm::StructType* const vec3Ty = static_cast<llvm::StructType*>(ctx.getLLVMType("vec3"));
 
         // Helper: store vec3 struct value into a temp alloca, return the alloca ptr
         auto storeVec3 = [vec3Ty](CompilerContext& ctx2, llvm::Value* v) -> llvm::Value* {
@@ -13984,11 +13984,11 @@ void registerBuiltins(CompilerContext& ctx) {
         using EvalFn = std::function<AIML::IRValue*(AIML::AST::Expr*)>;
 
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type* i32 = ctx.builder.getInt32Ty();
-        llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
-        llvm::Type* f32 = ctx.builder.getFloatTy();
-        llvm::Type* vd  = ctx.builder.getVoidTy();
+        llvm::Type* const i32 = ctx.builder.getInt32Ty();
+        llvm::Type* const i64 = ctx.builder.getInt64Ty();
+        llvm::Type* const sz  = ctx.getSizeType();
+        llvm::Type* const f32 = ctx.builder.getFloatTy();
+        llvm::Type* const vd  = ctx.builder.getVoidTy();
 
         // ── mirror_event (isBuiltin=false — real struct for field GEP access) ──
         // Layout MUST match AimlMirrorEvent in mirror_runtime.cpp:
@@ -14025,7 +14025,7 @@ void registerBuiltins(CompilerContext& ctx) {
         // to identify the sender, since clients can race-allocate the same
         // net_id for their respective AuthRequest objects.
         {
-            llvm::StructType* evTy = ctx.rpcEventType();
+            llvm::StructType* const evTy = ctx.rpcEventType();
 
             CI ci; ci.name = "rpc_event"; ci.type = evTy; ci.isBuiltin = false;
             auto mk = [](llvm::Type* t, int idx, const std::string& tn) {
@@ -14766,8 +14766,8 @@ void registerBuiltins(CompilerContext& ctx) {
     // -----------------------------------------------------------------------
     {
         auto& log = ctx.namespaces["log"];
-        auto* p = llvm::PointerType::get(ctx.context, 0);
-        auto* vd = ctx.builder.getVoidTy();
+        auto* const p = llvm::PointerType::get(ctx.context, 0);
+        auto* const vd = ctx.builder.getVoidTy();
 
         /* Macro: register a log level function.
          * The handler expects 2 args: [msg, loc] — loc is injected by the compiler
@@ -14844,9 +14844,9 @@ void registerBuiltins(CompilerContext& ctx) {
     // ═══════════════════════════════════════════════════════════════════════
     {
         auto& vocab = ctx.namespaces["vocab"];
-        auto* p   = llvm::PointerType::get(ctx.context, 0);
-        auto* vd  = ctx.builder.getVoidTy();
-        auto* i32 = ctx.builder.getInt32Ty();
+        auto* const p   = llvm::PointerType::get(ctx.context, 0);
+        auto* const vd  = ctx.builder.getVoidTy();
+        auto* const i32 = ctx.builder.getInt32Ty();
 
         // vocab.load(langs_json, vocab_json) → i32
         vocab.builtinFuncs["load"] = [](CompilerContext& ctx,

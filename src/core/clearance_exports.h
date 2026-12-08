@@ -34,7 +34,7 @@ inline std::map<std::string, int>& exportTable() {
     static bool loaded = false;
     if (loaded) { return table; }
     loaded = true;
-    const char* file = std::getenv("AIML_EXPORTS");
+    const char* const file = std::getenv("AIML_EXPORTS");
     if (!file || !*file) { return table; }
     std::ifstream in(file);
     if (!in) {

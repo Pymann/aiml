@@ -65,19 +65,19 @@ static const char* level_color(int lvl) {
 
 static void emit(int lvl, const char* msg, const char* loc) {
     /* Timestamp */
-    time_t now = time(nullptr);
+    const time_t now = time(nullptr);
     struct tm tm_buf;
     localtime_r(&now, &tm_buf);
     char ts[20];
     strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf);
 
-    const char* tag = level_tag(lvl);
+    const char* const tag = level_tag(lvl);
 
     std::lock_guard<std::mutex> lock(g_log_mutex);
 
     /* stderr — with optional color */
     if (stderr_is_tty()) {
-        const char* c = level_color(lvl);
+        const char* const c = level_color(lvl);
         fprintf(stderr, "%s %s[%-10s]\033[0m %s  (%s)\n", ts, c, tag, msg ? msg : "", loc ? loc : "?");
     } else {
         fprintf(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg ? msg : "", loc ? loc : "?");
@@ -153,9 +153,9 @@ unsigned long            g_trace_next = 0;     /* write cursor (mod TRACE_RING) 
 std::atomic<unsigned long> g_trace_seq{0};
 
 int compute_trace_level() {
-    const char* v = getenv("AIML_MODEL_TRACE");
+    const char* const v = getenv("AIML_MODEL_TRACE");
     if (!v || !v[0]) { return 0; }
-    int n = atoi(v);
+    const int n = atoi(v);
     return n > 0 ? n : (strcmp(v, "0") == 0 ? 0 : 1);
 }
 
@@ -190,8 +190,8 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
         fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
                 reason ? reason : "?", ptr);
     }
-    unsigned long total = g_trace_next < (unsigned long)TRACE_RING ? g_trace_next : (unsigned long)TRACE_RING;
-    unsigned long start = g_trace_next >= (unsigned long)TRACE_RING ? g_trace_next - TRACE_RING : 0;
+    const unsigned long total = g_trace_next < (unsigned long)TRACE_RING ? g_trace_next : (unsigned long)TRACE_RING;
+    const unsigned long start = g_trace_next >= (unsigned long)TRACE_RING ? g_trace_next - TRACE_RING : 0;
     for (unsigned long i = 0; i < total; ++i) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
         if (ptr && e.ptr != ptr) { continue; }

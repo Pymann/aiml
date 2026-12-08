@@ -275,7 +275,7 @@ namespace AIML {
         // fields INLINE while the main compile (modelRefcount=true) emits incref/decref on them as
         // %M* pointers → an incref-on-struct IR verify failure / crash (the reaction/trigger cluster:
         // PendingReaction.sub). The later reads in compile()/registerTypes stay (idempotent).
-        if (const char* mr = std::getenv("AIML_MODEL_REFCOUNT")) {
+        if (const char* const mr = std::getenv("AIML_MODEL_REFCOUNT")) {
             std::string s = mr;
             modelRefcount = !(s.empty() || s == "0" || s == "off" || s == "OFF" || s == "false" || s == "FALSE");
         }
@@ -287,13 +287,13 @@ namespace AIML {
         // occurs — an invalid AIML_CLEARANCE must make a source WITHOUT `level:`
         // fail too, otherwise it silently falls back to trusted.
         (void)aiml::clearance::sessionClearance();
-        if (const char* mv = std::getenv("AIML_MEM_V3")) {
+        if (const char* const mv = std::getenv("AIML_MEM_V3")) {
             std::string s = mv;
             memV3 = !(s.empty() || s == "0" || s == "off" || s == "OFF" || s == "false" || s == "FALSE");
         }
         // initialized lazily or explicitly later to avoid circular dependency here
-        llvm::Type* i32 = llvm::Type::getInt32Ty(context);
-        llvm::Type* p = llvm::PointerType::get(context, 0);
+        llvm::Type* const i32 = llvm::Type::getInt32Ty(context);
+        llvm::Type* const p = llvm::PointerType::get(context, 0);
         llvm::StructType* jsTy = llvm::StructType::getTypeByName(context, "JsonStyle");
         if (!jsTy) { jsTy = llvm::StructType::create(context, {i32, p, p, i32, i32}, "JsonStyle"); }
         ClassInfo jsInfo;
@@ -313,7 +313,7 @@ namespace AIML {
         classes["JsonStyle"] = std::move(jsInfo);
         // spec/33_2 archive entries: registered here (like JsonStyle) so registerTypes builds their
         // release descriptor — a list<ptr<zip_entry>> frees each box and decrefs its name string.
-        llvm::Type* i64 = llvm::Type::getInt64Ty(context);
+        llvm::Type* const i64 = llvm::Type::getInt64Ty(context);
         auto entryInfo = [&](const char* nm, std::vector<llvm::Type*> fields,
                              std::vector<std::pair<const char*, const char*>> names) {
             llvm::StructType* st = llvm::StructType::getTypeByName(context, nm);
@@ -374,7 +374,7 @@ namespace AIML {
     // zero-extend if narrower.  Otherwise an i64 from the frontend does
     // not fit into a wasm32 `malloc(i32)`.
     llvm::Value* toSizeType(llvm::Value* v) {
-        llvm::Type* st = getSizeType();
+        llvm::Type* const st = getSizeType();
         return v->getType() == st ? v : builder.CreateZExtOrTrunc(v, st, "as_size");
     }
 
@@ -383,7 +383,7 @@ namespace AIML {
     // fixed 24/8/16: on wasm32 a pointer is 4 bytes, fixed offsets write
     // thunk and tag into nothing there.
     llvm::StructType* getExcRecordType() {
-        llvm::PointerType* p = llvm::PointerType::getUnqual(context);
+        llvm::PointerType* const p = llvm::PointerType::getUnqual(context);
         return llvm::StructType::get(context, {p, p, p});
     }
     uint64_t getExcRecordSize() {
@@ -400,23 +400,23 @@ namespace AIML {
     // and with null it accessed outside memory ("memory access out of bounds").
     // Produces the same __class_type_info pair {vtable+2, type name} as clang.
     llvm::Constant* getExcTypeInfo(const std::string& className) {
-        llvm::PointerType* p = llvm::PointerType::getUnqual(context);
+        llvm::PointerType* const p = llvm::PointerType::getUnqual(context);
         const std::string mangled = std::to_string(className.size()) + className;
         const std::string tiName  = "_ZTI" + mangled;
         if (llvm::GlobalVariable* hit = module().getNamedGlobal(tiName)) { return hit; }
 
-        llvm::Constant* nameInit = llvm::ConstantDataArray::getString(context, mangled, true);
-        auto* nameGV = new llvm::GlobalVariable(module(), nameInit->getType(), true,
+        llvm::Constant* const nameInit = llvm::ConstantDataArray::getString(context, mangled, true);
+        auto* const nameGV = new llvm::GlobalVariable(module(), nameInit->getType(), true,
             llvm::GlobalValue::LinkOnceODRLinkage, nameInit, "_ZTS" + mangled);
 
         // The type_info pointer sits two slots after the start of the vtable (Itanium ABI).
-        llvm::Constant* vtable = llvm::cast<llvm::Constant>(
+        llvm::Constant* const vtable = llvm::cast<llvm::Constant>(
             module().getOrInsertGlobal("_ZTVN10__cxxabiv117__class_type_infoE", p));
-        llvm::Constant* vptr = llvm::ConstantExpr::getGetElementPtr(
+        llvm::Constant* const vptr = llvm::ConstantExpr::getGetElementPtr(
             p, vtable, llvm::ConstantInt::get(getSizeType(), 2));
 
-        llvm::StructType* tiTy = llvm::StructType::get(context, {p, p});
-        auto* tiGV = new llvm::GlobalVariable(module(), tiTy, true,
+        llvm::StructType* const tiTy = llvm::StructType::get(context, {p, p});
+        auto* const tiGV = new llvm::GlobalVariable(module(), tiTy, true,
             llvm::GlobalValue::LinkOnceODRLinkage,
             llvm::ConstantStruct::get(tiTy, {vptr, nameGV}), tiName);
         return tiGV;
@@ -437,7 +437,7 @@ namespace AIML {
 
     // Helper: Get or declare __gxx_personality_v0
     llvm::FunctionCallee getPersonalityFunction() {
-        llvm::FunctionType* persType = llvm::FunctionType::get(
+        llvm::FunctionType* const persType = llvm::FunctionType::get(
             llvm::Type::getInt32Ty(context), true // varargs (i32 (...))
         );
         return module().getOrInsertFunction("__gxx_personality_v0", persType);
@@ -587,7 +587,7 @@ namespace AIML {
     int32_t getModelTypeId(const std::string& name) {
         auto it = modelTypeIds.find(name);
         if (it != modelTypeIds.end()) { return it->second; }
-        int32_t id = nextModelTypeId++;
+        const int32_t id = nextModelTypeId++;
         modelTypeIds[name] = id;
         return id;
     }
@@ -622,7 +622,7 @@ namespace AIML {
         static const char* kContainers[] = {"list", "map", "buffer", "chan", "array", "dyn_array", "iterator", "cascade"};
         std::vector<std::string> open;
         for (size_t i = 0; i < t.size(); ++i) {
-            char c = t[i];
+            const char c = t[i];
             if (c == '<') {
                 size_t b = i;
                 while (b > 0 && (std::isalnum((unsigned char)t[b - 1]) || t[b - 1] == '_')) { --b; }
@@ -895,13 +895,13 @@ namespace AIML {
         if (currentSourceFile.empty()) { return ""; }
         std::string loc = currentSourceFile;
         if (node.IsDefined()) {
-            int ln = node.Mark().line;
+            const int ln = node.Mark().line;
             if (ln >= 0) {
                 /* file:line:col — the column was already available in Mark() and was
                  * never printed, so a tool could only map a finding to the
                  * line, not to the token (cosmos spec/98 F98-9). */
                 loc += ":" + std::to_string(ln + 1);
-                int cl = node.Mark().column;
+                const int cl = node.Mark().column;
                 if (cl >= 0) { loc += ":" + std::to_string(cl + 1); }
                 return loc + ": ";
             }
@@ -1068,7 +1068,7 @@ namespace AIML {
         // map<K:V>  (AIML uses colon as separator)
         if (typeName.size() > 4 && typeName.rfind("map<", 0) == 0 && typeName.back() == '>') {
             std::string inner = typeName.substr(4, typeName.size() - 5);
-            size_t sep = inner.find(':');
+            const size_t sep = inner.find(':');
             if (sep != std::string::npos) {
                 collectUserTypes(inner.substr(0, sep), out);
                 collectUserTypes(inner.substr(sep + 1), out);
@@ -1128,7 +1128,7 @@ namespace AIML {
         // reuses the (well-tested) v2 refcounted-object machinery — %M* alloc/incref/decref,
         // member auto-deref, list<%M*> elements — WITHOUT the global modelRefcount flag: only the
         // `shared<>`-wrapped type is a refcount model, the bare `T` stays a value model.
-        bool sharedWrap = (bare.rfind("shared<", 0) == 0 && bare.back() == '>');
+        const bool sharedWrap = (bare.rfind("shared<", 0) == 0 && bare.back() == '>');
         if (sharedWrap) { bare = bare.substr(7, bare.size() - 8); }
         // Gate: the global v2 flag OR a memV3 shared<> wrapper enables refcount semantics.
         if (!modelRefcount && !(memV3 && sharedWrap)) { return false; }
@@ -1187,9 +1187,9 @@ namespace AIML {
     std::map<std::string, std::vector<RpcMethodEntry>> rpcMethodsByClass;
         llvm::StructType* rpcEventType() {
         if (auto* t = llvm::StructType::getTypeByName(context, "rpc_event")) { return t; }
-        auto* i8p = llvm::Type::getInt8Ty(context)->getPointerTo();
-        auto* i32 = llvm::Type::getInt32Ty(context);
-        auto* i64 = llvm::Type::getInt64Ty(context);
+        auto* const i8p = llvm::Type::getInt8Ty(context)->getPointerTo();
+        auto* const i32 = llvm::Type::getInt32Ty(context);
+        auto* const i64 = llvm::Type::getInt64Ty(context);
         return llvm::StructType::create(context, {i8p, i32, i32, i32, i8p, i32, i32, i32, i64}, "rpc_event");
     }
     llvm::Type* getLLVMType(const std::string& typeName) {
@@ -1275,7 +1275,7 @@ namespace AIML {
             auto ifaceIt = interfaces.find(innerType);
             if (ifaceIt != interfaces.end()) {
                 if (!ifaceIt->second.fatPtrType) {
-                    auto* i8p = llvm::PointerType::get(context, 0);
+                    auto* const i8p = llvm::PointerType::get(context, 0);
                     ifaceIt->second.fatPtrType = llvm::StructType::create(
                         context, {i8p, i8p}, "AimlFatPtr_" + innerType);
                 }
@@ -1303,7 +1303,7 @@ namespace AIML {
              LOG_DEBUG("Parsing Map Type: '" + typeName + "'");
              // Split K and V
              std::string content = typeName.substr(4, typeName.length() - 5);
-             size_t sepPos = content.find(':');
+             const size_t sepPos = content.find(':');
              
              if (sepPos != std::string::npos) {
                  std::string keyTypeStr = content.substr(0, sepPos);
@@ -1318,7 +1318,7 @@ namespace AIML {
                  LOG_DEBUG("KeyType: '" + keyTypeStr + "', ValType: '" + valTypeStr + "'");
                  
                  // Trim spaces? Assuming no spaces for now or strict parsing
-                 llvm::Type* keyType = getLLVMType(keyTypeStr);
+                 llvm::Type* const keyType = getLLVMType(keyTypeStr);
                  llvm::Type* valType = nullptr;
                  if (valTypeStr == "any") {
                       valType = llvm::Type::getInt8Ty(context)->getPointerTo();
@@ -1363,13 +1363,13 @@ namespace AIML {
             std::vector<std::string> parts;
             size_t pos = 0;
             while (pos < inner.size()) {
-                size_t sep = inner.find(':', pos);
+                const size_t sep = inner.find(':', pos);
                 if (sep == std::string::npos) { parts.push_back(inner.substr(pos)); break; }
                 parts.push_back(inner.substr(pos, sep - pos));
                 pos = sep + 1;
             }
             if (parts.size() >= 2) {
-                llvm::Type* elemType = getLLVMType(parts[0]);
+                llvm::Type* const elemType = getLLVMType(parts[0]);
                 uint64_t totalCount = 1;
                 for (size_t i = 1; i < parts.size(); ++i) {
                     totalCount *= std::stoull(parts[i]);
@@ -1379,7 +1379,7 @@ namespace AIML {
         }
 
         // Check for array type: "type-size"
-        size_t hyphenPos = typeName.rfind('-');
+        const size_t hyphenPos = typeName.rfind('-');
         
         if (hyphenPos != std::string::npos) {
             std::string baseTypeStr = typeName.substr(0, hyphenPos);
@@ -1387,8 +1387,8 @@ namespace AIML {
             
             // Check if sizeStr is numeric
             if (!sizeStr.empty() && std::all_of(sizeStr.begin(), sizeStr.end(), ::isdigit)) {
-                llvm::Type* baseType = getLLVMType(baseTypeStr);
-                uint64_t size = std::stoull(sizeStr);
+                llvm::Type* const baseType = getLLVMType(baseTypeStr);
+                const uint64_t size = std::stoull(sizeStr);
                 
                 return llvm::ArrayType::get(baseType, size);
             }
@@ -1581,9 +1581,9 @@ namespace AIML {
         if (typeName == "ui_panel_style")    { return llvm::Type::getInt8Ty(context)->getPointerTo(); }
         if (typeName == "ui_style") {
             // AimlUIStyle: {i32×5, f32×6, f32(padding_x), i8*, f32×3, f32(_pad2)} — 17 fields, 72 bytes
-            auto* i8p  = llvm::Type::getInt8Ty(context)->getPointerTo();
-            auto* i32t = llvm::Type::getInt32Ty(context);
-            auto* f32t = llvm::Type::getFloatTy(context);
+            auto* const i8p  = llvm::Type::getInt8Ty(context)->getPointerTo();
+            auto* const i32t = llvm::Type::getInt32Ty(context);
+            auto* const f32t = llvm::Type::getFloatTy(context);
             llvm::StructType* t = llvm::StructType::getTypeByName(context, "ui_style");
             if (!t) { t = llvm::StructType::create(context,
                 {i32t, i32t, i32t, i32t, i32t,         /* color..border_color  [0-4] */
@@ -1672,7 +1672,7 @@ namespace AIML {
     llvm::Function* getFunction(const std::string& name, llvm::Type* retTy, const std::vector<llvm::Type*>& args, bool varArgs = false) {
         llvm::Function* func = module().getFunction(name);
         if (!func) {
-            llvm::FunctionType* funcTy = llvm::FunctionType::get(retTy, args, varArgs);
+            llvm::FunctionType* const funcTy = llvm::FunctionType::get(retTy, args, varArgs);
             func = llvm::Function::Create(funcTy, llvm::Function::ExternalLinkage, name, module());
         }
         return func;

@@ -41,12 +41,12 @@ extern "C" {
 // pre-allocated; if it cannot hold w*h*4 bytes the decode is rejected.
 int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     if (!dst_buf || !src_data || src_len <= 0) { return 0; }
-    AimlImgBuf* dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
     if (!dst->data || dst->cap <= 0) { return 0; }
 
     int w = 0, h = 0;
     uint8_t* rgba = nullptr;
-    bool is_webp = (src_len >= 12 &&
+    const bool is_webp = (src_len >= 12 &&
         memcmp(src_data, "RIFF", 4) == 0 &&
         memcmp((const char*)src_data + 8, "WEBP", 4) == 0);
     if (is_webp) {
@@ -60,7 +60,7 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     }
     if (!rgba) { return 0; }
 
-    int64_t need = (int64_t)w * (int64_t)h * 4;
+    const int64_t need = (int64_t)w * (int64_t)h * 4;
     if (need <= 0 || need > (int64_t)dst->cap) {
         if (is_webp) { WebPFree(rgba); } else { stbi_image_free(rgba); }
         return 0;
@@ -77,14 +77,14 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
 int32_t aiml_img_encode_webp(void* dst_buf, const void* src_data, int32_t src_len,
                              int32_t width, int32_t height, int32_t quality) {
     if (!dst_buf || !src_data) { return 0; }
-    AimlImgBuf* dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
     if (!dst->data || dst->cap <= 0) { return 0; }
     if (width <= 0 || height <= 0) { return 0; }
     if ((int64_t)width * (int64_t)height * 4 > (int64_t)src_len) { return 0; }
 
     uint8_t* out = nullptr;
     size_t n = 0;
-    int stride = width * 4;
+    const int stride = width * 4;
     if (quality < 0) {
         n = WebPEncodeLosslessRGBA((const uint8_t*)src_data, width, height, stride, &out);
     }
@@ -108,7 +108,7 @@ static void png_put32(uint8_t* p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; 
 int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len,
                             int32_t width, int32_t height) {
     if (!dst_buf || !src_data || width <= 0 || height <= 0) { return 0; }
-    AimlImgBuf* dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
     if (!dst->data || dst->cap <= 0) { return 0; }
     const int64_t row = (int64_t)width * 4;
     if (row * height > (int64_t)src_len) { return 0; }
@@ -158,10 +158,10 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
                              int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
                              float panx, float pany) {
     if (!dst_buf || !src_data) { return 0; }
-    AimlImgBuf* dst = (AimlImgBuf*)dst_buf;
+    AimlImgBuf* const dst = (AimlImgBuf*)dst_buf;
     if (!dst->data || dst->cap <= 0) { return 0; }
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) { return 0; }
-    int64_t need = (int64_t)dw * dh * 4;
+    const int64_t need = (int64_t)dw * dh * 4;
     if (need > (int64_t)dst->cap) { return 0; }
     if ((int64_t)sw * sh * 4 > (int64_t)src_len) { return 0; }
     if (panx < 0.0F) { panx = 0.0F; } if (panx > 1.0F) { panx = 1.0F; }
@@ -189,7 +189,7 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
         cy = (int)((float)(sh - ch) * pany + 0.5F);
         if (cx < 0) { cx = 0; } if (cx > sw - cw) { cx = sw - cw; }
         if (cy < 0) { cy = 0; } if (cy > sh - ch) { cy = sh - ch; }
-        const unsigned char* in = (const unsigned char*)src_data
+        const unsigned char* const in = (const unsigned char*)src_data
                                 + ((size_t)cy * sw + cx) * 4;
         ok = stbir_resize_uint8(in, cw, ch, sw * 4,
                                 (unsigned char*)dst->data, dw, dh, dw * 4, 4);

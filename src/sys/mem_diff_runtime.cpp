@@ -97,7 +97,7 @@ inline long interval_cached() { return g_interval; }
 uint64_t hash_frames(void* const* fr, int n) {
     uint64_t h = 1469598103934665603ULL;         // FNV-1a
     for (int i = 0; i < n; ++i) {
-        uint64_t p = reinterpret_cast<uint64_t>(fr[i]);
+        const uint64_t p = reinterpret_cast<uint64_t>(fr[i]);
         h ^= p; h *= 1099511628211ULL;
     }
     return h;
@@ -117,7 +117,7 @@ extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_secon
     // the activity-driven check, and a `kill -9` skips atexit). WASM has no threads → the
     // activity-driven periodic in record() covers the (allocation-heavy) client.
     if (g_interval > 0) {
-        long iv = g_interval;
+        const long iv = g_interval;
         std::thread([iv]() {
             for (;;) {
                 std::this_thread::sleep_for(std::chrono::seconds(iv));
@@ -144,7 +144,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     uint64_t site;
 #ifndef __EMSCRIPTEN__
     n = backtrace(bt, kCaptureFrames + kSkipFrames);
-    int start = (n > kSkipFrames) ? kSkipFrames : 0;
+    const int start = (n > kSkipFrames) ? kSkipFrames : 0;
     int cnt = n - start; if (cnt > kCaptureFrames) { cnt = kCaptureFrames; } if (cnt < 0) { cnt = 0; }
     site = hash_frames(bt + start, cnt);
 #else
@@ -236,7 +236,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     // baked (the browser/WASM client, which can't write a real disk file → the memlog host does), or
     // to the local file (native servers; or WASM MEMFS as a fallback), or stderr.
     char ts[32] = {0};
-    time_t now = time(nullptr);
+    const time_t now = time(nullptr);
     struct tm tmv; localtime_r(&now, &tmv);
     strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv);
     std::string txt; txt.reserve(4096);
@@ -251,7 +251,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         // malloc leak; if uordblks is flat while RSS climbs → glibc arena fragmentation, not a leak.
         struct mallinfo2 mi = mallinfo2();
         long rss_kb = 0;
-        FILE* sf = fopen("/proc/self/statm", "r");
+        FILE* const sf = fopen("/proc/self/statm", "r");
         if (sf) { long tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } fclose(sf); }
         snprintf(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
@@ -262,12 +262,12 @@ extern "C" long long aiml_memdiff_dump(void) {
     int shown = 0;
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
-        long long delta = (long long)s.live_bytes - (long long)s.last_dump_bytes;
+        const long long delta = (long long)s.live_bytes - (long long)s.last_dump_bytes;
         snprintf(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
                  delta, s.live_bytes, s.live_count, s.total_count);
         txt += line;
 #ifndef __EMSCRIPTEN__
-        char** syms = backtrace_symbols(const_cast<void* const*>(s.frames), s.n_frames);
+        char** const syms = backtrace_symbols(const_cast<void* const*>(s.frames), s.n_frames);
         if (syms) {
             for (int i = 0; i < s.n_frames && i < kPrintFrames; ++i) {
                 txt += "        "; txt += syms[i]; txt += "\n";
@@ -317,10 +317,10 @@ extern "C" long long aiml_memdiff_dump(void) {
 #else
         // Native with an endpoint configured but no emscripten fetch: fall back to the local file so
         // data is never silently lost. (Native servers normally configure a file, not an endpoint.)
-        if (g_file) { FILE* f = fopen(g_file, "a"); if (f) { fwrite(txt.data(), 1, txt.size(), f); fclose(f); } }
+        if (g_file) { FILE* const f = fopen(g_file, "a"); if (f) { fwrite(txt.data(), 1, txt.size(), f); fclose(f); } }
 #endif
     } else {
-        const char* path = out_file_cached();
+        const char* const path = out_file_cached();
         FILE* out = path ? fopen(path, "a") : stderr;
         if (!out) { out = stderr; }
         fwrite(txt.data(), 1, txt.size(), out);

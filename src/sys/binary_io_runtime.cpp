@@ -41,7 +41,7 @@ extern "C" char* aiml_io_read_line(void* f) {
     if (got < 0) { free(buf); return aiml_str_dup(""); }
     /* Cut off \r\n and \n — a line is its content, not its separator. */
     while (got > 0 && (buf[got - 1] == '\n' || buf[got - 1] == '\r')) { buf[--got] = '\0'; }
-    char* out = aiml_str_dup(buf);
+    char* const out = aiml_str_dup(buf);
     free(buf);
     return out;
 }
@@ -133,7 +133,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
 /* ── helpers for AimlBinBuffer ─────────────────────────────────────────────── */
 
 static AimlBinBuffer* aiml_binbuf_alloc(int32_t n) {
-    AimlBinBuffer* b = (AimlBinBuffer*)malloc(sizeof(AimlBinBuffer));
+    AimlBinBuffer* const b = (AimlBinBuffer*)malloc(sizeof(AimlBinBuffer));
     if (!b) { return nullptr; }
     b->data = (uint8_t*)malloc((size_t)(n > 0 ? n : 1));
     if (!b->data) { free(b); return nullptr; }
@@ -153,7 +153,7 @@ extern "C" void aiml_io_buf_free(AimlBinBuffer* buf) {
 /* ── bulk reads ───────────────────────────────────────────────────────────── */
 
 extern "C" AimlBinBuffer* aiml_io_read_bytes(void* f, int32_t n) {
-    AimlBinBuffer* b = aiml_binbuf_alloc(n);
+    AimlBinBuffer* const b = aiml_binbuf_alloc(n);
     if (!b) { return nullptr; }
     if (f && n > 0) {
         size_t got = fread(b->data, 1, (size_t)n, (FILE*)f);
@@ -172,7 +172,7 @@ typedef struct { int32_t size; int32_t capacity; void* data; } AimlListRaw;
  */
 extern "C" void aiml_io_read_f32_array_fill(void* f, int32_t n, void* list_ptr) {
     if (!list_ptr || n <= 0) { return; }
-    AimlListRaw* list = (AimlListRaw*)list_ptr;
+    AimlListRaw* const list = (AimlListRaw*)list_ptr;
     /* Ensure capacity (data was malloc'd by initList, may be too small) */
     if (list->capacity < n) {
         list->data     = realloc(list->data, (size_t)n * sizeof(float));
@@ -186,10 +186,10 @@ extern "C" void aiml_io_read_f32_array_fill(void* f, int32_t n, void* list_ptr) 
 
 /* Parallel-friendly: uses pread-style seek+read without touching shared cursor. */
 extern "C" AimlBinBuffer* aiml_io_read_at(void* f, int64_t offset, int32_t n) {
-    AimlBinBuffer* b = aiml_binbuf_alloc(n);
+    AimlBinBuffer* const b = aiml_binbuf_alloc(n);
     if (!b) { return nullptr; }
     if (f && n > 0) {
-        int64_t saved = (int64_t)ftell((FILE*)f);
+        const int64_t saved = (int64_t)ftell((FILE*)f);
         fseek((FILE*)f, (long)offset, SEEK_SET);
         size_t got = fread(b->data, 1, (size_t)n, (FILE*)f);
         fseek((FILE*)f, (long)saved, SEEK_SET);
@@ -203,9 +203,9 @@ extern "C" AimlBinBuffer* aiml_io_read_at(void* f, int64_t offset, int32_t n) {
 
 extern "C" int32_t aiml_buffer_write_to(const void* buf, void* f) {
     if (!buf || !f) { return -1; }
-    const AimlBinBuffer* view = (const AimlBinBuffer*)buf;
+    const AimlBinBuffer* const view = (const AimlBinBuffer*)buf;
     if (view->size < 0 || (view->size > 0 && !view->data)) { return -1; }
-    size_t want = (size_t)view->size;
+    const size_t want = (size_t)view->size;
     size_t done = want ? fwrite(view->data, 1, want, (FILE*)f) : 0;
     if (done != want) { return -1; }
     if (fflush((FILE*)f) != 0) { return -1; }
@@ -215,8 +215,8 @@ extern "C" int32_t aiml_buffer_write_to(const void* buf, void* f) {
 /* spec/11: buffer.write_string — append the string's bytes at write_idx. */
 extern "C" int32_t aiml_buffer_write_string(void* buf, const char* s) {
     if (!buf || !s) { return -1; }
-    AimlBinBuffer* b = (AimlBinBuffer*)buf;
-    size_t n = strlen(s);
+    AimlBinBuffer* const b = (AimlBinBuffer*)buf;
+    const size_t n = strlen(s);
     if (n == 0) { return 0; }
     if (!b->data || b->write_idx < 0 || b->capacity < 0) { return -1; }
     if ((int64_t)b->write_idx + (int64_t)n > (int64_t)b->capacity) { return -1; }  // no silent truncation

@@ -84,7 +84,7 @@ std::string which(const std::string& prog) {
         std::error_code ec;
         return fs::is_regular_file(prog, ec) && access(prog.c_str(), X_OK) == 0 ? prog : "";
     }
-    const char* path = std::getenv("PATH");
+    const char* const path = std::getenv("PATH");
     if (!path) { return ""; }
     std::string all = path;
     size_t at = 0;
@@ -103,16 +103,16 @@ std::string which(const std::string& prog) {
 
 // F68-21: $AIML, else $AIML_VENV/bin/aiml, else aiml from PATH.
 std::string compilerFromEnv() {
-    const char* a = std::getenv("AIML");
+    const char* const a = std::getenv("AIML");
     if (a && *a) { return a; }
-    const char* v = std::getenv("AIML_VENV");
+    const char* const v = std::getenv("AIML_VENV");
     if (v && *v) { return (fs::path(v) / "bin" / "aiml").string(); }
     return which("aiml");
 }
 
 // F68-23: $AIML_VENV, else the venv the resolved compiler belongs to.
 std::string venvRoot() {
-    const char* v = std::getenv("AIML_VENV");
+    const char* const v = std::getenv("AIML_VENV");
     if (v && *v) { return v; }
     std::string comp = compilerFromEnv();
     if (!comp.empty()) {
@@ -137,7 +137,7 @@ std::string compilerVenvAssets(const std::string& compiler) {
 
 // F68-100: exodus' cache — $EXODUS_CACHE, else <working directory>/__exodus_cache.
 fs::path cacheRoot() {
-    const char* env = std::getenv("EXODUS_CACHE");
+    const char* const env = std::getenv("EXODUS_CACHE");
     std::error_code ec;
     if (env && *env) { return fs::weakly_canonical(fs::absolute(env), ec); }
     return fs::absolute(fs::current_path() / "__exodus_cache");
@@ -194,11 +194,11 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
     std::map<std::string, std::string> env;
     for (char** e = environ; e && *e; ++e) {
         std::string kv = *e;
-        size_t eq = kv.find('=');
+        const size_t eq = kv.find('=');
         if (eq != std::string::npos) { env[kv.substr(0, eq)] = kv.substr(eq + 1); }
     }
     for (const std::string& kv : envAdd) {
-        size_t eq = kv.find('=');
+        const size_t eq = kv.find('=');
         if (eq != std::string::npos) { env[kv.substr(0, eq)] = kv.substr(eq + 1); }
     }
     std::vector<std::string> envStore;
@@ -249,7 +249,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
         if (chdir(cwd.c_str()) != 0) { posix_spawn_file_actions_destroy(&fa); return 127; }
     }
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
+    const int rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
     if (!oldCwd.empty() && chdir(oldCwd.c_str()) != 0) {}
     posix_spawn_file_actions_destroy(&fa);
     if (out) { close(fds[1]); }
@@ -272,7 +272,7 @@ int spawnWait(const std::vector<std::string>& args, const std::vector<std::strin
 void run(const std::vector<std::string>& cmd, const std::vector<std::string>& env,
          const std::string& what) {
     say(show(cmd));
-    int rc = spawnWait(cmd, env, "", false);
+    const int rc = spawnWait(cmd, env, "", false);
     if (rc == 127) { refuse(what + ": '" + cmd[0] + "' could not be run (not on PATH?)"); }
     if (rc != 0) { refuse(what + " failed (exit " + std::to_string(rc) + ")"); }
 }
@@ -399,9 +399,9 @@ bool parseVersion(std::string text, std::vector<unsigned long>& out) {
 
 // Segment by segment, a missing segment counts as 0 (F68-116).
 int compareVersions(const std::vector<unsigned long>& a, const std::vector<unsigned long>& b) {
-    size_t n = std::max(a.size(), b.size());
+    const size_t n = std::max(a.size(), b.size());
     for (size_t i = 0; i < n; ++i) {
-        unsigned long x = i < a.size() ? a[i] : 0, y = i < b.size() ? b[i] : 0;
+        const unsigned long x = i < a.size() ? a[i] : 0, y = i < b.size() ? b[i] : 0;
         if (x != y) { return x < y ? -1 : 1; }
     }
     return 0;
@@ -411,7 +411,7 @@ bool admits(const Pin& pin, const std::vector<unsigned long>& v) {
     for (const auto& op : pin.ops) {
         std::vector<unsigned long> w;
         parseVersion(op.second, w);
-        int c = compareVersions(v, w);
+        const int c = compareVersions(v, w);
         if (op.first == "eq" && c != 0) { return false; }
         if (op.first == "gt" && c <= 0) { return false; }
         if (op.first == "ge" && c < 0) { return false; }
@@ -464,15 +464,15 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
     for (const auto& op : pin.ops) {
         parseVersion(op.second, w);
         if (op.first == "gt" || op.first == "ge") {
-            int c = haveLo ? compareVersions(w, lo) : 1;
+            const int c = haveLo ? compareVersions(w, lo) : 1;
             if (c > 0 || (c == 0 && op.first == "gt")) { lo = w; loStrict = op.first == "gt"; haveLo = true; }
         } else if (op.first == "lt" || op.first == "le") {
-            int c = haveHi ? compareVersions(w, hi) : -1;
+            const int c = haveHi ? compareVersions(w, hi) : -1;
             if (c < 0 || (c == 0 && op.first == "lt")) { hi = w; hiStrict = op.first == "lt"; haveHi = true; }
         }
     }
     if (haveLo && haveHi) {
-        int c = compareVersions(lo, hi);
+        const int c = compareVersions(lo, hi);
         if (c > 0 || (c == 0 && (loStrict || hiStrict))) {
             refuse(where + " admits no version: " + showPin(pin) + " (spec/68 F68-115)");
         }
@@ -691,7 +691,7 @@ Config load(const std::string& file) {
     // (it errors "undefined C++ symbols — try em++ or -sDEFAULT_TO_CXX").
     std::string defaultLinker = "cc";
     if (wasm) {
-        const char* em = std::getenv("EMCC");
+        const char* const em = std::getenv("EMCC");
         defaultLinker = em && *em ? em : "em++";
     }
     if (c.outputType == "static_lib") { defaultLinker = "ar"; }     // F68-113
@@ -799,12 +799,12 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     // The mirror first: fast, and apt-get download needs no root.
     std::string fromWhere;
     if (!which("apt-get").empty()) {
-        int rc = spawnWait({"apt-get", "download", what}, {}, dl.string(), true);
+        const int rc = spawnWait({"apt-get", "download", what}, {}, dl.string(), true);
         if (rc == 0 && !debsIn(dl).empty()) { fromWhere = "the mirror"; }
     }
     std::string tried = "apt-get download " + what;
     if (fromWhere.empty()) {
-        const char* baseEnv = std::getenv("AIML_DEB_URL");
+        const char* const baseEnv = std::getenv("AIML_DEB_URL");
         std::string base = baseEnv && *baseEnv ? baseEnv : kLaunchpad;
         while (!base.empty() && base.back() == '/') { base.pop_back(); }
         std::string bare = p.version.find(':') == std::string::npos ? p.version : p.version.substr(p.version.find(':') + 1);
@@ -940,7 +940,7 @@ bool ensureGit(const GitPkg& g, const fs::path& cache) {
         if (!g.digest.empty() && head != g.digest) {
             std::vector<std::string> fetch = {"git", "-C", tmp.string(), "fetch", "--depth", "1", "origin", g.digest};
             say(show(fetch));
-            bool ok = spawnWait(fetch, {}, "", false) == 0 &&
+            const bool ok = spawnWait(fetch, {}, "", false) == 0 &&
                       spawnWait({"git", "-C", tmp.string(), "checkout", "-q", "--detach", g.digest}, {}, "", false) == 0;
             head = gitHead(tmp);
             if (!ok || head != g.digest) {
@@ -964,7 +964,7 @@ bool ensureGit(const GitPkg& g, const fs::path& cache) {
         for (const auto& cmd : g.setup) {
             if (cmd.empty()) { continue; }
             say(show(cmd));
-            int rc = spawnWait(cmd, {}, dir.string(), false);
+            const int rc = spawnWait(cmd, {}, dir.string(), false);
             if (rc != 0) {
                 return failOrSkip("the setup command '" + cmd[0] + "' failed (exit " + std::to_string(rc) + ")");
             }
@@ -1065,7 +1065,7 @@ void checkEmsdk(const Config& c, const std::string& file) {
         want = firstVersion(want);
         if (want.empty()) { continue; }
         std::string out;
-        int rc = spawnWait({c.linker, "--version"}, c.env, "", false, &out);
+        const int rc = spawnWait({c.linker, "--version"}, c.env, "", false, &out);
         if (rc == 127) { refuse(file + ": the linker '" + c.linker + "' could not be run (not on PATH? "
                               "activate emsdk " + want + ", or set $EMCC)"); }
         std::string have = firstVersion(out);
@@ -1147,7 +1147,7 @@ std::vector<std::string> depfile(const fs::path& d) {
         flat += all[i];
     }
     // only the first rule: `-MP` adds empty phony rules after it
-    size_t nl = flat.find('\n');
+    const size_t nl = flat.find('\n');
     std::string rule = nl == std::string::npos ? flat : flat.substr(0, nl);
     size_t colon = rule.find(": ");
     if (colon == std::string::npos) { colon = rule.find(':'); }
@@ -1368,7 +1368,7 @@ void buildOne(const std::string& file, int jobsArg, bool strip) {
     // backtraces with function names keep working.  Without the flag the
     // artifact keeps everything, so debug builds and valgrind gates do not change.
     if (strip && (c.outputType == "executable" || c.outputType == "shared_lib")) {
-        const char* tool = std::getenv("STRIP");
+        const char* const tool = std::getenv("STRIP");
         std::error_code sec;
         const auto before = fs::file_size(output, sec);
         run({tool && *tool ? tool : "strip", "--strip-debug", output.string()}, c.env, file + ": stripping " + outName);
@@ -1555,7 +1555,7 @@ int command(int argc, char** argv) {
                 std::cerr << "aiml build --run: " << file << " has no entrypoint (spec/75 F75-3)" << std::endl;
                 return 1;
             }
-            int rc = runEntrypoint(c, fwd);
+            const int rc = runEntrypoint(c, fwd);
             if (rc != 0) { return rc; }
         }
     }

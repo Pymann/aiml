@@ -115,7 +115,7 @@ std::string flowOf(const YAML::Node& node) {
     YAML::Emitter em;
     em << YAML::Flow;
     emitPreservingQuotes(em, node);
-    const char* s = em.c_str();
+    const char* const s = em.c_str();
     return s ? std::string(s) : std::string();
 }
 
@@ -422,7 +422,7 @@ std::string secretsOf(const YAML::Node& node, const std::string& where,
 
 // The ENV of a secret line ("name:ENV" → "ENV").
 std::string secretEnv(const std::string& row) {
-    size_t cut = row.find(':');
+    const size_t cut = row.find(':');
     return cut == std::string::npos ? row : row.substr(cut + 1);
 }
 
@@ -453,9 +453,9 @@ std::string mergeSecrets(const std::string& at_pipe, const std::string& at_stage
 
 // The target of a share line ("name:target:mode" → "target").
 std::string shareDest(const std::string& row) {
-    size_t first = row.find(':');
+    const size_t first = row.find(':');
     if (first == std::string::npos) { return row; }
-    size_t second = row.find(':', first + 1);
+    const size_t second = row.find(':', first + 1);
     return row.substr(first + 1, second == std::string::npos ? std::string::npos
                                                              : second - first - 1);
 }
@@ -490,8 +490,8 @@ std::string mergeShares(const std::string& at_pipe, const std::string& at_stage)
 int32_t memMb(const std::string& text, const std::string& where,
               const std::string& pname, bool& ok) {
     if (text.empty()) { return 0; }
-    char unit = text[text.size() - 1];
-    int32_t num = atoi(text.c_str());
+    const char unit = text[text.size() - 1];
+    const int32_t num = atoi(text.c_str());
     if (unit == 'G' || unit == 'g') { return num * 1024; }
     if (unit == 'M' || unit == 'm') { return num; }
     LOG_ERROR(where + ": pipeline '" + pname + "': 'mem: " + text + "' without a unit — "
@@ -604,7 +604,7 @@ bool sourceHasPipelineDecl(const std::string& text) {
     std::istringstream in(text);
     std::string line;
     while (std::getline(in, line)) {
-        size_t pos = line.find_first_not_of(" \t");
+        const size_t pos = line.find_first_not_of(" \t");
         if (pos == std::string::npos) { continue; }
         if (line.compare(pos, 11, "- pipeline:") == 0) { return true; }
     }
@@ -1027,7 +1027,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 int32_t stPids = numAt(stRes, "pids");
                 if (stPids == 0) { stPids = headPids; }
                 const std::string memText = textAt(stRes, "mem");
-                int32_t stMem = memText.empty() ? headMem : memMb(memText, where, pname, ok);
+                const int32_t stMem = memText.empty() ? headMem : memMb(memText, where, pname, ok);
 
                 // `steplayer:` — WHETHER a layer comes into being per stage.  The
                 // default FOLLOWS from `image:` and is not guessed
@@ -1364,8 +1364,8 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                             helpers += "\n";
                             bundledFn = fnBase + "_pub";
                         }
-                        bool wantPure   = (cache == "pure");
-                        bool assertPure = sp["assert_pure"] && sp["assert_pure"].Scalar() == "true";
+                        const bool wantPure   = (cache == "pure");
+                        const bool assertPure = sp["assert_pure"] && sp["assert_pure"].Scalar() == "true";
                         std::string bundleOpts = "{ context: true";
                         if (wantPure)   { bundleOpts += ", pure: true"; }
                         if (assertPure) { bundleOpts += ", assert_pure: true"; }

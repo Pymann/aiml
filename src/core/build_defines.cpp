@@ -115,7 +115,7 @@ std::string literalFor(const YAML::Node& v, const std::string& type, std::string
     }
     if (intRange(type, r)) {
         if (k != Kind::Int) { why = kindName(k) + std::string(" is no whole number"); return ""; }
-        long double n = std::strtold(v.Scalar().c_str(), nullptr);
+        const long double n = std::strtold(v.Scalar().c_str(), nullptr);
         if (n < r.lo || n > r.hi) { why = v.Scalar() + " is out of the range of " + type; return ""; }
         std::string s = v.Scalar();
         if (!s.empty() && s[0] == '+') { s.erase(0, 1); }
@@ -276,7 +276,7 @@ bool evalCond(const YAML::Node& cond, const ConstTable& tab, CVal& out, std::str
             CVal a, b;
             if (!evalCond(args[0], tab, a, err) || !evalCond(args[1], tab, b, err)) { return false; }
             bool comparable = true;
-            bool same = sameValue(a, b, comparable);
+            const bool same = sameValue(a, b, comparable);
             if (!comparable) { err = std::string("`") + op + "` of " + kindName(a.kind) + " and " +
                                      kindName(b.kind); return false; }
             out = {Kind::Bool, (same == (op == "eq")) ? "true" : "false"};
@@ -322,7 +322,7 @@ ConstTable tableFor(const YAML::Node& doc) {
         if (d.size() < 1 || !d[0].IsScalar()) { continue; }
         const std::string name = d[0].Scalar();
         if (tab.values.count(name)) { continue; }               // a define wins (F72-4)
-        bool isConst = d.size() >= 4 && d[3].IsMap() && d[3]["const"] && d[3]["const"].Scalar() == "true";
+        const bool isConst = d.size() >= 4 && d[3].IsMap() && d[3]["const"] && d[3]["const"].Scalar() == "true";
         if (isConst && d.size() >= 3 && d[2].IsScalar() && kindOf(d[2]) != Kind::Null) {
             tab.values[name] = cvalOf(d[2]);
         }
@@ -490,7 +490,7 @@ bool applyBuildConstants(const std::string& text, const std::string& where, std:
     std::vector<std::string> lines = splitLines(text);
     // F72-11: every top-level `when:`, also the ones a chosen branch brings.
     for (int guard = 0; guard < 256; ++guard) {
-        int r = resolveOneWhen(lines, where);
+        const int r = resolveOneWhen(lines, where);
         if (r < 0) { return false; }
         if (r == 0) { break; }
         changed = true;
@@ -562,7 +562,7 @@ struct AstTable { std::map<std::string, CVal> values; };
 
 bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
     if (!e) { return false; }
-    if (auto* lit = dynamic_cast<const LiteralExpr*>(e)) {
+    if (auto* const lit = dynamic_cast<const LiteralExpr*>(e)) {
         std::string v = lit->value;
         if (lit->type == "string") {
             if (v.size() >= 2 && v.front() == '"' && v.back() == '"') { v = v.substr(1, v.size() - 2); }
@@ -581,20 +581,20 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
         if (!lit->type.empty() && (lit->type[0] == 'i' || lit->type[0] == 'u')) { out = {Kind::Int, v}; return true; }
         return false;
     }
-    if (auto* var = dynamic_cast<const VariableExpr*>(e)) {
+    if (auto* const var = dynamic_cast<const VariableExpr*>(e)) {
         auto it = tab.values.find(var->name);
         if (it == tab.values.end()) { return false; }
         out = it->second;
         return true;
     }
-    if (auto* un = dynamic_cast<const UnaryExpr*>(e)) {
+    if (auto* const un = dynamic_cast<const UnaryExpr*>(e)) {
         if (un->op != "not" && un->op != "!") { return false; }
         CVal v;
         if (!evalExpr(un->operand.get(), tab, v) || v.kind != Kind::Bool) { return false; }
         out = {Kind::Bool, truthy(v) ? "false" : "true"};
         return true;
     }
-    if (auto* bin = dynamic_cast<const BinaryExpr*>(e)) {
+    if (auto* const bin = dynamic_cast<const BinaryExpr*>(e)) {
         CVal a, b;
         if (!evalExpr(bin->lhs.get(), tab, a) || !evalExpr(bin->rhs.get(), tab, b)) { return false; }
         const std::string& op = bin->op;
@@ -619,7 +619,7 @@ void foldBlock(BlockStmt* blk, const AstTable& tab);
 
 void foldStmt(Stmt* s, const AstTable& tab) {
     if (!s) { return; }
-    if (auto* is = dynamic_cast<IfStmt*>(s)) {
+    if (auto* const is = dynamic_cast<IfStmt*>(s)) {
         CVal v;
         if (evalExpr(is->condition.get(), tab, v) && v.kind == Kind::Bool) {
             if (truthy(v)) { is->elseBranch.reset(); }
@@ -629,8 +629,8 @@ void foldStmt(Stmt* s, const AstTable& tab) {
         foldBlock(is->elseBranch.get(), tab);
         return;
     }
-    if (auto* ws = dynamic_cast<WhileStmt*>(s)) { foldBlock(ws->body.get(), tab); return; }
-    if (auto* ts = dynamic_cast<TryStmt*>(s)) {
+    if (auto* const ws = dynamic_cast<WhileStmt*>(s)) { foldBlock(ws->body.get(), tab); return; }
+    if (auto* const ts = dynamic_cast<TryStmt*>(s)) {
         foldBlock(ts->tryBlock.get(), tab);
         for (auto* b : ts->catchBodies()) { foldBlock(b, tab); }
         return;
@@ -649,7 +649,7 @@ void foldConstantIfs(Program* prog) {
     if (!prog) { return; }
     AstTable tab;
     for (const auto& n : prog->declarations) {
-        auto* d = dynamic_cast<DeclStmt*>(n.get());
+        auto* const d = dynamic_cast<DeclStmt*>(n.get());
         if (!d || !d->is_const) { continue; }
         CVal v;
         if (evalExpr(d->initialValue.get(), AstTable{}, v)) { tab.values[d->varName] = v; }

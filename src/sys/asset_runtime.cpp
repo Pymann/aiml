@@ -31,13 +31,13 @@ extern "C" void* aiml_asset_get_texture(const char* stem) {
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_tex_cache.find(stem);
     if (it != g_tex_cache.end()) { return it->second; }
-    const char* abs = AIML::AssetScanner::instance().lookup_abs_path(
+    const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Texture, stem);
     if (!abs) {
         LOG_ERROR(std::string("gl.tex: stem '") + stem + "' not in texture store");
         return nullptr;
     }
-    void* tex = aiml_gl_load_texture(abs);
+    void* const tex = aiml_gl_load_texture(abs);
     aiml_gl_texture_disown(tex);
     g_tex_cache[stem] = tex;
     return tex;
@@ -67,13 +67,13 @@ extern "C" void* aiml_asset_get_sfx(const char* stem) {
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_sfx_cache.find(stem);
     if (it != g_sfx_cache.end()) { return it->second; }
-    const char* abs = AIML::AssetScanner::instance().lookup_abs_path(
+    const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Audio, stem);
     if (!abs) {
         LOG_ERROR(std::string("audio.sfx: stem '") + stem + "' not in audio store");
         return nullptr;
     }
-    void* h = aiml_audio_load(abs);
+    void* const h = aiml_audio_load(abs);
     if (h) { g_sfx_cache[stem] = h; }
     return h;
 }
@@ -84,13 +84,13 @@ extern "C" void* aiml_asset_get_music(const char* stem) {
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_music_cache.find(stem);
     if (it != g_music_cache.end()) { return it->second; }
-    const char* abs = AIML::AssetScanner::instance().lookup_abs_path(
+    const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Audio, stem);
     if (!abs) {
         LOG_ERROR(std::string("audio.music: stem '") + stem + "' not in audio store");
         return nullptr;
     }
-    void* h = aiml_audio_load_stream(abs);
+    void* const h = aiml_audio_load_stream(abs);
     if (h) { g_music_cache[stem] = h; }
     return h;
 }
@@ -103,13 +103,13 @@ extern "C" void* aiml_asset_get_font(const char* stem, float size) {
     std::lock_guard<std::mutex> lk(g_mtx);
     auto it = g_font_cache.find(key);
     if (it != g_font_cache.end()) { return it->second; }
-    const char* abs = AIML::AssetScanner::instance().lookup_abs_path(
+    const char* const abs = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Font, stem);
     if (!abs) {
         LOG_ERROR(std::string("gl.font: stem '") + stem + "' not in font store");
         return nullptr;
     }
-    void* f = aiml_ui_load_font((void*)abs, size);
+    void* const f = aiml_ui_load_font((void*)abs, size);
     g_font_cache[key] = f;
     return f;
 }
@@ -128,7 +128,7 @@ extern "C" const char* aiml_asset_shader_path(const char* stem) {
 
 extern "C" const char* aiml_asset_mesh_path(const char* stem) {
     if (!stem) { return nullptr; }
-    const char* path = AIML::AssetScanner::instance().lookup_abs_path(
+    const char* const path = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Mesh, stem);
     if (!path) {
         LOG_ERROR(std::string("gltf.model: stem '") + stem + "' not in mesh store");
@@ -159,7 +159,7 @@ extern "C" void aiml_asset_runtime_register(int32_t kind_int, const char* stem, 
 
 extern "C" const char* aiml_asset_read_data(const char* stem) {
     if (!stem) { return nullptr; }
-    const char* rel = AIML::AssetScanner::instance().lookup_abs_path(
+    const char* const rel = AIML::AssetScanner::instance().lookup_abs_path(
         AIML::AssetKind::Data, stem);
     if (!rel) {
         LOG_ERROR(std::string("io.read_asset: stem '") + stem + "' not in data store");
@@ -170,7 +170,7 @@ extern "C" const char* aiml_asset_read_data(const char* stem) {
     std::ostringstream ss;
     ss << ifs.rdbuf();
     std::string s = ss.str();
-    char* buf = (char*)malloc(s.size() + 1);
+    char* const buf = (char*)malloc(s.size() + 1);
     memcpy(buf, s.data(), s.size());
     buf[s.size()] = '\0';
     return buf;

@@ -10,8 +10,8 @@ namespace AIML {
 void emitSchemaRegistry(CompilerContext& ctx) {
     auto& M  = ctx.module();
     auto& C  = ctx.context;
-    auto* i8p = llvm::PointerType::get(C, 0);  // opaque pointer (LLVM 18+)
-    auto* i32 = llvm::Type::getInt32Ty(C);
+    auto* const i8p = llvm::PointerType::get(C, 0);  // opaque pointer (LLVM 18+)
+    auto* const i32 = llvm::Type::getInt32Ty(C);
 
     // Collect classes and models (non-builtins with known packed_size)
     std::vector<const CompilerContext::ClassInfo*> schemas;
@@ -25,7 +25,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
         schemaNames.push_back(name);
     }
 
-    int N = (int)schemas.size();
+    const int N = (int)schemas.size();
     if (N == 0) {
         // Emit empty count so exec_impl can always read it
         new llvm::GlobalVariable(M, i32, /*isConst=*/true,
@@ -46,7 +46,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
     // AimlClassSchema: { i8* name, i32 version, i32 field_count,
     //                    i32 packed_size, i32 padded_size,
     //                    [AIML_MAX_FIELDS x AimlFieldInfo] fields }
-    auto* fields_arr_ty = llvm::ArrayType::get(fieldinfo_ty, AIML_MAX_FIELDS);
+    auto* const fields_arr_ty = llvm::ArrayType::get(fieldinfo_ty, AIML_MAX_FIELDS);
     auto* schema_ty = llvm::StructType::getTypeByName(C, "AimlClassSchema");
     if (!schema_ty) {
         std::vector<llvm::Type*> sc_fields = {i8p, i32, i32, i32, i32, fields_arr_ty};
@@ -54,7 +54,7 @@ void emitSchemaRegistry(CompilerContext& ctx) {
     }
 
     // Array of schemas
-    auto* schemas_arr_ty = llvm::ArrayType::get(schema_ty, N);
+    auto* const schemas_arr_ty = llvm::ArrayType::get(schema_ty, N);
 
     std::vector<llvm::Constant*> schema_entries;
     for (int s = 0; s < N; s++) {
@@ -62,11 +62,11 @@ void emitSchemaRegistry(CompilerContext& ctx) {
         const std::string& nm = schemaNames[s];
 
         // name string
-        auto* nm_data = llvm::ConstantDataArray::getString(C, nm, true);
-        auto* nm_gv   = new llvm::GlobalVariable(M, nm_data->getType(), true,
+        auto* const nm_data = llvm::ConstantDataArray::getString(C, nm, true);
+        auto* const nm_gv   = new llvm::GlobalVariable(M, nm_data->getType(), true,
             llvm::GlobalValue::PrivateLinkage, nm_data,
             "__aiml_sname_" + nm);
-        llvm::Constant* name_ptr = llvm::ConstantExpr::getBitCast(nm_gv, i8p);
+        llvm::Constant* const name_ptr = llvm::ConstantExpr::getBitCast(nm_gv, i8p);
 
         // fields array — collect members ordered by index
         std::vector<std::pair<int,std::string>> ordered;
@@ -80,8 +80,8 @@ void emitSchemaRegistry(CompilerContext& ctx) {
             llvm::Constant* fname_ptr;
             if (fi < (int)ordered.size()) {
                 const std::string& fn = ordered[fi].second;
-                auto* fn_data = llvm::ConstantDataArray::getString(C, fn, true);
-                auto* fn_gv   = new llvm::GlobalVariable(M, fn_data->getType(), true,
+                auto* const fn_data = llvm::ConstantDataArray::getString(C, fn, true);
+                auto* const fn_gv   = new llvm::GlobalVariable(M, fn_data->getType(), true,
                     llvm::GlobalValue::PrivateLinkage, fn_data,
                     "__aiml_sfield_" + nm + "_" + fn);
                 fname_ptr = llvm::ConstantExpr::getBitCast(fn_gv, i8p);
@@ -91,9 +91,9 @@ void emitSchemaRegistry(CompilerContext& ctx) {
             field_consts.push_back(llvm::ConstantStruct::get(fieldinfo_ty, {fname_ptr}));
         }
 
-        llvm::Constant* fields_init = llvm::ConstantArray::get(fields_arr_ty, field_consts);
+        llvm::Constant* const fields_init = llvm::ConstantArray::get(fields_arr_ty, field_consts);
 
-        llvm::Constant* schema_init = llvm::ConstantStruct::get(schema_ty, {
+        llvm::Constant* const schema_init = llvm::ConstantStruct::get(schema_ty, {
             name_ptr,
             llvm::ConstantInt::get(i32, (uint32_t)ci.version),
             llvm::ConstantInt::get(i32, (int32_t)ordered.size()),

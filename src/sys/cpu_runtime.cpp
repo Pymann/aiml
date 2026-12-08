@@ -27,7 +27,7 @@ int32_t read_logical() {
     cpu_set_t set;
     CPU_ZERO(&set);
     if (sched_getaffinity(0, sizeof(set), &set) == 0) {
-        int n = CPU_COUNT(&set);
+        const int n = CPU_COUNT(&set);
         if (n >= 1) { return n; }
     }
 #endif
@@ -41,7 +41,7 @@ int32_t read_physical(int32_t logical) {
 #ifdef __linux__
     cpu_set_t set;
     CPU_ZERO(&set);
-    bool have_mask = (sched_getaffinity(0, sizeof(set), &set) == 0);
+    const bool have_mask = (sched_getaffinity(0, sizeof(set), &set) == 0);
     std::set<std::pair<long, long>> cores;
     for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (have_mask && !CPU_ISSET(cpu, &set)) { continue; }
@@ -64,7 +64,7 @@ int32_t read_physical(int32_t logical) {
         cores.insert({pkg, core});
     }
     if (!cores.empty()) {
-        int32_t n = static_cast<int32_t>(cores.size());
+        const int32_t n = static_cast<int32_t>(cores.size());
         return n <= logical ? n : logical;     // topology must never exceed the mask
     }
 #endif
@@ -76,31 +76,31 @@ int32_t read_physical(int32_t logical) {
 // Return: whole threads, rounded down, min 1; without a quota → logical.
 int32_t read_quota(int32_t logical) {
 #ifdef __linux__
-    if (FILE* f = fopen("/sys/fs/cgroup/cpu.max", "r")) {
+    if (FILE* const f = fopen("/sys/fs/cgroup/cpu.max", "r")) {
         char quota[64] = {0};
         long period = 0;
-        int got = fscanf(f, "%63s %ld", quota, &period);
+        const int got = fscanf(f, "%63s %ld", quota, &period);
         fclose(f);
         if (got == 2 && period > 0 && strcmp(quota, "max") != 0) {
-            long q = strtol(quota, nullptr, 10);
+            const long q = strtol(quota, nullptr, 10);
             if (q > 0) {
-                long threads = q / period;     // round down, but never below 1
-                int32_t n = at_least_one(threads);
+                const long threads = q / period;     // round down, but never below 1
+                const int32_t n = at_least_one(threads);
                 return n <= logical ? n : logical;
             }
         }
     }
     long v1_quota = -1, v1_period = 0;
-    if (FILE* f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r")) {
+    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r")) {
         if (fscanf(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
         fclose(f);
     }
-    if (FILE* f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r")) {
+    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r")) {
         if (fscanf(f, "%ld", &v1_period) != 1) { v1_period = 0; }
         fclose(f);
     }
     if (v1_quota > 0 && v1_period > 0) {
-        int32_t n = at_least_one(v1_quota / v1_period);
+        const int32_t n = at_least_one(v1_quota / v1_period);
         return n <= logical ? n : logical;
     }
 #endif

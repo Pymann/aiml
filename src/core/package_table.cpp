@@ -66,7 +66,7 @@ const Table& load(const std::string& file) {
 // The table that applies (see header); "" when there is none.
 std::string findTable(const std::string& importer, const std::string& explicitTable) {
     if (!explicitTable.empty()) { return explicitTable; }
-    if (const char* env = std::getenv("AIML_PACKAGES")) {
+    if (const char* const env = std::getenv("AIML_PACKAGES")) {
         if (*env) { return env; }
     }
     std::error_code ec;
@@ -99,7 +99,7 @@ bool isPackageImport(const std::string& raw) {
 bool resolve(const std::string& raw, const std::string& importer,
              const std::string& explicitTable, std::string& out, std::string& err) {
     std::string spec = raw.substr(1);
-    size_t slash = spec.find('/');
+    const size_t slash = spec.find('/');
     std::string name = slash == std::string::npos ? spec : spec.substr(0, slash);
     std::string rest = slash == std::string::npos ? "" : spec.substr(slash + 1);
     if (name.empty() || rest.empty()) {

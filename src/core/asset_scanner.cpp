@@ -51,7 +51,7 @@ std::string AssetScanner::resolve_under_root(const std::string& rel) const {
 }
 
 AssetKind AssetScanner::classify(const std::string& filename) {
-    auto dot = filename.find_last_of('.');
+    const auto dot = filename.find_last_of('.');
     if (dot == std::string::npos) { return AssetKind::Unknown; }
     std::string ext = filename.substr(dot + 1);
     for (char& c : ext) { c = (char)std::tolower((unsigned char)c); }
@@ -76,7 +76,7 @@ static bool has_uppercase(const std::string& s) {
 }
 
 static std::string stem_of(const std::string& filename) {
-    auto dot = filename.find_last_of('.');
+    const auto dot = filename.find_last_of('.');
     return dot == std::string::npos ? filename : filename.substr(0, dot);
 }
 
@@ -160,7 +160,7 @@ void AssetScanner::register_file(const std::string& abs_path,
         probe = probe.parent_path();
     }
 
-    AssetKind kind = classify(filename);
+    const AssetKind kind = classify(filename);
     if (kind == AssetKind::Unknown) {
         LOG_WARNING("[asset-scan] unknown extension, skipping: " + abs_path);
         return;
@@ -244,8 +244,8 @@ void AssetScanner::scan(const std::string& comma_separated_roots) {
     std::string token;
     while (std::getline(ss, token, ',')) {
         // Trim whitespace.
-        size_t a = token.find_first_not_of(" \t");
-        size_t b = token.find_last_not_of(" \t");
+        const size_t a = token.find_first_not_of(" \t");
+        const size_t b = token.find_last_not_of(" \t");
         if (a == std::string::npos) { continue; }
         scan_root(token.substr(a, b - a + 1));
     }

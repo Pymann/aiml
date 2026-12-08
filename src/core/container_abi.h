@@ -21,20 +21,20 @@ namespace aiml {
 
 // SerList  { i32 size, i32 capacity, void* data }
 inline llvm::StructType* serListHeaderTy(llvm::LLVMContext& c) {
-    auto* i32 = llvm::Type::getInt32Ty(c);
-    auto* ptr = llvm::PointerType::get(c, 0);
+    auto* const i32 = llvm::Type::getInt32Ty(c);
+    auto* const ptr = llvm::PointerType::get(c, 0);
     return llvm::StructType::get(c, {i32, i32, ptr});
 }
 // SerMap   { i32 size, i32 capacity, i8* occupied, void* keys, void* values }
 inline llvm::StructType* serMapHeaderTy(llvm::LLVMContext& c) {
-    auto* i32 = llvm::Type::getInt32Ty(c);
-    auto* ptr = llvm::PointerType::get(c, 0);
+    auto* const i32 = llvm::Type::getInt32Ty(c);
+    auto* const ptr = llvm::PointerType::get(c, 0);
     return llvm::StructType::get(c, {i32, i32, ptr, ptr, ptr});
 }
 // SerBuffer{ i32 size, i32 cap, i32 read_idx, i32 write_idx, void* data }
 inline llvm::StructType* serBufferHeaderTy(llvm::LLVMContext& c) {
-    auto* i32 = llvm::Type::getInt32Ty(c);
-    auto* ptr = llvm::PointerType::get(c, 0);
+    auto* const i32 = llvm::Type::getInt32Ty(c);
+    auto* const ptr = llvm::PointerType::get(c, 0);
     return llvm::StructType::get(c, {i32, i32, i32, i32, ptr});
 }
 

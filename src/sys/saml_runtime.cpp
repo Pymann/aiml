@@ -97,10 +97,10 @@ struct Result {
 struct MapRaw { int32_t size; int32_t capacity; int8_t* occupied; char** keys; char** values; };
 
 void* to_handle(const Result& r) {
-    void* handle = aiml_map_handle_new();
+    void* const handle = aiml_map_handle_new();
     if (!handle) { return handle; }
-    MapRaw* m = static_cast<MapRaw*>(handle);
-    int32_t n = static_cast<int32_t>(r.kv.size());
+    MapRaw* const m = static_cast<MapRaw*>(handle);
+    const int32_t n = static_cast<int32_t>(r.kv.size());
     if (n == 0) { return handle; }
     m->keys = static_cast<char**>(calloc(size_t(n), sizeof(char*)));
     m->values = static_cast<char**>(calloc(size_t(n), sizeof(char*)));
@@ -138,7 +138,7 @@ xmlNodePtr child(xmlNodePtr parent, const char* ns, const char* name) {
 
 std::string attr(xmlNodePtr n, const char* name) {
     if (!n) { return ""; }
-    xmlChar* v = xmlGetNoNsProp(n, reinterpret_cast<const xmlChar*>(name));
+    xmlChar* const v = xmlGetNoNsProp(n, reinterpret_cast<const xmlChar*>(name));
     if (!v) { return ""; }
     std::string s(reinterpret_cast<const char*>(v));
     xmlFree(v);
@@ -153,12 +153,12 @@ bool has_attr(xmlNodePtr n, const char* name) {
 // before we get here, so nothing can hide between text nodes).
 std::string text(xmlNodePtr n) {
     if (!n) { return ""; }
-    xmlChar* v = xmlNodeGetContent(n);
+    xmlChar* const v = xmlNodeGetContent(n);
     if (!v) { return ""; }
     std::string s(reinterpret_cast<const char*>(v));
     xmlFree(v);
-    size_t b = s.find_first_not_of(" \t\r\n");
-    size_t e = s.find_last_not_of(" \t\r\n");
+    const size_t b = s.find_first_not_of(" \t\r\n");
+    const size_t e = s.find_last_not_of(" \t\r\n");
     return b == std::string::npos ? "" : s.substr(b, e - b + 1);
 }
 
@@ -218,7 +218,7 @@ long long parse_time(const std::string& s) {
     if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
         int oh = 0, om = 0;
         if (sscanf(s.c_str() + p + 1, "%2d:%2d", &oh, &om) != 2) { return -1; }
-        long long off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
+        const long long off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
         epoch -= off;
     } else if (p < s.size() && s[p] != 'Z') {
         return -1;
@@ -239,7 +239,7 @@ std::string b64_decode_lenient(const char* in) {
     int bits = 0;
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(in); *p; ++p) {
         if (*p == '=' || *p == ' ' || *p == '\n' || *p == '\r' || *p == '\t') { continue; }
-        int v = rev[*p];
+        const int v = rev[*p];
         if (v < 0) { return std::string(); }
         acc = (acc << 6) | uint32_t(v);
         bits += 6;
@@ -249,11 +249,11 @@ std::string b64_decode_lenient(const char* in) {
 }
 
 std::string b64_encode(const unsigned char* p, size_t n) {
-    const char* tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const char* const tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string out;
     size_t i = 0;
     for (; i + 2 < n; i += 3) {
-        uint32_t v = (uint32_t(p[i]) << 16) | (uint32_t(p[i + 1]) << 8) | p[i + 2];
+        const uint32_t v = (uint32_t(p[i]) << 16) | (uint32_t(p[i + 1]) << 8) | p[i + 2];
         out += tbl[(v >> 18) & 63]; out += tbl[(v >> 12) & 63]; out += tbl[(v >> 6) & 63]; out += tbl[v & 63];
     }
     if (i < n) {
@@ -303,7 +303,7 @@ std::string random_id() {
 }
 
 std::string now_iso() {
-    time_t t = time(nullptr);
+    const time_t t = time(nullptr);
     struct tm g;
     gmtime_r(&t, &g);
     char buf[32];
@@ -317,12 +317,12 @@ std::string verify_enveloped(xmlDocPtr doc, xmlNodePtr signed_el, xmlNodePtr sig
     std::string id = attr(signed_el, "ID");
     if (id.empty()) { return "signed element has no ID"; }
 
-    xmlSecKeyPtr key = xmlSecCryptoAppKeyLoadMemory(
+    const xmlSecKeyPtr key = xmlSecCryptoAppKeyLoadMemory(
         reinterpret_cast<const xmlSecByte*>(cert_pem), static_cast<xmlSecSize>(strlen(cert_pem)),
         xmlSecKeyDataFormatCertPem, nullptr, nullptr, nullptr);
     if (!key) { return "IdP certificate could not be loaded (PEM X.509 expected)"; }
 
-    xmlSecDSigCtxPtr ctx = xmlSecDSigCtxCreate(nullptr);
+    const xmlSecDSigCtxPtr ctx = xmlSecDSigCtxCreate(nullptr);
     if (!ctx) { xmlSecKeyDestroy(key); return "xmlsec context failed"; }
     ctx->signKey = key;                                     // owned by ctx from here
     ctx->enabledReferenceUris = xmlSecTransformUriTypeSameDocument;
@@ -346,13 +346,13 @@ std::string verify_enveloped(xmlDocPtr doc, xmlNodePtr signed_el, xmlNodePtr sig
     } else if (xmlSecPtrListGetSize(&ctx->signedInfoReferences) != 1) {
         why = "signature must have exactly one reference";
     } else {
-        xmlSecDSigReferenceCtxPtr ref = static_cast<xmlSecDSigReferenceCtxPtr>(
+        const xmlSecDSigReferenceCtxPtr ref = static_cast<xmlSecDSigReferenceCtxPtr>(
             xmlSecPtrListGetItem(&ctx->signedInfoReferences, 0));
         std::string uri = (ref && ref->uri) ? reinterpret_cast<const char*>(ref->uri) : "";
         if (!ref || ref->status != xmlSecDSigStatusSucceeded) { why = "reference digest mismatch"; }
         else if (uri != "#" + id) { why = "signature does not reference its enclosing element"; }
         else {
-            xmlAttrPtr idAttr = xmlGetID(doc, reinterpret_cast<const xmlChar*>(id.c_str()));
+            const xmlAttrPtr idAttr = xmlGetID(doc, reinterpret_cast<const xmlChar*>(id.c_str()));
             if (!idAttr || idAttr->parent != signed_el) { why = "signed ID resolves to a different element"; }
         }
     }
@@ -396,8 +396,8 @@ extern "C" char* aiml_saml_authn_request_url(const char* idp_sso_url, const char
     zs.avail_in = static_cast<uInt>(xml.size());
     zs.next_out = out.data();
     zs.avail_out = static_cast<uInt>(out.size());
-    int rc = deflate(&zs, Z_FINISH);
-    size_t n = out.size() - zs.avail_out;
+    const int rc = deflate(&zs, Z_FINISH);
+    const size_t n = out.size() - zs.avail_out;
     deflateEnd(&zs);
     if (rc != Z_STREAM_END) { return aiml_str_alloc(0); }
 
@@ -425,7 +425,7 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     xmlSetGenericErrorFunc(nullptr, silent_xml_errors);
     // XML_PARSE_NONET: no network fetches.  No XML_PARSE_NOENT / DTDLOAD: entities stay unexpanded
     // references, which scan_tree rejects.
-    xmlDocPtr doc = xmlReadMemory(xml.data(), static_cast<int>(xml.size()), "saml-response.xml", nullptr,
+    const xmlDocPtr doc = xmlReadMemory(xml.data(), static_cast<int>(xml.size()), "saml-response.xml", nullptr,
                                   XML_PARSE_NONET | XML_PARSE_NOWARNING | XML_PARSE_NOERROR);
     if (!doc) { return fail("SAMLResponse is not well-formed XML"); }
     struct DocGuard { xmlDocPtr d; ~DocGuard() { xmlFreeDoc(d); } } guard{doc};
@@ -435,19 +435,19 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     std::string why;
     if (!scan_tree(doc->children, ids, why)) { return fail(why); }
 
-    xmlNodePtr resp = xmlDocGetRootElement(doc);
+    const xmlNodePtr resp = xmlDocGetRootElement(doc);
     if (!is_el(resp, NS_P, "Response")) { return fail("root element is not samlp:Response"); }
     if (contains_el(resp, NS_A, "EncryptedAssertion")) { return fail("encrypted assertions are not supported"); }
     if (count_assertions(resp->children) != 1) { return fail("expected exactly one Assertion"); }
-    xmlNodePtr assertion = child(resp, NS_A, "Assertion");
+    const xmlNodePtr assertion = child(resp, NS_A, "Assertion");
     if (!assertion) { return fail("the Assertion must be a direct child of Response"); }
 
     // Register ID attributes so xmlsec can resolve "#id" references.
     const xmlChar* idAttrs[] = { BAD_CAST "ID", nullptr };
     xmlSecAddIDs(doc, resp, idAttrs);
 
-    xmlNodePtr respSig = child(resp, NS_DS, "Signature");
-    xmlNodePtr assSig = child(assertion, NS_DS, "Signature");
+    const xmlNodePtr respSig = child(resp, NS_DS, "Signature");
+    const xmlNodePtr assSig = child(assertion, NS_DS, "Signature");
     if (!respSig && !assSig) { return fail("the response is not signed"); }
     bool respOk = false, assOk = false;
     std::string respWhy, assWhy;
@@ -458,8 +458,8 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     if (assSig && !assOk) { return fail("Assertion " + assWhy); }
 
     // ── protocol checks ──────────────────────────────────────────────────────
-    xmlNodePtr status = child(resp, NS_P, "Status");
-    xmlNodePtr code = status ? child(status, NS_P, "StatusCode") : nullptr;
+    const xmlNodePtr status = child(resp, NS_P, "Status");
+    const xmlNodePtr code = status ? child(status, NS_P, "StatusCode") : nullptr;
     if (attr(code, "Value") != "urn:oasis:names:tc:SAML:2.0:status:Success") {
         return fail("IdP status is not Success");
     }
@@ -471,18 +471,18 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
         return fail("InResponseTo does not match the request");
     }
 
-    long long now = static_cast<long long>(time(nullptr));
-    long long skew = g_skew_seconds.load();
+    const long long now = static_cast<long long>(time(nullptr));
+    const long long skew = g_skew_seconds.load();
 
-    xmlNodePtr conds = child(assertion, NS_A, "Conditions");
+    const xmlNodePtr conds = child(assertion, NS_A, "Conditions");
     if (!conds) { return fail("Assertion has no Conditions"); }
     if (has_attr(conds, "NotBefore")) {
-        long long nb = parse_time(attr(conds, "NotBefore"));
+        const long long nb = parse_time(attr(conds, "NotBefore"));
         if (nb < 0) { return fail("invalid NotBefore"); }
         if (now + skew < nb) { return fail("Assertion is not yet valid"); }
     }
     if (has_attr(conds, "NotOnOrAfter")) {
-        long long na = parse_time(attr(conds, "NotOnOrAfter"));
+        const long long na = parse_time(attr(conds, "NotOnOrAfter"));
         if (na < 0) { return fail("invalid NotOnOrAfter"); }
         if (now - skew >= na) { return fail("Assertion has expired"); }
     }
@@ -499,19 +499,19 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     }
     if (!sawRestriction || !audienceOk) { return fail("Audience does not match the SP entity id"); }
 
-    xmlNodePtr subject = child(assertion, NS_A, "Subject");
-    xmlNodePtr nameId = subject ? child(subject, NS_A, "NameID") : nullptr;
+    const xmlNodePtr subject = child(assertion, NS_A, "Subject");
+    const xmlNodePtr nameId = subject ? child(subject, NS_A, "NameID") : nullptr;
     if (!nameId) { return fail("Assertion has no Subject/NameID"); }
     bool bearerOk = false;
     std::string subjIRT;
     for (xmlNodePtr sc = subject->children; sc; sc = sc->next) {
         if (!is_el(sc, NS_A, "SubjectConfirmation")) { continue; }
         if (attr(sc, "Method") != "urn:oasis:names:tc:SAML:2.0:cm:bearer") { continue; }
-        xmlNodePtr scd = child(sc, NS_A, "SubjectConfirmationData");
+        const xmlNodePtr scd = child(sc, NS_A, "SubjectConfirmationData");
         if (!scd) { continue; }
         if (has_attr(scd, "Recipient") && attr(scd, "Recipient") != acs) { continue; }
         if (has_attr(scd, "NotOnOrAfter")) {
-            long long na = parse_time(attr(scd, "NotOnOrAfter"));
+            const long long na = parse_time(attr(scd, "NotOnOrAfter"));
             if (na < 0 || now - skew >= na) { continue; }
         }
         if (has_attr(scd, "InResponseTo")) {
@@ -531,13 +531,13 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     r.put("ok", "1");
     r.put("error", "");
     r.put("signed", respOk && assOk ? "both" : (respOk ? "response" : "assertion"));
-    xmlNodePtr issuer = child(assertion, NS_A, "Issuer");
+    const xmlNodePtr issuer = child(assertion, NS_A, "Issuer");
     r.put("issuer", text(issuer));
     r.put("name_id", text(nameId));
     r.put("name_id_format", attr(nameId, "Format"));
     r.put("request_id", !respIRT.empty() ? respIRT : subjIRT);
     r.put("not_on_or_after", attr(conds, "NotOnOrAfter"));
-    xmlNodePtr authn = child(assertion, NS_A, "AuthnStatement");
+    const xmlNodePtr authn = child(assertion, NS_A, "AuthnStatement");
     r.put("session_index", attr(authn, "SessionIndex"));
     for (xmlNodePtr st = assertion->children; st; st = st->next) {
         if (!is_el(st, NS_A, "AttributeStatement")) { continue; }

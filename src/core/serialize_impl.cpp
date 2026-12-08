@@ -28,12 +28,12 @@ static bool isRefType (const std::string& t){ return t.rfind("ref<",0)==0  && t.
 static std::string listElem(const std::string& t){ return t.substr(5, t.size()-6); }
 static std::string mapValTn(const std::string& t){
     std::string inner = t.substr(4, t.size()-5);
-    size_t sep = inner.find(':');
+    const size_t sep = inner.find(':');
     return sep==std::string::npos ? "" : inner.substr(sep+1);
 }
 static std::string mapKeyTn(const std::string& t){
     std::string inner = t.substr(4, t.size()-5);
-    size_t sep = inner.find(':');
+    const size_t sep = inner.find(':');
     return sep==std::string::npos ? "" : inner.substr(0, sep);
 }
 static std::string ptrInner(const std::string& t){ return t.substr(4, t.size()-5); }
@@ -187,28 +187,28 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
     // AIML v2: a list<Model> whose element is a refcount-model stores %M* references (pointer
     // stride 8), NOT inline structs — walk it with pointer stride and deref each element, exactly
     // like list<ptr<T>>. Without this the GEP strides by sizeof(Model) and reads garbage → crash.
-    bool elemIsRefModel = ctx.isRefcountModel(elemTn);
+    const bool elemIsRefModel = ctx.isRefcountModel(elemTn);
     // §5.7: a nested container element is a HANDLE pointer (ptr stride) — matches deser+free.
-    bool elemIsHandle = ctx.memV3 && ctx.isMemV3ContainerHandle(elemTn);
-    llvm::Type* elemTy = (elemIsRefModel || elemIsHandle) ? ptrT(ctx) : ctx.getLLVMType(elemTn);
-    auto* ph = ctx.builder.GetInsertBlock();
-    auto* lc = llvm::BasicBlock::Create(ctx.context, lbl+"_lc", parentFn);
-    auto* lb = llvm::BasicBlock::Create(ctx.context, lbl+"_lb", parentFn);
-    auto* le = llvm::BasicBlock::Create(ctx.context, lbl+"_le", parentFn);
+    const bool elemIsHandle = ctx.memV3 && ctx.isMemV3ContainerHandle(elemTn);
+    llvm::Type* const elemTy = (elemIsRefModel || elemIsHandle) ? ptrT(ctx) : ctx.getLLVMType(elemTn);
+    auto* const ph = ctx.builder.GetInsertBlock();
+    auto* const lc = llvm::BasicBlock::Create(ctx.context, lbl+"_lc", parentFn);
+    auto* const lb = llvm::BasicBlock::Create(ctx.context, lbl+"_lb", parentFn);
+    auto* const le = llvm::BasicBlock::Create(ctx.context, lbl+"_le", parentFn);
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(lc);
     llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx), 2, lbl+"_i");
     idx->addIncoming(ctx.builder.getInt32(0), ph);
     ctx.builder.CreateCondBr(ctx.builder.CreateICmpSLT(idx, sz), lb, le);
     ctx.builder.SetInsertPoint(lb);
-    llvm::Value* ep = ctx.builder.CreateGEP(elemTy, dp, idx, lbl+"_ep");
+    llvm::Value* const ep = ctx.builder.CreateGEP(elemTy, dp, idx, lbl+"_ep");
 
     if(elemIsRefModel && ctx.classes.count(elemTn) && ctx.classes[elemTn].type) {
         // v2: element slot holds a %M* → load it, null→{}, else serialize the pointee's fields.
-        llvm::Value* rp = ctx.builder.CreateLoad(ptrT(ctx), ep, lbl+"_mrp");
-        auto* okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mok", parentFn);
-        auto* dnBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mdn", parentFn);
-        auto* emBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mem", parentFn);
+        llvm::Value* const rp = ctx.builder.CreateLoad(ptrT(ctx), ep, lbl+"_mrp");
+        auto* const okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mok", parentFn);
+        auto* const dnBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mdn", parentFn);
+        auto* const emBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mem", parentFn);
         ctx.builder.CreateCondBr(
             ctx.builder.CreateICmpNE(rp, llvm::Constant::getNullValue(ptrT(ctx))), okBB, emBB);
         ctx.builder.SetInsertPoint(okBB);
@@ -231,10 +231,10 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
         // Null elements become {} (empty object) — picked up as zero-struct on read.
         std::string innerTn = isRefType(elemTn) ? refInner(elemTn) : ptrInner(elemTn);
         if(ctx.classes.count(innerTn) && ctx.classes[innerTn].type){
-            llvm::Value* rp = ctx.builder.CreateLoad(ptrT(ctx), ep, lbl+"_rp");
-            auto* okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rok", parentFn);
-            auto* dnBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rdn", parentFn);
-            auto* emBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rem", parentFn);
+            llvm::Value* const rp = ctx.builder.CreateLoad(ptrT(ctx), ep, lbl+"_rp");
+            auto* const okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rok", parentFn);
+            auto* const dnBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rdn", parentFn);
+            auto* const emBB = llvm::BasicBlock::Create(ctx.context, lbl+"_rem", parentFn);
             ctx.builder.CreateCondBr(
                 ctx.builder.CreateICmpNE(rp, llvm::Constant::getNullValue(ptrT(ctx))),
                 okBB, emBB);
@@ -250,7 +250,7 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
             ctx.builder.SetInsertPoint(dnBB);
         }
     } else if(isListType(elemTn)) {
-        llvm::Type* innerListTy = ctx.getLLVMType(elemTn);
+        llvm::Type* const innerListTy = ctx.getLLVMType(elemTn);
         std::string innerElemTn = listElem(elemTn);
         // spec/61 §5.7: a nested list element is a refcounted HANDLE (ep is a pointer slot, ptr stride
         // above). Load the handle — which points AT the {size,cap,data} struct — then read size/data
@@ -259,16 +259,16 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
         llvm::Value* hbase = ep;
         if(elemIsHandle){
             hbase = ctx.builder.CreateLoad(ptrT(ctx), ep, "inner_conh");
-            auto* okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_ihok", parentFn);
-            auto* emBB = llvm::BasicBlock::Create(ctx.context, lbl+"_ihem", parentFn);
-            auto* dnBB = llvm::BasicBlock::Create(ctx.context, lbl+"_ihdn", parentFn);
+            auto* const okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_ihok", parentFn);
+            auto* const emBB = llvm::BasicBlock::Create(ctx.context, lbl+"_ihem", parentFn);
+            auto* const dnBB = llvm::BasicBlock::Create(ctx.context, lbl+"_ihdn", parentFn);
             ctx.builder.CreateCondBr(
                 ctx.builder.CreateICmpNE(hbase, llvm::Constant::getNullValue(ptrT(ctx))), okBB, emBB);
             ctx.builder.SetInsertPoint(okBB);
-            llvm::Value* isg = ctx.builder.CreateStructGEP(innerListTy, hbase, 0, "isg");
-            llvm::Value* isz = ctx.builder.CreateLoad(i32T(ctx), isg, "isz");
-            llvm::Value* idg = ctx.builder.CreateStructGEP(innerListTy, hbase, 2, "idg");
-            llvm::Value* idp = ctx.builder.CreateLoad(ptrT(ctx), idg, "idp");
+            llvm::Value* const isg = ctx.builder.CreateStructGEP(innerListTy, hbase, 0, "isg");
+            llvm::Value* const isz = ctx.builder.CreateLoad(i32T(ctx), isg, "isz");
+            llvm::Value* const idg = ctx.builder.CreateStructGEP(innerListTy, hbase, 2, "idg");
+            llvm::Value* const idp = ctx.builder.CreateLoad(ptrT(ctx), idg, "idp");
             ctx.builder.CreateCall(gJwArrArrBgn(ctx), {writer});
             emitWriteListElementsIntoWriter(ctx, writer, idp, isz, innerElemTn, parentFn, lbl+"i");
             ctx.builder.CreateCall(gJwArrArrEnd(ctx), {writer});
@@ -279,10 +279,10 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
             ctx.builder.CreateBr(dnBB);
             ctx.builder.SetInsertPoint(dnBB);
         } else {
-            llvm::Value* isg = ctx.builder.CreateStructGEP(innerListTy, hbase, 0, "isg");
-            llvm::Value* isz = ctx.builder.CreateLoad(i32T(ctx), isg, "isz");
-            llvm::Value* idg = ctx.builder.CreateStructGEP(innerListTy, hbase, 2, "idg");
-            llvm::Value* idp = ctx.builder.CreateLoad(ptrT(ctx), idg, "idp");
+            llvm::Value* const isg = ctx.builder.CreateStructGEP(innerListTy, hbase, 0, "isg");
+            llvm::Value* const isz = ctx.builder.CreateLoad(i32T(ctx), isg, "isz");
+            llvm::Value* const idg = ctx.builder.CreateStructGEP(innerListTy, hbase, 2, "idg");
+            llvm::Value* const idp = ctx.builder.CreateLoad(ptrT(ctx), idg, "idp");
             ctx.builder.CreateCall(gJwArrArrBgn(ctx), {writer});
             emitWriteListElementsIntoWriter(ctx, writer, idp, isz, innerElemTn, parentFn, lbl+"i");
             ctx.builder.CreateCall(gJwArrArrEnd(ctx), {writer});
@@ -300,14 +300,14 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
         ctx.builder.CreateCall(gJwArrF64(ctx),
             {writer, ctx.builder.CreateLoad(f64T(ctx), ep, "ev")});
     } else if(elemTn=="bool") {
-        llvm::Value* ev = ctx.builder.CreateLoad(i8T(ctx), ep, "ev");
+        llvm::Value* const ev = ctx.builder.CreateLoad(i8T(ctx), ep, "ev");
         ctx.builder.CreateCall(gJwArrBool(ctx),
             {writer, ctx.builder.CreateZExt(ev, i32T(ctx))});
     } else {
         ctx.builder.CreateCall(gJwArrI32(ctx),
             {writer, ctx.builder.CreateLoad(i32T(ctx), ep, "ev")});
     }
-    llvm::Value* ni = ctx.builder.CreateAdd(idx, ctx.builder.getInt32(1), "ni");
+    llvm::Value* const ni = ctx.builder.CreateAdd(idx, ctx.builder.getInt32(1), "ni");
     idx->addIncoming(ni, ctx.builder.GetInsertBlock());
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(le);
@@ -319,7 +319,7 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
 static void emitWriteStructFields(CompilerContext& ctx, llvm::Value* writer,
                                   llvm::Value* structPtr, const std::string& typeName){
     if(!ctx.classes.count(typeName)) { return; }
-    llvm::StructType* st = ctx.classes[typeName].type;
+    llvm::StructType* const st = ctx.classes[typeName].type;
     if(!st) { return; }
     for(auto& [fn,fm]: sortedMembers(ctx, typeName)) {
         emitWriteField(ctx, writer, structPtr, st, fn, fm);
@@ -332,16 +332,16 @@ static void emitWriteStructFields(CompilerContext& ctx, llvm::Value* writer,
 // load from null. `fp` is &field (the pointer slot); returns a pointer to the live struct.
 static llvm::Value* memv3LoadContainerHandleOrEmpty(CompilerContext& ctx, llvm::Value* fp,
                                                     llvm::Type* /*structTy*/){
-    auto* ptr = ptrT(ctx);
-    llvm::Value* h = ctx.builder.CreateLoad(ptr, fp, "conh");
-    const char* gname = "__aiml_container_zero64";
+    auto* const ptr = ptrT(ctx);
+    llvm::Value* const h = ctx.builder.CreateLoad(ptr, fp, "conh");
+    const char* const gname = "__aiml_container_zero64";
     llvm::GlobalVariable* zg = ctx.module().getGlobalVariable(gname);
     if(!zg){
-        llvm::ArrayType* at = llvm::ArrayType::get(i8T(ctx), 64);
+        llvm::ArrayType* const at = llvm::ArrayType::get(i8T(ctx), 64);
         zg = new llvm::GlobalVariable(ctx.module(), at, /*const=*/true,
             llvm::GlobalValue::PrivateLinkage, llvm::ConstantAggregateZero::get(at), gname);
     }
-    llvm::Value* isn = ctx.builder.CreateICmpEQ(h, llvm::Constant::getNullValue(ptr), "conh_null");
+    llvm::Value* const isn = ctx.builder.CreateICmpEQ(h, llvm::Constant::getNullValue(ptr), "conh_null");
     return ctx.builder.CreateSelect(isn, static_cast<llvm::Value*>(zg), h, "conh_safe");
 }
 
@@ -351,13 +351,13 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
                            const CompilerContext::StructMember& fm){
     // spec/15: to the outside the alias counts, inside the field name.
     const std::string& fkeyName = fm.alias.empty() ? fname : fm.alias;
-    llvm::Value* fkey = ctx.builder.CreateGlobalString(fkeyName, "fk_"+fname);
+    llvm::Value* const fkey = ctx.builder.CreateGlobalString(fkeyName, "fk_"+fname);
     std::string tn = fm.typeName;
 
     // ── list field ────────────────────────────────────────────────────────────
     if(isListType(tn)){
         std::string elemTn = listElem(tn);
-        llvm::Type* listTy = ctx.getLLVMType(tn);
+        llvm::Type* const listTy = ctx.getLLVMType(tn);
         llvm::Value* fp = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"lfp");
         // spec/61 §5 (memV3): a list FIELD is a handle POINTER, not an inline {size,cap,data} struct.
         // Load the handle to reach the struct — else the handle-pointer bytes are misread as
@@ -367,12 +367,12 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
         if(ctx.memV3 && ctx.isMemV3ContainerHandle(tn)) {
             fp = memv3LoadContainerHandleOrEmpty(ctx, fp, listTy);
         }
-        llvm::Value* sg = ctx.builder.CreateStructGEP(listTy,fp,0,"lsg");
-        llvm::Value* sz = ctx.builder.CreateLoad(i32T(ctx),sg,"lsz");
-        llvm::Value* dg = ctx.builder.CreateStructGEP(listTy,fp,2,"ldg");
-        llvm::Value* dp = ctx.builder.CreateLoad(ptrT(ctx),dg,"ldp");
+        llvm::Value* const sg = ctx.builder.CreateStructGEP(listTy,fp,0,"lsg");
+        llvm::Value* const sz = ctx.builder.CreateLoad(i32T(ctx),sg,"lsz");
+        llvm::Value* const dg = ctx.builder.CreateStructGEP(listTy,fp,2,"ldg");
+        llvm::Value* const dp = ctx.builder.CreateLoad(ptrT(ctx),dg,"ldp");
         ctx.builder.CreateCall(gJwArrBgn(ctx),{writer,fkey});
-        llvm::Function* pfn = ctx.builder.GetInsertBlock()->getParent();
+        llvm::Function* const pfn = ctx.builder.GetInsertBlock()->getParent();
         emitWriteListElementsIntoWriter(ctx,writer,dp,sz,elemTn,pfn,fname+"_el");
         ctx.builder.CreateCall(gJwArrEnd(ctx),{writer});
         return;
@@ -382,8 +382,8 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
     if(isMapType(tn)){
         std::string keyTn = mapKeyTn(tn);
         std::string valTn = mapValTn(tn);
-        bool intKey = (keyTn != "string");  // enum/integer key: stored as i32 in key array
-        llvm::Type* mapTy = ctx.getLLVMType(tn);
+        const bool intKey = (keyTn != "string");  // enum/integer key: stored as i32 in key array
+        llvm::Type* const mapTy = ctx.getLLVMType(tn);
         llvm::Value* fp   = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"mfp");
         // memV3: map FIELD is a handle pointer (see the list case) → load before GEP.
         if(ctx.memV3 && ctx.isMemV3ContainerHandle(tn)) {
@@ -391,21 +391,21 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
         }
         // Counted densely via `size` (index 0), not via `capacity`:
         // see the note on emitSerializeMap.
-        llvm::Value* cg   = ctx.builder.CreateStructGEP(mapTy,fp,0,"msg");
-        llvm::Value* cap  = ctx.builder.CreateLoad(i32T(ctx),cg,"msize");
-        llvm::Value* kg   = ctx.builder.CreateStructGEP(mapTy,fp,3,"mkg");
-        llvm::Value* kp   = ctx.builder.CreateLoad(ptrT(ctx),kg,"mkeys");
-        llvm::Value* vg   = ctx.builder.CreateStructGEP(mapTy,fp,4,"mvg");
-        llvm::Value* vp   = ctx.builder.CreateLoad(ptrT(ctx),vg,"mvals");
+        llvm::Value* const cg   = ctx.builder.CreateStructGEP(mapTy,fp,0,"msg");
+        llvm::Value* const cap  = ctx.builder.CreateLoad(i32T(ctx),cg,"msize");
+        llvm::Value* const kg   = ctx.builder.CreateStructGEP(mapTy,fp,3,"mkg");
+        llvm::Value* const kp   = ctx.builder.CreateLoad(ptrT(ctx),kg,"mkeys");
+        llvm::Value* const vg   = ctx.builder.CreateStructGEP(mapTy,fp,4,"mvg");
+        llvm::Value* const vp   = ctx.builder.CreateLoad(ptrT(ctx),vg,"mvals");
         ctx.builder.CreateCall(gJwObjBgn(ctx),{writer,fkey});
 
-        llvm::Function* pfn = ctx.builder.GetInsertBlock()->getParent();
-        llvm::BasicBlock* ph  = ctx.builder.GetInsertBlock();
-        llvm::BasicBlock* lc  = llvm::BasicBlock::Create(ctx.context,fname+"_mlc",pfn);
-        llvm::BasicBlock* lb  = llvm::BasicBlock::Create(ctx.context,fname+"_mlb",pfn);
-        llvm::BasicBlock* we  = llvm::BasicBlock::Create(ctx.context,fname+"_mwe",pfn);
-        llvm::BasicBlock* se  = llvm::BasicBlock::Create(ctx.context,fname+"_mse",pfn);
-        llvm::BasicBlock* le  = llvm::BasicBlock::Create(ctx.context,fname+"_mle",pfn);
+        llvm::Function* const pfn = ctx.builder.GetInsertBlock()->getParent();
+        llvm::BasicBlock* const ph  = ctx.builder.GetInsertBlock();
+        llvm::BasicBlock* const lc  = llvm::BasicBlock::Create(ctx.context,fname+"_mlc",pfn);
+        llvm::BasicBlock* const lb  = llvm::BasicBlock::Create(ctx.context,fname+"_mlb",pfn);
+        llvm::BasicBlock* const we  = llvm::BasicBlock::Create(ctx.context,fname+"_mwe",pfn);
+        llvm::BasicBlock* const se  = llvm::BasicBlock::Create(ctx.context,fname+"_mse",pfn);
+        llvm::BasicBlock* const le  = llvm::BasicBlock::Create(ctx.context,fname+"_mle",pfn);
         ctx.builder.CreateBr(lc);
         ctx.builder.SetInsertPoint(lc);
         llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx),2,"mli");
@@ -417,37 +417,37 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
         llvm::Value* ks;
         if(intKey){
             // enum/integer key: key array stores i32 values → convert to string for JSON
-            llvm::Value* kep = ctx.builder.CreateGEP(i32T(ctx),kp,idx,"kep");
-            llvm::Value* kv  = ctx.builder.CreateLoad(i32T(ctx),kep,"kv");
+            llvm::Value* const kep = ctx.builder.CreateGEP(i32T(ctx),kp,idx,"kep");
+            llvm::Value* const kv  = ctx.builder.CreateLoad(i32T(ctx),kep,"kv");
             ks = StringUtils::intToString(ctx, kv);
         } else {
-            llvm::Value* kep = ctx.builder.CreateGEP(i8pT(ctx),kp,idx,"kep");
+            llvm::Value* const kep = ctx.builder.CreateGEP(i8pT(ctx),kp,idx,"kep");
             ks = ctx.builder.CreateLoad(i8pT(ctx),kep,"ks");
         }
         if(valTn=="string"){
-            llvm::Value* vep=ctx.builder.CreateGEP(i8pT(ctx),vp,idx,"vep");
-            llvm::Value* vs =ctx.builder.CreateLoad(i8pT(ctx),vep,"vs");
+            llvm::Value* const vep=ctx.builder.CreateGEP(i8pT(ctx),vp,idx,"vep");
+            llvm::Value* const vs =ctx.builder.CreateLoad(i8pT(ctx),vep,"vs");
             ctx.builder.CreateCall(gJwMapStr(ctx),{writer,ks,vs});
         } else if(valTn=="i64"||valTn=="u64"){
-            llvm::Value* vep=ctx.builder.CreateGEP(i64T(ctx),vp,idx,"vep");
-            llvm::Value* vv =ctx.builder.CreateLoad(i64T(ctx),vep,"vv");
+            llvm::Value* const vep=ctx.builder.CreateGEP(i64T(ctx),vp,idx,"vep");
+            llvm::Value* const vv =ctx.builder.CreateLoad(i64T(ctx),vep,"vv");
             ctx.builder.CreateCall(gJwMapI64(ctx),{writer,ks,vv});
         } else if(valTn=="f32"){
-            llvm::Value* vep=ctx.builder.CreateGEP(f32T(ctx),vp,idx,"vep");
-            llvm::Value* vv =ctx.builder.CreateLoad(f32T(ctx),vep,"vv");
+            llvm::Value* const vep=ctx.builder.CreateGEP(f32T(ctx),vp,idx,"vep");
+            llvm::Value* const vv =ctx.builder.CreateLoad(f32T(ctx),vep,"vv");
             ctx.builder.CreateCall(gJwMapF32(ctx),{writer,ks,vv});
         } else if(valTn=="f64"){
-            llvm::Value* vep=ctx.builder.CreateGEP(f64T(ctx),vp,idx,"vep");
-            llvm::Value* vv =ctx.builder.CreateLoad(f64T(ctx),vep,"vv");
+            llvm::Value* const vep=ctx.builder.CreateGEP(f64T(ctx),vp,idx,"vep");
+            llvm::Value* const vv =ctx.builder.CreateLoad(f64T(ctx),vep,"vv");
             ctx.builder.CreateCall(gJwMapF64(ctx),{writer,ks,vv});
         } else {
-            llvm::Value* vep=ctx.builder.CreateGEP(i32T(ctx),vp,idx,"vep");
-            llvm::Value* vv =ctx.builder.CreateLoad(i32T(ctx),vep,"vv");
+            llvm::Value* const vep=ctx.builder.CreateGEP(i32T(ctx),vp,idx,"vep");
+            llvm::Value* const vv =ctx.builder.CreateLoad(i32T(ctx),vep,"vv");
             ctx.builder.CreateCall(gJwMapI32(ctx),{writer,ks,vv});
         }
         ctx.builder.CreateBr(se);
         ctx.builder.SetInsertPoint(se);
-        llvm::Value* ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"mni");
+        llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"mni");
         idx->addIncoming(ni,se);
         ctx.builder.CreateBr(lc);
         ctx.builder.SetInsertPoint(le);
@@ -457,7 +457,7 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
 
     // ── nested struct field ───────────────────────────────────────────────────
     if(ctx.classes.count(tn) && ctx.classes[tn].type){
-        llvm::Value* fp = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"sfp");
+        llvm::Value* const fp = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"sfp");
         ctx.builder.CreateCall(gJwObjBgn(ctx),{writer,fkey});
         emitWriteStructFields(ctx,writer,fp,tn);
         ctx.builder.CreateCall(gJwObjEnd(ctx),{writer});
@@ -465,26 +465,26 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
     }
 
     // ── scalar field ──────────────────────────────────────────────────────────
-    llvm::Value* fp = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"fp");
+    llvm::Value* const fp = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"fp");
     if(tn=="string"||tn=="path"){   // spec/42: a path serialises as its text
-        llvm::Value* v=ctx.builder.CreateLoad(i8pT(ctx),fp,"sv");
+        llvm::Value* const v=ctx.builder.CreateLoad(i8pT(ctx),fp,"sv");
         ctx.builder.CreateCall(gJwSetStr(ctx),{writer,fkey,v});
     } else if(tn=="i64"||tn=="u64"){
-        llvm::Value* v=ctx.builder.CreateLoad(i64T(ctx),fp,"v");
+        llvm::Value* const v=ctx.builder.CreateLoad(i64T(ctx),fp,"v");
         ctx.builder.CreateCall(gJwSetI64(ctx),{writer,fkey,v});
     } else if(tn=="f32"){
-        llvm::Value* v=ctx.builder.CreateLoad(f32T(ctx),fp,"v");
+        llvm::Value* const v=ctx.builder.CreateLoad(f32T(ctx),fp,"v");
         ctx.builder.CreateCall(gJwSetF32(ctx),{writer,fkey,v});
     } else if(tn=="f64"){
-        llvm::Value* v=ctx.builder.CreateLoad(f64T(ctx),fp,"v");
+        llvm::Value* const v=ctx.builder.CreateLoad(f64T(ctx),fp,"v");
         ctx.builder.CreateCall(gJwSetF64(ctx),{writer,fkey,v});
     } else if(tn=="bool"){
-        llvm::Value* v=ctx.builder.CreateLoad(i8T(ctx),fp,"v");
-        llvm::Value* v32=ctx.builder.CreateZExt(v,i32T(ctx));
+        llvm::Value* const v=ctx.builder.CreateLoad(i8T(ctx),fp,"v");
+        llvm::Value* const v32=ctx.builder.CreateZExt(v,i32T(ctx));
         ctx.builder.CreateCall(gJwSetBool(ctx),{writer,fkey,v32});
     } else {
         // i32/u32/i16/u16/i8/u8/enum → cast to i32
-        llvm::Type* fty = fm.type ? fm.type : i32T(ctx);
+        llvm::Type* const fty = fm.type ? fm.type : i32T(ctx);
         llvm::Value* v=ctx.builder.CreateLoad(fty,fp,"v");
         if(!v->getType()->isIntegerTy(32)) {
             v=ctx.builder.CreateIntCast(v,i32T(ctx),true,"vc");
@@ -500,21 +500,21 @@ static llvm::Function* emitSerializeStruct(CompilerContext& ctx,
     std::string fnName = "__aiml_ser_"+typeName;
     if(auto* f=ctx.module().getFunction(fnName)) { return f; }
     if(!ctx.classes.count(typeName)) { return nullptr; }
-    llvm::StructType* st = ctx.classes[typeName].type;
+    llvm::StructType* const st = ctx.classes[typeName].type;
     if(!st) { return nullptr; }
 
     auto savedIP = ctx.builder.saveIP();
-    auto* ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
+    auto* const ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
     auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
     fn->getArg(0)->setName("sp");
-    auto* entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
+    llvm::Value* const writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
     ctx.builder.CreateCall(gJwSetTyp(ctx),{writer,ctx.builder.CreateGlobalString(typeName,"tn")});
     emitWriteStructFields(ctx,writer,fn->getArg(0),typeName);
-    llvm::Value* result = ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
+    llvm::Value* const result = ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
     ctx.builder.CreateRet(result);
 
     ctx.builder.restoreIP(savedIP);
@@ -527,29 +527,29 @@ static llvm::Function* emitSerializeList(CompilerContext& ctx,
     std::string fnName = "__aiml_ser_"+sanitize(listTn);
     if(auto* f=ctx.module().getFunction(fnName)) { return f; }
     std::string elemTn = listElem(listTn);
-    llvm::Type* elemTy = ctx.getLLVMType(elemTn);
-    llvm::Type* listTy = ctx.getLLVMType(listTn);
+    llvm::Type* const elemTy = ctx.getLLVMType(elemTn);
+    llvm::Type* const listTy = ctx.getLLVMType(listTn);
 
     auto savedIP = ctx.builder.saveIP();
-    auto* ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
+    auto* const ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
     auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
     fn->getArg(0)->setName("lp");
-    auto* entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
+    llvm::Value* const writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
     ctx.builder.CreateCall(gJwSetTyp(ctx),{writer,ctx.builder.CreateGlobalString(listTn,"tn")});
 
-    llvm::Value* sg  = ctx.builder.CreateStructGEP(listTy,fn->getArg(0),0,"sg");
-    llvm::Value* sz  = ctx.builder.CreateLoad(i32T(ctx),sg,"sz");
-    llvm::Value* dg  = ctx.builder.CreateStructGEP(listTy,fn->getArg(0),2,"dg");
-    llvm::Value* dp  = ctx.builder.CreateLoad(ptrT(ctx),dg,"dp");
-    llvm::Value* vk  = ctx.builder.CreateGlobalString("values","vk");
+    llvm::Value* const sg  = ctx.builder.CreateStructGEP(listTy,fn->getArg(0),0,"sg");
+    llvm::Value* const sz  = ctx.builder.CreateLoad(i32T(ctx),sg,"sz");
+    llvm::Value* const dg  = ctx.builder.CreateStructGEP(listTy,fn->getArg(0),2,"dg");
+    llvm::Value* const dp  = ctx.builder.CreateLoad(ptrT(ctx),dg,"dp");
+    llvm::Value* const vk  = ctx.builder.CreateGlobalString("values","vk");
     ctx.builder.CreateCall(gJwArrBgn(ctx),{writer,vk});
     emitWriteListElementsIntoWriter(ctx, writer, dp, sz, elemTn, fn, "sl_el");
     ctx.builder.CreateCall(gJwArrEnd(ctx),{writer});
-    llvm::Value* result=ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
+    llvm::Value* const result=ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
     ctx.builder.CreateRet(result);
 
     ctx.builder.restoreIP(savedIP);
@@ -571,35 +571,35 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
     if(auto* f=ctx.module().getFunction(fnName)) { return f; }
     std::string keyTn = mapKeyTn(mapTn);
     std::string valTn = mapValTn(mapTn);
-    bool intKey = (keyTn != "string");
-    llvm::Type* mapTy = ctx.getLLVMType(mapTn);
+    const bool intKey = (keyTn != "string");
+    llvm::Type* const mapTy = ctx.getLLVMType(mapTn);
 
     auto savedIP = ctx.builder.saveIP();
-    auto* ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
+    auto* const ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
     auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
     fn->getArg(0)->setName("mp");
-    auto* entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
+    llvm::Value* const writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
     ctx.builder.CreateCall(gJwSetTyp(ctx),{writer,ctx.builder.CreateGlobalString(mapTn,"tn")});
 
-    llvm::Value* cg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),0,"sg");
-    llvm::Value* cap = ctx.builder.CreateLoad(i32T(ctx),cg,"size");
-    llvm::Value* kg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),3,"kg");
-    llvm::Value* kp  = ctx.builder.CreateLoad(ptrT(ctx),kg,"kp");
-    llvm::Value* vg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),4,"vg");
-    llvm::Value* vp  = ctx.builder.CreateLoad(ptrT(ctx),vg,"vp");
-    llvm::Value* ek  = ctx.builder.CreateGlobalString("entries","ek");
+    llvm::Value* const cg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),0,"sg");
+    llvm::Value* const cap = ctx.builder.CreateLoad(i32T(ctx),cg,"size");
+    llvm::Value* const kg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),3,"kg");
+    llvm::Value* const kp  = ctx.builder.CreateLoad(ptrT(ctx),kg,"kp");
+    llvm::Value* const vg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),4,"vg");
+    llvm::Value* const vp  = ctx.builder.CreateLoad(ptrT(ctx),vg,"vp");
+    llvm::Value* const ek  = ctx.builder.CreateGlobalString("entries","ek");
     ctx.builder.CreateCall(gJwObjBgn(ctx),{writer,ek});
 
-    llvm::BasicBlock* ph = ctx.builder.GetInsertBlock();
-    llvm::BasicBlock* lc = llvm::BasicBlock::Create(ctx.context,"lc",fn);
-    llvm::BasicBlock* lb = llvm::BasicBlock::Create(ctx.context,"lb",fn);
-    llvm::BasicBlock* we = llvm::BasicBlock::Create(ctx.context,"we",fn);
-    llvm::BasicBlock* se = llvm::BasicBlock::Create(ctx.context,"se",fn);
-    llvm::BasicBlock* le = llvm::BasicBlock::Create(ctx.context,"le",fn);
+    llvm::BasicBlock* const ph = ctx.builder.GetInsertBlock();
+    llvm::BasicBlock* const lc = llvm::BasicBlock::Create(ctx.context,"lc",fn);
+    llvm::BasicBlock* const lb = llvm::BasicBlock::Create(ctx.context,"lb",fn);
+    llvm::BasicBlock* const we = llvm::BasicBlock::Create(ctx.context,"we",fn);
+    llvm::BasicBlock* const se = llvm::BasicBlock::Create(ctx.context,"se",fn);
+    llvm::BasicBlock* const le = llvm::BasicBlock::Create(ctx.context,"le",fn);
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(lc);
     llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx),2,"i");
@@ -610,37 +610,37 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(we);
     llvm::Value* ks;
     if(intKey){
-        llvm::Value* kep = ctx.builder.CreateGEP(i32T(ctx),kp,idx,"kep");
-        llvm::Value* kv  = ctx.builder.CreateLoad(i32T(ctx),kep,"kv");
+        llvm::Value* const kep = ctx.builder.CreateGEP(i32T(ctx),kp,idx,"kep");
+        llvm::Value* const kv  = ctx.builder.CreateLoad(i32T(ctx),kep,"kv");
         ks = StringUtils::intToString(ctx, kv);
     } else {
-        llvm::Value* kep = ctx.builder.CreateGEP(i8pT(ctx),kp,idx,"kep");
+        llvm::Value* const kep = ctx.builder.CreateGEP(i8pT(ctx),kp,idx,"kep");
         ks = ctx.builder.CreateLoad(i8pT(ctx),kep,"ks");
     }
     if(valTn=="string"){
-        llvm::Value* vep=ctx.builder.CreateGEP(i8pT(ctx),vp,idx,"vep");
+        llvm::Value* const vep=ctx.builder.CreateGEP(i8pT(ctx),vp,idx,"vep");
         ctx.builder.CreateCall(gJwMapStr(ctx),{writer,ks,ctx.builder.CreateLoad(i8pT(ctx),vep,"vs")});
     } else if(valTn=="i64"||valTn=="u64"){
-        llvm::Value* vep=ctx.builder.CreateGEP(i64T(ctx),vp,idx,"vep");
+        llvm::Value* const vep=ctx.builder.CreateGEP(i64T(ctx),vp,idx,"vep");
         ctx.builder.CreateCall(gJwMapI64(ctx),{writer,ks,ctx.builder.CreateLoad(i64T(ctx),vep,"vv")});
     } else if(valTn=="f32"){
-        llvm::Value* vep=ctx.builder.CreateGEP(f32T(ctx),vp,idx,"vep");
+        llvm::Value* const vep=ctx.builder.CreateGEP(f32T(ctx),vp,idx,"vep");
         ctx.builder.CreateCall(gJwMapF32(ctx),{writer,ks,ctx.builder.CreateLoad(f32T(ctx),vep,"vv")});
     } else if(valTn=="f64"){
-        llvm::Value* vep=ctx.builder.CreateGEP(f64T(ctx),vp,idx,"vep");
+        llvm::Value* const vep=ctx.builder.CreateGEP(f64T(ctx),vp,idx,"vep");
         ctx.builder.CreateCall(gJwMapF64(ctx),{writer,ks,ctx.builder.CreateLoad(f64T(ctx),vep,"vv")});
     } else {
-        llvm::Value* vep=ctx.builder.CreateGEP(i32T(ctx),vp,idx,"vep");
+        llvm::Value* const vep=ctx.builder.CreateGEP(i32T(ctx),vp,idx,"vep");
         ctx.builder.CreateCall(gJwMapI32(ctx),{writer,ks,ctx.builder.CreateLoad(i32T(ctx),vep,"vv")});
     }
     ctx.builder.CreateBr(se);
     ctx.builder.SetInsertPoint(se);
-    llvm::Value* ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
+    llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
     idx->addIncoming(ni,se);
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(le);
     ctx.builder.CreateCall(gJwObjEnd(ctx),{writer});
-    llvm::Value* result=ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
+    llvm::Value* const result=ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
     ctx.builder.CreateRet(result);
 
     ctx.builder.restoreIP(savedIP);
@@ -654,7 +654,7 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
 // "" when the document lacks it, as before (spec/29 F29-16).
 static const AIML::AST::LiteralExpr* literalDefault(const CompilerContext::StructMember& fm){
     if(!fm.initValue) { return nullptr; }
-    auto* lit = dynamic_cast<const AIML::AST::LiteralExpr*>(fm.initValue.get());
+    auto* const lit = dynamic_cast<const AIML::AST::LiteralExpr*>(fm.initValue.get());
     if(!lit || lit->type=="null") { return nullptr; }
     return lit;
 }
@@ -683,12 +683,12 @@ static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Valu
     const std::string strDef = (dflt && dflt->type=="string") ? dflt->value : std::string();
     llvm::Value* v;
     if(tn=="string"){
-        llvm::Value* def = ctx.builder.CreateGlobalString(strDef, "sdef");
+        llvm::Value* const def = ctx.builder.CreateGlobalString(strDef, "sdef");
         v=ctx.builder.CreateCall(gJrStrd(ctx),{reader,fkey,def},"sv");
     }
     else if(tn=="path"){    // spec/42: read the text, store the interned path, drop the reader's dup
-        llvm::Value* def = ctx.builder.CreateGlobalString(strDef, "pdef");
-        llvm::Value* text=ctx.builder.CreateCall(gJrStrd(ctx),{reader,fkey,def},"ptext");
+        llvm::Value* const def = ctx.builder.CreateGlobalString(strDef, "pdef");
+        llvm::Value* const text=ctx.builder.CreateCall(gJrStrd(ctx),{reader,fkey,def},"ptext");
         v=ctx.builder.CreateCall(ctx.getFunction("aiml_path_intern",i8pT(ctx),{i8pT(ctx)}),{text},"pv");
         ctx.builder.CreateCall(ctx.getFunction("aiml_str_decref",ctx.builder.getVoidTy(),{i8pT(ctx)}),{text});
     }
@@ -702,7 +702,7 @@ static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Valu
         v=ctx.builder.CreateCall(gJrF64d(ctx),{reader,fkey,llvm::ConstantFP::get(f64T(ctx),haveNum?num:0.0)},"sv");
     }
     else if(tn=="bool"){
-        llvm::Value* bv=ctx.builder.CreateCall(gJrBoold(ctx),{reader,fkey,ctx.builder.getInt32((haveNum && num!=0.0)?1:0)},"bv");
+        llvm::Value* const bv=ctx.builder.CreateCall(gJrBoold(ctx),{reader,fkey,ctx.builder.getInt32((haveNum && num!=0.0)?1:0)},"bv");
         v=ctx.builder.CreateTrunc(bv,i8T(ctx));
     } else {
         v=ctx.builder.CreateCall(gJrI32d(ctx),{reader,fkey,ctx.builder.getInt32(haveNum?(int32_t)(int64_t)num:0)},"sv");
@@ -721,7 +721,7 @@ static llvm::Value* emitReadValElem(CompilerContext& ctx, llvm::Value* reader,
     if(elemTn=="f32")           { return ctx.builder.CreateCall(gJrValF32(ctx),{reader,idx},"ve"); }
     if(elemTn=="f64")           { return ctx.builder.CreateCall(gJrValF64(ctx),{reader,idx},"ve"); }
     if(elemTn=="bool"){
-        llvm::Value* bv=ctx.builder.CreateCall(gJrValBool(ctx),{reader,idx},"bv");
+        llvm::Value* const bv=ctx.builder.CreateCall(gJrValBool(ctx),{reader,idx},"bv");
         return ctx.builder.CreateTrunc(bv,i8T(ctx));
     }
     return ctx.builder.CreateCall(gJrValI32(ctx),{reader,idx},"ve");
@@ -736,7 +736,7 @@ static llvm::Value* emitReadArrElem(CompilerContext& ctx, llvm::Value* reader,
     if(elemTn=="f32")           { return ctx.builder.CreateCall(gJrArrF32(ctx),{reader,key,idx},"ae"); }
     if(elemTn=="f64")           { return ctx.builder.CreateCall(gJrArrF64(ctx),{reader,key,idx},"ae"); }
     if(elemTn=="bool"){
-        llvm::Value* bv=ctx.builder.CreateCall(gJrArrBool(ctx),{reader,key,idx},"bv");
+        llvm::Value* const bv=ctx.builder.CreateCall(gJrArrBool(ctx),{reader,key,idx},"bv");
         return ctx.builder.CreateTrunc(bv,i8T(ctx));
     }
     return ctx.builder.CreateCall(gJrArrI32(ctx),{reader,key,idx},"ae");
@@ -750,11 +750,11 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
                                      llvm::Value* listAlloca, const std::string& elemTn,
                                      llvm::Function* parentFn, const std::string& lbl)
 {
-    llvm::Value* cnt = ctx.builder.CreateCall(gJrValLen(ctx), {subReader}, "cnt");
-    auto* ph = ctx.builder.GetInsertBlock();
-    auto* lc = llvm::BasicBlock::Create(ctx.context, lbl+"_lc", parentFn);
-    auto* lb = llvm::BasicBlock::Create(ctx.context, lbl+"_lb", parentFn);
-    auto* le = llvm::BasicBlock::Create(ctx.context, lbl+"_le", parentFn);
+    llvm::Value* const cnt = ctx.builder.CreateCall(gJrValLen(ctx), {subReader}, "cnt");
+    auto* const ph = ctx.builder.GetInsertBlock();
+    auto* const lc = llvm::BasicBlock::Create(ctx.context, lbl+"_lc", parentFn);
+    auto* const lb = llvm::BasicBlock::Create(ctx.context, lbl+"_lb", parentFn);
+    auto* const le = llvm::BasicBlock::Create(ctx.context, lbl+"_le", parentFn);
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(lc);
     llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx), 2, lbl+"_i");
@@ -763,19 +763,19 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
     ctx.builder.SetInsertPoint(lb);
 
     if(ctx.classes.count(elemTn) && ctx.classes[elemTn].type){
-        llvm::StructType* subSt = ctx.classes[elemTn].type;
-        uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
-        llvm::Value* sr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "sr");
-        auto* srOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_srok",   parentFn);
-        auto* srDone = llvm::BasicBlock::Create(ctx.context, lbl+"_srdone", parentFn);
+        llvm::StructType* const subSt = ctx.classes[elemTn].type;
+        const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
+        llvm::Value* const sr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "sr");
+        auto* const srOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_srok",   parentFn);
+        auto* const srDone = llvm::BasicBlock::Create(ctx.context, lbl+"_srdone", parentFn);
         ctx.builder.CreateCondBr(
             ctx.builder.CreateICmpNE(sr, llvm::Constant::getNullValue(ptrT(ctx))),
             srOk, srDone);
         ctx.builder.SetInsertPoint(srOk);
-        llvm::Value* tmp = ctx.createEntryAlloca(subSt, "stmp");
+        llvm::Value* const tmp = ctx.createEntryAlloca(subSt, "stmp");
         ctx.builder.CreateMemSet(tmp, ctx.builder.getInt8(0), subSz, llvm::MaybeAlign(8));
         emitDeserStructFields(ctx, sr, tmp, elemTn, parentFn);
-        llvm::Value* sval = ctx.builder.CreateLoad(subSt, tmp, "sval");
+        llvm::Value* const sval = ctx.builder.CreateLoad(subSt, tmp, "sval");
         ListImpl::push(ctx, listAlloca, sval);
         ctx.builder.CreateCall(gJrFree(ctx), {sr});
         ctx.builder.CreateBr(srDone);
@@ -785,12 +785,12 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
         // fresh heap struct, then push the pointer into the list.
         std::string innerTn = isRefType(elemTn) ? refInner(elemTn) : ptrInner(elemTn);
         if(ctx.classes.count(innerTn) && ctx.classes[innerTn].type){
-            llvm::StructType* subSt = ctx.classes[innerTn].type;
-            uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
-            llvm::Value* sr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "sr");
-            auto* srOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_rsrok",   parentFn);
-            auto* srNull = llvm::BasicBlock::Create(ctx.context, lbl+"_rsrnull", parentFn);
-            auto* srDone = llvm::BasicBlock::Create(ctx.context, lbl+"_rsrdone", parentFn);
+            llvm::StructType* const subSt = ctx.classes[innerTn].type;
+            const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
+            llvm::Value* const sr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "sr");
+            auto* const srOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_rsrok",   parentFn);
+            auto* const srNull = llvm::BasicBlock::Create(ctx.context, lbl+"_rsrnull", parentFn);
+            auto* const srDone = llvm::BasicBlock::Create(ctx.context, lbl+"_rsrdone", parentFn);
             ctx.builder.CreateCondBr(
                 ctx.builder.CreateICmpNE(sr, llvm::Constant::getNullValue(ptrT(ctx))),
                 srOk, srNull);
@@ -798,12 +798,12 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
             ctx.builder.SetInsertPoint(srOk);
             llvm::Function* callocFn = ctx.module().getFunction("calloc");
             if(!callocFn){
-                llvm::FunctionType* ct = llvm::FunctionType::get(
+                llvm::FunctionType* const ct = llvm::FunctionType::get(
                     ptrT(ctx), {szT(ctx), szT(ctx)}, false);
                 callocFn = llvm::Function::Create(ct, llvm::Function::ExternalLinkage,
                     "calloc", ctx.module());
             }
-            llvm::Value* heap = ctx.builder.CreateCall(callocFn,
+            llvm::Value* const heap = ctx.builder.CreateCall(callocFn,
                 {ctx.getSizeConst(1), ctx.getSizeConst(subSz)}, "rheap");
             emitDeserStructFields(ctx, sr, heap, innerTn, parentFn);
             ListImpl::push(ctx, listAlloca, heap);
@@ -818,15 +818,15 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
         }
     } else if(isListType(elemTn)){
         std::string innerElemTn = listElem(elemTn);
-        llvm::Value* isr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "isr");
+        llvm::Value* const isr = ctx.builder.CreateCall(gJrValSub(ctx), {subReader, idx}, "isr");
         if(ctx.memV3 && ctx.isMemV3ContainerHandle(elemTn)){
             // spec/61 §5.7: nested inner list element = HANDLE. Heap-allocate, fill, push pointer.
-            llvm::Type* innerElemTy = listElemStrideTy(ctx, innerElemTn);
-            llvm::Function* nwh = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
-            llvm::Value* ih = ctx.builder.CreateCall(nwh,{},"deser_vilh");
+            llvm::Type* const innerElemTy = listElemStrideTy(ctx, innerElemTn);
+            llvm::Function* const nwh = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
+            llvm::Value* const ih = ctx.builder.CreateCall(nwh,{},"deser_vilh");
             ListImpl::initList(ctx, ih, innerElemTy, 4);
-            auto* isrOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_visrok",   parentFn);
-            auto* isrDone = llvm::BasicBlock::Create(ctx.context, lbl+"_visrdone", parentFn);
+            auto* const isrOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_visrok",   parentFn);
+            auto* const isrDone = llvm::BasicBlock::Create(ctx.context, lbl+"_visrdone", parentFn);
             ctx.builder.CreateCondBr(
                 ctx.builder.CreateICmpNE(isr, llvm::Constant::getNullValue(ptrT(ctx))), isrOk, isrDone);
             ctx.builder.SetInsertPoint(isrOk);
@@ -836,12 +836,12 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
             ctx.builder.SetInsertPoint(isrDone);
             ListImpl::push(ctx, listAlloca, ih);
         } else {
-            llvm::Type* innerListTy = ctx.getLLVMType(elemTn);
-            llvm::Type* innerElemTy = ctx.getLLVMType(innerElemTn);
-            llvm::Value* ilAlloca = ctx.createEntryAlloca(innerListTy, "ila");
+            llvm::Type* const innerListTy = ctx.getLLVMType(elemTn);
+            llvm::Type* const innerElemTy = ctx.getLLVMType(innerElemTn);
+            llvm::Value* const ilAlloca = ctx.createEntryAlloca(innerListTy, "ila");
             ListImpl::initList(ctx, ilAlloca, innerElemTy, 4);
-            auto* isrOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_isrok",   parentFn);
-            auto* isrDone = llvm::BasicBlock::Create(ctx.context, lbl+"_isrdone", parentFn);
+            auto* const isrOk   = llvm::BasicBlock::Create(ctx.context, lbl+"_isrok",   parentFn);
+            auto* const isrDone = llvm::BasicBlock::Create(ctx.context, lbl+"_isrdone", parentFn);
             ctx.builder.CreateCondBr(
                 ctx.builder.CreateICmpNE(isr, llvm::Constant::getNullValue(ptrT(ctx))),
                 isrOk, isrDone);
@@ -850,14 +850,14 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
             ctx.builder.CreateCall(gJrFree(ctx), {isr});
             ctx.builder.CreateBr(isrDone);
             ctx.builder.SetInsertPoint(isrDone);
-            llvm::Value* ilVal = ctx.builder.CreateLoad(innerListTy, ilAlloca, "ilval");
+            llvm::Value* const ilVal = ctx.builder.CreateLoad(innerListTy, ilAlloca, "ilval");
             ListImpl::push(ctx, listAlloca, ilVal);
         }
     } else {
-        llvm::Value* ie = emitReadValElem(ctx, subReader, idx, elemTn);
+        llvm::Value* const ie = emitReadValElem(ctx, subReader, idx, elemTn);
         ListImpl::push(ctx, listAlloca, ie);
     }
-    llvm::Value* ni = ctx.builder.CreateAdd(idx, ctx.builder.getInt32(1), "ni");
+    llvm::Value* const ni = ctx.builder.CreateAdd(idx, ctx.builder.getInt32(1), "ni");
     idx->addIncoming(ni, ctx.builder.GetInsertBlock());
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(le);
@@ -870,18 +870,18 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                                   llvm::Value* structPtr, const std::string& typeName,
                                   llvm::Function* parentFn){
     if(!ctx.classes.count(typeName)) { return; }
-    llvm::StructType* st = ctx.classes[typeName].type;
+    llvm::StructType* const st = ctx.classes[typeName].type;
     if(!st) { return; }
     for(auto& [fname,fm]: sortedMembers(ctx,typeName)){
         const std::string& fkeyName = fm.alias.empty() ? fname : fm.alias;   // spec/15
-        llvm::Value* fkey = ctx.builder.CreateGlobalString(fkeyName,"fk_"+fname);
-        llvm::Value* fieldPtr = ctx.builder.CreateStructGEP(st,structPtr,fm.index,"fp_"+fname);
+        llvm::Value* const fkey = ctx.builder.CreateGlobalString(fkeyName,"fk_"+fname);
+        llvm::Value* const fieldPtr = ctx.builder.CreateStructGEP(st,structPtr,fm.index,"fp_"+fname);
         std::string tn = fm.typeName;
 
         if(isListType(tn)){
             std::string elemTn = listElem(tn);
             // §5.7: nested container element = HANDLE (ptr stride) so deser/encode/free agree.
-            llvm::Type* elemTy = listElemStrideTy(ctx, elemTn);
+            llvm::Type* const elemTy = listElemStrideTy(ctx, elemTn);
             // spec/61 §5 (memV3): a list FIELD is a refcounted HANDLE pointer, not an inline struct.
             // Allocate the handle, store it into the field, and target it for initList/push — else the
             // {size,cap,data} is written into the 8-byte ptr field and a later `.len`/`.at` derefs
@@ -889,16 +889,16 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             // the whole JSON serialize/persist cluster).
             llvm::Value* listTgt = fieldPtr;
             if(ctx.memV3 && ctx.isMemV3ContainerHandle(tn)){
-                llvm::Function* nw = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
+                llvm::Function* const nw = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
                 listTgt = ctx.builder.CreateCall(nw,{},"deser_lh");
                 ctx.builder.CreateStore(listTgt,fieldPtr);
             }
             ListImpl::initList(ctx,listTgt,elemTy,4);
-            llvm::Value* cnt = ctx.builder.CreateCall(gJrArrLen(ctx),{reader,fkey},"cnt");
-            llvm::BasicBlock* ph = ctx.builder.GetInsertBlock();
-            llvm::BasicBlock* lc = llvm::BasicBlock::Create(ctx.context,fname+"_dlc",parentFn);
-            llvm::BasicBlock* lb = llvm::BasicBlock::Create(ctx.context,fname+"_dlb",parentFn);
-            llvm::BasicBlock* le = llvm::BasicBlock::Create(ctx.context,fname+"_dle",parentFn);
+            llvm::Value* const cnt = ctx.builder.CreateCall(gJrArrLen(ctx),{reader,fkey},"cnt");
+            llvm::BasicBlock* const ph = ctx.builder.GetInsertBlock();
+            llvm::BasicBlock* const lc = llvm::BasicBlock::Create(ctx.context,fname+"_dlc",parentFn);
+            llvm::BasicBlock* const lb = llvm::BasicBlock::Create(ctx.context,fname+"_dlb",parentFn);
+            llvm::BasicBlock* const le = llvm::BasicBlock::Create(ctx.context,fname+"_dle",parentFn);
             ctx.builder.CreateBr(lc);
             ctx.builder.SetInsertPoint(lc);
             llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx),2,"dli");
@@ -911,18 +911,18 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                 // zeroed = decode precondition), decode the sub-object into it, push the POINTER
                 // (the list owns that reference). Null sub-reader → push null (index alignment).
                 auto& ci2 = ctx.classes[elemTn];
-                uint64_t subSz = (ci2.padded_size > 0)
+                const uint64_t subSz = (ci2.padded_size > 0)
                     ? (uint64_t)ci2.padded_size
                     : ctx.module().getDataLayout().getTypeAllocSize(ci2.type);
-                llvm::Value* sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"msr");
-                llvm::BasicBlock* srOk   = llvm::BasicBlock::Create(ctx.context,fname+"_msrok",parentFn);
-                llvm::BasicBlock* srNull = llvm::BasicBlock::Create(ctx.context,fname+"_msrnull",parentFn);
-                llvm::BasicBlock* srDone = llvm::BasicBlock::Create(ctx.context,fname+"_msrdone",parentFn);
+                llvm::Value* const sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"msr");
+                llvm::BasicBlock* const srOk   = llvm::BasicBlock::Create(ctx.context,fname+"_msrok",parentFn);
+                llvm::BasicBlock* const srNull = llvm::BasicBlock::Create(ctx.context,fname+"_msrnull",parentFn);
+                llvm::BasicBlock* const srDone = llvm::BasicBlock::Create(ctx.context,fname+"_msrdone",parentFn);
                 ctx.builder.CreateCondBr(
                     ctx.builder.CreateICmpNE(sr,llvm::Constant::getNullValue(ptrT(ctx))),srOk,srNull);
                 ctx.builder.SetInsertPoint(srOk);
-                llvm::Function* allocFn = ctx.getFunction("aiml_model_alloc", ptrT(ctx), { ctx.getSizeType() });
-                llvm::Value* obj = ctx.builder.CreateCall(allocFn, { ctx.getSizeConst(subSz) }, "msr_alloc");
+                llvm::Function* const allocFn = ctx.getFunction("aiml_model_alloc", ptrT(ctx), { ctx.getSizeType() });
+                llvm::Value* const obj = ctx.builder.CreateCall(allocFn, { ctx.getSizeConst(subSz) }, "msr_alloc");
                 emitDeserStructFields(ctx,sr,obj,elemTn,parentFn);
                 ListImpl::push(ctx,listTgt,obj);
                 ctx.builder.CreateCall(gJrFree(ctx),{sr});
@@ -933,23 +933,23 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                 ctx.builder.SetInsertPoint(srDone);
             } else if(ctx.classes.count(elemTn) && ctx.classes[elemTn].type){
                 // list<Struct>: sub-reader per element
-                llvm::StructType* subSt = ctx.classes[elemTn].type;
-                uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
-                llvm::Value* sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"sr");
+                llvm::StructType* const subSt = ctx.classes[elemTn].type;
+                const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
+                llvm::Value* const sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"sr");
                 // null-safe: skip if sub-reader is null
-                llvm::BasicBlock* srOk = llvm::BasicBlock::Create(ctx.context,fname+"_srok",parentFn);
-                llvm::BasicBlock* srDone = llvm::BasicBlock::Create(ctx.context,fname+"_srdone",parentFn);
+                llvm::BasicBlock* const srOk = llvm::BasicBlock::Create(ctx.context,fname+"_srok",parentFn);
+                llvm::BasicBlock* const srDone = llvm::BasicBlock::Create(ctx.context,fname+"_srdone",parentFn);
                 ctx.builder.CreateCondBr(
                     ctx.builder.CreateICmpNE(sr,llvm::Constant::getNullValue(ptrT(ctx))),srOk,srDone);
                 ctx.builder.SetInsertPoint(srOk);
-                llvm::Value* tmp = ctx.createEntryAlloca(subSt,"stmp");
+                llvm::Value* const tmp = ctx.createEntryAlloca(subSt,"stmp");
                 // zero-init: string fields → null (but gJrStr returns strdup("") so safe)
                 // Still zero-init lists/maps need explicit initList/initMap below
                 ctx.builder.CreateMemSet(tmp,ctx.builder.getInt8(0),subSz,llvm::MaybeAlign(8));
                 // recursively deserialize sub-struct fields
                 emitDeserStructFields(ctx,sr,tmp,elemTn,parentFn);
                 // load struct value from alloca so push copies struct data (not pointer)
-                llvm::Value* sval = ctx.builder.CreateLoad(subSt,tmp,"sval");
+                llvm::Value* const sval = ctx.builder.CreateLoad(subSt,tmp,"sval");
                 ListImpl::push(ctx,listTgt,sval);
                 ctx.builder.CreateCall(gJrFree(ctx),{sr});
                 ctx.builder.CreateBr(srDone);
@@ -960,23 +960,23 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                 // sub-reader → push null pointer (preserves index alignment).
                 std::string innerTn = isRefType(elemTn) ? refInner(elemTn) : ptrInner(elemTn);
                 if(ctx.classes.count(innerTn) && ctx.classes[innerTn].type){
-                    llvm::StructType* subSt = ctx.classes[innerTn].type;
-                    uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
-                    llvm::Value* sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"rsr");
-                    llvm::BasicBlock* srOk   = llvm::BasicBlock::Create(ctx.context,fname+"_rsrok",parentFn);
-                    llvm::BasicBlock* srNull = llvm::BasicBlock::Create(ctx.context,fname+"_rsrnull",parentFn);
-                    llvm::BasicBlock* srDone = llvm::BasicBlock::Create(ctx.context,fname+"_rsrdone",parentFn);
+                    llvm::StructType* const subSt = ctx.classes[innerTn].type;
+                    const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
+                    llvm::Value* const sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"rsr");
+                    llvm::BasicBlock* const srOk   = llvm::BasicBlock::Create(ctx.context,fname+"_rsrok",parentFn);
+                    llvm::BasicBlock* const srNull = llvm::BasicBlock::Create(ctx.context,fname+"_rsrnull",parentFn);
+                    llvm::BasicBlock* const srDone = llvm::BasicBlock::Create(ctx.context,fname+"_rsrdone",parentFn);
                     ctx.builder.CreateCondBr(
                         ctx.builder.CreateICmpNE(sr,llvm::Constant::getNullValue(ptrT(ctx))),srOk,srNull);
                     ctx.builder.SetInsertPoint(srOk);
                     llvm::Function* callocFn = ctx.module().getFunction("calloc");
                     if(!callocFn){
-                        llvm::FunctionType* ct = llvm::FunctionType::get(
+                        llvm::FunctionType* const ct = llvm::FunctionType::get(
                             ptrT(ctx), {szT(ctx), szT(ctx)}, false);
                         callocFn = llvm::Function::Create(ct, llvm::Function::ExternalLinkage,
                             "calloc", ctx.module());
                     }
-                    llvm::Value* heap = ctx.builder.CreateCall(callocFn,
+                    llvm::Value* const heap = ctx.builder.CreateCall(callocFn,
                         {ctx.getSizeConst(1), ctx.getSizeConst(subSz)}, "rheap");
                     emitDeserStructFields(ctx,sr,heap,innerTn,parentFn);
                     ListImpl::push(ctx,listTgt,heap);
@@ -990,17 +990,17 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             } else if(isListType(elemTn)){
                 // list<list<T>> (any depth/struct): sub-reader per inner array, recurse.
                 std::string innerElemTn = listElem(elemTn);
-                llvm::Value* isr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"isr");
+                llvm::Value* const isr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,fkey,idx},"isr");
                 if(ctx.memV3 && ctx.isMemV3ContainerHandle(elemTn)){
                     // spec/61 §5.7: nested inner list element = refcounted HANDLE. Allocate a heap
                     // handle, fill it, push the HANDLE POINTER (8B) — matches serFieldSubtree free
                     // (elem_size = ptr, inner LIST_PTR) and the .get/access handle load.
-                    llvm::Type* innerElemTy = listElemStrideTy(ctx, innerElemTn);
-                    llvm::Function* nwh = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
-                    llvm::Value* ih = ctx.builder.CreateCall(nwh,{},"deser_ilh");
+                    llvm::Type* const innerElemTy = listElemStrideTy(ctx, innerElemTn);
+                    llvm::Function* const nwh = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
+                    llvm::Value* const ih = ctx.builder.CreateCall(nwh,{},"deser_ilh");
                     ListImpl::initList(ctx,ih,innerElemTy,4);
-                    llvm::BasicBlock* isrOk = llvm::BasicBlock::Create(ctx.context,fname+"_isrok",parentFn);
-                    llvm::BasicBlock* isrDone = llvm::BasicBlock::Create(ctx.context,fname+"_isrdone",parentFn);
+                    llvm::BasicBlock* const isrOk = llvm::BasicBlock::Create(ctx.context,fname+"_isrok",parentFn);
+                    llvm::BasicBlock* const isrDone = llvm::BasicBlock::Create(ctx.context,fname+"_isrdone",parentFn);
                     ctx.builder.CreateCondBr(
                         ctx.builder.CreateICmpNE(isr,llvm::Constant::getNullValue(ptrT(ctx))),isrOk,isrDone);
                     ctx.builder.SetInsertPoint(isrOk);
@@ -1010,12 +1010,12 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                     ctx.builder.SetInsertPoint(isrDone);
                     ListImpl::push(ctx,listTgt,ih);
                 } else {
-                    llvm::Type* innerListTy = ctx.getLLVMType(elemTn);
-                    llvm::Type* innerElemTy = ctx.getLLVMType(innerElemTn);
-                    llvm::Value* ilAlloca = ctx.createEntryAlloca(innerListTy,"ila");
+                    llvm::Type* const innerListTy = ctx.getLLVMType(elemTn);
+                    llvm::Type* const innerElemTy = ctx.getLLVMType(innerElemTn);
+                    llvm::Value* const ilAlloca = ctx.createEntryAlloca(innerListTy,"ila");
                     ListImpl::initList(ctx,ilAlloca,innerElemTy,4);
-                    llvm::BasicBlock* isrOk = llvm::BasicBlock::Create(ctx.context,fname+"_isrok",parentFn);
-                    llvm::BasicBlock* isrDone = llvm::BasicBlock::Create(ctx.context,fname+"_isrdone",parentFn);
+                    llvm::BasicBlock* const isrOk = llvm::BasicBlock::Create(ctx.context,fname+"_isrok",parentFn);
+                    llvm::BasicBlock* const isrDone = llvm::BasicBlock::Create(ctx.context,fname+"_isrdone",parentFn);
                     ctx.builder.CreateCondBr(
                         ctx.builder.CreateICmpNE(isr,llvm::Constant::getNullValue(ptrT(ctx))),isrOk,isrDone);
                     ctx.builder.SetInsertPoint(isrOk);
@@ -1023,38 +1023,38 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                     ctx.builder.CreateCall(gJrFree(ctx),{isr});
                     ctx.builder.CreateBr(isrDone);
                     ctx.builder.SetInsertPoint(isrDone);
-                    llvm::Value* ilVal = ctx.builder.CreateLoad(innerListTy,ilAlloca,"ilval");
+                    llvm::Value* const ilVal = ctx.builder.CreateLoad(innerListTy,ilAlloca,"ilval");
                     ListImpl::push(ctx,listTgt,ilVal);
                 }
             } else {
                 // list of primitives
-                llvm::Value* elem = emitReadArrElem(ctx,reader,fkey,idx,elemTn);
+                llvm::Value* const elem = emitReadArrElem(ctx,reader,fkey,idx,elemTn);
                 ListImpl::push(ctx,listTgt,elem);
             }
-            llvm::Value* ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
+            llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
             idx->addIncoming(ni,ctx.builder.GetInsertBlock());
             ctx.builder.CreateBr(lc);
             ctx.builder.SetInsertPoint(le);
         } else if(isMapType(tn)){
             std::string keyTn = mapKeyTn(tn);
             std::string valTn = mapValTn(tn);
-            bool intKey = (keyTn != "string");
-            llvm::Type* keyTy = intKey ? i32T(ctx) : ctx.getLLVMType("string");
-            llvm::Type* valTy = ctx.getLLVMType(valTn);
-            llvm::StructType* mapTy = MapImpl::getMapStructType(ctx,keyTy,valTy);
+            const bool intKey = (keyTn != "string");
+            llvm::Type* const keyTy = intKey ? i32T(ctx) : ctx.getLLVMType("string");
+            llvm::Type* const valTy = ctx.getLLVMType(valTn);
+            llvm::StructType* const mapTy = MapImpl::getMapStructType(ctx,keyTy,valTy);
             // spec/61 §5 (memV3): a map FIELD is a refcounted HANDLE pointer (see the list case above).
             llvm::Value* mapTgt = fieldPtr;
             if(ctx.memV3 && ctx.isMemV3ContainerHandle(tn)){
-                llvm::Function* nw = ctx.getFunction("aiml_map_handle_new", ptrT(ctx), {});
+                llvm::Function* const nw = ctx.getFunction("aiml_map_handle_new", ptrT(ctx), {});
                 mapTgt = ctx.builder.CreateCall(nw,{},"deser_mh");
                 ctx.builder.CreateStore(mapTgt,fieldPtr);
             }
             MapImpl::initMap(ctx,mapTgt,keyTy,valTy,8);
-            llvm::Value* cnt = ctx.builder.CreateCall(gJrMapCount(ctx),{reader,fkey},"cnt");
-            llvm::BasicBlock* ph = ctx.builder.GetInsertBlock();
-            llvm::BasicBlock* lc = llvm::BasicBlock::Create(ctx.context,fname+"_dmc",parentFn);
-            llvm::BasicBlock* lb = llvm::BasicBlock::Create(ctx.context,fname+"_dmb",parentFn);
-            llvm::BasicBlock* le = llvm::BasicBlock::Create(ctx.context,fname+"_dme",parentFn);
+            llvm::Value* const cnt = ctx.builder.CreateCall(gJrMapCount(ctx),{reader,fkey},"cnt");
+            llvm::BasicBlock* const ph = ctx.builder.GetInsertBlock();
+            llvm::BasicBlock* const lc = llvm::BasicBlock::Create(ctx.context,fname+"_dmc",parentFn);
+            llvm::BasicBlock* const lb = llvm::BasicBlock::Create(ctx.context,fname+"_dmb",parentFn);
+            llvm::BasicBlock* const le = llvm::BasicBlock::Create(ctx.context,fname+"_dme",parentFn);
             ctx.builder.CreateBr(lc);
             ctx.builder.SetInsertPoint(lc);
             llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx),2,"dmi");
@@ -1065,12 +1065,12 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             // aiml_jr_map_key / _val_str return OWNED heap dups (yyjson_wrapper). MapImpl::put now
             // DUPS string keys/values into map-owned storage (§8), so free the reader's dup after
             // put — otherwise it leaks (was leaking regardless, pre-§8).
-            llvm::Function* decf = ctx.getFunction("aiml_str_decref",ctx.builder.getVoidTy(),{i8pT(ctx)});
+            llvm::Function* const decf = ctx.getFunction("aiml_str_decref",ctx.builder.getVoidTy(),{i8pT(ctx)});
             llvm::Value* keyDup = nullptr;
             if(intKey){
                 // enum/integer key: JSON key is a string like "1" → convert via atoi, then free it.
                 keyDup = ctx.builder.CreateCall(gJrMapKey(ctx),{reader,fkey,idx},"ks");
-                llvm::Function* atoiFn = ctx.getFunction("atoi",i32T(ctx),{i8pT(ctx)});
+                llvm::Function* const atoiFn = ctx.getFunction("atoi",i32T(ctx),{i8pT(ctx)});
                 kv = ctx.builder.CreateCall(atoiFn,{keyDup},"k");
             } else {
                 kv = ctx.builder.CreateCall(gJrMapKey(ctx),{reader,fkey,idx},"k");
@@ -1085,7 +1085,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             if(intKey && keyDup) { ctx.builder.CreateCall(decf,{keyDup}); }   // reader dup of the int-key string
             else if(!intKey)     { ctx.builder.CreateCall(decf,{kv}); }       // reader dup of the string key
             if(valTn=="string")  { ctx.builder.CreateCall(decf,{vv}); }       // reader dup of the string value
-            llvm::Value* ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
+            llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
             idx->addIncoming(ni,ctx.builder.GetInsertBlock());
             ctx.builder.CreateBr(lc);
             ctx.builder.SetInsertPoint(le);
@@ -1094,7 +1094,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             // every read is null-safe and yields the field's default, so the
             // struct gets its declared defaults, "" strings and empty
             // containers — before, it stayed zero (null strings and handles).
-            llvm::Value* sr = ctx.builder.CreateCall(gJrSub(ctx),{reader,fkey},"sr");
+            llvm::Value* const sr = ctx.builder.CreateCall(gJrSub(ctx),{reader,fkey},"sr");
             emitDeserStructFields(ctx,sr,fieldPtr,tn,parentFn);
             ctx.builder.CreateCall(gJrFree(ctx),{sr});
         } else {
@@ -1111,21 +1111,21 @@ static llvm::Function* emitDeserializeStruct(CompilerContext& ctx,
     std::string fnName = "__aiml_deser_"+typeName;
     if(auto* f=ctx.module().getFunction(fnName)) { return f; }
     if(!ctx.classes.count(typeName)) { return nullptr; }
-    llvm::StructType* st = ctx.classes[typeName].type;
+    llvm::StructType* const st = ctx.classes[typeName].type;
     if(!st) { return nullptr; }
 
     auto savedIP = ctx.builder.saveIP();
-    auto* ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
+    auto* const ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
     auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
     fn->getArg(0)->setName("json");
-    auto* entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
-    llvm::Function* mallocFn = ctx.getFunction("malloc",ptrT(ctx),{szT(ctx)});
-    uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(st);
-    llvm::Value* heap = ctx.builder.CreateCall(mallocFn,{llvm::ConstantInt::get(szT(ctx), sz)},"hp");
+    llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    llvm::Function* const mallocFn = ctx.getFunction("malloc",ptrT(ctx),{szT(ctx)});
+    const uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(st);
+    llvm::Value* const heap = ctx.builder.CreateCall(mallocFn,{llvm::ConstantInt::get(szT(ctx), sz)},"hp");
     // zero-init entire struct — prevents null pointers for string/list/map fields
     ctx.builder.CreateMemSet(heap,ctx.builder.getInt8(0),sz,llvm::MaybeAlign(8));
 
@@ -1143,18 +1143,18 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
     std::string fnName = "__aiml_deser_"+sanitize(listTn);
     if(auto* f=ctx.module().getFunction(fnName)) { return f; }
     std::string elemTn = listElem(listTn);
-    llvm::Type* elemTy = listElemStrideTy(ctx, elemTn);  // §5.7 nested container element = ptr stride
-    llvm::Type* listTy = ctx.getLLVMType(listTn);
+    llvm::Type* const elemTy = listElemStrideTy(ctx, elemTn);  // §5.7 nested container element = ptr stride
+    llvm::Type* const listTy = ctx.getLLVMType(listTn);
 
     auto savedIP = ctx.builder.saveIP();
-    auto* ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
+    auto* const ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
     auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
     fn->getArg(0)->setName("json");
-    auto* entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
     // spec/61 §5 (memV3): a list value is a refcounted HANDLE — the caller's
     // `decl` adopts and later releases it, so it must come from the handle
     // allocator (a bare malloc'd struct made that release read the missing
@@ -1163,19 +1163,19 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
     if(ctx.memV3 && ctx.isMemV3ContainerHandle(listTn)){
         heap = ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new",ptrT(ctx),{}),{},"hp");
     } else {
-        llvm::Function* mallocFn = ctx.getFunction("malloc",ptrT(ctx),{szT(ctx)});
-        uint64_t lsz = ctx.module().getDataLayout().getTypeAllocSize(listTy);
+        llvm::Function* const mallocFn = ctx.getFunction("malloc",ptrT(ctx),{szT(ctx)});
+        const uint64_t lsz = ctx.module().getDataLayout().getTypeAllocSize(listTy);
         heap = ctx.builder.CreateCall(mallocFn,{ctx.getSizeConst(lsz)},"hp");
     }
     ListImpl::initList(ctx,heap,elemTy,4);
 
-    llvm::Value* vk  = ctx.builder.CreateGlobalString("values","vk");
-    llvm::Value* cnt = ctx.builder.CreateCall(gJrArrLen(ctx),{reader,vk},"cnt");
+    llvm::Value* const vk  = ctx.builder.CreateGlobalString("values","vk");
+    llvm::Value* const cnt = ctx.builder.CreateCall(gJrArrLen(ctx),{reader,vk},"cnt");
 
-    llvm::BasicBlock* ph = ctx.builder.GetInsertBlock();
-    llvm::BasicBlock* lc = llvm::BasicBlock::Create(ctx.context,"lc",fn);
-    llvm::BasicBlock* lb = llvm::BasicBlock::Create(ctx.context,"lb",fn);
-    llvm::BasicBlock* le = llvm::BasicBlock::Create(ctx.context,"le",fn);
+    llvm::BasicBlock* const ph = ctx.builder.GetInsertBlock();
+    llvm::BasicBlock* const lc = llvm::BasicBlock::Create(ctx.context,"lc",fn);
+    llvm::BasicBlock* const lb = llvm::BasicBlock::Create(ctx.context,"lb",fn);
+    llvm::BasicBlock* const le = llvm::BasicBlock::Create(ctx.context,"le",fn);
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(lc);
     llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx),2,"i");
@@ -1184,18 +1184,18 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(lb);
     if(ctx.classes.count(elemTn) && ctx.classes[elemTn].type){
         // list<Struct>: sub-reader, deserialize into temp alloca, push
-        llvm::StructType* subSt = ctx.classes[elemTn].type;
-        uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
-        llvm::Value* sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,vk,idx},"sr");
-        llvm::BasicBlock* srOk = llvm::BasicBlock::Create(ctx.context,"dl_srok",fn);
-        llvm::BasicBlock* srDone = llvm::BasicBlock::Create(ctx.context,"dl_srdone",fn);
+        llvm::StructType* const subSt = ctx.classes[elemTn].type;
+        const uint64_t subSz = ctx.module().getDataLayout().getTypeAllocSize(subSt);
+        llvm::Value* const sr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,vk,idx},"sr");
+        llvm::BasicBlock* const srOk = llvm::BasicBlock::Create(ctx.context,"dl_srok",fn);
+        llvm::BasicBlock* const srDone = llvm::BasicBlock::Create(ctx.context,"dl_srdone",fn);
         ctx.builder.CreateCondBr(
             ctx.builder.CreateICmpNE(sr,llvm::Constant::getNullValue(ptrT(ctx))),srOk,srDone);
         ctx.builder.SetInsertPoint(srOk);
-        llvm::Value* tmp = ctx.createEntryAlloca(subSt,"stmp");
+        llvm::Value* const tmp = ctx.createEntryAlloca(subSt,"stmp");
         ctx.builder.CreateMemSet(tmp,ctx.builder.getInt8(0),subSz,llvm::MaybeAlign(8));
         emitDeserStructFields(ctx,sr,tmp,elemTn,fn);
-        llvm::Value* sval = ctx.builder.CreateLoad(subSt,tmp,"sval");
+        llvm::Value* const sval = ctx.builder.CreateLoad(subSt,tmp,"sval");
         ListImpl::push(ctx,heap,sval);
         ctx.builder.CreateCall(gJrFree(ctx),{sr});
         ctx.builder.CreateBr(srDone);
@@ -1203,15 +1203,15 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
     } else if(isListType(elemTn)){
         // list<list<T>> (any depth/struct): sub-reader for inner array, recurse
         std::string innerElemTn = listElem(elemTn);
-        llvm::Value* isr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,vk,idx},"isr");
+        llvm::Value* const isr = ctx.builder.CreateCall(gJrArrSub(ctx),{reader,vk,idx},"isr");
         if(ctx.memV3 && ctx.isMemV3ContainerHandle(elemTn)){
             // spec/61 §5.7: nested inner list element = HANDLE. Heap-allocate, fill, push pointer.
-            llvm::Type* innerElemTy = listElemStrideTy(ctx, innerElemTn);
-            llvm::Function* nwh = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
-            llvm::Value* ih = ctx.builder.CreateCall(nwh,{},"deser_dlh");
+            llvm::Type* const innerElemTy = listElemStrideTy(ctx, innerElemTn);
+            llvm::Function* const nwh = ctx.getFunction("aiml_list_handle_new", ptrT(ctx), {});
+            llvm::Value* const ih = ctx.builder.CreateCall(nwh,{},"deser_dlh");
             ListImpl::initList(ctx,ih,innerElemTy,4);
-            llvm::BasicBlock* isrOk = llvm::BasicBlock::Create(ctx.context,"dl_isrok",fn);
-            llvm::BasicBlock* isrDone = llvm::BasicBlock::Create(ctx.context,"dl_isrdone",fn);
+            llvm::BasicBlock* const isrOk = llvm::BasicBlock::Create(ctx.context,"dl_isrok",fn);
+            llvm::BasicBlock* const isrDone = llvm::BasicBlock::Create(ctx.context,"dl_isrdone",fn);
             ctx.builder.CreateCondBr(
                 ctx.builder.CreateICmpNE(isr,llvm::Constant::getNullValue(ptrT(ctx))),isrOk,isrDone);
             ctx.builder.SetInsertPoint(isrOk);
@@ -1221,12 +1221,12 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
             ctx.builder.SetInsertPoint(isrDone);
             ListImpl::push(ctx,heap,ih);
         } else {
-            llvm::Type* innerListTy = ctx.getLLVMType(elemTn);
-            llvm::Type* innerElemTy = ctx.getLLVMType(innerElemTn);
-            llvm::Value* ilAlloca = ctx.createEntryAlloca(innerListTy,"ila");
+            llvm::Type* const innerListTy = ctx.getLLVMType(elemTn);
+            llvm::Type* const innerElemTy = ctx.getLLVMType(innerElemTn);
+            llvm::Value* const ilAlloca = ctx.createEntryAlloca(innerListTy,"ila");
             ListImpl::initList(ctx,ilAlloca,innerElemTy,4);
-            llvm::BasicBlock* isrOk = llvm::BasicBlock::Create(ctx.context,"dl_isrok",fn);
-            llvm::BasicBlock* isrDone = llvm::BasicBlock::Create(ctx.context,"dl_isrdone",fn);
+            llvm::BasicBlock* const isrOk = llvm::BasicBlock::Create(ctx.context,"dl_isrok",fn);
+            llvm::BasicBlock* const isrDone = llvm::BasicBlock::Create(ctx.context,"dl_isrdone",fn);
             ctx.builder.CreateCondBr(
                 ctx.builder.CreateICmpNE(isr,llvm::Constant::getNullValue(ptrT(ctx))),isrOk,isrDone);
             ctx.builder.SetInsertPoint(isrOk);
@@ -1234,14 +1234,14 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
             ctx.builder.CreateCall(gJrFree(ctx),{isr});
             ctx.builder.CreateBr(isrDone);
             ctx.builder.SetInsertPoint(isrDone);
-            llvm::Value* ilVal = ctx.builder.CreateLoad(innerListTy,ilAlloca,"ilval");
+            llvm::Value* const ilVal = ctx.builder.CreateLoad(innerListTy,ilAlloca,"ilval");
             ListImpl::push(ctx,heap,ilVal);
         }
     } else {
-        llvm::Value* elem = emitReadArrElem(ctx,reader,vk,idx,elemTn);
+        llvm::Value* const elem = emitReadArrElem(ctx,reader,vk,idx,elemTn);
         ListImpl::push(ctx,heap,elem);
     }
-    llvm::Value* ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
+    llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
     idx->addIncoming(ni,ctx.builder.GetInsertBlock());
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(le);
@@ -1259,38 +1259,38 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     if(auto* f=ctx.module().getFunction(fnName)) { return f; }
     std::string keyTn = mapKeyTn(mapTn);
     std::string valTn = mapValTn(mapTn);
-    bool intKey = (keyTn != "string");
-    llvm::Type* keyTy = intKey ? i32T(ctx) : ctx.getLLVMType("string");
-    llvm::Type* valTy = ctx.getLLVMType(valTn);
-    llvm::StructType* mapTy = MapImpl::getMapStructType(ctx,keyTy,valTy);
+    const bool intKey = (keyTn != "string");
+    llvm::Type* const keyTy = intKey ? i32T(ctx) : ctx.getLLVMType("string");
+    llvm::Type* const valTy = ctx.getLLVMType(valTn);
+    llvm::StructType* const mapTy = MapImpl::getMapStructType(ctx,keyTy,valTy);
 
     auto savedIP = ctx.builder.saveIP();
-    auto* ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
+    auto* const ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
     auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
     fn->getArg(0)->setName("json");
-    auto* entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
     // spec/61 §5 (memV3): a map value is a refcounted HANDLE (see the list case).
     llvm::Value* heap;
     if(ctx.memV3 && ctx.isMemV3ContainerHandle(mapTn)){
         heap = ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_new",ptrT(ctx),{}),{},"hp");
     } else {
-        llvm::Function* mallocFn = ctx.getFunction("malloc",ptrT(ctx),{szT(ctx)});
-        uint64_t msz = ctx.module().getDataLayout().getTypeAllocSize(mapTy);
+        llvm::Function* const mallocFn = ctx.getFunction("malloc",ptrT(ctx),{szT(ctx)});
+        const uint64_t msz = ctx.module().getDataLayout().getTypeAllocSize(mapTy);
         heap = ctx.builder.CreateCall(mallocFn,{ctx.getSizeConst(msz)},"hp");
     }
     MapImpl::initMap(ctx,heap,keyTy,valTy,8);
 
-    llvm::Value* ek  = ctx.builder.CreateGlobalString("entries","ek");
-    llvm::Value* cnt = ctx.builder.CreateCall(gJrMapCount(ctx),{reader,ek},"cnt");
+    llvm::Value* const ek  = ctx.builder.CreateGlobalString("entries","ek");
+    llvm::Value* const cnt = ctx.builder.CreateCall(gJrMapCount(ctx),{reader,ek},"cnt");
 
-    llvm::BasicBlock* ph = ctx.builder.GetInsertBlock();
-    llvm::BasicBlock* lc = llvm::BasicBlock::Create(ctx.context,"lc",fn);
-    llvm::BasicBlock* lb = llvm::BasicBlock::Create(ctx.context,"lb",fn);
-    llvm::BasicBlock* le = llvm::BasicBlock::Create(ctx.context,"le",fn);
+    llvm::BasicBlock* const ph = ctx.builder.GetInsertBlock();
+    llvm::BasicBlock* const lc = llvm::BasicBlock::Create(ctx.context,"lc",fn);
+    llvm::BasicBlock* const lb = llvm::BasicBlock::Create(ctx.context,"lb",fn);
+    llvm::BasicBlock* const le = llvm::BasicBlock::Create(ctx.context,"le",fn);
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(lc);
     llvm::PHINode* idx = ctx.builder.CreatePHI(i32T(ctx),2,"i");
@@ -1300,11 +1300,11 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     llvm::Value* kv;
     // aiml_jr_map_key / _val_str return OWNED heap dups; MapImpl::put DUPS string key/value into
     // map-owned storage (§8) → free the reader's dup after put.
-    llvm::Function* decf = ctx.getFunction("aiml_str_decref",ctx.builder.getVoidTy(),{i8pT(ctx)});
+    llvm::Function* const decf = ctx.getFunction("aiml_str_decref",ctx.builder.getVoidTy(),{i8pT(ctx)});
     llvm::Value* keyDup = nullptr;
     if(intKey){
         keyDup = ctx.builder.CreateCall(gJrMapKey(ctx),{reader,ek,idx},"ks");
-        llvm::Function* atoiFn = ctx.getFunction("atoi",i32T(ctx),{i8pT(ctx)});
+        llvm::Function* const atoiFn = ctx.getFunction("atoi",i32T(ctx),{i8pT(ctx)});
         kv = ctx.builder.CreateCall(atoiFn,{keyDup},"k");
     } else {
         kv = ctx.builder.CreateCall(gJrMapKey(ctx),{reader,ek,idx},"k");
@@ -1319,7 +1319,7 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     if(intKey && keyDup) { ctx.builder.CreateCall(decf,{keyDup}); }
     else if(!intKey)     { ctx.builder.CreateCall(decf,{kv}); }
     if(valTn=="string")  { ctx.builder.CreateCall(decf,{vv}); }
-    llvm::Value* ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
+    llvm::Value* const ni=ctx.builder.CreateAdd(idx,ctx.builder.getInt32(1),"ni");
     idx->addIncoming(ni,ctx.builder.GetInsertBlock());
     ctx.builder.CreateBr(lc);
     ctx.builder.SetInsertPoint(le);
@@ -1355,7 +1355,7 @@ bool isSerializable(CompilerContext& ctx, const std::string& typeName){
         // Supported map key types: string, primitive integers, enums.
         // Complex keys (lists, structs, float) are not supported.
         std::string kt = mapKeyTn(typeName);
-        bool keyOk = (kt == "string") || ctx.enums.count(kt) > 0 ||
+        const bool keyOk = (kt == "string") || ctx.enums.count(kt) > 0 ||
                      kt=="i8"||kt=="u8"||kt=="i16"||kt=="u16"||
                      kt=="i32"||kt=="u32"||kt=="i64"||kt=="u64";
         if(!keyOk) { return false; }
@@ -1410,17 +1410,17 @@ llvm::Value* serialize(CompilerContext& ctx, llvm::Value* val,
 
     // Compound types — val is a raw pointer (alloca / heap struct)
     else if(ctx.classes.count(typeName)){
-        llvm::Function* fn=emitSerializeStruct(ctx,typeName);
+        llvm::Function* const fn=emitSerializeStruct(ctx,typeName);
         if (fn) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
     }
     else if(isListType(typeName)){
-        llvm::Function* fn=emitSerializeList(ctx,typeName);
+        llvm::Function* const fn=emitSerializeList(ctx,typeName);
         if (fn) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
     }
     else if(isMapType(typeName)){
-        llvm::Function* fn=emitSerializeMap(ctx,typeName);
+        llvm::Function* const fn=emitSerializeMap(ctx,typeName);
         if (fn) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
     }
@@ -1428,22 +1428,22 @@ llvm::Value* serialize(CompilerContext& ctx, llvm::Value* val,
     if(!json) { json = ctx.builder.CreateGlobalString("(unsupported)"); }
 
     if (stylePtr) {
-        auto* prettyPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 0, "jsonstyle_pretty_ptr");
-        auto* indentPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 1, "jsonstyle_indent_ptr");
-        auto* newlinePtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 2, "jsonstyle_newline_ptr");
-        llvm::Value* prettyVal = ctx.builder.CreateLoad(i32T(ctx), prettyPtr, "jsonstyle_pretty");
-        llvm::Value* indentVal = ctx.builder.CreateLoad(i8pT(ctx), indentPtr, "jsonstyle_indent");
-        llvm::Value* newlineVal = ctx.builder.CreateLoad(i8pT(ctx), newlinePtr, "jsonstyle_newline");
-        auto* barePtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 3, "jsonstyle_bare_ptr");
-        llvm::Value* bareVal = ctx.builder.CreateLoad(i32T(ctx), barePtr, "jsonstyle_bare");   // spec/29 §5.2a
-        auto* leanPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 4, "jsonstyle_lean_ptr");
-        llvm::Value* leanVal = ctx.builder.CreateLoad(i32T(ctx), leanPtr, "jsonstyle_skip_empty"); // spec/29 §5.2c
+        auto* const prettyPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 0, "jsonstyle_pretty_ptr");
+        auto* const indentPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 1, "jsonstyle_indent_ptr");
+        auto* const newlinePtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 2, "jsonstyle_newline_ptr");
+        llvm::Value* const prettyVal = ctx.builder.CreateLoad(i32T(ctx), prettyPtr, "jsonstyle_pretty");
+        llvm::Value* const indentVal = ctx.builder.CreateLoad(i8pT(ctx), indentPtr, "jsonstyle_indent");
+        llvm::Value* const newlineVal = ctx.builder.CreateLoad(i8pT(ctx), newlinePtr, "jsonstyle_newline");
+        auto* const barePtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 3, "jsonstyle_bare_ptr");
+        llvm::Value* const bareVal = ctx.builder.CreateLoad(i32T(ctx), barePtr, "jsonstyle_bare");   // spec/29 §5.2a
+        auto* const leanPtr = ctx.builder.CreateStructGEP(ctx.getLLVMType("JsonStyle"), stylePtr, 4, "jsonstyle_lean_ptr");
+        llvm::Value* const leanVal = ctx.builder.CreateLoad(i32T(ctx), leanPtr, "jsonstyle_skip_empty"); // spec/29 §5.2c
         // aiml_json_style_format returns a FRESH owned rc-string and does NOT free its input, so an
         // owned compound `json` would leak here — release it before replacing (the styled result is
         // itself owned → stays registered below).
-        llvm::Value* styled = ctx.builder.CreateCall(gJsonStyleFmt(ctx), {json, prettyVal, indentVal, newlineVal, bareVal, leanVal}, "ser_style");
+        llvm::Value* const styled = ctx.builder.CreateCall(gJsonStyleFmt(ctx), {json, prettyVal, indentVal, newlineVal, bareVal, leanVal}, "ser_style");
         if (jsonOwned && ctx.lifetimeDropsEnabled) {
-            llvm::Function* dref = ctx.getFunction("aiml_str_decref", ctx.builder.getVoidTy(), {i8pT(ctx)});
+            llvm::Function* const dref = ctx.getFunction("aiml_str_decref", ctx.builder.getVoidTy(), {i8pT(ctx)});
             ctx.builder.CreateCall(dref, { json });
         }
         json = styled;
@@ -1460,50 +1460,50 @@ llvm::Value* serialize(CompilerContext& ctx, llvm::Value* val,
 
 llvm::Value* deserialize(CompilerContext& ctx, llvm::Value* jsonStr,
                          const std::string& typeName){
-    llvm::Type* i8p = i8pT(ctx);
-    llvm::Type* i32 = i32T(ctx);
-    llvm::Type* i64 = i64T(ctx);
-    llvm::Type* f64 = f64T(ctx);
+    llvm::Type* const i8p = i8pT(ctx);
+    llvm::Type* const i32 = i32T(ctx);
+    llvm::Type* const i64 = i64T(ctx);
+    llvm::Type* const f64 = f64T(ctx);
 
     // Primitives from plain string
     if(typeName=="string") { return jsonStr; }
     if(typeName=="bool"){
-        llvm::Function* strcmpFn=ctx.getFunction("strcmp",i32,{i8p,i8p});
-        llvm::Value* ts=ctx.builder.CreateGlobalString("true","ts");
-        llvm::Value* cmp=ctx.builder.CreateCall(strcmpFn,{jsonStr,ts},"cmp");
+        llvm::Function* const strcmpFn=ctx.getFunction("strcmp",i32,{i8p,i8p});
+        llvm::Value* const ts=ctx.builder.CreateGlobalString("true","ts");
+        llvm::Value* const cmp=ctx.builder.CreateCall(strcmpFn,{jsonStr,ts},"cmp");
         return ctx.builder.CreateICmpEQ(cmp,ctx.builder.getInt32(0),"bv");
     }
     if(typeName=="i64"||typeName=="u64"){
-        llvm::Function* fn=ctx.getFunction("atoll",i64,{i8p});
+        llvm::Function* const fn=ctx.getFunction("atoll",i64,{i8p});
         return ctx.builder.CreateCall(fn,{jsonStr},"iv");
     }
     if(typeName=="f32"){
-        llvm::Function* fn=ctx.getFunction("atof",f64,{i8p});
-        llvm::Value* d=ctx.builder.CreateCall(fn,{jsonStr},"dv");
+        llvm::Function* const fn=ctx.getFunction("atof",f64,{i8p});
+        llvm::Value* const d=ctx.builder.CreateCall(fn,{jsonStr},"dv");
         return ctx.builder.CreateFPTrunc(d,f32T(ctx),"fv");
     }
     if(typeName=="f64"){
-        llvm::Function* fn=ctx.getFunction("atof",f64,{i8p});
+        llvm::Function* const fn=ctx.getFunction("atof",f64,{i8p});
         return ctx.builder.CreateCall(fn,{jsonStr},"dv");
     }
     if(isPrimitive(typeName)||ctx.enums.count(typeName)){
-        llvm::Function* fn=ctx.getFunction("atoi",i32,{i8p});
+        llvm::Function* const fn=ctx.getFunction("atoi",i32,{i8p});
         return ctx.builder.CreateCall(fn,{jsonStr},"iv");
     }
 
     // Compound types
     if(ctx.classes.count(typeName)){
-        llvm::Function* fn=emitDeserializeStruct(ctx,typeName);
+        llvm::Function* const fn=emitDeserializeStruct(ctx,typeName);
         if(!fn) { return llvm::Constant::getNullValue(ptrT(ctx)); }
         return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
     }
     if(isListType(typeName)){
-        llvm::Function* fn=emitDeserializeList(ctx,typeName);
+        llvm::Function* const fn=emitDeserializeList(ctx,typeName);
         if(!fn) { return llvm::Constant::getNullValue(ptrT(ctx)); }
         return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
     }
     if(isMapType(typeName)){
-        llvm::Function* fn=emitDeserializeMap(ctx,typeName);
+        llvm::Function* const fn=emitDeserializeMap(ctx,typeName);
         if(!fn) { return llvm::Constant::getNullValue(ptrT(ctx)); }
         return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
     }

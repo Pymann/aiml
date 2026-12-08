@@ -167,7 +167,7 @@ private:
         NodeP atom_node = atom();
         if (done()) { return atom_node; }
         int lo = 0, hi = 0;
-        char q = p_[pos_];
+        const char q = p_[pos_];
         if (q == '*')      { lo = 0; hi = -1; ++pos_; }
         else if (q == '+') { lo = 1; hi = -1; ++pos_; }
         else if (q == '?') { lo = 0; hi = 1;  ++pos_; }
@@ -194,7 +194,7 @@ private:
 
     uint32_t literal_cp() {
         size_t n = 1;
-        uint32_t cp = decode(p_.data(), p_.size(), pos_, n);
+        const uint32_t cp = decode(p_.data(), p_.size(), pos_, n);
         pos_ += n;
         return cp;
     }
@@ -233,7 +233,7 @@ private:
         const size_t backslash = pos_ - 1;   // errors point at the backslash
         auto bad = [&](const std::string& why) { pos_ = backslash; fail(why); return (char)0; };
         if (pos_ >= p_.size()) { return bad("trailing backslash"); }
-        char e = p_[pos_++];
+        const char e = p_[pos_++];
         switch (e) {
             case 'd': case 'D': case 'w': case 'W': case 's': case 'S': case 'b': case 'B': return e;
             case 'n': cp = '\n'; return 'c';
@@ -276,11 +276,11 @@ private:
             uint32_t lo = 0;
             if (p_[pos_] == '\\') {
                 ++pos_;
-                char kind = escape(lo);
+                const char kind = escape(lo);
                 if (!kind) { break; }
                 if (kind == 'b' || kind == 'B') { fail("\\b inside a class"); break; }
                 if (kind != 'c') {
-                    char base = (char)(kind | 0x20);
+                    const char base = (char)(kind | 0x20);
                     if (kind == base) { add_shorthand(cc, base); } else { add_complement(cc, base); }
                     continue;
                 }
@@ -292,7 +292,7 @@ private:
                 ++pos_;
                 if (p_[pos_] == '\\') {
                     ++pos_;
-                    char kind = escape(hi);
+                    const char kind = escape(hi);
                     if (kind != 'c') { if (kind) { fail("a class shorthand cannot end a range"); } break; }
                 } else {
                     hi = literal_cp();
@@ -307,7 +307,7 @@ private:
     }
 
     NodeP atom() {
-        char c = p_[pos_];
+        const char c = p_[pos_];
         switch (c) {
             case '(': {
                 ++pos_;
@@ -330,13 +330,13 @@ private:
             case '\\': {
                 ++pos_;
                 uint32_t cp = 0;
-                char kind = escape(cp);
+                const char kind = escape(cp);
                 if (!kind) { return make(Node::Empty); }
                 if (kind == 'b') { return make(Node::WordB); }
                 if (kind == 'B') { return make(Node::NotWordB); }
                 if (kind != 'c') {
                     CharClass cc;
-                    char base = (char)(kind | 0x20);
+                    const char base = (char)(kind | 0x20);
                     add_shorthand(cc, base);
                     cc.negate = kind != base;
                     NodeP n = make(Node::Cls);
@@ -413,8 +413,8 @@ private:
                 // split(a, next); a; jmp end; next: split(b, next2); b; jmp end; … last
                 std::vector<int> exits;
                 for (size_t i = 0; i + 1 < n.kids.size(); ++i) {
-                    int split = add(Op::Split);
-                    int body = here();
+                    const int split = add(Op::Split);
+                    const int body = here();
                     node(*n.kids[i]);
                     exits.push_back(add(Op::Jmp));
                     branch(split, body, here(), true);
@@ -431,8 +431,8 @@ private:
         const Node& body = *n.kids[0];
         for (int i = 0; i < n.min; ++i) { node(body); }
         if (n.max == -1) {                       // loop: split(body, exit); body; jmp split
-            int split = add(Op::Split);
-            int start = here();
+            const int split = add(Op::Split);
+            const int start = here();
             node(body);
             add(Op::Jmp, split);
             branch(split, start, here(), n.greedy);
@@ -440,7 +440,7 @@ private:
         }
         std::vector<std::pair<int, int>> optional;   // (split, body start) per optional copy
         for (int i = n.min; i < n.max; ++i) {
-            int split = add(Op::Split);
+            const int split = add(Op::Split);
             optional.push_back({split, here()});
             node(body);
         }
@@ -479,8 +479,8 @@ public:
                 continue;
             }
             size_t n = 0;
-            uint32_t cp = pos < len_ ? decode(text_, len_, pos, n) : 0;
-            bool at_end = pos >= len_;
+            const uint32_t cp = pos < len_ ? decode(text_, len_, pos, n) : 0;
+            const bool at_end = pos >= len_;
             ++gen;
             nlist.clear();
             for (size_t i = 0; i < clist.size(); ++i) {
@@ -502,8 +502,8 @@ public:
                         const CharClass& cc = prog_.classes[(size_t)in.x];
                         step = cc.has(cp);
                         if (!step && prog_.icase) {
-                            uint32_t lower = fold(cp);
-                            uint32_t upper = (cp >= 'a' && cp <= 'z') ? cp - 32 : cp;
+                            const uint32_t lower = fold(cp);
+                            const uint32_t upper = (cp >= 'a' && cp <= 'z') ? cp - 32 : cp;
                             step = cc.has(lower) || cc.has(upper);
                         }
                         break;
@@ -531,8 +531,8 @@ private:
             case Op::Bol: return pos == 0 || (prog_.multiline && text_[pos - 1] == '\n');
             case Op::Eol: return pos >= len_ || (prog_.multiline && text_[pos] == '\n');
             case Op::WordB: case Op::NotWordB: {
-                bool before = pos > 0 && is_word((unsigned char)text_[pos - 1]);
-                bool after = pos < len_ && is_word((unsigned char)text_[pos]);
+                const bool before = pos > 0 && is_word((unsigned char)text_[pos - 1]);
+                const bool after = pos < len_ && is_word((unsigned char)text_[pos]);
                 return (before != after) == (op == Op::WordB);
             }
             default: return false;
@@ -645,7 +645,7 @@ std::string group_text(const char* text, const std::vector<int>& caps, int g) {
 extern "C" int32_t aiml_regex_match(const char* pattern, const char* text) {
     auto prog = compile(pattern);
     if (!prog) { return 0; }
-    const char* t = text ? text : "";
+    const char* const t = text ? text : "";
     std::vector<int> caps;
     return Vm(*prog, t, strlen(t)).run(0, true, caps) ? 1 : 0;
 }
@@ -653,7 +653,7 @@ extern "C" int32_t aiml_regex_match(const char* pattern, const char* text) {
 extern "C" int32_t aiml_regex_search(const char* pattern, const char* text) {
     auto prog = compile(pattern);
     if (!prog) { return -1; }
-    const char* t = text ? text : "";
+    const char* const t = text ? text : "";
     std::vector<int> caps;
     return Vm(*prog, t, strlen(t)).run(0, false, caps) ? caps[0] : -1;
 }
@@ -661,7 +661,7 @@ extern "C" int32_t aiml_regex_search(const char* pattern, const char* text) {
 extern "C" int32_t aiml_regex_find_fill(const char* pattern, const char* text, void* list) {
     auto prog = compile(pattern);
     if (!prog) { return 0; }
-    const char* t = text ? text : "";
+    const char* const t = text ? text : "";
     std::vector<int> caps;
     if (!Vm(*prog, t, strlen(t)).run(0, false, caps)) { return 0; }
     for (int g = 0; g < prog->groups; ++g) {
@@ -707,7 +707,7 @@ extern "C" char* aiml_regex_replace(const char* pattern, const char* text, const
 
 extern "C" int32_t aiml_regex_split_fill(const char* pattern, const char* text, void* list) {
     const char* t = text ? text : "";
-    size_t len = strlen(t);
+    const size_t len = strlen(t);
     auto prog = compile(pattern);
     if (!prog) { aiml_list_push_str_copy(list, t, len); return 1; }
     int32_t count = 0;

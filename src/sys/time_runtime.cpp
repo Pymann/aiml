@@ -27,7 +27,7 @@ extern "C" int64_t time_mono_ms() {
 }
 
 extern "C" char* time_format_utc(int64_t ms) {
-    time_t secs = (time_t)(ms / 1000);
+    const time_t secs = (time_t)(ms / 1000);
     struct tm tmv;
     gmtime_r(&secs, &tmv);
     char buf[32];

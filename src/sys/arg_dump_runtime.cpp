@@ -45,7 +45,7 @@ static long long parse_int_or_fail(const char* arg, const char* value) {
     char* end = NULL;
     errno = 0;
     if (!*value || isspace((unsigned char)*value)) { fail_value(arg, "an integer", value); }
-    long long v = strtoll(value, &end, 10);
+    const long long v = strtoll(value, &end, 10);
     if (*end || errno == ERANGE) { fail_value(arg, "an integer", value); }
     return v;
 }
@@ -55,7 +55,7 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
     char* end = NULL;
     errno = 0;
     if (!*value || isspace((unsigned char)*value) || *value == '-') { fail_value(arg, "a non-negative integer", value); }
-    unsigned long long v = strtoull(value, &end, 10);
+    const unsigned long long v = strtoull(value, &end, 10);
     if (*end || errno == ERANGE) { fail_value(arg, "a non-negative integer", value); }
     return v;
 }
@@ -65,7 +65,7 @@ static double parse_real_or_fail(const char* arg, const char* value) {
     char* end = NULL;
     errno = 0;
     if (!*value || isspace((unsigned char)*value)) { fail_value(arg, "a number", value); }
-    double v = strtod(value, &end);
+    const double v = strtod(value, &end);
     if (*end || (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))) { fail_value(arg, "a number", value); }
     return v;
 }
@@ -130,7 +130,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
     int positional = -1;                       // field collecting positional tokens
     int given = -1;                            // field collecting the names of the fields set (F23-64)
     for (int fi = 0; fi < num_fields; fi++) {
-        int is_list = types[fi] == ARG_LIST_HANDLE || types[fi] == ARG_LIST_INLINE;
+        const int is_list = types[fi] == ARG_LIST_HANDLE || types[fi] == ARG_LIST_INLINE;
         if (is_list && strcmp(names[fi], "positional") == 0) {
             positional = fi;
         }
@@ -138,16 +138,16 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             given = fi;
         }
     }
-    char* recorded = (char*)calloc(num_fields > 0 ? (size_t)num_fields : 1, 1);
+    char* const recorded = (char*)calloc(num_fields > 0 ? (size_t)num_fields : 1, 1);
     int flags_done = 0;
     for (int argi = 1; argi < argc; argi++) {
-        const char* arg = argv[argi];
+        const char* const arg = argv[argi];
         if (!arg) { continue; }
         if (!flags_done && strcmp(arg, "--") == 0) { flags_done = 1; continue; }
         if (flags_done || !is_flag(arg)) {
             if (positional >= 0) {
-                char* field = (char*)struct_ptr + offsets[positional];
-                void* list = list_of(field, types[positional]);
+                char* const field = (char*)struct_ptr + offsets[positional];
+                void* const list = list_of(field, types[positional]);
                 if (list) { aiml_list_push_str_copy(list, arg, strlen(arg)); }
             }
             continue;
@@ -162,9 +162,9 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             fprintf(stderr, "\n");
             exit(1);
         }
-        char* field = (char*)struct_ptr + offsets[fi];
-        int code = types[fi];
-        const char* next = (argi + 1 < argc) ? argv[argi + 1] : NULL;
+        char* const field = (char*)struct_ptr + offsets[fi];
+        const int code = types[fi];
+        const char* const next = (argi + 1 < argc) ? argv[argi + 1] : NULL;
         // the value: "=v", else the next token (consumed) unless the field is a switch.
         // Only a bool is a switch; every other field needs its value — a missing one is an
         // error, never a silent 1 or "" (F23-61), so a forgotten number cannot slip through.
@@ -184,7 +184,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             case ARG_I8: case ARG_I16: case ARG_I32: case ARG_I64: {
                 if (!value) { fail_value(arg, "an integer", NULL); }
-                long long v = parse_int_or_fail(arg, value);
+                const long long v = parse_int_or_fail(arg, value);
                 if ((code == ARG_I8  && (v < INT8_MIN  || v > INT8_MAX)) ||
                     (code == ARG_I16 && (v < INT16_MIN || v > INT16_MAX)) ||
                     (code == ARG_I32 && (v < INT32_MIN || v > INT32_MAX))) {
@@ -195,7 +195,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             case ARG_U8: case ARG_U16: case ARG_U32: case ARG_U64: {
                 if (!value) { fail_value(arg, "a non-negative integer", NULL); }
-                unsigned long long v = parse_uint_or_fail(arg, value);
+                const unsigned long long v = parse_uint_or_fail(arg, value);
                 if ((code == ARG_U8  && v > UINT8_MAX) ||
                     (code == ARG_U16 && v > UINT16_MAX) ||
                     (code == ARG_U32 && v > UINT32_MAX)) {
@@ -206,7 +206,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             case ARG_F32: {
                 if (!value) { fail_value(arg, "a number", NULL); }
-                double v = parse_real_or_fail(arg, value);
+                const double v = parse_real_or_fail(arg, value);
                 // finite but beyond float: an error, not inf (the cast would be undefined)
                 if (isfinite(v) && fabs(v) > FLT_MAX) { fail_value(arg, "a number in range of the field", value); }
                 *(float*)field = (float)v;
@@ -224,7 +224,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
                 break;
             case ARG_LIST_HANDLE: case ARG_LIST_INLINE: {
                 if (!value) { fail_value(arg, "a value", NULL); }
-                void* list = list_of(field, code);           // --name v repeats: each v is appended
+                void* const list = list_of(field, code);           // --name v repeats: each v is appended
                 if (list) { aiml_list_push_str_copy(list, value, strlen(value)); }
                 break;
             }
@@ -233,9 +233,9 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         // F23-64: the field was set from the command line (a malformed value exited above)
         if (given >= 0 && recorded && !recorded[fi]) {
             recorded[fi] = 1;
-            char* gfield = (char*)struct_ptr + offsets[given];
-            void* glist = list_of(gfield, types[given]);
-            const char* real = (real_names && real_names[fi]) ? real_names[fi] : names[fi];
+            char* const gfield = (char*)struct_ptr + offsets[given];
+            void* const glist = list_of(gfield, types[given]);
+            const char* const real = (real_names && real_names[fi]) ? real_names[fi] : names[fi];
             if (glist) { aiml_list_push_str_copy(glist, real, strlen(real)); }
         }
     }

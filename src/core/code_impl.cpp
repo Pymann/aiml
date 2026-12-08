@@ -20,8 +20,8 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
     if (auto* ty = llvm::StructType::getTypeByName(ctx.context, "__aiml_code_t")) {
         return ty;
     }
-    llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-    llvm::Type* i8  = llvm::Type::getInt8Ty(ctx.context);
+    llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::Type* const i8  = llvm::Type::getInt8Ty(ctx.context);
     return llvm::StructType::create(ctx.context, {i8p, i8p, i8p, i8p, i8}, "__aiml_code_t");
 }
 
@@ -33,28 +33,28 @@ llvm::StructType* getStructType(CompilerContext& ctx) {
 static llvm::Function* emitNewFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_code_new")) { return f; }
 
-    llvm::Type*       i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-    llvm::Type*       i8     = llvm::Type::getInt8Ty(ctx.context);
-    llvm::Type*       i64    = llvm::Type::getInt64Ty(ctx.context);
-    llvm::Type*       sz     = ctx.getSizeType();  // size_t for target libc
-    llvm::StructType* codeTy = getStructType(ctx);
+    llvm::Type*       const i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::Type*       const i8     = llvm::Type::getInt8Ty(ctx.context);
+    llvm::Type*       const i64    = llvm::Type::getInt64Ty(ctx.context);
+    llvm::Type*       const sz     = ctx.getSizeType();  // size_t for target libc
+    llvm::StructType* const codeTy = getStructType(ctx);
 
     auto savedIP = ctx.builder.saveIP();
 
-    auto* ft = llvm::FunctionType::get(i8p, {i8p, i8p, i8p, i8p, i8}, false);
+    auto* const ft = llvm::FunctionType::get(i8p, {i8p, i8p, i8p, i8p, i8}, false);
     auto* fn = llvm::Function::Create(ft, llvm::Function::InternalLinkage,
                                       "__aiml_code_new", ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
 
-    auto* entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
     ctx.builder.SetInsertPoint(entry);
 
     llvm::DataLayout dl(ctx.module().getDataLayout());
-    uint64_t structBytes = dl.getTypeAllocSize(codeTy);
-    llvm::Function* mallocFn = ctx.getFunction("malloc", i8p, {sz});
-    llvm::Value* raw     = ctx.builder.CreateCall(mallocFn,
+    const uint64_t structBytes = dl.getTypeAllocSize(codeTy);
+    llvm::Function* const mallocFn = ctx.getFunction("malloc", i8p, {sz});
+    llvm::Value* const raw     = ctx.builder.CreateCall(mallocFn,
                                {ctx.getSizeConst(structBytes)}, "code_raw");
-    llvm::Value* codePtr = ctx.builder.CreateBitCast(raw, codeTy->getPointerTo(), "code_ptr");
+    llvm::Value* const codePtr = ctx.builder.CreateBitCast(raw, codeTy->getPointerTo(), "code_ptr");
 
     ctx.builder.CreateStore(fn->getArg(0),
         ctx.builder.CreateStructGEP(codeTy, codePtr, Field::ID,          "id_gep"));
@@ -79,21 +79,21 @@ static llvm::Function* emitNewFn(CompilerContext& ctx) {
 static llvm::Function* emitExecFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_code_exec")) { return f; }
 
-    llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-    llvm::Type* i32 = llvm::Type::getInt32Ty(ctx.context);
+    llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::Type* const i32 = llvm::Type::getInt32Ty(ctx.context);
 
     auto savedIP = ctx.builder.saveIP();
 
-    auto* ft = llvm::FunctionType::get(i32, {i8p}, false);
+    auto* const ft = llvm::FunctionType::get(i32, {i8p}, false);
     auto* fn = llvm::Function::Create(ft, llvm::Function::InternalLinkage,
                                       "__aiml_code_exec", ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
 
-    auto* entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Function* cFn = ctx.getFunction("aiml_exec_code", i32, {i8p});
-    llvm::Value* rc     = ctx.builder.CreateCall(cFn, {fn->getArg(0)}, "rc");
+    llvm::Function* const cFn = ctx.getFunction("aiml_exec_code", i32, {i8p});
+    llvm::Value* const rc     = ctx.builder.CreateCall(cFn, {fn->getArg(0)}, "rc");
     ctx.builder.CreateRet(rc);
 
     ctx.builder.restoreIP(savedIP);
@@ -107,22 +107,22 @@ static llvm::Function* emitExecFn(CompilerContext& ctx) {
 static llvm::Function* emitContainsFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_code_contains")) { return f; }
 
-    llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-    llvm::Type* i8  = llvm::Type::getInt8Ty(ctx.context);
-    llvm::Type* i32 = llvm::Type::getInt32Ty(ctx.context);
+    llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::Type* const i8  = llvm::Type::getInt8Ty(ctx.context);
+    llvm::Type* const i32 = llvm::Type::getInt32Ty(ctx.context);
 
     auto savedIP = ctx.builder.saveIP();
 
-    auto* ft = llvm::FunctionType::get(i8, {i8p, i8p}, false);
+    auto* const ft = llvm::FunctionType::get(i8, {i8p, i8p}, false);
     auto* fn = llvm::Function::Create(ft, llvm::Function::InternalLinkage,
                                       "__aiml_code_contains", ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
 
-    auto* entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Function* cFn = ctx.getFunction("aiml_code_contains", i32, {i8p, i8p});
-    llvm::Value* res    = ctx.builder.CreateCall(cFn, {fn->getArg(0), fn->getArg(1)}, "res");
+    llvm::Function* const cFn = ctx.getFunction("aiml_code_contains", i32, {i8p, i8p});
+    llvm::Value* const res    = ctx.builder.CreateCall(cFn, {fn->getArg(0), fn->getArg(1)}, "res");
     ctx.builder.CreateRet(ctx.builder.CreateTrunc(res, i8, "res_i8"));
 
     ctx.builder.restoreIP(savedIP);
@@ -136,20 +136,20 @@ static llvm::Function* emitContainsFn(CompilerContext& ctx) {
 static llvm::Function* emitToStringFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_code_tostring")) { return f; }
 
-    llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
 
     auto savedIP = ctx.builder.saveIP();
 
-    auto* ft = llvm::FunctionType::get(i8p, {i8p}, false);
+    auto* const ft = llvm::FunctionType::get(i8p, {i8p}, false);
     auto* fn = llvm::Function::Create(ft, llvm::Function::InternalLinkage,
                                       "__aiml_code_tostring", ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
 
-    auto* entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Function* cFn = ctx.getFunction("aiml_code_tostring", i8p, {i8p});
-    llvm::Value* str    = ctx.builder.CreateCall(cFn, {fn->getArg(0)}, "str");
+    llvm::Function* const cFn = ctx.getFunction("aiml_code_tostring", i8p, {i8p});
+    llvm::Value* const str    = ctx.builder.CreateCall(cFn, {fn->getArg(0)}, "str");
     ctx.builder.CreateRet(str);
 
     ctx.builder.restoreIP(savedIP);
@@ -163,28 +163,28 @@ static llvm::Function* emitToStringFn(CompilerContext& ctx) {
 static llvm::Function* emitSizeFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_code_size")) { return f; }
 
-    llvm::Function* toStringFn = emitToStringFn(ctx);
+    llvm::Function* const toStringFn = emitToStringFn(ctx);
 
-    llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-    llvm::Type* i64 = llvm::Type::getInt64Ty(ctx.context);
-    llvm::Type* sz  = ctx.getSizeType();  // target-correct strlen return width
+    llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::Type* const i64 = llvm::Type::getInt64Ty(ctx.context);
+    llvm::Type* const sz  = ctx.getSizeType();  // target-correct strlen return width
 
     auto savedIP = ctx.builder.saveIP();
 
-    auto* ft = llvm::FunctionType::get(i64, {i8p}, false);
+    auto* const ft = llvm::FunctionType::get(i64, {i8p}, false);
     auto* fn = llvm::Function::Create(ft, llvm::Function::InternalLinkage,
                                       "__aiml_code_size", ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
 
-    auto* entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* str        = ctx.builder.CreateCall(toStringFn, {fn->getArg(0)}, "str");
-    llvm::Function* strlenFn = ctx.getFunction("strlen", sz, {i8p});
-    llvm::Value* lenRaw     = ctx.builder.CreateCall(strlenFn, {str}, "len_raw");
+    llvm::Value* const str        = ctx.builder.CreateCall(toStringFn, {fn->getArg(0)}, "str");
+    llvm::Function* const strlenFn = ctx.getFunction("strlen", sz, {i8p});
+    llvm::Value* const lenRaw     = ctx.builder.CreateCall(strlenFn, {str}, "len_raw");
     // strlen returns target's size_t (i32 on wasm32); widen to the function's
     // i64 return contract.
-    llvm::Value* len        = ctx.builder.CreateZExtOrTrunc(lenRaw, i64, "len");
+    llvm::Value* const len        = ctx.builder.CreateZExtOrTrunc(lenRaw, i64, "len");
     ctx.builder.CreateRet(len);
 
     ctx.builder.restoreIP(savedIP);
@@ -198,20 +198,20 @@ static llvm::Function* emitSizeFn(CompilerContext& ctx) {
 static llvm::Function* emitMergeFn(CompilerContext& ctx) {
     if (auto* f = ctx.module().getFunction("__aiml_code_merge")) { return f; }
 
-    llvm::Type* i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::Type* const i8p = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
 
     auto savedIP = ctx.builder.saveIP();
 
-    auto* ft = llvm::FunctionType::get(i8p, {i8p, i8p}, false);
+    auto* const ft = llvm::FunctionType::get(i8p, {i8p, i8p}, false);
     auto* fn = llvm::Function::Create(ft, llvm::Function::InternalLinkage,
                                       "__aiml_code_merge", ctx.module());
     fn->addFnAttr(llvm::Attribute::NoInline);
 
-    auto* entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
+    auto* const entry = llvm::BasicBlock::Create(ctx.context, "entry", fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Function* cFn    = ctx.getFunction("aiml_code_merge", i8p, {i8p, i8p});
-    llvm::Value* merged    = ctx.builder.CreateCall(cFn,
+    llvm::Function* const cFn    = ctx.getFunction("aiml_code_merge", i8p, {i8p, i8p});
+    llvm::Value* const merged    = ctx.builder.CreateCall(cFn,
                                 {fn->getArg(0), fn->getArg(1)}, "merged");
     ctx.builder.CreateRet(merged);
 
@@ -223,14 +223,14 @@ static llvm::Function* emitMergeFn(CompilerContext& ctx) {
 // push_code — inline IR: load code_chunks ptr, push chunk string onto the list
 // ---------------------------------------------------------------------------
 void push_code(CompilerContext& ctx, llvm::Value* codePtr, llvm::Value* chunk) {
-    llvm::Type*       i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-    llvm::StructType* codeTy = getStructType(ctx);
-    llvm::StructType* listTy = ListImpl::getListStructType(ctx);
+    llvm::Type*       const i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::StructType* const codeTy = getStructType(ctx);
+    llvm::StructType* const listTy = ListImpl::getListStructType(ctx);
 
-    llvm::Value* typed   = ctx.builder.CreateBitCast(codePtr, codeTy->getPointerTo(), "pc_code");
-    llvm::Value* ccGEP   = ctx.builder.CreateStructGEP(codeTy, typed, Field::CODE_CHUNKS, "cc_gep");
-    llvm::Value* listRaw = ctx.builder.CreateLoad(i8p, ccGEP, "cc_raw");
-    llvm::Value* listPtr = ctx.builder.CreateBitCast(listRaw, listTy->getPointerTo(), "cc_list");
+    llvm::Value* const typed   = ctx.builder.CreateBitCast(codePtr, codeTy->getPointerTo(), "pc_code");
+    llvm::Value* const ccGEP   = ctx.builder.CreateStructGEP(codeTy, typed, Field::CODE_CHUNKS, "cc_gep");
+    llvm::Value* const listRaw = ctx.builder.CreateLoad(i8p, ccGEP, "cc_raw");
+    llvm::Value* const listPtr = ctx.builder.CreateBitCast(listRaw, listTy->getPointerTo(), "cc_list");
     ListImpl::push(ctx, listPtr, chunk);
 }
 
@@ -238,14 +238,14 @@ void push_code(CompilerContext& ctx, llvm::Value* codePtr, llvm::Value* chunk) {
 // push_data — inline IR: load data_chunks ptr, push chunk string onto the list
 // ---------------------------------------------------------------------------
 void push_data(CompilerContext& ctx, llvm::Value* codePtr, llvm::Value* chunk) {
-    llvm::Type*       i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-    llvm::StructType* codeTy = getStructType(ctx);
-    llvm::StructType* listTy = ListImpl::getListStructType(ctx);
+    llvm::Type*       const i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
+    llvm::StructType* const codeTy = getStructType(ctx);
+    llvm::StructType* const listTy = ListImpl::getListStructType(ctx);
 
-    llvm::Value* typed   = ctx.builder.CreateBitCast(codePtr, codeTy->getPointerTo(), "pd_code");
-    llvm::Value* dcGEP   = ctx.builder.CreateStructGEP(codeTy, typed, Field::DATA_CHUNKS, "dc_gep");
-    llvm::Value* listRaw = ctx.builder.CreateLoad(i8p, dcGEP, "dc_raw");
-    llvm::Value* listPtr = ctx.builder.CreateBitCast(listRaw, listTy->getPointerTo(), "dc_list");
+    llvm::Value* const typed   = ctx.builder.CreateBitCast(codePtr, codeTy->getPointerTo(), "pd_code");
+    llvm::Value* const dcGEP   = ctx.builder.CreateStructGEP(codeTy, typed, Field::DATA_CHUNKS, "dc_gep");
+    llvm::Value* const listRaw = ctx.builder.CreateLoad(i8p, dcGEP, "dc_raw");
+    llvm::Value* const listPtr = ctx.builder.CreateBitCast(listRaw, listTy->getPointerTo(), "dc_list");
     ListImpl::push(ctx, listPtr, chunk);
 }
 

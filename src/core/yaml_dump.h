@@ -57,7 +57,7 @@ inline void emitPreservingQuotes(YAML::Emitter& out, const YAML::Node& node) {
 inline std::string dumpPreservingQuotes(const YAML::Node& node) {
     YAML::Emitter out;
     emitPreservingQuotes(out, node);
-    const char* s = out.c_str();
+    const char* const s = out.c_str();
     return s ? std::string(s) : std::string();
 }
 

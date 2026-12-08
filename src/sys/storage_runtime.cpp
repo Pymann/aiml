@@ -237,7 +237,7 @@ static bool g_loaded = false;
 
 static std::string storage_file_path() {
     /* Use XDG_DATA_HOME if present, else ~/.local/share. */
-    const char* xdg = getenv("XDG_DATA_HOME");
+    const char* const xdg = getenv("XDG_DATA_HOME");
     std::string base;
     if (xdg && *xdg) { base = xdg; }
     else {
@@ -254,15 +254,15 @@ static std::string storage_file_path() {
 static void load_locked_unsafe() {
     if (g_loaded) { return; }
     g_loaded = true;
-    FILE* f = fopen(storage_file_path().c_str(), "r");
+    FILE* const f = fopen(storage_file_path().c_str(), "r");
     if (!f) { return; }
     char line[8192];
     while (fgets(line, sizeof(line), f)) {
-        char* tab = strchr(line, '\t');
+        char* const tab = strchr(line, '\t');
         if (!tab) { continue; }
         *tab = '\0';
-        char* val = tab + 1;
-        size_t vlen = strlen(val);
+        char* const val = tab + 1;
+        const size_t vlen = strlen(val);
         if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
         g_storage_map()[line] = val;
     }
@@ -272,7 +272,7 @@ static void load_locked_unsafe() {
 static void persist_locked_unsafe() {
     std::string p = storage_file_path();
     std::string tmp = p + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "w");
+    FILE* const f = fopen(tmp.c_str(), "w");
     if (!f) {
         fprintf(stderr, "[storage] cannot open %s for write\n", tmp.c_str());
         return;

@@ -16,8 +16,8 @@
 static char* map_strdup(const char* s) { return s ? strdup(s) : nullptr; }
 
 extern "C" AimlHttpMap* aiml_http_map_new(void) {
-    AimlHttpMap* m = static_cast<AimlHttpMap*>(calloc(1, sizeof(AimlHttpMap)));
-    int init_cap = 8;
+    AimlHttpMap* const m = static_cast<AimlHttpMap*>(calloc(1, sizeof(AimlHttpMap)));
+    const int init_cap = 8;
     m->capacity = init_cap;
     m->occupied = static_cast<int8_t*>(calloc(init_cap, 1));
     m->keys     = static_cast<char**>(calloc(init_cap, sizeof(char*)));
@@ -26,7 +26,7 @@ extern "C" AimlHttpMap* aiml_http_map_new(void) {
 }
 
 static void map_grow(AimlHttpMap* m) {
-    int new_cap = m->capacity * 2;
+    const int new_cap = m->capacity * 2;
     m->occupied = static_cast<int8_t*>(realloc(m->occupied, new_cap));
     m->keys     = static_cast<char**>(realloc(m->keys, new_cap * sizeof(char*)));
     m->values   = static_cast<char**>(realloc(m->values, new_cap * sizeof(char*)));

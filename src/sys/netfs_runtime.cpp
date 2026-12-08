@@ -91,7 +91,7 @@ bool load_smb() {
     if (!g_smb.handle) {
         // dlerror() clears the error it returns: call it ONCE. Calling it again
         // for the message gave nullptr, and std::string + nullptr crashed.
-        const char* why = dlerror();
+        const char* const why = dlerror();
         set_error(std::string("libsmbclient cannot be loaded: ") + (why ? why : "?"));
         return false;
     }
@@ -136,7 +136,7 @@ extern "C" {
 int32_t aiml_netfs_cred_from_file(const char* path) {
     std::lock_guard<std::mutex> lock(g_mtx);
     if (!path) { set_error("cred_from_file: no path"); return 0; }
-    FILE* f = fopen(path, "r");
+    FILE* const f = fopen(path, "r");
     if (!f) { set_error(std::string("cred_from_file: not readable: ") + path); return 0; }
     Cred c;
     char line[1024];
@@ -184,7 +184,7 @@ int32_t aiml_netfs_connect(const char* url, int32_t cred) {
 
 char* aiml_netfs_last_error(void) {
     std::lock_guard<std::mutex> lock(g_mtx);
-    char* out = aiml_str_alloc(g_last_error.size());
+    char* const out = aiml_str_alloc(g_last_error.size());
     if (!g_last_error.empty()) { memcpy(out, g_last_error.data(), g_last_error.size()); }
     return out;
 }
@@ -199,15 +199,15 @@ char* aiml_netfs_list(const char* rel) {
     const int dh = g_smb.opendir(url.c_str());
     if (dh < 0) { set_error("list: opendir failed for " + url); return aiml_str_alloc(0); }
     std::string out;
-    while (void* raw = g_smb.readdir((unsigned)dh)) {
-        auto* de = static_cast<smbc_dirent_head*>(raw);
+    while (void* const raw = g_smb.readdir((unsigned)dh)) {
+        auto* const de = static_cast<smbc_dirent_head*>(raw);
         const std::string nm(de->name, de->namelen);
         if (nm == "." || nm == "..") { continue; }
         out += nm;
         out += "\n";
     }
     g_smb.closedir(dh);
-    char* res = aiml_str_alloc(out.size());
+    char* const res = aiml_str_alloc(out.size());
     if (!out.empty()) { memcpy(res, out.data(), out.size()); }
     return res;
 }
@@ -226,7 +226,7 @@ char* aiml_netfs_read_file(const char* rel) {
         data.append(buf, (size_t)n);
     }
     g_smb.close(fd);
-    char* res = aiml_str_alloc(data.size());
+    char* const res = aiml_str_alloc(data.size());
     if (!data.empty()) { memcpy(res, data.data(), data.size()); }
     return res;
 }

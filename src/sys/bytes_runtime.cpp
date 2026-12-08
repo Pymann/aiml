@@ -31,7 +31,7 @@ namespace {
 struct BufHdr { int32_t size; int32_t capacity; int32_t read_idx; int32_t write_idx; uint8_t* data; };
 
 BufHdr* make_hdr(const uint8_t* src, int64_t len) {
-    BufHdr* h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
+    BufHdr* const h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
     if (!h) { return nullptr; }
     if (len < 0 || len > INT32_MAX) { len = 0; }
     if (len > 0) {
@@ -45,7 +45,7 @@ BufHdr* make_hdr(const uint8_t* src, int64_t len) {
 
 // Takes ownership of `data` (malloc'd).
 BufHdr* adopt_hdr(uint8_t* data, int64_t len) {
-    BufHdr* h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
+    BufHdr* const h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
     if (!h) { free(data); return nullptr; }
     h->data = data;
     h->size = h->capacity = h->write_idx = static_cast<int32_t>(len);
@@ -57,7 +57,7 @@ bool in_range(int32_t len, int64_t off, int64_t n) {
 }
 
 char* managed_str(const char* s, size_t n) {
-    char* out = aiml_str_alloc(n);
+    char* const out = aiml_str_alloc(n);
     if (out && n) { memcpy(out, s, n); }
     if (out) { out[n] = '\0'; }
     return out;
@@ -80,9 +80,9 @@ void* aiml_bytes_slice(const uint8_t* data, int32_t size, int64_t off, int64_t n
 void* aiml_bytes_concat(const uint8_t* a, int32_t alen, const uint8_t* b, int32_t blen) {
     if (alen < 0) { alen = 0; }
     if (blen < 0) { blen = 0; }
-    int64_t total = static_cast<int64_t>(alen) + blen;
+    const int64_t total = static_cast<int64_t>(alen) + blen;
     if (total > INT32_MAX) { return make_hdr(nullptr, 0); }
-    BufHdr* h = make_hdr(nullptr, total);
+    BufHdr* const h = make_hdr(nullptr, total);
     if (!h || !h->data) { return h; }
     if (alen && a) { memcpy(h->data, a, static_cast<size_t>(alen)); }
     if (blen && b) { memcpy(h->data + alen, b, static_cast<size_t>(blen)); }
@@ -98,14 +98,14 @@ int32_t aiml_bytes_u8(const uint8_t* data, int32_t size, int64_t idx) {
 // bytes.find(buf, byte, from) → first index ≥ from holding `byte`, or -1.
 int64_t aiml_bytes_find(const uint8_t* data, int32_t size, int32_t byte, int64_t from) {
     if (!data || from < 0 || from >= size) { return -1; }
-    const void* hit = memchr(data + from, byte & 0xff, static_cast<size_t>(size - from));
+    const void* const hit = memchr(data + from, byte & 0xff, static_cast<size_t>(size - from));
     return hit ? static_cast<const uint8_t*>(hit) - data : -1;
 }
 
 // bytes.be32(buf, off) → unsigned 32-bit big-endian value, or -1 outside.
 int64_t aiml_bytes_be32(const uint8_t* data, int32_t size, int64_t off) {
     if (!data || !in_range(size, off, 4)) { return -1; }
-    const uint8_t* p = data + off;
+    const uint8_t* const p = data + off;
     return (static_cast<int64_t>(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
 }
 
@@ -118,7 +118,7 @@ void* aiml_bytes_from_be32(int64_t v) {
 
 // bytes.from_u8(value) → 1 byte.
 void* aiml_bytes_from_u8(int32_t v) {
-    uint8_t b = static_cast<uint8_t>(v);
+    const uint8_t b = static_cast<uint8_t>(v);
     return make_hdr(&b, 1);
 }
 
@@ -139,7 +139,7 @@ char* aiml_bytes_to_hex(const uint8_t* data, int32_t size, int64_t off, int64_t 
 // bytes.from_hex(text) → bytes; empty for odd length or a non-hex digit.
 void* aiml_bytes_from_hex(const char* s) {
     if (!s) { return make_hdr(nullptr, 0); }
-    size_t n = strlen(s);
+    const size_t n = strlen(s);
     if (n % 2) { return make_hdr(nullptr, 0); }
     std::string out(n / 2, '\0');
     auto val = [](char c) -> int {
@@ -165,7 +165,7 @@ void* aiml_bytes_from_string(const char* s) {
 char* aiml_bytes_text(const uint8_t* data, int32_t size, int64_t off, int64_t n) {
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
     if (!data || !in_range(size, off, n)) { return managed_str("", 0); }
-    const void* nul = memchr(data + off, 0, static_cast<size_t>(n));
+    const void* const nul = memchr(data + off, 0, static_cast<size_t>(n));
     if (nul) { n = static_cast<const uint8_t*>(nul) - (data + off); }
     return managed_str(reinterpret_cast<const char*>(data + off), static_cast<size_t>(n));
 }
@@ -173,13 +173,13 @@ char* aiml_bytes_text(const uint8_t* data, int32_t size, int64_t off, int64_t n)
 // bytes.read_file(path) → whole file; empty when missing/unreadable (or > 2 GiB).
 void* aiml_bytes_read_file(const char* path) {
     if (!path) { return make_hdr(nullptr, 0); }
-    FILE* f = fopen(path, "rb");
+    FILE* const f = fopen(path, "rb");
     if (!f) { return make_hdr(nullptr, 0); }
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return make_hdr(nullptr, 0); }
-    long len = ftell(f);
+    const long len = ftell(f);
     if (len < 0 || len > INT32_MAX) { fclose(f); return make_hdr(nullptr, 0); }
     fseek(f, 0, SEEK_SET);
-    BufHdr* h = make_hdr(nullptr, len);
+    BufHdr* const h = make_hdr(nullptr, len);
     if (h && h->data && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
         free(h->data); h->data = nullptr; h->size = h->capacity = h->write_idx = 0;
     }
@@ -191,9 +191,9 @@ void* aiml_bytes_read_file(const char* path) {
 void* aiml_bytes_zlib(const uint8_t* data, int32_t size, int32_t level) {
     if (size < 0) { size = 0; }
     uLongf bound = compressBound(static_cast<uLong>(size));
-    uint8_t* out = static_cast<uint8_t*>(malloc(bound ? bound : 1));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(bound ? bound : 1));
     if (!out) { return make_hdr(nullptr, 0); }
-    int lv = (level <= 0 || level > 9) ? Z_DEFAULT_COMPRESSION : level;
+    const int lv = (level <= 0 || level > 9) ? Z_DEFAULT_COMPRESSION : level;
     if (compress2(out, &bound, data ? data : reinterpret_cast<const uint8_t*>(""), static_cast<uLong>(size), lv) != Z_OK) {
         free(out);
         return make_hdr(nullptr, 0);
@@ -219,7 +219,7 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
     while (out) {
         if (used == cap) {
             if (cap > static_cast<size_t>(INT32_MAX) / 2) { free(out); out = nullptr; break; }
-            uint8_t* grown = static_cast<uint8_t*>(realloc(out, cap * 2));
+            uint8_t* const grown = static_cast<uint8_t*>(realloc(out, cap * 2));
             if (!grown) { free(out); out = nullptr; break; }
             out = grown; cap *= 2;
         }
@@ -231,7 +231,7 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
         if (rc != Z_OK) { break; }
         if (zs.avail_in == 0 && zs.avail_out != 0) { rc = Z_DATA_ERROR; break; }  // truncated
     }
-    int64_t consumed = static_cast<int64_t>(zs.total_in);
+    const int64_t consumed = static_cast<int64_t>(zs.total_in);
     inflateEnd(&zs);
     if (!out || rc != Z_STREAM_END) { free(out); return make_hdr(nullptr, 0); }
     g_zlib_consumed = consumed;
@@ -278,11 +278,11 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
     int64_t src_size = 0, dst_size = 0;
     if (!varint(src_size) || !varint(dst_size)) { return make_hdr(nullptr, 0); }
     if (src_size != base_len || dst_size < 0 || dst_size > INT32_MAX) { return make_hdr(nullptr, 0); }
-    uint8_t* out = static_cast<uint8_t*>(malloc(dst_size ? static_cast<size_t>(dst_size) : 1));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(dst_size ? static_cast<size_t>(dst_size) : 1));
     if (!out) { return make_hdr(nullptr, 0); }
     int64_t w = 0;
     while (pos < delta_len) {
-        uint8_t op = delta[pos++];
+        const uint8_t op = delta[pos++];
         if (op & 0x80) {
             int64_t cp_off = 0, cp_len = 0;
             for (int i = 0; i < 4; ++i) {
@@ -434,7 +434,7 @@ extern "C" {
 // bytes.append_file(path, buf) → bytes written: append binary data (NULs included).
 int64_t aiml_bytes_append_file(const char* path, const uint8_t* data, int32_t len) {
     if (!path || len < 0) { return -1; }
-    FILE* f = fopen(path, "ab");
+    FILE* const f = fopen(path, "ab");
     if (!f) { return -1; }
     size_t w = len > 0 ? fwrite(data, 1, static_cast<size_t>(len), f) : 0;
     int bad = ferror(f);
@@ -445,12 +445,12 @@ int64_t aiml_bytes_append_file(const char* path, const uint8_t* data, int32_t le
 // bytes.file_slice(path, off, len) → buffer<u8>: len bytes from off (shorter at EOF).
 void* aiml_bytes_file_slice(const char* path, int64_t off, int64_t len) {
     if (!path || off < 0 || len < 0 || len > INT32_MAX) { return make_hdr(nullptr, 0); }
-    FILE* f = fopen(path, "rb");
+    FILE* const f = fopen(path, "rb");
     if (!f) { return make_hdr(nullptr, 0); }
     if (fseeko(f, static_cast<off_t>(off), SEEK_SET) != 0) { fclose(f); return make_hdr(nullptr, 0); }
-    uint8_t* out = static_cast<uint8_t*>(malloc(len ? static_cast<size_t>(len) : 1));
+    uint8_t* const out = static_cast<uint8_t*>(malloc(len ? static_cast<size_t>(len) : 1));
     if (!out) { fclose(f); return make_hdr(nullptr, 0); }
-    size_t got = len ? fread(out, 1, static_cast<size_t>(len), f) : 0;
+    const size_t got = len ? fread(out, 1, static_cast<size_t>(len), f) : 0;
     fclose(f);
     return adopt_hdr(out, static_cast<int64_t>(got));
 }
@@ -458,10 +458,10 @@ void* aiml_bytes_file_slice(const char* path, int64_t off, int64_t len) {
 // bytes.copy_range(src, off, len, dst) → bytes appended to dst (len = -1: to EOF).
 int64_t aiml_bytes_copy_range(const char* src, int64_t off, int64_t len, const char* dst) {
     if (!src || !dst || off < 0) { return -1; }
-    FILE* in = fopen(src, "rb");
+    FILE* const in = fopen(src, "rb");
     if (!in) { return -1; }
     if (fseeko(in, static_cast<off_t>(off), SEEK_SET) != 0) { fclose(in); return -1; }
-    FILE* out = fopen(dst, "ab");
+    FILE* const out = fopen(dst, "ab");
     if (!out) { fclose(in); return -1; }
     static thread_local std::vector<uint8_t> chunk(1 << 16);
     int64_t done = 0;
@@ -469,7 +469,7 @@ int64_t aiml_bytes_copy_range(const char* src, int64_t off, int64_t len, const c
     while (len < 0 || done < len) {
         size_t want = chunk.size();
         if (len >= 0 && static_cast<int64_t>(want) > len - done) { want = static_cast<size_t>(len - done); }
-        size_t got = fread(chunk.data(), 1, want, in);
+        const size_t got = fread(chunk.data(), 1, want, in);
         if (got == 0) { if (ferror(in) || len >= 0) { bad = (len >= 0 && done < len) || ferror(in); } break; }
         if (fwrite(chunk.data(), 1, got, out) != got) { bad = true; break; }
         done += static_cast<int64_t>(got);
@@ -483,9 +483,9 @@ int64_t aiml_bytes_copy_range(const char* src, int64_t off, int64_t len, const c
 // `gzip -n`: no name, mtime 0, OS byte 3 (Unix) — same input, same bytes.
 int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
     if (!src || !dst) { return -1; }
-    FILE* in = fopen(src, "rb");
+    FILE* const in = fopen(src, "rb");
     if (!in) { return -1; }
-    FILE* out = fopen(dst, "wb");
+    FILE* const out = fopen(dst, "wb");
     if (!out) { fclose(in); return -1; }
     z_stream zs{};
     if (level < 0 || level > 9) { level = 6; }
@@ -498,7 +498,7 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
     bool bad = false;
     int flush = Z_NO_FLUSH;
     do {
-        size_t got = fread(ibuf.data(), 1, ibuf.size(), in);
+        const size_t got = fread(ibuf.data(), 1, ibuf.size(), in);
         if (ferror(in)) { bad = true; break; }
         flush = feof(in) ? Z_FINISH : Z_NO_FLUSH;
         zs.next_in = ibuf.data();
@@ -507,7 +507,7 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
             zs.next_out = obuf.data();
             zs.avail_out = static_cast<uInt>(obuf.size());
             if (deflate(&zs, flush) == Z_STREAM_ERROR) { bad = true; break; }
-            size_t have = obuf.size() - zs.avail_out;
+            const size_t have = obuf.size() - zs.avail_out;
             if (have && fwrite(obuf.data(), 1, have, out) != have) { bad = true; break; }
             total += static_cast<int64_t>(have);
         } while (zs.avail_out == 0);
@@ -521,9 +521,9 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
 // bytes.gunzip_file(src, dst) → uncompressed size (concatenated members too).
 int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
     if (!src || !dst) { return -1; }
-    FILE* in = fopen(src, "rb");
+    FILE* const in = fopen(src, "rb");
     if (!in) { return -1; }
-    FILE* out = fopen(dst, "wb");
+    FILE* const out = fopen(dst, "wb");
     if (!out) { fclose(in); return -1; }
     z_stream zs{};
     if (inflateInit2(&zs, 15 + 32) != Z_OK) { fclose(in); fclose(out); return -1; }
@@ -531,7 +531,7 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
     int64_t total = 0;
     bool bad = false, done = false;
     while (!done && !bad) {
-        size_t got = fread(ibuf.data(), 1, ibuf.size(), in);
+        const size_t got = fread(ibuf.data(), 1, ibuf.size(), in);
         if (ferror(in)) { bad = true; break; }
         if (got == 0) { bad = true; break; }   // ended inside a stream
         zs.next_in = ibuf.data();
@@ -539,14 +539,14 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
         while (zs.avail_in > 0 && !bad) {
             zs.next_out = obuf.data();
             zs.avail_out = static_cast<uInt>(obuf.size());
-            int rc = inflate(&zs, Z_NO_FLUSH);
+            const int rc = inflate(&zs, Z_NO_FLUSH);
             if (rc != Z_OK && rc != Z_STREAM_END) { bad = true; break; }
-            size_t have = obuf.size() - zs.avail_out;
+            const size_t have = obuf.size() - zs.avail_out;
             if (have && fwrite(obuf.data(), 1, have, out) != have) { bad = true; break; }
             total += static_cast<int64_t>(have);
             if (rc == Z_STREAM_END) {
                 if (zs.avail_in == 0) {
-                    int c = fgetc(in);
+                    const int c = fgetc(in);
                     if (c == EOF) { done = true; break; }
                     ungetc(c, in);
                 }
