@@ -322,7 +322,7 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
             cap = ncap;
             room = cap - len;
         }
-        const size_t rd = std::fread(buf + len, 1, room, f);
+        const size_t rd = std::fread(&buf[len], 1, room, f);
         len += rd;
         if (rd < room) { break; }          // EOF or error
     }
@@ -341,7 +341,7 @@ extern "C" char* aiml_io_read_file(const char* p) {
     }
     if (sz < 0) { sz = 0; }
     char* const buf = aiml_io_read_stream(f, static_cast<size_t>(sz));
-    std::fclose(f);
+    static_cast<void>(std::fclose(f));
     if (buf == nullptr) { return aiml_str_dup(""); }
     return buf;
 }
@@ -353,11 +353,11 @@ extern "C" int32_t aiml_io_write_file(const char* p, const char* content) {
     const size_t len = content != nullptr ? std::strlen(content) : 0;
     if (len > 0) {
         const size_t written = std::fwrite(content, 1, len, f);
-        std::fclose(f);
-        return (written == len) ? 0 : -1;
+        // fclose flushes the buffer: a full disk shows up here, not in fwrite.
+        const bool closed = std::fclose(f) == 0;
+        return (written == len && closed) ? 0 : -1;
     }
-    std::fclose(f);
-    return 0;
+    return std::fclose(f) == 0 ? 0 : -1;
 }
 
 // Binary-safe variant used when io.write_file receives a buffer<u8>:
@@ -387,7 +387,7 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     struct stat out_st {};
     if (::fstat(::fileno(in), &in_st) == 0 && ::fstat(::fileno(out), &out_st) == 0 &&
         in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino) {
-        std::fclose(in); std::fclose(out); return -1;  // same file via another path
+        static_cast<void>(std::fclose(in)); static_cast<void>(std::fclose(out)); return -1;  // same file via another path
     }
     std::vector<char> buf(1 << 20);
     int64_t total = 0;
@@ -398,7 +398,7 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
         total += static_cast<int64_t>(got);
         if (got < buf.size()) { if (std::ferror(in) != 0) { ok = false; } break; }
     }
-    std::fclose(in);
+    static_cast<void>(std::fclose(in));
     if (std::fclose(out) != 0) { ok = false; }
     return ok ? total : -1;
 }

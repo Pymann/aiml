@@ -31,7 +31,7 @@ static void map_grow(AimlHttpMap* m) {
     m->occupied = static_cast<int8_t*>(realloc(m->occupied, new_cap));
     m->keys     = static_cast<char**>(realloc(m->keys, new_cap * sizeof(char*)));
     m->values   = static_cast<char**>(realloc(m->values, new_cap * sizeof(char*)));
-    memset(m->occupied + m->capacity, 0, new_cap - m->capacity);
+    memset(&m->occupied[m->capacity], 0, new_cap - m->capacity);
     m->capacity = new_cap;
 }
 

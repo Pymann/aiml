@@ -69,12 +69,12 @@ static std::string url_decode(const std::string& s) {
 static int32_t send_all_fd(int32_t fd, void* ssl, const char* buf, int32_t len) {
     int32_t sent = 0;
     while (sent < len) {
-        int32_t n;
+        int32_t n{};
         if (ssl != nullptr) {
-            n = SSL_write(static_cast<SSL*>(ssl), buf + sent, len - sent);
+            n = SSL_write(static_cast<SSL*>(ssl), &buf[sent], len - sent);
             if (n <= 0) { return -1; }
         } else {
-            n = static_cast<int>(::send(fd, buf + sent,
+            n = static_cast<int>(::send(fd, &buf[sent],
                                         static_cast<size_t>(len - sent), MSG_NOSIGNAL));
             if (n <= 0) { return -1; }
         }
@@ -86,8 +86,8 @@ static int32_t send_all_fd(int32_t fd, void* ssl, const char* buf, int32_t len) 
 static int32_t recv_line(int32_t fd, void* ssl, char* buf, int32_t max) {
     int32_t i = 0;
     while (i < max - 1) {
-        char c;
-        int32_t n;
+        char c{};
+        int32_t n{};
         if (ssl != nullptr) { n = SSL_read(static_cast<SSL*>(ssl), &c, 1); }
         else     { n = static_cast<int>(::recv(fd, &c, 1, 0)); }
         if (n <= 0) { break; }
@@ -101,9 +101,9 @@ static int32_t recv_line(int32_t fd, void* ssl, char* buf, int32_t max) {
 static int32_t recv_n(int32_t fd, void* ssl, char* buf, int32_t n) {
     int32_t got = 0;
     while (got < n) {
-        int32_t r;
-        if (ssl != nullptr) { r = SSL_read(static_cast<SSL*>(ssl), buf + got, n - got); }
-        else     { r = static_cast<int>(::recv(fd, buf + got, static_cast<size_t>(n - got), 0)); }
+        int32_t r{};
+        if (ssl != nullptr) { r = SSL_read(static_cast<SSL*>(ssl), &buf[got], n - got); }
+        else     { r = static_cast<int>(::recv(fd, &buf[got], static_cast<size_t>(n - got), 0)); }
         if (r <= 0) { return got; }
         got += r;
     }
@@ -321,19 +321,19 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
             tv.tv_usec = (timeout_ms % 1000) * 1000;
             fd_set fds; FD_ZERO(&fds); FD_SET(fd, &fds);
             if (select(fd + 1, nullptr, &fds, nullptr, &tv) <= 0) {
-                ::close(fd); fd = -1; continue;
+                static_cast<void>(::close(fd)); fd = -1; continue;
             }
             // Writable also means "the connect FAILED" (refused, unreachable):
             // only SO_ERROR == 0 is a connection.  Without this check a refused
             // port produced an empty answer that read as HTTP 200.
             int32_t soerr = 0; socklen_t soerr_len = sizeof(soerr);
             if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &soerr_len) != 0 || soerr != 0) {
-                ::close(fd); fd = -1; continue;
+                static_cast<void>(::close(fd)); fd = -1; continue;
             }
             fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
         } else {
             if (::connect(fd, p->ai_addr, p->ai_addrlen) < 0) {
-                ::close(fd); fd = -1; continue;
+                static_cast<void>(::close(fd)); fd = -1; continue;
             }
         }
         break;
@@ -561,9 +561,9 @@ struct HttpConn {
     HttpConn(const HttpConn&) = delete;
     HttpConn& operator=(const HttpConn&) = delete;
     ~HttpConn() {
-        if (ssl != nullptr) { SSL_shutdown(ssl); SSL_free(ssl); }
+        if (ssl != nullptr) { static_cast<void>(SSL_shutdown(ssl)); SSL_free(ssl); }
         if (ctx != nullptr) { SSL_CTX_free(ctx); }
-        if (fd >= 0) { ::close(fd); }
+        if (fd >= 0) { static_cast<void>(::close(fd)); }
     }
 };
 
@@ -581,7 +581,7 @@ static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
         char* const colon = strchr(line, ':');
         if (colon == nullptr || headers == nullptr) { continue; }
         *colon = '\0';
-        const char* v = colon + 1;
+        const char* v = &colon[1];
         while (*v == ' ' || *v == '\t') { ++v; }
         aiml_http_map_put(headers, str_tolower(line).c_str(), v);
     }
@@ -630,8 +630,8 @@ static bool open_conn(const HttpTarget& t, const ProxyChoice& px, int32_t timeou
         struct timeval tv;
         tv.tv_sec = timeout_ms / 1000;
         tv.tv_usec = (timeout_ms % 1000) * 1000;
-        setsockopt(c.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        setsockopt(c.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        static_cast<void>(setsockopt(c.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
+        static_cast<void>(setsockopt(c.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)));
     }
     if (px.use && !t.tls) {
         c.forward = true;
@@ -763,7 +763,7 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
             if (got > 0) { sent = send_all_fd(c.fd, c.ssl, chunk.data(), static_cast<int>(got)) >= 0; }
             if (got < chunk.size()) { break; }
         }
-        std::fclose(body_fp);
+        static_cast<void>(std::fclose(body_fp));
     }
     if (!sent) { client_fail(host_header(t) + ": the request could not be sent"); }
     return sent;
@@ -785,7 +785,7 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
             r->raw_len = sink.written;
             return true;
         }
-        std::remove(part.c_str());
+        static_cast<void>(std::remove(part.c_str()));
         client_fail(host_header(t) + ": the download into " + rq.download_to + " broke off");
         return false;
     }
@@ -996,8 +996,8 @@ extern "C" int32_t aiml_http_resp_save_to(void* resp, const char* path) {
         ok = std::fwrite(r->raw_body, 1, static_cast<size_t>(r->raw_len), fp) == static_cast<size_t>(r->raw_len);
     }
     if (std::fclose(fp) != 0) { ok = false; }
-    if (!ok) { std::remove(stage.c_str()); return -1; }
-    if (std::rename(stage.c_str(), path) != 0) { std::remove(stage.c_str()); return -1; }
+    if (!ok) { static_cast<void>(std::remove(stage.c_str())); return -1; }
+    if (std::rename(stage.c_str(), path) != 0) { static_cast<void>(std::remove(stage.c_str())); return -1; }
     return 0;
 }
 
@@ -1103,7 +1103,7 @@ struct BodySink {
         const int32_t tfd = mkstemp(buf.data());
         if (tfd < 0) { failed = true; return false; }
         file = fdopen(tfd, "wb");
-        if (file == nullptr) { ::close(tfd); unlink(buf.data()); failed = true; return false; }
+        if (file == nullptr) { static_cast<void>(::close(tfd)); static_cast<void>(unlink(buf.data())); failed = true; return false; }
         path = buf.data();
         if (!mem.empty() && fwrite(mem.data(), 1, mem.size(), file) != mem.size()) { failed = true; return false; }
         mem.clear(); mem.shrink_to_fit();
@@ -1118,8 +1118,8 @@ struct BodySink {
         return true;
     }
     void discard() {
-        if (file != nullptr) { fclose(file); file = nullptr; }
-        if (!path.empty()) { unlink(path.c_str()); path.clear(); }
+        if (file != nullptr) { static_cast<void>(fclose(file)); file = nullptr; }
+        if (!path.empty()) { static_cast<void>(unlink(path.c_str())); path.clear(); }
     }
 };
 
@@ -1245,7 +1245,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         char* const colon = strchr(line, ':');
         if (colon != nullptr) {
             *colon = '\0';
-            const char* const k = line; const char* v = colon + 1;
+            const char* const k = line; const char* v = &colon[1];
             while (*v == ' ') { ++v; }
             std::string lk = str_tolower(k);
             aiml_http_map_put(req->req_headers, lk.c_str(), v);
@@ -1386,7 +1386,7 @@ static void free_request(AimlHttpRequest* req) {
     aiml_http_map_free(req->cookies);
     free(req->peer_ip);
     // A spooled body the handler did not move away is removed with the request.
-    if (req->body_path != nullptr) { unlink(req->body_path); free(req->body_path); }
+    if (req->body_path != nullptr) { static_cast<void>(unlink(req->body_path)); free(req->body_path); }
     free(req);
 }
 
@@ -1448,10 +1448,13 @@ static void send_response(AimlHttpResponse* resp) {
     if (resp->body_file != nullptr && resp->body == nullptr && resp->head_only == 0) {
         FILE* const f = fopen(resp->body_file, "rb");
         if (f != nullptr) {
-            fseek(f, 0, SEEK_END); const long sz = ftell(f); rewind(f);
-            file_body.resize(static_cast<size_t>(sz));
-            fread(&file_body[0], 1, static_cast<size_t>(sz), f);
-            fclose(f);
+            // ftell gives -1 on failure; a short read must not send zero bytes as content.
+            const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+            if (sz > 0 && fseek(f, 0, SEEK_SET) == 0) {
+                file_body.resize(static_cast<size_t>(sz));
+                file_body.resize(fread(&file_body[0], 1, static_cast<size_t>(sz), f));
+            }
+            static_cast<void>(fclose(f));
         }
     }
     const char* const body_ptr  = !file_body.empty() ? file_body.c_str() : resp->body;
@@ -1747,7 +1750,7 @@ static void serve_file(AimlHttpResponse* resp,
     }
     struct stat st;
     if (::fstat(ffd, &st) != 0 || !S_ISREG(st.st_mode)) {
-        ::close(ffd);
+        static_cast<void>(::close(ffd));
         resp->status = 500;
         resp->body   = xstrdup("file stat failed");
         send_response(resp);
@@ -1803,7 +1806,7 @@ static void serve_file(AimlHttpResponse* resp,
     }
 
     if (not_modified) {
-        ::close(ffd);
+        static_cast<void>(::close(ffd));
         resp->status = 304;
         resp->head_only = 1;
         send_response(resp);
@@ -1878,7 +1881,7 @@ static void serve_file(AimlHttpResponse* resp,
     head += "\r\n";
     send_all_fd(fd, ssl, head.c_str(), static_cast<int>(head.size()));
 
-    if (unsatisfiable || resp->head_only != 0) { ::close(ffd); return; }
+    if (unsatisfiable || resp->head_only != 0) { static_cast<void>(::close(ffd)); return; }
 
     // Stream the (possibly ranged) body. sendfile() needs a non-SSL fd; for
     // TLS routes we fall back to a read+SSL_write loop with a small buffer.
@@ -1922,7 +1925,7 @@ static void serve_file(AimlHttpResponse* resp,
             }
         }
     }
-    ::close(ffd);
+    static_cast<void>(::close(ffd));
 }
 
 static void fs_handle(AimlHttpRequest* req, AimlHttpResponse* resp,
@@ -2015,14 +2018,14 @@ static void* handle_connection(void* arg) {
     // connection and then stalls will not pin this handler thread forever.
     int32_t to_secs = srv->read_timeout_secs > 0 ? srv->read_timeout_secs : 15;
     struct timeval rtv = { to_secs, 0 };
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
+    static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv)));
 
     // TLS handshake here, not on the accept loop: a silent client only stalls its own thread.
     if (srv->ssl_ctx != nullptr) {
         ssl = SSL_new(srv->ssl_ctx);
         SSL_set_fd(ssl, fd);
         if (!tls_accept_deadline(ssl, fd, to_secs * 1000)) {
-            SSL_free(ssl); ::close(fd);
+            SSL_free(ssl); static_cast<void>(::close(fd));
             return nullptr;
         }
     }
@@ -2036,8 +2039,8 @@ static void* handle_connection(void* arg) {
 
     // TLS on the plain listener (see parse_http_request): just close.
     if (req->reject_status == -1) {
-        if (ssl != nullptr) { SSL_shutdown(ssl); SSL_free(ssl); }
-        ::close(fd);
+        if (ssl != nullptr) { static_cast<void>(SSL_shutdown(ssl)); SSL_free(ssl); }
+        static_cast<void>(::close(fd));
         free_request(req);
         return nullptr;
     }
@@ -2065,8 +2068,8 @@ static void* handle_connection(void* arg) {
                         : "Bad Request";
         er->body = xstrdup(msg);
         send_response(er);
-        if (ssl != nullptr) { SSL_shutdown(ssl); SSL_free(ssl); }
-        ::close(fd);
+        if (ssl != nullptr) { static_cast<void>(SSL_shutdown(ssl)); SSL_free(ssl); }
+        static_cast<void>(::close(fd));
         free_response(er);
         free_request(req);
         return nullptr;
@@ -2151,17 +2154,17 @@ static void* handle_connection(void* arg) {
     // large response bodies. curl is tolerant of this and works
     // anyway; Firefox/Chrome fetch streams are not.
     if (ssl != nullptr) {
-        SSL_shutdown(ssl);
+        static_cast<void>(SSL_shutdown(ssl));
         SSL_free(ssl);
     }
-    ::shutdown(fd, SHUT_WR);
+    static_cast<void>(::shutdown(fd, SHUT_WR));
     {
         struct timeval tv = {1, 0};
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
         char drain[256];
         while (::recv(fd, drain, sizeof(drain), 0) > 0) { /* discard */ }
     }
-    ::close(fd);
+    static_cast<void>(::close(fd));
 
     free_request(req);
     free_response(resp);
@@ -2238,7 +2241,7 @@ static void* accept_loop(void* arg) {
         // Per-IP rate limit — reject before spending a thread or TLS handshake.
         if (!rate_allow(srv, peer_ip)) {
             if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 429, "Too Many Requests"); }
-            ::close(cfd);
+            static_cast<void>(::close(cfd));
             fprintf(stderr, "[http] rate-limit: rejected %s (>%d/%ds)\n",
                     peer_ip.c_str(), srv->rate_max, srv->rate_window_secs);
             continue;
@@ -2247,7 +2250,7 @@ static void* accept_loop(void* arg) {
         if (srv->max_conns > 0 &&
             srv->active_conns.load(std::memory_order_relaxed) >= srv->max_conns) {
             if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 503, "Service Unavailable"); }
-            ::close(cfd);
+            static_cast<void>(::close(cfd));
             fprintf(stderr, "[http] conn-cap: rejected %s (active=%d max=%d)\n",
                     peer_ip.c_str(),
                     srv->active_conns.load(std::memory_order_relaxed), srv->max_conns);
@@ -2256,7 +2259,7 @@ static void* accept_loop(void* arg) {
 
         srv->active_conns.fetch_add(1, std::memory_order_relaxed);
         ConnCtx* c = new ConnCtx{cfd, nullptr, srv, peer_ip};
-        pthread_t tid;
+        pthread_t tid{};
         pthread_create(&tid, nullptr, handle_connection, c);
         pthread_detach(tid);
     }
@@ -2277,14 +2280,14 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
         if (fd >= 0) {
             int yes = 1;
             int no = 0;
-            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
+            static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
+            static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
             a6.sin6_port   = htons(static_cast<uint16_t>(port));
             if (::bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) < 0 ||
-                ::listen(fd, 128) < 0) { ::close(fd); fd = -1; }
+                ::listen(fd, 128) < 0) { static_cast<void>(::close(fd)); fd = -1; }
         }
     }
     if (fd < 0) {
@@ -2299,9 +2302,9 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
             int32_t cand = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (cand < 0) { continue; }
             int32_t yes = 1;
-            setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+            static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
             if (::bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && ::listen(cand, 128) == 0) { fd = cand; }
-            else { ::close(cand); }
+            else { static_cast<void>(::close(cand)); }
         }
         freeaddrinfo(res);
     }
@@ -2465,7 +2468,7 @@ extern "C" void* aiml_http_server_start_async(void* srv_ptr) {
     if (s == nullptr) { return nullptr; }
     s->running = 1;
     ThreadHandle* h = static_cast<ThreadHandle*>(aiml_xcalloc(1, sizeof(ThreadHandle)));
-    pthread_t tid;
+    pthread_t tid{};
     pthread_create(&tid, nullptr, accept_loop, s);
     s->accept_tid = tid;
     h->tid = static_cast<int64_t>(tid);
@@ -2476,8 +2479,8 @@ extern "C" void aiml_http_server_stop(void* srv_ptr) {
     AimlHttpServer* const s = static_cast<AimlHttpServer*>(srv_ptr);
     if (s == nullptr) { return; }
     s->running = 0;
-    ::shutdown(s->listen_fd, SHUT_RDWR);
-    ::close(s->listen_fd);
+    static_cast<void>(::shutdown(s->listen_fd, SHUT_RDWR));
+    static_cast<void>(::close(s->listen_fd));
     s->listen_fd = -1;
 }
 
@@ -2720,7 +2723,7 @@ extern "C" void* aiml_http_req_body_bytes(void* req) {
         if (f != nullptr) {
             spooled.resize(static_cast<size_t>(r->body_len));
             const size_t got = fread(&spooled[0], 1, spooled.size(), f);
-            fclose(f);
+            static_cast<void>(fclose(f));
             spooled.resize(got);
             len = static_cast<int64_t>(got);
         }

@@ -1,5 +1,6 @@
 #include "db_runtime.h"
 #include "string_runtime.h"
+#include <cerrno>
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
@@ -268,7 +269,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
     // Sync and unmap
     if (s->mmap_ptr != nullptr && s->mmap_ptr != MAP_FAILED) {
         msync(s->mmap_ptr, s->mmap_size, MS_SYNC);
-        munmap(s->mmap_ptr, s->mmap_size);
+        static_cast<void>(munmap(s->mmap_ptr, s->mmap_size));
         s->mmap_ptr = nullptr;
     }
 
@@ -284,7 +285,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
     s->capacity  = new_capacity;
 
     uint8_t* const base = static_cast<uint8_t*>(ptr);
-    s->data_ptr   = base + hdr_sz;
+    s->data_ptr   = &base[hdr_sz];
     s->active_ptr = base + hdr_sz + static_cast<size_t>(new_capacity) * s->elem_size;
 
     // Restore active bitmap at new position (zero-init, then copy back)
@@ -306,6 +307,35 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 // fail with a clear diagnostic instead of decoding as garbage → SIGSEGV.
 namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { aiml_ser_set_guard(prev); } }; }
 
+// Writes all n bytes, retrying after a signal and after a short write.
+static bool wal_write_all(int32_t fd, const void* data, size_t n) {
+    const char* p = static_cast<const char*>(data);
+    while (n > 0) {
+        const ssize_t w = write(fd, p, n);
+        if (w < 0 && errno == EINTR) { continue; }
+        if (w <= 0) { return false; }
+        p = &p[w];
+        n -= static_cast<size_t>(w);
+    }
+    return true;
+}
+
+// Appends one complete record to a log file.  A record that cannot be written
+// completely (full disk, I/O error) is cut off again, so a replay never reads
+// half a record and takes the bytes after it for the next one.
+static bool wal_append_record(int32_t fd, const std::string& rec, const char* what) {
+    const off_t start = lseek(fd, 0, SEEK_END);
+    if (start >= 0 && wal_write_all(fd, rec.data(), rec.size())) { return true; }
+    const int32_t err = errno;
+    if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
+    fprintf(stderr, "[db] %s: cannot write the log record: %s\n", what, strerror(err));
+    return false;
+}
+
+static void wal_put(std::string& rec, const void* data, size_t n) {
+    rec.append(static_cast<const char*>(data), n);
+}
+
 static void store_wal_write(AimlStore* s, uint8_t op, int32_t id, const void* data) {
     SerGuardOn _sg_;
     if (s->wal_fd < 0) { return; }
@@ -318,17 +348,19 @@ static void store_wal_write(AimlStore* s, uint8_t op, int32_t id, const void* da
         memcpy(&blob_len, blob, 4);
         total_blob = static_cast<uint32_t>((4 + blob_len));
     }
-    write(s->wal_fd, &op, 1);
-    write(s->wal_fd, &id, 4);
+    std::string rec;
+    wal_put(rec, &op, 1);
+    wal_put(rec, &id, 4);
     if (op == WAL_INSERT && data != nullptr) {
         if (blob != nullptr) {
-            write(s->wal_fd, &total_blob, 4);
-            write(s->wal_fd, blob, total_blob);
+            wal_put(rec, &total_blob, 4);
+            wal_put(rec, blob, total_blob);
             free(blob);
         } else {
-            write(s->wal_fd, data, static_cast<size_t>(s->elem_size));
+            wal_put(rec, data, static_cast<size_t>(s->elem_size));
         }
     }
+    static_cast<void>(wal_append_record(s->wal_fd, rec, "store"));
 }
 
 static void store_typed_free_slot(AimlStore* s, int32_t idx) {
@@ -369,9 +401,9 @@ static bool store_wal_replay(AimlStore* s) {
     if (s->wal_fd < 0) { return true; }
     lseek(s->wal_fd, 0, SEEK_SET);
 
-    uint8_t op;
+    uint8_t op{};
     while (read(s->wal_fd, &op, 1) == 1) {
-        int32_t id;
+        int32_t id{};
         if (read(s->wal_fd, &id, 4) != 4) { break; }
         const int32_t idx = id - 1;
 
@@ -556,8 +588,8 @@ static std::unordered_map<std::string, AimlTimeSeries*>& g_non_persist_ts_by_nam
 static int32_t store_col_insert(AimlStore* s, const void* elem) {
     const uint8_t* const src = static_cast<const uint8_t*>(elem);
     for (int32_t i = 0; i < s->n_fields; i++) {
-        const uint8_t* const fsrc = src + s->col_field_offsets[i];
-        s->col_data[i].insert(s->col_data[i].end(), fsrc, fsrc + s->col_field_sizes[i]);
+        const uint8_t* const fsrc = &src[s->col_field_offsets[i]];
+        s->col_data[i].insert(s->col_data[i].end(), fsrc, &fsrc[s->col_field_sizes[i]]);
     }
     s->col_active.push_back(1);
     s->total++;
@@ -673,12 +705,14 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     }
 
     if (!valid_existing) {
-        ftruncate(s->db_fd, 0);
         const int32_t init_cap = 16;
         const size_t init_sz = hdr_sz + static_cast<size_t>(init_cap) * (static_cast<size_t>(elem_size) + 1);
-        ftruncate(s->db_fd, static_cast<off_t>(init_sz));
+        // A file that is not init_sz long would make the mapping below fault (SIGBUS).
+        if (ftruncate(s->db_fd, 0) != 0 || ftruncate(s->db_fd, static_cast<off_t>(init_sz)) != 0) {
+            static_cast<void>(close(s->db_fd)); delete s; return nullptr;
+        }
         void* const ptr = mmap(nullptr, init_sz, PROT_READ | PROT_WRITE, MAP_SHARED, s->db_fd, 0);
-        if (ptr == MAP_FAILED) { close(s->db_fd); delete s; return nullptr; }
+        if (ptr == MAP_FAILED) { static_cast<void>(close(s->db_fd)); delete s; return nullptr; }
         memset(ptr, 0, init_sz);
         AimlDbHeader* const h = static_cast<AimlDbHeader*>(ptr);
         memcpy(h->magic, "AIML", 4);
@@ -733,7 +767,7 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
         struct stat ws;
         fstat(s->wal_fd, &ws);
         if (ws.st_size > 0 && !store_wal_replay(s)) {
-            close(s->wal_fd);
+            static_cast<void>(close(s->wal_fd));
             delete s;
             return nullptr;
         }
@@ -957,7 +991,7 @@ static void store_delete_impl(void* store, int32_t id) {
 extern "C" int32_t aiml_db_store_delete(void* store, int32_t id) {
     if (store == nullptr) { return 0; }
     AimlStore* const s = static_cast<AimlStore*>(store);
-    int32_t before;
+    int32_t before{};
     { std::lock_guard<std::mutex> lock(s->mtx); before = s->count; }
     store_delete_impl(store, id);
     std::lock_guard<std::mutex> lock(s->mtx);
@@ -977,8 +1011,7 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     std::lock_guard<std::mutex> lock(s->mtx);
     if (s->typed_persistent && s->ser_nodes != nullptr) {
         if (!s->persistent || s->wal_fd < 0) { return 0; }
-        ftruncate(s->wal_fd, 0);
-        lseek(s->wal_fd, 0, SEEK_SET);
+        if (ftruncate(s->wal_fd, 0) != 0 || lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
         for (int32_t slot = 1; slot <= s->total; slot++) {
             const int32_t idx = slot - 1;
             if (idx >= static_cast<int32_t>(s->mem_active.size()) || s->mem_active[static_cast<size_t>(idx)] == 0) { continue; }
@@ -987,15 +1020,18 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
             if (decoded.empty()) { continue; }
             store_wal_write(s, WAL_INSERT, slot, decoded.data());
         }
-        fsync(s->wal_fd);
-        return 0;
+        return fsync(s->wal_fd) == 0 ? 0 : -1;
     }
     if (!s->persistent || s->mmap_ptr == nullptr) { return 0; }
     AimlDbHeader* const hdr = static_cast<AimlDbHeader*>(s->mmap_ptr);
     hdr->total = s->total;
     hdr->count = s->count;
-    msync(s->mmap_ptr, s->mmap_size, MS_SYNC);
-    if (s->wal_fd >= 0) { ftruncate(s->wal_fd, 0); lseek(s->wal_fd, 0, SEEK_SET); }
+    // The log may only be emptied once the data file is on disk: after a failed
+    // msync the log is still the only durable copy of the recent changes.
+    if (msync(s->mmap_ptr, s->mmap_size, MS_SYNC) != 0) { return -1; }
+    if (s->wal_fd >= 0) {
+        if (ftruncate(s->wal_fd, 0) != 0 || lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
+    }
     return 0;
 }
 
@@ -1140,7 +1176,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
         }
         // mmap failed: reset the file size and try the next candidate
         if (static_cast<size_t>(st.st_size) < reserve) {
-            ftruncate(kv->wal_fd, st.st_size);
+            static_cast<void>(ftruncate(kv->wal_fd, st.st_size));
         }
     }
     fprintf(stderr,
@@ -1178,7 +1214,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
         void* const p = mremap(kv->wal_mmap, kv->wal_mmap_size, cand, MREMAP_MAYMOVE);
         if (p == MAP_FAILED) {
             // reset the file size, try the next smaller candidate
-            ftruncate(kv->wal_fd, static_cast<off_t>(cur));
+            static_cast<void>(ftruncate(kv->wal_fd, static_cast<off_t>(cur)));
             continue;
         }
         kv->wal_mmap      = p;
@@ -1195,7 +1231,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
         if (cand < need_size) { continue; }
         if (cand <= cur) { continue; }
         const size_t old_size = kv->wal_mmap_size;
-        munmap(kv->wal_mmap, old_size);
+        static_cast<void>(munmap(kv->wal_mmap, old_size));
         kv->wal_mmap = nullptr;
         if (ftruncate(kv->wal_fd, static_cast<off_t>(cand)) != 0) {
             // Try to restore the old mapping
@@ -1208,7 +1244,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
         void* const p = mmap(nullptr, cand, PROT_READ | PROT_WRITE,
                        MAP_SHARED | MAP_NORESERVE, kv->wal_fd, 0);
         if (p == MAP_FAILED) {
-            ftruncate(kv->wal_fd, static_cast<off_t>(old_size));
+            static_cast<void>(ftruncate(kv->wal_fd, static_cast<off_t>(old_size)));
             kv->wal_mmap = mmap(nullptr, old_size, PROT_READ | PROT_WRITE,
                                 MAP_SHARED | MAP_NORESERVE, kv->wal_fd, 0);
             if (kv->wal_mmap == MAP_FAILED) { kv->wal_mmap = nullptr; }
@@ -1240,7 +1276,7 @@ static void kv_mmap_persist_used(AimlKv* kv) {
 // Releases the mmap (e.g. before a compaction rewrite or on kv_clear).
 static void kv_mmap_detach(AimlKv* kv) {
     if (kv->wal_mmap != nullptr) {
-        munmap(kv->wal_mmap, kv->wal_mmap_size);
+        static_cast<void>(munmap(kv->wal_mmap, kv->wal_mmap_size));
         kv->wal_mmap      = nullptr;
         kv->wal_mmap_size = 0;
     }
@@ -1248,8 +1284,8 @@ static void kv_mmap_detach(AimlKv* kv) {
 
 // Reserves n bytes in the mmap and copies src into it. The caller holds kv->mtx.
 // On reserve overflow: kv_mmap_grow() doubles via ftruncate+mremap.
-static bool kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
-    if (kv->wal_mmap == nullptr) { return false; }
+static void kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
+    if (kv->wal_mmap == nullptr) { return; }
     if (kv->wal_used + n > kv->wal_mmap_size) {
         if (!kv_mmap_grow(kv, kv->wal_used + n)) {
             // kv_mmap_grow has already logged FATAL — abort
@@ -1258,7 +1294,6 @@ static bool kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
     }
     memcpy(static_cast<char*>(kv->wal_mmap) + kv->wal_used, src, n);
     kv->wal_used += n;
-    return true;
 }
 
 // Write a SET record: op(1) + key_len(4) + key + val_bytes(4) + val
@@ -1368,8 +1403,7 @@ static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     if (lseek(fd, 0, SEEK_SET) < 0) { return false; }
     const ssize_t n = write(fd, &hdr, sizeof(hdr));
     if (n != (ssize_t)sizeof(hdr)) { return false; }
-    fsync(fd);
-    return true;
+    return fsync(fd) == 0;
 }
 
 // Validate the header of an existing WAL file. On magic/version mismatch,
@@ -1429,9 +1463,9 @@ static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
     const int32_t fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
     struct stat st;
-    if (fstat(fd, &st) != 0) { close(fd); return -1; }
+    if (fstat(fd, &st) != 0) { static_cast<void>(close(fd)); return -1; }
     if (st.st_size == 0) {
-        if (!kv_wal_init_header(fd, typed, val_size)) { close(fd); return -1; }
+        if (!kv_wal_init_header(fd, typed, val_size)) { static_cast<void>(close(fd)); return -1; }
     } else {
         // spec/31 §6.10: check the header against what is requested (loud, not fatal).
         kv_wal_check_header(fd, path, typed, val_size);  // does not return on magic/version mismatch
@@ -1478,16 +1512,16 @@ static uint64_t kv_idx_fingerprint(const uint8_t* base, size_t start, size_t end
     const uint64_t seed = static_cast<uint64_t>(len);
     mix(reinterpret_cast<const uint8_t*>(&seed), sizeof(seed));
     const size_t CH = 4096;
-    if (len <= 64 * 1024) { mix(base + start, len); return h; }
+    if (len <= 64 * 1024) { mix(&base[start], len); return h; }
     for (uint32_t i = 0; i < 16; i++) {
         const size_t off = start + static_cast<size_t>(((static_cast<uint64_t>(i) * static_cast<uint64_t>((len - CH))) / 15ULL));
-        mix(base + off, CH);
+        mix(&base[off], CH);
     }
     return h;
 }
 
 static void kv_idx_detach(AimlKv* kv) {
-    if (kv->idx_mmap != nullptr) { munmap(kv->idx_mmap, kv->idx_mmap_size); }
+    if (kv->idx_mmap != nullptr) { static_cast<void>(munmap(kv->idx_mmap, kv->idx_mmap_size)); }
     kv->idx_mmap      = nullptr;
     kv->idx_mmap_size = 0;
     kv->idx_entries   = nullptr;
@@ -1505,13 +1539,13 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
     int32_t fd = open(kv->idx_path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return 0; }
     struct stat st{};
-    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlKvIdxHeader)) { close(fd); return 0; }
+    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlKvIdxHeader)) { static_cast<void>(close(fd)); return 0; }
     void* m = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
+    static_cast<void>(close(fd));
     if (m == MAP_FAILED) { return 0; }
     const size_t msize = static_cast<size_t>(st.st_size);
     const AimlKvIdxHeader* const h = static_cast<const AimlKvIdxHeader*>(m);
-    auto verwerfen = [&](void) -> uint64_t { munmap(m, msize); return 0; };
+    auto verwerfen = [&](void) -> uint64_t { static_cast<void>(munmap(m, msize)); return 0; };
 
     if (memcmp(h->magic, KV_IDX_MAGIC, 8) != 0)      { return verwerfen(); }
     if (h->version != KV_IDX_VERSION)                { return verwerfen(); }
@@ -1572,7 +1606,7 @@ static bool kv_idx_find(AimlKv* kv, const char* key, size_t key_len, AimlKvValue
     while (lo < hi) {
         const uint64_t mid = lo + (hi - lo) / 2;
         const AimlKvIdxEntry& e = kv->idx_entries[mid];
-        const int32_t c = kv_idx_cmp(kv->idx_keys + e.key_off, e.key_len, key, key_len);
+        const int32_t c = kv_idx_cmp(&kv->idx_keys[e.key_off], e.key_len, key, key_len);
         if (c == 0) { if (out != nullptr) { *out = AimlKvValueLoc{e.val_off, e.val_len}; } return true; }
         if (c < 0) { lo = mid + 1; } else { hi = mid; }
     }
@@ -1620,12 +1654,12 @@ static bool kv_idx_write_items(
               [](const auto& a, const auto& b) { return a.first < b.first; });
 
     const std::string tmp = kv->idx_path + ".tmp";
-    unlink(tmp.c_str());
+    static_cast<void>(unlink(tmp.c_str()));
     int32_t fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return false; }
 
     struct stat ws{};
-    if (fstat(kv->wal_fd, &ws) != 0) { close(fd); unlink(tmp.c_str()); return false; }
+    if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
 
     AimlKvIdxHeader h{};
     memcpy(h.magic, KV_IDX_MAGIC, 8);
@@ -1673,13 +1707,12 @@ static bool kv_idx_write_items(
         spuel(false);
     }
     spuel(true);
-    if (!ok) { close(fd); unlink(tmp.c_str()); return false; }
-    fsync(fd);
-    close(fd);
+    if (!ok || fsync(fd) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
+    static_cast<void>(close(fd));
     // Link in atomically, as the checkpoint does with the WAL: a half-written
     // dump must never stand under the name.
     if (rename(tmp.c_str(), kv->idx_path.c_str()) != 0) {
-        unlink(tmp.c_str());
+        static_cast<void>(unlink(tmp.c_str()));
         return false;
     }
     return true;
@@ -1700,7 +1733,7 @@ static void kv_for_each_live(AimlKv* kv, F&& fn) {
     }
     for (uint64_t i = 0; i < kv->idx_count; i++) {
         const AimlKvIdxEntry& de = kv->idx_entries[i];
-        std::string key(kv->idx_keys + de.key_off, de.key_len);
+        std::string key(&kv->idx_keys[de.key_off], de.key_len);
         if (kv->index.find(key) != kv->index.end()) { continue; }  // Ueberlauf gewinnt
         fn(key, AimlKvValueLoc{de.val_off, de.val_len});
     }
@@ -1727,14 +1760,14 @@ static void kv_wal_replay_fd(AimlKv* kv) {
     lseek(kv->wal_fd, (off_t)sizeof(AimlKvWalHeader), SEEK_SET);
     off_t last_good_pos = (off_t)sizeof(AimlKvWalHeader);
     while (true) {
-        uint8_t op;
+        uint8_t op{};
         if (read(kv->wal_fd, &op, 1) != 1) { break; }
-        uint32_t key_len;
+        uint32_t key_len{};
         if (read(kv->wal_fd, &key_len, 4) != 4) { break; }
         std::string key(key_len, '\0');
         if (static_cast<uint32_t>(read(kv->wal_fd, key.data(), key_len)) != key_len) { break; }
         if (op == KV_WAL_SET || op == KV_WAL_SET_BLOB) {
-            uint32_t val_bytes;
+            uint32_t val_bytes{};
             if (read(kv->wal_fd, &val_bytes, 4) != 4) { break; }
             off_t value_offset = lseek(kv->wal_fd, 0, SEEK_CUR);
             if (op == KV_WAL_SET_BLOB) { kv->blob_only = true; }
@@ -1777,15 +1810,15 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
     size_t last_good = p;
     while (p + 5 <= n) {
         const uint8_t op = base[p];
-        uint32_t key_len;
-        memcpy(&key_len, base + p + 1, 4);
+        uint32_t key_len{};
+        memcpy(&key_len, &base[p + 1], 4);
         const size_t key_at = p + 5;
         if (key_len > n - key_at) { break; }   // abgeschnitten
         if (op == KV_WAL_SET || op == KV_WAL_SET_BLOB) {
             const size_t vb_at = key_at + key_len;
             if (vb_at + 4 > n) { break; }
-            uint32_t val_bytes;
-            memcpy(&val_bytes, base + vb_at, 4);
+            uint32_t val_bytes{};
+            memcpy(&val_bytes, &base[vb_at], 4);
             const size_t value_offset = vb_at + 4;
             if (val_bytes > n - value_offset) { break; }
             std::string key(reinterpret_cast<const char*>(base) + key_at, key_len);
@@ -1857,7 +1890,7 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
     } else {
         kv->wal_fd = fd;
         if (!kv_mmap_attach(kv)) {
-            close(fd);
+            static_cast<void>(close(fd));
             kv->wal_fd = -1;
             delete kv;
             return nullptr;
@@ -1895,7 +1928,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     std::string temp_path = kv->wal_path + ".compact";
 
     // 1. Cleanup any orphan from a previously interrupted checkpoint
-    unlink(temp_path.c_str());
+    static_cast<void>(unlink(temp_path.c_str()));
 
     // 2. Open temp file, write header, ftruncate to initial reserve, mmap
     const int32_t temp_fd = open(temp_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
@@ -1906,14 +1939,14 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
         _exit(1);
     }
     if (!kv_wal_init_header(temp_fd, typed, kv->val_size)) {
-        close(temp_fd); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: header write failed for '%s'\n",
             temp_path.c_str());
         _exit(1);
     }
     if (ftruncate(temp_fd, static_cast<off_t>(KV_MMAP_RESERVE_INITIAL)) != 0) {
-        close(temp_fd); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: ftruncate(temp) failed (errno=%d)\n", errno);
         _exit(1);
@@ -1923,7 +1956,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
                            MAP_SHARED | MAP_NORESERVE,
                            temp_fd, 0);
     if (temp_mmap == MAP_FAILED) {
-        close(temp_fd); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: mmap(temp) failed (errno=%d)\n", errno);
         _exit(1);
@@ -1969,7 +2002,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     //    overflow without tombstones.  That way every key lands exactly once.
     for (uint64_t i = 0; i < old_count; i++) {
         const AimlKvIdxEntry& e = old_ents[i];
-        std::string k(old_keys + e.key_off, e.key_len);
+        std::string k(&old_keys[e.key_off], e.key_len);
         if (old_index.find(k) != old_index.end()) { continue; }  // value or tombstone in the overflow
         const void* const old_val = static_cast<const char*>(old_mmap) + e.val_off;
         if (blob_only_save) {
@@ -1999,11 +2032,18 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
 
     // 5. Persist + sync temp
     kv_mmap_persist_used(kv);
-    fsync(temp_fd);
+    if (fsync(temp_fd) != 0) {
+        // The old log is still complete; it must not be replaced by a copy that
+        // may not be on disk.
+        fprintf(stderr,
+            "[AionDB] FATAL: kv_checkpoint: fsync '%s' failed (errno=%d)\n",
+            temp_path.c_str(), errno);
+        _exit(1);
+    }
 
     // 6. Detach old mmap + close old fd (data fully captured in temp now)
-    if (old_mmap != nullptr) { munmap(old_mmap, old_mmap_size); }
-    if (old_fd >= 0) { close(old_fd); }
+    if (old_mmap != nullptr) { static_cast<void>(munmap(old_mmap, old_mmap_size)); }
+    if (old_fd >= 0) { static_cast<void>(close(old_fd)); }
 
     // 7. Atomic rename temp → real path
     if (rename(temp_path.c_str(), kv->wal_path.c_str()) != 0) {
@@ -2016,7 +2056,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     //    deleted) and write the new one -- spec/31 §6.2.1 writes the dump
     //    exclusively here, because this is where the offsets come into being.  Only AFTER the
     //    rename, so that fstat delivers the final inode.
-    if (old_idx_mmap != nullptr) { munmap(old_idx_mmap, old_idx_mmap_size); }
+    if (old_idx_mmap != nullptr) { static_cast<void>(munmap(old_idx_mmap, old_idx_mmap_size)); }
     if (want_dump) {
         const bool steht = kv_idx_write_items(kv, frisch);
         // Load first; only then may the overflow stay empty.  If the
@@ -2042,7 +2082,7 @@ extern "C" void aiml_db_kv_reload(void* kv_ptr) {
     if (!kv->persistent || kv->wal_path.empty()) { return; }
     // Close existing fd and reopen fresh so we see any bytes written by other processes
     kv_mmap_detach(kv);
-    if (kv->wal_fd >= 0) { close(kv->wal_fd); }
+    if (kv->wal_fd >= 0) { static_cast<void>(close(kv->wal_fd)); }
     const bool typed = (kv->ser_nodes != nullptr);
     kv->wal_fd = kv_wal_open_with_header(kv->wal_path, typed, kv->val_size);
     if (kv->wal_fd < 0) {
@@ -2113,7 +2153,7 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
     if (fd >= 0) {
         kv->wal_fd = fd;
         if (!kv_mmap_attach(kv)) {
-            close(fd);
+            static_cast<void>(close(fd));
             kv->wal_fd = -1;
             delete kv;
             return nullptr;
@@ -2180,7 +2220,7 @@ extern "C" void aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, i
         } else {
             kv_decoded_evict(kv, key);
         }
-        int32_t data_len;
+        int32_t data_len{};
         memcpy(&data_len, blob, 4);
         const uint32_t total_blob = static_cast<uint32_t>((4 + data_len));
         if (kv->persistent && kv->wal_fd >= 0) {
@@ -2457,7 +2497,7 @@ extern "C" int32_t aiml_db_kv_keys_fill(void* kv_ptr, void* list_ptr) {
             std::unordered_map<std::string, bool> live;   // key -> live
             for (uint64_t i = 0; kv->idx_entries != nullptr && i < kv->idx_count; ++i) {
                 const AimlKvIdxEntry& e = kv->idx_entries[i];
-                live[std::string(kv->idx_keys + e.key_off, e.key_len)] = true;
+                live[std::string(&kv->idx_keys[e.key_off], e.key_len)] = true;
             }
             for (auto& e : kv->index) { live[e.first] = e.second.offset != KV_IDX_TOMB; }
             for (auto& e : live) { if (e.second) { keys.push_back(e.first); } }
@@ -2557,9 +2597,8 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
         // Truncate WAL — clear is atomic. Detach mmap first (truncate would
         // invalidate the mapping), re-init header, re-attach mmap.
         kv_mmap_detach(kv);
-        ftruncate(kv->wal_fd, 0);
         const bool typed = (kv->ser_nodes != nullptr);
-        if (!kv_wal_init_header(kv->wal_fd, typed, kv->val_size)) {
+        if (ftruncate(kv->wal_fd, 0) != 0 || !kv_wal_init_header(kv->wal_fd, typed, kv->val_size)) {
             fprintf(stderr,
                 "[AionDB] FATAL: kv_clear: cannot rewrite header for '%s'\n",
                 kv->wal_path.c_str());
@@ -2591,7 +2630,7 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
     // unambiguous would be careless.
     if (kv->index_dump) {
         kv_idx_detach(kv);
-        if (!kv->idx_path.empty()) { unlink(kv->idx_path.c_str()); }
+        if (!kv->idx_path.empty()) { static_cast<void>(unlink(kv->idx_path.c_str())); }
     }
     // The secondary indexes belong to the store: an emptied store must not
     // return hits any more (spec/45).  Applies without index_dump too -- then
@@ -2629,7 +2668,7 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
                     kv->wal_mmap      = p;
                     kv->wal_mmap_size = aligned_used;
                     // ftruncate gives back the apparent file size — Antigravity-friendly
-                    ftruncate(kv->wal_fd, static_cast<off_t>(aligned_used));
+                    static_cast<void>(ftruncate(kv->wal_fd, static_cast<off_t>(aligned_used)));
                 }
                 // ignore mremap-shrink errors — the data stays valid,
                 // only the footprint stays in its current state
@@ -2694,7 +2733,7 @@ static void iter_kv_advance(AimlIterator* it) {
     }
     while (it->dump_pos < kv->idx_count) {
         const AimlKvIdxEntry& de = kv->idx_entries[it->dump_pos++];
-        std::string key(kv->idx_keys + de.key_off, de.key_len);
+        std::string key(&kv->idx_keys[de.key_off], de.key_len);
         if (kv->index.find(key) != kv->index.end()) { continue; }  // Ueberlauf gewinnt
         it->cur_key = std::move(key);
         it->have    = true;
@@ -2793,17 +2832,21 @@ static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 static void vec_wal_write_insert(AimlVecStore* vs, const char* id, const float* emb) {
     if (vs->wal_fd < 0) { return; }
     uint32_t id_len = static_cast<uint32_t>(strlen(id));
-    write(vs->wal_fd, &id_len, 4);
-    write(vs->wal_fd, id, id_len);
-    write(vs->wal_fd, emb, static_cast<size_t>(vs->dims) * sizeof(float));
+    std::string rec;
+    wal_put(rec, &id_len, 4);
+    wal_put(rec, id, id_len);
+    wal_put(rec, emb, static_cast<size_t>(vs->dims) * sizeof(float));
+    static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
 }
 
 static void vec_wal_write_delete(AimlVecStore* vs, const char* id) {
     if (vs->wal_fd < 0) { return; }
     const uint32_t id_len = static_cast<uint32_t>(strlen(id));
     uint32_t tag = id_len | VEC_WAL_DELETE;
-    write(vs->wal_fd, &tag, 4);
-    write(vs->wal_fd, id, id_len);
+    std::string rec;
+    wal_put(rec, &tag, 4);
+    wal_put(rec, id, id_len);
+    static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
 }
 
 static long vec_find(const AimlVecStore* vs, const std::string& id) {
@@ -2817,12 +2860,12 @@ static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* em
     for (int32_t d = 0; d < vs->dims; d++) { norm += emb[d] * emb[d]; }
     const long at = vec_find(vs, id);
     if (at >= 0) {
-        std::copy(emb, emb + vs->dims, vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
+        std::copy(emb, &emb[vs->dims], vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
         vs->norms[static_cast<size_t>(at)] = sqrtf(norm);
         return;
     }
     vs->ids.push_back(id);
-    vs->embeddings.insert(vs->embeddings.end(), emb, emb + vs->dims);
+    vs->embeddings.insert(vs->embeddings.end(), emb, &emb[vs->dims]);
     vs->norms.push_back(sqrtf(norm));
 }
 
@@ -2841,7 +2884,7 @@ static void vec_wal_replay(AimlVecStore* vs) {
     lseek(vs->wal_fd, 0, SEEK_SET);
     const size_t emb_bytes = static_cast<size_t>(vs->dims) * sizeof(float);
     std::vector<float> buf(static_cast<size_t>(vs->dims));
-    uint32_t tag;
+    uint32_t tag{};
     while (read(vs->wal_fd, &tag, 4) == 4) {
         const bool del = (tag & VEC_WAL_DELETE) != 0;
         const uint32_t id_len = tag & ~VEC_WAL_DELETE;
@@ -2887,15 +2930,18 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     std::lock_guard<std::mutex> lock(vs->mtx);
     if (!vs->persistent || vs->wal_fd < 0) { return 0; }
     // Compact: truncate + rewrite all entries
-    ftruncate(vs->wal_fd, 0);
-    lseek(vs->wal_fd, 0, SEEK_SET);
+    std::string all;
     for (size_t i = 0; i < vs->ids.size(); i++) {
         uint32_t id_len = static_cast<uint32_t>(vs->ids[i].size());
-        write(vs->wal_fd, &id_len, 4);
-        write(vs->wal_fd, vs->ids[i].data(), id_len);
-        write(vs->wal_fd, vs->embeddings.data() + static_cast<size_t>(i) * vs->dims, static_cast<size_t>(vs->dims) * sizeof(float));
+        wal_put(all, &id_len, 4);
+        wal_put(all, vs->ids[i].data(), id_len);
+        wal_put(all, &vs->embeddings[static_cast<size_t>(i) * vs->dims], static_cast<size_t>(vs->dims) * sizeof(float));
     }
-    fsync(vs->wal_fd);
+    if (ftruncate(vs->wal_fd, 0) != 0 || lseek(vs->wal_fd, 0, SEEK_SET) != 0 ||
+        !wal_write_all(vs->wal_fd, all.data(), all.size()) || fsync(vs->wal_fd) != 0) {
+        fprintf(stderr, "[db] vector store: checkpoint failed: %s\n", strerror(errno));
+        return -1;
+    }
     return 0;
 }
 
@@ -3015,7 +3061,7 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
         // Replay: each record = [int64 timestamp][elem_size bytes]
         lseek(fd, 0, SEEK_SET);
         std::vector<uint8_t> buf(static_cast<size_t>(elem_size));
-        int64_t ts_val;
+        int64_t ts_val{};
         while (read(fd, &ts_val, sizeof(int64_t)) == (ssize_t)sizeof(int64_t)) {
             const ssize_t n = read(fd, buf.data(), static_cast<size_t>(elem_size));
             if (n != static_cast<ssize_t>(elem_size)) { break; }
@@ -3035,8 +3081,7 @@ extern "C" int32_t aiml_db_ts_checkpoint(void* ts_ptr) {
     AimlTimeSeries* const ts = static_cast<AimlTimeSeries*>(ts_ptr);
     std::lock_guard<std::mutex> lock(ts->mtx);
     if (!ts->persistent || ts->log_fd < 0) { return 0; }
-    fsync(ts->log_fd);
-    return 0;
+    return fsync(ts->log_fd) == 0 ? 0 : -1;
 }
 
 extern "C" void aiml_db_ts_append(void* ts_ptr, const void* elem,
@@ -3045,8 +3090,10 @@ extern "C" void aiml_db_ts_append(void* ts_ptr, const void* elem,
     AimlTimeSeries* const ts = static_cast<AimlTimeSeries*>(ts_ptr);
     std::lock_guard<std::mutex> lock(ts->mtx);
     if (ts->persistent && ts->log_fd >= 0) {
-        write(ts->log_fd, &timestamp, sizeof(int64_t));
-        write(ts->log_fd, elem, static_cast<size_t>(ts->elem_size));
+        std::string rec;
+        wal_put(rec, &timestamp, sizeof(int64_t));
+        wal_put(rec, elem, static_cast<size_t>(ts->elem_size));
+        static_cast<void>(wal_append_record(ts->log_fd, rec, "time series"));
     }
     const uint8_t* const src = static_cast<const uint8_t*>(elem);
     ts->data.insert(ts->data.end(), src, src + static_cast<size_t>(ts->elem_size));
@@ -3360,7 +3407,7 @@ static inline uint32_t sidx_flags(bool unique, const std::string& mode) {
 }
 
 static void sidx_detach(AimlIndex* idx) {
-    if (idx->dump != nullptr) { munmap(idx->dump, idx->dump_size); }
+    if (idx->dump != nullptr) { static_cast<void>(munmap(idx->dump, idx->dump_size)); }
     idx->dump       = nullptr;
     idx->dump_size  = 0;
     idx->dvals      = nullptr;
@@ -3378,7 +3425,7 @@ static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) 
     while (lo < hi) {
         const uint32_t mid = lo + (hi - lo) / 2;
         const AimlSidxVal& v = idx->dvals[mid];
-        const int32_t c = kv_idx_cmp(base + v.val_off, v.val_len, k.data(), k.size());
+        const int32_t c = kv_idx_cmp(&base[v.val_off], v.val_len, k.data(), k.size());
         if (c == 0) { return &v; }
         if (c < 0) { lo = mid + 1; } else { hi = mid; }
     }
@@ -3398,13 +3445,13 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
     int32_t fd = open(idx->path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return false; }
     struct stat st{};
-    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlSidxHeader)) { close(fd); return false; }
+    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlSidxHeader)) { static_cast<void>(close(fd)); return false; }
     void* m = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
+    static_cast<void>(close(fd));
     if (m == MAP_FAILED) { return false; }
     const size_t msize = static_cast<size_t>(st.st_size);
     const AimlSidxHeader* const h = static_cast<const AimlSidxHeader*>(m);
-    auto verwerfen = [&](void) -> bool { munmap(m, msize); return false; };
+    auto verwerfen = [&](void) -> bool { static_cast<void>(munmap(m, msize)); return false; };
 
     if (memcmp(h->magic, KV_SIDX_MAGIC, 8) != 0) { return verwerfen(); }
     if (h->version != KV_SIDX_VERSION)           { return verwerfen(); }
@@ -3478,14 +3525,14 @@ static void sidx_materialize(AimlIndex* idx, const std::string& k) {
     if (idx->unique) {
         if (v->key_cnt > 0) {
             const AimlSidxKey& ke = idx->dkeys[v->key_first];
-            idx->map_unique[k].assign(base + ke.key_off, ke.key_len);
+            idx->map_unique[k].assign(&base[ke.key_off], ke.key_len);
         }
         return;
     }
     AimlIndexBucket& b = idx->map_1n[k];
     for (uint32_t i = 0; i < v->key_cnt; i++) {
         const AimlSidxKey& ke = idx->dkeys[v->key_first + i];
-        b.add(base + ke.key_off);                   // im Dump 0-terminiert
+        b.add(&base[ke.key_off]);                   // im Dump 0-terminiert
     }
 }
 
@@ -3508,11 +3555,11 @@ static void sidx_for_each(AimlIndex* idx, F&& fn) {
     const char* base = static_cast<const char*>(idx->dump);
     for (uint32_t i = 0; i < idx->dval_count; i++) {
         const AimlSidxVal& v = idx->dvals[i];
-        const std::string val(base + v.val_off, v.val_len);
+        const std::string val(&base[v.val_off], v.val_len);
         if (idx->owned.find(val) != idx->owned.end()) { continue; }   // Speicher gewinnt
         for (uint32_t j = 0; j < v.key_cnt; j++) {
             const AimlSidxKey& ke = idx->dkeys[v.key_first + j];
-            fn(val, base + ke.key_off, ke.key_len);
+            fn(val, &base[ke.key_off], ke.key_len);
         }
     }
 }
@@ -3534,7 +3581,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         std::unordered_map<std::string, size_t> nach_wert;
         sidx_for_each(idx, [&](const std::string& val, const char* key, uint32_t klen) {
             auto it = nach_wert.find(val);
-            size_t at;
+            size_t at{};
             if (it == nach_wert.end()) {
                 at = vals.size();
                 nach_wert.emplace(val, at);
@@ -3580,11 +3627,11 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
 
         const std::string pfad = sidx_path(kv, field);
         const std::string tmp  = pfad + ".tmp";
-        unlink(tmp.c_str());
+        static_cast<void>(unlink(tmp.c_str()));
         int32_t fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
         if (fd < 0) { return; }
         struct stat ws{};
-        if (fstat(kv->wal_fd, &ws) != 0) { close(fd); unlink(tmp.c_str()); return; }
+        if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
 
         std::string buf;
         buf.reserve(1 << 20);
@@ -3645,12 +3692,11 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
             }
         }
         spuel(true);
-        if (!ok) { close(fd); unlink(tmp.c_str()); return; }
-        fsync(fd);
-        close(fd);
+        if (!ok || fsync(fd) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
+        static_cast<void>(close(fd));
         // Link in atomically: a half-written dump must never stand under the
         // name.
-        if (rename(tmp.c_str(), pfad.c_str()) != 0) { unlink(tmp.c_str()); }
+        if (rename(tmp.c_str(), pfad.c_str()) != 0) { static_cast<void>(unlink(tmp.c_str())); }
     }
 }
 
@@ -3684,7 +3730,7 @@ static void kv_sidx_unlink_all(AimlKv* kv) {
         idx->map_1n.clear();
         idx->map_unique.clear();
         const std::string pfad = idx->path.empty() ? sidx_path(kv, field) : idx->path;
-        unlink(pfad.c_str());
+        static_cast<void>(unlink(pfad.c_str()));
     });
 }
 
@@ -3832,7 +3878,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
     }
 
     auto extract_and_add = [&](const std::string& key, const uint8_t* row) {
-        const uint8_t* field = row + field_offset;
+        const uint8_t* field = &row[field_offset];
         switch (field_tag) {
             case AIML_IDX_FT_STRING: {
                 const char* p = *reinterpret_cast<const char* const*>(field);

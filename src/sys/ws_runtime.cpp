@@ -344,11 +344,11 @@ static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint32_t h[5] = { 0x67452301U, 0xEFCDAB89U, 0x98BADCFEU, 0x10325476U, 0xC3D2E1F0U };
 
     size_t i = 0;
-    for (; i + 64 <= len; i += 64) { sha1_compress(h, data + i); }
+    for (; i + 64 <= len; i += 64) { sha1_compress(h, &data[i]); }
 
     uint8_t blk[64] = {};
     const size_t rem = len - i;
-    memcpy(blk, data + i, rem);
+    memcpy(blk, &data[i], rem);
     blk[rem] = 0x80;
     if (rem >= 56) { sha1_compress(h, blk); memset(blk, 0, 64); }
 
@@ -406,7 +406,7 @@ static void ws_accept_key(const char* client_key, char out[29]) {
     size_t glen = sizeof(WS_GUID) - 1;
     uint8_t* cat = static_cast<uint8_t*>(aiml_xmalloc(klen + glen));
     memcpy(cat, client_key, klen);
-    memcpy(cat + klen, WS_GUID, glen);
+    memcpy(&cat[klen], WS_GUID, glen);
     uint8_t hash[20];
     sha1(cat, klen + glen, hash);
     free(cat);
@@ -417,7 +417,7 @@ static void ws_accept_key(const char* client_key, char out[29]) {
 static void ws_gen_key(char out[25]) {
     uint8_t raw[16];
     FILE* const f = fopen("/dev/urandom", "rb");
-    if (f != nullptr) { fread(raw, 1, 16, f); fclose(f); }
+    if (f != nullptr) { fread(raw, 1, 16, f); static_cast<void>(fclose(f)); }
     else   { for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>((rand() >> 3)); } }
     b64_encode(raw, 16, out);
 }
@@ -521,7 +521,7 @@ static char* read_http_head(AimlWs* ws) {
     char* buf = static_cast<char*>(aiml_xmalloc(8193));
     int32_t pos = 0;
     while (pos < 8192) {
-        char c;
+        char c{};
         if (ws_read_n(ws, &c, 1) < 0) { free(buf); return nullptr; }
         buf[pos++] = c;
         if (pos >= 4 && buf[pos-4]=='\r' && buf[pos-3]=='\n'
@@ -543,10 +543,10 @@ static char* hdr_get(const char* hdrs, const char* name) {
     p += 2;
     while (*p != 0 && !(*p == '\r' && *(p+1) == '\n' && *(p+2) == '\0')) {
         if (strncasecmp(p, name, nlen) == 0 && p[nlen] == ':') {
-            const char* v = p + nlen + 1;
+            const char* v = &p[nlen + 1];
             while (*v == ' ' || *v == '\t') { v++; }
             const char* e = strstr(v, "\r\n");
-            if (e == nullptr) { e = v + strlen(v); }
+            if (e == nullptr) { e = &v[strlen(v)]; }
             while (e > v && (e[-1] == ' ' || e[-1] == '\t')) { e--; }
             const size_t vl = static_cast<size_t>((e - v));
             // Internal helper — caller uses plain free(), so keep raw malloc.
@@ -557,7 +557,7 @@ static char* hdr_get(const char* hdrs, const char* name) {
         }
         const char* const nl = strstr(p, "\r\n");
         if (nl == nullptr) { break; }
-        p = nl + 2;
+        p = &nl[2];
     }
     return nullptr;
 }
@@ -579,8 +579,8 @@ static void ws_set_rcv_timeout(int32_t fd, int32_t ms) {
     struct timeval tv;
     tv.tv_sec  = ms / 1000;
     tv.tv_usec = (ms % 1000) * 1000;
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
+    static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)));
 }
 
 static int32_t ws_client_handshake(AimlWs* ws, const char* host, int32_t port, const char* path,
@@ -641,7 +641,7 @@ struct WsPending {
 
 static void ws_free_conn(AimlWs* ws) {
     if (ws->ssl != nullptr) { SSL_free(ws->ssl); }
-    ::close(ws->fd);
+    static_cast<void>(::close(ws->fd));
     delete ws;
 }
 
@@ -671,7 +671,7 @@ static int32_t hs_step(WsHs* h) {
     }
     if (h->stage == 1) {
         for (;;) {
-            char c;
+            char c{};
             if (ws->ssl != nullptr) { ERR_clear_error(); }
             const int32_t r = ws->ssl != nullptr ? SSL_read(ws->ssl, &c, 1) : static_cast<int>(::recv(ws->fd, &c, 1, 0));
             if (r <= 0) { return hs_blocked(h, r, false); }
@@ -715,7 +715,7 @@ static int32_t hs_step(WsHs* h) {
      * "aborted after 10 s".  The solution is an incremental, non-
      * blocking frame reader with a buffer per connection (spec/32_4 §Reading). */
     struct timeval rto; rto.tv_sec = 10; rto.tv_usec = 0;
-    setsockopt(ws->fd, SOL_SOCKET, SO_RCVTIMEO, &rto, sizeof(rto));
+    static_cast<void>(setsockopt(ws->fd, SOL_SOCKET, SO_RCVTIMEO, &rto, sizeof(rto)));
     return 1;
 }
 
@@ -752,7 +752,7 @@ static void ws_pump(AimlWs* srv, WsPending* p) {
         socklen_t len = sizeof(addr);
         int32_t cfd = ::accept4(srv->fd, reinterpret_cast<sockaddr*>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (cfd < 0) { break; }
-        if (p->hs.size() >= kMaxPendingHandshakes) { ::close(cfd); continue; }
+        if (p->hs.size() >= kMaxPendingHandshakes) { static_cast<void>(::close(cfd)); continue; }
         AimlWs* const c = new AimlWs{cfd, nullptr, nullptr, false, false, {0}};
         ws_render_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr), c->ip, sizeof(c->ip));
         if (srv->ctx != nullptr) {
@@ -784,7 +784,7 @@ static int32_t ws_listener_wait(AimlWs* srv, int32_t timeout_ms) {
     const int64_t end = timeout_ms < 0 ? INT64_MAX : ws_mono_ms() + timeout_ms;
     std::vector<struct pollfd> fds;
     for (;;) {
-        int64_t wait;
+        int64_t wait{};
         {
             std::lock_guard<std::mutex> g(p->mtx);
             ws_pump(srv, p);
@@ -936,7 +936,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
     if (rc == 0) {
         /* Immediate success (unlikely but possible for loopback) */
     } else if (errno != EINPROGRESS) {
-        ::close(fd); return -1;
+        static_cast<void>(::close(fd)); return -1;
     } else {
         /* Wait for writable (connection complete) up to timeout_ms */
         fd_set wfds;
@@ -947,11 +947,11 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
         tv.tv_sec  = timeout_ms / 1000;
         tv.tv_usec = (timeout_ms % 1000) * 1000;
         if (select(fd + 1, nullptr, &wfds, &efds, &tv) <= 0) {
-            ::close(fd); return -1;
+            static_cast<void>(::close(fd)); return -1;
         }
         int32_t err = 0; socklen_t elen = sizeof(err);
         getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen);
-        if (err != 0) { ::close(fd); return -1; }
+        if (err != 0) { static_cast<void>(::close(fd)); return -1; }
     }
 
     /* Restore blocking mode for WS handshake read/write */
@@ -1022,8 +1022,8 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
         if (fd >= 0) {
             int yes = 1;
             int no = 0;
-            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
+            static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
+            static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
@@ -1031,7 +1031,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
             if (bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) == 0 && listen(fd, 128) == 0) {
                 return fd;
             }
-            ::close(fd);
+            static_cast<void>(::close(fd));
         }
         /* fall through: no IPv6 in this kernel (or v6only forced) → IPv4 only */
     }
@@ -1049,9 +1049,9 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
         int32_t sfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (sfd < 0) { continue; }
         int32_t yes = 1;
-        setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+        static_cast<void>(setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
         if (bind(sfd, ai->ai_addr, ai->ai_addrlen) == 0 && listen(sfd, 128) == 0) { fd = sfd; }
-        else { ::close(sfd); }
+        else { static_cast<void>(::close(sfd)); }
     }
     freeaddrinfo(res);
     return fd;
@@ -1069,7 +1069,7 @@ extern "C" void* aiml_ws_connect_to(const char* host, int32_t port, const char* 
     if (fd < 0) { return nullptr; }
     AimlWs* const ws = new AimlWs{fd, nullptr, nullptr, false, true};
     if (ws_client_handshake(ws, host, port, path != nullptr ? path : "/", timeout_ms) < 0) {
-        ::close(fd); delete ws; return nullptr;
+        static_cast<void>(::close(fd)); delete ws; return nullptr;
     }
     return ws;
 }
@@ -1134,14 +1134,14 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     }
 
     if (!ready || SSL_connect(ssl) != 1) {
-        SSL_free(ssl); SSL_CTX_free(ctx); ::close(fd); return nullptr;
+        SSL_free(ssl); SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     // ctx is no longer needed after connect; free it to save memory
     SSL_CTX_free(ctx);
 
     AimlWs* const ws = new AimlWs{fd, ssl, nullptr, false, true};
     if (ws_client_handshake(ws, host, port, path != nullptr ? path : "/", timeout_ms) < 0) {
-        SSL_free(ssl); ::close(fd); delete ws; return nullptr;
+        SSL_free(ssl); static_cast<void>(::close(fd)); delete ws; return nullptr;
     }
     return ws;
 }
@@ -1230,7 +1230,7 @@ extern "C" char* aiml_ws_recv(void* p) {
     if (p == nullptr) { return nullptr; }
     AimlWs* const ws = to_ws(p);
     while (true) {
-        uint8_t opcode; size_t len;
+        uint8_t opcode{}; size_t len{};
         char* const payload = ws_recv_frame_raw(ws, &opcode, &len);
         if (payload == nullptr) { return nullptr; }
         switch (opcode) {
@@ -1269,7 +1269,7 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
     if (out_len != nullptr) { *out_len = 0; }
     AimlWs* const ws = to_ws(p);
     while (true) {
-        uint8_t opcode; size_t len;
+        uint8_t opcode{}; size_t len{};
         char* const payload = ws_recv_frame_raw(ws, &opcode, &len);
         if (payload == nullptr) { return nullptr; }
         switch (opcode) {
@@ -1336,7 +1336,7 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     int32_t n = len;
     int32_t rc = len;
     if (pos + n > dst->cap) { n = dst->cap - pos; rc = -2; }
-    if (n > 0) { memcpy(dst->data + pos, payload, static_cast<size_t>(n)); }
+    if (n > 0) { memcpy(&dst->data[pos], payload, static_cast<size_t>(n)); }
     free(payload);
     dst->wIdx = pos + n;
     dst->size = dst->wIdx;
@@ -1371,7 +1371,7 @@ extern "C" int32_t aiml_ws_close(void* p) {
     if (ws->pend) { ws_pending_free(ws->pend); }
     if (ws->ssl != nullptr) { SSL_shutdown(ws->ssl); SSL_free(ws->ssl); }
     if (ws->ctx != nullptr) { SSL_CTX_free(ws->ctx); }
-    ::close(ws->fd);
+    static_cast<void>(::close(ws->fd));
     delete ws;
     return 0;
 }

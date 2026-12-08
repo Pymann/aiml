@@ -175,7 +175,7 @@ static AimlGLBuffer* make_buffer(GLenum target, const AimlGLRawBuf* src, GLenum 
     b->capacity = src != nullptr ? src->size : 0;
     try {
         if (target == GL_ELEMENT_ARRAY_BUFFER && b->capacity != 0) {
-            b->indices.assign(src->data, src->data + b->capacity);
+            b->indices.assign(src->data, &src->data[b->capacity]);
         }
     } catch (const std::bad_alloc&) { delete b; return nullptr; }
     GlPufferZiel ziel(target);
@@ -201,12 +201,15 @@ static void upload_texture(GLuint id, int32_t w, int32_t h, const uint8_t* rgba)
 static char* read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return nullptr; }
-    fseek(f, 0, SEEK_END);
-    const long sz = ftell(f);
-    rewind(f);
-    char* const buf = static_cast<char*>(malloc(sz + 1));
-    if (buf != nullptr) { fread(buf, 1, sz, f); buf[sz] = '\0'; }
-    fclose(f);
+    // ftell gives -1 on failure: buf[sz] would then write before the buffer.
+    const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return nullptr; }
+    char* buf = static_cast<char*>(malloc(static_cast<size_t>(sz) + 1));
+    if (buf != nullptr) {
+        if (fread(buf, 1, static_cast<size_t>(sz), f) == static_cast<size_t>(sz)) { buf[sz] = '\0'; }
+        else { free(buf); buf = nullptr; }
+    }
+    static_cast<void>(fclose(f));
     return buf;
 }
 
@@ -644,10 +647,10 @@ void* aiml_gl_load_texture(const char* path) {
     fseek(fp, 0, SEEK_END);
     const long flen = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    if (flen <= 0) { fclose(fp); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
+    if (flen <= 0) { static_cast<void>(fclose(fp)); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
     std::vector<uint8_t> bytes(static_cast<size_t>(flen));
     const size_t rd = fread(bytes.data(), 1, static_cast<size_t>(flen), fp);
-    fclose(fp);
+    static_cast<void>(fclose(fp));
     if (rd != static_cast<size_t>(flen)) { fprintf(stderr, "[aiml_gl] load_texture: read failed %s\n", path); return nullptr; }
 
     const bool is_webp = (flen >= 12 &&
@@ -813,7 +816,7 @@ int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instan
     if (ib == nullptr || static_cast<uint64_t>(count) * 4 > ib->indices.size()) { return 0; }
     uint32_t maximum = 0;
     for (int32_t i = 0; i < count; ++i) {
-        uint32_t index;
+        uint32_t index{};
         memcpy(&index, ib->indices.data() + static_cast<size_t>(i) * 4, 4);
         maximum = std::max(maximum, index);
     }

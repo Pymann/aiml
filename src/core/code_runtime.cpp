@@ -171,7 +171,7 @@ char* aiml_code_tostring(void* raw) {
     const size_t dlen = strlen(data_str);
     char* const result = aiml_str_alloc(clen + dlen);
     memcpy(result, code_str, clen);
-    memcpy(result + clen, data_str, dlen);
+    memcpy(&result[clen], data_str, dlen);
     aiml_str_decref(code_str);
     aiml_str_decref(data_str);
     return result;

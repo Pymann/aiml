@@ -143,12 +143,12 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     }
     void* bt[kCaptureFrames + kSkipFrames];
     int32_t n = 0;
-    uint64_t site;
+    uint64_t site{};
 #ifndef __EMSCRIPTEN__
     n = backtrace(bt, kCaptureFrames + kSkipFrames);
     const int32_t start = (n > kSkipFrames) ? kSkipFrames : 0;
     int32_t cnt = n - start; if (cnt > kCaptureFrames) { cnt = kCaptureFrames; } if (cnt < 0) { cnt = 0; }
-    site = hash_frames(bt + start, cnt);
+    site = hash_frames(&bt[start], cnt);
 #else
     // WASM: no execinfo backtrace → capture a TEXTUAL callstack (emscripten builds it from a JS
     // Error stack; with the client's -g2 the frames carry function names). The site key is the FNV
@@ -216,7 +216,7 @@ extern "C" void aiml_memdiff_forget(void* ptr) {
 extern "C" long long aiml_memdiff_dump(void) {
     if (enabled_cached() == 0) { return 0; }
     std::vector<Site> snapshot;
-    long long total;
+    long long total{};
     {
         std::lock_guard<std::mutex> lk(g_mtx);
         snapshot.reserve(g_sites.size());
@@ -319,7 +319,7 @@ extern "C" long long aiml_memdiff_dump(void) {
 #else
         // Native with an endpoint configured but no emscripten fetch: fall back to the local file so
         // data is never silently lost. (Native servers normally configure a file, not an endpoint.)
-        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { fwrite(txt.data(), 1, txt.size(), f); fclose(f); } }
+        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { fwrite(txt.data(), 1, txt.size(), f); static_cast<void>(fclose(f)); } }
 #endif
     } else {
         const char* const path = out_file_cached();
@@ -327,7 +327,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         if (out == nullptr) { out = stderr; }
         fwrite(txt.data(), 1, txt.size(), out);
         fflush(out);
-        if (out != stderr) { fclose(out); }
+        if (out != stderr) { static_cast<void>(fclose(out)); }
     }
     g_last_dump = now;
     return total;

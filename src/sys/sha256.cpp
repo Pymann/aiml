@@ -133,13 +133,13 @@ char* aiml_sha256_file(const char* path) {
     if (fobj == nullptr) { return hex(nullptr, 0); }
     const size_t chunk = 1U << 20;         // 1 MiB
     uint8_t* const buf = static_cast<uint8_t*>(malloc(chunk));
-    if (buf == nullptr) { fclose(fobj); return hex(nullptr, 0); }
+    if (buf == nullptr) { static_cast<void>(fclose(fobj)); return hex(nullptr, 0); }
     Ctx c; init(&c);
-    size_t got;
+    size_t got{};
     while ((got = fread(buf, 1, chunk, fobj)) > 0) { update(&c, buf, got); }
     const bool failed = ferror(fobj) != 0;
     free(buf);
-    fclose(fobj);
+    static_cast<void>(fclose(fobj));
     if (failed) { return hex(nullptr, 0); }
     uint8_t digest[32];
     final(&c, digest);

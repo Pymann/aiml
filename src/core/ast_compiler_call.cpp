@@ -356,7 +356,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 // is a group-interface value — reach the export through its accessor.
                 if (receiverExpr[recvSep] == '.') {
                     std::vector<std::string> segs;
-                    { size_t st = 0, dp; while ((dp = receiverPath.find('.', st)) != std::string::npos) { segs.push_back(receiverPath.substr(st, dp - st)); st = dp + 1; } segs.push_back(receiverPath.substr(st)); }
+                    { size_t st = 0, dp{}; while ((dp = receiverPath.find('.', st)) != std::string::npos) { segs.push_back(receiverPath.substr(st, dp - st)); st = dp + 1; } segs.push_back(receiverPath.substr(st)); }
                     // Static walk: which segment's value is a group interface?
                     std::string ty = receiverSym->typeName;
                     int32_t giAt = groupInterfaceOf(ty).empty() ? -2 : -1;   // -1 = the base itself
@@ -2546,7 +2546,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          // Source address for the deep-copy: pushVal is either already an element
                          // pointer (get/at on a struct list) or a loaded struct value — spill the
                          // latter to a temp alloca so aiml_ser_deep_copy can read its inner pointers.
-                         llvm::Value* srcAddr;
+                         llvm::Value* srcAddr = nullptr;
                          if (pushVal->getType()->isPointerTy()) {
                              srcAddr = pushVal;
                          } else {
@@ -3626,7 +3626,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             const int32_t isStr = (pkMember.typeName == "string") ? 1 : 0;
 
             llvm::Value* const keyVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
-            llvm::Value* keyPtr;
+            llvm::Value* keyPtr = nullptr;
             if (keyVal->getType()->isPointerTy()) {
                 keyPtr = keyVal;
             } else {
@@ -4779,7 +4779,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
          // persist_from_req → InvalidCascadeException) sails past the handler
          // (uncaught → AOT std::terminate).  Same fix as the free-function path.
          transferCallArgumentTemps(methodSignature, argVals);
-         IRValue* callResult;
+         IRValue* callResult = nullptr;
          if (llvm::BasicBlock* const ud = unwindDest(true)) {
              llvm::BasicBlock* const contBB = llvm::BasicBlock::Create(
                  ctx.context, "invoke_cont",

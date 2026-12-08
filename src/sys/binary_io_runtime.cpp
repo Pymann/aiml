@@ -24,7 +24,7 @@ extern "C" void* aiml_io_open_binary(const char* path) {
 }
 
 extern "C" void aiml_io_close(void* f) {
-    if (f != nullptr) { fclose(static_cast<FILE*>(f)); }
+    if (f != nullptr) { static_cast<void>(fclose(static_cast<FILE*>(f))); }
 }
 
 /* ── zeilenweise lesen ────────────────────────────────────────────────────── */
@@ -54,11 +54,11 @@ extern "C" int64_t aiml_io_tell(void* f) {
 }
 
 extern "C" void aiml_io_seek(void* f, int64_t pos) {
-    if (f != nullptr) { fseek(static_cast<FILE*>(f), static_cast<long>(pos), SEEK_SET); }
+    if (f != nullptr) { static_cast<void>(fseek(static_cast<FILE*>(f), static_cast<long>(pos), SEEK_SET)); }
 }
 
 extern "C" void aiml_io_skip(void* f, int64_t delta) {
-    if (f != nullptr) { fseek(static_cast<FILE*>(f), static_cast<long>(delta), SEEK_CUR); }
+    if (f != nullptr) { static_cast<void>(fseek(static_cast<FILE*>(f), static_cast<long>(delta), SEEK_CUR)); }
 }
 
 extern "C" int32_t aiml_io_eof(void* f) {
@@ -68,11 +68,13 @@ extern "C" int32_t aiml_io_eof(void* f) {
 
 /* ── scalar little-endian reads ──────────────────────────────────────────── */
 /* x86-64 is little-endian — direct fread is sufficient.                      */
+/* A read past the end leaves v at 0 and sets the end-of-file flag that       */
+/* aiml_io_eof reports, so the fread result is not needed here.               */
 
 extern "C" int32_t aiml_io_read_u8(void* f) {
     if (f == nullptr) { return 0; }
     uint8_t v = 0;
-    fread(&v, 1, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 1, 1, static_cast<FILE*>(f)));
     return static_cast<int32_t>(v);
 }
 
@@ -83,35 +85,35 @@ extern "C" int32_t aiml_io_read_bool(void* f) {
 extern "C" int32_t aiml_io_read_i32_le(void* f) {
     if (f == nullptr) { return 0; }
     int32_t v = 0;
-    fread(&v, 4, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" int64_t aiml_io_read_u32_le(void* f) {
     if (f == nullptr) { return 0; }
     uint32_t v = 0;
-    fread(&v, 4, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return static_cast<int64_t>(v);
 }
 
 extern "C" int64_t aiml_io_read_i64_le(void* f) {
     if (f == nullptr) { return 0; }
     int64_t v = 0;
-    fread(&v, 8, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" float aiml_io_read_f32_le(void* f) {
     if (f == nullptr) { return 0.0F; }
     float v = 0.0F;
-    fread(&v, 4, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" double aiml_io_read_f64_le(void* f) {
     if (f == nullptr) { return 0.0; }
     double v = 0.0;
-    fread(&v, 8, 1, static_cast<FILE*>(f));
+    static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }
 
@@ -122,7 +124,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
     if (f == nullptr) { return strdup(""); }
     char buf[4096];
     int32_t len = 0;
-    int32_t c;
+    int32_t c{};
     while (len < (int)sizeof(buf) - 1 && (c = fgetc(static_cast<FILE*>(f))) != EOF && c != '\0') {
         buf[len++] = static_cast<char>(c);
     }
@@ -220,7 +222,7 @@ extern "C" int32_t aiml_buffer_write_string(void* buf, const char* s) {
     if (n == 0) { return 0; }
     if (b->data == nullptr || b->write_idx < 0 || b->capacity < 0) { return -1; }
     if (static_cast<int64_t>(b->write_idx) + static_cast<int64_t>(n) > static_cast<int64_t>(b->capacity)) { return -1; }  // no silent truncation
-    memcpy(b->data + b->write_idx, s, n);
+    memcpy(&b->data[b->write_idx], s, n);
     b->write_idx += static_cast<int32_t>(n);
     if (b->write_idx > b->size) { b->size = b->write_idx; }
     return static_cast<int32_t>(n);

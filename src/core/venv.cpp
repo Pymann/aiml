@@ -200,11 +200,11 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
     if (out != nullptr && pipe(fds) != 0) { return -1; }
     const pid_t pid = fork();
     if (pid < 0) {
-        if (out != nullptr) { close(fds[0]); close(fds[1]); }
+        if (out != nullptr) { static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
         return -1;
     }
     if (pid == 0) {
-        if (out != nullptr) { dup2(fds[1], 1); close(fds[0]); close(fds[1]); }
+        if (out != nullptr) { dup2(fds[1], 1); static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
         if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
         for (const std::string& kv : envAdd) {
             const size_t eq = kv.find('=');
@@ -220,11 +220,11 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
         _exit(127);
     }
     if (out != nullptr) {
-        close(fds[1]);
+        static_cast<void>(close(fds[1]));
         char buf[4096];
-        ssize_t n;
+        ssize_t n{};
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
-        close(fds[0]);
+        static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
@@ -1878,21 +1878,21 @@ void tarHeader(char* h, const std::string& name, char type, uint32_t mode, uint6
                int64_t mtime, const std::string& link) {
     std::memset(h, 0, 512);
     std::memcpy(h, name.data(), std::min<size_t>(name.size(), 100));
-    tarOctal(h + 100, 8, mode);
-    tarOctal(h + 108, 8, 0);
-    tarOctal(h + 116, 8, 0);
-    tarOctal(h + 124, 12, size);
-    tarOctal(h + 136, 12, static_cast<uint64_t>(mtime));
+    tarOctal(&h[100], 8, mode);
+    tarOctal(&h[108], 8, 0);
+    tarOctal(&h[116], 8, 0);
+    tarOctal(&h[124], 12, size);
+    tarOctal(&h[136], 12, static_cast<uint64_t>(mtime));
     h[156] = type;
-    std::memcpy(h + 157, link.data(), std::min<size_t>(link.size(), 100));
-    std::memcpy(h + 257, "ustar", 6);
-    std::memcpy(h + 263, "00", 2);
-    std::memset(h + 148, ' ', 8);
+    std::memcpy(&h[157], link.data(), std::min<size_t>(link.size(), 100));
+    std::memcpy(&h[257], "ustar", 6);
+    std::memcpy(&h[263], "00", 2);
+    std::memset(&h[148], ' ', 8);
     uint32_t sum = 0;
     for (int32_t i = 0; i < 512; ++i) { sum += static_cast<unsigned char>(h[i]); }
     char chk[8];
     std::snprintf(chk, sizeof chk, "%06o", sum);
-    std::memcpy(h + 148, chk, 7);
+    std::memcpy(&h[148], chk, 7);
     h[155] = ' ';
 }
 
@@ -1920,7 +1920,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (lstat(e.src.c_str(), &st) != 0) { err = "cannot stat " + e.src.string(); return false; }
         std::string name = e.rel;
         std::string link;
-        char type;
+        char type{};
         uint64_t size = 0;
         if (S_ISDIR(st.st_mode)) { type = '5'; name += "/"; }
         else if (S_ISLNK(st.st_mode)) {
@@ -1989,7 +1989,7 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
             out.write(outBuf.data(), static_cast<std::streamsize>(outBuf.size() - zs.avail_out));
         } while (zs.avail_out == 0);
     } while (flush != Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     out.close();
     if (!out) { err = "cannot write " + dst.string(); return false; }
     return true;

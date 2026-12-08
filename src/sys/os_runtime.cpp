@@ -58,7 +58,7 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
     if (in < 0) { return -1; }
     std::string part = std::string(dst) + ".part";
     const int32_t out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0xFFF);
-    if (out < 0) { close(in); return -1; }
+    if (out < 0) { static_cast<void>(close(in)); return -1; }
     std::vector<char> buf(1 << 20);
     bool ok = true;
     for (;;) {
@@ -72,11 +72,11 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
         }
         if (!ok) { break; }
     }
-    close(in);
+    static_cast<void>(close(in));
     if (fchmod(out, st.st_mode & 0xFFF) != 0) { ok = false; }   // the umask must not narrow it
     if (close(out) != 0) { ok = false; }
     if (ok && rename(part.c_str(), dst) == 0) { return 0; }
-    unlink(part.c_str());
+    static_cast<void>(unlink(part.c_str()));
     return -1;
 }
 
@@ -89,9 +89,9 @@ extern "C" int32_t aiml_io_lock(const char* p) {
     if (p == nullptr || *p == 0) { return -1; }
     const int32_t fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
-    int32_t rc;
+    int32_t rc{};
     do { rc = flock(fd, LOCK_EX); } while (rc != 0 && errno == EINTR);
-    if (rc != 0) { close(fd); return -1; }
+    if (rc != 0) { static_cast<void>(close(fd)); return -1; }
     std::lock_guard<std::mutex> guard(g_lock_mtx);
     g_locks.insert(fd);
     return fd;

@@ -481,7 +481,7 @@ void definesReportUnread() {
 bool applyBuildConstants(const std::string& text, const std::string& where, std::string& out, bool& changed) {
     changed = false;
     out = text;
-    bool haveDefines;
+    bool haveDefines{};
     {
         std::lock_guard<std::mutex> g(g_mu);
         haveDefines = !defines().empty();

@@ -210,7 +210,7 @@ extern "C" int32_t aiml_os_text(const char* s) {
         if (shift && shiftKc) { XTestFakeKeyEvent(g_dpy, shiftKc, False, 0); }
         ++sent;
     }
-    XFlush(g_dpy);
+    static_cast<void>(XFlush(g_dpy));
     return sent;
 }
 
@@ -232,13 +232,13 @@ extern "C" void aiml_os_scroll(float dx, float dy) {
     if (dx > 0) { clicks(6, vx); } else if (dx < 0) { clicks(7, vx); } else {
         // No other case.
     }
-    XFlush(g_dpy);
+    static_cast<void>(XFlush(g_dpy));
 }
 
 extern "C" void aiml_os_mouse_move(int32_t root_x, int32_t root_y) {
     if (!ensure_display()) { return; }
     XTestFakeMotionEvent(g_dpy, -1 /* aktueller Screen */, static_cast<int>(root_x), static_cast<int>(root_y), 0);
-    XFlush(g_dpy);
+    static_cast<void>(XFlush(g_dpy));
 }
 
 extern "C" void aiml_os_mouse_down(int32_t btn) {
@@ -246,7 +246,7 @@ extern "C" void aiml_os_mouse_down(int32_t btn) {
     const uint32_t b = x_button(btn);
     if (b == 0) { return; }
     XTestFakeButtonEvent(g_dpy, b, True, 0);
-    XFlush(g_dpy);
+    static_cast<void>(XFlush(g_dpy));
 }
 
 extern "C" void aiml_os_mouse_up(int32_t btn) {
@@ -254,7 +254,7 @@ extern "C" void aiml_os_mouse_up(int32_t btn) {
     const uint32_t b = x_button(btn);
     if (b == 0) { return; }
     XTestFakeButtonEvent(g_dpy, b, False, 0);
-    XFlush(g_dpy);
+    static_cast<void>(XFlush(g_dpy));
 }
 
 extern "C" void aiml_os_key_down(const char* name) {
@@ -264,7 +264,7 @@ extern "C" void aiml_os_key_down(const char* name) {
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
     if (kc == 0) { fprintf(stderr, "[os_input] no keycode mapping for '%s'\n", name); return; }
     XTestFakeKeyEvent(g_dpy, kc, True, 0);
-    XFlush(g_dpy);
+    static_cast<void>(XFlush(g_dpy));
 }
 
 extern "C" void aiml_os_key_up(const char* name) {
@@ -274,7 +274,7 @@ extern "C" void aiml_os_key_up(const char* name) {
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
     if (kc == 0) { return; }
     XTestFakeKeyEvent(g_dpy, kc, False, 0);
-    XFlush(g_dpy);
+    static_cast<void>(XFlush(g_dpy));
 }
 
 /* Where the pointer actually is — the cross-check that a movement

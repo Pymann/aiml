@@ -799,7 +799,7 @@ static inline void get_actual_pos(AimlPrefabInstance* inst,
         ax = inst->x;
         ay = inst->y;
     } else {
-        float rsx, rsy; get_rel_scale(rsx, rsy);
+        float rsx{}, rsy{}; get_rel_scale(rsx, rsy);
         ax = inst->x * rsx;
         ay = inst->y * rsy;
     }
@@ -942,7 +942,7 @@ static GLuint compile_shader_src(GLenum type, const char* src) {
     const GLuint s = glCreateShader(type);
     glShaderSource(s, 1, &src, nullptr);
     glCompileShader(s);
-    GLint ok; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
         char buf[512]; glGetShaderInfoLog(s, 512, nullptr, buf);
         fprintf(stderr, "[prefab] shader error: %s\n", buf);
@@ -957,7 +957,7 @@ static GLuint create_prefab_shader() {
     glAttachShader(p, v);
     glAttachShader(p, f);
     glLinkProgram(p);
-    GLint ok; glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    GLint ok{}; glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (ok == 0) {
         char buf[512]; glGetProgramInfoLog(p, 512, nullptr, buf);
         fprintf(stderr, "[prefab] link error: %s\n", buf);
@@ -1023,7 +1023,7 @@ static void setup_quad_vao(PrefabScene* s) {
 }
 
 static GLuint create_white_texture() {
-    GLuint tex;
+    GLuint tex{};
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
     uint8_t white[4] = {255, 255, 255, 255};
@@ -1136,11 +1136,11 @@ static GLuint load_texture_cached(const char* path);
  * they agree on token boundaries. */
 static bool try_parse_icon_tok(const char* p, std::string* stem_out, const char** end_out) {
     if (p == nullptr || strncmp(p, "{icon:", 6) != 0) { return false; }
-    const char* const start = p + 6;
+    const char* const start = &p[6];
     const char* const end = strchr(start, '}');
     if (end == nullptr) { return false; }
     if (stem_out != nullptr) { stem_out->assign(start, static_cast<size_t>((end - start))); }
-    if (end_out != nullptr)  { *end_out = end + 1; }
+    if (end_out != nullptr)  { *end_out = &end[1]; }
     return true;
 }
 
@@ -1175,7 +1175,7 @@ static float text_width_font(AimlUIFont* font, const char* text) {
         /* Inline icon token — width = ascent_px (icon is a square glyph
          * aligned with cap-height; keep the width formula in lockstep
          * with push_text_batch or centering / wrapping desyncs). */
-        const char* tok_end;
+        const char* tok_end = nullptr;
         if (try_parse_icon_tok(p, nullptr, &tok_end)) {
             w += font->ascent_px;
             p = tok_end;
@@ -1336,7 +1336,7 @@ static void push_text_batch(DrawBatch& batch, AimlUIFont* font,
     for (size_t li = 0; li < lines.size(); ++li) {
         const std::string& line = lines[li];
         const float tw = text_width_font(font, line.c_str());
-        float x;
+        float x{};
         if (anchor != nullptr && strcmp(anchor, "center") == 0) {
             x = cx - tw * 0.5F;
         } else if (anchor != nullptr && strcmp(anchor, "right") == 0) {
@@ -1355,7 +1355,7 @@ static void push_text_batch(DrawBatch& batch, AimlUIFont* font,
              * draws the icon in its own sprite batch, then continues
              * appending to the same text batch. */
             std::string icon_stem;
-            const char* tok_end;
+            const char* tok_end = nullptr;
             if (try_parse_icon_tok(p, &icon_stem, &tok_end)) {
                 /* Icon sits on the text baseline aligned with the top of
                  * the caps: top = baseline - ascent_px, size = ascent_px
@@ -1472,7 +1472,7 @@ static std::string parse_json_string(const char*& p) {
 
 static double parse_json_number(const char*& p) {
     skip_ws(p);
-    char* end;
+    char* end = nullptr;
     const double v = strtod(p, &end);
     p = end;
     return v;
@@ -3849,7 +3849,7 @@ static void render_instance(AimlPrefabInstance* inst) {
              * the default.  Default = center if height>0, otherwise top
              * (baseline at cy + ascent via push_text_batch).
              * For multi-line "bottom" / "top" → take the text block height into account. */
-            float text_cy;
+            float text_cy{};
             if (valign != nullptr && strcmp(valign, "top") == 0) {
                 text_cy = cy;
             } else if (valign != nullptr && strcmp(valign, "bottom") == 0) {
@@ -4618,7 +4618,7 @@ void aiml_prefab_sync_from_model(void* inst_ptr) {
     uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
     for (auto& ch : inst->children) {
         if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
-        uint8_t* const fld = base + ch.bind_offset;
+        uint8_t* const fld = &base[ch.bind_offset];
         if (ch.bind_tag == 0) {            /* i32 → slider/bar */
             float v = static_cast<float>((*reinterpret_cast<int32_t*>(fld)));
             if (v < ch.slider_min) { v = ch.slider_min; }
@@ -4645,7 +4645,7 @@ void aiml_prefab_sync_to_model(void* inst_ptr) {
     uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
     for (auto& ch : inst->children) {
         if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
-        uint8_t* const fld = base + ch.bind_offset;
+        uint8_t* const fld = &base[ch.bind_offset];
         if (ch.bind_tag == 0) {            /* slider/bar → i32 (round to nearest) */
             const float v = ch.bar_value;
             *reinterpret_cast<int32_t*>(fld) = static_cast<int32_t>((v + (v >= 0.0F ? 0.5F : -0.5F)));
@@ -4750,7 +4750,7 @@ void aiml_prefab_set_color_runs(void* inst, const char* child_name,
     const int32_t* const src = static_cast<const int32_t*>(triples);
     if (src == nullptr || count <= 0) { return; }
     const int32_t n = (count / 3) * 3;
-    ch->color_runs.assign(src, src + n);
+    ch->color_runs.assign(src, &src[n]);
 }
 
 void aiml_prefab_clear_color_runs(void* inst, const char* child_name) {
@@ -5563,7 +5563,7 @@ int32_t aiml_prefab_bound_index(void* inst) {
 static void inst_world_transform(AimlPrefabInstance* in,
                                  float& wx, float& wy,
                                  float& sx, float& sy) {
-    float lx, ly; get_actual_pos(in, lx, ly);
+    float lx{}, ly{}; get_actual_pos(in, lx, ly);
     sx = in->scale_x;
     sy = in->scale_y;
     /* rel_scale only at top-level.  For nested instances the parent's psx
@@ -5572,7 +5572,7 @@ static void inst_world_transform(AimlPrefabInstance* in,
      * appear to "hover" from far away.  Mirrors the render_instance /
      * get_actual_pos policy. */
     if (in->parent == nullptr) {
-        float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy;
+        float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy;
     }
     if (in->parent != nullptr) {
         float pwx;
@@ -5606,7 +5606,7 @@ static void inst_bounds(AimlPrefabInstance* in,
  * the `distributed` anchor mode). */
 static void connector_anchor_point(AimlPrefabInstance* in, float tx, float ty,
                                    int32_t idx, int32_t cnt, float& px, float& py) {
-    float x, y, w, h; inst_bounds(in, x, y, w, h);
+    float x{}, y{}, w{}, h{}; inst_bounds(in, x, y, w, h);
     float cx = x + w * 0.5F;
     float cy = y + h * 0.5F;
     if (in->connector_anchor == 0) {           /* center */
@@ -5762,8 +5762,8 @@ static void render_one_connector(AimlConnector* c) {
     int mt=0;
     connector_count_for(c->from, tf, mf, c);
     connector_count_for(c->to,   tt, mt, c);
-    float fbx, fby, fbw, fbh; inst_bounds(c->from, fbx, fby, fbw, fbh);
-    float tbx, tby, tbw, tbh; inst_bounds(c->to,   tbx, tby, tbw, tbh);
+    float fbx{}, fby{}, fbw{}, fbh{}; inst_bounds(c->from, fbx, fby, fbw, fbh);
+    float tbx{}, tby{}, tbw{}, tbh{}; inst_bounds(c->to,   tbx, tby, tbw, tbh);
     float fcx = fbx + fbw*0.5F;
     float fcy = fby + fbh*0.5F;
     float tcx = tbx + tbw*0.5F;
@@ -5997,7 +5997,7 @@ static void render_dropdown_popups(void) {
             float popup_w;
             float popup_h;
             compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
-            float sx = 1.0F; { float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; }
+            float sx = 1.0F; { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; }
             /* Popup-Hintergrund */
             {
                 DrawBatch bg;
@@ -6118,7 +6118,7 @@ void* aiml_prefab_hit_test(float mx, float my) {
         get_actual_pos(inst, ax, ay);
         float sx = inst->scale_x;
         float sy = inst->scale_y;
-        { float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
+        { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
         const float w = inst->def->width * sx;
         const float h = inst->def->height * sy;
         if (mx >= ax && mx <= ax + w &&
@@ -6221,7 +6221,7 @@ static int32_t modal_block_z(float mx, float my, bool& found) {
         get_actual_pos(inst, ax, ay);
         float sx = inst->scale_x;
         float sy = inst->scale_y;
-        { float rsx, rsy; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
+        { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
         const float w = inst->def->width * sx;
         const float h = inst->def->height * sy;
         if (mx < ax || mx > ax + w || my < ay || my > ay + h) { continue; }
@@ -7385,7 +7385,7 @@ void aiml_prefab_update_hover(float mx, float my) {
             }
             /* Scrollbar-Drag: bbox rechts im Popup.  Start on press,
              * follow while held, release stops. */
-            float sx2 = 1.0F; { float rsx, rsy; get_rel_scale(rsx, rsy); sx2 *= rsx; }
+            float sx2 = 1.0F; { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx2 *= rsx; }
             float sb_w = 6.0F * sx2;
             float sb_x = popup_x + popup_w - sb_w - 2.0F * sx2;
             float sb_track_y = popup_y + 2.0F * sx2;
@@ -7466,12 +7466,15 @@ static std::string read_text_file(const char* path) {
         fprintf(stderr, "[material] cannot open shader file '%s'\n", path);
         return "";
     }
-    fseek(f, 0, SEEK_END);
-    const long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    std::string s; s.resize(static_cast<size_t>(n));
-    if (n > 0) { (void)fread(&s[0], 1, static_cast<size_t>(n), f); }
-    fclose(f);
+    const long n = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    std::string s;
+    // ftell gives -1 on failure, which resize would take as a huge size.
+    if (n > 0 && fseek(f, 0, SEEK_SET) == 0) {
+        s.resize(static_cast<size_t>(n));
+        s.resize(fread(&s[0], 1, static_cast<size_t>(n), f));
+    }
+    if (n < 0) { fprintf(stderr, "[material] cannot read shader file '%s'\n", path); }
+    static_cast<void>(fclose(f));
     return s;
 }
 
@@ -7521,7 +7524,7 @@ static GLuint material_get_or_compile(const char* shader_path) {
     glAttachShader(p, v);
     glAttachShader(p, f);
     glLinkProgram(p);
-    GLint ok; glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    GLint ok{}; glGetProgramiv(p, GL_LINK_STATUS, &ok);
     glDeleteShader(v);
     glDeleteShader(f);
     if (ok == 0) {
@@ -7640,7 +7643,7 @@ static void register_material_def(const char* name, const char* shader_path,
                                   const char* uniforms_json)
 {
     auto it = g_scene->materials.find(name);
-    Material* m;
+    Material* m = nullptr;
     if (it != g_scene->materials.end()) {
         m = it->second;
         m->uniforms.clear();
@@ -7961,7 +7964,7 @@ static void prefab_drag_follow(float mx, float my) {
         d->x = (tgt_wx - pwx) / psx + d->parent->scroll_x;
         d->y = (tgt_wy - pwy) / psy + d->parent->scroll_y;
     } else {
-        float rsx, rsy; get_rel_scale(rsx, rsy);
+        float rsx{}, rsy{}; get_rel_scale(rsx, rsy);
         if (rsx <= 0.0F) { rsx = 1.0F; }
         if (rsy <= 0.0F) { rsy = 1.0F; }
         d->x = tgt_wx / rsx;
@@ -8093,7 +8096,7 @@ void aiml_prefab_update_drag(float mx, float my, int32_t btn_down, int32_t btn_r
             d->x = (tgt_wx - pwx) / psx + d->parent->scroll_x;
             d->y = (tgt_wy - pwy) / psy + d->parent->scroll_y;
         } else {
-            float rsx, rsy; get_rel_scale(rsx, rsy);
+            float rsx{}, rsy{}; get_rel_scale(rsx, rsy);
             if (rsx <= 0.0F) { rsx = 1.0F; }
             if (rsy <= 0.0F) { rsy = 1.0F; }
             d->x = tgt_wx / rsx;
@@ -8135,12 +8138,12 @@ void aiml_prefab_cancel_drag(void* p) {
  * exposes the same conversion update_drag/hit_test use internally, so AIML can
  * place things at the cursor (drag-centering, tooltips, context menus …). */
 float aiml_prefab_mouse_design_x(void) {
-    float rsx, rsy; get_rel_scale(rsx, rsy);
+    float rsx{}, rsy{}; get_rel_scale(rsx, rsy);
     if (rsx <= 0.0F) { rsx = 1.0F; }
     return aiml_input_mouse_pos_x() / rsx;
 }
 float aiml_prefab_mouse_design_y(void) {
-    float rsx, rsy; get_rel_scale(rsx, rsy);
+    float rsx{}, rsy{}; get_rel_scale(rsx, rsy);
     if (rsy <= 0.0F) { rsy = 1.0F; }
     return aiml_input_mouse_pos_y() / rsy;
 }

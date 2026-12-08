@@ -51,7 +51,7 @@ void* aiml_sys_env(void) {
         if (eq == nullptr) { continue; }                       // skip malformed entries
         std::string key(entry, static_cast<size_t>((eq - entry)));
         m->keys[idx]   = aiml_str_dup(key.c_str());
-        m->values[idx] = aiml_str_dup(eq + 1);
+        m->values[idx] = aiml_str_dup(&eq[1]);
         ++idx;
     }
     m->size = idx;
@@ -96,10 +96,10 @@ int64_t aiml_sys_mem_usage(void) {
     long pages_total = 0;
     long pages_rss = 0;
     if (fscanf(f, "%ld %ld", &pages_total, &pages_rss) < 2) {
-        fclose(f);
+        static_cast<void>(fclose(f));
         return 0;
     }
-    fclose(f);
+    static_cast<void>(fclose(f));
     return static_cast<int64_t>(pages_rss) * static_cast<int64_t>(getpagesize());
 #elif defined(__EMSCRIPTEN__)
     // WASM: there is no /proc.  mallinfo().uordblks = currently allocated bytes in the

@@ -106,7 +106,7 @@ bool load_smb() {
     g_smb.close    = reinterpret_cast<fn_smbc_close>(sym("smbc_close"));
     if (g_smb.init == nullptr || g_smb.opendir == nullptr || g_smb.open == nullptr) {
         set_error("libsmbclient loaded, but symbols are missing");
-        dlclose(g_smb.handle);
+        static_cast<void>(dlclose(g_smb.handle));
         g_smb.handle = nullptr;
         return false;
     }
@@ -151,7 +151,7 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
         else if (k == "password")                { c.pass   = v; }
         else if (k == "domain" || k == "workgroup") { c.domain = v; }
     }
-    fclose(f);
+    static_cast<void>(fclose(f));
     if (c.user.empty()) { set_error("cred_from_file: no user= in the file"); return 0; }
     g_creds.push_back(c);
     return static_cast<int32_t>(g_creds.size());

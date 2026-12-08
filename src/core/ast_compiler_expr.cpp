@@ -238,7 +238,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
              llvm::Function::Create(callocType, llvm::Function::ExternalLinkage, "calloc", ctx.module());
         }
 
-        IRValue* rawPtr;
+        IRValue* rawPtr = nullptr;
         // spec/61 §6.2: `{ new: T }` initialising a `shared<T>` slot allocates a refcounted %M*
         // block (not a value calloc), so it becomes a co-owned handle. The target type carries
         // the `shared<>` wrapper (deserializeTargetType is set to the decl type during init).
@@ -1890,7 +1890,7 @@ IRValue* Compiler::visitAtExpr(AtExpr* at) {
         // inline struct slot), then resolve the member path on it and load the final field.
         if (!at->memberPath.empty()) {
             auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
-            llvm::Value* elemBase;
+            llvm::Value* elemBase = nullptr;
             if (ctx.isRefcountModel(elemName)) {
                 llvm::Value* const slot = ListImpl::getElementPtr(ctx, listPtr, indexVals[0], i8p);
                 elemBase = ctx.builder.CreateLoad(i8p, slot, "at_mp_modelptr");

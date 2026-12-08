@@ -21,7 +21,7 @@ extern "C" int32_t aiml_list_push_str_copy(void* list_ptr, const char* s, size_t
 // "--5 + 1" (an expression), "-" (stdin by convention).  "--" alone is handled by the caller.
 static int32_t is_flag(const char* s) {
     if (s == nullptr || s[0] != '-') { return 0; }
-    const char* p = s + 1;
+    const char* p = &s[1];
     if (*p == '-') { p++; }
     if (!(isalpha((unsigned char)*p) || *p == '_')) { return 0; }
     for (p++; *p && *p != '='; p++) {
@@ -72,12 +72,12 @@ static double parse_real_or_fail(const char* arg, const char* value) {
 
 // "--foo-bar=v" → name "foo_bar" in buf, *value = "v" (or NULL without '=').
 static void split_flag(const char* arg, char* buf, int32_t bufsz, const char** value) {
-    const char* src = arg + 1;
+    const char* src = &arg[1];
     if (*src == '-') { src++; }
     int32_t i = 0;
     *value = nullptr;
     while (*src != 0 && i < bufsz - 1) {
-        if (*src == '=') { *value = src + 1; break; }
+        if (*src == '=') { *value = &src[1]; break; }
         buf[i++] = (*src == '-') ? '_' : *src;
         src++;
     }
@@ -152,7 +152,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             continue;
         }
-        const char* inline_value;
+        const char* inline_value = nullptr;
         split_flag(arg, name, (int)sizeof(name), &inline_value);
         int32_t fi = 0;
         while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || strcmp(name, names[fi]) != 0)) { fi++; }

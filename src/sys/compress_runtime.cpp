@@ -65,22 +65,22 @@ static AimlCompressBuffer* inflate_all(const uint8_t* comp, int32_t comp_size, i
     zs.next_in  = const_cast<Bytef*>(comp);
     zs.avail_in = static_cast<uInt>(comp_size);
 
-    int32_t rc;
+    int32_t rc{};
     do {
         if (static_cast<int32_t>(zs.total_out) >= out_size) {
             const int32_t new_size = out_size * 2;
             uint8_t* const tmp = static_cast<uint8_t*>(realloc(out, static_cast<size_t>(new_size)));
-            if (tmp == nullptr) { inflateEnd(&zs); free(out); return nullptr; }
+            if (tmp == nullptr) { static_cast<void>(inflateEnd(&zs)); free(out); return nullptr; }
             out      = tmp;
             out_size = new_size;
         }
-        zs.next_out  = out + zs.total_out;
+        zs.next_out  = &out[zs.total_out];
         zs.avail_out = static_cast<uInt>((out_size - static_cast<int32_t>(zs.total_out)));
         rc = inflate(&zs, Z_NO_FLUSH);
     } while (rc == Z_OK);
 
     const int32_t used = static_cast<int32_t>(zs.total_out);
-    inflateEnd(&zs);
+    static_cast<void>(inflateEnd(&zs));
 
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, used);
@@ -107,7 +107,7 @@ AimlCompressBuffer* aiml_compress_gzip(const char* data, int32_t len, int32_t le
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
     const int32_t rc = deflate(&zs, Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
@@ -142,7 +142,7 @@ AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int32_t
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
     const int32_t rc = deflate(&zs, Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
@@ -175,7 +175,7 @@ AimlCompressBuffer* aiml_compress_zlib(const char* data, int32_t len, int32_t le
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
     const int32_t rc = deflate(&zs, Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
@@ -245,7 +245,7 @@ AimlCompressBuffer* aiml_compress_zstd_decompress(AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
 
     unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
-    int32_t out_size;
+    int32_t out_size{};
     if (orig == ZSTD_CONTENTSIZE_UNKNOWN || orig == ZSTD_CONTENTSIZE_ERROR) {
         out_size = in->size * 8 + 4096;
     }
@@ -290,7 +290,7 @@ AimlCompressBuffer* aiml_compress_lz4(const char* data, int32_t len) {
 AimlCompressBuffer* aiml_compress_lz4_decompress(AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size < 4) { return nullptr; }
 
-    int32_t orig_size;
+    int32_t orig_size{};
     memcpy(&orig_size, in->data, 4);
     if (orig_size <= 0 || orig_size > 256 * 1024 * 1024) { return nullptr; }
 
@@ -314,12 +314,12 @@ char* aiml_compress_lz4_decompress_str(AimlCompressBuffer* in) {
 #define USTAR_BLOCK 512
 
 static void compute_tar_checksum(char hdr[USTAR_BLOCK]) {
-    memset(hdr + 148, ' ', 8);
+    memset(&hdr[148], ' ', 8);
     uint32_t sum = 0;
     for (int i = 0; i < USTAR_BLOCK; i++) {
         sum += static_cast<unsigned char>(hdr[i]);
     }
-    snprintf(hdr + 148, 7, "%06o", sum);
+    snprintf(&hdr[148], 7, "%06o", sum);
     hdr[154] = '\0';
     hdr[155] = ' ';
 }
@@ -329,13 +329,13 @@ static void fill_ustar_header(char hdr[USTAR_BLOCK], const char* name,
                                time_t mtime, char type) {
     memset(hdr, 0, USTAR_BLOCK);
     strncpy(hdr,          name, 99);
-    snprintf(hdr + 100,  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
-    snprintf(hdr + 108,  8,  "%07o",    0U);  /* uid */
-    snprintf(hdr + 116,  8,  "%07o",    0U);  /* gid */
-    snprintf(hdr + 124,  12, "%011llo",  static_cast<unsigned long long>(size));
-    snprintf(hdr + 136,  12, "%011llo",  static_cast<unsigned long long>(static_cast<unsigned long>(mtime)));
+    snprintf(&hdr[100],  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
+    snprintf(&hdr[108],  8,  "%07o",    0U);  /* uid */
+    snprintf(&hdr[116],  8,  "%07o",    0U);  /* gid */
+    snprintf(&hdr[124],  12, "%011llo",  static_cast<unsigned long long>(size));
+    snprintf(&hdr[136],  12, "%011llo",  static_cast<unsigned long long>(static_cast<unsigned long>(mtime)));
     hdr[156] = type;
-    memcpy(hdr + 257, "ustar", 5);
+    memcpy(&hdr[257], "ustar", 5);
     hdr[263] = '0'; hdr[264] = '0';
     compute_tar_checksum(hdr);
 }
@@ -375,7 +375,7 @@ static void collect_entries(const char* base_root, const char* rel,
         if (rel != nullptr && rel[0]) { sv_push(dirs, rel); }
         DIR* const d = opendir(full);
         if (d == nullptr) { return; }
-        struct dirent* ent;
+        struct dirent* ent = nullptr;
         while (((ent = readdir(d)) != nullptr)) {
             if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
             char child[4096];
@@ -387,7 +387,7 @@ static void collect_entries(const char* base_root, const char* rel,
             }
             collect_entries(base_root, child, dirs, files);
         }
-        closedir(d);
+        static_cast<void>(closedir(d));
     } else if (S_ISREG(st.st_mode)) {
         if (rel != nullptr && rel[0]) { sv_push(files, rel); }
     } else {
@@ -401,7 +401,7 @@ static void mkdir_p(const char* path) {
     snprintf(tmp, sizeof(tmp), "%s", path);
     size_t len = strlen(tmp);
     if (len > 0 && tmp[len - 1] == '/') { tmp[--len] = '\0'; }
-    for (char* p = tmp + 1; *p != 0; p++) {
+    for (char* p = &tmp[1]; *p != 0; p++) {
         if (*p == '/') {
             *p = '\0';
             mkdir(tmp, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));
@@ -425,7 +425,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         const size_t plen = static_cast<size_t>((slash - src));
         memcpy(base_root, src, plen);
         base_root[plen] = '\0';
-        snprintf(arc_name, sizeof(arc_name), "%s", slash + 1);
+        snprintf(arc_name, sizeof(arc_name), "%s", &slash[1]);
     } else {
         snprintf(base_root, sizeof(base_root), ".");
         snprintf(arc_name,  sizeof(arc_name),  "%s", src);
@@ -437,11 +437,17 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     char hdr[USTAR_BLOCK];
     char zero_block[USTAR_BLOCK];
     memset(zero_block, 0, USTAR_BLOCK);
+    // Every write is checked: a short write (full disk) or a member whose size
+    // differs from its header leaves an archive that cannot be read back.
+    bool failed = false;
+    const auto put = [&](const void* data, size_t n) {
+        if (!failed && gzwrite(gz, data, static_cast<unsigned>(n)) != static_cast<int>(n)) { failed = true; }
+    };
 
     if (S_ISREG(src_stat.st_mode)) {
         fill_ustar_header(hdr, arc_name, src_stat.st_mode,
                           static_cast<uint64_t>(src_stat.st_size), src_stat.st_mtime, '0');
-        gzwrite(gz, hdr, USTAR_BLOCK);
+        put(hdr, USTAR_BLOCK);
 
         FILE* const f = fopen(src, "rb");
         if (f == nullptr) { gzclose(gz); return -4; }
@@ -449,12 +455,13 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         size_t total = 0;
         size_t n;
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
-            gzwrite(gz, buf, static_cast<unsigned>(n));
+            put(buf, n);
             total += n;
         }
-        fclose(f);
+        static_cast<void>(fclose(f));
+        if (total != static_cast<uint64_t>(src_stat.st_size)) { failed = true; }
         const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-        if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
+        if (pad > 0) { put(zero_block, pad); }
 
     } else if (S_ISDIR(src_stat.st_mode)) {
         StrVec dirs = {};
@@ -465,7 +472,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         char dname[260];
         snprintf(dname, sizeof(dname), "%s/", arc_name);
         fill_ustar_header(hdr, dname, src_stat.st_mode, 0, src_stat.st_mtime, '5');
-        gzwrite(gz, hdr, USTAR_BLOCK);
+        put(hdr, USTAR_BLOCK);
 
         for (int32_t i = 0; i < dirs.n; i++) {
             char full[4096];
@@ -473,7 +480,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             struct stat st; lstat(full, &st);
             snprintf(dname, sizeof(dname), "%s/", dirs.items[i]);
             fill_ustar_header(hdr, dname, st.st_mode, 0, st.st_mtime, '5');
-            gzwrite(gz, hdr, USTAR_BLOCK);
+            put(hdr, USTAR_BLOCK);
         }
 
         for (int32_t i = 0; i < files.n; i++) {
@@ -482,19 +489,22 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             struct stat st; lstat(full, &st);
             fill_ustar_header(hdr, files.items[i], st.st_mode,
                               static_cast<uint64_t>(st.st_size), st.st_mtime, '0');
-            gzwrite(gz, hdr, USTAR_BLOCK);
+            put(hdr, USTAR_BLOCK);
             FILE* const f = fopen(full, "rb");
-            if (f == nullptr) { continue; }
+            // The header above announced st_size bytes: a member that cannot be
+            // read would leave the archive out of step.
+            if (f == nullptr) { failed = true; break; }
             char buf[65536];
             size_t total = 0;
             size_t n;
             while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
-                gzwrite(gz, buf, static_cast<unsigned>(n));
+                put(buf, n);
                 total += n;
             }
-            fclose(f);
+            static_cast<void>(fclose(f));
+            if (total != static_cast<uint64_t>(st.st_size)) { failed = true; }
             const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-            if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
+            if (pad > 0) { put(zero_block, pad); }
         }
 
         sv_free(&dirs);
@@ -505,9 +515,10 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     }
 
     /* Two zero end-of-archive blocks */
-    gzwrite(gz, zero_block, USTAR_BLOCK);
-    gzwrite(gz, zero_block, USTAR_BLOCK);
-    gzclose(gz);
+    put(zero_block, USTAR_BLOCK);
+    put(zero_block, USTAR_BLOCK);
+    if (gzclose(gz) != Z_OK) { failed = true; }
+    if (failed) { static_cast<void>(unlink(dst)); return -6; }
     return 0;
 }
 
@@ -534,7 +545,7 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
     DIR* const d = opendir(full);
     if (d == nullptr) { return; }
 
-    struct dirent* ent;
+    struct dirent* ent = nullptr;
     while (((ent = readdir(d)) != nullptr)) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
 
@@ -566,7 +577,7 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
             // No other case.
         }
     }
-    closedir(d);
+    static_cast<void>(closedir(d));
 }
 
 int32_t aiml_compress_zip(const char* src, const char* dst) {
@@ -575,7 +586,7 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
     struct stat src_stat;
     if (lstat(src, &src_stat) != 0) { return -2; }
 
-    int32_t err;
+    int32_t err{};
     zip_t* const za = zip_open(dst, ZIP_CREATE | ZIP_TRUNCATE, &err);
     if (za == nullptr) { return -3; }
 
@@ -614,10 +625,11 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
 int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
     if (src == nullptr || dst_dir == nullptr) { return -1; }
 
-    int32_t err;
+    int32_t err{};
     zip_t* const za = zip_open(src, ZIP_RDONLY, &err);
     if (za == nullptr) { return -2; }
 
+    bool write_failed = false;
     const zip_int64_t count = zip_get_num_entries(za, 0);
     for (zip_int64_t i = 0; i < count; i++) {
         zip_stat_t st;
@@ -644,20 +656,23 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
             if (zf == nullptr) { continue; }
 
             FILE* const f = fopen(out_path, "wb");
-            if (f != nullptr) {
+            if (f == nullptr) {
+                write_failed = true;
+            } else {
                 char buf[65536];
-                zip_int64_t n;
+                zip_int64_t n{};
                 while ((n = zip_fread(zf, buf, sizeof(buf))) > 0) {
-                    fwrite(buf, 1, static_cast<size_t>(n), f);
+                    if (fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
                 }
-                fclose(f);
+                if (n < 0) { write_failed = true; }
+                if (fclose(f) != 0) { write_failed = true; }
             }
-            zip_fclose(zf);
+            static_cast<void>(zip_fclose(zf));
         }
     }
 
-    zip_close(za);
-    return 0;
+    static_cast<void>(zip_close(za));
+    return write_failed ? -3 : 0;
 }
 
 /* ── Archive traversal ──────────────────────────────────────────────────── */
@@ -752,8 +767,8 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
 
         char name[101] = {};
         memcpy(name, hdr, 100);
-        const uint64_t sz   = static_cast<uint64_t>(strtoull(hdr + 124, nullptr, 8));
-        const uint32_t mode = static_cast<uint32_t>(strtoull(hdr + 100, nullptr, 8));
+        const uint64_t sz   = static_cast<uint64_t>(strtoull(&hdr[124], nullptr, 8));
+        const uint32_t mode = static_cast<uint32_t>(strtoull(&hdr[100], nullptr, 8));
         const char     type = hdr[156];
 
         AimlTarEntry* const e = static_cast<AimlTarEntry*>(malloc(sizeof(AimlTarEntry)));
