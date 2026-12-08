@@ -51,6 +51,7 @@ extern "C" void* aiml_art_decode_texture(void* enc_buf);   // bytes → GL-Textu
 /* ── Interne Struct-Definitionen ────────────────────────────────────────── */
 
 /* Mirrors AIML buffer<T> layout: { i32 size(bytes), i32 cap, i32 ri, i32 wi, u8* data } */
+namespace {
 struct AimlGLRawBuf {
     int32_t  size;
     int32_t  capacity;
@@ -228,6 +229,7 @@ static GLuint compile_stage(GLenum type, const char* src) {
     }
     return sh;
 }
+}  // namespace
 
 /* ── Initialisierung ────────────────────────────────────────────────────── */
 
@@ -930,6 +932,7 @@ void aiml_gl_framebuffer_delete(void* fbo) {
 
 /* ── gl_mesh ─────────────────────────────────────────────────────────────── */
 
+namespace {
 static GLuint upload_vbo(const AimlGLRawBuf* buf) {
     if (buf == nullptr || buf->data == nullptr || buf->size <= 0) { return 0; }
     GLuint id = 0;
@@ -939,6 +942,7 @@ static GLuint upload_vbo(const AimlGLRawBuf* buf) {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     return id;
 }
+}  // namespace
 
 void* aiml_gl_create_mesh(void* pos_buf, void* uvs_buf, void* normals_buf, void* idx_buf) {
     if (pos_buf == nullptr || idx_buf == nullptr) { return nullptr; }
@@ -1095,6 +1099,7 @@ void aiml_gl_mesh_delete(void* mesh) {
 #  define GL_FRAMEBUFFER_SRGB 0x8DB9
 #endif
 
+namespace {
 static void gl_clear_errors() { while (glGetError() != GL_NO_ERROR) {} }
 
 static int32_t gl_max_texture_size() {
@@ -1153,6 +1158,7 @@ static AimlGLTexture* tex_alloc(int32_t w, int32_t h, GLenum ifmt, GLenum type,
     t->levels = mipmaps ? mip_levels(w, h) : 1;
     return t;
 }
+}  // namespace
 
 void* aiml_gl_create_texture_format(int32_t w, int32_t h, void* px_buf, int32_t format, int32_t mipmaps) {
     if (format != GL_RGBA8 && format != GL_SRGB8_ALPHA8) {
@@ -1187,6 +1193,7 @@ int32_t aiml_gl_texture_format(void* tex) {
 int32_t aiml_gl_texture_levels(void* tex) { return tex != nullptr ? (static_cast<AimlGLTexture*>(tex))->levels : 0; }
 
 /* Allocates color (+ optional depth) storage for fb's current ids; false + GL objects intact on error. */
+namespace {
 static bool fb_storage(GLuint color, GLuint depth, int32_t w, int32_t h, GLenum fmt) {
     gl_clear_errors();
     glBindTexture(GL_TEXTURE_2D, color);
@@ -1250,6 +1257,7 @@ static bool fb_build(AimlGLFramebuffer* fb, int32_t w, int32_t h) {
     fb->fbo = fbo; fb->color_tex = color; fb->depth_rbo = depth; fb->w = w; fb->h = h;
     return true;
 }
+}  // namespace
 
 void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, int32_t depth) {
     if (format != GL_RGBA8 && format != GL_RGBA16F) {
@@ -1320,9 +1328,11 @@ void aiml_gl_front_face(int32_t mode) {
     }
     glFrontFace(static_cast<GLenum>(mode));
 }
+namespace {
 static bool blend_factor_ok(int32_t f) {
     return f == GL_ZERO || f == GL_ONE || f == GL_SRC_ALPHA || f == GL_ONE_MINUS_SRC_ALPHA;
 }
+}  // namespace
 void aiml_gl_blend_func_separate(int32_t src_rgb, int32_t dst_rgb, int32_t src_a, int32_t dst_a) {
     if (!blend_factor_ok(src_rgb) || !blend_factor_ok(dst_rgb) ||
         !blend_factor_ok(src_a) || !blend_factor_ok(dst_a)) {
@@ -1357,6 +1367,7 @@ int32_t aiml_gl_shader_uniform_vec3_array(void* shader, const char* name, void* 
 }
 
 /* Probes a complete RGBA16F target once per context. */
+namespace {
 static int32_t probe_rgba16f_renderable() {
     static void* probed_ctx = nullptr;
     static int32_t result = 0;
@@ -1384,6 +1395,7 @@ static bool has_gl_extension(const char* name) {
     }
     return false;
 }
+}  // namespace
 
 int32_t aiml_gl_supports(const char* feature) {
     if (feature == nullptr) { return 0; }
@@ -1414,6 +1426,7 @@ int32_t aiml_gl_limit(const char* name) {
 }
 
 /* Pixel size of the bound read framebuffer (attachment 0 or the default drawable). */
+namespace {
 static void read_target_size(int32_t* w, int32_t* h) {
     GLint rfb = 0;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
@@ -1448,6 +1461,7 @@ static void read_target_size(int32_t* w, int32_t* h) {
     glGetIntegerv(GL_VIEWPORT, vp);
     *w = vp[0] + vp[2]; *h = vp[1] + vp[3];
 }
+}  // namespace
 
 /* Owned buffer<u8> of w*h*4 bytes, top row first; empty on invalid input. */
 void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
@@ -1484,6 +1498,7 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
 #  define GL_TEXTURE_CUBE_MAP_SEAMLESS 0x884F
 #endif
 
+namespace {
 struct AimlGLCubemap {
     GLuint id;
     int32_t    size;
@@ -1497,6 +1512,7 @@ static GLenum cube_face_target(int32_t face) {
     }
     return 0;
 }
+}  // namespace
 
 void* aiml_gl_create_cubemap(int32_t size, int32_t levels) {
     GLint max_cube = 0;
@@ -1584,8 +1600,10 @@ void aiml_gl_bind_cubemap(void* cube, int32_t unit) {
 /* Owner drop / cube.delete(): null-safe single close. */
 #ifndef __EMSCRIPTEN__
 // spec/43_5 §9: TIME_ELAPSED queries; one active at a time, results never waited for.
+namespace {
 struct AimlGLTimerQuery { GLuint id; int32_t state; int64_t result; };   // state 0 idle, 1 active, 2 pending, 3 done
 static AimlGLTimerQuery* g_active_timer = nullptr;
+}  // namespace
 
 void* aiml_gl_create_timer_query(void) {
     if (aiml_gl_supports("timer_query") == 0) { return nullptr; }

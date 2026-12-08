@@ -24,6 +24,7 @@
 
 /* ── Buffer helpers ──────────────────────────────────────────────────────── */
 
+namespace {
 static AimlCompressBuffer* make_cbuf(uint8_t* data, int32_t size) {
     AimlCompressBuffer* const b = static_cast<AimlCompressBuffer*>(malloc(sizeof(AimlCompressBuffer)));
     if (b == nullptr) { free(data); return nullptr; }
@@ -86,6 +87,7 @@ static AimlCompressBuffer* inflate_all(const uint8_t* comp, int32_t comp_size, i
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, used);
 }
+}  // namespace
 
 /* ── gzip ────────────────────────────────────────────────────────────────── */
 
@@ -314,6 +316,7 @@ char* aiml_compress_lz4_decompress_str(AimlCompressBuffer* in) {
 
 #define USTAR_BLOCK 512
 
+namespace {
 static void compute_tar_checksum(char hdr[USTAR_BLOCK]) {
     memset(&hdr[148], ' ', 8);
     uint32_t sum = 0;
@@ -411,6 +414,7 @@ static void mkdir_p(const char* path) {
     }
     mkdir(tmp, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));
 }
+}  // namespace
 
 int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     if (src == nullptr || dst == nullptr) { return -1; }
@@ -534,6 +538,7 @@ int32_t aiml_compress_untar_gz(const char* src, const char* dst_dir) {
  * zip  (libzip)
  * ════════════════════════════════════════════════════════════════════════ */
 
+namespace {
 static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir) {
     char full[4096];
     if (rel_dir != nullptr && rel_dir[0]) {
@@ -580,6 +585,7 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
     }
     static_cast<void>(closedir(d));
 }
+}  // namespace
 
 int32_t aiml_compress_zip(const char* src, const char* dst) {
     if (src == nullptr || dst == nullptr) { return -1; }
@@ -692,11 +698,13 @@ static_assert(offsetof(AimlTarEntry, is_dir) == 16, "");
 static_assert(offsetof(AimlTarEntry, mode)   == 20, "");
 
 /* AimlListRaw mirrors AIML list struct: { i32 size, i32 capacity, void** data } */
+namespace {
 struct AimlArchiveListRaw {
     int32_t  size;
     int32_t  capacity;
     void**   data;
 };
+}  // namespace
 
 extern "C" void aiml_compress_zip_entries_fill(const char* path, void* list_ptr) {
     if (path == nullptr || list_ptr == nullptr) { return; }

@@ -229,6 +229,7 @@ extern "C" void aiml_storage_set_hash(const char* value) {
 #else
 /* ── Native POSIX backend: in-memory map mirrored to a flat file ────────── */
 
+namespace {
 static std::mutex g_storage_mtx;
 static std::unordered_map<std::string, std::string>& g_storage_map() {
     static std::unordered_map<std::string, std::string> m;
@@ -296,6 +297,7 @@ static void persist_locked_unsafe() {
         fprintf(stderr, "[storage] cannot replace %s\n", p.c_str());
     }
 }
+}  // namespace
 
 // spec/71 §3: a missing key yields the zero value of string — the null pointer.
 extern "C" const char* aiml_storage_get(const char* key) {
@@ -347,6 +349,7 @@ extern "C" int32_t aiml_storage_is_secure(void) {
 
 
 /* Session store: this process only, never on disk (spec/23_2). */
+namespace {
 static std::unordered_map<std::string, std::string>& g_session_map() {
     static std::unordered_map<std::string, std::string> m;
     return m;
@@ -355,6 +358,7 @@ static std::string& g_hash_value() {
     static std::string h;
     return h;
 }
+}  // namespace
 
 extern "C" const char* aiml_storage_session_get(const char* key) {
     if (key == nullptr) { return nullptr; }

@@ -38,8 +38,10 @@ struct AimlDbHeader {
 };
 static_assert(sizeof(AimlDbHeader) == 32, "AimlDbHeader must be 32 bytes");
 
+namespace {
 static const uint8_t WAL_INSERT = 1;
 static const uint8_t WAL_DELETE = 2;
+}  // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
 // .kvwal file header (32 bytes, packed)
@@ -86,6 +88,7 @@ struct AimlKvIdxEntry {
 };
 static_assert(sizeof(AimlKvIdxEntry) == 24, "AimlKvIdxEntry must be 24 bytes");
 
+namespace {
 static const char     KV_IDX_MAGIC[8] = {'A','I','M','L','K','V','I','X'};
 static const uint32_t KV_IDX_VERSION  = 1;
 // Tombstone in the overflow index: hides a dump entry.  Without it a
@@ -97,6 +100,7 @@ static const char     KV_WAL_MAGIC[8] = {'A','I','M','L','K','V','W','L'};
 // (val_bytes = strlen+1). Makes zero-copy reads possible.
 static const uint32_t KV_WAL_VERSION  = 2;
 static const uint32_t KV_WAL_FLAG_TYPED = 1U << 0;
+}  // namespace
 
 // Initial sparse reserve for every Kv WAL file. The kernel only allocates
 // pages that are actually written, but the `apparent size` of the file
@@ -224,6 +228,7 @@ static_assert(sizeof(AimlVecResult) == 16, "AimlVecResult must be 16 bytes");
 static_assert(offsetof(AimlVecResult, id)    == 0, "id at offset 0");
 static_assert(offsetof(AimlVecResult, score) == 8, "score at offset 8");
 
+namespace {
 struct AimlListRaw {
     int32_t size;
     int32_t capacity;
@@ -241,6 +246,7 @@ struct AimlTimeSeries {
     int32_t         log_fd     = -1;
     std::string log_path;
 };
+}  // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Persistence helpers
@@ -463,6 +469,7 @@ static bool store_wal_replay(AimlStore* s) {
 //   - nullptr/empty   → use the root only
 //   - absolute (/...) → as-is (backward compat for tests with /tmp/aiml_test_*)
 //   - relative        → root + sub_path
+namespace {
 static std::mutex   g_aiondb_path_mutex;
 static std::string  g_aiondb_root;  // empty == not set via aiml_db_set_path
 
@@ -524,6 +531,7 @@ static std::string resolve_aiondb_dir(const char* sub_path) {
     path_ensure_trailing_slash(combined);
     return combined;
 }
+}  // namespace
 
 // Sets the global AionDB root. Called by db.set_path("/path").
 // The value is ignored if the AIONDB_PATH env var is set (env dominates).
@@ -555,16 +563,22 @@ extern "C" const char* aiml_db_get_path(void) {
 // Global registry for db.checkpoint_all — protected by g_db_mutex
 // spec/61 class 6: the runtime owns these singletons for the whole process — the registries are
 // never destroyed (no exit-time destructor drops the only reference to a live handle).
+namespace {
 static std::mutex                      g_db_mutex;
+}  // namespace
 static std::vector<AimlStore*>&        g_persistent_stores = *new std::vector<AimlStore*>();
 static std::vector<AimlKv*>&           g_persistent_kvs    = *new std::vector<AimlKv*>();
+namespace {
 static std::vector<AimlTimeSeries*>&   g_persistent_ts     = *new std::vector<AimlTimeSeries*>();
+}  // namespace
 static std::vector<AimlVecStore*>&     g_persistent_vecs   = *new std::vector<AimlVecStore*>();
 
 // Global name-based registries: base_path+name → open handle (singleton reuse)
 static std::unordered_map<std::string, AimlStore*>&      g_persistent_stores_by_name = *new std::unordered_map<std::string, AimlStore*>();
 static std::unordered_map<std::string, AimlKv*>&         g_persistent_kvs_by_name    = *new std::unordered_map<std::string, AimlKv*>();
+namespace {
 static std::unordered_map<std::string, AimlTimeSeries*>& g_persistent_ts_by_name     = *new std::unordered_map<std::string, AimlTimeSeries*>();
+}  // namespace
 static std::unordered_map<std::string, AimlVecStore*>&   g_persistent_vecs_by_name   = *new std::unordered_map<std::string, AimlVecStore*>();
 // In-memory (non-persistent) KV registry: name → singleton handle, shared across calls.
 // Ensures db.open_kv("name", {persist: false}) returns the same instance on every call.
@@ -572,7 +586,9 @@ static std::unordered_map<std::string, AimlKv*>&         g_non_persist_kvs_by_na
 // spec/47 §1, spec/61 §11.10: in-memory Store/VecStore/TimeSeries are Class-6 singletons too.
 static std::unordered_map<std::string, AimlStore*>&      g_non_persist_stores_by_name = *new std::unordered_map<std::string, AimlStore*>();
 static std::unordered_map<std::string, AimlVecStore*>&   g_non_persist_vecs_by_name   = *new std::unordered_map<std::string, AimlVecStore*>();
+namespace {
 static std::unordered_map<std::string, AimlTimeSeries*>& g_non_persist_ts_by_name     = *new std::unordered_map<std::string, AimlTimeSeries*>();
+}  // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Column Layout helpers
@@ -946,6 +962,7 @@ extern "C" void* aiml_db_store_get_by_key(void* store_ptr, const void* key_ptr,
     return nullptr;
 }
 
+namespace {
 static void store_delete_impl(void* store, int32_t id) {
     if (store == nullptr || id < 1) { return; }
     AimlStore* const s = static_cast<AimlStore*>(store);
@@ -979,6 +996,7 @@ static void store_delete_impl(void* store, int32_t id) {
     if (idx >= s->total) { return; }
     if (s->mem_active[idx] != 0) { s->mem_active[idx] = 0; s->count--; }
 }
+}  // namespace
 
 // spec/71 §1.4: delete(id) → 1 if the row was there, else 0.
 extern "C" int32_t aiml_db_store_delete(void* store, int32_t id) {
@@ -1103,9 +1121,11 @@ extern "C" void* aiml_db_kv_open(const char* name, int64_t val_size) {
 
 // ── Kv WAL helpers ────────────────────────────────────────────────────────────
 
+namespace {
 static const uint8_t KV_WAL_SET      = 1;
 static const uint8_t KV_WAL_DELETE   = 2;
 static const uint8_t KV_WAL_SET_BLOB = 3;  // raw binary, no strdup on replay
+}  // namespace
 
 // ── mmap backing (step 2) ───────────────────────────────────────────────────
 // Offers zero-copy append into a sparse-extended WAL file. All writers
@@ -1388,6 +1408,7 @@ static void kv_wal_replay(AimlKv* kv, size_t from = 0);  // forward decl
 
 // Write a fresh header to an empty WAL file. fd is left positioned right
 // after the header. Returns true on success.
+namespace {
 static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     AimlKvWalHeader hdr = {};
     memcpy(hdr.magic, KV_WAL_MAGIC, 8);
@@ -1467,6 +1488,7 @@ static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
     }
     return fd;
 }
+}  // namespace
 
 // (kv_lazy_reload removed in step 5: evict no longer clears the index, so
 //  reads find offsets directly and the kernel re-faults pages on access.)
@@ -1485,6 +1507,7 @@ static void kv_sidx_unlink_all(AimlKv* kv);
 // Lexicographic like std::string: common part, then the length.  Must
 // match the sort order used when writing, otherwise the binary search finds
 // nothing -- and does so silently.
+namespace {
 static inline int32_t kv_idx_cmp(const char* a, size_t alen, const char* b, size_t blen) {
     const size_t n = alen < blen ? alen : blen;
     const int32_t c = n != 0 ? memcmp(a, b, n) : 0;
@@ -1514,6 +1537,7 @@ static uint64_t kv_idx_fingerprint(const uint8_t* base, size_t start, size_t end
     }
     return h;
 }
+}  // namespace
 
 static void kv_idx_detach(AimlKv* kv) {
     if (kv->idx_mmap != nullptr) { static_cast<void>(munmap(kv->idx_mmap, kv->idx_mmap_size)); }
@@ -1848,6 +1872,7 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
 // Separate _idx entry points instead of a changed signature: getFunction in the
 // compiler does NOT check signatures (the first declarer wins), and
 // aiml_db_kv_open_persist is also declared in tensor_runtime.cpp.
+namespace {
 static void* kv_open_persist_impl(const char* name, int64_t val_size,
                                   const char* base_path, bool index_dump) {
     std::string dir = resolve_aiondb_dir(base_path);
@@ -1899,6 +1924,7 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
     g_persistent_kvs.push_back(kv);
     return kv;
 }
+}  // namespace
 
 extern "C" void* aiml_db_kv_open_persist(const char* name, int64_t val_size,
                                            const char* base_path) {
@@ -2120,6 +2146,7 @@ extern "C" void* aiml_db_kv_open_typed(const char* name, int64_t val_size,
     return kv;
 }
 
+namespace {
 static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
                                         const char* base_path,
                                         const AimlTypeNode* nodes, int32_t n_nodes,
@@ -2161,6 +2188,7 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
     g_persistent_kvs.push_back(kv);
     return kv;
 }
+}  // namespace
 
 extern "C" void* aiml_db_kv_open_typed_persist(const char* name, int64_t val_size,
                                                  const char* base_path,
@@ -2690,6 +2718,7 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
 // Iterator implementation
 // ─────────────────────────────────────────────────────────────────────────────
 
+namespace {
 struct AimlIterator {
     int32_t type;               // 0 = kv_keys (future: 1=list, 2=store, 3=map)
     // KV live iterator — no copy, points directly into either index (persistent)
@@ -2735,6 +2764,7 @@ static void iter_kv_advance(AimlIterator* it) {
         return;
     }
 }
+}  // namespace
 
 extern "C" void* aiml_iter_create_kv(void* kv_ptr) {
     if (kv_ptr == nullptr) { return nullptr; }
@@ -2822,7 +2852,9 @@ extern "C" void* aiml_db_vec_open(const char* name, int32_t dims) {
 // WAL format per record: [id_len:u32][id:N bytes][dims * sizeof(float) bytes] sets an id;
 // [id_len | VEC_WAL_DELETE : u32][id:N bytes] deletes it (spec/71 §1.4).  Files written before
 // delete existed never have the bit set (ids are capped at 1 MiB).
+namespace {
 static const uint32_t VEC_WAL_DELETE = 0x80000000U;
+}  // namespace
 
 static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float* emb) {
     if (vs->wal_fd < 0) { return; }
@@ -2959,6 +2991,7 @@ extern "C" int32_t aiml_db_vec_delete(void* vs_ptr, const char* id) {
 }
 
 // dot-only similarity helper — norms are precomputed
+namespace {
 static float cosine_sim_prenorm(const float* a, float norm_a,
                                 const float* b, float norm_b,
                                 int32_t dims) {
@@ -2967,6 +3000,7 @@ static float cosine_sim_prenorm(const float* a, float norm_a,
     const float denom = norm_a * norm_b;
     return (denom < 1e-10F) ? 0.0F : dot / denom;
 }
+}  // namespace
 
 extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, void* result_list) {
     if (vs_ptr == nullptr || query == nullptr || result_list == nullptr) { return; }
@@ -3173,7 +3207,9 @@ extern "C" void* aiml_db_store_get_ptr(void* store_ptr, int32_t slot) {
     return aiml_db_store_get(store_ptr, slot);
 }
 
+namespace {
 typedef int32_t (*AimlPredicateFn)(const void*);
+}  // namespace
 
 extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
                                      int32_t ord_off, int32_t ord_sz, int32_t ord_dir,
@@ -3263,6 +3299,7 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
 // preserved, and compacting costs amortised O(1).  A grave is not recognisable by
 // the empty key ("" is a legitimate kv key), but
 // by its own marker.
+namespace {
 struct AimlIndexBucket {
     // `pos` OWNS the keys, `slots` points to its nodes: the nodes
     // of an unordered_map are stable (a rehash does not move them), and so
@@ -3355,6 +3392,7 @@ struct AimlIndex {
     bool               loaded     = false;
     std::unordered_set<std::string> owned;   // im Speicher gefuehrte Feldwerte
 };
+}  // namespace
 
 namespace {
 struct IndexKey {
@@ -3394,6 +3432,7 @@ static std::string sidx_path(AimlKv* kv, const std::string& field) {
     return base + "__" + field + ".kvsidx";
 }
 
+namespace {
 static inline uint32_t sidx_flags(bool unique, const std::string& mode) {
     uint32_t f = 0;
     if (unique)         { f |= KV_SIDX_F_UNIQUE; }
@@ -3426,6 +3465,7 @@ static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) 
     }
     return nullptr;
 }
+}  // namespace
 
 // Check and map the dump.  Takes kv->mtx, so it must NOT run under the
 // registry lock (the checkpoint holds kv->mtx and then reaches into the
@@ -3511,6 +3551,7 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
 // Copy per field value: before EVERY change to a field value, fetch its window from the
 // dump into the memory index and mark it as kept there.
 // The caller holds idx->mtx.
+namespace {
 static void sidx_materialize(AimlIndex* idx, const std::string& k) {
     if (!idx->loaded) { return; }
     if (!idx->owned.insert(k).second) { return; }      // already kept in memory
@@ -3558,6 +3599,7 @@ static void sidx_for_each(AimlIndex* idx, F&& fn) {
         }
     }
 }
+}  // namespace
 
 // Write one secondary index file.  Only at checkpoint; the caller holds
 // kv->mtx.  If it fails, that is not an error: without a dump the next
@@ -3846,6 +3888,7 @@ extern "C" void aiml_db_index_findings(void* idx_ptr, const char* field_val, voi
 
 // Field-type tags used by aiml_db_index_backfill.
 // 0=string (char*), 1=i32, 2=i64, 3=list<string>.
+namespace {
 enum AimlIndexFieldTag : int32_t {
     AIML_IDX_FT_STRING         = 0,
     AIML_IDX_FT_I32            = 1,
@@ -3853,6 +3896,7 @@ enum AimlIndexFieldTag : int32_t {
     AIML_IDX_FT_LIST_STR       = 3,   // OFF: field IS the inline {size,cap,data} list struct
     AIML_IDX_FT_LIST_STR_HANDLE = 4,  // memV3 (spec/61 §5): field is a POINTER to a list HANDLE
 };
+}  // namespace
 
 // Walks the main Kv (`kv`), extracting `field_name` from each decoded record
 // at byte offset `field_offset` and populating the index.  Used at open time

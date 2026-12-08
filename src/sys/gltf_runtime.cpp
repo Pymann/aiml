@@ -30,6 +30,7 @@
 
 /* ── Internal helpers ────────────────────────────────────────────────────── */
 
+namespace {
 struct AimlGltfScene {
     cgltf_data* data;
     char*       error_msg;
@@ -237,6 +238,7 @@ static void node_local_matrix(const cgltf_node* n, float* m) {
         m[10] *= n->scale[2];
     }
 }
+}  // namespace
 
 /* ── Animation sampling ──────────────────────────────────────────────────── */
 

@@ -14,7 +14,9 @@
 #include <cstdlib>
 
 // AIML buffer layout (shared, single compiler): { i32 size, cap, rIdx, wIdx; i8* data }
+namespace {
 struct AimlImgBuf { int32_t size, cap, rIdx, wIdx; char* data; };
+}  // namespace
 
 #ifdef __EMSCRIPTEN__
 

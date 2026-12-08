@@ -31,7 +31,9 @@ static_assert(sizeof(AimlModelHeader) == 8, "MODL header must stay 8 bytes (8-by
 // incref/decref/read on a dangling model pointer is recognisably a use-after-free
 // ("FREE" in little-endian memory) rather than an ambiguous zero. See the loud
 // reports below and doc/aiml_v2_impl_plan.md (heisenbug hunt).
+namespace {
 static const uint32_t AIML_MODEL_FREED_MAGIC = 0x45455246U;  // 'F''R''E''E'
+}  // namespace
 
 // ── Trace bookkeeping (AIML_MODEL_TRACE only) ────────────────────────────────
 // A side table of live shell sizes, populated at alloc and consulted at free so
@@ -115,6 +117,7 @@ extern "C" void aiml_model_incref(void* obj) {
 // use-after-free on a poisoned shell, and returns 1 iff the caller should free
 // (refcount reached 0, header now poisoned). Returns 0 for still-referenced,
 // non-MODL, or already-freed pointers.
+namespace {
 static int32_t model_dec_common(void* obj, const char* op) {
     if (obj == nullptr || reinterpret_cast<uintptr_t>(obj) < sizeof(AimlModelHeader)) { return 0; }
     AimlModelHeader* const hdr = reinterpret_cast<AimlModelHeader*>((static_cast<char*>(obj) - sizeof(AimlModelHeader)));
@@ -143,6 +146,7 @@ static bool quarantine_shell(void* obj) {
     if (sz != 0) { memset(obj, 0xDD, sz); }
     return true;   // keep the allocation; header stays FREE-poisoned
 }
+}  // namespace
 
 extern "C" void aiml_model_decref(void* obj, const void* nodes, int32_t n_nodes) {
     if (model_dec_common(obj, "decref") == 0) { return; }

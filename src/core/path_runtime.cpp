@@ -17,6 +17,7 @@ namespace fs = std::filesystem;
 // Pointers are used as path identity: p1 == p2  ↔  same address.
 
 // runtime-owned intern table (spec/61 Class 2 path) — never destroyed, so interned strings stay reachable
+namespace {
 static auto& g_intern = *new std::unordered_map<std::string, const char*>();
 static std::mutex g_mutex;
 
@@ -42,6 +43,7 @@ static const char* intern_str(const std::string& norm) {
     g_intern[norm] = copy;
     return copy;
 }
+}  // namespace
 
 extern "C" const char* aiml_path_intern(const char* raw) {
     if (raw == nullptr || raw[0] == '\0') { return g_empty_path; }
@@ -72,9 +74,11 @@ extern "C" const char* aiml_path_parent(const char* p) {
 }
 
 // spec/61 §7: string results are owned rc strings (header at ptr-8), never raw malloc.
+namespace {
 static char* dup_string(const std::string& s) {
     return aiml_str_ndup(s.c_str(), s.size());
 }
+}  // namespace
 
 extern "C" const char* aiml_path_name(const char* p) {
     if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
@@ -305,6 +309,7 @@ extern "C" int32_t aiml_io_link(const char* src, const char* dst) {
 // 2026-10-17 on `/proc/self/stat` (cosmos doc/spec/109 wanted to read its own CPU load
 // and got 0).  Hence: the size as a HINT for the first allocation, reading goes on until
 // EOF.  For ordinary files it stays at exactly one `fread`.
+namespace {
 static char* aiml_io_read_stream(FILE* f, size_t hint) {
     size_t cap = hint > 0 ? hint : 4096;
     size_t len = 0;
@@ -329,6 +334,7 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
     buf[len] = '\0';
     return buf;
 }
+}  // namespace
 
 extern "C" char* aiml_io_read_file(const char* p) {
     if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
@@ -404,11 +410,13 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
 }
 
 // ── AimlList layout (must match GenericList in list_impl.cpp) ────────────────
+namespace {
 struct AimlListRaw {
     int32_t size;
     int32_t capacity;
     void**  data;
 };
+}  // namespace
 
 extern "C" int32_t aiml_io_list_dir_fill(const char* p, void* list_ptr) {
     if (p == nullptr || p[0] == '\0' || list_ptr == nullptr) { return -1; }

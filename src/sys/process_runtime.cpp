@@ -25,8 +25,10 @@
 
 extern char** environ;
 
+namespace {
 struct AimlList { int32_t size; int32_t capacity; void* data; };
 struct AimlMapRaw { int32_t size; int32_t capacity; uint8_t* occ; void* keys; void* vals; };
+}  // namespace
 
 namespace {
 
@@ -655,6 +657,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
  * produces three runs instead of one.  ONE place for this question (F23-43):
  * `requires:` in aiml spec/62 and the cosmos agent call the same code.
  */
+namespace {
 static bool rt_tool_in_path(const std::string& name) {
     if (name.find('/') != std::string::npos) {
         return access(name.c_str(), X_OK) == 0;
@@ -690,6 +693,7 @@ static long rt_tool_version(const std::string& tool) {
     }
     return -1;
 }
+}  // namespace
 
 extern "C" char* aiml_sys_require_tools(const char* spec) {
     std::string missing;

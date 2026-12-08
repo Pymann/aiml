@@ -22,6 +22,7 @@
 
 // ── OpenSSL one-time init ─────────────────────────────────────────────────────
 
+namespace {
 static std::once_flag g_ssl_init;
 
 static void ssl_global_init() {
@@ -48,6 +49,7 @@ struct AimlBuffer {
 };
 
 static AimlTlsSocket* to_tls(void* p) { return static_cast<AimlTlsSocket*>(p); }
+}  // namespace
 
 // ── Shared server-side TLS policy ─────────────────────────────────────────────
 // Single source of truth for hardened server defaults, applied to any SSL_CTX.

@@ -13,6 +13,7 @@
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
 
+namespace {
 static char* to_hex(const uint8_t* bytes, size_t len) {
     // spec/61 §4: hash builtins (sha512/sha3/blake2/md5/ripemd160/keccak256/hmac/hex_buf) feed the
     // `hash.*` surface whose results are managed strings — a caller may store one in a model field,
@@ -104,6 +105,7 @@ static void crc32_init(void) {
     }
     s_crc32_initialized = 1;
 }
+}  // namespace
 
 int32_t aiml_hash_crc32(const char* s) {
     if (!s_crc32_initialized) { crc32_init(); }
@@ -119,6 +121,7 @@ int32_t aiml_hash_crc32(const char* s) {
 #define ROL32(x, n) (((x) << (n)) | ((x) >> (32 - (n))))
 
 /* Message selection — left and right parallel lines */
+namespace {
 static const int32_t kRmdRL[80] = {
     0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
     7,4,13,1,10,6,15,3,12,0,9,5,2,14,11,8,
@@ -210,6 +213,7 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
     free(buf);
     memcpy(out, h, 20);
 }
+}  // namespace
 
 char* aiml_hash_ripemd160(const char* s) {
     uint8_t digest[20];
@@ -233,6 +237,7 @@ static const int32_t kKeccakRotc[24] = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56
 
 #define ROL64(x,n) (((x)<<(n))|((x)>>(64-(n))))
 
+namespace {
 static void keccak_f1600(uint64_t st[25]) {
     static const uint64_t kKeccakRC[24] = {
         0x0000000000000001ULL,0x0000000000008082ULL,0x800000000000808AULL,0x8000000080008000ULL,
@@ -302,6 +307,7 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
     keccak_f1600(A);
     memcpy(out, A, 32);
 }
+}  // namespace
 
 char* aiml_hash_keccak256(const char* s) {
     uint8_t digest[32];
@@ -360,6 +366,7 @@ char* aiml_hash_hmac_sha512(const char* key, const char* msg) { return hmac_hex(
  * via decref — unlike to_hex()/malloc, which leaks for non-refcounted returns. */
 
 // Refcounted lowercase-hex of `len` bytes.
+namespace {
 static char* to_hex_rc(const uint8_t* bytes, size_t len) {
     char* const s = aiml_str_alloc(len * 2);          // payload len*2 (+ NUL, refcount=1)
     if (s == nullptr) { return nullptr; }
@@ -371,6 +378,7 @@ static char* to_hex_rc(const uint8_t* bytes, size_t len) {
     s[len * 2] = '\0';
     return s;
 }
+}  // namespace
 
 // PBKDF2-HMAC-SHA256(password, salt, iterations) → 32-byte key, hex (64 chars).
 // A deliberately slow password hash; pair with a per-user random salt (hash.random_hex).

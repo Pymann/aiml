@@ -28,6 +28,7 @@ static int32_t is_flag(const char* s) {
     return 1;
 }
 
+namespace {
 static void fail_value(const char* arg, const char* what, const char* got) {
     if (got != nullptr) {
         fprintf(stderr, "InvalidArgumentException: flag '%s' expects %s, got '%s'\n", arg, what, got);
@@ -103,6 +104,7 @@ static void set_uint(char* field, int32_t code, unsigned long long v) {
 static void* list_of(char* field, int32_t code) {
     return code == ARG_LIST_HANDLE ? *reinterpret_cast<void**>(field) : static_cast<void*>(field);
 }
+}  // namespace
 
 void aiml_arg_dump_impl(void*        struct_ptr,
                         const char** names,

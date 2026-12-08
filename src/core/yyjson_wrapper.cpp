@@ -17,6 +17,7 @@
 // ── Internal types ────────────────────────────────────────────────────────────
 
 // Writer context: stack-based JSON builder
+namespace {
 struct aiml_jw_t {
     yyjson_mut_doc* doc;
     // Stack of current containers: objects or arrays
@@ -137,6 +138,7 @@ static std::string aiml_pretty_json_cpp(const char* json, const char* indent, co
     }
     return out;
 }
+}  // namespace
 
 // ── Write API ─────────────────────────────────────────────────────────────────
 

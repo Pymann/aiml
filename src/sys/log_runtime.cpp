@@ -13,6 +13,7 @@
 
 /* ── Internal state ──────────────────────────────────────────────────────── */
 
+namespace {
 enum LogLevel : int {
     LVL_VERBOSE = 0,
     LVL_DEBUG   = 1,
@@ -95,6 +96,7 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
 static inline void log_filtered(int32_t lvl, const char* msg, const char* loc) {
     if (lvl >= g_threshold) { emit(lvl, msg, loc); }
 }
+}  // namespace
 
 extern "C" void aiml_log_verbose(const char* msg, const char* loc)    { log_filtered(LVL_VERBOSE, msg, loc); }
 extern "C" void aiml_log_debug(const char* msg, const char* loc)      { log_filtered(LVL_DEBUG,   msg, loc); }
@@ -210,7 +212,9 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
 
 /* ── spec/22: Nachricht des letzten Wurfs ────────────────────────────────── */
 
+namespace {
 static thread_local std::string g_last_thrown_msg;
+}  // namespace
 
 extern "C" void aiml_note_thrown_message(const char* msg) {
     g_last_thrown_msg = msg != nullptr ? msg : "";

@@ -82,8 +82,10 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
 
 // A lock id is the descriptor holding the flock; only ids handed out here can be unlocked
 // (an arbitrary number must not close somebody else's descriptor).
+namespace {
 static std::mutex g_lock_mtx;
 static std::set<int> g_locks;
+}  // namespace
 
 extern "C" int32_t aiml_io_lock(const char* p) {
     if (p == nullptr || *p == 0) { return -1; }

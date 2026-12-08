@@ -14,6 +14,7 @@
 
 // ── Internal structs ─────────────────────────────────────────────────────────
 
+namespace {
 struct AimlSocket {
     int32_t fd;
     int32_t timeout_ms; // 0 = blocking; >0 = connect/recv/send timeout in ms
@@ -42,6 +43,7 @@ static int32_t send_all(int32_t fd, const char* buf, int32_t len) {
     }
     return sent;
 }
+}  // namespace
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
