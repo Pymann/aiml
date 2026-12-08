@@ -782,7 +782,7 @@ void aiml_ui_init(void) {
     glBindBuffer(GL_ARRAY_BUFFER, g_ui->vbo);
     for (int i = 0; i < 6; i++) glEnableVertexAttribArray(i);
     /* 0: pos (vec2 float) */
-    glVertexAttribPointer(0, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), static_cast<void*>(offsetof(UiVertex, x)));
+    glVertexAttribPointer(0, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), reinterpret_cast<void*>(offsetof(UiVertex, x)));
     /* 1: uv  (vec2 float) */
     glVertexAttribPointer(1, 2, GL_FLOAT,         GL_FALSE, sizeof(UiVertex), reinterpret_cast<void*>(offsetof(UiVertex, u)));
     /* 2: quad size (vec2 float: qw, qh) */
