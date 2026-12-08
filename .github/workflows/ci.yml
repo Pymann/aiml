@@ -152,6 +152,11 @@ jobs:
           echo "SEED_AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
           [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
           [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
+          # aiml build fetches apt pins kontor holds via an authenticated GET
+          # (venv.cpp sends Bearer $KONTOR_TOKEN); without the token in the build
+          # env the GET is unauthenticated and a cache-less tag build reports the
+          # pin as "neither in the mirror, the archive nor kontor" (spec/68 F68-100e).
+          [ -n "${KONTOR_TOKEN:-}" ] && echo "KONTOR_TOKEN=${KONTOR_TOKEN}" >> "$GITHUB_ENV" || true
           "$seed/venv/bin/aiml" --version || true
 
       - name: Build compiler (aiml build -c exodus.json)

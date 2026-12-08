@@ -173,6 +173,8 @@ jobs:
           echo "AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
           [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
           [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
+          # aiml build's authenticated kontor GET needs the token in its env too.
+          [ -n "${KONTOR_TOKEN:-}" ] && echo "KONTOR_TOKEN=${KONTOR_TOKEN}" >> "$GITHUB_ENV" || true
 
       - name: Provision the bumped packages (aiml venv deps fetch), fix libnames
         if: steps.which.outputs.skip == 'false'
