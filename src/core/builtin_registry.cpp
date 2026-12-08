@@ -8265,6 +8265,7 @@ void registerBuiltins(CompilerContext& ctx) {
         };
         // bytes.from_hex(text) / bytes.from_string(text) / bytes.read_file(path) → buffer<u8>
         auto regStrToBuf = [](const char* aimlName, const char* cName) {
+            (void)aimlName;
             return [cName](CompilerContext& ctx, const BF& args) -> IRValue* {
                 llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
                 llvm::Value* s = args.empty() ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString(""))
@@ -8272,7 +8273,6 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (!s->getType()->isPointerTy()) s = ctx.builder.CreateGlobalString("");
                 return BytesHelp::buf(ctx, ctx.builder.CreateCall(ctx.getFunction(cName, i8p, {i8p}), {s}));
             };
-            (void)aimlName;
         };
         bns.builtinFuncs["from_hex"]    = regStrToBuf("from_hex", "aiml_bytes_from_hex");
         bns.builtinFuncs["from_string"] = regStrToBuf("from_string", "aiml_bytes_from_string");

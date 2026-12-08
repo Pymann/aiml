@@ -803,14 +803,6 @@ static void ortho(float* m, float l, float r, float b, float t) {
 
 /* ── RGBA helpers ────────────────────────────────────────────────────────── */
 
-static uint32_t rgba_to_abgr(uint32_t rgba) {
-    uint8_t r = (rgba >> 24) & 0xFF;
-    uint8_t g = (rgba >> 16) & 0xFF;
-    uint8_t b = (rgba >>  8) & 0xFF;
-    uint8_t a = (rgba      ) & 0xFF;
-    return (uint32_t)a << 24 | (uint32_t)b << 16 | (uint32_t)g << 8 | r;
-}
-
 static uint32_t color_with_alpha(uint32_t color_i32, float alpha) {
     /* color_i32 is 0xRRGGBB (no alpha channel in the input) */
     uint8_t r = (color_i32 >> 16) & 0xFF;
@@ -7545,15 +7537,6 @@ static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstanc
     }
     using cb_t = void(*)(void*);
     ((cb_t)it->second)((void*)inst);
-}
-
-static PrefabChild* find_child_mut(AimlPrefabInstance* inst, const char* name) {
-    if (!inst || !name) return nullptr;
-    auto it = inst->child_index.find(name);
-    if (it == inst->child_index.end()) return nullptr;
-    int idx = it->second;
-    if (idx < 0 || idx >= (int)inst->children.size()) return nullptr;
-    return &inst->children[idx];
 }
 
 const char* aiml_prefab_text_value(void* inst, const char* child_name) {

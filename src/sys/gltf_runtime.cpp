@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <mutex>
 #include <vector>
+#include "checked_alloc.h"
 
 extern "C" char* aiml_str_dup(const char* s);
 
@@ -73,7 +74,7 @@ static int32_t live_index(const T* elem, T* cgltf_data::*arr, cgltf_size cgltf_d
 /* ── Buffer helpers ──────────────────────────────────────────────────────── */
 
 static AimlGltfBuffer* make_buffer(uint32_t byte_count) {
-    AimlGltfBuffer* b = (AimlGltfBuffer*)malloc(sizeof(AimlGltfBuffer));
+    AimlGltfBuffer* b = (AimlGltfBuffer*)aiml_xmalloc(sizeof(AimlGltfBuffer));
     b->data       = byte_count ? (uint8_t*)malloc(byte_count) : nullptr;
     b->size       = (int32_t)byte_count;
     b->capacity   = (int32_t)byte_count;
@@ -194,18 +195,6 @@ static void mat4_identity(float* m) {
     m[0] = m[5] = m[10] = m[15] = 1.f;
 }
 
-static void mat4_mul(float* out, const float* a, const float* b) {
-    float tmp[16];
-    for (int c = 0; c < 4; ++c)
-        for (int r = 0; r < 4; ++r) {
-            float s = 0.f;
-            for (int k = 0; k < 4; ++k)
-                s += a[k*4+r] * b[c*4+k];
-            tmp[c*4+r] = s;
-        }
-    memcpy(out, tmp, 16 * sizeof(float));
-}
-
 static void node_local_matrix(const cgltf_node* n, float* m) {
     if (n->has_matrix) {
         memcpy(m, n->matrix, 16 * sizeof(float));
@@ -246,19 +235,6 @@ static void node_local_matrix(const cgltf_node* n, float* m) {
     }
 }
 
-static void node_world_matrix_impl(const cgltf_data* data,
-                                   const cgltf_node* n, float* out) {
-    float local[16];
-    node_local_matrix(n, local);
-    if (n->parent) {
-        float parent[16];
-        node_world_matrix_impl(data, n->parent, parent);
-        mat4_mul(out, parent, local);
-    } else {
-        memcpy(out, local, 16 * sizeof(float));
-    }
-}
-
 /* ── Animation sampling ──────────────────────────────────────────────────── */
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -270,7 +246,7 @@ extern "C" {
 /* ── Load / free ─────────────────────────────────────────────────────────── */
 
 void* aiml_gltf_load(const char* path) {
-    AimlGltfScene* s = (AimlGltfScene*)calloc(1, sizeof(AimlGltfScene));
+    AimlGltfScene* s = (AimlGltfScene*)aiml_xcalloc(1, sizeof(AimlGltfScene));
 
     cgltf_options opts = {};
     cgltf_result  rc   = cgltf_parse_file(&opts, path, &s->data);
@@ -365,7 +341,7 @@ void aiml_gltf_scene_images_fill(void* scene, void* list_ptr) {
     auto* lst = (AimlGltfListRaw*)list_ptr;
     if (!s || !s->data) return;
     for (cgltf_size i = 0; i < s->data->images_count; ++i) {
-        AimlGltfImageRef* ref = (AimlGltfImageRef*)malloc(sizeof(AimlGltfImageRef));
+        AimlGltfImageRef* ref = (AimlGltfImageRef*)aiml_xmalloc(sizeof(AimlGltfImageRef));
         ref->ptr  = &s->data->images[i];
         ref->data = s->data;
         list_push_ptr(lst, ref);
@@ -590,14 +566,6 @@ float aiml_gltf_mat_emissive_b(void* mat) {
     return m ? m->emissive_factor[2] : 0.f;
 }
 
-static AimlGltfTexRef* make_tex_ref(cgltf_texture* tex, cgltf_data* data) {
-    if (!tex) return nullptr;
-    AimlGltfTexRef* r = (AimlGltfTexRef*)malloc(sizeof(AimlGltfTexRef));
-    r->ptr  = tex;
-    r->data = data;
-    return r;
-}
-
 void* aiml_gltf_mat_base_color_texture(void* mat) {
     /* mat is cgltf_material*, but we need data* for tex ref creation.
      * We use a workaround: cgltf_material is owned by cgltf_data; traverse
@@ -704,7 +672,7 @@ void* aiml_gltf_tex_image(void* tex) {
     /* tex = cgltf_texture* */
     auto* t = (cgltf_texture*)tex;
     if (!t || !t->image) return nullptr;
-    AimlGltfImageRef* ref = (AimlGltfImageRef*)malloc(sizeof(AimlGltfImageRef));
+    AimlGltfImageRef* ref = (AimlGltfImageRef*)aiml_xmalloc(sizeof(AimlGltfImageRef));
     ref->ptr  = t->image;
     ref->data = nullptr; /* No scene backref from texture path — decode from URI if needed */
     return ref;

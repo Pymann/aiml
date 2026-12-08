@@ -95,7 +95,7 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
         while (p < line_end) {
             char c = src[(size_t)p];
             if (c == ' ' || c == '\t') { ++p; continue; }
-            if (c == '#') { emit(out, p, line_end - p, kTokComment); p = line_end; break; }
+            if (c == '#') { emit(out, p, line_end - p, kTokComment); break; }
             if (c == '\'' || c == '"') {
                 char q = c; int32_t st = p; ++p;
                 while (p < line_end) {

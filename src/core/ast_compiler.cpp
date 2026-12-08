@@ -747,7 +747,7 @@ void Compiler::checkFrameBlocking(Program* prog) {
     // Statement-level `- call:` CallExprs carry no own source mark; fall back to
     // the enclosing statement's node so the diagnostic points at the real line.
     YAML::Node curLoc;
-    auto pickLoc = [&](const YAML::Node& n) -> const YAML::Node& {
+    auto pickLoc = [&](const YAML::Node& n) -> YAML::Node {
         return (n.IsDefined() && n.Mark().line >= 0) ? n : curLoc;
     };
 
