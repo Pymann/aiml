@@ -95,7 +95,7 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
             if (val.find("${") != std::string::npos) return parseInterpolatedString(val);
             return std::make_unique<LiteralExpr>(val, "string");
         }
-        if (val == "true" || val == "false" || (val.length() > 0 && isdigit(val[0])) || (val.length() > 0 && val[0] == '-')) {
+        if (val == "true" || val == "false" || (val.length() > 0 && isdigit(static_cast<unsigned char>(val[0]))) || (val.length() > 0 && val[0] == '-')) {
             return std::make_unique<LiteralExpr>(val, "unknown");
         }
         return std::make_unique<VariableExpr>(val);
@@ -227,7 +227,7 @@ std::unique_ptr<Expr> parseScalarExpr(const std::string& val, const std::string&
         else return std::make_unique<LiteralExpr>(val, "string");
     } else if (val == "null" || tag == "!!null") {
         return std::make_unique<LiteralExpr>("null", "null");
-    } else if (val == "true" || val == "false" || isdigit(val[0]) || (val.length() > 0 && val[0] == '-')) {
+    } else if (val == "true" || val == "false" || isdigit(static_cast<unsigned char>(val[0])) || (val.length() > 0 && val[0] == '-')) {
         return std::make_unique<LiteralExpr>(val, "unknown");
     } else if (val.find("${") != std::string::npos) {
         return parseInterpolatedString(val);

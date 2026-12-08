@@ -1732,7 +1732,7 @@ void Compiler::compile(Program* prog) {
         // Deterministic init function name from source file path.
         std::string sanitized;
         for (char c : ctx.currentSourceFile)
-            sanitized += (std::isalnum(c) ? c : '_');
+            sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
         std::string initName = "__aiml_lib_init_" + sanitized;
 
         // Always create the lib init function (even if empty) so the linker
@@ -1763,7 +1763,7 @@ void Compiler::compile(Program* prog) {
         std::string filePrefix;
         if (!ctx.currentSourceFile.empty()) {
             for (char c : ctx.currentSourceFile)
-                filePrefix += (std::isalnum(c) ? c : '_');
+                filePrefix += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
             filePrefix += "_";
         }
         std::vector<std::tuple<DeclStmt*, llvm::GlobalVariable*, IRType*>> globalContainers;

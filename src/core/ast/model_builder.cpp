@@ -112,7 +112,7 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
         if (memberAttrIndex == 2) {
             if (tag == "!") {
                 currentInitValue = std::make_unique<LiteralExpr>(value, "string");
-            } else if (value == "true" || value == "false" || (!value.empty() && (isdigit(value[0]) || value[0] == '-'))) {
+            } else if (value == "true" || value == "false" || (!value.empty() && (isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-'))) {
                 currentInitValue = std::make_unique<LiteralExpr>(value, "unknown");
             } else {
                 currentInitValue = std::make_unique<VariableExpr>(value);

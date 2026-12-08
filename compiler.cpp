@@ -937,7 +937,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
         {
             std::string sanitized;
             for (char c : path)
-                sanitized += (std::isalnum(c) ? c : '_');
+                sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
             std::string libInitName = "__aiml_lib_init_" + sanitized;
             // A context (spec/29_2 §14a) initialises an import once, in the bundle that
             // first brought it — later bundles reach its symbols through the process.
@@ -1033,7 +1033,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                                 symName = "__lib_" + d->varName;
                             } else {
                                 std::string importSuffix;
-                                for (char c : path) importSuffix += (std::isalnum(c) ? c : '_');
+                                for (char c : path) importSuffix += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
                                 symName = "__lib_" + importSuffix + "_" + d->varName;
                             }
                             llvm::GlobalVariable* gv = ctx.module().getGlobalVariable(symName);
@@ -4073,7 +4073,7 @@ static std::string keyedObjectPath(const std::string& cacheDir,
                                    const std::string& cacheKey) {
     std::string sanitized;
     for (char c : sourcePath)
-        sanitized += (std::isalnum(c) ? c : '_');
+        sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
     return cacheDir + "/" + sanitized + "__" + cacheKey.substr(0, 32) + ".o";
 }
 
@@ -4135,7 +4135,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     if (noCache) {
         std::string sanitized;
         for (char c : path)
-            sanitized += (std::isalnum(c) ? c : '_');
+            sanitized += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
         objPath = outDir + "/" + sanitized + importExt;
     } else {
         objPath = keyedObjectPath(outDir, path, cacheKey);

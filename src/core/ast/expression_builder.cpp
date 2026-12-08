@@ -169,7 +169,7 @@ bool ExpressionBuilder::OnScalar(const std::string& value, const std::string& ta
             else args.push_back(std::make_unique<LiteralExpr>(value, "string"));
         } else if (value == "null") {
             args.push_back(std::make_unique<LiteralExpr>("null", "null"));
-        } else if (value == "true" || value == "false" || isdigit(value[0]) || (value.length() > 0 && value[0] == '-')) {
+        } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) || (value.length() > 0 && value[0] == '-')) {
              args.push_back(std::make_unique<LiteralExpr>(value, "unknown"));
         } else {
              args.push_back(std::make_unique<VariableExpr>(value));
