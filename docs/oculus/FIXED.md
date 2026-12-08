@@ -47,6 +47,26 @@ if (currentKey == "name") { node_->name = value; }
 if (depth == 0) { builder->popState(); } else { depth--; }
 ```
 
+## Vendored libraries as system headers
+
+`src/sys/audio_runtime.cpp`, `src/sys/gltf_runtime.cpp` and
+`src/core/yyjson_wrapper.cpp` include miniaudio, cgltf and yyjson through
+`*_third_party.h` wrappers with `#pragma GCC system_header` (see
+`FALSE-POSITIVES.md` §1). A quoted include found next to the including file
+cannot be made a system header from the command line (`-isystem` and
+`--system-header-prefix` do not apply to it), so the mark sits in the source.
+The vendored files are unchanged. Expected effect on the next run: the 25,862
+findings in the three headers are gone, three `OC-0363` appear.
+
+## Oculus workflow after the exodus retirement
+
+Since #54 masterv2 builds aiml with aiml; `oculus.yml` still installed exodus and
+ran `tools/ci/fetch_pinned_debs.py`, which #54 removed, so every Oculus run since
+then failed in "Fetch pinned dependencies". The workflow now seeds aiml from
+kontor like `ci.yml` and records `aiml build -c exodus.json` under Bear. The
+compilation database keeps only aiml's own translation units: the OpenSSL that
+`aiml build` compiles in `__exodus_cache/git` is left out, like `yyjson.cpp`.
+
 ## Already fixed on masterv2 (not in this branch)
 
 An earlier pass fixed 43 more `OC-0109` findings in six other AST builders

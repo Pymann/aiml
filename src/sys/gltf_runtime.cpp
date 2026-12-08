@@ -10,7 +10,7 @@
  */
 
 #define CGLTF_IMPLEMENTATION
-#include "../../src/vendor/cgltf.h"
+#include "../vendor/cgltf_third_party.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb/stb_image.h>

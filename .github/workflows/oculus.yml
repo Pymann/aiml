@@ -7,8 +7,8 @@ name: Oculus
 # How it works:
 #   1. Oculus is built from source at OCULUS_REF: the aiml v2 venv it pins comes from
 #      Kontor, the Clang shim is built against the newest stable LLVM.
-#   2. AIML is built with exodus (exodus.json, the compiler) under Bear, which
-#      records the compiler commands as compile_commands.json.
+#   2. AIML is built with aiml (`aiml build -c exodus.json`, the compiler) under Bear,
+#      which records the compiler commands as compile_commands.json.
 #   3. Oculus runs over that compilation database.
 
 on:
@@ -121,11 +121,23 @@ jobs:
           aiml build
           echo "OCULUS=$OCULUS_DIR/out/oculus/oculus" >> "$GITHUB_ENV"
 
-      # From here on the steps of AIML's own CI (ci.yml): pinned .debs, exodus, build.
+      # From here on the build steps of AIML's own CI (ci.yml): aiml builds aiml from
+      # the kontor `selfbuild-seed`; `aiml build` fetches the pinned apt packages
+      # itself (mirror -> Launchpad -> kontor) and builds the git packages (OpenSSL).
       - name: System packages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends g++ python3-venv dpkg-dev bear jq
+          sudo apt-get install -y --no-install-recommends g++ dpkg-dev patchelf bear jq
+
+      - name: apt.llvm.org when the LLVM pins need it
+        run: |
+          m=$(python3 tools/ci/llvm_bump.py current exodus.json) || { echo "no LLVM toolchain pinned"; exit 0; }
+          v=$(python3 -c "import json,sys; print(next(p['version'] for p in json.load(open('exodus.json'))['apt_packages'] if p['name'] == 'llvm-$m-dev'))")
+          if apt-cache madison "llvm-$m-dev" | grep -qF "| $v |"; then echo "llvm-$m-dev $v is in the Ubuntu mirror"; exit 0; fi
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$m main" | sudo tee /etc/apt/sources.list.d/llvm-$m.list
+          sudo apt-get update -qq
+          apt-cache madison "llvm-$m-dev" | grep -F "| $v |" || echo "llvm-$m-dev $v is not in apt.llvm.org either -- aiml build falls back to Launchpad, then kontor"
 
       - name: Restore pinned .deb cache
         uses: actions/cache/restore@v4
@@ -134,42 +146,70 @@ jobs:
           key: apt-${{ hashFiles('exodus.json', 'exodus2.json', 'exodus-test.json', 'exodus-zim.json', 'exodus-wasm-runtime.json') }}
           restore-keys: apt-
 
-      # exodus is private: see the same step in ci.yml.
-      - name: Install Exodus
+      - name: Restore OpenSSL 3.5 (git)
+        uses: actions/cache/restore@v4
+        with:
+          path: __exodus_cache/git
+          key: ossl35-git-${{ hashFiles('exodus.json', 'exodus2.json') }}
+
+      # The same seed as ci.yml: kontor's selfbuild-seed (checked against its
+      # sha256), else the newest v2 release.
+      - name: Seed aiml from kontor
         env:
-          EXODUS_READ_TOKEN: ${{ secrets.GH_TOKEN }}
+          KONTOR_URL: ${{ secrets.KONTOR_URL }}
+          KONTOR_TOKEN: ${{ secrets.KONTOR_TOKEN }}
+          KONTOR_CA: ${{ secrets.KONTOR_CA }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "${EXODUS_READ_TOKEN:-}" ]; then
-            echo "::error::The GH_TOKEN secret is missing (or not given to this run, e.g. a pull request from a fork) -- exodus is private and cannot be installed without it."
-            exit 1
+          set -euo pipefail
+          seed="$RUNNER_TEMP/seed"; mkdir -p "$seed"; ok=
+          if [ -n "${KONTOR_URL:-}" ] && [ -n "${KONTOR_CA:-}" ]; then
+            printf '%s\n' "$KONTOR_CA" > "$seed/ca.pem"
+            auth=(); [ -n "${KONTOR_TOKEN:-}" ] && auth=(-H "Authorization: Bearer ${KONTOR_TOKEN}")
+            if curl -fsS --retry 3 --max-time 1800 --cacert "$seed/ca.pem" "${auth[@]}" \
+                 -D "$seed/head" -o "$seed/bundle.tgz" \
+                 "${KONTOR_URL%/}/generic/aiml/selfbuild-seed/aiml-x86_64-linux.tar.gz"; then
+              want=$(tr -d '\r' < "$seed/head" | sed -n 's/^[Xx]-[Cc]hecksum-[Ss]ha256: *//p' | tail -1)
+              got=$(sha256sum "$seed/bundle.tgz" | cut -d' ' -f1)
+              if [ "$want" = "$got" ]; then
+                mkdir -p "$seed/venv"; tar -xzf "$seed/bundle.tgz" -C "$seed/venv"
+                [ -x "$seed/venv/bin/aiml" ] && ok=1 && echo "seed: kontor selfbuild-seed (sha256 $got)"
+              else
+                echo "::warning::seed bundle sha256 $got != kontor $want"
+              fi
+            fi
           fi
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="url.https://x-access-token:${EXODUS_READ_TOKEN}@github.com/Pymann/exodus.insteadOf"
-          export GIT_CONFIG_VALUE_0="https://github.com/Pymann/exodus"
-          python3 -m venv "$RUNNER_TEMP/exvenv"
-          "$RUNNER_TEMP/exvenv/bin/pip" install -q "git+https://github.com/Pymann/exodus.git"
-          "$RUNNER_TEMP/exvenv/bin/exodus" --help > /dev/null
-          echo "$RUNNER_TEMP/exvenv/bin" >> "$GITHUB_PATH"
+          if [ -z "$ok" ]; then
+            echo "kontor seed unavailable -- falling back to the newest v2 GitHub release"
+            tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq '[.[]|select(.tag_name|startswith("v2."))][0].tag_name')
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*-linux-x86_64.tar.gz' -O "$seed/bundle.tgz"
+            mkdir -p "$seed/venv"; tar -xzf "$seed/bundle.tgz" -C "$seed/venv" --strip-components=1
+          fi
+          test -x "$seed/venv/bin/aiml"
+          echo "SEED_AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
+          [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
+          [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
+          "$seed/venv/bin/aiml" --version || true
 
-      - name: Fetch pinned dependencies
-        run: python3 tools/ci/fetch_pinned_debs.py exodus.json
-
-      - name: Exodus package setup
-        run: exodus pkg install
-
-      # Bear records every compiler call of the build.  The vendored yyjson.cpp is
-      # third-party code (THIRD_PARTY.md) and is left out of the analysis.
-      # The headers of the pinned packages in __exodus_cache are third-party code:
-      # -I becomes -isystem, so that Clang takes them as system headers and Oculus
-      # neither checks nor reports them.
+      # Bear records every compiler call of the build.  Only AIML's own sources are
+      # analysed: the git packages `aiml build` compiles (OpenSSL in __exodus_cache)
+      # and the vendored yyjson.cpp are third-party code (THIRD_PARTY.md) and are
+      # left out.  The headers of the pinned packages in __exodus_cache are
+      # third-party code too: -I becomes -isystem, so that Clang takes them as system
+      # headers and Oculus neither checks nor reports them.  The vendored
+      # single-header libraries are included through *_third_party.h wrappers that
+      # mark them as system headers in the source itself.
       - name: Build AIML and record compile_commands.json
         run: |
           set -eu
           db="$RUNNER_TEMP/compdb"
           mkdir -p "$db"
-          bear --output "$db/all.json" -- exodus build -c exodus.json -j "$(nproc)"
-          jq '[.[] | select(.file | endswith("src/core/yyjson.cpp") | not)
+          # AIML_VENV and AIML name the venv Oculus was built with, not this build.
+          bear --output "$db/all.json" -- env -u AIML_VENV -u AIML "$SEED_AIML" build -c exodus.json -j "$(nproc)"
+          jq --arg root "$GITHUB_WORKSPACE/" \
+             '[.[] | (if (.file | startswith("/")) then .file else .directory + "/" + .file end) as $f
+                   | select(($f | startswith($root)) and ($f | contains("/__exodus_cache/") | not))
+                   | select(.file | endswith("src/core/yyjson.cpp") | not)
                    | if has("arguments") then
                        .arguments as $a
                        | .arguments = [range(0; $a | length) as $i
@@ -179,7 +219,8 @@ jobs:
                      else . end
                    | if has("command") then .command |= gsub("-I ?(?<dir>[^ ]*__exodus_cache/)"; "-isystem \(.dir)") else . end]' \
               "$db/all.json" > "$db/compile_commands.json"
-          echo "$(jq length "$db/compile_commands.json") translation units"
+          echo "$(jq length "$db/all.json") compiler calls, $(jq length "$db/compile_commands.json") AIML translation units"
+          [ "$(jq length "$db/compile_commands.json")" -gt 0 ] || { echo "::error::no AIML translation unit recorded"; exit 1; }
           echo "COMPDB_DIR=$db" >> "$GITHUB_ENV"
 
       # Exit code of oculus: 0 no findings, 1 findings, 2 error (also: units that

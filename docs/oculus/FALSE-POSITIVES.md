@@ -1,20 +1,22 @@
 # Oculus findings — false positives and not-applicable rules
 
-Oculus reports contain false positives (confirmed by the user). This file records
-the categories that should **not** be treated as defects, with the reasoning, so a
-reviewer can discount them rather than re-triage 84k rows.
+This file records the categories of findings that should **not** be treated as
+defects in aiml, with the reasoning, so a reviewer can discount them rather than
+re-triage 84k rows.
 
-"False positive" is used broadly: either the tool is wrong, or the rule is a
-coding-standard deviation aiml has deliberately not adopted and that carries no
-correctness meaning.
+None of them is a false positive of Oculus itself: in every category the rule
+fires on code that really is written the way the rule describes (the Oculus
+false positives found on aiml were fixed in Oculus with tests, oculus#2 to #5).
+The categories are code aiml does not maintain (§1), rules aiml does not adopt
+(§2) and constructs that are deliberate in a compiler runtime (§3).
 
 ---
 
 ## 1. Vendored third-party single-header libraries — **25,862 findings (~31%)**
 
 Upstream libraries vendored verbatim. We do not restyle them — it would make
-upstream syncs impossible and introduce bugs for zero gain. **All findings in
-them are false positives for our purposes.**
+upstream syncs impossible and introduce bugs for zero gain. Their findings are
+not aiml's to fix.
 
 | File | Findings | Upstream |
 |------|---------:|----------|
@@ -26,8 +28,14 @@ Tell-tale markers: `OC-0081` fires on *"...via macro CGLTF_PTRFIXUP"* (cgltf's o
 pointer-fixup macro); `OC-0331` (external-linkage symbol in a header, e.g.
 `ma_version`) is miniaudio's single-header design.
 
-**Recommended:** add these paths to an Oculus suppression/baseline so they stop
-dominating the report — they are not aiml's authorship.
+**Done on this branch:** aiml's sources include the three libraries through
+wrapper headers (`src/vendor/miniaudio_third_party.h`,
+`src/vendor/cgltf_third_party.h`, `src/core/yyjson_third_party.h`) that carry
+`#pragma GCC system_header`. Clang and GCC then treat the vendored header as a
+system header, exactly like the pinned packages in `__exodus_cache` that the
+Oculus workflow already passes as `-isystem`, and Oculus neither checks nor
+reports it. The vendored files stay verbatim. Cost: one `OC-0363` (pragma) per
+wrapper, a deliberate and documented deviation.
 
 ---
 
@@ -88,7 +96,7 @@ This file is only the discount list.
 
 Of 84,652 findings, roughly:
 
-- **~31%** vendored code (§1) — hard false positives.
+- **~31%** vendored code (§1) — not aiml's code; no longer reported.
 - **~45%** subjective style not adopted by aiml (§2) — not defects.
 - **~20%** idiomatic systems/compiler constructs (§3) — not defects as a class.
 - **a low-single-digit %** genuinely worth reviewing (`ISSUES.md §4d`).
