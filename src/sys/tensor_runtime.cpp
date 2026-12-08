@@ -1399,7 +1399,7 @@ void aiml_tensor_begin_graph(void) {
     if (false) {
         const size_t arena_kb = g_arena.active ? (g_arena.peak * sizeof(float)) / 1024 : 0;
         fprintf(stderr, "[GC] #%d freed=%d(%.1fMB) collected=%d(stale=%d) live=%zu params=%zu arena_peak=%zuKB\n",
-                bg_call, freed_count, freed_bytes / (1024.0*1024.0), collected, stale,
+                bg_call, freed_count, static_cast<double>(freed_bytes) / (1024.0*1024.0), collected, stale,
                 g_all_tensors.size(), g_all_tensors.size() - collected, arena_kb);
     }
 

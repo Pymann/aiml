@@ -767,8 +767,8 @@ static inline void get_actual_pos(const AimlPrefabInstance* inst,
                                    float& ax, float& ay) {
     if (g_scene == nullptr) { ax = inst->x; ay = inst->y; return; }
     if (inst->is_relative) {
-        ax = inst->x * g_scene->screen_w;
-        ay = inst->y * g_scene->screen_h;
+        ax = inst->x * static_cast<float>(g_scene->screen_w);
+        ay = inst->y * static_cast<float>(g_scene->screen_h);
     } else if (inst->parent != nullptr) {
         /* Nested: local design coords.  The parent's render_instance already
          * folded rel_scale into g_render_scale_{x,y}; applying it again here
@@ -1368,10 +1368,10 @@ static void push_text_batch(DrawBatch& batch, AimlUIFont* font,
             const float gh = static_cast<float>((bc->y1 - bc->y0));
             const float x1 = x0 + gw;
             if (max_w > 0 && x1 > limit) { break; }
-            const float u0 = static_cast<float>(bc->x0) / font->atlas_w;
-            const float v0 = static_cast<float>(bc->y0) / font->atlas_h;
-            const float u1 = static_cast<float>(bc->x1) / font->atlas_w;
-            const float v1 = static_cast<float>(bc->y1) / font->atlas_h;
+            const float u0 = static_cast<float>(bc->x0) / static_cast<float>(font->atlas_w);
+            const float v0 = static_cast<float>(bc->y0) / static_cast<float>(font->atlas_h);
+            const float u1 = static_cast<float>(bc->x1) / static_cast<float>(font->atlas_w);
+            const float v1 = static_cast<float>(bc->y1) / static_cast<float>(font->atlas_h);
             push_quad(batch, x0, y0, gw, gh, u0, v0, u1, v1, rgba);
             x += bc->xadvance;
         }
@@ -2765,22 +2765,22 @@ static void render_instance(AimlPrefabInstance* inst) {
                 const float step_y = ny > 0 ? straight_y / static_cast<float>(ny) : fbs;
                 /* Top edge — natural orientation. */
                 for (int32_t i = 0; i < nx; ++i) {
-                    float tx = cx + R + (i + 0.5F) * step_x;
+                    float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
                     tile(tx, cy + fbs * 0.5F, 0.0F);
                 }
                 /* Bottom edge — rotated 180° so ornament faces outward. */
                 for (int32_t i = 0; i < nx; ++i) {
-                    float tx = cx + R + (i + 0.5F) * step_x;
+                    float tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
                     tile(tx, cy + ch_h - fbs * 0.5F, 180.0F);
                 }
                 /* Left edge — rotated 270° (-90°): ornament runs down the side. */
                 for (int32_t i = 0; i < ny; ++i) {
-                    float ty = cy + R + (i + 0.5F) * step_y;
+                    float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
                     tile(cx + fbs * 0.5F, ty, 270.0F);
                 }
                 /* Right edge — rotated 90°. */
                 for (int32_t i = 0; i < ny; ++i) {
-                    float ty = cy + R + (i + 0.5F) * step_y;
+                    float ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
                     tile(cx + cw - fbs * 0.5F, ty, 90.0F);
                 }
                 /* Four corner arcs — N tiles each, rotating 90°/N per step.
@@ -2807,7 +2807,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                 };
                 for (const auto& c : corners) {
                     for (int32_t k = 0; k < corner_n; ++k) {
-                        float t   = (k + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
+                        float t   = (static_cast<float>(k) + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
                         float th  = c.base_theta + t * (pi_f * 0.5F);
                         const float px  = c.ax + arc_r * cosf(th);
                         const float py  = c.ay + arc_r * sinf(th);
@@ -5934,7 +5934,7 @@ static inline void compute_popup_rect(float bx, float by, float bw, float bh,
     const float row_h = bh;
     popup_x = bx;
     popup_w = bw;
-    popup_h = row_h * visible;
+    popup_h = row_h * static_cast<float>(visible);
     float scr_h = g_scene != nullptr ? static_cast<float>(g_scene->screen_h) : 0.0F;
     /* Below the box normally. Flip above only if it truly won't fit — and
      * only if flipping up actually gives more headroom. */
@@ -6006,7 +6006,7 @@ static void render_dropdown_popups(void) {
             for (int32_t r = 0; r < visible; ++r) {
                 const int32_t idx = ch.scroll_offset + r;
                 if (idx >= static_cast<int>(opts.size())) { break; }
-                const float ry = popup_y + r * row_h;
+                const float ry = popup_y + static_cast<float>(r) * row_h;
                 const bool row_hot = (mx >= popup_x && mx < popup_x + popup_w
                              && my >= ry && my < ry + row_h);
                 const bool row_sel = (idx == ch.selected_index);
@@ -7923,8 +7923,8 @@ static void prefab_drag_follow(float mx, float my) {
     const float tgt_wx = mx - d->drag_offset_x;
     const float tgt_wy = my - d->drag_offset_y;
     if (d->is_relative && g_scene->screen_w > 0 && g_scene->screen_h > 0) {
-        d->x = tgt_wx / g_scene->screen_w;
-        d->y = tgt_wy / g_scene->screen_h;
+        d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
+        d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
     } else if (d->parent != nullptr) {
         float pwx;
         float pwy;
@@ -8055,8 +8055,8 @@ void aiml_prefab_update_drag(float mx, float my, int32_t btn_down, int32_t btn_r
         const float tgt_wx = mx - d->drag_offset_x;
         const float tgt_wy = my - d->drag_offset_y;
         if (d->is_relative && g_scene->screen_w > 0 && g_scene->screen_h > 0) {
-            d->x = tgt_wx / g_scene->screen_w;
-            d->y = tgt_wy / g_scene->screen_h;
+            d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
+            d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
         } else if (d->parent != nullptr) {
             float pwx;
             float pwy;
