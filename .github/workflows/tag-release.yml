@@ -1,0 +1,133 @@
+name: Tag release
+
+# Sets the next release tag on master (line 1, v1.*) and/or masterv2 (line 2, v2.*) — by
+# hand, from the Actions tab ("Run workflow").  The tag push is what starts the release: ci.yml
+# runs on every v* tag, builds, tests everything and publishes the release.
+#
+# The tags are pushed with the GH_TOKEN repository secret, not with the job's own token: a tag
+# pushed with GITHUB_TOKEN starts no workflow, so the release would never run.
+#
+# Every line is checked before anything is pushed (all or nothing):
+#   - the head of the branch carries no release tag yet (nothing new → refused),
+#   - the tag is the newest of its line + 1 in the last number, or the one given, which must
+#     belong to the line and be newer (tools/ci/next_tag.sh, tests/ci_tag_release/run.sh),
+#   - ci.yml has a successful run on exactly that head commit.
+#
+# Lives on the default branch (masterv2) so workflow_dispatch can find it; it still tags both lines
+# via the `lines` input (it also remains on master for history).
+
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: "Which lines to tag"
+        type: choice
+        options: [both, master, masterv2]
+        default: both
+      v1_tag:
+        description: "Tag for master, e.g. v1.0.3.0 (empty = the next one)"
+        required: false
+        default: ""
+      v2_tag:
+        description: "Tag for masterv2, e.g. v2.0.1.0 (empty = the next one)"
+        required: false
+        default: ""
+      message:
+        description: "Release text (an annotated tag); empty = notes generated from the commits"
+        required: false
+        default: ""
+      dry_run:
+        description: "Only say which tags it would set"
+        type: boolean
+        default: false
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag master / masterv2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read    # the push goes with GH_TOKEN, see above
+      actions: read     # the CI runs of the heads
+    steps:
+      - name: The push token is there
+        env:
+          PUSH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          if [ -z "$PUSH_TOKEN" ]; then
+            echo "::error::The GH_TOKEN secret is missing -- a tag pushed with the job's own token would start no release."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINES: ${{ inputs.lines }}
+          V1_TAG: ${{ inputs.v1_tag }}
+          V2_TAG: ${{ inputs.v2_tag }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin \
+            +refs/heads/master:refs/remotes/origin/master \
+            +refs/heads/masterv2:refs/remotes/origin/masterv2
+          plan="$RUNNER_TEMP/plan.txt"; : > "$plan"
+          check_line() {   # <branch> <major> <explicit tag>
+            local branch="$1" major="$2" explicit="$3" tag head green
+            tag=$(bash tools/ci/next_tag.sh "$branch" "$major" "$explicit")
+            head=$(git rev-parse "origin/$branch")
+            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$head&status=success&per_page=1" --jq .total_count)
+            if [ "$green" -lt 1 ]; then
+              echo "::error::$branch ($head) has no successful CI run -- not tagged as $tag."
+              return 1
+            fi
+            echo "$branch $tag $head" >> "$plan"
+          }
+          case "$LINES" in
+            both)     check_line master 1 "$V1_TAG"; check_line masterv2 2 "$V2_TAG" ;;
+            master)   check_line master 1 "$V1_TAG" ;;
+            masterv2) check_line masterv2 2 "$V2_TAG" ;;
+            *) echo "::error::lines is both, master or masterv2, not '$LINES'"; exit 1 ;;
+          esac
+          {
+            echo "## Release tags"
+            echo '```'
+            cat "$plan"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$plan"
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+
+      - name: Tag and push
+        if: ${{ !inputs.dry_run }}
+        env:
+          MESSAGE: ${{ inputs.message }}
+          PLAN: ${{ steps.plan.outputs.plan }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          while read -r branch tag head; do
+            if [ -n "$MESSAGE" ]; then
+              # An annotated tag: its message becomes the release text (ci.yml, "Release").
+              git -c user.name="$ACTOR" -c user.email="$ACTOR@users.noreply.github.com" \
+                  tag -a "$tag" -m "$MESSAGE" "$head"
+            else
+              git tag "$tag" "$head"
+            fi
+          done < "$PLAN"
+          # One push for all tags: either every line gets its tag or none does.
+          refs=$(awk '{print "refs/tags/" $2}' "$PLAN")
+          git push --atomic origin $refs
+          while read -r branch tag head; do
+            echo "tagged $branch $head as $tag -- ci.yml now builds and publishes the release"
+            echo "- \`$tag\` on $branch (\`${head::7}\`): the release run starts in CI" >> "$GITHUB_STEP_SUMMARY"
+          done < "$PLAN"
