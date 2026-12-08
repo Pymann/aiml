@@ -104,7 +104,7 @@ extern "C" int32_t aiml_tls_close(void* sock) {
     if (sock == nullptr) { return -1; }
     AimlTlsSocket* const s = to_tls(sock);
     if (s->ssl != nullptr) {
-        SSL_shutdown(s->ssl);
+        static_cast<void>(SSL_shutdown(s->ssl));
         SSL_free(s->ssl);
         s->ssl = nullptr;
     }
@@ -212,8 +212,8 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
         if (!fresh || domain != ai->ai_family) {
             int32_t nfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (nfd < 0) { continue; }
-            if (::dup3(nfd, fd, O_CLOEXEC) < 0) { ::close(nfd); continue; }
-            ::close(nfd);
+            if (::dup3(nfd, fd, O_CLOEXEC) < 0) { static_cast<void>(::close(nfd)); continue; }
+            static_cast<void>(::close(nfd));
             int32_t yes = 1;
             ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
             if (s->timeout_ms > 0) {
@@ -301,11 +301,11 @@ extern "C" void* aiml_tls_accept(void* sock) {
     // ── TLS handshake on accepted connection ───────────────────────────────
     // New SSL object sharing the server's CTX (inherits cert/verify settings)
     SSL* const ssl = SSL_new(srv->ctx);
-    if (ssl == nullptr) { ::close(client_fd); return nullptr; }
+    if (ssl == nullptr) { static_cast<void>(::close(client_fd)); return nullptr; }
 
     if (SSL_set_fd(ssl, client_fd) != 1 || SSL_accept(ssl) != 1) {
         SSL_free(ssl);
-        ::close(client_fd);
+        static_cast<void>(::close(client_fd));
         return nullptr;
     }
 

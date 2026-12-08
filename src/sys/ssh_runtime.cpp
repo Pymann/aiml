@@ -136,13 +136,13 @@ void relay_command(ssh_channel chan, const char* cmd) {
     if (pid < 0) { return; }
     if (pid == 0) {
         dup2(in_p[0], 0); dup2(out_p[1], 1); dup2(err_p[1], 2);
-        close(in_p[0]); close(in_p[1]);
-        close(out_p[0]); close(out_p[1]);
-        close(err_p[0]); close(err_p[1]);
+        static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
+        static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
+        static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
         execl("/bin/sh", "sh", "-c", cmd, static_cast<char*>(nullptr));
         _exit(127);
     }
-    close(in_p[0]); close(out_p[1]); close(err_p[1]);
+    static_cast<void>(close(in_p[0])); static_cast<void>(close(out_p[1])); static_cast<void>(close(err_p[1]));
 
     bool child_in_open = true;
     bool reaped = false;
@@ -152,7 +152,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
         /* Kanal → Kind */
         const int32_t cin = ssh_channel_poll_timeout(chan, 20, 0);
         if (cin == SSH_EOF) {
-            if (child_in_open) { close(in_p[1]); child_in_open = false; }
+            if (child_in_open) { static_cast<void>(close(in_p[1])); child_in_open = false; }
         } else if (cin > 0) {
             const int32_t want = cin > (int)sizeof(buf) ? (int)sizeof(buf) : cin;
             const int32_t got = ssh_channel_read(chan, buf, static_cast<uint32_t>(want), 0);
@@ -220,8 +220,8 @@ void relay_command(ssh_channel chan, const char* cmd) {
         }
     }
 
-    if (child_in_open) { close(in_p[1]); }
-    close(out_p[0]); close(err_p[0]);
+    if (child_in_open) { static_cast<void>(close(in_p[1])); }
+    static_cast<void>(close(out_p[0])); static_cast<void>(close(err_p[0]));
     ssh_channel_send_eof(chan);
     ssh_channel_close(chan);
 }

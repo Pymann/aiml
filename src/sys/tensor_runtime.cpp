@@ -103,7 +103,7 @@ static thread_local TensorArena g_arena = {nullptr, 0, 0, 0, 0, false};
 
 static void arena_init(size_t megabytes) {
     if (g_arena.base != nullptr) {
-        munmap(g_arena.base, g_arena.mmap_bytes);
+        static_cast<void>(munmap(g_arena.base, g_arena.mmap_bytes));
         g_arena.base = nullptr;
         g_arena.mmap_bytes = 0;
     }
@@ -156,7 +156,7 @@ static void arena_reset() {
 // glibc's malloc heap retention.
 void aiml_tensor_arena_free() {
     if (g_arena.base != nullptr) {
-        munmap(g_arena.base, g_arena.mmap_bytes);
+        static_cast<void>(munmap(g_arena.base, g_arena.mmap_bytes));
         g_arena.base = nullptr;
         g_arena.capacity = 0;
         g_arena.offset = 0;

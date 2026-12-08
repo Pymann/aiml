@@ -23,6 +23,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unistd.h>
 #include <mutex>
 #include <cstdio>
 #include <cstdlib>
@@ -266,7 +267,7 @@ static void load_locked_unsafe() {
         if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
         g_storage_map()[line] = val;
     }
-    fclose(f);
+    static_cast<void>(fclose(f));
 }
 
 static void persist_locked_unsafe() {
@@ -283,8 +284,17 @@ static void persist_locked_unsafe() {
             kv.first.find('\n') != std::string::npos) { continue; }
         fprintf(f, "%s\t%s\n", kv.first.c_str(), kv.second.c_str());
     }
-    fclose(f);
-    rename(tmp.c_str(), p.c_str());
+    // Only a completely written file replaces the old one: after a failed write
+    // (full disk) the old contents stay instead of a truncated copy.
+    const bool write_failed = ferror(f) != 0;
+    if (fclose(f) != 0 || write_failed) {
+        fprintf(stderr, "[storage] cannot write %s; keeping %s\n", tmp.c_str(), p.c_str());
+        static_cast<void>(unlink(tmp.c_str()));
+        return;
+    }
+    if (rename(tmp.c_str(), p.c_str()) != 0) {
+        fprintf(stderr, "[storage] cannot replace %s\n", p.c_str());
+    }
 }
 
 // spec/71 §3: a missing key yields the zero value of string — the null pointer.

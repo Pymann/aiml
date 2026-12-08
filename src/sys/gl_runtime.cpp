@@ -206,7 +206,7 @@ static char* read_file(const char* path) {
     rewind(f);
     char* const buf = static_cast<char*>(malloc(sz + 1));
     if (buf != nullptr) { fread(buf, 1, sz, f); buf[sz] = '\0'; }
-    fclose(f);
+    static_cast<void>(fclose(f));
     return buf;
 }
 
@@ -644,10 +644,10 @@ void* aiml_gl_load_texture(const char* path) {
     fseek(fp, 0, SEEK_END);
     const long flen = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    if (flen <= 0) { fclose(fp); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
+    if (flen <= 0) { static_cast<void>(fclose(fp)); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
     std::vector<uint8_t> bytes(static_cast<size_t>(flen));
     const size_t rd = fread(bytes.data(), 1, static_cast<size_t>(flen), fp);
-    fclose(fp);
+    static_cast<void>(fclose(fp));
     if (rd != static_cast<size_t>(flen)) { fprintf(stderr, "[aiml_gl] load_texture: read failed %s\n", path); return nullptr; }
 
     const bool is_webp = (flen >= 12 &&

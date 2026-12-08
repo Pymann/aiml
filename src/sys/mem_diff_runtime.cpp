@@ -319,7 +319,7 @@ extern "C" long long aiml_memdiff_dump(void) {
 #else
         // Native with an endpoint configured but no emscripten fetch: fall back to the local file so
         // data is never silently lost. (Native servers normally configure a file, not an endpoint.)
-        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { fwrite(txt.data(), 1, txt.size(), f); fclose(f); } }
+        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { fwrite(txt.data(), 1, txt.size(), f); static_cast<void>(fclose(f)); } }
 #endif
     } else {
         const char* const path = out_file_cached();
@@ -327,7 +327,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         if (out == nullptr) { out = stderr; }
         fwrite(txt.data(), 1, txt.size(), out);
         fflush(out);
-        if (out != stderr) { fclose(out); }
+        if (out != stderr) { static_cast<void>(fclose(out)); }
     }
     g_last_dump = now;
     return total;

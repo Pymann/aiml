@@ -70,7 +70,7 @@ static AimlCompressBuffer* inflate_all(const uint8_t* comp, int32_t comp_size, i
         if (static_cast<int32_t>(zs.total_out) >= out_size) {
             const int32_t new_size = out_size * 2;
             uint8_t* const tmp = static_cast<uint8_t*>(realloc(out, static_cast<size_t>(new_size)));
-            if (tmp == nullptr) { inflateEnd(&zs); free(out); return nullptr; }
+            if (tmp == nullptr) { static_cast<void>(inflateEnd(&zs)); free(out); return nullptr; }
             out      = tmp;
             out_size = new_size;
         }
@@ -80,7 +80,7 @@ static AimlCompressBuffer* inflate_all(const uint8_t* comp, int32_t comp_size, i
     } while (rc == Z_OK);
 
     const int32_t used = static_cast<int32_t>(zs.total_out);
-    inflateEnd(&zs);
+    static_cast<void>(inflateEnd(&zs));
 
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, used);
@@ -107,7 +107,7 @@ AimlCompressBuffer* aiml_compress_gzip(const char* data, int32_t len, int32_t le
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
     const int32_t rc = deflate(&zs, Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
@@ -142,7 +142,7 @@ AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int32_t
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
     const int32_t rc = deflate(&zs, Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
@@ -175,7 +175,7 @@ AimlCompressBuffer* aiml_compress_zlib(const char* data, int32_t len, int32_t le
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
     const int32_t rc = deflate(&zs, Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     if (rc != Z_STREAM_END) { free(out); return nullptr; }
     return make_cbuf(out, static_cast<int32_t>(zs.total_out));
 }
@@ -387,7 +387,7 @@ static void collect_entries(const char* base_root, const char* rel,
             }
             collect_entries(base_root, child, dirs, files);
         }
-        closedir(d);
+        static_cast<void>(closedir(d));
     } else if (S_ISREG(st.st_mode)) {
         if (rel != nullptr && rel[0]) { sv_push(files, rel); }
     } else {
@@ -452,7 +452,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             gzwrite(gz, buf, static_cast<unsigned>(n));
             total += n;
         }
-        fclose(f);
+        static_cast<void>(fclose(f));
         const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
         if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
 
@@ -492,7 +492,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
                 gzwrite(gz, buf, static_cast<unsigned>(n));
                 total += n;
             }
-            fclose(f);
+            static_cast<void>(fclose(f));
             const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
             if (pad > 0) { gzwrite(gz, zero_block, static_cast<unsigned>(pad)); }
         }
@@ -566,7 +566,7 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
             // No other case.
         }
     }
-    closedir(d);
+    static_cast<void>(closedir(d));
 }
 
 int32_t aiml_compress_zip(const char* src, const char* dst) {
@@ -618,6 +618,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
     zip_t* const za = zip_open(src, ZIP_RDONLY, &err);
     if (za == nullptr) { return -2; }
 
+    bool write_failed = false;
     const zip_int64_t count = zip_get_num_entries(za, 0);
     for (zip_int64_t i = 0; i < count; i++) {
         zip_stat_t st;
@@ -644,20 +645,23 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
             if (zf == nullptr) { continue; }
 
             FILE* const f = fopen(out_path, "wb");
-            if (f != nullptr) {
+            if (f == nullptr) {
+                write_failed = true;
+            } else {
                 char buf[65536];
                 zip_int64_t n{};
                 while ((n = zip_fread(zf, buf, sizeof(buf))) > 0) {
-                    fwrite(buf, 1, static_cast<size_t>(n), f);
+                    if (fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
                 }
-                fclose(f);
+                if (n < 0) { write_failed = true; }
+                if (fclose(f) != 0) { write_failed = true; }
             }
-            zip_fclose(zf);
+            static_cast<void>(zip_fclose(zf));
         }
     }
 
-    zip_close(za);
-    return 0;
+    static_cast<void>(zip_close(za));
+    return write_failed ? -3 : 0;
 }
 
 /* ── Archive traversal ──────────────────────────────────────────────────── */

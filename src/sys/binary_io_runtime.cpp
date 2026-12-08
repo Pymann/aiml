@@ -24,7 +24,7 @@ extern "C" void* aiml_io_open_binary(const char* path) {
 }
 
 extern "C" void aiml_io_close(void* f) {
-    if (f != nullptr) { fclose(static_cast<FILE*>(f)); }
+    if (f != nullptr) { static_cast<void>(fclose(static_cast<FILE*>(f))); }
 }
 
 /* ── zeilenweise lesen ────────────────────────────────────────────────────── */

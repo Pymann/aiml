@@ -7471,7 +7471,7 @@ static std::string read_text_file(const char* path) {
     fseek(f, 0, SEEK_SET);
     std::string s; s.resize(static_cast<size_t>(n));
     if (n > 0) { (void)fread(&s[0], 1, static_cast<size_t>(n), f); }
-    fclose(f);
+    static_cast<void>(fclose(f));
     return s;
 }
 

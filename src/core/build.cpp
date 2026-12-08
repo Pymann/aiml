@@ -235,7 +235,7 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     posix_spawn_file_actions_init(&fa);
     int32_t fds[2] = {-1, -1};
     if (out != nullptr) {
-        if (pipe(fds) != 0) { posix_spawn_file_actions_destroy(&fa); return 127; }
+        if (pipe(fds) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
         posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
         posix_spawn_file_actions_addclose(&fa, fds[0]);
         posix_spawn_file_actions_addclose(&fa, fds[1]);
@@ -247,22 +247,22 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     if (!cwd.empty()) {
         std::error_code ec;
         oldCwd = fs::current_path(ec).string();
-        if (chdir(cwd.c_str()) != 0) { posix_spawn_file_actions_destroy(&fa); return 127; }
+        if (chdir(cwd.c_str()) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
     }
     pid_t pid = 0;
     const int32_t rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
     if (!oldCwd.empty() && chdir(oldCwd.c_str()) != 0) {}
-    posix_spawn_file_actions_destroy(&fa);
-    if (out != nullptr) { close(fds[1]); }
+    static_cast<void>(posix_spawn_file_actions_destroy(&fa));
+    if (out != nullptr) { static_cast<void>(close(fds[1])); }
     if (rc != 0) {
-        if (out != nullptr) { close(fds[0]); }
+        if (out != nullptr) { static_cast<void>(close(fds[0])); }
         return 127;
     }
     if (out != nullptr) {
         char buf[4096];
         ssize_t n{};
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
-        close(fds[0]);
+        static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}

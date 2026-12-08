@@ -176,15 +176,15 @@ void* aiml_bytes_read_file(const char* path) {
     if (path == nullptr) { return make_hdr(nullptr, 0); }
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return make_hdr(nullptr, 0); }
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return make_hdr(nullptr, 0); }
+    if (fseek(f, 0, SEEK_END) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     const long len = ftell(f);
-    if (len < 0 || len > INT32_MAX) { fclose(f); return make_hdr(nullptr, 0); }
+    if (len < 0 || len > INT32_MAX) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     fseek(f, 0, SEEK_SET);
     BufHdr* const h = make_hdr(nullptr, len);
     if (h != nullptr && h->data && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
         free(h->data); h->data = nullptr; h->size = h->capacity = h->write_idx = 0;
     }
-    fclose(f);
+    static_cast<void>(fclose(f));
     return h;
 }
 
@@ -234,7 +234,7 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
         if (zs.avail_in == 0 && zs.avail_out != 0) { rc = Z_DATA_ERROR; break; }  // truncated
     }
     const int64_t consumed = static_cast<int64_t>(zs.total_in);
-    inflateEnd(&zs);
+    static_cast<void>(inflateEnd(&zs));
     if (out == nullptr || rc != Z_STREAM_END) { free(out); return make_hdr(nullptr, 0); }
     g_zlib_consumed = consumed;
     return adopt_hdr(out, static_cast<int64_t>(used));
@@ -451,11 +451,11 @@ void* aiml_bytes_file_slice(const char* path, int64_t off, int64_t len) {
     if (path == nullptr || off < 0 || len < 0 || len > INT32_MAX) { return make_hdr(nullptr, 0); }
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return make_hdr(nullptr, 0); }
-    if (fseeko(f, static_cast<off_t>(off), SEEK_SET) != 0) { fclose(f); return make_hdr(nullptr, 0); }
+    if (fseeko(f, static_cast<off_t>(off), SEEK_SET) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     uint8_t* const out = static_cast<uint8_t*>(malloc(len != 0 ? static_cast<size_t>(len) : 1));
-    if (out == nullptr) { fclose(f); return make_hdr(nullptr, 0); }
+    if (out == nullptr) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     const size_t got = len != 0 ? fread(out, 1, static_cast<size_t>(len), f) : 0;
-    fclose(f);
+    static_cast<void>(fclose(f));
     return adopt_hdr(out, static_cast<int64_t>(got));
 }
 
@@ -464,9 +464,9 @@ int64_t aiml_bytes_copy_range(const char* src, int64_t off, int64_t len, const c
     if (src == nullptr || dst == nullptr || off < 0) { return -1; }
     FILE* const in = fopen(src, "rb");
     if (in == nullptr) { return -1; }
-    if (fseeko(in, static_cast<off_t>(off), SEEK_SET) != 0) { fclose(in); return -1; }
+    if (fseeko(in, static_cast<off_t>(off), SEEK_SET) != 0) { static_cast<void>(fclose(in)); return -1; }
     FILE* const out = fopen(dst, "ab");
-    if (out == nullptr) { fclose(in); return -1; }
+    if (out == nullptr) { static_cast<void>(fclose(in)); return -1; }
     static thread_local std::vector<uint8_t> chunk(1 << 16);
     int64_t done = 0;
     bool bad = false;
@@ -478,7 +478,7 @@ int64_t aiml_bytes_copy_range(const char* src, int64_t off, int64_t len, const c
         if (fwrite(chunk.data(), 1, got, out) != got) { bad = true; break; }
         done += static_cast<int64_t>(got);
     }
-    fclose(in);
+    static_cast<void>(fclose(in));
     if (fclose(out) != 0) { bad = true; }
     return bad ? -1 : done;
 }
@@ -490,10 +490,10 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
     FILE* const in = fopen(src, "rb");
     if (in == nullptr) { return -1; }
     FILE* const out = fopen(dst, "wb");
-    if (out == nullptr) { fclose(in); return -1; }
+    if (out == nullptr) { static_cast<void>(fclose(in)); return -1; }
     z_stream zs{};
     if (level < 0 || level > 9) { level = 6; }
-    if (deflateInit2(&zs, level, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { fclose(in); fclose(out); return -1; }
+    if (deflateInit2(&zs, level, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1; }
     gz_header hdr{};
     hdr.os = 3;   // Unix, independent of the host
     deflateSetHeader(&zs, &hdr);
@@ -517,8 +517,8 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
             total += static_cast<int64_t>(have);
         } while (zs.avail_out == 0);
     } while (!bad && flush != Z_FINISH);
-    deflateEnd(&zs);
-    fclose(in);
+    static_cast<void>(deflateEnd(&zs));
+    static_cast<void>(fclose(in));
     if (fclose(out) != 0) { bad = true; }
     return bad ? -1 : total;
 }
@@ -529,9 +529,9 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
     FILE* const in = fopen(src, "rb");
     if (in == nullptr) { return -1; }
     FILE* const out = fopen(dst, "wb");
-    if (out == nullptr) { fclose(in); return -1; }
+    if (out == nullptr) { static_cast<void>(fclose(in)); return -1; }
     z_stream zs{};
-    if (inflateInit2(&zs, 15 + 32) != Z_OK) { fclose(in); fclose(out); return -1; }
+    if (inflateInit2(&zs, 15 + 32) != Z_OK) { static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1; }
     std::vector<uint8_t> ibuf(1 << 16);
     std::vector<uint8_t> obuf(1 << 16);
     int64_t total = 0;
@@ -561,8 +561,8 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
             }
         }
     }
-    inflateEnd(&zs);
-    fclose(in);
+    static_cast<void>(inflateEnd(&zs));
+    static_cast<void>(fclose(in));
     if (fclose(out) != 0) { bad = true; }
     return bad ? -1 : total;
 }

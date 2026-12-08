@@ -45,10 +45,10 @@ extern "C" void aiml_chan_release(void* ch) {
     if (ch == nullptr) { return; }
     auto* const c = static_cast<AimlChanBlock*>(ch);
     if (__atomic_fetch_sub(&c->rc, 1, __ATOMIC_ACQ_REL) != 1) { return; }
-    pthread_mutex_destroy(reinterpret_cast<pthread_mutex_t*>(c->mutex));
-    pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_put));
-    pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_get));
-    pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_taken));
+    static_cast<void>(pthread_mutex_destroy(reinterpret_cast<pthread_mutex_t*>(c->mutex)));
+    static_cast<void>(pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_put)));
+    static_cast<void>(pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_get)));
+    static_cast<void>(pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_taken)));
     free(c->buffer);
     free(c);
 }

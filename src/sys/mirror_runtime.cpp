@@ -134,7 +134,7 @@ static void aiml_install_crash_handler() {
     struct sigaction sa = {};
     sa.sa_sigaction = aiml_crash_handler;
     sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
-    sigemptyset(&sa.sa_mask);
+    static_cast<void>(sigemptyset(&sa.sa_mask));
     sigaction(SIGSEGV, &sa, nullptr);
     sigaction(SIGABRT, &sa, nullptr);
     sigaction(SIGBUS,  &sa, nullptr);
@@ -1013,7 +1013,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
         ev->peer_id = peer->id;
         s->event_queue.push(ev);
         if (peer->transport.type == MT_TCP && peer->transport.tcp_fd >= 0) {
-            close(peer->transport.tcp_fd);
+            static_cast<void>(close(peer->transport.tcp_fd));
         }
         else if (peer->transport.ws_ptr) {
             aiml_ws_close(peer->transport.ws_ptr);
@@ -1066,7 +1066,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 a6.sin6_addr   = in6addr_any;
                 a6.sin6_port   = htons(static_cast<uint16_t>(pu.port));
                 if (bind(srv, reinterpret_cast<struct sockaddr*>(&a6), sizeof(a6)) < 0 || listen(srv, 16) < 0) {
-                    close(srv); srv = -1;   /* no IPv6 here → IPv4 candidate below */
+                    static_cast<void>(close(srv)); srv = -1;   /* no IPv6 here → IPv4 candidate below */
                 }
             }
         }
@@ -1086,7 +1086,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 int32_t opt = 1;
                 setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
                 if (bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && listen(cand, 16) == 0) { srv = cand; }
-                else { close(cand); }
+                else { static_cast<void>(close(cand)); }
             }
             freeaddrinfo(res);
         }
@@ -1176,16 +1176,16 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
             if (cand < 0) { continue; }
             tcp_set_nonblocking(cand);
             if (connect(cand, ai->ai_addr, ai->ai_addrlen) != 0 && errno != EINPROGRESS) {
-                close(cand); continue;
+                static_cast<void>(close(cand)); continue;
             }
             fd_set wfds; FD_ZERO(&wfds); FD_SET(cand, &wfds);
             struct timeval tv;
             tv.tv_sec  = per_ms / 1000;
             tv.tv_usec = (per_ms % 1000) * 1000;
-            if (select(cand + 1, nullptr, &wfds, nullptr, &tv) <= 0) { close(cand); continue; }
+            if (select(cand + 1, nullptr, &wfds, nullptr, &tv) <= 0) { static_cast<void>(close(cand)); continue; }
             int32_t err = 0; socklen_t errlen = sizeof(err);
             getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen);
-            if (err != 0) { close(cand); continue; }
+            if (err != 0) { static_cast<void>(close(cand)); continue; }
             fd = cand;
         }
         freeaddrinfo(res);
@@ -1229,7 +1229,7 @@ void aiml_mirror_session_close(void* session) {
     /* Close all peers */
     for (auto* peer : s->peers) {
         if (peer->transport.type == MT_TCP && peer->transport.tcp_fd >= 0) {
-            close(peer->transport.tcp_fd);
+            static_cast<void>(close(peer->transport.tcp_fd));
         }
         else if (peer->transport.ws_ptr) {
             aiml_ws_close(peer->transport.ws_ptr);
@@ -1240,7 +1240,7 @@ void aiml_mirror_session_close(void* session) {
     /* Close listener */
     if (s->is_host) {
         if (s->listener.type == MT_TCP && s->listener.tcp_fd >= 0) {
-            close(s->listener.tcp_fd);
+            static_cast<void>(close(s->listener.tcp_fd));
         }
         else if (s->listener.ws_ptr) {
             aiml_ws_close(s->listener.ws_ptr);

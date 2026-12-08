@@ -200,11 +200,11 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
     if (out != nullptr && pipe(fds) != 0) { return -1; }
     const pid_t pid = fork();
     if (pid < 0) {
-        if (out != nullptr) { close(fds[0]); close(fds[1]); }
+        if (out != nullptr) { static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
         return -1;
     }
     if (pid == 0) {
-        if (out != nullptr) { dup2(fds[1], 1); close(fds[0]); close(fds[1]); }
+        if (out != nullptr) { dup2(fds[1], 1); static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
         if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
         for (const std::string& kv : envAdd) {
             const size_t eq = kv.find('=');
@@ -220,11 +220,11 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
         _exit(127);
     }
     if (out != nullptr) {
-        close(fds[1]);
+        static_cast<void>(close(fds[1]));
         char buf[4096];
         ssize_t n{};
         while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
-        close(fds[0]);
+        static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
@@ -1989,7 +1989,7 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
             out.write(outBuf.data(), static_cast<std::streamsize>(outBuf.size() - zs.avail_out));
         } while (zs.avail_out == 0);
     } while (flush != Z_FINISH);
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     out.close();
     if (!out) { err = "cannot write " + dst.string(); return false; }
     return true;

@@ -268,7 +268,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
     // Sync and unmap
     if (s->mmap_ptr != nullptr && s->mmap_ptr != MAP_FAILED) {
         msync(s->mmap_ptr, s->mmap_size, MS_SYNC);
-        munmap(s->mmap_ptr, s->mmap_size);
+        static_cast<void>(munmap(s->mmap_ptr, s->mmap_size));
         s->mmap_ptr = nullptr;
     }
 
@@ -678,7 +678,7 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
         const size_t init_sz = hdr_sz + static_cast<size_t>(init_cap) * (static_cast<size_t>(elem_size) + 1);
         ftruncate(s->db_fd, static_cast<off_t>(init_sz));
         void* const ptr = mmap(nullptr, init_sz, PROT_READ | PROT_WRITE, MAP_SHARED, s->db_fd, 0);
-        if (ptr == MAP_FAILED) { close(s->db_fd); delete s; return nullptr; }
+        if (ptr == MAP_FAILED) { static_cast<void>(close(s->db_fd)); delete s; return nullptr; }
         memset(ptr, 0, init_sz);
         AimlDbHeader* const h = static_cast<AimlDbHeader*>(ptr);
         memcpy(h->magic, "AIML", 4);
@@ -733,7 +733,7 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
         struct stat ws;
         fstat(s->wal_fd, &ws);
         if (ws.st_size > 0 && !store_wal_replay(s)) {
-            close(s->wal_fd);
+            static_cast<void>(close(s->wal_fd));
             delete s;
             return nullptr;
         }
@@ -1195,7 +1195,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
         if (cand < need_size) { continue; }
         if (cand <= cur) { continue; }
         const size_t old_size = kv->wal_mmap_size;
-        munmap(kv->wal_mmap, old_size);
+        static_cast<void>(munmap(kv->wal_mmap, old_size));
         kv->wal_mmap = nullptr;
         if (ftruncate(kv->wal_fd, static_cast<off_t>(cand)) != 0) {
             // Try to restore the old mapping
@@ -1240,7 +1240,7 @@ static void kv_mmap_persist_used(AimlKv* kv) {
 // Releases the mmap (e.g. before a compaction rewrite or on kv_clear).
 static void kv_mmap_detach(AimlKv* kv) {
     if (kv->wal_mmap != nullptr) {
-        munmap(kv->wal_mmap, kv->wal_mmap_size);
+        static_cast<void>(munmap(kv->wal_mmap, kv->wal_mmap_size));
         kv->wal_mmap      = nullptr;
         kv->wal_mmap_size = 0;
     }
@@ -1429,9 +1429,9 @@ static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
     const int32_t fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
     struct stat st;
-    if (fstat(fd, &st) != 0) { close(fd); return -1; }
+    if (fstat(fd, &st) != 0) { static_cast<void>(close(fd)); return -1; }
     if (st.st_size == 0) {
-        if (!kv_wal_init_header(fd, typed, val_size)) { close(fd); return -1; }
+        if (!kv_wal_init_header(fd, typed, val_size)) { static_cast<void>(close(fd)); return -1; }
     } else {
         // spec/31 §6.10: check the header against what is requested (loud, not fatal).
         kv_wal_check_header(fd, path, typed, val_size);  // does not return on magic/version mismatch
@@ -1487,7 +1487,7 @@ static uint64_t kv_idx_fingerprint(const uint8_t* base, size_t start, size_t end
 }
 
 static void kv_idx_detach(AimlKv* kv) {
-    if (kv->idx_mmap != nullptr) { munmap(kv->idx_mmap, kv->idx_mmap_size); }
+    if (kv->idx_mmap != nullptr) { static_cast<void>(munmap(kv->idx_mmap, kv->idx_mmap_size)); }
     kv->idx_mmap      = nullptr;
     kv->idx_mmap_size = 0;
     kv->idx_entries   = nullptr;
@@ -1505,13 +1505,13 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
     int32_t fd = open(kv->idx_path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return 0; }
     struct stat st{};
-    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlKvIdxHeader)) { close(fd); return 0; }
+    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlKvIdxHeader)) { static_cast<void>(close(fd)); return 0; }
     void* m = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
+    static_cast<void>(close(fd));
     if (m == MAP_FAILED) { return 0; }
     const size_t msize = static_cast<size_t>(st.st_size);
     const AimlKvIdxHeader* const h = static_cast<const AimlKvIdxHeader*>(m);
-    auto verwerfen = [&](void) -> uint64_t { munmap(m, msize); return 0; };
+    auto verwerfen = [&](void) -> uint64_t { static_cast<void>(munmap(m, msize)); return 0; };
 
     if (memcmp(h->magic, KV_IDX_MAGIC, 8) != 0)      { return verwerfen(); }
     if (h->version != KV_IDX_VERSION)                { return verwerfen(); }
@@ -1625,7 +1625,7 @@ static bool kv_idx_write_items(
     if (fd < 0) { return false; }
 
     struct stat ws{};
-    if (fstat(kv->wal_fd, &ws) != 0) { close(fd); unlink(tmp.c_str()); return false; }
+    if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return false; }
 
     AimlKvIdxHeader h{};
     memcpy(h.magic, KV_IDX_MAGIC, 8);
@@ -1673,9 +1673,9 @@ static bool kv_idx_write_items(
         spuel(false);
     }
     spuel(true);
-    if (!ok) { close(fd); unlink(tmp.c_str()); return false; }
+    if (!ok) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return false; }
     fsync(fd);
-    close(fd);
+    static_cast<void>(close(fd));
     // Link in atomically, as the checkpoint does with the WAL: a half-written
     // dump must never stand under the name.
     if (rename(tmp.c_str(), kv->idx_path.c_str()) != 0) {
@@ -1857,7 +1857,7 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
     } else {
         kv->wal_fd = fd;
         if (!kv_mmap_attach(kv)) {
-            close(fd);
+            static_cast<void>(close(fd));
             kv->wal_fd = -1;
             delete kv;
             return nullptr;
@@ -1906,14 +1906,14 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
         _exit(1);
     }
     if (!kv_wal_init_header(temp_fd, typed, kv->val_size)) {
-        close(temp_fd); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); unlink(temp_path.c_str());
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: header write failed for '%s'\n",
             temp_path.c_str());
         _exit(1);
     }
     if (ftruncate(temp_fd, static_cast<off_t>(KV_MMAP_RESERVE_INITIAL)) != 0) {
-        close(temp_fd); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); unlink(temp_path.c_str());
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: ftruncate(temp) failed (errno=%d)\n", errno);
         _exit(1);
@@ -1923,7 +1923,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
                            MAP_SHARED | MAP_NORESERVE,
                            temp_fd, 0);
     if (temp_mmap == MAP_FAILED) {
-        close(temp_fd); unlink(temp_path.c_str());
+        static_cast<void>(close(temp_fd)); unlink(temp_path.c_str());
         fprintf(stderr,
             "[AionDB] FATAL: kv_checkpoint: mmap(temp) failed (errno=%d)\n", errno);
         _exit(1);
@@ -2002,8 +2002,8 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     fsync(temp_fd);
 
     // 6. Detach old mmap + close old fd (data fully captured in temp now)
-    if (old_mmap != nullptr) { munmap(old_mmap, old_mmap_size); }
-    if (old_fd >= 0) { close(old_fd); }
+    if (old_mmap != nullptr) { static_cast<void>(munmap(old_mmap, old_mmap_size)); }
+    if (old_fd >= 0) { static_cast<void>(close(old_fd)); }
 
     // 7. Atomic rename temp → real path
     if (rename(temp_path.c_str(), kv->wal_path.c_str()) != 0) {
@@ -2016,7 +2016,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     //    deleted) and write the new one -- spec/31 §6.2.1 writes the dump
     //    exclusively here, because this is where the offsets come into being.  Only AFTER the
     //    rename, so that fstat delivers the final inode.
-    if (old_idx_mmap != nullptr) { munmap(old_idx_mmap, old_idx_mmap_size); }
+    if (old_idx_mmap != nullptr) { static_cast<void>(munmap(old_idx_mmap, old_idx_mmap_size)); }
     if (want_dump) {
         const bool steht = kv_idx_write_items(kv, frisch);
         // Load first; only then may the overflow stay empty.  If the
@@ -2042,7 +2042,7 @@ extern "C" void aiml_db_kv_reload(void* kv_ptr) {
     if (!kv->persistent || kv->wal_path.empty()) { return; }
     // Close existing fd and reopen fresh so we see any bytes written by other processes
     kv_mmap_detach(kv);
-    if (kv->wal_fd >= 0) { close(kv->wal_fd); }
+    if (kv->wal_fd >= 0) { static_cast<void>(close(kv->wal_fd)); }
     const bool typed = (kv->ser_nodes != nullptr);
     kv->wal_fd = kv_wal_open_with_header(kv->wal_path, typed, kv->val_size);
     if (kv->wal_fd < 0) {
@@ -2113,7 +2113,7 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
     if (fd >= 0) {
         kv->wal_fd = fd;
         if (!kv_mmap_attach(kv)) {
-            close(fd);
+            static_cast<void>(close(fd));
             kv->wal_fd = -1;
             delete kv;
             return nullptr;
@@ -3360,7 +3360,7 @@ static inline uint32_t sidx_flags(bool unique, const std::string& mode) {
 }
 
 static void sidx_detach(AimlIndex* idx) {
-    if (idx->dump != nullptr) { munmap(idx->dump, idx->dump_size); }
+    if (idx->dump != nullptr) { static_cast<void>(munmap(idx->dump, idx->dump_size)); }
     idx->dump       = nullptr;
     idx->dump_size  = 0;
     idx->dvals      = nullptr;
@@ -3398,13 +3398,13 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
     int32_t fd = open(idx->path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return false; }
     struct stat st{};
-    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlSidxHeader)) { close(fd); return false; }
+    if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlSidxHeader)) { static_cast<void>(close(fd)); return false; }
     void* m = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
+    static_cast<void>(close(fd));
     if (m == MAP_FAILED) { return false; }
     const size_t msize = static_cast<size_t>(st.st_size);
     const AimlSidxHeader* const h = static_cast<const AimlSidxHeader*>(m);
-    auto verwerfen = [&](void) -> bool { munmap(m, msize); return false; };
+    auto verwerfen = [&](void) -> bool { static_cast<void>(munmap(m, msize)); return false; };
 
     if (memcmp(h->magic, KV_SIDX_MAGIC, 8) != 0) { return verwerfen(); }
     if (h->version != KV_SIDX_VERSION)           { return verwerfen(); }
@@ -3584,7 +3584,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         int32_t fd = open(tmp.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
         if (fd < 0) { return; }
         struct stat ws{};
-        if (fstat(kv->wal_fd, &ws) != 0) { close(fd); unlink(tmp.c_str()); return; }
+        if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return; }
 
         std::string buf;
         buf.reserve(1 << 20);
@@ -3645,9 +3645,9 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
             }
         }
         spuel(true);
-        if (!ok) { close(fd); unlink(tmp.c_str()); return; }
+        if (!ok) { static_cast<void>(close(fd)); unlink(tmp.c_str()); return; }
         fsync(fd);
-        close(fd);
+        static_cast<void>(close(fd));
         // Link in atomically: a half-written dump must never stand under the
         // name.
         if (rename(tmp.c_str(), pfad.c_str()) != 0) { unlink(tmp.c_str()); }

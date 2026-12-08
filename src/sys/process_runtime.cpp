@@ -137,7 +137,7 @@ void default_signals_in_child() {   // async-signal-safe
     sa.sa_handler = SIG_DFL;
     for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaction(s, &sa, nullptr); } }
     sigset_t none;
-    sigemptyset(&none);
+    static_cast<void>(sigemptyset(&none));
     sigprocmask(SIG_SETMASK, &none, nullptr);
 }
 
@@ -178,7 +178,7 @@ bool attached_status(ProcessHandle* h) {   // status file present → finished
     if (f == nullptr) { return false; }
     int32_t code = -1;
     if (fscanf(f, "%d", &code) != 1) { code = -1; }
-    fclose(f);
+    static_cast<void>(fclose(f));
     h->returncode = code;
     h->finished = true;
     return true;
@@ -243,7 +243,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     if (pipe2(report, O_CLOEXEC) != 0) { return nullptr; }
 
     const pid_t monitor = fork();
-    if (monitor < 0) { close(report[0]); close(report[1]); return nullptr; }
+    if (monitor < 0) { static_cast<void>(close(report[0])); static_cast<void>(close(report[1])); return nullptr; }
     if (monitor == 0) {
         // ── monitor: own session, keeps none of the parent's descriptors ──
         setsid();
@@ -251,17 +251,17 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         if (keep > 3) { close_range(3, keep - 1, 0); }
         close_range(keep + 1, ~0U, 0);
         const int32_t devnull = open("/dev/null", O_RDWR);
-        if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); if (devnull > 2) { close(devnull); } }
+        if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); if (devnull > 2) { static_cast<void>(close(devnull)); } }
         const pid_t job = fork();
         if (job == 0) {
             setpgid(0, 0);
             default_signals_in_child();
-            close(keep);
+            static_cast<void>(close(keep));
             const int32_t ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (ofd >= 0) { dup2(ofd, 1); if (ofd > 2) { close(ofd); } }
+            if (ofd >= 0) { dup2(ofd, 1); if (ofd > 2) { static_cast<void>(close(ofd)); } }
             if (!err_abs.empty()) {
                 if (err_abs == out_abs) { dup2(1, 2); }
-                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { close(efd); } } }
+                else { int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { dup2(efd, 2); if (efd > 2) { static_cast<void>(close(efd)); } } }
             }
             if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
             execve(prog.c_str(), cargv.data(), envp);
@@ -269,7 +269,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         }
         long reported = job > 0 ? static_cast<long>(job) : -1L;
         const ssize_t w = write(keep, &reported, sizeof(reported)); (void)w;
-        close(keep);
+        static_cast<void>(close(keep));
         if (job < 0) { _exit(127); }
         setpgid(job, job);
         int32_t st = 0; bool timed_out = false;
@@ -294,15 +294,15 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         const int32_t code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
             const int32_t sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (sfd >= 0) { write_int(sfd, code); fsync(sfd); close(sfd); rename(st_tmp.c_str(), st_abs.c_str()); }
+            if (sfd >= 0) { write_int(sfd, code); fsync(sfd); static_cast<void>(close(sfd)); rename(st_tmp.c_str(), st_abs.c_str()); }
         }
         _exit(code & 0xff);
     }
-    close(report[1]);
+    static_cast<void>(close(report[1]));
     long job_pid = -1;
     ssize_t got{};
     do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && errno == EINTR);
-    close(report[0]);
+    static_cast<void>(close(report[0]));
     if (got != (ssize_t)sizeof(job_pid) || job_pid <= 0) {
         int32_t st{}; waitpid(monitor, &st, 0);
         return nullptr;
@@ -322,9 +322,9 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     posix_spawn_file_actions_init(&fa);
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
-    sigset_t defaults; sigemptyset(&defaults);
+    sigset_t defaults; static_cast<void>(sigemptyset(&defaults));
     for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaddset(&defaults, s); } }
-    sigset_t none; sigemptyset(&none);
+    sigset_t none; static_cast<void>(sigemptyset(&none));
     posix_spawnattr_setsigdefault(&attr, &defaults);
     posix_spawnattr_setsigmask(&attr, &none);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
@@ -341,7 +341,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     // fork+exec (e.g. under valgrind) cannot report a failed file action
     if (!in_path.empty()) {
         if (access(in_path.c_str(), R_OK) != 0) {
-            posix_spawn_file_actions_destroy(&fa);
+            static_cast<void>(posix_spawn_file_actions_destroy(&fa));
             posix_spawnattr_destroy(&attr);
             return nullptr;
         }
@@ -359,11 +359,11 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     std::vector<char*> cenv = has_env ? cvec(envv) : std::vector<char*>();
     pid_t pid = -1;
     const int32_t rc = posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
-    posix_spawn_file_actions_destroy(&fa);
+    static_cast<void>(posix_spawn_file_actions_destroy(&fa));
     posix_spawnattr_destroy(&attr);
-    for (int32_t i = 0; i < 2; ++i) { if (pipes[i][1] >= 0) { close(pipes[i][1]); } }
+    for (int32_t i = 0; i < 2; ++i) { if (pipes[i][1] >= 0) { static_cast<void>(close(pipes[i][1])); } }
     if (rc != 0) {
-        for (int32_t i = 0; i < 2; ++i) { if (pipes[i][0] >= 0) { close(pipes[i][0]); } }
+        for (int32_t i = 0; i < 2; ++i) { if (pipes[i][0] >= 0) { static_cast<void>(close(pipes[i][0])); } }
         return nullptr;
     }
     auto* const h = new ProcessHandle();
@@ -542,10 +542,10 @@ extern "C" void aiml_process_release(void* handle) {
     auto* const h = static_cast<ProcessHandle*>(handle);
     if (h == nullptr) { return; }
     for (int32_t i = 0; i < 2; ++i) {
-        if (h->fds[i] >= 0) { close(h->fds[i]); }
+        if (h->fds[i] >= 0) { static_cast<void>(close(h->fds[i])); }
         if (h->cached[i] != nullptr) { aiml_str_decref(h->cached[i]); }
     }
-    if (h->pidfd >= 0) { close(h->pidfd); }
+    if (h->pidfd >= 0) { static_cast<void>(close(h->pidfd)); }
     if (!h->finished && h->child > 0) {
         int32_t st{};
         if (waitpid(h->child, &st, WNOHANG) != h->child) {
@@ -601,7 +601,7 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = record_signal;
     sa.sa_flags = SA_RESTART;          // blocking reads go on; poll(2) still returns EINTR
-    sigemptyset(&sa.sa_mask);
+    static_cast<void>(sigemptyset(&sa.sa_mask));
     for (int32_t sig : sigs) { sigaction(sig, &sa, nullptr); }
     return 0;
 }

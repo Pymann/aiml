@@ -406,7 +406,7 @@ extern "C" char* aiml_saml_authn_request_url(const char* idp_sso_url, const char
     zs.avail_out = static_cast<uInt>(out.size());
     const int32_t rc = deflate(&zs, Z_FINISH);
     const size_t n = out.size() - zs.avail_out;
-    deflateEnd(&zs);
+    static_cast<void>(deflateEnd(&zs));
     if (rc != Z_STREAM_END) { return aiml_str_alloc(0); }
 
     std::string url = idp_sso_url;

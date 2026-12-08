@@ -2391,8 +2391,8 @@ void* aiml_ui_load_font(void* path_ptr, float size) {
     if (f == nullptr) { fprintf(stderr, "[ui] load_font: cannot open %s\n", path); return nullptr; }
     fseek(f, 0, SEEK_END); const int32_t sz = static_cast<int>(ftell(f)); fseek(f, 0, SEEK_SET);
     unsigned char* const data = static_cast<unsigned char*>(malloc(sz));
-    if (data == nullptr) { fclose(f); return nullptr; }
-    fread(data, 1, sz, f); fclose(f);
+    if (data == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
+    fread(data, 1, sz, f); static_cast<void>(fclose(f));
     AimlUIFont* const font = bake_font(data, sz, size * cur_dpi());
     free(data);
     return font;
@@ -2414,7 +2414,7 @@ void* aiml_ui_load_font_default(float size) {
         if (f == nullptr) { continue; }
         fseek(f, 0, SEEK_END); int32_t sz = static_cast<int>(ftell(f)); fseek(f, 0, SEEK_SET);
         unsigned char* data = static_cast<unsigned char*>(aiml_xmalloc(sz));
-        fread(data, 1, sz, f); fclose(f);
+        fread(data, 1, sz, f); static_cast<void>(fclose(f));
         AimlUIFont* const font = bake_font(data, sz, size);
         free(data);
         if (font != nullptr) { return font; }

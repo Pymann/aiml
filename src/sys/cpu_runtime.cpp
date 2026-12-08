@@ -53,14 +53,14 @@ int32_t read_physical(int32_t logical) {
         FILE* f = fopen(path, "r");
         if (f == nullptr) { continue; }                      // CPU does not exist (or no sysfs)
         if (fscanf(f, "%ld", &core) != 1) { core = -1; }
-        fclose(f);
+        static_cast<void>(fclose(f));
         if (core < 0) { continue; }
         snprintf(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
         f = fopen(path, "r");
         if (f != nullptr) {
             if (fscanf(f, "%ld", &pkg) != 1) { pkg = 0; }
-            fclose(f);
+            static_cast<void>(fclose(f));
         }
         cores.insert({pkg, core});
     }
@@ -81,7 +81,7 @@ int32_t read_quota(int32_t logical) {
         char quota[64] = {0};
         long period = 0;
         const int32_t got = fscanf(f, "%63s %ld", quota, &period);
-        fclose(f);
+        static_cast<void>(fclose(f));
         if (got == 2 && period > 0 && strcmp(quota, "max") != 0) {
             const long q = strtol(quota, nullptr, 10);
             if (q > 0) {
@@ -95,11 +95,11 @@ int32_t read_quota(int32_t logical) {
     long v1_period = 0;
     if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r")) {
         if (fscanf(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
-        fclose(f);
+        static_cast<void>(fclose(f));
     }
     if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r")) {
         if (fscanf(f, "%ld", &v1_period) != 1) { v1_period = 0; }
-        fclose(f);
+        static_cast<void>(fclose(f));
     }
     if (v1_quota > 0 && v1_period > 0) {
         const int32_t n = at_least_one(v1_quota / v1_period);

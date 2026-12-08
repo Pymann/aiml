@@ -139,7 +139,7 @@ std::vector<Entry> list_dir(const std::string& dir) {
         }
         out.push_back({name, is_dir});
     }
-    closedir(d);
+    static_cast<void>(closedir(d));
     std::sort(out.begin(), out.end(), [](const Entry& a, const Entry& b) { return a.name < b.name; });
     return out;
 }

@@ -96,10 +96,10 @@ int64_t aiml_sys_mem_usage(void) {
     long pages_total = 0;
     long pages_rss = 0;
     if (fscanf(f, "%ld %ld", &pages_total, &pages_rss) < 2) {
-        fclose(f);
+        static_cast<void>(fclose(f));
         return 0;
     }
-    fclose(f);
+    static_cast<void>(fclose(f));
     return static_cast<int64_t>(pages_rss) * static_cast<int64_t>(getpagesize());
 #elif defined(__EMSCRIPTEN__)
     // WASM: there is no /proc.  mallinfo().uordblks = currently allocated bytes in the

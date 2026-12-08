@@ -347,11 +347,11 @@ static AimlArtBuf* art_read_file(const char* path) {
     fseek(f, 0, SEEK_END);
     const long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (sz <= 0 || sz > 64 * 1024 * 1024) { fclose(f); return nullptr; }  // 64 MiB cap
+    if (sz <= 0 || sz > 64 * 1024 * 1024) { static_cast<void>(fclose(f)); return nullptr; }  // 64 MiB cap
     AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
-    if (b == nullptr) { fclose(f); return nullptr; }
+    if (b == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
     size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
-    fclose(f);
+    static_cast<void>(fclose(f));
     if (rd != static_cast<size_t>(sz)) { art_scratch_free(b); return nullptr; }
     b->size = static_cast<int32_t>(sz); b->wIdx = static_cast<int32_t>(sz);
     return b;

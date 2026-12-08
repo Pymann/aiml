@@ -63,7 +63,7 @@ public:
 class FileInput : public Input {
 public:
     explicit FileInput(FILE* f) : f_(f) {}
-    ~FileInput() override { if (f_ != nullptr) { fclose(f_); } }
+    ~FileInput() override { if (f_ != nullptr) { static_cast<void>(fclose(f_)); } }
     long read(unsigned char* buf, size_t n) override {
         size_t got = fread(buf, 1, n, f_);
         if (got == 0 && ferror(f_) != 0) { return -1; }
@@ -100,7 +100,7 @@ public:
         memset(&z_, 0, sizeof(z_));
         ok_ = inflateInit2(&z_, 16 + MAX_WBITS) == Z_OK;
     }
-    ~GzipInput() override { inflateEnd(&z_); }
+    ~GzipInput() override { static_cast<void>(inflateEnd(&z_)); }
     long read(unsigned char* buf, size_t n) override {
         if (!ok_) { return -1; }
         z_.next_out = buf;
@@ -248,7 +248,7 @@ int32_t open_parent(int32_t root, const std::vector<std::string>& parts) {
         if (next < 0 && errno == ENOENT && mkdirat(fd, parts[i].c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) == 0) {
             next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         }
-        close(fd);
+        static_cast<void>(close(fd));
         fd = next;                    // ELOOP / ENOTDIR (a link or a file in the way) → -1
     }
     return fd;
@@ -417,7 +417,7 @@ private:
                 if (tparent < 0) { rc = kUnsafe; break; }
                 clear_slot(parent, leaf);
                 if (linkat(tparent, target.back().c_str(), parent, leaf, 0) != 0) { rc = kWrite; }
-                close(tparent);
+                static_cast<void>(close(tparent));
                 if (rc == kOk && !in_.skip(padded)) { rc = kCorrupt; }
                 break;
             }
@@ -425,7 +425,7 @@ private:
                 if (!in_.skip(padded)) { rc = kCorrupt; }
                 break;
         }
-        close(parent);
+        static_cast<void>(close(parent));
         return rc;
     }
 
@@ -467,7 +467,7 @@ private:
             struct timespec times[2] = {{0, UTIME_OMIT}, it->mtime};
             utimensat(parent, parts.back().c_str(), times, AT_SYMLINK_NOFOLLOW);
             fchmodat(parent, parts.back().c_str(), it->mode | S_IRWXU, 0);   // we keep access to it
-            close(parent);
+            static_cast<void>(close(parent));
         }
         return kOk;
     }
@@ -490,7 +490,7 @@ extern "C" int32_t aiml_compress_untar(const char* src, const char* dst_dir) {
     const int32_t root = open_target(dst_dir);
     if (root < 0) { return kWrite; }
     const int32_t rc = Extractor(*in, root).run();
-    close(root);
+    static_cast<void>(close(root));
     return rc;
 }
 
@@ -551,6 +551,6 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
         if (close(fd) != 0 && rc == kOk) { rc = kWrite; }
         if (rc == kOk && ((size & 1) != 0) && !in.skip(1)) { rc = kCorrupt; }
     }
-    close(root);
+    static_cast<void>(close(root));
     return rc;
 }

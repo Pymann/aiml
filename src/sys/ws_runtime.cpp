@@ -417,7 +417,7 @@ static void ws_accept_key(const char* client_key, char out[29]) {
 static void ws_gen_key(char out[25]) {
     uint8_t raw[16];
     FILE* const f = fopen("/dev/urandom", "rb");
-    if (f != nullptr) { fread(raw, 1, 16, f); fclose(f); }
+    if (f != nullptr) { fread(raw, 1, 16, f); static_cast<void>(fclose(f)); }
     else   { for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>((rand() >> 3)); } }
     b64_encode(raw, 16, out);
 }
@@ -641,7 +641,7 @@ struct WsPending {
 
 static void ws_free_conn(AimlWs* ws) {
     if (ws->ssl != nullptr) { SSL_free(ws->ssl); }
-    ::close(ws->fd);
+    static_cast<void>(::close(ws->fd));
     delete ws;
 }
 
@@ -752,7 +752,7 @@ static void ws_pump(AimlWs* srv, WsPending* p) {
         socklen_t len = sizeof(addr);
         int32_t cfd = ::accept4(srv->fd, reinterpret_cast<sockaddr*>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (cfd < 0) { break; }
-        if (p->hs.size() >= kMaxPendingHandshakes) { ::close(cfd); continue; }
+        if (p->hs.size() >= kMaxPendingHandshakes) { static_cast<void>(::close(cfd)); continue; }
         AimlWs* const c = new AimlWs{cfd, nullptr, nullptr, false, false, {0}};
         ws_render_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr), c->ip, sizeof(c->ip));
         if (srv->ctx != nullptr) {
@@ -936,7 +936,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
     if (rc == 0) {
         /* Immediate success (unlikely but possible for loopback) */
     } else if (errno != EINPROGRESS) {
-        ::close(fd); return -1;
+        static_cast<void>(::close(fd)); return -1;
     } else {
         /* Wait for writable (connection complete) up to timeout_ms */
         fd_set wfds;
@@ -947,11 +947,11 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
         tv.tv_sec  = timeout_ms / 1000;
         tv.tv_usec = (timeout_ms % 1000) * 1000;
         if (select(fd + 1, nullptr, &wfds, &efds, &tv) <= 0) {
-            ::close(fd); return -1;
+            static_cast<void>(::close(fd)); return -1;
         }
         int32_t err = 0; socklen_t elen = sizeof(err);
         getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen);
-        if (err != 0) { ::close(fd); return -1; }
+        if (err != 0) { static_cast<void>(::close(fd)); return -1; }
     }
 
     /* Restore blocking mode for WS handshake read/write */
@@ -1031,7 +1031,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
             if (bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) == 0 && listen(fd, 128) == 0) {
                 return fd;
             }
-            ::close(fd);
+            static_cast<void>(::close(fd));
         }
         /* fall through: no IPv6 in this kernel (or v6only forced) → IPv4 only */
     }
@@ -1051,7 +1051,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
         int32_t yes = 1;
         setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
         if (bind(sfd, ai->ai_addr, ai->ai_addrlen) == 0 && listen(sfd, 128) == 0) { fd = sfd; }
-        else { ::close(sfd); }
+        else { static_cast<void>(::close(sfd)); }
     }
     freeaddrinfo(res);
     return fd;
@@ -1069,7 +1069,7 @@ extern "C" void* aiml_ws_connect_to(const char* host, int32_t port, const char* 
     if (fd < 0) { return nullptr; }
     AimlWs* const ws = new AimlWs{fd, nullptr, nullptr, false, true};
     if (ws_client_handshake(ws, host, port, path != nullptr ? path : "/", timeout_ms) < 0) {
-        ::close(fd); delete ws; return nullptr;
+        static_cast<void>(::close(fd)); delete ws; return nullptr;
     }
     return ws;
 }
@@ -1134,14 +1134,14 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     }
 
     if (!ready || SSL_connect(ssl) != 1) {
-        SSL_free(ssl); SSL_CTX_free(ctx); ::close(fd); return nullptr;
+        SSL_free(ssl); SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     // ctx is no longer needed after connect; free it to save memory
     SSL_CTX_free(ctx);
 
     AimlWs* const ws = new AimlWs{fd, ssl, nullptr, false, true};
     if (ws_client_handshake(ws, host, port, path != nullptr ? path : "/", timeout_ms) < 0) {
-        SSL_free(ssl); ::close(fd); delete ws; return nullptr;
+        SSL_free(ssl); static_cast<void>(::close(fd)); delete ws; return nullptr;
     }
     return ws;
 }
@@ -1371,7 +1371,7 @@ extern "C" int32_t aiml_ws_close(void* p) {
     if (ws->pend) { ws_pending_free(ws->pend); }
     if (ws->ssl != nullptr) { SSL_shutdown(ws->ssl); SSL_free(ws->ssl); }
     if (ws->ctx != nullptr) { SSL_CTX_free(ws->ctx); }
-    ::close(ws->fd);
+    static_cast<void>(::close(ws->fd));
     delete ws;
     return 0;
 }
