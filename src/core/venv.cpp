@@ -1,7 +1,7 @@
 // venv.cpp — see venv.h (spec/68).
-#include "src/sys/untar_runtime.h"
-#include "src/sys/sha256.h"
-#include "src/sys/http_runtime.h"
+#include "../sys/untar_runtime.h"
+#include "../sys/sha256.h"
+#include "../sys/http_runtime.h"
 #include "venv.h"
 
 #include <dlfcn.h>
