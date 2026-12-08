@@ -2536,7 +2536,7 @@ std::string sha256File(const std::string& path) {
 // the mirror, else Launchpad's permanent +files archive, then verify.
 
 // The newest .deb in a directory (there is at most one), or an empty path.
-fs::path firstDebIn(const fs::path& dir) {
+static fs::path firstDebIn(const fs::path& dir) {
     std::error_code ec;
     std::vector<fs::path> debs;
     if (fs::is_directory(dir, ec)) {
@@ -2552,9 +2552,9 @@ fs::path firstDebIn(const fs::path& dir) {
 // the point releases Ubuntu drops from the mirror index.  The epoch (`N:`) is
 // not part of the filename; try the package's arch, then `all`.  kontorAuth is
 // off so KONTOR_TOKEN is never sent to launchpad.net.
-bool launchpadFetch(const std::string& name, const std::string& arch,
-                    const std::string& version, const fs::path& dl,
-                    std::string& err) {
+static bool launchpadFetch(const std::string& name, const std::string& arch,
+                           const std::string& version, const fs::path& dl,
+                           std::string& err) {
     std::string bare = version;
     const size_t colon = bare.find(':');
     if (colon != std::string::npos) { bare = bare.substr(colon + 1); }
@@ -2591,10 +2591,10 @@ bool launchpadFetch(const std::string& name, const std::string& arch,
 // Fetch one pinned .deb into the exodus cache layout
 // apt/<name>/<arch>/<version>/{_download,payload}.  `how` is set to cached,
 // mirror or launchpad.  A pinned digest is verified; a mismatch is an error.
-bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
-                    const std::string& arch, const std::string& version,
-                    const std::string& digest, std::string& how,
-                    std::string& err) {
+static bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
+                           const std::string& arch, const std::string& version,
+                           const std::string& digest, std::string& how,
+                           std::string& err) {
     fs::path cdir = cache / "apt" / name / arch / version;
     fs::path dl = cdir / "_download";
     fs::path payload = cdir / "payload";
@@ -2656,9 +2656,9 @@ bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
 
 // F68-154: read the apt_packages of the given exodus configs (or every
 // exodus*.json in the venv when none is named) and fetch each pinned .deb.
-int32_t cmdDepsFetch(const fs::path& root,
-                 const std::vector<std::string>& configArgs,
-                 const std::string& cacheArg) {
+static int32_t cmdDepsFetch(const fs::path& root,
+                        const std::vector<std::string>& configArgs,
+                        const std::string& cacheArg) {
     std::error_code ec;
     fs::path cache;
     if (!cacheArg.empty()) {
