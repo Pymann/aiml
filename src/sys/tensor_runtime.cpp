@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <cfloat>
 #include <cassert>
 #include <vector>
 #include <algorithm>
@@ -1028,7 +1029,7 @@ void* aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float eps) {
             var += d * d;
         }
         var /= (float)last_dim;
-        float inv_std = 1.0f / sqrtf(var + eps);
+        float inv_std = 1.0f / sqrtf(fmaxf(var + eps, 0.0f));
         // Normalize + scale + shift
         for (int i = 0; i < last_dim; i++) {
             float normed = (row[i] - mean) * inv_std;
@@ -1144,7 +1145,7 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
         for (int c = 1; c < classes; c++) if (row[c] > mx) mx = row[c];
         float log_sum_exp = 0;
         for (int c = 0; c < classes; c++) log_sum_exp += expf(row[c] - mx);
-        log_sum_exp = mx + logf(log_sum_exp);
+        log_sum_exp = mx + logf(fmaxf(log_sum_exp, FLT_MIN));
         total_loss += -(row[target] - log_sum_exp);
     }
     out->data[0] = (valid_count > 0) ? total_loss / (float)valid_count : 0.0f;
@@ -1191,7 +1192,7 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
         for (int c = 1; c < classes; c++) if (row[c] > mx) mx = row[c];
         float log_sum_exp = 0;
         for (int c = 0; c < classes; c++) log_sum_exp += expf(row[c] - mx);
-        log_sum_exp = mx + logf(log_sum_exp);
+        log_sum_exp = mx + logf(fmaxf(log_sum_exp, FLT_MIN));
         total_loss += w * (-(row[target] - log_sum_exp));
     }
     out->data[0] = (Z > 0) ? total_loss / Z : 0.0f;
@@ -1781,7 +1782,7 @@ static void backward_layer_norm(GradNode& n) {
         float var = 0;
         for (int i = 0; i < last_dim; i++) { float d = row[i] - mean; var += d * d; }
         var /= (float)last_dim;
-        float inv_std = 1.0f / sqrtf(var + eps);
+        float inv_std = 1.0f / sqrtf(fmaxf(var + eps, 0.0f));
 
         // Compute x_hat for this row
         std::vector<float> xhat(last_dim);
@@ -2005,7 +2006,7 @@ void aiml_tensor_adam_step(void* pv, void* mv, void* vv,
         v->data[i] = beta2 * v->data[i] + (1.0f - beta2) * g * g;
         float m_hat = m->data[i] / bc1;
         float v_hat = v->data[i] / bc2;
-        p->data[i] -= lr * m_hat / (sqrtf(v_hat) + eps);
+        p->data[i] -= lr * m_hat / (sqrtf(fmaxf(v_hat, 0.0f)) + eps);
     }
 }
 
@@ -2032,7 +2033,7 @@ void aiml_tensor_adam_step_with_grad(void* pv, void* mv, void* vv, void* gv,
         v->data[i] = beta2 * v->data[i] + (1.0f - beta2) * gi * gi;
         float m_hat = m->data[i] / bc1;
         float v_hat = v->data[i] / bc2;
-        p->data[i] -= lr * m_hat / (sqrtf(v_hat) + eps);
+        p->data[i] -= lr * m_hat / (sqrtf(fmaxf(v_hat, 0.0f)) + eps);
     }
 }
 
@@ -2180,7 +2181,7 @@ static void mha_forward_single(const float* x_row, float* out_row,
                                 const float* wv_data, const float* wo_data,
                                 int S, int E, int n_heads) {
     int D = E / n_heads;
-    float scale = 1.0f / sqrtf((float)D);
+    float scale = 1.0f / sqrtf(fmaxf((float)D, 0.0f));
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0f, x_row, E, wq_data, E, 0.0f, g_mha_Q, E);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
@@ -2294,7 +2295,7 @@ static void mha_backward_single(
         int S, int E, int n_heads,
         bool need_dx, bool need_dwq, bool need_dwk, bool need_dwv, bool need_dwo) {
     int D = E / n_heads;
-    float scale = 1.0f / sqrtf((float)D);
+    float scale = 1.0f / sqrtf(fmaxf((float)D, 0.0f));
 
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0f, x_row, E, wq->data, E, 0.0f, g_mha_Q, E);
@@ -2303,7 +2304,7 @@ static void mha_backward_single(
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0f, x_row, E, wv->data, E, 0.0f, g_mha_V, E);
 
-    float* d_cat = (float*)calloc(S * E, sizeof(float));
+    float* d_cat = (float*)aiml_xcalloc(S * E, sizeof(float));
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                 S, E, E, 1.0f, dout_row, E, wo->data, E, 0.0f, d_cat, E);
 

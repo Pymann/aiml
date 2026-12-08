@@ -680,14 +680,14 @@ static GLuint compile_shader(GLenum type, const char* src) {
 
 static AimlUIFont* bake_font(unsigned char* ttf_data, int ttf_size, float size_px) {
     AimlUIFont* f = new AimlUIFont();
-    f->ttf_data      = (unsigned char*)malloc(ttf_size);
+    f->ttf_data      = (unsigned char*)aiml_xmalloc(ttf_size);
     f->ttf_size      = ttf_size;
     f->baked_size_px = size_px;
     memcpy(f->ttf_data, ttf_data, ttf_size);
 
     /* Bake at requested size into atlas */
     f->atlas_w = 512; f->atlas_h = 512;
-    unsigned char* bitmap = (unsigned char*)calloc(f->atlas_w * f->atlas_h, 1);
+    unsigned char* bitmap = (unsigned char*)aiml_xcalloc(f->atlas_w * f->atlas_h, 1);
     while (true) {
         int r = stbtt_BakeFontBitmap(f->ttf_data, 0, size_px,
                                      bitmap, f->atlas_w, f->atlas_h,

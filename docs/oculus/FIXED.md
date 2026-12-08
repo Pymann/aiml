@@ -100,6 +100,16 @@ Every finding below was read in its code first; none was a false positive.
 | OC-0270 | 1 | `pickLoc` returned a `const YAML::Node&` to its parameter, which a temporary can bind to | returns `YAML::Node` by value (a cheap handle) |
 | OC-0022 | 9 | `"\033[33m"`: the octal escape is not terminated (`log_runtime.cpp`) | `"\033" "[33m"` (same bytes) |
 
+| OC-0239 | 7 | allocation results stored and never tested (`rmd160_hash`, MHA backward, font baking) | `aiml_x*` helpers as above |
+| OC-0214 | 3 | `errno = 0` came before an `isspace`/`fail_value` call, not right before `strtoll`/`strtoull`/`strtod` | moved right before the conversion |
+| OC-0206 | 2 | `getenv` results kept across later `getenv` calls, which may overwrite them (`AIML_MEM_DIFF_*`) | copied into `std::string` at once |
+| OC-0438 | 7 | `sqrtf`/`logf` arguments not shown to be in the domain (`eps` and `n_heads` come from the caller) | clamped with `fmaxf` (no change for valid input) |
+
+Oculus false positive found, to be fixed in Oculus: `OC-0216` in
+`ws_runtime.cpp` `hs_blocked` (errno tested at the top of a static helper whose
+every caller calls `recv`/`send` right before it); the rule starts every function
+with "errno not fresh".
+
 Not changed, with reason: `OC-0445` (`aiml_math_ivec2_div` divides by an unchecked
 `s`) needs a decision what integer division by zero does in AIML; `OC-0424`
 (37 casts to a stricter alignment) are header-before-payload layouts whose
