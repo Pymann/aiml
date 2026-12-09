@@ -1174,7 +1174,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
                     : KV_MMAP_RESERVE_INITIAL;
     long page = sysconf(_SC_PAGESIZE);
     if (page <= 0) { page = 4096; }
-    const size_t hdr_aligned = ((size_t)sizeof(AimlKvWalHeader) + static_cast<size_t>(page) - 1)
+    const size_t hdr_aligned = (static_cast<size_t>(sizeof(AimlKvWalHeader)) + static_cast<size_t>(page) - 1)
                          & ~(static_cast<size_t>(page) - 1);
     size_t candidates[] = {
         target,
@@ -1439,7 +1439,7 @@ static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     hdr.wal_used = sizeof(hdr);
     if (lseek(fd, 0, SEEK_SET) < 0) { return false; }
     const ssize_t n = write(fd, &hdr, sizeof(hdr));
-    if (n != (ssize_t)sizeof(hdr)) { return false; }
+    if (n != static_cast<ssize_t>(sizeof(hdr))) { return false; }
     return fsync(fd) == 0;
 }
 
@@ -1451,7 +1451,7 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
     AimlKvWalHeader hdr;
     if (lseek(fd, 0, SEEK_SET) < 0) { return false; }
     const ssize_t n = read(fd, &hdr, sizeof(hdr));
-    if (n != (ssize_t)sizeof(hdr)) {
+    if (n != static_cast<ssize_t>(sizeof(hdr))) {
         fprintf(stderr,
             "[AionDB] FATAL: KV file '%s' too short for header (got %zd bytes).\n"
             "[AionDB] FATAL: Likely an old-format file. Delete it and re-create:\n"
@@ -1576,7 +1576,7 @@ static void kv_idx_detach(AimlKv* kv) {
 static uint64_t kv_idx_try_load(AimlKv* kv) {
     kv_idx_detach(kv);
     if (!kv->index_dump || kv->idx_path.empty() || kv->wal_mmap == nullptr) { return 0; }
-    int32_t fd = open(kv->idx_path.c_str(), O_RDONLY | O_CLOEXEC);
+    const int32_t fd = open(kv->idx_path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return 0; }
     struct stat st{};
     if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlKvIdxHeader)) { static_cast<void>(close(fd)); return 0; }
@@ -1713,7 +1713,7 @@ static bool kv_idx_write_items(
                                        sizeof(AimlKvWalHeader), static_cast<size_t>(kv->wal_used));
     h.count       = static_cast<uint64_t>(items.size());
 
-    bool ok = (write(fd, &h, sizeof(h)) == (ssize_t)sizeof(h));
+    bool ok = (write(fd, &h, sizeof(h)) == static_cast<ssize_t>(sizeof(h)));
 
     // Entries, then the key block in the same order.  Both
     // run through a 1 MiB buffer: an entry vector of its own would, with
@@ -1797,8 +1797,8 @@ static int32_t kv_live_count(AimlKv* kv) {
 
 // Fallback route: build the index with read() if there is no mmap.
 static void kv_wal_replay_fd(AimlKv* kv) {
-    static_cast<void>(lseek(kv->wal_fd, (off_t)sizeof(AimlKvWalHeader), SEEK_SET));
-    off_t last_good_pos = (off_t)sizeof(AimlKvWalHeader);
+    static_cast<void>(lseek(kv->wal_fd, static_cast<off_t>(sizeof(AimlKvWalHeader)), SEEK_SET));
+    off_t last_good_pos = static_cast<off_t>(sizeof(AimlKvWalHeader));
     while (true) {
         uint8_t op{};
         if (read(kv->wal_fd, &op, 1) != 1) { break; }
@@ -1809,7 +1809,7 @@ static void kv_wal_replay_fd(AimlKv* kv) {
         if (op == KV_WAL_SET || op == KV_WAL_SET_BLOB) {
             uint32_t val_bytes{};
             if (read(kv->wal_fd, &val_bytes, 4) != 4) { break; }
-            off_t value_offset = lseek(kv->wal_fd, 0, SEEK_CUR);
+            const off_t value_offset = lseek(kv->wal_fd, 0, SEEK_CUR);
             if (op == KV_WAL_SET_BLOB) { kv->blob_only = true; }
             if (kv->ser_nodes != nullptr) { kv_decoded_evict(kv, key); }
             // Skip values — the index is enough; reads point directly into the mmap
@@ -1914,7 +1914,7 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
     kv->wal_path   = dir + nm + ".kvwal";
     kv->index_dump = index_dump;
     kv->idx_path   = index_dump ? (dir + nm + ".kvidx") : std::string();
-    int32_t fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/false, val_size);
+    const int32_t fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/false, val_size);
     if (fd < 0) {
         // A persistent KV whose backing WAL cannot be opened is reported LOUDLY, but we
         // MUST NOT take down the whole server (an earlier version _exit(1)'d here — that
@@ -2192,7 +2192,7 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
     kv->wal_path   = dir + nm + ".kvwal";
     kv->index_dump = index_dump;
     kv->idx_path   = index_dump ? (dir + nm + ".kvidx") : std::string();
-    int32_t fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/true, val_size);
+    const int32_t fd = kv_wal_open_with_header(kv->wal_path, /*typed=*/true, val_size);
     if (fd >= 0) {
         kv->wal_fd = fd;
         if (!kv_mmap_attach(kv)) {
@@ -2350,7 +2350,7 @@ extern "C" void* aiml_db_kv_get(void* kv_ptr, const char* key) {
         }
         // String / blob / fixed: pointer directly into the mmap (zero-copy).
         // The string has its \0 terminator within the length bytes (step 4).
-        return (void*)val_ptr;
+        return const_cast<char*>(val_ptr);
     }
     // Non-persistent: legacy map path
     auto it = kv->map.find(key);
@@ -2423,7 +2423,7 @@ extern "C" void* aiml_db_kv_get_copy(void* kv_ptr, const char* key) {
             kv_decoded_lru_trim(kv);
             return slot.data();
         }
-        return (void*)val_ptr;  // non-typed: same as get (zero-copy from mmap)
+        return const_cast<char*>(val_ptr);  // non-typed: same as get (zero-copy from mmap)
     }
     // Non-persistent legacy path
     auto it = kv->map.find(key);
@@ -2483,7 +2483,7 @@ extern "C" int32_t aiml_db_kv_get_copy_at(void* kv_ptr, const char* key, void* d
         // refill, then decode a fresh independent deep-copy into it.  No cache touch.
         aiml_ser_free_decoded(dst, kv->ser_nodes, kv->ser_n);
         memset(dst, 0, static_cast<size_t>(kv->val_size));
-        int32_t rc = aiml_ser_decode(val_ptr, dst, kv->ser_nodes, kv->ser_n);
+        const int32_t rc = aiml_ser_decode(val_ptr, dst, kv->ser_nodes, kv->ser_n);
         if (rc != 0) {
             // Invalid blob (schema mismatch = -2, structural error = -1).  decode()
             // may have partially populated dst before failing → deep-free the partial
@@ -2624,7 +2624,7 @@ extern "C" void* aiml_db_kv_get_blob(void* kv_ptr, const char* key, int32_t* out
         AimlKvValueLoc loc{};
         if (!kv_lookup(kv, key, &loc)) { if (out_size != nullptr) { *out_size = 0; } return nullptr; }
         if (out_size != nullptr) { *out_size = static_cast<int32_t>(loc.length); }
-        return (void*)(static_cast<const char*>(kv->wal_mmap) + loc.offset);
+        return const_cast<char*>(static_cast<const char*>(kv->wal_mmap) + loc.offset);
     }
     // Non-persistent: legacy map path
     auto it = kv->map.find(key);
@@ -2963,7 +2963,7 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
     vs->dims       = dims;
     vs->persistent = true;
     vs->wal_path   = dir + nm + ".vecwal";
-    int32_t fd = open(vs->wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    const int32_t fd = open(vs->wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd >= 0) {
         vs->wal_fd = fd;
         vec_wal_replay(vs);
@@ -3072,7 +3072,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, 
 
 extern "C" int32_t aiml_db_vec_len(void* vs_ptr) {
     if (vs_ptr == nullptr) { return 0; }
-    return (int32_t)static_cast<AimlVecStore*>(vs_ptr)->ids.size();
+    return static_cast<int32_t>(static_cast<AimlVecStore*>(vs_ptr)->ids.size());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -3107,14 +3107,14 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
     ts->elem_size   = elem_size;
     ts->persistent  = true;
     ts->log_path    = dir + nm + ".tslog";
-    int32_t fd = open(ts->log_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    const int32_t fd = open(ts->log_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd >= 0) {
         ts->log_fd = fd;
         // Replay: each record = [int64 timestamp][elem_size bytes]
         static_cast<void>(lseek(fd, 0, SEEK_SET));
         std::vector<uint8_t> buf(static_cast<size_t>(elem_size));
         int64_t ts_val{};
-        while (read(fd, &ts_val, sizeof(int64_t)) == (ssize_t)sizeof(int64_t)) {
+        while (read(fd, &ts_val, sizeof(int64_t)) == static_cast<ssize_t>(sizeof(int64_t))) {
             const ssize_t n = read(fd, buf.data(), static_cast<size_t>(elem_size));
             if (n != static_cast<ssize_t>(elem_size)) { break; }
             ts->data.insert(ts->data.end(), buf.begin(), buf.end());
@@ -3500,7 +3500,7 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
     if (kv->wal_fd < 0 || kv->wal_mmap == nullptr) { return false; }
     idx->path = sidx_path(kv, field);
 
-    int32_t fd = open(idx->path.c_str(), O_RDONLY | O_CLOEXEC);
+    const int32_t fd = open(idx->path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) { return false; }
     struct stat st{};
     if (fstat(fd, &st) != 0 || static_cast<size_t>(st.st_size) < sizeof(AimlSidxHeader)) { static_cast<void>(close(fd)); return false; }

@@ -53,7 +53,7 @@ inline std::string callerPath(const std::map<std::string, FlowNode>& g,
         for (const auto& cur : frontier) {
             bool hasCaller = false;
             for (const auto& [nm, node] : g) {
-                if (seen.count(nm) || !node.calls.count(cur)) { continue; }
+                if (seen.count(nm) != 0U || node.calls.count(cur) == 0U) { continue; }
                 pred[nm] = cur;
                 seen.insert(nm);
                 next.push_back(nm);
@@ -66,7 +66,7 @@ inline std::string callerPath(const std::map<std::string, FlowNode>& g,
         frontier = std::move(next);
     }
     std::string path = root;
-    for (std::string at = root; pred.count(at); at = pred[at]) {
+    for (std::string at = root; pred.count(at) != 0U; at = pred[at]) {
         path += " -> " + pred[at];
     }
     return path;

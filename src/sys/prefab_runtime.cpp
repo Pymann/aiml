@@ -1640,7 +1640,7 @@ static void container_sync(AimlPrefabInstance* inst) {
         /* Per-widget bound_list wins over instance-level fallback.  Lets a
          * single AbilityPage host separate Trigger / Effects / Costs
          * containers each bound to its own list<list<i32>>.               */
-        ListHdr* const outer = (ListHdr*)(ch.bound_list_widget != nullptr ? ch.bound_list_widget
+        ListHdr* const outer = static_cast<ListHdr*>(ch.bound_list_widget != nullptr ? ch.bound_list_widget
                                                         : inst->bound_list);
         if (outer == nullptr) { continue; }
 
@@ -1893,7 +1893,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
          * list<list<i32>> pointer; combined with bound_index we can reach
          * the row's inner list<i32> and stamp slot 0 = node_id.            */
         AimlPrefabInstance* const row = inst;
-        if (respawn && row->bound_list && row->bound_index >= 0) {
+        if (respawn && row->bound_list != nullptr && row->bound_index >= 0) {
             struct ListHdr { int32_t size; int32_t capacity; void* data; };
             ListHdr* const outer = static_cast<ListHdr*>(row->bound_list);
             if (outer != nullptr && row->bound_index < outer->size) {

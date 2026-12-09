@@ -106,7 +106,7 @@ extern "C" void* aiml_asset_get_font(const char* stem, float size) {
         LOG_ERROR(std::string("gl.font: stem '") + stem + "' not in font store");
         return nullptr;
     }
-    void* const f = aiml_ui_load_font((void*)abs, size);
+    void* const f = aiml_ui_load_font(const_cast<char*>(abs), size);
     g_font_cache[key] = f;
     return f;
 }

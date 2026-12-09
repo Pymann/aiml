@@ -75,7 +75,7 @@ void init_once() {
         if (xmlSecCheckVersion() != 1) { return; }
         if (xmlSecCryptoAppInit(nullptr) < 0) { return; }
         if (xmlSecCryptoInit() < 0) { return; }
-        xmlSecErrorsSetCallback(silent_xmlsec_errors);
+        xmlSecErrorsSetCallback(&silent_xmlsec_errors);
         g_init_ok = true;
     });
 }
@@ -429,7 +429,7 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     std::string xml = b64_decode_lenient(saml_response_b64);
     if (xml.empty()) { return fail("SAMLResponse is not valid base64"); }
 
-    xmlSetGenericErrorFunc(nullptr, silent_xml_errors);
+    xmlSetGenericErrorFunc(nullptr, &silent_xml_errors);
     // XML_PARSE_NONET: no network fetches.  No XML_PARSE_NOENT / DTDLOAD: entities stay unexpanded
     // references, which scan_tree rejects.
     const xmlDocPtr doc = xmlReadMemory(xml.data(), static_cast<int>(xml.size()), "saml-response.xml", nullptr,

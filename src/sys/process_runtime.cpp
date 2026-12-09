@@ -215,7 +215,7 @@ bool step(ProcessHandle* h) {
     }
     enforce_timeout(h);
     int32_t st{};
-    pid_t r = waitpid(h->child, &st, WNOHANG);
+    const pid_t r = waitpid(h->child, &st, WNOHANG);
     if (r == h->child) {
         h->finished = true;
         h->returncode = h->timed_out ? 124 : decode_status(st);
@@ -304,7 +304,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     ssize_t got{};
     do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && errno == EINTR);
     static_cast<void>(close(report[0]));
-    if (got != (ssize_t)sizeof(job_pid) || job_pid <= 0) {
+    if (got != static_cast<ssize_t>(sizeof(job_pid)) || job_pid <= 0) {
         int32_t st{}; static_cast<void>(waitpid(monitor, &st, 0));   // reap the monitor; the spawn failed anyway
         return nullptr;
     }
@@ -597,7 +597,7 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
     }
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = record_signal;
+    sa.sa_handler = &record_signal;
     sa.sa_flags = SA_RESTART;          // blocking reads go on; poll(2) still returns EINTR
     static_cast<void>(sigemptyset(&sa.sa_mask));
     for (int32_t sig : sigs) { static_cast<void>(sigaction(sig, &sa, nullptr)); }
@@ -639,7 +639,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
         if (deadline >= 0) {
             const int64_t left = deadline - mono_ms();
             if (left <= 0) { return -1; }
-            wait = (int)std::min<int64_t>(left, 1 << 30);
+            wait = static_cast<int>(std::min<int64_t>(left, 1 << 30));
         }
         if (need_ticks && (wait < 0 || wait > 20)) { wait = 20; }
         if (poll(fds.data(), static_cast<nfds_t>(fds.size()), wait) < 0 && errno == EINTR

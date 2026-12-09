@@ -29,11 +29,11 @@ namespace BufferImpl {
     }
 
     inline void write(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Value* val, llvm::Type* type) {
-        if (!bufPtr) {
+        if (bufPtr == nullptr) {
             LOG_ERROR("Buffer pointer is null in write operation");
             return;
         }
-        if (!val) {
+        if (val == nullptr) {
             LOG_ERROR("Value is null in write operation for buffer");
             return;
         }
@@ -43,7 +43,7 @@ namespace BufferImpl {
         // Check if it is a Class
         if (type->isStructTy()) {
              llvm::StructType* const st = llvm::cast<llvm::StructType>(type);
-             if (st->hasName() && ctx.classes.count(st->getName().str())) {
+             if (st->hasName() && ctx.classes.count(st->getName().str()) != 0U) {
                   // WRITE VERSION (u64)
                   const uint64_t ver = ctx.classes[st->getName().str()].version;
                   
@@ -110,7 +110,7 @@ namespace BufferImpl {
     }
     
     inline llvm::Value* read(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Type* type) {
-        if (!bufPtr) {
+        if (bufPtr == nullptr) {
             LOG_ERROR("Buffer pointer is null in read operation");
             return llvm::Constant::getNullValue(type);
         }
@@ -118,7 +118,7 @@ namespace BufferImpl {
         // If Class, Consume Version Header first
         if (type->isStructTy()) {
              llvm::StructType* const st = llvm::cast<llvm::StructType>(type);
-             if (st->hasName() && ctx.classes.count(st->getName().str())) {
+             if (st->hasName() && ctx.classes.count(st->getName().str()) != 0U) {
                   read(ctx, bufPtr, ctx.builder.getInt64Ty());
              }
         }
@@ -136,7 +136,7 @@ namespace BufferImpl {
                 llvm::Value* const sizeV = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(),
                                          ctx.builder.CreateStructGEP(bufType, bufPtr, 0), "buf_size");
                 llvm::Value* const under = ctx.builder.CreateICmpSGT(
-                    ctx.builder.CreateAdd(readIdx, ctx.builder.getInt32((uint32_t)rsz)), sizeV, "buf_under");
+                    ctx.builder.CreateAdd(readIdx, ctx.builder.getInt32(static_cast<uint32_t>(rsz))), sizeV, "buf_under");
                 AIML::AST::aimlEmitThrowIf(ctx, under, "BufferUnderflowException",
                     ctx.builder.CreateGlobalString("buffer read past the written data", "buf_under_msg"));
             }
@@ -187,7 +187,7 @@ namespace BufferImpl {
     }
 
     inline llvm::Value* read_versioned(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Type* type, std::function<llvm::Value*(CompilerContext&, std::shared_ptr<AIML::AST::Expr>)> evaluator, llvm::Value* explicitVersion = nullptr) {
-        if (!bufPtr) {
+        if (bufPtr == nullptr) {
             LOG_ERROR("Buffer pointer is null in read_versioned operation");
             return llvm::Constant::getNullValue(type);
         }
@@ -201,13 +201,13 @@ namespace BufferImpl {
         std::string className;
         if (structTy->hasName()) { className = structTy->getName().str(); }
         
-        if (className.empty() || !ctx.classes.count(className)) {
+        if (className.empty() || ctx.classes.count(className) == 0U) {
              return read(ctx, bufPtr, type);
         }
         
         // 1. Determine Data Version
         llvm::Value* dataVersion = explicitVersion;
-        if (!dataVersion) {
+        if (dataVersion == nullptr) {
             // Read from Buffer!
             dataVersion = read(ctx, bufPtr, ctx.builder.getInt64Ty());
         } else {
@@ -253,7 +253,7 @@ namespace BufferImpl {
              } else {
                  initVal = llvm::Constant::getNullValue(member.type);
              }
-             if (initVal) {
+             if (initVal != nullptr) {
                  llvm::Value* const memPtr = ctx.builder.CreateStructGEP(type, alloca, member.index);
                  ctx.builder.CreateStore(initVal, memPtr);
              }
@@ -290,7 +290,7 @@ namespace BufferImpl {
              // This is correct behavior for nested objects!
              
              llvm::Value* val = read(ctx, bufPtr, member->type);
-             if (!val) {
+             if (val == nullptr) {
                  LOG_ERROR("Failed to read versioned value from buffer for member index: " + std::to_string(member->index));
                  val = llvm::Constant::getNullValue(member->type);
              }

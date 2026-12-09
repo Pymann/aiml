@@ -43,7 +43,7 @@ static char* xstrdup(const char* s) { return s != nullptr ? strdup(s) : nullptr;
 
 static std::string str_tolower(const std::string& s) {
     std::string r = s;
-    std::transform(r.begin(), r.end(), r.begin(), ::tolower);
+    std::transform(r.begin(), r.end(), r.begin(), &::tolower);
     return r;
 }
 
@@ -119,7 +119,7 @@ static int32_t recv_n(int32_t fd, void* ssl, char* buf, int32_t n) {
  * ──────────────────────────────────────────────────────────────── */
 
 extern "C" AimlUrl* aiml_url_parse(const char* raw) {
-    if (raw == nullptr) return nullptr;
+    if (raw == nullptr) { return nullptr; }
     AimlUrl* const u = static_cast<AimlUrl*>(aiml_xcalloc(1, sizeof(AimlUrl)));
     u->get_param = aiml_http_map_new();
 
@@ -509,7 +509,7 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
         return (ntohl(net.s_addr) & mask) == (ntohl(ip.s_addr) & mask);
     }
     if (e.rfind("*.", 0) == 0) { e = e.substr(1); }             // "*.x" → ".x"
-    bool suffix = h.size() > e.size() && h.compare(h.size() - e.size(), e.size(), e) == 0;
+    const bool suffix = h.size() > e.size() && h.compare(h.size() - e.size(), e.size(), e) == 0;
     if (e[0] == '.') { return suffix; }
     return h == e || (suffix && h[h.size() - e.size() - 1] == '.');
 }
@@ -536,7 +536,7 @@ static bool choose_proxy(const HttpTarget& t, const char* setting, ProxyChoice& 
         if (spec.empty()) { spec = env_first("ALL_PROXY", "all_proxy"); }
         if (spec.empty() || no_proxy_matches(env_first("NO_PROXY", "no_proxy"), t.host, t.port)) { return true; }
     }
-    if (spec.find("://") == std::string::npos) spec = "http://" + spec;
+    if (spec.find("://") == std::string::npos) { spec = "http://" + spec; }
     HttpTarget p;
     // the setting may carry credentials: never quote it in an error
     if (!parse_absolute(spec, p)) { client_fail("unusable proxy setting"); return false; }
@@ -689,7 +689,7 @@ static bool read_body(HttpConn& c, AimlHttpMap* headers, ClientBody& sink) {
                 return true;
             }
             while (size > 0) {
-                const int32_t want = (int)std::min<long long>(size, (long long)buf.size());
+                const int32_t want = static_cast<int>(std::min<long long>(size, (long long)buf.size()));
                 const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
                 if (got > 0 && !sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
                 if (got < want) { return false; }
@@ -702,7 +702,7 @@ static bool read_body(HttpConn& c, AimlHttpMap* headers, ClientBody& sink) {
     if (cl != nullptr) {
         long long left = strtoll(cl, nullptr, 10);
         while (left > 0) {
-            const int32_t want = (int)std::min<long long>(left, (long long)buf.size());
+            const int32_t want = static_cast<int>(std::min<long long>(left, (long long)buf.size()));
             const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
             if (got > 0 && !sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
             if (got < want) { return false; }
@@ -784,7 +784,7 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
         sink.fp = std::fopen(part.c_str(), "wb");
         if (sink.fp == nullptr) { client_fail("cannot write " + part); return false; }
     }
-    bool complete = read_body(c, r->headers, sink);
+    const bool complete = read_body(c, r->headers, sink);
     if (sink.fp != nullptr) {
         const bool closed = std::fclose(sink.fp) == 0;
         if (complete && closed && std::rename(part.c_str(), rq.download_to) == 0) {
@@ -1135,7 +1135,7 @@ static bool recv_into_sink(int32_t fd, void* ssl, BodySink& sink, long long n, t
     char buf[64 * 1024]{};
     while (n > 0) {
         if (time(nullptr) > deadline) { return false; }
-        const int32_t want = static_cast<int>((n < (long long)sizeof(buf) ? n : (long long)sizeof(buf)));
+        const int32_t want = static_cast<int>((n < static_cast<long long>(sizeof(buf)) ? n : static_cast<long long>(sizeof(buf))));
         const int32_t got = recv_n(fd, ssl, buf, want);
         if (got <= 0) { return false; }
         if (!sink.add(buf, static_cast<size_t>(got))) { return false; }
@@ -2268,7 +2268,7 @@ static void* accept_loop(void* arg) {
         srv->active_conns.fetch_add(1, std::memory_order_relaxed);
         ConnCtx* c = new ConnCtx{cfd, nullptr, srv, peer_ip};
         pthread_t tid{};
-        if (pthread_create(&tid, nullptr, handle_connection, c) != 0) {
+        if (pthread_create(&tid, nullptr, &handle_connection, c) != 0) {
             // No thread for the connection: hand back its slot and close it.
             srv->active_conns.fetch_sub(1, std::memory_order_relaxed);
             static_cast<void>(::close(cfd));
@@ -2313,7 +2313,7 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
         hints.ai_flags    = AI_PASSIVE;
         if (getaddrinfo(wildcard ? nullptr : host, ps, &hints, &res) != 0 || res == nullptr) { return nullptr; }
         for (struct addrinfo* ai = res; ai != nullptr && fd < 0; ai = ai->ai_next) {
-            int32_t cand = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            const int32_t cand = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (cand < 0) { continue; }
             int32_t yes = 1;
             static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
@@ -2483,7 +2483,7 @@ extern "C" void* aiml_http_server_start_async(void* srv_ptr) {
     s->running = 1;
     ThreadHandle* const h = static_cast<ThreadHandle*>(aiml_xcalloc(1, sizeof(ThreadHandle)));
     pthread_t tid{};
-    if (pthread_create(&tid, nullptr, accept_loop, s) != 0) {
+    if (pthread_create(&tid, nullptr, &accept_loop, s) != 0) {
         // No thread: the handle counts as detached, so a join raises
         // InvalidThreadStateException instead of joining thread id 0.
         static_cast<void>(fprintf(stderr, "[aiml] http: cannot start the server thread\n"));

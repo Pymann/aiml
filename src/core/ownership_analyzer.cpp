@@ -449,7 +449,7 @@ struct Analyzer {
                             // spec/61 §7: a view / same-type local RHS is DEEP-COPIED into the local
                             // (codegen), so the local owns its new value: it stays Owned and releases
                             // the old one (tests/lifetime/71, 72). Any other RHS may share → Unknown.
-                            bool indep = tyIt != slotType.end() && rebindDeepCopies(tyIt->second, set->value.get());
+                            const bool indep = tyIt != slotType.end() && rebindDeepCopies(tyIt->second, set->value.get());
                             // spec/61 §5.5: an owned ptr<T> box rebound to a fresh box stays Owned
                             // (codegen releases the old box, the new one is dropped at scope exit).
                             bool keepBoxOwned = false;

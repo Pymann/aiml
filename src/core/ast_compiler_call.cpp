@@ -1753,7 +1753,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 std::vector<IRValue*> uploadArguments;
                 auto evalExpr = [this, uploadBorrow, &uploadArguments](AIML::AST::Expr* e) -> IRValue* {
                     IRValue* value = this->visitExpression(e);
-                    if (uploadBorrow && value) {
+                    if (uploadBorrow && value != nullptr) {
                         trackCallArgument(e, value);
                         uploadArguments.push_back(value);
                     }
@@ -3327,7 +3327,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              } else {
                  // No other case.
              }
-             if (deepCopyModel && valVal) {
+             if (deepCopyModel && valVal != nullptr) {
                  auto ci = ctx.classes.find(vName);
                  llvm::Type* const mt = ci->second.type;
                  auto* const i8p = llvm::PointerType::get(ctx.context, 0);
@@ -3342,7 +3342,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      {i8p, i8p, i8p, ctx.builder.getInt32Ty()}),
                      { tmp, srcAddr, ci->second.serNodesVar, ctx.builder.getInt32(ci->second.serNodesCount) }));
                  valVal = ctx.builder.CreateLoad(mt, tmp, "put_copy_val");
-             } else if (inlineModelVal && valVal && valVal->getType()->isPointerTy()) {
+             } else if (inlineModelVal && valVal != nullptr && valVal->getType()->isPointerTy()) {
                  valVal = ctx.builder.CreateLoad(ctx.classes.find(vName)->second.type, valVal, "put_val");
              } else {
                  // No other case.

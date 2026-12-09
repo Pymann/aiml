@@ -205,10 +205,10 @@ extern "C" int32_t aiml_os_text(const char* s) {
         bool shift = false;
         const KeyCode kc = keycode_for(keysym_of(cp), shift);
         if (kc == 0) { fprintf(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
-        if (shift && shiftKc) { static_cast<void>(XTestFakeKeyEvent(g_dpy, shiftKc, True, 0)); }
+        if (shift && shiftKc != '\0') { static_cast<void>(XTestFakeKeyEvent(g_dpy, shiftKc, True, 0)); }
         static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, True, 0));
         static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, False, 0));
-        if (shift && shiftKc) { static_cast<void>(XTestFakeKeyEvent(g_dpy, shiftKc, False, 0)); }
+        if (shift && shiftKc != '\0') { static_cast<void>(XTestFakeKeyEvent(g_dpy, shiftKc, False, 0)); }
         ++sent;
     }
     static_cast<void>(XFlush(g_dpy));

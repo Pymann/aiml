@@ -174,7 +174,7 @@ int32_t aiml_netfs_connect(const char* url, int32_t cred) {
     }
     if (!load_smb()) { return 0; }
     if (!g_smb.initialised) {
-        if (g_smb.init(auth_cb, 0) != 0) { set_error("smbc_init failed"); return 0; }
+        if (g_smb.init(&auth_cb, 0) != 0) { set_error("smbc_init failed"); return 0; }
         g_smb.initialised = true;
     }
     g_active_cred = cred;

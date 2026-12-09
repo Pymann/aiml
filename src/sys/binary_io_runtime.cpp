@@ -125,7 +125,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
     char buf[4096]{};
     int32_t len = 0;
     int32_t c{};
-    while (len < (int)sizeof(buf) - 1 && (c = fgetc(static_cast<FILE*>(f))) != EOF && c != '\0') {
+    while (len < static_cast<int>(sizeof(buf)) - 1 && (c = fgetc(static_cast<FILE*>(f))) != EOF && c != '\0') {
         buf[len] = static_cast<char>(c); ++len;
     }
     buf[len] = '\0';
@@ -160,7 +160,7 @@ extern "C" AimlBinBuffer* aiml_io_read_bytes(void* f, int32_t n) {
     AimlBinBuffer* const b = aiml_binbuf_alloc(n);
     if (b == nullptr) { return nullptr; }
     if (f != nullptr && n > 0) {
-        size_t got = fread(b->data, 1, static_cast<size_t>(n), static_cast<FILE*>(f));
+        const size_t got = fread(b->data, 1, static_cast<size_t>(n), static_cast<FILE*>(f));
         b->size      = static_cast<int32_t>(got);
         b->write_idx = static_cast<int32_t>(got);
     }
@@ -185,7 +185,7 @@ extern "C" void aiml_io_read_f32_array_fill(void* f, int32_t n, void* list_ptr) 
         list->capacity = n;
     }
     if (f != nullptr && list->data != nullptr) {
-        size_t got = fread(list->data, sizeof(float), static_cast<size_t>(n), static_cast<FILE*>(f));
+        const size_t got = fread(list->data, sizeof(float), static_cast<size_t>(n), static_cast<FILE*>(f));
         list->size = static_cast<int32_t>(got);
     }
 }
@@ -197,7 +197,7 @@ extern "C" AimlBinBuffer* aiml_io_read_at(void* f, int64_t offset, int32_t n) {
     if (f != nullptr && n > 0) {
         const int64_t saved = static_cast<int64_t>(ftell(static_cast<FILE*>(f)));
         fseek(static_cast<FILE*>(f), static_cast<long>(offset), SEEK_SET);
-        size_t got = fread(b->data, 1, static_cast<size_t>(n), static_cast<FILE*>(f));
+        const size_t got = fread(b->data, 1, static_cast<size_t>(n), static_cast<FILE*>(f));
         fseek(static_cast<FILE*>(f), static_cast<long>(saved), SEEK_SET);
         b->size      = static_cast<int32_t>(got);
         b->write_idx = static_cast<int32_t>(got);
@@ -212,7 +212,7 @@ extern "C" int32_t aiml_buffer_write_to(const void* buf, void* f) {
     const AimlBinBuffer* const view = static_cast<const AimlBinBuffer*>(buf);
     if (view->size < 0 || (view->size > 0 && view->data == nullptr)) { return -1; }
     const size_t want = static_cast<size_t>(view->size);
-    size_t done = want != 0 ? fwrite(view->data, 1, want, static_cast<FILE*>(f)) : 0;
+    const size_t done = want != 0 ? fwrite(view->data, 1, want, static_cast<FILE*>(f)) : 0;
     if (done != want) { return -1; }
     if (fflush(static_cast<FILE*>(f)) != 0) { return -1; }
     return view->size;

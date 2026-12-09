@@ -740,7 +740,7 @@ bool Compiler::emitResourceStore(const std::string& typeName, Expr* rhs, llvm::V
     if ((!isChan && typeName != "thread_handle" && typeName != "gl_texture" && typeName != "gl_cubemap" && typeName != "gl_timer_query" && typeName != "gl_buffer" && typeName != "gl_vao" && typeName != "process" && typeName != "zim_handle") || newV == nullptr || slot == nullptr || !newV->getType()->isPointerTy()) { return false; }
     auto* const i8p = llvm::PointerType::get(ctx.context, 0);
     if (isChan) {
-        if (!dynamic_cast<CallExpr*>(rhs) && !dynamic_cast<LiteralExpr*>(rhs)) {
+        if (dynamic_cast<CallExpr*>(rhs) == nullptr && dynamic_cast<LiteralExpr*>(rhs) == nullptr) {
             static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(isHashmap ? "aiml_hashmap_retain" : "aiml_chan_retain",
                 ctx.builder.getVoidTy(), {i8p}), { newV }));
         }
@@ -2281,7 +2281,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 auto ii = ctx.interfaces.find(boxed);
                 // spec/57/58: a cascade_class instance owns only its shell (the cascade rows are a
                 // shared borrow) → release the shell alone at owner drop (kind 11, every path).
-                if (ctx.cascadeClasses.count(boxed) != 0 && dynamic_cast<NewExpr*>(decl->initialValue.get())
+                if (ctx.cascadeClasses.count(boxed) != 0 && dynamic_cast<NewExpr*>(decl->initialValue.get()) != nullptr
                     && ctx.lifetimeDropsEnabled && !ctx.cleanupStack.empty()) {
                     CompilerContext::ScopeDrop sd;
                     sd.addr = unwrappedAlloca;
@@ -2463,7 +2463,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
         // malloc → register a scope-default free (kind 9 = free(ptr)). `.free` nulls the slot so this
         // drop is a null no-op (no double free). Owned when init is a `new_array` (the alloc site).
         if (ctx.memV3 && decl->typeName.rfind("dyn_array<", 0) == 0 && decl->typeName.back() == '>'
-            && decl->initialValue && dynamic_cast<NewArrayExpr*>(decl->initialValue.get())
+            && decl->initialValue && dynamic_cast<NewArrayExpr*>(decl->initialValue.get()) != nullptr
             && decl->lifetime != "persistent" && !decl->is_extern && !ctx.cleanupStack.empty()) {
             CompilerContext::ScopeDrop sd;
             sd.addr = unwrappedAlloca;
@@ -3092,7 +3092,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     const bool isPtrTarget = (decl->typeName.rfind("ptr<", 0) == 0 ||
                                         decl->typeName.rfind("ref<", 0) == 0)
                                        && decl->typeName.back() == '>';
-                    if (isPtrTarget && storeVal && storeVal->getType()->isStructTy()) {
+                    if (isPtrTarget && storeVal != nullptr && storeVal->getType()->isStructTy()) {
                         // initVal is a loaded struct — we need the ADDRESS instead (a ptr/ref binds
                         // the lvalue). A plain variable → its alloca; an `at`/member view → the
                         // element/field address via emitLValueAddress (else the loaded struct value
@@ -4598,7 +4598,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                         // Secure the new reference before dropping the old one, including self-aliases.
                         // A FRESH owned call result has no other owner → adopt it (tests/lifetime/77).
                         // spec/61 §8: any non-accessor call result is an owning reference.
-                        const bool adoptFresh = dynamic_cast<CallExpr*>(setStmt->value.get())
+                        const bool adoptFresh = dynamic_cast<CallExpr*>(setStmt->value.get()) != nullptr
                             && !isContainerAccessorCall(ctx, setStmt->value.get(), finalTypeName);
                         if (!adoptFresh) {
                             static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_" + kind + "_handle_incref",
@@ -4971,7 +4971,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     borrowReadSrc = isRuntimeStructMemberRead(setStmt->value.get());
                 }
                 if (finalTypeName == "string"
-                    && ((dynamic_cast<VariableExpr*>(setStmt->value.get())
+                    && ((dynamic_cast<VariableExpr*>(setStmt->value.get()) != nullptr
                          && (memberDeepCopy || srcIsManagedString || ctx.isRefcountModel(sym->typeName)))
                         || borrowReadSrc)) {
                     llvm::Value* const sv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
@@ -5445,8 +5445,8 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                               || ctx.currentFunctionReturnType == "gl_buffer" || ctx.currentFunctionReturnType == "gl_vao"
                               || ctx.currentFunctionReturnType == "process"
                               || ctx.currentFunctionReturnType == "gltf_image")
-        && retStmt->value && (dynamic_cast<CallExpr*>(retStmt->value.get())
-            || (dynamic_cast<VariableExpr*>(retStmt->value.get())
+        && retStmt->value && (dynamic_cast<CallExpr*>(retStmt->value.get()) != nullptr
+            || (dynamic_cast<VariableExpr*>(retStmt->value.get()) != nullptr
                 && static_cast<VariableExpr*>(retStmt->value.get())->name.find_first_of(".<") == std::string::npos));
     const bool safeToCleanup = (retTy != nullptr && retTy->isVoidTy()) || retScalar || retBaseOwned || retResourceHandle
                          || (retModelAddr != nullptr) || (retContainerSlot != nullptr)
@@ -5571,7 +5571,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
         // not from the first element.  Only that way does `return: []` (empty list) work, and only that way
         // does `list<f32>` not turn into i32 from an integer.
         const std::string savedRetLitArg = ctx.listLiteralArgType;
-        if (dynamic_cast<BufferLiteralExpr*>(retStmt->value.get())
+        if (dynamic_cast<BufferLiteralExpr*>(retStmt->value.get()) != nullptr
             && (ctx.currentFunctionReturnType.rfind("list<", 0) == 0
                 || ctx.currentFunctionReturnType.rfind("buffer<", 0) == 0)) {
             ctx.listLiteralArgType = ctx.currentFunctionReturnType;
@@ -5596,7 +5596,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
         // function so the caller adopts an INDEPENDENT owned buffer (see retProducerBorrowedString).
         // Runs BEFORE emitReturnCleanup so the fresh dup cannot alias any dropped local; the borrowed
         // source (a param) stays owned by the caller. aiml_str_dup is null/immortal-safe.
-        if (retProducerBorrowedString && val && !retWasOwnedTemp) {
+        if (retProducerBorrowedString && val != nullptr && !retWasOwnedTemp) {
             llvm::Value* const rs = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
             if (rs != nullptr && rs->getType()->isPointerTy()) {
                 auto* const i8pD = llvm::PointerType::get(ctx.context, 0);
@@ -5640,7 +5640,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
         // spec/61 §6.2 (T1): incref the returned STRING FIELD of an owned value-model local BEFORE
         // the cleanup so the owner's deep-free (now un-exempted) does not release it — net refcount
         // unchanged, sibling heap fields freed. aiml_str_incref is null/rodata/immortal-safe.
-        if (retStrFieldOfOwnedModel && val) {
+        if (retStrFieldOfOwnedModel && val != nullptr) {
             llvm::Value* const rs = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
             if (rs != nullptr) {
                 auto* const i8pS = llvm::PointerType::get(ctx.context, 0);
@@ -5849,7 +5849,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                         }
                     }
                     // spec/61 §8: a by-value return of a member SHARES its heap fields (incref each)
-                    if (memberView && ciV->second.serNodesVar) {
+                    if (memberView && ciV->second.serNodesVar != nullptr) {
                         auto* const ptrTy = llvm::PointerType::get(ctx.context, 0);
                         llvm::Value* const tmp = ctx.createEntryAlloca(raw->getType(), "ret_member_share");
                         static_cast<void>(ctx.builder.CreateStore(raw, tmp));
@@ -5857,7 +5857,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                             {ptrTy, ptrTy, ctx.builder.getInt32Ty()}),
                             { tmp, ciV->second.serNodesVar, ctx.builder.getInt32(ciV->second.serNodesCount) }));
                     }
-                    if (borrowedSrc && ciV->second.serNodesVar) {
+                    if (borrowedSrc && ciV->second.serNodesVar != nullptr) {
                         auto* const ptrTy = llvm::PointerType::get(ctx.context, 0);
                         llvm::Value* const src = ctx.createEntryAlloca(raw->getType(), "ret_param_src");
                         static_cast<void>(ctx.builder.CreateStore(raw, src));

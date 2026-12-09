@@ -592,7 +592,7 @@ static void compute_sizes(const AimlGLRawBuf* buf, float total, float gap,
         offsets[0] = 0; sizes[0] = total;
         return;
     }
-    int32_t n = buf->size / (int)sizeof(float);
+    int32_t n = buf->size / static_cast<int>(sizeof(float));
     if (n > 63) { n = 63; }
     float* const vals = reinterpret_cast<float*>(buf->data);
 
@@ -728,7 +728,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
     f->atlas_w = 512; f->atlas_h = 512;
     unsigned char* bitmap = static_cast<unsigned char*>(aiml_xcalloc(f->atlas_w * f->atlas_h, 1));
     while (true) {
-        int32_t r = stbtt_BakeFontBitmap(f->ttf_data, 0, size_px,
+        const int32_t r = stbtt_BakeFontBitmap(f->ttf_data, 0, size_px,
                                      bitmap, f->atlas_w, f->atlas_h,
                                      32, 224, f->cdata);
         if (r > 0 || f->atlas_h >= 2048) { break; }
@@ -927,7 +927,7 @@ void aiml_ui_end(void) {
             const int32_t i = first_vis + vi;
             if (i >= pp.n_opts) { break; }
             const float ry = popup_y + static_cast<float>(vi) * pp.row_h - row_offset;
-            bool  row_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
+            const bool  row_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
                                           pp.bx, ry, content_w, pp.row_h);
             const int32_t row_bg = (i == pp.current && !row_hot) ? pp.style.active_color
                            : row_hot                       ? pp.style.hover_color
@@ -955,7 +955,7 @@ void aiml_ui_end(void) {
             const float scroll_frac = (max_scroll > 0.0F) ? pp.scroll_offset / max_scroll : 0.0F;
             const float thumb_y = popup_y + scroll_frac * (popup_h - thumb_h);
 
-            bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
+            const bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
                                         sb_x, popup_y, sb_w, popup_h);
             const int32_t thumb_color = sb_hot ? static_cast<int32_t>(0x5555AAFF) : static_cast<int32_t>(0x444488FF);
             draw_widget_rect(sb_x + lp(2.0F), thumb_y, sb_w - lp(4.0F), thumb_h,
@@ -1201,7 +1201,7 @@ void aiml_ui_end_cell(void) {
             if (ss.offset_x < 0) { ss.offset_x = 0; }
 
             /* Mouse wheel — if cursor inside original cell bounds */
-            bool mouse_in = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
+            const bool mouse_in = point_in_rect(g_ui->mouse_x, g_ui->mouse_y,
                                            cs.orig_x, cs.orig_y, cs.orig_w, cs.orig_h)
                             && !shielded(g_ui->mouse_x, g_ui->mouse_y);
             if (mouse_in) {
@@ -1239,7 +1239,7 @@ void aiml_ui_end_cell(void) {
 
                 /* Scrollbar drag */
                 const uint32_t sb_id = cs.scroll_id + 1;
-                bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, sb_y, sb_w, sb_h);
+                const bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, sb_y, sb_w, sb_h);
                 if (sb_hot && g_ui->mouse_pressed) { g_ui->active_w = sb_id; }
                 if (g_ui->active_w == sb_id && g_ui->mouse_down) {
                     float rel = (g_ui->mouse_y - sb_y - thumb_h * 0.5F) / (sb_h - thumb_h);
@@ -1269,7 +1269,7 @@ void aiml_ui_end_cell(void) {
                 const float thumb_x = sb_x + scroll_frac * (sb_w - thumb_w);
 
                 const uint32_t sb_id_h = cs.scroll_id + 2;
-                bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, sb_y, sb_w, sb_h);
+                const bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, sb_y, sb_w, sb_h);
                 if (sb_hot && g_ui->mouse_pressed) { g_ui->active_w = sb_id_h; }
                 if (g_ui->active_w == sb_id_h && g_ui->mouse_down) {
                     float rel = (g_ui->mouse_x - sb_x - thumb_w * 0.5F) / (sb_w - thumb_w);
@@ -1470,7 +1470,7 @@ void aiml_ui_draw_polyline(void* pts_buf, float width, int32_t color) {
     if (g_ui == nullptr || width <= 0.0F || pts_buf == nullptr) { return; }
     AimlGLRawBuf* const b = static_cast<AimlGLRawBuf*>(pts_buf);
     /* size is BYTES, as compute_sizes reads it -- not a count of floats. */
-    const int32_t floats = b->size / (int)sizeof(float);
+    const int32_t floats = b->size / static_cast<int>(sizeof(float));
     if (b->data == nullptr || floats < 4) { return; }    /* fewer than two points: nothing */
     const int32_t pt_count = floats / 2;             /* a trailing odd float is ignored */
     const float* const p = reinterpret_cast<const float*>(b->data);
@@ -1679,7 +1679,7 @@ static const char* display_label(const char* label) {
     const char* const sep = strstr(label, "##");
     if (sep == nullptr) { return label; }
     int32_t n = static_cast<int>((sep - label));
-    if (n >= (int)sizeof(buf)) { n = (int)sizeof(buf) - 1; }
+    if (n >= static_cast<int>(sizeof(buf))) { n = static_cast<int>(sizeof(buf)) - 1; }
     memcpy(buf, label, n);
     buf[n] = '\0';
     return buf;
@@ -1719,8 +1719,8 @@ int32_t aiml_ui_button(const char* label, void* preset) {
 
     if (st != nullptr) {
         GLuint use_tex = 0;
-        if (is_active && st->active_tex) { use_tex = st->active_tex; }
-        else if (is_hover && st->hover_tex) { use_tex = st->hover_tex; }
+        if (is_active && st->active_tex != 0U) { use_tex = st->active_tex; }
+        else if (is_hover && st->hover_tex != 0U) { use_tex = st->hover_tex; }
         else if (st->bg_tex != 0) { use_tex = st->bg_tex; } else {
             // No other case.
         }
@@ -1928,7 +1928,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         if (pp_scroll < 0) { pp_scroll = 0; }
 
         /* Mouse wheel on popup */
-        bool over_popup = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, bx, popup_y, bw, popup_h);
+        const bool over_popup = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, bx, popup_y, bw, popup_h);
         if (over_popup) {
             const float sd = aiml_input_mouse_scroll_y();
             if (sd != 0.0F) {
@@ -1938,7 +1938,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         }
 
         /* Hit-testing: only against visible rows */
-        bool over_hdr = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, bx, by, bw, bh);
+        const bool over_hdr = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, bx, by, bw, bh);
         if (g_ui->mouse_pressed && !over_hdr && !over_popup) {
             g_ui->focused = 0;
             open = false;
@@ -1950,7 +1950,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
             const int32_t i = first_vis + vi;
             if (i >= n_opts) { break; }
             const float ry = popup_y + static_cast<float>(vi) * row_h - row_offset;
-            bool row_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, bx, ry, bw - sb_w, row_h);
+            const bool row_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, bx, ry, bw - sb_w, row_h);
             if (row_hot && g_ui->mouse_released) {
                 LOG_DEBUG(std::string("[SPINBOX] id=") + id + " selected item " + std::to_string(i) + " (" + opts[i] + ")");
                 current = i;
@@ -1963,7 +1963,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         if (needs_sb && open) {
             const uint32_t sb_id = wid + 0x80000001U;
             const float sb_x = bx + bw - sb_w;
-            bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, popup_y, sb_w, popup_h);
+            const bool sb_hot = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, sb_x, popup_y, sb_w, popup_h);
             if (sb_hot && g_ui->mouse_pressed) { g_ui->active_w = sb_id; }
             if (g_ui->active_w == sb_id && g_ui->mouse_down) {
                 const float visible_frac = fminf(1.0F, static_cast<float>(vis_count) / static_cast<float>(n_opts));

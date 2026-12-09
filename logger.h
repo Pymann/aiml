@@ -58,9 +58,9 @@ public:
         if (collect_ && (level == LogLevel::ERROR || level == LogLevel::WARNING)) {
             std::ostringstream os; os << msg;
             std::string org;
-            if (file) {
+            if (file != nullptr) {
                 const char* base = std::strrchr(file, '/');
-                org = (base ? base + 1 : file);
+                org = (base != nullptr ? base + 1 : file);
                 org += ":" + std::to_string(line);
             }
             diags_.push_back({level == LogLevel::ERROR ? "error" : "warning", os.str(), org});
@@ -91,7 +91,7 @@ public:
                 break;
         }
         
-        if (file) {
+        if (file != nullptr) {
             if (level == LogLevel::ERROR) {
                 std::cerr << "[" << file << ":" << line << "] ";
             } else {

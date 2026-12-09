@@ -277,7 +277,7 @@ struct BorrowChecker {
                 // No other case.
             }
             // §5.4: re-binding a ref local (set:[r, {at:[C,i]}]) refreshes the borrow → Valid again.
-            if (plainTarget && refBorrowOf.count(tb)) {
+            if (plainTarget && refBorrowOf.count(tb) != 0U) {
                 std::string cont = borrowSourceContainer(set->value.get());
                 if (!cont.empty()) { refBorrowOf[tb] = cont; refInvalid[tb] = false; }
             }

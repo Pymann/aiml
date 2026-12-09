@@ -101,11 +101,11 @@ void pump(AimlSshChannel* ch, int32_t timeout_ms) {
         char buf[16384]{};
         for (int32_t stream = 0; stream < 2; stream++) {
             for (;;) {
-                int32_t avail = ssh_channel_poll_timeout(ch->c, stream == 0 ? timeout_ms : 0, stream);
+                const int32_t avail = ssh_channel_poll_timeout(ch->c, stream == 0 ? timeout_ms : 0, stream);
                 if (avail == SSH_EOF) { ch->eof_seen = true; break; }
                 if (avail <= 0) { break; }
-                const int32_t want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
-                int32_t got = ssh_channel_read(ch->c, buf, static_cast<uint32_t>(want), stream);
+                const int32_t want = avail > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : avail;
+                const int32_t got = ssh_channel_read(ch->c, buf, static_cast<uint32_t>(want), stream);
                 if (got <= 0) { break; }
                 (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, static_cast<size_t>(got));
                 if (trace_on()) {
@@ -158,7 +158,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
         if (cin == SSH_EOF) {
             if (child_in_open) { static_cast<void>(close(in_p[1])); child_in_open = false; }
         } else if (cin > 0) {
-            const int32_t want = cin > (int)sizeof(buf) ? (int)sizeof(buf) : cin;
+            const int32_t want = cin > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : cin;
             const int32_t got = ssh_channel_read(chan, buf, static_cast<uint32_t>(want), 0);
             if (got > 0 && child_in_open) {
                 ssize_t off = 0;
@@ -402,7 +402,7 @@ extern "C" int32_t aiml_ssh_accept_host(void* s, const char* expected) {
 extern "C" int32_t aiml_ssh_auth_password(void* s, const char* pw) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
     if (sess == nullptr || sess->s == nullptr || !sess->verified) { return 0; }
-    int32_t rc = ssh_userauth_password(sess->s, nullptr, pw != nullptr ? pw : "");
+    const int32_t rc = ssh_userauth_password(sess->s, nullptr, pw != nullptr ? pw : "");
     if (rc != SSH_AUTH_SUCCESS) { note_err(sess); }
     return rc == SSH_AUTH_SUCCESS ? 1 : 0;
 }
@@ -410,7 +410,7 @@ extern "C" int32_t aiml_ssh_auth_password(void* s, const char* pw) {
 extern "C" int32_t aiml_ssh_auth_pubkey_auto(void* s) {
     AimlSshSession* const sess = static_cast<AimlSshSession*>(s);
     if (sess == nullptr || sess->s == nullptr || !sess->verified) { return 0; }
-    int32_t rc = ssh_userauth_publickey_auto(sess->s, nullptr, nullptr);
+    const int32_t rc = ssh_userauth_publickey_auto(sess->s, nullptr, nullptr);
     if (rc != SSH_AUTH_SUCCESS) { note_err(sess); }
     return rc == SSH_AUTH_SUCCESS ? 1 : 0;
 }
@@ -435,14 +435,14 @@ extern "C" void* aiml_ssh_exec(void* s, const char* cmd) {
 extern "C" int32_t aiml_ssh_ch_write(void* c, const char* text) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
     if (ch == nullptr || ch->c == nullptr || text == nullptr) { return 0; }
-    int32_t n = ssh_channel_write(ch->c, text, static_cast<uint32_t>(strlen(text)));
+    const int32_t n = ssh_channel_write(ch->c, text, static_cast<uint32_t>(strlen(text)));
     return n > 0 ? n : 0;
 }
 
 extern "C" int32_t aiml_ssh_ch_write_buffer(void* c, void* data, int32_t len) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
     if (ch == nullptr || ch->c == nullptr || data == nullptr || len <= 0) { return 0; }
-    int32_t n = ssh_channel_write(ch->c, data, static_cast<uint32_t>(len));
+    const int32_t n = ssh_channel_write(ch->c, data, static_cast<uint32_t>(len));
     return n > 0 ? n : 0;
 }
 
@@ -574,7 +574,7 @@ extern "C" void* aiml_ssh_test_serve_async(void* s) {
     if (srv == nullptr) { return nullptr; }
     srv->running = 1;
     ThreadHandle* const h = static_cast<ThreadHandle*>(calloc(1, sizeof(ThreadHandle)));
-    if (pthread_create(&srv->tid, nullptr, serve_loop, srv) != 0) {
+    if (pthread_create(&srv->tid, nullptr, &serve_loop, srv) != 0) {
         // No thread: the handle counts as detached, so a join raises
         // InvalidThreadStateException instead of joining thread id 0.
         static_cast<void>(fprintf(stderr, "[aiml] ssh: cannot start the test server thread\n"));

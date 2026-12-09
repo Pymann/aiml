@@ -373,7 +373,7 @@ extern "C" int32_t aiml_io_write_file_buf(const char* p, const void* data, int32
     FILE* const f = std::fopen(p, "wb");
     if (f == nullptr) { return -1; }
     const size_t n = static_cast<size_t>(len);
-    size_t written = (n > 0 && data != nullptr) ? std::fwrite(data, 1, n, f) : 0;
+    const size_t written = (n > 0 && data != nullptr) ? std::fwrite(data, 1, n, f) : 0;
     const int32_t rc = std::fclose(f);
     if (n > 0 && data == nullptr) { return -1; }
     return (written == n && rc == 0) ? 0 : -1;

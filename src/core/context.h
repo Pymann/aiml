@@ -296,7 +296,7 @@ namespace AIML {
         llvm::Type* const i32 = llvm::Type::getInt32Ty(context);
         llvm::Type* const p = llvm::PointerType::get(context, 0);
         llvm::StructType* jsTy = llvm::StructType::getTypeByName(context, "JsonStyle");
-        if (!jsTy) { jsTy = llvm::StructType::create(context, {i32, p, p, i32, i32}, "JsonStyle"); }
+        if (jsTy == nullptr) { jsTy = llvm::StructType::create(context, {i32, p, p, i32, i32}, "JsonStyle"); }
         ClassInfo jsInfo;
         jsInfo.name = "JsonStyle";
         jsInfo.type = jsTy;
@@ -318,10 +318,10 @@ namespace AIML {
         auto entryInfo = [&](const char* nm, std::vector<llvm::Type*> fields,
                              std::vector<std::pair<const char*, const char*>> names) {
             llvm::StructType* st = llvm::StructType::getTypeByName(context, nm);
-            if (!st) { st = llvm::StructType::create(context, fields, nm); }
+            if (st == nullptr) { st = llvm::StructType::create(context, fields, nm); }
             ClassInfo ci; ci.name = nm; ci.type = st; ci.isBuiltin = false;
             for (size_t k = 0; k < names.size(); ++k) {
-                StructMember m; m.index = (int)k; m.type = fields[k]; m.typeName = names[k].second;
+                StructMember m; m.index = static_cast<int>(k); m.type = fields[k]; m.typeName = names[k].second;
                 ci.members[names[k].first] = m;
             }
             classes[nm] = std::move(ci);
@@ -360,7 +360,7 @@ namespace AIML {
     /// Firefox: "index out of bounds").  Whoever writes a new site with
     /// pointer slots uses this function.
     int64_t ptrStride() const {
-        return (int64_t)module().getDataLayout().getPointerSize();
+        return static_cast<int64_t>(module().getDataLayout().getPointerSize());
     }
     void setModule(llvm::Module& mod) { modulePtr = &mod; }
     llvm::IRBuilder<>& builder;
@@ -626,13 +626,13 @@ namespace AIML {
             const char c = t[i];
             if (c == '<') {
                 size_t b = i;
-                while (b > 0 && (std::isalnum((unsigned char)t[b - 1]) || t[b - 1] == '_')) { --b; }
+                while (b > 0 && (std::isalnum(static_cast<unsigned char>(t[b - 1])) || t[b - 1] == '_')) { --b; }
                 open.push_back(t.substr(b, i - b));
             } else if (c == '>') {
                 if (!open.empty()) { open.pop_back(); }
             } else if (!open.empty() && t.compare(i, 3, "any") == 0
-                       && (i == 0 || !(std::isalnum((unsigned char)t[i - 1]) || t[i - 1] == '_'))
-                       && (i + 3 >= t.size() || !(std::isalnum((unsigned char)t[i + 3]) || t[i + 3] == '_'))) {
+                       && (i == 0 || !(std::isalnum(static_cast<unsigned char>(t[i - 1])) || t[i - 1] == '_'))
+                       && (i + 3 >= t.size() || !(std::isalnum(static_cast<unsigned char>(t[i + 3])) || t[i + 3] == '_'))) {
                 for (const char* k : kContainers) { if (open.back() == k) { return open.back(); } }
             } else {
                 // No other case.
@@ -1071,7 +1071,7 @@ namespace AIML {
         // cascade<X>  — the inner name is a top-level cascade decl
         if (typeName.size() > 8 && typeName.rfind("cascade<", 0) == 0 && typeName.back() == '>') {
             std::string inner = typeName.substr(8, typeName.size() - 9);
-            if (cascades.count(inner)) { out.insert(inner); }
+            if (cascades.count(inner) != 0U) { out.insert(inner); }
             return;
         }
         // map<K:V>  (AIML uses colon as separator)
@@ -1085,13 +1085,13 @@ namespace AIML {
             return;
         }
         // Direct type — emit only if user-defined
-        if (classes.count(typeName) && !classes.at(typeName).isBuiltin) {
+        if (classes.count(typeName) != 0U && !classes.at(typeName).isBuiltin) {
             out.insert(typeName);
         }
-        else if (enumSources.count(typeName)) {
+        else if (enumSources.count(typeName) != 0U) {
             out.insert(typeName);
         }
-        else if (interfaceSources.count(typeName)) {
+        else if (interfaceSources.count(typeName) != 0U) {
             out.insert(typeName);
         }
     }
@@ -1117,9 +1117,9 @@ namespace AIML {
     // `- namespace:` is registered as ctx.qualify(name) — every lookup of the
     // enclosing class (signatures, member types) goes through this.
     std::string currentClassKey() {
-        if (currentClassName.empty() || classes.count(currentClassName)) { return currentClassName; }
+        if (currentClassName.empty() || classes.count(currentClassName) != 0U) { return currentClassName; }
         std::string q = qualify(currentClassName);
-        return classes.count(q) ? q : currentClassName;
+        return classes.count(q) != 0U ? q : currentClassName;
     }
 
     // AIML v2 (doc/aiml_v2_impl_plan.md): is `typeName` a model that uses reference semantics —
@@ -1156,17 +1156,17 @@ namespace AIML {
     bool isOwnedBoxReturn(const std::string& t) const {
         if (!(t.size() > 5 && t.rfind("ptr<", 0) == 0 && t.back() == '>')) { return false; }
         std::string b = t.substr(4, t.size() - 5);
-        if (interfaces.count(b)) { return true; }
+        if (interfaces.count(b) != 0U) { return true; }
         auto it = classes.find(b);
-        return it != classes.end() && !it->second.isBuiltin && it->second.type
-            && !classGroupContainers.count(b) && !cascadeClasses.count(b);
+        return it != classes.end() && !it->second.isBuiltin && it->second.type != nullptr
+            && classGroupContainers.count(b) == 0U && cascadeClasses.count(b) == 0U;
     }
     bool isOwningReturnType(const std::string& t) const { return t == "string" || isOwnedValueReturn(t) || isOwnedBoxReturn(t); }
     bool isOwnedValueReturn(const std::string& t) const {
         auto it = classes.find(t);
         return it != classes.end() && it->second.hasHeapFields && !it->second.isBuiltin
-            && !isRefcountModel(t) && !classGroupContainers.count(t) && !interfaces.count(t)
-            && !cascadeClasses.count(t);
+            && !isRefcountModel(t) && classGroupContainers.count(t) == 0U && interfaces.count(t) == 0U
+            && cascadeClasses.count(t) == 0U;
     }
 
     // spec/61 §5 Option B (memV3): true iff `typeName` is a container that is represented as a
@@ -1209,13 +1209,13 @@ namespace AIML {
         LOG_DEBUG("getLLVMType: '" + typeName + "'");
 
         // Check for Enums (Trace back to i32)
-        if (enums.count(typeName)) {
+        if (enums.count(typeName) != 0U) {
              return llvm::Type::getInt32Ty(context);
         }
 
         // Aliases: resolve to the underlying type.  The widget metadata
         // (label/min/max/default) is only consulted at UI-render time.
-        if (aliases.count(typeName)) {
+        if (aliases.count(typeName) != 0U) {
              return getLLVMType(aliases.at(typeName).typeName);
         }
 
@@ -1239,7 +1239,7 @@ namespace AIML {
             std::string structName = "list_" + innerType;
             llvm::StructType* listType = llvm::StructType::getTypeByName(context, structName);
 
-            if (!listType) {
+            if (listType == nullptr) {
                 // Define struct { i32 size, i32 capacity, T* data }
                 std::vector<llvm::Type*> members;
                 members.push_back(llvm::Type::getInt32Ty(context)); // size
@@ -1253,8 +1253,8 @@ namespace AIML {
 
         // Check for User-Defined Classes (skip builtins — they have their own
         // type definition further below, even if type != nullptr for GEP purposes)
-        if (classes.count(typeName) && classes[typeName].type != nullptr && !classes[typeName].isBuiltin) {
-            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget)) {
+        if (classes.count(typeName) != 0U && classes[typeName].type != nullptr && !classes[typeName].isBuiltin) {
+            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget) != 0U) {
                 functions[bundleTrackingTarget].referencedTypes.insert(typeName);
             }
             return classes[typeName].type;
@@ -1262,8 +1262,8 @@ namespace AIML {
         // Try resolving with current namespace (e.g. "Point" -> "my.lib.Point")
         // Skip builtins here too — they have explicit type definitions below.
         std::string qualified = qualify(typeName);
-        if (classes.count(qualified) && classes[qualified].type != nullptr && !classes[qualified].isBuiltin) {
-            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget)) {
+        if (classes.count(qualified) != 0U && classes[qualified].type != nullptr && !classes[qualified].isBuiltin) {
+            if (!bundleTrackingTarget.empty() && functions.count(bundleTrackingTarget) != 0U) {
                 functions[bundleTrackingTarget].referencedTypes.insert(qualified);
             }
             return classes[qualified].type;
@@ -1283,7 +1283,7 @@ namespace AIML {
             // ref<Iface>) has one uniform {obj,vtable} layout for dispatch.
             auto ifaceIt = interfaces.find(innerType);
             if (ifaceIt != interfaces.end()) {
-                if (!ifaceIt->second.fatPtrType) {
+                if (ifaceIt->second.fatPtrType == nullptr) {
                     auto* const i8p = llvm::PointerType::get(context, 0);
                     ifaceIt->second.fatPtrType = llvm::StructType::create(
                         context, {i8p, i8p}, "AimlFatPtr_" + innerType);
@@ -1335,7 +1335,7 @@ namespace AIML {
                       valType = getLLVMType(valTypeStr);
                  }
                  
-                 if (!keyType || !valType) { 
+                 if (keyType == nullptr || valType == nullptr) {
                      LOG_ERROR(fmtLoc() + "Failed to resolve key/val types for map");
                      return nullptr; 
                  }
@@ -1343,7 +1343,7 @@ namespace AIML {
                   std::string structName = "map_" + keyTypeStr + "_" + valTypeStr;
                   llvm::StructType* mapType = llvm::StructType::getTypeByName(context, structName);
                   
-                  if (!mapType) {
+                  if (mapType == nullptr) {
                       // Struct: { i32 size, i32 capacity, i32* occupied, K* keys, V* values }
                       std::vector<llvm::Type*> members;
                       members.push_back(llvm::Type::getInt32Ty(context)); // size
@@ -1395,7 +1395,7 @@ namespace AIML {
             std::string sizeStr = typeName.substr(hyphenPos + 1);
             
             // Check if sizeStr is numeric
-            if (!sizeStr.empty() && std::all_of(sizeStr.begin(), sizeStr.end(), ::isdigit)) {
+            if (!sizeStr.empty() && std::all_of(sizeStr.begin(), sizeStr.end(), &::isdigit)) {
                 llvm::Type* const baseType = getLLVMType(baseTypeStr);
                 const uint64_t size = std::stoull(sizeStr);
                 
@@ -1419,14 +1419,14 @@ namespace AIML {
         {
             auto makeMathF4 = [&](const char* nm) -> llvm::Type* {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, nm);
-                if (!t) { t = llvm::StructType::create(context,
+                if (t == nullptr) { t = llvm::StructType::create(context,
                     {llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context),
                      llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context)}, nm); }
                 return t;
             };
             if (typeName == "vec2") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "vec2");
-                if (!t) { t = llvm::StructType::create(context,
+                if (t == nullptr) { t = llvm::StructType::create(context,
                     {llvm::Type::getFloatTy(context), llvm::Type::getFloatTy(context)}, "vec2"); }
                 return t;
             }
@@ -1435,19 +1435,19 @@ namespace AIML {
             if (typeName == "quat") { return makeMathF4("quat"); }
             if (typeName == "mat4") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "mat4");
-                if (!t) { t = llvm::StructType::create(context,
+                if (t == nullptr) { t = llvm::StructType::create(context,
                     {llvm::ArrayType::get(llvm::Type::getFloatTy(context), 16)}, "mat4"); }
                 return t;
             }
             if (typeName == "ivec2") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "ivec2");
-                if (!t) { t = llvm::StructType::create(context,
+                if (t == nullptr) { t = llvm::StructType::create(context,
                     {llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "ivec2"); }
                 return t;
             }
             if (typeName == "ivec3") {
                 llvm::StructType* t = llvm::StructType::getTypeByName(context, "ivec3");
-                if (!t) { t = llvm::StructType::create(context,
+                if (t == nullptr) { t = llvm::StructType::create(context,
                     {llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context),
                      llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "ivec3"); }
                 return t;
@@ -1500,7 +1500,7 @@ namespace AIML {
         }
         if (typeName == "buffer") {
             llvm::StructType* bufferType = llvm::StructType::getTypeByName(context, "buffer");
-            if (!bufferType) {
+            if (bufferType == nullptr) {
                  // Struct: { i32 size, i32 capacity, i32 readIndex, i32 writeIndex, i8* data }
                  std::vector<llvm::Type*> members;
                  members.push_back(llvm::Type::getInt32Ty(context)); // size (used bytes)
@@ -1570,7 +1570,7 @@ namespace AIML {
         if (typeName == "mirror_event") {
             // Real struct for field access: {i8*(type), i8*(peer), i32(net_id)}
             llvm::StructType* t = llvm::StructType::getTypeByName(context, "mirror_event");
-            if (!t) {
+            if (t == nullptr) {
                 t = llvm::StructType::create(context,
                     {llvm::Type::getInt8Ty(context)->getPointerTo(),
                      llvm::Type::getInt8Ty(context)->getPointerTo(),
@@ -1594,7 +1594,7 @@ namespace AIML {
             auto* const i32t = llvm::Type::getInt32Ty(context);
             auto* const f32t = llvm::Type::getFloatTy(context);
             llvm::StructType* t = llvm::StructType::getTypeByName(context, "ui_style");
-            if (!t) { t = llvm::StructType::create(context,
+            if (t == nullptr) { t = llvm::StructType::create(context,
                 {i32t, i32t, i32t, i32t, i32t,         /* color..border_color  [0-4] */
                  f32t, f32t, f32t, f32t, f32t, f32t,    /* font_size..opacity   [5-10] */
                  f32t,                                   /* padding_x            [11] */
@@ -1608,7 +1608,7 @@ namespace AIML {
         // thread_handle: pointer to { i64 tid, i8 joined, i8 detached }
         if (typeName == "thread_handle") {
             llvm::StructType* handleTy = llvm::StructType::getTypeByName(context, "thread_handle");
-            if (!handleTy) {
+            if (handleTy == nullptr) {
                 handleTy = llvm::StructType::create(context,
                     {llvm::Type::getInt64Ty(context),
                      llvm::Type::getInt8Ty(context),
@@ -1646,7 +1646,7 @@ namespace AIML {
 
         if (typeName == "JsonStyle") {
             llvm::StructType* t = llvm::StructType::getTypeByName(context, "JsonStyle");
-            if (!t) { t = llvm::StructType::create(context, {llvm::Type::getInt32Ty(context), llvm::PointerType::get(context, 0), llvm::PointerType::get(context, 0), llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "JsonStyle"); }
+            if (t == nullptr) { t = llvm::StructType::create(context, {llvm::Type::getInt32Ty(context), llvm::PointerType::get(context, 0), llvm::PointerType::get(context, 0), llvm::Type::getInt32Ty(context), llvm::Type::getInt32Ty(context)}, "JsonStyle"); }
             return t;
         }
 
@@ -1670,7 +1670,7 @@ namespace AIML {
 
         // Report only ONCE per name: the same unknown type typically shows up
         // several times in a file (decl, argument, return).
-        if (!unknownTypeNames.count(typeName)) {
+        if (unknownTypeNames.count(typeName) == 0U) {
             unknownTypeNames.insert(typeName);
             LOG_ERROR(fmtLoc() + "Unknown Type: '" + typeName + "'");
         }
@@ -1680,7 +1680,7 @@ namespace AIML {
     // Helper to declare external C functions
     llvm::Function* getFunction(const std::string& name, llvm::Type* retTy, const std::vector<llvm::Type*>& args, bool varArgs = false) {
         llvm::Function* func = module().getFunction(name);
-        if (!func) {
+        if (func == nullptr) {
             llvm::FunctionType* const funcTy = llvm::FunctionType::get(retTy, args, varArgs);
             func = llvm::Function::Create(funcTy, llvm::Function::ExternalLinkage, name, module());
         }

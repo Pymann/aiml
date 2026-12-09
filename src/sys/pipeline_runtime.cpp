@@ -1526,7 +1526,7 @@ int32_t aiml_stage_limit(void* g, const char* key) {
 }
 
 int32_t aiml_stage_step_count(void* g) {
-    return g != nullptr ? (int32_t)static_cast<PStage*>(g)->steps.size() : 0;
+    return g != nullptr ? static_cast<int32_t>(static_cast<PStage*>(g)->steps.size()) : 0;
 }
 
 // nullptr for an index out of range: the caller (builtin_registry) then throws.
@@ -1548,7 +1548,7 @@ char* aiml_step_attr(void* s, const char* key) {
 }
 
 int32_t aiml_step_needs_count(void* s) {
-    return s != nullptr ? (int32_t)static_cast<PStep*>(s)->needs.size() : 0;
+    return s != nullptr ? static_cast<int32_t>(static_cast<PStep*>(s)->needs.size()) : 0;
 }
 
 char* aiml_step_need_at(void* s, int32_t idx) {
@@ -1575,7 +1575,7 @@ char* aiml_pipeline_name_of(void* p) {
 }
 
 int32_t aiml_pipeline_stage_count(void* p) {
-    return p != nullptr ? (int32_t)static_cast<PPipeline*>(p)->stages.size() : 0;
+    return p != nullptr ? static_cast<int32_t>(static_cast<PPipeline*>(p)->stages.size()) : 0;
 }
 
 void* aiml_pipeline_stage_at(void* p, int32_t idx) {
@@ -1597,7 +1597,7 @@ char* aiml_pipeline_lane_bindings(void* p, int32_t idx) {
 }
 
 int32_t aiml_pipeline_axis_count(void* p) {
-    return p != nullptr ? (int32_t)static_cast<PPipeline*>(p)->params.size() : 0;
+    return p != nullptr ? static_cast<int32_t>(static_cast<PPipeline*>(p)->params.size()) : 0;
 }
 
 char* aiml_pipeline_axis_name(void* p, int32_t idx) {
@@ -1638,7 +1638,7 @@ char* aiml_pipeline_axis_value(void* p, int32_t axis, int32_t vix) {
 }
 
 int32_t aiml_pipeline_push_count(void* p) {
-    return p != nullptr ? (int32_t)static_cast<PPipeline*>(p)->pushes.size() : 0;
+    return p != nullptr ? static_cast<int32_t>(static_cast<PPipeline*>(p)->pushes.size()) : 0;
 }
 
 char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {

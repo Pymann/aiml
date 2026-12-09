@@ -398,10 +398,10 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
 
 void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
     AimlMathBuffer* const buf = static_cast<AimlMathBuffer*>(aiml_xmalloc(sizeof(AimlMathBuffer)));
-    buf->size      = 16 * (int)sizeof(float);
-    buf->capacity  = 16 * (int)sizeof(float);
+    buf->size      = 16 * static_cast<int>(sizeof(float));
+    buf->capacity  = 16 * static_cast<int>(sizeof(float));
     buf->read_idx  = 0;
-    buf->write_idx = 16 * (int)sizeof(float);
+    buf->write_idx = 16 * static_cast<int>(sizeof(float));
     buf->data      = static_cast<float*>(malloc(16 * sizeof(float)));
     memcpy(buf->data, m->m, 16 * sizeof(float));
     return static_cast<void*>(buf);

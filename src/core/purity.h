@@ -38,8 +38,8 @@ inline bool mixedNamespacePure(const std::string& ns, const std::string& fn, boo
         static const std::set<std::string> kImpure = {
             "home", "cwd", "temp_dir", "current_exe", "config_dir"
         };
-        if (kPure.count(fn))   { return true; }
-        if (kImpure.count(fn)) { return false; }
+        if (kPure.count(fn) != 0U)   { return true; }
+        if (kImpure.count(fn) != 0U) { return false; }
         known = false;   // unknown -> impure, but as "unclassified"
         return false;
     }

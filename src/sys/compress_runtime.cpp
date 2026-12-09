@@ -203,9 +203,9 @@ AimlCompressBuffer* aiml_compress_brotli(const char* data, int32_t len, int32_t 
     if (out == nullptr) { return nullptr; }
 
     const int32_t lv = (level <= 0) ? BROTLI_DEFAULT_QUALITY : level;
-    if (!BrotliEncoderCompress(lv, BROTLI_DEFAULT_WINDOW, BROTLI_DEFAULT_MODE,
+    if (BrotliEncoderCompress(lv, BROTLI_DEFAULT_WINDOW, BROTLI_DEFAULT_MODE,
                                static_cast<size_t>(in_len), reinterpret_cast<const uint8_t*>(data),
-                               &out_size, out)) {
+                               &out_size, out) == 0) {
         free(out); return nullptr;
     }
     return make_cbuf(out, static_cast<int32_t>(out_size));
@@ -247,7 +247,7 @@ AimlCompressBuffer* aiml_compress_zstd(const char* data, int32_t len, int32_t le
 AimlCompressBuffer* aiml_compress_zstd_decompress(const AimlCompressBuffer* in) {
     if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
 
-    unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
+    const unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
     int32_t out_size{};
     if (orig == ZSTD_CONTENTSIZE_UNKNOWN || orig == ZSTD_CONTENTSIZE_ERROR) {
         out_size = in->size * 8 + 4096;
@@ -259,7 +259,7 @@ AimlCompressBuffer* aiml_compress_zstd_decompress(const AimlCompressBuffer* in) 
     uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(out_size)));
     if (out == nullptr) { return nullptr; }
 
-    size_t result = ZSTD_decompress(out, static_cast<size_t>(out_size), in->data, static_cast<size_t>(in->size));
+    const size_t result = ZSTD_decompress(out, static_cast<size_t>(out_size), in->data, static_cast<size_t>(in->size));
     if (ZSTD_isError(result) != 0) { free(out); return nullptr; }
     return make_cbuf(out, static_cast<int32_t>(result));
 }
@@ -300,7 +300,7 @@ AimlCompressBuffer* aiml_compress_lz4_decompress(const AimlCompressBuffer* in) {
     uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(orig_size)));
     if (out == nullptr) { return nullptr; }
 
-    int32_t result = LZ4_decompress_safe(reinterpret_cast<const char*>((in->data + 4)), reinterpret_cast<char*>(out),
+    const int32_t result = LZ4_decompress_safe(reinterpret_cast<const char*>((in->data + 4)), reinterpret_cast<char*>(out),
                                       in->size - 4, orig_size);
     if (result < 0) { free(out); return nullptr; }
     return make_cbuf(out, result);

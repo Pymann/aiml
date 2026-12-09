@@ -135,7 +135,7 @@ static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
 __attribute__((constructor))
 static void aiml_install_crash_handler() {
     struct sigaction sa = {};
-    sa.sa_sigaction = aiml_crash_handler;
+    sa.sa_sigaction = &aiml_crash_handler;
     sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
     static_cast<void>(sigemptyset(&sa.sa_mask));
     static_cast<void>(sigaction(SIGSEGV, &sa, nullptr));
@@ -392,7 +392,7 @@ static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
         size_t done = 0;
         if (peer->tx_off == peer->tx.size()) {
             while (done < len) {
-                ssize_t n = send(peer->transport.tcp_fd, &p[done], len - done, MSG_NOSIGNAL);
+                const ssize_t n = send(peer->transport.tcp_fd, &p[done], len - done, MSG_NOSIGNAL);
                 if (n > 0) { done += static_cast<size_t>(n); continue; }
                 if (n < 0 && errno == EINTR) { continue; }
                 if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) { break; }
@@ -649,7 +649,7 @@ static int32_t apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob,
         return reg->last_decode_error = -1;
     }
     if (reg->snapshot_revision == UINT64_MAX) { return reg->last_decode_error = -1; }
-    int rc = aiml_ser_decode_delta_tx(reinterpret_cast<const char*>(blob), len, reg->obj_ptr, static_cast<size_t>(reg->obj_size),
+    const int rc = aiml_ser_decode_delta_tx(reinterpret_cast<const char*>(blob), len, reg->obj_ptr, static_cast<size_t>(reg->obj_size),
                                       reg->ser_nodes, reg->ser_n);
     reg->last_decode_error = rc;
     if (rc != 0) { return rc; }
@@ -901,7 +901,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         s->event_queue.push(ev);
     } else if (s->listener.ws_ptr != nullptr) {
         /* WS/WSS accept — poll listener via WS layer (avoids raw fd leak) */
-        int32_t poll_r = aiml_ws_poll_listener(s->listener.ws_ptr, 0);
+        const int32_t poll_r = aiml_ws_poll_listener(s->listener.ws_ptr, 0);
         if (poll_r != 1) { return; }
         void* const ws_client = aiml_ws_accept(s->listener.ws_ptr);
         if (ws_client == nullptr) { return; }
@@ -969,7 +969,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 const size_t kChunk = 65536;
                 const size_t have = peer->rx.size();
                 peer->rx.resize(have + kChunk);
-                ssize_t n = recv(peer->transport.tcp_fd, peer->rx.data() + have, kChunk, 0);
+                const ssize_t n = recv(peer->transport.tcp_fd, peer->rx.data() + have, kChunk, 0);
                 peer->rx.resize(have + (n > 0 ? static_cast<size_t>(n) : 0));
                 if (n > 0) {
                     tcp_consume(s, peer);
@@ -996,7 +996,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                  * used to throw the peer away SILENTLY, and a session that
                  * vanishes without a trace cannot be told apart from a network
                  * error. */
-                int32_t pr = aiml_ws_poll(peer->transport.ws_ptr, 0);
+                const int32_t pr = aiml_ws_poll(peer->transport.ws_ptr, 0);
                 if (pr == 0) { break; }                       /* no data ready */
                 if (pr < 0) {
                     mirror_mark_dead(peer, aiml_ws_last_error(peer->transport.ws_ptr));
@@ -1107,7 +1107,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 delete s; return nullptr;
             }
             for (struct addrinfo* ai = res; ai != nullptr && srv < 0; ai = ai->ai_next) {
-                int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+                const int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
                 if (cand < 0) { continue; }
                 int32_t opt = 1;
                 static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)));
@@ -1199,7 +1199,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
 
         int32_t fd = -1;
         for (struct addrinfo* ai = res; ai != nullptr && fd < 0; ai = ai->ai_next) {
-            int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            const int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (cand < 0) { continue; }
             if (tcp_set_nonblocking(cand) != 0) { static_cast<void>(close(cand)); continue; }
             if (connect(cand, ai->ai_addr, ai->ai_addrlen) != 0 && errno != EINPROGRESS) {
@@ -1553,7 +1553,7 @@ static AimlRpcEvent    s_empty_rpc_event    = { "", 0, 0, 0, nullptr, 0, 0, 0, 0
 static void aiml_free_rpc_event(AimlRpcEvent* ev) {
     if (ev != nullptr && !(ev == &s_empty_rpc_event)) {
         if (ev->method != nullptr)   { aiml_str_decref(const_cast<char*>(ev->method)); }   /* the event's reference (§4.1) */
-        if (ev->arg_blob != nullptr) { free((void*)ev->arg_blob); }
+        if (ev->arg_blob != nullptr) { free(const_cast<uint8_t*>(ev->arg_blob)); }
         delete ev;
     }
 }
@@ -2101,7 +2101,7 @@ int32_t aiml_rpc_event_decode_into(void* ev_ptr, void* out,
     auto* const ev = static_cast<AimlRpcEvent*>(ev_ptr);
     if (ev == nullptr || out == nullptr || nodes == nullptr || n_nodes <= 0) { return -1; }
     if (ev->arg_kind != 1 || ev->arg_blob == nullptr || ev->arg_blob_len <= 0) { return -1; }
-    int32_t rc = aiml_ser_decode_sized(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len), out, nodes, n_nodes);
+    const int32_t rc = aiml_ser_decode_sized(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len), out, nodes, n_nodes);
     if (rc == 0) { return 0; }
     aiml_ser_free_decoded(out, nodes, n_nodes);
     aiml_ser_init_empty_containers(out, nodes, n_nodes);
@@ -2134,7 +2134,7 @@ int32_t aiml_mirror_session_take_rpc(void* session, const char* method, void* ou
             && aiml_ser_rpc_blob_matches_sized(reinterpret_cast<const char*>(e->arg_blob), static_cast<size_t>(e->arg_blob_len), nodes, n_nodes) != 0;
     });
     if (ev == nullptr) { return 0; }
-    int32_t rc = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
+    const int32_t rc = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
                                       out, static_cast<size_t>(out_size), nodes, n_nodes, 1);
     aiml_free_rpc_event(ev);
     return rc == 0 ? 1 : 0;
@@ -2172,7 +2172,7 @@ int32_t aiml_mirror_session_send_and_await(
     const auto t0 = clk::now();
     const auto deadline = t0 + std::chrono::milliseconds(timeout_ms > 0 ? timeout_ms : 0);
     auto elapsed_ms = [&]() {
-        return (int32_t)std::chrono::duration_cast<std::chrono::milliseconds>(clk::now() - t0).count();
+        return static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(clk::now() - t0).count());
     };
     const int32_t tick_ms = 2;
 

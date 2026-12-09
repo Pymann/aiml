@@ -434,7 +434,7 @@ void logAimlFunctionSizeDiagnostic(const std::string& path, const AIML::AST::Fun
     }
     int32_t endLine = maxBlockSourceLine(func->body.get());
     if (endLine < func->sourceLine) { endLine = func->sourceLine; }
-    int32_t lines = countCodeLinesInRange(path, func->sourceLine, endLine);
+    const int32_t lines = countCodeLinesInRange(path, func->sourceLine, endLine);
     if (lines >= kAimlFunctionErrorLines) {
         std::string key = "fn_lines|" + canonicalizeDiagPath(path) + "|" +
                           std::to_string(func->sourceLine) + "|" + func->name;
@@ -485,7 +485,7 @@ AIMLCompiler::AIMLCompiler() {
     
     llvm::TargetOptions opt;
     auto rm = std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_);
-    auto targetMachine = target->createTargetMachine(aiml_llvm::triple(targetTriple), "generic", "", opt, rm);
+    const auto targetMachine = target->createTargetMachine(aiml_llvm::triple(targetTriple), "generic", "", opt, rm);
     
     module_->setDataLayout(targetMachine->createDataLayout());
     module_->setTargetTriple(aiml_llvm::triple(targetTriple));

@@ -17,7 +17,7 @@ namespace StringUtils {
         llvm::Type* const sz = ctx.getSizeType();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_str_concat");
-        if (!impl) {
+        if (impl == nullptr) {
             llvm::Function* const strlenFunc    = ctx.getFunction("strlen", sz, {i8Ptr});
             llvm::Function* const strAllocFunc  = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
             llvm::Function* const strcpyFunc    = ctx.getFunction("strcpy", i8Ptr, {i8Ptr, i8Ptr});
@@ -56,7 +56,7 @@ namespace StringUtils {
         llvm::Type* const sz = ctx.getSizeType();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_int_to_string");
-        if (!impl) {
+        if (impl == nullptr) {
             llvm::Function* const strAllocFunc = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
             llvm::Function* const sprintfFunc  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8Ptr, i8Ptr}, true);
 
@@ -84,7 +84,7 @@ namespace StringUtils {
         llvm::Type* const sz  = ctx.getSizeType();           // size_t for malloc
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_int64_to_string");
-        if (!impl) {
+        if (impl == nullptr) {
             llvm::Function* const strAllocFunc = ctx.getFunction("aiml_str_alloc", i8Ptr, {sz});
             llvm::Function* const sprintfFunc  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8Ptr, i8Ptr}, true);
 
@@ -112,7 +112,7 @@ namespace StringUtils {
         llvm::Type*        const f32  = ctx.builder.getFloatTy();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_f32_to_string");
-        if (!impl) {
+        if (impl == nullptr) {
             llvm::Function* const strAllocFn = ctx.getFunction("aiml_str_alloc", i8p, {sz});
             llvm::Function* const sprintfFn  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8p, i8p}, true);
             llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
@@ -141,7 +141,7 @@ namespace StringUtils {
         llvm::Type*        const f64 = ctx.builder.getDoubleTy();
 
         llvm::Function* impl = ctx.module().getFunction("__aiml_f64_to_string");
-        if (!impl) {
+        if (impl == nullptr) {
             llvm::Function* const strAllocFn = ctx.getFunction("aiml_str_alloc", i8p, {sz});
             llvm::Function* const sprintfFn  = ctx.getFunction("sprintf", ctx.builder.getInt32Ty(), {i8p, i8p}, true);
             llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
@@ -260,7 +260,7 @@ namespace StringUtils {
                 
                 // Convert to String
                 llvm::Value* varStr = nullptr;
-                if (val) {
+                if (val != nullptr) {
                      if (val->getType()->isIntegerTy(64)) {
                          varStr = int64ToString(ctx, val);
                      } else if (val->getType()->isIntegerTy(32)) {
