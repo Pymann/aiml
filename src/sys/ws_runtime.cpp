@@ -993,14 +993,14 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 
 
 static std::once_flag g_ws_ssl_once;
 static void ws_ssl_init() {
-    signal(SIGPIPE, SIG_IGN); // SSL_write has no MSG_NOSIGNAL equivalent
+    static_cast<void>(signal(SIGPIPE, SIG_IGN)); // SSL_write has no MSG_NOSIGNAL equivalent
     OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS |
                      OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr);
 }
 
 // Also ignore SIGPIPE for plain ws:// (early init)
 static std::once_flag g_ws_sigpipe_once;
-static void ws_ignore_sigpipe() { signal(SIGPIPE, SIG_IGN); }
+static void ws_ignore_sigpipe() { static_cast<void>(signal(SIGPIPE, SIG_IGN)); }
 
 /* Listening socket for a ws:// / wss:// host.
  *
@@ -1368,7 +1368,7 @@ extern "C" int32_t aiml_ws_close(void* p) {
         ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side);
     } // close code 1000
     if (ws->pend != nullptr) { ws_pending_free(ws->pend); }
-    if (ws->ssl != nullptr) { SSL_shutdown(ws->ssl); SSL_free(ws->ssl); }
+    if (ws->ssl != nullptr) { static_cast<void>(SSL_shutdown(ws->ssl)); SSL_free(ws->ssl); }
     if (ws->ctx != nullptr) { SSL_CTX_free(ws->ctx); }
     static_cast<void>(::close(ws->fd));
     delete ws;

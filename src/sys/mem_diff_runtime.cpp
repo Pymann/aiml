@@ -326,7 +326,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         FILE* out = path != nullptr ? fopen(path, "a") : stderr;
         if (out == nullptr) { out = stderr; }
         fwrite(txt.data(), 1, txt.size(), out);
-        fflush(out);
+        static_cast<void>(fflush(out));
         if (out != stderr) { static_cast<void>(fclose(out)); }
     }
     g_last_dump = now;

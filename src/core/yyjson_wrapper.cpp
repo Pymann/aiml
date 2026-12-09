@@ -298,7 +298,7 @@ static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
     if (yyjson_mut_is_obj(node)) {
         yyjson_mut_obj_remove_key(node, "__type");
         yyjson_mut_obj_iter it;
-        yyjson_mut_obj_iter_init(node, &it);
+        static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
         yyjson_mut_val* key{};
         while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
             aiml_strip_type_keys(doc, yyjson_mut_obj_iter_get_val(key));
@@ -306,7 +306,7 @@ static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
     } else if (yyjson_mut_is_arr(node)) {
         yyjson_mut_val* elem{};
         yyjson_mut_arr_iter ait;
-        yyjson_mut_arr_iter_init(node, &ait);
+        static_cast<void>(yyjson_mut_arr_iter_init(node, &ait));
         while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) {
             aiml_strip_type_keys(doc, elem);
         }
@@ -348,7 +348,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
         // Descend first (clean up below), then decide here.
         {
             yyjson_mut_obj_iter it;
-            yyjson_mut_obj_iter_init(node, &it);
+            static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
             yyjson_mut_val* key{};
             while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
                 aiml_strip_empty(yyjson_mut_obj_iter_get_val(key));
@@ -359,7 +359,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
         std::vector<std::string> gone;
         {
             yyjson_mut_obj_iter it;
-            yyjson_mut_obj_iter_init(node, &it);
+            static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
             yyjson_mut_val* key{};
             while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
                 yyjson_mut_val* const val = yyjson_mut_obj_iter_get_val(key);
@@ -373,7 +373,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
     } else if (yyjson_mut_is_arr(node)) {
         yyjson_mut_val* elem{};
         yyjson_mut_arr_iter ait;
-        yyjson_mut_arr_iter_init(node, &ait);
+        static_cast<void>(yyjson_mut_arr_iter_init(node, &ait));
         while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) { aiml_strip_empty(elem); }
     } else {
         // No other case.

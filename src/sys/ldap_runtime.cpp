@@ -125,7 +125,7 @@ extern "C" int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const c
                                attrs, 0, nullptr, nullptr, &tv, 1000, &res);
     if (rc != LDAP_SUCCESS && rc != LDAP_SIZELIMIT_EXCEEDED) {
         set_err(h, "search", rc);
-        if (res != nullptr) { ldap_msgfree(res); }
+        if (res != nullptr) { static_cast<void>(ldap_msgfree(res)); }
         return -1;
     }
     int32_t n = 0;
@@ -133,7 +133,7 @@ extern "C" int32_t aiml_ldap_search_dns_fill(void* hp, const char* base, const c
         char* const dn = ldap_get_dn(h->ld, e);
         if (dn != nullptr) { if (push_managed(list_ptr, aiml_str_dup(dn))) { ++n; } ldap_memfree(dn); }
     }
-    ldap_msgfree(res);
+    static_cast<void>(ldap_msgfree(res));
     h->err.clear();
     return n;
 }
@@ -149,7 +149,7 @@ extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const ch
                                attrs, 0, nullptr, nullptr, &tv, 1, &res);
     if (rc != LDAP_SUCCESS) {
         set_err(h, "attr_values", rc);
-        if (res != nullptr) { ldap_msgfree(res); }
+        if (res != nullptr) { static_cast<void>(ldap_msgfree(res)); }
         return -1;
     }
     int32_t n = 0;
@@ -163,7 +163,7 @@ extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const ch
             ldap_value_free_len(vals);
         }
     }
-    ldap_msgfree(res);
+    static_cast<void>(ldap_msgfree(res));
     h->err.clear();
     return n;
 }

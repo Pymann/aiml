@@ -2267,7 +2267,7 @@ static void* accept_loop(void* arg) {
 }
 
 extern "C" void* aiml_http_server(const char* host, int32_t port) {
-    signal(SIGPIPE, SIG_IGN);
+    static_cast<void>(signal(SIGPIPE, SIG_IGN));
     /* spec/32_4 §1.1: a wildcard bind opens ONE dual-stack AF_INET6 socket so the
      * host answers on both stacks.  AF_INET-only meant a page served under a name
      * with an AAAA record was refused over IPv6 — silently, because the connection

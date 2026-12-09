@@ -93,7 +93,7 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
     fprintf(stderr, "[rpc] %s: method='%s' waited=%dms\n",
             tag, method != nullptr ? method : "?", waited_ms);
 #endif
-    fflush(stderr);
+    static_cast<void>(fflush(stderr));
 }
 
 /* ── Debug logging (AIML_DEBUG=1 env var) ─────────────────────────────────── */
@@ -129,7 +129,7 @@ static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     struct sigaction sa = {};
     sa.sa_handler = SIG_DFL;
     static_cast<void>(sigaction(sig, &sa, nullptr));
-    raise(sig);
+    static_cast<void>(raise(sig));
 }
 
 __attribute__((constructor))
@@ -1040,7 +1040,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
             static_cast<void>(close(peer->transport.tcp_fd));
         }
         else if (peer->transport.ws_ptr != nullptr) {
-            aiml_ws_close(peer->transport.ws_ptr);
+            static_cast<void>(aiml_ws_close(peer->transport.ws_ptr));
         }   /* WS/WSS: full close (socket+SSL+object) — was leaked */
         s->peers.erase(std::remove(s->peers.begin(), s->peers.end(), peer), s->peers.end());
         delete peer;
@@ -1258,7 +1258,7 @@ void aiml_mirror_session_close(void* session) {
             static_cast<void>(close(peer->transport.tcp_fd));
         }
         else if (peer->transport.ws_ptr != nullptr) {
-            aiml_ws_close(peer->transport.ws_ptr);
+            static_cast<void>(aiml_ws_close(peer->transport.ws_ptr));
         }
         delete peer;
     }
@@ -1269,7 +1269,7 @@ void aiml_mirror_session_close(void* session) {
             static_cast<void>(close(s->listener.tcp_fd));
         }
         else if (s->listener.ws_ptr != nullptr) {
-            aiml_ws_close(s->listener.ws_ptr);
+            static_cast<void>(aiml_ws_close(s->listener.ws_ptr));
         }
     }
     /* Drop all registrations (the objects themselves stay with their owners) */

@@ -2135,7 +2135,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  CallExpr pushCall(recv + ".push");
                  pushCall.sourceNode = call->sourceNode;
                  pushCall.args.push_back(std::move(elem));
-                 visitExpression(&pushCall);
+                 static_cast<void>(visitExpression(&pushCall));
                  elem = std::move(pushCall.args[0]);
              }
              return nullptr;

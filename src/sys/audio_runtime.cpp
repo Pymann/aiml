@@ -62,7 +62,7 @@ void aiml_audio_shutdown(void) {
 
 void aiml_audio_set_volume(float v) {
     aiml_audio_ensure_init();
-    ma_engine_set_volume(&g_audio.engine, v);
+    static_cast<void>(ma_engine_set_volume(&g_audio.engine, v));
 }
 
 /* ── Load ─────────────────────────────────────────────────────────────────── */
@@ -134,12 +134,12 @@ void aiml_audio_sound_play(void* p) {
 
 void aiml_audio_sound_pause(void* p) {
     if (!snd_ok(p)) { return; }
-    ma_sound_stop(&snd(p)->sound);
+    static_cast<void>(ma_sound_stop(&snd(p)->sound));
 }
 
 void aiml_audio_sound_stop(void* p) {
     if (!snd_ok(p)) { return; }
-    ma_sound_stop(&snd(p)->sound);
+    static_cast<void>(ma_sound_stop(&snd(p)->sound));
     ma_sound_seek_to_pcm_frame(&snd(p)->sound, 0);
 }
 
@@ -263,7 +263,7 @@ void aiml_audio_group_set_volume(void* p, float v) {
 
 void aiml_audio_group_pause_all(void* p) {
     if (!grp_ok(p)) { return; }
-    ma_sound_group_stop(&grp(p)->group);
+    static_cast<void>(ma_sound_group_stop(&grp(p)->group));
 }
 
 void aiml_audio_group_resume_all(void* p) {
@@ -273,7 +273,7 @@ void aiml_audio_group_resume_all(void* p) {
 
 void aiml_audio_group_stop_all(void* p) {
     if (!grp_ok(p)) { return; }
-    ma_sound_group_stop(&grp(p)->group);
+    static_cast<void>(ma_sound_group_stop(&grp(p)->group));
 }
 
 /* ── 3D Listener ─────────────────────────────────────────────────────────── */

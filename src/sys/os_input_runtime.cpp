@@ -54,7 +54,7 @@ bool ensure_display() {
     int minor = 0;
     if (!XTestQueryExtension(g_dpy, &ev, &err, &major, &minor)) {
         fprintf(stderr, "[os_input] XTEST extension not present\n");
-        XCloseDisplay(g_dpy);
+        static_cast<void>(XCloseDisplay(g_dpy));
         g_dpy = nullptr;
         return false;
     }
@@ -124,7 +124,7 @@ void scan_spare() {
         for (int32_t j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
         if (empty) { g_spare.push_back(static_cast<KeyCode>(kc)); }
     }
-    XFree(map);
+    static_cast<void>(XFree(map));
 }
 
 /* The keycode that produces `ks`, and whether Shift is needed.  0 = none could be made. */
@@ -137,7 +137,7 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
         if (syms != nullptr) {
             const bool lvl0 = per > 0 && syms[0] == ks;
             const bool lvl1 = per > 1 && syms[1] == ks;
-            XFree(syms);
+            static_cast<void>(XFree(syms));
             if (lvl0) { return kc; }
             if (lvl1) { shift = true; return kc; }
         }
@@ -156,7 +156,7 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
     }
     KeySym both[2] = {ks, ks};
     XChangeKeyboardMapping(g_dpy, use, 2, both, 1);
-    XSync(g_dpy, False);
+    static_cast<void>(XSync(g_dpy, False));
     g_borrowed.push_back({use, ks});
     return use;
 }
@@ -205,10 +205,10 @@ extern "C" int32_t aiml_os_text(const char* s) {
         bool shift = false;
         const KeyCode kc = keycode_for(keysym_of(cp), shift);
         if (kc == 0) { fprintf(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
-        if (shift && shiftKc) { XTestFakeKeyEvent(g_dpy, shiftKc, True, 0); }
-        XTestFakeKeyEvent(g_dpy, kc, True, 0);
-        XTestFakeKeyEvent(g_dpy, kc, False, 0);
-        if (shift && shiftKc) { XTestFakeKeyEvent(g_dpy, shiftKc, False, 0); }
+        if (shift && shiftKc) { static_cast<void>(XTestFakeKeyEvent(g_dpy, shiftKc, True, 0)); }
+        static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, True, 0));
+        static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, False, 0));
+        if (shift && shiftKc) { static_cast<void>(XTestFakeKeyEvent(g_dpy, shiftKc, False, 0)); }
         ++sent;
     }
     static_cast<void>(XFlush(g_dpy));
@@ -221,8 +221,8 @@ extern "C" void aiml_os_scroll(float dx, float dy) {
     if (!ensure_display()) { return; }
     auto clicks = [](unsigned int button, int count) {
         for (int32_t i = 0; i < count; ++i) {
-            XTestFakeButtonEvent(g_dpy, button, True, 0);
-            XTestFakeButtonEvent(g_dpy, button, False, 0);
+            static_cast<void>(XTestFakeButtonEvent(g_dpy, button, True, 0));
+            static_cast<void>(XTestFakeButtonEvent(g_dpy, button, False, 0));
         }
     };
     const int32_t vy = static_cast<int>(std::lround(std::fabs(dy)));
@@ -238,7 +238,7 @@ extern "C" void aiml_os_scroll(float dx, float dy) {
 
 extern "C" void aiml_os_mouse_move(int32_t root_x, int32_t root_y) {
     if (!ensure_display()) { return; }
-    XTestFakeMotionEvent(g_dpy, -1 /* aktueller Screen */, static_cast<int>(root_x), static_cast<int>(root_y), 0);
+    static_cast<void>(XTestFakeMotionEvent(g_dpy, -1 /* aktueller Screen */, static_cast<int>(root_x), static_cast<int>(root_y), 0));
     static_cast<void>(XFlush(g_dpy));
 }
 
@@ -246,7 +246,7 @@ extern "C" void aiml_os_mouse_down(int32_t btn) {
     if (!ensure_display()) { return; }
     const uint32_t b = x_button(btn);
     if (b == 0) { return; }
-    XTestFakeButtonEvent(g_dpy, b, True, 0);
+    static_cast<void>(XTestFakeButtonEvent(g_dpy, b, True, 0));
     static_cast<void>(XFlush(g_dpy));
 }
 
@@ -254,7 +254,7 @@ extern "C" void aiml_os_mouse_up(int32_t btn) {
     if (!ensure_display()) { return; }
     const uint32_t b = x_button(btn);
     if (b == 0) { return; }
-    XTestFakeButtonEvent(g_dpy, b, False, 0);
+    static_cast<void>(XTestFakeButtonEvent(g_dpy, b, False, 0));
     static_cast<void>(XFlush(g_dpy));
 }
 
@@ -264,7 +264,7 @@ extern "C" void aiml_os_key_down(const char* name) {
     if (ks == NoSymbol) { fprintf(stderr, "[os_input] unknown key '%s'\n", name != nullptr ? name : "(null)"); return; }
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
     if (kc == 0) { fprintf(stderr, "[os_input] no keycode mapping for '%s'\n", name); return; }
-    XTestFakeKeyEvent(g_dpy, kc, True, 0);
+    static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, True, 0));
     static_cast<void>(XFlush(g_dpy));
 }
 
@@ -274,7 +274,7 @@ extern "C" void aiml_os_key_up(const char* name) {
     if (ks == NoSymbol) { return; }
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
     if (kc == 0) { return; }
-    XTestFakeKeyEvent(g_dpy, kc, False, 0);
+    static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, False, 0));
     static_cast<void>(XFlush(g_dpy));
 }
 

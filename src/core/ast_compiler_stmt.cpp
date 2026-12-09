@@ -413,7 +413,7 @@ void Compiler::transferCallArgumentTemps(const ResolvedCallSignature& signature,
         if (!ctx.isOwnedBoxReturn(type)) { continue; }
         // The callee owns unique boxes from the instant the call is entered,
         // including when it throws. Earlier-argument pads still own this slot.
-        consumeStatementTemp(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(values[i])), false);
+        static_cast<void>(consumeStatementTemp(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(values[i])), false));
     }
 }
 void Compiler::finishCallArguments(CallExpr* call, const std::vector<IRValue*>& values) {
@@ -435,7 +435,7 @@ void Compiler::finishCallArguments(CallExpr* call, const std::vector<IRValue*>& 
 
 void Compiler::consumeStringTemp(llvm::Value* v) {
     if (v == nullptr) { return; }
-    consumeStatementTemp(ctx, v, false);
+    static_cast<void>(consumeStatementTemp(ctx, v, false));
     for (auto& frame : ctx.stmtTempStack) {
         for (size_t i = 0; i < frame.size(); ) {
             if (frame[i] == v) { frame.erase(frame.begin() + static_cast<long>(i)); }
@@ -1177,7 +1177,7 @@ void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {
             CallExpr push(decl->varName + ".push");
             push.sourceNode = decl->sourceNode;
             push.args.push_back(std::move(elem));
-            visitCall(&push);
+            static_cast<void>(visitCall(&push));
         }
         literalPush->elements.clear();
     }
@@ -1629,8 +1629,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
         LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + ctx.refContainerError("variable '" + decl->varName + "'", decl->typeName));
     if (!ctx.anyElementContainer(decl->typeName).empty())
         LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + ctx.anyElementError("variable '" + decl->varName + "'", decl->typeName));
-    ctx.validateIdentifier(decl->varName, "variable", decl->sourceNode,
-                           decl->sourceLine, decl->sourceColumn);
+    static_cast<void>(ctx.validateIdentifier(decl->varName, "variable", decl->sourceNode,
+                           decl->sourceLine, decl->sourceColumn));
 
     IRType* const ty = ctx.ir_gen->resolveType(decl->typeName);
     if (ty == nullptr) { return; }
@@ -3380,13 +3380,13 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     if (auto* const listLit = dynamic_cast<BufferLiteralExpr*>(setStmt->value.get()); listLit != nullptr) {
         CallExpr clearCall(setStmt->target + ".clear");
         clearCall.sourceNode = setStmt->sourceNode;
-        visitExpression(&clearCall);
+        static_cast<void>(visitExpression(&clearCall));
         for (auto& elem : listLit->elements) {
             if (!elem) { continue; }
             CallExpr pushCall(setStmt->target + ".push");
             pushCall.sourceNode = setStmt->sourceNode;
             pushCall.args.push_back(std::move(elem));   // geliehen …
-            visitExpression(&pushCall);
+            static_cast<void>(visitExpression(&pushCall));
             elem = std::move(pushCall.args[0]);         // … and back into the AST
         }
         return;
@@ -4640,7 +4640,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                         llvm::Value* const dstRel = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(targetGep));
                         llvm::Value* const rawV   = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
                         llvm::Value* const srcRel = (rawV != nullptr && rawV->getType()->isPointerTy()) ? rawV : nullptr;
-                        emitContainerFieldFree(dstRel, srcRel, finalTypeName);
+                        static_cast<void>(emitContainerFieldFree(dstRel, srcRel, finalTypeName));
                     }
                 }
                 // Apply integer narrowing/widening for final member type
@@ -5538,7 +5538,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
 
     // Void function: always emit ret void, evaluate expression only for side effects
     if (retTy->isVoidTy()) {
-        if (retStmt->value) { visitExpression(retStmt->value.get()); }
+        if (retStmt->value) { static_cast<void>(visitExpression(retStmt->value.get())); }
         emitReturnCleanup();   // §6/P2a: void → return value cannot alias a dropped owner
         ctx.ir_gen->createRet(nullptr);
     } else if (retContainerSlot != nullptr) {
@@ -6378,7 +6378,7 @@ llvm::BasicBlock* aimlUnwindDest(CompilerContext& ctx, bool userCallee) {
         static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateExtractValue(lp, 0, "exc_ptr"), ctx.tryStack.back().excSlot));
         static_cast<void>(ctx.builder.CreateBr(ctx.tryStack.back().dispatch));
     } else {
-        ctx.builder.CreateResume(lp);
+        static_cast<void>(ctx.builder.CreateResume(lp));
     }
     ctx.unwindPadCache[key] = pad;
     return pad;

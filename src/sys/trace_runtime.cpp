@@ -90,7 +90,7 @@ void aiml_trace_format(const char* fname, const char* format, ...) {
     va_start(args, format);
     vfprintf(stderr, format != nullptr ? format : "", args);
     va_end(args);
-    fputs(")\n", stderr);
+    static_cast<void>(fputs(")\n", stderr));
 }
 
 // ── AIML_SIZETRACE emit ───────────────────────────────────────────────────────

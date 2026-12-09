@@ -192,8 +192,8 @@ static llvm::BasicBlock* emitGuardMsgCode(CompilerContext& ctx, llvm::Value* fla
 namespace AIML { namespace AST {
 void aimlEmitThrowIf(CompilerContext& ctx, llvm::Value* cond, const std::string& excClass,
                      llvm::Value* msgPtr) {
-    emitGuardMsg(ctx, ctx.builder.CreateZExt(cond, ctx.builder.getInt8Ty()), "guard_throw", "guard_ok",
-                 excClass, msgPtr);
+    static_cast<void>(emitGuardMsg(ctx, ctx.builder.CreateZExt(cond, ctx.builder.getInt8Ty()), "guard_throw", "guard_ok",
+                 excClass, msgPtr));
 }
 }}
 
@@ -2472,8 +2472,8 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Value* bad = ctx.builder.CreateICmpNE(code, ctx.builder.getInt32(0), "zim_bad");
             llvm::Value* msg = ctx.builder.CreateCall(
                 ctx.getFunction("aiml_zim_last_message", p, {}), {}, "zim_msg");
-            emitGuardMsgCode(ctx, ctx.builder.CreateZExt(bad, ctx.builder.getInt8Ty()),
-                             "zim_throw", "zim_ok", "ZimError", msg, code);
+            static_cast<void>(emitGuardMsgCode(ctx, ctx.builder.CreateZExt(bad, ctx.builder.getInt8Ty()),
+                             "zim_throw", "zim_ok", "ZimError", msg, code));
         };
 
         auto handleOf = [](CompilerContext& ctx, llvm::Value* baseAlloca) -> llvm::Value* {
@@ -2713,12 +2713,12 @@ void registerBuiltins(CompilerContext& ctx) {
         // Guard: throw InvalidThreadStateException if already detached
         llvm::Value* detachedGEP = ctx.builder.CreateStructGEP(handleTy, handlePtr, 2, "detached_ptr");
         llvm::Value* detachedVal = ctx.builder.CreateLoad(ctx.builder.getInt8Ty(), detachedGEP, "detached");
-        emitGuard(ctx, detachedVal, "join_detached_throw", "join_check_joined", "InvalidThreadStateException");
+        static_cast<void>(emitGuard(ctx, detachedVal, "join_detached_throw", "join_check_joined", "InvalidThreadStateException"));
 
         // Guard: throw InvalidThreadStateException if already joined
         llvm::Value* joinedGEP = ctx.builder.CreateStructGEP(handleTy, handlePtr, 1, "joined_ptr");
         llvm::Value* joinedVal = ctx.builder.CreateLoad(ctx.builder.getInt8Ty(), joinedGEP, "joined");
-        emitGuard(ctx, joinedVal, "join_already_throw", "join_do", "InvalidThreadStateException");
+        static_cast<void>(emitGuard(ctx, joinedVal, "join_already_throw", "join_do", "InvalidThreadStateException"));
 
         // pthread_join(tid, NULL)
         llvm::Value* tidGEP = ctx.builder.CreateStructGEP(handleTy, handlePtr, 0, "tid_ptr");
@@ -2740,12 +2740,12 @@ void registerBuiltins(CompilerContext& ctx) {
         // Guard: throw InvalidThreadStateException if already joined
         llvm::Value* joinedGEP = ctx.builder.CreateStructGEP(handleTy, handlePtr, 1, "joined_ptr");
         llvm::Value* joinedVal = ctx.builder.CreateLoad(ctx.builder.getInt8Ty(), joinedGEP, "joined");
-        emitGuard(ctx, joinedVal, "detach_joined_throw", "detach_check_detached", "InvalidThreadStateException");
+        static_cast<void>(emitGuard(ctx, joinedVal, "detach_joined_throw", "detach_check_detached", "InvalidThreadStateException"));
 
         // Guard: throw InvalidThreadStateException if already detached
         llvm::Value* detachedGEP = ctx.builder.CreateStructGEP(handleTy, handlePtr, 2, "detached_ptr");
         llvm::Value* detachedVal = ctx.builder.CreateLoad(ctx.builder.getInt8Ty(), detachedGEP, "detached");
-        emitGuard(ctx, detachedVal, "detach_already_throw", "detach_do", "InvalidThreadStateException");
+        static_cast<void>(emitGuard(ctx, detachedVal, "detach_already_throw", "detach_do", "InvalidThreadStateException"));
 
         // pthread_detach(tid)
         llvm::Value* tidGEP = ctx.builder.CreateStructGEP(handleTy, handlePtr, 0, "tid_ptr");
@@ -3045,7 +3045,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* flag = ctx.builder.CreateZExt(isNull, ctx.builder.getInt8Ty());
                 llvm::Value* msg = ctx.builder.CreateGlobalString(
                     std::string(what) + ": index out of range (spec/62 F62-154)", "idx_msg");
-                emitGuardMsg(ctx, flag, "idx_bad", "idx_ok", "IndexOutOfBoundsException", msg);
+                static_cast<void>(emitGuardMsg(ctx, flag, "idx_bad", "idx_ok", "IndexOutOfBoundsException", msg));
                 return ctx.ir_gen->wrap(got);
             };
         };
@@ -4720,13 +4720,13 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* missing = ctx.builder.CreateZExt(
                     ctx.builder.CreateICmpEQ(st, ctx.builder.getInt32(1)),
                     ctx.builder.getInt8Ty(), "sym_missing");
-                emitGuardMsg(ctx, missing, "ctx_sym_missing_throw", "ctx_sym_known",
-                             "SymbolMissingException", msgV);
+                static_cast<void>(emitGuardMsg(ctx, missing, "ctx_sym_missing_throw", "ctx_sym_known",
+                             "SymbolMissingException", msgV));
                 llvm::Value* wrong = ctx.builder.CreateZExt(
                     ctx.builder.CreateICmpEQ(st, ctx.builder.getInt32(2)),
                     ctx.builder.getInt8Ty(), "sym_wrong");
-                emitGuardMsg(ctx, wrong, "ctx_sym_type_throw", "ctx_sym_ok",
-                             "SymbolTypeException", msgV);
+                static_cast<void>(emitGuardMsg(ctx, wrong, "ctx_sym_type_throw", "ctx_sym_ok",
+                             "SymbolTypeException", msgV));
                 return ctx.ir_gen->wrap(ctx.builder.CreateLoad(i64t, addrSlot, "sym"));
             };
 
@@ -4846,13 +4846,13 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* missing = ctx.builder.CreateZExt(
                     ctx.builder.CreateICmpEQ(st, ctx.builder.getInt32(1)),
                     ctx.builder.getInt8Ty(), "call_missing");
-                emitGuardMsg(ctx, missing, "ctx_call_missing_throw", "ctx_call_known",
-                             "SymbolMissingException", msgV);
+                static_cast<void>(emitGuardMsg(ctx, missing, "ctx_call_missing_throw", "ctx_call_known",
+                             "SymbolMissingException", msgV));
                 llvm::Value* wrong = ctx.builder.CreateZExt(
                     ctx.builder.CreateICmpEQ(st, ctx.builder.getInt32(2)),
                     ctx.builder.getInt8Ty(), "call_wrong");
-                emitGuardMsg(ctx, wrong, "ctx_call_type_throw", "ctx_call_ok",
-                             "SymbolTypeException", msgV);
+                static_cast<void>(emitGuardMsg(ctx, wrong, "ctx_call_type_throw", "ctx_call_ok",
+                             "SymbolTypeException", msgV));
 
                 llvm::Value* addr = ctx.builder.CreateLoad(i64t, addrSlot, "call_sym");
                 llvm::FunctionType* fnTy = llvm::FunctionType::get(retTy, {}, false);
@@ -8659,8 +8659,8 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Value* bad = ctx.builder.CreateICmpNE(code, ctx.builder.getInt32(0), "zim_open_bad");
             llvm::Value* msg = ctx.builder.CreateCall(
                 ctx.getFunction("aiml_zim_last_message", p, {}), {}, "zim_open_msg");
-            emitGuardMsgCode(ctx, ctx.builder.CreateZExt(bad, ctx.builder.getInt8Ty()),
-                             "zim_open_throw", "zim_open_ok", "ZimError", msg, code);
+            static_cast<void>(emitGuardMsgCode(ctx, ctx.builder.CreateZExt(bad, ctx.builder.getInt8Ty()),
+                             "zim_open_throw", "zim_open_ok", "ZimError", msg, code));
             return ctx.ir_gen->wrap(h);
         };
 

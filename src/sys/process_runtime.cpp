@@ -139,7 +139,7 @@ void default_signals_in_child() {   // async-signal-safe
     for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaction(s, &sa, nullptr); } }
     sigset_t none;
     static_cast<void>(sigemptyset(&none));
-    sigprocmask(SIG_SETMASK, &none, nullptr);
+    static_cast<void>(sigprocmask(SIG_SETMASK, &none, nullptr));
 }
 
 void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
@@ -208,7 +208,7 @@ bool step(ProcessHandle* h) {
         // the monitor writes the status right after the job ends — give it a moment
         for (int32_t i = 0; i < 50; ++i) {
             if (attached_status(h)) { return false; }
-            usleep(10000);
+            static_cast<void>(usleep(10000));
         }
         h->finished = true; h->returncode = -1;
         return false;
@@ -247,7 +247,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     if (monitor < 0) { static_cast<void>(close(report[0])); static_cast<void>(close(report[1])); return nullptr; }
     if (monitor == 0) {
         // ── monitor: own session, keeps none of the parent's descriptors ──
-        setsid();
+        static_cast<void>(setsid());
         const int32_t keep = report[1];
         if (keep > 3) { close_range(3, keep - 1, 0); }
         close_range(keep + 1, ~0U, 0);
@@ -255,7 +255,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         if (devnull >= 0) { static_cast<void>(dup2(devnull, 0)); static_cast<void>(dup2(devnull, 1)); static_cast<void>(dup2(devnull, 2)); if (devnull > 2) { static_cast<void>(close(devnull)); } }
         const pid_t job = fork();
         if (job == 0) {
-            setpgid(0, 0);
+            static_cast<void>(setpgid(0, 0));
             default_signals_in_child();
             static_cast<void>(close(keep));
             const int32_t ofd = out_abs.empty() ? -1 : open(out_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
@@ -272,7 +272,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         const ssize_t w = write(keep, &reported, sizeof(reported)); (void)w;
         static_cast<void>(close(keep));
         if (job < 0) { _exit(127); }
-        setpgid(job, job);
+        static_cast<void>(setpgid(job, job));
         int32_t st = 0; bool timed_out = false;
         struct timespec start; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &start));
         const long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
@@ -289,7 +289,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
                     // No other case.
                 }
                 struct timespec nap = {0, 10 * 1000 * 1000};
-                nanosleep(&nap, nullptr);
+                static_cast<void>(nanosleep(&nap, nullptr));
             }
         }
         const int32_t code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
@@ -324,7 +324,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     sigset_t defaults; static_cast<void>(sigemptyset(&defaults));
-    for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaddset(&defaults, s); } }
+    for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { static_cast<void>(sigaddset(&defaults, s)); } }
     sigset_t none; static_cast<void>(sigemptyset(&none));
     posix_spawnattr_setsigdefault(&attr, &defaults);
     posix_spawnattr_setsigmask(&attr, &none);
@@ -343,7 +343,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     if (!in_path.empty()) {
         if (access(in_path.c_str(), R_OK) != 0) {
             static_cast<void>(posix_spawn_file_actions_destroy(&fa));
-            posix_spawnattr_destroy(&attr);
+            static_cast<void>(posix_spawnattr_destroy(&attr));
             return nullptr;
         }
         posix_spawn_file_actions_addopen(&fa, 0, in_path.c_str(), O_RDONLY, 0);
@@ -361,7 +361,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     pid_t pid = -1;
     const int32_t rc = posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
     static_cast<void>(posix_spawn_file_actions_destroy(&fa));
-    posix_spawnattr_destroy(&attr);
+    static_cast<void>(posix_spawnattr_destroy(&attr));
     for (int32_t i = 0; i < 2; ++i) { if (pipes[i][1] >= 0) { static_cast<void>(close(pipes[i][1])); } }
     if (rc != 0) {
         for (int32_t i = 0; i < 2; ++i) { if (pipes[i][0] >= 0) { static_cast<void>(close(pipes[i][0])); } }
@@ -463,7 +463,7 @@ extern "C" int32_t process_wait(void* handle) {
             break;
         }
         if (h->fds[0] >= 0 || h->fds[1] >= 0) { drain(h, 20); }
-        else { usleep(20000); }
+        else { static_cast<void>(usleep(20000)); }
     }
     drain(h, 0);
     reap_orphans();

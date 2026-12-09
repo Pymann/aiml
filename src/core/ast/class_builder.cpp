@@ -21,7 +21,7 @@ bool ClassBuilder::OnMapStart() {
     if (insideRules) {
         // A rule item map opens → delegate to RuleBuilder (forward this open).
         auto rb = std::make_unique<RuleBuilder>(builder);
-        rb->OnMapStart();
+        static_cast<void>(rb->OnMapStart());
         builder->pushState(std::move(rb));
         return true;
     }
@@ -29,7 +29,7 @@ bool ClassBuilder::OnMapStart() {
          if (memberAttrIndex == 2) {
              // Let ExpressionBuilder handle the default value AST node
              auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
-             exprBuilder->OnMapStart();
+             static_cast<void>(exprBuilder->OnMapStart());
              builder->pushState(std::move(exprBuilder));
              return true;
          }
@@ -208,7 +208,7 @@ bool ClassBuilder::OnSequenceStart() {
         }
         if (sequenceDepth == 2 && memberAttrIndex >= 2) {
              auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
-             exprBuilder->OnSequenceStart();
+             static_cast<void>(exprBuilder->OnSequenceStart());
              builder->pushState(std::move(exprBuilder));
              return true;
         }

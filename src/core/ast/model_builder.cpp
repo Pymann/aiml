@@ -12,7 +12,7 @@ bool ModelBuilder::OnMapStart() {
     if (defaultSeqDepth > 0) { defaultSeqItems = true; return true; }
     if (insideFields && memberAttrIndex == 2) {
         auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
-        exprBuilder->OnMapStart();
+        static_cast<void>(exprBuilder->OnMapStart());
         builder->pushState(std::move(exprBuilder));
         return true;
     }

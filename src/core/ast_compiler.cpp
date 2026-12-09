@@ -1395,9 +1395,9 @@ void Compiler::checkPrefabUsage(Program* prog) {
         // Naming discipline: prefab names and child names are the UI's cross-file
         // wiring vocabulary (spawn:/set_text/child_clicked address them by name),
         // so they must be >=5 chars — stricter than the 3-char identifier floor.
-        ctx.validatePrefabName(pf->name, "prefab", pf->sourceNode);
+        static_cast<void>(ctx.validatePrefabName(pf->name, "prefab", pf->sourceNode));
         for (const auto& ch : pf->children) {
-            ctx.validatePrefabName(ch.name, "prefab child", pf->sourceNode);
+            static_cast<void>(ctx.validatePrefabName(ch.name, "prefab child", pf->sourceNode));
         }
         if (ctx.reportPrefabs) {
             std::string kids;
@@ -5484,7 +5484,7 @@ bool Compiler::emitContainerFieldDeepCopy(llvm::Value* dstPtr, llvm::Value* srcP
     // assigns mana_cost/active_abilities/passive_abilities), or prior data being replaced. The
     // memset below zeroes the field's pointers WITHOUT freeing that storage → it leaks (the
     // get_base per-card leak). Release it first (guarded against dst==src, see emitContainerFieldFree).
-    emitContainerFieldFree(dstPtr, srcPtr, typeName);
+    static_cast<void>(emitContainerFieldFree(dstPtr, srcPtr, typeName));
     // aiml_ser_deep_copy requires dst zero-inited (all heap pointers NULL). Zero the field first.
     if (llvm::Type* const fieldTy = ctx.getLLVMType(typeName); fieldTy != nullptr) {
         const uint64_t sz = dl.getTypeAllocSize(fieldTy);
@@ -5544,7 +5544,7 @@ void Compiler::registerTypeDecl(Node* node) {
         }
     } else if (const auto cls = dynamic_cast<ClassDecl*>(node); cls != nullptr) {
         std::string className = ctx.qualify(cls->name);
-        ctx.validateIdentifier(cls->name, "class", cls->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(cls->name, "class", cls->sourceNode));
         // spec/61 §8: a method's `lifetime: producer` is part of its signature — register it with
         // the forward decl so callers compiled before the class body (e.g. a synthesized cascade
         // pool appended last) adopt the result. visitTopLevel re-inserts idempotently.
@@ -5652,7 +5652,7 @@ void Compiler::registerTypeDecl(Node* node) {
         for (auto& astMember : cls->members) {
             std::string memberName = astMember.name;
             std::string typeName = astMember.type;
-            ctx.validateIdentifier(memberName, "class field", cls->sourceNode);
+            static_cast<void>(ctx.validateIdentifier(memberName, "class field", cls->sourceNode));
 
             bool duplicate = false;
             for(const auto& pair : orderedMembers) { if(pair.first == memberName) { duplicate = true; } }
@@ -5831,7 +5831,7 @@ void Compiler::registerTypeDecl(Node* node) {
         }
     } else if (const auto mod = dynamic_cast<ModelDecl*>(node); mod != nullptr) {
         std::string modelName = ctx.qualify(mod->name);
-        ctx.validateIdentifier(mod->name, "model", mod->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(mod->name, "model", mod->sourceNode));
         if (!ctx.headerOnlyMode) {
             for (const auto& f : mod->fields) {
                 if (ctx.isRefContainerType(f.type))
@@ -5917,7 +5917,7 @@ void Compiler::registerTypeDecl(Node* node) {
         for (auto& astMember : mod->fields) {
             std::string fieldName = astMember.name;
             std::string typeName = astMember.type;
-            ctx.validateIdentifier(fieldName, "model field", mod->sourceNode);
+            static_cast<void>(ctx.validateIdentifier(fieldName, "model field", mod->sourceNode));
 
             // AIML v2 P6: a direct refcount-MODEL field is a %M* pointer (8 bytes), not an inline
             // struct — the parent shares/owns a reference (aiml_model_alloc'd, decref'd on free),
@@ -6022,7 +6022,7 @@ void Compiler::registerTypeDecl(Node* node) {
         LOG_DEBUG("AST Registered Model: " + modelName);
     } else if (const auto enm = dynamic_cast<EnumDecl*>(node); enm != nullptr) {
         std::string enumName = ctx.qualify(enm->name);
-        ctx.validateIdentifier(enm->name, "enum", enm->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(enm->name, "enum", enm->sourceNode));
         std::map<std::string, int> enumValues;
         for (const auto& val : enm->values) {
             enumValues[val.first] = val.second;
@@ -6052,7 +6052,7 @@ void Compiler::registerTypeDecl(Node* node) {
                   std::to_string(enm->labels.size()) + " labels)");
     } else if (const auto casc = dynamic_cast<CascadeDecl*>(node); casc != nullptr) {
         std::string casName = ctx.qualify(casc->name);
-        ctx.validateIdentifier(casc->name, "cascade", casc->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(casc->name, "cascade", casc->sourceNode));
         // Every field-type referenced by a cascade node must be a known type
         // at registration time (enum, cascade, model/class, primitive, alias).
         // Forward-references to a NOT-YET-declared type would silently succeed
@@ -6170,7 +6170,7 @@ void Compiler::registerTypeDecl(Node* node) {
          * block (inside the program-init function).  Keeping the emit out
          * of registerTypeDecl avoids the "no active insert block" crash. */
     } else if (const auto al = dynamic_cast<AliasDecl*>(node); al != nullptr) {
-        ctx.validateIdentifier(al->name, "alias", al->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(al->name, "alias", al->sourceNode));
         CompilerContext::AliasInfo info;
         info.name         = al->name;
         info.typeName     = al->typeName.empty() ? "i32" : al->typeName;
@@ -6185,7 +6185,7 @@ void Compiler::registerTypeDecl(Node* node) {
         // Function-cascade method pool (spec/57).  Register the pool here; member
         // classes are declared later in the file, so existence checks run in the
         // post-pass checkCascadeClasses (after all types are registered).
-        ctx.validateIdentifier(cc->name, "cascade_class", cc->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(cc->name, "cascade_class", cc->sourceNode));
         CompilerContext::CascadeClassInfo info;
         info.name    = cc->name;
         info.carrier = cc->carrier;
@@ -6220,7 +6220,7 @@ void Compiler::registerTypeDecl(Node* node) {
         return;
     } else if (const auto iface = dynamic_cast<InterfaceDecl*>(node); iface != nullptr) {
         std::string ifaceName = ctx.qualify(iface->name);
-        ctx.validateIdentifier(iface->name, "interface", iface->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(iface->name, "interface", iface->sourceNode));
         ctx.interfaceSources[ifaceName] = aiml::dumpPreservingQuotes(iface->sourceNode);
         // Register the interface in ctx.interfaces so ptr<Interface> can be
         // resolved as a fat pointer type and method calls can find the
@@ -6229,7 +6229,7 @@ void Compiler::registerTypeDecl(Node* node) {
             CompilerContext::InterfaceInfo info;
             info.name = ifaceName;
             for (const auto& sig : iface->methods) {
-                ctx.validateIdentifier(sig.name, "interface method", iface->sourceNode);
+                static_cast<void>(ctx.validateIdentifier(sig.name, "interface method", iface->sourceNode));
                 CompilerContext::InterfaceMethod m;
                 m.name = sig.name;
                 m.returnType = sig.returnType;
@@ -7169,7 +7169,7 @@ void Compiler::visitFunction(FunctionDecl* func) {
     ctx.currentFunctionOwnsReturn = func->ownsReturn;   // spec/61 §3.2 (producer)
     ctx.currentFunctionStaticOff  = func->staticOff;    // per-def static-check opt-outs (diagnostics)
 
-    ctx.validateIdentifier(func->name, "function", func->sourceNode);
+    static_cast<void>(ctx.validateIdentifier(func->name, "function", func->sourceNode));
 
     std::vector<IRType*> argTypes;
     std::vector<std::string> argNames;
@@ -7179,8 +7179,8 @@ void Compiler::visitFunction(FunctionDecl* func) {
 
     for (size_t ai = 0; ai < func->args.size(); ++ai) {
         const auto& arg = func->args[ai];
-        ctx.validateIdentifier(arg.first, "argument", func->sourceNode,
-                               func->sourceLine, func->sourceColumn);
+        static_cast<void>(ctx.validateIdentifier(arg.first, "argument", func->sourceNode,
+                               func->sourceLine, func->sourceColumn));
         // list<T>/map<K:V> args are implicitly passed by reference (Python/Java style).
         // LLVM signature: opaque pointer instead of struct-by-value, so that size++/data growth
         // propagates to the caller.  The forward decl in registerTypeDecl uses the SAME

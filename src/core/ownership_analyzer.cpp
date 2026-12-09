@@ -540,7 +540,7 @@ struct Analyzer {
                 entry.slots[id] = OwnFact{Origin::Borrowed, Live, {}};
             }
         }
-        analyzeBlock(fn.body.get(), std::move(entry));
+        static_cast<void>(analyzeBlock(fn.body.get(), std::move(entry)));
         scopes.pop_back();
         return std::move(plan);
     }

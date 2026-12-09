@@ -182,7 +182,7 @@ bool StatementBuilder::OnMapStart() {
     // A statement received a map, likely an expression like `set: [x, { add: [1, 2] }]`
     expectingValue = false;
     auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
-    exprBuilder->OnMapStart();
+    static_cast<void>(exprBuilder->OnMapStart());
     builder->pushState(std::move(exprBuilder));
     return true;
 }

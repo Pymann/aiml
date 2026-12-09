@@ -243,7 +243,7 @@ void aiml_gl_init(void) {
         fprintf(stderr, "[aiml_gl] glewInit failed: %s\n", glewGetErrorString(err));
     }
     /* Consume spurious GL_INVALID_ENUM that GLEW generates on some drivers */
-    glGetError();
+    static_cast<void>(glGetError());
 #endif
 }
 

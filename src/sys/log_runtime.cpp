@@ -86,8 +86,8 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
 
     /* file mirror — never colored */
     if (g_log_file != nullptr) {
-        fprintf(g_log_file, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
-        fflush(g_log_file);
+        static_cast<void>(fprintf(g_log_file, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?"));
+        static_cast<void>(fflush(g_log_file));
     }
 }
 
@@ -191,8 +191,8 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
     fprintf(stderr, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
             reason != nullptr ? reason : "?", ptr);
     if (g_log_file != nullptr) {
-        fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
-                reason != nullptr ? reason : "?", ptr);
+        static_cast<void>(fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
+                reason != nullptr ? reason : "?", ptr));
     }
     const unsigned long total = g_trace_next < static_cast<unsigned long>(TRACE_RING) ? g_trace_next : static_cast<unsigned long>(TRACE_RING);
     const unsigned long start = g_trace_next >= static_cast<unsigned long>(TRACE_RING) ? g_trace_next - TRACE_RING : 0;
@@ -202,12 +202,12 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
         fprintf(stderr, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                 e.seq, e.op, e.ptr, e.a, e.b, e.note);
         if (g_log_file != nullptr) {
-            fprintf(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
-                    e.seq, e.op, e.ptr, e.a, e.b, e.note);
+            static_cast<void>(fprintf(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
+                    e.seq, e.op, e.ptr, e.a, e.b, e.note));
         }
     }
     fprintf(stderr, "==== end dump ====\n\n");
-    if (g_log_file != nullptr) { fprintf(g_log_file, "==== end dump ====\n\n"); fflush(g_log_file); }
+    if (g_log_file != nullptr) { static_cast<void>(fprintf(g_log_file, "==== end dump ====\n\n")); static_cast<void>(fflush(g_log_file)); }
 }
 
 /* ── spec/22: Nachricht des letzten Wurfs ────────────────────────────────── */

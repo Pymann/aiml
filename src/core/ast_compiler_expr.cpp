@@ -316,7 +316,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         if (ctx.classGroupContainers.count(className) != 0) {
             std::string ctorName = className + "___ctor";
             if (ctx.module().getFunction(ctorName) != nullptr) {
-                ctx.ir_gen->createCall(ctorName, { rawPtr }, "");
+                static_cast<void>(ctx.ir_gen->createCall(ctorName, { rawPtr }, ""));
             }
         }
         return rawPtr;

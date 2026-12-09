@@ -671,9 +671,9 @@ void aiml_input_init(void* win_handle) {
     glfwSetKeyCallback     (glfw, glfw_key_cb);
     glfwSetCharCallback    (glfw, glfw_char_cb);
 #endif
-    glfwSetCursorPosCallback(glfw, glfw_cursor_cb);
-    glfwSetMouseButtonCallback(glfw, glfw_mbtn_cb);
-    glfwSetWindowFocusCallback(glfw, glfw_focus_cb);
+    static_cast<void>(glfwSetCursorPosCallback(glfw, glfw_cursor_cb));
+    static_cast<void>(glfwSetMouseButtonCallback(glfw, glfw_mbtn_cb));
+    static_cast<void>(glfwSetWindowFocusCallback(glfw, glfw_focus_cb));
 
     /* Register per-frame update with the engine */
     aiml_engine_register_input_update(aiml_input_update);

@@ -369,7 +369,7 @@ void Builder::popState() {
 // Event Router
 void Builder::OnNull(const YAML::Mark&, YAML::anchor_t) {
     LOG_DEBUG("Router OnNull");
-    stateStack.top()->OnScalar("null", "null");
+    static_cast<void>(stateStack.top()->OnScalar("null", "null"));
 }
 
 void Builder::OnScalar(const YAML::Mark& mark, const std::string& tag, YAML::anchor_t, const std::string& value) {
@@ -377,7 +377,7 @@ void Builder::OnScalar(const YAML::Mark& mark, const std::string& tag, YAML::anc
     currentColumn = mark.column + 1; // YAML marks are 0-based; store 1-based
     g_builderLine = currentLine;
     LOG_DEBUG("Router OnScalar: " + value);
-    stateStack.top()->OnScalar(value, tag);
+    static_cast<void>(stateStack.top()->OnScalar(value, tag));
 }
 
 void Builder::OnSequenceStart(const YAML::Mark& mark, const std::string&, YAML::anchor_t, YAML::EmitterStyle::value) {
@@ -385,12 +385,12 @@ void Builder::OnSequenceStart(const YAML::Mark& mark, const std::string&, YAML::
     currentColumn = mark.column + 1;
     g_builderLine = currentLine;
     LOG_DEBUG("Router OnSequenceStart");
-    stateStack.top()->OnSequenceStart();
+    static_cast<void>(stateStack.top()->OnSequenceStart());
 }
 
 void Builder::OnSequenceEnd() {
     LOG_DEBUG("Router OnSequenceEnd");
-    stateStack.top()->OnSequenceEnd();
+    static_cast<void>(stateStack.top()->OnSequenceEnd());
 }
 
 void Builder::OnMapStart(const YAML::Mark& mark, const std::string&, YAML::anchor_t, YAML::EmitterStyle::value) {
@@ -398,12 +398,12 @@ void Builder::OnMapStart(const YAML::Mark& mark, const std::string&, YAML::ancho
     currentColumn = mark.column + 1;
     g_builderLine = currentLine;
     LOG_DEBUG("Router OnMapStart");
-    stateStack.top()->OnMapStart();
+    static_cast<void>(stateStack.top()->OnMapStart());
 }
 
 void Builder::OnMapEnd() {
     LOG_DEBUG("Router OnMapEnd");
-    stateStack.top()->OnMapEnd();
+    static_cast<void>(stateStack.top()->OnMapEnd());
 }
 
 
