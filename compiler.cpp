@@ -1026,7 +1026,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                 }
                 std::istringstream impIn(impText);
                 YAML::Parser parser(impIn);
-                parser.HandleNextDocument(subBuilder);
+                static_cast<void>(parser.HandleNextDocument(subBuilder));
                 auto subProg = subBuilder.takeProgram();
                 if (subProg) {
                     AIML::AST::Compiler subCompiler(ctx);
@@ -1261,8 +1261,8 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     registerBuiltins(ctx);
 
     // 3. Setup Globals: __argc, __argv for sys commands
-    module_->getOrInsertGlobal("__argc", builder.getInt32Ty());
-    module_->getOrInsertGlobal("__argv", builder.getInt8Ty()->getPointerTo()->getPointerTo());
+    static_cast<void>(module_->getOrInsertGlobal("__argc", builder.getInt32Ty()));
+    static_cast<void>(module_->getOrInsertGlobal("__argv", builder.getInt8Ty()->getPointerTo()->getPointerTo()));
 
     // Import resolution (spec/21 §2.1, packages §3.1) — shared with compileFromString.
     auto deferredImports = installImportResolver(ctx, seenFileSizeDiagnostics, /*memorySource=*/false);
@@ -1325,7 +1325,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         if (usedExpansion) {
             std::istringstream ein(expandedSource);
             YAML::Parser parser(ein);
-            parser.HandleNextDocument(astBuilder);
+            static_cast<void>(parser.HandleNextDocument(astBuilder));
         } else {
             std::ifstream fin(filename);
             if (!fin.is_open()) {
@@ -1333,7 +1333,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                  return;
             }
             YAML::Parser parser(fin);
-            parser.HandleNextDocument(astBuilder);
+            static_cast<void>(parser.HandleNextDocument(astBuilder));
         }
 
         auto programAST = astBuilder.takeProgram();
@@ -1878,8 +1878,8 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
     auto memSeen = std::make_shared<std::unordered_set<std::string>>();
     auto deferredImports = installImportResolver(ctx, memSeen, /*memorySource=*/true);
 
-    module_->getOrInsertGlobal("__argc", builder.getInt32Ty());
-    module_->getOrInsertGlobal("__argv", builder.getInt8Ty()->getPointerTo()->getPointerTo());
+    static_cast<void>(module_->getOrInsertGlobal("__argc", builder.getInt32Ty()));
+    static_cast<void>(module_->getOrInsertGlobal("__argv", builder.getInt8Ty()->getPointerTo()->getPointerTo()));
 
     try {
         YAML::Node rawSeq = YAML::Load(yaml_source);
@@ -1889,7 +1889,7 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
         // Feed each node to the AST builder via a synthesised YAML stream
         std::istringstream ss(yaml_source);
         YAML::Parser parser(ss);
-        parser.HandleNextDocument(astBuilder);
+        static_cast<void>(parser.HandleNextDocument(astBuilder));
 
         auto programAST = astBuilder.takeProgram();
         aiml::foldConstantIfs(programAST.get());   // spec/72 F72-10
@@ -1990,8 +1990,8 @@ int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) 
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
 
     llvm::EngineBuilder eb(std::move(module_));
-    eb.setErrorStr(&errStr);
-    eb.setEngineKind(llvm::EngineKind::JIT);
+    static_cast<void>(eb.setErrorStr(&errStr));
+    static_cast<void>(eb.setEngineKind(llvm::EngineKind::JIT));
     llvm::ExecutionEngine* eng = eb.create();
     if (eng == nullptr) {
         LOG_ERROR("compileLibraryAndRegister: engine creation failed: " + errStr);
@@ -2138,8 +2138,8 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
 
     std::string errStr;
     llvm::EngineBuilder eb(std::move(module_));
-    eb.setErrorStr(&errStr);
-    eb.setEngineKind(llvm::EngineKind::JIT);
+    static_cast<void>(eb.setErrorStr(&errStr));
+    static_cast<void>(eb.setEngineKind(llvm::EngineKind::JIT));
     llvm::ExecutionEngine* eng = eb.create();
     if (eng == nullptr) {
         LOG_ERROR("execInContext: cannot build engine: " + errStr);
@@ -2198,8 +2198,8 @@ uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
 
     llvm::EngineBuilder eb(std::move(module_));
-    eb.setErrorStr(&errStr);
-    eb.setEngineKind(llvm::EngineKind::JIT);
+    static_cast<void>(eb.setErrorStr(&errStr));
+    static_cast<void>(eb.setEngineKind(llvm::EngineKind::JIT));
 
     llvm::ExecutionEngine* eng = eb.create();
     if (eng == nullptr) {
@@ -2252,12 +2252,12 @@ void AIMLCompiler::generateEntryPoint() {
     // 3. Setup Globals: __argc, __argv
     // ExternalLinkage so that other compilation units (e.g. core/cfg_loader.aiml,
     // which call sys.get_arg) can reference the same symbol.
-    module_->getOrInsertGlobal("__argc", builder.getInt32Ty());
+    static_cast<void>(module_->getOrInsertGlobal("__argc", builder.getInt32Ty()));
     llvm::GlobalVariable* argcGlobal = module_->getNamedGlobal("__argc");
     argcGlobal->setLinkage(llvm::GlobalValue::ExternalLinkage);
     argcGlobal->setInitializer(builder.getInt32(0));
 
-    module_->getOrInsertGlobal("__argv", builder.getInt8Ty()->getPointerTo()->getPointerTo());
+    static_cast<void>(module_->getOrInsertGlobal("__argv", builder.getInt8Ty()->getPointerTo()->getPointerTo()));
     llvm::GlobalVariable* argvGlobal = module_->getNamedGlobal("__argv");
     argvGlobal->setLinkage(llvm::GlobalValue::ExternalLinkage);
     argvGlobal->setInitializer(llvm::ConstantPointerNull::get(builder.getInt8Ty()->getPointerTo()->getPointerTo()));
@@ -3854,8 +3854,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
 
     LOG_DEBUG("Creating EngineBuilder...");
     llvm::EngineBuilder builder(std::move(module_));
-    builder.setErrorStr(&errStr);
-    builder.setEngineKind(llvm::EngineKind::JIT);
+    static_cast<void>(builder.setErrorStr(&errStr));
+    static_cast<void>(builder.setEngineKind(llvm::EngineKind::JIT));
     
     llvm::ExecutionEngine* engine = builder.create();
     if (engine == nullptr) {

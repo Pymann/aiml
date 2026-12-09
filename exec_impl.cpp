@@ -254,10 +254,12 @@ static std::string parseStartCallFuncName(const char* sc) {
 // destruction crashed the process at exit now and then (signal 11 inside
 // MCJIT::~MCJIT, seen in test_lib_load).  The operating system takes the
 // memory back at exit.
+namespace {
 static std::vector<std::unique_ptr<AIMLCompiler>>& lib_compilers() {
     static auto* const compilers = new std::vector<std::unique_ptr<AIMLCompiler>>();
     return *compilers;
 }
+}  // namespace
 namespace {
 static std::vector<std::string>                   g_lib_sources;
 

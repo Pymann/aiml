@@ -93,7 +93,7 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
     fprintf(stderr, "[rpc] %s: method='%s' waited=%dms\n",
             tag, method != nullptr ? method : "?", waited_ms);
 #endif
-    fflush(stderr);
+    static_cast<void>(fflush(stderr));
 }
 
 /* ── Debug logging (AIML_DEBUG=1 env var) ─────────────────────────────────── */
@@ -129,7 +129,7 @@ static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     struct sigaction sa = {};
     sa.sa_handler = SIG_DFL;
     static_cast<void>(sigaction(sig, &sa, nullptr));
-    raise(sig);
+    static_cast<void>(raise(sig));
 }
 
 __attribute__((constructor))
@@ -1040,7 +1040,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
             static_cast<void>(close(peer->transport.tcp_fd));
         }
         else if (peer->transport.ws_ptr != nullptr) {
-            aiml_ws_close(peer->transport.ws_ptr);
+            static_cast<void>(aiml_ws_close(peer->transport.ws_ptr));
         }   /* WS/WSS: full close (socket+SSL+object) — was leaked */
         s->peers.erase(std::remove(s->peers.begin(), s->peers.end(), peer), s->peers.end());
         delete peer;
@@ -1258,7 +1258,7 @@ void aiml_mirror_session_close(void* session) {
             static_cast<void>(close(peer->transport.tcp_fd));
         }
         else if (peer->transport.ws_ptr != nullptr) {
-            aiml_ws_close(peer->transport.ws_ptr);
+            static_cast<void>(aiml_ws_close(peer->transport.ws_ptr));
         }
         delete peer;
     }
@@ -1269,7 +1269,7 @@ void aiml_mirror_session_close(void* session) {
             static_cast<void>(close(s->listener.tcp_fd));
         }
         else if (s->listener.ws_ptr != nullptr) {
-            aiml_ws_close(s->listener.ws_ptr);
+            static_cast<void>(aiml_ws_close(s->listener.ws_ptr));
         }
     }
     /* Drop all registrations (the objects themselves stay with their owners) */
@@ -1737,7 +1737,9 @@ enum : int32_t { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CAL
 
 /* Receive-side queue limits per sender peer (AP4): overload disconnects THAT peer, visibly;
  * events of other consumers are never dropped to make room. */
+namespace {
 static const size_t kMaxQueuedBytesPerPeer = static_cast<size_t>(64) << 20;
+}  // namespace
 
 static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
     return sizeof(AimlRpcEvent) + (ev->method != nullptr ? strlen(ev->method) + 1 : 0) + static_cast<size_t>(ev->arg_blob_len);
@@ -1950,7 +1952,7 @@ int32_t aiml_mirror_object_call(void* obj, const char* method, void* args) {
     if (it == s->by_ptr.end()) { return 0; }
     AimlMirrorRegistered* const reg = it->second;
     AimlMirrorRegistered::RpcMethod* const m = rpc_find_method(reg, method);
-    if (!m || !m->nodes) { return 0; }
+    if (m == nullptr || m->nodes == nullptr) { return 0; }
     bool send{};
     bool local{};
     if (s->is_host) {   /* the host owns its objects */

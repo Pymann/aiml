@@ -208,7 +208,7 @@ char* aiml_netfs_list(const char* rel) {
         out += nm;
         out += "\n";
     }
-    g_smb.closedir(dh);
+    static_cast<void>(g_smb.closedir(dh));
     char* const res = aiml_str_alloc(out.size());
     if (!out.empty()) { memcpy(res, out.data(), out.size()); }
     return res;

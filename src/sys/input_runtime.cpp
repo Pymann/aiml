@@ -319,8 +319,9 @@ static const char* glfw_key_to_name(int32_t key) {
 }
 }  // namespace
 
+namespace {
 static bool curr_key_active(const char* name) {
-    if (!g_input) { return false; }
+    if (g_input == nullptr) { return false; }
     if (strcmp(name,"Shift")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_SHIFT] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_SHIFT] != 0;
     }
@@ -334,6 +335,7 @@ static bool curr_key_active(const char* name) {
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return g_input->curr_keys[k] != 0;
 }
+}  // namespace
 
 /* Latched edge (press_latch / release_latch) for a key name, aliases cover both physical keys. */
 namespace {
@@ -671,9 +673,9 @@ void aiml_input_init(void* win_handle) {
     glfwSetKeyCallback     (glfw, glfw_key_cb);
     glfwSetCharCallback    (glfw, glfw_char_cb);
 #endif
-    glfwSetCursorPosCallback(glfw, glfw_cursor_cb);
-    glfwSetMouseButtonCallback(glfw, glfw_mbtn_cb);
-    glfwSetWindowFocusCallback(glfw, glfw_focus_cb);
+    static_cast<void>(glfwSetCursorPosCallback(glfw, glfw_cursor_cb));
+    static_cast<void>(glfwSetMouseButtonCallback(glfw, glfw_mbtn_cb));
+    static_cast<void>(glfwSetWindowFocusCallback(glfw, glfw_focus_cb));
 
     /* Register per-frame update with the engine */
     aiml_engine_register_input_update(aiml_input_update);
@@ -1040,7 +1042,7 @@ static bool action_source_active_prev(const AimlInputState::ActionEntry& e) {
 }
 
 int32_t aiml_input_action_down(const char* name) {
-    if (!g_input || !name) { return 0; }
+    if (g_input == nullptr || name == nullptr) { return 0; }
     for (auto& e : g_input->actions) {
         if (e.name == name && action_source_active_curr(e)) { return 1; }
     }

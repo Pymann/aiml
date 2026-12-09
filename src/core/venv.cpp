@@ -220,7 +220,7 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
 
 bool allHex(const std::string& s) {
     for (char c : s) {
-        if (!std::isxdigit(static_cast<unsigned char>(c))) { return false; }
+        if (std::isxdigit(static_cast<unsigned char>(c)) == 0) { return false; }
     }
     return !s.empty();
 }
@@ -1501,7 +1501,7 @@ int32_t cmdAssetPublish(const fs::path& root, const std::string& name, const std
     }
     if (!assetVersion(version)) { return fail("'" + version + "' is no version (F68-122)"); }
     const char* const token = std::getenv("KONTOR_TOKEN");
-    if (!token || !*token) {
+    if (token == nullptr || *token == 0) {
         return fail("asset publish needs $KONTOR_TOKEN, a kontor token with the role writer (F68-125)");
     }
     std::error_code ec;

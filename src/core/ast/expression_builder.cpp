@@ -107,7 +107,7 @@ bool ExpressionBuilder::OnMapStart() {
         // Must initialise the inner ExpressionBuilder via its own OnMapStart so that
         // expectingKey = true is set, mirroring what StatementBuilder does.
         auto inner = std::make_unique<ExpressionBuilder>(builder);
-        inner->OnMapStart();
+        static_cast<void>(inner->OnMapStart());
         builder->pushState(std::move(inner));
         return true;
     }

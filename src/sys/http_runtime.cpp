@@ -2097,7 +2097,7 @@ static void* handle_connection(void* arg) {
     if (const char* rng = aiml_http_map_get(req->req_headers, "range"); rng != nullptr) {
         resp->req_range = xstrdup(rng);
     }
-    if (const char* inm = aiml_http_map_get(req->req_headers, "if-none-match")) {
+    if (const char* inm = aiml_http_map_get(req->req_headers, "if-none-match"); inm != nullptr) {
         resp->req_inm = xstrdup(inm);
     }
     resp->head_only = (req->method != nullptr && strcmp(req->method, "HEAD") == 0) ? 1 : 0;
@@ -2121,7 +2121,7 @@ static void* handle_connection(void* arg) {
     if (resp->resp_sent == 0 && matched != nullptr) {
         // Run group middleware
         if (matched->group_mw != nullptr) {
-            if (!resp->resp_sent) {
+            if (resp->resp_sent == 0) {
                 (reinterpret_cast<AimlHandlerFn>(matched->group_mw))(req, resp);
             }
         }
@@ -2267,7 +2267,7 @@ static void* accept_loop(void* arg) {
 }
 
 extern "C" void* aiml_http_server(const char* host, int32_t port) {
-    signal(SIGPIPE, SIG_IGN);
+    static_cast<void>(signal(SIGPIPE, SIG_IGN));
     /* spec/32_4 §1.1: a wildcard bind opens ONE dual-stack AF_INET6 socket so the
      * host answers on both stacks.  AF_INET-only meant a page served under a name
      * with an AAAA record was refused over IPv6 — silently, because the connection

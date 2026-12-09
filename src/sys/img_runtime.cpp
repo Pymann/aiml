@@ -96,7 +96,7 @@ int32_t aiml_img_encode_webp(void* dst_buf, const void* src_data, int32_t src_le
         n = WebPEncodeRGBA(static_cast<const uint8_t*>(src_data), width, height, stride,
                            static_cast<float>(quality), &out);
     }
-    if (!out || n == 0) { return 0; }
+    if (out == nullptr || n == 0) { return 0; }
     if (static_cast<int64_t>(n) > static_cast<int64_t>(dst->cap)) { WebPFree(out); return 0; }
     memcpy(dst->data, out, n);
     dst->size = static_cast<int32_t>(n); dst->wIdx = static_cast<int32_t>(n); dst->rIdx = 0;

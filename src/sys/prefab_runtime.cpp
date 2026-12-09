@@ -5730,7 +5730,7 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
 /* Render a single cable + its optional endpoint ports at its current
  * endpoints (resolved live from both instances). */
 static void render_one_connector(AimlConnector* c) {
-    if (!c->visible || !c->from || !c->to) { return; }
+    if (!c->visible || c->from == nullptr || c->to == nullptr) { return; }
     int tf=0;
     int mf=0;
     int tt=0;
@@ -6149,7 +6149,7 @@ static bool claim_allows(const AimlPrefabInstance* inst) {
 static AimlPrefabInstance* implicit_claim_holder(void) {
     if (g_scene == nullptr) { return nullptr; }
     for (auto* inst : g_scene->instances) {
-        if (!inst || !inst->visible || inst->pending_delete) { continue; }
+        if (inst == nullptr || !inst->visible || inst->pending_delete) { continue; }
         if (inst->input_transparent) { continue; }
         for (auto& ch : inst->children) {
             if (ch.type == CHILD_DROPDOWN && ch.dropdown_open && ch.visible) { return inst; }
@@ -6188,7 +6188,7 @@ static int32_t modal_block_z(float mx, float my, bool& found) {
     int32_t top = 0;
     if (g_scene == nullptr) { return 0; }
     for (auto* inst : g_scene->instances) {
-        if (!inst || !inst->visible || inst->pending_delete) { continue; }
+        if (inst == nullptr || !inst->visible || inst->pending_delete) { continue; }
         if (!inst->input_blocking) { continue; }
         if (inst->parent != nullptr) { continue; }   /* nested: own local coordinates */
         float ax{};
@@ -8222,7 +8222,7 @@ void aiml_prefab_set_connector_anchor(void* p, int32_t mode) {
 
 void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p);
-    if (!inst || inst->is_dragging) { return; }
+    if (inst == nullptr || inst->is_dragging) { return; }
     float cx{};
     float cy{};
     float cw{};
@@ -8236,7 +8236,7 @@ void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
 
 void aiml_prefab_dock_y(void* p, int32_t row, int32_t rowspan) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p);
-    if (!inst || inst->is_dragging) { return; }
+    if (inst == nullptr || inst->is_dragging) { return; }
     float cx{};
     float cy{};
     float cw{};

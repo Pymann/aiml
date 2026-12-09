@@ -68,7 +68,7 @@ const Table& load(const std::string& file) {
 // The table that applies (see header); "" when there is none.
 std::string findTable(const std::string& importer, const std::string& explicitTable) {
     if (!explicitTable.empty()) { return explicitTable; }
-    if (const char* const env = std::getenv("AIML_PACKAGES")) {
+    if (const char* const env = std::getenv("AIML_PACKAGES"); env != nullptr) {
         if (*env != 0) { return env; }
     }
     std::error_code ec;

@@ -107,10 +107,10 @@ struct BorrowChecker {
 
     // If `e` is `{at:[C,..]}` / `{get:[C,..]}` / `C.at(..)` / `C.get(..)` etc., return C's base.
     std::string borrowSourceContainer(const Expr* e) {
-        if (auto* const at = dynamic_cast<const AtExpr*>(e)) {
-            if (auto* const cv = dynamic_cast<const VariableExpr*>(at->container.get())) { return baseName(cv->name); }
+        if (auto* const at = dynamic_cast<const AtExpr*>(e); at != nullptr) {
+            if (auto* const cv = dynamic_cast<const VariableExpr*>(at->container.get()); cv != nullptr) { return baseName(cv->name); }
         }
-        if (auto* const c = dynamic_cast<const CallExpr*>(e)) {
+        if (auto* const c = dynamic_cast<const CallExpr*>(e); c != nullptr) {
             const std::string& fn = c->functionName;
             const size_t dot = fn.rfind('.');
             if (dot != std::string::npos) {
@@ -126,13 +126,13 @@ struct BorrowChecker {
     // Scan an expression for READS of tracked ptr locals in a bad state.
     void scanUses(const Expr* e, int32_t line) {
         if (e == nullptr) { return; }
-        if (auto* const v = dynamic_cast<const VariableExpr*>(e)) {
+        if (auto* const v = dynamic_cast<const VariableExpr*>(e); v != nullptr) {
             std::string b = baseName(v->name);
             if (tracked(b) || refBorrowOf.count(b) != 0) { flagUse(b, line, "read"); }
             return;
         }
-        if (auto* const b = dynamic_cast<const BinaryExpr*>(e)) { scanUses(b->lhs.get(), line); scanUses(b->rhs.get(), line); return; }
-        if (auto* const u = dynamic_cast<const UnaryExpr*>(e)) {
+        if (auto* const b = dynamic_cast<const BinaryExpr*>(e); b != nullptr) { scanUses(b->lhs.get(), line); scanUses(b->rhs.get(), line); return; }
+        if (auto* const u = dynamic_cast<const UnaryExpr*>(e); u != nullptr) {
             // `free`/`clone`/`copy` unary forms are handled at the statement level; a bare unary
             // (deref `?p`, addr `&p`, `!x`) is a read of its operand.
             scanUses(u->operand.get(), line); return;
@@ -141,7 +141,7 @@ struct BorrowChecker {
         if (auto* const s = dynamic_cast<const SpawnExpr*>(e); s != nullptr) { for (auto& a : s->args) { scanUses(a.get(), line); } return; }
         if (auto* const at = dynamic_cast<const AtExpr*>(e); at != nullptr) { scanUses(at->container.get(), line); for (auto& i : at->indices) { scanUses(i.get(), line); } return; }
         if (auto* const si = dynamic_cast<const StringInterpolationExpr*>(e); si != nullptr) { for (auto& p : si->parts) { scanUses(p.get(), line); } return; }
-        if (auto* const ne = dynamic_cast<const NewExpr*>(e)) {
+        if (auto* const ne = dynamic_cast<const NewExpr*>(e); ne != nullptr) {
             for (auto& kv : ne->initValues) {
                 scanUses(kv.second.get(), line);
                 // `{ new: T, field: p }` into an owning ptr<> member moves p (§6.2), like `set`.
@@ -150,7 +150,7 @@ struct BorrowChecker {
             }
             return;
         }
-        if (auto* const na = dynamic_cast<const NewArrayExpr*>(e)) { scanUses(na->countExpr.get(), line); return; }
+        if (auto* const na = dynamic_cast<const NewArrayExpr*>(e); na != nullptr) { scanUses(na->countExpr.get(), line); return; }
         if (auto* const dl = dynamic_cast<const DictLiteralExpr*>(e); dl != nullptr) { for (auto& kv : dl->entriesExpr) { scanUses(kv.second.get(), line); } return; }
     }
 
@@ -187,7 +187,7 @@ struct BorrowChecker {
 
     // If `e` is a bare tracked-ptr variable, return its name; else "".
     std::string asPtrVar(const Expr* e) {
-        if (auto* const v = dynamic_cast<const VariableExpr*>(e)) {
+        if (auto* const v = dynamic_cast<const VariableExpr*>(e); v != nullptr) {
             if (tracked(v->name)) { return v->name; }
         }
         return "";
@@ -203,7 +203,7 @@ struct BorrowChecker {
     void run(const BlockStmt* block) { if (block != nullptr) { for (auto& s : block->statements) { stmt(s.get()); } } }
 
     void stmt(const Stmt* s) {
-        if (auto* const d = dynamic_cast<const DeclStmt*>(s)) {
+        if (auto* const d = dynamic_cast<const DeclStmt*>(s); d != nullptr) {
             const int32_t line = d->sourceLine;
             scanUses(d->initialValue.get(), line);
             // A ptr/shared target adopting a ptr source is a MOVE of the source (§6.2). A ref
@@ -235,7 +235,7 @@ struct BorrowChecker {
             else if (d->typeName == "buffer") { containerType[d->varName] = d->typeName; }
             return;
         }
-        if (auto* const set = dynamic_cast<const SetStmt*>(s)) {
+        if (auto* const set = dynamic_cast<const SetStmt*>(s); set != nullptr) {
             const int32_t line = set->sourceLine;
             scanUses(set->value.get(), line);
             std::string tb = baseName(set->target);
@@ -284,13 +284,13 @@ struct BorrowChecker {
             // member/index target (p.child = …) is a write THROUGH p → scanUses already flagged it.
             return;
         }
-        if (auto* const st = dynamic_cast<const StoreStmt*>(s)) {
+        if (auto* const st = dynamic_cast<const StoreStmt*>(s); st != nullptr) {
             const int32_t line = st->sourceLine;
             if (tracked(st->target)) { flagUse(st->target, line, "deref-write"); }
             scanUses(st->value.get(), line);
             return;
         }
-        if (auto* const ix = dynamic_cast<const IdxStmt*>(s)) {
+        if (auto* const ix = dynamic_cast<const IdxStmt*>(s); ix != nullptr) {
             const int32_t line = ix->sourceLine;
             std::string cb = baseName(ix->container);
             if (tracked(cb)) { flagUse(cb, line, "indexed-write"); }
@@ -298,7 +298,7 @@ struct BorrowChecker {
             scanUses(ix->value.get(), line);
             return;
         }
-        if (auto* const r = dynamic_cast<const RetStmt*>(s)) {
+        if (auto* const r = dynamic_cast<const RetStmt*>(s); r != nullptr) {
             const int32_t line = r->sourceLine;
             scanUses(r->value.get(), line);
             if (r->value) { std::string src = asPtrVar(r->value.get()); if (!src.empty()) { state[src] = St::Moved; } }
@@ -306,7 +306,7 @@ struct BorrowChecker {
             // Returning a different ref<T> param is a wrong-anchor borrow return (would hand out a
             // borrow whose lifetime is tied to the wrong owner).
             if (!returnAnchor.empty() && r->value) {
-                if (auto* const rv = dynamic_cast<const VariableExpr*>(r->value.get())) {
+                if (auto* const rv = dynamic_cast<const VariableExpr*>(r->value.get()); rv != nullptr) {
                     std::string b = baseName(rv->name);
                     if (refParams.count(b) != 0 && b != returnAnchor)
                         LOG_ERROR(loc(line) + "borrow-return anchor mismatch: this function declares "
@@ -317,8 +317,8 @@ struct BorrowChecker {
             }
             return;
         }
-        if (auto* const es = dynamic_cast<const ExprStmt*>(s)) { exprStmt(es->expr.get(), es->sourceLine); return; }
-        if (auto* const i = dynamic_cast<const IfStmt*>(s)) {
+        if (auto* const es = dynamic_cast<const ExprStmt*>(s); es != nullptr) { exprStmt(es->expr.get(), es->sourceLine); return; }
+        if (auto* const i = dynamic_cast<const IfStmt*>(s); i != nullptr) {
             const int32_t line = i->sourceLine;
             scanUses(i->condition.get(), line);
             auto pre = state; auto preRef = refInvalid;
@@ -346,7 +346,7 @@ struct BorrowChecker {
             }
             return;
         }
-        if (auto* const w = dynamic_cast<const WhileStmt*>(s)) {
+        if (auto* const w = dynamic_cast<const WhileStmt*>(s); w != nullptr) {
             const int32_t line = w->sourceLine;
             scanUses(w->condition.get(), line);
             auto pre = state; auto preRef = refInvalid;
@@ -368,7 +368,7 @@ struct BorrowChecker {
             state = pre; refInvalid = preRef;   // conservative: body effects do not escape the loop
             return;
         }
-        if (auto* const t = dynamic_cast<const TryStmt*>(s)) {
+        if (auto* const t = dynamic_cast<const TryStmt*>(s); t != nullptr) {
             auto pre = state; auto preRef = refInvalid;
             run(t->tryBlock.get());
             state = pre; refInvalid = preRef;

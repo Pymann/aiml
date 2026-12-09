@@ -17,6 +17,7 @@
 // letters, digits, '_' or '-' — optionally "=value".  Anything else is a value or a
 // positional token: "-3" and "-0.5" (numbers), "-Flies(Tweety)" (a negated fact),
 // "--5 + 1" (an expression), "-" (stdin by convention).  "--" alone is handled by the caller.
+namespace {
 static int32_t is_flag(const char* s) {
     if (s == nullptr || s[0] != '-') { return 0; }
     const char* p = &s[1];
@@ -27,6 +28,7 @@ static int32_t is_flag(const char* s) {
     }
     return 1;
 }
+}  // namespace
 
 namespace {
 static void fail_value(const char* arg, const char* what, const char* got) {
@@ -42,7 +44,7 @@ static void fail_value(const char* arg, const char* what, const char* got) {
 // The whole token must be a number: "12" yes; "12abc", "", " 12" and "abc" no.
 static long long parse_int_or_fail(const char* arg, const char* value) {
     char* end = NULL;
-    if (!*value || isspace(static_cast<unsigned char>(*value)) != 0) fail_value(arg, "an integer", value);
+    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) fail_value(arg, "an integer", value);
     errno = 0;   // right before the call: any library call in between may set errno
     const long long v = strtoll(value, &end, 10);
     if (*end != 0 || errno == ERANGE) { fail_value(arg, "an integer", value); }
@@ -52,7 +54,7 @@ static long long parse_int_or_fail(const char* arg, const char* value) {
 // Unsigned: no sign, the full u64 range.
 static unsigned long long parse_uint_or_fail(const char* arg, const char* value) {
     char* end = NULL;
-    if (!*value || isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') fail_value(arg, "a non-negative integer", value);
+    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') fail_value(arg, "a non-negative integer", value);
     errno = 0;
     const unsigned long long v = strtoull(value, &end, 10);
     if (*end != 0 || errno == ERANGE) { fail_value(arg, "a non-negative integer", value); }
@@ -62,7 +64,7 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
 // A real: overflow is an error, underflow to a subnormal or 0 is a valid value.
 static double parse_real_or_fail(const char* arg, const char* value) {
     char* end = NULL;
-    if (!*value || isspace(static_cast<unsigned char>(*value)) != 0) fail_value(arg, "a number", value);
+    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) fail_value(arg, "a number", value);
     errno = 0;
     const double v = strtod(value, &end);
     if (*end != 0 || (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))) { fail_value(arg, "a number", value); }
@@ -134,7 +136,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         if (is_list != 0 && strcmp(names[fi], "positional") == 0) {
             positional = fi;
         }
-        if (is_list != 0 && real_names && real_names[fi] && strcmp(real_names[fi], "given") == 0) {
+        if (is_list != 0 && real_names != nullptr && real_names[fi] != nullptr && strcmp(real_names[fi], "given") == 0) {
             given = fi;
         }
     }

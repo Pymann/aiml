@@ -128,7 +128,7 @@ std::string take(std::string& from, int32_t max_bytes) {
  * interface), and the channel input is passed on to the child's stdin
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
-    if (!chan || !cmd) { return; }
+    if (chan == nullptr || cmd == nullptr) { return; }
     int in_p[2]{};
     int out_p[2]{};
     int err_p[2]{};
@@ -225,7 +225,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
     if (child_in_open) { static_cast<void>(close(in_p[1])); }
     static_cast<void>(close(out_p[0])); static_cast<void>(close(err_p[0]));
     ssh_channel_send_eof(chan);
-    ssh_channel_close(chan);
+    static_cast<void>(ssh_channel_close(chan));
 }
 
 void serve_session(AimlSshTestServer* srv, ssh_session s) {
@@ -422,7 +422,7 @@ extern "C" void* aiml_ssh_exec(void* s, const char* cmd) {
         note_err(sess); ssh_channel_free(c); return nullptr;
     }
     if (ssh_channel_request_exec(c, cmd) != SSH_OK) {
-        note_err(sess); ssh_channel_close(c); ssh_channel_free(c); return nullptr;
+        note_err(sess); static_cast<void>(ssh_channel_close(c)); ssh_channel_free(c); return nullptr;
     }
     AimlSshChannel* const ch = new AimlSshChannel();
     ch->c = c;
@@ -496,7 +496,7 @@ extern "C" void aiml_ssh_ch_close(void* c) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
     if (ch == nullptr) { return; }
     if (ch->c != nullptr) {
-        ssh_channel_close(ch->c);
+        static_cast<void>(ssh_channel_close(ch->c));
         ssh_channel_free(ch->c);
         ch->c = nullptr;
     }

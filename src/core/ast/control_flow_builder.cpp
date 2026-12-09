@@ -10,7 +10,7 @@ namespace AST {
 bool ControlFlowBuilder::OnMapStart() {
     if (!expectingKey && (currentKey == "cond" || currentKey == "condition" || type == "ret")) {
         auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
-        exprBuilder->OnMapStart();
+        static_cast<void>(exprBuilder->OnMapStart());
         builder->pushState(std::move(exprBuilder));
         return true;
     }
@@ -39,7 +39,7 @@ bool ControlFlowBuilder::OnSequenceStart() {
     // If we reach here, maybe `cond` itself is a direct array? Push expression builder.
     auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
     if (!expectingKey && (currentKey == "cond" || currentKey == "condition")) {
-        exprBuilder->OnMapStart();
+        static_cast<void>(exprBuilder->OnMapStart());
     }
     builder->pushState(std::move(exprBuilder));
     return true;

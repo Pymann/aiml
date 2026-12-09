@@ -41,6 +41,6 @@ extern "C" void time_sleep_ms(int32_t ms) {
     // Yields control to the JS event loop. Requires -sASYNCIFY at link time.
     emscripten_sleep((unsigned int)ms);
 #else
-    usleep(ms * 1000);
+    static_cast<void>(usleep(ms * 1000));
 #endif
 }

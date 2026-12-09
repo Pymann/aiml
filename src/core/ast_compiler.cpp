@@ -340,7 +340,7 @@ void Compiler::checkStringComparisons(Program* prog) {
                 if ((dynamic_cast<VariableExpr*>(l)) != nullptr && isStrLit(r)) {
                     var = static_cast<VariableExpr*>(l);
                 }
-                else if (dynamic_cast<VariableExpr*>(r) && isStrLit(l)) {
+                else if ((dynamic_cast<VariableExpr*>(r)) != nullptr && isStrLit(l)) {
                     var = static_cast<VariableExpr*>(r);
                 }
                 if (var != nullptr) { counts[var->name]++; }
@@ -404,7 +404,7 @@ void Compiler::checkStringComparisons(Program* prog) {
         }
     };
     auto checkFn = [&](FunctionDecl* fn) {
-        if (!fn || !fn->body) { return; }
+        if (fn == nullptr || !fn->body) { return; }
         for (const auto& s : fn->staticOff) {
             if (s == "str_cmp") { return; }
         }
@@ -425,9 +425,9 @@ void Compiler::checkStringComparisons(Program* prog) {
         }
     };
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) {
             checkFn(fn);
-        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
             for (const auto& m : cd->methods) { checkFn(m.get()); }
         } else {
             // No other case.
@@ -474,7 +474,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
     // functionName) and can't be resolved here, so they use the heuristic path.
     std::map<std::string, std::vector<std::string>> freeSigs;
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) {
             std::vector<std::string> ps;
             for (const auto& a : fn->args) { ps.push_back(a.second); }
             freeSigs[fn->name] = std::move(ps);
@@ -486,7 +486,7 @@ void Compiler::checkPtrIndirection(Program* prog) {
     // frees, and the anchor points into nothing (two WASM crashes in cosmos).
     std::set<std::string> singletonGlobals;
     for (const auto& d : prog->declarations) {
-        if (auto* const dec = dynamic_cast<DeclStmt*>(d.get())) {
+        if (auto* const dec = dynamic_cast<DeclStmt*>(d.get()); dec != nullptr) {
             if (dec->is_singleton) { singletonGlobals.insert(dec->varName); }
         }
     }
@@ -659,9 +659,9 @@ void Compiler::checkPtrIndirection(Program* prog) {
         scanStmt(fn->body.get(), vt);
     };
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) {
             checkFn(fn);
-        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
             for (const auto& m : cd->methods) { checkFn(m.get()); }
         } else {
             // No other case.
@@ -706,17 +706,17 @@ void Compiler::checkFrameBlocking(Program* prog) {
     auto fnId = [](const std::string& n) { return "fn:" + n; };
 
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) {
             freeFns[fn->name] = fn;
             nodeClass[fnId(fn->name)] = "";
-        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
             for (const auto& m : cd->members) { classFields[cd->name][m.name] = m.type; }
             for (const auto& mth : cd->methods) {
                 std::string id = cd->name + "::" + mth->name;
                 methods[id] = mth.get();
                 nodeClass[id] = cd->name;
             }
-        } else if (auto* const ds = dynamic_cast<DeclStmt*>(d.get())) {
+        } else if (auto* const ds = dynamic_cast<DeclStmt*>(d.get()); ds != nullptr) {
             if (!ds->typeName.empty()) { globalTypes[ds->varName] = ds->typeName; }
         } else {
             // No other case.
@@ -797,7 +797,7 @@ void Compiler::checkFrameBlocking(Program* prog) {
                       const std::string& encClass, std::map<std::string, std::string>& vt) {
         if (fname == "engine.run") {                        // seed frame roots (arg1, arg2 = callbacks)
             for (size_t i = 1; i + 1 <= args.size() && i <= 2; ++i) {
-                if (auto* v = dynamic_cast<VariableExpr*>(args[i].get())) {
+                if (auto* v = dynamic_cast<VariableExpr*>(args[i].get()); v != nullptr) {
                     if (freeFns.count(v->name) != 0) { frameRoots.insert(fnId(v->name)); }
                 }
             }
@@ -852,8 +852,8 @@ void Compiler::checkFrameBlocking(Program* prog) {
         scanStmt(fn->body.get(), id, encClass, vt);
     };
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) { walkFn(fn, fnId(fn->name), ""); }
-        else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) { walkFn(fn, fnId(fn->name), ""); }
+        else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
             for (const auto& m : cd->methods) { walkFn(m.get(), cd->name + "::" + m->name, cd->name); }
         }
     }
@@ -1043,9 +1043,9 @@ void Compiler::checkPrefabUsage(Program* prog) {
         scanStmt(fn->body.get());
     };
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) {
             checkFn(fn);
-        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
             for (const auto& m : cd->methods) { checkFn(m.get()); }
         } else {
             // No other case.
@@ -1201,9 +1201,9 @@ void Compiler::checkPrefabUsage(Program* prog) {
         t2Stmt(fn->body.get(), bound);
     };
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) {
             checkFnT2(fn);
-        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+        } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
             for (const auto& m : cd->methods) { checkFnT2(m.get()); }
         } else {
             // No other case.
@@ -1355,7 +1355,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
                         noteInstMethod(fpIt->second, method, call);
                     }
                 }
-                if (!childMethods.count(method)) { return; }
+                if (childMethods.count(method) == 0) { return; }
                 if (ambiguous.count(field) != 0) { return; }
                 auto fit = fieldPrefab.find(field);
                 if (fit == fieldPrefab.end() || call->args.empty()) { return; }
@@ -1395,9 +1395,9 @@ void Compiler::checkPrefabUsage(Program* prog) {
         // Naming discipline: prefab names and child names are the UI's cross-file
         // wiring vocabulary (spawn:/set_text/child_clicked address them by name),
         // so they must be >=5 chars — stricter than the 3-char identifier floor.
-        ctx.validatePrefabName(pf->name, "prefab", pf->sourceNode);
+        static_cast<void>(ctx.validatePrefabName(pf->name, "prefab", pf->sourceNode));
         for (const auto& ch : pf->children) {
-            ctx.validatePrefabName(ch.name, "prefab child", pf->sourceNode);
+            static_cast<void>(ctx.validatePrefabName(ch.name, "prefab child", pf->sourceNode));
         }
         if (ctx.reportPrefabs) {
             std::string kids;
@@ -1494,7 +1494,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
             if (e == nullptr) { return; }
             if (auto* c = dynamic_cast<CallExpr*>(e); c != nullptr) {
                 if (c->functionName == "engine.instantiate" && !c->args.empty()) {
-                    if (auto* l = dynamic_cast<LiteralExpr*>(c->args[0].get())) {
+                    if (auto* l = dynamic_cast<LiteralExpr*>(c->args[0].get()); l != nullptr) {
                         if (l->type == "string") { out.insert(unquote(l->value)); }
                     }
                 }
@@ -1532,7 +1532,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
         // (so the Collections section can enumerate them even without a push).
         for (const auto& d : prog->declarations) {
             if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) { regHelper(fn); }
-            else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+            else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
                 for (const auto& m : cd->methods) { regHelper(m.get()); }
                 for (const auto& mem : cd->members) {
                     const bool isList = mem.type == "list<prefab_instance>";
@@ -1567,7 +1567,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
         auto resolvePrefab = [&](Expr* e) -> std::string {
             if (auto* c = dynamic_cast<CallExpr*>(e); c != nullptr) {
                 if (c->functionName == "engine.instantiate" && !c->args.empty()) {
-                    if (auto* l = dynamic_cast<LiteralExpr*>(c->args[0].get())) {
+                    if (auto* l = dynamic_cast<LiteralExpr*>(c->args[0].get()); l != nullptr) {
                         if (l->type == "string") { return unquote(l->value); }
                     }
                 }
@@ -1620,7 +1620,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
                         if (const char* bucket = classifyOp(op); bucket != nullptr) {
                             std::string arg0;
                             if (!call->args.empty()) {
-                                if (auto* l = dynamic_cast<LiteralExpr*>(call->args[0].get())) {
+                                if (auto* l = dynamic_cast<LiteralExpr*>(call->args[0].get()); l != nullptr) {
                                     if (l->type == "string") { arg0 = unquote(l->value); }
                                 }
                             }
@@ -1700,10 +1700,10 @@ void Compiler::checkPrefabUsage(Program* prog) {
             }
         };
         for (const auto& d : prog->declarations) {
-            if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get())) {
+            if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) {
                 curClass = ""; curDef = fn->name; bwLocals.clear();
                 if (fn->body) { bwStmt(fn->body.get()); }
-            } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get())) {
+            } else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
                 for (const auto& m : cd->methods) {
                     curClass = cd->name; curDef = m->name; bwLocals.clear();
                     if (m->body) { bwStmt(m->body.get()); }
@@ -1784,7 +1784,7 @@ void Compiler::compile(Program* prog) {
     // spec/61 lifetime drops are now the DEFAULT (paired with memV3 as the standard model,
     // decision 2026-09-21). Opt OUT for pre-feature comparison with AIML_LIFETIME_DROPS=0.
     ctx.lifetimeDropsEnabled = true;
-    if (const char* const de = getenv("AIML_LIFETIME_DROPS")) {
+    if (const char* const de = getenv("AIML_LIFETIME_DROPS"); de != nullptr) {
         std::string s = de;
         ctx.lifetimeDropsEnabled = !(s.empty() || s == "0" || s == "off" || s == "OFF"
                                      || s == "false" || s == "FALSE");
@@ -1794,7 +1794,7 @@ void Compiler::compile(Program* prog) {
     // (v1 inline-value-model path). Opt IN with AIML_MODEL_REFCOUNT=1 once P1–P6 land and the full
     // 9rooms suite is green with it. INERT today — no codegen reads this flag yet.
     ctx.modelRefcount = false;
-    if (const char* const mr = getenv("AIML_MODEL_REFCOUNT")) {
+    if (const char* const mr = getenv("AIML_MODEL_REFCOUNT"); mr != nullptr) {
         std::string s = mr;
         ctx.modelRefcount = !(s.empty() || s == "0" || s == "off" || s == "OFF"
                               || s == "false" || s == "FALSE");
@@ -2259,15 +2259,15 @@ void Compiler::compile(Program* prog) {
             visitTopLevel(decl.get());
             if (!strict) { continue; }
             // Allowed are import/class/def/decl/extern_block/model.
-            if (auto* const stmt = dynamic_cast<Stmt*>(decl.get())) {
-                if (auto* const dst = dynamic_cast<DeclStmt*>(stmt)) {
+            if (auto* const stmt = dynamic_cast<Stmt*>(decl.get()); stmt != nullptr) {
+                if (auto* const dst = dynamic_cast<DeclStmt*>(stmt); dst != nullptr) {
                     if (dst->initialValue && (dynamic_cast<CallExpr*>(dst->initialValue.get())) != nullptr) {
                         LOG_ERROR(ctx.fmtLoc(dst->sourceNode) + "top-level decl '" + dst->varName +
                             "' has a call() initializer — it is hoisted and runs BEFORE " +
                             "imperative top-level statements.  Move it into main().");
                     }
-                } else if (auto* const ex = dynamic_cast<ExprStmt*>(stmt)) {
-                    if (auto* const ce = dynamic_cast<CallExpr*>(ex->expr.get())) {
+                } else if (auto* const ex = dynamic_cast<ExprStmt*>(stmt); ex != nullptr) {
+                    if (auto* const ce = dynamic_cast<CallExpr*>(ex->expr.get()); ce != nullptr) {
                         if (ce->functionName == "main") { hasExplicitMainCall = true; }
                     }
                     LOG_ERROR(ctx.fmtLoc(ex->sourceNode) + "top-level imperative statement (" +
@@ -2698,7 +2698,7 @@ void Compiler::synthesizeRpcMethods(Program* prog) {
     auto q = [](const std::string& t) { return "\"" + t + "\""; };
     std::vector<std::unique_ptr<Node>> toAppend;
     for (auto& d : prog->declarations) {
-        if (auto* const md = dynamic_cast<ModelDecl*>(d.get())) {
+        if (auto* const md = dynamic_cast<ModelDecl*>(d.get()); md != nullptr) {
             if (!md->rpcMethods.empty())
                 LOG_ERROR(ctx.fmtLoc(md->sourceNode) + "model '" + md->name + "' declares rpc: — models have no "
                           "methods; declare rpc: on a class (spec/44_5 §7.1)");
@@ -2770,7 +2770,7 @@ void Compiler::synthesizeRpcMethods(Program* prog) {
     }
     // args models must be registered before the classes that use them
     for (auto it = toAppend.rbegin(); it != toAppend.rend(); ++it) {
-        if (dynamic_cast<ModelDecl*>(it->get())) { prog->declarations.insert(prog->declarations.begin(), std::move(*it)); }
+        if ((dynamic_cast<ModelDecl*>(it->get())) != nullptr) { prog->declarations.insert(prog->declarations.begin(), std::move(*it)); }
     }
     for (auto& n : toAppend) { if (n) { prog->declarations.push_back(std::move(n)); } }
 }
@@ -2784,7 +2784,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
     if (prog == nullptr) { return; }
     std::map<std::string, ClassDecl*> classByName;
     for (const auto& d : prog->declarations) {
-        if (auto* const c = dynamic_cast<ClassDecl*>(d.get())) { classByName[c->name] = c; }
+        if (auto* const c = dynamic_cast<ClassDecl*>(d.get()); c != nullptr) { classByName[c->name] = c; }
     }
 
     auto optMatches = [&](const std::string& o, const std::string& token) -> bool {
@@ -3034,7 +3034,7 @@ void Compiler::mergeGroupMethods(Program* prog) {
     // yet in scope keeps its pending `groupmethods:` for the unit that has both.
     std::map<std::string, ClassGroupDecl*> groupByName;
     for (const auto& d : prog->declarations) {
-        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get())) { groupByName[gg->name] = gg; }
+        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
     }
     if (groupByName.empty()) { return; }
 
@@ -3104,7 +3104,7 @@ void Compiler::synthesizeServices(Program* prog) {
     if (prog == nullptr) { return; }
     std::vector<ServiceDecl*> services;
     for (auto& d : prog->declarations) {
-        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
+        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get()); sv != nullptr) { services.push_back(sv); }
     }
     if (services.empty()) { return; }
 
@@ -3116,7 +3116,7 @@ void Compiler::synthesizeServices(Program* prog) {
     // may already have brought it.
     bool haveRow = ctx.classes.count("ServiceEndpoint") > 0;
     for (auto& d : prog->declarations) {
-        if (auto* const md = dynamic_cast<ModelDecl*>(d.get())) {
+        if (auto* const md = dynamic_cast<ModelDecl*>(d.get()); md != nullptr) {
             if (md->name == "ServiceEndpoint") { haveRow = true; }
         }
     }
@@ -3137,7 +3137,7 @@ void Compiler::synthesizeServices(Program* prog) {
     // §8 — one error shape for every transport.
     bool haveErr = ctx.classes.count("ServiceError") > 0;
     for (auto& d : prog->declarations) {
-        if (auto* const md = dynamic_cast<ModelDecl*>(d.get())) {
+        if (auto* const md = dynamic_cast<ModelDecl*>(d.get()); md != nullptr) {
             if (md->name == "ServiceError") { haveErr = true; }
         }
     }
@@ -3473,7 +3473,7 @@ void Compiler::synthesizeServices(Program* prog) {
             else LOG_ERROR(ctx.fmtLoc(sv->sourceNode, sv->sourceLine, sv->sourceColumn) + "service '" + sv->name + "': internal — could not synthesize the gate global.");
         }
         if (auto facade = parseDeclSnippet(fy)) {
-            if (auto* const fc = dynamic_cast<ClassDecl*>(facade.get())) {
+            if (auto* const fc = dynamic_cast<ClassDecl*>(facade.get()); fc != nullptr) {
                 for (auto& fm : fc->methods) { if (fm) { fm->serviceSynth = true; } }
             }
             toAppend.push_back(std::move(facade));
@@ -3490,7 +3490,7 @@ void Compiler::synthesizeServices(Program* prog) {
                              "          body:\n            - set: [<.timeout_ms, millis]\n" +
                              clientMethods;
             if (auto cc = parseDeclSnippet(cy)) {
-                if (auto* const cd = dynamic_cast<ClassDecl*>(cc.get())) {
+                if (auto* const cd = dynamic_cast<ClassDecl*>(cc.get()); cd != nullptr) {
                     for (auto& cm : cd->methods) { if (cm) { cm->serviceSynth = true; } }
                 }
                 toAppend.push_back(std::move(cc));
@@ -3515,7 +3515,7 @@ void Compiler::synthesizeServiceBodies(Program* prog) {
     if (prog == nullptr) { return; }
     std::vector<ServiceDecl*> services;
     for (auto& d : prog->declarations) {
-        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
+        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get()); sv != nullptr) { services.push_back(sv); }
     }
     if (services.empty()) { return; }
 
@@ -3606,7 +3606,7 @@ void Compiler::checkServices(Program* prog) {
     if (prog == nullptr) { return; }
     std::vector<ServiceDecl*> services;
     for (const auto& d : prog->declarations) {
-        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get())) { services.push_back(sv); }
+        if (auto* const sv = dynamic_cast<ServiceDecl*>(d.get()); sv != nullptr) { services.push_back(sv); }
     }
     if (services.empty()) { return; }
 
@@ -4053,7 +4053,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
     std::vector<std::unique_ptr<Node>> toAppend;
     std::map<std::string, ClassGroupDecl*> groupByName;
     for (auto& d : prog->declarations) {
-        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get())) { groupByName[gg->name] = gg; }
+        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
     }
 
     // A group under `- namespace:` synthesizes its classes in that namespace: they
@@ -4064,7 +4064,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
     ctx.currentNamespace.clear();
     std::map<ClassGroupDecl*, std::vector<std::unique_ptr<Node>>> placedAfter;
     for (auto& d : prog->declarations) {
-        if (auto* const ns = dynamic_cast<NamespaceDecl*>(d.get())) { ctx.currentNamespace = ns->name; continue; }
+        if (auto* const ns = dynamic_cast<NamespaceDecl*>(d.get()); ns != nullptr) { ctx.currentNamespace = ns->name; continue; }
         auto* g = dynamic_cast<ClassGroupDecl*>(d.get());
         if (g == nullptr) { continue; }
         const size_t firstOfGroup = toAppend.size();
@@ -4327,7 +4327,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                         size_t i = (s[0] == '-' || s[0] == '+') ? 1 : 0;
                         if (i >= s.size()) { return false; }
                         for (; i < s.size(); ++i) {
-                            if (!std::isdigit(static_cast<unsigned char>(s[i]))) { return false; }
+                            if (std::isdigit(static_cast<unsigned char>(s[i])) == 0) { return false; }
                         }
                         return true;
                     };
@@ -4526,7 +4526,7 @@ void Compiler::registerTypes(Program* prog) {
     // AIML v2: registerTypes forward-declares functions (model arg/return signatures depend on
     // isRefcountModel → ctx.modelRefcount), and it runs BEFORE Compiler::compile() reads the env.
     // Read the flag here too (idempotent) so forward-decl signatures match the later definitions.
-    if (const char* const mr = getenv("AIML_MODEL_REFCOUNT")) {
+    if (const char* const mr = getenv("AIML_MODEL_REFCOUNT"); mr != nullptr) {
         std::string s = mr;
         ctx.modelRefcount = !(s.empty() || s == "0" || s == "off" || s == "OFF"
                               || s == "false" || s == "FALSE");
@@ -5458,7 +5458,7 @@ bool Compiler::emitContainerFieldFree(llvm::Value* dstPtr, llvm::Value* srcPtr,
         // Zero the field after releasing it: the caller then writes the new value (memcpy / store /
         // aiml_ser_deep_copy) into a clean field, and any redundant downstream free (e.g.
         // emitContainerFieldDeepCopy's own guarded free) becomes a no-op on the nulled pointers.
-        if (llvm::Type* const fieldTy = ctx.getLLVMType(typeName)) {
+        if (llvm::Type* const fieldTy = ctx.getLLVMType(typeName); fieldTy != nullptr) {
             const uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(fieldTy);
             llvm::Function* const memsetF = ctx.getFunction("memset", ptrTy, {ptrTy, i32Ty, ctx.getSizeType()});
             static_cast<void>(ctx.builder.CreateCall(memsetF, { dstPtr, ctx.builder.getInt32(0), ctx.getSizeConst(sz) }));
@@ -5484,9 +5484,9 @@ bool Compiler::emitContainerFieldDeepCopy(llvm::Value* dstPtr, llvm::Value* srcP
     // assigns mana_cost/active_abilities/passive_abilities), or prior data being replaced. The
     // memset below zeroes the field's pointers WITHOUT freeing that storage → it leaks (the
     // get_base per-card leak). Release it first (guarded against dst==src, see emitContainerFieldFree).
-    emitContainerFieldFree(dstPtr, srcPtr, typeName);
+    static_cast<void>(emitContainerFieldFree(dstPtr, srcPtr, typeName));
     // aiml_ser_deep_copy requires dst zero-inited (all heap pointers NULL). Zero the field first.
-    if (llvm::Type* const fieldTy = ctx.getLLVMType(typeName)) {
+    if (llvm::Type* const fieldTy = ctx.getLLVMType(typeName); fieldTy != nullptr) {
         const uint64_t sz = dl.getTypeAllocSize(fieldTy);
         llvm::Function* const memsetF = ctx.getFunction("memset", ptrTy, {ptrTy, i32Ty, ctx.getSizeType()});
         static_cast<void>(ctx.builder.CreateCall(memsetF, { dstPtr, ctx.builder.getInt32(0), ctx.getSizeConst(sz) }));
@@ -5544,7 +5544,7 @@ void Compiler::registerTypeDecl(Node* node) {
         }
     } else if (const auto cls = dynamic_cast<ClassDecl*>(node); cls != nullptr) {
         std::string className = ctx.qualify(cls->name);
-        ctx.validateIdentifier(cls->name, "class", cls->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(cls->name, "class", cls->sourceNode));
         // spec/61 §8: a method's `lifetime: producer` is part of its signature — register it with
         // the forward decl so callers compiled before the class body (e.g. a synthesized cascade
         // pool appended last) adopt the result. visitTopLevel re-inserts idempotently.
@@ -5652,7 +5652,7 @@ void Compiler::registerTypeDecl(Node* node) {
         for (auto& astMember : cls->members) {
             std::string memberName = astMember.name;
             std::string typeName = astMember.type;
-            ctx.validateIdentifier(memberName, "class field", cls->sourceNode);
+            static_cast<void>(ctx.validateIdentifier(memberName, "class field", cls->sourceNode));
 
             bool duplicate = false;
             for(const auto& pair : orderedMembers) { if(pair.first == memberName) { duplicate = true; } }
@@ -5786,7 +5786,7 @@ void Compiler::registerTypeDecl(Node* node) {
             auto* i8p = llvm::PointerType::get(ctx.context, 0);
             for (const auto& method : cls->methods) {
                 std::string mangled = className + "_" + method->name;
-                if (auto* const existing = ctx.module().getFunction(mangled)) {
+                if (auto* const existing = ctx.module().getFunction(mangled); existing != nullptr) {
                     if (ctx.isOwningReturnType(method->returnType)) { method->ownsReturn = true; }
                     registerForwardInfo(ctx, mangled, existing, method.get(), "ref<" + className + ">");
                     continue;
@@ -5831,7 +5831,7 @@ void Compiler::registerTypeDecl(Node* node) {
         }
     } else if (const auto mod = dynamic_cast<ModelDecl*>(node); mod != nullptr) {
         std::string modelName = ctx.qualify(mod->name);
-        ctx.validateIdentifier(mod->name, "model", mod->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(mod->name, "model", mod->sourceNode));
         if (!ctx.headerOnlyMode) {
             for (const auto& f : mod->fields) {
                 if (ctx.isRefContainerType(f.type))
@@ -5917,7 +5917,7 @@ void Compiler::registerTypeDecl(Node* node) {
         for (auto& astMember : mod->fields) {
             std::string fieldName = astMember.name;
             std::string typeName = astMember.type;
-            ctx.validateIdentifier(fieldName, "model field", mod->sourceNode);
+            static_cast<void>(ctx.validateIdentifier(fieldName, "model field", mod->sourceNode));
 
             // AIML v2 P6: a direct refcount-MODEL field is a %M* pointer (8 bytes), not an inline
             // struct — the parent shares/owns a reference (aiml_model_alloc'd, decref'd on free),
@@ -6022,7 +6022,7 @@ void Compiler::registerTypeDecl(Node* node) {
         LOG_DEBUG("AST Registered Model: " + modelName);
     } else if (const auto enm = dynamic_cast<EnumDecl*>(node); enm != nullptr) {
         std::string enumName = ctx.qualify(enm->name);
-        ctx.validateIdentifier(enm->name, "enum", enm->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(enm->name, "enum", enm->sourceNode));
         std::map<std::string, int> enumValues;
         for (const auto& val : enm->values) {
             enumValues[val.first] = val.second;
@@ -6052,7 +6052,7 @@ void Compiler::registerTypeDecl(Node* node) {
                   std::to_string(enm->labels.size()) + " labels)");
     } else if (const auto casc = dynamic_cast<CascadeDecl*>(node); casc != nullptr) {
         std::string casName = ctx.qualify(casc->name);
-        ctx.validateIdentifier(casc->name, "cascade", casc->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(casc->name, "cascade", casc->sourceNode));
         // Every field-type referenced by a cascade node must be a known type
         // at registration time (enum, cascade, model/class, primitive, alias).
         // Forward-references to a NOT-YET-declared type would silently succeed
@@ -6170,7 +6170,7 @@ void Compiler::registerTypeDecl(Node* node) {
          * block (inside the program-init function).  Keeping the emit out
          * of registerTypeDecl avoids the "no active insert block" crash. */
     } else if (const auto al = dynamic_cast<AliasDecl*>(node); al != nullptr) {
-        ctx.validateIdentifier(al->name, "alias", al->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(al->name, "alias", al->sourceNode));
         CompilerContext::AliasInfo info;
         info.name         = al->name;
         info.typeName     = al->typeName.empty() ? "i32" : al->typeName;
@@ -6185,7 +6185,7 @@ void Compiler::registerTypeDecl(Node* node) {
         // Function-cascade method pool (spec/57).  Register the pool here; member
         // classes are declared later in the file, so existence checks run in the
         // post-pass checkCascadeClasses (after all types are registered).
-        ctx.validateIdentifier(cc->name, "cascade_class", cc->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(cc->name, "cascade_class", cc->sourceNode));
         CompilerContext::CascadeClassInfo info;
         info.name    = cc->name;
         info.carrier = cc->carrier;
@@ -6220,7 +6220,7 @@ void Compiler::registerTypeDecl(Node* node) {
         return;
     } else if (const auto iface = dynamic_cast<InterfaceDecl*>(node); iface != nullptr) {
         std::string ifaceName = ctx.qualify(iface->name);
-        ctx.validateIdentifier(iface->name, "interface", iface->sourceNode);
+        static_cast<void>(ctx.validateIdentifier(iface->name, "interface", iface->sourceNode));
         ctx.interfaceSources[ifaceName] = aiml::dumpPreservingQuotes(iface->sourceNode);
         // Register the interface in ctx.interfaces so ptr<Interface> can be
         // resolved as a fat pointer type and method calls can find the
@@ -6229,7 +6229,7 @@ void Compiler::registerTypeDecl(Node* node) {
             CompilerContext::InterfaceInfo info;
             info.name = ifaceName;
             for (const auto& sig : iface->methods) {
-                ctx.validateIdentifier(sig.name, "interface method", iface->sourceNode);
+                static_cast<void>(ctx.validateIdentifier(sig.name, "interface method", iface->sourceNode));
                 CompilerContext::InterfaceMethod m;
                 m.name = sig.name;
                 m.returnType = sig.returnType;
@@ -6307,7 +6307,7 @@ void Compiler::registerTypeDecl(Node* node) {
         }
         // Forward-declare function signature so forward references resolve.
         std::string mangledName = ctx.qualify(func->name);
-        if (auto* const existing = ctx.module().getFunction(mangledName)) {
+        if (auto* const existing = ctx.module().getFunction(mangledName); existing != nullptr) {
             registerForwardInfo(ctx, mangledName, existing, func, "");
             return;
         }
@@ -7054,7 +7054,7 @@ static bool ownedStringReturnExpr(const Expr* e,
     if (e == nullptr) { return false; }
     if (auto* const lit = dynamic_cast<const LiteralExpr*>(e); lit != nullptr) { return lit->type == "string"; }
     if ((dynamic_cast<const StringInterpolationExpr*>(e)) != nullptr) { return true; }   // fresh alloc
-    if (auto* const call = dynamic_cast<const CallExpr*>(e)) {
+    if (auto* const call = dynamic_cast<const CallExpr*>(e); call != nullptr) {
         const std::string& fn = call->functionName;
         const size_t dp = fn.rfind('.');
         std::string sn = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
@@ -7064,7 +7064,7 @@ static bool ownedStringReturnExpr(const Expr* e,
         if (fresh.count(sn) != 0) { return true; }
         return ctx.stringProducerFns.count(sn) > 0;   // a callee already classified owns-return
     }
-    if (auto* const var = dynamic_cast<const VariableExpr*>(e)) {
+    if (auto* const var = dynamic_cast<const VariableExpr*>(e); var != nullptr) {
         const std::string& n = var->name;
         if (n.find('<') != std::string::npos) { return false; }   // `<.member` = borrow
         const size_t dot = n.find('.');
@@ -7090,16 +7090,16 @@ static void collectLocalsAndReturns(const Stmt* s,
                                     std::map<std::string, std::string>& locals,
                                     std::vector<const Expr*>& returns) {
     if (s == nullptr) { return; }
-    if (auto* const d = dynamic_cast<const DeclStmt*>(s)) { locals[d->varName] = d->typeName; return; }
-    if (auto* const r = dynamic_cast<const RetStmt*>(s)) { returns.push_back(r->value.get()); return; }
-    if (auto* const b = dynamic_cast<const BlockStmt*>(s)) {
+    if (auto* const d = dynamic_cast<const DeclStmt*>(s); d != nullptr) { locals[d->varName] = d->typeName; return; }
+    if (auto* const r = dynamic_cast<const RetStmt*>(s); r != nullptr) { returns.push_back(r->value.get()); return; }
+    if (auto* const b = dynamic_cast<const BlockStmt*>(s); b != nullptr) {
         for (const auto& st : b->statements) { collectLocalsAndReturns(st.get(), locals, returns); } return; }
-    if (auto* const i = dynamic_cast<const IfStmt*>(s)) {
+    if (auto* const i = dynamic_cast<const IfStmt*>(s); i != nullptr) {
         collectLocalsAndReturns(i->thenBranch.get(), locals, returns);
         collectLocalsAndReturns(i->elseBranch.get(), locals, returns); return; }
-    if (auto* const w = dynamic_cast<const WhileStmt*>(s)) {
+    if (auto* const w = dynamic_cast<const WhileStmt*>(s); w != nullptr) {
         collectLocalsAndReturns(w->body.get(), locals, returns); return; }
-    if (auto* const t = dynamic_cast<const TryStmt*>(s)) {
+    if (auto* const t = dynamic_cast<const TryStmt*>(s); t != nullptr) {
         collectLocalsAndReturns(t->tryBlock.get(), locals, returns);
         for (auto* cb : t->catchBodies()) { collectLocalsAndReturns(cb, locals, returns); }
         return; }
@@ -7124,7 +7124,7 @@ static bool stmtRebinds(const Stmt* s, const std::string& name) {
     if (auto* const st = dynamic_cast<const SetStmt*>(s); st != nullptr) { return st->target == name; }
     if (auto* const i = dynamic_cast<const IfStmt*>(s); i != nullptr) { return bodyRebinds(i->thenBranch.get(), name) || bodyRebinds(i->elseBranch.get(), name); }
     if (auto* const w = dynamic_cast<const WhileStmt*>(s); w != nullptr) { return bodyRebinds(w->body.get(), name); }
-    if (auto* const t = dynamic_cast<const TryStmt*>(s)) {
+    if (auto* const t = dynamic_cast<const TryStmt*>(s); t != nullptr) {
         if (bodyRebinds(t->tryBlock.get(), name)) { return true; }
         for (auto* cb : t->catchBodies()) { if (bodyRebinds(cb, name)) { return true; } }
         return false;
@@ -7169,7 +7169,7 @@ void Compiler::visitFunction(FunctionDecl* func) {
     ctx.currentFunctionOwnsReturn = func->ownsReturn;   // spec/61 §3.2 (producer)
     ctx.currentFunctionStaticOff  = func->staticOff;    // per-def static-check opt-outs (diagnostics)
 
-    ctx.validateIdentifier(func->name, "function", func->sourceNode);
+    static_cast<void>(ctx.validateIdentifier(func->name, "function", func->sourceNode));
 
     std::vector<IRType*> argTypes;
     std::vector<std::string> argNames;
@@ -7179,8 +7179,8 @@ void Compiler::visitFunction(FunctionDecl* func) {
 
     for (size_t ai = 0; ai < func->args.size(); ++ai) {
         const auto& arg = func->args[ai];
-        ctx.validateIdentifier(arg.first, "argument", func->sourceNode,
-                               func->sourceLine, func->sourceColumn);
+        static_cast<void>(ctx.validateIdentifier(arg.first, "argument", func->sourceNode,
+                               func->sourceLine, func->sourceColumn));
         // list<T>/map<K:V> args are implicitly passed by reference (Python/Java style).
         // LLVM signature: opaque pointer instead of struct-by-value, so that size++/data growth
         // propagates to the caller.  The forward decl in registerTypeDecl uses the SAME
@@ -8271,7 +8271,7 @@ IRValue* Compiler::emitLValueAddress(Expr* e, std::string& outTypeName) {
     // `decl:[r, ref<Model>, {at:…}]` binds the borrow (not a loaded struct value → garbage ptr) and
     // `store` can write through it. Only VALUE-model elements have an addressable inline slot;
     // refcount (%M*) / handle / scalar / string elements are returned by value by visitAtExpr.
-    if (auto* const at = dynamic_cast<AtExpr*>(e)) {
+    if (auto* const at = dynamic_cast<AtExpr*>(e); at != nullptr) {
         auto* const cv = dynamic_cast<VariableExpr*>(at->container.get());
         if (cv == nullptr || at->indices.empty()) { return nullptr; }
         std::string cname = cv->name;

@@ -43,7 +43,7 @@ IRValue* Compiler::visitListLiteralValue(BufferLiteralExpr* lit) {
         elemName = want.substr(5, want.size() - 6);
     }
     if (elemName.empty() && !lit->elements.empty()) {
-        if (auto* const le = dynamic_cast<LiteralExpr*>(lit->elements[0].get())) {
+        if (auto* const le = dynamic_cast<LiteralExpr*>(lit->elements[0].get()); le != nullptr) {
             if (le->type == "string") { elemName = "string"; }
             else if (le->value.find('.') != std::string::npos) { elemName = "f64"; }
             else { elemName = "i32"; }
@@ -316,7 +316,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         if (ctx.classGroupContainers.count(className) != 0) {
             std::string ctorName = className + "___ctor";
             if (ctx.module().getFunction(ctorName) != nullptr) {
-                ctx.ir_gen->createCall(ctorName, { rawPtr }, "");
+                static_cast<void>(ctx.ir_gen->createCall(ctorName, { rawPtr }, ""));
             }
         }
         return rawPtr;
@@ -575,7 +575,7 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
             if (fit != ctx.functions.end() && fit->second.func != nullptr) {
                 fn = fit->second.func;
             }
-            if (!fn) { fn = ctx.module().getFunction(varName); }
+            if (fn == nullptr) { fn = ctx.module().getFunction(varName); }
             if (fn != nullptr) {
                 llvm::Value* const fp = ctx.builder.CreateBitCast(fn, i8p, varName + "_fnptr");
                 return ctx.ir_gen->wrap(fp);
@@ -973,7 +973,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     apf.convert(dstTy->getFltSemantics(), llvm::APFloat::rmNearestTiesToEven, &lost);
                     return llvm::ConstantFP::get(dstTy->getContext(), apf);
                 }
-                if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v)) {
+                if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v); ci != nullptr) {
                     return llvm::ConstantFP::get(dstTy, static_cast<double>(ci->getSExtValue()));
                 }
                 return nullptr;
@@ -985,14 +985,14 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
              * `{ gt: [wert_f64, 0.1234567891] }` compared against
              * 0.123456791043282, because the digits were already gone before widening. */
             if (lTy->isFloatingPointTy()) {
-                if (llvm::Constant* const c = floatLiteralIn(bin->rhs.get(), lTy)) { rhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(rv, lTy)) { rhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                if (llvm::Constant* const c = floatLiteralIn(bin->rhs.get(), lTy); c != nullptr) { rhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
+                else if (llvm::Value* const c = asFloatConst(rv, lTy); c != nullptr) { rhs = ctx.ir_gen->wrap(c); handled = true; } else {
                     // No other case.
                 }
             }
             if (!handled && rTy->isFloatingPointTy()) {
-                if (llvm::Constant* const c = floatLiteralIn(bin->lhs.get(), rTy)) { lhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(lv, rTy)) { lhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                if (llvm::Constant* const c = floatLiteralIn(bin->lhs.get(), rTy); c != nullptr) { lhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
+                else if (llvm::Value* const c = asFloatConst(lv, rTy); c != nullptr) { lhs = ctx.ir_gen->wrap(c); handled = true; } else {
                     // No other case.
                 }
             }
@@ -1127,7 +1127,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         // (measured 372022024), and something else on a different target (backlog item 2).
         if (bin->op == "shl" || bin->op == "shr" || bin->op == "ushr") {
             const uint32_t bits = lv->getType()->getIntegerBitWidth();
-            if (auto* const amountConst = llvm::dyn_cast<llvm::ConstantInt>(rv)) {
+            if (auto* const amountConst = llvm::dyn_cast<llvm::ConstantInt>(rv); amountConst != nullptr) {
                 const llvm::APInt& amount = amountConst->getValue();
                 if (amount.isNegative() || amount.uge(bits)) {
                     LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "shift amount " +
@@ -1232,7 +1232,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     if (allocaL == nullptr && sLhs->ir_alloca_inst != nullptr) {
                         allocaL = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sLhs->ir_alloca_inst));
                     }
-                    if (!allocaR && sRhs->ir_alloca_inst != nullptr) {
+                    if (allocaR == nullptr && sRhs->ir_alloca_inst != nullptr) {
                         allocaR = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sRhs->ir_alloca_inst));
                     }
                     if (allocaL != nullptr && allocaR != nullptr) {

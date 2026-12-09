@@ -283,7 +283,7 @@ static void persist_locked_unsafe() {
         /* Skip entries with tabs/newlines in key — they would corrupt the file. */
         if (kv.first.find('\t') != std::string::npos ||
             kv.first.find('\n') != std::string::npos) { continue; }
-        fprintf(f, "%s\t%s\n", kv.first.c_str(), kv.second.c_str());
+        static_cast<void>(fprintf(f, "%s\t%s\n", kv.first.c_str(), kv.second.c_str()));
     }
     // Only a completely written file replaces the old one: after a failed write
     // (full disk) the old contents stay instead of a truncated copy.

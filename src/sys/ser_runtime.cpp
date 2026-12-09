@@ -1687,7 +1687,7 @@ extern "C" int32_t aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNod
 // carry this model's structural fingerprint (-2 otherwise).  `out` must be zero-initialised.
 extern "C" int32_t aiml_ser_decode_sized(const char* blob, size_t blob_size, void* out,
                                      const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!blob || !out || !nodes || n_nodes <= 0 || blob_size < 4) { return -1; }
+    if (blob == nullptr || out == nullptr || nodes == nullptr || n_nodes <= 0 || blob_size < 4) { return -1; }
     const uint8_t* const b = reinterpret_cast<const uint8_t*>(blob);
     const uint32_t data_len = static_cast<uint32_t>(b[0]) | (static_cast<uint32_t>(b[1]) << 8) | (static_cast<uint32_t>(b[2]) << 16) | (static_cast<uint32_t>(b[3]) << 24);
     if (data_len == 0 || data_len != blob_size - 4 || data_len > static_cast<uint32_t>(INT32_MAX)) { return -1; }
@@ -1761,7 +1761,7 @@ extern "C" int32_t aiml_ser_decode_delta_tx(const char* blob, size_t len, void* 
 }
 
 extern "C" int32_t aiml_ser_wire_syncable(const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (!nodes || n_nodes <= 0) { return 0; }
+    if (nodes == nullptr || n_nodes <= 0) { return 0; }
     for (int32_t i = 0; i < n_nodes; i++) {
         if (nodes[i].kind >= AIML_TD_PTR_REF) { return 0; }
     }

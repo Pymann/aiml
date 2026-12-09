@@ -1749,7 +1749,7 @@ int32_t aiml_ui_button_icon(const char* label, void* tex) {
 }
 
 int32_t aiml_ui_checkbox(const char* id, int32_t value, void* preset) {
-    if (!id || g_ui->cell_stack.empty()) { return value; }
+    if (id == nullptr || g_ui->cell_stack.empty()) { return value; }
     AimlUIButtonStyle* const st = static_cast<AimlUIButtonStyle*>(preset);
     if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
     const uint32_t wid = fnv1a(id);
@@ -2191,7 +2191,7 @@ void aiml_ui_image(void* tex) {
 }
 
 void aiml_ui_image_sized(void* tex, float w, float h) {
-    if (!tex || g_ui->cell_stack.empty()) { return; }
+    if (tex == nullptr || g_ui->cell_stack.empty()) { return; }
     AimlGLTexture* const t = static_cast<AimlGLTexture*>(tex);
     const float pw = lp(w);
     const float ph = lp(h);

@@ -243,7 +243,7 @@ void aiml_gl_init(void) {
         fprintf(stderr, "[aiml_gl] glewInit failed: %s\n", glewGetErrorString(err));
     }
     /* Consume spurious GL_INVALID_ENUM that GLEW generates on some drivers */
-    glGetError();
+    static_cast<void>(glGetError());
 #endif
 }
 
@@ -1275,7 +1275,7 @@ void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, in
 }
 
 void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
-    if (!fbo) { return; }
+    if (fbo == nullptr) { return; }
     auto* const fb = static_cast<AimlGLFramebuffer*>(fbo);
     GLint draw = 0;
     GLint units = 0;
@@ -1432,7 +1432,7 @@ static void read_target_size(int32_t* w, int32_t* h) {
     if (rfb == 0) {
         int fw = 0;
         int fh = 0;
-        if (void* const win = glfwGetCurrentContext()) { glfwGetFramebufferSize(win, &fw, &fh); }
+        if (void* const win = glfwGetCurrentContext(); win != nullptr) { glfwGetFramebufferSize(win, &fw, &fh); }
         *w = fw; *h = fh;
         return;
     }

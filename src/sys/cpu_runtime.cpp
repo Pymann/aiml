@@ -77,7 +77,7 @@ int32_t read_physical(int32_t logical) {
 // Return: whole threads, rounded down, min 1; without a quota → logical.
 int32_t read_quota(int32_t logical) {
 #ifdef __linux__
-    if (FILE* const f = fopen("/sys/fs/cgroup/cpu.max", "r")) {
+    if (FILE* const f = fopen("/sys/fs/cgroup/cpu.max", "r"); f != nullptr) {
         char quota[64] = {0};
         long period = 0;
         const int32_t got = fscanf(f, "%63s %ld", quota, &period);
@@ -93,11 +93,11 @@ int32_t read_quota(int32_t logical) {
     }
     long v1_quota = -1;
     long v1_period = 0;
-    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r")) {
+    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r"); f != nullptr) {
         if (fscanf(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
         static_cast<void>(fclose(f));
     }
-    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r")) {
+    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r"); f != nullptr) {
         if (fscanf(f, "%ld", &v1_period) != 1) { v1_period = 0; }
         static_cast<void>(fclose(f));
     }

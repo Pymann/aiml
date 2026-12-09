@@ -74,7 +74,7 @@ struct Analyzer {
             if (kManagedStringLocals) { return true; }
             if (d->initialValue) {
                 if ((dynamic_cast<StringInterpolationExpr*>(d->initialValue.get())) != nullptr) { return true; }
-                if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get())) {
+                if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get()); c != nullptr) {
                     const std::string& fn = c->functionName;
                     const size_t dp = fn.rfind('.');
                     std::string shortName = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
@@ -103,7 +103,7 @@ struct Analyzer {
             // for the plain name, the next member store of the copy freed the
             // original's string (probe tests/test_value_model_copy_share.aiml).
             if ((dynamic_cast<const VariableExpr*>(d->initialValue.get())) != nullptr) { return true; }
-            if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get())) {
+            if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get()); c != nullptr) {
                 // spec/61 §5.1: `{ clone: X }` / `{ copy: X }` produce a FRESH, INDEPENDENT owned
                 // value model → owned, dropped at scope exit (else the cloned heap leaks; probes
                 // 14/15/34). MUST stay in lockstep with modelOwnedInit in ast_compiler_stmt.cpp.
@@ -143,7 +143,7 @@ struct Analyzer {
         if (t.rfind("ptr<", 0) == 0 && !t.empty() && t.back() == '>' && d->initialValue) {
             bool ownedInit = dynamic_cast<NewExpr*>(d->initialValue.get()) != nullptr;
             if (!ownedInit) {
-                if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get())) {
+                if (auto* const c = dynamic_cast<CallExpr*>(d->initialValue.get()); c != nullptr) {
                     const std::string& fn = c->functionName;
                     const size_t dp = fn.rfind('.');
                     std::string shortName = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
@@ -193,21 +193,21 @@ struct Analyzer {
         for (const auto& s : block->statements) { assignIdsStmt(s.get()); }
     }
     void assignIdsStmt(const Stmt* s) {
-        if (auto* const d = dynamic_cast<const DeclStmt*>(s)) {
+        if (auto* const d = dynamic_cast<const DeclStmt*>(s); d != nullptr) {
             const OwnershipId id = nextId++;
             plan.declarations[d] = id;
             const bool fresh = freshOwned(d);
             declFreshOwned[d] = fresh;
             if (fresh) { ownedResource[id] = nextRes; ++nextRes; }
-        } else if (auto* const i = dynamic_cast<const IfStmt*>(s)) {
+        } else if (auto* const i = dynamic_cast<const IfStmt*>(s); i != nullptr) {
             assignIds(i->thenBranch.get());
             assignIds(i->elseBranch.get());
-        } else if (auto* const w = dynamic_cast<const WhileStmt*>(s)) {
+        } else if (auto* const w = dynamic_cast<const WhileStmt*>(s); w != nullptr) {
             assignIds(w->body.get());
-        } else if (auto* const t = dynamic_cast<const TryStmt*>(s)) {
+        } else if (auto* const t = dynamic_cast<const TryStmt*>(s); t != nullptr) {
             assignIds(t->tryBlock.get());
             for (auto* cb : t->catchBodies()) { assignIds(cb); }
-        } else if (auto* const b = dynamic_cast<const BlockStmt*>(s)) {
+        } else if (auto* const b = dynamic_cast<const BlockStmt*>(s); b != nullptr) {
             assignIds(b);
         } else {
             // No other case.
@@ -233,8 +233,8 @@ struct Analyzer {
             || ctx.isRefcountModel(type)) {
             return false;
         }
-        if (dynamic_cast<const AtExpr*>(rhs)) { return true; }
-        if (auto* const ce = dynamic_cast<const CallExpr*>(rhs)) {
+        if ((dynamic_cast<const AtExpr*>(rhs)) != nullptr) { return true; }
+        if (auto* const ce = dynamic_cast<const CallExpr*>(rhs); ce != nullptr) {
             const std::string& fn = ce->functionName;
             const size_t dp = fn.rfind('.');
             std::string sn = (dp == std::string::npos) ? fn : fn.substr(dp + 1);
@@ -245,7 +245,7 @@ struct Analyzer {
             }
             return (sn == "at" || sn == "get" || sn == "first" || sn == "last");
         }
-        if (auto* const ve = dynamic_cast<const VariableExpr*>(rhs)) {
+        if (auto* const ve = dynamic_cast<const VariableExpr*>(rhs); ve != nullptr) {
             if (ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) {
                 return true;
             }
@@ -281,7 +281,7 @@ struct Analyzer {
 
     FlowState analyzeStmt(const Stmt* s, FlowState st, std::vector<OwnershipId>& blockLocals) {
         if (!st.reachable) { return st; }
-        if (auto* const d = dynamic_cast<const DeclStmt*>(s)) {
+        if (auto* const d = dynamic_cast<const DeclStmt*>(s); d != nullptr) {
             const OwnershipId id = plan.declarations.at(d);
             scopes.back()[d->varName] = id;
             blockLocals.push_back(id);
@@ -455,7 +455,7 @@ struct Analyzer {
                             bool keepBoxOwned = false;
                             if (tyIt != slotType.end() && tyIt->second.rfind("ptr<", 0) == 0) {
                                 bool freshBox = dynamic_cast<const NewExpr*>(set->value.get()) != nullptr;
-                                if (auto* const fc = dynamic_cast<const CallExpr*>(set->value.get())) {
+                                if (auto* const fc = dynamic_cast<const CallExpr*>(set->value.get()); fc != nullptr) {
                                     const size_t dp = fc->functionName.rfind('.');
                                     std::string sn = (dp == std::string::npos) ? fc->functionName : fc->functionName.substr(dp + 1);
                                     freshBox = ctx.ownsReturnMatches(sn, tyIt->second);
@@ -474,12 +474,12 @@ struct Analyzer {
             }
             return st;
         }
-        if (auto* const iff = dynamic_cast<const IfStmt*>(s)) {
+        if (auto* const iff = dynamic_cast<const IfStmt*>(s); iff != nullptr) {
             FlowState left  = iff->thenBranch ? analyzeBlock(iff->thenBranch.get(), st) : st;
             FlowState right = iff->elseBranch ? analyzeBlock(iff->elseBranch.get(), st) : st;
             return joinStates(left, right);
         }
-        if (auto* const wh = dynamic_cast<const WhileStmt*>(s)) {
+        if (auto* const wh = dynamic_cast<const WhileStmt*>(s); wh != nullptr) {
             FlowState head = st;
             for (int32_t guard = 0; guard < 10000; ++guard) {
                 FlowState back = analyzeBlock(wh->body.get(), head);
@@ -490,7 +490,7 @@ struct Analyzer {
             plan.suppressFunctionDrops = true;   // did not converge → suppress all new drops
             return head;
         }
-        if (auto* const t = dynamic_cast<const TryStmt*>(s)) {
+        if (auto* const t = dynamic_cast<const TryStmt*>(s); t != nullptr) {
             // the catch may be entered from any point of the try body → start from the join
             FlowState done = t->tryBlock ? analyzeBlock(t->tryBlock.get(), st) : st;
             auto bodies = t->catchBodies();
@@ -501,7 +501,7 @@ struct Analyzer {
             }
             return joinStates(done, caught);
         }
-        if (auto* const b = dynamic_cast<const BlockStmt*>(s)) {
+        if (auto* const b = dynamic_cast<const BlockStmt*>(s); b != nullptr) {
             return analyzeBlock(b, std::move(st));
         }
         if ((dynamic_cast<const RetStmt*>(s)) != nullptr) {
@@ -540,7 +540,7 @@ struct Analyzer {
                 entry.slots[id] = OwnFact{Origin::Borrowed, Live, {}};
             }
         }
-        analyzeBlock(fn.body.get(), std::move(entry));
+        static_cast<void>(analyzeBlock(fn.body.get(), std::move(entry)));
         scopes.pop_back();
         return std::move(plan);
     }

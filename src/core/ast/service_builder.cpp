@@ -74,7 +74,7 @@ bool ServiceBuilder::OnScalar(const std::string& value, const std::string& tag) 
 }
 
 void ServiceBuilder::receiveChildNode(std::unique_ptr<Node> node) {
-    if (auto* fn = dynamic_cast<FunctionDecl*>(node.get())) {
+    if (auto* fn = dynamic_cast<FunctionDecl*>(node.get()); fn != nullptr) {
         node.release();
         ServiceEndpoint endpoint;
         endpoint.fn = std::unique_ptr<FunctionDecl>(fn);

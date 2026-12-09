@@ -320,11 +320,11 @@ extern "C" void* aiml_tls_accept(void* sock) {
 // ── I/O ───────────────────────────────────────────────────────────────────────
 
 extern "C" int32_t aiml_tls_send(void* sock, void* buf_ptr) {
-    if (!sock || !buf_ptr) { return -1; }
+    if (sock == nullptr || buf_ptr == nullptr) { return -1; }
     AimlTlsSocket* const s = to_tls(sock);
-    if (!s->ssl) { return -1; }
+    if (s->ssl == nullptr) { return -1; }
     AimlBuffer* const buf = static_cast<AimlBuffer*>(buf_ptr);
-    if (!buf->data || buf->writeIndex <= 0) { return 0; }
+    if (buf->data == nullptr || buf->writeIndex <= 0) { return 0; }
     int total = 0;
     int remaining = buf->writeIndex;
     const char* ptr = buf->data;
@@ -352,9 +352,9 @@ extern "C" int32_t aiml_tls_recv(void* sock, void* buf_ptr) {
 }
 
 extern "C" int32_t aiml_tls_send_string(void* sock, const char* str) {
-    if (!sock || !str) { return -1; }
+    if (sock == nullptr || str == nullptr) { return -1; }
     AimlTlsSocket* const s = to_tls(sock);
-    if (!s->ssl) { return -1; }
+    if (s->ssl == nullptr) { return -1; }
     const int len = static_cast<int>(std::strlen(str));
     if (len == 0) { return 0; }
     int total = 0;

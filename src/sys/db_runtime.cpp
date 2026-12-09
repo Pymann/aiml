@@ -111,6 +111,7 @@ static const uint32_t KV_WAL_FLAG_TYPED = 1U << 0;
 // (~22 tests × 16 MB = 352 MB apparent), and large enough that small
 // stores get by without mremap growth. On append overflow
 // `kv_mmap_grow` doubles the reserve via `ftruncate` + `mremap(MREMAP_MAYMOVE)`.
+namespace {
 static constexpr size_t KV_MMAP_RESERVE_INITIAL = static_cast<size_t>(16) * 1024 * 1024;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -161,6 +162,7 @@ struct AimlKvValueLoc {
     uint64_t offset;   // byte offset in the mmap (points directly at the val bytes)
     uint32_t length;   // val_bytes
 };
+}  // namespace
 
 struct AimlKv {
     std::mutex  mtx;  // per-KV lock for thread-safe access
@@ -207,6 +209,7 @@ struct AimlKv {
     uint64_t              idx_count   = 0;
 };
 
+namespace {
 struct AimlVecStore {
     int32_t dims;
     std::vector<std::string> ids;
@@ -218,6 +221,7 @@ struct AimlVecStore {
     std::string wal_path;
     std::mutex  mtx;
 };
+}  // namespace
 
 struct AimlVecResult {
     const char* id;
@@ -254,6 +258,7 @@ struct AimlTimeSeries {
 
 // Extends the mmap'd .db file to new_capacity slots.
 // Saves/restores the active bitmap at its new offset.
+namespace {
 static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
     if (new_capacity <= s->capacity) { return true; }
     const size_t hdr_sz = sizeof(AimlDbHeader);
@@ -298,6 +303,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 
     return true;
 }
+}  // namespace
 
 // RAII: enable the serializer schema-format guard for the duration of a KV
 // serialize/deserialize (persistent-storage path only), then restore the prior
@@ -307,6 +313,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { aiml_ser_set_guard(prev); } }; }
 
 // Writes all n bytes, retrying after a signal and after a short write.
+namespace {
 static bool wal_write_all(int32_t fd, const void* data, size_t n) {
     const char* p = static_cast<const char*>(data);
     while (n > 0) {
@@ -455,6 +462,7 @@ static bool store_wal_replay(AimlStore* s) {
     }
     return true;
 }
+}  // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AionDB path configuration (db.set_path / AIONDB_PATH env var)
@@ -566,26 +574,34 @@ extern "C" const char* aiml_db_get_path(void) {
 namespace {
 static std::mutex                      g_db_mutex;
 }  // namespace
+namespace {
 static std::vector<AimlStore*>&        g_persistent_stores = *new std::vector<AimlStore*>();
+}  // namespace
 static std::vector<AimlKv*>&           g_persistent_kvs    = *new std::vector<AimlKv*>();
 namespace {
 static std::vector<AimlTimeSeries*>&   g_persistent_ts     = *new std::vector<AimlTimeSeries*>();
 }  // namespace
+namespace {
 static std::vector<AimlVecStore*>&     g_persistent_vecs   = *new std::vector<AimlVecStore*>();
 
 // Global name-based registries: base_path+name → open handle (singleton reuse)
 static std::unordered_map<std::string, AimlStore*>&      g_persistent_stores_by_name = *new std::unordered_map<std::string, AimlStore*>();
+}  // namespace
 static std::unordered_map<std::string, AimlKv*>&         g_persistent_kvs_by_name    = *new std::unordered_map<std::string, AimlKv*>();
 namespace {
 static std::unordered_map<std::string, AimlTimeSeries*>& g_persistent_ts_by_name     = *new std::unordered_map<std::string, AimlTimeSeries*>();
 }  // namespace
+namespace {
 static std::unordered_map<std::string, AimlVecStore*>&   g_persistent_vecs_by_name   = *new std::unordered_map<std::string, AimlVecStore*>();
+}  // namespace
 // In-memory (non-persistent) KV registry: name → singleton handle, shared across calls.
 // Ensures db.open_kv("name", {persist: false}) returns the same instance on every call.
 static std::unordered_map<std::string, AimlKv*>&         g_non_persist_kvs_by_name   = *new std::unordered_map<std::string, AimlKv*>();
 // spec/47 §1, spec/61 §11.10: in-memory Store/VecStore/TimeSeries are Class-6 singletons too.
+namespace {
 static std::unordered_map<std::string, AimlStore*>&      g_non_persist_stores_by_name = *new std::unordered_map<std::string, AimlStore*>();
 static std::unordered_map<std::string, AimlVecStore*>&   g_non_persist_vecs_by_name   = *new std::unordered_map<std::string, AimlVecStore*>();
+}  // namespace
 namespace {
 static std::unordered_map<std::string, AimlTimeSeries*>& g_non_persist_ts_by_name     = *new std::unordered_map<std::string, AimlTimeSeries*>();
 }  // namespace
@@ -594,6 +610,7 @@ static std::unordered_map<std::string, AimlTimeSeries*>& g_non_persist_ts_by_nam
 // Column Layout helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
+namespace {
 static int32_t store_col_insert(AimlStore* s, const void* elem) {
     const uint8_t* const src = static_cast<const uint8_t*>(elem);
     for (int32_t i = 0; i < s->n_fields; i++) {
@@ -622,6 +639,7 @@ static void store_col_delete(AimlStore* s, int32_t idx) {
     if (idx < 0 || idx >= static_cast<int32_t>(s->col_active.size())) { return; }
     if (s->col_active[idx] != 0) { s->col_active[idx] = 0; s->count--; }
 }
+}  // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Store<T> implementation
@@ -873,7 +891,7 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
     const int32_t idx = id - 1;
 
     if (s->column_layout) {
-        if (idx >= static_cast<int32_t>(s->col_active.size()) || !s->col_active[idx]) { return -1; }
+        if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return -1; }
         const uint8_t* const src = static_cast<const uint8_t*>(elem);
         for (int i = 0; i < s->n_fields; i++) {
             memcpy(s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
@@ -901,6 +919,7 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
 }
 
 // Unlocked internal get — caller must hold s->mtx
+namespace {
 static void* store_get_unlocked(AimlStore* s, int32_t id) {
     if (id < 1) { return nullptr; }
     const int32_t idx = id - 1;
@@ -918,6 +937,7 @@ static void* store_get_unlocked(AimlStore* s, int32_t id) {
     if (idx >= s->total || s->mem_active[idx] == 0) { return nullptr; }
     return s->mem_data.data() + static_cast<size_t>(idx) * s->elem_size;
 }
+}  // namespace
 
 extern "C" void* aiml_db_store_get(void* store, int32_t id) {
     if (store == nullptr || id < 1) { return nullptr; }
@@ -1619,7 +1639,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
 
 // Binary search in the mapped dump -- no build-up, no allocation.
 static bool kv_idx_find(const AimlKv* kv, const char* key, size_t key_len, AimlKvValueLoc* out) {
-    if (!kv->idx_entries || kv->idx_count == 0) { return false; }
+    if (kv->idx_entries == nullptr || kv->idx_count == 0) { return false; }
     uint64_t lo = 0;
     uint64_t hi = kv->idx_count;
     while (lo < hi) {
@@ -2856,6 +2876,7 @@ namespace {
 static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 }  // namespace
 
+namespace {
 static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float* emb) {
     if (vs->wal_fd < 0) { return; }
     uint32_t id_len = static_cast<uint32_t>(strlen(id));
@@ -2923,6 +2944,7 @@ static void vec_wal_replay(AimlVecStore* vs) {
         vec_mem_set(vs, id, buf.data());
     }
 }
+}  // namespace
 
 extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
                                             const char* base_path) {

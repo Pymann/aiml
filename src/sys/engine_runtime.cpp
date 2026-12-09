@@ -100,7 +100,7 @@ static void limit_frame(AimlWindow* win) {
             struct timespec ts;
             ts.tv_sec  = static_cast<time_t>((sleep_ms / 1000.0));
             ts.tv_nsec = static_cast<long>(((sleep_ms - static_cast<double>(ts.tv_sec) * 1000.0) * 1e6));
-            nanosleep(&ts, nullptr);
+            static_cast<void>(nanosleep(&ts, nullptr));
         }
     }
     win->frame_mark = now_sec();
@@ -222,11 +222,11 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
      * maximizes the window.  scene_init's re-init branch only updated
      * screen_w/h + projection — design_w/h stays from the first call
      * → ratio (screen/design) ≠ 1 → the UI scales along. */
-    glfwSetWindowRefreshCallback(glfw, [](GLFWwindow*) { aiml_engine_note_event(2); });
-    glfwSetWindowFocusCallback(glfw, [](GLFWwindow*, int) { aiml_engine_note_event(4); });
-    glfwSetWindowIconifyCallback(glfw, [](GLFWwindow*, int) { aiml_engine_note_event(4); });
-    glfwSetWindowCloseCallback(glfw, [](GLFWwindow*) { aiml_engine_note_event(8); });
-    glfwSetFramebufferSizeCallback(glfw, [](GLFWwindow*, int fbw, int fbh) {
+    static_cast<void>(glfwSetWindowRefreshCallback(glfw, [](GLFWwindow*) { aiml_engine_note_event(2); }));
+    static_cast<void>(glfwSetWindowFocusCallback(glfw, [](GLFWwindow*, int) { aiml_engine_note_event(4); }));
+    static_cast<void>(glfwSetWindowIconifyCallback(glfw, [](GLFWwindow*, int) { aiml_engine_note_event(4); }));
+    static_cast<void>(glfwSetWindowCloseCallback(glfw, [](GLFWwindow*) { aiml_engine_note_event(8); }));
+    static_cast<void>(glfwSetFramebufferSizeCallback(glfw, [](GLFWwindow*, int fbw, int fbh) {
         aiml_engine_note_event(2);
         glViewport(0, 0, fbw, fbh);
         /* scene_resize only updates screen_w/h — design_w/h stays fixed
@@ -235,7 +235,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
          * the callback fires before the explicit scene_init (e.g. because
          * engine.maximize() was called). */
         aiml_prefab_scene_resize(fbw, fbh);
-    });
+    }));
 
     AimlWindow* const win = new AimlWindow();
     memset(win, 0, sizeof(*win));
