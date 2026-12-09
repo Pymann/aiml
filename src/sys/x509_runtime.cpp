@@ -86,21 +86,29 @@ BIO* mem_in(const char* s) {
 }
 
 EVP_PKEY* read_key(const char* pem) {
-    if (pem == nullptr || *pem == 0) { return nullptr; }
-    BIO* const b = mem_in(pem);
-    if (b == nullptr) { return nullptr; }
-    EVP_PKEY* const k = PEM_read_bio_PrivateKey(b, nullptr, nullptr, nullptr);
-    BIO_free(b);
-    return k;
+    EVP_PKEY* ret_val = nullptr;
+    if (pem != nullptr && !(*pem == 0)) {
+        BIO* const b = mem_in(pem);
+        if (b != nullptr) {
+            EVP_PKEY* const k = PEM_read_bio_PrivateKey(b, nullptr, nullptr, nullptr);
+            BIO_free(b);
+            ret_val = k;
+        }
+    }
+    return ret_val;
 }
 
 X509* read_cert(const char* pem) {
-    if (pem == nullptr || *pem == 0) { return nullptr; }
-    BIO* const b = mem_in(pem);
-    if (b == nullptr) { return nullptr; }
-    X509* const c = PEM_read_bio_X509(b, nullptr, nullptr, nullptr);
-    BIO_free(b);
-    return c;
+    X509* ret_val = nullptr;
+    if (pem != nullptr && !(*pem == 0)) {
+        BIO* const b = mem_in(pem);
+        if (b != nullptr) {
+            X509* const c = PEM_read_bio_X509(b, nullptr, nullptr, nullptr);
+            BIO_free(b);
+            ret_val = c;
+        }
+    }
+    return ret_val;
 }
 
 std::string cert_pem(X509* c) {
@@ -179,8 +187,11 @@ std::string serial_hex(const X509* c) {
 
 int64_t asn1_time_unix(const ASN1_TIME* t) {
     struct tm tmv = {};
-    if (t == nullptr || ASN1_TIME_to_tm(t, &tmv) != 1) { return 0; }
-    return static_cast<int64_t>(timegm(&tmv));
+    int64_t ret_val = 0;
+    if (t != nullptr && !(ASN1_TIME_to_tm(t, &tmv) != 1)) {
+        ret_val = static_cast<int64_t>(timegm(&tmv));
+    }
+    return ret_val;
 }
 
 bool add_ext(X509* c, X509* issuer, int nid, const char* value) {
@@ -188,10 +199,13 @@ bool add_ext(X509* c, X509* issuer, int nid, const char* value) {
     X509V3_set_ctx_nodb(&v3);
     X509V3_set_ctx(&v3, issuer, c, nullptr, nullptr, 0);
     X509_EXTENSION* const ext = X509V3_EXT_conf_nid(nullptr, &v3, nid, value);
-    if (ext == nullptr) { return false; }
-    const int ok = X509_add_ext(c, ext, -1);
-    X509_EXTENSION_free(ext);
-    return ok == 1;
+    bool ret_val = false;
+    if (ext != nullptr) {
+        const int ok = X509_add_ext(c, ext, -1);
+        X509_EXTENSION_free(ext);
+        ret_val = ok == 1;
+    }
+    return ret_val;
 }
 
 bool set_cn(X509_NAME* name, const char* cn) {

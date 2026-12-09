@@ -1537,10 +1537,14 @@ int32_t aiml_stage_step_count(void* g) {
 
 // nullptr for an index out of range: the caller (builtin_registry) then throws.
 void* aiml_stage_step_at(void* g, int32_t idx) {
-    if (g == nullptr) { return nullptr; }
-    auto* const st = static_cast<PStage*>(g);
-    if (idx < 0 || idx >= static_cast<int32_t>(st->steps.size())) { return nullptr; }
-    return &st->steps[static_cast<size_t>(idx)];
+    void* ret_val = nullptr;
+    if (g != nullptr) {
+        auto* const st = static_cast<PStage*>(g);
+        if (!(idx < 0) && !(idx >= static_cast<int32_t>(st->steps.size()))) {
+            ret_val = &st->steps[static_cast<size_t>(idx)];
+        }
+    }
+    return ret_val;
 }
 
 char* aiml_step_attr(void* s, const char* key) {
@@ -1585,10 +1589,14 @@ int32_t aiml_pipeline_stage_count(void* p) {
 }
 
 void* aiml_pipeline_stage_at(void* p, int32_t idx) {
-    if (p == nullptr) { return nullptr; }
-    auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= static_cast<int32_t>(pp->stages.size())) { return nullptr; }
-    return &pp->stages[static_cast<size_t>(idx)];
+    void* ret_val = nullptr;
+    if (p != nullptr) {
+        auto* const pp = static_cast<PPipeline*>(p);
+        if (!(idx < 0) && !(idx >= static_cast<int32_t>(pp->stages.size()))) {
+            ret_val = &pp->stages[static_cast<size_t>(idx)];
+        }
+    }
+    return ret_val;
 }
 
 // The binding text of the i-th lane — the same form as in the observer (F62-152).
@@ -1625,10 +1633,14 @@ char* aiml_pipeline_axis_type(void* p, int32_t idx) {
 }
 
 int32_t aiml_pipeline_axis_value_count(void* p, int32_t idx) {
-    if (p == nullptr) { return 0; }
-    auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) { return 0; }
-    return static_cast<int32_t>(pp->params[static_cast<size_t>(idx)].second.size());
+    int32_t ret_val = 0;
+    if (p != nullptr) {
+        auto* const pp = static_cast<PPipeline*>(p);
+        if (!(idx < 0) && !(idx >= static_cast<int32_t>(pp->params.size()))) {
+            ret_val = static_cast<int32_t>(pp->params[static_cast<size_t>(idx)].second.size());
+        }
+    }
+    return ret_val;
 }
 
 char* aiml_pipeline_axis_value(void* p, int32_t axis, int32_t vix) {

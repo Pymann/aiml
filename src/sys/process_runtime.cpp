@@ -174,15 +174,19 @@ void drain(ProcessHandle* h, int32_t wait_ms) {
 }
 
 bool attached_status(ProcessHandle* h) {   // status file present → finished
-    if (h->status_file.empty()) { return false; }
-    FILE* const f = fopen(h->status_file.c_str(), "re");
-    if (f == nullptr) { return false; }
-    int32_t code = -1;
-    if (fscanf(f, "%d", &code) != 1) { code = -1; }
-    static_cast<void>(fclose(f));
-    h->returncode = code;
-    h->finished = true;
-    return true;
+    bool ret_val = false;
+    if (!h->status_file.empty()) {
+        FILE* const f = fopen(h->status_file.c_str(), "re");
+        if (f != nullptr) {
+            int32_t code = -1;
+            if (fscanf(f, "%d", &code) != 1) { code = -1; }
+            static_cast<void>(fclose(f));
+            h->returncode = code;
+            h->finished = true;
+            ret_val = true;
+        }
+    }
+    return ret_val;
 }
 
 bool pid_alive(pid_t pid) {

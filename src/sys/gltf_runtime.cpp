@@ -461,22 +461,32 @@ int32_t aiml_gltf_scene_image_count(void* scene) {
 }
 void* aiml_gltf_scene_image_at(void* scene, int32_t index) {
     auto* const s = static_cast<AimlGltfScene*>(scene);
-    if (s == nullptr || s->data == nullptr || index < 0 || static_cast<cgltf_size>(index) >= s->data->images_count) { return nullptr; }
-    AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(malloc(sizeof(AimlGltfImageRef)));
-    if (ref == nullptr) { return nullptr; }
-    ref->ptr  = &s->data->images[index];
-    ref->data = s->data;
-    return ref;
+    void* ret_val = nullptr;
+    if (s != nullptr && !(s->data == nullptr) && !(index < 0) && !(static_cast<cgltf_size>(index) >= s->data->images_count)) {
+        AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(malloc(sizeof(AimlGltfImageRef)));
+        if (ref != nullptr) {
+            ref->ptr  = &s->data->images[index];
+            ref->data = s->data;
+            ret_val = ref;
+        }
+    }
+    return ret_val;
 }
 void* aiml_gltf_scene_node_at(void* scene, int32_t index) {
     auto* const s = static_cast<AimlGltfScene*>(scene);
-    if (s == nullptr || s->data == nullptr || index < 0 || static_cast<cgltf_size>(index) >= s->data->nodes_count) { return nullptr; }
-    return &s->data->nodes[index];
+    void* ret_val = nullptr;
+    if (s != nullptr && !(s->data == nullptr) && !(index < 0) && !(static_cast<cgltf_size>(index) >= s->data->nodes_count)) {
+        ret_val = &s->data->nodes[index];
+    }
+    return ret_val;
 }
 void* aiml_gltf_mesh_primitive(void* mesh, int32_t idx) {
     auto* const m = static_cast<cgltf_mesh*>(mesh);
-    if (m == nullptr || idx < 0 || static_cast<cgltf_size>(idx) >= m->primitives_count) { return nullptr; }
-    return &m->primitives[idx];
+    void* ret_val = nullptr;
+    if (m != nullptr && !(idx < 0) && !(static_cast<cgltf_size>(idx) >= m->primitives_count)) {
+        ret_val = &m->primitives[idx];
+    }
+    return ret_val;
 }
 
 /* ── gltf_primitive ──────────────────────────────────────────────────────── */
@@ -515,9 +525,12 @@ void* aiml_gltf_prim_indices(void* prim) {
 }
 int32_t aiml_gltf_prim_vertex_count(void* prim) {
     auto* const p = static_cast<cgltf_primitive*>(prim);
-    if (p == nullptr) { return 0; }
-    const cgltf_accessor* const pos = find_attr(p, cgltf_attribute_type_position, 0);
-    return pos != nullptr ? static_cast<int32_t>(pos->count) : 0;
+    int32_t ret_val = 0;
+    if (p != nullptr) {
+        const cgltf_accessor* const pos = find_attr(p, cgltf_attribute_type_position, 0);
+        ret_val = pos != nullptr ? static_cast<int32_t>(pos->count) : 0;
+    }
+    return ret_val;
 }
 int32_t aiml_gltf_prim_index_count(void* prim) {
     auto* const p = static_cast<cgltf_primitive*>(prim);
@@ -587,8 +600,11 @@ void* aiml_gltf_mat_base_color_texture(void* mat) {
      * parent pointer is not available. Return raw texture ptr for simplicity
      * — callers that need sampler info can still use it. */
     auto* const m = static_cast<cgltf_material*>(mat);
-    if (m == nullptr || !m->has_pbr_metallic_roughness) { return nullptr; }
-    return m->pbr_metallic_roughness.base_color_texture.texture;
+    void* ret_val = nullptr;
+    if (m != nullptr && m->has_pbr_metallic_roughness) {
+        ret_val = m->pbr_metallic_roughness.base_color_texture.texture;
+    }
+    return ret_val;
 }
 void* aiml_gltf_mat_normal_texture(void* mat) {
     auto* const m = static_cast<cgltf_material*>(mat);
@@ -596,8 +612,11 @@ void* aiml_gltf_mat_normal_texture(void* mat) {
 }
 void* aiml_gltf_mat_metallic_roughness_texture(void* mat) {
     auto* const m = static_cast<cgltf_material*>(mat);
-    if (m == nullptr || !m->has_pbr_metallic_roughness) { return nullptr; }
-    return m->pbr_metallic_roughness.metallic_roughness_texture.texture;
+    void* ret_val = nullptr;
+    if (m != nullptr && m->has_pbr_metallic_roughness) {
+        ret_val = m->pbr_metallic_roughness.metallic_roughness_texture.texture;
+    }
+    return ret_val;
 }
 void* aiml_gltf_mat_emissive_texture(void* mat) {
     auto* const m = static_cast<cgltf_material*>(mat);
@@ -629,15 +648,18 @@ int32_t aiml_gltf_mat_double_sided(void* mat) {
 /* spec/43_5 §3: textureInfo of one material binding, not the shared cgltf_texture. */
 static const cgltf_texture_view* mat_slot(void* mat, const char* slot) {
     auto* const m = static_cast<cgltf_material*>(mat);
-    if (m == nullptr || slot == nullptr) { return nullptr; }
-    const cgltf_texture_view* v = nullptr;
-    if      (strcmp(slot, "base_color") == 0)         { v = &m->pbr_metallic_roughness.base_color_texture; }
-    else if (strcmp(slot, "metallic_roughness") == 0) { v = &m->pbr_metallic_roughness.metallic_roughness_texture; }
-    else if (strcmp(slot, "normal") == 0)             { v = &m->normal_texture; }
-    else if (strcmp(slot, "occlusion") == 0)          { v = &m->occlusion_texture; }
-    else if (strcmp(slot, "emissive") == 0)           { v = &m->emissive_texture; }
-    else { fprintf(stderr, "gltf_material: unknown texture slot '%s'\n", slot); }
-    return (v != nullptr && v->texture != nullptr) ? v : nullptr;
+    const cgltf_texture_view* ret_val = nullptr;
+    if (m != nullptr && slot != nullptr) {
+        const cgltf_texture_view* v = nullptr;
+        if      (strcmp(slot, "base_color") == 0)         { v = &m->pbr_metallic_roughness.base_color_texture; }
+        else if (strcmp(slot, "metallic_roughness") == 0) { v = &m->pbr_metallic_roughness.metallic_roughness_texture; }
+        else if (strcmp(slot, "normal") == 0)             { v = &m->normal_texture; }
+        else if (strcmp(slot, "occlusion") == 0)          { v = &m->occlusion_texture; }
+        else if (strcmp(slot, "emissive") == 0)           { v = &m->emissive_texture; }
+        else { fprintf(stderr, "gltf_material: unknown texture slot '%s'\n", slot); }
+        ret_val = (v != nullptr && v->texture != nullptr) ? v : nullptr;
+    }
+    return ret_val;
 }
 
 int32_t aiml_gltf_mat_index(void* mat) {
@@ -686,11 +708,14 @@ const char* aiml_gltf_scene_extras(void* scene) {
 void* aiml_gltf_tex_image(void* tex) {
     /* tex = cgltf_texture* */
     auto* const t = static_cast<cgltf_texture*>(tex);
-    if (t == nullptr || t->image == nullptr) { return nullptr; }
-    AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(aiml_xmalloc(sizeof(AimlGltfImageRef)));
-    ref->ptr  = t->image;
-    ref->data = nullptr; /* No scene backref from texture path — decode from URI if needed */
-    return ref;
+    void* ret_val = nullptr;
+    if (t != nullptr && !(t->image == nullptr)) {
+        AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(aiml_xmalloc(sizeof(AimlGltfImageRef)));
+        ref->ptr  = t->image;
+        ref->data = nullptr; /* No scene backref from texture path — decode from URI if needed */
+        ret_val = ref;
+    }
+    return ret_val;
 }
 
 int32_t aiml_gltf_tex_image_index(void* tex) {
@@ -811,31 +836,35 @@ int32_t aiml_gltf_img_height(void* img) {
 
 void* aiml_gltf_img_to_gl_texture(void* img) {
     auto* const ref = static_cast<AimlGltfImageRef*>(img);
-    if (ref == nullptr || ref->ptr == nullptr) { return nullptr; }
+    void* ret_val = nullptr;
+    if (ref != nullptr && !(ref->ptr == nullptr)) {
 
-    cgltf_image* const ci = ref->ptr;
-    int32_t w = 0;
-    int32_t h = 0;
-    int32_t ch = 0;
-    stbi_uc* px = nullptr;
+        cgltf_image* const ci = ref->ptr;
+        int32_t w = 0;
+        int32_t h = 0;
+        int32_t ch = 0;
+        stbi_uc* px = nullptr;
 
-    // Top-down, like every glTF image -- not whatever the last decoder left
-    // in stb's global flip flag.
-    stbi_set_flip_vertically_on_load(0);
-    if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
-        const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
-                             + ci->buffer_view->offset;
-        px = stbi_load_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch, 4);
-    } else if (ci->uri != nullptr) {
-        px = stbi_load(ci->uri, &w, &h, &ch, 4);
-    } else {
-        // No other case.
+        // Top-down, like every glTF image -- not whatever the last decoder left
+        // in stb's global flip flag.
+        stbi_set_flip_vertically_on_load(0);
+        if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
+            const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
+                                 + ci->buffer_view->offset;
+            px = stbi_load_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch, 4);
+        } else if (ci->uri != nullptr) {
+            px = stbi_load(ci->uri, &w, &h, &ch, 4);
+        } else {
+            // No other case.
+        }
+
+        if (px != nullptr) {
+            void* const tex = aiml_gl_create_texture_raw(w, h, px);
+            stbi_image_free(px);
+            ret_val = tex;
+        }
     }
-
-    if (px == nullptr) { return nullptr; }
-    void* const tex = aiml_gl_create_texture_raw(w, h, px);
-    stbi_image_free(px);
-    return tex;
+    return ret_val;
 }
 
 /* ── gltf_animation ──────────────────────────────────────────────────────── */
@@ -847,17 +876,20 @@ const char* aiml_gltf_anim_name(void* anim) {
 
 float32_t aiml_gltf_anim_duration(void* anim) {
     auto* const a = static_cast<cgltf_animation*>(anim);
-    if (a == nullptr) { return 0.F; }
-    float32_t dur = 0.F;
-    for (cgltf_size i = 0; i < a->samplers_count; ++i) {
-        const cgltf_accessor* const inp = a->samplers[i].input;
-        if (inp != nullptr && inp->count > 0) {
-            float32_t t = 0.F;
-            static_cast<void>(cgltf_accessor_read_float(inp, inp->count - 1, &t, 1));
-            if (t > dur) { dur = t; }
+    float32_t ret_val = 0.F;
+    if (a != nullptr) {
+        float32_t dur = 0.F;
+        for (cgltf_size i = 0; i < a->samplers_count; ++i) {
+            const cgltf_accessor* const inp = a->samplers[i].input;
+            if (inp != nullptr && inp->count > 0) {
+                float32_t t = 0.F;
+                static_cast<void>(cgltf_accessor_read_float(inp, inp->count - 1, &t, 1));
+                if (t > dur) { dur = t; }
+            }
         }
+        ret_val = dur;
     }
-    return dur;
+    return ret_val;
 }
 
 static const cgltf_animation_sampler* find_channel_sampler(

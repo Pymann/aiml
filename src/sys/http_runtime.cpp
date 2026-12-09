@@ -316,41 +316,44 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
     struct addrinfo *res{};
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host, port_str, &hints, &res) != 0) { return -1; }
-    int32_t fd = -1;
-    for (struct addrinfo* p = res; p != nullptr; p = p->ai_next) {
-        fd = ::socket(p->ai_family, p->ai_socktype | SOCK_CLOEXEC, p->ai_protocol);
-        if (fd < 0) { continue; }
-        if (timeout_ms > 0) {
-            // non-blocking connect with timeout
-            static_cast<void>(fcntl(fd, F_SETFL, O_NONBLOCK));
-            if ((::connect(fd, p->ai_addr, p->ai_addrlen) != 0) && (errno != EINPROGRESS)) {
-                static_cast<void>(::close(fd)); fd = -1; continue;
+    int32_t ret_val = -1;
+    if (!(getaddrinfo(host, port_str, &hints, &res) != 0)) {
+        int32_t fd = -1;
+        for (struct addrinfo* p = res; p != nullptr; p = p->ai_next) {
+            fd = ::socket(p->ai_family, p->ai_socktype | SOCK_CLOEXEC, p->ai_protocol);
+            if (fd < 0) { continue; }
+            if (timeout_ms > 0) {
+                // non-blocking connect with timeout
+                static_cast<void>(fcntl(fd, F_SETFL, O_NONBLOCK));
+                if ((::connect(fd, p->ai_addr, p->ai_addrlen) != 0) && (errno != EINPROGRESS)) {
+                    static_cast<void>(::close(fd)); fd = -1; continue;
+                }
+                struct timeval tv;
+                tv.tv_sec  = timeout_ms / 1000;
+                tv.tv_usec = (timeout_ms % 1000) * 1000;
+                fd_set fds; FD_ZERO(&fds); FD_SET(fd, &fds);
+                if (select(fd + 1, nullptr, &fds, nullptr, &tv) <= 0) {
+                    static_cast<void>(::close(fd)); fd = -1; continue;
+                }
+                // Writable also means "the connect FAILED" (refused, unreachable):
+                // only SO_ERROR == 0 is a connection.  Without this check a refused
+                // port produced an empty answer that read as HTTP 200.
+                int32_t soerr = 0; socklen_t soerr_len = sizeof(soerr);
+                if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &soerr_len) != 0 || soerr != 0) {
+                    static_cast<void>(::close(fd)); fd = -1; continue;
+                }
+                static_cast<void>(fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK));
+            } else {
+                if (::connect(fd, p->ai_addr, p->ai_addrlen) < 0) {
+                    static_cast<void>(::close(fd)); fd = -1; continue;
+                }
             }
-            struct timeval tv;
-            tv.tv_sec  = timeout_ms / 1000;
-            tv.tv_usec = (timeout_ms % 1000) * 1000;
-            fd_set fds; FD_ZERO(&fds); FD_SET(fd, &fds);
-            if (select(fd + 1, nullptr, &fds, nullptr, &tv) <= 0) {
-                static_cast<void>(::close(fd)); fd = -1; continue;
-            }
-            // Writable also means "the connect FAILED" (refused, unreachable):
-            // only SO_ERROR == 0 is a connection.  Without this check a refused
-            // port produced an empty answer that read as HTTP 200.
-            int32_t soerr = 0; socklen_t soerr_len = sizeof(soerr);
-            if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &soerr_len) != 0 || soerr != 0) {
-                static_cast<void>(::close(fd)); fd = -1; continue;
-            }
-            static_cast<void>(fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK));
-        } else {
-            if (::connect(fd, p->ai_addr, p->ai_addrlen) < 0) {
-                static_cast<void>(::close(fd)); fd = -1; continue;
-            }
+            break;
         }
-        break;
+        freeaddrinfo(res);
+        ret_val = fd;
     }
-    freeaddrinfo(res);
-    return fd;
+    return ret_val;
 }
 
 /* ────────────────────────────────────────────────────────────────
@@ -485,9 +488,12 @@ static std::string base64_of(const std::string& in) {
 
 static std::string trimmed(const std::string& s) {
     const size_t a = s.find_first_not_of(" \t");
-    if (a == std::string::npos) { return ""; }
-    const size_t b = s.find_last_not_of(" \t");
-    return s.substr(a, b - a + 1);
+    std::string ret_val = "";
+    if (a != std::string::npos) {
+        const size_t b = s.find_last_not_of(" \t");
+        ret_val = s.substr(a, b - a + 1);
+    }
+    return ret_val;
 }
 
 // One NO_PROXY entry: "*", "example.com" (also its subdomains), ".example.com",
@@ -580,22 +586,25 @@ struct HttpConn {
 // Status line and headers (lower-cased keys into `headers`, if given).  0 = no HTTP answer.
 static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
     char line[8192]{};
-    if (recv_line(fd, ssl, line, sizeof(line)) <= 0) { return 0; }
-    int32_t status = 0;
-    if (sscanf(line, "HTTP/%*s %d", &status) != 1) { status = 0; }
-    while (true) {
-        int32_t n = recv_line(fd, ssl, line, sizeof(line));
-        if (n <= 0) { break; }
-        while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n')) { --n; line[n] = '\0'; }
-        if (n == 0) { break; }                                  // blank line: end of the head
-        char* const colon = strchr(line, ':');
-        if (colon == nullptr || headers == nullptr) { continue; }
-        *colon = '\0';
-        const char* v = &colon[1];
-        while (*v == ' ' || *v == '\t') { ++v; }
-        aiml_http_map_put(headers, str_tolower(line).c_str(), v);
+    int32_t ret_val = 0;
+    if (!(recv_line(fd, ssl, line, sizeof(line)) <= 0)) {
+        int32_t status = 0;
+        if (sscanf(line, "HTTP/%*s %d", &status) != 1) { status = 0; }
+        while (true) {
+            int32_t n = recv_line(fd, ssl, line, sizeof(line));
+            if (n <= 0) { break; }
+            while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n')) { --n; line[n] = '\0'; }
+            if (n == 0) { break; }                                  // blank line: end of the head
+            char* const colon = strchr(line, ':');
+            if (colon == nullptr || headers == nullptr) { continue; }
+            *colon = '\0';
+            const char* v = &colon[1];
+            while (*v == ' ' || *v == '\t') { ++v; }
+            aiml_http_map_put(headers, str_tolower(line).c_str(), v);
+        }
+        ret_val = status;
     }
-    return status;
+    return ret_val;
 }
 
 static bool start_tls(const HttpTarget& t, HttpConn& c) {
@@ -1707,14 +1716,20 @@ static std::string strip_url_prefix(const std::string& url_prefix,
 
 static bool is_directory(const std::string& path) {
     struct stat st;
-    if (stat(path.c_str(), &st) != 0) { return false; }
-    return S_ISDIR(st.st_mode);
+    bool ret_val = false;
+    if (!(stat(path.c_str(), &st) != 0)) {
+        ret_val = S_ISDIR(st.st_mode);
+    }
+    return ret_val;
 }
 
 static bool is_regular_file(const std::string& path) {
     struct stat st;
-    if (stat(path.c_str(), &st) != 0) { return false; }
-    return S_ISREG(st.st_mode);
+    bool ret_val = false;
+    if (!(stat(path.c_str(), &st) != 0)) {
+        ret_val = S_ISREG(st.st_mode);
+    }
+    return ret_val;
 }
 
 // Try to resolve a candidate file under one root directory.
@@ -2266,19 +2281,22 @@ static std::string http_render_peer_ip(const struct sockaddr* sa) {
 // Per-IP fixed-window rate limit. Returns true if the connection is allowed.
 // Prunes stale windows when the table grows, so unique-IP floods stay bounded.
 static bool rate_allow(AimlHttpServer* srv, const std::string& ip) {
-    if (srv->rate_max <= 0) { return true; }
-    const time_t now = time(nullptr);
-    std::lock_guard<std::mutex> g(srv->rate_mtx);
-    if (srv->rate_map.size() > 4096) {
-        for (auto it = srv->rate_map.begin(); it != srv->rate_map.end(); ) {
-            if (now - it->second.first >= srv->rate_window_secs) { it = srv->rate_map.erase(it); }
-            else { ++it; }
+    bool ret_val = true;
+    if (!(srv->rate_max <= 0)) {
+        const time_t now = time(nullptr);
+        std::lock_guard<std::mutex> g(srv->rate_mtx);
+        if (srv->rate_map.size() > 4096) {
+            for (auto it = srv->rate_map.begin(); it != srv->rate_map.end(); ) {
+                if (now - it->second.first >= srv->rate_window_secs) { it = srv->rate_map.erase(it); }
+                else { ++it; }
+            }
         }
+        auto& e = srv->rate_map[ip];
+        if (now - e.first >= srv->rate_window_secs) { e.first = now; e.second = 0; }
+        e.second++;
+        ret_val = e.second <= srv->rate_max;
     }
-    auto& e = srv->rate_map[ip];
-    if (now - e.first >= srv->rate_window_secs) { e.first = now; e.second = 0; }
-    e.second++;
-    return e.second <= srv->rate_max;
+    return ret_val;
 }
 
 static void* accept_loop(void* arg) {

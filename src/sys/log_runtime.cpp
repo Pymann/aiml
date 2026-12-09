@@ -159,9 +159,12 @@ std::atomic<unsigned long> g_trace_seq{0};
 
 int32_t compute_trace_level() {
     const char* const v = getenv("AIML_MODEL_TRACE");
-    if (v == nullptr || v[0] == 0) { return 0; }
-    const int32_t n = atoi(v);
-    return n > 0 ? n : (strcmp(v, "0") == 0 ? 0 : 1);
+    int32_t ret_val = 0;
+    if (v != nullptr && v[0] != 0) {
+        const int32_t n = atoi(v);
+        ret_val = n > 0 ? n : (strcmp(v, "0") == 0 ? 0 : 1);
+    }
+    return ret_val;
 }
 
 } // namespace

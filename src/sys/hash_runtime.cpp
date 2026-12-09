@@ -22,14 +22,17 @@ static char* to_hex(const uint8_t* bytes, size_t len) {
     // corruption / crash), exactly like the sha256 hex() bug (sha256.cpp). Allocate with the rc
     // header, matching to_hex_rc / aiml_sha256_hex.
     char* const s = aiml_str_alloc(len * 2);
-    if (s == nullptr) { return nullptr; }
-    static const char hex[] = "0123456789abcdef";
-    for (size_t i = 0; i < len; i++) {
-        s[i*2]   = hex[bytes[i] >> 4];
-        s[i*2+1] = hex[bytes[i] & 0xF];
+    char* ret_val = nullptr;
+    if (s != nullptr) {
+        static const char hex[] = "0123456789abcdef";
+        for (size_t i = 0; i < len; i++) {
+            s[i*2]   = hex[bytes[i] >> 4];
+            s[i*2+1] = hex[bytes[i] & 0xF];
+        }
+        s[len * 2] = '\0';
+        ret_val = s;
     }
-    s[len * 2] = '\0';
-    return s;
+    return ret_val;
 }
 
 static AimlHashBuffer* make_hash_buffer(const uint8_t* bytes, int32_t len) {
@@ -49,13 +52,16 @@ static AimlHashBuffer* make_hash_buffer(const uint8_t* bytes, int32_t len) {
  * (no context memory, a digest the provider does not offer). */
 static uint32_t evp_digest(const EVP_MD* md, const void* data, size_t len, uint8_t* digest) {
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
-    if (ctx == nullptr) { return 0; }
-    uint32_t dlen = 0;
-    const bool ok = EVP_DigestInit_ex(ctx, md, nullptr) == 1 &&
-                    (len == 0 || EVP_DigestUpdate(ctx, data, len) == 1) &&
-                    EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
-    EVP_MD_CTX_free(ctx);
-    return ok ? dlen : 0;
+    uint32_t ret_val = 0;
+    if (ctx != nullptr) {
+        uint32_t dlen = 0;
+        const bool ok = EVP_DigestInit_ex(ctx, md, nullptr) == 1 &&
+                        (len == 0 || EVP_DigestUpdate(ctx, data, len) == 1) &&
+                        EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
+        EVP_MD_CTX_free(ctx);
+        ret_val = ok ? dlen : 0;
+    }
+    return ret_val;
 }
 
 static char* evp_hex(const EVP_MD* md, const char* s) {
@@ -372,14 +378,17 @@ char* aiml_hash_hmac_sha512(const char* key, const char* msg) { return hmac_hex(
 namespace {
 static char* to_hex_rc(const uint8_t* bytes, size_t len) {
     char* const s = aiml_str_alloc(len * 2);          // payload len*2 (+ NUL, refcount=1)
-    if (s == nullptr) { return nullptr; }
-    static const char hx[] = "0123456789abcdef";
-    for (size_t i = 0; i < len; i++) {
-        s[i*2]   = hx[bytes[i] >> 4];
-        s[i*2+1] = hx[bytes[i] & 0xF];
+    char* ret_val = nullptr;
+    if (s != nullptr) {
+        static const char hx[] = "0123456789abcdef";
+        for (size_t i = 0; i < len; i++) {
+            s[i*2]   = hx[bytes[i] >> 4];
+            s[i*2+1] = hx[bytes[i] & 0xF];
+        }
+        s[len * 2] = '\0';
+        ret_val = s;
     }
-    s[len * 2] = '\0';
-    return s;
+    return ret_val;
 }
 }  // namespace
 

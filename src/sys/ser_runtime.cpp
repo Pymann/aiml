@@ -354,8 +354,11 @@ extern "C" void aiml_ser_register_type(int32_t id, const AimlTypeNode* nodes, in
 }
 namespace {
 static const AimlTypeReg* aiml_ser_lookup_type(int32_t id) {
-    if (id < 0 || static_cast<size_t>(id) >= g_type_registry.size() || g_type_registry[static_cast<size_t>(id)].nodes == nullptr) { return nullptr; }
-    return &g_type_registry[static_cast<size_t>(id)];
+    const AimlTypeReg* ret_val = nullptr;
+    if (!(id < 0) && !(static_cast<size_t>(id) >= g_type_registry.size()) && !(g_type_registry[static_cast<size_t>(id)].nodes == nullptr)) {
+        ret_val = &g_type_registry[static_cast<size_t>(id)];
+    }
+    return ret_val;
 }
 }  // namespace
 

@@ -338,11 +338,14 @@ static bool wal_write_all(int32_t fd, const void* data, size_t n) {
 // half a record and takes the bytes after it for the next one.
 static bool wal_append_record(int32_t fd, const std::string& rec, const char* what) {
     const off_t start = lseek(fd, 0, SEEK_END);
-    if (start >= 0 && wal_write_all(fd, rec.data(), rec.size())) { return true; }
-    const int32_t err = errno;
-    if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
-    fprintf(stderr, "[db] %s: cannot write the log record: %s\n", what, strerror(err));
-    return false;
+    bool ret_val = true;
+    if (!(start >= 0 && wal_write_all(fd, rec.data(), rec.size()))) {
+        const int32_t err = errno;
+        if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
+        fprintf(stderr, "[db] %s: cannot write the log record: %s\n", what, strerror(err));
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 static void wal_put(std::string& rec, const void* data, size_t n) {
@@ -402,12 +405,16 @@ static bool store_typed_assign_blob(AimlStore* s, int32_t idx, const char* blob)
 
 static bool store_typed_assign_value(AimlStore* s, int32_t idx, const void* elem) {
     SerGuardOn _sg_;
-    if (s == nullptr || elem == nullptr) { return false; }
-    char* const blob = aiml_ser_encode(elem, s->ser_nodes, s->ser_n);
-    if (blob == nullptr) { return false; }
-    const bool ok = store_typed_assign_blob(s, idx, blob);
-    free(blob);
-    return ok;
+    bool ret_val = false;
+    if (s != nullptr && elem != nullptr) {
+        char* const blob = aiml_ser_encode(elem, s->ser_nodes, s->ser_n);
+        if (blob != nullptr) {
+            const bool ok = store_typed_assign_blob(s, idx, blob);
+            free(blob);
+            ret_val = ok;
+        }
+    }
+    return ret_val;
 }
 
 static bool store_wal_replay(AimlStore* s) {
@@ -632,15 +639,19 @@ static int32_t store_col_insert(AimlStore* s, const void* elem) {
 }
 
 static void* store_col_get(AimlStore* s, int32_t idx) {
-    if (idx < 0 || idx >= s->total) { return nullptr; }
-    if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return nullptr; }
-    s->view_buf.resize(static_cast<size_t>(s->elem_size));
-    for (int32_t i = 0; i < s->n_fields; i++) {
-        memcpy(s->view_buf.data() + s->col_field_offsets[i],
-               s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
-               static_cast<size_t>(s->col_field_sizes[i]));
+    void* ret_val = nullptr;
+    if (!(idx < 0) && !(idx >= s->total)) {
+        if (!(idx >= static_cast<int32_t>(s->col_active.size())) && !(s->col_active[idx] == 0)) {
+            s->view_buf.resize(static_cast<size_t>(s->elem_size));
+            for (int32_t i = 0; i < s->n_fields; i++) {
+                memcpy(s->view_buf.data() + s->col_field_offsets[i],
+                       s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
+                       static_cast<size_t>(s->col_field_sizes[i]));
+            }
+            ret_val = s->view_buf.data();
+        }
     }
-    return s->view_buf.data();
+    return ret_val;
 }
 
 static void store_col_delete(AimlStore* s, int32_t idx) {
@@ -1456,10 +1467,14 @@ static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     hdr.flags    = typed ? KV_WAL_FLAG_TYPED : 0U;
     hdr.val_size = val_size;
     hdr.wal_used = sizeof(hdr);
-    if (lseek(fd, 0, SEEK_SET) < 0) { return false; }
-    const ssize_t n = write(fd, &hdr, sizeof(hdr));
-    if (n != static_cast<ssize_t>(sizeof(hdr))) { return false; }
-    return fsync(fd) == 0;
+    bool ret_val = false;
+    if (!(lseek(fd, 0, SEEK_SET) < 0)) {
+        const ssize_t n = write(fd, &hdr, sizeof(hdr));
+        if (!(n != static_cast<ssize_t>(sizeof(hdr)))) {
+            ret_val = fsync(fd) == 0;
+        }
+    }
+    return ret_val;
 }
 
 // Validate the header of an existing WAL file. On magic/version mismatch,
@@ -2943,12 +2958,15 @@ static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float32_t
 
 static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
     const intptr_t at = vec_find(vs, id);
-    if (at < 0) { return 0; }
-    vs->ids.erase(vs->ids.begin() + at);
-    auto b = vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims;
-    vs->embeddings.erase(b, b + vs->dims);
-    vs->norms.erase(vs->norms.begin() + at);
-    return 1;
+    int32_t ret_val = 0;
+    if (!(at < 0)) {
+        vs->ids.erase(vs->ids.begin() + at);
+        auto b = vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims;
+        vs->embeddings.erase(b, b + vs->dims);
+        vs->norms.erase(vs->norms.begin() + at);
+        ret_val = 1;
+    }
+    return ret_val;
 }
 
 static void vec_wal_replay(AimlVecStore* vs) {
@@ -4102,8 +4120,11 @@ extern "C" int32_t aiml_db_kv_open_count(void) {
 
 namespace {
 static AimlKv* kv_at_index(int32_t idx) {
-    if (idx < 0 || idx >= static_cast<int32_t>(g_persistent_kvs.size())) { return nullptr; }
-    return g_persistent_kvs[static_cast<size_t>(idx)];
+    AimlKv* ret_val = nullptr;
+    if (!(idx < 0) && !(idx >= static_cast<int32_t>(g_persistent_kvs.size()))) {
+        ret_val = g_persistent_kvs[static_cast<size_t>(idx)];
+    }
+    return ret_val;
 }
 }  // namespace
 

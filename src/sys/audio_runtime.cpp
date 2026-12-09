@@ -206,17 +206,25 @@ int32_t aiml_audio_sound_is_finished(void* p) {
 }
 
 float32_t aiml_audio_sound_duration(void* p) {
-    if (!snd_ok(p)) { return 0.0F; }
-    float32_t dur = 0.0F;
-    if (ma_sound_get_length_in_seconds(&snd(p)->sound, &dur) != MA_SUCCESS) { return 0.0F; }
-    return dur;
+    float32_t ret_val = 0.0F;
+    if (snd_ok(p)) {
+        float32_t dur = 0.0F;
+        if (!(ma_sound_get_length_in_seconds(&snd(p)->sound, &dur) != MA_SUCCESS)) {
+            ret_val = dur;
+        }
+    }
+    return ret_val;
 }
 
 float32_t aiml_audio_sound_position(void* p) {
-    if (!snd_ok(p)) { return 0.0F; }
-    float32_t pos = 0.0F;
-    if (ma_sound_get_cursor_in_seconds(&snd(p)->sound, &pos) != MA_SUCCESS) { return 0.0F; }
-    return pos;
+    float32_t ret_val = 0.0F;
+    if (snd_ok(p)) {
+        float32_t pos = 0.0F;
+        if (!(ma_sound_get_cursor_in_seconds(&snd(p)->sound, &pos) != MA_SUCCESS)) {
+            ret_val = pos;
+        }
+    }
+    return ret_val;
 }
 
 /* ── audio_sound: group assignment ───────────────────────────────────────── */

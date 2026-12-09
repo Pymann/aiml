@@ -642,9 +642,12 @@ llvm::Value* Compiler::containerCopySource(Expr* arg, DeclStmt* decl, llvm::Valu
 static bool isContainerAccessorCall(const CompilerContext& ctx, const Expr* e, const std::string& type);
 std::string Compiler::ownedContainerCallType(Expr* e) {
     auto* const ce = dynamic_cast<CallExpr*>(e);
-    if (ce == nullptr || !ctx.memV3) { return ""; }
-    auto sig = resolveCallSignature(ce->functionName);
-    return sig.valid && ctx.isMemV3ContainerHandle(sig.returnType) ? sig.returnType : "";
+    std::string ret_val = "";
+    if (ce != nullptr && ctx.memV3) {
+        auto sig = resolveCallSignature(ce->functionName);
+        ret_val = sig.valid && ctx.isMemV3ContainerHandle(sig.returnType) ? sig.returnType : "";
+    }
+    return ret_val;
 }
 
 // Free function, or `recv.method` / `<.method` resolved through the receiver class chain.
@@ -660,11 +663,15 @@ bool Compiler::isOwningContainerCall(Expr* e, const std::string& type) {
 // spec/61 §8: heap value-model type of a user call whose by-value result the caller owns ("" otherwise).
 std::string Compiler::ownedModelCallType(Expr* e) {
     auto* const ce = dynamic_cast<CallExpr*>(e);
-    if (ce == nullptr) { return ""; }
-    auto sig = resolveCallSignature(ce->functionName);
-    if (!sig.valid || !sig.ownsReturn || !ctx.isOwnedValueReturn(sig.returnType)) { return ""; }
-    auto ci = ctx.classes.find(sig.returnType);
-    return (ci != ctx.classes.end() && ci->second.serNodesVar != nullptr && ci->second.type != nullptr) ? sig.returnType : "";
+    std::string ret_val = "";
+    if (ce != nullptr) {
+        auto sig = resolveCallSignature(ce->functionName);
+        if (sig.valid && sig.ownsReturn && ctx.isOwnedValueReturn(sig.returnType)) {
+            auto ci = ctx.classes.find(sig.returnType);
+            ret_val = (ci != ctx.classes.end() && ci->second.serNodesVar != nullptr && ci->second.type != nullptr) ? sig.returnType : "";
+        }
+    }
+    return ret_val;
 }
 
 // Free the heap of a value-model VALUE (struct) or of the struct a pointer addresses.
@@ -737,33 +744,36 @@ void Compiler::emitResourceBindTransfer(const std::string& typeName, Expr* rhs, 
 bool Compiler::emitResourceStore(const std::string& typeName, Expr* rhs, llvm::Value* newV, llvm::Value* slot) {
     const bool isHashmap = HashmapImpl::isHashmapType(typeName);
     const bool isChan = isHashmap || (typeName.rfind("chan<", 0) == 0 && typeName.back() == '>');
-    if ((!isChan && typeName != "thread_handle" && typeName != "gl_texture" && typeName != "gl_cubemap" && typeName != "gl_timer_query" && typeName != "gl_buffer" && typeName != "gl_vao" && typeName != "process" && typeName != "zim_handle") || newV == nullptr || slot == nullptr || !newV->getType()->isPointerTy()) { return false; }
-    auto* const i8p = llvm::PointerType::get(ctx.context, 0);
-    if (isChan) {
-        if (dynamic_cast<CallExpr*>(rhs) == nullptr && dynamic_cast<LiteralExpr*>(rhs) == nullptr) {
-            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(isHashmap ? "aiml_hashmap_retain" : "aiml_chan_retain",
-                ctx.builder.getVoidTy(), {i8p}), { newV }));
+    bool ret_val = false;
+    if (!((!isChan && typeName != "thread_handle" && typeName != "gl_texture" && typeName != "gl_cubemap" && typeName != "gl_timer_query" && typeName != "gl_buffer" && typeName != "gl_vao" && typeName != "process" && typeName != "zim_handle")) && newV != nullptr && slot != nullptr && !(!newV->getType()->isPointerTy())) {
+        auto* const i8p = llvm::PointerType::get(ctx.context, 0);
+        if (isChan) {
+            if (dynamic_cast<CallExpr*>(rhs) == nullptr && dynamic_cast<LiteralExpr*>(rhs) == nullptr) {
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(isHashmap ? "aiml_hashmap_retain" : "aiml_chan_retain",
+                    ctx.builder.getVoidTy(), {i8p}), { newV }));
+            }
+        } else {
+            emitResourceBindTransfer(typeName, rhs, slot);   // moved source slot → null
         }
-    } else {
-        emitResourceBindTransfer(typeName, rhs, slot);   // moved source slot → null
+        llvm::Value* oldV = ctx.builder.CreateLoad(i8p, slot, "res_old");
+        if (typeName == "gl_buffer" || typeName == "gl_vao" || typeName == "process" || typeName == "zim_handle") {
+            // Self-move has already nulled its source slot. Other aliases are not owners.
+            oldV = ctx.builder.CreateSelect(ctx.builder.CreateICmpEQ(oldV, newV),
+                llvm::ConstantPointerNull::get(i8p), oldV);
+        }
+        static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(isHashmap ? "aiml_hashmap_release" : isChan ? "aiml_chan_release"
+            : typeName == "gl_texture" ? "aiml_gl_texture_release"
+            : typeName == "gl_cubemap" ? "aiml_gl_cubemap_release"
+            : typeName == "process" ? "aiml_process_release"
+            : typeName == "zim_handle" ? "aiml_zim_close"
+            : typeName == "gl_buffer" ? "aiml_gl_buffer_delete"
+            : typeName == "gl_vao" ? "aiml_gl_vao_delete"
+            : typeName == "gl_timer_query" ? "aiml_gl_timer_query_release" : "aiml_thread_handle_drop",
+            ctx.builder.getVoidTy(), {i8p}), { oldV }));
+        static_cast<void>(ctx.builder.CreateStore(newV, slot));
+        ret_val = true;
     }
-    llvm::Value* oldV = ctx.builder.CreateLoad(i8p, slot, "res_old");
-    if (typeName == "gl_buffer" || typeName == "gl_vao" || typeName == "process" || typeName == "zim_handle") {
-        // Self-move has already nulled its source slot. Other aliases are not owners.
-        oldV = ctx.builder.CreateSelect(ctx.builder.CreateICmpEQ(oldV, newV),
-            llvm::ConstantPointerNull::get(i8p), oldV);
-    }
-    static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(isHashmap ? "aiml_hashmap_release" : isChan ? "aiml_chan_release"
-        : typeName == "gl_texture" ? "aiml_gl_texture_release"
-        : typeName == "gl_cubemap" ? "aiml_gl_cubemap_release"
-        : typeName == "process" ? "aiml_process_release"
-        : typeName == "zim_handle" ? "aiml_zim_close"
-        : typeName == "gl_buffer" ? "aiml_gl_buffer_delete"
-        : typeName == "gl_vao" ? "aiml_gl_vao_delete"
-        : typeName == "gl_timer_query" ? "aiml_gl_timer_query_release" : "aiml_thread_handle_drop",
-        ctx.builder.getVoidTy(), {i8p}), { oldV }));
-    static_cast<void>(ctx.builder.CreateStore(newV, slot));
-    return true;
+    return ret_val;
 }
 void Compiler::movePtrArg(Expr* arg, const std::string& paramType, const std::string& fname, const std::string& pname) {
     if (!(paramType.size() > 5 && paramType.rfind("ptr<", 0) == 0 && paramType.back() == '>')) { return; }
@@ -875,11 +885,15 @@ static bool isBorrowingAccessor(const CompilerContext& ctx, const std::string& f
 // other container-returning call hands the caller an owning reference (producer or not).
 static bool isContainerAccessorCall(const CompilerContext& ctx, const Expr* e, const std::string& type) {
     auto* const ce = dynamic_cast<const CallExpr*>(e);
-    if (ce == nullptr) { return false; }
-    const size_t dp = ce->functionName.rfind('.');
-    if (dp == std::string::npos) { return false; }
-    std::string sn = ce->functionName.substr(dp + 1);
-    return isBorrowingAccessor(ctx, ce->functionName, sn, type);
+    bool ret_val = false;
+    if (ce != nullptr) {
+        const size_t dp = ce->functionName.rfind('.');
+        if (dp != std::string::npos) {
+            std::string sn = ce->functionName.substr(dp + 1);
+            ret_val = isBorrowingAccessor(ctx, ce->functionName, sn, type);
+        }
+    }
+    return ret_val;
 }
 
 void Compiler::emitListHandleDecl(DeclStmt* decl, bool isCascade) {

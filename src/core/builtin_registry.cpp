@@ -269,10 +269,14 @@ static bool rpcModelArg(CompilerContext& ctx, AIML::AST::Expr* expr, RpcModelArg
 }
 static llvm::Value* rpcEventArg(CompilerContext& ctx, AIML::AST::Expr* expr) {
     auto* const vx = dynamic_cast<AIML::AST::VariableExpr*>(expr);
-    if (vx == nullptr) { return nullptr; }
-    Symbol* const sym = rpcLookupSymbol(ctx, vx->name);
-    if (sym == nullptr || sym->typeName != "rpc_event") { return nullptr; }
-    return ctx.builder.CreateBitCast(rpcSymbolStorage(ctx, sym), ctx.builder.getInt8Ty()->getPointerTo());
+    llvm::Value* ret_val = nullptr;
+    if (vx != nullptr) {
+        Symbol* const sym = rpcLookupSymbol(ctx, vx->name);
+        if (sym != nullptr && !(sym->typeName != "rpc_event")) {
+            ret_val = ctx.builder.CreateBitCast(rpcSymbolStorage(ctx, sym), ctx.builder.getInt8Ty()->getPointerTo());
+        }
+    }
+    return ret_val;
 }
 
 // spec/44_5 §7.1: hand the runtime the rpc table of a registered object's class (own + inherited
@@ -344,9 +348,12 @@ static std::string mirrorInnerType(const std::string& t) {
 // spec/44_5 §4/§10: a registered user type must have a serializer descriptor (no raw fallback).
 static bool mirrorSyncableType(CompilerContext& ctx, const std::string& tn) {
     auto it = ctx.classes.find(tn);
-    if (tn.empty() || it == ctx.classes.end() || it->second.isBuiltin || it->second.serNodesVar != nullptr) { return true; }
-    LOG_ERROR(ctx.fmtLoc() + "mirror_session: '" + tn + "' has no serializer descriptor and cannot be synchronized");
-    return false;
+    bool ret_val = true;
+    if (!tn.empty() && it != ctx.classes.end() && !it->second.isBuiltin && !(it->second.serNodesVar != nullptr)) {
+        LOG_ERROR(ctx.fmtLoc() + "mirror_session: '" + tn + "' has no serializer descriptor and cannot be synchronized");
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 // A buffer argument arrives as a loaded {size, cap, rIdx, wIdx, data} struct (local) or as a

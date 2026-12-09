@@ -92,16 +92,23 @@ size_t AssetScanner::count(AssetKind k) const {
 
 bool AssetScanner::has_stem(AssetKind k, const std::string& stem) const {
     auto it = stores_.find(k);
-    if (it == stores_.end()) { return false; }
-    return it->second.find(stem) != it->second.end();
+    bool ret_val = false;
+    if (it != stores_.end()) {
+        ret_val = it->second.find(stem) != it->second.end();
+    }
+    return ret_val;
 }
 
 const char* AssetScanner::lookup_rel_path(AssetKind k, const std::string& stem) const {
     auto it = stores_.find(k);
-    if (it == stores_.end()) { return nullptr; }
-    auto eit = it->second.find(stem);
-    if (eit == it->second.end()) { return nullptr; }
-    return eit->second.rel_path.c_str();
+    const char* ret_val = nullptr;
+    if (it != stores_.end()) {
+        auto eit = it->second.find(stem);
+        if (!(eit == it->second.end())) {
+            ret_val = eit->second.rel_path.c_str();
+        }
+    }
+    return ret_val;
 }
 
 void AssetScanner::register_runtime_entry(AssetKind k, const std::string& stem,
@@ -114,10 +121,14 @@ void AssetScanner::register_runtime_entry(AssetKind k, const std::string& stem,
 
 const char* AssetScanner::lookup_abs_path(AssetKind k, const std::string& stem) const {
     auto it = stores_.find(k);
-    if (it == stores_.end()) { return nullptr; }
-    auto eit = it->second.find(stem);
-    if (eit == it->second.end()) { return nullptr; }
-    return eit->second.abs_path.c_str();
+    const char* ret_val = nullptr;
+    if (it != stores_.end()) {
+        auto eit = it->second.find(stem);
+        if (!(eit == it->second.end())) {
+            ret_val = eit->second.abs_path.c_str();
+        }
+    }
+    return ret_val;
 }
 
 bool AssetScanner::any_kind_has_stem(const std::string& stem) const {

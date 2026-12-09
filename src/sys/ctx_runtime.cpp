@@ -225,37 +225,46 @@ int32_t aiml_ctx_symbol(void* handle, const char* name, const char* want_type,
 int32_t aiml_ctx_names_fill(void* handle, const char* want_type, void* list_ptr) {
     CtxSlot* const slot = slot_of(handle);
     auto* const list = static_cast<AimlListRaw*>(list_ptr);
-    if (slot == nullptr || list == nullptr) { return 0; }
-    const std::string want = squeeze(want_type != nullptr ? want_type : "");
-    int32_t found = 0;
-    std::lock_guard<std::mutex> lock(g_ctx_mu);
-    for (const auto& entry : slot->types) {
-        if (squeeze(entry.second) != want) { continue; }
-        list_push(list, entry.first);
-        ++found;
+    int32_t ret_val = 0;
+    if (slot != nullptr && list != nullptr) {
+        const std::string want = squeeze(want_type != nullptr ? want_type : "");
+        int32_t found = 0;
+        std::lock_guard<std::mutex> lock(g_ctx_mu);
+        for (const auto& entry : slot->types) {
+            if (squeeze(entry.second) != want) { continue; }
+            list_push(list, entry.first);
+            ++found;
+        }
+        ret_val = found;
     }
-    return found;
+    return ret_val;
 }
 
 // spec/29_2 §14b (F29_2-…l): the messages of the LAST `exec`.
 // spec/21 §3.1: the package table for this context's `@name/…` imports.
 int32_t aiml_ctx_use_packages(void* handle, const char* path) {
     CtxSlot* const slot = slot_of(handle);
-    if (slot == nullptr || !slot->comp) { return -1; }
-    slot->comp->setPackageTable(path != nullptr ? path : "");
-    return 0;
+    int32_t ret_val = -1;
+    if (slot != nullptr && slot->comp) {
+        slot->comp->setPackageTable(path != nullptr ? path : "");
+        ret_val = 0;
+    }
+    return ret_val;
 }
 
 int32_t aiml_ctx_errors_fill(void* handle, void* list_ptr) {
     CtxSlot* const slot = slot_of(handle);
     auto* const list = static_cast<AimlListRaw*>(list_ptr);
-    if (slot == nullptr || !slot->comp || list == nullptr) { return 0; }
-    int32_t count = 0;
-    for (const std::string& why : slot->comp->ctxErrors()) {
-        list_push(list, why);
-        ++count;
+    int32_t ret_val = 0;
+    if (slot != nullptr && slot->comp && list != nullptr) {
+        int32_t count = 0;
+        for (const std::string& why : slot->comp->ctxErrors()) {
+            list_push(list, why);
+            ++count;
+        }
+        ret_val = count;
     }
-    return count;
+    return ret_val;
 }
 
 }  // extern "C"

@@ -69,10 +69,13 @@ extern "C" void        aiml_input_clipboard_set(const char* s);
  *    (ä/ö/ü) and other multi-byte chars are never split. ───────────────── */
 namespace {
 static int32_t utf8_prev(const std::string& t, int32_t pos) {
-    if (pos <= 0) { return 0; }
-    --pos;
-    while (pos > 0 && (static_cast<unsigned char>(t[pos]) & 0xC0) == 0x80) { --pos; }  /* skip continuation bytes */
-    return pos;
+    int32_t ret_val = 0;
+    if (!(pos <= 0)) {
+        --pos;
+        while (pos > 0 && (static_cast<unsigned char>(t[pos]) & 0xC0) == 0x80) { --pos; }  /* skip continuation bytes */
+        ret_val = pos;
+    }
+    return ret_val;
 }
 static int32_t utf8_next(const std::string& t, int32_t pos) {
     const int32_t n = static_cast<int32_t>(t.size());
@@ -1119,13 +1122,17 @@ static GLuint load_texture_cached(const char* path);
  * false and no state is touched.  Used by both wrap/width and render passes so
  * they agree on token boundaries. */
 static bool try_parse_icon_tok(const char* p, std::string* stem_out, const char** end_out) {
-    if (p == nullptr || strncmp(p, "{icon:", 6) != 0) { return false; }
-    const char* const start = &p[6];
-    const char* const end = strchr(start, '}');
-    if (end == nullptr) { return false; }
-    if (stem_out != nullptr) { stem_out->assign(start, static_cast<size_t>((end - start))); }
-    if (end_out != nullptr)  { *end_out = &end[1]; }
-    return true;
+    bool ret_val = false;
+    if (p != nullptr && strncmp(p, "{icon:", 6) == 0) {
+        const char* const start = &p[6];
+        const char* const end = strchr(start, '}');
+        if (end != nullptr) {
+            if (stem_out != nullptr) { stem_out->assign(start, static_cast<size_t>((end - start))); }
+            if (end_out != nullptr)  { *end_out = &end[1]; }
+            ret_val = true;
+        }
+    }
+    return ret_val;
 }
 
 /* Decode one UTF-8 code point from p, advance p past it, and return the
@@ -1152,25 +1159,28 @@ static uint32_t decode_utf8_char(const char*& p) {
 }
 
 static float32_t text_width_font(const AimlUIFont* font, const char* text) {
-    if (font == nullptr || text == nullptr) { return 0; }
-    float32_t w = 0;
-    const char* p = text;
-    while (*p != 0) {
-        /* Inline icon token — width = ascent_px (icon is a square glyph
-         * aligned with cap-height; keep the width formula in lockstep
-         * with push_text_batch or centering / wrapping desyncs). */
-        const char* tok_end = nullptr;
-        if (try_parse_icon_tok(p, nullptr, &tok_end)) {
-            w += font->ascent_px;
-            p = tok_end;
-            continue;
+    float32_t ret_val = 0;
+    if (font != nullptr && text != nullptr) {
+        float32_t w = 0;
+        const char* p = text;
+        while (*p != 0) {
+            /* Inline icon token — width = ascent_px (icon is a square glyph
+             * aligned with cap-height; keep the width formula in lockstep
+             * with push_text_batch or centering / wrapping desyncs). */
+            const char* tok_end = nullptr;
+            if (try_parse_icon_tok(p, nullptr, &tok_end)) {
+                w += font->ascent_px;
+                p = tok_end;
+                continue;
+            }
+            if (*p == '\n') { break; }
+            const uint32_t cp = decode_utf8_char(p);
+            if (cp < 32 || cp >= 256) { continue; }
+            w += font->cdata[cp - 32].xadvance;
         }
-        if (*p == '\n') { break; }
-        const uint32_t cp = decode_utf8_char(p);
-        if (cp < 32 || cp >= 256) { continue; }
-        w += font->cdata[cp - 32].xadvance;
+        ret_val = w;
     }
-    return w;
+    return ret_val;
 }
 
 /* Word-wrap `text` into rendered lines.
@@ -1441,15 +1451,18 @@ static void skip_ws(const char*& p) { while (*p == ' ' || *p == '\t' || *p == '\
 
 static std::string parse_json_string(const char*& p) {
     skip_ws(p);
-    if (*p != '"') { return ""; }
-    p++;
-    std::string s;
-    while (*p != 0 && *p != '"') {
-        if (*p == '\\' && *(p+1) != 0) { s += *(p+1); p += 2; }
-        else { s += *p; p++; }
+    std::string ret_val = "";
+    if (!(*p != '"')) {
+        p++;
+        std::string s;
+        while (*p != 0 && *p != '"') {
+            if (*p == '\\' && *(p+1) != 0) { s += *(p+1); p += 2; }
+            else { s += *p; p++; }
+        }
+        if (*p == '"') { p++; }
+        ret_val = std::move(s);
     }
-    if (*p == '"') { p++; }
-    return s;
+    return ret_val;
 }
 
 static float64_t parse_json_number(const char*& p) {
@@ -4397,19 +4410,28 @@ void aiml_prefab_release_input(void* p) {
 }
 int32_t aiml_prefab_holds_input(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p);
-    if (inst == nullptr || g_scene == nullptr) { return 0; }
-    claim_sync();
-    return g_scene->input_owner == inst ? 1 : 0;
+    int32_t ret_val = 0;
+    if (inst != nullptr && g_scene != nullptr) {
+        claim_sync();
+        ret_val = g_scene->input_owner == inst ? 1 : 0;
+    }
+    return ret_val;
 }
 int32_t aiml_prefab_input_claimed(void) {
-    if (g_scene == nullptr) { return 0; }
-    claim_sync();
-    return g_scene->input_owner != nullptr ? 1 : 0;
+    int32_t ret_val = 0;
+    if (g_scene != nullptr) {
+        claim_sync();
+        ret_val = g_scene->input_owner != nullptr ? 1 : 0;
+    }
+    return ret_val;
 }
 void* aiml_prefab_input_owner(void) {
-    if (g_scene == nullptr) { return nullptr; }
-    claim_sync();
-    return g_scene->input_owner;
+    void* ret_val = nullptr;
+    if (g_scene != nullptr) {
+        claim_sync();
+        ret_val = g_scene->input_owner;
+    }
+    return ret_val;
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -4579,8 +4601,11 @@ int32_t aiml_prefab_dropdown_index(void* inst, const char* child_name) {
 
 int32_t aiml_prefab_dropdown_enum_value(void* inst, const char* child_name) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr || ch->enum_type.empty()) { return -1; }
-    return aiml_prefab_enum_value_at(ch->enum_type.c_str(), ch->selected_index);
+    int32_t ret_val = -1;
+    if (ch != nullptr && !ch->enum_type.empty()) {
+        ret_val = aiml_prefab_enum_value_at(ch->enum_type.c_str(), ch->selected_index);
+    }
+    return ret_val;
 }
 
 /* ── Widget↔model binding (spec 44.6 §5d) ─────────────────────────────────
@@ -4779,8 +4804,11 @@ int32_t aiml_prefab_child_visible(void* inst, const char* child_name) {
  * (spec/44_9 §2.1). */
 int32_t aiml_prefab_has_child(void* inst_p, const char* child_name) {
     auto* const inst = static_cast<AimlPrefabInstance*>(inst_p);
-    if (inst == nullptr || child_name == nullptr) { return 0; }
-    return inst->child_index.count(child_name) != 0 ? 1 : 0;
+    int32_t ret_val = 0;
+    if (inst != nullptr && child_name != nullptr) {
+        ret_val = inst->child_index.count(child_name) != 0 ? 1 : 0;
+    }
+    return ret_val;
 }
 
 void aiml_prefab_set_child_font_size(void* inst, const char* child_name, float32_t size_px) {
@@ -4802,14 +4830,21 @@ void aiml_prefab_container_set_compact(void* inst, const char* child_name, int32
  * set_text / set_texture / set_dropdown_index / … on individual rows. */
 int32_t aiml_prefab_container_row_count(void* inst, const char* child_name) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return 0; }
-    return static_cast<int32_t>(ch->spawned.size());
+    int32_t ret_val = 0;
+    if (ch != nullptr) {
+        ret_val = static_cast<int32_t>(ch->spawned.size());
+    }
+    return ret_val;
 }
 void* aiml_prefab_container_row(void* inst, const char* child_name, int32_t idx) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return nullptr; }
-    if (idx < 0 || idx >= static_cast<int32_t>(ch->spawned.size())) { return nullptr; }
-    return static_cast<void*>(ch->spawned[idx]);
+    void* ret_val = nullptr;
+    if (ch != nullptr) {
+        if (!(idx < 0) && !(idx >= static_cast<int32_t>(ch->spawned.size()))) {
+            ret_val = static_cast<void*>(ch->spawned[idx]);
+        }
+    }
+    return ret_val;
 }
 
 /* spec/44_6 §5c "Trees": place row `idx` of a `tree: true` container.
@@ -4838,10 +4873,13 @@ void aiml_prefab_set_tree_open(void* inst, const char* child_name, const char* k
  * clears it, like child_clicked. */
 int32_t aiml_prefab_tree_toggled(void* inst, const char* child_name) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return -1; }
-    const int32_t k = ch->tree_toggled;
-    ch->tree_toggled = -1;
-    return k;
+    int32_t ret_val = -1;
+    if (ch != nullptr) {
+        const int32_t k = ch->tree_toggled;
+        ch->tree_toggled = -1;
+        ret_val = k;
+    }
+    return ret_val;
 }
 
 /* Bar/gauge: update the current value (fill = value/max of width). */
@@ -5549,12 +5587,18 @@ void aiml_prefab_child_bind_list(void* inst, const char* child_name, void* list_
     ch->bound_list_widget = list_ptr;
 }
 void* aiml_prefab_bound_list(void* inst) {
-    if (inst == nullptr) { return nullptr; }
-    return (static_cast<AimlPrefabInstance*>(inst))->bound_list;
+    void* ret_val = nullptr;
+    if (inst != nullptr) {
+        ret_val = (static_cast<AimlPrefabInstance*>(inst))->bound_list;
+    }
+    return ret_val;
 }
 int32_t aiml_prefab_bound_index(void* inst) {
-    if (inst == nullptr) { return -1; }
-    return (static_cast<AimlPrefabInstance*>(inst))->bound_index;
+    int32_t ret_val = -1;
+    if (inst != nullptr) {
+        ret_val = (static_cast<AimlPrefabInstance*>(inst))->bound_index;
+    }
+    return ret_val;
 }
 
 /* ── Connector (cable) rendering ─────────────────────────────────────────── */
@@ -6225,23 +6269,26 @@ static void claim_sync(void) {
 static int32_t modal_block_z(float32_t mx, float32_t my, bool& found) {
     found = false;
     int32_t top = 0;
-    if (g_scene == nullptr) { return 0; }
-    for (auto* inst : g_scene->instances) {
-        if (inst == nullptr || !inst->visible || inst->pending_delete) { continue; }
-        if (!inst->input_blocking) { continue; }
-        if (inst->parent != nullptr) { continue; }   /* nested: own local coordinates */
-        float32_t ax{};
-        float32_t ay{};
-        get_actual_pos(inst, ax, ay);
-        float32_t sx = inst->scale_x;
-        float32_t sy = inst->scale_y;
-        { float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
-        const float32_t w = inst->def->width * sx;
-        const float32_t h = inst->def->height * sy;
-        if (mx < ax || mx > ax + w || my < ay || my > ay + h) { continue; }
-        if (!found || inst->z_order > top) { top = inst->z_order; found = true; }  /* top-level: z_order == effective_z */
+    int32_t ret_val = 0;
+    if (g_scene != nullptr) {
+        for (auto* inst : g_scene->instances) {
+            if (inst == nullptr || !inst->visible || inst->pending_delete) { continue; }
+            if (!inst->input_blocking) { continue; }
+            if (inst->parent != nullptr) { continue; }   /* nested: own local coordinates */
+            float32_t ax{};
+            float32_t ay{};
+            get_actual_pos(inst, ax, ay);
+            float32_t sx = inst->scale_x;
+            float32_t sy = inst->scale_y;
+            { float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
+            const float32_t w = inst->def->width * sx;
+            const float32_t h = inst->def->height * sy;
+            if (mx < ax || mx > ax + w || my < ay || my > ay + h) { continue; }
+            if (!found || inst->z_order > top) { top = inst->z_order; found = true; }  /* top-level: z_order == effective_z */
+        }
+        ret_val = top;
     }
-    return top;
+    return ret_val;
 }
 
 /* Compute a child's screen-space bbox (post-scale, post-instance-position). */
@@ -7463,8 +7510,11 @@ int32_t aiml_prefab_is_hovered(void* inst) {
 
 int32_t aiml_prefab_was_clicked(void* inst, int32_t btn) {
     auto* const p = static_cast<AimlPrefabInstance*>(inst);
-    if (p == nullptr || !p->hovered || btn < 0 || btn > 2) { return 0; }
-    return s_mouse_btn_pressed[btn];
+    int32_t ret_val = 0;
+    if (p != nullptr && p->hovered && !(btn < 0) && !(btn > 2)) {
+        ret_val = s_mouse_btn_pressed[btn];
+    }
+    return ret_val;
 }
 
 /* ── Material: shader loader + uniform parser ───────────────────────────────
@@ -7692,9 +7742,12 @@ void aiml_material_register(const char* name, const char* shader_path,
 
 namespace {
 static Material* material_find(const char* name) {
-    if (g_scene == nullptr || name == nullptr || *name == 0) { return nullptr; }
-    auto it = g_scene->materials.find(name);
-    return it == g_scene->materials.end() ? nullptr : it->second;
+    Material* ret_val = nullptr;
+    if (g_scene != nullptr && name != nullptr && !(*name == 0)) {
+        auto it = g_scene->materials.find(name);
+        ret_val = it == g_scene->materials.end() ? nullptr : it->second;
+    }
+    return ret_val;
 }
 
 /* Apply all uniforms of a material to a program. The program MUST already
@@ -8047,24 +8100,34 @@ int32_t aiml_prefab_update_drag_gesture(float32_t mx, float32_t my) {
  * centring, wrapping AND the markers checkable — without this "the marker is
  * consumed instead of drawn" cannot be observed from outside. */
 float32_t aiml_prefab_text_width(const char* text) {
-    if (g_scene == nullptr || g_scene->font == nullptr || text == nullptr) { return 0.0F; }
-    return text_width_font(g_scene->font, text);
+    float32_t ret_val = 0.0F;
+    if (g_scene != nullptr && !(g_scene->font == nullptr) && text != nullptr) {
+        ret_val = text_width_font(g_scene->font, text);
+    }
+    return ret_val;
 }
 
 /* spec/44_6 §5i */
 float32_t aiml_prefab_text_width_sized(const char* text, float32_t font_size) {
-    if (g_scene == nullptr || text == nullptr) { return 0.0F; }
-    AimlUIFont* const f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
-                                       : g_scene->font;
-    if (f == nullptr) { return 0.0F; }
-    return text_width_font(f, text);
+    float32_t ret_val = 0.0F;
+    if (g_scene != nullptr && text != nullptr) {
+        AimlUIFont* const f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
+                                           : g_scene->font;
+        if (f != nullptr) {
+            ret_val = text_width_font(f, text);
+        }
+    }
+    return ret_val;
 }
 
 float32_t aiml_prefab_text_height(float32_t font_size) {
-    if (g_scene == nullptr) { return 0.0F; }
-    AimlUIFont* const f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
-                                       : g_scene->font;
-    return f != nullptr ? f->line_height : 0.0F;
+    float32_t ret_val = 0.0F;
+    if (g_scene != nullptr) {
+        AimlUIFont* const f = (font_size > 0.0F) ? font_for_size(g_scene, font_size)
+                                           : g_scene->font;
+        ret_val = f != nullptr ? f->line_height : 0.0F;
+    }
+    return ret_val;
 }
 
 void* aiml_prefab_get_drag_source(void) {
@@ -8230,12 +8293,15 @@ float32_t aiml_prefab_get_scroll_y(void* p) {
 /* ── Connectors (cables between instances) ───────────────────────────────── */
 
 void* aiml_prefab_connect(void* from, void* to) {
-    if (g_scene == nullptr || from == nullptr || to == nullptr) { return nullptr; }
-    auto* const c = new AimlConnector();
-    c->from = static_cast<AimlPrefabInstance*>(from);
-    c->to   = static_cast<AimlPrefabInstance*>(to);
-    g_scene->connectors.push_back(c);
-    return c;
+    void* ret_val = nullptr;
+    if (g_scene != nullptr && from != nullptr && to != nullptr) {
+        auto* const c = new AimlConnector();
+        c->from = static_cast<AimlPrefabInstance*>(from);
+        c->to   = static_cast<AimlPrefabInstance*>(to);
+        g_scene->connectors.push_back(c);
+        ret_val = c;
+    }
+    return ret_val;
 }
 
 void aiml_connector_set_colors(void* p, int32_t c0, int32_t c1) {

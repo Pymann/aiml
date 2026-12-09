@@ -1458,13 +1458,16 @@ int32_t aiml_gl_supports(const char* feature) {
 
 int32_t aiml_gl_limit(const char* name) {
     GLint v = -1;
-    if (name == nullptr) { return -1; }
-    if      (strcmp(name, "max_texture_size") == 0)            { glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v); }
-    else if (strcmp(name, "max_cube_size") == 0)               { glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &v); }
-    else if (strcmp(name, "max_fragment_texture_units") == 0)  { glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &v); }
-    else if (strcmp(name, "max_vertex_uniform_components") == 0) { glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v); }
-    else { fprintf(stderr, "[aiml_gl] limit: unknown name '%s'\n", name); }
-    return v;
+    int32_t ret_val = -1;
+    if (name != nullptr) {
+        if      (strcmp(name, "max_texture_size") == 0)            { glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v); }
+        else if (strcmp(name, "max_cube_size") == 0)               { glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &v); }
+        else if (strcmp(name, "max_fragment_texture_units") == 0)  { glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &v); }
+        else if (strcmp(name, "max_vertex_uniform_components") == 0) { glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v); }
+        else { fprintf(stderr, "[aiml_gl] limit: unknown name '%s'\n", name); }
+        ret_val = v;
+    }
+    return ret_val;
 }
 
 /* Pixel size of the bound read framebuffer (attachment 0 or the default drawable). */
@@ -1657,20 +1660,26 @@ void* aiml_gl_create_timer_query(void) {
 
 int32_t aiml_gl_timer_query_begin(void* query) {
     auto* const q = static_cast<AimlGLTimerQuery*>(query);
-    if (q == nullptr || g_active_timer != nullptr || q->state == 2) { return 0; }
-    glBeginQuery(GL_TIME_ELAPSED, q->id);
-    q->state = 1; q->result = -1;
-    g_active_timer = q;
-    return 1;
+    int32_t ret_val = 0;
+    if (q != nullptr && g_active_timer == nullptr && !(q->state == 2)) {
+        glBeginQuery(GL_TIME_ELAPSED, q->id);
+        q->state = 1; q->result = -1;
+        g_active_timer = q;
+        ret_val = 1;
+    }
+    return ret_val;
 }
 
 int32_t aiml_gl_timer_query_end(void* query) {
     auto* const q = static_cast<AimlGLTimerQuery*>(query);
-    if (q == nullptr || q->state != 1 || g_active_timer != q) { return 0; }
-    glEndQuery(GL_TIME_ELAPSED);
-    q->state = 2;
-    g_active_timer = nullptr;
-    return 1;
+    int32_t ret_val = 0;
+    if (q != nullptr && !(q->state != 1) && g_active_timer == q) {
+        glEndQuery(GL_TIME_ELAPSED);
+        q->state = 2;
+        g_active_timer = nullptr;
+        ret_val = 1;
+    }
+    return ret_val;
 }
 
 int32_t aiml_gl_timer_query_ready(void* query) {
@@ -1689,8 +1698,11 @@ int32_t aiml_gl_timer_query_ready(void* query) {
 
 int64_t aiml_gl_timer_query_result_ns(void* query) {
     auto* const q = static_cast<AimlGLTimerQuery*>(query);
-    if (q == nullptr || aiml_gl_timer_query_ready(q) == 0) { return -1; }
-    return q->result;
+    int64_t ret_val = -1;
+    if (q != nullptr && aiml_gl_timer_query_ready(q) != 0) {
+        ret_val = q->result;
+    }
+    return ret_val;
 }
 
 void aiml_gl_timer_query_release(void* query) {

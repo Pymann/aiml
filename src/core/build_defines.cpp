@@ -99,9 +99,12 @@ bool intRange(const std::string& type, IntRange& r) {
         {"u32", {0, 4294967295.0L}},     {"u64", {0, 18446744073709551615.0L}},
     };
     auto it = m.find(type);
-    if (it == m.end()) { return false; }
-    r = it->second;
-    return true;
+    bool ret_val = false;
+    if (it != m.end()) {
+        r = it->second;
+        ret_val = true;
+    }
+    return ret_val;
 }
 
 // The literal for `v` as a value of aiml type `type`, or "" and `why`.
