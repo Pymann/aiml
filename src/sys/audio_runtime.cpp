@@ -201,14 +201,14 @@ int32_t aiml_audio_sound_is_finished(void* p) {
 float aiml_audio_sound_duration(void* p) {
     if (!snd_ok(p)) { return 0.0F; }
     float dur = 0.0F;
-    ma_sound_get_length_in_seconds(&snd(p)->sound, &dur);
+    if (ma_sound_get_length_in_seconds(&snd(p)->sound, &dur) != MA_SUCCESS) { return 0.0F; }
     return dur;
 }
 
 float aiml_audio_sound_position(void* p) {
     if (!snd_ok(p)) { return 0.0F; }
     float pos = 0.0F;
-    ma_sound_get_cursor_in_seconds(&snd(p)->sound, &pos);
+    if (ma_sound_get_cursor_in_seconds(&snd(p)->sound, &pos) != MA_SUCCESS) { return 0.0F; }
     return pos;
 }
 

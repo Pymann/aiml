@@ -723,6 +723,13 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
     f->ttf_size      = ttf_size;
     f->baked_size_px = size_px;
     memcpy(f->ttf_data, ttf_data, ttf_size);
+    // Not a usable TrueType font: the metrics below would read garbage (callers handle nullptr).
+    if (stbtt_InitFont(&f->info, f->ttf_data, stbtt_GetFontOffsetForIndex(f->ttf_data, 0)) == 0) {
+        fprintf(stderr, "[ui] bake_font: not a usable TrueType font\n");
+        free(f->ttf_data);
+        delete f;
+        return nullptr;
+    }
 
     /* Bake at requested size into atlas */
     f->atlas_w = 512; f->atlas_h = 512;
@@ -748,8 +755,6 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
     glBindTexture(GL_TEXTURE_2D, 0);
     free(bitmap);
 
-    stbtt_InitFont(&f->info, f->ttf_data,
-                   stbtt_GetFontOffsetForIndex(f->ttf_data, 0));
     f->scale = stbtt_ScaleForPixelHeight(&f->info, size_px);
 
     int ascent{};
