@@ -2446,7 +2446,7 @@ void* aiml_ui_load_font(void* path_ptr, float size) {
     const char* const path = static_cast<const char*>(path_ptr);
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { fprintf(stderr, "[ui] load_font: cannot open %s\n", path); return nullptr; }
-    const long len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    const intptr_t len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
     if (len <= 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) {
         static_cast<void>(fclose(f)); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
     }
@@ -2476,7 +2476,7 @@ void* aiml_ui_load_font_default(float size) {
     for (int32_t i = 0; candidates[i] != nullptr; i++) {
         FILE* const f = fopen(candidates[i], "rb");
         if (f == nullptr) { continue; }
-        const long len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+        const intptr_t len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
         if (len <= 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); continue; }
         const int32_t sz = static_cast<int32_t>(len);
         unsigned char* const data = static_cast<unsigned char*>(aiml_xmalloc(static_cast<size_t>(sz)));

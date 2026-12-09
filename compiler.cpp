@@ -2357,7 +2357,7 @@ void AIMLCompiler::generateEntryPoint() {
             const std::string mdIv = (env != nullptr) ? env : "";
             env = getenv("AIML_MEM_DIFF_ENDPOINT");   // HTTP receiver (memlog host) for WASM
             const std::string mdEnd = (env != nullptr) ? env : "";
-            const long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
+            const intptr_t ivVal = hasIv ? atol(mdIv.c_str()) : 60;
             // int32 interval (fixed width): matches the C int32_t param on native AND wasm32 — `long`
             // is 32-bit on wasm32, so an i64 arg would mismatch the callee there (wasm-ld error).
             llvm::Value* const fileArg = mdFile.empty() == 0

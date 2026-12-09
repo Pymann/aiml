@@ -102,14 +102,14 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     static const int32_t col[5][4] = {{0,0,1,1},{0,1,0,1},{0,0,0,1},{0,1,1,1},{0,1,1,0}};
     static const int32_t R1[5] = { 1, 1,-2, 0,-1};
     static const int32_t R2[5] = {-1,-1, 1, 1, 0};
-    long a = static_cast<long>((rng() % 9)) - 4;
-    const long be = static_cast<long>((rng() % 9)) - 4;        // [-4,4]
+    intptr_t a = static_cast<intptr_t>((rng() % 9)) - 4;
+    const intptr_t be = static_cast<intptr_t>((rng() % 9)) - 4;        // [-4,4]
     if (a == 0 && be == 0) { a = 1; }
-    long c[5]{};
+    intptr_t c[5]{};
     for (int32_t i = 0; i < 5; ++i) { c[i] = a * R1[i] + be * R2[i]; }
     // verify identically zero on every truth-table row
     for (int32_t r = 0; r < 4; ++r) {
-        long s = 0; for (int32_t i = 0; i < 5; ++i) { s += c[i] * col[i][r]; }
+        intptr_t s = 0; for (int32_t i = 0; i < 5; ++i) { s += c[i] * col[i][r]; }
         if (s != 0) { return zeroTemplate(b, pool, rng); }                 // safety net
     }
     auto* const i64 = llvm::Type::getInt64Ty(b.getContext());

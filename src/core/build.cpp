@@ -422,8 +422,8 @@ bool parseVersion(std::string text, std::vector<unsigned long>& out) {
 int32_t compareVersions(const std::vector<unsigned long>& a, const std::vector<unsigned long>& b) {
     const size_t n = std::max(a.size(), b.size());
     for (size_t i = 0; i < n; ++i) {
-        const unsigned long x = i < a.size() ? a[i] : 0;
-        const unsigned long y = i < b.size() ? b[i] : 0;
+        const uintptr_t x = i < a.size() ? a[i] : 0;
+        const uintptr_t y = i < b.size() ? b[i] : 0;
         if (x != y) { return x < y ? -1 : 1; }
     }
     return 0;

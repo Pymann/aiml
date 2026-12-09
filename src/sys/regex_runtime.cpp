@@ -149,7 +149,7 @@ private:
         size_t i = pos_ + 1;
         auto number = [&](int& out) {
             size_t start = i;
-            long v = 0;
+            intptr_t v = 0;
             while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i] - '0'); ++i; }
             out = static_cast<int>(v);
             return i > start;

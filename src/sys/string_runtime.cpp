@@ -8,6 +8,13 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <type_traits>
+
+// OC-0248: `long` / `unsigned long` are written as intptr_t / uintptr_t in the runtime.  That is
+// the same type on every aiml target (LP64 Linux x86-64/ARM64: 64 bit, wasm32: 32 bit), so the
+// generated code does not change; a target where it is not the same type fails here.
+static_assert(std::is_same<intptr_t, long>::value, "intptr_t must be long on aiml targets");
+static_assert(std::is_same<uintptr_t, unsigned long>::value, "uintptr_t must be unsigned long on aiml targets");
 #if !defined(__wasm__)
 #include <sys/mman.h>   // mincore: is the page before a string mapped?
 #include <unistd.h>

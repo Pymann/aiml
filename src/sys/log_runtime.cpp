@@ -144,9 +144,9 @@ namespace {
 struct TraceEvent {
     const void*   ptr;      /* subject object                                  */
     const char*   op;       /* static/literal op name                          */
-    unsigned long a;        /* op-specific (e.g. magic)                         */
-    unsigned long b;        /* op-specific (e.g. refcount)                      */
-    unsigned long seq;      /* monotonic order                                 */
+    uintptr_t a;        /* op-specific (e.g. magic)                         */
+    uintptr_t b;        /* op-specific (e.g. refcount)                      */
+    uintptr_t seq;      /* monotonic order                                 */
     char          note[24]; /* short inline note (copied)                      */
 };
 
@@ -154,7 +154,7 @@ constexpr int32_t TRACE_RING = 1024;
 
 std::mutex               g_trace_mutex;
 TraceEvent               g_trace_ring[TRACE_RING];
-unsigned long            g_trace_next = 0;     /* write cursor (mod TRACE_RING) */
+uintptr_t            g_trace_next = 0;     /* write cursor (mod TRACE_RING) */
 std::atomic<unsigned long> g_trace_seq{0};
 
 int32_t compute_trace_level() {
@@ -172,7 +172,7 @@ extern "C" int32_t aiml_trace_level(void) {
 }
 
 extern "C" void aiml_trace_record(const char* op, const void* ptr,
-                                  unsigned long a, unsigned long b, const char* note) {
+                                  uintptr_t a, uintptr_t b, const char* note) {
     if (aiml_trace_level() == 0) { return; }
     std::lock_guard<std::mutex> lock(g_trace_mutex);
     TraceEvent& e = g_trace_ring[g_trace_next % TRACE_RING];
@@ -195,9 +195,9 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
         static_cast<void>(fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
                 reason != nullptr ? reason : "?", ptr));
     }
-    const unsigned long total = g_trace_next < static_cast<unsigned long>(TRACE_RING) ? g_trace_next : static_cast<unsigned long>(TRACE_RING);
-    const unsigned long start = g_trace_next >= static_cast<unsigned long>(TRACE_RING) ? g_trace_next - TRACE_RING : 0;
-    for (unsigned long i = 0; i < total; ++i) {
+    const uintptr_t total = g_trace_next < static_cast<uintptr_t>(TRACE_RING) ? g_trace_next : static_cast<uintptr_t>(TRACE_RING);
+    const uintptr_t start = g_trace_next >= static_cast<uintptr_t>(TRACE_RING) ? g_trace_next - TRACE_RING : 0;
+    for (uintptr_t i = 0; i < total; ++i) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
         if (ptr != nullptr && e.ptr != ptr) { continue; }
         fprintf(stderr, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",

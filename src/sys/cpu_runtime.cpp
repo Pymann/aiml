@@ -20,7 +20,7 @@
 namespace {
 
 // Lower bound 1: never return 0, otherwise a sizing formula divides by 0.
-int32_t at_least_one(long v) { return v >= 1 ? static_cast<int32_t>(v) : 1; }
+int32_t at_least_one(intptr_t v) { return v >= 1 ? static_cast<int32_t>(v) : 1; }
 
 int32_t read_logical() {
 #ifdef __linux__
@@ -46,8 +46,8 @@ int32_t read_physical(int32_t logical) {
     for (int32_t cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (have_mask && !CPU_ISSET(cpu, &set)) { continue; }
         char path[160]{};
-        long pkg = 0;
-        long core = -1;
+        intptr_t pkg = 0;
+        intptr_t core = -1;
         snprintf(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
         FILE* f = fopen(path, "r");
@@ -79,20 +79,20 @@ int32_t read_quota(int32_t logical) {
 #ifdef __linux__
     if (FILE* const f = fopen("/sys/fs/cgroup/cpu.max", "r"); f != nullptr) {
         char quota[64] = {0};
-        long period = 0;
+        intptr_t period = 0;
         const int32_t got = fscanf(f, "%63s %ld", quota, &period);
         static_cast<void>(fclose(f));
         if (got == 2 && period > 0 && strcmp(quota, "max") != 0) {
-            const long q = strtol(quota, nullptr, 10);
+            const intptr_t q = strtol(quota, nullptr, 10);
             if (q > 0) {
-                const long threads = q / period;     // round down, but never below 1
+                const intptr_t threads = q / period;     // round down, but never below 1
                 const int32_t n = at_least_one(threads);
                 return n <= logical ? n : logical;
             }
         }
     }
-    long v1_quota = -1;
-    long v1_period = 0;
+    intptr_t v1_quota = -1;
+    intptr_t v1_period = 0;
     if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r"); f != nullptr) {
         if (fscanf(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
         static_cast<void>(fclose(f));

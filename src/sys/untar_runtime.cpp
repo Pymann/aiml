@@ -42,7 +42,7 @@ public:
     bool read_full(unsigned char* buf, size_t n) {
         size_t got = 0;
         while (got < n) {
-            const long r = read(&buf[got], n - got);
+            const intptr_t r = read(&buf[got], n - got);
             if (r <= 0) { return false; }
             got += static_cast<size_t>(r);
         }
@@ -81,7 +81,7 @@ protected:
     // Refill in_ when empty; false at the end of the raw input.
     bool refill() {
         if (pos_ < len_) { return true; }
-        const long r = raw_->read(in_.data(), in_.size());
+        const intptr_t r = raw_->read(in_.data(), in_.size());
         if (r <= 0) { eof_ = true; return false; }
         pos_ = 0;
         len_ = static_cast<size_t>(r);
@@ -212,7 +212,7 @@ std::unique_ptr<Input> open_any(const char* path) {
     if (f == nullptr) { return nullptr; }
     std::unique_ptr<Input> raw = std::make_unique<FileInput>(f);
     unsigned char magic[6] = {0};
-    const long n = raw->read(magic, sizeof(magic));
+    const intptr_t n = raw->read(magic, sizeof(magic));
     if (n < 0) { return nullptr; }
     std::unique_ptr<Input> file = std::make_unique<Rewound>(std::move(raw), magic, static_cast<size_t>(n));
     if (n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b) { return std::make_unique<GzipInput>(std::move(file)); }

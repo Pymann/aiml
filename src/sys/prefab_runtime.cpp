@@ -5052,7 +5052,7 @@ void aiml_prefab_register_enum(const char* name, const char* labels_pipe,
         const char* p = values_pipe;
         while (*p != 0) {
             char* end = nullptr;
-            long v = strtol(p, &end, 10);
+            intptr_t v = strtol(p, &end, 10);
             if (end == p) { break; }          /* no digits — stop */
             vals.push_back(static_cast<int>(v));
             p = end;
@@ -5356,7 +5356,7 @@ static int64_t casc_type_domain(const std::string& type,
 static int32_t casc_field_repr(const CascadeFieldMeta& f) {
     if (!f.default_value.empty()) {
         char* end = nullptr;
-        const long v = strtol(f.default_value.c_str(), &end, 10);
+        const intptr_t v = strtol(f.default_value.c_str(), &end, 10);
         if (end != f.default_value.c_str()) { return static_cast<int32_t>(v); }
     }
     return 1;
@@ -7483,7 +7483,7 @@ static std::string read_text_file(const char* path) {
         fprintf(stderr, "[material] cannot open shader file '%s'\n", path);
         return "";
     }
-    const long n = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    const intptr_t n = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
     std::string s;
     // ftell gives -1 on failure, which resize would take as a huge size.
     if (n > 0 && fseek(f, 0, SEEK_SET) == 0) {

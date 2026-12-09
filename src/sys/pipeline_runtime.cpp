@@ -105,7 +105,7 @@ void collect_tree(pid_t root, std::vector<pid_t>& out, int32_t depth = 0) {
         for (auto it = std::filesystem::directory_iterator(taskDir, ec);
              !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
             std::ifstream in(it->path() / "children");
-            long kid{};
+            intptr_t kid{};
             while (in >> kid) { collect_tree(static_cast<pid_t>(kid), out, depth + 1); }
         }
     }

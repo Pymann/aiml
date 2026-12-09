@@ -348,7 +348,7 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
 static AimlArtBuf* art_read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return nullptr; }
-    const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
     if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) { static_cast<void>(fclose(f)); return nullptr; }  // 64 MiB cap
     AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
     if (b == nullptr) { static_cast<void>(fclose(f)); return nullptr; }

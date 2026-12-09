@@ -388,7 +388,7 @@ static bool ser_fre_guard() {
     if (on < 0) { const char* const e = getenv("AIML_SER_FRE_GUARD"); on = (e != nullptr && *e != 0 && *e != '0') ? 1 : 0; }
     return on;
 }
-static inline bool ser_size_bad(long sz)  { return sz < 0 || sz > (1L << 24); }        // >16M elems = impossible
+static inline bool ser_size_bad(intptr_t sz)  { return sz < 0 || sz > (1L << 24); }        // >16M elems = impossible
 static inline bool ser_ptr_bad(const void* p) { return p != nullptr && reinterpret_cast<uintptr_t>(p) < 0x1000; } // near-null garbage
 }  // namespace
 

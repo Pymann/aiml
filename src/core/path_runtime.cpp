@@ -340,7 +340,7 @@ extern "C" char* aiml_io_read_file(const char* p) {
     if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
     FILE* const f = std::fopen(p, "rb");
     if (f == nullptr) { return aiml_str_dup(""); }
-    long sz = 0;
+    intptr_t sz = 0;
     if (std::fseek(f, 0, SEEK_END) == 0) {
         sz = std::ftell(f);
         std::rewind(f);

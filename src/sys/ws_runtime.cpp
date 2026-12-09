@@ -1413,7 +1413,7 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
         if (timeout_ms > 0) {                     // signal, not loss
             struct timespec t1;
             static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &t1));
-            const long weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
+            const intptr_t weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
             rest = static_cast<int>((timeout_ms - weg));
             if (rest <= 0) { return 0; }
         }

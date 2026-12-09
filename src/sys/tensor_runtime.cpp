@@ -111,7 +111,7 @@ static void arena_init(size_t megabytes) {
     }
     const size_t n_floats = (megabytes * 1024 * 1024) / sizeof(float);
     const size_t n_bytes  = n_floats * sizeof(float);
-    long   page     = sysconf(_SC_PAGESIZE);
+    intptr_t   page     = sysconf(_SC_PAGESIZE);
     if (page <= 0) { page = 4096; }
     const size_t mmap_bytes = (n_bytes + static_cast<size_t>(page) - 1) & ~(static_cast<size_t>(page) - 1);
     void* const p = mmap(nullptr, mmap_bytes, PROT_READ | PROT_WRITE,

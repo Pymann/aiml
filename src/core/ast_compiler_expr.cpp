@@ -403,7 +403,7 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
             size_t pos = 0;
             if (isHex) {
                 // Hex literals may exceed signed int range — parse as unsigned
-                const unsigned long ul = std::stoul(sv, &pos, 16);
+                const uintptr_t ul = std::stoul(sv, &pos, 16);
                 return ctx.ir_gen->getInt32(static_cast<int32_t>(static_cast<uint32_t>(ul)));
             }
             // Parse as 64-bit so integer literals beyond the i32 range (e.g.

@@ -247,7 +247,7 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
      * command no message ever arrived again because of that.  Instead a
      * short time limit on the session: message_get returns regularly,
      * and the loop checks `running`. */
-    long tmo_usec = 100000;
+    intptr_t tmo_usec = 100000;
     if (ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec) != SSH_OK) {
         fprintf(stderr, "[ssh-srv] could not set the session timeout; stop() waits for the client\n");
     }
@@ -353,7 +353,7 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
     if (sess->s == nullptr) { delete sess; return nullptr; }
 
     int32_t p = port > 0 ? port : 22;
-    long tmo = timeout_ms > 0 ? timeout_ms / 1000 : 10;
+    intptr_t tmo = timeout_ms > 0 ? timeout_ms / 1000 : 10;
     if (tmo < 1) { tmo = 1; }
     // A rejected option (a host or user libssh cannot parse) must not leave a
     // default in place: the session would connect somewhere else, or as someone else.

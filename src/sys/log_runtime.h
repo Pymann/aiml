@@ -41,7 +41,7 @@ int32_t  aiml_trace_level(void);   /* cached: 0 = off, else the integer value of
  * `a`/`b` are op-specific numbers (e.g. magic, refcount); `note` is copied into a
  * small inline buffer and may be transient/NULL. No-op when tracing is off. */
 void aiml_trace_record(const char* op, const void* ptr,
-                       unsigned long a, unsigned long b, const char* note);
+                       uintptr_t a, uintptr_t b, const char* note);
 
 /* Dump (to the log + file mirror) every recorded event whose ptr matches, newest
  * last; pass NULL to dump the whole ring. Prefixed with `reason`. No-op when off. */
