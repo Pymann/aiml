@@ -411,14 +411,18 @@ void Compiler::checkStringComparisons(Program* prog) {
         std::map<std::string, int> counts;
         scanStmt(fn->body.get(), counts);
         for (const auto& [var, n] : counts) {
+            // The def's YAML node often carries no Mark in this post-parse pass, so
+            // fmtLoc(node) alone fell back to currentLine (end of file) with no column.
+            // The def records its real position as sourceLine/sourceColumn (F49-100) —
+            // pass them so the finding names the def, not EOF:0.
             if (n >= 2) {
-                LOG_ERROR(ctx.fmtLoc(fn->sourceNode) + "variable '" + var +
+                LOG_ERROR(ctx.fmtLoc(fn->sourceNode, fn->sourceLine, fn->sourceColumn) + "variable '" + var +
                     "' is compared against string literals " + std::to_string(n) +
                     " times in '" + fn->name + "' — this hand-rolled string switch "
                     "should be an enum or polymorphic dispatch.  Add "
                     "`static_off: [\"str_cmp\"]` to this def to bypass. (spec/49 §16)");
             } else {
-                LOG_WARNING(ctx.fmtLoc(fn->sourceNode) + "variable '" + var +
+                LOG_WARNING(ctx.fmtLoc(fn->sourceNode, fn->sourceLine, fn->sourceColumn) + "variable '" + var +
                     "' is compared against a string literal in '" + fn->name +
                     "' — consider a regular expression for string matching. (spec/49 §16)");
             }
