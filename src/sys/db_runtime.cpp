@@ -2067,8 +2067,10 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     return 0;
 }
 
+namespace {
 // The rewrite itself.  The caller holds kv->mtx; called by kv.checkpoint and by
-// the compaction on grow (spec/31 §6.3.1).
+// the compaction on grow (spec/31 §6.3.1).  In the anonymous namespace like its
+// forward declaration next to kv_wal_write_set.
 static void kv_checkpoint_locked(AimlKv* kv) {
     kv->compacting = true;
     // Crash-safe Compaction via Temp-File + atomic rename.
@@ -2223,6 +2225,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     kv_sidx_write_all(kv);
     kv->compacting = false;
 }
+}  // namespace
 
 // Reload: re-read WAL from the beginning so cross-process writes become visible.
 extern "C" void aiml_db_kv_reload(void* kv_ptr) {
