@@ -2514,8 +2514,8 @@ std::string sha256File(const std::string& path) {
 }
 
 // ── §12: fetching pinned apt packages — `aiml venv <dir> deps fetch` ────────
-// F68-154..158.  The exodus build cache pins each apt dependency by name,
-// arch, version and sha256.  `exodus pkg install` downloads with `apt-get
+// F68-154..158.  The build cache (__exodus_cache) pins each apt dependency by name,
+// arch, version and sha256.  The former Python tool downloaded with `apt-get
 // download`, which only sees versions still in the mirror index; Ubuntu drops
 // superseded point releases, so a pinned (older) version stops resolving.
 // This mirrors exodus's own fallback with the venv's own HTTP + sha256: try

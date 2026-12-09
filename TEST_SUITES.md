@@ -36,7 +36,7 @@ interfere, and two `run_all_tests.sh` runs overwrite each other's
 Running everything, in the order that keeps the measurements apart:
 
 ```bash
-exodus build --all                          # library, compiler, wasm runtime, asan, zim
+aiml build --all                            # library, compiler, wasm runtime, asan, zim
 DISPLAY=:99 script -qec "bash run_all_tests.sh" /dev/null
 bash run_aot_tests.sh
 bash run_wasm_tests.sh
@@ -181,7 +181,7 @@ request, and via `workflow_dispatch` (input `only` →
 
 **Hard gates** — a failure fails the job:
 
-* system packages, the pinned `.deb` fetch, `exodus pkg install`;
+* system packages, the pinned `.deb` fetch (`aiml build`, `aiml venv deps fetch`);
 * the three builds (`exodus.json`, `exodus2.json`, `exodus-zim.json`);
 * the **smoke test**: `tests/test.aiml` must exit 42;
 * the **test corpus** — `run_all_tests.sh --no-build`, `TEST_TIMEOUT=300`, run
@@ -206,11 +206,8 @@ What the CI still does **not** run: `run_wasm_tests.sh`. It needs an `emsdk`
 installation, and an untested CI step is a guess, so the wasm32 target remains
 local-only (§5).
 
-exodus has a CI of its own (`Pymann/exodus`, `.github/workflows/ci.yml`): wheel
-install, an import check from outside the repository, `pytest`,
-`flake8 --select=F`, `black --check` and `mypy`. aiml's CI installs exodus
-straight from that repository's `main`, so a broken exodus fails aiml's build
-too — the pair is verified from both ends.
+The build itself has no outside tool any more: a seed aiml from kontor (or the
+newest v2 release) builds the tree with `aiml build`, no Python, no exodus.
 
 ### 4.1 Which tests a run selects — from the git diff (2026-11-26)
 
@@ -336,8 +333,8 @@ targets.
 ## 7. Reproducing
 
 ```bash
-source ../../exvenv/bin/activate            # the exodus venv
-exodus build --all                          # library, compiler, wasm runtime, asan, zim
+. ~/aiml-seed/env                           # a seed aiml (BUILDING.md section 2)
+aiml build --all                            # library, compiler, wasm runtime, asan, zim
 Xvfb :99 -screen 0 1280x1024x24 &           # display tests need a display AND a TTY
 DISPLAY=:99 script -qec "bash run_all_tests.sh --no-build" /dev/null
 bash run_aot_tests.sh

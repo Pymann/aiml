@@ -18,7 +18,7 @@ ARCHIVE="tests/data/aiml_zim_test.zim"
 echo "── ZIM archives (spec/33_2 §6) ──"
 
 if [ ! -d "$ZIM_DEV/usr/include/zim" ]; then
-    echo "  SKIP  libzim headers not in the exodus cache — run: exodus pkg install"
+    echo "  SKIP  libzim headers not in __exodus_cache — run: aiml build -c exodus-zim.json"
     exit 0
 fi
 

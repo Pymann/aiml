@@ -133,7 +133,6 @@ jobs:
             apt-llvm-${{ steps.which.outputs.new }}-
             apt-
 
-      # exodus is private: installed with the GH_TOKEN secret as in ci.yml.
       # aiml builds aiml (spec/68, phase 2): pull a prebuilt compiler from kontor and
       # provision + build the bumped toolchain with it -- no exodus, no Python.  The
       # bumped LLVM is a current apt.llvm.org snapshot, so `aiml venv deps fetch`

@@ -4202,7 +4202,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     // Object filename: keyed in JIT mode (collision-safe across contexts),
     // sanitized-only in noCache mode (exodus owns the namespace there).
     // Suffix: `.ll` when emitting text IR for an external toolchain (emcc),
-    // `.o` otherwise. The exodus build picks up the matching extension via
+    // `.o` otherwise. `aiml build` picks up the matching extension via
     // its expected-side-file logic.
     const char* const importExt = emitImportsAsLL ? ".ll" : ".o";
     if (noCache) {

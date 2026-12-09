@@ -24,11 +24,10 @@ for arg in "$@"; do
     fi
 done
 
-# exodus comes from the Python venv where there is one (in a container it lives
-# elsewhere and is already on PATH).
-[ -f ../../exvenv/bin/activate ] && source ../../exvenv/bin/activate
+# The build: a seed aiml ($AIML_SEED, else `aiml` from PATH) builds this tree
+# (spec/68 phase 2, BUILDING.md section 2).
 if [ $SKIP_BUILD -eq 0 ]; then
-    exodus build
+    "${AIML_SEED:-aiml}" build --all -j "$(nproc)"
     if [ $? -ne 0 ]; then
         echo "Error: Compilation failed. Aborting tests."
         exit 1

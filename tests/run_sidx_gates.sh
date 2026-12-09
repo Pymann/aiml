@@ -21,7 +21,7 @@ ok()  { echo "[ OK ] $1"; PASS=$((PASS+1)); }
 bad() { echo "[FAIL] $1"; FAIL=$((FAIL+1)); }
 W=$(mktemp -d /tmp/aiml_sidxgate_work.XXXXXX)
 
-[ -x "$AIML" ] || { echo "no binary at $AIML -- run 'exodus build --all' first"; exit 2; }
+[ -x "$AIML" ] || { echo "no binary at $AIML -- run 'aiml build --all' first"; exit 2; }
 
 rm -rf $M; mkdir -p $M/a $M/b
 timeout 120 "$AIML" $FIX/build.aiml -r > $W/build.out 2>&1 \

@@ -6,8 +6,7 @@
 #   TRACE=2 bash tests/closures/run.sh  # + AIML_MODEL_TRACE ring / UAF reports
 #
 # Exit 0 iff every positive probe returns 0 AND every neg/ probe is rejected with its
-# `# EXPECT-ERROR:` message. The compiler itself is built with `exodus build --all` from the
-# exvenv — this script only *runs* the probes with the already-built binary.
+# `# EXPECT-ERROR:` message. The compiler itself is built with `aiml build --all` — this script only *runs* the probes with the already-built binary.
 set -uo pipefail
 cd "$(dirname "$0")/../.."                 # → aiml project root
 AIML="${AIML:-out/aiml/aiml}"

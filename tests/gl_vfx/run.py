@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run after exodus build --all. Requires a display; logs/binaries stay in --output."""
+"""Run after aiml build --all. Requires a display; logs/binaries stay in --output."""
 import argparse
 import json
 import os

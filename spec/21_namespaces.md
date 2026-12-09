@@ -74,9 +74,9 @@ A file can import from an installed **package** by name instead of by place:
 - import: "@ufo/lib/registry.aiml"
 ```
 
-- **Where the package lives says the package table**, not the source.  exodus writes it
-  (`exodus pkg install`, from the `dependencies` of `exodus.json`): `aiml.packages.json` in the
-  project root, not committed —
+- **Where the package lives says the package table**, not the source.  `aiml venv <dir>
+  install` writes the venv's table (spec/68 §6); a project may also carry `aiml.packages.json` in
+  its root, not committed —
 
   ```json
   { "packages": { "ufo": { "path": "__exodus_cache/deps/ufo/<sha256>", "version": "0.2.0", "sha256": "<hex>" } } }
@@ -104,8 +104,8 @@ A file can import from an installed **package** by name instead of by place:
   a later bundle of the same context that imports it again uses the first copy (no second lib
   init).
 - **Errors name the fix**: no table → "package 'ufo' is not installed (no aiml.packages.json;
-  run exodus pkg install or set AIML_PACKAGES)"; not in the table → "… is not in <table> (add it
-  to dependencies and run exodus pkg install)"; a missing file → "package 'ufo' has no file …".
+  run aiml venv <dir> install ufo or set AIML_PACKAGES)"; not in the table → "… is not in <table>
+  (install it with aiml venv <dir> install ufo)"; a missing file → "package 'ufo' has no file …".
 
 Tests: `tests/packages/run.sh` (file import, table lookup from another directory,
 `AIML_PACKAGES`, missing table; in a context: package import, same import twice, plain import
