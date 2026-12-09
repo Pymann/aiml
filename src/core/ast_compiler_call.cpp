@@ -86,9 +86,9 @@ static FnTypeInfo parseFnType(const std::string& typeName) {
     std::string inner = typeName.substr(3, typeName.size() - 4);
 
     // Find the last ":" at angle-bracket depth 0 — that separates params from return type
-    int depth = 0;
-    int retSep = -1;
-    for (int i = 0; i < static_cast<int>(inner.size()); ++i) {
+    int32_t depth = 0;
+    int32_t retSep = -1;
+    for (int32_t i = 0; i < static_cast<int>(inner.size()); ++i) {
         if      (inner[i] == '<') { ++depth; }
         else if (inner[i] == '>') { --depth; }
         else if (inner[i] == ':' && depth == 0) { retSep = i; }
@@ -5475,7 +5475,7 @@ IRValue* Compiler::visitSysExecCall(CallExpr* call) {
             }
             pol[i - 1] = iv;
         }
-        for (int i = 0; i < 3; ++i) {
+        for (int32_t i = 0; i < 3; ++i) {
             if (pol[i] == nullptr) { pol[i] = ctx.builder.getInt32(0); }
         }
         llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -5918,8 +5918,8 @@ llvm::Value* Compiler::convertNumericArg(llvm::Value* v, llvm::Type* expected, E
     llvm::Type* const actual = v->getType();
     if (actual == expected) { return v; }
     if (expected->isIntegerTy() && actual->isIntegerTy()) {
-        const unsigned want = expected->getIntegerBitWidth();
-        const unsigned have = actual->getIntegerBitWidth();
+        const uint32_t want = expected->getIntegerBitWidth();
+        const uint32_t have = actual->getIntegerBitWidth();
         if (want < have) { return ctx.builder.CreateTrunc(v, expected, "arg_trunc"); }
         // signed sources sign-extend (-1 stays -1); bool and unsigned sources zero-extend
         bool unsignedSrc = actual->isIntegerTy(1);

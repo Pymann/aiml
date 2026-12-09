@@ -81,8 +81,8 @@ struct AimlUIFont {
     float   line_height;
     float   ascent_px;  /* pixels from top-of-line-box to baseline */
     float   scale;
-    int atlas_w;
-    int atlas_h;
+    int32_t atlas_w;
+    int32_t atlas_h;
     float   baked_size_px;     /* size passed to stbtt_BakeFontBitmap */
 };
 
@@ -119,8 +119,8 @@ struct AimlGLRawBuf {
 /* AimlGLTexture layout (from gl_runtime.cpp) */
 struct AimlGLTexture {
     GLuint id;
-    int width;
-    int height;
+    int32_t width;
+    int32_t height;
     int32_t    channels;
 };
 
@@ -214,8 +214,8 @@ struct AimlUIState {
     GLint u_image_mode;
 
     /* Window */
-    int win_w;
-    int win_h;
+    int32_t win_w;
+    int32_t win_h;
     float dpi;
 
     /* Draw list */
@@ -266,8 +266,8 @@ struct AimlUIState {
         float by;
         float bw;
         float row_h;
-        int n_opts;
-        int current;
+        int32_t n_opts;
+        int32_t current;
         std::vector<std::string> opts;
         AimlUIStyle style;
         AimlUIFont* font;
@@ -763,9 +763,9 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
 
     f->scale = stbtt_ScaleForPixelHeight(&f->info, size_px);
 
-    int ascent{};
-    int descent{};
-    int line_gap{};
+    int32_t ascent{};
+    int32_t descent{};
+    int32_t line_gap{};
     stbtt_GetFontVMetrics(&f->info, &ascent, &descent, &line_gap);
     f->line_height = static_cast<float>((ascent - descent + line_gap)) * f->scale;
     f->ascent_px   = static_cast<float>(ascent) * f->scale;  /* baseline offset from top of line box */
@@ -1099,10 +1099,10 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
     if (g_ui != nullptr && !g_ui->grid_stack.empty()) {
         UiGridState& gs = g_ui->grid_stack.back();
 
-        const int c0 = col;
-        int c1 = col + colspan - 1;
-        const int r0 = row;
-        int r1 = row + rowspan - 1;
+        const int32_t c0 = col;
+        int32_t c1 = col + colspan - 1;
+        const int32_t r0 = row;
+        int32_t r1 = row + rowspan - 1;
         if (c1 >= gs.num_cols) { c1 = gs.num_cols - 1; }
         if (r1 >= gs.num_rows) { r1 = gs.num_rows - 1; }
 
@@ -1304,10 +1304,10 @@ int32_t aiml_ui_grid_cell_rect(int32_t col, int32_t row, int32_t colspan, int32_
                                 float* out_x, float* out_y, float* out_w, float* out_h) {
     if (g_ui == nullptr || g_ui->grid_stack.empty()) { return -1; }
     UiGridState& gs = g_ui->grid_stack.back();
-    const int c0 = col;
-    int c1 = col + colspan - 1;
-    const int r0 = row;
-    int r1 = row + rowspan - 1;
+    const int32_t c0 = col;
+    int32_t c1 = col + colspan - 1;
+    const int32_t r0 = row;
+    int32_t r1 = row + rowspan - 1;
     if (c1 >= gs.num_cols) { c1 = gs.num_cols - 1; }
     if (r1 >= gs.num_rows) { r1 = gs.num_rows - 1; }
     if (out_x != nullptr) { *out_x = gs.col_offsets[c0]; }
@@ -1876,7 +1876,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
             opts.emplace_back(sl->data[i] != nullptr ? sl->data[i] : "");
         }
     }
-    const int n_opts = static_cast<int>(opts.size());
+    const int32_t n_opts = static_cast<int>(opts.size());
     if (current < 0) { current = 0; }
     if (n_opts > 0 && current >= n_opts) { current = n_opts - 1; }
     const char* const cur_label = n_opts > 0 ? opts[current].c_str() : "";
@@ -2054,8 +2054,8 @@ float aiml_ui_slider(const char* id, float value, float mn, float mx, void* pres
 
         /* Track — textured or pill-shaped SDF */
         const GLuint track_tex = (st != nullptr) ? st->track_tex : 0;
-        const int    track_tw  = (st != nullptr) ? st->track_w   : 0;
-        const int    track_th  = (st != nullptr) ? st->track_h   : 0;
+        const int32_t    track_tw  = (st != nullptr) ? st->track_w   : 0;
+        const int32_t    track_th  = (st != nullptr) ? st->track_h   : 0;
         float track_h{};
         float track_y{};
         if (track_tex != 0 && track_th > 0) {

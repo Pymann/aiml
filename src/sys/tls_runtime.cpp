@@ -326,8 +326,8 @@ extern "C" int32_t aiml_tls_send(void* sock, void* buf_ptr) {
     if (s->ssl == nullptr) { return -1; }
     AimlBuffer* const buf = static_cast<AimlBuffer*>(buf_ptr);
     if (buf->data == nullptr || buf->writeIndex <= 0) { return 0; }
-    int total = 0;
-    int remaining = buf->writeIndex;
+    int32_t total = 0;
+    int32_t remaining = buf->writeIndex;
     const char* ptr = buf->data;
     while (remaining > 0) {
         const int32_t n = SSL_write(s->ssl, ptr, remaining);
@@ -356,10 +356,10 @@ extern "C" int32_t aiml_tls_send_string(void* sock, const char* str) {
     if (sock == nullptr || str == nullptr) { return -1; }
     AimlTlsSocket* const s = to_tls(sock);
     if (s->ssl == nullptr) { return -1; }
-    const int len = static_cast<int>(std::strlen(str));
+    const int32_t len = static_cast<int>(std::strlen(str));
     if (len == 0) { return 0; }
-    int total = 0;
-    int remaining = len;
+    int32_t total = 0;
+    int32_t remaining = len;
     const char* ptr = str;
     while (remaining > 0) {
         const int32_t n = SSL_write(s->ssl, ptr, remaining);

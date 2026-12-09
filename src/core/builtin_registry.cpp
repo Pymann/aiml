@@ -11455,7 +11455,7 @@ void registerBuiltins(CompilerContext& ctx) {
             for (int32_t j = 0; j < 5; ++j) {
                 a[j] = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[j].get())));
             }
-            for (int j : {1, 3, 4}) {
+            for (int32_t j : {1, 3, 4}) {
                 if (a[j]->getType() != i32) { a[j] = ctx.builder.CreateIntCast(a[j], i32, true); }
             }
             static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_prefab_tree_row",

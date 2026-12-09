@@ -152,7 +152,7 @@ static AimlGltfBuffer* accessor_to_u16_buf(const cgltf_accessor* acc) {
         /* Read as uint (cgltf normalises) then truncate to u16 */
         uint32_t tmp[4] = {};
         if (!cgltf_accessor_read_uint(acc, i, tmp, static_cast<cgltf_size>(num_comp))) { memset(tmp, 0, sizeof(tmp)); }
-        for (int c = 0; c < num_comp; ++c) {
+        for (int32_t c = 0; c < num_comp; ++c) {
             dst[i * num_comp + c] = static_cast<uint16_t>(tmp[c]);
         }
     }
@@ -732,10 +732,10 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
         ci->buffer_view->buffer->data != nullptr) {
         const uint8_t* const raw  = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
                               + ci->buffer_view->offset;
-        const int len             = static_cast<int>(ci->buffer_view->size);
-        int w = 0;
-        int h = 0;
-        int ch = 0;
+        const int32_t len             = static_cast<int>(ci->buffer_view->size);
+        int32_t w = 0;
+        int32_t h = 0;
+        int32_t ch = 0;
         // glTF images are top-down.  Say so: stb's flip flag is global, and
         // whoever decoded last may have left it set (see gl_runtime).
         stbi_set_flip_vertically_on_load(0);
@@ -750,9 +750,9 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
 
     /* Case 2: URI file path */
     if (ci->uri != nullptr) {
-        int w = 0;
-        int h = 0;
-        int ch = 0;
+        int32_t w = 0;
+        int32_t h = 0;
+        int32_t ch = 0;
         stbi_set_flip_vertically_on_load(0);
         stbi_uc* const px = stbi_load(ci->uri, &w, &h, &ch, 4);
         if (px == nullptr) { return make_empty_buffer(); }
@@ -773,15 +773,15 @@ int32_t aiml_gltf_img_width(void* img) {
     if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
         const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
                              + ci->buffer_view->offset;
-        int w = 0;
-        int h = 0;
-        int ch = 0;
+        int32_t w = 0;
+        int32_t h = 0;
+        int32_t ch = 0;
         return (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? w : 0;
     }
     if (ci->uri != nullptr) {
-        int w = 0;
-        int h = 0;
-        int ch = 0;
+        int32_t w = 0;
+        int32_t h = 0;
+        int32_t ch = 0;
         return (stbi_info(ci->uri, &w, &h, &ch) != 0) ? w : 0;
     }
     return 0;
@@ -794,15 +794,15 @@ int32_t aiml_gltf_img_height(void* img) {
     if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
         const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
                              + ci->buffer_view->offset;
-        int w = 0;
-        int h = 0;
-        int ch = 0;
+        int32_t w = 0;
+        int32_t h = 0;
+        int32_t ch = 0;
         return (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? h : 0;
     }
     if (ci->uri != nullptr) {
-        int w = 0;
-        int h = 0;
-        int ch = 0;
+        int32_t w = 0;
+        int32_t h = 0;
+        int32_t ch = 0;
         return (stbi_info(ci->uri, &w, &h, &ch) != 0) ? h : 0;
     }
     return 0;
@@ -813,9 +813,9 @@ void* aiml_gltf_img_to_gl_texture(void* img) {
     if (ref == nullptr || ref->ptr == nullptr) { return nullptr; }
 
     cgltf_image* const ci = ref->ptr;
-    int w = 0;
-    int h = 0;
-    int ch = 0;
+    int32_t w = 0;
+    int32_t h = 0;
+    int32_t ch = 0;
     stbi_uc* px = nullptr;
 
     // Top-down, like every glTF image -- not whatever the last decoder left
@@ -915,8 +915,8 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     const float f = (tb > ta) ? (t - ta) / (tb - ta) : 0.F;
     if (path == cgltf_animation_path_type_rotation && nc == 4) {
         double dot = 0.0;
-        for (int c = 0; c < 4; ++c) { dot += static_cast<double>(va[c]) * vb[c]; }
-        if (dot < 0.0) { for (int c = 0; c < 4; ++c) { vb[c] = -vb[c]; } dot = -dot; }
+        for (int32_t c = 0; c < 4; ++c) { dot += static_cast<double>(va[c]) * vb[c]; }
+        if (dot < 0.0) { for (int32_t c = 0; c < 4; ++c) { vb[c] = -vb[c]; } dot = -dot; }
         double wa = 1.0 - f;
         double wb = f;
         if (dot < 0.9995) {

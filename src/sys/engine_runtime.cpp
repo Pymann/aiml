@@ -212,8 +212,8 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 
     /* Initial viewport matches actual framebuffer (may differ from window size on HiDPI) */
     {
-        int fbw{};
-        int fbh{};
+        int32_t fbw{};
+        int32_t fbh{};
         glfwGetFramebufferSize(glfw, &fbw, &fbh);
         glViewport(0, 0, fbw, fbh);
     }

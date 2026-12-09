@@ -287,7 +287,7 @@ std::string text(const unsigned char* field, size_t len) {
 bool checksum_ok(const unsigned char* h) {
     const uint64_t want = number(h + 148, 8);
     uint64_t sum = 0;
-    for (int i = 0; i < 512; ++i) { sum += (i >= 148 && i < 156) ? ' ' : h[i]; }
+    for (int32_t i = 0; i < 512; ++i) { sum += (i >= 148 && i < 156) ? ' ' : h[i]; }
     return sum == want;
 }
 

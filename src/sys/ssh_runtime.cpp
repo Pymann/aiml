@@ -134,9 +134,9 @@ std::string take(std::string& from, int32_t max_bytes) {
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
     if (chan == nullptr || cmd == nullptr) { return; }
-    int in_p[2]{};
-    int out_p[2]{};
-    int err_p[2]{};
+    int32_t in_p[2]{};
+    int32_t out_p[2]{};
+    int32_t err_p[2]{};
     if (pipe(in_p) != 0 || pipe(out_p) != 0 || pipe(err_p) != 0) { return; }
 
     const pid_t pid = fork();
@@ -492,7 +492,7 @@ extern "C" int32_t aiml_ssh_ch_exit_code(void* c) {
     for (int32_t i = 0; i < 250; i++) {
         if (ch->status >= 0) { break; }
         pump(ch, 20);
-        const int st = ssh_channel_get_exit_status(ch->c);
+        const int32_t st = ssh_channel_get_exit_status(ch->c);
         if (trace_on() && (i % 25) == 0) {
             fprintf(stderr, "[ssh-cli] exit_code try %d: st=%d eof=%d\n", i, st, static_cast<int>(ch->eof_seen));
         }

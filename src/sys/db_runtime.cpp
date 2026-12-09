@@ -907,7 +907,7 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
     if (s->column_layout) {
         if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return -1; }
         const uint8_t* const src = static_cast<const uint8_t*>(elem);
-        for (int i = 0; i < s->n_fields; i++) {
+        for (int32_t i = 0; i < s->n_fields; i++) {
             memcpy(s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
                    src + s->col_field_offsets[i], static_cast<size_t>(s->col_field_sizes[i]));
         }

@@ -97,8 +97,8 @@ struct AimlUIFont {
     float   line_height;
     float   ascent_px;
     float   scale;
-    int atlas_w;
-    int atlas_h;
+    int32_t atlas_w;
+    int32_t atlas_h;
     float   baked_size_px;     /* size passed to stbtt_BakeFontBitmap */
 };
 
@@ -5761,10 +5761,10 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
  * endpoints (resolved live from both instances). */
 static void render_one_connector(AimlConnector* c) {
     if (c->visible && !(c->from == nullptr) && !(c->to == nullptr)) {
-        int tf=0;
-        int mf=0;
-        int tt=0;
-        int mt=0;
+        int32_t tf=0;
+        int32_t mf=0;
+        int32_t tt=0;
+        int32_t mt=0;
         connector_count_for(c->from, tf, mf, c);
         connector_count_for(c->to,   tt, mt, c);
         float fbx{}, fby{}, fbw{}, fbh{}; inst_bounds(c->from, fbx, fby, fbw, fbh);
@@ -5997,10 +5997,10 @@ static void render_dropdown_popups(void) {
                 const int32_t MAX_VIS = 10;
                 /* Clamp scroll_offset to the valid range, so that visible always
                  * fills MIN(n_opts, MAX_VIS) rows (no empty rows at the end). */
-                int max_scroll = n_opts - MAX_VIS; if (max_scroll < 0) { max_scroll = 0; }
+                int32_t max_scroll = n_opts - MAX_VIS; if (max_scroll < 0) { max_scroll = 0; }
                 if (ch.scroll_offset > max_scroll) { ch.scroll_offset = max_scroll; }
                 if (ch.scroll_offset < 0) { ch.scroll_offset = 0; }
-                const int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
+                const int32_t visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
                 const float row_h = bh;
                 float popup_x{};
                 float popup_y{};
@@ -6323,13 +6323,13 @@ static void tb_move_rows(PrefabChild& ch, const char* key, bool shift_h, int32_t
     if (klines.empty()) { return; }
     const int32_t rows = static_cast<int>(ksp.size());
     int32_t cur_row = 0;
-    for (int r = 0; r < rows; ++r) {
+    for (int32_t r = 0; r < rows; ++r) {
         if (ch.cursor_pos >= ksp[static_cast<size_t>(r)].first) { cur_row = r; }
     }
     int32_t col = ch.cursor_pos - ksp[static_cast<size_t>(cur_row)].first;
     if (col < 0) { col = 0; }
-    const int vis  = ch.tb_visible > 0 ? ch.tb_visible : 1;
-    const int step = (strcmp(key, "Up") == 0) ? -1
+    const int32_t vis  = ch.tb_visible > 0 ? ch.tb_visible : 1;
+    const int32_t step = (strcmp(key, "Up") == 0) ? -1
              : (strcmp(key, "Down") == 0) ? 1
              : (strcmp(key, "PageUp") == 0) ? -vis : vis;
     int32_t want = cur_row + step;
@@ -6995,7 +6995,7 @@ void aiml_prefab_update_hover(float mx, float my) {
                         return idx_from_x(x);
                     }
                     int32_t r = 0;
-                    for (int k = 0; k < rows; ++k) {
+                    for (int32_t k = 0; k < rows; ++k) {
                         if (y >= ch.tb_row_y[static_cast<size_t>(k)]) { r = k; }
                     }
                     if (y < ch.tb_row_y[0]) { r = 0; }
@@ -7200,9 +7200,9 @@ void aiml_prefab_update_hover(float mx, float my) {
 
                 /* Scrollable text area: wheel over it + drag the thumb.  Line
                  * counts come from the render pass (tb_total / tb_visible). */
-                const int total = ch.tb_total;
-                const int visible = ch.tb_visible;
-                const int max_off = total > visible ? total - visible : 0;
+                const int32_t total = ch.tb_total;
+                const int32_t visible = ch.tb_visible;
+                const int32_t max_off = total > visible ? total - visible : 0;
                 if (max_off > 0) {
                     const float scx = (ch.width  > 0.0F) ? bw / ch.width  : 1.0F;
                     const float scy = (ch.height > 0.0F) ? bh / ch.height : 1.0F;
@@ -7942,7 +7942,7 @@ static bool prefab_drag_pick_at(float px, float py) {
      * a dialog for the card beneath. */
     bool mod_found = false;
     const int32_t mod_z = modal_block_z(px, py, mod_found);
-    for (int i = static_cast<int>(g_scene->instances.size()) - 1; i >= 0; i--) {
+    for (int32_t i = static_cast<int>(g_scene->instances.size()) - 1; i >= 0; i--) {
         auto* const inst = g_scene->instances[i];
         if (!inst->visible || !inst->draggable) { continue; }
         if (inst->pending_delete) { continue; }

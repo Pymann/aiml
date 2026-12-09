@@ -121,8 +121,8 @@ struct AimlGLFramebuffer {
     GLuint fbo;
     GLuint color_tex;
     GLuint depth_rbo;
-    int w;
-    int h;
+    int32_t w;
+    int32_t h;
     GLenum format = GL_RGBA8;
     bool   has_depth = true;
 };
@@ -694,8 +694,8 @@ void* aiml_gl_load_texture(const char* path) {
     glBindTexture(GL_TEXTURE_2D, 0);
     return t;
 #else
-    int w = 0;
-    int h = 0;
+    int32_t w = 0;
+    int32_t h = 0;
     uint8_t* px = nullptr;
     if (is_webp) {
         px = WebPDecodeRGBA(bytes.data(), static_cast<size_t>(flen), &w, &h);   // top-down
@@ -1473,8 +1473,8 @@ static void read_target_size(int32_t* w, int32_t* h) {
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
 #ifndef AIML_WASM_BUILD
     if (rfb == 0) {
-        int fw = 0;
-        int fh = 0;
+        int32_t fw = 0;
+        int32_t fh = 0;
         if (void* const win = glfwGetCurrentContext(); win != nullptr) { glfwGetFramebufferSize(win, &fw, &fh); }
         *w = fw; *h = fh;
         return;

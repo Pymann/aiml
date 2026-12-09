@@ -687,9 +687,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             }
         }
     };
-    int total = 0;
-    int reached = 0;
-    int dead = 0;
+    int32_t total = 0;
+    int32_t reached = 0;
+    int32_t dead = 0;
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
         ++total;
@@ -868,9 +868,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     }
 
     // ── Interaction summary: buttons and drag-and-drop across the build ──
-    int btnTotal = 0;
-    int btnUnwired = 0;
-    int dragPrefabs = 0;
+    int32_t btnTotal = 0;
+    int32_t btnUnwired = 0;
+    int32_t dragPrefabs = 0;
     std::vector<std::string> unwired;   // "Prefab.button" never polled anywhere
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }

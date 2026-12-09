@@ -514,7 +514,7 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
         struct in_addr ip{};
         if (inet_pton(AF_INET, e.substr(0, slash).c_str(), &net) != 1) { return false; }
         if (inet_pton(AF_INET, h.c_str(), &ip) != 1) { return false; }
-        const int bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
+        const int32_t bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
         const uint32_t mask = bits == 0 ? 0U : ~0U << (32 - bits);
         return (ntohl(net.s_addr) & mask) == (ntohl(ip.s_addr) & mask);
     }
@@ -2319,8 +2319,8 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
     if (wildcard) {
         fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (fd >= 0) {
-            int yes = 1;
-            int no = 0;
+            int32_t yes = 1;
+            int32_t no = 0;
             static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
             static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};

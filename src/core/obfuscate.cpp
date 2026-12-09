@@ -167,7 +167,7 @@ static std::vector<llvm::Value*> runtimePool(llvm::Function& F, llvm::IRBuilder<
     std::vector<llvm::Value*> pool;
     for (auto& a : F.args()) {
         if (a.getType()->isIntegerTy()) {
-            const unsigned bw = a.getType()->getIntegerBitWidth();
+            const uint32_t bw = a.getType()->getIntegerBitWidth();
             if (bw == 64) { pool.push_back(&a); }
             else if (bw >= 8 && bw < 64) { pool.push_back(b.CreateZExt(&a, i64)); }
         }
