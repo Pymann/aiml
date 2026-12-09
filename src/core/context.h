@@ -915,9 +915,12 @@ namespace AIML {
                 return loc + ": ";
             }
         }
-        // Fall back to currentLine from visitStatement
+        // Fall back to currentLine from visitStatement — include the column too
+        // (spec/49 F49-100), so a diagnostic on a node without a YAML Mark still
+        // names file:line:col instead of file:line.
         if (currentLine > 0) {
             loc += ":" + std::to_string(currentLine);
+            if (currentColumn > 0) { loc += ":" + std::to_string(currentColumn); }
             return loc + ": ";
         }
         if (!currentFunctionName.empty()) {

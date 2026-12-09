@@ -72,3 +72,19 @@ Pick a call site, read the two shapes above, apply the fix, rebuild, re-run — 
 site drops out of the list. The suite's `strict/` probes pin individual messages
 to their exact `# <<HERE` line/column; this audit is the breadth complement that
 keeps the whole corpus honest.
+
+## Update — central column fixes landed
+
+Two central changes now give the column to the bulk of the col==0 findings without
+touching each call site:
+
+- `CompilerContext::currentColumn`, set per statement next to `currentLine`, and emitted
+  by the no-argument `fmtLoc()` — covers the ~205 no-arg diagnostics.
+- the 1-arg `fmtLoc(node)` fallback (node without a YAML Mark) now also appends
+  `currentColumn` — covers the single-arg sites that fell back to a column-less line.
+
+Plus the per-site fixes already landed: enum-unused (456) and the string-switch lint (34,
+which also cleared its 16 line==EOF cases). Remaining: a small set of single-arg
+`fmtLoc(X->sourceNode)` whose node carries neither a Mark nor a usable currentLine at the
+time of the finding — convert those to the 3-arg `fmtLoc(node, X->sourceLine, X->sourceColumn)`
+form, per the pattern above. Re-run `audit_locations.sh` against a built aiml to confirm.
