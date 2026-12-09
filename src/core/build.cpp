@@ -1168,7 +1168,9 @@ void checkPins(const Config& c) {
             if (reason.empty() && found.empty()) { reason = "installed without a version"; }
         }
         std::vector<unsigned long> v;
-        if (reason.empty() && !parseVersion(found, v)) { reason = "not a released version"; }
+        if (reason.empty()) {
+            if (!parseVersion(found, v)) { reason = "not a released version"; }
+        }
         if (reason.empty() && admits(pin, v)) { continue; }
         std::cerr << "aiml: version-mismatch " << pin.kind << " " << pin.name << " "
                   << (found.empty() ? "none" : found) << " not in " << showPin(pin) << " ("
@@ -1216,7 +1218,9 @@ bool upToDate(const fs::path& src, const fs::path& obj, const Config& c) {
     if (!have) { return false; }
     if (mtime(src, e) > objT || !e) { return false; }
     if (mtime(c.file, e) > objT && e) { return false; }
-    if (c.compiler.find('/') != std::string::npos && mtime(c.compiler, e) > objT && e) { return false; }
+    if (c.compiler.find('/') != std::string::npos) {
+        if (mtime(c.compiler, e) > objT && e) { return false; }
+    }
     fs::path d = obj;
     d.replace_extension(".d");
     std::error_code ec;

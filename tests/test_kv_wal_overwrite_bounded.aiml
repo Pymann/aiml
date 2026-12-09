@@ -1,0 +1,108 @@
+# SPEC: 31_db_integration §6.3
+# Repro: a persistent Kv whose keys are overwritten over and over must not grow
+# its WAL without bound.
+#
+# Observed in the 9rooms game server (load test 2026-12-09): every match state
+# change does get_copy -> mutate -> set on the same key of a typed
+# `Kv<string:MatchSession>`.  The WAL is append-only and was never compacted
+# while the process ran, so matches.kvwal grew by ~13 MB per minute with 16
+# matches -- the file AND, because it is mmap'd, the resident set of the server.
+# With only a handful of live keys the WAL is almost entirely dead records.
+#
+# This test writes ~48 MB of overwrites on 8 keys (live data: ~48 KB) into a
+# typed and into a string Kv.  Without compaction each file ends up >= 64 MB
+# (16 MB reserve, doubled three times).  With compaction on grow the file never
+# has to leave its 16 MB reserve.
+#
+# Expected exit code: 0
+
+- model:
+    name: WalBoundState
+    fields:
+      - [state_id, string]
+      - [turn,    i32]
+      - [payload, string]
+      - [log,     list<string>]
+
+- def:
+    name: fill_payload
+    args: [[count, i32]]
+    return: string
+    body:
+      - decl: [out, string, ""]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, count] }
+          body:
+            - set: [out, "${out}0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]
+            - set: [idx, { +: [idx, 1] }]
+      - return: out
+
+- call: [io.remove_all, "/tmp/aiml_wal_bound_test/"]
+- call: [io.write_file, "/tmp/aiml_wal_bound_test/.keep", ""]
+
+- decl: [typed_kv, Kv<string:WalBoundState>, { call: [db.open_kv, "wal_bound_typed", {persist: true, path: "/tmp/aiml_wal_bound_test/"}] }]
+- decl: [str_kv, Kv<string:string>, { call: [db.open_kv, "wal_bound_str", {persist: true, path: "/tmp/aiml_wal_bound_test/"}] }]
+
+# ~6 KB per value, 8 keys.
+- decl: [blob, string, { call: [fill_payload, 96] }]
+- decl: [round, i32, 0]
+- while:
+    condition: { lt: [round, 1000] }
+    body:
+      - decl: [slot, i32, 0]
+      - while:
+          condition: { lt: [slot, 8] }
+          body:
+            - decl: [key, string, "match-${slot}"]
+            - decl: [state, WalBoundState]
+            - set: [state.state_id, key]
+            - set: [state.turn, round]
+            - set: [state.payload, "${blob}"]
+            - call: [state.log.push, "turn ${round}"]
+            - call: [typed_kv.set, key, state]
+            - call: [str_kv.set, key, "${round}:${blob}"]
+            - set: [slot, { +: [slot, 1] }]
+      - set: [round, { +: [round, 1] }]
+
+# Content must survive the compactions.
+- decl: [back, WalBoundState, { call: [typed_kv.get_copy, "match-5"] }]
+- if:
+    condition: { '||': [{ neq: [back.turn, 999] }, { neq: [back.state_id, "match-5"] }] }
+    then:
+      - print: ["FAIL: typed value after overwrites: id='${back.state_id}' turn=${back.turn}"]
+      - call: [sys.exit, 1]
+- if:
+    condition: { neq: [back.payload.len, blob.len] }
+    then:
+      - print: ["FAIL: typed payload length ${back.payload.len}, expected ${blob.len}"]
+      - call: [sys.exit, 1]
+- decl: [sval, string, { call: [str_kv.get, "match-3"] }]
+- if:
+    condition: { neq: [sval, "999:${blob}"] }
+    then:
+      - print: ["FAIL: string value after overwrites has length ${sval.len}"]
+      - call: [sys.exit, 1]
+- if:
+    condition: { neq: [typed_kv.len, 8] }
+    then:
+      - print: ["FAIL: typed len=${typed_kv.len}, expected 8"]
+      - call: [sys.exit, 1]
+
+# The bound: the WAL never has to leave its initial 16 MB reserve.
+- decl: [typed_size, i64, { call: [io.file_size, "/tmp/aiml_wal_bound_test/wal_bound_typed.kvwal"] }]
+- decl: [str_size, i64, { call: [io.file_size, "/tmp/aiml_wal_bound_test/wal_bound_str.kvwal"] }]
+- print: ["typed WAL ${typed_size} bytes, string WAL ${str_size} bytes"]
+- decl: [limit, i64, 16777216]
+- if:
+    condition: { '||': [{ gt: [typed_size, limit] }, { gt: [str_size, limit] }] }
+    then:
+      - print: ["FAIL: WAL grew past its reserve although almost all records are dead"]
+      - call: [sys.exit, 1]
+- if:
+    condition: { eq: [{ call: [io.exists, "/tmp/aiml_wal_bound_test/wal_bound_typed.kvwal.compact"] }, 1] }
+    then:
+      - print: ["FAIL: orphan .compact file left behind"]
+      - call: [sys.exit, 1]
+
+- print: ["PASS test_kv_wal_overwrite_bounded"]

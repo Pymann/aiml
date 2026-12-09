@@ -861,6 +861,37 @@ start of the next checkpoint.
 > are **invalid** afterwards (the underlying mmap is replaced). Re-fetch
 > them via `kv.get` after the checkpoint.
 
+#### 6.3.1 Compaction on grow (automatic)
+
+The WAL is append-only: every `set` of an existing key and every `delete`
+leaves dead bytes behind.  A process that keeps overwriting a few keys — a game
+server saving its match states on every move — grows its WAL, and with it the
+**resident set** (the WAL is mmap'd), without bound until somebody calls
+`db.checkpoint`.  Measured in 9rooms (2026-12-09): 16 matches, ~13 MB per minute,
+`matches.kvwal` at 128 MB after ten minutes with well under 1 MB of live data.
+
+Therefore every persistent Kv compacts itself:
+
+- **When:** a `set` / `set_blob` / `delete` whose record does not fit into the
+  current mapping (the moment `kv_mmap_grow` would run) **and** the live records
+  plus the new one take at most **half** of what is in the WAL.
+- **What:** exactly the rewrite of `kv.checkpoint` (§6.3: temp file, `fsync`,
+  atomic `rename`, dump and secondary indexes rewritten), then the record is
+  appended to the fresh WAL.  If less than half is dead, the mapping grows as
+  before.
+- **Cost:** a compaction copies the live bytes, which by the rule are at most the
+  dead bytes written since the previous one — amortised O(1) per written byte.
+- **Pointers:** it happens only where a grow may already move the mapping
+  (`mremap(MREMAP_MAYMOVE)`, table in §6.7), so no `kv.get` pointer that was
+  valid across a `set` before becomes invalid now.  A key or value passed to the
+  write that points into the old mapping is copied first.
+
+Test: `tests/test_kv_wal_overwrite_bounded.aiml` (8 keys overwritten 1000 times,
+~48 MB written per store, the WAL stays in its 16 MB reserve).
+
+`db.auto_checkpoint` (the example above) is not implemented; the compaction on
+grow makes it unnecessary for bounding a WAL.
+
 ### 6.4 Storage Root — `db.set_path` and `AIONDB_PATH`
 
 Until 2026-04-30 AionDB used a fixed default `./aiondb/` relative to the
@@ -1011,7 +1042,7 @@ storage class:
 
 | Mode | Source | Invalidated by |
 |---|---|---|
-| **Blob / Fixed (persistent)** | mmap'd WAL | `kv.checkpoint` / `kv.clear` / `kv.set` *only if it triggers `mremap`-grow* |
+| **Blob / Fixed (persistent)** | mmap'd WAL | `kv.checkpoint` / `kv.clear` / `kv.set` / `kv.delete` *only if it triggers `mremap`-grow or the compaction on grow (§6.3.1)* |
 | **String (persistent)** | mmap'd WAL (with `\0` terminator) | same as above |
 | **Typed (persistent)** | `decoded_cache[key]` | `kv.set(key,_) / kv.delete(key) / kv.evict / kv.clear / kv.checkpoint`, **plus LRU eviction** when cache > 1024 entries |
 | **Any mode (non-persistent)** | `kv->map[key]` (typed: `decoded_cache[key]`) | `kv.set(key,_) / kv.delete(key) / kv.clear / kv.evict` |
@@ -1029,7 +1060,7 @@ replaces and frees the slot. See §6.7.1.
   points to the latest. Pointers from earlier `kv.get` calls remain
   valid until the entire mmap is replaced (`checkpoint` / `clear`) or
   the file grows (`mremap-grow`, only when total writes exceed the
-  initial 16 MB reserve).
+  initial 16 MB reserve) or compacts itself in its place (§6.3.1).
 - **Typed pointers can be invalidated by `kv.get` on other keys**
   (LRU eviction when more than 1024 distinct typed entries are read).
   For typical workloads this is harmless; for >1024 simultaneously held

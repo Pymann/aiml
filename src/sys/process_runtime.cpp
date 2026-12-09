@@ -268,7 +268,9 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
                 if (err_abs == out_abs) { if (dup2(1, 2) < 0) { _exit(127); } }
                 else { const int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { if (dup2(efd, 2) < 0) { _exit(127); } if (efd > 2) { static_cast<void>(close(efd)); } } }
             }
-            if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
+            if (!cwd.empty()) {
+                if (chdir(cwd.c_str()) != 0) { _exit(127); }
+            }
             static_cast<void>(execve(prog.c_str(), cargv.data(), envp));
             _exit(127);
         }

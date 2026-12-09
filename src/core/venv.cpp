@@ -183,7 +183,9 @@ fs::path cacheRoot() {
 int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
             const std::vector<std::string>& envAdd, std::string* out) {
     int32_t fds[2] = {-1, -1};
-    if (out != nullptr && pipe(fds) != 0) { return -1; }
+    if (out != nullptr) {
+        if (pipe(fds) != 0) { return -1; }
+    }
     const pid_t pid = fork();
     if (pid < 0) {
         if (out != nullptr) { static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
@@ -192,7 +194,9 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
     if (pid == 0) {
         // Without the redirect the child's output would not reach the caller: give up.
         if (out != nullptr) { if (dup2(fds[1], 1) < 0) { _exit(127); } static_cast<void>(close(fds[0])); static_cast<void>(close(fds[1])); }
-        if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
+        if (!cwd.empty()) {
+            if (chdir(cwd.c_str()) != 0) { _exit(127); }
+        }
         for (const std::string& kv : envAdd) {
             const size_t eq = kv.find('=');
             if (eq != std::string::npos) {
@@ -1128,7 +1132,9 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
 std::string jsonField(const fs::path& file, const char* key) {
     try {
         YAML::Node doc = YAML::LoadFile(file.string());
-        if (doc[key] && doc[key].IsScalar()) { return doc[key].as<std::string>(); }
+        if (doc[key]) {
+            if (doc[key].IsScalar()) { return doc[key].as<std::string>(); }
+        }
     } catch (const std::exception&) {}
     return "";
 }
@@ -1137,8 +1143,12 @@ std::string jsonField(const fs::path& file, const char* key) {
 std::string kontorMessage(const std::string& body) {
     try {
         YAML::Node doc = YAML::Load(body);
-        if (doc.IsMap() && doc["error"] && doc["error"].IsScalar()) { return doc["error"].as<std::string>(); }
-        if (doc.IsMap() && doc["message"] && doc["message"].IsScalar()) { return doc["message"].as<std::string>(); }
+        if (doc.IsMap() && doc["error"]) {
+            if (doc["error"].IsScalar()) { return doc["error"].as<std::string>(); }
+        }
+        if (doc.IsMap() && doc["message"]) {
+            if (doc["message"].IsScalar()) { return doc["message"].as<std::string>(); }
+        }
     } catch (const std::exception&) {}
     return body.size() > 200 ? body.substr(0, 200) + "…" : body;
 }
@@ -2507,7 +2517,9 @@ int32_t createVenv(const fs::path& root, const std::string& runtimeArg) {
         return fail(err);
     }
     fs::path table = tableFile(root);
-    if (!fs::exists(table, ec) && !writeText(table, "{\"packages\": {}}\n", err)) { return fail(err); }
+    if (!fs::exists(table, ec)) {
+        if (!writeText(table, "{\"packages\": {}}\n", err)) { return fail(err); }
+    }
     // F68-139: the built-in libraries of the runtime we take come along, as @<name>.
     if (!placeBuiltinLibs(runtime.parent_path(), root, firstLine(stamp), err)) { return fail(err); }
     if (!writeText(root / "env", envText(root.string()), err)) { return fail(err); }

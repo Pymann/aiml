@@ -400,7 +400,9 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     bool ok = true;
     while (true) {
         const size_t got = std::fread(buf.data(), 1, buf.size(), in);
-        if (got > 0 && std::fwrite(buf.data(), 1, got, out) != got) { ok = false; break; }
+        if (got > 0) {
+            if (std::fwrite(buf.data(), 1, got, out) != got) { ok = false; break; }
+        }
         total += static_cast<int64_t>(got);
         if (got < buf.size()) { if (std::ferror(in) != 0) { ok = false; } break; }
     }

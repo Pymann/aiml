@@ -66,7 +66,9 @@ public:
     ~FileInput() override { if (f_ != nullptr) { static_cast<void>(fclose(f_)); } }
     long read(unsigned char* buf, size_t n) override {
         size_t got = fread(buf, 1, n, f_);
-        if (got == 0 && ferror(f_) != 0) { return -1; }
+        if (got == 0) {
+            if (ferror(f_) != 0) { return -1; }
+        }
         return static_cast<long>(got);
     }
 private:
@@ -107,7 +109,9 @@ public:
         z_.avail_out = static_cast<uInt>(n);
         while (z_.avail_out == n) {
             if (done_) { return 0; }
-            if (pos_ >= len_ && !refill()) { return -1; }           // truncated
+            if (pos_ >= len_) {
+                if (!refill()) { return -1; } // truncated
+            }
             z_.next_in = in_.data() + pos_;
             z_.avail_in = static_cast<uInt>((len_ - pos_));
             int32_t rc = inflate(&z_, Z_NO_FLUSH);
@@ -145,7 +149,9 @@ public:
         while (s_.avail_out == n) {
             if (done_) { return 0; }
             lzma_action action = LZMA_RUN;
-            if (pos_ >= len_ && !refill()) { action = LZMA_FINISH; }
+            if (pos_ >= len_) {
+                if (!refill()) { action = LZMA_FINISH; }
+            }
             s_.next_in = in_.data() + pos_;
             s_.avail_in = action == LZMA_FINISH ? 0 : len_ - pos_;
             lzma_ret rc = lzma_code(&s_, action);
@@ -174,7 +180,9 @@ public:
         if (d_ == nullptr) { return -1; }
         ZSTD_outBuffer out = {buf, n, 0};
         while (out.pos == 0) {
-            if (pos_ >= len_ && !refill()) { return last_ == 0 ? 0 : -1; }   // mid-frame end = truncated
+            if (pos_ >= len_) {
+                if (!refill()) { return last_ == 0 ? 0 : -1; } // mid-frame end = truncated
+            }
             ZSTD_inBuffer in = {in_.data() + pos_, len_ - pos_, 0};
             last_ = ZSTD_decompressStream(d_, &out, &in);
             pos_ += in.pos;
@@ -351,7 +359,9 @@ private:
     bool read_data(uint64_t size, std::string& out) {
         if (size > (64U << 20)) { return false; }             // a header record, not file data
         out.resize(static_cast<size_t>(size));
-        if (size != 0 && !in_.read_full(reinterpret_cast<unsigned char*>(&out[0]), static_cast<size_t>(size))) { return false; }
+        if (size != 0) {
+            if (!in_.read_full(reinterpret_cast<unsigned char*>(&out[0]), static_cast<size_t>(size))) { return false; }
+        }
         return in_.skip((512 - size % 512) % 512);
     }
 
@@ -402,7 +412,9 @@ private:
                     if (fstatat(parent, leaf, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(st.st_mode)) { rc = kUnsafe; }
                     else { dirs_.push_back({name, mode, mtime}); }
                 }
-                if (rc == kOk && !in_.skip(padded)) { rc = kCorrupt; }
+                if (rc == kOk) {
+                    if (!in_.skip(padded)) { rc = kCorrupt; }
+                }
                 break;
             case '2':
                 clear_slot(parent, leaf);
@@ -411,7 +423,9 @@ private:
                     struct timespec times[2] = {{0, UTIME_OMIT}, mtime};
                     static_cast<void>(utimensat(parent, leaf, times, AT_SYMLINK_NOFOLLOW));   // best effort, as tar
                 }
-                if (rc == kOk && !in_.skip(padded)) { rc = kCorrupt; }
+                if (rc == kOk) {
+                    if (!in_.skip(padded)) { rc = kCorrupt; }
+                }
                 break;
             case '1': {
                 std::vector<std::string> target;
@@ -421,7 +435,9 @@ private:
                 clear_slot(parent, leaf);
                 if (linkat(tparent, target.back().c_str(), parent, leaf, 0) != 0) { rc = kWrite; }
                 static_cast<void>(close(tparent));
-                if (rc == kOk && !in_.skip(padded)) { rc = kCorrupt; }
+                if (rc == kOk) {
+                    if (!in_.skip(padded)) { rc = kCorrupt; }
+                }
                 break;
             }
             default:                                        // devices, FIFOs, unknown: skipped
@@ -456,7 +472,9 @@ private:
             static_cast<void>(futimens(fd, times));
         }
         if (close(fd) != 0 && rc == kOk) { rc = kWrite; }
-        if (rc == kOk && !in_.skip(padded - size)) { rc = kCorrupt; }
+        if (rc == kOk) {
+            if (!in_.skip(padded - size)) { rc = kCorrupt; }
+        }
         return rc;
     }
 
@@ -524,8 +542,12 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             name = text(reinterpret_cast<const unsigned char*>(real.data()), n);
         } else if (name == "//") {                            // GNU long-name table
             long_names.assign(static_cast<size_t>(body), '\0');
-            if (body != 0 && !in.read_full(reinterpret_cast<unsigned char*>(&long_names[0]), static_cast<size_t>(body))) { rc = kCorrupt; break; }
-            if (((size & 1) != 0) && !in.skip(1)) { rc = kCorrupt; }
+            if (body != 0) {
+                if (!in.read_full(reinterpret_cast<unsigned char*>(&long_names[0]), static_cast<size_t>(body))) { rc = kCorrupt; break; }
+            }
+            if (((size & 1) != 0)) {
+                if (!in.skip(1)) { rc = kCorrupt; }
+            }
             continue;
         } else if (name == "/" || name == "/SYM64/") {        // symbol tables
             if (!in.skip(size + (size & 1))) { rc = kCorrupt; }
@@ -553,7 +575,9 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             left -= want;
         }
         if (close(fd) != 0 && rc == kOk) { rc = kWrite; }
-        if (rc == kOk && ((size & 1) != 0) && !in.skip(1)) { rc = kCorrupt; }
+        if (rc == kOk && ((size & 1) != 0)) {
+            if (!in.skip(1)) { rc = kCorrupt; }
+        }
     }
     static_cast<void>(close(root));
     return rc;

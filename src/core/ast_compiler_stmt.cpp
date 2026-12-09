@@ -426,7 +426,9 @@ void Compiler::finishCallArguments(CallExpr* call, const std::vector<IRValue*>& 
         for (const auto& frame : ctx.stmtTempStack) {
             if (std::find(frame.begin(), frame.end(), raw) != frame.end()) { stringTemp = true; }
         }
-        if (!stringTemp && consumeStatementTemp(ctx, raw, true)) { continue; }
+        if (!stringTemp) {
+            if (consumeStatementTemp(ctx, raw, true)) { continue; }
+        }
         auto type = ownedContainerCallType(call->args[i].get());
         if (!type.empty()) { releaseContainerHandle(raw, type); }
         type = ownedModelCallType(call->args[i].get());
