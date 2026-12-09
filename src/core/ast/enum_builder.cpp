@@ -148,6 +148,11 @@ std::unique_ptr<Node> EnumBuilder::finish() {
          else { pair.second = current; }
          current++;
     }
+    // Carry the block's source position (spec/49 F49-100) so diagnostics about this
+    // enum — e.g. the unused-enumerator warning raised in the whole-build pass, where
+    // the YAML Mark is gone — can still name its line and column.
+    enumNode->sourceLine = capturedLine;
+    enumNode->sourceColumn = capturedColumn;
     return std::move(enumNode);
 }
 
