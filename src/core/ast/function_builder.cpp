@@ -357,7 +357,7 @@ std::unique_ptr<Node> FunctionBuilder::finish() {
                   "Probably an orphaned '- def:' is left over here (e.g. after a refactor) (spec/07).");
     }
     // spec/65 F65-10: a gateway may only drop privileges.
-    aiml::clearance::checkGrants(func->level, func->grants, "def " + func->name);
+    static_cast<void>(aiml::clearance::checkGrants(func->level, func->grants, "def " + func->name));
     return std::move(func);
 }
 

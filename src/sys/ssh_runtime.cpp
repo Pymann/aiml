@@ -212,7 +212,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
                     const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
                     if (n <= 0) { break; }
                     if (i == 0) { ssh_channel_write(chan, buf, static_cast<uint32_t>(n)); }
-                    else        { ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n)); }
+                    else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
                 }
             }
             const int32_t code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;
@@ -226,7 +226,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
 
     if (child_in_open) { static_cast<void>(close(in_p[1])); }
     static_cast<void>(close(out_p[0])); static_cast<void>(close(err_p[0]));
-    ssh_channel_send_eof(chan);
+    static_cast<void>(ssh_channel_send_eof(chan));
     static_cast<void>(ssh_channel_close(chan));
 }
 
@@ -267,12 +267,12 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
                 const char* const p = ssh_message_auth_password(m);
                 if (u != nullptr && p != nullptr && srv->user == u && srv->pass == p) {
                     authed = true;
-                    ssh_message_auth_reply_success(m, 0);
+                    static_cast<void>(ssh_message_auth_reply_success(m, 0));
                     ssh_message_free(m);
                     continue;
                 }
             }
-            ssh_message_reply_default(m);   /* abgelehnt */
+            static_cast<void>(ssh_message_reply_default(m));   /* abgelehnt */
             ssh_message_free(m);
             continue;
         }
@@ -285,14 +285,14 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
         if (type == SSH_REQUEST_CHANNEL && sub == SSH_CHANNEL_REQUEST_EXEC && chan != nullptr) {
             const char* const cmd = ssh_message_channel_request_command(m);
             std::string copy = cmd != nullptr ? cmd : "";
-            ssh_message_channel_request_reply_success(m);
+            static_cast<void>(ssh_message_channel_request_reply_success(m));
             ssh_message_free(m);
             relay_command(chan, copy.c_str());
             ssh_channel_free(chan);
             chan = nullptr;
             continue;
         }
-        ssh_message_reply_default(m);
+        static_cast<void>(ssh_message_reply_default(m));
         ssh_message_free(m);
     }
     if (chan != nullptr) { ssh_channel_free(chan); }

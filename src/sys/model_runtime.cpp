@@ -95,7 +95,7 @@ extern "C" void* aiml_model_adopt(void* oldObj, size_t structSize) {
     // The old block is a unique ptr<T> box: plain-allocated (calloc in visitNewExpr), no MODL
     // header, no member release (members moved). Free it raw at its own base.
     aiml_memdiff_forget(oldObj);
-    if (aiml_trace_level() != 0) { take_alloc_size(oldObj); }
+    if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(oldObj)); }
     free(oldObj);
     return obj;
 }
@@ -156,7 +156,7 @@ extern "C" void aiml_model_decref(void* obj, const void* nodes, int32_t n_nodes)
     }
     aiml_memdiff_forget(obj);
     if (quarantine_shell(obj)) { return; }           // level >= 2: keep poisoned shell
-    if (aiml_trace_level() != 0) { take_alloc_size(obj); } // level 1: drop the size record
+    if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(obj)); } // level 1: drop the size record
     free(static_cast<char*>(obj) - sizeof(AimlModelHeader));
 }
 
@@ -177,6 +177,6 @@ extern "C" void aiml_model_free_shell(void* obj) {
     if (obj == nullptr || reinterpret_cast<uintptr_t>(obj) < sizeof(AimlModelHeader)) { return; }
     aiml_memdiff_forget(obj);
     if (quarantine_shell(obj)) { return; }           // level >= 2: keep poisoned shell
-    if (aiml_trace_level() != 0) { take_alloc_size(obj); } // level 1: drop the size record
+    if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(obj)); } // level 1: drop the size record
     free(static_cast<char*>(obj) - sizeof(AimlModelHeader));
 }

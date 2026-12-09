@@ -123,7 +123,7 @@ extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_secon
         std::thread([iv]() {
             for (;;) {
                 std::this_thread::sleep_for(std::chrono::seconds(iv));
-                aiml_memdiff_dump();
+                static_cast<void>(aiml_memdiff_dump());
             }
         }).detach();
     }
@@ -139,7 +139,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     // even if the app never calls sys.mem_diff() — AIML_MEM_DIFF=1 in the runtime env is enough.
     if (!g_dump_registered) {
         g_dump_registered = true;
-        static_cast<void>(atexit([](){ aiml_memdiff_dump(); }));
+        static_cast<void>(atexit([](){ static_cast<void>(aiml_memdiff_dump()); }));
     }
     void* bt[kCaptureFrames + kSkipFrames]{};
     int32_t n = 0;
@@ -337,7 +337,7 @@ extern "C" long long aiml_memdiff_dump(void) {
 extern "C" long long aiml_sys_mem_diff(void) {
     if (!g_dump_registered && enabled_cached() != 0) {
         g_dump_registered = true;
-        static_cast<void>(atexit([](){ aiml_memdiff_dump(); }));   // final dump at process exit
+        static_cast<void>(atexit([](){ static_cast<void>(aiml_memdiff_dump()); }));   // final dump at process exit
     }
     return aiml_memdiff_dump();
 }

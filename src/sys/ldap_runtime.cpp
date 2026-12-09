@@ -183,7 +183,7 @@ extern "C" void aiml_ldap_set_timeout(void* hp, int32_t ms) {
 extern "C" void aiml_ldap_close(void* hp) {
     AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (h == nullptr) { return; }
-    if (h->ld != nullptr) { ldap_unbind_ext_s(h->ld, nullptr, nullptr); }
+    if (h->ld != nullptr) { static_cast<void>(ldap_unbind_ext_s(h->ld, nullptr, nullptr)); }
     delete h;
 }
 

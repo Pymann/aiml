@@ -138,7 +138,7 @@ extern "C" void aiml_cap_forget(const void* c) {
 // F71-6: a copy keeps the maximum.
 extern "C" void aiml_cap_copy(const void* from, const void* to) {
     const int32_t cap = aiml_cap_get(from);
-    if (cap > 0) { aiml_cap_set(to, cap, 0); }
+    if (cap > 0) { static_cast<void>(aiml_cap_set(to, cap, 0)); }
 }
 
 extern "C" char* aiml_capacity_message(int32_t new_len, const void* c) {

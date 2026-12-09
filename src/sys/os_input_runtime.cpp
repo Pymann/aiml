@@ -115,7 +115,7 @@ void scan_spare() {
     g_spare_scanned = true;
     int lo = 0;
     int hi = 0;
-    XDisplayKeycodes(g_dpy, &lo, &hi);
+    static_cast<void>(XDisplayKeycodes(g_dpy, &lo, &hi));
     int32_t per = 0;
     KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
     if (map == nullptr) { return; }
@@ -155,7 +155,7 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
         return 0;
     }
     KeySym both[2] = {ks, ks};
-    XChangeKeyboardMapping(g_dpy, use, 2, both, 1);
+    static_cast<void>(XChangeKeyboardMapping(g_dpy, use, 2, both, 1));
     static_cast<void>(XSync(g_dpy, False));
     g_borrowed.push_back({use, ks});
     return use;

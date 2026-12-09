@@ -130,7 +130,7 @@ static inline bool snd_ok(void* p) { return p != nullptr && snd(p)->initialized;
 
 void aiml_audio_sound_play(void* p) {
     if (snd_ok(p)) {
-        ma_sound_start(&snd(p)->sound);
+        static_cast<void>(ma_sound_start(&snd(p)->sound));
     }
 }
 
@@ -143,7 +143,7 @@ void aiml_audio_sound_pause(void* p) {
 void aiml_audio_sound_stop(void* p) {
     if (snd_ok(p)) {
         static_cast<void>(ma_sound_stop(&snd(p)->sound));
-        ma_sound_seek_to_pcm_frame(&snd(p)->sound, 0);
+        static_cast<void>(ma_sound_seek_to_pcm_frame(&snd(p)->sound, 0));
     }
 }
 
@@ -175,7 +175,7 @@ void aiml_audio_sound_seek(void* p, float seconds) {
     if (snd_ok(p)) {
         const ma_uint32 srate = ma_engine_get_sample_rate(&g_audio.engine);
         const ma_uint64 frame = static_cast<ma_uint64>((seconds * srate));
-        ma_sound_seek_to_pcm_frame(&snd(p)->sound, frame);
+        static_cast<void>(ma_sound_seek_to_pcm_frame(&snd(p)->sound, frame));
     }
 }
 
@@ -219,7 +219,7 @@ void aiml_audio_sound_set_group(void* p, void* grp) {
     AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(grp);
     if (g == nullptr || !g->initialized) { return; }
     /* miniaudio: attach node to group */
-    ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0);
+    static_cast<void>(ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0));
 }
 
 /* ── audio_sound: 3D positional ───────────────────────────────────────────── */
@@ -285,7 +285,7 @@ void aiml_audio_group_pause_all(void* p) {
 
 void aiml_audio_group_resume_all(void* p) {
     if (grp_ok(p)) {
-        ma_sound_group_start(&grp(p)->group);
+        static_cast<void>(ma_sound_group_start(&grp(p)->group));
     }
 }
 

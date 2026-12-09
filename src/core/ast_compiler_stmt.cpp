@@ -519,7 +519,7 @@ void Compiler::visitStatement(Stmt* stmt) {
         // No other case.
     }
     decrefCurrentStmtTemps(ctx);
-    for (auto* marker : ctx.statementTemps.back().resetPoints) { marker->eraseFromParent(); }
+    for (auto* marker : ctx.statementTemps.back().resetPoints) { static_cast<void>(marker->eraseFromParent()); }
     ctx.statementTemps.pop_back();
     if (!ctx.stmtTempStack.empty()) { ctx.stmtTempStack.pop_back(); }
     if (!ctx.stmtDropSnapshot.empty()) { ctx.stmtDropSnapshot.pop_back(); }
@@ -2641,8 +2641,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     IRValue* const vv = visitExpression(valExpr.get());
                     if (vv == nullptr) { continue; }
                     bool known = true;
-                    HashmapImpl::method(ctx, tName, unwrappedAlloca, "set",
-                                        {kVal, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(vv))}, known);
+                    static_cast<void>(HashmapImpl::method(ctx, tName, unwrappedAlloca, "set",
+                                        {kVal, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(vv))}, known));
                 }
                 return; // done — skip normal expression init
             }

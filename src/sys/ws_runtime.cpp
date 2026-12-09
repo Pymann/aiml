@@ -760,7 +760,7 @@ static void ws_pump(const AimlWs* srv, WsPending* p) {
             c->ssl = SSL_new(srv->ctx);
             if (c->ssl == nullptr || SSL_set_fd(c->ssl, cfd) != 1) {
                 if (c->ssl != nullptr) { SSL_free(c->ssl); }
-                ::close(cfd); delete c; continue;
+                static_cast<void>(::close(cfd)); delete c; continue;
             }
         }
         p->hs.push_back(new WsHs{c, ws_mono_ms() + srv->hs_timeout_ms, srv->ctx != nullptr ? 0 : 1});
@@ -995,8 +995,8 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 
 static std::once_flag g_ws_ssl_once;
 static void ws_ssl_init() {
     static_cast<void>(signal(SIGPIPE, SIG_IGN)); // SSL_write has no MSG_NOSIGNAL equivalent
-    OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS |
-                     OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr);
+    static_cast<void>(OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS |
+                     OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr));
 }
 
 // Also ignore SIGPIPE for plain ws:// (early init)
@@ -1106,15 +1106,15 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     ws_set_rcv_timeout(fd, timeout_ms);
 
     SSL_CTX* const ctx = SSL_CTX_new(TLS_client_method());
-    if (ctx == nullptr) { ::close(fd); return nullptr; }
-    if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1) { SSL_CTX_free(ctx); ::close(fd); return nullptr; }
+    if (ctx == nullptr) { static_cast<void>(::close(fd)); return nullptr; }
+    if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1) { SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr; }
     // Without the system CA store the server certificate fails to verify below.
     static_cast<void>(SSL_CTX_set_default_verify_paths(ctx));
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
     if (wss_ca != nullptr && *wss_ca != 0 && SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr) != 1) {
         fprintf(stderr, "[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
-        SSL_CTX_free(ctx); ::close(fd); return nullptr;
+        SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
     // below) → defeats active MITM.  Disable only for local dev with a self-signed
@@ -1128,7 +1128,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     }
     SSL* const ssl = SSL_new(ctx);
     if (ssl == nullptr) {
-        SSL_CTX_free(ctx); ::close(fd); return nullptr;
+        SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     bool ready = SSL_set_fd(ssl, fd) == 1 && SSL_set_tlsext_host_name(ssl, host) == 1;
     // Enforce hostname match against the cert (SAN/CN) under SSL_VERIFY_PEER.
@@ -1370,7 +1370,7 @@ extern "C" int32_t aiml_ws_close(void* p) {
     if (p == nullptr) { return -1; }
     AimlWs* const ws = to_ws(p);
     if (!ws->is_listener) {
-        ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side);
+        static_cast<void>(ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side));
     } // close code 1000
     if (ws->pend != nullptr) { ws_pending_free(ws->pend); }
     if (ws->ssl != nullptr) { static_cast<void>(SSL_shutdown(ws->ssl)); SSL_free(ws->ssl); }
@@ -1395,7 +1395,7 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
     // A fixed target time, so that a signal does not extend the promised waiting time
     // (with timeout_ms <= 0 there is nothing to compute).
     struct timespec t0;
-    if (timeout_ms > 0) { clock_gettime(CLOCK_MONOTONIC, &t0); }
+    if (timeout_ms > 0) { static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &t0)); }
     int32_t rest = timeout_ms;
     for (;;) {
         struct pollfd pfd = { ws->fd, POLLIN, 0 };
