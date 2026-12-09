@@ -128,7 +128,7 @@ std::string take(std::string& from, int32_t max_bytes) {
  * interface), and the channel input is passed on to the child's stdin
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
-    if (!chan || !cmd) { return; }
+    if (chan == nullptr || cmd == nullptr) { return; }
     int in_p[2]{};
     int out_p[2]{};
     int err_p[2]{};

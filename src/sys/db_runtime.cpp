@@ -873,7 +873,7 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
     const int32_t idx = id - 1;
 
     if (s->column_layout) {
-        if (idx >= static_cast<int32_t>(s->col_active.size()) || !s->col_active[idx]) { return -1; }
+        if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return -1; }
         const uint8_t* const src = static_cast<const uint8_t*>(elem);
         for (int i = 0; i < s->n_fields; i++) {
             memcpy(s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
@@ -1619,7 +1619,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
 
 // Binary search in the mapped dump -- no build-up, no allocation.
 static bool kv_idx_find(const AimlKv* kv, const char* key, size_t key_len, AimlKvValueLoc* out) {
-    if (!kv->idx_entries || kv->idx_count == 0) { return false; }
+    if (kv->idx_entries == nullptr || kv->idx_count == 0) { return false; }
     uint64_t lo = 0;
     uint64_t hi = kv->idx_count;
     while (lo < hi) {

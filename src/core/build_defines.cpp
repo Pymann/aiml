@@ -465,7 +465,7 @@ std::string definesKey() {
 void definesNoteReader(const std::string& text) {
     std::lock_guard<std::mutex> g(g_mu);
     for (const auto& [name, v] : defines()) {
-        if (!readers().count(name) && mentions(text, name)) { readers().insert(name); }
+        if (readers().count(name) == 0 && mentions(text, name)) { readers().insert(name); }
     }
 }
 
@@ -565,7 +565,7 @@ struct AstTable { std::map<std::string, CVal> values; };
 
 bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
     if (e == nullptr) { return false; }
-    if (auto* const lit = dynamic_cast<const LiteralExpr*>(e)) {
+    if (auto* const lit = dynamic_cast<const LiteralExpr*>(e); lit != nullptr) {
         std::string v = lit->value;
         if (lit->type == "string") {
             if (v.size() >= 2 && v.front() == '"' && v.back() == '"') { v = v.substr(1, v.size() - 2); }
@@ -584,20 +584,20 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
         if (!lit->type.empty() && (lit->type[0] == 'i' || lit->type[0] == 'u')) { out = {Kind::Int, v}; return true; }
         return false;
     }
-    if (auto* const var = dynamic_cast<const VariableExpr*>(e)) {
+    if (auto* const var = dynamic_cast<const VariableExpr*>(e); var != nullptr) {
         auto it = tab.values.find(var->name);
         if (it == tab.values.end()) { return false; }
         out = it->second;
         return true;
     }
-    if (auto* const un = dynamic_cast<const UnaryExpr*>(e)) {
+    if (auto* const un = dynamic_cast<const UnaryExpr*>(e); un != nullptr) {
         if (un->op != "not" && un->op != "!") { return false; }
         CVal v;
         if (!evalExpr(un->operand.get(), tab, v) || v.kind != Kind::Bool) { return false; }
         out = {Kind::Bool, truthy(v) ? "false" : "true"};
         return true;
     }
-    if (auto* const bin = dynamic_cast<const BinaryExpr*>(e)) {
+    if (auto* const bin = dynamic_cast<const BinaryExpr*>(e); bin != nullptr) {
         CVal a;
         CVal b;
         if (!evalExpr(bin->lhs.get(), tab, a) || !evalExpr(bin->rhs.get(), tab, b)) { return false; }
@@ -623,7 +623,7 @@ void foldBlock(BlockStmt* blk, const AstTable& tab);
 
 void foldStmt(Stmt* s, const AstTable& tab) {
     if (s == nullptr) { return; }
-    if (auto* const is = dynamic_cast<IfStmt*>(s)) {
+    if (auto* const is = dynamic_cast<IfStmt*>(s); is != nullptr) {
         CVal v;
         if (evalExpr(is->condition.get(), tab, v) && v.kind == Kind::Bool) {
             if (truthy(v)) { is->elseBranch.reset(); }
@@ -635,8 +635,8 @@ void foldStmt(Stmt* s, const AstTable& tab) {
         foldBlock(is->elseBranch.get(), tab);
         return;
     }
-    if (auto* const ws = dynamic_cast<WhileStmt*>(s)) { foldBlock(ws->body.get(), tab); return; }
-    if (auto* const ts = dynamic_cast<TryStmt*>(s)) {
+    if (auto* const ws = dynamic_cast<WhileStmt*>(s); ws != nullptr) { foldBlock(ws->body.get(), tab); return; }
+    if (auto* const ts = dynamic_cast<TryStmt*>(s); ts != nullptr) {
         foldBlock(ts->tryBlock.get(), tab);
         for (auto* b : ts->catchBodies()) { foldBlock(b, tab); }
         return;
@@ -662,8 +662,8 @@ void foldConstantIfs(Program* prog) {
     }
     if (tab.values.empty()) { return; }
     for (const auto& n : prog->declarations) {
-        if (auto* const f = dynamic_cast<FunctionDecl*>(n.get())) { foldBlock(f->body.get(), tab); }
-        else if (auto* const c = dynamic_cast<ClassDecl*>(n.get())) {
+        if (auto* const f = dynamic_cast<FunctionDecl*>(n.get()); f != nullptr) { foldBlock(f->body.get(), tab); }
+        else if (auto* const c = dynamic_cast<ClassDecl*>(n.get()); c != nullptr) {
             for (auto& m : c->methods) { foldBlock(m->body.get(), tab); }
         }
     }

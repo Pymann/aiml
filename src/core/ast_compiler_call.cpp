@@ -26,7 +26,7 @@ namespace AST {
 // spec/22 + spec/61 §9.3: an indirect call to user code unwinds through the current cleanup pad.
 static llvm::CallBase* callOrInvoke(CompilerContext& ctx, llvm::FunctionType* fty, llvm::Value* callee,
                                     llvm::ArrayRef<llvm::Value*> args, const std::string& name) {
-    if (llvm::BasicBlock* const ud = aimlUnwindDest(ctx, true)) {
+    if (llvm::BasicBlock* const ud = aimlUnwindDest(ctx, true); ud != nullptr) {
         llvm::BasicBlock* const cont = llvm::BasicBlock::Create(ctx.context, "invoke_cont",
                                                           ctx.builder.GetInsertBlock()->getParent());
         llvm::InvokeInst* const inv = ctx.builder.CreateInvoke(fty, callee, cont, ud, args, name);
@@ -45,13 +45,13 @@ static std::string exprToAiml(const Expr* e) {
     if (e == nullptr) { return "null"; }
     if (auto* const lit = dynamic_cast<const LiteralExpr*>(e); lit != nullptr) { return lit->value; }
     if (auto* const var = dynamic_cast<const VariableExpr*>(e); var != nullptr) { return var->name; }
-    if (auto* const call = dynamic_cast<const CallExpr*>(e)) {
+    if (auto* const call = dynamic_cast<const CallExpr*>(e); call != nullptr) {
         std::string s = "{ call: [" + call->functionName;
         for (const auto& a : call->args) { s += ", " + exprToAiml(a.get()); }
         return s + "] }";
     }
     if (auto* const nw = dynamic_cast<const NewExpr*>(e); nw != nullptr) { return "{ new: " + nw->typeName + " }"; }
-    if (auto* const at = dynamic_cast<const AtExpr*>(e)) {
+    if (auto* const at = dynamic_cast<const AtExpr*>(e); at != nullptr) {
         std::string s = "{ at: [" + exprToAiml(at->container.get());
         for (const auto& idx : at->indices) { s += ", " + exprToAiml(idx.get()); }
         return s + "] }";
@@ -60,10 +60,10 @@ static std::string exprToAiml(const Expr* e) {
         return "{ " + bin->op + ": [" + exprToAiml(bin->lhs.get()) + ", " +
                exprToAiml(bin->rhs.get()) + "] }";
     }
-    if (auto* const un = dynamic_cast<const UnaryExpr*>(e)) {
+    if (auto* const un = dynamic_cast<const UnaryExpr*>(e); un != nullptr) {
         return "{ " + un->op + ": [" + exprToAiml(un->operand.get()) + "] }";
     }
-    if (auto* const dl = dynamic_cast<const DictLiteralExpr*>(e)) {
+    if (auto* const dl = dynamic_cast<const DictLiteralExpr*>(e); dl != nullptr) {
         std::string s = "{"; bool first = true;
         for (const auto& kv : dl->entriesExpr) {
             s += (first ? " " : ", ") + kv.first + ": " + exprToAiml(kv.second.get());
@@ -138,7 +138,7 @@ Compiler::ResolvedCallSignature Compiler::resolveCallSignature(const std::string
             sig.lifetimes.push_back(i < fi->argLifetimes.size() ? fi->argLifetimes[i] : "scope");
         }
     };
-    if (auto* const fi = resolveFunction(name)) { fromFunction(fi, false); return sig; }
+    if (auto* const fi = resolveFunction(name); fi != nullptr) { fromFunction(fi, false); return sig; }
     auto unwrap = [](std::string type) {
         if (type.size() > 5 && type.back() == '>') {
             size_t n = type.rfind("shared<", 0) == 0 ? 7
@@ -151,7 +151,7 @@ Compiler::ResolvedCallSignature Compiler::resolveCallSignature(const std::string
     std::string root = name.substr(0, dot);
     std::string type;
     if (root == "<" || root == "this") { type = ctx.currentClassKey(); }
-    else if (auto* const sym = resolveVariable(root)) { type = sym->typeName; }
+    else if (auto* const sym = resolveVariable(root); sym != nullptr) { type = sym->typeName; }
     if (dot == std::string::npos) {
         if (type.rfind("fn<", 0) == 0 && type.back() == '>') {
             auto fn = parseFnType(type);
@@ -209,7 +209,7 @@ bool Compiler::isCoownedArgument(const std::string& type) {
 
 // Type-only GL validation: do not evaluate borrowed upload expressions twice.
 std::string Compiler::glOperandType(Expr* expression) {
-    if (auto* const call = dynamic_cast<CallExpr*>(expression)) {
+    if (auto* const call = dynamic_cast<CallExpr*>(expression); call != nullptr) {
         auto signature = resolveCallSignature(call->functionName);
         if (signature.valid) { return signature.returnType; }
         if (call->functionName == "gl.create_vao") { return "gl_vao"; }
@@ -238,7 +238,7 @@ std::string Compiler::dottedPathType(const std::string& name) {
     std::string root = name.substr(0, dot);
     std::string type;
     if (root == "<" || root == "this") { type = ctx.currentClassKey(); }
-    else if (auto* const symbol = resolveVariable(root)) { type = symbol->typeName; }
+    else if (auto* const symbol = resolveVariable(root); symbol != nullptr) { type = symbol->typeName; }
     while (dot != std::string::npos) {
         const size_t next = name.find('.', dot + 1);
         std::string field = name.substr(dot + 1, next - dot - 1);
@@ -381,7 +381,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                             if (slot == nullptr) { return nullptr; }
                             giSym.typeName = ptyName;
                             giSym.ir_alloca_inst = slot;
-                            if (llvm::Type* const pt = ctx.getLLVMType(ptyName)) {
+                            if (llvm::Type* const pt = ctx.getLLVMType(ptyName); pt != nullptr) {
                                 giSym.ir_element_type = ctx.ir_gen->wrapType(pt);
                                 giSym.element_type = pt;
                             }
@@ -490,7 +490,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
         if (baseName == "db") {
             // For db.query: capture the store argument's type so order_by can look up field offsets.
             if (methodName == "query" && !call->args.empty()) {
-                if (auto* const var = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+                if (auto* const var = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); var != nullptr) {
                     // A CLASS MEMBER (`<.laden`) is a VariableExpr too,
                     // but resolveVariable does not know it -- the type stayed empty,
                     // and so neither `order_by` nor the store check
@@ -503,7 +503,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     }
                     if (!field.empty() && field.find('.') == std::string::npos) {
                         std::string cls = ctx.currentClassName;
-                        if (Symbol* const th = resolveVariable("this")) {
+                        if (Symbol* const th = resolveVariable("this"); th != nullptr) {
                             cls = th->typeName;
                             if ((cls.rfind("ref<", 0) == 0 || cls.rfind("ptr<", 0) == 0) && cls.back() == '>') {
                                 cls = cls.substr(4, cls.size() - 5);
@@ -537,7 +537,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 }
             };
             for (size_t i = 1; i < call->args.size(); i++) {
-                if (auto* const d = dynamic_cast<AIML::AST::DictLiteralExpr*>(call->args[i].get())) {
+                if (auto* const d = dynamic_cast<AIML::AST::DictLiteralExpr*>(call->args[i].get()); d != nullptr) {
                     // nodeToExpr path: unrecognized map → DictLiteralExpr
                     for (auto& [k, v] : d->entries) {
                         if (k == "path") {
@@ -555,7 +555,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                             applyDbOpt(k, v);
                         }
                     }
-                } else if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(call->args[i].get())) {
+                } else if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(call->args[i].get()); u != nullptr) {
                     // ExpressionBuilder path: {key: val} → UnaryExpr(key, LiteralExpr/VariableExpr)
                     if (u->op == "path") {
                         // Evaluate operand as expression to get the runtime i8* value
@@ -566,7 +566,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         if (auto* const lit  = dynamic_cast<AIML::AST::LiteralExpr*>(u->operand.get()); lit != nullptr) {
                             val = lit->value;
                         }
-                        else if (auto* const var = dynamic_cast<AIML::AST::VariableExpr*>(u->operand.get())) {
+                        else if (auto* const var = dynamic_cast<AIML::AST::VariableExpr*>(u->operand.get()); var != nullptr) {
                             val = var->name;
                         }
                         if (!val.empty()) { applyDbOpt(u->op, val); }
@@ -660,7 +660,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 modelArg = defaultsVar.get();
             }
             if (modelArg != nullptr) {
-                if (IRValue* const mv = visitExpression(modelArg)) {
+                if (IRValue* const mv = visitExpression(modelArg); mv != nullptr) {
                     llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(mv));
                     if (v->getType()->isStructTy()) {
                         llvm::AllocaInst* const tmp = ctx.createEntryAlloca(v->getType());
@@ -672,14 +672,14 @@ IRValue* Compiler::visitCall(CallExpr* call) {
             }
             ctx.exeOptsModelArg = modelArg;
             for (size_t i = 1; i < call->args.size(); i++) {
-                if (auto* const d = dynamic_cast<AIML::AST::DictLiteralExpr*>(call->args[i].get())) {
+                if (auto* const d = dynamic_cast<AIML::AST::DictLiteralExpr*>(call->args[i].get()); d != nullptr) {
                     if (!d->entriesExpr.empty()) {
                         for (auto& [k, e] : d->entriesExpr) { applyExeOpt(k, e.get(), ""); }
                     }
                     else {
                         for (auto& [k, v] : d->entries) { applyExeOpt(k, nullptr, v); }
                     }
-                } else if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(call->args[i].get())) {
+                } else if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(call->args[i].get()); u != nullptr) {
                     if (kExeOpts.count(u->op) != 0) { applyExeOpt(u->op, u->operand.get(), ""); }
                 }
             }
@@ -697,12 +697,12 @@ IRValue* Compiler::visitCall(CallExpr* call) {
         for (auto& arg : call->args) {
             if ((dynamic_cast<AIML::AST::DictLiteralExpr*>(arg.get())) != nullptr) { continue; }
             if (baseName == "db") {
-                if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(arg.get())) {
+                if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(arg.get()); u != nullptr) {
                     if (kDbOpts.count(u->op) != 0) { continue; }
                 }
             }
             if (baseName == "sys" && methodName == "exe") {
-                if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(arg.get())) {
+                if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(arg.get()); u != nullptr) {
                     if (kExeOpts.count(u->op) != 0) { continue; }
                 }
                 if (arg.get() == ctx.exeOptsModelArg) { continue; }   // already in exeOpts.model
@@ -751,7 +751,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 use.fn  = methodName;
                 use.loc = ctx.fmtLoc(call->sourceNode);
                 if (!call->args.empty()) {
-                    if (auto* const lit = dynamic_cast<LiteralExpr*>(call->args[0].get())) {
+                    if (auto* const lit = dynamic_cast<LiteralExpr*>(call->args[0].get()); lit != nullptr) {
                         use.firstArgIsLiteral = true;
                         use.firstArgLiteral   = lit->value;
                     }
@@ -820,7 +820,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         std::string argTy = declaredTypeOfExpr(call->args[ai].get());
                         if (argTy.empty()) {
                             // `<.field` / `this.field`: the member's declared type in the current class
-                            if (auto* const ve = dynamic_cast<AIML::AST::VariableExpr*>(call->args[ai].get())) {
+                            if (auto* const ve = dynamic_cast<AIML::AST::VariableExpr*>(call->args[ai].get()); ve != nullptr) {
                                 std::string field;
                                 if (ve->name.rfind("<.", 0) == 0) { field = ve->name.substr(2); }
                                 else if (ve->name.rfind("this.", 0) == 0) { field = ve->name.substr(5); } else {
@@ -828,7 +828,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                                 }
                                 // the instance behind `<` is the `this` argument (namespace-qualified type)
                                 std::string cls = ctx.currentClassName;
-                                if (Symbol* const th = resolveVariable("this")) {
+                                if (Symbol* const th = resolveVariable("this"); th != nullptr) {
                                     cls = th->typeName;
                                     if ((cls.rfind("ref<", 0) == 0 || cls.rfind("ptr<", 0) == 0) && cls.back() == '>') {
                                         cls = cls.substr(4, cls.size() - 5);
@@ -871,7 +871,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
             if (sysResult != nullptr && baseName == "yaml" && methodName == "free" && !call->args.empty()) {
                 if (auto* const fv = dynamic_cast<VariableExpr*>(call->args[0].get()); fv != nullptr) {
                     if (fv->name.find('.') == std::string::npos) {
-                        if (Symbol* const fs = resolveVariable(fv->name)) {
+                        if (Symbol* const fs = resolveVariable(fv->name); fs != nullptr) {
                             llvm::Value* const slot = (fs->ir_alloca_inst != nullptr)
                                 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(fs->ir_alloca_inst)) : fs->alloca_inst;
                             auto* const i8p = llvm::PointerType::get(ctx.context, 0);
@@ -986,7 +986,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
          // stack value is auto-released at scope — freeing any of those is a compile error. Now
          // reachable because the `free:` statement materializes as a node under memV3.
          if (ctx.memV3) {
-             if (auto* const fv = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+             if (auto* const fv = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); fv != nullptr) {
                  Symbol* const fs = (fv->name.find('.') == std::string::npos) ? resolveVariable(fv->name) : nullptr;
                  if (fs != nullptr) {
                      const std::string& tn = fs->typeName;
@@ -1008,7 +1008,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
          // iterator<T> handles are allocated with C++ `new` (aiml_iter_create_kv)
          // → must be released via aiml_iter_free (delete), not libc free.  Mixing
          // new/free is UB (see spec/54 §5).  Detect the arg's declared type.
-         if (auto* const itVarE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+         if (auto* const itVarE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); itVarE != nullptr) {
              Symbol* const itSym = resolveVariable(itVarE->name);
              if (itSym != nullptr && itSym->typeName.rfind("iterator<", 0) == 0) {
                  llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -1027,7 +1027,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
          }
          // spec/71 §6: a dyn_array's allocation starts at its length header → aiml_darr_free;
          // the slot is nulled so the owner drop is a no-op.
-         if (auto* const dvE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+         if (auto* const dvE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); dvE != nullptr) {
              Symbol* const dvSym = dvE->name.find('.') == std::string::npos ? resolveVariable(dvE->name) : nullptr;
              if (dvSym != nullptr && dvSym->typeName.rfind("dyn_array<", 0) == 0) {
                  llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -1056,7 +1056,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
              // `this.field`, `obj.field`). The classgroup __dtor frees its instances via `free: <.inst`,
              // so member targets must deep-free too (the pre-classgroup code only handled plain locals).
              std::string ptrType;
-             if (auto* const fv = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+             if (auto* const fv = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); fv != nullptr) {
                  const std::string& nm = fv->name;
                  const size_t dp = nm.find('.');
                  if (dp == std::string::npos) {
@@ -1066,7 +1066,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                      std::string field = nm.substr(dp + 1);
                      std::string cls;
                      if (base == "this" || base == "<") { cls = ctx.currentClassKey(); }
-                     else if (Symbol* const bs = resolveVariable(base)) {
+                     else if (Symbol* const bs = resolveVariable(base); bs != nullptr) {
                          cls = bs->typeName;
                          if (cls.rfind("ptr<", 0) == 0 || cls.rfind("ref<", 0) == 0 || cls.rfind("shared<", 0) == 0) {
                              const size_t lt = cls.find('<');
@@ -1109,7 +1109,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
          // operand is a plain local we can address. (Under memV3 the `free:` node only exists at
          // all — OFF leaves the statement dropped, byte-identical.)
          if (ctx.memV3) {
-             if (auto* const fv = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+             if (auto* const fv = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); fv != nullptr) {
                  if (fv->name.find('.') == std::string::npos) {
                      Symbol* const fs = resolveVariable(fv->name);
                      if (fs != nullptr) {
@@ -1303,7 +1303,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 rawArgs.push_back(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(av)));
             }
 
-            if (llvm::BasicBlock* const ud = unwindDest(true)) {
+            if (llvm::BasicBlock* const ud = unwindDest(true); ud != nullptr) {
                 llvm::Function* const cur = ctx.builder.GetInsertBlock()->getParent();
                 llvm::BasicBlock* const cont =
                     llvm::BasicBlock::Create(ctx.context, "invoke_cont", cur);
@@ -1325,7 +1325,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
             // / JIT top-level).  This branch previously emitted a plain call and
             // silently broke try/catch around any fptable-eligible user function.
             coerceArgs();
-            if (llvm::BasicBlock* const ud = unwindDest(true)) {
+            if (llvm::BasicBlock* const ud = unwindDest(true); ud != nullptr) {
                 llvm::Function* const cur = ctx.builder.GetInsertBlock()->getParent();
                 llvm::BasicBlock* const cont =
                     llvm::BasicBlock::Create(ctx.context, "invoke_cont", cur);
@@ -1348,7 +1348,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                       ". Expected " + std::to_string(f->arg_size()) +
                       ", got " + std::to_string(argVals.size()));
         coerceArgs();
-        if (llvm::BasicBlock* const ud = unwindDest(funcInfo != nullptr)) {
+        if (llvm::BasicBlock* const ud = unwindDest(funcInfo != nullptr); ud != nullptr) {
             llvm::Function* const currentFunc = ctx.builder.GetInsertBlock()->getParent();
             llvm::BasicBlock* const invokeCont =
                 llvm::BasicBlock::Create(ctx.context, "invoke_cont", currentFunc);
@@ -1633,7 +1633,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 if (raw != nullptr && raw->getType()->isStructTy() &&
                     paramIdx < paramTys.size() && paramTys[paramIdx]->isPointerTy()) {
                     std::string lvTy;
-                    if (IRValue* const addr = emitLValueAddress(call->args[ai].get(), lvTy)) {
+                    if (IRValue* const addr = emitLValueAddress(call->args[ai].get(), lvTy); addr != nullptr) {
                         llvm::Value* pv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(addr));
                         if (pv->getType() != paramTys[paramIdx]) {
                             pv = ctx.builder.CreateBitCast(pv, paramTys[paramIdx]);
@@ -1707,7 +1707,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
     if (className == "mirror_session" &&
         (methodName == "register" || methodName == "register_id" || methodName == "unregister")) {
         if (!call->args.empty()) {
-            if (auto* const varEx = dynamic_cast<VariableExpr*>(call->args[0].get())) {
+            if (auto* const varEx = dynamic_cast<VariableExpr*>(call->args[0].get()); varEx != nullptr) {
                 Symbol* const objSym = resolveVariable(varEx->name);
                 if (objSym != nullptr) { ctx.deserializeTargetType = objSym->typeName; }
             }
@@ -2336,7 +2336,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
          // the retired `vals.get(i)` handed out) — not the loaded struct bytes.
          if (methodName == "push" && !call->args.empty() &&
              (listElemName.rfind("ref<", 0) == 0 || listElemName.rfind("ptr<", 0) == 0) && listElemName.back() == '>') {
-             if (auto* const ax = dynamic_cast<AtExpr*>(call->args[0].get())) {
+             if (auto* const ax = dynamic_cast<AtExpr*>(call->args[0].get()); ax != nullptr) {
                  std::string pointee = listElemName.substr(4, listElemName.size() - 5);
                  std::string lvType;
                  IRValue* const addr = emitLValueAddress(ax, lvType);
@@ -2365,7 +2365,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  //   member access base.field → the field's declared type.
                  std::string argTy;
                  Expr* const ax = call->args[0].get();
-                 if (auto* const ce = dynamic_cast<CallExpr*>(ax)) {
+                 if (auto* const ce = dynamic_cast<CallExpr*>(ax); ce != nullptr) {
                      const std::string& fn = ce->functionName;
                      const size_t dp = fn.rfind('.');
                      if (dp == std::string::npos) {
@@ -2374,7 +2374,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          std::string recv = fn.substr(0, dp);
                          std::string meth = fn.substr(dp + 1);
                          if ((meth == "get" || meth == "at" || meth == "first" || meth == "last")) {
-                             if (Symbol* const rs = resolveVariable(recv)) {
+                             if (Symbol* const rs = resolveVariable(recv); rs != nullptr) {
                                  const std::string& rt = rs->typeName;
                                  if (rt.rfind("list<", 0) == 0 && rt.back() == '>') {
                                      std::string el = rt.substr(5, rt.size() - 6);
@@ -2387,7 +2387,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          }
                      }
                      valueCallResult = (argTy == listElemName);
-                 } else if (auto* const ve = dynamic_cast<VariableExpr*>(ax)) {
+                 } else if (auto* const ve = dynamic_cast<VariableExpr*>(ax); ve != nullptr) {
                      std::string nm = ve->name;
                      const size_t dot = nm.find('.');
                      if (dot != std::string::npos) {
@@ -2420,13 +2420,13 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              if (!call->args.empty() && listElemName.rfind("ptr<", 0) == 0) {
                  Expr* const ax = call->args[0].get();
                  std::string why;
-                 if (auto* const ce = dynamic_cast<CallExpr*>(ax)) {
+                 if (auto* const ce = dynamic_cast<CallExpr*>(ax); ce != nullptr) {
                      const size_t dp = ce->functionName.rfind('.');
                      std::string sn = (dp == std::string::npos) ? ce->functionName : ce->functionName.substr(dp + 1);
                      if (sn == "get" || sn == "at" || sn == "first" || sn == "last") {
                          why = "a '" + sn + "' read yields a ref<T> borrow";
                      }
-                 } else if (auto* const ve = dynamic_cast<VariableExpr*>(ax)) {
+                 } else if (auto* const ve = dynamic_cast<VariableExpr*>(ax); ve != nullptr) {
                      if (ve->name.find('.') == std::string::npos) {
                          if (Symbol* const rs = resolveVariable(ve->name); rs != nullptr) {
                              if (rs->typeName.rfind("ref<", 0) == 0) {
@@ -2453,8 +2453,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              if (ctx.memV3 && ctx.isMemV3ContainerHandle(listElemName)) {
                  auto* const i8p = llvm::PointerType::get(ctx.context, 0);
                  llvm::Value* hp = nullptr;
-                 if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[0].get())) {
-                     if (Symbol* const s = resolveVariable(ve->name)) {
+                 if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[0].get()); ve != nullptr) {
+                     if (Symbol* const s = resolveVariable(ve->name); s != nullptr) {
                          llvm::Value* const slot = (s->ir_alloca_inst != nullptr)
                              ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
                          if (slot != nullptr) { hp = ctx.builder.CreateLoad(i8p, slot, "push_innerh"); }
@@ -2507,9 +2507,9 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      // pointer, a member/param field, or a local already moved) DEEP-COPIES here so the
                      // list element owns an INDEPENDENT heap (no shared-inner-heap double-free).
                      bool moveOwned = false;
-                     if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[0].get())) {
+                     if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[0].get()); ve != nullptr) {
                          if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
-                             if (Symbol* const s = resolveVariable(ve->name)) {
+                             if (Symbol* const s = resolveVariable(ve->name); s != nullptr) {
                                  llvm::Value* const a = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(
                                      s->ir_alloca_inst != nullptr ? s->ir_alloca_inst : ctx.ir_gen->wrap(s->alloca_inst)));
                                  // spec/61: the shallow-MOVE fast path (store the struct into the element
@@ -2530,7 +2530,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                                  }
                              }
                          }
-                     } else if (auto* const ce = dynamic_cast<CallExpr*>(call->args[0].get())) {
+                     } else if (auto* const ce = dynamic_cast<CallExpr*>(call->args[0].get()); ce != nullptr) {
                          // spec/61 §5.4: a FRESH owned result (producer / clone / copy / deserialize)
                          // has no other owner — a genuine move source. Deep-copying it orphaned the
                          // temp's heap (tests/lifetime/67, 9rooms players.push(player_to_mock(...))).
@@ -2607,8 +2607,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      llvm::Value* const fat = buildInterfaceUpcast(pushVal, declaredTypeOfExpr(call->args[0].get()),
                                                              llvm::cast<llvm::StructType>(llvmListElemType));
                      if (fat != nullptr) { pushVal = fat; }
-                 } else if (auto* const varExpr = dynamic_cast<VariableExpr*>(call->args[0].get())) {
-                     if (Symbol* const srcSym = resolveVariable(varExpr->name)) {
+                 } else if (auto* const varExpr = dynamic_cast<VariableExpr*>(call->args[0].get()); varExpr != nullptr) {
+                     if (Symbol* const srcSym = resolveVariable(varExpr->name); srcSym != nullptr) {
                          std::string srcTy = srcSym->typeName;
                          const bool srcIsFat = srcTy.rfind("ptr<", 0) == 0 && srcTy.back() == '>'
                                          && ctx.interfaces.count(srcTy.substr(4, srcTy.size() - 5)) != 0;
@@ -2813,7 +2813,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              } else if (ctx.memV3 && ctx.isMemV3ContainerHandle(listElemName)) {
                  if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[1].get()); ve != nullptr) {
                      if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
-                         if (Symbol* const s = resolveVariable(ve->name)) {
+                         if (Symbol* const s = resolveVariable(ve->name); s != nullptr) {
                              llvm::Value* const slot = (s->ir_alloca_inst != nullptr)
                                  ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
                              if (slot != nullptr) { insVal = ctx.builder.CreateLoad(i8p, slot, "ins_innerh"); }
@@ -3061,8 +3061,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              // static-type-check it against the receiver (no implicit conversion).
              llvm::Value* srcPtr = nullptr;
              std::string argTypeName;
-             if (auto* const v = dynamic_cast<VariableExpr*>(call->args[0].get())) {
-                 if (Symbol* const s = resolveVariable(v->name)) {
+             if (auto* const v = dynamic_cast<VariableExpr*>(call->args[0].get()); v != nullptr) {
+                 if (Symbol* const s = resolveVariable(v->name); s != nullptr) {
                      argTypeName = s->typeName;
                      srcPtr = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(
                          s->ir_alloca_inst != nullptr ? s->ir_alloca_inst
@@ -3263,7 +3263,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  auto* const i8p = llvm::PointerType::get(ctx.context, 0);
                  if (auto* const ve = dynamic_cast<VariableExpr*>(call->args[1].get()); ve != nullptr) {
                      if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
-                         if (Symbol* const s = resolveVariable(ve->name)) {
+                         if (Symbol* const s = resolveVariable(ve->name); s != nullptr) {
                              llvm::Value* const slot = (s->ir_alloca_inst != nullptr)
                                  ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
                              if (slot != nullptr) { valVal = ctx.builder.CreateLoad(i8p, slot, "put_valh"); }
@@ -3307,7 +3307,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  bool moveLocal = false;
                  if (auto* const ve = dynamic_cast<VariableExpr*>(src); ve != nullptr) {
                      if (ve->name.find('.') == std::string::npos && ve->name.find('<') == std::string::npos) {
-                         if (Symbol* const s = resolveVariable(ve->name)) {
+                         if (Symbol* const s = resolveVariable(ve->name); s != nullptr) {
                              llvm::Value* const a = (s->ir_alloca_inst != nullptr)
                                  ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s->ir_alloca_inst)) : s->alloca_inst;
                              // same rule as push: only a drop in the innermost frame dominates the scope exit;
@@ -3530,7 +3530,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         if (methodName == "add" && !call->args.empty()) {
             // Need raw address of entity element, not loaded value
             llvm::Value* elemPtr = nullptr;
-            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); varE != nullptr) {
                 Symbol* const varSym = resolveVariable(varE->name);
                 if (varSym != nullptr) {
                     llvm::Value* const allocaV = (varSym->alloca_inst != nullptr)
@@ -3568,7 +3568,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             // args: [id (i32), elem (struct)] — id already in argVals[0], elem needs alloca
             llvm::Value* const idVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
             llvm::Value* elemPtr = nullptr;
-            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[1].get())) {
+            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[1].get()); varE != nullptr) {
                 Symbol* const varSym = resolveVariable(varE->name);
                 if (varSym != nullptr) {
                     llvm::Value* const allocaV = (varSym->alloca_inst != nullptr)
@@ -4066,7 +4066,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* const keyVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
             // Resolve buffer alloca from arg[1] (local var or <.member)
             llvm::Value* bufAlloca = nullptr;
-            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[1].get())) {
+            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[1].get()); varE != nullptr) {
                 std::string vn = varE->name;
                 if (vn.find("<.") == 0) { vn = "this." + vn.substr(2); }
                 const size_t dot = vn.find('.');
@@ -4127,7 +4127,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* const keyVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[0]));
             // Resolve buffer alloca from arg[1] (local var or <.member)
             llvm::Value* bufAlloca = nullptr;
-            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[1].get())) {
+            if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[1].get()); varE != nullptr) {
                 std::string vn = varE->name;
                 if (vn.find("<.") == 0) { vn = "this." + vn.substr(2); }
                 const size_t dot = vn.find('.');
@@ -4721,7 +4721,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  if (rawArg != nullptr && rawArg->getType()->isStructTy()) {
                      // plain variable OR dotted member-access (out.card) → address.
                      std::string lvTy;
-                     if (IRValue* const addr = emitLValueAddress(call->args[i].get(), lvTy)) {
+                     if (IRValue* const addr = emitLValueAddress(call->args[i].get(), lvTy); addr != nullptr) {
                          llvm::Value* passVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(addr));
                          if (passVal->getType() != expected) {
                              passVal = ctx.builder.CreateBitCast(passVal, expected);
@@ -4780,7 +4780,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
          // (uncaught → AOT std::terminate).  Same fix as the free-function path.
          transferCallArgumentTemps(methodSignature, argVals);
          IRValue* callResult = nullptr;
-         if (llvm::BasicBlock* const ud = unwindDest(true)) {
+         if (llvm::BasicBlock* const ud = unwindDest(true); ud != nullptr) {
              llvm::BasicBlock* const contBB = llvm::BasicBlock::Create(
                  ctx.context, "invoke_cont",
                  ctx.builder.GetInsertBlock()->getParent());
@@ -4851,7 +4851,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
     // reported as unknown: otherwise a single type error produces one
     // message per method call, and the actual cause gets lost in them
     // (measured: 5 type errors -> 8 follow-up errors).  spec/49.
-    if (Symbol* const baseSym = resolveVariable(baseName)) {
+    if (Symbol* const baseSym = resolveVariable(baseName); baseSym != nullptr) {
         if (ctx.unknownTypeNames.count(baseSym->typeName) != 0) {
             return ctx.ir_gen->getInt32(0);
         }
@@ -4888,7 +4888,7 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
         // Resolve argument type and symbol from the symbol table
         std::string argType;
         Symbol* argSym = nullptr;
-        if (auto* const var = dynamic_cast<VariableExpr*>(call->args[0].get())) {
+        if (auto* const var = dynamic_cast<VariableExpr*>(call->args[0].get()); var != nullptr) {
             argSym = resolveVariable(var->name);
             if (argSym != nullptr) { argType = argSym->typeName; }
         }
@@ -4908,13 +4908,13 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
         // a type name a literal.
         bool styleIsSecondArg = false;
         if (call->args.size() == 2) {
-            if (auto* const maybeStyle = dynamic_cast<VariableExpr*>(call->args.back().get())) {
+            if (auto* const maybeStyle = dynamic_cast<VariableExpr*>(call->args.back().get()); maybeStyle != nullptr) {
                 Symbol* const sym = resolveVariable(maybeStyle->name);
                 styleIsSecondArg = (sym != nullptr && sym->typeName == "JsonStyle");
             }
         }
         if (call->args.size() >= 3 || styleIsSecondArg) {
-            if (auto* const styleVar = dynamic_cast<VariableExpr*>(call->args.back().get())) {
+            if (auto* const styleVar = dynamic_cast<VariableExpr*>(call->args.back().get()); styleVar != nullptr) {
                 Symbol* const styleSym = resolveVariable(styleVar->name);
                 if (styleSym != nullptr && styleSym->typeName == "JsonStyle") {
                     IRValue* const baseAlloca = (styleSym->ir_alloca_inst != nullptr)
@@ -5285,7 +5285,7 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
     };
 
     // ── Case 1: string literal → function/class bundle ─────────────────────
-    if (auto* const lit = dynamic_cast<LiteralExpr*>(call->args[0].get())) {
+    if (auto* const lit = dynamic_cast<LiteralExpr*>(call->args[0].get()); lit != nullptr) {
         std::string selector = lit->value;
         std::set<std::string> missing;
         std::vector<std::string> bundledFuncs;
@@ -5299,7 +5299,7 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
             bool wantPure = false;
             bool assertPure = false;
             if (call->args.size() >= 2) {
-                if (auto* const opts = dynamic_cast<DictLiteralExpr*>(call->args[1].get())) {
+                if (auto* const opts = dynamic_cast<DictLiteralExpr*>(call->args[1].get()); opts != nullptr) {
                     auto pit = opts->entries.find("pure");
                     if (pit != opts->entries.end() && pit->second == "true") { wantPure = true; }
                     auto ait = opts->entries.find("assert_pure");
@@ -5345,7 +5345,7 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
         // Check for options argument: sys.bundle("fn", {context: true})
         int8_t newCtxVal = 0;
         if (call->args.size() >= 2) {
-            if (auto* const dict = dynamic_cast<DictLiteralExpr*>(call->args[1].get())) {
+            if (auto* const dict = dynamic_cast<DictLiteralExpr*>(call->args[1].get()); dict != nullptr) {
                 auto it = dict->entries.find("context");
                 if (it != dict->entries.end() && it->second == "true") {
                     newCtxVal = 1;
@@ -5357,7 +5357,7 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
     }
 
     // ── Case 2: variable → instance bundle ─────────────────────────────────
-    if (auto* const var = dynamic_cast<VariableExpr*>(call->args[0].get())) {
+    if (auto* const var = dynamic_cast<VariableExpr*>(call->args[0].get()); var != nullptr) {
         Symbol* const sym = resolveVariable(var->name);
         if (sym == nullptr) {
             LOG_ERROR(ctx.fmtLoc() + "sys.bundle: unknown variable '" + var->name + "'");
@@ -5428,7 +5428,7 @@ IRValue* Compiler::visitSysExecCall(CallExpr* call) {
     }
 
     // Validate arg type: must be a Code variable
-    if (auto* const var = dynamic_cast<VariableExpr*>(call->args[0].get())) {
+    if (auto* const var = dynamic_cast<VariableExpr*>(call->args[0].get()); var != nullptr) {
         Symbol* const sym = resolveVariable(var->name);
         if (sym == nullptr || sym->typeName != "Code") {
             LOG_ERROR(ctx.fmtLoc() + "sys.exec: argument must be a Code variable (got: " +
@@ -5476,7 +5476,7 @@ IRValue* Compiler::visitSysExecCall(CallExpr* call) {
             pol[i - 1] = iv;
         }
         for (int i = 0; i < 3; ++i) {
-            if (!pol[i]) { pol[i] = ctx.builder.getInt32(0); }
+            if (pol[i] == nullptr) { pol[i] = ctx.builder.getInt32(0); }
         }
         llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Function* const fn = ctx.getFunction("aiml_exec_code_policy", i32t,
@@ -5732,7 +5732,7 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
     // Resolve store pointers (load from variable alloca)
     std::vector<llvm::Value*> storePtrs;
     for (int32_t i = 1; i < static_cast<int>(call->args.size()); i++) {
-        if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[i].get())) {
+        if (auto* const varE = dynamic_cast<AIML::AST::VariableExpr*>(call->args[i].get()); varE != nullptr) {
             Symbol* const sym = resolveVariable(varE->name);
             if (sym != nullptr) {
                 llvm::Value* const alloca = (sym->alloca_inst != nullptr)
@@ -5846,7 +5846,7 @@ IRValue* Compiler::visitSysCodeFromCall(CallExpr* call) {
     std::string startName;
     int8_t newCtxVal = 0;
     if (call->args.size() >= 2) {
-        if (auto* const dict = dynamic_cast<DictLiteralExpr*>(call->args[1].get())) {
+        if (auto* const dict = dynamic_cast<DictLiteralExpr*>(call->args[1].get()); dict != nullptr) {
             auto itc = dict->entries.find("context");
             if (itc != dict->entries.end() && itc->second == "true") { newCtxVal = 1; }
             auto its = dict->entries.find("start");

@@ -111,7 +111,7 @@ static void crc32_init(void) {
 }  // namespace
 
 int32_t aiml_hash_crc32(const char* s) {
-    if (!s_crc32_initialized) { crc32_init(); }
+    if (s_crc32_initialized == 0) { crc32_init(); }
     uint32_t crc = 0xFFFFFFFFU;
     while (*s != 0) {
         crc = (crc >> 8) ^ s_crc32_table[(crc ^ static_cast<uint8_t>(*s++)) & 0xFF];
@@ -399,7 +399,7 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
 // attacks that a short-circuiting strcmp/== would enable). Differing lengths → 0
 // (length itself is not secret for fixed-size tokens).
 int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
-    if (!a || !b) { return (a == b) ? 1 : 0; }
+    if (a == nullptr || b == nullptr) { return (a == b) ? 1 : 0; }
     const size_t la = strlen(a);
     const size_t lb = strlen(b);
     if (la != lb) { return 0; }

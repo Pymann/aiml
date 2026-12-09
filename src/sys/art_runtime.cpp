@@ -374,7 +374,7 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
         got = art_run_dialog("kdialog --getopenfilename . 'image/*' 2>/dev/null",
                              path, sizeof(path));
     }
-    if (!got) { return 0; }
+    if (got == 0) { return 0; }
 
     AimlArtBuf* const raw = art_read_file(path);
     if (raw == nullptr) { return 0; }
@@ -423,7 +423,7 @@ extern "C" int32_t aiml_art_pick_source(void) {
     if (got == 0) {
         got = art_run_dialog("kdialog --getopenfilename . 'image/*' 2>/dev/null", path, sizeof(path));
     }
-    if (!got) { return 0; }
+    if (got == 0) { return 0; }
 
     AimlArtBuf* const raw = art_read_file(path);
     if (raw == nullptr) { return 0; }

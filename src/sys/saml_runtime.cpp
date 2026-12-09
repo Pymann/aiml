@@ -126,7 +126,7 @@ bool is_el(xmlNodePtr n, const char* ns, const char* name) {
 }
 
 xmlNodePtr child(xmlNodePtr parent, const char* ns, const char* name) {
-    if (!parent) { return nullptr; }
+    if (parent == nullptr) { return nullptr; }
     for (xmlNodePtr c = parent->children; c != nullptr; c = c->next) {
         if (is_el(c, ns, name)) { return c; }
     }
@@ -455,7 +455,7 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
 
     const xmlNodePtr respSig = child(resp, NS_DS, "Signature");
     const xmlNodePtr assSig = child(assertion, NS_DS, "Signature");
-    if (!respSig && !assSig) { return fail("the response is not signed"); }
+    if (respSig == nullptr && assSig == nullptr) { return fail("the response is not signed"); }
     bool respOk = false;
     bool assOk = false;
     std::string respWhy;

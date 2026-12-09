@@ -88,12 +88,12 @@ std::vector<std::string> list_strings(void* listPtr) {
 std::vector<std::string> env_strings(void* mapPtr, bool& has_env) {
     std::vector<std::string> out;
     has_env = mapPtr != nullptr;
-    if (!mapPtr) { return out; }
+    if (mapPtr == nullptr) { return out; }
     auto* const m = static_cast<AimlMapRaw*>(mapPtr);
     char** const keys = static_cast<char**>(m->keys);
     char** const vals = static_cast<char**>(m->vals);
     for (int32_t i = 0; i < m->size; ++i) {
-        if (keys != nullptr && keys[i]) { out.push_back(std::string(keys[i]) + "=" + (vals != nullptr && vals[i] != nullptr ? vals[i] : "")); }
+        if (keys != nullptr && keys[i] != nullptr) { out.push_back(std::string(keys[i]) + "=" + (vals != nullptr && vals[i] != nullptr ? vals[i] : "")); }
     }
     return out;
 }
@@ -663,7 +663,7 @@ static bool rt_tool_in_path(const std::string& name) {
         return access(name.c_str(), X_OK) == 0;
     }
     const char* const pathEnv = getenv("PATH");
-    if (!pathEnv) { return false; }
+    if (pathEnv == nullptr) { return false; }
     std::string paths(pathEnv);
     size_t from = 0;
     while (from <= paths.size()) {

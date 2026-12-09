@@ -320,7 +320,7 @@ static const char* glfw_key_to_name(int32_t key) {
 }  // namespace
 
 static bool curr_key_active(const char* name) {
-    if (!g_input) { return false; }
+    if (g_input == nullptr) { return false; }
     if (strcmp(name,"Shift")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_SHIFT] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_SHIFT] != 0;
     }
@@ -1040,7 +1040,7 @@ static bool action_source_active_prev(const AimlInputState::ActionEntry& e) {
 }
 
 int32_t aiml_input_action_down(const char* name) {
-    if (!g_input || !name) { return 0; }
+    if (g_input == nullptr || name == nullptr) { return 0; }
     for (auto& e : g_input->actions) {
         if (e.name == name && action_source_active_curr(e)) { return 1; }
     }

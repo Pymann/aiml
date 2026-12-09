@@ -108,7 +108,7 @@ static void emitThrowMsg(CompilerContext& ctx, const std::string& excClass,
     llvm::Value* obj = llvm::ConstantPointerNull::get(ptrTy);
     auto it = ctx.classes.find(excClass);
     if (msgPtr != nullptr && it != ctx.classes.end()) {
-        if (auto* const st = llvm::dyn_cast_or_null<llvm::StructType>(it->second.type)) {
+        if (auto* const st = llvm::dyn_cast_or_null<llvm::StructType>(it->second.type); st != nullptr) {
             const uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(st);
             // size_t, not a fixed i64: on wasm32 the rest of the code declares
             // `malloc(i32)` (ctx.getSizeType()), and a different width
@@ -2415,7 +2415,7 @@ void registerBuiltins(CompilerContext& ctx) {
         llvm::Type* i32 = ctx.builder.getInt32Ty();
         llvm::Value* sig = ctx.builder.getInt32(15);
         if (call != nullptr && !call->args.empty()) {
-            if (IRValue* a = evalExpr(call->args[0].get())) { sig = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); }
+            if (IRValue* a = evalExpr(call->args[0].get()); a != nullptr) { sig = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); }
         }
         if (sig->getType()->isIntegerTy() && sig->getType() != i32) { sig = ctx.builder.CreateIntCast(sig, i32, true); }
         llvm::Value* procPtr = ctx.builder.CreateLoad(i8p, baseAlloca);
@@ -6983,7 +6983,7 @@ void registerBuiltins(CompilerContext& ctx) {
         // Store a loaded struct value to a temp alloca and return the alloca ptr
         auto storeToTmp = [](CompilerContext& ctx, llvm::Value* val, llvm::Type* ty) -> llvm::Value* {
             // a struct-returning method call arrives as the pointer to its result temp
-            if (auto* res = llvm::dyn_cast<llvm::AllocaInst>(val)) {
+            if (auto* res = llvm::dyn_cast<llvm::AllocaInst>(val); res != nullptr) {
                 if (res->getAllocatedType() == ty) { return res; }
             }
             llvm::AllocaInst* a = ctx.createEntryAlloca(ty, "mtmp");

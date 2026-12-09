@@ -1308,7 +1308,7 @@ extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
     if (dst->data == nullptr || dst->cap <= 0) { return -1; }
     int32_t len = 0;
     void* const payload = aiml_ws_recv_raw(conn, &len);
-    if (!payload) { return 0; }                       // close / error
+    if (payload == nullptr) { return 0; }                       // close / error
     int32_t n = len;
     int32_t rc = len;
     if (n > dst->cap) { n = dst->cap; rc = -2; }
@@ -1362,7 +1362,7 @@ extern "C" int32_t aiml_ws_ping(void* p) {
 }
 
 extern "C" int32_t aiml_ws_close(void* p) {
-    if (!p) { return -1; }
+    if (p == nullptr) { return -1; }
     AimlWs* const ws = to_ws(p);
     if (!ws->is_listener) {
         ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side);

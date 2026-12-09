@@ -1950,7 +1950,7 @@ int32_t aiml_mirror_object_call(void* obj, const char* method, void* args) {
     if (it == s->by_ptr.end()) { return 0; }
     AimlMirrorRegistered* const reg = it->second;
     AimlMirrorRegistered::RpcMethod* const m = rpc_find_method(reg, method);
-    if (!m || !m->nodes) { return 0; }
+    if (m == nullptr || m->nodes == nullptr) { return 0; }
     bool send{};
     bool local{};
     if (s->is_host) {   /* the host owns its objects */
