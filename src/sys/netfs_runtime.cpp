@@ -227,7 +227,7 @@ char* aiml_netfs_read_file(const char* rel) {
         if (n <= 0) { break; }
         data.append(buf, static_cast<size_t>(n));
     }
-    g_smb.close(fd);
+    static_cast<void>(g_smb.close(fd));
     char* const res = aiml_str_alloc(data.size());
     if (!data.empty()) { memcpy(res, data.data(), data.size()); }
     return res;
@@ -242,7 +242,7 @@ int32_t aiml_netfs_write_file(const char* rel, const char* data) {
     if (fd < 0) { set_error("write_file: open failed for " + url); return -1; }
     const size_t len = data != nullptr ? strlen(data) : 0;
     const ssize_t n = len != 0 ? g_smb.write(fd, data, len) : 0;
-    g_smb.close(fd);
+    static_cast<void>(g_smb.close(fd));
     if (n < 0 || static_cast<size_t>(n) != len) { set_error("write_file: incompletely written"); return -1; }
     return 0;
 }

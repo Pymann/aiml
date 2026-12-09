@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "binary_io_runtime.h"
 #include "string_runtime.h"
 #include <stdio.h>
@@ -103,16 +104,16 @@ extern "C" int64_t aiml_io_read_i64_le(void* f) {
     return v;
 }
 
-extern "C" float aiml_io_read_f32_le(void* f) {
+extern "C" float32_t aiml_io_read_f32_le(void* f) {
     if (f == nullptr) { return 0.0F; }
-    float v = 0.0F;
+    float32_t v = 0.0F;
     static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
-extern "C" double aiml_io_read_f64_le(void* f) {
+extern "C" float64_t aiml_io_read_f64_le(void* f) {
     if (f == nullptr) { return 0.0; }
-    double v = 0.0;
+    float64_t v = 0.0;
     static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }
@@ -195,12 +196,17 @@ extern "C" AimlBinBuffer* aiml_io_read_at(void* f, int64_t offset, int32_t n) {
     AimlBinBuffer* const b = aiml_binbuf_alloc(n);
     if (b == nullptr) { return nullptr; }
     if (f != nullptr && n > 0) {
-        const int64_t saved = static_cast<int64_t>(ftell(static_cast<FILE*>(f)));
-        fseek(static_cast<FILE*>(f), static_cast<long>(offset), SEEK_SET);
-        const size_t got = fread(b->data, 1, static_cast<size_t>(n), static_cast<FILE*>(f));
-        fseek(static_cast<FILE*>(f), static_cast<long>(saved), SEEK_SET);
-        b->size      = static_cast<int32_t>(got);
-        b->write_idx = static_cast<int32_t>(got);
+        FILE* const fp = static_cast<FILE*>(f);
+        const int64_t saved = static_cast<int64_t>(ftell(fp));
+        // No position to return to, or no seek to the offset: an empty buffer, the cursor stays.
+        if ((saved >= 0) && (fseek(fp, static_cast<long>(offset), SEEK_SET) == 0)) {
+            const size_t got = fread(b->data, 1, static_cast<size_t>(n), fp);
+            if (fseek(fp, static_cast<long>(saved), SEEK_SET) != 0) {
+                fprintf(stderr, "[io] read_at: the file position could not be restored\n");
+            }
+            b->size      = static_cast<int32_t>(got);
+            b->write_idx = static_cast<int32_t>(got);
+        }
     }
     return b;
 }

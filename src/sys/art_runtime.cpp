@@ -17,6 +17,7 @@
 // the browser (createImageBitmap / canvas / toBlob), where WebP is native and the
 // C++ codecs are stubbed out.
 
+#include "float_types.h"
 #include "gl_runtime.h"
 #include "art_runtime.h"
 #include <cstdint>
@@ -40,7 +41,7 @@ extern "C" {
                                  int32_t width, int32_t height, int32_t quality);
     int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_len,
                                  int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
-                                 float panx, float pany);
+                                 float32_t panx, float32_t pany);
 }
 
 // Allocate a scratch AimlArtBuf with `cap` bytes of data.  Returns nullptr on OOM.
@@ -322,8 +323,8 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
     if (rgba == nullptr) { return nullptr; }
     const int64_t wh = aiml_img_decode(rgba, src->data, src->size);
     if (wh <= 0) { art_scratch_free(rgba); return nullptr; }
-    const int w = static_cast<int>((wh >> 32));
-    const int h = static_cast<int>(static_cast<uint32_t>(wh));
+    const int32_t w = static_cast<int>((wh >> 32));
+    const int32_t h = static_cast<int>(static_cast<uint32_t>(wh));
     art_flip_rows(reinterpret_cast<uint8_t*>(rgba->data), w, h);   // match the engine's bottom-up convention
     void* const tex = aiml_gl_create_texture_raw(w, h, reinterpret_cast<const uint8_t*>(rgba->data));
     art_scratch_free(rgba);
@@ -337,7 +338,7 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
     FILE* const p = popen(cmd, "r");
     if (p == nullptr) { return 0; }
     char* const line = fgets(out, static_cast<int>(out_cap), p);
-    pclose(p);
+    static_cast<void>(pclose(p));
     if (line == nullptr) { return 0; }
     size_t n = strlen(out);
     while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) { --n; out[n] = '\0'; }
@@ -348,7 +349,7 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
 static AimlArtBuf* art_read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return nullptr; }
-    const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
     if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) { static_cast<void>(fclose(f)); return nullptr; }  // 64 MiB cap
     AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
     if (b == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
@@ -386,8 +387,8 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     const int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
-    const int sw = static_cast<int>((wh >> 32));
-    const int sh = static_cast<int>(static_cast<uint32_t>(wh));
+    const int32_t sw = static_cast<int>((wh >> 32));
+    const int32_t sh = static_cast<int>(static_cast<uint32_t>(wh));
 
     // resize/crop → EXACT dw×dh RGBA
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
@@ -411,8 +412,8 @@ namespace {
 static AimlArtBuf* g_art_src = nullptr;   // full decoded RGBA of the picked image
 }  // namespace
 namespace {
-static int g_art_src_w = 0;
-static int g_art_src_h = 0;
+static int32_t g_art_src_w = 0;
+static int32_t g_art_src_h = 0;
 }  // namespace
 
 // Open a file picker, decode the chosen image, and stash it as the pan source.
@@ -447,7 +448,7 @@ extern "C" int32_t aiml_art_pick_source(void) {
 // don't leak GPU textures — the caller always gets a fresh, valid handle.
 static void* g_art_preview_tex = nullptr;
 extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
-                                         float panx, float pany) {
+                                         float32_t panx, float32_t pany) {
     if (g_art_src == nullptr || dw <= 0 || dh <= 0) { return nullptr; }
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (fit == nullptr) { return nullptr; }
@@ -466,7 +467,7 @@ extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
 // Crop the stashed source at (panx,pany) and WebP-encode it into `dst_buf`.
 // Returns byte count, 0 on failure.  Used for the final upload at save.
 extern "C" int32_t aiml_art_encode_source(void* dst_buf, int32_t dw, int32_t dh, int32_t mode,
-                                          float panx, float pany) {
+                                          float32_t panx, float32_t pany) {
     if (g_art_src == nullptr || dst_buf == nullptr || dw <= 0 || dh <= 0) { return 0; }
     AimlArtBuf* const dst = static_cast<AimlArtBuf*>(dst_buf);
     if (dst->data == nullptr || dst->cap <= 0) { return 0; }

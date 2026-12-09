@@ -142,8 +142,8 @@ void default_signals_in_child() {   // async-signal-safe
     static_cast<void>(sigprocmask(SIG_SETMASK, &none, nullptr));
 }
 
-void write_int(int32_t fd, long v) {   // async-signal-safe decimal + "\n"
-    char buf[24]{}; int32_t n = 0; const bool neg = v < 0; unsigned long u = neg ? -v : v;
+void write_int(int32_t fd, intptr_t v) {   // async-signal-safe decimal + "\n"
+    char buf[24]{}; int32_t n = 0; const bool neg = v < 0; uintptr_t u = neg ? -v : v;
     char tmp[24]{}; int32_t t = 0;
     do { tmp[t] = static_cast<char>(('0' + u % 10)); ++t; u /= 10; } while (u != 0);
     if (neg) { buf[n] = '-'; ++n; }
@@ -166,7 +166,7 @@ void drain(ProcessHandle* h, int32_t wait_ms) {
             char buf[8192]{};
             const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
             if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
-            else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; } else {
+            else if (got == 0 || errno != EINTR) { static_cast<void>(close(h->fds[idx[k]])); h->fds[idx[k]] = -1; } else {
                 // No other case.
             }
         }
@@ -268,22 +268,22 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
             static_cast<void>(execve(prog.c_str(), cargv.data(), envp));
             _exit(127);
         }
-        long reported = job > 0 ? static_cast<long>(job) : -1L;
+        intptr_t reported = job > 0 ? static_cast<intptr_t>(job) : -1L;
         const ssize_t w = write(keep, &reported, sizeof(reported)); (void)w;
         static_cast<void>(close(keep));
         if (job < 0) { _exit(127); }
         static_cast<void>(setpgid(job, job));
         int32_t st = 0; bool timed_out = false;
         struct timespec start; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &start));
-        const long t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
-        long term_at = -1;
+        const intptr_t t0 = start.tv_sec * 1000 + start.tv_nsec / 1000000;
+        intptr_t term_at = -1;
         for (;;) {
             const pid_t r = waitpid(job, &st, timeout >= 0 ? WNOHANG : 0);
             if (r == job) { break; }
             if (r < 0 && errno != EINTR) { st = 0; break; }
             if (timeout >= 0) {
                 struct timespec now; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &now));
-                const long ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
+                const intptr_t ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
                 if (term_at < 0 && ms - t0 >= timeout) { static_cast<void>(kill(-job, SIGTERM)); term_at = ms; timed_out = true; }
                 else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { static_cast<void>(kill(-job, SIGKILL)); } else {
                     // No other case.
@@ -300,7 +300,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         _exit(code & 0xff);
     }
     static_cast<void>(close(report[1]));
-    long job_pid = -1;
+    intptr_t job_pid = -1;
     ssize_t got{};
     do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && errno == EINTR);
     static_cast<void>(close(report[0]));
@@ -687,7 +687,7 @@ static long rt_tool_version(const std::string& tool) {
     if (pipe == nullptr) { return -1; }
     char line[512] = {0};
     char* const got = fgets(line, sizeof(line), pipe);
-    pclose(pipe);
+    static_cast<void>(pclose(pipe));
     if (got == nullptr) { return -1; }
     for (const char* p = line; *p != 0; ++p) {
         if (*p >= '0' && *p <= '9') { return strtol(p, nullptr, 10); }
@@ -730,8 +730,8 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
         std::string tool = one.substr(0, ge);
         std::string want = one.substr(ge + 2);
         if (!rt_tool_in_path(tool)) { missing += " " + one; continue; }
-        const long have = rt_tool_version(tool);
-        const long need = strtol(want.c_str(), nullptr, 10);
+        const intptr_t have = rt_tool_version(tool);
+        const intptr_t need = strtol(want.c_str(), nullptr, 10);
         if (have < 0) {
             missing += " " + one + "(hat ?)";                  /* F23-42 */
         } else if (have < need) {

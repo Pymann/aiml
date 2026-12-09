@@ -6,6 +6,7 @@
  * stb_image is provided by gltf_runtime.cpp (no STB_IMAGE_IMPLEMENTATION here)
  */
 
+#include "float_types.h"
 #include "gl_runtime.h"
 
 #ifdef __EMSCRIPTEN__
@@ -121,8 +122,8 @@ struct AimlGLFramebuffer {
     GLuint fbo;
     GLuint color_tex;
     GLuint depth_rbo;
-    int w;
-    int h;
+    int32_t w;
+    int32_t h;
     GLenum format = GL_RGBA8;
     bool   has_depth = true;
 };
@@ -203,7 +204,7 @@ static char* read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return nullptr; }
     // ftell gives -1 on failure: buf[sz] would then write before the buffer.
-    const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
     if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return nullptr; }
     char* buf = static_cast<char*>(malloc(static_cast<size_t>(sz) + 1));
     if (buf != nullptr) {
@@ -253,7 +254,7 @@ void aiml_gl_viewport(int32_t x, int32_t y, int32_t w, int32_t h) {
     glViewport(x, y, w, h);
 }
 
-void aiml_gl_clear(float r, float g, float b, float a) {
+void aiml_gl_clear(float32_t r, float32_t g, float32_t b, float32_t a) {
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT);
 }
@@ -262,7 +263,7 @@ void aiml_gl_clear_depth(void) {
     glClear(GL_DEPTH_BUFFER_BIT);
 }
 
-void aiml_gl_clear_all(float r, float g, float b, float a) {
+void aiml_gl_clear_all(float32_t r, float32_t g, float32_t b, float32_t a) {
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
@@ -290,7 +291,7 @@ void aiml_gl_wireframe(int8_t on) {
     glPolygonMode(GL_FRONT_AND_BACK, on != 0 ? GL_LINE : GL_FILL);
 #endif
 }
-void aiml_gl_polygon_offset(float factor, float units) { glPolygonOffset(factor, units); }
+void aiml_gl_polygon_offset(float32_t factor, float32_t units) { glPolygonOffset(factor, units); }
 void aiml_gl_enable_polygon_offset_fill(void)  { glEnable(GL_POLYGON_OFFSET_FILL); }
 void aiml_gl_disable_polygon_offset_fill(void) { glDisable(GL_POLYGON_OFFSET_FILL); }
 
@@ -329,7 +330,7 @@ int32_t aiml_gl_buffer_update_range(void* buf, int32_t offset, void* data_buf) {
 
 void aiml_gl_buffer_update(void* buf, void* data_buf) {
     // Legacy void signature retained; invalid/oversized writes are ignored.
-    aiml_gl_buffer_update_range(buf, 0, data_buf);
+    static_cast<void>(aiml_gl_buffer_update_range(buf, 0, data_buf));
 }
 
 int32_t aiml_gl_buffer_reserve_bytes(void* buf, int32_t capacity) {
@@ -567,7 +568,7 @@ void aiml_gl_shader_use(void* shader) {
     }
 }
 
-void aiml_gl_shader_uniform_f32(void* shader, const char* name, float v) {
+void aiml_gl_shader_uniform_f32(void* shader, const char* name, float32_t v) {
     if (shader != nullptr) {
         glUniform1f((static_cast<AimlGLShader*>(shader))->location(name), v);
     }
@@ -579,13 +580,19 @@ void aiml_gl_shader_uniform_f32(void* shader, const char* name, float v) {
    from another slot draws nothing at all.  -1 = not in the program (or optimised
    out), -2 = no shader/name given. */
 int32_t aiml_gl_shader_uniform_location(void* shader, const char* name) {
-    if (shader == nullptr || name == nullptr) { return -2; }
-    return static_cast<int32_t>((static_cast<AimlGLShader*>(shader))->location(name));
+    int32_t ret_val = -2;
+    if (shader != nullptr && name != nullptr) {
+        ret_val = static_cast<int32_t>((static_cast<AimlGLShader*>(shader))->location(name));
+    }
+    return ret_val;
 }
 
 int32_t aiml_gl_shader_attrib_location(void* shader, const char* name) {
-    if (shader == nullptr || name == nullptr) { return -2; }
-    return static_cast<int32_t>(glGetAttribLocation((static_cast<AimlGLShader*>(shader))->prog, name));
+    int32_t ret_val = -2;
+    if (shader != nullptr && name != nullptr) {
+        ret_val = static_cast<int32_t>(glGetAttribLocation((static_cast<AimlGLShader*>(shader))->prog, name));
+    }
+    return ret_val;
 }
 
 void aiml_gl_shader_uniform_i32(void* shader, const char* name, int32_t v) {
@@ -594,25 +601,25 @@ void aiml_gl_shader_uniform_i32(void* shader, const char* name, int32_t v) {
     }
 }
 
-void aiml_gl_shader_uniform_vec2(void* shader, const char* name, const float* v) {
+void aiml_gl_shader_uniform_vec2(void* shader, const char* name, const float32_t* v) {
     if (shader != nullptr && v != nullptr) {
         glUniform2fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
     }
 }
 
-void aiml_gl_shader_uniform_vec3(void* shader, const char* name, const float* v) {
+void aiml_gl_shader_uniform_vec3(void* shader, const char* name, const float32_t* v) {
     if (shader != nullptr && v != nullptr) {
         glUniform3fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
     }
 }
 
-void aiml_gl_shader_uniform_vec4(void* shader, const char* name, const float* v) {
+void aiml_gl_shader_uniform_vec4(void* shader, const char* name, const float32_t* v) {
     if (shader != nullptr && v != nullptr) {
         glUniform4fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
     }
 }
 
-void aiml_gl_shader_uniform_mat4(void* shader, const char* name, const float* m) {
+void aiml_gl_shader_uniform_mat4(void* shader, const char* name, const float32_t* m) {
     if (shader != nullptr && m != nullptr) {
         glUniformMatrix4fv((static_cast<AimlGLShader*>(shader))->location(name), 1, GL_FALSE, m);
     }
@@ -656,7 +663,7 @@ void* aiml_gl_load_texture(const char* path) {
     // (stb cannot do WebP; hence format-detecting instead of stbi_load(path)).
     FILE* const fp = fopen(path, "rb");
     if (fp == nullptr) { fprintf(stderr, "[aiml_gl] load_texture: cannot open %s\n", path); return nullptr; }
-    const long flen = (fseek(fp, 0, SEEK_END) == 0) ? ftell(fp) : -1;
+    const intptr_t flen = (fseek(fp, 0, SEEK_END) == 0) ? ftell(fp) : -1;
     if (flen <= 0 || fseek(fp, 0, SEEK_SET) != 0) { static_cast<void>(fclose(fp)); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
     std::vector<uint8_t> bytes(static_cast<size_t>(flen));
     const size_t rd = fread(bytes.data(), 1, static_cast<size_t>(flen), fp);
@@ -688,8 +695,8 @@ void* aiml_gl_load_texture(const char* path) {
     glBindTexture(GL_TEXTURE_2D, 0);
     return t;
 #else
-    int w = 0;
-    int h = 0;
+    int32_t w = 0;
+    int32_t h = 0;
     uint8_t* px = nullptr;
     if (is_webp) {
         px = WebPDecodeRGBA(bytes.data(), static_cast<size_t>(flen), &w, &h);   // top-down
@@ -914,15 +921,18 @@ void aiml_gl_bind_default_framebuffer(void) {
 }
 
 void* aiml_gl_framebuffer_color_texture(void* fbo) {
-    if (fbo == nullptr) { return nullptr; }
-    /* Return a lightweight AimlGLTexture wrapping the color_tex id.
-     * Caller must NOT delete this — it is owned by the framebuffer. */
-    AimlGLFramebuffer* const fb = static_cast<AimlGLFramebuffer*>(fbo);
-    AimlGLTexture* const t = new AimlGLTexture();
-    t->id = fb->color_tex;
-    t->width = fb->w; t->height = fb->h;
-    t->owned = 2;
-    return t;
+    void* ret_val = nullptr;
+    if (fbo != nullptr) {
+        /* Return a lightweight AimlGLTexture wrapping the color_tex id.
+         * Caller must NOT delete this — it is owned by the framebuffer. */
+        AimlGLFramebuffer* const fb = static_cast<AimlGLFramebuffer*>(fbo);
+        AimlGLTexture* const t = new AimlGLTexture();
+        t->id = fb->color_tex;
+        t->width = fb->w; t->height = fb->h;
+        t->owned = 2;
+        ret_val = t;
+    }
+    return ret_val;
 }
 
 void aiml_gl_framebuffer_resize(void* fbo, int32_t w, int32_t h) {
@@ -954,66 +964,72 @@ void aiml_gl_framebuffer_delete(void* fbo) {
 
 namespace {
 static GLuint upload_vbo(const AimlGLRawBuf* buf) {
-    if (buf == nullptr || buf->data == nullptr || buf->size <= 0) { return 0; }
-    GLuint id = 0;
-    glGenBuffers(1, &id);
-    glBindBuffer(GL_ARRAY_BUFFER, id);
-    glBufferData(GL_ARRAY_BUFFER, buf->size, buf->data, GL_STATIC_DRAW);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    return id;
+    GLuint ret_val = 0;
+    if (buf != nullptr && !(buf->data == nullptr) && !(buf->size <= 0)) {
+        GLuint id = 0;
+        glGenBuffers(1, &id);
+        glBindBuffer(GL_ARRAY_BUFFER, id);
+        glBufferData(GL_ARRAY_BUFFER, buf->size, buf->data, GL_STATIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        ret_val = id;
+    }
+    return ret_val;
 }
 }  // namespace
 
 void* aiml_gl_create_mesh(void* pos_buf, void* uvs_buf, void* normals_buf, void* idx_buf) {
-    if (pos_buf == nullptr || idx_buf == nullptr) { return nullptr; }
+    void* ret_val = nullptr;
+    if (pos_buf != nullptr && idx_buf != nullptr) {
 
-    auto* const p  = static_cast<AimlGLRawBuf*>(pos_buf);
-    auto* const u  = static_cast<AimlGLRawBuf*>(uvs_buf);
-    auto* const n  = static_cast<AimlGLRawBuf*>(normals_buf);
-    auto* const ix = static_cast<AimlGLRawBuf*>(idx_buf);
+        auto* const p  = static_cast<AimlGLRawBuf*>(pos_buf);
+        auto* const u  = static_cast<AimlGLRawBuf*>(uvs_buf);
+        auto* const n  = static_cast<AimlGLRawBuf*>(normals_buf);
+        auto* const ix = static_cast<AimlGLRawBuf*>(idx_buf);
 
-    AimlGLMesh* const m = new AimlGLMesh();
-    m->index_count = (ix->size > 0) ? (ix->size / static_cast<int32_t>(sizeof(uint32_t))) : 0;
+        AimlGLMesh* const m = new AimlGLMesh();
+        m->index_count = (ix->size > 0) ? (ix->size / static_cast<int32_t>(sizeof(uint32_t))) : 0;
 
-    /* Upload VBOs before binding VAO so GL_ARRAY_BUFFER state is independent */
-    m->vbo_pos  = upload_vbo(p);
-    m->vbo_uv   = u != nullptr  ? upload_vbo(u) : 0;
-    m->vbo_norm = n != nullptr  ? upload_vbo(n) : 0;
+        /* Upload VBOs before binding VAO so GL_ARRAY_BUFFER state is independent */
+        m->vbo_pos  = upload_vbo(p);
+        m->vbo_uv   = u != nullptr  ? upload_vbo(u) : 0;
+        m->vbo_norm = n != nullptr  ? upload_vbo(n) : 0;
 
-    /* IBO */
-    glGenBuffers(1, &m->ibo);
+        /* IBO */
+        glGenBuffers(1, &m->ibo);
 
-    /* VAO */
-    glGenVertexArrays(1, &m->vao);
-    glBindVertexArray(m->vao);
+        /* VAO */
+        glGenVertexArrays(1, &m->vao);
+        glBindVertexArray(m->vao);
 
-    /* Bind IBO inside VAO so it's remembered */
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m->ibo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, ix->size, ix->data, GL_STATIC_DRAW);
+        /* Bind IBO inside VAO so it's remembered */
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m->ibo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, ix->size, ix->data, GL_STATIC_DRAW);
 
-    /* Attrib 0: position (xyz, 3×f32, stride 12) */
-    glBindBuffer(GL_ARRAY_BUFFER, m->vbo_pos);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
+        /* Attrib 0: position (xyz, 3×f32, stride 12) */
+        glBindBuffer(GL_ARRAY_BUFFER, m->vbo_pos);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
 
-    /* Attrib 1: UV (uv, 2×f32, stride 8) */
-    if (m->vbo_uv != 0) {
-        glBindBuffer(GL_ARRAY_BUFFER, m->vbo_uv);
-        glEnableVertexAttribArray(1);
-        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 8, nullptr);
+        /* Attrib 1: UV (uv, 2×f32, stride 8) */
+        if (m->vbo_uv != 0) {
+            glBindBuffer(GL_ARRAY_BUFFER, m->vbo_uv);
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 8, nullptr);
+        }
+
+        /* Attrib 2: normal (xyz, 3×f32, stride 12) */
+        if (m->vbo_norm != 0) {
+            glBindBuffer(GL_ARRAY_BUFFER, m->vbo_norm);
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
+        }
+
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindVertexArray(0);
+
+        ret_val = m;
     }
-
-    /* Attrib 2: normal (xyz, 3×f32, stride 12) */
-    if (m->vbo_norm != 0) {
-        glBindBuffer(GL_ARRAY_BUFFER, m->vbo_norm);
-        glEnableVertexAttribArray(2);
-        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
-    }
-
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
-
-    return m;
+    return ret_val;
 }
 
 void aiml_gl_mesh_draw(void* mesh) {
@@ -1209,9 +1225,12 @@ void* aiml_gl_create_texture_f32(int32_t w, int32_t h, void* px_buf, int32_t mip
 int32_t aiml_gl_texture_width (void* tex) { return tex != nullptr ? (static_cast<AimlGLTexture*>(tex))->width : 0; }
 int32_t aiml_gl_texture_height(void* tex) { return tex != nullptr ? (static_cast<AimlGLTexture*>(tex))->height : 0; }
 int32_t aiml_gl_texture_format(void* tex) {
-    if (tex == nullptr) { return 0; }
-    auto* const t = static_cast<AimlGLTexture*>(tex);
-    return t->format != 0 ? static_cast<int32_t>(t->format) : (t->id != 0 ? GL_RGBA8 : 0);
+    int32_t ret_val = 0;
+    if (tex != nullptr) {
+        auto* const t = static_cast<AimlGLTexture*>(tex);
+        ret_val = t->format != 0 ? static_cast<int32_t>(t->format) : (t->id != 0 ? GL_RGBA8 : 0);
+    }
+    return ret_val;
 }
 int32_t aiml_gl_texture_levels(void* tex) { return tex != nullptr ? (static_cast<AimlGLTexture*>(tex))->levels : 0; }
 
@@ -1455,8 +1474,8 @@ static void read_target_size(int32_t* w, int32_t* h) {
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
 #ifndef AIML_WASM_BUILD
     if (rfb == 0) {
-        int fw = 0;
-        int fh = 0;
+        int32_t fw = 0;
+        int32_t fh = 0;
         if (void* const win = glfwGetCurrentContext(); win != nullptr) { glfwGetFramebufferSize(win, &fw, &fh); }
         *w = fw; *h = fh;
         return;

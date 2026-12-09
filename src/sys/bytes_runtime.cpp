@@ -100,22 +100,31 @@ void* aiml_bytes_concat(const uint8_t* a, int32_t alen, const uint8_t* b, int32_
 
 // bytes.u8(buf, idx) → 0..255, or -1 outside.
 int32_t aiml_bytes_u8(const uint8_t* data, int32_t size, int64_t idx) {
-    if (data == nullptr || idx < 0 || idx >= size) { return -1; }
-    return data[idx];
+    int32_t ret_val = -1;
+    if (data != nullptr && !(idx < 0) && !(idx >= size)) {
+        ret_val = data[idx];
+    }
+    return ret_val;
 }
 
 // bytes.find(buf, byte, from) → first index ≥ from holding `byte`, or -1.
 int64_t aiml_bytes_find(const uint8_t* data, int32_t size, int32_t byte, int64_t from) {
-    if (data == nullptr || from < 0 || from >= size) { return -1; }
-    const void* const hit = memchr(&data[from], byte & 0xff, static_cast<size_t>(size - from));
-    return hit != nullptr ? static_cast<const uint8_t*>(hit) - data : -1;
+    int64_t ret_val = -1;
+    if (data != nullptr && !(from < 0) && !(from >= size)) {
+        const void* const hit = memchr(&data[from], byte & 0xff, static_cast<size_t>(size - from));
+        ret_val = hit != nullptr ? static_cast<const uint8_t*>(hit) - data : -1;
+    }
+    return ret_val;
 }
 
 // bytes.be32(buf, off) → unsigned 32-bit big-endian value, or -1 outside.
 int64_t aiml_bytes_be32(const uint8_t* data, int32_t size, int64_t off) {
-    if (data == nullptr || !in_range(size, off, 4)) { return -1; }
-    const uint8_t* const p = &data[off];
-    return (static_cast<int64_t>(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
+    int64_t ret_val = -1;
+    if (data != nullptr && in_range(size, off, 4)) {
+        const uint8_t* const p = &data[off];
+        ret_val = (static_cast<int64_t>(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
+    }
+    return ret_val;
 }
 
 // bytes.from_be32(value) → 4 bytes, big-endian.
@@ -158,8 +167,8 @@ void* aiml_bytes_from_hex(const char* s) {
         return -1;
     };
     for (size_t i = 0; i < n / 2; ++i) {
-        const int hi = val(s[2 * i]);
-        const int lo = val(s[2 * i + 1]);
+        const int32_t hi = val(s[2 * i]);
+        const int32_t lo = val(s[2 * i + 1]);
         if (hi < 0 || lo < 0) { return make_hdr(nullptr, 0); }
         out[i] = static_cast<char>((hi << 4) | lo);
     }
@@ -186,7 +195,7 @@ void* aiml_bytes_read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return make_hdr(nullptr, 0); }
     if (fseek(f, 0, SEEK_END) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
-    const long len = ftell(f);
+    const intptr_t len = ftell(f);
     if (len < 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     BufHdr* const h = make_hdr(nullptr, len);
     if (h != nullptr && h->data != nullptr && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
@@ -297,10 +306,10 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
         if ((op & 0x80) != 0) {
             int64_t cp_off = 0;
             int64_t cp_len = 0;
-            for (int i = 0; i < 4; ++i) {
+            for (int32_t i = 0; i < 4; ++i) {
                 if ((op & (1 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
             }
-            for (int i = 0; i < 3; ++i) {
+            for (int32_t i = 0; i < 3; ++i) {
                 if ((op & (0x10 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_len |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
             }
             if (cp_len == 0) { cp_len = 0x10000; }
@@ -366,24 +375,33 @@ int32_t aiml_fsmeta_chmod(const char* p, int64_t mode) {
 
 // fsmeta.chown(path, uid, gid) → 0 / -1 (lchown; -1 keeps that id).
 int32_t aiml_fsmeta_chown(const char* p, int64_t uid, int64_t gid) {
-    if (p == nullptr) { return -1; }
-    return lchown(p, static_cast<uid_t>(uid), static_cast<gid_t>(gid)) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr) {
+        ret_val = lchown(p, static_cast<uid_t>(uid), static_cast<gid_t>(gid)) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 // fsmeta.mknod(path, mode, major, minor) → 0 / -1; mode carries the type
 // (S_IFCHR 0020000, S_IFBLK 0060000, S_IFIFO 0010000, S_IFSOCK 0140000).
 int32_t aiml_fsmeta_mknod(const char* p, int64_t mode, int64_t maj, int64_t min) {
-    if (p == nullptr) { return -1; }
-    return mknod(p, static_cast<mode_t>(mode), makedev(static_cast<unsigned>(maj), static_cast<unsigned>(min))) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr) {
+        ret_val = mknod(p, static_cast<mode_t>(mode), makedev(static_cast<unsigned>(maj), static_cast<unsigned>(min))) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 // fsmeta.set_mtime(path, sec, nsec) → 0 / -1 (atime set to the same).
 int32_t aiml_fsmeta_set_mtime(const char* p, int64_t sec, int64_t nsec) {
-    if (p == nullptr) { return -1; }
-    struct timespec ts[2];
-    ts[1].tv_sec = static_cast<time_t>(sec); ts[0].tv_sec = ts[1].tv_sec;
-    ts[1].tv_nsec = static_cast<long>(nsec); ts[0].tv_nsec = ts[1].tv_nsec;
-    return utimensat(AT_FDCWD, p, ts, AT_SYMLINK_NOFOLLOW) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr) {
+        struct timespec ts[2];
+        ts[1].tv_sec = static_cast<time_t>(sec); ts[0].tv_sec = ts[1].tv_sec;
+        ts[1].tv_nsec = static_cast<long>(nsec); ts[0].tv_nsec = ts[1].tv_nsec;
+        ret_val = utimensat(AT_FDCWD, p, ts, AT_SYMLINK_NOFOLLOW) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 // fsmeta.xattrs(path) → string: the attribute names, sorted, one per line
@@ -422,8 +440,11 @@ void* aiml_fsmeta_xattr_get(const char* p, const char* name) {
 
 // fsmeta.xattr_set(path, name, value) → 0 / -1.
 int32_t aiml_fsmeta_xattr_set(const char* p, const char* name, const uint8_t* data, int32_t len) {
-    if (p == nullptr || name == nullptr || len < 0) { return -1; }
-    return lsetxattr(p, name, data != nullptr ? data : reinterpret_cast<const uint8_t*>(""), static_cast<size_t>(len), 0) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr && name != nullptr && !(len < 0)) {
+        ret_val = lsetxattr(p, name, data != nullptr ? data : reinterpret_cast<const uint8_t*>(""), static_cast<size_t>(len), 0) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 }  // extern "C"
@@ -496,7 +517,9 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
     if (deflateInit2(&zs, level, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1; }
     gz_header hdr{};
     hdr.os = 3;   // Unix, independent of the host
-    deflateSetHeader(&zs, &hdr);
+    if (deflateSetHeader(&zs, &hdr) != Z_OK) {
+        static_cast<void>(deflateEnd(&zs)); static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1;
+    }
     std::vector<uint8_t> ibuf(1 << 16);
     std::vector<uint8_t> obuf(1 << 16);
     int64_t total = 0;
@@ -555,9 +578,9 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
                 if (zs.avail_in == 0) {
                     const int32_t c = fgetc(in);
                     if (c == EOF) { done = true; break; }
-                    ungetc(c, in);
+                    static_cast<void>(ungetc(c, in));
                 }
-                inflateReset(&zs);   // another member follows
+                if (inflateReset(&zs) != Z_OK) { bad = true; break; }   // another member follows
             }
         }
     }

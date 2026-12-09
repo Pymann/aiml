@@ -7,6 +7,7 @@
  *   default        → Desktop (GLFW 3.x)
  */
 
+#include "float_types.h"
 #include "engine_runtime.h"
 #include "input_runtime.h"
 #include "prefab_runtime.h"  /* aiml_prefab_scene_init for the resize callback */
@@ -51,19 +52,19 @@ struct AimlWindow {
 #endif
     int32_t     width;
     int32_t     height;
-    double  start_time;
-    double  last_time;
-    float   dt;
+    float64_t  start_time;
+    float64_t  last_time;
+    float32_t   dt;
     int64_t frame_count;
-    float   target_frame_ms;   /* 0 = unlimited */
+    float32_t   target_frame_ms;   /* 0 = unlimited */
     int32_t     quit_requested;
-    double  frame_mark;        /* end of the previous limited frame (spec/43_5 §8) */
+    float64_t  frame_mark;        /* end of the previous limited frame (spec/43_5 §8) */
     int32_t     dt_reset;          /* next swap reports dt=0 */
 
     /* FPS tracking — rolling average of last 60 frame durations */
-    float   fps_samples[60];
+    float32_t   fps_samples[60];
     int32_t     fps_idx;
-    float   fps_cached;
+    float32_t   fps_cached;
 };
 
 /* ── Globals ──────────────────────────────────────────────────────────────── */
@@ -79,7 +80,7 @@ static void       (*g_input_update)(void) = nullptr;
 
 /* ── Helper: get current time in seconds ─────────────────────────────────── */
 
-static double now_sec() {
+static float64_t now_sec() {
 #if defined(__EMSCRIPTEN__)
     return emscripten_get_now() * 0.001;
 #elif defined(__ANDROID__)
@@ -93,9 +94,9 @@ static double now_sec() {
  * and a blocking VSync swap count against the cap (no additive full-frame sleep). */
 static void limit_frame(AimlWindow* win) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    const double now = now_sec();
+    const float64_t now = now_sec();
     if (win->target_frame_ms > 0.0F && win->frame_mark > 0.0) {
-        const double sleep_ms = static_cast<double>(win->target_frame_ms) - (now - win->frame_mark) * 1000.0;
+        const float64_t sleep_ms = static_cast<double>(win->target_frame_ms) - (now - win->frame_mark) * 1000.0;
         if (sleep_ms > 0.5) {
             struct timespec ts;
             ts.tv_sec  = static_cast<time_t>((sleep_ms / 1000.0));
@@ -212,8 +213,8 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 
     /* Initial viewport matches actual framebuffer (may differ from window size on HiDPI) */
     {
-        int fbw{};
-        int fbh{};
+        int32_t fbw{};
+        int32_t fbh{};
         glfwGetFramebufferSize(glfw, &fbw, &fbh);
         glViewport(0, 0, fbw, fbh);
     }
@@ -254,17 +255,24 @@ void* aiml_engine_create_window_fullscreen(const char* title) {
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     return aiml_engine_create_window(0, 0, title);
 #else
-    GLFWmonitor* const mon  = glfwGetPrimaryMonitor();
-    const GLFWvidmode* const vm = glfwGetVideoMode(mon);
+    // The monitor queries need an initialised GLFW and return nullptr without a display.
     if (glfwInit() == 0) { return nullptr; }
+    GLFWmonitor* const mon  = glfwGetPrimaryMonitor();
+    const GLFWvidmode* const vm = (mon != nullptr) ? glfwGetVideoMode(mon) : nullptr;
+    if (vm == nullptr) { glfwTerminate(); return nullptr; }
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     GLFWwindow* const glfw = glfwCreateWindow(vm->width, vm->height, title != nullptr ? title : "", mon, nullptr);
-    if (glfw == nullptr) { return nullptr; }
+    if (glfw == nullptr) { glfwTerminate(); return nullptr; }
     glfwMakeContextCurrent(glfw);
     glewExperimental = GL_TRUE;
-    glewInit();
+    if (glewInit() != GLEW_OK) {   // same handling as the windowed path
+        fprintf(stderr, "[engine] glewInit failed\n");
+        glfwDestroyWindow(glfw);
+        glfwTerminate();
+        return nullptr;
+    }
 
     AimlWindow* const win = new AimlWindow();
     memset(win, 0, sizeof(*win));
@@ -379,8 +387,8 @@ void aiml_engine_set_vsync(int32_t on) {
 
 namespace {
 static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(void)) {
-    const double now = now_sec();
-    const float  raw = static_cast<float>((now - win->last_time));
+    const float64_t now = now_sec();
+    const float32_t  raw = static_cast<float>((now - win->last_time));
     win->dt    = (raw < 0.1F) ? raw : 0.1F;
     win->last_time = now;
     win->frame_count++;
@@ -389,7 +397,7 @@ static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(v
     win->fps_samples[win->fps_idx % 60] = win->dt;
     win->fps_idx++;
     if (win->fps_idx >= 60) {
-        float sum = 0;
+        float32_t sum = 0;
         for (int32_t i = 0; i < 60; i++) { sum += win->fps_samples[i]; }
         win->fps_cached = (sum > 0) ? (60.0F / sum) : 0.0F;
     }
@@ -562,8 +570,8 @@ void aiml_engine_swap(void* win_ptr) {
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 
     /* Update timing for manual-loop style */
-    const double now = now_sec();
-    const float  raw = static_cast<float>((now - win->last_time));
+    const float64_t now = now_sec();
+    const float32_t  raw = static_cast<float>((now - win->last_time));
     win->dt    = win->dt_reset != 0 ? 0.0F : ((raw < 0.1F) ? raw : 0.1F);
     win->dt_reset  = 0;
     win->last_time = now;
@@ -671,7 +679,7 @@ int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
 void aiml_engine_reset_frame_clock(void* win_ptr) {
     if (win_ptr != nullptr) {
         AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
-        const double now = now_sec();
+        const float64_t now = now_sec();
         win->last_time  = now;
         win->frame_mark = now;
         win->dt         = 0.0F;
@@ -681,9 +689,9 @@ void aiml_engine_reset_frame_clock(void* win_ptr) {
 
 /* ── Frame timing ─────────────────────────────────────────────────────────── */
 
-float   aiml_engine_dt   (void) { return g_win != nullptr ? g_win->dt         : 0.016F; }
-double  aiml_engine_time (void) { return g_win != nullptr ? (now_sec() - g_win->start_time) : 0.0; }
-float   aiml_engine_fps  (void) { return g_win != nullptr ? g_win->fps_cached  : 0.0F;  }
+float32_t   aiml_engine_dt   (void) { return g_win != nullptr ? g_win->dt         : 0.016F; }
+float64_t  aiml_engine_time (void) { return g_win != nullptr ? (now_sec() - g_win->start_time) : 0.0; }
+float32_t   aiml_engine_fps  (void) { return g_win != nullptr ? g_win->fps_cached  : 0.0F;  }
 int64_t aiml_engine_frame(void) { return g_win != nullptr ? g_win->frame_count : 0;     }
 
 void aiml_engine_target_fps(int32_t fps) {
@@ -720,12 +728,12 @@ int32_t aiml_engine_screen_size_y(void) {
     return g_win != nullptr ? g_win->height : 0;
 }
 
-float aiml_engine_dpi(void) {
+float32_t aiml_engine_dpi(void) {
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     GLFWmonitor* const m = glfwGetPrimaryMonitor();
     if (m != nullptr) {
-        float xs{};
-        float ys{};
+        float32_t xs{};
+        float32_t ys{};
         glfwGetMonitorContentScale(m, &xs, &ys);
         return xs;
     }

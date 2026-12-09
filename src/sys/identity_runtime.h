@@ -48,6 +48,16 @@ void* aiml_saml_verify_response(const char* saml_response_b64, const char* idp_c
                                 const char* expected_request_id);
 void  aiml_saml_set_clock_skew(int32_t seconds);
 
+// ── X.509 for short-lived client certificates (spec/67 §4a) ──────────────────
+char* aiml_x509_new_key(void);                                  // P-256, PKCS#8 PEM ("" on error)
+char* aiml_x509_csr(const char* key_pem, const char* cn);       // CSR PEM ("" on error)
+void* aiml_x509_new_ca(const char* cn, int32_t days);           // map: ok, cert, key, + info keys
+void* aiml_x509_sign_csr(const char* csr_pem, const char* ca_cert_pem, const char* ca_key_pem,
+                         const char* cn, const char* uri, int64_t ttl_secs);   // map: ok, cert, + info keys
+void* aiml_x509_info(const char* cert_pem);                     // map: ok, cn, issuer_cn, serial, not_before, not_after, uris, sha256, is_ca
+void* aiml_x509_peer_map(const char* cert_pem);                 // info + pem, empty map for "" (req.peer_cert)
+char* aiml_x509_pem_of(void* x509);                             // malloc'd PEM of an X509* (runtime-internal)
+
 #ifdef __cplusplus
 }
 #endif

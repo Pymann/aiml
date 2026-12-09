@@ -58,8 +58,8 @@ bool decode(const char* s, bool url, std::string& out) {
     out.clear();
     if (s == nullptr) { return false; }
     uint32_t acc = 0;
-    int bits = 0;
-    int groupLen = 0;
+    int32_t bits = 0;
+    int32_t groupLen = 0;
     bool padding = false;
     size_t pads = 0;
     for (const char* c = s; *c != 0; ++c) {

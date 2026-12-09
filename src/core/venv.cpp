@@ -758,9 +758,9 @@ int32_t cmdInstallAll(const fs::path& root, const std::string& kontorUrl) {
         std::cout << "kontor at " << base << " holds no project" << std::endl;
         return 0;
     }
-    int installed = 0;
-    int skipped = 0;
-    int failed = 0;
+    int32_t installed = 0;
+    int32_t skipped = 0;
+    int32_t failed = 0;
     for (const auto& p : projects) {
         // Looked at before installing, which fetches the archive a second
         // time: kontor may serve other bytes under the same version, so a
@@ -805,9 +805,9 @@ int32_t cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
         }
         std::sort(tools.begin(), tools.end());
     }
-    int installed = 0;
-    int skipped = 0;
-    int failed = 0;
+    int32_t installed = 0;
+    int32_t skipped = 0;
+    int32_t failed = 0;
     for (const fs::path& t : tools) {
         if (!fs::is_regular_file(t / "aiml.tool.json", ec)) {
             std::cout << "  - " << t.filename().string() << ": no aiml.tool.json — not an aiml tool"
@@ -1924,7 +1924,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (!pax.empty()) {
             tarHeader(h, "PaxHeaders/entry", 'x', (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH), pax.size(), mtime, "");
             out.write(h, 512);
-            tarWrite(out, pax.data(), pax.size());
+            if (!tarWrite(out, pax.data(), pax.size())) { err = "cannot write the archive"; return false; }
         }
         tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 0xFFF), size, mtime, link);
         out.write(h, 512);
@@ -1972,7 +1972,12 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
         do {
             zs.avail_out = static_cast<uInt>(outBuf.size());
             zs.next_out = reinterpret_cast<Bytef*>(outBuf.data());
-            deflate(&zs, flush);
+            const int32_t zrc = deflate(&zs, flush);
+            if ((zrc != Z_OK) && (zrc != Z_STREAM_END) && (zrc != Z_BUF_ERROR)) {
+                static_cast<void>(deflateEnd(&zs));
+                err = "cannot compress " + dst.string();
+                return false;
+            }
             out.write(outBuf.data(), static_cast<std::streamsize>(outBuf.size() - zs.avail_out));
         } while (zs.avail_out == 0);
     } while (flush != Z_FINISH);
@@ -2024,9 +2029,12 @@ bool jsonBlob(const std::string& text, const fs::path& dir, const std::string& m
 
 // The two layers of a venv (F68-150): which file goes where.
 bool libsLayerFile(const std::string& rel) {
-    if (rel.rfind("lib/", 0) != 0 || rel.find('/', 4) != std::string::npos) { return false; }
-    std::string name = rel.substr(4);
-    return name.rfind("lib", 0) == 0 && name.find(".so") != std::string::npos && name.rfind("libaiml", 0) != 0;
+    bool ret_val = false;
+    if (!(rel.rfind("lib/", 0) != 0) && !(rel.find('/', 4) != std::string::npos)) {
+        std::string name = rel.substr(4);
+        ret_val = name.rfind("lib", 0) == 0 && name.find(".so") != std::string::npos && name.rfind("libaiml", 0) != 0;
+    }
+    return ret_val;
 }
 
 // HEAD, then a monolithic upload (POST …/uploads/?digest=) when it is missing.
@@ -2514,8 +2522,8 @@ std::string sha256File(const std::string& path) {
 }
 
 // ── §12: fetching pinned apt packages — `aiml venv <dir> deps fetch` ────────
-// F68-154..158.  The exodus build cache pins each apt dependency by name,
-// arch, version and sha256.  `exodus pkg install` downloads with `apt-get
+// F68-154..158.  The build cache (__exodus_cache) pins each apt dependency by name,
+// arch, version and sha256.  The former Python tool downloaded with `apt-get
 // download`, which only sees versions still in the mirror index; Ubuntu drops
 // superseded point releases, so a pinned (older) version stops resolving.
 // This mirrors exodus's own fallback with the venv's own HTTP + sha256: try
@@ -2714,10 +2722,10 @@ static int32_t cmdDepsFetch(const fs::path& root,
         return 0;
     }
 
-    int mirror = 0;
-    int launchpad = 0;
-    int cached = 0;
-    int errors = 0;
+    int32_t mirror = 0;
+    int32_t launchpad = 0;
+    int32_t cached = 0;
+    int32_t errors = 0;
     for (const auto& kv : pins) {
         const Pin& pin = kv.second;
         std::string how;

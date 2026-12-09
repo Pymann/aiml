@@ -118,11 +118,14 @@ void pump(AimlSshChannel* ch, int32_t timeout_ms) {
 }
 
 std::string take(std::string& from, int32_t max_bytes) {
-    if (max_bytes <= 0 || from.empty()) { return std::string(); }
-    const size_t n = static_cast<size_t>(max_bytes) < from.size() ? static_cast<size_t>(max_bytes) : from.size();
-    std::string out = from.substr(0, n);
-    from.erase(0, n);
-    return out;
+    std::string ret_val = std::string();
+    if (!(max_bytes <= 0) && !from.empty()) {
+        const size_t n = static_cast<size_t>(max_bytes) < from.size() ? static_cast<size_t>(max_bytes) : from.size();
+        std::string out = from.substr(0, n);
+        from.erase(0, n);
+        ret_val = out;
+    }
+    return ret_val;
 }
 
 /* ── Test server: run a command and relay it ─────────────────────────────────
@@ -131,9 +134,9 @@ std::string take(std::string& from, int32_t max_bytes) {
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
     if (chan == nullptr || cmd == nullptr) { return; }
-    int in_p[2]{};
-    int out_p[2]{};
-    int err_p[2]{};
+    int32_t in_p[2]{};
+    int32_t out_p[2]{};
+    int32_t err_p[2]{};
     if (pipe(in_p) != 0 || pipe(out_p) != 0 || pipe(err_p) != 0) { return; }
 
     const pid_t pid = fork();
@@ -211,8 +214,10 @@ void relay_command(ssh_channel chan, const char* cmd) {
                 for (;;) {
                     const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
                     if (n <= 0) { break; }
-                    if (i == 0) { ssh_channel_write(chan, buf, static_cast<uint32_t>(n)); }
-                    else        { ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n)); }
+                    if (i == 0) {
+                        if (ssh_channel_write(chan, buf, static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
+                    }
+                    else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
                 }
             }
             const int32_t code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;
@@ -226,7 +231,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
 
     if (child_in_open) { static_cast<void>(close(in_p[1])); }
     static_cast<void>(close(out_p[0])); static_cast<void>(close(err_p[0]));
-    ssh_channel_send_eof(chan);
+    static_cast<void>(ssh_channel_send_eof(chan));
     static_cast<void>(ssh_channel_close(chan));
 }
 
@@ -242,8 +247,10 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
      * command no message ever arrived again because of that.  Instead a
      * short time limit on the session: message_get returns regularly,
      * and the loop checks `running`. */
-    long tmo_usec = 100000;
-    ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec);
+    intptr_t tmo_usec = 100000;
+    if (ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec) != SSH_OK) {
+        fprintf(stderr, "[ssh-srv] could not set the session timeout; stop() waits for the client\n");
+    }
     for (;;) {
         if (srv->running == 0) { break; }
         const ssh_message m = ssh_message_get(s);
@@ -267,12 +274,12 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
                 const char* const p = ssh_message_auth_password(m);
                 if (u != nullptr && p != nullptr && srv->user == u && srv->pass == p) {
                     authed = true;
-                    ssh_message_auth_reply_success(m, 0);
+                    static_cast<void>(ssh_message_auth_reply_success(m, 0));
                     ssh_message_free(m);
                     continue;
                 }
             }
-            ssh_message_reply_default(m);   /* abgelehnt */
+            static_cast<void>(ssh_message_reply_default(m));   /* abgelehnt */
             ssh_message_free(m);
             continue;
         }
@@ -285,14 +292,14 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
         if (type == SSH_REQUEST_CHANNEL && sub == SSH_CHANNEL_REQUEST_EXEC && chan != nullptr) {
             const char* const cmd = ssh_message_channel_request_command(m);
             std::string copy = cmd != nullptr ? cmd : "";
-            ssh_message_channel_request_reply_success(m);
+            static_cast<void>(ssh_message_channel_request_reply_success(m));
             ssh_message_free(m);
             relay_command(chan, copy.c_str());
             ssh_channel_free(chan);
             chan = nullptr;
             continue;
         }
-        ssh_message_reply_default(m);
+        static_cast<void>(ssh_message_reply_default(m));
         ssh_message_free(m);
     }
     if (chan != nullptr) { ssh_channel_free(chan); }
@@ -346,7 +353,7 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
     if (sess->s == nullptr) { delete sess; return nullptr; }
 
     int32_t p = port > 0 ? port : 22;
-    long tmo = timeout_ms > 0 ? timeout_ms / 1000 : 10;
+    intptr_t tmo = timeout_ms > 0 ? timeout_ms / 1000 : 10;
     if (tmo < 1) { tmo = 1; }
     // A rejected option (a host or user libssh cannot parse) must not leave a
     // default in place: the session would connect somewhere else, or as someone else.
@@ -485,7 +492,7 @@ extern "C" int32_t aiml_ssh_ch_exit_code(void* c) {
     for (int32_t i = 0; i < 250; i++) {
         if (ch->status >= 0) { break; }
         pump(ch, 20);
-        const int st = ssh_channel_get_exit_status(ch->c);
+        const int32_t st = ssh_channel_get_exit_status(ch->c);
         if (trace_on() && (i % 25) == 0) {
             fprintf(stderr, "[ssh-cli] exit_code try %d: st=%d eof=%d\n", i, st, static_cast<int>(ch->eof_seen));
         }
@@ -536,9 +543,9 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
      * that could be left behind.  The bind takes over ownership. */
     const char* const addr = "127.0.0.1";
     int32_t p = port;
-    ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr);
-    ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p);
-    if (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK) {
+    if ((ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr) != SSH_OK) ||
+        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p) != SSH_OK) ||
+        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK)) {
         ssh_key_free(host_key);
         ssh_bind_free(srv->b); delete srv; return nullptr;
     }

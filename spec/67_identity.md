@@ -1,8 +1,8 @@
-# 67 — Identity: base64, LDAP, SAML 2.0
+# 67 — Identity: base64, LDAP, SAML 2.0, X.509 client certificates
 
 Status: implemented (native targets; not in the WASM runtime).
 Runtime: `src/sys/base64_runtime.cpp`, `src/sys/ldap_runtime.cpp`,
-`src/sys/saml_runtime.cpp` (declarations: `src/sys/identity_runtime.h`).
+`src/sys/saml_runtime.cpp`, `src/sys/x509_runtime.cpp` (declarations: `src/sys/identity_runtime.h`).
 Libraries: OpenLDAP `libldap`/`liblber`, `libxmlsec1` + `libxmlsec1-openssl`,
 `libxml2`, `libxslt` (see §6).
 
@@ -179,11 +179,54 @@ same protection for SP-initiated logins.
 xmlsec is initialised once per process (thread-safe guard); `verify_response`
 may be called from several threads.
 
+## 4a. `x509` (short-lived client certificates)
+
+Enough of a certificate authority for a service that hands out **client
+certificates for mutual TLS**, and for the client that asks for one.  The case it
+was written for: a build server asks an artifact store for a certificate that is
+valid for the minutes of one run and for one area of the store; the private key is
+made where it is used and never travels (kontor, cosmos doc/spec/112 §112.10).
+
+### 4a.1 API
+
+| Call | Returns |
+|---|---|
+| `x509.new_key()` | a fresh P-256 private key, PKCS#8 PEM (`""` on failure) |
+| `x509.csr(key_pem, cn)` | a certificate signing request for that key, PEM (`""` on failure) |
+| `x509.new_ca(cn, days)` | `map<string:string>`: a self-signed issuing CA (P-256, `CA:TRUE, pathlen:0`), keys `cert`, `key` and the `info` keys |
+| `x509.sign_csr(csr_pem, ca_cert_pem, ca_key_pem, cn, uri, ttl_secs)` | `map<string:string>`: a client certificate, keys `cert` and the `info` keys |
+| `x509.info(cert_pem)` | `map<string:string>`: `ok`, `cn`, `issuer_cn`, `serial` (lower-case hex), `not_before`, `not_after` (Unix seconds), `uris` (subjectAltName URIs, joined by `"\n"`), `sha256` (fingerprint, hex), `is_ca` (`"1"`/`"0"`) |
+
+Every map carries `ok` (`"1"`/`"0"`); with `"0"` it carries `error` and nothing
+else.  The HTTPS server hands the verified client certificate of a request to
+the handler as the same map plus `pem` (`req.peer_cert()`, spec/32_2 §3.11).
+
+### 4a.2 Fixed rules (`sign_csr`)
+
+1. **Proof of possession.**  The request must be signed with the key it carries;
+   otherwise `csr signature does not verify`.
+2. **The issuer decides the content.**  Only the public key is taken from the
+   request.  Subject (`CN=<cn>`), subjectAltName (`URI:<uri>`, none for `""`),
+   lifetime and extensions are the caller's arguments, never the request's.
+3. **A client certificate and nothing else:** `basicConstraints = critical,CA:FALSE`,
+   `keyUsage = critical,digitalSignature`, `extendedKeyUsage = clientAuth`,
+   `authorityKeyIdentifier`.  A random 127-bit serial.
+4. **Lifetime** `notBefore = now − 60 s` (a client clock slightly ahead still
+   accepts it), `notAfter = now + ttl_secs`, `1 ≤ ttl_secs ≤ 31 days`, and never
+   past the CA's own `notAfter`.
+5. **Keys:** EC ≥ 256 bits, RSA ≥ 2048 bits or Ed25519; the CA key must match the
+   CA certificate.
+6. `cn` (≤ 64) and `uri` (≤ 512) are printable ASCII without spaces or commas,
+   so request data passed through cannot add structure to the certificate.
+
+Revocation is not part of this module: a short lifetime is the first answer, and
+a service that must cut one off early keeps the serials it issued (kontor does).
+
 ## 5. Memory (spec/61, memV3)
 
 Every returned string is an aiml-managed string; `search_dns`/`attr_values`
 return real list handles with managed elements; `base64.decode` returns an
-owned buffer; `verify_response` returns a map handle (the `sys.env`
+owned buffer; `verify_response` and the `x509` maps are map handles (the `sys.env`
 representation).  All are released by the normal scope drops — only
 `ldap_handle` needs an explicit `close()`.  Probes:
 `tests/_mem_sanitize/identity_{base64,ldap_offline,saml}.aiml`.
@@ -210,4 +253,6 @@ only.
 | `tests/test_base64.aiml` | RFC 4648 vectors, URL alphabet, binary round trip with NULs, invalid input |
 | `tests/test_ldap_escape.aiml` | RFC 4515 / 4514 escaping |
 | `tests/ldap/run.sh` | throwaway `slapd`: bind ok / wrong / empty password / unknown user, search-then-bind, wildcard injection, group members, special-character DNs, unreachable server |
+| `tests/test_x509.aiml` | CA, key, CSR, a client certificate and its fields, lifetime, refusals (garbage CSR, wrong CA key, comma in CN, ttl 0, ttl past the CA) |
+| `tests/test_http_mtls_optional.aiml` | `srv.request_client_cert` + `req.peer_cert()` over a real handshake |
 | `tests/test_saml.aiml` | fixtures from `tests/_saml/gen.sh`: valid (Response / Assertion / both signed, IdP-initiated), wrong certificate, tampering, wrapping, unsigned, expired, audience, destination, InResponseTo, comment injection, SHA-1, foreign reference, duplicate IDs, encrypted assertion, DTD; AuthnRequest URL |

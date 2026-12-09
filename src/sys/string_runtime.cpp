@@ -1,12 +1,21 @@
+#include "float_types.h"
 #include "model_runtime.h"
 #include "string_runtime.h"
 #include "mem_diff_runtime.h"   // AIML_MEM_DIFF leaf-allocation tracking (no-op when disabled)
 #include "log_runtime.h"        // AIML_MODEL_TRACE diagnostic ring (no-op when disabled)
+#include "checked_alloc.h"     // aiml_xrealloc / aiml_alloc_failed for aiml_list_push_str_copy
 #include <cstring>
 #include <cstdlib>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <type_traits>
+
+// OC-0248: `long` / `unsigned long` are written as intptr_t / uintptr_t in the runtime.  That is
+// the same type on every aiml target (LP64 Linux x86-64/ARM64: 64 bit, wasm32: 32 bit), so the
+// generated code does not change; a target where it is not the same type fails here.
+static_assert(std::is_same<intptr_t, long>::value, "intptr_t must be long on aiml targets");
+static_assert(std::is_same<uintptr_t, unsigned long>::value, "uintptr_t must be unsigned long on aiml targets");
 #if !defined(__wasm__)
 #include <sys/mman.h>   // mincore: is the page before a string mapped?
 #include <unistd.h>
@@ -189,9 +198,12 @@ extern "C" void aiml_str_assign_move(char** dst, char* next) {
 // Literals are copied too: a header-less pointer cannot be told apart safely.
 namespace {
 static inline bool str_is_managed(const char* s) {
-    if (s == nullptr || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return false; }
-    const AimlStrHeader* const hdr = reinterpret_cast<const AimlStrHeader*>((s - sizeof(AimlStrHeader)));
-    return hdr->magic == AIML_STR_MAGIC;
+    bool ret_val = false;
+    if (s != nullptr && !(reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader)) && header_readable(s)) {
+        const AimlStrHeader* const hdr = reinterpret_cast<const AimlStrHeader*>((s - sizeof(AimlStrHeader)));
+        ret_val = hdr->magic == AIML_STR_MAGIC;
+    }
+    return ret_val;
 }
 }  // namespace
 
@@ -726,20 +738,20 @@ extern "C" char* aiml_str_replace(const char* s, const char* old_str, const char
 
 // ── runtime-built list<string> ───────────────────────────────────────────────
 // One growth path for fill functions (regex, glob): an owned copy per element.
-extern "C" int32_t aiml_list_push_str_copy(void* list_ptr, const char* s, size_t len) {
+// Out of memory aborts like every other runtime allocation (checked_alloc.h),
+// so there is no result to check; a null list is a no-op.
+extern "C" void aiml_list_push_str_copy(void* list_ptr, const char* s, size_t len) {
     AimlListRaw* const list = static_cast<AimlListRaw*>(list_ptr);
-    if (list == nullptr) { return -1; }
+    if (list == nullptr) { return; }
     if (list->size >= list->capacity) {
         const int32_t cap = list->capacity > 0 ? list->capacity * 2 : 8;
-        void** const data = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
-        if (data == nullptr) { return -1; }
-        list->data = data;
+        list->data = static_cast<void**>(aiml_xrealloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
         list->capacity = cap;
     }
-    char* const copy = aiml_str_ndup(s != nullptr ? s : "", s != nullptr ? len : 0);
-    if (copy == nullptr) { return -1; }
+    const size_t n = (s != nullptr) ? len : 0;
+    char* const copy = aiml_str_ndup(s != nullptr ? s : "", n);
+    if (copy == nullptr) { aiml_alloc_failed(n + 1); }
     list->data[list->size] = copy; ++list->size;
-    return 0;
 }
 
 // spec/10: the message of an IndexOutOfBoundsException ("index 5 of 1"), managed.
@@ -802,7 +814,7 @@ extern "C" int32_t aiml_str_parse_i32(const char* s) {
 }
 
 // ── string.parse_f32 ────────────────────────────────────────────────────────
-extern "C" float aiml_str_parse_f32(const char* s) {
+extern "C" float32_t aiml_str_parse_f32(const char* s) {
     if (s == nullptr || *s == 0) { return 0.0F; }
     return strtof(s, nullptr);
 }
@@ -812,7 +824,7 @@ extern "C" float aiml_str_parse_f32(const char* s) {
 // to 15 digits and an f32 with 6, so a column of numbers never lined up and callers rounded by
 // hand over whole thousandths.  `decimals` is clamped to 0..17 (an f64 carries no more digits);
 // the result is an aiml-MANAGED string (spec/61 §4), so the caller's drop can read its header.
-extern "C" char* aiml_sys_format_fixed(double value, int32_t decimals) {
+extern "C" char* aiml_sys_format_fixed(float64_t value, int32_t decimals) {
     if (decimals < 0)  { decimals = 0; }
     if (decimals > 17) { decimals = 17; }
     char buf[512]{};
@@ -832,7 +844,7 @@ extern "C" char* aiml_sys_format_fixed(double value, int32_t decimals) {
 // spec/09: the f64 counterpart of parse_f32.  Going through parse_f32 + cast kept only f32
 // precision ("0.123456789" -> 0.123456791043282), because the digits were already gone before
 // the widening; strtod reads them all.
-extern "C" double aiml_str_parse_f64(const char* s) {
+extern "C" float64_t aiml_str_parse_f64(const char* s) {
     if (s == nullptr || *s == 0) { return 0.0; }
     return strtod(s, nullptr);
 }

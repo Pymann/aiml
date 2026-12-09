@@ -2630,8 +2630,8 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
                     if (!maskMatches(r->on, path[i])) { continue; }
                     if (!beforeMatches(r->before, prefix)) { continue; }
                     if (!afterMatches(r, suffix)) { continue; }
-                    int sc = specificity(r);
-                    int w = r->weight;
+                    int32_t sc = specificity(r);
+                    int32_t w = r->weight;
                     if (best == nullptr || sc > bestScore || (sc == bestScore && w > bestWeight)) {
                         best = r; bestScore = sc; bestWeight = w; tie = false;
                     } else if (sc == bestScore && w == bestWeight) { tie = true; } else {
@@ -2894,8 +2894,8 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
             for (auto* r : rules) {
                 if (!maskMatches(r->on, onTok) || !beforeMatches(r->before, prefix) ||
                     !afterMatches(r, suffix)) { continue; }
-                int sc = specificity(r);
-                int w = r->weight;
+                int32_t sc = specificity(r);
+                int32_t w = r->weight;
                 if (best == nullptr || sc > bs || (sc == bs && w > bw)) { best = r; bs = sc; bw = w; tie = false; }
                 else if (sc == bs && w == bw) { tie = true; }
             }
@@ -6652,8 +6652,8 @@ void Compiler::visitTopLevel(Node* node) {
             // ── Widget↔model binding (spec 44.6 §5d): resolve c.bind against
             //    the prefab's `binds:` model → field byte offset + type tag
             //    (0=i32, 1=f32, 2=string, 3=enum), baked into the child JSON. ──
-            int bindOffset = -1;
-            int bindTag = -1;
+            int32_t bindOffset = -1;
+            int32_t bindTag = -1;
             if (!c.bind.empty()) {
                 if (prefab->binds.empty()) {
                     LOG_ERROR(ctx.fmtLoc(prefab->sourceNode) + "prefab '" + prefab->name +

@@ -201,12 +201,12 @@ bool scan_tree(xmlNodePtr n, std::set<std::string>& ids, std::string& why) {
 
 // xs:dateTime → epoch seconds.  "YYYY-MM-DDThh:mm:ss[.fff][Z|±hh:mm]"; -1 on error.
 long long parse_time(const std::string& s) {
-    int Y{};
-    int M{};
-    int D{};
-    int h{};
-    int m{};
-    int sec{};
+    int32_t Y{};
+    int32_t M{};
+    int32_t D{};
+    int32_t h{};
+    int32_t m{};
+    int32_t sec{};
     if (s.size() < 19 || sscanf(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) != 6) {
         return -1;
     }
@@ -218,8 +218,8 @@ long long parse_time(const std::string& s) {
     size_t p = 19;
     if (p < s.size() && s[p] == '.') { ++p; while (p < s.size() && isdigit(static_cast<unsigned char>(s[p])) != 0) { ++p; } }
     if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
-        int oh = 0;
-        int om = 0;
+        int32_t oh = 0;
+        int32_t om = 0;
         if (sscanf(s.c_str() + p + 1, "%2d:%2d", &oh, &om) != 2) { return -1; }
         const long long off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
         epoch -= off;
@@ -309,10 +309,11 @@ std::string random_id() {
 
 std::string now_iso() {
     const time_t t = time(nullptr);
-    struct tm g;
-    gmtime_r(&t, &g);
+    struct tm g{};
     char buf[32]{};
-    static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+    if (gmtime_r(&t, &g) != nullptr) {
+        static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+    }
     return buf;
 }
 
@@ -336,15 +337,18 @@ std::string verify_enveloped(xmlDocPtr doc, xmlNodePtr signed_el, xmlNodePtr sig
     xmlSecTransformId refT[] = { xmlSecTransformEnvelopedId, xmlSecTransformExclC14NId,
                                  xmlSecTransformInclC14NId, xmlSecTransformSha256Id,
                                  xmlSecTransformSha384Id, xmlSecTransformSha512Id };
-    for (auto t : refT) { xmlSecDSigCtxEnableReferenceTransform(ctx, t); }
+    bool transforms_ok = true;
+    for (auto t : refT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableReferenceTransform(ctx, t) == 0); }
     xmlSecTransformId sigT[] = { xmlSecTransformExclC14NId, xmlSecTransformInclC14NId,
                                  xmlSecTransformRsaSha256Id, xmlSecTransformRsaSha384Id,
                                  xmlSecTransformRsaSha512Id, xmlSecTransformEcdsaSha256Id,
                                  xmlSecTransformEcdsaSha384Id, xmlSecTransformEcdsaSha512Id };
-    for (auto t : sigT) { xmlSecDSigCtxEnableSignatureTransform(ctx, t); }
+    for (auto t : sigT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableSignatureTransform(ctx, t) == 0); }
 
     std::string why;
-    if (xmlSecDSigCtxVerify(ctx, sig) < 0) {
+    if (!transforms_ok) {
+        why = "xmlsec transform allow-list could not be set up";
+    } else if (xmlSecDSigCtxVerify(ctx, sig) < 0) {
         why = "signature could not be processed (unsupported algorithm or malformed)";
     } else if (ctx->status != xmlSecDSigStatusSucceeded) {
         why = "signature is invalid";

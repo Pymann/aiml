@@ -171,10 +171,10 @@ static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
     h = (h ^ static_cast<uint32_t>(nd.elem_size)) * 16777619U;
     switch (nd.kind) {
         case AIML_TD_STRUCT: {
-            const int nf = nd.param1;
-            const int first = nd.param2;
+            const int32_t nf = nd.param1;
+            const int32_t first = nd.param2;
             h = (h ^ static_cast<uint32_t>(nf)) * 16777619U;
-            for (int i = 0; i < nf; i++) { aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1); }
+            for (int32_t i = 0; i < nf; i++) { aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1); }
             break;
         }
         case AIML_TD_LIST:
@@ -249,11 +249,13 @@ extern "C" uint32_t aiml_ser_schema_fingerprint(const AimlTypeNode* nodes, int32
 
 // GenericList: { i32 size, i32 capacity, void* data }
 // x86-64: offsets 0, 4, 8 — sizeof = 16
+namespace {
 struct SerList {
     int32_t size;
     int32_t capacity;
     void*   data;
 };
+}  // namespace
 #if INTPTR_MAX == INT64_MAX
 static_assert(sizeof(SerList) == 16, "SerList size mismatch — check list_impl.cpp");
 #else
@@ -262,6 +264,7 @@ static_assert(sizeof(SerList) == 12, "SerList size mismatch (32-bit) — check l
 
 // GenericMap: { i32 size, i32 capacity, i8* occupied, void* keys, void* values }
 // x86-64: offsets 0, 4, 8, 16, 24 — sizeof = 32
+namespace {
 struct SerMap {
     int32_t  size;
     int32_t  capacity;
@@ -269,6 +272,7 @@ struct SerMap {
     void*    keys;
     void*    values;
 };
+}  // namespace
 #if INTPTR_MAX == INT64_MAX
 static_assert(sizeof(SerMap) == 32, "SerMap size mismatch — check map_impl.cpp");
 #else
@@ -277,6 +281,7 @@ static_assert(sizeof(SerMap) == 20, "SerMap size mismatch (32-bit) — check map
 
 // AimlBuffer: { i32 size, i32 cap, i32 read_idx, i32 write_idx, void* data }
 // x86-64: offsets 0, 4, 8, 12, 16 (pointer 8-aligned at 16) — sizeof = 24
+namespace {
 struct SerBuffer {
     int32_t  size;
     int32_t  capacity;
@@ -284,6 +289,7 @@ struct SerBuffer {
     int32_t  write_idx;
     void*    data;
 };
+}  // namespace
 #if INTPTR_MAX == INT64_MAX
 static_assert(sizeof(SerBuffer) == 24, "SerBuffer size mismatch — check compress_runtime.h");
 #else
@@ -359,11 +365,13 @@ static void enc(std::vector<uint8_t>& buf,
                 int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 const uint8_t* data);
 
+namespace {
 static void dec(const uint8_t* blob, int32_t& pos, int32_t end,
                 int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 uint8_t* out);
 
 static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data);
+}  // namespace
 extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc);  // AIML_TRACE_FRE (string_runtime)
 
 // Diagnostic guard (opt-in via AIML_SER_FRE_GUARD=1): the recursive free (fre) AND encode (enc) walk
@@ -380,7 +388,7 @@ static bool ser_fre_guard() {
     if (on < 0) { const char* const e = getenv("AIML_SER_FRE_GUARD"); on = (e != nullptr && *e != 0 && *e != '0') ? 1 : 0; }
     return on;
 }
-static inline bool ser_size_bad(long sz)  { return sz < 0 || sz > (1L << 24); }        // >16M elems = impossible
+static inline bool ser_size_bad(intptr_t sz)  { return sz < 0 || sz > (1L << 24); }        // >16M elems = impossible
 static inline bool ser_ptr_bad(const void* p) { return p != nullptr && reinterpret_cast<uintptr_t>(p) < 0x1000; } // near-null garbage
 }  // namespace
 
@@ -444,8 +452,8 @@ static void enc(std::vector<uint8_t>& buf,
 
     case AIML_TD_STRUCT: {
         // fields are laid out at [param2 .. param2+param1) in ns[]
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         for (int32_t i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             enc(buf, fi + i, ns, nn, &data[f.offset]);
@@ -564,6 +572,7 @@ static void enc(std::vector<uint8_t>& buf,
 
 // ── Decode (recursive) ────────────────────────────────────────────────────────
 
+namespace {
 static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
                      int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* out);
 // Depth-guarded entry (AP1): a hostile blob cannot drive unbounded recursion.
@@ -664,8 +673,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
     }
 
     case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         if (g_aiml_ser_debug != 0 && g_ser_depth <= 1) {
             fprintf(stderr, "[ser-DBG] STRUCT idx=%d nf=%d off=%d sz=%d pos=%d depth=%d\n",
                     idx, nf, n.offset, n.elem_size, pos, g_ser_depth);
@@ -872,8 +881,8 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
     }
 
     case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         for (int32_t i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             fre(fi + i, ns, nn, &data[f.offset]);
@@ -1150,6 +1159,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         break;
     }
 }
+}  // namespace
 
 // ── Retain (incref) — the mirror of `fre` ─────────────────────────────────────
 // spec/61 §7: a value aggregate COPY (assignment / pass-by-value) is member-wise SHARE: each
@@ -1169,9 +1179,9 @@ static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             break;
         }
         case AIML_TD_STRUCT: {
-            const int nf = n.param1;
-            const int fi = n.param2;
-            for (int i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
+            const int32_t nf = n.param1;
+            const int32_t fi = n.param2;
+            for (int32_t i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
             break;
         }
         case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_list_handle_incref(o); }   break; }
@@ -1257,8 +1267,8 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
             break;
         }
         case AIML_TD_STRUCT: {
-            const int nf = n.param1;
-            const int fi = n.param2;
+            const int32_t nf = n.param1;
+            const int32_t fi = n.param2;
             fprintf(stderr, "%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
             for (int32_t i = 0; i < nf; i++) {
                 const AimlTypeNode& f = ns[fi + i];
@@ -1355,7 +1365,9 @@ extern "C" void aiml_ser_deep_copy(void*               dst,
     // NULL) — see header comment.
     char* const blob = aiml_ser_encode(src, nodes, n_nodes);
     if (blob == nullptr) { return; }
-    aiml_ser_decode(blob, dst, nodes, n_nodes);
+    if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {   // a blob encoded just now must decode
+        fprintf(stderr, "[ser] deep_copy: decoding the copy failed\n");
+    }
     free(blob);
 }
 
@@ -1374,7 +1386,10 @@ extern "C" void aiml_ser_deep_copy_replace(void*               dst,
     char* const blob = aiml_ser_encode(src, nodes, n_nodes);
     if (blob == nullptr) { return; }
     aiml_ser_free_decoded(dst, nodes, n_nodes);   // release dst's PREVIOUS heap (null-safe on zero-init)
-    aiml_ser_decode(blob, dst, nodes, n_nodes);   // decode the captured src into the now-cleared dst
+    // Decode the captured src into the now-cleared dst; a blob encoded just now must decode.
+    if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {
+        fprintf(stderr, "[ser] deep_copy_replace: decoding the copy failed\n");
+    }
     free(blob);
 }
 
@@ -1427,8 +1442,8 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
     }
 
     case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         for (int32_t i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             clw(fi + i, ns, nn, &src[f.offset], &dst[f.offset]);
@@ -1740,7 +1755,7 @@ extern "C" int32_t aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, 
 extern "C" char* aiml_ser_encode_wire(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes) {
     struct RestoreMode {
         int32_t previous = aiml_ser_set_rpc(1);
-        ~RestoreMode() { aiml_ser_set_rpc(previous); }
+        ~RestoreMode() { static_cast<void>(aiml_ser_set_rpc(previous)); }
     } restore;
     return aiml_ser_encode(obj, nodes, n_nodes);
 }
@@ -1848,9 +1863,9 @@ static void initEmptyContainers(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         const AimlTypeNode& n = ns[idx];
         switch (static_cast<AimlTDKind>(n.kind)) {
         case AIML_TD_STRUCT: {
-            const int nf = n.param1;
-            const int fi = n.param2;
-            for (int i = 0; i < nf; i++) {
+            const int32_t nf = n.param1;
+            const int32_t fi = n.param2;
+            for (int32_t i = 0; i < nf; i++) {
                 initEmptyContainers(fi + i, ns, nn, &data[ns[fi + i].offset]);
             }
             break;

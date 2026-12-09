@@ -478,13 +478,19 @@ int32_t memMb(const std::string& text, const std::string& where,
 }
 
 int32_t numAt(const YAML::Node& node, const char* key) {
-    if (!node || !node[key] || !node[key].IsScalar()) { return 0; }
-    return atoi(node[key].Scalar().c_str());
+    int32_t ret_val = 0;
+    if (node && !(!node[key]) && !(!node[key].IsScalar())) {
+        ret_val = atoi(node[key].Scalar().c_str());
+    }
+    return ret_val;
 }
 
 std::string textAt(const YAML::Node& node, const char* key) {
-    if (!node || !node[key] || !node[key].IsScalar()) { return std::string(); }
-    return node[key].Scalar();
+    std::string ret_val = std::string();
+    if (node && !(!node[key]) && !(!node[key].IsScalar())) {
+        ret_val = node[key].Scalar();
+    }
+    return ret_val;
 }
 
 // spec/62 §7: the order of the reuse classes, weakest first (F62-161).
@@ -521,23 +527,29 @@ std::string yamlQuoted(const std::string& value) {
 
 // A line `stage_N.set_attr "key" "value"`, only if there is something.
 std::string attrLine(const std::string& var, const char* key, const std::string& value) {
-    if (value.empty()) { return std::string(); }
-    // An attribute is a template the host fills per lane (`agent: "${arch}"`, F62-49): it
-    // is stored as written, not interpolated in the generated constructor.  aiml has no
-    // escape for `${`, so the `$` comes from a variable (`__dollar`, declared there).
-    std::string text = yamlQuoted(value);
-    std::string kept;
-    for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '$' && i + 1 < text.size() && text[i + 1] == '{') { kept += "${__dollar}"; continue; }
-        kept += text[i];
+    std::string ret_val = std::string();
+    if (!value.empty()) {
+        // An attribute is a template the host fills per lane (`agent: "${arch}"`, F62-49): it
+        // is stored as written, not interpolated in the generated constructor.  aiml has no
+        // escape for `${`, so the `$` comes from a variable (`__dollar`, declared there).
+        std::string text = yamlQuoted(value);
+        std::string kept;
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '$' && i + 1 < text.size() && text[i + 1] == '{') { kept += "${__dollar}"; continue; }
+            kept += text[i];
+        }
+        ret_val = "      - call: [" + var + ".set_attr, \"" + std::string(key) + "\", \"" + kept + "\"]\n";
     }
-    return "      - call: [" + var + ".set_attr, \"" + std::string(key) + "\", \"" + kept + "\"]\n";
+    return ret_val;
 }
 
 std::string limitLine(const std::string& var, const char* key, int32_t value) {
-    if (value == 0) { return std::string(); }
-    return "      - call: [" + var + ".set_limit, \"" + std::string(key) + "\", " +
-           std::to_string(value) + "]\n";
+    std::string ret_val = std::string();
+    if (value != 0) {
+        ret_val = "      - call: [" + var + ".set_limit, \"" + std::string(key) + "\", " +
+               std::to_string(value) + "]\n";
+    }
+    return ret_val;
 }
 
 bool isIdent(const std::string& name) {

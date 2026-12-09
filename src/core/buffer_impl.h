@@ -12,10 +12,10 @@ namespace BufferImpl {
         // Initialize indices
         llvm::Value* const zero = ctx.builder.getInt32(0);
         
-        ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 0)); // size
-        ctx.builder.CreateStore(sizeVal, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 1)); // capacity
-        ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 2)); // read
-        ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 3)); // write
+        static_cast<void>(ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 0))); // size
+        static_cast<void>(ctx.builder.CreateStore(sizeVal, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 1))); // capacity
+        static_cast<void>(ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 2))); // read
+        static_cast<void>(ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 3))); // write
         
         // Malloc data — use target's size_t (i64 on x86_64, i32 on wasm32) so
         // the call signature matches the target libc. ZExtOrTrunc handles both
@@ -25,7 +25,7 @@ namespace BufferImpl {
         llvm::Value* const sizeArg = ctx.builder.CreateZExtOrTrunc(sizeVal, sz);
         llvm::Value* const dataPtr = ctx.builder.CreateCall(mallocFunc, {sizeArg});
 
-        ctx.builder.CreateStore(dataPtr, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 4));
+        static_cast<void>(ctx.builder.CreateStore(dataPtr, ctx.builder.CreateStructGEP(ctx.getLLVMType("buffer"), bufPtr, 4)));
     }
 
     inline void write(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Value* val, llvm::Type* type) {
@@ -91,14 +91,14 @@ namespace BufferImpl {
         
         // Store Value
         if (type->isStructTy()) {
-             ctx.builder.CreateStore(val, castPtr);
+             static_cast<void>(ctx.builder.CreateStore(val, castPtr));
         } else {
-             ctx.builder.CreateStore(val, castPtr);
+             static_cast<void>(ctx.builder.CreateStore(val, castPtr));
         }
         
         // Update Write Index
         llvm::Value* const newWriteIdx = ctx.builder.CreateAdd(writeIdx, typeSizeVal);
-        ctx.builder.CreateStore(newWriteIdx, writeIdxPtr);
+        static_cast<void>(ctx.builder.CreateStore(newWriteIdx, writeIdxPtr));
         
         // Update Size if needed (max(size, writeIdx))
         llvm::Value* const sizePtr = ctx.builder.CreateStructGEP(bufType, bufPtr, 0);
@@ -106,7 +106,7 @@ namespace BufferImpl {
         
         llvm::Value* const isLarger = ctx.builder.CreateICmpSGT(newWriteIdx, currentSize);
         llvm::Value* const maxSize = ctx.builder.CreateSelect(isLarger, newWriteIdx, currentSize);
-        ctx.builder.CreateStore(maxSize, sizePtr);
+        static_cast<void>(ctx.builder.CreateStore(maxSize, sizePtr));
     }
     
     inline llvm::Value* read(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Type* type) {
@@ -119,7 +119,8 @@ namespace BufferImpl {
         if (type->isStructTy()) {
              llvm::StructType* const st = llvm::cast<llvm::StructType>(type);
              if (st->hasName() && ctx.classes.count(st->getName().str()) != 0U) {
-                  read(ctx, bufPtr, ctx.builder.getInt64Ty());
+                  // Emits the read that advances past the version header; the value itself is not needed.
+                  static_cast<void>(read(ctx, bufPtr, ctx.builder.getInt64Ty()));
              }
         }
 
@@ -166,7 +167,7 @@ namespace BufferImpl {
         const llvm::DataLayout& dl = ctx.module().getDataLayout();
         const uint64_t typeSize = dl.getTypeAllocSize(type);
         llvm::Value* const newReadIdx = ctx.builder.CreateAdd(readIdx, ctx.builder.getInt32(typeSize));
-        ctx.builder.CreateStore(newReadIdx, readIdxPtr);
+        static_cast<void>(ctx.builder.CreateStore(newReadIdx, readIdxPtr));
         
         return val;
     }
@@ -175,15 +176,15 @@ namespace BufferImpl {
         llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
         const int32_t index = isRead ? 2 : 3;
         llvm::Value* const idxPtr = ctx.builder.CreateStructGEP(bufType, bufPtr, index);
-        ctx.builder.CreateStore(pos, idxPtr);
+        static_cast<void>(ctx.builder.CreateStore(pos, idxPtr));
     }
     
     inline void reset(CompilerContext& ctx, llvm::Value* bufPtr) {
         llvm::StructType* const bufType = llvm::cast<llvm::StructType>(ctx.getLLVMType("buffer"));
         llvm::Value* const zero = ctx.builder.getInt32(0);
-        ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 0)); // size
-        ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 2)); // read
-        ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 3)); // write
+        static_cast<void>(ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 0))); // size
+        static_cast<void>(ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 2))); // read
+        static_cast<void>(ctx.builder.CreateStore(zero, ctx.builder.CreateStructGEP(bufType, bufPtr, 3))); // write
     }
 
     inline llvm::Value* read_versioned(CompilerContext& ctx, llvm::Value* bufPtr, llvm::Type* type, std::function<llvm::Value*(CompilerContext&, std::shared_ptr<AIML::AST::Expr>)> evaluator, llvm::Value* explicitVersion = nullptr) {
@@ -255,7 +256,7 @@ namespace BufferImpl {
              }
              if (initVal != nullptr) {
                  llvm::Value* const memPtr = ctx.builder.CreateStructGEP(type, alloca, member.index);
-                 ctx.builder.CreateStore(initVal, memPtr);
+                 static_cast<void>(ctx.builder.CreateStore(initVal, memPtr));
              }
         }
         
@@ -281,7 +282,7 @@ namespace BufferImpl {
              llvm::Value* const verReq = ctx.builder.getInt64(member->version);
              llvm::Value* const cond = ctx.builder.CreateICmpUGE(dataVer64, verReq); 
              
-             ctx.builder.CreateCondBr(cond, readBlock, skipBlock);
+             static_cast<void>(ctx.builder.CreateCondBr(cond, readBlock, skipBlock));
              
              ctx.builder.SetInsertPoint(readBlock);
              // RECURSIVE READ?
@@ -295,8 +296,8 @@ namespace BufferImpl {
                  val = llvm::Constant::getNullValue(member->type);
              }
              llvm::Value* const memPtr = ctx.builder.CreateStructGEP(type, alloca, member->index);
-             ctx.builder.CreateStore(val, memPtr);
-             ctx.builder.CreateBr(skipBlock);
+             static_cast<void>(ctx.builder.CreateStore(val, memPtr));
+             static_cast<void>(ctx.builder.CreateBr(skipBlock));
              
              ctx.builder.SetInsertPoint(skipBlock);
         }

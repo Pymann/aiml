@@ -1,3 +1,4 @@
+#include "src/sys/float_types.h"
 #include "src/sys/log_runtime.h"
 #include "compiler.h"
 #include "src/core/clearance_flow.h"
@@ -377,31 +378,37 @@ void logAimlFileSizeDiagnostic(const std::string& path,
 int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt);
 
 int32_t maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
-    if (block == nullptr) { return -1; }
-    int32_t maxLine = block->sourceLine;
-    for (const auto& stmt : block->statements) {
-        maxLine = std::max(maxLine, maxStmtSourceLine(stmt.get()));
+    int32_t ret_val = -1;
+    if (block != nullptr) {
+        int32_t maxLine = block->sourceLine;
+        for (const auto& stmt : block->statements) {
+            maxLine = std::max(maxLine, maxStmtSourceLine(stmt.get()));
+        }
+        ret_val = maxLine;
     }
-    return maxLine;
+    return ret_val;
 }
 
 int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
-    if (stmt == nullptr) { return -1; }
-    int32_t maxLine = stmt->sourceLine;
-    if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt); ifStmt != nullptr) {
-        maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->thenBranch.get()));
-        maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->elseBranch.get()));
-    } else if (const auto whileStmt = dynamic_cast<const AIML::AST::WhileStmt*>(stmt); whileStmt != nullptr) {
-        maxLine = std::max(maxLine, maxBlockSourceLine(whileStmt->body.get()));
-    } else if (const auto tryStmt = dynamic_cast<const AIML::AST::TryStmt*>(stmt); tryStmt != nullptr) {
-        maxLine = std::max(maxLine, maxBlockSourceLine(tryStmt->tryBlock.get()));
-        for (auto* cb : tryStmt->catchBodies()) {
-            maxLine = std::max(maxLine, maxBlockSourceLine(cb));
+    int32_t ret_val = -1;
+    if (stmt != nullptr) {
+        int32_t maxLine = stmt->sourceLine;
+        if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt); ifStmt != nullptr) {
+            maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->thenBranch.get()));
+            maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->elseBranch.get()));
+        } else if (const auto whileStmt = dynamic_cast<const AIML::AST::WhileStmt*>(stmt); whileStmt != nullptr) {
+            maxLine = std::max(maxLine, maxBlockSourceLine(whileStmt->body.get()));
+        } else if (const auto tryStmt = dynamic_cast<const AIML::AST::TryStmt*>(stmt); tryStmt != nullptr) {
+            maxLine = std::max(maxLine, maxBlockSourceLine(tryStmt->tryBlock.get()));
+            for (auto* cb : tryStmt->catchBodies()) {
+                maxLine = std::max(maxLine, maxBlockSourceLine(cb));
+            }
+        } else {
+            // No other case.
         }
-    } else {
-        // No other case.
+        ret_val = maxLine;
     }
-    return maxLine;
+    return ret_val;
 }
 
 // Count code lines (no pure comments, no empty ones) in the range
@@ -466,13 +473,26 @@ void logAimlFunctionArgCountDiagnostic(const std::string& path, const AIML::AST:
 
 }
 
+namespace {
+// Makes the symbols of the running process visible to the JIT (the aiml runtime).
+// Without them every runtime call fails to resolve, so a failure is reported.
+void loadHostSymbols() {
+    std::string dlErr;
+    if (llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr, &dlErr)) {
+        LOG_ERROR("JIT: the symbols of the running process could not be loaded: " + dlErr);
+    }
+}
+}  // namespace
+
 AIMLCompiler::AIMLCompiler() {
     context_ = std::make_unique<llvm::LLVMContext>();
     module_ = std::make_unique<llvm::Module>("AIML_Module", *context_);
 
     // Initialize Target
-    llvm::InitializeNativeTarget();
-    llvm::InitializeNativeTargetAsmPrinter();
+    // Both return true on failure; lookupTarget below then fails with its own message.
+    if (llvm::InitializeNativeTarget() || llvm::InitializeNativeTargetAsmPrinter()) {
+        LOG_ERROR("LLVM: the native target could not be initialised");
+    }
     
     std::string error;
     auto targetTriple = llvm::sys::getDefaultTargetTriple();
@@ -668,9 +688,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             }
         }
     };
-    int total = 0;
-    int reached = 0;
-    int dead = 0;
+    int32_t total = 0;
+    int32_t reached = 0;
+    int32_t dead = 0;
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
         ++total;
@@ -849,9 +869,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     }
 
     // ── Interaction summary: buttons and drag-and-drop across the build ──
-    int btnTotal = 0;
-    int btnUnwired = 0;
-    int dragPrefabs = 0;
+    int32_t btnTotal = 0;
+    int32_t btnUnwired = 0;
+    int32_t dragPrefabs = 0;
     std::vector<std::string> unwired;   // "Prefab.button" never polled anywhere
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
@@ -1155,7 +1175,7 @@ static std::string bareOpKeyHint(const std::string& filename, const YAML::Except
 // spec/70 §11.2 — one clock for all phase counters.  Milliseconds as double:
 // rounding only happens on output, otherwise four short phases round down individually to
 // 0 and the sum is smaller than the whole.
-static double phaseNowMs() {
+static float64_t phaseNowMs() {
     return std::chrono::duration<double, std::milli>(
                std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -1196,7 +1216,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     // phase (clearance flow, diagnostics, imports via sub-compilers).
     // As a guard, so that EVERY return path counts -- compile() has many.
     struct TotalGuard {
-        double started; double& acc;
+        float64_t started; float64_t& acc;
         ~TotalGuard() { acc += phaseNowMs() - started; }
     } totalGuard{phaseNowMs(), phaseTotalMs};
     // Asset Registry: scan roots once at the top of the compile.  Stored in
@@ -1211,7 +1231,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         AIML::AssetScanner::instance().scan(roots);
     }
     YAML::Node config;
-    const double phaseConfigStart = phaseNowMs();
+    const float64_t phaseConfigStart = phaseNowMs();
     try {
         config = YAML::LoadFile(filename);
     } catch (const YAML::Exception& e) {
@@ -1321,7 +1341,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         LOG_ERROR(filename + std::string(": pipeline rewrite: ") + e.what());
         return;
     }
-    const double phaseParseStart = phaseNowMs();
+    const float64_t phaseParseStart = phaseNowMs();
     try {
         if (usedExpansion) {
             std::istringstream ein(expandedSource);
@@ -1349,7 +1369,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         if (programAST) {
             // Assign sourceNode to each top-level declaration for sys.bundle.
             // Load the file as a YAML tree and zip entries with AST nodes.
-            const double phaseZipStart = phaseNowMs();
+            const float64_t phaseZipStart = phaseNowMs();
             try {
                 YAML::Node rawSeq = usedExpansion ? YAML::Load(expandedSource)
                                                   : YAML::LoadFile(filename);
@@ -1378,7 +1398,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             // Track current source file for log.* location injection (Spec 46)
             ctx.currentSourceFile = filename;
 
-            const double phaseIrStart = phaseNowMs();
+            const float64_t phaseIrStart = phaseNowMs();
             AIML::AST::Compiler astCompiler(ctx);
 
             // A unit sees exactly its own transitive import closure (spec/21 §2.1):
@@ -1460,10 +1480,10 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                     n.calls  = kv.second.referencedFuncs;
                     flowGraph.emplace(kv.first, std::move(n));
                 }
-                aiml::clearance::checkFlow(flowGraph);
+                static_cast<void>(aiml::clearance::checkFlow(flowGraph));
                 // spec/65 F65-34: write-down in the body — the same lever, because both are the same
                 // wish ("check the privileges statically"), not two decisions.
-                aiml::clearance::checkWritedown(programAST.get());
+                static_cast<void>(aiml::clearance::checkWritedown(programAST.get()));
             }
 
             // Tier-3 dead-prefab (spec/44_8): fold THIS module's prefab decls
@@ -1813,7 +1833,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         LOG_ERROR(filename + ": Could not open file: " + EC.message());
         return;
     }
-    const double phaseEmitStart = phaseNowMs();
+    const float64_t phaseEmitStart = phaseNowMs();
     module_->print(dest, nullptr);
     phaseEmitMs += phaseNowMs() - phaseEmitStart;
     // Save State for JIT/Linker
@@ -1944,10 +1964,10 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
                     n.calls  = kv.second.referencedFuncs;
                     flowGraph.emplace(kv.first, std::move(n));
                 }
-                aiml::clearance::checkFlow(flowGraph);
+                static_cast<void>(aiml::clearance::checkFlow(flowGraph));
                 // spec/65 F65-34: write-down in the body — the same lever, because both are the same
                 // wish ("check the privileges statically"), not two decisions.
-                aiml::clearance::checkWritedown(programAST.get());
+                static_cast<void>(aiml::clearance::checkWritedown(programAST.get()));
             }
         } else {
             LOG_ERROR("<memory>: compileFromString: AST builder produced no program");
@@ -1986,7 +2006,7 @@ int32_t AIMLCompiler::compileAndRun(const std::string& yaml_source) {
 int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     compileFromString(yaml_source);
 
-    llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
+    loadHostSymbols();
     std::string errStr;
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
 
@@ -2134,7 +2154,7 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
         return -1;
     }
 
-    llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
+    loadHostSymbols();
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
 
     std::string errStr;
@@ -2193,7 +2213,7 @@ uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
     compileFromString(yaml_source);
 
     // Create a JIT engine without running any entry point.
-    llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
+    loadHostSymbols();
 
     std::string errStr;
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
@@ -2338,7 +2358,7 @@ void AIMLCompiler::generateEntryPoint() {
             const std::string mdIv = (env != nullptr) ? env : "";
             env = getenv("AIML_MEM_DIFF_ENDPOINT");   // HTTP receiver (memlog host) for WASM
             const std::string mdEnd = (env != nullptr) ? env : "";
-            const long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
+            const intptr_t ivVal = hasIv ? atol(mdIv.c_str()) : 60;
             // int32 interval (fixed width): matches the C int32_t param on native AND wasm32 — `long`
             // is 32-bit on wasm32, so an i64 arg would mismatch the callee there (wasm-ld error).
             llvm::Value* const fileArg = mdFile.empty() == 0
@@ -2528,7 +2548,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
     // the object path reports a total that is smaller than its emit phase
     // (measured: total=33, emit=55).
     struct TotalGuard {
-        double started; double& acc;
+        float64_t started; float64_t& acc;
         ~TotalGuard() { acc += phaseNowMs() - started; }
     } totalGuard{phaseNowMs(), phaseTotalMs};
     // Reuse compile logic to generate IR in module_
@@ -2607,8 +2627,8 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
         }
     }
 
-    const double phaseObjStart = phaseNowMs();
-    pass.run(*module_);
+    const float64_t phaseObjStart = phaseNowMs();
+    static_cast<void>(pass.run(*module_));
     phaseEmitMs += phaseNowMs() - phaseObjStart;
     LOG_INFO("Object code written to " + outputFilename);
 }
@@ -2836,6 +2856,12 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_new_request_id", jitSymbolAddress(&aiml_saml_new_request_id));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_verify_response", jitSymbolAddress(&aiml_saml_verify_response));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_set_clock_skew", jitSymbolAddress(&aiml_saml_set_clock_skew));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_new_key", jitSymbolAddress(&aiml_x509_new_key));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_csr", jitSymbolAddress(&aiml_x509_csr));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_new_ca", jitSymbolAddress(&aiml_x509_new_ca));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_sign_csr", jitSymbolAddress(&aiml_x509_sign_csr));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_info", jitSymbolAddress(&aiml_x509_info));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_peer_map", jitSymbolAddress(&aiml_x509_peer_map));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_io_write_file_buf", jitSymbolAddress(&aiml_io_write_file_buf));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_io_append_from",    jitSymbolAddress(&aiml_io_append_from));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_io_list_dir_fill",  jitSymbolAddress(&aiml_io_list_dir_fill));
@@ -3910,7 +3936,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     aiml_set_active_context(compiler_ctx_, engine);
     // Link (relocate) before running: an unresolved or duplicate symbol makes RuntimeDyld zero the
     // whole relocation batch and main would jump to address 0. Report it instead.
-    engine->getPointerToFunction(mainFunc);
+    static_cast<void>(engine->getPointerToFunction(mainFunc));
     if (engine->hasError()) {
         aiml_set_active_context(nullptr, nullptr);
         LOG_ERROR("JIT link failed: " + engine->getErrorMessage());
@@ -4202,7 +4228,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     // Object filename: keyed in JIT mode (collision-safe across contexts),
     // sanitized-only in noCache mode (exodus owns the namespace there).
     // Suffix: `.ll` when emitting text IR for an external toolchain (emcc),
-    // `.o` otherwise. The exodus build picks up the matching extension via
+    // `.o` otherwise. `aiml build` picks up the matching extension via
     // its expected-side-file logic.
     const char* const importExt = emitImportsAsLL ? ".ll" : ".o";
     if (noCache) {

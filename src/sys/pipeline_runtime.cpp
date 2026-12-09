@@ -105,7 +105,7 @@ void collect_tree(pid_t root, std::vector<pid_t>& out, int32_t depth = 0) {
         for (auto it = std::filesystem::directory_iterator(taskDir, ec);
              !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
             std::ifstream in(it->path() / "children");
-            long kid{};
+            intptr_t kid{};
             while (in >> kid) { collect_tree(static_cast<pid_t>(kid), out, depth + 1); }
         }
     }
@@ -394,7 +394,7 @@ bool restore_outputs(const std::string& manifest, const std::string& ws, const s
         if (a == std::string::npos || b == std::string::npos) { return false; }
         const std::string sum = line.substr(0, a);
         const std::string rel = line.substr(b + 1);
-        const unsigned mode = static_cast<unsigned>(std::strtoul(line.substr(a + 1, b - a - 1).c_str(), nullptr, 8));
+        const uint32_t mode = static_cast<unsigned>(std::strtoul(line.substr(a + 1, b - a - 1).c_str(), nullptr, 8));
         if (!fs::is_regular_file(store + "/blobs/" + sum, ec)) { return false; }
         todo.emplace_back(sum, mode, rel);
     }
@@ -603,13 +603,16 @@ void aiml_pipeline_add_stage(void* p, void* g) {
 }
 
 int32_t aiml_pipeline_lane_count(void* p) {
-    if (p == nullptr) { return 0; }
-    auto* const pp = static_cast<PPipeline*>(p);
-    std::vector<Bindings> lanes;
-    expand(pp->params, 0, Bindings{}, lanes);
-    int32_t n = 0;
-    for (const auto& b : lanes) { if (!excluded(pp->excludes, b)) { ++n; } }
-    return n;
+    int32_t ret_val = 0;
+    if (p != nullptr) {
+        auto* const pp = static_cast<PPipeline*>(p);
+        std::vector<Bindings> lanes;
+        expand(pp->params, 0, Bindings{}, lanes);
+        int32_t n = 0;
+        for (const auto& b : lanes) { if (!excluded(pp->excludes, b)) { ++n; } }
+        ret_val = n;
+    }
+    return ret_val;
 }
 
 int32_t aiml_pipeline_reused_count(void* p) { return p != nullptr ? static_cast<PPipeline*>(p)->reused : 0; }
@@ -1520,9 +1523,12 @@ char* aiml_stage_attr(void* g, const char* key) {
 }
 
 int32_t aiml_stage_limit(void* g, const char* key) {
-    if (g == nullptr || key == nullptr) { return 0; }
-    int32_t* const slot = stage_num(static_cast<PStage*>(g), key);
-    return slot != nullptr ? *slot : 0;
+    int32_t ret_val = 0;
+    if (g != nullptr && key != nullptr) {
+        int32_t* const slot = stage_num(static_cast<PStage*>(g), key);
+        ret_val = slot != nullptr ? *slot : 0;
+    }
+    return ret_val;
 }
 
 int32_t aiml_stage_step_count(void* g) {

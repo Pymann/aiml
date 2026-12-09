@@ -7,6 +7,7 @@
 //   Nested fields       → fully recursive (struct-in-struct, list-in-struct, etc.)
 //   ptr<T>              → handled by caller (auto-deref on serialize, auto-malloc on deser)
 //   any/chan/lock/...   → caller must call isSerializable() and emit a compiler error
+#include "../sys/float_types.h"
 #include "serialize_impl.h"
 #include "ast_nodes.h"
 #include "string_utils.h"
@@ -652,7 +653,7 @@ static const AIML::AST::LiteralExpr* literalDefault(const CompilerContext::Struc
     return lit;
 }
 
-static bool parseLiteralNumber(const std::string& text, double& out){
+static bool parseLiteralNumber(const std::string& text, float64_t& out){
     if(text.empty()) { return false; }
     char* end=nullptr;
     if(text.size()>2 && text[0]=='0' && (text[1]=='x'||text[1]=='X')){
@@ -666,7 +667,7 @@ static bool parseLiteralNumber(const std::string& text, double& out){
 static void emitReadScalar(CompilerContext& ctx, llvm::Value* reader, llvm::Value* fkey,
                            llvm::Value* dst, const std::string& tn, llvm::Type* fmType,
                            const AIML::AST::LiteralExpr* dflt){
-    double num = 0.0;
+    float64_t num = 0.0;
     bool haveNum = false;
     if(dflt != nullptr && dflt->type!="string"){
         if(dflt->value=="true"){ num=1.0; haveNum=true; }

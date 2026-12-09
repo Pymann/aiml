@@ -320,7 +320,7 @@ namespace {
 static void compute_tar_checksum(char hdr[USTAR_BLOCK]) {
     memset(&hdr[148], ' ', 8);
     uint32_t sum = 0;
-    for (int i = 0; i < USTAR_BLOCK; i++) {
+    for (int32_t i = 0; i < USTAR_BLOCK; i++) {
         sum += static_cast<unsigned char>(hdr[i]);
     }
     snprintf(&hdr[148], 7, "%06o", sum);

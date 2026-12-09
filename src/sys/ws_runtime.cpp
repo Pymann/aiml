@@ -313,13 +313,14 @@ int aiml_ws_poll_listener(void*, int32_t) { errno = ENOTSUP; return -1; }
 
 static inline uint32_t rot32(uint32_t x, int32_t n) { return (x << n) | (x >> (32 - n)); }
 
+namespace {
 static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t w[80]{};
-    for (int i = 0; i < 16; i++) {
+    for (int32_t i = 0; i < 16; i++) {
         w[i] = (static_cast<uint32_t>(blk[i*4])   << 24) | (static_cast<uint32_t>(blk[i*4+1]) << 16)
              | (static_cast<uint32_t>(blk[i*4+2]) <<  8) |  static_cast<uint32_t>(blk[i*4+3]);
     }
-    for (int i = 16; i < 80; i++) {
+    for (int32_t i = 16; i < 80; i++) {
         w[i] = rot32(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
     }
 
@@ -457,6 +458,7 @@ static void ws_err(AimlWs* ws, const char* what, int32_t err) {
     if (err != 0) { snprintf(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
     else     { snprintf(ws->last_err, sizeof(ws->last_err), "%s", what); }
 }
+}  // namespace
 
 extern "C" const char* aiml_ws_last_error(void* p) {
     if (p == nullptr) { return "no connection"; }
@@ -472,6 +474,7 @@ extern "C" const char* aiml_ws_last_error(void* p) {
 // clean close, real error and EINTR into ONE pot -- the mirror made
 // a peer_disconnected out of it, and silently.  The mirror's TCP branch
 // has always handled EINTR correctly; this one was the exception.
+namespace {
 static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
@@ -760,7 +763,7 @@ static void ws_pump(const AimlWs* srv, WsPending* p) {
             c->ssl = SSL_new(srv->ctx);
             if (c->ssl == nullptr || SSL_set_fd(c->ssl, cfd) != 1) {
                 if (c->ssl != nullptr) { SSL_free(c->ssl); }
-                ::close(cfd); delete c; continue;
+                static_cast<void>(::close(cfd)); delete c; continue;
             }
         }
         p->hs.push_back(new WsHs{c, ws_mono_ms() + srv->hs_timeout_ms, srv->ctx != nullptr ? 0 : 1});
@@ -834,7 +837,7 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
                             hdr[hl] = (len >> 8) & 0xFF; ++hl;
                             hdr[hl] =  len       & 0xFF; ++hl; }
     else                  { hdr[hl] = mbit | 127; ++hl;
-                            for (int i = 7; i >= 0; i--) {
+                            for (int32_t i = 7; i >= 0; i--) {
                                 hdr[hl++] = (len >> (i * 8)) & 0xFF;
                             } }
 
@@ -951,7 +954,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
             static_cast<void>(::close(fd)); return -1;
         }
         int32_t err = 0; socklen_t elen = sizeof(err);
-        getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen) != 0) { err = errno; }
         if (err != 0) { static_cast<void>(::close(fd)); return -1; }
     }
 
@@ -995,8 +998,8 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 
 static std::once_flag g_ws_ssl_once;
 static void ws_ssl_init() {
     static_cast<void>(signal(SIGPIPE, SIG_IGN)); // SSL_write has no MSG_NOSIGNAL equivalent
-    OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS |
-                     OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr);
+    static_cast<void>(OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS |
+                     OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr));
 }
 
 // Also ignore SIGPIPE for plain ws:// (early init)
@@ -1021,8 +1024,8 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
     if (wildcard) {
         const int32_t fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (fd >= 0) {
-            int yes = 1;
-            int no = 0;
+            int32_t yes = 1;
+            int32_t no = 0;
             static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
             static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};
@@ -1057,6 +1060,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
     freeaddrinfo(res);
     return fd;
 }
+}  // namespace
 
 // ══════════════════════════════════════════════════════════════════════════════
 // Public API
@@ -1082,6 +1086,7 @@ extern "C" void* aiml_ws_connect(const char* host, int32_t port, const char* pat
 // wss client certificate-verification policy. Default: verify (secure). Seeded
 // from AIML_WSS_INSECURE on first use; mirror.tls_insecure(on) overrides at runtime.
 // -1 = not yet seeded, 0 = verify, 1 = insecure (dev only).
+namespace {
 static int32_t g_wss_insecure = -1;
 static bool ws_client_insecure() {
     if (g_wss_insecure < 0) {
@@ -1090,6 +1095,7 @@ static bool ws_client_insecure() {
     }
     return g_wss_insecure != 0;
 }
+}  // namespace
 extern "C" void aiml_ws_set_client_insecure(int32_t on) { g_wss_insecure = on != 0 ? 1 : 0; }
 // Shared "insecure client TLS" flag — also consumed by the http client so a single
 // mirror.tls_insecure(1) / AIML_WSS_INSECURE=1 relaxes verification for both.
@@ -1106,15 +1112,15 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     ws_set_rcv_timeout(fd, timeout_ms);
 
     SSL_CTX* const ctx = SSL_CTX_new(TLS_client_method());
-    if (ctx == nullptr) { ::close(fd); return nullptr; }
-    if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1) { SSL_CTX_free(ctx); ::close(fd); return nullptr; }
+    if (ctx == nullptr) { static_cast<void>(::close(fd)); return nullptr; }
+    if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1) { SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr; }
     // Without the system CA store the server certificate fails to verify below.
     static_cast<void>(SSL_CTX_set_default_verify_paths(ctx));
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
     if (wss_ca != nullptr && *wss_ca != 0 && SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr) != 1) {
         fprintf(stderr, "[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
-        SSL_CTX_free(ctx); ::close(fd); return nullptr;
+        SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
     // below) → defeats active MITM.  Disable only for local dev with a self-signed
@@ -1128,7 +1134,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     }
     SSL* const ssl = SSL_new(ctx);
     if (ssl == nullptr) {
-        SSL_CTX_free(ctx); ::close(fd); return nullptr;
+        SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     bool ready = SSL_set_fd(ssl, fd) == 1 && SSL_set_tlsext_host_name(ssl, host) == 1;
     // Enforce hostname match against the cert (SAN/CN) under SSL_VERIFY_PEER.
@@ -1370,7 +1376,7 @@ extern "C" int32_t aiml_ws_close(void* p) {
     if (p == nullptr) { return -1; }
     AimlWs* const ws = to_ws(p);
     if (!ws->is_listener) {
-        ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side);
+        static_cast<void>(ws_send_frame(ws, 0x8, "\x03\xE8", 2, ws->is_client_side));
     } // close code 1000
     if (ws->pend != nullptr) { ws_pending_free(ws->pend); }
     if (ws->ssl != nullptr) { static_cast<void>(SSL_shutdown(ws->ssl)); SSL_free(ws->ssl); }
@@ -1395,7 +1401,7 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
     // A fixed target time, so that a signal does not extend the promised waiting time
     // (with timeout_ms <= 0 there is nothing to compute).
     struct timespec t0;
-    if (timeout_ms > 0) { clock_gettime(CLOCK_MONOTONIC, &t0); }
+    if (timeout_ms > 0) { static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &t0)); }
     int32_t rest = timeout_ms;
     for (;;) {
         struct pollfd pfd = { ws->fd, POLLIN, 0 };
@@ -1407,7 +1413,7 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
         if (timeout_ms > 0) {                     // signal, not loss
             struct timespec t1;
             static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &t1));
-            const long weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
+            const intptr_t weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
             rest = static_cast<int>((timeout_ms - weg));
             if (rest <= 0) { return 0; }
         }

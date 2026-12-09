@@ -519,7 +519,7 @@ void Compiler::visitStatement(Stmt* stmt) {
         // No other case.
     }
     decrefCurrentStmtTemps(ctx);
-    for (auto* marker : ctx.statementTemps.back().resetPoints) { marker->eraseFromParent(); }
+    for (auto* marker : ctx.statementTemps.back().resetPoints) { static_cast<void>(marker->eraseFromParent()); }
     ctx.statementTemps.pop_back();
     if (!ctx.stmtTempStack.empty()) { ctx.stmtTempStack.pop_back(); }
     if (!ctx.stmtDropSnapshot.empty()) { ctx.stmtDropSnapshot.pop_back(); }
@@ -2641,8 +2641,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     IRValue* const vv = visitExpression(valExpr.get());
                     if (vv == nullptr) { continue; }
                     bool known = true;
-                    HashmapImpl::method(ctx, tName, unwrappedAlloca, "set",
-                                        {kVal, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(vv))}, known);
+                    static_cast<void>(HashmapImpl::method(ctx, tName, unwrappedAlloca, "set",
+                                        {kVal, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(vv))}, known));
                 }
                 return; // done — skip normal expression init
             }
@@ -5072,8 +5072,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                             val = ctx.ir_gen->wrap(coerceFloatToIntegral(ctx, sv3, fty, finalTypeName));
                         }
                         else if (fty->isIntegerTy() && sty->isIntegerTy()) {
-                            const unsigned db = fty->getIntegerBitWidth();
-                            const unsigned sb = sty->getIntegerBitWidth();
+                            const uint32_t db = fty->getIntegerBitWidth();
+                            const uint32_t sb = sty->getIntegerBitWidth();
                             val = ctx.ir_gen->wrap(db < sb ? ctx.builder.CreateTrunc(sv3, fty, "fld_trunc")
                                 : sb == 1 ? ctx.builder.CreateZExt(sv3, fty, "fld_zext")
                                 : ctx.builder.CreateSExt(sv3, fty, "fld_sext"));

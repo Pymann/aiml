@@ -64,13 +64,19 @@ void aiml_sys_mem_limit(int64_t bytes) {
     if (bytes <= 0) {
         // Remove limit — restore to original hard limit
         struct rlimit cur;
-        getrlimit(RLIMIT_AS, &cur);
+        if (getrlimit(RLIMIT_AS, &cur) != 0) {
+            fprintf(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            return;
+        }
         rl.rlim_cur = cur.rlim_max;
         rl.rlim_max = cur.rlim_max;
     } else {
         // Set soft limit only — keeps hard limit unchanged so we can restore later
         struct rlimit cur;
-        getrlimit(RLIMIT_AS, &cur);
+        if (getrlimit(RLIMIT_AS, &cur) != 0) {
+            fprintf(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            return;
+        }
         rl.rlim_cur = static_cast<rlim_t>(bytes);
         rl.rlim_max = cur.rlim_max;  // preserve original hard limit
     }
@@ -93,8 +99,8 @@ int64_t aiml_sys_mem_usage(void) {
     // Read RSS from /proc/self/statm (field 1, in pages)
     FILE* const f = fopen("/proc/self/statm", "r");
     if (f == nullptr) { return 0; }
-    long pages_total = 0;
-    long pages_rss = 0;
+    intptr_t pages_total = 0;
+    intptr_t pages_rss = 0;
     if (fscanf(f, "%ld %ld", &pages_total, &pages_rss) < 2) {
         static_cast<void>(fclose(f));
         return 0;

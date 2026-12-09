@@ -42,7 +42,7 @@ public:
     bool read_full(unsigned char* buf, size_t n) {
         size_t got = 0;
         while (got < n) {
-            const long r = read(&buf[got], n - got);
+            const intptr_t r = read(&buf[got], n - got);
             if (r <= 0) { return false; }
             got += static_cast<size_t>(r);
         }
@@ -81,7 +81,7 @@ protected:
     // Refill in_ when empty; false at the end of the raw input.
     bool refill() {
         if (pos_ < len_) { return true; }
-        const long r = raw_->read(in_.data(), in_.size());
+        const intptr_t r = raw_->read(in_.data(), in_.size());
         if (r <= 0) { eof_ = true; return false; }
         pos_ = 0;
         len_ = static_cast<size_t>(r);
@@ -114,7 +114,9 @@ public:
             pos_ = len_ - z_.avail_in;
             if (rc == Z_STREAM_END) {
                 // another gzip member may follow (concatenated gzip)
-                if (pos_ < len_ || refill()) { inflateReset(&z_); }
+                if (pos_ < len_ || refill()) {
+                    if (inflateReset(&z_) != Z_OK) { return -1; }
+                }
                 else { done_ = true; }
             } else if (rc != Z_OK && rc != Z_BUF_ERROR) {
                 return -1;
@@ -210,7 +212,7 @@ std::unique_ptr<Input> open_any(const char* path) {
     if (f == nullptr) { return nullptr; }
     std::unique_ptr<Input> raw = std::make_unique<FileInput>(f);
     unsigned char magic[6] = {0};
-    const long n = raw->read(magic, sizeof(magic));
+    const intptr_t n = raw->read(magic, sizeof(magic));
     if (n < 0) { return nullptr; }
     std::unique_ptr<Input> file = std::make_unique<Rewound>(std::move(raw), magic, static_cast<size_t>(n));
     if (n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b) { return std::make_unique<GzipInput>(std::move(file)); }
@@ -258,7 +260,8 @@ int32_t open_parent(int32_t root, const std::vector<std::string>& parts) {
 void clear_slot(int32_t parent, const char* leaf) {
     struct stat st;
     if (fstatat(parent, leaf, &st, AT_SYMLINK_NOFOLLOW) == 0 && !S_ISDIR(st.st_mode)) {
-        unlinkat(parent, leaf, 0);
+        // A failed unlink shows up in the exclusive create (symlinkat, linkat, O_EXCL) that follows.
+        static_cast<void>(unlinkat(parent, leaf, 0));
     }
 }
 
@@ -284,7 +287,7 @@ std::string text(const unsigned char* field, size_t len) {
 bool checksum_ok(const unsigned char* h) {
     const uint64_t want = number(h + 148, 8);
     uint64_t sum = 0;
-    for (int i = 0; i < 512; ++i) { sum += (i >= 148 && i < 156) ? ' ' : h[i]; }
+    for (int32_t i = 0; i < 512; ++i) { sum += (i >= 148 && i < 156) ? ' ' : h[i]; }
     return sum == want;
 }
 

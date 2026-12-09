@@ -6,13 +6,13 @@ read it in full.
 
 ## 0. Get a compiler
 
-There are no prebuilt binaries yet; build it from source, which takes one
-dependency fetch and one build:
+Take a prebuilt release from https://github.com/Pymann/aiml/releases, or build
+from source with a released `aiml` as the seed; `aiml build` fetches the pinned
+system libraries itself:
 
 ```bash
-exodus pkg install              # pinned system libraries into __exodus_cache/
-exodus build -c exodus.json     # the compiler  → out/aiml/aiml
-exodus build -c exodus2.json    # the runtime   → out/libaiml/libaiml.so
+aiml build -c exodus.json       # the compiler  → out/aiml/aiml
+aiml build -c exodus2.json      # the runtime   → out/libaiml/libaiml.so
 ```
 
 [BUILDING.md](BUILDING.md) has the prerequisites, the container recipe and what

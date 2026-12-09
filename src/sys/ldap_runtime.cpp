@@ -157,7 +157,7 @@ extern "C" int32_t aiml_ldap_attr_values_fill(void* hp, const char* dn, const ch
     if (e != nullptr) {
         struct berval** const vals = ldap_get_values_len(h->ld, e, attr);
         if (vals != nullptr) {
-            for (int i = 0; vals[i] != nullptr; ++i) {
+            for (int32_t i = 0; vals[i] != nullptr; ++i) {
                 if (push_managed(list_ptr, aiml_str_ndup(vals[i]->bv_val, vals[i]->bv_len))) { ++n; }
             }
             ldap_value_free_len(vals);
@@ -183,7 +183,7 @@ extern "C" void aiml_ldap_set_timeout(void* hp, int32_t ms) {
 extern "C" void aiml_ldap_close(void* hp) {
     AimlLdap* const h = static_cast<AimlLdap*>(hp);
     if (h == nullptr) { return; }
-    if (h->ld != nullptr) { ldap_unbind_ext_s(h->ld, nullptr, nullptr); }
+    if (h->ld != nullptr) { static_cast<void>(ldap_unbind_ext_s(h->ld, nullptr, nullptr)); }
     delete h;
 }
 

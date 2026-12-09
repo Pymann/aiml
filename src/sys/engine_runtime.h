@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -56,9 +57,9 @@ int32_t aiml_engine_is_visible  (void* win_ptr);
 
 /* ── Frame timing (read global active window) ────────────────────────────── */
 
-float   aiml_engine_dt        (void);  /* seconds since last frame, clamped 0.1 */
-double  aiml_engine_time      (void);  /* seconds since program start           */
-float   aiml_engine_fps       (void);  /* rolling average over last 60 frames   */
+float32_t   aiml_engine_dt        (void);  /* seconds since last frame, clamped 0.1 */
+float64_t  aiml_engine_time      (void);  /* seconds since program start           */
+float32_t   aiml_engine_fps       (void);  /* rolling average over last 60 frames   */
 int64_t aiml_engine_frame     (void);  /* total frame counter (starts at 0)     */
 void    aiml_engine_target_fps(int32_t fps); /* 0 = unlimited                   */
 
@@ -67,7 +68,7 @@ void    aiml_engine_target_fps(int32_t fps); /* 0 = unlimited                   
 const char* aiml_engine_platform   (void);  /* "desktop" | "web" | "android" */
 int32_t     aiml_engine_screen_size_x(void);
 int32_t     aiml_engine_screen_size_y(void);
-float       aiml_engine_dpi        (void);
+float32_t       aiml_engine_dpi        (void);
 int32_t     aiml_engine_is_mobile  (void);  /* 1 on Android */
 int32_t     aiml_engine_is_web     (void);  /* 1 in Browser */
 

@@ -122,7 +122,7 @@ bool parse_string_array(const char*& p, std::vector<std::string>& out) {
         } else {
             /* tolerate non-string entry — insert empty slot to keep indices */
             out.emplace_back();
-            skip_value(p);
+            static_cast<void>(skip_value(p));
         }
         skip_ws(p);
         if (*p == ',') { ++p; continue; }
@@ -166,7 +166,7 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
             skip_ws(p);
             std::string val = parse_string(p);
             char* end = nullptr;
-            const long ki = std::strtol(key.c_str(), &end, 10);
+            const intptr_t ki = std::strtol(key.c_str(), &end, 10);
             if (end == key.c_str()) { continue; }
             lang_entries.push_back({ static_cast<int32_t>(ki), std::move(val) });
             skip_ws(p);
@@ -240,8 +240,11 @@ int32_t aiml_vocab_language_count(void) {
 
 extern "C"
 const char* aiml_vocab_language_code(int32_t idx) {
-    if (idx < 0 || idx >= static_cast<int32_t>(g_language_codes.size())) { return nullptr; }
-    return g_language_codes[static_cast<size_t>(idx)].c_str();
+    const char* ret_val = nullptr;
+    if (!(idx < 0) && !(idx >= static_cast<int32_t>(g_language_codes.size()))) {
+        ret_val = g_language_codes[static_cast<size_t>(idx)].c_str();
+    }
+    return ret_val;
 }
 
 extern "C"

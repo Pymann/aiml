@@ -40,7 +40,7 @@ inline int32_t sessionClearance() {
     if (v == nullptr || *v == '\0') { return slot; }           // vertrauenswuerdiger Normalfall
     std::string s = v;
     size_t pos = 0;
-    long val = 0;
+    intptr_t val = 0;
     try { val = std::stol(s, &pos); } catch (...) { pos = 0; }
     const bool ok = (pos == s.size()) && (val >= 1) && (val <= kMax);
     if (!ok) {
@@ -85,7 +85,7 @@ inline int32_t readEnvPolicy(const char* var) {
     if (v == nullptr || *v == '\0') { return kPolicyUnset; }
     std::string s = v;
     size_t pos = 0;
-    long val = 0;
+    intptr_t val = 0;
     try { val = std::stol(s, &pos); } catch (...) { pos = 0; }
     if (pos != s.size() || val < 0 || val > kMax) {
         LOG_ERROR("invalid-level: " + std::string(var) + "=" + s +
@@ -129,7 +129,7 @@ inline int32_t tightenWrite(int32_t envDefault, int32_t requested) {
 
 inline Policy pushSessionPolicy(int32_t clearance, int32_t create, int32_t replace) {
     Policy before{ sessionClearance(), createSlot(), replaceSlot() };
-    pushSessionClearance(clearance);
+    static_cast<void>(pushSessionClearance(clearance));
     createSlot()  = tightenWrite(envCreateLevel(),  create);
     replaceSlot() = tightenWrite(envReplaceLevel(), replace);
     return before;
@@ -162,7 +162,7 @@ inline bool parseLevelSyntax(const std::string& text, const std::string& where, 
         return false;
     }
     size_t pos = 0;
-    long val = 0;
+    intptr_t val = 0;
     try { val = std::stol(text, &pos); } catch (...) { pos = 0; }
     if (pos != text.size()) {
         LOG_ERROR("invalid-level: `level: " + text + "` at " + where +
@@ -200,7 +200,7 @@ inline bool parseGrants(const std::string& text, const std::string& where, int32
         return false;
     }
     size_t pos = 0;
-    long val = 0;
+    intptr_t val = 0;
     if (text.empty()) {
         pos = 1;                            // forces the error branch
     } else {

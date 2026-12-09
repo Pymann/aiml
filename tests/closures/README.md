@@ -14,7 +14,7 @@ bash tests/closures/run.sh        # all probes + the neg section
 ONLY=03 bash tests/closures/run.sh
 ```
 
-The compiler itself is always built with `exodus build --all` from the exvenv; the runner only
+The compiler itself is always built with `aiml build --all`; the runner only
 runs the probes with the built binary.
 
 ## The two kinds, in one line each

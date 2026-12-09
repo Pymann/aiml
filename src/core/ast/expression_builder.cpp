@@ -43,10 +43,11 @@ bool isAllOf(const std::string& op, char c) {
 }
 
 bool isStrictUnaryOnlyOperator(const std::string& op) {
-    if (op == "!" || op == "&") { return true; }
-    if (isAllOf(op, '?')) { return true; }
-    if (op.size() > 2 && isAllOf(op, '&')) { return true; }
-    return false;
+    bool ret_val = true;
+    if (op != "!" && !(op == "&") && !(isAllOf(op, '?')) && !(op.size() > 2 && isAllOf(op, '&'))) {
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 std::unique_ptr<AIML::AST::Expr> foldBinaryExprList(

@@ -38,8 +38,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus main as of 2026-12-09: OC-0260/OC-0058 leave names written in #if-skipped code alone; --fix and --fix-dry-run.
-  OCULUS_PINNED_REF: 3bdd37ec2063611493ec9d91293a9acc6c6a60fe
+  # Pymann/oculus main as of 2026-12-09: --fix (OC-0254 leaves casts that drop const and change the pointee alone).
+  OCULUS_PINNED_REF: d2890695f66c26de282435afa7405b02253a7b19
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
 jobs:

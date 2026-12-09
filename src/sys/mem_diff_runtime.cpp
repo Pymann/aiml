@@ -86,7 +86,7 @@ thread_local bool t_inside = false;
 bool        g_on = false;
 const char* g_file = nullptr;   // AIML_MEM_DIFF_FILE (baked); the target filename / POST filename field
 const char* g_endpoint = nullptr; // AIML_MEM_DIFF_ENDPOINT (baked); HTTP receiver URL, else local file
-long        g_interval = 60;    // AIML_MEM_DIFF_INTERVAL seconds (baked); 0 → no periodic dump
+intptr_t        g_interval = 60;    // AIML_MEM_DIFF_INTERVAL seconds (baked); 0 → no periodic dump
 time_t      g_last_dump = 0;
 uint32_t    g_record_ticks = 0; // opportunistic periodic-check counter
 
@@ -119,11 +119,11 @@ extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_secon
     // the activity-driven check, and a `kill -9` skips atexit). WASM has no threads → the
     // activity-driven periodic in record() covers the (allocation-heavy) client.
     if (g_interval > 0) {
-        const long iv = g_interval;
+        const intptr_t iv = g_interval;
         std::thread([iv]() {
             for (;;) {
                 std::this_thread::sleep_for(std::chrono::seconds(iv));
-                aiml_memdiff_dump();
+                static_cast<void>(aiml_memdiff_dump());
             }
         }).detach();
     }
@@ -139,7 +139,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     // even if the app never calls sys.mem_diff() — AIML_MEM_DIFF=1 in the runtime env is enough.
     if (!g_dump_registered) {
         g_dump_registered = true;
-        static_cast<void>(atexit([](){ aiml_memdiff_dump(); }));
+        static_cast<void>(atexit([](){ static_cast<void>(aiml_memdiff_dump()); }));
     }
     void* bt[kCaptureFrames + kSkipFrames]{};
     int32_t n = 0;
@@ -239,8 +239,10 @@ extern "C" long long aiml_memdiff_dump(void) {
     // to the local file (native servers; or WASM MEMFS as a fallback), or stderr.
     char ts[32] = {0};
     const time_t now = time(nullptr);
-    struct tm tmv; localtime_r(&now, &tmv);
-    static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv));
+    struct tm tmv{};
+    if (localtime_r(&now, &tmv) != nullptr) {
+        static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv));
+    }
     std::string txt; txt.reserve(4096);
     char line[512]{};
     snprintf(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"
@@ -252,9 +254,9 @@ extern "C" long long aiml_memdiff_dump(void) {
         // Total malloc accounting vs RSS: if uordblks tracks RSS growth → a real (untracked-type)
         // malloc leak; if uordblks is flat while RSS climbs → glibc arena fragmentation, not a leak.
         struct mallinfo2 mi = mallinfo2();
-        long rss_kb = 0;
+        intptr_t rss_kb = 0;
         FILE* const sf = fopen("/proc/self/statm", "r");
-        if (sf != nullptr) { long tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(fclose(sf)); }
+        if (sf != nullptr) { intptr_t tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(fclose(sf)); }
         snprintf(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
                  static_cast<size_t>(mi.uordblks), static_cast<size_t>(mi.arena), static_cast<size_t>(mi.hblkhd), static_cast<size_t>(mi.fordblks), rss_kb);
@@ -337,7 +339,7 @@ extern "C" long long aiml_memdiff_dump(void) {
 extern "C" long long aiml_sys_mem_diff(void) {
     if (!g_dump_registered && enabled_cached() != 0) {
         g_dump_registered = true;
-        static_cast<void>(atexit([](){ aiml_memdiff_dump(); }));   // final dump at process exit
+        static_cast<void>(atexit([](){ static_cast<void>(aiml_memdiff_dump()); }));   // final dump at process exit
     }
     return aiml_memdiff_dump();
 }

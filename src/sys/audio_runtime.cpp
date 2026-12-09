@@ -6,6 +6,7 @@
 /* ── miniaudio single-header implementation ──────────────────────────────── */
 #define MINIAUDIO_IMPLEMENTATION
 #define MA_NO_GENERATION         /* no synthesizers needed */
+#include "float_types.h"
 #include "../vendor/miniaudio_third_party.h"
 
 #include "audio_runtime.h"
@@ -61,7 +62,7 @@ void aiml_audio_shutdown(void) {
     }
 }
 
-void aiml_audio_set_volume(float v) {
+void aiml_audio_set_volume(float32_t v) {
     aiml_audio_ensure_init();
     static_cast<void>(ma_engine_set_volume(&g_audio.engine, v));
 }
@@ -130,7 +131,7 @@ static inline bool snd_ok(void* p) { return p != nullptr && snd(p)->initialized;
 
 void aiml_audio_sound_play(void* p) {
     if (snd_ok(p)) {
-        ma_sound_start(&snd(p)->sound);
+        static_cast<void>(ma_sound_start(&snd(p)->sound));
     }
 }
 
@@ -143,7 +144,7 @@ void aiml_audio_sound_pause(void* p) {
 void aiml_audio_sound_stop(void* p) {
     if (snd_ok(p)) {
         static_cast<void>(ma_sound_stop(&snd(p)->sound));
-        ma_sound_seek_to_pcm_frame(&snd(p)->sound, 0);
+        static_cast<void>(ma_sound_seek_to_pcm_frame(&snd(p)->sound, 0));
     }
 }
 
@@ -153,29 +154,29 @@ void aiml_audio_sound_set_loop(void* p, int32_t on) {
     }
 }
 
-void aiml_audio_sound_set_volume(void* p, float v) {
+void aiml_audio_sound_set_volume(void* p, float32_t v) {
     if (snd_ok(p)) {
         ma_sound_set_volume(&snd(p)->sound, v);
     }
 }
 
-void aiml_audio_sound_set_pitch(void* p, float pitch) {
+void aiml_audio_sound_set_pitch(void* p, float32_t pitch) {
     if (snd_ok(p)) {
         ma_sound_set_pitch(&snd(p)->sound, pitch);
     }
 }
 
-void aiml_audio_sound_set_pan(void* p, float pan) {
+void aiml_audio_sound_set_pan(void* p, float32_t pan) {
     if (snd_ok(p)) {
         ma_sound_set_pan(&snd(p)->sound, pan);
     }
 }
 
-void aiml_audio_sound_seek(void* p, float seconds) {
+void aiml_audio_sound_seek(void* p, float32_t seconds) {
     if (snd_ok(p)) {
         const ma_uint32 srate = ma_engine_get_sample_rate(&g_audio.engine);
         const ma_uint64 frame = static_cast<ma_uint64>((seconds * srate));
-        ma_sound_seek_to_pcm_frame(&snd(p)->sound, frame);
+        static_cast<void>(ma_sound_seek_to_pcm_frame(&snd(p)->sound, frame));
     }
 }
 
@@ -189,26 +190,32 @@ void aiml_audio_sound_free(void* p) {
 /* ── audio_sound: state queries ───────────────────────────────────────────── */
 
 int32_t aiml_audio_sound_is_playing(void* p) {
-    if (!snd_ok(p)) { return 0; }
-    return ma_sound_is_playing(&snd(p)->sound) ? 1 : 0;
+    int32_t ret_val = 0;
+    if (snd_ok(p)) {
+        ret_val = ma_sound_is_playing(&snd(p)->sound) ? 1 : 0;
+    }
+    return ret_val;
 }
 
 int32_t aiml_audio_sound_is_finished(void* p) {
-    if (!snd_ok(p)) { return 1; }
-    return ma_sound_at_end(&snd(p)->sound) ? 1 : 0;
+    int32_t ret_val = 1;
+    if (snd_ok(p)) {
+        ret_val = ma_sound_at_end(&snd(p)->sound) ? 1 : 0;
+    }
+    return ret_val;
 }
 
-float aiml_audio_sound_duration(void* p) {
+float32_t aiml_audio_sound_duration(void* p) {
     if (!snd_ok(p)) { return 0.0F; }
-    float dur = 0.0F;
-    ma_sound_get_length_in_seconds(&snd(p)->sound, &dur);
+    float32_t dur = 0.0F;
+    if (ma_sound_get_length_in_seconds(&snd(p)->sound, &dur) != MA_SUCCESS) { return 0.0F; }
     return dur;
 }
 
-float aiml_audio_sound_position(void* p) {
+float32_t aiml_audio_sound_position(void* p) {
     if (!snd_ok(p)) { return 0.0F; }
-    float pos = 0.0F;
-    ma_sound_get_cursor_in_seconds(&snd(p)->sound, &pos);
+    float32_t pos = 0.0F;
+    if (ma_sound_get_cursor_in_seconds(&snd(p)->sound, &pos) != MA_SUCCESS) { return 0.0F; }
     return pos;
 }
 
@@ -219,24 +226,24 @@ void aiml_audio_sound_set_group(void* p, void* grp) {
     AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(grp);
     if (g == nullptr || !g->initialized) { return; }
     /* miniaudio: attach node to group */
-    ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0);
+    static_cast<void>(ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0));
 }
 
 /* ── audio_sound: 3D positional ───────────────────────────────────────────── */
 
-void aiml_audio_sound_set_position(void* p, float x, float y, float z) {
+void aiml_audio_sound_set_position(void* p, float32_t x, float32_t y, float32_t z) {
     if (snd_ok(p)) {
         ma_sound_set_position(&snd(p)->sound, x, y, z);
     }
 }
 
-void aiml_audio_sound_set_velocity(void* p, float x, float y, float z) {
+void aiml_audio_sound_set_velocity(void* p, float32_t x, float32_t y, float32_t z) {
     if (snd_ok(p)) {
         ma_sound_set_velocity(&snd(p)->sound, x, y, z);
     }
 }
 
-void aiml_audio_sound_set_attenuation(void* p, const char* model, float min_dist, float max_dist) {
+void aiml_audio_sound_set_attenuation(void* p, const char* model, float32_t min_dist, float32_t max_dist) {
     if (snd_ok(p)) {
         ma_attenuation_model m = ma_attenuation_model_linear;
         if (model != nullptr) {
@@ -258,7 +265,7 @@ void aiml_audio_sound_set_spatialization(void* p, int32_t on) {
     }
 }
 
-void aiml_audio_sound_set_directional_attenuation(void* p, float factor) {
+void aiml_audio_sound_set_directional_attenuation(void* p, float32_t factor) {
     if (snd_ok(p)) {
         ma_sound_set_directional_attenuation_factor(&snd(p)->sound, factor);
     }
@@ -271,7 +278,7 @@ namespace {
 static inline bool grp_ok(void* p) { return p != nullptr && grp(p)->initialized; }
 }  // namespace
 
-void aiml_audio_group_set_volume(void* p, float v) {
+void aiml_audio_group_set_volume(void* p, float32_t v) {
     if (grp_ok(p)) {
         ma_sound_group_set_volume(&grp(p)->group, v);
     }
@@ -285,7 +292,7 @@ void aiml_audio_group_pause_all(void* p) {
 
 void aiml_audio_group_resume_all(void* p) {
     if (grp_ok(p)) {
-        ma_sound_group_start(&grp(p)->group);
+        static_cast<void>(ma_sound_group_start(&grp(p)->group));
     }
 }
 
@@ -297,16 +304,16 @@ void aiml_audio_group_stop_all(void* p) {
 
 /* ── 3D Listener ─────────────────────────────────────────────────────────── */
 
-void aiml_audio_set_listener(float px, float py, float pz,
-                              float fx, float fy, float fz,
-                              float ux, float uy, float uz) {
+void aiml_audio_set_listener(float32_t px, float32_t py, float32_t pz,
+                              float32_t fx, float32_t fy, float32_t fz,
+                              float32_t ux, float32_t uy, float32_t uz) {
     aiml_audio_ensure_init();
     ma_engine_listener_set_position  (&g_audio.engine, 0, px, py, pz);
     ma_engine_listener_set_direction (&g_audio.engine, 0, fx, fy, fz);
     ma_engine_listener_set_world_up  (&g_audio.engine, 0, ux, uy, uz);
 }
 
-void aiml_audio_set_listener_velocity(float vx, float vy, float vz) {
+void aiml_audio_set_listener_velocity(float32_t vx, float32_t vy, float32_t vz) {
     aiml_audio_ensure_init();
     ma_engine_listener_set_velocity(&g_audio.engine, 0, vx, vy, vz);
 }

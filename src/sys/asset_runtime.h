@@ -3,6 +3,7 @@
 // `audio.sfx(stem)`, etc.  Compile-time validation lives in
 // `src/core/asset_scanner.h`; this file is the JIT-side counterpart.
 
+#include "float_types.h"
 #include <cstdint>
 
 extern "C" {
@@ -23,7 +24,7 @@ const char* aiml_asset_read_data(const char* stem);
 
 // Font: resolves stem to path and calls ui.load_font internally.  Cache key
 // includes size (same TTF at multiple sizes = multiple cached handles).
-void* aiml_asset_get_font(const char* stem, float size);
+void* aiml_asset_get_font(const char* stem, float32_t size);
 
 // Mesh: resolves a .glb/.gltf stem to its on-disk path (spec/44_7).  No
 // cache: a gltf_scene is a unique resource with `free` (spec/61

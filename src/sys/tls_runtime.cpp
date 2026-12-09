@@ -79,6 +79,21 @@ extern "C" int32_t aiml_tls_require_client_cert(void* ssl_ctx, const char* ca_pa
     return 0;
 }
 
+extern "C" int32_t aiml_tls_request_client_cert(void* ssl_ctx, const char* ca_path) {
+    SSL_CTX* const ctx = static_cast<SSL_CTX*>(ssl_ctx);
+    if (ctx == nullptr || ca_path == nullptr || *ca_path == 0) { return -1; }
+    if (SSL_CTX_load_verify_locations(ctx, ca_path, nullptr) != 1) { return -1; }
+    // The client CA names go into the CertificateRequest, so a client holding
+    // several certificates (curl, browsers) picks the one this server takes.
+    STACK_OF(X509_NAME)* const names = SSL_load_client_CA_file(ca_path);
+    if (names != nullptr) { SSL_CTX_set_client_CA_list(ctx, names); }
+    // Once require_client_cert has made a cert mandatory, it stays mandatory.
+    if ((SSL_CTX_get_verify_mode(ctx) & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) == 0) {
+        SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
+    }
+    return 0;
+}
+
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 extern "C" void* aiml_tls_socket(void) {
@@ -239,7 +254,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
                 const int32_t ready = ::poll(&pfd, 1, per);
                 if (ready > 0) {
                     int32_t err = 0; socklen_t len = sizeof(err);
-                    ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
+                    if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { err = errno; }
                     tcp_rc = (err == 0) ? 0 : -1;
                 } else {
                     tcp_rc = -1;
@@ -326,8 +341,8 @@ extern "C" int32_t aiml_tls_send(void* sock, void* buf_ptr) {
     if (s->ssl == nullptr) { return -1; }
     AimlBuffer* const buf = static_cast<AimlBuffer*>(buf_ptr);
     if (buf->data == nullptr || buf->writeIndex <= 0) { return 0; }
-    int total = 0;
-    int remaining = buf->writeIndex;
+    int32_t total = 0;
+    int32_t remaining = buf->writeIndex;
     const char* ptr = buf->data;
     while (remaining > 0) {
         const int32_t n = SSL_write(s->ssl, ptr, remaining);
@@ -356,10 +371,10 @@ extern "C" int32_t aiml_tls_send_string(void* sock, const char* str) {
     if (sock == nullptr || str == nullptr) { return -1; }
     AimlTlsSocket* const s = to_tls(sock);
     if (s->ssl == nullptr) { return -1; }
-    const int len = static_cast<int>(std::strlen(str));
+    const int32_t len = static_cast<int>(std::strlen(str));
     if (len == 0) { return 0; }
-    int total = 0;
-    int remaining = len;
+    int32_t total = 0;
+    int32_t remaining = len;
     const char* ptr = str;
     while (remaining > 0) {
         const int32_t n = SSL_write(s->ssl, ptr, remaining);
@@ -393,7 +408,7 @@ extern "C" char* aiml_tls_peer_cert_cn(void* sock) {
     if (cert == nullptr) { return nullptr; }
     X509_NAME* const subj = X509_get_subject_name(cert);
     char buf[256] = {};
-    X509_NAME_get_text_by_NID(subj, NID_commonName, buf, sizeof(buf));
+    if (X509_NAME_get_text_by_NID(subj, NID_commonName, buf, sizeof(buf)) < 0) { buf[0] = '\0'; }
     X509_free(cert);
     return aiml_str_dup(buf);
 }

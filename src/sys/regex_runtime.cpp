@@ -81,8 +81,8 @@ struct Node {
     uint32_t ch = 0;
     int32_t      cls = -1;
     int32_t      capture = -1;        // Group: capture index, -1 = none
-    int min = 0;
-    int max = 0;    // Repeat: max -1 = unbounded
+    int32_t min = 0;
+    int32_t max = 0;    // Repeat: max -1 = unbounded
     bool     greedy = true;
     std::vector<std::unique_ptr<Node>> kids;
 };
@@ -149,7 +149,7 @@ private:
         size_t i = pos_ + 1;
         auto number = [&](int& out) {
             size_t start = i;
-            long v = 0;
+            intptr_t v = 0;
             while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i] - '0'); ++i; }
             out = static_cast<int>(v);
             return i > start;
@@ -168,8 +168,8 @@ private:
     NodeP repetition() {
         NodeP atom_node = atom();
         if (done()) { return atom_node; }
-        int lo = 0;
-        int hi = 0;
+        int32_t lo = 0;
+        int32_t hi = 0;
         const char q = p_[pos_];
         if (q == '*')      { lo = 0; hi = -1; ++pos_; }
         else if (q == '+') { lo = 1; hi = -1; ++pos_; }
@@ -366,10 +366,10 @@ public:
     explicit Emitter(Program& prog) : prog_(prog) {}
 
     bool emit_all(const Node& root, std::string& error) {
-        add(Op::Save, 0);
+        static_cast<void>(add(Op::Save, 0));
         node(root);
-        add(Op::Save, 1);
-        add(Op::Match);
+        static_cast<void>(add(Op::Save, 1));
+        static_cast<void>(add(Op::Match));
         if (too_big_) { error = "pattern too large (repetitions expand beyond " + std::to_string(kMaxProgram) + " steps)"; }
         return !too_big_;
     }
@@ -399,18 +399,18 @@ private:
         if (too_big_) { return; }
         switch (n.kind) {
             case Node::Empty: break;
-            case Node::Lit:   add(Op::Char, 0, prog_.icase ? fold(n.ch) : n.ch); break;
-            case Node::Dot:   add(prog_.dotall ? Op::Any : Op::AnyNL); break;
-            case Node::Cls:   add(Op::Class, n.cls); break;
-            case Node::Bol:   add(Op::Bol); break;
-            case Node::Eol:   add(Op::Eol); break;
-            case Node::WordB: add(Op::WordB); break;
-            case Node::NotWordB: add(Op::NotWordB); break;
+            case Node::Lit:   static_cast<void>(add(Op::Char, 0, prog_.icase ? fold(n.ch) : n.ch)); break;
+            case Node::Dot:   static_cast<void>(add(prog_.dotall ? Op::Any : Op::AnyNL)); break;
+            case Node::Cls:   static_cast<void>(add(Op::Class, n.cls)); break;
+            case Node::Bol:   static_cast<void>(add(Op::Bol)); break;
+            case Node::Eol:   static_cast<void>(add(Op::Eol)); break;
+            case Node::WordB: static_cast<void>(add(Op::WordB)); break;
+            case Node::NotWordB: static_cast<void>(add(Op::NotWordB)); break;
             case Node::Concat: for (const auto& k : n.kids) { node(*k); } break;
             case Node::Group:
-                if (n.capture >= 0) { add(Op::Save, 2 * n.capture); }
+                if (n.capture >= 0) { static_cast<void>(add(Op::Save, 2 * n.capture)); }
                 node(*n.kids[0]);
-                if (n.capture >= 0) { add(Op::Save, 2 * n.capture + 1); }
+                if (n.capture >= 0) { static_cast<void>(add(Op::Save, 2 * n.capture + 1)); }
                 break;
             case Node::Alt: {
                 // split(a, next); a; jmp end; next: split(b, next2); b; jmp end; … last
@@ -437,7 +437,7 @@ private:
             const int32_t split = add(Op::Split);
             const int32_t start = here();
             node(body);
-            add(Op::Jmp, split);
+            static_cast<void>(add(Op::Jmp, split));
             branch(split, start, here(), n.greedy);
             return;
         }
@@ -477,7 +477,7 @@ public:
             if (clist.empty()) {                // nothing alive: try the next start, if any
                 if (matched || whole || pos >= len_) { break; }
                 size_t skip = 1;
-                decode(text_, len_, pos, skip);
+                static_cast<void>(decode(text_, len_, pos, skip));
                 pos += skip;
                 ++gen;                          // a new position: earlier marks do not apply
                 continue;
@@ -600,7 +600,7 @@ std::shared_ptr<Program> compile(const char* pattern) {
     auto prog = std::make_shared<Program>();
     std::string error;
     NodeP root = Parser(pat, *prog).parse(error);
-    if (error.empty()) { Emitter(*prog).emit_all(*root, error); }
+    if (error.empty()) { static_cast<void>(Emitter(*prog).emit_all(*root, error)); }
     Compiled entry{pat, error.empty() ? prog : nullptr, error};
     g_cache.insert(g_cache.begin(), std::move(entry));
     if (g_cache.size() > kCacheSize) { g_cache.pop_back(); }
@@ -618,12 +618,12 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
     std::vector<int> caps;
     while (from <= len) {
         if (!vm.run(from, false, caps)) { break; }
-        int s = caps[0];
-        int e = caps[1];
+        int32_t s = caps[0];
+        int32_t e = caps[1];
         if (s == e && s == last_end) {                     // empty, abutting the previous match
             size_t n = 1;
             if (static_cast<size_t>(s) >= len) { break; }
-            decode(text, len, static_cast<size_t>(s), n);
+            static_cast<void>(decode(text, len, static_cast<size_t>(s), n));
             from = static_cast<size_t>(s) + n;
             continue;
         }
@@ -633,15 +633,18 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
         else {
             if (static_cast<size_t>(e) >= len) { break; }
             size_t n = 1;
-            decode(text, len, static_cast<size_t>(e), n);
+            static_cast<void>(decode(text, len, static_cast<size_t>(e), n));
             from = static_cast<size_t>(e) + n;
         }
     }
 }
 
 std::string group_text(const char* text, const std::vector<int>& caps, int32_t g) {
-    if (static_cast<size_t>((2 * g + 1)) >= caps.size() || caps[static_cast<size_t>(2) * g] < 0 || caps[static_cast<size_t>(2) * g + 1] < 0) { return ""; }
-    return std::string(&text[caps[static_cast<size_t>(2) * g]], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
+    std::string ret_val = "";
+    if (!(static_cast<size_t>((2 * g + 1)) >= caps.size()) && !(caps[static_cast<size_t>(2) * g] < 0) && !(caps[static_cast<size_t>(2) * g + 1] < 0)) {
+        ret_val = std::string(&text[caps[static_cast<size_t>(2) * g]], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
+    }
+    return ret_val;
 }
 
 }  // namespace

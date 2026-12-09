@@ -16,11 +16,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 if [[ ! -x ./out/aiml/aiml ]]; then
-    echo "ERROR: aiml binary not found at ./out/aiml/aiml — run 'exodus build' first." >&2
+    echo "ERROR: aiml binary not found at ./out/aiml/aiml — run 'aiml build --all' first." >&2
     exit 2
 fi
 if [[ ! -f ./out/aiml_wasm/aiml_wasm/libaiml_wasm.a ]]; then
-    echo "ERROR: libaiml_wasm.a not found — run 'exodus build --config exodus-wasm-runtime.json' first." >&2
+    echo "ERROR: libaiml_wasm.a not found — run 'aiml build -c exodus-wasm-runtime.json' first." >&2
     exit 2
 fi
 

@@ -16,6 +16,7 @@
  * (engine.window_pos_x/y).  This conversion deliberately stays with the
  * caller: only the caller knows which window an area refers to. */
 
+#include "float_types.h"
 #include "os_input_runtime.h"
 #include <cmath>
 #include <cstdint>
@@ -48,10 +49,10 @@ bool ensure_display() {
         fprintf(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
         return false;
     }
-    int ev = 0;
-    int err = 0;
-    int major = 0;
-    int minor = 0;
+    int32_t ev = 0;
+    int32_t err = 0;
+    int32_t major = 0;
+    int32_t minor = 0;
     if (!XTestQueryExtension(g_dpy, &ev, &err, &major, &minor)) {
         fprintf(stderr, "[os_input] XTEST extension not present\n");
         static_cast<void>(XCloseDisplay(g_dpy));
@@ -113,9 +114,9 @@ bool g_spare_scanned = false;
 void scan_spare() {
     if (g_spare_scanned) { return; }
     g_spare_scanned = true;
-    int lo = 0;
-    int hi = 0;
-    XDisplayKeycodes(g_dpy, &lo, &hi);
+    int32_t lo = 0;
+    int32_t hi = 0;
+    static_cast<void>(XDisplayKeycodes(g_dpy, &lo, &hi));
     int32_t per = 0;
     KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
     if (map == nullptr) { return; }
@@ -155,7 +156,7 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
         return 0;
     }
     KeySym both[2] = {ks, ks};
-    XChangeKeyboardMapping(g_dpy, use, 2, both, 1);
+    static_cast<void>(XChangeKeyboardMapping(g_dpy, use, 2, both, 1));
     static_cast<void>(XSync(g_dpy, False));
     g_borrowed.push_back({use, ks});
     return use;
@@ -217,7 +218,7 @@ extern "C" int32_t aiml_os_text(const char* s) {
 
 /* spec/44_0 §8.5: scroll through the X server — buttons 4/5 (vertical: dy > 0 is up, as in
  * input.post_scroll) and 6/7 (horizontal: dx > 0 is right), one click per whole step. */
-extern "C" void aiml_os_scroll(float dx, float dy) {
+extern "C" void aiml_os_scroll(float32_t dx, float32_t dy) {
     if (!ensure_display()) { return; }
     auto clicks = [](unsigned int button, int count) {
         for (int32_t i = 0; i < count; ++i) {
@@ -284,13 +285,14 @@ extern "C" int32_t aiml_os_pointer_x(void) {
     if (!ensure_display()) { return -1; }
     Window root_ret{};
     Window child_ret{};
-    int rx = -1;
-    int ry = -1;
-    int wx = 0;
-    int wy = 0;
+    int32_t rx = -1;
+    int32_t ry = -1;
+    int32_t wx = 0;
+    int32_t wy = 0;
     uint32_t mask = 0;
-    XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
-                  &rx, &ry, &wx, &wy, &mask);
+    // False only means the pointer is on another screen; the root coordinates are still set.
+    static_cast<void>(XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
+                                    &rx, &ry, &wx, &wy, &mask));
     return static_cast<int32_t>(rx);
 }
 
@@ -298,13 +300,14 @@ extern "C" int32_t aiml_os_pointer_y(void) {
     if (!ensure_display()) { return -1; }
     Window root_ret{};
     Window child_ret{};
-    int rx = 0;
-    int ry = -1;
-    int wx = 0;
-    int wy = 0;
+    int32_t rx = 0;
+    int32_t ry = -1;
+    int32_t wx = 0;
+    int32_t wy = 0;
     uint32_t mask = 0;
-    XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
-                  &rx, &ry, &wx, &wy, &mask);
+    // False only means the pointer is on another screen; the root coordinates are still set.
+    static_cast<void>(XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
+                                    &rx, &ry, &wx, &wy, &mask));
     return static_cast<int32_t>(ry);
 }
 

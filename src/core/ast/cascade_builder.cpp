@@ -180,7 +180,7 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
                 bool numeric = false;
                 try {
                     size_t consumed = 0;
-                    int v = std::stoi(value, &consumed);
+                    int32_t v = std::stoi(value, &consumed);
                     if (consumed == value.size()) { currentNode.id = v; numeric = true; }
                 } catch (...) { /* non-numeric */ }
                 if (!numeric) {
@@ -206,7 +206,7 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
                 bool numericId = false;
                 try {
                     size_t consumed = 0;
-                    int v = std::stoi(value, &consumed);
+                    int32_t v = std::stoi(value, &consumed);
                     if (consumed == value.size()) { currentNode.id = v; numericId = true; }
                 } catch (...) { /* non-numeric → field 0 */ }
                 if (!numericId) {

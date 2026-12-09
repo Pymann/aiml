@@ -1,4 +1,5 @@
 #define DEBUG_MODE
+#include "../sys/float_types.h"
 #include "llvm_compat.h"
 #include "clearance.h"
 #include "ast_compiler.h"
@@ -235,7 +236,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         llvm::Function* const callocFunc = ctx.module().getFunction("calloc");
         if (callocFunc == nullptr) {
              llvm::FunctionType* const callocType = llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {sz, sz}, false);
-             llvm::Function::Create(callocType, llvm::Function::ExternalLinkage, "calloc", ctx.module());
+             static_cast<void>(llvm::Function::Create(callocType, llvm::Function::ExternalLinkage, "calloc", ctx.module()));
         }
 
         IRValue* rawPtr = nullptr;
@@ -403,7 +404,7 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
             size_t pos = 0;
             if (isHex) {
                 // Hex literals may exceed signed int range — parse as unsigned
-                const unsigned long ul = std::stoul(sv, &pos, 16);
+                const uintptr_t ul = std::stoul(sv, &pos, 16);
                 return ctx.ir_gen->getInt32(static_cast<int32_t>(static_cast<uint32_t>(ul)));
             }
             // Parse as 64-bit so integer literals beyond the i32 range (e.g.
@@ -747,8 +748,8 @@ llvm::Value* coerceFloatToIntegral(CompilerContext& ctx, llvm::Value* v, llvm::T
     const uint32_t bits = dstTy->getIntegerBitWidth();
     const bool uns = dstName == "u8" || dstName == "u16" || dstName == "u32" || dstName == "u64"
             || dstName == "usize" || dstName == "size_t";
-    const double lo = uns ? 0.0 : -std::ldexp(1.0, static_cast<int>(bits) - 1);
-    const double hi = uns ? std::ldexp(1.0, static_cast<int>(bits)) - 1.0 : std::ldexp(1.0, static_cast<int>(bits) - 1) - 1.0;
+    const float64_t lo = uns ? 0.0 : -std::ldexp(1.0, static_cast<int>(bits) - 1);
+    const float64_t hi = uns ? std::ldexp(1.0, static_cast<int>(bits)) - 1.0 : std::ldexp(1.0, static_cast<int>(bits) - 1) - 1.0;
     llvm::Value* const zero  = llvm::ConstantFP::get(from, 0.0);
     llvm::Value* const isNan = bld.CreateFCmpUNO(v, v, "st_nan");
     llvm::Value* safe  = bld.CreateSelect(isNan, zero, v, "st_nan0");
@@ -970,7 +971,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                 if (auto* cfp = llvm::dyn_cast<llvm::ConstantFP>(v); cfp != nullptr) {
                     llvm::APFloat apf = cfp->getValueAPF();
                     bool lost = false;
-                    apf.convert(dstTy->getFltSemantics(), llvm::APFloat::rmNearestTiesToEven, &lost);
+                    static_cast<void>(apf.convert(dstTy->getFltSemantics(), llvm::APFloat::rmNearestTiesToEven, &lost));
                     return llvm::ConstantFP::get(dstTy->getContext(), apf);
                 }
                 if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v); ci != nullptr) {
@@ -1287,7 +1288,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                             std::string propPath = vname.substr(dotPos + 1);
                             if (Symbol* baseSym = resolveVariable(baseName); baseSym != nullptr) {
                                 std::string propTypeName;
-                                resolvePropertyWritePtr(baseSym, propPath, propTypeName);
+                                static_cast<void>(resolvePropertyWritePtr(baseSym, propPath, propTypeName));
                                 name = propTypeName;
                             }
                         }
@@ -1329,7 +1330,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                                     size_t rd = recv.find('.');
                                     if (rd != std::string::npos) {
                                         if (Symbol* rb = resolveVariable(recv.substr(0, rd)); rb != nullptr) {
-                                            resolvePropertyWritePtr(rb, recv.substr(rd + 1), recvTy);
+                                            static_cast<void>(resolvePropertyWritePtr(rb, recv.substr(rd + 1), recvTy));
                                         }
                                     }
                                 }

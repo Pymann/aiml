@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -52,16 +53,16 @@ void aiml_gltf_scene_images_fill     (void* scene, void* list_ptr);
 /* ── gltf_node ────────────────────────────────────────────────────────────── */
 
 const char* aiml_gltf_node_name           (void* node);
-float       aiml_gltf_node_translation_x  (void* node);
-float       aiml_gltf_node_translation_y  (void* node);
-float       aiml_gltf_node_translation_z  (void* node);
-float       aiml_gltf_node_rotation_x     (void* node);
-float       aiml_gltf_node_rotation_y     (void* node);
-float       aiml_gltf_node_rotation_z     (void* node);
-float       aiml_gltf_node_rotation_w     (void* node);
-float       aiml_gltf_node_scale_x        (void* node);
-float       aiml_gltf_node_scale_y        (void* node);
-float       aiml_gltf_node_scale_z        (void* node);
+float32_t       aiml_gltf_node_translation_x  (void* node);
+float32_t       aiml_gltf_node_translation_y  (void* node);
+float32_t       aiml_gltf_node_translation_z  (void* node);
+float32_t       aiml_gltf_node_rotation_x     (void* node);
+float32_t       aiml_gltf_node_rotation_y     (void* node);
+float32_t       aiml_gltf_node_rotation_z     (void* node);
+float32_t       aiml_gltf_node_rotation_w     (void* node);
+float32_t       aiml_gltf_node_scale_x        (void* node);
+float32_t       aiml_gltf_node_scale_y        (void* node);
+float32_t       aiml_gltf_node_scale_z        (void* node);
 void*       aiml_gltf_node_mesh           (void* node);   /* gltf_mesh* or NULL */
 void*       aiml_gltf_node_skin           (void* node);   /* gltf_skin* or NULL */
 void        aiml_gltf_node_children_fill  (void* node, void* list_ptr);
@@ -98,28 +99,28 @@ void*   aiml_gltf_prim_to_gl_mesh   (void* prim);
 
 const char* aiml_gltf_mat_extras(void* mat);
 const char* aiml_gltf_mat_name                          (void* mat);
-float       aiml_gltf_mat_base_color_r                  (void* mat);
-float       aiml_gltf_mat_base_color_g                  (void* mat);
-float       aiml_gltf_mat_base_color_b                  (void* mat);
-float       aiml_gltf_mat_base_color_a                  (void* mat);
-float       aiml_gltf_mat_metallic                      (void* mat);
-float       aiml_gltf_mat_roughness                     (void* mat);
-float       aiml_gltf_mat_emissive_r                    (void* mat);
-float       aiml_gltf_mat_emissive_g                    (void* mat);
-float       aiml_gltf_mat_emissive_b                    (void* mat);
+float32_t       aiml_gltf_mat_base_color_r                  (void* mat);
+float32_t       aiml_gltf_mat_base_color_g                  (void* mat);
+float32_t       aiml_gltf_mat_base_color_b                  (void* mat);
+float32_t       aiml_gltf_mat_base_color_a                  (void* mat);
+float32_t       aiml_gltf_mat_metallic                      (void* mat);
+float32_t       aiml_gltf_mat_roughness                     (void* mat);
+float32_t       aiml_gltf_mat_emissive_r                    (void* mat);
+float32_t       aiml_gltf_mat_emissive_g                    (void* mat);
+float32_t       aiml_gltf_mat_emissive_b                    (void* mat);
 void*       aiml_gltf_mat_base_color_texture            (void* mat); /* gltf_texture* or NULL */
 void*       aiml_gltf_mat_normal_texture                (void* mat);
 void*       aiml_gltf_mat_metallic_roughness_texture    (void* mat);
 void*       aiml_gltf_mat_emissive_texture              (void* mat);
 void*       aiml_gltf_mat_occlusion_texture             (void* mat);
 const char* aiml_gltf_mat_alpha_mode                    (void* mat);
-float       aiml_gltf_mat_alpha_cutoff                  (void* mat);
+float32_t       aiml_gltf_mat_alpha_cutoff                  (void* mat);
 int32_t     aiml_gltf_mat_double_sided                  (void* mat);
 /* spec/43_5 §3 */
 int32_t     aiml_gltf_mat_index                         (void* mat);
-float       aiml_gltf_mat_normal_scale                  (void* mat);
-float       aiml_gltf_mat_occlusion_strength            (void* mat);
-float       aiml_gltf_mat_emissive_strength             (void* mat);
+float32_t       aiml_gltf_mat_normal_scale                  (void* mat);
+float32_t       aiml_gltf_mat_occlusion_strength            (void* mat);
+float32_t       aiml_gltf_mat_emissive_strength             (void* mat);
 int32_t     aiml_gltf_mat_texture_coord                 (void* mat, const char* slot);
 int32_t     aiml_gltf_mat_texture_has_transform         (void* mat, const char* slot);
 void        aiml_gltf_scene_extensions_used_fill        (void* scene, void* list_ptr);
@@ -151,15 +152,15 @@ void*   aiml_gltf_img_to_gl_texture (void* img);
 /* ── gltf_animation ──────────────────────────────────────────────────────── */
 
 const char* aiml_gltf_anim_name                (void* anim);
-float       aiml_gltf_anim_duration            (void* anim);
-float       aiml_gltf_anim_sample_translation_x(void* anim, void* node, float t);
-float       aiml_gltf_anim_sample_translation_y(void* anim, void* node, float t);
-float       aiml_gltf_anim_sample_translation_z(void* anim, void* node, float t);
-float       aiml_gltf_anim_sample_rotation_x   (void* anim, void* node, float t);
-float       aiml_gltf_anim_sample_rotation_y   (void* anim, void* node, float t);
-float       aiml_gltf_anim_sample_rotation_z   (void* anim, void* node, float t);
-float       aiml_gltf_anim_sample_rotation_w   (void* anim, void* node, float t);
-void*       aiml_gltf_anim_sample_local_matrix (void* anim, void* node, float t);
+float32_t       aiml_gltf_anim_duration            (void* anim);
+float32_t       aiml_gltf_anim_sample_translation_x(void* anim, void* node, float32_t t);
+float32_t       aiml_gltf_anim_sample_translation_y(void* anim, void* node, float32_t t);
+float32_t       aiml_gltf_anim_sample_translation_z(void* anim, void* node, float32_t t);
+float32_t       aiml_gltf_anim_sample_rotation_x   (void* anim, void* node, float32_t t);
+float32_t       aiml_gltf_anim_sample_rotation_y   (void* anim, void* node, float32_t t);
+float32_t       aiml_gltf_anim_sample_rotation_z   (void* anim, void* node, float32_t t);
+float32_t       aiml_gltf_anim_sample_rotation_w   (void* anim, void* node, float32_t t);
+void*       aiml_gltf_anim_sample_local_matrix (void* anim, void* node, float32_t t);
 
 /* ── gltf_skin ───────────────────────────────────────────────────────────── */
 

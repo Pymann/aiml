@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "db_runtime.h"
 #include "string_runtime.h"
 #include <cerrno>
@@ -27,6 +28,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // .db file header (32 bytes, packed)
 // ─────────────────────────────────────────────────────────────────────────────
+namespace {
 struct AimlDbHeader {
     char     magic[4];    // "AIML"
     uint32_t version;     // 1
@@ -36,6 +38,7 @@ struct AimlDbHeader {
     int32_t  capacity;    // pre-allocated slots
     char     pad[4];
 };
+}  // namespace
 static_assert(sizeof(AimlDbHeader) == 32, "AimlDbHeader must be 32 bytes");
 
 namespace {
@@ -63,6 +66,7 @@ static_assert(sizeof(AimlKvWalHeader) == 32, "AimlKvWalHeader must be 32 bytes")
 // RSS and ~5 min per process start, with 713 MB of key bytes -- 434 bytes per
 // key, almost all of it unordered_map overhead.  The dump puts the same
 // information sorted onto the disk and is USED from there, not loaded.
+namespace {
 struct AimlKvIdxHeader {
     char     magic[8];      // "AIMLKVIX"
     uint32_t version;
@@ -74,11 +78,13 @@ struct AimlKvIdxHeader {
     uint64_t wal_fp;        // Fingerabdruck des beschriebenen Bereichs
     uint64_t count;         // number of entries
 };
+}  // namespace
 static_assert(sizeof(AimlKvIdxHeader) == 64, "AimlKvIdxHeader must be 64 bytes");
 
 // 24 bytes, naturally aligned -- no pack(1), so that no unaligned
 // 64-bit access arises.  Entries are sorted by key bytes,
 // which is why the lookup is a binary search in the mmap without any build-up.
+namespace {
 struct AimlKvIdxEntry {
     uint64_t val_off;       // offset of the value in the WAL
     uint32_t key_off;       // Offset im Schluesselblock
@@ -86,6 +92,7 @@ struct AimlKvIdxEntry {
     uint32_t key_len;
     uint32_t pad;
 };
+}  // namespace
 static_assert(sizeof(AimlKvIdxEntry) == 24, "AimlKvIdxEntry must be 24 bytes");
 
 namespace {
@@ -230,7 +237,7 @@ struct AimlVecStore {
 
 struct AimlVecResult {
     const char* id;
-    float       score;
+    float32_t       score;
     char        _pad[4];
 };
 static_assert(sizeof(AimlVecResult) == 16, "AimlVecResult must be 16 bytes");
@@ -277,7 +284,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 
     // Sync and unmap
     if (s->mmap_ptr != nullptr && s->mmap_ptr != MAP_FAILED) {
-        msync(s->mmap_ptr, s->mmap_size, MS_SYNC);
+        if (msync(s->mmap_ptr, s->mmap_size, MS_SYNC) != 0) { return false; }   // keep the old mapping intact
         static_cast<void>(munmap(s->mmap_ptr, s->mmap_size));
         s->mmap_ptr = nullptr;
     }
@@ -315,7 +322,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 // value.  Save/restore makes it nesting-safe (e.g. kv_set → store_wal_write).
 // The guard makes stale on-disk blobs (written by an incompatible struct layout)
 // fail with a clear diagnostic instead of decoding as garbage → SIGSEGV.
-namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { aiml_ser_set_guard(prev); } }; }
+namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { static_cast<void>(aiml_ser_set_guard(prev)); } }; }
 
 // Writes all n bytes, retrying after a signal and after a short write.
 namespace {
@@ -511,7 +518,8 @@ static void db_mkdir_p(const std::string& dir) {
         if (!part.empty()) {
             if (!acc.empty() && acc.back() != '/') { acc += "/"; }
             acc += part;
-            mkdir(acc.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));   // already exists → EEXIST, does not matter
+            // EEXIST is fine; any other failure stops here, and the open that follows reports it.
+            if ((mkdir(acc.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0) && (errno != EEXIST)) { return; }
         }
         if (sl == std::string::npos) { break; }
         i = sl + 1;
@@ -714,11 +722,14 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     const size_t hdr_sz = sizeof(AimlDbHeader);
     bool valid_existing = false;
 
+    // A failed stat or header read must not fall through to the re-init below, which truncates the file.
     struct stat st;
-    fstat(s->db_fd, &st);
+    if (fstat(s->db_fd, &st) != 0) { static_cast<void>(close(s->db_fd)); delete s; return nullptr; }
     if (static_cast<size_t>(st.st_size) >= hdr_sz) {
         AimlDbHeader hdr;
-        pread(s->db_fd, &hdr, hdr_sz, 0);
+        if (pread(s->db_fd, &hdr, hdr_sz, 0) != static_cast<ssize_t>(hdr_sz)) {
+            static_cast<void>(close(s->db_fd)); delete s; return nullptr;
+        }
         if (memcmp(hdr.magic, "AIML", 4) == 0 && hdr.version == 1 &&
             hdr.elem_size == elem_size && hdr.capacity > 0) {
             s->total    = hdr.total;
@@ -763,8 +774,13 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
-        fstat(s->wal_fd, &ws);
-        if (ws.st_size > 0) { store_wal_replay(s); }
+        if ((fstat(s->wal_fd, &ws) != 0) || ((ws.st_size > 0) && !store_wal_replay(s))) {
+            static_cast<void>(close(s->wal_fd));
+            if ((s->mmap_ptr != nullptr) && (s->mmap_ptr != MAP_FAILED)) { static_cast<void>(munmap(s->mmap_ptr, s->mmap_size)); }
+            static_cast<void>(close(s->db_fd));
+            delete s;
+            return nullptr;
+        }
         static_cast<void>(lseek(s->wal_fd, 0, SEEK_END));
     }
 
@@ -797,8 +813,7 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
     s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
-        fstat(s->wal_fd, &ws);
-        if (ws.st_size > 0 && !store_wal_replay(s)) {
+        if ((fstat(s->wal_fd, &ws) != 0) || (ws.st_size > 0 && !store_wal_replay(s))) {
             static_cast<void>(close(s->wal_fd));
             delete s;
             return nullptr;
@@ -898,7 +913,7 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
     if (s->column_layout) {
         if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return -1; }
         const uint8_t* const src = static_cast<const uint8_t*>(elem);
-        for (int i = 0; i < s->n_fields; i++) {
+        for (int32_t i = 0; i < s->n_fields; i++) {
             memcpy(s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
                    src + s->col_field_offsets[i], static_cast<size_t>(s->col_field_sizes[i]));
         }
@@ -1102,6 +1117,7 @@ extern "C" int32_t aiml_db_checkpoint_all(void) {
 // as a class member read a record with a foreign layout).  AIML_DB_ALLOW_RETYPE=1
 // turns this into a warning -- for tools that deliberately read a store with
 // a different layout (migration, export).
+namespace {
 static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val_size,
                             const AimlTypeNode* nodes, int32_t n_nodes) {
     if (kv == nullptr) { return; }
@@ -1129,6 +1145,7 @@ static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val
         erlaubt ? "WARN" : "FATAL", erlaubt ? "WARN" : "FATAL");
     if (!erlaubt) { _exit(1); }
 }
+}  // namespace
 
 extern "C" void* aiml_db_kv_open(const char* name, int64_t val_size) {
     std::string nm = name != nullptr ? name : "kv";
@@ -1177,7 +1194,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
     const size_t target = static_cast<size_t>(st.st_size) > KV_MMAP_RESERVE_INITIAL
                     ? static_cast<size_t>(st.st_size)
                     : KV_MMAP_RESERVE_INITIAL;
-    long page = sysconf(_SC_PAGESIZE);
+    intptr_t page = sysconf(_SC_PAGESIZE);
     if (page <= 0) { page = 4096; }
     const size_t hdr_aligned = (static_cast<size_t>(sizeof(AimlKvWalHeader)) + static_cast<size_t>(page) - 1)
                          & ~(static_cast<size_t>(page) - 1);
@@ -1228,6 +1245,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
 // degrades in several steps: 2x → +50% → +25% → +64 MB → +16 MB.
 // The mapping pointer can change → write helpers re-read `kv->wal_mmap`
 // after every append, index offsets are file-relative.
+namespace {
 static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
     if (kv->wal_mmap == nullptr) { return false; }
     const size_t cur = kv->wal_mmap_size;
@@ -1303,9 +1321,10 @@ static void kv_mmap_persist_used(const AimlKv* kv) {
     if (!(kv->wal_mmap == nullptr)) {
         AimlKvWalHeader* const hdr = static_cast<AimlKvWalHeader*>(kv->wal_mmap);
         hdr->wal_used = kv->wal_used;
-        long page = sysconf(_SC_PAGESIZE);
+        intptr_t page = sysconf(_SC_PAGESIZE);
         if (page <= 0) { page = 4096; }
-        msync(kv->wal_mmap, static_cast<size_t>(page), MS_ASYNC);
+        // Best effort: MS_ASYNC only schedules the write-back; munmap/fsync persist the page anyway.
+        static_cast<void>(msync(kv->wal_mmap, static_cast<size_t>(page), MS_ASYNC));
     }
 }
 
@@ -1583,7 +1602,8 @@ static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
         if (!kv_wal_init_header(fd, typed, val_size)) { static_cast<void>(close(fd)); return -1; }
     } else {
         // spec/31 §6.10: check the header against what is requested (loud, not fatal).
-        kv_wal_check_header(fd, path, typed, val_size);  // does not return on magic/version mismatch
+        // Does not return on magic/version mismatch; false means the header could not be read.
+        if (!kv_wal_check_header(fd, path, typed, val_size)) { static_cast<void>(close(fd)); return -1; }
     }
     return fd;
 }
@@ -1600,6 +1620,7 @@ static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
 // deletes them.  Both callers hold kv->mtx.
 static void kv_sidx_write_all(AimlKv* kv);
 static void kv_sidx_unlink_all(AimlKv* kv);
+}  // namespace
 
 // ── Index-Dump: Lesen (spec/31 §6.2.1) ─────────────────────────────────────
 
@@ -1651,6 +1672,7 @@ static void kv_idx_detach(AimlKv* kv) {
 // has to be replayed, or 0 if there is no usable dump.  The
 // dump is NEVER authoritative over the WAL: every doubt costs a full
 // replay, never wrong data.
+namespace {
 static uint64_t kv_idx_try_load(AimlKv* kv) {
     kv_idx_detach(kv);
     if (!kv->index_dump || kv->idx_path.empty() || kv->wal_mmap == nullptr) { return 0; }
@@ -1967,6 +1989,7 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
     }
     kv->wal_used = static_cast<uint64_t>(last_good);
 }
+}  // namespace
 
 // Separate _idx entry points instead of a changed signature: getFunction in the
 // compiler does NOT check signatures (the first declarer wins), and
@@ -2783,7 +2806,7 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
         //    address space is returned, the apparent file size drops.
         // 2) madvise(MADV_DONTNEED) on the remaining region → RSS drops.
         // The index stays intact; reads page the data back in on demand.
-        long page = sysconf(_SC_PAGESIZE);
+        intptr_t page = sysconf(_SC_PAGESIZE);
         if (page <= 0) { page = 4096; }
         if (kv->wal_mmap != nullptr && kv->wal_used > 0) {
             size_t aligned_used = (static_cast<size_t>(kv->wal_used) + static_cast<size_t>(page) - 1)
@@ -2963,7 +2986,7 @@ static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 }  // namespace
 
 namespace {
-static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float* emb) {
+static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float32_t* emb) {
     if (vs->wal_fd < 0) { return; }
     uint32_t id_len = static_cast<uint32_t>(strlen(id));
     std::string rec;
@@ -2989,10 +3012,10 @@ static long vec_find(const AimlVecStore* vs, const std::string& id) {
 }
 
 // spec/71 §1.4: set(k, vec) — one vector per id; an existing id is overwritten.
-static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* emb) {
-    float norm = 0.0F;
+static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float32_t* emb) {
+    float32_t norm = 0.0F;
     for (int32_t d = 0; d < vs->dims; d++) { norm += emb[d] * emb[d]; }
-    const long at = vec_find(vs, id);
+    const intptr_t at = vec_find(vs, id);
     if (at >= 0) {
         std::copy(emb, &emb[vs->dims], vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
         vs->norms[static_cast<size_t>(at)] = sqrtf(norm);
@@ -3004,7 +3027,7 @@ static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* em
 }
 
 static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
-    const long at = vec_find(vs, id);
+    const intptr_t at = vec_find(vs, id);
     if (at < 0) { return 0; }
     vs->ids.erase(vs->ids.begin() + at);
     auto b = vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims;
@@ -3025,7 +3048,7 @@ static void vec_wal_replay(AimlVecStore* vs) {
         if (id_len > 1024 * 1024) { break; } // sanity limit
         std::string id(id_len, '\0');
         if (id_len > 0 && static_cast<uint32_t>(read(vs->wal_fd, id.data(), id_len)) != id_len) { break; }
-        if (del) { vec_mem_delete(vs, id); continue; }
+        if (del) { static_cast<void>(vec_mem_delete(vs, id)); continue; }
         if (read(vs->wal_fd, buf.data(), emb_bytes) != static_cast<ssize_t>(emb_bytes)) { break; }
         vec_mem_set(vs, id, buf.data());
     }
@@ -3080,7 +3103,7 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     return 0;
 }
 
-extern "C" void aiml_db_vec_set(void* vs_ptr, const char* id, const float* emb, int32_t dims) {
+extern "C" void aiml_db_vec_set(void* vs_ptr, const char* id, const float32_t* emb, int32_t dims) {
     if (vs_ptr == nullptr || id == nullptr || emb == nullptr) { return; }
     AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
     if (dims != vs->dims) { return; }
@@ -3100,17 +3123,17 @@ extern "C" int32_t aiml_db_vec_delete(void* vs_ptr, const char* id) {
 
 // dot-only similarity helper — norms are precomputed
 namespace {
-static float cosine_sim_prenorm(const float* a, float norm_a,
-                                const float* b, float norm_b,
+static float32_t cosine_sim_prenorm(const float32_t* a, float32_t norm_a,
+                                const float32_t* b, float32_t norm_b,
                                 int32_t dims) {
-    float dot = 0.0F;
+    float32_t dot = 0.0F;
     for (int32_t i = 0; i < dims; i++) { dot += a[i] * b[i]; }
-    const float denom = norm_a * norm_b;
+    const float32_t denom = norm_a * norm_b;
     return (denom < 1e-10F) ? 0.0F : dot / denom;
 }
 }  // namespace
 
-extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, void* result_list) {
+extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t k, void* result_list) {
     if (vs_ptr == nullptr || query == nullptr || result_list == nullptr) { return; }
     AimlVecStore* const vs   = static_cast<AimlVecStore*>(vs_ptr);
     AimlListRaw*  const list = static_cast<AimlListRaw*>(result_list);
@@ -3121,7 +3144,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, 
     if (n == 0 || k <= 0) { return; }
 
     // Compute query norm once
-    float qnorm = 0.0F;
+    float32_t qnorm = 0.0F;
     for (int32_t d = 0; d < vs->dims; d++) { qnorm += query[d] * query[d]; }
     qnorm = sqrtf(qnorm);
 
@@ -3847,6 +3870,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
 
 // All secondary indexes of this store.  Lock order:
 // kv->mtx (caller) -> g_index_registry_mtx -> idx->mtx.
+namespace {
 static void kv_sidx_for_all(AimlKv* kv, const std::function<void(AimlIndex*, const std::string&)>& fn) {
     std::lock_guard<std::mutex> lk(g_index_registry_mtx);
     for (auto& e : g_index_registry) {
@@ -3878,6 +3902,7 @@ static void kv_sidx_unlink_all(AimlKv* kv) {
         static_cast<void>(unlink(pfad.c_str()));
     });
 }
+}  // namespace
 
 extern "C" void* aiml_db_index_open_for_kv(void* parent_kv, const char* field_name,
                                             int32_t unique, const char* mode) {
@@ -3893,7 +3918,7 @@ extern "C" void* aiml_db_index_open_for_kv(void* parent_kv, const char* field_na
     // Load the dump BEFORE the registry lock is taken: loading needs
     // kv->mtx, and the checkpoint holds kv->mtx and then reaches into the
     // registry -- the other order would be a deadlock (spec/45).
-    sidx_try_load(static_cast<AimlKv*>(parent_kv), idx, field_name);
+    static_cast<void>(sidx_try_load(static_cast<AimlKv*>(parent_kv), idx, field_name));   // no dump: the index fills from the data
 
     std::lock_guard<std::mutex> lk(g_index_registry_mtx);
     auto ins = g_index_registry.emplace(IndexKey{parent_kv, field_name}, idx);
@@ -4160,10 +4185,12 @@ extern "C" int32_t aiml_db_kv_open_count(void) {
     return static_cast<int32_t>(g_persistent_kvs.size());
 }
 
+namespace {
 static AimlKv* kv_at_index(int32_t idx) {
     if (idx < 0 || idx >= static_cast<int32_t>(g_persistent_kvs.size())) { return nullptr; }
     return g_persistent_kvs[static_cast<size_t>(idx)];
 }
+}  // namespace
 
 extern "C" char* aiml_db_kv_open_name(int32_t idx) {
     std::lock_guard<std::mutex> lock(g_db_mutex);

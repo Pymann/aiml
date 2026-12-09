@@ -8,6 +8,7 @@
 // The browser (WASM) decodes WebP natively via createImageBitmap and encodes
 // via Canvas, so these are native-only; WASM gets no-op stubs.
 
+#include "float_types.h"
 #include "img_runtime.h"
 #include <cstdint>
 #include <cstring>
@@ -47,8 +48,8 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
     if (dst->data == nullptr || dst->cap <= 0) { return 0; }
 
-    int w = 0;
-    int h = 0;
+    int32_t w = 0;
+    int32_t h = 0;
     uint8_t* rgba = nullptr;
     const bool is_webp = (src_len >= 12 &&
         memcmp(src_data, "RIFF", 4) == 0 &&
@@ -88,7 +89,7 @@ int32_t aiml_img_encode_webp(void* dst_buf, const void* src_data, int32_t src_le
 
     uint8_t* out = nullptr;
     size_t n = 0;
-    const int stride = width * 4;
+    const int32_t stride = width * 4;
     if (quality < 0) {
         n = WebPEncodeLosslessRGBA(static_cast<const uint8_t*>(src_data), width, height, stride, &out);
     }
@@ -160,7 +161,7 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
 // canonical artwork dimensions.  Returns dst byte count (dw*dh*4), or 0.
 int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_len,
                              int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
-                             float panx, float pany) {
+                             float32_t panx, float32_t pany) {
     if (dst_buf == nullptr || src_data == nullptr) { return 0; }
     AimlImgBuf* const dst = static_cast<AimlImgBuf*>(dst_buf);
     if (dst->data == nullptr || dst->cap <= 0) { return 0; }
@@ -179,10 +180,10 @@ int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_le
     } else {
         // COVER-crop: crop rectangle of the source matching the target aspect,
         // positioned by panx/pany along the overflowing axis.
-        int cw{};
-        int ch{};
-        int cx{};
-        int cy{};
+        int32_t cw{};
+        int32_t ch{};
+        int32_t cx{};
+        int32_t cy{};
         if (static_cast<int64_t>(sw) * dh > static_cast<int64_t>(sh) * dw) {   // source is wider → crop width
             ch = sh; cw = static_cast<int>((static_cast<int64_t>(sh) * dw / dh));
         } else {                                     // source is taller → crop height
