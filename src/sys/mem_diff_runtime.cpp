@@ -139,7 +139,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
     // even if the app never calls sys.mem_diff() — AIML_MEM_DIFF=1 in the runtime env is enough.
     if (!g_dump_registered) {
         g_dump_registered = true;
-        atexit([](){ aiml_memdiff_dump(); });
+        static_cast<void>(atexit([](){ aiml_memdiff_dump(); }));
     }
     void* bt[kCaptureFrames + kSkipFrames]{};
     int32_t n = 0;
@@ -254,7 +254,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         struct mallinfo2 mi = mallinfo2();
         long rss_kb = 0;
         FILE* const sf = fopen("/proc/self/statm", "r");
-        if (sf != nullptr) { long tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } fclose(sf); }
+        if (sf != nullptr) { long tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(fclose(sf)); }
         snprintf(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
                  static_cast<size_t>(mi.uordblks), static_cast<size_t>(mi.arena), static_cast<size_t>(mi.hblkhd), static_cast<size_t>(mi.fordblks), rss_kb);
@@ -319,13 +319,14 @@ extern "C" long long aiml_memdiff_dump(void) {
 #else
         // Native with an endpoint configured but no emscripten fetch: fall back to the local file so
         // data is never silently lost. (Native servers normally configure a file, not an endpoint.)
-        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { fwrite(txt.data(), 1, txt.size(), f); static_cast<void>(fclose(f)); } }
+        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { static_cast<void>(fwrite(txt.data(), 1, txt.size(), f)); static_cast<void>(fclose(f)); } }
 #endif
     } else {
         const char* const path = out_file_cached();
         FILE* out = path != nullptr ? fopen(path, "a") : stderr;
         if (out == nullptr) { out = stderr; }
-        fwrite(txt.data(), 1, txt.size(), out);
+        // A diagnostic dump: nothing to report a short write to.
+        static_cast<void>(fwrite(txt.data(), 1, txt.size(), out));
         static_cast<void>(fflush(out));
         if (out != stderr) { static_cast<void>(fclose(out)); }
     }
@@ -336,7 +337,7 @@ extern "C" long long aiml_memdiff_dump(void) {
 extern "C" long long aiml_sys_mem_diff(void) {
     if (!g_dump_registered && enabled_cached() != 0) {
         g_dump_registered = true;
-        atexit([](){ aiml_memdiff_dump(); });   // final dump at process exit
+        static_cast<void>(atexit([](){ aiml_memdiff_dump(); }));   // final dump at process exit
     }
     return aiml_memdiff_dump();
 }

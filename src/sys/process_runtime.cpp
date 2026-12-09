@@ -136,7 +136,7 @@ void default_signals_in_child() {   // async-signal-safe
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = SIG_DFL;
-    for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { sigaction(s, &sa, nullptr); } }
+    for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { static_cast<void>(sigaction(s, &sa, nullptr)); } }
     sigset_t none;
     static_cast<void>(sigemptyset(&none));
     static_cast<void>(sigprocmask(SIG_SETMASK, &none, nullptr));
@@ -193,8 +193,8 @@ void enforce_timeout(ProcessHandle* h) {
     if (h->deadline < 0 || h->finished) { return; }
     const int64_t now = mono_ms();
     if (now < h->deadline) { return; }
-    if (h->term_sent < 0) { kill(h->pid, SIGTERM); h->term_sent = now; h->timed_out = true; }
-    else if (now - h->term_sent >= kTermGraceMs) { kill(h->pid, SIGKILL); } else {
+    if (h->term_sent < 0) { static_cast<void>(kill(h->pid, SIGTERM)); h->term_sent = now; h->timed_out = true; }
+    else if (now - h->term_sent >= kTermGraceMs) { static_cast<void>(kill(h->pid, SIGKILL)); } else {
         // No other case.
     }
 }
@@ -249,8 +249,8 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         // ── monitor: own session, keeps none of the parent's descriptors ──
         static_cast<void>(setsid());
         const int32_t keep = report[1];
-        if (keep > 3) { close_range(3, keep - 1, 0); }
-        close_range(keep + 1, ~0U, 0);
+        if (keep > 3) { static_cast<void>(close_range(3, keep - 1, 0)); }
+        static_cast<void>(close_range(keep + 1, ~0U, 0));
         const int32_t devnull = open("/dev/null", O_RDWR);
         if (devnull >= 0) { static_cast<void>(dup2(devnull, 0)); static_cast<void>(dup2(devnull, 1)); static_cast<void>(dup2(devnull, 2)); if (devnull > 2) { static_cast<void>(close(devnull)); } }
         const pid_t job = fork();
@@ -265,7 +265,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
                 else { const int32_t efd = open(err_abs.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); if (efd >= 0) { if (dup2(efd, 2) < 0) { _exit(127); } if (efd > 2) { static_cast<void>(close(efd)); } } }
             }
             if (!cwd.empty() && chdir(cwd.c_str()) != 0) { _exit(127); }
-            execve(prog.c_str(), cargv.data(), envp);
+            static_cast<void>(execve(prog.c_str(), cargv.data(), envp));
             _exit(127);
         }
         long reported = job > 0 ? static_cast<long>(job) : -1L;
@@ -284,8 +284,8 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
             if (timeout >= 0) {
                 struct timespec now; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &now));
                 const long ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
-                if (term_at < 0 && ms - t0 >= timeout) { kill(-job, SIGTERM); term_at = ms; timed_out = true; }
-                else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { kill(-job, SIGKILL); } else {
+                if (term_at < 0 && ms - t0 >= timeout) { static_cast<void>(kill(-job, SIGTERM)); term_at = ms; timed_out = true; }
+                else if (term_at >= 0 && ms - term_at >= kTermGraceMs) { static_cast<void>(kill(-job, SIGKILL)); } else {
                     // No other case.
                 }
                 struct timespec nap = {0, 10 * 1000 * 1000};
@@ -295,7 +295,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         const int32_t code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
             const int32_t sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (sfd >= 0) { write_int(sfd, code); static_cast<void>(fsync(sfd)); static_cast<void>(close(sfd)); rename(st_tmp.c_str(), st_abs.c_str()); }
+            if (sfd >= 0) { write_int(sfd, code); static_cast<void>(fsync(sfd)); static_cast<void>(close(sfd)); static_cast<void>(rename(st_tmp.c_str(), st_abs.c_str())); }
         }
         _exit(code & 0xff);
     }
@@ -305,7 +305,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && errno == EINTR);
     static_cast<void>(close(report[0]));
     if (got != (ssize_t)sizeof(job_pid) || job_pid <= 0) {
-        int32_t st{}; waitpid(monitor, &st, 0);
+        int32_t st{}; static_cast<void>(waitpid(monitor, &st, 0));   // reap the monitor; the spawn failed anyway
         return nullptr;
     }
     auto* const h = new ProcessHandle();
@@ -320,22 +320,23 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
                               std::vector<std::string>& envv, bool has_env, int32_t timeout, bool capture,
                               const std::string& in_path, const std::string& out_path, const std::string& err_path) {
     posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
+    if (posix_spawn_file_actions_init(&fa) != 0) { return nullptr; }
     posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
+    if (posix_spawnattr_init(&attr) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return nullptr; }
+    int32_t setup = 0;   // the first failed file action or attribute; posix_spawnp then is not called
     sigset_t defaults; static_cast<void>(sigemptyset(&defaults));
     for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { static_cast<void>(sigaddset(&defaults, s)); } }
     sigset_t none; static_cast<void>(sigemptyset(&none));
-    posix_spawnattr_setsigdefault(&attr, &defaults);
-    posix_spawnattr_setsigmask(&attr, &none);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+    setup |= posix_spawnattr_setsigdefault(&attr, &defaults);
+    setup |= posix_spawnattr_setsigmask(&attr, &none);
+    setup |= posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
 
     int32_t pipes[2][2] = {{-1, -1}, {-1, -1}};
     bool redirect[2] = {!out_path.empty(), !err_path.empty()};
     for (int32_t i = 0; i < 2; ++i) {
         if (redirect[i] || !capture) { continue; }
         if (pipe2(pipes[i], O_CLOEXEC) != 0) { pipes[i][0] = pipes[i][1] = -1; continue; }
-        posix_spawn_file_actions_adddup2(&fa, pipes[i][1], i + 1);
+        setup |= posix_spawn_file_actions_adddup2(&fa, pipes[i][1], i + 1);
     }
     // redirect paths are relative to the parent's cwd: open before the chdir
     // stdin: checked here, not only in the child — a posix_spawn that falls back to
@@ -346,20 +347,20 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
             static_cast<void>(posix_spawnattr_destroy(&attr));
             return nullptr;
         }
-        posix_spawn_file_actions_addopen(&fa, 0, in_path.c_str(), O_RDONLY, 0);
+        setup |= posix_spawn_file_actions_addopen(&fa, 0, in_path.c_str(), O_RDONLY, 0);
     }
-    if (redirect[0]) { posix_spawn_file_actions_addopen(&fa, 1, out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); }
+    if (redirect[0]) { setup |= posix_spawn_file_actions_addopen(&fa, 1, out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); }
     if (redirect[1]) {
-        if (redirect[0] && err_path == out_path) { posix_spawn_file_actions_adddup2(&fa, 1, 2); }
-        else { posix_spawn_file_actions_addopen(&fa, 2, err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); }
+        if (redirect[0] && err_path == out_path) { setup |= posix_spawn_file_actions_adddup2(&fa, 1, 2); }
+        else { setup |= posix_spawn_file_actions_addopen(&fa, 2, err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)); }
     }
-    if (!cwd.empty()) { posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str()); }
-    posix_spawn_file_actions_addclosefrom_np(&fa, 3);
+    if (!cwd.empty()) { setup |= posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str()); }
+    setup |= posix_spawn_file_actions_addclosefrom_np(&fa, 3);
 
     std::vector<char*> cargv = cvec(argv);
     std::vector<char*> cenv = has_env ? cvec(envv) : std::vector<char*>();
     pid_t pid = -1;
-    const int32_t rc = posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
+    const int32_t rc = setup != 0 ? setup : posix_spawnp(&pid, cargv[0], &fa, &attr, cargv.data(), has_env ? cenv.data() : environ);
     static_cast<void>(posix_spawn_file_actions_destroy(&fa));
     static_cast<void>(posix_spawnattr_destroy(&attr));
     for (int32_t i = 0; i < 2; ++i) { if (pipes[i][1] >= 0) { static_cast<void>(close(pipes[i][1])); } }
@@ -473,7 +474,7 @@ extern "C" int32_t process_wait(void* handle) {
 extern "C" void process_kill(void* handle) {
     auto* const h = static_cast<ProcessHandle*>(handle);
     if (h == nullptr || h->finished || h->pid <= 0) { return; }
-    kill(h->detached || h->attached ? -h->pid : h->pid, SIGKILL);
+    static_cast<void>(kill(h->detached || h->attached ? -h->pid : h->pid, SIGKILL));
 }
 
 // process.signal(sig): 0 sent, -1 not (finished, unknown process or signal).
@@ -599,7 +600,7 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
     sa.sa_handler = record_signal;
     sa.sa_flags = SA_RESTART;          // blocking reads go on; poll(2) still returns EINTR
     static_cast<void>(sigemptyset(&sa.sa_mask));
-    for (int32_t sig : sigs) { sigaction(sig, &sa, nullptr); }
+    for (int32_t sig : sigs) { static_cast<void>(sigaction(sig, &sa, nullptr)); }
     return 0;
 }
 

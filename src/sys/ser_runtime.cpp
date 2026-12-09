@@ -62,7 +62,7 @@ struct AimlThreadHandle { int64_t tid; int8_t joined; int8_t detached; };
 extern "C" void aiml_thread_handle_drop(void* h) {
     if (h == nullptr) { return; }
     auto* const t = static_cast<AimlThreadHandle*>(h);
-    if (t->joined == 0 && t->detached == 0) { pthread_detach(static_cast<pthread_t>(t->tid)); }
+    if (t->joined == 0 && t->detached == 0) { static_cast<void>(pthread_detach(static_cast<pthread_t>(t->tid))); }
     free(t);
 }
 

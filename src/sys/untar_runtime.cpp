@@ -406,7 +406,7 @@ private:
                 if (symlinkat(link.c_str(), parent, leaf) != 0) { rc = kWrite; }
                 else {
                     struct timespec times[2] = {{0, UTIME_OMIT}, mtime};
-                    utimensat(parent, leaf, times, AT_SYMLINK_NOFOLLOW);
+                    static_cast<void>(utimensat(parent, leaf, times, AT_SYMLINK_NOFOLLOW));   // best effort, as tar
                 }
                 if (rc == kOk && !in_.skip(padded)) { rc = kCorrupt; }
                 break;
@@ -447,9 +447,10 @@ private:
             left -= want;
         }
         if (rc == kOk) {
-            fchmod(fd, mode);
+            // Mode and time are kept where the file system allows it, as tar does.
+            static_cast<void>(fchmod(fd, mode));
             struct timespec times[2] = {{0, UTIME_OMIT}, mtime};
-            futimens(fd, times);
+            static_cast<void>(futimens(fd, times));
         }
         if (close(fd) != 0 && rc == kOk) { rc = kWrite; }
         if (rc == kOk && !in_.skip(padded - size)) { rc = kCorrupt; }
@@ -465,8 +466,8 @@ private:
             const int32_t parent = open_parent(root_, parts);
             if (parent < 0) { continue; }
             struct timespec times[2] = {{0, UTIME_OMIT}, it->mtime};
-            utimensat(parent, parts.back().c_str(), times, AT_SYMLINK_NOFOLLOW);
-            fchmodat(parent, parts.back().c_str(), it->mode | S_IRWXU, 0);   // we keep access to it
+            static_cast<void>(utimensat(parent, parts.back().c_str(), times, AT_SYMLINK_NOFOLLOW));
+            static_cast<void>(fchmodat(parent, parts.back().c_str(), it->mode | S_IRWXU, 0));   // we keep access to it
             static_cast<void>(close(parent));
         }
         return kOk;
@@ -476,7 +477,7 @@ private:
 int32_t open_target(const char* dst_dir) {
     std::string dir(dst_dir);
     for (size_t i = 1; i <= dir.size(); ++i) {                // mkdir -p
-        if (i == dir.size() || dir[i] == '/') { mkdir(dir.substr(0, i).c_str(), 0755); }
+        if (i == dir.size() || dir[i] == '/') { static_cast<void>(mkdir(dir.substr(0, i).c_str(), 0755)); }   // open() below tells
     }
     return open(dst_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 }

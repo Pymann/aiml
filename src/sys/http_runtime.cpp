@@ -591,10 +591,17 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     SSL_library_init();
     c.ctx = SSL_CTX_new(TLS_client_method());
     if (c.ctx == nullptr) { client_fail(t.host + ": TLS: cannot create a context"); return false; }
-    SSL_CTX_set_min_proto_version(c.ctx, TLS1_2_VERSION);
-    SSL_CTX_set_default_verify_paths(c.ctx);
+    if (SSL_CTX_set_min_proto_version(c.ctx, TLS1_2_VERSION) != 1) {
+        client_fail(t.host + ": TLS: cannot require TLS 1.2");
+        return false;
+    }
+    // Without the system CA store the server certificate fails to verify below.
+    static_cast<void>(SSL_CTX_set_default_verify_paths(c.ctx));
     const char* const https_ca = getenv("AIML_WSS_CA");           // shared client-TLS CA bundle
-    if (https_ca != nullptr && *https_ca != 0) { SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr); }
+    if (https_ca != nullptr && *https_ca != 0 && SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr) != 1) {
+        client_fail(t.host + ": TLS: cannot load the CA bundle " + https_ca + " (AIML_WSS_CA)");
+        return false;
+    }
     // Verify the server cert (chain + hostname) by default → defeats active MITM.
     // Shares the client-TLS insecure toggle with the wss client
     // (mirror.tls_insecure(1) / AIML_WSS_INSECURE=1) for local dev.
@@ -1483,10 +1490,11 @@ static void send_response(AimlHttpResponse* resp) {
     }
     out += "\r\n";
 
-    send_all_fd(fd, ssl, out.c_str(), static_cast<int>(out.size()));
+    // A client that is gone gets no body either; the connection is closed after the response.
+    if (send_all_fd(fd, ssl, out.c_str(), static_cast<int>(out.size())) < 0) { return; }
     // HEAD (RFC 9110 §9.3.2): same headers, including Content-Length, no body.
     if (body_ptr != nullptr && body_size > 0 && resp->head_only == 0) {
-        send_all_fd(fd, ssl, body_ptr, static_cast<int>(body_size));
+        static_cast<void>(send_all_fd(fd, ssl, body_ptr, static_cast<int>(body_size)));
     }
 }
 
@@ -1517,6 +1525,14 @@ extern "C" void aiml_http_resp_set_body_file(void* resp_ptr, const char* file_pa
     r->body_file = (file_path != nullptr && file_path[0] != 0) ? xstrdup(file_path) : nullptr;
 }
 
+// One chunk of a chunked response: size line, data, CRLF; stops at the first failed send.
+static void send_chunk(const AimlHttpResponse* r, const char* data, size_t len) {
+    char sz[16]{}; snprintf(sz, sizeof(sz), "%zx\r\n", len);
+    if (send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(strlen(sz))) < 0) { return; }
+    if (send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0) { return; }
+    static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
+}
+
 extern "C" void aiml_http_resp_write(void* resp_ptr, const char* chunk) {
     AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp_ptr);
     if (r == nullptr || r->conn_fd < 0) { return; }
@@ -1536,14 +1552,10 @@ extern "C" void aiml_http_resp_write(void* resp_ptr, const char* chunk) {
             hdr += r->headers->values[i]; hdr += "\r\n";
         }
         hdr += "\r\n";
-        send_all_fd(r->conn_fd, r->ssl, hdr.c_str(), static_cast<int>(hdr.size()));
+        if (send_all_fd(r->conn_fd, r->ssl, hdr.c_str(), static_cast<int>(hdr.size())) < 0) { return; }
     }
     if (chunk == nullptr) { return; }
-    const size_t len = strlen(chunk);
-    char sz[16]{}; snprintf(sz, sizeof(sz), "%zx\r\n", len);
-    send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(strlen(sz)));
-    send_all_fd(r->conn_fd, r->ssl, chunk, static_cast<int>(len));
-    send_all_fd(r->conn_fd, r->ssl, "\r\n", 2);
+    send_chunk(r, chunk, strlen(chunk));
 }
 
 extern "C" void aiml_http_resp_write_bytes(void* resp_ptr, void* buf) {
@@ -1556,11 +1568,7 @@ extern "C" void aiml_http_resp_write_bytes(void* resp_ptr, void* buf) {
     if (r->resp_sent == 0) {
         aiml_http_resp_write(resp_ptr, nullptr); // start chunked, send headers
     }
-    const size_t len = static_cast<size_t>(b->wIdx > 0 ? b->wIdx : b->sz);
-    char sz[16]{}; snprintf(sz, sizeof(sz), "%zx\r\n", len);
-    send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(strlen(sz)));
-    send_all_fd(r->conn_fd, r->ssl, b->data, static_cast<int>(len));
-    send_all_fd(r->conn_fd, r->ssl, "\r\n", 2);
+    send_chunk(r, b->data, static_cast<size_t>(b->wIdx > 0 ? b->wIdx : b->sz));
 }
 
 extern "C" void aiml_http_resp_flush(void* resp_ptr) {
@@ -1573,7 +1581,7 @@ extern "C" void aiml_http_resp_close(void* resp_ptr) {
     if (r == nullptr || r->conn_fd < 0) { return; }
     if (r->chunked != 0) {
         // terminal chunk
-        send_all_fd(r->conn_fd, r->ssl, "0\r\n\r\n", 5);
+        static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "0\r\n\r\n", 5));
     }
     r->resp_sent = 1;
 }
@@ -1879,9 +1887,9 @@ static void serve_file(AimlHttpResponse* resp,
         head += "\r\n";
     }
     head += "\r\n";
-    send_all_fd(fd, ssl, head.c_str(), static_cast<int>(head.size()));
+    const bool head_sent = send_all_fd(fd, ssl, head.c_str(), static_cast<int>(head.size())) >= 0;
 
-    if (unsatisfiable || resp->head_only != 0) { static_cast<void>(::close(ffd)); return; }
+    if (!head_sent || unsatisfiable || resp->head_only != 0) { static_cast<void>(::close(ffd)); return; }
 
     // Stream the (possibly ranged) body. sendfile() needs a non-SSL fd; for
     // TLS routes we fall back to a read+SSL_write loop with a small buffer.
@@ -2260,8 +2268,14 @@ static void* accept_loop(void* arg) {
         srv->active_conns.fetch_add(1, std::memory_order_relaxed);
         ConnCtx* c = new ConnCtx{cfd, nullptr, srv, peer_ip};
         pthread_t tid{};
-        pthread_create(&tid, nullptr, handle_connection, c);
-        pthread_detach(tid);
+        if (pthread_create(&tid, nullptr, handle_connection, c) != 0) {
+            // No thread for the connection: hand back its slot and close it.
+            srv->active_conns.fetch_sub(1, std::memory_order_relaxed);
+            static_cast<void>(::close(cfd));
+            delete c;
+            continue;
+        }
+        static_cast<void>(pthread_detach(tid));
     }
     return nullptr;
 }
@@ -2469,7 +2483,14 @@ extern "C" void* aiml_http_server_start_async(void* srv_ptr) {
     s->running = 1;
     ThreadHandle* const h = static_cast<ThreadHandle*>(aiml_xcalloc(1, sizeof(ThreadHandle)));
     pthread_t tid{};
-    pthread_create(&tid, nullptr, accept_loop, s);
+    if (pthread_create(&tid, nullptr, accept_loop, s) != 0) {
+        // No thread: the handle counts as detached, so a join raises
+        // InvalidThreadStateException instead of joining thread id 0.
+        static_cast<void>(fprintf(stderr, "[aiml] http: cannot start the server thread\n"));
+        s->running = 0;
+        h->detached = 1;
+        return h;
+    }
     s->accept_tid = tid;
     h->tid = static_cast<int64_t>(tid);
     return h;

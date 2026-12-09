@@ -417,8 +417,9 @@ static void ws_accept_key(const char* client_key, char out[29]) {
 static void ws_gen_key(char out[25]) {
     uint8_t raw[16]{};
     FILE* const f = fopen("/dev/urandom", "rb");
-    if (f != nullptr) { fread(raw, 1, 16, f); static_cast<void>(fclose(f)); }
-    else   { for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>((rand() >> 3)); } }
+    size_t got = 0;
+    if (f != nullptr) { got = fread(raw, 1, 16, f); static_cast<void>(fclose(f)); }
+    if (got != 16) { for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>((rand() >> 3)); } }
     b64_encode(raw, 16, out);
 }
 
@@ -1106,11 +1107,15 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
 
     SSL_CTX* const ctx = SSL_CTX_new(TLS_client_method());
     if (ctx == nullptr) { ::close(fd); return nullptr; }
-    SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
-    SSL_CTX_set_default_verify_paths(ctx);
+    if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1) { SSL_CTX_free(ctx); ::close(fd); return nullptr; }
+    // Without the system CA store the server certificate fails to verify below.
+    static_cast<void>(SSL_CTX_set_default_verify_paths(ctx));
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
-    if (wss_ca != nullptr && *wss_ca != 0) { SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr); }
+    if (wss_ca != nullptr && *wss_ca != 0 && SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr) != 1) {
+        fprintf(stderr, "[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
+        SSL_CTX_free(ctx); ::close(fd); return nullptr;
+    }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
     // below) → defeats active MITM.  Disable only for local dev with a self-signed
     // cert — via mirror.tls_insecure(1) or AIML_WSS_INSECURE=1 — with a loud warning.

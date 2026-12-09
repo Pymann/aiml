@@ -388,7 +388,7 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     FILE* const in = std::fopen(src, "rb");
     if (in == nullptr) { return -1; }
     FILE* const out = std::fopen(dst, "ab");
-    if (out == nullptr) { std::fclose(in); return -1; }
+    if (out == nullptr) { static_cast<void>(std::fclose(in)); return -1; }
     struct stat in_st {};
     struct stat out_st {};
     if (::fstat(::fileno(in), &in_st) == 0 && ::fstat(::fileno(out), &out_st) == 0 &&
