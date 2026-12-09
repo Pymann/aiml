@@ -640,8 +640,11 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
 }
 
 std::string group_text(const char* text, const std::vector<int>& caps, int32_t g) {
-    if (static_cast<size_t>((2 * g + 1)) >= caps.size() || caps[static_cast<size_t>(2) * g] < 0 || caps[static_cast<size_t>(2) * g + 1] < 0) { return ""; }
-    return std::string(&text[caps[static_cast<size_t>(2) * g]], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
+    std::string ret_val = "";
+    if (!(static_cast<size_t>((2 * g + 1)) >= caps.size()) && !(caps[static_cast<size_t>(2) * g] < 0) && !(caps[static_cast<size_t>(2) * g + 1] < 0)) {
+        ret_val = std::string(&text[caps[static_cast<size_t>(2) * g]], static_cast<size_t>((caps[static_cast<size_t>(2) * g + 1] - caps[static_cast<size_t>(2) * g])));
+    }
+    return ret_val;
 }
 
 }  // namespace

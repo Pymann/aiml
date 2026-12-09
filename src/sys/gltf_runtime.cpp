@@ -1024,30 +1024,33 @@ void aiml_gltf_skin_joints_fill(void* skin, void* list_ptr) {
 /* ── prim.to_gl_mesh() ───────────────────────────────────────────────────── */
 
 void* aiml_gltf_prim_to_gl_mesh(void* prim) {
-    if (prim == nullptr) { return nullptr; }
-    /* Extract buffers (heap-allocated AimlGltfBuffer*) */
-    void* const pos  = aiml_gltf_prim_positions(prim);
-    void* const uvs  = aiml_gltf_prim_uvs(prim, 0);
-    void* const norm = aiml_gltf_prim_normals(prim);
-    void* const idx  = aiml_gltf_prim_indices(prim);
+    void* ret_val = nullptr;
+    if (prim != nullptr) {
+        /* Extract buffers (heap-allocated AimlGltfBuffer*) */
+        void* const pos  = aiml_gltf_prim_positions(prim);
+        void* const uvs  = aiml_gltf_prim_uvs(prim, 0);
+        void* const norm = aiml_gltf_prim_normals(prim);
+        void* const idx  = aiml_gltf_prim_indices(prim);
 
-    void* const mesh = aiml_gl_create_mesh(pos, uvs, norm, idx);
-    void* const tan  = aiml_gltf_prim_tangents(prim);
-    if (mesh != nullptr && tan != nullptr) { aiml_gl_mesh_set_tangents(mesh, tan); }
-    if (tan != nullptr)  { free((static_cast<AimlGltfBuffer*>(tan))->data);  free(tan); }
-    void* const jnt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_joints, 0));
-    void* const wgt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_weights, 0));
-    if (mesh != nullptr && jnt != nullptr && wgt != nullptr) { aiml_gl_mesh_set_skin(mesh, jnt, wgt); }
-    if (jnt != nullptr) { free((static_cast<AimlGltfBuffer*>(jnt))->data); free(jnt); }
-    if (wgt != nullptr) { free((static_cast<AimlGltfBuffer*>(wgt))->data); free(wgt); }
+        void* const mesh = aiml_gl_create_mesh(pos, uvs, norm, idx);
+        void* const tan  = aiml_gltf_prim_tangents(prim);
+        if (mesh != nullptr && tan != nullptr) { aiml_gl_mesh_set_tangents(mesh, tan); }
+        if (tan != nullptr)  { free((static_cast<AimlGltfBuffer*>(tan))->data);  free(tan); }
+        void* const jnt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_joints, 0));
+        void* const wgt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_weights, 0));
+        if (mesh != nullptr && jnt != nullptr && wgt != nullptr) { aiml_gl_mesh_set_skin(mesh, jnt, wgt); }
+        if (jnt != nullptr) { free((static_cast<AimlGltfBuffer*>(jnt))->data); free(jnt); }
+        if (wgt != nullptr) { free((static_cast<AimlGltfBuffer*>(wgt))->data); free(wgt); }
 
-    /* Free intermediate heap buffers — gl_create_mesh has already uploaded to GPU */
-    if (pos != nullptr)  { free((static_cast<AimlGltfBuffer*>(pos))->data);  free(pos); }
-    if (uvs != nullptr)  { free((static_cast<AimlGltfBuffer*>(uvs))->data);  free(uvs); }
-    if (norm != nullptr) { free((static_cast<AimlGltfBuffer*>(norm))->data); free(norm); }
-    if (idx != nullptr)  { free((static_cast<AimlGltfBuffer*>(idx))->data);  free(idx); }
+        /* Free intermediate heap buffers — gl_create_mesh has already uploaded to GPU */
+        if (pos != nullptr)  { free((static_cast<AimlGltfBuffer*>(pos))->data);  free(pos); }
+        if (uvs != nullptr)  { free((static_cast<AimlGltfBuffer*>(uvs))->data);  free(uvs); }
+        if (norm != nullptr) { free((static_cast<AimlGltfBuffer*>(norm))->data); free(norm); }
+        if (idx != nullptr)  { free((static_cast<AimlGltfBuffer*>(idx))->data);  free(idx); }
 
-    return mesh;
+        ret_val = mesh;
+    }
+    return ret_val;
 }
 
 } /* extern "C" */

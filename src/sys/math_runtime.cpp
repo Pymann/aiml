@@ -419,16 +419,22 @@ void aiml_math_ivec3_add    (const AimlIVec3* a, const AimlIVec3* b, AimlIVec3* 
 
 /* ── list / raw-array reductions ──────────────────────────────────────── */
 float aiml_math_fmin_list(const float* d, int32_t n) {
-    if (n <= 0) { return 0.0F; }
-    float r = d[0];
-    for (int32_t i = 1; i < n; i++) { if (d[i] < r) { r = d[i]; } }
-    return r;
+    float ret_val = 0.0F;
+    if (!(n <= 0)) {
+        float r = d[0];
+        for (int32_t i = 1; i < n; i++) { if (d[i] < r) { r = d[i]; } }
+        ret_val = r;
+    }
+    return ret_val;
 }
 float aiml_math_fmax_list(const float* d, int32_t n) {
-    if (n <= 0) { return 0.0F; }
-    float r = d[0];
-    for (int32_t i = 1; i < n; i++) { if (d[i] > r) { r = d[i]; } }
-    return r;
+    float ret_val = 0.0F;
+    if (!(n <= 0)) {
+        float r = d[0];
+        for (int32_t i = 1; i < n; i++) { if (d[i] > r) { r = d[i]; } }
+        ret_val = r;
+    }
+    return ret_val;
 }
 
 /* ── random ───────────────────────────────────────────────────────────── */

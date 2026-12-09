@@ -141,10 +141,13 @@ static int32_t model_dec_common(void* obj, const char* op) {
 // instead of silently reused memory. Returns true if the shell was quarantined
 // (kept, not returned to the allocator).
 static bool quarantine_shell(void* obj) {
-    if (aiml_trace_level() < 2) { return false; }
-    const size_t sz = take_alloc_size(obj);
-    if (sz != 0) { memset(obj, 0xDD, sz); }
-    return true;   // keep the allocation; header stays FREE-poisoned
+    bool ret_val = false;
+    if (!(aiml_trace_level() < 2)) {
+        const size_t sz = take_alloc_size(obj);
+        if (sz != 0) { memset(obj, 0xDD, sz); }
+        ret_val = true;   // keep the allocation; header stays FREE-poisoned
+    }
+    return ret_val;
 }
 }  // namespace
 

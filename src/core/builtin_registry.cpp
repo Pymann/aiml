@@ -24,6 +24,7 @@
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/GlobalVariable.h>
 
+namespace {
 using IRValue = AIML::IRValue;
 
 // ---------------------------------------------------------------------------
@@ -188,6 +189,7 @@ static llvm::BasicBlock* emitGuardMsgCode(CompilerContext& ctx, llvm::Value* fla
     ctx.builder.SetInsertPoint(continueBB);
     return continueBB;
 }
+}  // namespace
 
 namespace AIML { namespace AST {
 void aimlEmitThrowIf(CompilerContext& ctx, llvm::Value* cond, const std::string& excClass,
@@ -199,6 +201,7 @@ void aimlEmitThrowIf(CompilerContext& ctx, llvm::Value* cond, const std::string&
 
 // Emit a conditional check: if `flag` (i8) != 0, throw; else continue in `continueBB`.
 // Returns the new insert-point BB (continueBB) with builder already set.
+namespace {
 static llvm::BasicBlock* emitGuard(CompilerContext& ctx, llvm::Value* flag,
                                     const std::string& throwLabel,
                                     const std::string& continueLabel,
@@ -504,6 +507,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
         return gl43Emit(ctx, cName, sig, ret, vals);
     };
 }
+}  // namespace
 
 void registerBuiltins(CompilerContext& ctx) {
     // spec/61 §8: builtins that hand back an OWNED string (aiml_str_dup) — the receiving local drops it.

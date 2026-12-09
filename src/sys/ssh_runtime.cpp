@@ -118,11 +118,14 @@ void pump(AimlSshChannel* ch, int32_t timeout_ms) {
 }
 
 std::string take(std::string& from, int32_t max_bytes) {
-    if (max_bytes <= 0 || from.empty()) { return std::string(); }
-    const size_t n = static_cast<size_t>(max_bytes) < from.size() ? static_cast<size_t>(max_bytes) : from.size();
-    std::string out = from.substr(0, n);
-    from.erase(0, n);
-    return out;
+    std::string ret_val = std::string();
+    if (!(max_bytes <= 0) && !from.empty()) {
+        const size_t n = static_cast<size_t>(max_bytes) < from.size() ? static_cast<size_t>(max_bytes) : from.size();
+        std::string out = from.substr(0, n);
+        from.erase(0, n);
+        ret_val = out;
+    }
+    return ret_val;
 }
 
 /* ── Test server: run a command and relay it ─────────────────────────────────

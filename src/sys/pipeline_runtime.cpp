@@ -603,13 +603,16 @@ void aiml_pipeline_add_stage(void* p, void* g) {
 }
 
 int32_t aiml_pipeline_lane_count(void* p) {
-    if (p == nullptr) { return 0; }
-    auto* const pp = static_cast<PPipeline*>(p);
-    std::vector<Bindings> lanes;
-    expand(pp->params, 0, Bindings{}, lanes);
-    int32_t n = 0;
-    for (const auto& b : lanes) { if (!excluded(pp->excludes, b)) { ++n; } }
-    return n;
+    int32_t ret_val = 0;
+    if (p != nullptr) {
+        auto* const pp = static_cast<PPipeline*>(p);
+        std::vector<Bindings> lanes;
+        expand(pp->params, 0, Bindings{}, lanes);
+        int32_t n = 0;
+        for (const auto& b : lanes) { if (!excluded(pp->excludes, b)) { ++n; } }
+        ret_val = n;
+    }
+    return ret_val;
 }
 
 int32_t aiml_pipeline_reused_count(void* p) { return p != nullptr ? static_cast<PPipeline*>(p)->reused : 0; }
@@ -1520,9 +1523,12 @@ char* aiml_stage_attr(void* g, const char* key) {
 }
 
 int32_t aiml_stage_limit(void* g, const char* key) {
-    if (g == nullptr || key == nullptr) { return 0; }
-    int32_t* const slot = stage_num(static_cast<PStage*>(g), key);
-    return slot != nullptr ? *slot : 0;
+    int32_t ret_val = 0;
+    if (g != nullptr && key != nullptr) {
+        int32_t* const slot = stage_num(static_cast<PStage*>(g), key);
+        ret_val = slot != nullptr ? *slot : 0;
+    }
+    return ret_val;
 }
 
 int32_t aiml_stage_step_count(void* g) {

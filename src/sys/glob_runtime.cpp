@@ -145,8 +145,11 @@ std::vector<Entry> list_dir(const std::string& dir) {
 }
 
 std::string join(const std::string& dir, const std::string& name) {
-    if (dir.empty()) { return name; }
-    return dir.back() == '/' ? dir + name : dir + "/" + name;
+    std::string ret_val = name;
+    if (!dir.empty()) {
+        ret_val = dir.back() == '/' ? dir + name : dir + "/" + name;
+    }
+    return ret_val;
 }
 
 }  // namespace

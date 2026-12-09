@@ -240,8 +240,11 @@ int32_t aiml_vocab_language_count(void) {
 
 extern "C"
 const char* aiml_vocab_language_code(int32_t idx) {
-    if (idx < 0 || idx >= static_cast<int32_t>(g_language_codes.size())) { return nullptr; }
-    return g_language_codes[static_cast<size_t>(idx)].c_str();
+    const char* ret_val = nullptr;
+    if (!(idx < 0) && !(idx >= static_cast<int32_t>(g_language_codes.size()))) {
+        ret_val = g_language_codes[static_cast<size_t>(idx)].c_str();
+    }
+    return ret_val;
 }
 
 extern "C"

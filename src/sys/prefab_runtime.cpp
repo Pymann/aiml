@@ -50,12 +50,14 @@
 /* Forward declarations for material helpers used by flush_batch and the
  * instantiate path. Definitions live further down in this translation
  * unit, after parse_json_* helpers. */
+namespace {
 struct Material;
 static GLuint    material_get_or_compile(const char* shader_path);
 static void      material_apply_uniforms(Material* m, GLuint prog);
 static Material* material_find(const char* name);
 static void      register_material_def(const char* name, const char* shader_path,
                                        const char* uniforms_json);
+}  // namespace
 extern "C" float       aiml_input_drag_origin_x(int32_t btn);
 extern "C" float       aiml_input_drag_origin_y(int32_t btn);
 extern "C" int32_t     aiml_input_mouse_button(int32_t b);
@@ -64,6 +66,7 @@ extern "C" void        aiml_input_clipboard_set(const char* s);
 
 /* ── UTF-8 caret navigation (text_input) — move by whole codepoint so umlauts
  *    (ä/ö/ü) and other multi-byte chars are never split. ───────────────── */
+namespace {
 static int32_t utf8_prev(const std::string& t, int32_t pos) {
     if (pos <= 0) { return 0; }
     --pos;
@@ -814,6 +817,7 @@ static uint32_t rgba32_to_gl(uint32_t rgba, float alpha_mul) {
     const uint8_t a = static_cast<uint8_t>((((rgba & 0xFF) / 255.0F) * alpha_mul * 255.0F));
     return static_cast<uint32_t>(a) << 24 | static_cast<uint32_t>(b) << 16 | static_cast<uint32_t>(g) << 8 | r;
 }
+}  // namespace
 
 /* ── Shader ──────────────────────────────────────────────────────────────── */
 
@@ -823,6 +827,7 @@ static uint32_t rgba32_to_gl(uint32_t rgba, float alpha_mul) {
 #  define PREFAB_GLSL_HEADER "#version 330 core\n"
 #endif
 
+namespace {
 static const char* PREFAB_VERT = PREFAB_GLSL_HEADER R"(
 layout(location=0) in vec2 a_pos;
 layout(location=1) in vec2 a_uv;
@@ -3973,6 +3978,7 @@ static std::vector<PendingMaterial> g_pending_materials;
 static void register_prefab_def(const char* name, float width, float height,
                                 const char* texture_path, int32_t draggable,
                                 const char* children_json, int32_t input_transparent);
+}  // namespace
 
 /* Resize: only update screen dims + projection, without creating g_scene.
  * design_w/h stays from the initial aiml_prefab_scene_init.  Called from the
@@ -4025,6 +4031,7 @@ void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
     g_pending_materials.clear();
 }
 
+namespace {
 static void register_prefab_def(const char* name, float width, float height,
                                 const char* texture_path, int32_t draggable,
                                 const char* children_json, int32_t input_transparent)
@@ -4042,6 +4049,7 @@ static void register_prefab_def(const char* name, float width, float height,
     fprintf(stderr, "[prefab] registered '%s' (%gx%g, %zu children)\n",
             def->name.c_str(), width, height, def->children.size());
 }
+}  // namespace
 
 void aiml_prefab_register(const char* name, float width, float height,
                           const char* texture_path, int32_t draggable,
@@ -4224,6 +4232,7 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
  * `focused_input_inst` dangled: it is STICKY (stays until the next
  * click elsewhere), so every further key press wrote into freed
  * memory. */
+namespace {
 static void scene_forget_instance(const AimlPrefabInstance* inst) {
     if (inst != nullptr && g_scene != nullptr) {
         if (g_scene->dragged == inst) { g_scene->dragged = nullptr; }
@@ -4241,6 +4250,7 @@ static void scene_forget_instance(const AimlPrefabInstance* inst) {
         }
     }
 }
+}  // namespace
 
 void aiml_prefab_destroy(void* p) {
     AimlPrefabInstance* inst = static_cast<AimlPrefabInstance*>(p);
@@ -4478,6 +4488,7 @@ float aiml_prefab_get_height(void* p) {
 
 /* ── Child property access ───────────────────────────────────────────────── */
 
+namespace {
 static PrefabChild* find_child(void* p, const char* child_name) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p);
     if (inst == nullptr || child_name == nullptr) { return nullptr; }
@@ -4504,6 +4515,7 @@ static PrefabChild* find_child(void* p, const char* child_name) {
     // "what()" message + crash-handler backtrace to the call site.
     throw std::runtime_error(msg);
 }
+}  // namespace
 
 void aiml_prefab_set_text(void* inst, const char* child_name, const char* text) {
     PrefabChild* const ch = find_child(inst, child_name);
@@ -4576,6 +4588,7 @@ int32_t aiml_prefab_dropdown_enum_value(void* inst, const char* child_name) {
  * sync calls move each bound field to/from its widget's existing state. */
 
 /* enum member value → option index (reverse of aiml_prefab_enum_value_at). */
+namespace {
 static int32_t enum_index_of_value(const std::string& enum_type, int32_t value) {
     auto it = g_enum_values.find(enum_type);
     if (it == g_enum_values.end()) { return -1; }
@@ -4585,6 +4598,7 @@ static int32_t enum_index_of_value(const std::string& enum_type, int32_t value) 
     }
     return -1;
 }
+}  // namespace
 
 void aiml_prefab_bind_model(void* inst_ptr, void* model_ptr) {
     auto* const inst = static_cast<AimlPrefabInstance*>(inst_ptr);
@@ -5125,6 +5139,7 @@ const char* aiml_prefab_cascade_field_label(const char* cascade_name, int32_t no
  * success; on failure sets *bad to the offending index and returns -1, filling
  * *reason when non-null.  Uses g_cascades + g_enum_values (both populated at
  * program start for every declared cascade/enum → works headless). */
+namespace {
 static int32_t aiml_casc_validate_from(const std::string& casc,
                                    const int32_t* row, int32_t len, int32_t pos,
                                    int32_t* bad, std::string* reason) {
@@ -5184,6 +5199,7 @@ static int32_t aiml_casc_validate_from(const std::string& casc,
     }
     return pos;
 }
+}  // namespace
 
 int32_t aiml_cascade_validate(const char* cascade_name, const void* row_data, int32_t len) {
     if (cascade_name == nullptr) { return -2; }
@@ -5223,6 +5239,7 @@ const char* aiml_cascade_explain(const char* cascade_name, const void* row_data,
  * so all positions are returned, in declaration/row order.  Returns the next
  * index (advancing) or -1 if the row can't be walked (truncated / bad node id
  * / unknown nested cascade); matches collected so far are kept regardless. */
+namespace {
 static int32_t aiml_casc_collect_field_from(const std::string& casc,
                                         const int32_t* row, int32_t len, int32_t pos,
                                         const std::string& field_type,
@@ -5262,6 +5279,7 @@ static void aiml_i32list_push(AimlI32ListRaw* l, int32_t v) {
     }
     l->data[l->size] = v; ++l->size;
 }
+}  // namespace
 
 /* Fill `out_list` (a list<i32>) with the row indices of every `field_type`
  * field in the node `row` selects.  Returns the count (>=0), or -2 unknown
@@ -5289,6 +5307,7 @@ int32_t aiml_cascade_field_indices(const char* cascade_name, const void* row_dat
  *                                                             / -2 unknown
  * start_op/end_op bound which TOP-LEVEL opcode ids participate (kCascOpMin /
  * kCascOpMax = unbounded); nested cascades always enumerate all their nodes. */
+namespace {
 static const int64_t kCascI64Max = 0x7fffffffffffffffLL;
 static const int32_t kCascOpMin  = (-2147483647 - 1);
 static const int32_t kCascOpMax  = 2147483647;
@@ -5393,6 +5412,7 @@ static void casc_decode_cascade(const std::string& name, int64_t k,
         return;
     }
 }
+}  // namespace
 
 extern "C" int64_t aiml_cascade_row_count(const char* cascade_name,
                                           int32_t start_op, int32_t end_op) {
@@ -5432,6 +5452,7 @@ extern "C" int32_t aiml_cascade_row_at(const char* cascade_name, int64_t k,
  * the member values, for nested cascade fields the sub-node IDs, for value/alias
  * empty.  One line per opcode.  Purely informative (review/documentation of the possible
  * data type combinations). */
+namespace {
 static std::string casc_range_of(const std::string& type) {
     std::string s;
     auto e = g_enum_values.find(type);
@@ -5447,9 +5468,11 @@ static std::string casc_range_of(const std::string& type) {
     }
     return "";   /* value/alias/i32 → no enum range */
 }
+}  // namespace
 /* String list ABI (GenericList: {i32 size, i32 cap, void** data} with
  * refcounted char* elements; see string_runtime aiml_str_split_fill). */
 extern "C" char* aiml_str_dup(const char* s);
+namespace {
 struct AimlStrListRaw { int32_t size; int32_t capacity; void** data; };
 static void casc_strlist_push(AimlStrListRaw* l, const std::string& s) {
     if (l->size >= l->capacity) {
@@ -5460,6 +5483,7 @@ static void casc_strlist_push(AimlStrListRaw* l, const std::string& s) {
     }
     l->data[l->size] = aiml_str_dup(s.c_str()); ++l->size;
 }
+}  // namespace
 
 /* aiml_cascade_describe(cascade, opcodes, opc_len, out) → list<string>: the
  * possible data type combinations of the given opcodes (opc_len==0 → ALL).
@@ -5540,6 +5564,7 @@ int32_t aiml_prefab_bound_index(void* inst) {
  * containers) by the parent's accumulated scale. Mirrors the render-time
  * logic in render_instance() so cable endpoints (and bounds) match exactly
  * where nested children are drawn. */
+namespace {
 static void inst_world_transform(AimlPrefabInstance* in,
                                  float& wx, float& wy,
                                  float& sx, float& sy) {
@@ -5851,6 +5876,7 @@ static void render_scene_window(int64_t zlo, int64_t zhi) {
     }
     while (ci < cs.size()) { render_one_connector(cs[ci]); ++ci; }
 }
+}  // namespace
 
 /* spec/44_6 §8.1 — draw only what lies BELOW z and leave the rest for the
  * closing draw_scene.  The hook for putting an own drawing (3D, raw GL) inside
@@ -5922,6 +5948,7 @@ void aiml_prefab_draw_scene(void) {
     }
 }
 
+namespace {
 static void child_screen_bbox(AimlPrefabInstance* inst, const PrefabChild& ch,
                               float& bx, float& by, float& bw, float& bh);
 
@@ -6078,6 +6105,7 @@ static void render_dropdown_popups(void) {
         }
     }
 }
+}  // namespace
 
 /* ── Hit testing ─────────────────────────────────────────────────────────── */
 
@@ -6115,6 +6143,7 @@ void* aiml_prefab_hit_test(float mx, float my) {
 
 /* ── Hover tracking ──────────────────────────────────────────────────────── */
 
+namespace {
 static int32_t s_mouse_btn_pressed[3] = {0, 0, 0};
 
 /* The z level that counts for arbitration: that of the topmost
@@ -6235,6 +6264,7 @@ static void child_screen_bbox(AimlPrefabInstance* inst, const PrefabChild& ch,
 
 /* Forward declaration — callback dispatch (defined further below). */
 static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstance* inst);
+}  // namespace
 
 #ifdef __EMSCRIPTEN__
 /* Mobile soft-keyboard bridge (see input_runtime.cpp).  When the focused
@@ -6262,6 +6292,7 @@ static void prefab_web_kbd_sync() {
  * (spec/44_6 §5f).  Without wrapping the caret can wander out of the window
  * to the left or right; then the window wanders along.  With wrapping there is nothing
  * to do — there every line is as wide as the box. */
+namespace {
 static void tb_follow_x(PrefabChild& ch) {
     if (!ch.wrap && ch.tb_font != nullptr && !(ch.tb_inner_w <= 0.0F)) {
         /* Find the start of the line and measure the width up to the caret. */
@@ -6563,6 +6594,7 @@ static void apply_text_events_to_focus() {
         prefab_invoke_callback(ch.on_change_fn, inst);
     }
 }
+}  // namespace
 
 void aiml_prefab_update_hover(float mx, float my) {
     if (g_scene == nullptr) { return; }
@@ -7443,6 +7475,7 @@ int32_t aiml_prefab_was_clicked(void* inst, int32_t btn) {
  * share a shader incur only one compile. */
 
 
+namespace {
 static std::string read_text_file(const char* path) {
     if (path == nullptr) { return ""; }
     FILE* const f = fopen(path, "rb");
@@ -7639,6 +7672,7 @@ static void register_material_def(const char* name, const char* shader_path,
         material_parse_uniforms_json(m, uniforms_json);
     }
 }
+}  // namespace
 
 void aiml_material_register(const char* name, const char* shader_path,
                             const char* uniforms_json)
@@ -7655,6 +7689,7 @@ void aiml_material_register(const char* name, const char* shader_path,
     register_material_def(name, shader_path, uniforms_json);
 }
 
+namespace {
 static Material* material_find(const char* name) {
     if (g_scene == nullptr || name == nullptr || *name == 0) { return nullptr; }
     auto it = g_scene->materials.find(name);
@@ -7700,6 +7735,7 @@ static void material_apply_uniforms(Material* m, GLuint prog) {
 /* ── Callback table & widget property accessors ──────────────────────────── */
 
 static std::unordered_map<std::string, void*> g_callbacks;
+}  // namespace
 
 void aiml_prefab_register_callback(const char* fn_name, void* fn_ptr) {
     if (fn_name != nullptr && fn_ptr != nullptr) {
@@ -7707,6 +7743,7 @@ void aiml_prefab_register_callback(const char* fn_name, void* fn_ptr) {
     }
 }
 
+namespace {
 static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstance* inst) {
     auto it = g_callbacks.find(fn_name);
     if (it == g_callbacks.end()) {
@@ -7716,6 +7753,7 @@ static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstanc
     using cb_t = void(*)(void*);
     (reinterpret_cast<cb_t>(it->second))(static_cast<void*>(inst));
 }
+}  // namespace
 
 const char* aiml_prefab_text_value(void* inst, const char* child_name) {
     /* spec/61 — return an RC-managed copy (aiml_str_dup, NOT strdup): the returned string carries
@@ -7821,6 +7859,7 @@ int32_t aiml_prefab_child_contains(void* inst_p, const char* child_name,
  * a test driver can resolve "button X" into a cursor position (spec/44_9).
  * -1 means "child does not exist"; it is not a valid coordinate and thereby
  * distinguishable from a real area. */
+namespace {
 static int32_t child_bbox_or_fail(void* inst_p, const char* child_name,
                                   float& bx, float& by, float& bw, float& bh) {
     auto* const inst = static_cast<AimlPrefabInstance*>(inst_p);
@@ -7830,6 +7869,7 @@ static int32_t child_bbox_or_fail(void* inst_p, const char* child_name,
     child_screen_bbox(inst, inst->children[it->second], bx, by, bw, bh);
     return 1;
 }
+}  // namespace
 #define PREFAB_RECT_GETTER(fn, field)                                          \
     extern "C" float fn(void* inst_p, const char* child_name) {                \
         float bx, by, bw, bh;                                                  \
@@ -7894,6 +7934,7 @@ void aiml_prefab_set_checked(void* inst, const char* child_name, int32_t checked
  * drag_offset is stored in WORLD pixels relative to the PICK point, drag_origin
  * stays local for snap-back.  Shared by update_drag (picks at the cursor) and
  * update_drag_gesture (picks at the press point). */
+namespace {
 static bool prefab_drag_pick_at(float px, float py) {
     /* spec/44_6 "Modal": no drag begins under a blocking instance.
      * Without this "blocks input beneath" would only mean "blocks clicks" —
@@ -7965,6 +8006,7 @@ static void prefab_drag_release(void) {
         g_scene->dragged = nullptr;
     }
 }
+}  // namespace
 
 /* spec/44_6: gesture-driven drag.  Picks at the PRESS POINT once the movement
  * threshold is crossed (input.drag_started), instead of at this frame's cursor
@@ -8263,6 +8305,7 @@ void aiml_prefab_dock_y(void* p, int32_t row, int32_t rowspan) {
 
 /* ── Font ────────────────────────────────────────────────────────────────── */
 
+namespace {
 static void clear_font_cache(PrefabScene* s) {
     for (auto& kv : s->font_cache) { aiml_ui_free_font(kv.second); }
     s->font_cache.clear();
@@ -8291,6 +8334,7 @@ static AimlUIFont* font_for_size_named(PrefabScene* s, const std::string& name, 
     if (f != nullptr) { cache[key] = f; }
     return f;
 }
+}  // namespace
 
 void aiml_prefab_set_font(void* font) {
     if (g_scene != nullptr) {

@@ -100,22 +100,31 @@ void* aiml_bytes_concat(const uint8_t* a, int32_t alen, const uint8_t* b, int32_
 
 // bytes.u8(buf, idx) → 0..255, or -1 outside.
 int32_t aiml_bytes_u8(const uint8_t* data, int32_t size, int64_t idx) {
-    if (data == nullptr || idx < 0 || idx >= size) { return -1; }
-    return data[idx];
+    int32_t ret_val = -1;
+    if (data != nullptr && !(idx < 0) && !(idx >= size)) {
+        ret_val = data[idx];
+    }
+    return ret_val;
 }
 
 // bytes.find(buf, byte, from) → first index ≥ from holding `byte`, or -1.
 int64_t aiml_bytes_find(const uint8_t* data, int32_t size, int32_t byte, int64_t from) {
-    if (data == nullptr || from < 0 || from >= size) { return -1; }
-    const void* const hit = memchr(&data[from], byte & 0xff, static_cast<size_t>(size - from));
-    return hit != nullptr ? static_cast<const uint8_t*>(hit) - data : -1;
+    int64_t ret_val = -1;
+    if (data != nullptr && !(from < 0) && !(from >= size)) {
+        const void* const hit = memchr(&data[from], byte & 0xff, static_cast<size_t>(size - from));
+        ret_val = hit != nullptr ? static_cast<const uint8_t*>(hit) - data : -1;
+    }
+    return ret_val;
 }
 
 // bytes.be32(buf, off) → unsigned 32-bit big-endian value, or -1 outside.
 int64_t aiml_bytes_be32(const uint8_t* data, int32_t size, int64_t off) {
-    if (data == nullptr || !in_range(size, off, 4)) { return -1; }
-    const uint8_t* const p = &data[off];
-    return (static_cast<int64_t>(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
+    int64_t ret_val = -1;
+    if (data != nullptr && in_range(size, off, 4)) {
+        const uint8_t* const p = &data[off];
+        ret_val = (static_cast<int64_t>(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
+    }
+    return ret_val;
 }
 
 // bytes.from_be32(value) → 4 bytes, big-endian.
@@ -366,24 +375,33 @@ int32_t aiml_fsmeta_chmod(const char* p, int64_t mode) {
 
 // fsmeta.chown(path, uid, gid) → 0 / -1 (lchown; -1 keeps that id).
 int32_t aiml_fsmeta_chown(const char* p, int64_t uid, int64_t gid) {
-    if (p == nullptr) { return -1; }
-    return lchown(p, static_cast<uid_t>(uid), static_cast<gid_t>(gid)) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr) {
+        ret_val = lchown(p, static_cast<uid_t>(uid), static_cast<gid_t>(gid)) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 // fsmeta.mknod(path, mode, major, minor) → 0 / -1; mode carries the type
 // (S_IFCHR 0020000, S_IFBLK 0060000, S_IFIFO 0010000, S_IFSOCK 0140000).
 int32_t aiml_fsmeta_mknod(const char* p, int64_t mode, int64_t maj, int64_t min) {
-    if (p == nullptr) { return -1; }
-    return mknod(p, static_cast<mode_t>(mode), makedev(static_cast<unsigned>(maj), static_cast<unsigned>(min))) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr) {
+        ret_val = mknod(p, static_cast<mode_t>(mode), makedev(static_cast<unsigned>(maj), static_cast<unsigned>(min))) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 // fsmeta.set_mtime(path, sec, nsec) → 0 / -1 (atime set to the same).
 int32_t aiml_fsmeta_set_mtime(const char* p, int64_t sec, int64_t nsec) {
-    if (p == nullptr) { return -1; }
-    struct timespec ts[2];
-    ts[1].tv_sec = static_cast<time_t>(sec); ts[0].tv_sec = ts[1].tv_sec;
-    ts[1].tv_nsec = static_cast<long>(nsec); ts[0].tv_nsec = ts[1].tv_nsec;
-    return utimensat(AT_FDCWD, p, ts, AT_SYMLINK_NOFOLLOW) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr) {
+        struct timespec ts[2];
+        ts[1].tv_sec = static_cast<time_t>(sec); ts[0].tv_sec = ts[1].tv_sec;
+        ts[1].tv_nsec = static_cast<long>(nsec); ts[0].tv_nsec = ts[1].tv_nsec;
+        ret_val = utimensat(AT_FDCWD, p, ts, AT_SYMLINK_NOFOLLOW) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 // fsmeta.xattrs(path) → string: the attribute names, sorted, one per line
@@ -422,8 +440,11 @@ void* aiml_fsmeta_xattr_get(const char* p, const char* name) {
 
 // fsmeta.xattr_set(path, name, value) → 0 / -1.
 int32_t aiml_fsmeta_xattr_set(const char* p, const char* name, const uint8_t* data, int32_t len) {
-    if (p == nullptr || name == nullptr || len < 0) { return -1; }
-    return lsetxattr(p, name, data != nullptr ? data : reinterpret_cast<const uint8_t*>(""), static_cast<size_t>(len), 0) == 0 ? 0 : -1;
+    int32_t ret_val = -1;
+    if (p != nullptr && name != nullptr && !(len < 0)) {
+        ret_val = lsetxattr(p, name, data != nullptr ? data : reinterpret_cast<const uint8_t*>(""), static_cast<size_t>(len), 0) == 0 ? 0 : -1;
+    }
+    return ret_val;
 }
 
 }  // extern "C"

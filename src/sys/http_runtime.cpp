@@ -40,6 +40,7 @@
  * Helpers
  * ──────────────────────────────────────────────────────────────── */
 
+namespace {
 static char* xstrdup(const char* s) { return s != nullptr ? strdup(s) : nullptr; }
 
 static std::string str_tolower(const std::string& s) {
@@ -69,6 +70,7 @@ static std::string url_decode(const std::string& s) {
     }
     return out;
 }
+}  // namespace
 
 static int32_t send_all_fd(int32_t fd, void* ssl, const char* buf, int32_t len) {
     int32_t sent = 0;
@@ -87,6 +89,7 @@ static int32_t send_all_fd(int32_t fd, void* ssl, const char* buf, int32_t len) 
     return sent;
 }
 
+namespace {
 static int32_t recv_line(int32_t fd, void* ssl, char* buf, int32_t max) {
     int32_t i = 0;
     while (i < max - 1) {
@@ -113,6 +116,7 @@ static int32_t recv_n(int32_t fd, void* ssl, char* buf, int32_t n) {
     }
     return got;
 }
+}  // namespace
 
 /* AimlHttpMap (aiml_http_map_new/put/get/len/free) lives in http_map.cpp — a
  * portable translation unit so the WASM runtime (no HTTP server) can still link
@@ -304,6 +308,7 @@ extern "C" char*    aiml_url_cred_pass(const AimlUrlCredential* c) { return c !=
  * HTTP/1.1 client helpers
  * ──────────────────────────────────────────────────────────────── */
 
+namespace {
 static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
     char port_str[16]{};
     snprintf(port_str, sizeof(port_str), "%d", port);
@@ -901,6 +906,7 @@ static AimlHttpResponse* do_http_request(const char* method, const AimlUrl* u, c
     rq.max_redirects = 10;
     return http_request(u, rq);
 }
+}  // namespace
 
 /* ────────────────────────────────────────────────────────────────
  * http namespace — convenience functions
@@ -1021,6 +1027,7 @@ extern "C" int32_t aiml_http_resp_save_to(void* resp, const char* path) {
  * HTTP Server internals
  * ──────────────────────────────────────────────────────────────── */
 
+namespace {
 struct RouteEntry {
     std::string method;     // "GET", "*", etc.
     std::string pattern;    // "/users/:id", "/static/*"
@@ -1035,6 +1042,7 @@ struct RouteEntry {
     int32_t                  fs_cache_max_age = 0;
     std::string              fs_url_prefix; // url prefix to strip from path
 };
+}  // namespace
 
 struct AimlHttpServer {
     int32_t         listen_fd   = -1;
@@ -1069,6 +1077,7 @@ struct AimlHttpRoute {
     void*       middleware; // single group middleware fn (nullptr if none)
 };
 
+namespace {
 // Pattern matching: returns true + fills params if match
 static bool match_pattern(const std::string& pattern, const std::string& path,
                            AimlHttpMap* params) {
@@ -1516,6 +1525,7 @@ static void serve_file(AimlHttpResponse* resp,
                         const std::string& file_path,
                         const RouteEntry& route,
                         const char* range_header = nullptr);
+}  // namespace
 
 // server-side response methods
 // A handler that set `resp.body_file` (and no text body) gets the same
@@ -1540,12 +1550,14 @@ extern "C" void aiml_http_resp_set_body_file(void* resp_ptr, const char* file_pa
 }
 
 // One chunk of a chunked response: size line, data, CRLF; stops at the first failed send.
+namespace {
 static void send_chunk(const AimlHttpResponse* r, const char* data, size_t len) {
     char sz[16]{}; snprintf(sz, sizeof(sz), "%zx\r\n", len);
     if (send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(strlen(sz))) < 0) { return; }
     if (send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0) { return; }
     static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
 }
+}  // namespace
 
 extern "C" void aiml_http_resp_write(void* resp_ptr, const char* chunk) {
     AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp_ptr);
@@ -1642,6 +1654,7 @@ extern "C" void* aiml_http_req_peer_cert(void* req_ptr) {
  * ──────────────────────────────────────────────────────────────── */
 
 // Minimal MIME type table. Default is application/octet-stream.
+namespace {
 static const char* mime_for_ext(const std::string& path) {
     const char* const dot = strrchr(path.c_str(), '.');
     if (dot == nullptr) { return "application/octet-stream"; }
@@ -2313,6 +2326,7 @@ static void* accept_loop(void* arg) {
     }
     return nullptr;
 }
+}  // namespace
 
 extern "C" void* aiml_http_server(const char* host, int32_t port) {
     static_cast<void>(signal(SIGPIPE, SIG_IGN));
@@ -2547,6 +2561,7 @@ extern "C" void aiml_http_server_stop(void* srv_ptr) {
 
 // Build a RouteEntry for filesystem serving from prefix/dirs/opts.
 // dirs_list is an AimlList of `path` (char* per entry).
+namespace {
 static RouteEntry build_fs_route(const char* prefix, void* dirs_list,
                                   void* opts, const std::string& group_prefix,
                                   void* group_mw) {
@@ -2584,6 +2599,7 @@ static RouteEntry build_fs_route(const char* prefix, void* dirs_list,
     }
     return re;
 }
+}  // namespace
 
 extern "C" void aiml_http_server_filesystem(void* srv_ptr, const char* prefix,
                                               void* dirs_list, void* opts) {
@@ -2687,6 +2703,7 @@ extern "C" void aiml_http_resp_set_body(void* resp, const char* body) {
 // A cookie name/value must not carry control chars or the delimiters we use to
 // build the header — otherwise an attacker-controlled value could inject extra
 // headers (HTTP response splitting) or forge attributes.
+namespace {
 static bool cookie_token_safe(const char* s) {
     if (s == nullptr) { return false; }
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p != 0; ++p) {
@@ -2695,6 +2712,7 @@ static bool cookie_token_safe(const char* s) {
     }
     return true;
 }
+}  // namespace
 
 // resp.set_cookie(name, value, max_age, same_site): append a Set-Cookie header with
 // secure-by-default attributes — Path=/, HttpOnly, Secure, SameSite (default "Lax").
@@ -2839,10 +2857,12 @@ extern "C" void aiml_http_client_free(void* client) {
     free(c);
 }
 
+namespace {
 static void replace_text(char*& slot, const char* text) {
     free(slot);
     slot = (text != nullptr && *text != 0) ? xstrdup(text) : nullptr;
 }
+}  // namespace
 
 // client.download_to = path — a 2xx body is streamed into `path` (staged as
 // <path>.part, renamed when complete); other answers stay in memory.

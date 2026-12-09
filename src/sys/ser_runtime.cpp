@@ -249,11 +249,13 @@ extern "C" uint32_t aiml_ser_schema_fingerprint(const AimlTypeNode* nodes, int32
 
 // GenericList: { i32 size, i32 capacity, void* data }
 // x86-64: offsets 0, 4, 8 — sizeof = 16
+namespace {
 struct SerList {
     int32_t size;
     int32_t capacity;
     void*   data;
 };
+}  // namespace
 #if INTPTR_MAX == INT64_MAX
 static_assert(sizeof(SerList) == 16, "SerList size mismatch — check list_impl.cpp");
 #else
@@ -262,6 +264,7 @@ static_assert(sizeof(SerList) == 12, "SerList size mismatch (32-bit) — check l
 
 // GenericMap: { i32 size, i32 capacity, i8* occupied, void* keys, void* values }
 // x86-64: offsets 0, 4, 8, 16, 24 — sizeof = 32
+namespace {
 struct SerMap {
     int32_t  size;
     int32_t  capacity;
@@ -269,6 +272,7 @@ struct SerMap {
     void*    keys;
     void*    values;
 };
+}  // namespace
 #if INTPTR_MAX == INT64_MAX
 static_assert(sizeof(SerMap) == 32, "SerMap size mismatch — check map_impl.cpp");
 #else
@@ -277,6 +281,7 @@ static_assert(sizeof(SerMap) == 20, "SerMap size mismatch (32-bit) — check map
 
 // AimlBuffer: { i32 size, i32 cap, i32 read_idx, i32 write_idx, void* data }
 // x86-64: offsets 0, 4, 8, 12, 16 (pointer 8-aligned at 16) — sizeof = 24
+namespace {
 struct SerBuffer {
     int32_t  size;
     int32_t  capacity;
@@ -284,6 +289,7 @@ struct SerBuffer {
     int32_t  write_idx;
     void*    data;
 };
+}  // namespace
 #if INTPTR_MAX == INT64_MAX
 static_assert(sizeof(SerBuffer) == 24, "SerBuffer size mismatch — check compress_runtime.h");
 #else
@@ -359,11 +365,13 @@ static void enc(std::vector<uint8_t>& buf,
                 int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 const uint8_t* data);
 
+namespace {
 static void dec(const uint8_t* blob, int32_t& pos, int32_t end,
                 int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 uint8_t* out);
 
 static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data);
+}  // namespace
 extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc);  // AIML_TRACE_FRE (string_runtime)
 
 // Diagnostic guard (opt-in via AIML_SER_FRE_GUARD=1): the recursive free (fre) AND encode (enc) walk
@@ -564,6 +572,7 @@ static void enc(std::vector<uint8_t>& buf,
 
 // ── Decode (recursive) ────────────────────────────────────────────────────────
 
+namespace {
 static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
                      int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* out);
 // Depth-guarded entry (AP1): a hostile blob cannot drive unbounded recursion.
@@ -1150,6 +1159,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         break;
     }
 }
+}  // namespace
 
 // ── Retain (incref) — the mirror of `fre` ─────────────────────────────────────
 // spec/61 §7: a value aggregate COPY (assignment / pass-by-value) is member-wise SHARE: each

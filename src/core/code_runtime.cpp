@@ -66,9 +66,12 @@ extern "C" {
 // step key that captures the BODY — for composed
 // pipelines it takes the place of the source text hash.
 const char* aiml_code_id(void* raw) {
-    if (raw == nullptr) { return ""; }
-    AimlCode* const c = static_cast<AimlCode*>(raw);
-    return c->id != nullptr ? c->id : "";
+    const char* ret_val = "";
+    if (raw != nullptr) {
+        AimlCode* const c = static_cast<AimlCode*>(raw);
+        ret_val = c->id != nullptr ? c->id : "";
+    }
+    return ret_val;
 }
 
 // aiml_code_contains(void* code, const char* needle) -> int (1/0)
@@ -219,23 +222,26 @@ void* aiml_code_merge(void* a_raw, void* b_raw) {
  *   start    — function name that is called after compiling ("" = none)
  *   new_ctx  — 1 = isolated context (the only thing that works in an AOT binary) */
 void* aiml_code_from_string(const char* src, const char* start, int8_t new_ctx) {
-    if (src == nullptr) { return nullptr; }
-    AimlList* const cc = aiml_list_new(1);
-    aiml_list_push_borrow(cc, aiml_str_dup(src));
-    AimlList* const dc = aiml_list_new(1);
+    void* ret_val = nullptr;
+    if (src != nullptr) {
+        AimlList* const cc = aiml_list_new(1);
+        aiml_list_push_borrow(cc, aiml_str_dup(src));
+        AimlList* const dc = aiml_list_new(1);
 
-    AimlCode* const c    = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
-    c->id          = aiml_str_dup("from_string");
-    if (start != nullptr && start[0] != '\0') {
-        std::string sc = std::string("{\"call\":[\"") + start + "\"]}";
-        c->start_call = aiml_str_dup(sc.c_str());
-    } else {
-        c->start_call = aiml_str_dup("");
+        AimlCode* const c    = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
+        c->id          = aiml_str_dup("from_string");
+        if (start != nullptr && start[0] != '\0') {
+            std::string sc = std::string("{\"call\":[\"") + start + "\"]}";
+            c->start_call = aiml_str_dup(sc.c_str());
+        } else {
+            c->start_call = aiml_str_dup("");
+        }
+        c->code_chunks = cc;
+        c->data_chunks = dc;
+        c->new_context = new_ctx;
+        ret_val = c;
     }
-    c->code_chunks = cc;
-    c->data_chunks = dc;
-    c->new_context = new_ctx;
-    return c;
+    return ret_val;
 }
 
 } // extern "C"
