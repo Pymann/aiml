@@ -536,7 +536,9 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
             zs.avail_out = static_cast<uInt>(obuf.size());
             if (deflate(&zs, flush) == Z_STREAM_ERROR) { bad = true; break; }
             const size_t have = obuf.size() - zs.avail_out;
-            if (have != 0 && fwrite(obuf.data(), 1, have, out) != have) { bad = true; break; }
+            if (have != 0) {
+                if (fwrite(obuf.data(), 1, have, out) != have) { bad = true; break; }
+            }
             total += static_cast<int64_t>(have);
         } while (zs.avail_out == 0);
     } while (!bad && flush != Z_FINISH);
@@ -572,7 +574,9 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
             const int32_t rc = inflate(&zs, Z_NO_FLUSH);
             if (rc != Z_OK && rc != Z_STREAM_END) { bad = true; break; }
             const size_t have = obuf.size() - zs.avail_out;
-            if (have != 0 && fwrite(obuf.data(), 1, have, out) != have) { bad = true; break; }
+            if (have != 0) {
+                if (fwrite(obuf.data(), 1, have, out) != have) { bad = true; break; }
+            }
             total += static_cast<int64_t>(have);
             if (rc == Z_STREAM_END) {
                 if (zs.avail_in == 0) {

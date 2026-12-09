@@ -901,7 +901,9 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
     if (plen > WS_MAX_FRAME) { return nullptr; }
 
     uint8_t mk[4] = {};
-    if (masked && ws_read_n(ws, mk, 4) < 0) { return nullptr; }
+    if (masked) {
+        if (ws_read_n(ws, mk, 4) < 0) { return nullptr; }
+    }
 
     char* const payload = static_cast<char*>(malloc(plen + 1));
     if (payload == nullptr) { return nullptr; }
@@ -1394,7 +1396,9 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
     if (p == nullptr) { return -1; }
     AimlWs* const ws = to_ws(p);
     // Check TLS internal buffer first (data already decrypted but not yet read)
-    if (ws->ssl != nullptr && SSL_pending(ws->ssl) > 0) { return 1; }
+    if (ws->ssl != nullptr) {
+        if (SSL_pending(ws->ssl) > 0) { return 1; }
+    }
     // poll(2) is NOT resumed by SA_RESTART (see the note on
     // aiml_sys_catch_signals): every signal in the process came out here as -1,
     // and the mirror threw away a healthy peer for it (spec/44_5 §8).

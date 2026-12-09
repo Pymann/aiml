@@ -343,7 +343,9 @@ static bool wal_write_all(int32_t fd, const void* data, size_t n) {
 // half a record and takes the bytes after it for the next one.
 static bool wal_append_record(int32_t fd, const std::string& rec, const char* what) {
     const off_t start = lseek(fd, 0, SEEK_END);
-    if (start >= 0 && wal_write_all(fd, rec.data(), rec.size())) { return true; }
+    if (start >= 0) {
+        if (wal_write_all(fd, rec.data(), rec.size())) { return true; }
+    }
     const int32_t err = errno;
     if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
     fprintf(stderr, "[db] %s: cannot write the log record: %s\n", what, strerror(err));
@@ -1824,7 +1826,9 @@ static bool kv_idx_write_items(
     auto spuel = [&](bool erzwingen) {
         if (!ok) { return; }
         if (!erzwingen && buf.size() < (1U << 20)) { return; }
-        if (!buf.empty() && write(fd, buf.data(), buf.size()) != static_cast<ssize_t>(buf.size())) { ok = false; }
+        if (!buf.empty()) {
+            if (write(fd, buf.data(), buf.size()) != static_cast<ssize_t>(buf.size())) { ok = false; }
+        }
         buf.clear();
     };
     uint32_t key_off = 0;
@@ -3050,7 +3054,9 @@ static void vec_wal_replay(AimlVecStore* vs) {
         const uint32_t id_len = tag & ~VEC_WAL_DELETE;
         if (id_len > 1024 * 1024) { break; } // sanity limit
         std::string id(id_len, '\0');
-        if (id_len > 0 && static_cast<uint32_t>(read(vs->wal_fd, id.data(), id_len)) != id_len) { break; }
+        if (id_len > 0) {
+            if (static_cast<uint32_t>(read(vs->wal_fd, id.data(), id_len)) != id_len) { break; }
+        }
         if (del) { static_cast<void>(vec_mem_delete(vs, id)); continue; }
         if (read(vs->wal_fd, buf.data(), emb_bytes) != static_cast<ssize_t>(emb_bytes)) { break; }
         vec_mem_set(vs, id, buf.data());
@@ -3360,7 +3366,9 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
         if (aiml_db_store_is_active(store_ptr, slot) == 0) { continue; }
         void* const ptr = aiml_db_store_get(store_ptr, slot);
         if (ptr == nullptr) { continue; }
-        if (pred != nullptr && pred(ptr) == 0) { continue; }
+        if (pred != nullptr) {
+            if (pred(ptr) == 0) { continue; }
+        }
         matches.push_back(ptr);
     }
 
@@ -3810,7 +3818,9 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         auto spuel = [&](bool erzwingen) {
             if (!ok) { return; }
             if (!erzwingen && buf.size() < (1U << 20)) { return; }
-            if (!buf.empty() && write(fd, buf.data(), buf.size()) != static_cast<ssize_t>(buf.size())) { ok = false; }
+            if (!buf.empty()) {
+                if (write(fd, buf.data(), buf.size()) != static_cast<ssize_t>(buf.size())) { ok = false; }
+            }
             buf.clear();
         };
         auto roh = [&](const void* p, size_t n) { buf.append(static_cast<const char*>(p), n); spuel(false); };

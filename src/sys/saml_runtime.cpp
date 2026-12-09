@@ -506,7 +506,9 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
         sawRestriction = true;
         bool thisOk = false;
         for (xmlNodePtr au = ar->children; au != nullptr; au = au->next) {
-            if (is_el(au, NS_A, "Audience") && text(au) == sp_entity_id) { thisOk = true; }
+            if (is_el(au, NS_A, "Audience")) {
+                if (text(au) == sp_entity_id) { thisOk = true; }
+            }
         }
         audienceOk = thisOk;                        // every restriction must admit us
         if (!thisOk) { break; }
@@ -523,7 +525,9 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
         if (attr(sc, "Method") != "urn:oasis:names:tc:SAML:2.0:cm:bearer") { continue; }
         const xmlNodePtr scd = child(sc, NS_A, "SubjectConfirmationData");
         if (scd == nullptr) { continue; }
-        if (has_attr(scd, "Recipient") && attr(scd, "Recipient") != acs) { continue; }
+        if (has_attr(scd, "Recipient")) {
+            if (attr(scd, "Recipient") != acs) { continue; }
+        }
         if (has_attr(scd, "NotOnOrAfter")) {
             const long long na = parse_time(attr(scd, "NotOnOrAfter"));
             if (na < 0 || now - skew >= na) { continue; }
