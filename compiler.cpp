@@ -2836,6 +2836,12 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_new_request_id", jitSymbolAddress(&aiml_saml_new_request_id));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_verify_response", jitSymbolAddress(&aiml_saml_verify_response));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_saml_set_clock_skew", jitSymbolAddress(&aiml_saml_set_clock_skew));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_new_key", jitSymbolAddress(&aiml_x509_new_key));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_csr", jitSymbolAddress(&aiml_x509_csr));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_new_ca", jitSymbolAddress(&aiml_x509_new_ca));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_sign_csr", jitSymbolAddress(&aiml_x509_sign_csr));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_info", jitSymbolAddress(&aiml_x509_info));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_x509_peer_map", jitSymbolAddress(&aiml_x509_peer_map));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_io_write_file_buf", jitSymbolAddress(&aiml_io_write_file_buf));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_io_append_from",    jitSymbolAddress(&aiml_io_append_from));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_io_list_dir_fill",  jitSymbolAddress(&aiml_io_list_dir_fill));

@@ -79,6 +79,21 @@ extern "C" int32_t aiml_tls_require_client_cert(void* ssl_ctx, const char* ca_pa
     return 0;
 }
 
+extern "C" int32_t aiml_tls_request_client_cert(void* ssl_ctx, const char* ca_path) {
+    SSL_CTX* const ctx = static_cast<SSL_CTX*>(ssl_ctx);
+    if (ctx == nullptr || ca_path == nullptr || *ca_path == 0) { return -1; }
+    if (SSL_CTX_load_verify_locations(ctx, ca_path, nullptr) != 1) { return -1; }
+    // The client CA names go into the CertificateRequest, so a client holding
+    // several certificates (curl, browsers) picks the one this server takes.
+    STACK_OF(X509_NAME)* const names = SSL_load_client_CA_file(ca_path);
+    if (names != nullptr) { SSL_CTX_set_client_CA_list(ctx, names); }
+    // Once require_client_cert has made a cert mandatory, it stays mandatory.
+    if ((SSL_CTX_get_verify_mode(ctx) & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) == 0) {
+        SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
+    }
+    return 0;
+}
+
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 extern "C" void* aiml_tls_socket(void) {

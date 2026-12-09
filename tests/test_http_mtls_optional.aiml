@@ -1,0 +1,88 @@
+# SPEC: 32_2_network_http_s,32_network
+# Expected exit code: 0
+# Optional mutual TLS (spec/32_2 §3.11): srv.request_client_cert(ca) asks for a client
+# certificate but does not demand one.  A client with a cert signed by that CA reaches
+# the handler with req.peer_cert() filled in; a client without one reaches it with an
+# empty map; a client whose cert comes from another CA fails the handshake.
+
+- def:
+    name: handle_root
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - decl: [peer, map<string:string>, { call: [req.peer_cert] }]
+      - decl: [who, string, "none"]
+      - if:
+          condition: { gt: [{ call: [peer.has, "serial"] }, 0] }
+          then:
+            - set: [who, "cn=${{ call: [peer.get, \"cn\"] }} issuer=${{ call: [peer.get, \"issuer_cn\"] }}"]
+      - set: [resp.status, 200]
+      - set: [resp.body, "who:${who}:end"]
+      - call: [resp.send]
+
+- def:
+    name: has
+    args: [[hay, string], [needle, string]]
+    return: i32
+    body:
+      - decl: [pos, i32, { call: [hay.index_of, needle] }]
+      - if: { condition: { lt: [pos, 0] }, then: [{ return: 0 }] }
+      - return: 1
+
+# One GET over TLS, optionally with a client cert; returns what came back ("" on failure).
+- def:
+    name: fetch
+    args: [[cert, string], [key, string]]
+    return: string
+    body:
+      - decl: [sock, tls_socket_handle, { call: [tls.socket] }]
+      - call: [tls.set_verify, sock, "none"]
+      - if:
+          condition: { gt: [cert.len, 0] }
+          then:
+            - call: [tls.set_cert, sock, cert, key]
+      - decl: [conn_rc, i32, { call: [tls.connect, sock, "127.0.0.1", 23452] }]
+      - if:
+          condition: { neq: [conn_rc, 0] }
+          then:
+            - call: [tls.close, sock]
+            - return: [""]
+      - call: [tls.send_string, sock, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"]
+      - decl: [first, string, { call: [tls.recv_string, sock, 512] }]
+      - decl: [more, string, { call: [tls.recv_string, sock, 512] }]
+      - call: [tls.close, sock]
+      - return: ["${first}${more}"]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [srv, http_server_handle]
+      - set: [srv, { call: [http.server_tls, "127.0.0.1", 23452, "tests/tls_certs/server.crt", "tests/tls_certs/server.key"] }]
+      - decl: [fail, i32, 0]
+      - decl: [rc_ca, i32, { call: [srv.request_client_cert, "tests/tls_certs/ca.crt"] }]
+      - if: { condition: { neq: [rc_ca, 0] }, then: [{ print: ["FAIL request_client_cert rc=${rc_ca}"] }, { set: [fail, { +: [fail, 1] }] }] }
+      - call: [srv.set_timeout, 2]
+      - call: [srv.route, "GET", "/", handle_root]
+      - decl: [thr, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 300]
+
+      # 1. with a cert of the CA: the handler sees it
+      - decl: [with_cert, string, { call: [fetch, "tests/tls_certs/client.crt", "tests/tls_certs/client.key"] }]
+      - if: { condition: { eq: [{ call: [has, with_cert, "who:cn=aiml-test-client issuer=AIML-Test-CA:end"] }, 0] }, then: [{ print: ["FAIL cert client: ${with_cert}"] }, { set: [fail, { +: [fail, 1] }] }] }
+
+      # 2. without a cert: still served, the map is empty
+      - decl: [no_cert, string, { call: [fetch, "", ""] }]
+      - if: { condition: { eq: [{ call: [has, no_cert, "who:none:end"] }, 0] }, then: [{ print: ["FAIL no-cert client: ${no_cert}"] }, { set: [fail, { +: [fail, 1] }] }] }
+
+      # 3. a client cert from another CA: never a valid answer
+      - decl: [foreign, string, { call: [fetch, "tests/tls_certs/foreign_client.crt", "tests/tls_certs/foreign_client.key"] }]
+      - if: { condition: { eq: [{ call: [has, foreign, "who:"] }, 1] }, then: [{ print: ["FAIL foreign-CA client was served: ${foreign}"] }, { set: [fail, { +: [fail, 1] }] }] }
+
+      # a bad CA path is -1, on a plain server too
+      - decl: [rc_bad, i32, { call: [srv.request_client_cert, "tests/tls_certs/does_not_exist.crt"] }]
+      - if: { condition: { eq: [rc_bad, 0] }, then: [{ print: ["FAIL bad-CA path should have failed"] }, { set: [fail, { +: [fail, 1] }] }] }
+      - call: [srv.stop]
+
+      - if: { condition: { neq: [fail, 0] }, then: [{ print: ["FAILED: ${fail}"] }, { call: [sys.exit, 1] }] }
+      - print: ["PASS http_mtls_optional: cert seen, no-cert served, foreign CA refused"]
+      - return: 0

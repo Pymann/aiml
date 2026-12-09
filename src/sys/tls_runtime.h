@@ -16,6 +16,10 @@ void    aiml_tls_harden_server_ctx(void* ssl_ctx);
 // Enable mutual-TLS: require + verify a client cert against the CA bundle PEM at
 // ca_path. Returns 0 on success, -1 if the CA bundle cannot be loaded.
 int32_t     aiml_tls_require_client_cert(void* ssl_ctx, const char* ca_path);
+// Optional mutual TLS: ask for a client cert and verify one that is presented against
+// the CA bundle at ca_path, but let a client without a cert complete the handshake.
+// A presented cert that does not verify still fails the handshake.  0 ok, -1 on error.
+int32_t     aiml_tls_request_client_cert(void* ssl_ctx, const char* ca_path);
 
 // ── Config (call before connect/bind) ────────────────────────────────────────
 // cert_path + key_path: PEM files (server or client cert)
