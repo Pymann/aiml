@@ -2,6 +2,7 @@
 #include "string_runtime.h"
 #include "mem_diff_runtime.h"   // AIML_MEM_DIFF leaf-allocation tracking (no-op when disabled)
 #include "log_runtime.h"        // AIML_MODEL_TRACE diagnostic ring (no-op when disabled)
+#include "checked_alloc.h"     // aiml_xrealloc / aiml_alloc_failed for aiml_list_push_str_copy
 #include <cstring>
 #include <cstdlib>
 #include <cctype>
@@ -726,20 +727,20 @@ extern "C" char* aiml_str_replace(const char* s, const char* old_str, const char
 
 // ── runtime-built list<string> ───────────────────────────────────────────────
 // One growth path for fill functions (regex, glob): an owned copy per element.
-extern "C" int32_t aiml_list_push_str_copy(void* list_ptr, const char* s, size_t len) {
+// Out of memory aborts like every other runtime allocation (checked_alloc.h),
+// so there is no result to check; a null list is a no-op.
+extern "C" void aiml_list_push_str_copy(void* list_ptr, const char* s, size_t len) {
     AimlListRaw* const list = static_cast<AimlListRaw*>(list_ptr);
-    if (list == nullptr) { return -1; }
+    if (list == nullptr) { return; }
     if (list->size >= list->capacity) {
         const int32_t cap = list->capacity > 0 ? list->capacity * 2 : 8;
-        void** const data = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
-        if (data == nullptr) { return -1; }
-        list->data = data;
+        list->data = static_cast<void**>(aiml_xrealloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
         list->capacity = cap;
     }
-    char* const copy = aiml_str_ndup(s != nullptr ? s : "", s != nullptr ? len : 0);
-    if (copy == nullptr) { return -1; }
+    const size_t n = (s != nullptr) ? len : 0;
+    char* const copy = aiml_str_ndup(s != nullptr ? s : "", n);
+    if (copy == nullptr) { aiml_alloc_failed(n + 1); }
     list->data[list->size] = copy; ++list->size;
-    return 0;
 }
 
 // spec/10: the message of an IndexOutOfBoundsException ("index 5 of 1"), managed.
