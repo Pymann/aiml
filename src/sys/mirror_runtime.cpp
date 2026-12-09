@@ -314,6 +314,7 @@ static ParsedUrl mirror_parse_url(const char* url) {
 
 static int32_t tcp_set_nonblocking(int32_t fd) {
     const int32_t fl = fcntl(fd, F_GETFL, 0);
+    if (fl < 0) { return -1; }
     return fcntl(fd, F_SETFL, fl | O_NONBLOCK);
 }
 
@@ -874,7 +875,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         struct sockaddr_storage addr{}; socklen_t len = sizeof(addr);
         const int32_t client_fd = accept4(srv_fd, reinterpret_cast<struct sockaddr*>(&addr), &len, SOCK_CLOEXEC);
         if (client_fd < 0) { return; }
-        tcp_set_nonblocking(client_fd);
+        if (tcp_set_nonblocking(client_fd) != 0) { static_cast<void>(close(client_fd)); return; }
 
         auto* const peer = new AimlMirrorPeer();
         peer->transport.type   = MT_TCP;
@@ -1116,7 +1117,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
             freeaddrinfo(res);
         }
         if (srv < 0) { delete s; return nullptr; }
-        tcp_set_nonblocking(srv);
+        if (tcp_set_nonblocking(srv) != 0) { static_cast<void>(close(srv)); delete s; return nullptr; }
         s->listener.type   = MT_TCP;
         s->listener.tcp_fd = srv;
     } else {
@@ -1200,7 +1201,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
         for (struct addrinfo* ai = res; ai != nullptr && fd < 0; ai = ai->ai_next) {
             int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (cand < 0) { continue; }
-            tcp_set_nonblocking(cand);
+            if (tcp_set_nonblocking(cand) != 0) { static_cast<void>(close(cand)); continue; }
             if (connect(cand, ai->ai_addr, ai->ai_addrlen) != 0 && errno != EINPROGRESS) {
                 static_cast<void>(close(cand)); continue;
             }

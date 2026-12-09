@@ -141,7 +141,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
         static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
         static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
         static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
-        execl("/bin/sh", "sh", "-c", cmd, static_cast<char*>(nullptr));
+        static_cast<void>(execl("/bin/sh", "sh", "-c", cmd, static_cast<char*>(nullptr)));
         _exit(127);
     }
     static_cast<void>(close(in_p[0])); static_cast<void>(close(out_p[1])); static_cast<void>(close(err_p[1]));
@@ -572,7 +572,14 @@ extern "C" void* aiml_ssh_test_serve_async(void* s) {
     if (srv == nullptr) { return nullptr; }
     srv->running = 1;
     ThreadHandle* const h = static_cast<ThreadHandle*>(calloc(1, sizeof(ThreadHandle)));
-    pthread_create(&srv->tid, nullptr, serve_loop, srv);
+    if (pthread_create(&srv->tid, nullptr, serve_loop, srv) != 0) {
+        // No thread: the handle counts as detached, so a join raises
+        // InvalidThreadStateException instead of joining thread id 0.
+        static_cast<void>(fprintf(stderr, "[aiml] ssh: cannot start the test server thread\n"));
+        srv->running = 0;
+        if (h != nullptr) { h->detached = 1; }
+        return h;
+    }
     if (h != nullptr) { h->tid = static_cast<int64_t>(srv->tid); }
     return h;
 }

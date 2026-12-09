@@ -231,15 +231,16 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     }
 
     posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
+    if (posix_spawn_file_actions_init(&fa) != 0) { return 127; }
+    int32_t setup = 0;   // the first failed file action; posix_spawn then is not called
     int32_t fds[2] = {-1, -1};
     if (out != nullptr) {
         if (pipe(fds) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
-        posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
-        posix_spawn_file_actions_addclose(&fa, fds[0]);
-        posix_spawn_file_actions_addclose(&fa, fds[1]);
+        setup |= posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+        setup |= posix_spawn_file_actions_addclose(&fa, fds[0]);
+        setup |= posix_spawn_file_actions_addclose(&fa, fds[1]);
     }
-    if (quiet) { posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0); }
+    if (quiet) { setup |= posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0); }
     std::string oldCwd;
     // posix_spawn_file_actions_addchdir_np is glibc ≥ 2.29; cwd is only used for
     // one-off steps (apt-get, git, setup commands), never from several threads.
@@ -249,7 +250,7 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
         if (chdir(cwd.c_str()) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
     }
     pid_t pid = 0;
-    const int32_t rc = posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
+    const int32_t rc = setup != 0 ? setup : posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
     if (!oldCwd.empty() && chdir(oldCwd.c_str()) != 0) {}
     static_cast<void>(posix_spawn_file_actions_destroy(&fa));
     if (out != nullptr) { static_cast<void>(close(fds[1])); }

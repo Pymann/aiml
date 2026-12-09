@@ -249,7 +249,7 @@ static std::string storage_file_path() {
     }
     base += "/aiml";
     /* mkdir -p the directory; ignore errors (probably already exists). */
-    mkdir(base.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));
+    static_cast<void>(mkdir(base.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)));
     return base + "/storage.json";
 }
 

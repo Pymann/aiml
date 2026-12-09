@@ -209,7 +209,7 @@ extern "C" void aiml_zim_cache(int64_t clusters) {
     char buf[32]{};
     snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(clusters));
 #if !defined(__wasm__) && !defined(__EMSCRIPTEN__)
-    setenv("ZIM_CLUSTERCACHE", buf, 1);
+    static_cast<void>(setenv("ZIM_CLUSTERCACHE", buf, 1));   // a cache size hint only
 #endif
     const AimlZimApi* const api = module_api();
     if (api != nullptr) { api->cache(clusters); }

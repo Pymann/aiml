@@ -26,8 +26,9 @@ namespace {
 static std::once_flag g_ssl_init;
 
 static void ssl_global_init() {
-    OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS |
-                     OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr);
+    // Only the error strings; without them OpenSSL errors are reported by number.
+    static_cast<void>(OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS |
+                                       OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr));
 }
 
 // ── Internal struct ───────────────────────────────────────────────────────────
@@ -62,9 +63,9 @@ extern "C" void aiml_tls_harden_server_ctx(void* ssl_ctx) {
     SSL_CTX* const ctx = static_cast<SSL_CTX*>(ssl_ctx);
     if (ctx == nullptr) { return; }
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
-    SSL_CTX_set_options(ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 |
+    static_cast<void>(SSL_CTX_set_options(ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 |
                              SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1 |
-                             SSL_OP_NO_COMPRESSION | SSL_OP_CIPHER_SERVER_PREFERENCE);
+                             SSL_OP_NO_COMPRESSION | SSL_OP_CIPHER_SERVER_PREFERENCE));
 }
 
 // Enable mutual-TLS on a server SSL_CTX: require a client certificate and verify
@@ -88,8 +89,8 @@ extern "C" void* aiml_tls_socket(void) {
 
     // Default: verify peer (server cert)
     SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
-    // Load system CA store
-    SSL_CTX_set_default_verify_paths(ctx);
+    // Load system CA store; without it the peer certificate fails to verify
+    static_cast<void>(SSL_CTX_set_default_verify_paths(ctx));
 
     const int32_t fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {

@@ -196,14 +196,14 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
         for (const std::string& kv : envAdd) {
             const size_t eq = kv.find('=');
             if (eq != std::string::npos) {
-                setenv(kv.substr(0, eq).c_str(), kv.substr(eq + 1).c_str(), 1);
+                if (setenv(kv.substr(0, eq).c_str(), kv.substr(eq + 1).c_str(), 1) != 0) { _exit(127); }
             }
         }
         std::vector<char*> argv;
         argv.reserve(args.size() + 1);
         for (const std::string& a : args) { argv.push_back(const_cast<char*>(a.c_str())); }
         argv.push_back(nullptr);
-        execvp(argv[0], argv.data());
+        static_cast<void>(execvp(argv[0], argv.data()));
         _exit(127);
     }
     if (out != nullptr) {
@@ -2828,7 +2828,8 @@ int32_t command(int32_t argc, char** argv) {
     }
     if (verb == "cdb") {                                   // spec/68 §13: compile_commands.json
         if (all || !name.empty() || !sub.empty()) { return usage(); }
-        setenv("AIML_VENV", root.c_str(), 1);              // so $AIML_VENV in a config resolves
+        // so $AIML_VENV in a config resolves; without it an unresolved variable is reported there
+        static_cast<void>(setenv("AIML_VENV", root.c_str(), 1));
         std::vector<std::string> configs = configArgs;
         if (configs.empty()) { configs.push_back("exodus.json"); }
         return aiml::build::compileCommands(configs, outputArg.empty() ? "compile_commands.json" : outputArg);

@@ -116,11 +116,11 @@ void collect_tree(pid_t root, std::vector<pid_t>& out, int32_t depth = 0) {
 int32_t kill_tree(pid_t root) {
     std::vector<pid_t> all;
     collect_tree(root, all);
-    for (pid_t p : all) { ::kill(p, SIGSTOP); }
+    for (pid_t p : all) { static_cast<void>(::kill(p, SIGSTOP)); }
     std::vector<pid_t> again;               // what appeared meanwhile
     collect_tree(root, again);
     for (pid_t p : again) {
-        if (std::find(all.begin(), all.end(), p) == all.end()) { ::kill(p, SIGSTOP); all.push_back(p); }
+        if (std::find(all.begin(), all.end(), p) == all.end()) { static_cast<void>(::kill(p, SIGSTOP)); all.push_back(p); }
     }
     int32_t n = 0;
     for (pid_t p : all) { if (::kill(p, SIGKILL) == 0) { ++n; } }
@@ -402,7 +402,7 @@ bool restore_outputs(const std::string& manifest, const std::string& ws, const s
         fs::create_directories(dst.parent_path(), ec);
         fs::copy_file(store + "/blobs/" + sum, dst, fs::copy_options::overwrite_existing, ec);
         if (ec) { return false; }
-        ::chmod(dst.c_str(), mode);
+        if (::chmod(dst.c_str(), mode) != 0) { return false; }
     }
     return true;
 }
@@ -1095,7 +1095,8 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                 // F62-168: the tree goes back before any successor runs — outside
                 // the lock, so that other lanes are not held up by the copying.
                 if (hit && !hitOutputs.empty()) {
-                    aiml_io_mkdir_all(ws_here.c_str());
+                    // Without the directory the restore fails below and counts as a miss.
+                    static_cast<void>(aiml_io_mkdir_all(ws_here.c_str()));
                     if (!restore_outputs(hitOutputs, ws_here, store_root(*pp))) {
                         LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
                                     "': a file of its output tree is gone from the store — a miss, "
@@ -1130,7 +1131,10 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                     }
                     std::string ws = ws_root + "/" + pp->name + "/" +
                                      (btxt.empty() ? std::string("_") : btxt) + "/" + stg.name;
-                    aiml_io_mkdir_all(ws.c_str());
+                    if (aiml_io_mkdir_all(ws.c_str()) != 0) {
+                        LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
+                                    "': cannot create its workspace " + ws);
+                    }
 
                     for (int32_t attempt = 1; attempt <= st.retry; ++attempt) {
                         g_cur = CurStep{};
