@@ -436,14 +436,15 @@ extern "C" void* aiml_tensor_grad_view(void* tv) {
 }
 
 void aiml_tensor_free(void* tv) {
-    if (tv == nullptr) { return; }
-    auto* const t = static_cast<AimlTensor*>(tv);
-    g_all_tensors.erase(t);
-    // Arena data is freed in bulk by arena_reset — don't free individually
-    if (t->owns_data != 0 && t->data != nullptr && !arena_owns(t->data)) { free(t->data); }
-    if (t->shape != nullptr) { free(t->shape); }
-    if (t->grad != nullptr && !arena_owns(t->grad)) { free(t->grad); }
-    struct_free(t);
+    if (tv != nullptr) {
+        auto* const t = static_cast<AimlTensor*>(tv);
+        g_all_tensors.erase(t);
+        // Arena data is freed in bulk by arena_reset — don't free individually
+        if (t->owns_data != 0 && t->data != nullptr && !arena_owns(t->data)) { free(t->data); }
+        if (t->shape != nullptr) { free(t->shape); }
+        if (t->grad != nullptr && !arena_owns(t->grad)) { free(t->grad); }
+        struct_free(t);
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2247,17 +2248,18 @@ void* aiml_tensor_from_int_list_batch(const int32_t* ids, int32_t batch, int32_t
 // Scratch buffers — thread_local, forward-declared at top of file.
 
 static void mha_ensure_scratch(int32_t seq, int32_t embed) {
-    if (seq <= g_mha_max_seq && embed <= g_mha_max_embed) { return; }
-    const int32_t S = seq > g_mha_max_seq ? seq : g_mha_max_seq;
-    const int32_t E = embed > g_mha_max_embed ? embed : g_mha_max_embed;
-    g_mha_Q = static_cast<float*>(realloc(g_mha_Q, S * E * sizeof(float)));
-    g_mha_K = static_cast<float*>(realloc(g_mha_K, S * E * sizeof(float)));
-    g_mha_V = static_cast<float*>(realloc(g_mha_V, S * E * sizeof(float)));
-    g_mha_scores = static_cast<float*>(realloc(g_mha_scores, S * S * sizeof(float)));
-    g_mha_attn = static_cast<float*>(realloc(g_mha_attn, S * S * sizeof(float)));
-    g_mha_cat = static_cast<float*>(realloc(g_mha_cat, S * E * sizeof(float)));
-    g_mha_max_seq = S;
-    g_mha_max_embed = E;
+    if (!(seq <= g_mha_max_seq && embed <= g_mha_max_embed)) {
+        const int32_t S = seq > g_mha_max_seq ? seq : g_mha_max_seq;
+        const int32_t E = embed > g_mha_max_embed ? embed : g_mha_max_embed;
+        g_mha_Q = static_cast<float*>(realloc(g_mha_Q, S * E * sizeof(float)));
+        g_mha_K = static_cast<float*>(realloc(g_mha_K, S * E * sizeof(float)));
+        g_mha_V = static_cast<float*>(realloc(g_mha_V, S * E * sizeof(float)));
+        g_mha_scores = static_cast<float*>(realloc(g_mha_scores, S * S * sizeof(float)));
+        g_mha_attn = static_cast<float*>(realloc(g_mha_attn, S * S * sizeof(float)));
+        g_mha_cat = static_cast<float*>(realloc(g_mha_cat, S * E * sizeof(float)));
+        g_mha_max_seq = S;
+        g_mha_max_embed = E;
+    }
 }
 
 // Single-sequence MHA forward: x_row[S,E] → out_row[S,E] (writes to out->data + b*S*E)
@@ -2696,9 +2698,10 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
 // ── tensor.kv_evict: free in-memory map for a tensor store, keep WAL ──
 
 void aiml_tensor_kv_evict(const char* store_name) {
-    if (store_name == nullptr) { return; }
-    void* const kv = tensor_get_kv(store_name);
-    if (kv != nullptr) { aiml_db_kv_evict(kv); }
+    if (store_name != nullptr) {
+        void* const kv = tensor_get_kv(store_name);
+        if (kv != nullptr) { aiml_db_kv_evict(kv); }
+    }
 }
 
 // ── tensor.bind: zero-copy binding to DB KV blob ──────────────────────

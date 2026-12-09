@@ -35,8 +35,9 @@ void tok_push(AimlI32ListRaw* l, int32_t v) {
     l->data[l->size] = v; ++l->size;
 }
 void emit(AimlI32ListRaw* l, int32_t start, int32_t len, int32_t kind) {
-    if (len <= 0) { return; }
-    tok_push(l, start); tok_push(l, len); tok_push(l, kind);
+    if (!(len <= 0)) {
+        tok_push(l, start); tok_push(l, len); tok_push(l, kind);
+    }
 }
 
 enum YamlTokKind : int32_t {

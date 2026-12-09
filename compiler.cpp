@@ -1166,19 +1166,20 @@ static double phaseNowMs() {
 // ir/emit do not exist, so they are not reported either: a 0 would be a
 // claim about work that never ran.
 void AIMLCompiler::reportPhaseTimes() const {
-    if (!phaseTimes) { return; }
-    auto rec = [](const char* name, double ms) {
-        std::cerr << "phase\t" << name << '\t'
-                  << static_cast<long long>((ms + 0.5)) << '\n';
-    };
-    rec("parse", phaseParseMs);
-    rec("reparse", phaseReparseMs);
-    if (!parseOnly) {
-        rec("ir", phaseIrMs);
-        rec("emit", phaseEmitMs);
+    if (phaseTimes) {
+        auto rec = [](const char* name, double ms) {
+            std::cerr << "phase\t" << name << '\t'
+                      << static_cast<long long>((ms + 0.5)) << '\n';
+        };
+        rec("parse", phaseParseMs);
+        rec("reparse", phaseReparseMs);
+        if (!parseOnly) {
+            rec("ir", phaseIrMs);
+            rec("emit", phaseEmitMs);
+        }
+        rec("total", phaseTotalMs);
+        std::cerr.flush();
     }
-    rec("total", phaseTotalMs);
-    std::cerr.flush();
 }
 
 void AIMLCompiler::compile(const std::string& filename, const std::string& outputFilename) {

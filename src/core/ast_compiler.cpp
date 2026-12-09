@@ -3023,9 +3023,10 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
 // in the unit that defines the classgroup.  Validation (checkClassGroups) is
 // intentionally skipped here — the defining unit reports any wiring errors.
 void Compiler::synthesizeImportedGroups(Program* prog) {
-    if (prog == nullptr) { return; }
-    mergeGroupMethods(prog);
-    synthesizeClassGroups(prog);
+    if (prog != nullptr) {
+        mergeGroupMethods(prog);
+        synthesizeClassGroups(prog);
+    }
 }
 
 void Compiler::mergeGroupMethods(Program* prog) {

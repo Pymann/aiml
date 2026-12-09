@@ -98,15 +98,16 @@ struct StepWatch {
 thread_local std::shared_ptr<StepWatch> g_watch;
 
 void collect_tree(pid_t root, std::vector<pid_t>& out, int32_t depth = 0) {
-    if (root <= 0 || depth > 64) { return; }
-    out.push_back(root);
-    std::error_code ec;
-    const std::string taskDir = "/proc/" + std::to_string(root) + "/task";
-    for (auto it = std::filesystem::directory_iterator(taskDir, ec);
-         !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
-        std::ifstream in(it->path() / "children");
-        long kid{};
-        while (in >> kid) { collect_tree(static_cast<pid_t>(kid), out, depth + 1); }
+    if (!(root <= 0) && !(depth > 64)) {
+        out.push_back(root);
+        std::error_code ec;
+        const std::string taskDir = "/proc/" + std::to_string(root) + "/task";
+        for (auto it = std::filesystem::directory_iterator(taskDir, ec);
+             !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            std::ifstream in(it->path() / "children");
+            long kid{};
+            while (in >> kid) { collect_tree(static_cast<pid_t>(kid), out, depth + 1); }
+        }
     }
 }
 
@@ -486,22 +487,24 @@ void* aiml_stage_new(void) { return new PStage(); }
 void  aiml_stage_set_name(void* g, const char* n)     { if (g != nullptr && n != nullptr) { static_cast<PStage*>(g)->name = n; } }
 void  aiml_stage_set_runs_on(void* g, const char* l)  { if (g != nullptr && l != nullptr) { static_cast<PStage*>(g)->runs_on = l; } }
 void  aiml_stage_add_step(void* g, void* s) {
-    if (g == nullptr || s == nullptr) { return; }
-    static_cast<PStage*>(g)->steps.push_back(*static_cast<PStep*>(s));
+    if (g != nullptr && s != nullptr) {
+        static_cast<PStage*>(g)->steps.push_back(*static_cast<PStep*>(s));
+    }
 }
 
 void* aiml_pipeline_new(void) { return new PPipeline(); }
 void  aiml_pipeline_set_name(void* p, const char* n) { if (p != nullptr && n != nullptr) { static_cast<PPipeline*>(p)->name = n; } }
 
 void aiml_pipeline_add_param(void* p, const char* axis, const char* type, const void* values) {
-    if (p == nullptr || axis == nullptr || values == nullptr) { return; }
-    if (type != nullptr && *type != 0) { static_cast<PPipeline*>(p)->param_types[axis] = type; }
-    const auto* const lst = static_cast<const AimlStringList*>(values);
-    std::vector<std::string> vals;
-    for (int32_t i = 0; i < lst->size; ++i) {
-        if (lst->data[i] != nullptr) { vals.push_back(lst->data[i]); }
+    if (p != nullptr && axis != nullptr && values != nullptr) {
+        if (type != nullptr && *type != 0) { static_cast<PPipeline*>(p)->param_types[axis] = type; }
+        const auto* const lst = static_cast<const AimlStringList*>(values);
+        std::vector<std::string> vals;
+        for (int32_t i = 0; i < lst->size; ++i) {
+            if (lst->data[i] != nullptr) { vals.push_back(lst->data[i]); }
+        }
+        static_cast<PPipeline*>(p)->params.push_back({std::string(axis), vals});
     }
-    static_cast<PPipeline*>(p)->params.push_back({std::string(axis), vals});
 }
 
 // "arch=arm64,compiler=gcc" -> { arch: arm64, compiler: gcc }
@@ -572,8 +575,9 @@ void aiml_step_fail_pipeline(const char* msg) {
 }
 
 void aiml_pipeline_add_exclude(void* p, const char* partial) {
-    if (p == nullptr || partial == nullptr) { return; }
-    static_cast<PPipeline*>(p)->excludes.push_back(parse_partial(partial));
+    if (p != nullptr && partial != nullptr) {
+        static_cast<PPipeline*>(p)->excludes.push_back(parse_partial(partial));
+    }
 }
 
 // matches: does the partial binding apply to this lane?  Partial binding means:
@@ -593,8 +597,9 @@ static bool excluded(const std::vector<std::map<std::string, std::string>>& excl
 }
 
 void aiml_pipeline_add_stage(void* p, void* g) {
-    if (p == nullptr || g == nullptr) { return; }
-    static_cast<PPipeline*>(p)->stages.push_back(*static_cast<PStage*>(g));
+    if (p != nullptr && g != nullptr) {
+        static_cast<PPipeline*>(p)->stages.push_back(*static_cast<PStage*>(g));
+    }
 }
 
 int32_t aiml_pipeline_lane_count(void* p) {
@@ -625,10 +630,11 @@ void aiml_pipeline_release(void* p, const char* name) {
 // Resuming needs no state of its own (F62-56): only clear the
 // flag.  What is resumed is in the cache.
 void aiml_pipeline_resume(void* p) {
-    if (p == nullptr) { return; }
-    auto* const pp = static_cast<PPipeline*>(p);
-    pp->pause_wanted = false;
-    pp->lifecycle    = 0;
+    if (p != nullptr) {
+        auto* const pp = static_cast<PPipeline*>(p);
+        pp->pause_wanted = false;
+        pp->lifecycle    = 0;
+    }
 }
 int32_t aiml_pipeline_lifecycle(void* p) { return p != nullptr ? static_cast<PPipeline*>(p)->lifecycle : 0; }
 

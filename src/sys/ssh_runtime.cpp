@@ -89,30 +89,32 @@ bool trace_on() {
 }
 
 void note_err(AimlSshSession* sess) {
-    if (sess == nullptr || sess->s == nullptr) { return; }
-    const char* const m = ssh_get_error(sess->s);
-    sess->err = m != nullptr ? m : "";
+    if (sess != nullptr && !(sess->s == nullptr)) {
+        const char* const m = ssh_get_error(sess->s);
+        sess->err = m != nullptr ? m : "";
+    }
 }
 
 /* Reads what is available right now into the buffers.  timeout_ms applies per stream. */
 void pump(AimlSshChannel* ch, int32_t timeout_ms) {
-    if (ch == nullptr || ch->c == nullptr) { return; }
-    char buf[16384]{};
-    for (int32_t stream = 0; stream < 2; stream++) {
-        for (;;) {
-            int32_t avail = ssh_channel_poll_timeout(ch->c, stream == 0 ? timeout_ms : 0, stream);
-            if (avail == SSH_EOF) { ch->eof_seen = true; break; }
-            if (avail <= 0) { break; }
-            const int32_t want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
-            int32_t got = ssh_channel_read(ch->c, buf, static_cast<uint32_t>(want), stream);
-            if (got <= 0) { break; }
-            (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, static_cast<size_t>(got));
-            if (trace_on()) {
-                fprintf(stderr, "[ssh-cli] pump stream=%d got=%d\n", stream, got);
+    if (ch != nullptr && !(ch->c == nullptr)) {
+        char buf[16384]{};
+        for (int32_t stream = 0; stream < 2; stream++) {
+            for (;;) {
+                int32_t avail = ssh_channel_poll_timeout(ch->c, stream == 0 ? timeout_ms : 0, stream);
+                if (avail == SSH_EOF) { ch->eof_seen = true; break; }
+                if (avail <= 0) { break; }
+                const int32_t want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
+                int32_t got = ssh_channel_read(ch->c, buf, static_cast<uint32_t>(want), stream);
+                if (got <= 0) { break; }
+                (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, static_cast<size_t>(got));
+                if (trace_on()) {
+                    fprintf(stderr, "[ssh-cli] pump stream=%d got=%d\n", stream, got);
+                }
             }
         }
+        if (ssh_channel_is_eof(ch->c) != 0) { ch->eof_seen = true; }
     }
-    if (ssh_channel_is_eof(ch->c) != 0) { ch->eof_seen = true; }
 }
 
 std::string take(std::string& from, int32_t max_bytes) {
