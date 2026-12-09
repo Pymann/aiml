@@ -28,14 +28,18 @@ on:
         description: "Commit of Pymann/oculus to build (empty = the pinned one)"
         required: false
         default: ""
+      fix_rules:
+        description: "Print Oculus's automatic fixes as a diff to the log: 'default' or a rule list such as 109,44 (empty = no fixes)"
+        required: false
+        default: ""
 
 concurrency:
   group: oculus-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus main as of 2026-12-08: OC-0216 judges errno helpers at their call sites, OC-0237 counts names built by concatenation ("aiml_regex_" + name) as lookups.
-  OCULUS_PINNED_REF: a2d67057afc4ceb34d644870a0a62fd0026ca206
+  # Pymann/oculus main as of 2026-12-09: OC-0260/OC-0058 leave names written in #if-skipped code alone; --fix and --fix-dry-run.
+  OCULUS_PINNED_REF: 3bdd37ec2063611493ec9d91293a9acc6c6a60fe
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
 jobs:
@@ -253,6 +257,22 @@ jobs:
             echo "::warning::oculus exit $rc: some units were not checked, see oculus-stderr-*.txt in the artifact"
           fi
           echo "OCULUS_RC=$rc" >> "$GITHUB_ENV"
+
+      # On dispatch with fix_rules: the fixes Oculus would apply, as a unified diff
+      # without context lines (`git apply --unidiff-zero`), between two marker lines.
+      - name: Automatic fixes
+        if: ${{ inputs.fix_rules != '' }}
+        env:
+          FIX_RULES: ${{ inputs.fix_rules }}
+        run: |
+          set -u
+          sel=()
+          [ "$FIX_RULES" = default ] || sel=(--fix-rules "$FIX_RULES")
+          echo "=== oculus fix diff begin ==="
+          "$OCULUS" -p "$COMPDB_DIR" --source-root "$GITHUB_WORKSPACE" --jobs "$(nproc)" -k \
+              --fix-dry-run "${sel[@]}" 2> oculus-report/oculus-stderr-fix.txt || true
+          echo "=== oculus fix diff end ==="
+          tail -n 20 oculus-report/oculus-stderr-fix.txt
 
       - name: Summary
         if: ${{ always() && hashFiles('oculus-report/oculus-aiml.json') != '' }}
