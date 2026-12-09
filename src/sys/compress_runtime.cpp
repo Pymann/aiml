@@ -447,7 +447,9 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     // differs from its header leaves an archive that cannot be read back.
     bool failed = false;
     const auto put = [&](const void* data, size_t n) {
-        if (!failed && gzwrite(gz, data, static_cast<unsigned>(n)) != static_cast<int>(n)) { failed = true; }
+        if (!failed) {
+            if (gzwrite(gz, data, static_cast<unsigned>(n)) != static_cast<int>(n)) { failed = true; }
+        }
     };
 
     if (S_ISREG(src_stat.st_mode)) {

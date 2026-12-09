@@ -89,7 +89,9 @@ struct BorrowChecker {
         std::string key = n + "|" + std::to_string(line) + "|" + how;
         auto it = state.find(n);
         const bool bad = (it != state.end() && (it->second == St::Moved || it->second == St::Freed));
-        if (bad && !reported.insert(key).second) { return; }
+        if (bad) {
+            if (!reported.insert(key).second) { return; }
+        }
         if (it != state.end()) {
             if (it->second == St::Moved)
                 LOG_ERROR(loc(line) + "use-after-move: '" + n + "' was moved out and is used here ("

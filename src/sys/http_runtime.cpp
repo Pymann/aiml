@@ -702,7 +702,9 @@ static bool read_body(HttpConn& c, AimlHttpMap* headers, ClientBody& sink) {
             while (size > 0) {
                 const int32_t want = static_cast<int>(std::min<long long>(size, (long long)buf.size()));
                 const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
-                if (got > 0 && !sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
+                if (got > 0) {
+                    if (!sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
+                }
                 if (got < want) { return false; }
                 size -= got;
             }
@@ -715,7 +717,9 @@ static bool read_body(HttpConn& c, AimlHttpMap* headers, ClientBody& sink) {
         while (left > 0) {
             const int32_t want = static_cast<int>(std::min<long long>(left, (long long)buf.size()));
             const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
-            if (got > 0 && !sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
+            if (got > 0) {
+                if (!sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
+            }
             if (got < want) { return false; }
             left -= got;
         }
@@ -1130,13 +1134,17 @@ struct BodySink {
         file = fdopen(tfd, "wb");
         if (file == nullptr) { static_cast<void>(::close(tfd)); static_cast<void>(unlink(buf.data())); failed = true; return false; }
         path = buf.data();
-        if (!mem.empty() && fwrite(mem.data(), 1, mem.size(), file) != mem.size()) { failed = true; return false; }
+        if (!mem.empty()) {
+            if (fwrite(mem.data(), 1, mem.size(), file) != mem.size()) { failed = true; return false; }
+        }
         mem.clear(); mem.shrink_to_fit();
         return true;
     }
     bool add(const char* data, size_t n) {
         if (n == 0) { return true; }
-        if (file == nullptr && threshold > 0 && total + static_cast<long long>(n) > threshold && !spill()) { return false; }
+        if (file == nullptr && threshold > 0 && total + static_cast<long long>(n) > threshold) {
+            if (!spill()) { return false; }
+        }
         if (file != nullptr) { if (fwrite(data, 1, n, file) != n) { failed = true; return false; } }
         else { mem.append(data, n); }
         total += static_cast<long long>(n);
@@ -1747,7 +1755,9 @@ static std::string resolve_under(const std::string& root,
         candidate += index_file;
     }
     // Must be a regular file AND canonically inside the served root (symlink-safe).
-    if (is_regular_file(candidate) && path_within_root(root, candidate)) { return candidate; }
+    if (is_regular_file(candidate)) {
+        if (path_within_root(root, candidate)) { return candidate; }
+    }
     return std::string();
 }
 
