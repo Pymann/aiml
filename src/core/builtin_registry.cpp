@@ -5123,6 +5123,54 @@ void registerBuiltins(CompilerContext& ctx) {
                 {s(0), s(1), s(2), s(3), s(4)});
             return ctx.ir_gen->wrap(ctx.builder.CreateBitCast(raw, mapTy->getPointerTo(), "saml_result_map"));
         };
+
+        // ── x509 namespace (spec/67 §4a): short-lived client certificates ─────
+        // Strings are aiml-managed; the three map results use the saml layout.
+        auto& x509ns = ctx.namespaces["x509"];
+        auto x509Str = [](size_t i, CompilerContext& c, const std::vector<IRValue*>& args) -> llvm::Value* {
+            return args.size() > i ? static_cast<llvm::Value*>(c.ir_gen->unwrap(args[i]))
+                                   : static_cast<llvm::Value*>(c.builder.CreateGlobalString(""));
+        };
+        auto x509Map = [](CompilerContext& c, llvm::Value* raw) -> IRValue* {
+            llvm::Type* i8p = c.builder.getInt8Ty()->getPointerTo();
+            llvm::StructType* mapTy = llvm::StructType::get(c.context, {
+                c.builder.getInt32Ty(), c.builder.getInt32Ty(), i8p, i8p->getPointerTo(), i8p->getPointerTo() });
+            return c.ir_gen->wrap(c.builder.CreateBitCast(raw, mapTy->getPointerTo(), "x509_result_map"));
+        };
+        x509ns.builtinFuncs["new_key"] = [trackStr](CompilerContext& ctx, const std::vector<IRValue*>&) -> IRValue* {
+            llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            return trackStr(ctx, ctx.builder.CreateCall(ctx.getFunction("aiml_x509_new_key", i8p, {}), {}));
+        };
+        x509ns.builtinFuncs["csr"] = [trackStr, x509Str](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            return trackStr(ctx, ctx.builder.CreateCall(ctx.getFunction("aiml_x509_csr", i8p, {i8p, i8p}),
+                {x509Str(0, ctx, args), x509Str(1, ctx, args)}));
+        };
+        x509ns.builtinFuncs["new_ca"] = [x509Str, x509Map](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            llvm::Type* i32 = ctx.builder.getInt32Ty();
+            llvm::Value* days = args.size() > 1
+                ? ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])), i32)
+                : static_cast<llvm::Value*>(ctx.builder.getInt32(365));
+            return x509Map(ctx, ctx.builder.CreateCall(ctx.getFunction("aiml_x509_new_ca", i8p, {i8p, i32}),
+                {x509Str(0, ctx, args), days}));
+        };
+        x509ns.builtinFuncs["sign_csr"] = [x509Str, x509Map](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            llvm::Type* i64 = ctx.builder.getInt64Ty();
+            llvm::Value* ttl = args.size() > 5
+                ? ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[5])), i64)
+                : static_cast<llvm::Value*>(ctx.builder.getInt64(600));
+            return x509Map(ctx, ctx.builder.CreateCall(
+                ctx.getFunction("aiml_x509_sign_csr", i8p, {i8p, i8p, i8p, i8p, i8p, i64}),
+                {x509Str(0, ctx, args), x509Str(1, ctx, args), x509Str(2, ctx, args),
+                 x509Str(3, ctx, args), x509Str(4, ctx, args), ttl}));
+        };
+        x509ns.builtinFuncs["info"] = [x509Str, x509Map](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            return x509Map(ctx, ctx.builder.CreateCall(ctx.getFunction("aiml_x509_info", i8p, {i8p}),
+                {x509Str(0, ctx, args)}));
+        };
     }
 
     // ── spec/23 §5.8: working directory, environment, files (src/sys/os_runtime.cpp) ──
@@ -6432,6 +6480,18 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* r = ctx.builder.CreateCall(fn, {base, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a0))});
                 return ctx.ir_gen->wrap(r);
             };
+            // srv.request_client_cert(ca_path) — optional mTLS: a client MAY present a
+            // cert; one it presents must verify against the CA bundle. i32 (0 ok, -1 error).
+            ci.builtinMethods["request_client_cert"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Function* fn = ctx.module().getFunction("aiml_http_server_request_client_cert");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i32, {i8p, i8p}, false), llvm::Function::ExternalLinkage, "aiml_http_server_request_client_cert", ctx.module()); }
+                if (call == nullptr || call->args.empty()) { return nullptr; }
+                IRValue* a0 = evalExpr(call->args[0].get());
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a0))});
+                return ctx.ir_gen->wrap(r);
+            };
             // srv.filesystem(prefix, dirs, opts) — serve static files
             ci.builtinMethods["filesystem"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
                 llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -6852,6 +6912,15 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_client_ip");
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p}, false), llvm::Function::ExternalLinkage, "aiml_http_req_client_ip", ctx.module()); }
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base}));
+            };
+            // req.peer_cert() — the verified client certificate (spec/32_2 §3.11) as a
+            // map<string:string> (x509.info keys + "pem"); empty without one.
+            ci.builtinMethods["peer_cert"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::StructType* mapTy = llvm::StructType::get(ctx.context, {
+                    ctx.builder.getInt32Ty(), ctx.builder.getInt32Ty(), i8p, i8p->getPointerTo(), i8p->getPointerTo() });
+                llvm::Value* raw = ctx.builder.CreateCall(ctx.getFunction("aiml_http_req_peer_cert", i8p, {i8p}), {base});
+                return ctx.ir_gen->wrap(ctx.builder.CreateBitCast(raw, mapTy->getPointerTo(), "peer_cert_map"));
             };
             ctx.classes["http_request_handle"] = std::move(ci);
         }

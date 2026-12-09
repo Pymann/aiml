@@ -11,6 +11,7 @@ deterministically, without generating keys at test time.
 | `client.crt`, `client.key` | client certificate `CN=aiml-test-client`, signed by the test CA (for mTLS) |
 | `server_ip.crt`, `server_ip.key` | server cert signed by the test CA, `subjectAltName = DNS:localhost, IP:127.0.0.1` — the **verified** client paths (no `tls_insecure`) need a SAN, and an IP literal in a URL is matched against the `IP:` entry |
 | `server_dns.crt`, `server_dns.key` | the same, but `subjectAltName = DNS:localhost` only — the counter-example: reaching it by IP must be refused |
+| `foreign_client.crt`, `foreign_client.key` | self-signed client certificate `CN=aiml-test-foreign-client`, P-256, `extendedKeyUsage = clientAuth` — **not** under the test CA: the client an mTLS server must turn away (`tests/test_http_mtls_optional.aiml`) |
 
 `server.crt`, `ca.crt` and `client.crt` carry no extensions (no subjectAltName, no
 key usage); the two SAN certs above do, because that is what they are for.
@@ -19,6 +20,16 @@ Used by, among others, `tests/test_http_mtls.aiml`, `tests/test_mirror_wss.aiml`
 `tests/test_http_client_proxy.aiml` and `tests/test_http_tls_handshake_stall.aiml`.
 
 ## Regenerating
+
+`foreign_client`:
+
+```bash
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+    -subj "/CN=aiml-test-foreign-client" -keyout foreign_client.key -out foreign_client.crt \
+    -addext "extendedKeyUsage=clientAuth" -addext "basicConstraints=critical,CA:FALSE"
+```
+
+The others:
 
 ```bash
 cd tests/tls_certs

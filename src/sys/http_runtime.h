@@ -75,6 +75,9 @@ typedef struct AimlHttpRequest {
     int64_t      body_len;     /* exact byte length of body (binary-safe; body may contain NULs) */
     char*        body_path;    /* spooled body: temp file holding the body (srv.set_spool), else NULL.
                                 * Removed after the handler returns unless the handler moved it. */
+    char*        peer_cert_pem; /* server-side, TLS: the client certificate as PEM when one was
+                                 * presented AND verified against the server's client CA
+                                 * (srv.require_client_cert / srv.request_client_cert), else NULL */
 } AimlHttpRequest;
 
 /* ─── http_client_handle ──────────────────────────────────────── */
@@ -176,6 +179,7 @@ void* aiml_http_server_tls(const char* host, int32_t port,
 /* mTLS: require a client cert signed by the CA bundle at ca_path (PEM).
  * Server must be TLS. Returns 0 on success, -1 on error. */
 int32_t   aiml_http_server_require_client_cert(void* srv_ptr, const char* ca_path);
+int32_t   aiml_http_server_request_client_cert(void* srv_ptr, const char* ca_path);
 
 /* ══════════════════════════════════════════════════════════════
  * http_server_handle API
@@ -273,6 +277,7 @@ extern "C" {
 #endif
 /* Entry points of http_runtime.cpp that compiled AIML code calls by name. */
 char* aiml_http_req_client_ip(void* req_ptr);
+void* aiml_http_req_peer_cert(void* req_ptr);   /* map<string:string>, empty without a verified client cert */
 void aiml_http_server_set_timeout(void* srv_ptr, int32_t secs);
 void aiml_http_server_set_max_connections(void* srv_ptr, int32_t n);
 void aiml_http_server_set_rate_limit(void* srv_ptr, int32_t max_per_window, int32_t window_secs);

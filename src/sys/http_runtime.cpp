@@ -24,6 +24,7 @@
 #include <openssl/x509v3.h>   // X509_CHECK_FLAG_* for strict hostname verification
 #include "ws_runtime.h"       // aiml_ws_client_insecure — shared client-TLS toggle
 #include <openssl/err.h>
+#include "identity_runtime.h"   // aiml_x509_pem_of / aiml_x509_peer_map (req.peer_cert)
 #include "tls_runtime.h"   // aiml_tls_harden_server_ctx / aiml_tls_require_client_cert (shared policy)
 #include <mutex>
 #include <atomic>
@@ -1404,6 +1405,7 @@ static void free_request(AimlHttpRequest* req) {
     aiml_http_map_free(req->req_headers);
     aiml_http_map_free(req->cookies);
     free(req->peer_ip);
+    free(req->peer_cert_pem);
     // A spooled body the handler did not move away is removed with the request.
     if (req->body_path != nullptr) { static_cast<void>(unlink(req->body_path)); free(req->body_path); }
     free(req);
@@ -1625,6 +1627,14 @@ extern "C" char* aiml_http_req_client_ip(void* req_ptr) {
     AimlHttpRequest* const req = static_cast<AimlHttpRequest*>(req_ptr);
     if (req == nullptr || req->peer_ip == nullptr) { return aiml_str_dup(""); }
     return aiml_str_dup(req->peer_ip);
+}
+
+// req.peer_cert() — the verified client certificate as a map (x509.info keys plus
+// "pem"), or an empty map when the client presented none (spec/32_2 §3.11).
+extern "C" void* aiml_http_req_peer_cert(void* req_ptr) {
+    AimlHttpRequest* const req = static_cast<AimlHttpRequest*>(req_ptr);
+    const char* const pem = (req != nullptr) ? req->peer_cert_pem : nullptr;
+    return aiml_x509_peer_map(pem);
 }
 
 /* ────────────────────────────────────────────────────────────────
@@ -2057,6 +2067,17 @@ static void* handle_connection(void* arg) {
     // trust a spoofable X-Forwarded-For header. struct in_addr wants network order.
     req->peer_ip = xstrdup(peer_ip.c_str());
 
+    // The client certificate, only when the handshake verified it against the
+    // server's client CA (spec/32_2 §3.11).  Without a client CA configured
+    // OpenSSL does not ask for one, so there is nothing here.
+    if (ssl != nullptr && SSL_get_verify_result(ssl) == X509_V_OK) {
+        X509* const pc = SSL_get1_peer_certificate(ssl);
+        if (pc != nullptr) {
+            req->peer_cert_pem = aiml_x509_pem_of(pc);
+            X509_free(pc);
+        }
+    }
+
     // TLS on the plain listener (see parse_http_request): just close.
     if (req->reject_status == -1) {
         if (ssl != nullptr) { static_cast<void>(SSL_shutdown(ssl)); SSL_free(ssl); }
@@ -2372,6 +2393,12 @@ extern "C" int32_t aiml_http_server_require_client_cert(void* srv_ptr, const cha
     AimlHttpServer* const s = static_cast<AimlHttpServer*>(srv_ptr);
     if (s == nullptr || s->ssl_ctx == nullptr) { return -1; }
     return aiml_tls_require_client_cert(s->ssl_ctx, ca_path);
+}
+
+extern "C" int32_t aiml_http_server_request_client_cert(void* srv_ptr, const char* ca_path) {
+    AimlHttpServer* const s = static_cast<AimlHttpServer*>(srv_ptr);
+    if (s == nullptr || s->ssl_ctx == nullptr) { return -1; }
+    return aiml_tls_request_client_cert(s->ssl_ctx, ca_path);
 }
 
 extern "C" void aiml_http_server_route(void* srv_ptr, const char* method,

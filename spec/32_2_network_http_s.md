@@ -532,6 +532,7 @@ null there, and a correct `- set: [body, req.body]` in the GET handler died with
 | `set_timeout` | `secs: i32`                                            | —                   | Request-read timeout in seconds (slowloris defence; default 15) |
 | `secure_headers` | `hsts: i32`                                         | —                   | Add nosniff / X-Frame-Options / Referrer-Policy (+ HSTS if `hsts != 0`) to every response |
 | `require_client_cert` | `ca_path: string`                             | `i32`               | Enable mTLS: require + verify a client cert against the CA bundle PEM; `0` on success, `-1` on error (TLS server only) — see §3.11 |
+| `request_client_cert` | `ca_path: string`                             | `i32`               | Optional mTLS: ask for a client cert, verify one that is presented, serve clients without one; `0` / `-1` — see §3.11 |
 | `set_max_connections` | `n: i32`                                      | —                   | Cap concurrent handler threads (`0` = unlimited); excess connections get `503` and close — see §3.12 |
 | `set_max_body` | `bytes: i64` | — | Request body cap in bytes (default 8 MiB, clamped to ~2 GiB); larger bodies get `413` — see §3.10 |
 | `set_spool` | `dir: string, threshold: i64, max: i64` | — | Bodies above `threshold` bytes go to a temp file in `dir` (`req.body_path`) instead of memory; `max` caps them (0 = `set_max_body` cap) — see §3.10a |
@@ -579,6 +580,7 @@ No own listener — `start`/`stop`/`start_async` are not present.
 | `header` | `name: string` | `string` | Request header value; null if missing |
 | `cookie` | `name: string` | `string` | Read request cookie; null if not present |
 | `client_ip` | —           | `string` | Trusted socket peer IP (dotted); **ignores** `X-Forwarded-For`/`X-Real-IP` — see §3.13 |
+| `peer_cert` | —           | `map<string:string>` | The client certificate the handshake **verified** (keys of `x509.info`, spec/67 §4a, plus `pem`); empty map without one — see §3.11 |
 
 ### 3.6 `http_response_handle` — Members and Methods (Server — Writing)
 
@@ -980,6 +982,32 @@ Use it for machine-to-machine APIs and internal services where clients hold issu
 - call: [srv.route, "GET", "/", handle_root]
 - call: [srv.start]
 ```
+
+### Optional client certificates — `srv.request_client_cert`, `req.peer_cert`
+
+`srv.request_client_cert(ca_path)` asks every client for a certificate from the CA
+bundle at `ca_path` (its names go into the CertificateRequest) but lets a client
+without one complete the handshake.  A client that **does** present one must pass
+the same verification as under `require_client_cert` (chain to the bundle, time
+validity, `extendedKeyUsage` fit for a client), or the handshake fails.  It suits
+a server where some callers authenticate by certificate and the rest by header.
+
+- Both calls add their bundle to the same trust store; once `require_client_cert`
+  has made a cert mandatory, `request_client_cert` does not relax it.
+- `req.peer_cert()` returns the verified certificate as a map (`cn`, `issuer_cn`,
+  `serial`, `not_before`, `not_after`, `uris`, `sha256`, `is_ca`, `pem`), or an
+  empty map when the client presented none.  Only a certificate that verified is
+  ever there, so a handler may decide on it without checking the chain again.
+  `has "serial"` is the test for "came with a certificate".
+
+```aiml
+- decl: [rc, i32, { call: [srv.request_client_cert, "/var/lib/app/run-ca.pem"] }]
+# in a handler:
+- decl: [peer, map<string:string>, { call: [req.peer_cert] }]
+- if: { condition: { gt: [{ call: [peer.has, "serial"] }, 0] }, then: [ ... ] }
+```
+
+Tested by `tests/test_http_mtls_optional.aiml`.
 
 > **TLS 1.3 note:** with TLS 1.3, `SSL_connect` on a client that omits its certificate may
 > return *before* the server evaluates client auth (client auth completes after the client's

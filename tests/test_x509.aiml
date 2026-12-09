@@ -1,0 +1,74 @@
+# SPEC: 67_identity
+# Expected exit code: 0
+# spec/67 §4a: x509.new_key / csr / new_ca / sign_csr / info — the issuing side of
+# short-lived client certificates, and its refusals.
+
+- def:
+    name: check
+    args: [[label, string], [got, string], [want, string]]
+    return: i32
+    body:
+      - if:
+          condition: { eq: [got, want] }
+          then:
+            - print: ["  ok   ${label}"]
+            - return: [0]
+      - print: ["  FAIL ${label}: got '${got}' want '${want}'"]
+      - return: [1]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [fail, i32, 0]
+      - decl: [run_ca, map<string:string>, { call: [x509.new_ca, "test-run-ca", 2] }]
+      - set: [fail, { +: [fail, { call: [check, "new_ca ok", { call: [run_ca.get, "ok"] }, "1"] }] }]
+      - set: [fail, { +: [fail, { call: [check, "new_ca is a CA", { call: [run_ca.get, "is_ca"] }, "1"] }] }]
+      - set: [fail, { +: [fail, { call: [check, "new_ca cn", { call: [run_ca.get, "cn"] }, "test-run-ca"] }] }]
+      - decl: [ca_cert, string, { call: [run_ca.get, "cert"] }]
+      - decl: [ca_key, string, { call: [run_ca.get, "key"] }]
+
+      - decl: [key, string, { call: [x509.new_key] }]
+      - decl: [key_at, i32, { call: [key.index_of, "-----BEGIN PRIVATE KEY-----"] }]
+      - set: [fail, { +: [fail, { call: [check, "new_key is PEM", "${key_at}", "0"] }] }]
+      - decl: [csr, string, { call: [x509.csr, key, "ignored-by-issuer"] }]
+      - decl: [csr_at, i32, { call: [csr.index_of, "-----BEGIN CERTIFICATE REQUEST-----"] }]
+      - set: [fail, { +: [fail, { call: [check, "csr is PEM", "${csr_at}", "0"] }] }]
+
+      - decl: [leaf, map<string:string>, { call: [x509.sign_csr, csr, ca_cert, ca_key, "run-42", "kontor:run-cert?scope=generic/cosmos/job", 600] }]
+      - set: [fail, { +: [fail, { call: [check, "sign_csr ok", { call: [leaf.get, "ok"] }, "1"] }] }]
+      - set: [fail, { +: [fail, { call: [check, "leaf cn set by the issuer", { call: [leaf.get, "cn"] }, "run-42"] }] }]
+      - set: [fail, { +: [fail, { call: [check, "leaf issuer", { call: [leaf.get, "issuer_cn"] }, "test-run-ca"] }] }]
+      - set: [fail, { +: [fail, { call: [check, "leaf uri", { call: [leaf.get, "uris"] }, "kontor:run-cert?scope=generic/cosmos/job"] }] }]
+      - set: [fail, { +: [fail, { call: [check, "leaf is no CA", { call: [leaf.get, "is_ca"] }, "0"] }] }]
+      - decl: [nb_text, string, { call: [leaf.get, "not_before"] }]
+      - decl: [na_text, string, { call: [leaf.get, "not_after"] }]
+      - decl: [life, i32, { -: [{ call: [na_text.to_int] }, { call: [nb_text.to_int] }] }]
+      - set: [fail, { +: [fail, { call: [check, "leaf lives ttl + 60 s", "${life}", "660"] }] }]
+      - decl: [serial, string, { call: [leaf.get, "serial"] }]
+      - set: [fail, { +: [fail, { call: [check, "serial is 32 hex", "${serial.len}", "32"] }] }]
+
+      - decl: [info, map<string:string>, { call: [x509.info, { call: [leaf.get, "cert"] }] }]
+      - set: [fail, { +: [fail, { call: [check, "info serial = sign serial", { call: [info.get, "serial"] }, { call: [leaf.get, "serial"] }] }] }]
+      - set: [fail, { +: [fail, { call: [check, "info sha256 = sign sha256", { call: [info.get, "sha256"] }, { call: [leaf.get, "sha256"] }] }] }]
+
+      # refusals
+      - decl: [bad_csr, map<string:string>, { call: [x509.sign_csr, "not a csr", ca_cert, ca_key, "x", "", 60] }]
+      - set: [fail, { +: [fail, { call: [check, "garbage csr refused", { call: [bad_csr.get, "ok"] }, "0"] }] }]
+      - decl: [other, map<string:string>, { call: [x509.new_ca, "other-ca", 1] }]
+      - decl: [bad_key, map<string:string>, { call: [x509.sign_csr, csr, ca_cert, { call: [other.get, "key"] }, "x", "", 60] }]
+      - set: [fail, { +: [fail, { call: [check, "CA key that does not match refused", { call: [bad_key.get, "ok"] }, "0"] }] }]
+      - decl: [bad_cn, map<string:string>, { call: [x509.sign_csr, csr, ca_cert, ca_key, "a,b", "", 60] }]
+      - set: [fail, { +: [fail, { call: [check, "cn with a comma refused", { call: [bad_cn.get, "ok"] }, "0"] }] }]
+      - decl: [bad_ttl, map<string:string>, { call: [x509.sign_csr, csr, ca_cert, ca_key, "x", "", 0] }]
+      - set: [fail, { +: [fail, { call: [check, "ttl 0 refused", { call: [bad_ttl.get, "ok"] }, "0"] }] }]
+      - decl: [long_ttl, map<string:string>, { call: [x509.sign_csr, csr, ca_cert, ca_key, "x", "", 999999] }]
+      - decl: [long_ttl_end, string, { call: [long_ttl.get, "not_after"] }]
+      - decl: [ca_end, string, { call: [run_ca.get, "not_after"] }]
+      - set: [fail, { +: [fail, { call: [check, "ttl past the CA is cut to the CA", "${long_ttl_end}", ca_end] }] }]
+      - decl: [bad_info, map<string:string>, { call: [x509.info, "nope"] }]
+      - set: [fail, { +: [fail, { call: [check, "info of garbage", { call: [bad_info.get, "ok"] }, "0"] }] }]
+
+      - if: { condition: { neq: [fail, 0] }, then: [{ print: ["FAILED: ${fail}"] }, { call: [sys.exit, 1] }] }
+      - print: ["PASS x509"]
+      - return: 0

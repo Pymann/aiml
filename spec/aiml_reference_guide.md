@@ -322,6 +322,7 @@ Zero-dependency network primitives natively supporting secure environments (`htt
 - **`[ldap.escape_filter, s]`** (RFC 4515), **`[ldap.escape_dn, s]`** (RFC 4514): mandatory for user input in filters/DNs.
 - **`[saml.authn_request_url, idp_sso_url, sp_entity_id, acs_url, request_id, relay_state=""] -> string`**: HTTP-Redirect AuthnRequest (unsigned). **`[saml.new_request_id] -> string`**.
 - **`[saml.verify_response, b64, idp_cert_pem, sp_entity_id, acs_url, expected_request_id] -> map<string:string>`**: keys `ok` ("1"/"0"), `error`, `name_id`, `name_id_format`, `issuer`, `session_index`, `request_id`, `not_on_or_after`, `signed`, `attr.<Name>` (multi-values joined by "\n"). Signature with the configured cert only, wrapping/comment/DTD/SHA-1 rejected, audience/destination/time/InResponseTo checked. **`[saml.set_clock_skew, seconds]`** (default 120).
+- **`[x509.new_key] -> string`** (P-256 PKCS#8 PEM), **`[x509.csr, key_pem, cn] -> string`**, **`[x509.new_ca, cn, days] -> map<string:string>`** (`cert`, `key`), **`[x509.sign_csr, csr_pem, ca_cert_pem, ca_key_pem, cn, uri, ttl_secs] -> map<string:string>`** (`cert`; client cert, proof of possession checked, content set by the issuer), **`[x509.info, cert_pem] -> map<string:string>`** (`ok`, `cn`, `issuer_cn`, `serial`, `not_before`, `not_after`, `uris`, `sha256`, `is_ca`). spec/67 §4a.
 
 ### 4.10 Game Engine (`engine`)
 Abstracts GLFW/Emscripten/Android into an unified cross-platform window loop automatically configuring the GL-Context. Replaces `extern: "C" glfw...`.
