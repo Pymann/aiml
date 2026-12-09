@@ -53,10 +53,13 @@ static std::string url_decode(const std::string& s) {
     out.reserve(s.size());
     for (size_t i = 0; i < s.size(); ++i) {
         if (s[i] == '%' && i + 2 < s.size()) {
-            int32_t v = 0;
-            sscanf(s.substr(i+1,2).c_str(), "%2x", &v);
-            out += static_cast<char>(v);
-            i += 2;
+            uint32_t v = 0;
+            if (sscanf(s.substr(i+1,2).c_str(), "%2x", &v) == 1) {
+                out += static_cast<char>(v);
+                i += 2;
+            } else {
+                out += s[i];   // not a valid escape: keep the '%' as it is
+            }
         } else if (s[i] == '+') {
             out += ' ';
         } else {
@@ -739,9 +742,12 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     if (rq.body_file != nullptr && *rq.body_file != 0) {
         body_fp = std::fopen(rq.body_file, "rb");
         if (body_fp == nullptr) { client_fail(std::string("cannot read the body file ") + rq.body_file); return false; }
-        std::fseek(body_fp, 0, SEEK_END);
-        file_len = std::ftell(body_fp);
-        std::fseek(body_fp, 0, SEEK_SET);
+        if (std::fseek(body_fp, 0, SEEK_END) == 0) { file_len = std::ftell(body_fp); }
+        if ((file_len < 0) || (std::fseek(body_fp, 0, SEEK_SET) != 0)) {
+            static_cast<void>(std::fclose(body_fp));
+            client_fail(std::string("cannot get the size of the body file ") + rq.body_file);
+            return false;
+        }
     }
     std::string req = rq.method + " " + (c.forward ? origin_of(t) + t.target : t.target) + " HTTP/1.1\r\n";
     req += "Host: " + host_header(t) + "\r\nConnection: close\r\n";
@@ -2031,8 +2037,7 @@ static void* handle_connection(void* arg) {
     // TLS handshake here, not on the accept loop: a silent client only stalls its own thread.
     if (srv->ssl_ctx != nullptr) {
         ssl = SSL_new(srv->ssl_ctx);
-        SSL_set_fd(ssl, fd);
-        if (!tls_accept_deadline(ssl, fd, to_secs * 1000)) {
+        if ((ssl == nullptr) || (SSL_set_fd(ssl, fd) != 1) || !tls_accept_deadline(ssl, fd, to_secs * 1000)) {
             SSL_free(ssl); static_cast<void>(::close(fd));
             return nullptr;
         }

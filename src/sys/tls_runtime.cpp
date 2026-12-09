@@ -239,7 +239,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
                 const int32_t ready = ::poll(&pfd, 1, per);
                 if (ready > 0) {
                     int32_t err = 0; socklen_t len = sizeof(err);
-                    ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
+                    if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { err = errno; }
                     tcp_rc = (err == 0) ? 0 : -1;
                 } else {
                     tcp_rc = -1;
@@ -393,7 +393,7 @@ extern "C" char* aiml_tls_peer_cert_cn(void* sock) {
     if (cert == nullptr) { return nullptr; }
     X509_NAME* const subj = X509_get_subject_name(cert);
     char buf[256] = {};
-    X509_NAME_get_text_by_NID(subj, NID_commonName, buf, sizeof(buf));
+    if (X509_NAME_get_text_by_NID(subj, NID_commonName, buf, sizeof(buf)) < 0) { buf[0] = '\0'; }
     X509_free(cert);
     return aiml_str_dup(buf);
 }

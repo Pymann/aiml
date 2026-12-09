@@ -309,10 +309,11 @@ std::string random_id() {
 
 std::string now_iso() {
     const time_t t = time(nullptr);
-    struct tm g;
-    gmtime_r(&t, &g);
+    struct tm g{};
     char buf[32]{};
-    static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+    if (gmtime_r(&t, &g) != nullptr) {
+        static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+    }
     return buf;
 }
 

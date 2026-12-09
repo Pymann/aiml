@@ -506,7 +506,8 @@ static void db_mkdir_p(const std::string& dir) {
         if (!part.empty()) {
             if (!acc.empty() && acc.back() != '/') { acc += "/"; }
             acc += part;
-            mkdir(acc.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH));   // already exists → EEXIST, does not matter
+            // EEXIST is fine; any other failure stops here, and the open that follows reports it.
+            if ((mkdir(acc.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0) && (errno != EEXIST)) { return; }
         }
         if (sl == std::string::npos) { break; }
         i = sl + 1;

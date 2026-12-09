@@ -1211,7 +1211,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
             tv.tv_usec = (per_ms % 1000) * 1000;
             if (select(cand + 1, nullptr, &wfds, nullptr, &tv) <= 0) { static_cast<void>(close(cand)); continue; }
             int32_t err = 0; socklen_t errlen = sizeof(err);
-            getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen);
+            if (getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen) != 0) { err = errno; }
             if (err != 0) { static_cast<void>(close(cand)); continue; }
             fd = cand;
         }
