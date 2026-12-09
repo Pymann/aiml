@@ -7,11 +7,14 @@ name: Tag release
 # The tags are pushed with the GH_TOKEN repository secret, not with the job's own token: a tag
 # pushed with GITHUB_TOKEN starts no workflow, so the release would never run.
 #
-# Every line is checked before anything is pushed (all or nothing):
-#   - the head of the branch carries no release tag yet (nothing new → refused),
+# Tagging is always allowed, even on a broken HEAD -- you must be able to cut a tag regardless of
+# CI state. The only pre-push check is that the version is well-formed and newer:
 #   - the tag is the newest of its line + 1 in the last number, or the one given, which must
-#     belong to the line and be newer (tools/ci/next_tag.sh, tests/ci_tag_release/run.sh),
-#   - ci.yml has a successful run on exactly that head commit.
+#     belong to the line and be newer (tools/ci/next_tag.sh, tests/ci_tag_release/run.sh).
+# There is deliberately NO pre-tag "green CI" gate. Correctness is enforced downstream: the tag
+# push triggers ci.yml, which builds the tag and publishes the GitHub release only if that build
+# is green (its "Release" step runs under an implicit success()). A broken tag simply yields no
+# published release, not a blocked tag.
 #
 # Lives on the default branch (masterv2) so workflow_dispatch can find it; it still tags both lines
 # via the `lines` input (it also remains on master for history).
@@ -82,14 +85,14 @@ jobs:
             +refs/heads/masterv2:refs/remotes/origin/masterv2
           plan="$RUNNER_TEMP/plan.txt"; : > "$plan"
           check_line() {   # <branch> <major> <explicit tag>
-            local branch="$1" major="$2" explicit="$3" tag head green
+            local branch="$1" major="$2" explicit="$3" tag head
             tag=$(bash tools/ci/next_tag.sh "$branch" "$major" "$explicit")
             head=$(git rev-parse "origin/$branch")
-            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$head&status=success&per_page=1" --jq .total_count)
-            if [ "$green" -lt 1 ]; then
-              echo "::error::$branch ($head) has no successful CI run -- not tagged as $tag."
-              return 1
-            fi
+            # Tagging is always allowed -- even if HEAD is broken. We only validate
+            # that the version is well-formed and newer (next_tag.sh). Correctness is
+            # enforced downstream: the tag push triggers ci.yml, which builds the tag
+            # and publishes the GitHub release only if that build is green (the
+            # "Release" step runs under an implicit success()). No pre-tag CI gate.
             echo "$branch $tag $head" >> "$plan"
           }
           case "$LINES" in
