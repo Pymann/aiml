@@ -856,6 +856,7 @@ namespace AIML {
     std::string currentSourceFile;   // Relative path of file being compiled
     std::string currentFunctionName; // Name of the function/method currently being compiled
     int32_t         currentLine = -1;    // 1-based line of the statement being compiled (-1 = unknown)
+    int32_t         currentColumn = -1;  // 1-based column of that statement (spec/49 F49-100; -1 = unknown)
     // Decorator list of the function currently being compiled (spec/55).
     // Set at visitFunction entry, restored at exit.  Empty vector = plain fn.
     std::vector<std::string> currentFunctionDecorators;
@@ -888,6 +889,9 @@ namespace AIML {
         std::string loc = currentSourceFile;
         if (currentLine > 0) {
             loc += ":" + std::to_string(currentLine);
+            // spec/49 F49-100: include the column when the current statement carried
+            // one, so no-argument fmtLoc() findings name file:line:col, not file:line.
+            if (currentColumn > 0) { loc += ":" + std::to_string(currentColumn); }
         } else if (!currentFunctionName.empty()) {
             loc += " (in " + currentFunctionName + ")";
         } else {

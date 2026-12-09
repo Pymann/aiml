@@ -484,7 +484,7 @@ static constexpr bool kManagedStringLocals = true;
 static bool isManagedStringLocalSym(const Symbol& s);  // spec/61 §7 (defined below)
 
 void Compiler::visitStatement(Stmt* stmt) {
-    if (stmt->sourceLine > 0) { ctx.currentLine = stmt->sourceLine; }
+    if (stmt->sourceLine > 0) { ctx.currentLine = stmt->sourceLine; ctx.currentColumn = stmt->sourceColumn; }
     ctx.stmtTempStack.emplace_back();   // spec/61: per-statement owned-string-temp frame
     ctx.statementTemps.emplace_back();
     if (ctx.builder.GetInsertBlock() != nullptr) {
