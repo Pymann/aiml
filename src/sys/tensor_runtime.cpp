@@ -26,6 +26,7 @@
 // Internal struct
 // ═══════════════════════════════════════════════════════════════════════════
 
+namespace {
 struct AimlTensor {
     float* data;
     int32_t*   shape;
@@ -151,6 +152,7 @@ static float* arena_alloc(size_t n_floats, bool zero) {
 static void arena_reset() {
     g_arena.offset = 0;
 }
+}  // namespace
 
 // Free arena — release memory back to OS (call at worker thread end).
 // Uses munmap so pages are returned to the kernel immediately, bypassing
@@ -168,6 +170,7 @@ void aiml_tensor_arena_free() {
 }
 
 // Check if pointer is inside arena
+namespace {
 static bool arena_owns(const float* ptr) {
     if (!g_arena.active || ptr == nullptr) { return false; }
     return ptr >= g_arena.base && ptr < g_arena.base + g_arena.capacity;
@@ -206,6 +209,7 @@ static void struct_free(AimlTensor* t) {
         free(t);
     }
 }
+}  // namespace
 
 // Null-check macro for tensor inputs — prints diagnostic and returns fallback
 #define TENSOR_NULL_CHECK(ptr, fname, argname, fallback) \
@@ -218,6 +222,7 @@ static void struct_free(AimlTensor* t) {
 // Helpers
 // ═══════════════════════════════════════════════════════════════════════════
 
+namespace {
 static int32_t compute_size(const int32_t* shape, int32_t ndim) {
     int64_t s = 1;
     for (int32_t i = 0; i < ndim; i++) {
@@ -315,6 +320,7 @@ static void accum_grad(AimlTensor* t, const float* g, int32_t n) {
     ensure_grad(t);
     for (int32_t i = 0; i < n; i++) { t->grad[i] += g[i]; }
 }
+}  // namespace
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Schicht 1: Lifecycle
@@ -341,7 +347,9 @@ void* aiml_tensor_ones(const int32_t* shape, int32_t ndim) {
 // This is a fixed splitmix64: same seed, same numbers, everywhere.  The state is per thread, so
 // one thread's draws cannot shift another's.  aiml_tensor_seed(n) sets it; the default start is
 // a constant, which makes an unseeded program reproducible too.
+namespace {
 static thread_local uint64_t g_tensor_rng = 0x9E3779B97F4A7C15ULL;
+}  // namespace
 
 // spec/50 §14.1: mark a tensor as the caller's own — begin_graph never collects it.  For index
 // and constant tensors built once before a training loop.  Idempotent; a weight does not need it
@@ -355,6 +363,7 @@ void aiml_tensor_seed(int64_t seed) {
 }
 
 // splitmix64 → the 24 high bits as a float in [0, 1)
+namespace {
 static float tensor_rand_unit(void) {
     uint64_t z = (g_tensor_rng += 0x9E3779B97F4A7C15ULL);
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
@@ -362,6 +371,7 @@ static float tensor_rand_unit(void) {
     z = z ^ (z >> 31);
     return static_cast<float>((z >> 40)) / 16777216.0F;       // 2^24
 }
+}  // namespace
 
 void* aiml_tensor_randn(const int32_t* shape, int32_t ndim, float mean, float stddev) {
     auto* const t = alloc_tensor(shape, ndim, false, /*is_param_hint=*/1);
@@ -1465,6 +1475,7 @@ void aiml_tensor_thread_cleanup(void) {
 
 // Helper: accumulate with broadcast reduce — when input is smaller than output,
 // sum the output gradient along the broadcast dimensions.
+namespace {
 static void accum_grad_broadcast(AimlTensor* input, const float* og, int32_t out_size) {
     ensure_grad(input);
     const int32_t in_size = input->size;
@@ -2008,6 +2019,7 @@ static void backward_abs(GradNode& n) {
         inp->grad[i] += og[i] * s;
     }
 }
+}  // namespace
 
 void aiml_tensor_backward(void* lv) {
     if (lv == nullptr) { fprintf(stderr, "[AIML] FATAL: tensor.backward: loss is NULL\n"); return; }
@@ -2204,7 +2216,9 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
 // Stored as is_param=1 so it survives begin_graph forever.
 // MUST be thread_local: multiple worker threads call this concurrently;
 // a non-thread_local map causes a data race → heap corruption → SIGABRT.
+namespace {
 static thread_local std::unordered_map<int, AimlTensor*> g_causal_mask_cache;
+}  // namespace
 
 void* aiml_tensor_causal_mask(int32_t seq_len) {
     auto it = g_causal_mask_cache.find(seq_len);
@@ -2247,6 +2261,7 @@ void* aiml_tensor_from_int_list_batch(const int32_t* ids, int32_t batch, int32_t
 
 // Scratch buffers — thread_local, forward-declared at top of file.
 
+namespace {
 static void mha_ensure_scratch(int32_t seq, int32_t embed) {
     if (!(seq <= g_mha_max_seq && embed <= g_mha_max_embed)) {
         const int32_t S = seq > g_mha_max_seq ? seq : g_mha_max_seq;
@@ -2311,6 +2326,7 @@ static void mha_forward_single(const float* x_row, float* out_row,
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0F, g_mha_cat, E, wo_data, E, 0.0F, out_row, E);
 }
+}  // namespace
 
 void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov,
                               int32_t n_heads, int32_t embed_dim) {
@@ -2378,6 +2394,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
 // Gradients: d_x, d_wq, d_wk, d_wv, d_wo
 
 // Single-sequence MHA backward — accumulates into d_x/d_wq/d_wk/d_wv/d_wo
+namespace {
 static void mha_backward_single(
         const float* x_row, const float* dout_row,
         float* d_x_row,  // may be nullptr if not needed
@@ -2525,6 +2542,7 @@ static void backward_fused_mha(GradNode& node) {
                         wq, wk, wv, wo, S, E, n_heads,
                         need_dx, need_dwq, need_dwk, need_dwv, need_dwo);
 }
+}  // namespace
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Utility
@@ -2553,6 +2571,7 @@ void aiml_tensor_fill(void* tv, float val) {
     for (int32_t i = 0; i < t->size; i++) { t->data[i] = val; }
 }
 
+namespace {
 static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len) {
     char* const s = static_cast<char*>(malloc(static_cast<size_t>(len) * 2 + 1));
     if (s == nullptr) { return nullptr; }
@@ -2573,6 +2592,7 @@ static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
     b[3] = static_cast<unsigned char>(((v >> 24) & 0xFF));
     return EVP_DigestUpdate(ctx, b, sizeof(b)) == 1;
 }
+}  // namespace
 
 // nullptr when OpenSSL fails at any step: a digest over part of the tensor
 // would look valid and compare unequal for no visible reason.
@@ -2643,9 +2663,11 @@ extern "C" float aiml_compute_clip_scale(float norm_sq, float clip_norm) {
 
 
 // Internal: get-or-create a persistent KV store by name (singleton-cached in db_runtime)
+namespace {
 static void* tensor_get_kv(const char* store_name) {
     return aiml_db_kv_open_persist(store_name, 0, nullptr);
 }
+}  // namespace
 
 void aiml_tensor_save(void* tv, const char* store_name, const char* key) {
     if (tv == nullptr || store_name == nullptr || key == nullptr) { return; }

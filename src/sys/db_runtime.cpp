@@ -27,6 +27,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // .db file header (32 bytes, packed)
 // ─────────────────────────────────────────────────────────────────────────────
+namespace {
 struct AimlDbHeader {
     char     magic[4];    // "AIML"
     uint32_t version;     // 1
@@ -36,6 +37,7 @@ struct AimlDbHeader {
     int32_t  capacity;    // pre-allocated slots
     char     pad[4];
 };
+}  // namespace
 static_assert(sizeof(AimlDbHeader) == 32, "AimlDbHeader must be 32 bytes");
 
 namespace {
@@ -63,6 +65,7 @@ static_assert(sizeof(AimlKvWalHeader) == 32, "AimlKvWalHeader must be 32 bytes")
 // RSS and ~5 min per process start, with 713 MB of key bytes -- 434 bytes per
 // key, almost all of it unordered_map overhead.  The dump puts the same
 // information sorted onto the disk and is USED from there, not loaded.
+namespace {
 struct AimlKvIdxHeader {
     char     magic[8];      // "AIMLKVIX"
     uint32_t version;
@@ -74,11 +77,13 @@ struct AimlKvIdxHeader {
     uint64_t wal_fp;        // Fingerabdruck des beschriebenen Bereichs
     uint64_t count;         // number of entries
 };
+}  // namespace
 static_assert(sizeof(AimlKvIdxHeader) == 64, "AimlKvIdxHeader must be 64 bytes");
 
 // 24 bytes, naturally aligned -- no pack(1), so that no unaligned
 // 64-bit access arises.  Entries are sorted by key bytes,
 // which is why the lookup is a binary search in the mmap without any build-up.
+namespace {
 struct AimlKvIdxEntry {
     uint64_t val_off;       // offset of the value in the WAL
     uint32_t key_off;       // Offset im Schluesselblock
@@ -86,6 +91,7 @@ struct AimlKvIdxEntry {
     uint32_t key_len;
     uint32_t pad;
 };
+}  // namespace
 static_assert(sizeof(AimlKvIdxEntry) == 24, "AimlKvIdxEntry must be 24 bytes");
 
 namespace {
@@ -1105,6 +1111,7 @@ extern "C" int32_t aiml_db_checkpoint_all(void) {
 // as a class member read a record with a foreign layout).  AIML_DB_ALLOW_RETYPE=1
 // turns this into a warning -- for tools that deliberately read a store with
 // a different layout (migration, export).
+namespace {
 static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val_size,
                             const AimlTypeNode* nodes, int32_t n_nodes) {
     if (kv == nullptr) { return; }
@@ -1132,6 +1139,7 @@ static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val
         erlaubt ? "WARN" : "FATAL", erlaubt ? "WARN" : "FATAL");
     if (!erlaubt) { _exit(1); }
 }
+}  // namespace
 
 extern "C" void* aiml_db_kv_open(const char* name, int64_t val_size) {
     std::string nm = name != nullptr ? name : "kv";
@@ -1231,6 +1239,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
 // degrades in several steps: 2x → +50% → +25% → +64 MB → +16 MB.
 // The mapping pointer can change → write helpers re-read `kv->wal_mmap`
 // after every append, index offsets are file-relative.
+namespace {
 static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
     if (kv->wal_mmap == nullptr) { return false; }
     const size_t cur = kv->wal_mmap_size;
@@ -1532,6 +1541,7 @@ static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
 // deletes them.  Both callers hold kv->mtx.
 static void kv_sidx_write_all(AimlKv* kv);
 static void kv_sidx_unlink_all(AimlKv* kv);
+}  // namespace
 
 // ── Index-Dump: Lesen (spec/31 §6.2.1) ─────────────────────────────────────
 
@@ -1583,6 +1593,7 @@ static void kv_idx_detach(AimlKv* kv) {
 // has to be replayed, or 0 if there is no usable dump.  The
 // dump is NEVER authoritative over the WAL: every doubt costs a full
 // replay, never wrong data.
+namespace {
 static uint64_t kv_idx_try_load(AimlKv* kv) {
     kv_idx_detach(kv);
     if (!kv->index_dump || kv->idx_path.empty() || kv->wal_mmap == nullptr) { return 0; }
@@ -1899,6 +1910,7 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
     }
     kv->wal_used = static_cast<uint64_t>(last_good);
 }
+}  // namespace
 
 // Separate _idx entry points instead of a changed signature: getFunction in the
 // compiler does NOT check signatures (the first declarer wins), and
@@ -3772,6 +3784,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
 
 // All secondary indexes of this store.  Lock order:
 // kv->mtx (caller) -> g_index_registry_mtx -> idx->mtx.
+namespace {
 static void kv_sidx_for_all(AimlKv* kv, const std::function<void(AimlIndex*, const std::string&)>& fn) {
     std::lock_guard<std::mutex> lk(g_index_registry_mtx);
     for (auto& e : g_index_registry) {
@@ -3803,6 +3816,7 @@ static void kv_sidx_unlink_all(AimlKv* kv) {
         static_cast<void>(unlink(pfad.c_str()));
     });
 }
+}  // namespace
 
 extern "C" void* aiml_db_index_open_for_kv(void* parent_kv, const char* field_name,
                                             int32_t unique, const char* mode) {
@@ -4085,10 +4099,12 @@ extern "C" int32_t aiml_db_kv_open_count(void) {
     return static_cast<int32_t>(g_persistent_kvs.size());
 }
 
+namespace {
 static AimlKv* kv_at_index(int32_t idx) {
     if (idx < 0 || idx >= static_cast<int32_t>(g_persistent_kvs.size())) { return nullptr; }
     return g_persistent_kvs[static_cast<size_t>(idx)];
 }
+}  // namespace
 
 extern "C" char* aiml_db_kv_open_name(int32_t idx) {
     std::lock_guard<std::mutex> lock(g_db_mutex);

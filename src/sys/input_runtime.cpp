@@ -24,6 +24,7 @@
 
 /* ── AimlInputEvent (shared across platforms for API type) ───────────────── */
 
+namespace {
 struct AimlInputEvent {
     const char* type;       /* static string literal */
     const char* key;        /* static string literal (AIML key name) */
@@ -38,6 +39,7 @@ struct AimlInputEvent {
 
 /* Static "current event" buffer — returned by aiml_input_next_event() */
 static AimlInputEvent g_current_event;
+}  // namespace
 
 /* ── Field accessors ─────────────────────────────────────────────────────── */
 
@@ -61,12 +63,15 @@ namespace {
 static constexpr int32_t AIML_MAX_KEYS     = 400;    /* GLFW_KEY_LAST + ~50 spare */
 }  // namespace
 static constexpr int32_t AIML_MAX_MOUSE    = 8;
+namespace {
 static constexpr int32_t AIML_MAX_GAMEPADS = 4;
+}  // namespace
 
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 
 /* ── Global input state ─────────────────────────────────────────────────── */
 
+namespace {
 struct AimlInputState {
     GLFWwindow* window;
 
@@ -246,6 +251,7 @@ static int32_t key_name_to_glfw(const char* name) {
     }
     return -1;
 }
+}  // namespace
 
 /* Reverse: GLFW code → canonical AIML key name */
 namespace {
@@ -857,11 +863,13 @@ int32_t aiml_input_mouse_cancelled(int32_t b) {
 
 /* ── Raw polling: gamepad ────────────────────────────────────────────────── */
 
+namespace {
 static float apply_deadzone(float v, float dz = 0.1F) {
     if (fabsf(v) < dz) { return 0.F; }
     const float s = (v > 0.F) ? 1.F : -1.F;
     return s * (fabsf(v) - dz) / (1.F - dz);
 }
+}  // namespace
 
 int32_t aiml_input_gamepad_connected(int32_t pad) {
     if (pad < 0 || pad >= AIML_MAX_GAMEPADS) { return 0; }
@@ -1015,6 +1023,7 @@ float aiml_input_axis(const char* name) {
     return sum;
 }
 
+namespace {
 static bool action_source_active_curr(const AimlInputState::ActionEntry& e) {
     switch (e.src) {
     case AimlInputState::SRC_KEY:
@@ -1043,6 +1052,7 @@ static bool action_source_active_prev(const AimlInputState::ActionEntry& e) {
     }
     return false;
 }
+}  // namespace
 
 int32_t aiml_input_action_down(const char* name) {
     if (g_input == nullptr || name == nullptr) { return 0; }

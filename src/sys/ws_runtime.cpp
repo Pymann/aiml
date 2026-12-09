@@ -313,6 +313,7 @@ int aiml_ws_poll_listener(void*, int32_t) { errno = ENOTSUP; return -1; }
 
 static inline uint32_t rot32(uint32_t x, int32_t n) { return (x << n) | (x >> (32 - n)); }
 
+namespace {
 static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t w[80]{};
     for (int i = 0; i < 16; i++) {
@@ -457,6 +458,7 @@ static void ws_err(AimlWs* ws, const char* what, int32_t err) {
     if (err != 0) { snprintf(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
     else     { snprintf(ws->last_err, sizeof(ws->last_err), "%s", what); }
 }
+}  // namespace
 
 extern "C" const char* aiml_ws_last_error(void* p) {
     if (p == nullptr) { return "no connection"; }
@@ -472,6 +474,7 @@ extern "C" const char* aiml_ws_last_error(void* p) {
 // clean close, real error and EINTR into ONE pot -- the mirror made
 // a peer_disconnected out of it, and silently.  The mirror's TCP branch
 // has always handled EINTR correctly; this one was the exception.
+namespace {
 static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
@@ -1057,6 +1060,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
     freeaddrinfo(res);
     return fd;
 }
+}  // namespace
 
 // ══════════════════════════════════════════════════════════════════════════════
 // Public API
@@ -1082,6 +1086,7 @@ extern "C" void* aiml_ws_connect(const char* host, int32_t port, const char* pat
 // wss client certificate-verification policy. Default: verify (secure). Seeded
 // from AIML_WSS_INSECURE on first use; mirror.tls_insecure(on) overrides at runtime.
 // -1 = not yet seeded, 0 = verify, 1 = insecure (dev only).
+namespace {
 static int32_t g_wss_insecure = -1;
 static bool ws_client_insecure() {
     if (g_wss_insecure < 0) {
@@ -1090,6 +1095,7 @@ static bool ws_client_insecure() {
     }
     return g_wss_insecure != 0;
 }
+}  // namespace
 extern "C" void aiml_ws_set_client_insecure(int32_t on) { g_wss_insecure = on != 0 ? 1 : 0; }
 // Shared "insecure client TLS" flag — also consumed by the http client so a single
 // mirror.tls_insecure(1) / AIML_WSS_INSECURE=1 relaxes verification for both.
