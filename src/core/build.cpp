@@ -432,7 +432,7 @@ int32_t compareVersions(const std::vector<unsigned long>& a, const std::vector<u
 bool admits(const Pin& pin, const std::vector<unsigned long>& v) {
     for (const auto& op : pin.ops) {
         std::vector<unsigned long> w;
-        parseVersion(op.second, w);
+        static_cast<void>(parseVersion(op.second, w));
         const int32_t c = compareVersions(v, w);
         if (op.first == "eq" && c != 0) { return false; }
         if (op.first == "gt" && c <= 0) { return false; }
@@ -489,7 +489,7 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
     bool loStrict = false;
     bool hiStrict = false;
     for (const auto& op : pin.ops) {
-        parseVersion(op.second, w);
+        static_cast<void>(parseVersion(op.second, w));
         if (op.first == "gt" || op.first == "ge") {
             const int32_t c = haveLo ? compareVersions(w, lo) : 1;
             if (c > 0 || (c == 0 && op.first == "gt")) { lo = w; loStrict = op.first == "gt"; haveLo = true; }
@@ -585,10 +585,10 @@ YAML::Node loadMerged(const std::string& file, std::vector<std::string>& chain) 
         refuse(file + ": extends '" + parent + "', which is not there (" + base.string() + ")");
     }
     YAML::Node merged = YAML::Clone(loadMerged(base.string(), chain));
-    merged.remove("extends");                      // neither is inherited
-    merged.remove("abstract");
+    static_cast<void>(merged.remove("extends"));                      // neither is inherited
+    static_cast<void>(merged.remove("abstract"));
     YAML::Node own = YAML::Clone(d);
-    own.remove("extends");
+    static_cast<void>(own.remove("extends"));
     mergeInto(merged, own);
     return merged;
 }
@@ -1020,7 +1020,7 @@ void fetchPackages(const Config& c) {
             if (ensureApt(p, cache)) { payloads.push_back(cache / "apt" / p.name / p.arch / p.version / "payload"); }
         }
         if (!payloads.empty()) { repairLinks(payloads); }
-        for (const GitPkg& g : c.git) { ensureGit(g, cache); }
+        for (const GitPkg& g : c.git) { static_cast<void>(ensureGit(g, cache)); }
     }
 }
 

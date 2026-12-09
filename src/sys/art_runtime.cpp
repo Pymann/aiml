@@ -337,7 +337,7 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
     FILE* const p = popen(cmd, "r");
     if (p == nullptr) { return 0; }
     char* const line = fgets(out, static_cast<int>(out_cap), p);
-    pclose(p);
+    static_cast<void>(pclose(p));
     if (line == nullptr) { return 0; }
     size_t n = strlen(out);
     while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) { --n; out[n] = '\0'; }

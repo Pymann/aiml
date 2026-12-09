@@ -329,7 +329,7 @@ int32_t aiml_gl_buffer_update_range(void* buf, int32_t offset, void* data_buf) {
 
 void aiml_gl_buffer_update(void* buf, void* data_buf) {
     // Legacy void signature retained; invalid/oversized writes are ignored.
-    aiml_gl_buffer_update_range(buf, 0, data_buf);
+    static_cast<void>(aiml_gl_buffer_update_range(buf, 0, data_buf));
 }
 
 int32_t aiml_gl_buffer_reserve_bytes(void* buf, int32_t capacity) {

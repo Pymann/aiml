@@ -408,7 +408,7 @@ static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
             peer->tx.insert(peer->tx.end(), &p[done], &p[len]);
         }
     } else if (peer->transport.ws_ptr != nullptr) {
-        aiml_ws_send_raw(peer->transport.ws_ptr, buf, static_cast<int32_t>(len));
+        static_cast<void>(aiml_ws_send_raw(peer->transport.ws_ptr, buf, static_cast<int32_t>(len)));
     } else {
         // No other case.
     }
@@ -1880,7 +1880,7 @@ namespace {
 static char* rpc_encode(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes, uint32_t* total) {
     const int32_t prev_rpc = aiml_ser_set_rpc(1);
     char* const blob = aiml_ser_encode(obj, nodes, n_nodes);
-    aiml_ser_set_rpc(prev_rpc);
+    static_cast<void>(aiml_ser_set_rpc(prev_rpc));
     if (blob == nullptr) { return nullptr; }
     *total = static_cast<uint32_t>(read_i32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
     return blob;
@@ -1978,7 +1978,7 @@ int32_t aiml_mirror_object_call(void* obj, const char* method, void* args) {
 void aiml_mirror_session_send_rpc(void* session, int32_t net_id,
                                   const char* method, int32_t arg) {
     AIML_DBG("send_rpc net_id=%d method=%s arg=%d", net_id, method ? method : "", arg);
-    mirror_send_rpc_any(static_cast<AimlMirrorSession*>(session), net_id, RPC_PUSH, 0, method, 0, arg, nullptr, 0);
+    static_cast<void>(mirror_send_rpc_any(static_cast<AimlMirrorSession*>(session), net_id, RPC_PUSH, 0, method, 0, arg, nullptr, 0));
 }
 
 /* Send an RPC whose payload is a typed model instance (push). */
@@ -1994,7 +1994,7 @@ void aiml_mirror_session_send_rpc_model(void* session, int32_t net_id,
     uint32_t total = 0;
     char* const blob = rpc_encode(obj, nodes, n_nodes, &total);
     if (blob == nullptr) { return; }
-    mirror_send_rpc_any(s, net_id, RPC_PUSH, 0, method, 1, arg_i32, reinterpret_cast<const uint8_t*>(blob), total);
+    static_cast<void>(mirror_send_rpc_any(s, net_id, RPC_PUSH, 0, method, 1, arg_i32, reinterpret_cast<const uint8_t*>(blob), total));
     free(blob);
 }
 
@@ -2014,10 +2014,10 @@ void aiml_mirror_session_reply_rpc(void* session, void* ev_ptr, const char* meth
         uint32_t total = 0;
         char* const blob = rpc_encode(obj, nodes, n_nodes, &total);
         if (blob == nullptr) { return; }
-        mirror_send_rpc_any(s, target, kind, rid, method, 1, arg_i32, reinterpret_cast<const uint8_t*>(blob), total);
+        static_cast<void>(mirror_send_rpc_any(s, target, kind, rid, method, 1, arg_i32, reinterpret_cast<const uint8_t*>(blob), total));
         free(blob);
     } else {
-        mirror_send_rpc_any(s, target, kind, rid, method, 0, arg_i32, nullptr, 0);
+        static_cast<void>(mirror_send_rpc_any(s, target, kind, rid, method, 0, arg_i32, nullptr, 0));
     }
 }
 

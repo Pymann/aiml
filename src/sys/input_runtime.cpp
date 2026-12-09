@@ -660,7 +660,7 @@ void aiml_input_init(void* win_handle) {
     g_input->prev_pos_x = g_input->curr_pos_x;
     g_input->prev_pos_y = g_input->curr_pos_y;
 
-    glfwSetScrollCallback  (glfw, &glfw_scroll_cb);
+    static_cast<void>(glfwSetScrollCallback  (glfw, &glfw_scroll_cb));
 #ifndef __EMSCRIPTEN__
     /* Keyboard: in the browser it is owned by its own backend path (bin_keydown /
      * bin_keypress on the window target, see below) — that delivers canonical
@@ -670,8 +670,8 @@ void aiml_input_init(void* win_handle) {
      * typed character appeared twice (reported 2026-10-15 on the cosmos
      * source text field; natively it never showed, because there is only this one source
      * there).  ONE source per event — otherwise someone counts twice. */
-    glfwSetKeyCallback     (glfw, &glfw_key_cb);
-    glfwSetCharCallback    (glfw, &glfw_char_cb);
+    static_cast<void>(glfwSetKeyCallback     (glfw, &glfw_key_cb));
+    static_cast<void>(glfwSetCharCallback    (glfw, &glfw_char_cb));
 #endif
     static_cast<void>(glfwSetCursorPosCallback(glfw, &glfw_cursor_cb));
     static_cast<void>(glfwSetMouseButtonCallback(glfw, &glfw_mbtn_cb));

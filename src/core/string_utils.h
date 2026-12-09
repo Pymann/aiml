@@ -41,9 +41,9 @@ namespace StringUtils {
             // aiml_str_alloc(len1+len2) — header + (len+1) bytes, refcount=1.
             llvm::Value* const totalLen = ctx.builder.CreateAdd(len1, len2);
             llvm::Value* const newStr = ctx.builder.CreateCall(strAllocFunc, {totalLen});
-            ctx.builder.CreateCall(strcpyFunc, {newStr, safeS1});
-            ctx.builder.CreateCall(strcatFunc, {newStr, safeS2});
-            ctx.builder.CreateRet(newStr);
+            static_cast<void>(ctx.builder.CreateCall(strcpyFunc, {newStr, safeS1}));
+            static_cast<void>(ctx.builder.CreateCall(strcatFunc, {newStr, safeS2}));
+            static_cast<void>(ctx.builder.CreateRet(newStr));
             ctx.builder.restoreIP(savedIP);
         }
         LOG_VERBOSE("[IR] concat: calling __aiml_str_concat");
@@ -69,8 +69,8 @@ namespace StringUtils {
             // Worst case for i32 decimal: 11 chars + \0.  aiml_str_alloc(11) → 11 payload + \0.
             llvm::Value* const buf = ctx.builder.CreateCall(strAllocFunc, {ctx.getSizeConst(11)});
             llvm::Value* const fmt = ctx.builder.CreateGlobalString("%d", "fmt_d");
-            ctx.builder.CreateCall(sprintfFunc, {buf, fmt, impl->getArg(0)});
-            ctx.builder.CreateRet(buf);
+            static_cast<void>(ctx.builder.CreateCall(sprintfFunc, {buf, fmt, impl->getArg(0)}));
+            static_cast<void>(ctx.builder.CreateRet(buf));
             ctx.builder.restoreIP(savedIP);
         }
         LOG_VERBOSE("[IR] intToString: calling __aiml_int_to_string");
@@ -97,8 +97,8 @@ namespace StringUtils {
             // Worst case for i64 decimal: 20 chars + sign + \0.
             llvm::Value* const buf = ctx.builder.CreateCall(strAllocFunc, {ctx.getSizeConst(23)});
             llvm::Value* const fmt = ctx.builder.CreateGlobalString("%ld", "fmt_ld");
-            ctx.builder.CreateCall(sprintfFunc, {buf, fmt, impl->getArg(0)});
-            ctx.builder.CreateRet(buf);
+            static_cast<void>(ctx.builder.CreateCall(sprintfFunc, {buf, fmt, impl->getArg(0)}));
+            static_cast<void>(ctx.builder.CreateRet(buf));
             ctx.builder.restoreIP(savedIP);
         }
         return ctx.builder.CreateCall(impl, {intVal});
@@ -125,8 +125,8 @@ namespace StringUtils {
             llvm::Value* const fmt = ctx.builder.CreateGlobalString("%.6g", "fmt_f32");
             // widen f32 to f64 for vararg sprintf
             llvm::Value* const ext = ctx.builder.CreateFPExt(impl->getArg(0), ctx.builder.getDoubleTy());
-            ctx.builder.CreateCall(sprintfFn, {buf, fmt, ext});
-            ctx.builder.CreateRet(buf);
+            static_cast<void>(ctx.builder.CreateCall(sprintfFn, {buf, fmt, ext}));
+            static_cast<void>(ctx.builder.CreateRet(buf));
             ctx.builder.restoreIP(savedIP);
         }
         return ctx.builder.CreateCall(impl, {floatVal});
@@ -152,8 +152,8 @@ namespace StringUtils {
             ctx.builder.SetInsertPoint(entry);
             llvm::Value* const buf = ctx.builder.CreateCall(strAllocFn, {ctx.getSizeConst(31)});
             llvm::Value* const fmt = ctx.builder.CreateGlobalString("%.15g", "fmt_f64");
-            ctx.builder.CreateCall(sprintfFn, {buf, fmt, impl->getArg(0)});
-            ctx.builder.CreateRet(buf);
+            static_cast<void>(ctx.builder.CreateCall(sprintfFn, {buf, fmt, impl->getArg(0)}));
+            static_cast<void>(ctx.builder.CreateRet(buf));
             ctx.builder.restoreIP(savedIP);
         }
         return ctx.builder.CreateCall(impl, {dblVal});

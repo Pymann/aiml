@@ -1460,10 +1460,10 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
                     n.calls  = kv.second.referencedFuncs;
                     flowGraph.emplace(kv.first, std::move(n));
                 }
-                aiml::clearance::checkFlow(flowGraph);
+                static_cast<void>(aiml::clearance::checkFlow(flowGraph));
                 // spec/65 F65-34: write-down in the body — the same lever, because both are the same
                 // wish ("check the privileges statically"), not two decisions.
-                aiml::clearance::checkWritedown(programAST.get());
+                static_cast<void>(aiml::clearance::checkWritedown(programAST.get()));
             }
 
             // Tier-3 dead-prefab (spec/44_8): fold THIS module's prefab decls
@@ -1944,10 +1944,10 @@ void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
                     n.calls  = kv.second.referencedFuncs;
                     flowGraph.emplace(kv.first, std::move(n));
                 }
-                aiml::clearance::checkFlow(flowGraph);
+                static_cast<void>(aiml::clearance::checkFlow(flowGraph));
                 // spec/65 F65-34: write-down in the body — the same lever, because both are the same
                 // wish ("check the privileges statically"), not two decisions.
-                aiml::clearance::checkWritedown(programAST.get());
+                static_cast<void>(aiml::clearance::checkWritedown(programAST.get()));
             }
         } else {
             LOG_ERROR("<memory>: compileFromString: AST builder produced no program");
@@ -2608,7 +2608,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
     }
 
     const double phaseObjStart = phaseNowMs();
-    pass.run(*module_);
+    static_cast<void>(pass.run(*module_));
     phaseEmitMs += phaseNowMs() - phaseObjStart;
     LOG_INFO("Object code written to " + outputFilename);
 }
@@ -3910,7 +3910,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     aiml_set_active_context(compiler_ctx_, engine);
     // Link (relocate) before running: an unresolved or duplicate symbol makes RuntimeDyld zero the
     // whole relocation batch and main would jump to address 0. Report it instead.
-    engine->getPointerToFunction(mainFunc);
+    static_cast<void>(engine->getPointerToFunction(mainFunc));
     if (engine->hasError()) {
         aiml_set_active_context(nullptr, nullptr);
         LOG_ERROR("JIT link failed: " + engine->getErrorMessage());

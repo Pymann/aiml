@@ -52,12 +52,12 @@ static void jw_pop(aiml_jw_t* w) {
 
 // Add a key-value pair to the current object on the stack
 static void jw_add_kv(aiml_jw_t* w, const char* key, yyjson_mut_val* val) {
-    yyjson_mut_obj_add(jw_cur(w), yyjson_mut_str(w->doc, key), val);
+    static_cast<void>(yyjson_mut_obj_add(jw_cur(w), yyjson_mut_str(w->doc, key), val));
 }
 
 // Append a value to the current array on the stack
 static void jw_arr_append(aiml_jw_t* w, yyjson_mut_val* val) {
-    yyjson_mut_arr_append(jw_cur(w), val);
+    static_cast<void>(yyjson_mut_arr_append(jw_cur(w), val));
 }
 
 
@@ -296,7 +296,7 @@ char* aiml_jw_done(void* wv) {
 static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
     if (node != nullptr) {
         if (yyjson_mut_is_obj(node)) {
-            yyjson_mut_obj_remove_key(node, "__type");
+            static_cast<void>(yyjson_mut_obj_remove_key(node, "__type"));
             yyjson_mut_obj_iter it;
             static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
             yyjson_mut_val* key{};
@@ -369,7 +369,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
                 }
             }
             for (const std::string& name : gone) {
-                yyjson_mut_obj_remove_key(node, name.c_str());
+                static_cast<void>(yyjson_mut_obj_remove_key(node, name.c_str()));
             }
         } else if (yyjson_mut_is_arr(node)) {
             yyjson_mut_val* elem{};

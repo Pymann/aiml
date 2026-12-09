@@ -310,7 +310,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 // value.  Save/restore makes it nesting-safe (e.g. kv_set → store_wal_write).
 // The guard makes stale on-disk blobs (written by an incompatible struct layout)
 // fail with a clear diagnostic instead of decoding as garbage → SIGSEGV.
-namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { aiml_ser_set_guard(prev); } }; }
+namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set_guard(1); } ~SerGuardOn() { static_cast<void>(aiml_ser_set_guard(prev)); } }; }
 
 // Writes all n bytes, retrying after a signal and after a short write.
 namespace {
@@ -2940,7 +2940,7 @@ static void vec_wal_replay(AimlVecStore* vs) {
         if (id_len > 1024 * 1024) { break; } // sanity limit
         std::string id(id_len, '\0');
         if (id_len > 0 && static_cast<uint32_t>(read(vs->wal_fd, id.data(), id_len)) != id_len) { break; }
-        if (del) { vec_mem_delete(vs, id); continue; }
+        if (del) { static_cast<void>(vec_mem_delete(vs, id)); continue; }
         if (read(vs->wal_fd, buf.data(), emb_bytes) != static_cast<ssize_t>(emb_bytes)) { break; }
         vec_mem_set(vs, id, buf.data());
     }

@@ -2336,7 +2336,7 @@ extern "C" void* aiml_http_server_tls(const char* host, int32_t port,
     // Modern, thread-safe one-time OpenSSL init (mirrors tls_runtime.cpp).
     static std::once_flag s_http_ssl_init;
     std::call_once(s_http_ssl_init, []{
-        OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr);
+        static_cast<void>(OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, nullptr));
     });
     SSL_CTX* const ctx = SSL_CTX_new(TLS_server_method());
     if (ctx == nullptr) { delete srv; return nullptr; }
@@ -2472,7 +2472,7 @@ extern "C" void aiml_http_server_start(void* srv_ptr) {
     AimlHttpServer* const s = static_cast<AimlHttpServer*>(srv_ptr);
     if (s == nullptr || s->listen_fd < 0) { return; }
     s->running = 1;
-    accept_loop(s); // blocking
+    static_cast<void>(accept_loop(s)); // blocking
 }
 
 extern "C" void* aiml_http_server_start_async(void* srv_ptr) {

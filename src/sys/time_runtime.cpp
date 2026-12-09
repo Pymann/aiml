@@ -12,7 +12,7 @@
 
 extern "C" int64_t time_now_ms() {
     struct timeval tv;
-    gettimeofday(&tv, nullptr);
+    static_cast<void>(gettimeofday(&tv, nullptr));
     return static_cast<int64_t>(tv.tv_sec) * 1000 + static_cast<int64_t>(tv.tv_usec) / 1000;
 }
 

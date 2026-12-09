@@ -122,7 +122,7 @@ bool parse_string_array(const char*& p, std::vector<std::string>& out) {
         } else {
             /* tolerate non-string entry — insert empty slot to keep indices */
             out.emplace_back();
-            skip_value(p);
+            static_cast<void>(skip_value(p));
         }
         skip_ws(p);
         if (*p == ',') { ++p; continue; }

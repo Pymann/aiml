@@ -129,7 +129,7 @@ inline int32_t tightenWrite(int32_t envDefault, int32_t requested) {
 
 inline Policy pushSessionPolicy(int32_t clearance, int32_t create, int32_t replace) {
     Policy before{ sessionClearance(), createSlot(), replaceSlot() };
-    pushSessionClearance(clearance);
+    static_cast<void>(pushSessionClearance(clearance));
     createSlot()  = tightenWrite(envCreateLevel(),  create);
     replaceSlot() = tightenWrite(envReplaceLevel(), replace);
     return before;

@@ -555,7 +555,7 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
                 if (zs.avail_in == 0) {
                     const int32_t c = fgetc(in);
                     if (c == EOF) { done = true; break; }
-                    ungetc(c, in);
+                    static_cast<void>(ungetc(c, in));
                 }
                 inflateReset(&zs);   // another member follows
             }

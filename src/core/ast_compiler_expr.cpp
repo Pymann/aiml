@@ -235,7 +235,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
         llvm::Function* const callocFunc = ctx.module().getFunction("calloc");
         if (callocFunc == nullptr) {
              llvm::FunctionType* const callocType = llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {sz, sz}, false);
-             llvm::Function::Create(callocType, llvm::Function::ExternalLinkage, "calloc", ctx.module());
+             static_cast<void>(llvm::Function::Create(callocType, llvm::Function::ExternalLinkage, "calloc", ctx.module()));
         }
 
         IRValue* rawPtr = nullptr;
@@ -970,7 +970,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                 if (auto* cfp = llvm::dyn_cast<llvm::ConstantFP>(v); cfp != nullptr) {
                     llvm::APFloat apf = cfp->getValueAPF();
                     bool lost = false;
-                    apf.convert(dstTy->getFltSemantics(), llvm::APFloat::rmNearestTiesToEven, &lost);
+                    static_cast<void>(apf.convert(dstTy->getFltSemantics(), llvm::APFloat::rmNearestTiesToEven, &lost));
                     return llvm::ConstantFP::get(dstTy->getContext(), apf);
                 }
                 if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v); ci != nullptr) {
@@ -1287,7 +1287,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                             std::string propPath = vname.substr(dotPos + 1);
                             if (Symbol* baseSym = resolveVariable(baseName); baseSym != nullptr) {
                                 std::string propTypeName;
-                                resolvePropertyWritePtr(baseSym, propPath, propTypeName);
+                                static_cast<void>(resolvePropertyWritePtr(baseSym, propPath, propTypeName));
                                 name = propTypeName;
                             }
                         }
@@ -1329,7 +1329,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                                     size_t rd = recv.find('.');
                                     if (rd != std::string::npos) {
                                         if (Symbol* rb = resolveVariable(recv.substr(0, rd)); rb != nullptr) {
-                                            resolvePropertyWritePtr(rb, recv.substr(rd + 1), recvTy);
+                                            static_cast<void>(resolvePropertyWritePtr(rb, recv.substr(rd + 1), recvTy));
                                         }
                                     }
                                 }

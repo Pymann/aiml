@@ -1740,7 +1740,7 @@ extern "C" int32_t aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, 
 extern "C" char* aiml_ser_encode_wire(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes) {
     struct RestoreMode {
         int32_t previous = aiml_ser_set_rpc(1);
-        ~RestoreMode() { aiml_ser_set_rpc(previous); }
+        ~RestoreMode() { static_cast<void>(aiml_ser_set_rpc(previous)); }
     } restore;
     return aiml_ser_encode(obj, nodes, n_nodes);
 }

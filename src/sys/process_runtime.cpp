@@ -166,7 +166,7 @@ void drain(ProcessHandle* h, int32_t wait_ms) {
             char buf[8192]{};
             const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
             if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
-            else if (got == 0 || errno != EINTR) { close(h->fds[idx[k]]); h->fds[idx[k]] = -1; } else {
+            else if (got == 0 || errno != EINTR) { static_cast<void>(close(h->fds[idx[k]])); h->fds[idx[k]] = -1; } else {
                 // No other case.
             }
         }
@@ -687,7 +687,7 @@ static long rt_tool_version(const std::string& tool) {
     if (pipe == nullptr) { return -1; }
     char line[512] = {0};
     char* const got = fgets(line, sizeof(line), pipe);
-    pclose(pipe);
+    static_cast<void>(pclose(pipe));
     if (got == nullptr) { return -1; }
     for (const char* p = line; *p != 0; ++p) {
         if (*p >= '0' && *p <= '9') { return strtol(p, nullptr, 10); }

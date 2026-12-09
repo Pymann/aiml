@@ -1558,8 +1558,8 @@ static std::vector<PrefabChildDef> parse_children_json(const char* json) {
             else if (key == "payload_scroll") { cd.payload_scroll = (parse_json_number(p) != 0); }
             else {
                 /* skip unknown value */
-                if (*p == '"') { parse_json_string(p); }
-                else { parse_json_number(p); }
+                if (*p == '"') { static_cast<void>(parse_json_string(p)); }
+                else { static_cast<void>(parse_json_number(p)); }
             }
         }
         if (*p == '}') { p++; }
@@ -5273,7 +5273,7 @@ int32_t aiml_cascade_field_indices(const char* cascade_name, const void* row_dat
     if (g_cascades.count(casc) == 0) { return -2; }
     const int32_t* const row = static_cast<const int32_t*>(row_data);
     std::vector<int> found;
-    aiml_casc_collect_field_from(casc, row, static_cast<int>(len), 0, std::string(field_type), found);
+    static_cast<void>(aiml_casc_collect_field_from(casc, row, static_cast<int>(len), 0, std::string(field_type), found));
     AimlI32ListRaw* const out = static_cast<AimlI32ListRaw*>(out_list);
     for (int32_t p : found) { aiml_i32list_push(out, p); }
     return static_cast<int32_t>(found.size());
@@ -7554,8 +7554,8 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
         skip_ws(p);
         if (*p != '{') {
             /* Malformed entry — skip a token. */
-            if (*p == '"') { parse_json_string(p); }
-            else { parse_json_number(p); }
+            if (*p == '"') { static_cast<void>(parse_json_string(p)); }
+            else { static_cast<void>(parse_json_number(p)); }
             continue;
         }
         p++; /* { */
@@ -7598,19 +7598,19 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                     /* texture id resolved lazily on first use */
                 } else {
                     /* Unknown tag — skip the value. */
-                    if (*p == '"') { parse_json_string(p); }
+                    if (*p == '"') { static_cast<void>(parse_json_string(p)); }
                     else if (*p == '[') {
                         int32_t depth = 1; p++;
                         while (*p != 0 && depth != 0) { if (*p=='[') { depth++; } else if (*p==']') { depth--; } else {
                             // No other case.
                         } p++; }
                     }
-                    else { parse_json_number(p); }
+                    else { static_cast<void>(parse_json_number(p)); }
                 }
             } else {
                 /* Unknown inner key — skip value */
-                if (*p == '"') { parse_json_string(p); }
-                else { parse_json_number(p); }
+                if (*p == '"') { static_cast<void>(parse_json_string(p)); }
+                else { static_cast<void>(parse_json_number(p)); }
             }
         }
         if (*p == '}') { p++; }
@@ -7985,7 +7985,7 @@ int32_t aiml_prefab_update_drag_gesture(float mx, float my) {
          * is only reported in the next frame.  With "press A -> drag ->
          * release -> press B" in one frame gap the pick-up would otherwise
          * grab at B (spec/44_0 §2.3). */
-        prefab_drag_pick_at(aiml_input_drag_start_x(0), aiml_input_drag_start_y(0));
+        static_cast<void>(prefab_drag_pick_at(aiml_input_drag_start_x(0), aiml_input_drag_start_y(0)));
     }
 
     prefab_drag_follow(mx, my);
@@ -8052,7 +8052,7 @@ void aiml_prefab_update_drag(float mx, float my, int32_t btn_down, int32_t btn_r
          * names BOTH entries), without pending_delete and without the input
          * claim.  Two drag paths with different rules are no rule: a gate only
          * one entry knows is not a gate. */
-        prefab_drag_pick_at(mx, my);
+        static_cast<void>(prefab_drag_pick_at(mx, my));
     }
 
     if (g_scene->dragged != nullptr && g_scene->dragged->is_dragging) {
