@@ -190,9 +190,12 @@ extern "C" void aiml_str_assign_move(char** dst, char* next) {
 // Literals are copied too: a header-less pointer cannot be told apart safely.
 namespace {
 static inline bool str_is_managed(const char* s) {
-    if (s == nullptr || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return false; }
-    const AimlStrHeader* const hdr = reinterpret_cast<const AimlStrHeader*>((s - sizeof(AimlStrHeader)));
-    return hdr->magic == AIML_STR_MAGIC;
+    bool ret_val = false;
+    if (s != nullptr && !(reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader)) && header_readable(s)) {
+        const AimlStrHeader* const hdr = reinterpret_cast<const AimlStrHeader*>((s - sizeof(AimlStrHeader)));
+        ret_val = hdr->magic == AIML_STR_MAGIC;
+    }
+    return ret_val;
 }
 }  // namespace
 

@@ -45,15 +45,18 @@ static YamlNode* asNode(void* raw) {
     return static_cast<YamlNode*>(raw);
 }
 static void* makeNode(YamlDocument* document, const YAML::Node& value) {
-    if (document == nullptr || !document->active || !value.IsDefined()) { return nullptr; }
-    auto node = std::make_unique<YamlNode>();
-    node->document = document;
-    node->value = value;
-    void* const raw = node.get();
-    document->nodes.push_back(std::move(node));
-    std::lock_guard<std::mutex> lk(g_yamlMtx);
-    g_liveNodes.insert(raw);
-    return raw;
+    void* ret_val = nullptr;
+    if (document != nullptr && document->active && value.IsDefined()) {
+        auto node = std::make_unique<YamlNode>();
+        node->document = document;
+        node->value = value;
+        void* const raw = node.get();
+        document->nodes.push_back(std::move(node));
+        std::lock_guard<std::mutex> lk(g_yamlMtx);
+        g_liveNodes.insert(raw);
+        ret_val = raw;
+    }
+    return ret_val;
 }
 static int32_t kindOf(const YAML::Node& node) {
     if (!node.IsDefined() || node.IsNull()) { return kYamlNull; }

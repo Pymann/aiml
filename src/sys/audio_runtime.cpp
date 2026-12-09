@@ -189,13 +189,19 @@ void aiml_audio_sound_free(void* p) {
 /* ── audio_sound: state queries ───────────────────────────────────────────── */
 
 int32_t aiml_audio_sound_is_playing(void* p) {
-    if (!snd_ok(p)) { return 0; }
-    return ma_sound_is_playing(&snd(p)->sound) ? 1 : 0;
+    int32_t ret_val = 0;
+    if (snd_ok(p)) {
+        ret_val = ma_sound_is_playing(&snd(p)->sound) ? 1 : 0;
+    }
+    return ret_val;
 }
 
 int32_t aiml_audio_sound_is_finished(void* p) {
-    if (!snd_ok(p)) { return 1; }
-    return ma_sound_at_end(&snd(p)->sound) ? 1 : 0;
+    int32_t ret_val = 1;
+    if (snd_ok(p)) {
+        ret_val = ma_sound_at_end(&snd(p)->sound) ? 1 : 0;
+    }
+    return ret_val;
 }
 
 float aiml_audio_sound_duration(void* p) {

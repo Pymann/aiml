@@ -2029,9 +2029,12 @@ bool jsonBlob(const std::string& text, const fs::path& dir, const std::string& m
 
 // The two layers of a venv (F68-150): which file goes where.
 bool libsLayerFile(const std::string& rel) {
-    if (rel.rfind("lib/", 0) != 0 || rel.find('/', 4) != std::string::npos) { return false; }
-    std::string name = rel.substr(4);
-    return name.rfind("lib", 0) == 0 && name.find(".so") != std::string::npos && name.rfind("libaiml", 0) != 0;
+    bool ret_val = false;
+    if (!(rel.rfind("lib/", 0) != 0) && !(rel.find('/', 4) != std::string::npos)) {
+        std::string name = rel.substr(4);
+        ret_val = name.rfind("lib", 0) == 0 && name.find(".so") != std::string::npos && name.rfind("libaiml", 0) != 0;
+    }
+    return ret_val;
 }
 
 // HEAD, then a monolithic upload (POST …/uploads/?digest=) when it is missing.

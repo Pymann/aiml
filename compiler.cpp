@@ -377,31 +377,37 @@ void logAimlFileSizeDiagnostic(const std::string& path,
 int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt);
 
 int32_t maxBlockSourceLine(const AIML::AST::BlockStmt* block) {
-    if (block == nullptr) { return -1; }
-    int32_t maxLine = block->sourceLine;
-    for (const auto& stmt : block->statements) {
-        maxLine = std::max(maxLine, maxStmtSourceLine(stmt.get()));
+    int32_t ret_val = -1;
+    if (block != nullptr) {
+        int32_t maxLine = block->sourceLine;
+        for (const auto& stmt : block->statements) {
+            maxLine = std::max(maxLine, maxStmtSourceLine(stmt.get()));
+        }
+        ret_val = maxLine;
     }
-    return maxLine;
+    return ret_val;
 }
 
 int32_t maxStmtSourceLine(const AIML::AST::Stmt* stmt) {
-    if (stmt == nullptr) { return -1; }
-    int32_t maxLine = stmt->sourceLine;
-    if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt); ifStmt != nullptr) {
-        maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->thenBranch.get()));
-        maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->elseBranch.get()));
-    } else if (const auto whileStmt = dynamic_cast<const AIML::AST::WhileStmt*>(stmt); whileStmt != nullptr) {
-        maxLine = std::max(maxLine, maxBlockSourceLine(whileStmt->body.get()));
-    } else if (const auto tryStmt = dynamic_cast<const AIML::AST::TryStmt*>(stmt); tryStmt != nullptr) {
-        maxLine = std::max(maxLine, maxBlockSourceLine(tryStmt->tryBlock.get()));
-        for (auto* cb : tryStmt->catchBodies()) {
-            maxLine = std::max(maxLine, maxBlockSourceLine(cb));
+    int32_t ret_val = -1;
+    if (stmt != nullptr) {
+        int32_t maxLine = stmt->sourceLine;
+        if (const auto ifStmt = dynamic_cast<const AIML::AST::IfStmt*>(stmt); ifStmt != nullptr) {
+            maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->thenBranch.get()));
+            maxLine = std::max(maxLine, maxBlockSourceLine(ifStmt->elseBranch.get()));
+        } else if (const auto whileStmt = dynamic_cast<const AIML::AST::WhileStmt*>(stmt); whileStmt != nullptr) {
+            maxLine = std::max(maxLine, maxBlockSourceLine(whileStmt->body.get()));
+        } else if (const auto tryStmt = dynamic_cast<const AIML::AST::TryStmt*>(stmt); tryStmt != nullptr) {
+            maxLine = std::max(maxLine, maxBlockSourceLine(tryStmt->tryBlock.get()));
+            for (auto* cb : tryStmt->catchBodies()) {
+                maxLine = std::max(maxLine, maxBlockSourceLine(cb));
+            }
+        } else {
+            // No other case.
         }
-    } else {
-        // No other case.
+        ret_val = maxLine;
     }
-    return maxLine;
+    return ret_val;
 }
 
 // Count code lines (no pure comments, no empty ones) in the range

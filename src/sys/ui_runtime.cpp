@@ -449,14 +449,17 @@ static void push_text(AimlUIFont* font, const char* text,
 }
 
 static float text_width(const AimlUIFont* font, const char* text) {
-    if (font == nullptr || text == nullptr) { return 0; }
-    float w = 0;
-    while (*text != 0) {
-        const uint32_t cp = ui_decode_utf8_char(text);
-        if (cp < 32 || cp >= 256) { continue; }
-        w += font->cdata[cp - 32].xadvance;
+    float ret_val = 0;
+    if (font != nullptr && text != nullptr) {
+        float w = 0;
+        while (*text != 0) {
+            const uint32_t cp = ui_decode_utf8_char(text);
+            if (cp < 32 || cp >= 256) { continue; }
+            w += font->cdata[cp - 32].xadvance;
+        }
+        ret_val = w;
     }
-    return w;
+    return ret_val;
 }
 
 /* ── Widget placement within current cell ────────────────────────────────── */
@@ -577,8 +580,11 @@ static bool shielded(float mx, float my) {
 }
 
 static bool widget_hot(uint32_t id, float x, float y, float w, float h) {
-    if (shielded(g_ui->mouse_x, g_ui->mouse_y)) { return false; }
-    return point_in_rect(g_ui->mouse_x, g_ui->mouse_y, x, y, w, h);
+    bool ret_val = false;
+    if (!shielded(g_ui->mouse_x, g_ui->mouse_y)) {
+        ret_val = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, x, y, w, h);
+    }
+    return ret_val;
 }
 
 /* ── Layout computation ───────────────────────────────────────────────────── */
@@ -1403,23 +1409,29 @@ static void draw_label_in_rect(const char* text, float x, float y, float w, floa
 /* Deliberately does NOT lazily aiml_ui_init(): measuring must not create GL
  * state, and a caller before ui.init gets the documented 0.0. */
 float aiml_ui_measure_text(const char* text, void* preset) {
-    if (g_ui == nullptr || text == nullptr) { return 0.0F; }
-    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
-    if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
-    AimlUIFont* const f = active_font();
-    const float w = f != nullptr ? text_width(f, text) : 0.0F;
-    if (st != nullptr) { g_ui->style_stack.pop_back(); }
-    return w;
+    float ret_val = 0.0F;
+    if (g_ui != nullptr && text != nullptr) {
+        AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
+        if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
+        AimlUIFont* const f = active_font();
+        const float w = f != nullptr ? text_width(f, text) : 0.0F;
+        if (st != nullptr) { g_ui->style_stack.pop_back(); }
+        ret_val = w;
+    }
+    return ret_val;
 }
 
 float aiml_ui_text_height(void* preset) {
-    if (g_ui == nullptr) { return 0.0F; }
-    AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
-    if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
-    AimlUIFont* const f = active_font();
-    const float h = f != nullptr ? f->line_height : 0.0F;
-    if (st != nullptr) { g_ui->style_stack.pop_back(); }
-    return h;
+    float ret_val = 0.0F;
+    if (g_ui != nullptr) {
+        AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
+        if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
+        AimlUIFont* const f = active_font();
+        const float h = f != nullptr ? f->line_height : 0.0F;
+        if (st != nullptr) { g_ui->style_stack.pop_back(); }
+        ret_val = h;
+    }
+    return ret_val;
 }
 
 /* ── Free drawing (spec/44_3 §4.6) ───────────────────────────────────────── */
@@ -2091,11 +2103,14 @@ int32_t aiml_ui_slider_int(const char* id, int32_t value, int32_t mn, int32_t mx
 }
 
 int32_t aiml_ui_cell_hovered(void) {
-    if (g_ui == nullptr || g_ui->cell_stack.empty()) { return 0; }
-    const UiCellState& cell = cur_cell();
-    const bool hot = g_ui->mouse_x >= cell.x && g_ui->mouse_x <= (cell.x + cell.w) &&
-                     g_ui->mouse_y >= cell.y && g_ui->mouse_y <= (cell.y + cell.h);
-    return hot ? 1 : 0;
+    int32_t ret_val = 0;
+    if (g_ui != nullptr && !g_ui->cell_stack.empty()) {
+        const UiCellState& cell = cur_cell();
+        const bool hot = g_ui->mouse_x >= cell.x && g_ui->mouse_x <= (cell.x + cell.w) &&
+                         g_ui->mouse_y >= cell.y && g_ui->mouse_y <= (cell.y + cell.h);
+        ret_val = hot ? 1 : 0;
+    }
+    return ret_val;
 }
 
 float aiml_ui_drag_f32(const char* id, float value, float speed, void* preset) {
@@ -2494,78 +2509,81 @@ void aiml_ui_set_default_font(void* font) {
 /* ── Notebook / Tab widget ────────────────────────────────────────────────── */
 
 int32_t aiml_ui_begin_notebook(const char* id) {
-    if (id == nullptr || g_ui == nullptr || g_ui->cell_stack.empty()) { return 0; }
+    int32_t ret_val = 0;
+    if (id != nullptr && g_ui != nullptr && !g_ui->cell_stack.empty()) {
 
-    const uint32_t nid = fnv1a(id);
-    auto& nb = g_ui->notebook_states[nid];
-    g_ui->cur_notebook_id = nid;
-    nb.tab_count  = 0;
-    nb.cur_labels.clear();
-    nb.remove_clicked = false;
+        const uint32_t nid = fnv1a(id);
+        auto& nb = g_ui->notebook_states[nid];
+        g_ui->cur_notebook_id = nid;
+        nb.tab_count  = 0;
+        nb.cur_labels.clear();
+        nb.remove_clicked = false;
 
-    /* Render tab bar from PREVIOUS frame's labels */
-    if (!nb.labels.empty()) {
-        AimlUIFont* const f = active_font();
-        const float fh = f != nullptr ? f->line_height : lp(cur_style().font_size);
-        const float ph = lp(cur_style().padding_v);
-        const float tab_h = fh + ph * 2;
-        const float px = lp(cur_style().padding_h);
-        UiCellState& cell = cur_cell();
-        float cx = cell.x;
-        const float cy = cell.y + cell.cursor_y;
+        /* Render tab bar from PREVIOUS frame's labels */
+        if (!nb.labels.empty()) {
+            AimlUIFont* const f = active_font();
+            const float fh = f != nullptr ? f->line_height : lp(cur_style().font_size);
+            const float ph = lp(cur_style().padding_v);
+            const float tab_h = fh + ph * 2;
+            const float px = lp(cur_style().padding_h);
+            UiCellState& cell = cur_cell();
+            float cx = cell.x;
+            const float cy = cell.y + cell.cursor_y;
 
-        for (int32_t i = 0; i < static_cast<int>(nb.labels.size()); i++) {
-            const float tw = f != nullptr ? text_width(f, nb.labels[i].c_str()) : 60.0F;
-            const float tab_w = tw + px * 2;
-            const bool is_active = (i == nb.active_tab);
-            const uint32_t tid = fnv1a(nb.labels[i].c_str()) ^ nid;
-            const bool hot = widget_hot(tid, cx, cy, tab_w, tab_h);
-            if (hot && g_ui->mouse_released) { nb.active_tab = i; }
+            for (int32_t i = 0; i < static_cast<int>(nb.labels.size()); i++) {
+                const float tw = f != nullptr ? text_width(f, nb.labels[i].c_str()) : 60.0F;
+                const float tab_w = tw + px * 2;
+                const bool is_active = (i == nb.active_tab);
+                const uint32_t tid = fnv1a(nb.labels[i].c_str()) ^ nid;
+                const bool hot = widget_hot(tid, cx, cy, tab_w, tab_h);
+                if (hot && g_ui->mouse_released) { nb.active_tab = i; }
 
-            int32_t bg{};
-            if (is_active)  { bg = cur_style().active_color; }
-            else if (hot)   { bg = cur_style().hover_color; }
-            else            { bg = cur_style().bg_color; }
-            draw_widget_rect(cx, cy, tab_w, tab_h, bg,
-                             cur_style().border_color,
-                             lp(cur_style().border_width),
-                             lp(cur_style().corner_radius));
-            draw_label_in_rect(nb.labels[i].c_str(), cx, cy, tab_w, tab_h,
-                               cur_style().color);
-            cx += tab_w + lp(2.0F);
+                int32_t bg{};
+                if (is_active)  { bg = cur_style().active_color; }
+                else if (hot)   { bg = cur_style().hover_color; }
+                else            { bg = cur_style().bg_color; }
+                draw_widget_rect(cx, cy, tab_w, tab_h, bg,
+                                 cur_style().border_color,
+                                 lp(cur_style().border_width),
+                                 lp(cur_style().corner_radius));
+                draw_label_in_rect(nb.labels[i].c_str(), cx, cy, tab_w, tab_h,
+                                   cur_style().color);
+                cx += tab_w + lp(2.0F);
+            }
+
+            /* "−" remove button at the end of the tab bar (same height as tabs) */
+            {
+                const float minus_w = tab_h;  /* square button */
+                const uint32_t rm_wid = nid ^ 0xDEAD;
+                const bool rm_hot = widget_hot(rm_wid, cx, cy, minus_w, tab_h);
+                if (rm_hot) { g_ui->hot = rm_wid; }
+                if (rm_hot && g_ui->mouse_pressed) { g_ui->active_w = rm_wid; }
+                const bool rm_active = (g_ui->active_w == rm_wid && rm_hot);
+                const bool rm_hover  = rm_hot && !rm_active;
+                int32_t rm_bg{};
+                if (rm_active)     { rm_bg = static_cast<int32_t>(0xCC3333FFU); }
+                else if (rm_hover) { rm_bg = static_cast<int32_t>(0x993333FFU); }
+                else               { rm_bg = cur_style().bg_color; }
+                draw_widget_rect(cx, cy, minus_w, tab_h, rm_bg,
+                                 cur_style().border_color,
+                                 lp(cur_style().border_width),
+                                 lp(cur_style().corner_radius));
+                draw_label_in_rect("-", cx, cy, minus_w, tab_h, cur_style().color);
+                if (rm_hot && g_ui->mouse_released) { nb.remove_clicked = true; }
+            }
+
+            cell.cursor_y += tab_h + lp(2.0F);
         }
 
-        /* "−" remove button at the end of the tab bar (same height as tabs) */
-        {
-            const float minus_w = tab_h;  /* square button */
-            const uint32_t rm_wid = nid ^ 0xDEAD;
-            const bool rm_hot = widget_hot(rm_wid, cx, cy, minus_w, tab_h);
-            if (rm_hot) { g_ui->hot = rm_wid; }
-            if (rm_hot && g_ui->mouse_pressed) { g_ui->active_w = rm_wid; }
-            const bool rm_active = (g_ui->active_w == rm_wid && rm_hot);
-            const bool rm_hover  = rm_hot && !rm_active;
-            int32_t rm_bg{};
-            if (rm_active)     { rm_bg = static_cast<int32_t>(0xCC3333FFU); }
-            else if (rm_hover) { rm_bg = static_cast<int32_t>(0x993333FFU); }
-            else               { rm_bg = cur_style().bg_color; }
-            draw_widget_rect(cx, cy, minus_w, tab_h, rm_bg,
-                             cur_style().border_color,
-                             lp(cur_style().border_width),
-                             lp(cur_style().corner_radius));
-            draw_label_in_rect("-", cx, cy, minus_w, tab_h, cur_style().color);
-            if (rm_hot && g_ui->mouse_released) { nb.remove_clicked = true; }
+        /* Clamp active tab to valid range */
+        if (nb.active_tab >= static_cast<int>(nb.labels.size()) && !nb.labels.empty()) {
+            nb.active_tab = static_cast<int>(nb.labels.size()) - 1;
         }
+        if (nb.active_tab < 0) { nb.active_tab = 0; }
 
-        cell.cursor_y += tab_h + lp(2.0F);
+        ret_val = nb.active_tab;
     }
-
-    /* Clamp active tab to valid range */
-    if (nb.active_tab >= static_cast<int>(nb.labels.size()) && !nb.labels.empty()) {
-        nb.active_tab = static_cast<int>(nb.labels.size()) - 1;
-    }
-    if (nb.active_tab < 0) { nb.active_tab = 0; }
-
-    return nb.active_tab;
+    return ret_val;
 }
 
 int32_t aiml_ui_notebook_tab(const char* label) {
