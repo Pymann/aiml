@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "ai_runtime.h"
 #include <cstring>
 #include <cstdlib>
@@ -14,7 +15,7 @@
 
 // ── embedding_lookup: 1 memcpy replaces dim × seek/read/push ──
 extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token_id,
-                                          int32_t dim, float* result) {
+                                          int32_t dim, float32_t* result) {
     if (token_id < 0 || flat_data == nullptr || dim <= 0) {
         std::memset(result, 0, static_cast<size_t>(dim) * sizeof(float));
         return;
@@ -25,7 +26,7 @@ extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token
 
 // ── embedding_update: pointer arithmetic replaces dim × seek/read/write ──
 extern "C" void aiml_ai_embedding_update(uint8_t* flat_data, int32_t token_id,
-                                          const float* grad_data, float lr, int32_t dim) {
+                                          const float32_t* grad_data, float32_t lr, int32_t dim) {
     if (token_id < 0 || flat_data == nullptr || dim <= 0) { return; }
     float* const base = reinterpret_cast<float*>(flat_data + static_cast<int64_t>(token_id) * dim * 4);
     for (int32_t d = 0; d < dim; d++) {
@@ -34,8 +35,8 @@ extern "C" void aiml_ai_embedding_update(uint8_t* flat_data, int32_t token_id,
 }
 
 // ── dot product ──
-extern "C" float aiml_ai_dot(const float* a, const float* b, int32_t dim) {
-    float sum = 0.0F;
+extern "C" float32_t aiml_ai_dot(const float32_t* a, const float32_t* b, int32_t dim) {
+    float32_t sum = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
         sum += a[d] * b[d];
     }
@@ -45,7 +46,7 @@ extern "C" float aiml_ai_dot(const float* a, const float* b, int32_t dim) {
 // ── encode_dense: mean pooling of token embeddings ──
 extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
                                       const uint8_t* emb_flat, int32_t dim,
-                                      float* result) {
+                                      float32_t* result) {
     std::memset(result, 0, dim * sizeof(float));
     if (n_tokens <= 0) { return; }
     for (int32_t i = 0; i < n_tokens; i++) {
@@ -54,7 +55,7 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
             result[d] += emb[d];
         }
     }
-    const float inv = 1.0F / n_tokens;
+    const float32_t inv = 1.0F / n_tokens;
     for (int32_t d = 0; d < dim; d++) {
         result[d] *= inv;
     }
@@ -63,54 +64,54 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
 // ── encode_dense_weighted: U-shaped positional weighting ──
 extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t n_tokens,
                                                const uint8_t* emb_flat, int32_t dim,
-                                               float* result) {
+                                               float32_t* result) {
     std::memset(result, 0, dim * sizeof(float));
     if (n_tokens <= 0) { return; }
-    float weight_sum = 0.0F;
+    float32_t weight_sum = 0.0F;
     for (int32_t i = 0; i < n_tokens; i++) {
-        const float pos = static_cast<float>(i) / static_cast<float>(n_tokens);
-        const float w = 1.0F + 0.5F * std::fabs(2.0F * pos - 1.0F);
+        const float32_t pos = static_cast<float>(i) / static_cast<float>(n_tokens);
+        const float32_t w = 1.0F + 0.5F * std::fabs(2.0F * pos - 1.0F);
         const float* const emb = reinterpret_cast<const float*>(emb_flat + static_cast<int64_t>(token_ids[i]) * dim * 4);
         for (int32_t d = 0; d < dim; d++) {
             result[d] += emb[d] * w;
         }
         weight_sum += w;
     }
-    const float inv = 1.0F / weight_sum;
+    const float32_t inv = 1.0F / weight_sum;
     for (int32_t d = 0; d < dim; d++) {
         result[d] *= inv;
     }
 }
 
 // ── triplet_loss: max(0, ||q-pos||² - ||q-neg||² + margin) ──
-extern "C" float aiml_ai_triplet_loss(const float* q, const float* pos, const float* neg,
-                                       float margin, int32_t dim) {
-    float dist_pos = 0.0F;
-    float dist_neg = 0.0F;
+extern "C" float32_t aiml_ai_triplet_loss(const float32_t* q, const float32_t* pos, const float32_t* neg,
+                                       float32_t margin, int32_t dim) {
+    float32_t dist_pos = 0.0F;
+    float32_t dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
-        const float dp = q[d] - pos[d];
-        const float dn = q[d] - neg[d];
+        const float32_t dp = q[d] - pos[d];
+        const float32_t dn = q[d] - neg[d];
         dist_pos += dp * dp;
         dist_neg += dn * dn;
     }
-    const float loss = dist_pos - dist_neg + margin;
+    const float32_t loss = dist_pos - dist_neg + margin;
     return loss > 0.0F ? loss : 0.0F;
 }
 
 // ── triplet_grad: gradient w.r.t. query embedding ──
 // grad_q[d] = 2*(q[d]-pos[d]) - 2*(q[d]-neg[d]) = 2*(neg[d]-pos[d]) when loss > 0
-extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const float* neg,
-                                      float margin, int32_t dim, float* grad_out) {
+extern "C" void aiml_ai_triplet_grad(const float32_t* q, const float32_t* pos, const float32_t* neg,
+                                      float32_t margin, int32_t dim, float32_t* grad_out) {
     // Check if loss > 0 first
-    float dist_pos = 0.0F;
-    float dist_neg = 0.0F;
+    float32_t dist_pos = 0.0F;
+    float32_t dist_neg = 0.0F;
     for (int32_t d = 0; d < dim; d++) {
-        const float dp = q[d] - pos[d];
-        const float dn = q[d] - neg[d];
+        const float32_t dp = q[d] - pos[d];
+        const float32_t dn = q[d] - neg[d];
         dist_pos += dp * dp;
         dist_neg += dn * dn;
     }
-    const float loss = dist_pos - dist_neg + margin;
+    const float32_t loss = dist_pos - dist_neg + margin;
     if (loss <= 0.0F) {
         std::memset(grad_out, 0, dim * sizeof(float));
         return;
@@ -124,17 +125,17 @@ extern "C" void aiml_ai_triplet_grad(const float* q, const float* pos, const flo
 // tensor_ptr: opaque AimlTensor* (reads .data and .size)
 // Returns sampled token index.
 namespace {
-struct AimlTensorView { float* data; int32_t* shape; int32_t ndim; int32_t size; };
+struct AimlTensorView { float32_t* data; int32_t* shape; int32_t ndim; int32_t size; };
 }  // namespace
 
-extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, int32_t top_k) {
+extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float32_t temperature, int32_t top_k) {
     // Thread-local RNG — reproducible per-thread, no shared state
     static thread_local std::mt19937 rng(std::random_device{}());
     static thread_local std::uniform_real_distribution<float> dist(0.0F, 1.0F);
 
     auto* const t = static_cast<AimlTensorView*>(tensor_ptr);
     if (t == nullptr || t->data == nullptr) { return 0; }
-    const float* logits = t->data;
+    const float32_t* logits = t->data;
     const int32_t vocab_size = t->size;
     if (vocab_size <= 0) { return 0; }
     if (top_k <= 0 || top_k > vocab_size) { top_k = vocab_size; }
@@ -149,9 +150,9 @@ extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, in
     if (temperature <= 0.0F) { return indices[0]; }
 
     // Temperature-scaled softmax over top-k
-    const float max_val = logits[indices[0]];
+    const float32_t max_val = logits[indices[0]];
     std::vector<float> probs(top_k);
-    float sum = 0.0F;
+    float32_t sum = 0.0F;
     for (int32_t i = 0; i < top_k; i++) {
         probs[i] = std::exp((logits[indices[i]] - max_val) / temperature);
         sum += probs[i];
@@ -164,8 +165,8 @@ extern "C" int32_t aiml_ai_sample_logits(void* tensor_ptr, float temperature, in
     }
 
     // Weighted random sample via thread-local mt19937
-    const float r = dist(rng);
-    float cumulative = 0.0F;
+    const float32_t r = dist(rng);
+    float32_t cumulative = 0.0F;
     for (int32_t i = 0; i < top_k; i++) {
         cumulative += probs[i];
         if (r <= cumulative) { return indices[i]; }

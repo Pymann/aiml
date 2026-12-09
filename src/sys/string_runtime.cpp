@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "model_runtime.h"
 #include "string_runtime.h"
 #include "mem_diff_runtime.h"   // AIML_MEM_DIFF leaf-allocation tracking (no-op when disabled)
@@ -813,7 +814,7 @@ extern "C" int32_t aiml_str_parse_i32(const char* s) {
 }
 
 // ── string.parse_f32 ────────────────────────────────────────────────────────
-extern "C" float aiml_str_parse_f32(const char* s) {
+extern "C" float32_t aiml_str_parse_f32(const char* s) {
     if (s == nullptr || *s == 0) { return 0.0F; }
     return strtof(s, nullptr);
 }
@@ -823,7 +824,7 @@ extern "C" float aiml_str_parse_f32(const char* s) {
 // to 15 digits and an f32 with 6, so a column of numbers never lined up and callers rounded by
 // hand over whole thousandths.  `decimals` is clamped to 0..17 (an f64 carries no more digits);
 // the result is an aiml-MANAGED string (spec/61 §4), so the caller's drop can read its header.
-extern "C" char* aiml_sys_format_fixed(double value, int32_t decimals) {
+extern "C" char* aiml_sys_format_fixed(float64_t value, int32_t decimals) {
     if (decimals < 0)  { decimals = 0; }
     if (decimals > 17) { decimals = 17; }
     char buf[512]{};
@@ -843,7 +844,7 @@ extern "C" char* aiml_sys_format_fixed(double value, int32_t decimals) {
 // spec/09: the f64 counterpart of parse_f32.  Going through parse_f32 + cast kept only f32
 // precision ("0.123456789" -> 0.123456791043282), because the digits were already gone before
 // the widening; strtod reads them all.
-extern "C" double aiml_str_parse_f64(const char* s) {
+extern "C" float64_t aiml_str_parse_f64(const char* s) {
     if (s == nullptr || *s == 0) { return 0.0; }
     return strtod(s, nullptr);
 }

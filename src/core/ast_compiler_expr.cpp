@@ -1,4 +1,5 @@
 #define DEBUG_MODE
+#include "../sys/float_types.h"
 #include "llvm_compat.h"
 #include "clearance.h"
 #include "ast_compiler.h"
@@ -747,8 +748,8 @@ llvm::Value* coerceFloatToIntegral(CompilerContext& ctx, llvm::Value* v, llvm::T
     const uint32_t bits = dstTy->getIntegerBitWidth();
     const bool uns = dstName == "u8" || dstName == "u16" || dstName == "u32" || dstName == "u64"
             || dstName == "usize" || dstName == "size_t";
-    const double lo = uns ? 0.0 : -std::ldexp(1.0, static_cast<int>(bits) - 1);
-    const double hi = uns ? std::ldexp(1.0, static_cast<int>(bits)) - 1.0 : std::ldexp(1.0, static_cast<int>(bits) - 1) - 1.0;
+    const float64_t lo = uns ? 0.0 : -std::ldexp(1.0, static_cast<int>(bits) - 1);
+    const float64_t hi = uns ? std::ldexp(1.0, static_cast<int>(bits)) - 1.0 : std::ldexp(1.0, static_cast<int>(bits) - 1) - 1.0;
     llvm::Value* const zero  = llvm::ConstantFP::get(from, 0.0);
     llvm::Value* const isNan = bld.CreateFCmpUNO(v, v, "st_nan");
     llvm::Value* safe  = bld.CreateSelect(isNan, zero, v, "st_nan0");

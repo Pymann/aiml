@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "binary_io_runtime.h"
 #include "string_runtime.h"
 #include <stdio.h>
@@ -103,16 +104,16 @@ extern "C" int64_t aiml_io_read_i64_le(void* f) {
     return v;
 }
 
-extern "C" float aiml_io_read_f32_le(void* f) {
+extern "C" float32_t aiml_io_read_f32_le(void* f) {
     if (f == nullptr) { return 0.0F; }
-    float v = 0.0F;
+    float32_t v = 0.0F;
     static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
-extern "C" double aiml_io_read_f64_le(void* f) {
+extern "C" float64_t aiml_io_read_f64_le(void* f) {
     if (f == nullptr) { return 0.0; }
-    double v = 0.0;
+    float64_t v = 0.0;
     static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }

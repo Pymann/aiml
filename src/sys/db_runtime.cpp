@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "db_runtime.h"
 #include "string_runtime.h"
 #include <cerrno>
@@ -231,7 +232,7 @@ struct AimlVecStore {
 
 struct AimlVecResult {
     const char* id;
-    float       score;
+    float32_t       score;
     char        _pad[4];
 };
 static_assert(sizeof(AimlVecResult) == 16, "AimlVecResult must be 16 bytes");
@@ -2900,7 +2901,7 @@ static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 }  // namespace
 
 namespace {
-static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float* emb) {
+static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float32_t* emb) {
     if (vs->wal_fd < 0) { return; }
     uint32_t id_len = static_cast<uint32_t>(strlen(id));
     std::string rec;
@@ -2926,8 +2927,8 @@ static long vec_find(const AimlVecStore* vs, const std::string& id) {
 }
 
 // spec/71 §1.4: set(k, vec) — one vector per id; an existing id is overwritten.
-static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* emb) {
-    float norm = 0.0F;
+static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float32_t* emb) {
+    float32_t norm = 0.0F;
     for (int32_t d = 0; d < vs->dims; d++) { norm += emb[d] * emb[d]; }
     const intptr_t at = vec_find(vs, id);
     if (at >= 0) {
@@ -3017,7 +3018,7 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     return 0;
 }
 
-extern "C" void aiml_db_vec_set(void* vs_ptr, const char* id, const float* emb, int32_t dims) {
+extern "C" void aiml_db_vec_set(void* vs_ptr, const char* id, const float32_t* emb, int32_t dims) {
     if (vs_ptr == nullptr || id == nullptr || emb == nullptr) { return; }
     AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
     if (dims != vs->dims) { return; }
@@ -3037,17 +3038,17 @@ extern "C" int32_t aiml_db_vec_delete(void* vs_ptr, const char* id) {
 
 // dot-only similarity helper — norms are precomputed
 namespace {
-static float cosine_sim_prenorm(const float* a, float norm_a,
-                                const float* b, float norm_b,
+static float32_t cosine_sim_prenorm(const float32_t* a, float32_t norm_a,
+                                const float32_t* b, float32_t norm_b,
                                 int32_t dims) {
-    float dot = 0.0F;
+    float32_t dot = 0.0F;
     for (int32_t i = 0; i < dims; i++) { dot += a[i] * b[i]; }
-    const float denom = norm_a * norm_b;
+    const float32_t denom = norm_a * norm_b;
     return (denom < 1e-10F) ? 0.0F : dot / denom;
 }
 }  // namespace
 
-extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, void* result_list) {
+extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t k, void* result_list) {
     if (vs_ptr == nullptr || query == nullptr || result_list == nullptr) { return; }
     AimlVecStore* const vs   = static_cast<AimlVecStore*>(vs_ptr);
     AimlListRaw*  const list = static_cast<AimlListRaw*>(result_list);
@@ -3058,7 +3059,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, 
     if (n == 0 || k <= 0) { return; }
 
     // Compute query norm once
-    float qnorm = 0.0F;
+    float32_t qnorm = 0.0F;
     for (int32_t d = 0; d < vs->dims; d++) { qnorm += query[d] * query[d]; }
     qnorm = sqrtf(qnorm);
 

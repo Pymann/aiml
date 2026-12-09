@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -51,13 +52,13 @@ void aiml_ui_set_scroll(const char* axis);
 void aiml_ui_begin_grid(void* cols_buf, void* rows_buf);
 void aiml_ui_end_grid  (void);
 /* Gap between cells in logical pixels; must be set before begin_grid. */
-void aiml_ui_set_gap   (float h, float v);
+void aiml_ui_set_gap   (float32_t h, float32_t v);
 /* Enter a cell; colspan/rowspan ≥ 1. */
 void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowspan);
 void aiml_ui_end_cell  (void);
 /* Query current grid cell rect in pixels. Returns 0 on success, -1 if no grid. */
 int32_t aiml_ui_grid_cell_rect(int32_t col, int32_t row, int32_t colspan, int32_t rowspan,
-                                float* out_x, float* out_y, float* out_w, float* out_h);
+                                float32_t* out_x, float32_t* out_y, float32_t* out_w, float32_t* out_h);
 /* Horizontal: "left"/"center"/"right"; Vertical: "top"/"middle"/"bottom".
  * Must be called before begin_cell. */
 void aiml_ui_set_align (const char* h, const char* v);
@@ -75,23 +76,23 @@ const char* aiml_ui_password_mask (const char* text);
 /* spec/44_3 §4.1 — metrics of the font ui.label would use.  preset may be NULL.
  * Window pixels, like widget rects.  0.0 when there is no font: a guessed size
  * would be indistinguishable from a measurement at the call site. */
-float aiml_ui_measure_text (const char* text, void* preset);
-float aiml_ui_text_height  (void* preset);
+float32_t aiml_ui_measure_text (const char* text, void* preset);
+float32_t aiml_ui_text_height  (void* preset);
 
 /* spec/44_3 §4.6 — free drawing.  Coordinates are window pixels (same space as
  * input.mouse_pos); width is logical pixels (DPI-scaled). */
-void aiml_ui_draw_line     (float x0, float y0, float x1, float y1,
-                            float width, int32_t color);
-void aiml_ui_draw_polyline (void* pts_buf, float width, int32_t color);
+void aiml_ui_draw_line     (float32_t x0, float32_t y0, float32_t x1, float32_t y1,
+                            float32_t width, int32_t color);
+void aiml_ui_draw_polyline (void* pts_buf, float32_t width, int32_t color);
 /* Text at a caller-chosen position; x/y is the TOP-LEFT of the line box, like every
  * other draw_* coordinate.  preset may be NULL. */
-void aiml_ui_draw_text     (float x, float y, const char* text, int32_t color,
+void aiml_ui_draw_text     (float32_t x, float32_t y, const char* text, int32_t color,
                             void* preset);
 /* A filled rect at a caller-chosen position.  ui.rect fills the CELL; this fills what
  * it is given, in window pixels -- no DPI scaling, unlike a line's width. */
-void aiml_ui_draw_rect     (float x, float y, float w, float h, int32_t color);
+void aiml_ui_draw_rect     (float32_t x, float32_t y, float32_t w, float32_t h, int32_t color);
 /* A texture at a caller-chosen rect; x/y is its top-left, as for every draw_*. */
-void aiml_ui_draw_image    (float x, float y, float w, float h, void* tex);
+void aiml_ui_draw_image    (float32_t x, float32_t y, float32_t w, float32_t h, void* tex);
 
 /* ── Interactive widgets ──────────────────────────────────────────────────── */
 
@@ -113,27 +114,27 @@ int32_t aiml_ui_cell_hovered (void);
 
 /* ── Value widgets ────────────────────────────────────────────────────────── */
 
-float   aiml_ui_slider     (const char* id, float value, float mn, float mx, void* preset);
+float32_t   aiml_ui_slider     (const char* id, float32_t value, float32_t mn, float32_t mx, void* preset);
 int32_t aiml_ui_slider_int (const char* id, int32_t value, int32_t mn, int32_t mx, void* preset);
-float   aiml_ui_drag_f32   (const char* id, float value, float speed, void* preset);
+float32_t   aiml_ui_drag_f32   (const char* id, float32_t value, float32_t speed, void* preset);
 
 /* ── Visualization ────────────────────────────────────────────────────────── */
 
 /* value in [0.0, 1.0] — fills cell width. */
-void aiml_ui_progress_bar        (float value, void* preset);
-void aiml_ui_progress_bar_colored(float value, int32_t fg, int32_t bg, void* preset);
+void aiml_ui_progress_bar        (float32_t value, void* preset);
+void aiml_ui_progress_bar_colored(float32_t value, int32_t fg, int32_t bg, void* preset);
 /* tex = AimlGLTexture* (gl_texture). Image fills available cell space. */
 void aiml_ui_image               (void* tex);
 /* Image at explicit size in logical pixels. */
-void aiml_ui_image_sized         (void* tex, float w, float h);
+void aiml_ui_image_sized         (void* tex, float32_t w, float32_t h);
 /* Solid filled rect (fills cell). color = RGBA i32. */
 void aiml_ui_rect                (int32_t color);
 /* Rounded rect via SDF in fragment shader. */
-void aiml_ui_rect_rounded        (int32_t color, float radius, void* preset);
+void aiml_ui_rect_rounded        (int32_t color, float32_t radius, void* preset);
 /* Horizontal separator line. */
 void aiml_ui_separator           (void);
 /* Vertical empty space in logical pixels. */
-void aiml_ui_spacer              (float size);
+void aiml_ui_spacer              (float32_t size);
 
 /* ── Notebook / Tab widget ────────────────────────────────────────────────── */
 
@@ -167,11 +168,11 @@ void aiml_ui_copy_current_style(void* out);
 /* ── Font ─────────────────────────────────────────────────────────────────── */
 
 /* Load TTF from path (AimlPath* = interned char*) at given logical pixel size. */
-void* aiml_ui_load_font        (void* path_ptr, float size);
+void* aiml_ui_load_font        (void* path_ptr, float32_t size);
 /* Load built-in default font (tries common system TTF paths). */
-void* aiml_ui_load_font_default(float size);
+void* aiml_ui_load_font_default(float32_t size);
 /* Bake a new atlas at a different size using the same TTF data as base_font. */
-void* aiml_ui_bake_font_for_size(void* base_font, float size_px);
+void* aiml_ui_bake_font_for_size(void* base_font, float32_t size_px);
 /* Free a font created by load_font / bake_font_for_size. */
 void  aiml_ui_free_font        (void* font);
 /* Set default font for all subsequent ui_style declarations. */
@@ -194,13 +195,13 @@ void aiml_ui_slider_style_set_bg_color     (void* s, int32_t c);
 void aiml_ui_slider_style_set_hover_color  (void* s, int32_t c);
 void aiml_ui_slider_style_set_active_color (void* s, int32_t c);
 void aiml_ui_slider_style_set_border_color (void* s, int32_t c);
-void aiml_ui_slider_style_set_corner_radius(void* s, float r);
-void aiml_ui_slider_style_set_border_width (void* s, float w);
+void aiml_ui_slider_style_set_corner_radius(void* s, float32_t r);
+void aiml_ui_slider_style_set_border_width (void* s, float32_t w);
 void aiml_ui_slider_style_set_font         (void* s, void* f);
-void aiml_ui_slider_style_set_padding_x    (void* s, float v);
-void aiml_ui_slider_style_set_padding_y    (void* s, float v);
-void aiml_ui_slider_style_set_size_w       (void* s, float v);
-void aiml_ui_slider_style_set_size_h       (void* s, float v);
+void aiml_ui_slider_style_set_padding_x    (void* s, float32_t v);
+void aiml_ui_slider_style_set_padding_y    (void* s, float32_t v);
+void aiml_ui_slider_style_set_size_w       (void* s, float32_t v);
+void aiml_ui_slider_style_set_size_h       (void* s, float32_t v);
 
 /* ── Button style setters ─────────────────────────────────────────────────── */
 
@@ -212,13 +213,13 @@ void aiml_ui_button_style_set_bg_color     (void* s, int32_t c);
 void aiml_ui_button_style_set_hover_color  (void* s, int32_t c);
 void aiml_ui_button_style_set_active_color (void* s, int32_t c);
 void aiml_ui_button_style_set_border_color (void* s, int32_t c);
-void aiml_ui_button_style_set_corner_radius(void* s, float r);
-void aiml_ui_button_style_set_border_width (void* s, float w);
+void aiml_ui_button_style_set_corner_radius(void* s, float32_t r);
+void aiml_ui_button_style_set_border_width (void* s, float32_t w);
 void aiml_ui_button_style_set_font         (void* s, void* f);
-void aiml_ui_button_style_set_padding_x    (void* s, float v);
-void aiml_ui_button_style_set_padding_y    (void* s, float v);
-void aiml_ui_button_style_set_size_w       (void* s, float v);
-void aiml_ui_button_style_set_size_h       (void* s, float v);
+void aiml_ui_button_style_set_padding_x    (void* s, float32_t v);
+void aiml_ui_button_style_set_padding_y    (void* s, float32_t v);
+void aiml_ui_button_style_set_size_w       (void* s, float32_t v);
+void aiml_ui_button_style_set_size_h       (void* s, float32_t v);
 
 /* ── Label style setters ──────────────────────────────────────────────────── */
 
@@ -227,13 +228,13 @@ void aiml_ui_label_style_set_bg_color     (void* s, int32_t c);
 void aiml_ui_label_style_set_hover_color  (void* s, int32_t c);
 void aiml_ui_label_style_set_active_color (void* s, int32_t c);
 void aiml_ui_label_style_set_border_color (void* s, int32_t c);
-void aiml_ui_label_style_set_corner_radius(void* s, float r);
-void aiml_ui_label_style_set_border_width (void* s, float w);
+void aiml_ui_label_style_set_corner_radius(void* s, float32_t r);
+void aiml_ui_label_style_set_border_width (void* s, float32_t w);
 void aiml_ui_label_style_set_font         (void* s, void* f);
-void aiml_ui_label_style_set_padding_x    (void* s, float v);
-void aiml_ui_label_style_set_padding_y    (void* s, float v);
-void aiml_ui_label_style_set_size_w       (void* s, float v);
-void aiml_ui_label_style_set_size_h       (void* s, float v);
+void aiml_ui_label_style_set_padding_x    (void* s, float32_t v);
+void aiml_ui_label_style_set_padding_y    (void* s, float32_t v);
+void aiml_ui_label_style_set_size_w       (void* s, float32_t v);
+void aiml_ui_label_style_set_size_h       (void* s, float32_t v);
 
 /* ── Progress style setters ───────────────────────────────────────────────── */
 
@@ -244,13 +245,13 @@ void aiml_ui_progress_style_set_bg_color    (void* s, int32_t c);
 void aiml_ui_progress_style_set_hover_color (void* s, int32_t c);
 void aiml_ui_progress_style_set_active_color(void* s, int32_t c);
 void aiml_ui_progress_style_set_border_color(void* s, int32_t c);
-void aiml_ui_progress_style_set_corner_radius(void* s, float r);
-void aiml_ui_progress_style_set_border_width(void* s, float w);
+void aiml_ui_progress_style_set_corner_radius(void* s, float32_t r);
+void aiml_ui_progress_style_set_border_width(void* s, float32_t w);
 void aiml_ui_progress_style_set_font        (void* s, void* f);
-void aiml_ui_progress_style_set_padding_x   (void* s, float v);
-void aiml_ui_progress_style_set_padding_y   (void* s, float v);
-void aiml_ui_progress_style_set_size_w      (void* s, float v);
-void aiml_ui_progress_style_set_size_h      (void* s, float v);
+void aiml_ui_progress_style_set_padding_x   (void* s, float32_t v);
+void aiml_ui_progress_style_set_padding_y   (void* s, float32_t v);
+void aiml_ui_progress_style_set_size_w      (void* s, float32_t v);
+void aiml_ui_progress_style_set_size_h      (void* s, float32_t v);
 
 /* ── Panel style setters ──────────────────────────────────────────────────── */
 
@@ -260,13 +261,13 @@ void aiml_ui_panel_style_set_bg_color     (void* s, int32_t c);
 void aiml_ui_panel_style_set_hover_color  (void* s, int32_t c);
 void aiml_ui_panel_style_set_active_color (void* s, int32_t c);
 void aiml_ui_panel_style_set_border_color (void* s, int32_t c);
-void aiml_ui_panel_style_set_corner_radius(void* s, float r);
-void aiml_ui_panel_style_set_border_width (void* s, float w);
+void aiml_ui_panel_style_set_corner_radius(void* s, float32_t r);
+void aiml_ui_panel_style_set_border_width (void* s, float32_t w);
 void aiml_ui_panel_style_set_font         (void* s, void* f);
-void aiml_ui_panel_style_set_padding_x    (void* s, float v);
-void aiml_ui_panel_style_set_padding_y    (void* s, float v);
-void aiml_ui_panel_style_set_size_w       (void* s, float v);
-void aiml_ui_panel_style_set_size_h       (void* s, float v);
+void aiml_ui_panel_style_set_padding_x    (void* s, float32_t v);
+void aiml_ui_panel_style_set_padding_y    (void* s, float32_t v);
+void aiml_ui_panel_style_set_size_w       (void* s, float32_t v);
+void aiml_ui_panel_style_set_size_h       (void* s, float32_t v);
 
 #ifdef __cplusplus
 }

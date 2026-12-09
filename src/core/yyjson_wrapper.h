@@ -3,6 +3,7 @@
 extern "C" {
 #endif
 
+#include "../sys/float_types.h"
 #include <stdint.h>
 
 // ---------------------------------------------------------------------------
@@ -20,8 +21,8 @@ void*  aiml_jw_new();
 void   aiml_jw_set_type(void* wv, const char* type_name);
 void   aiml_jw_set_i32 (void* wv, const char* key, int32_t val);
 void   aiml_jw_set_i64 (void* wv, const char* key, int64_t val);
-void   aiml_jw_set_f32 (void* wv, const char* key, float val);
-void   aiml_jw_set_f64 (void* wv, const char* key, double val);
+void   aiml_jw_set_f32 (void* wv, const char* key, float32_t val);
+void   aiml_jw_set_f64 (void* wv, const char* key, float64_t val);
 void   aiml_jw_set_bool(void* wv, const char* key, int32_t val);
 void   aiml_jw_set_str (void* wv, const char* key, const char* val);
 
@@ -29,8 +30,8 @@ void   aiml_jw_set_str (void* wv, const char* key, const char* val);
 void   aiml_jw_arr_begin(void* wv, const char* key);
 void   aiml_jw_arr_i32  (void* wv, int32_t val);
 void   aiml_jw_arr_i64  (void* wv, int64_t val);
-void   aiml_jw_arr_f32  (void* wv, float val);
-void   aiml_jw_arr_f64  (void* wv, double val);
+void   aiml_jw_arr_f32  (void* wv, float32_t val);
+void   aiml_jw_arr_f64  (void* wv, float64_t val);
 void   aiml_jw_arr_bool (void* wv, int32_t val);
 void   aiml_jw_arr_str  (void* wv, const char* val);
 void   aiml_jw_arr_end  (void* wv);
@@ -49,8 +50,8 @@ void   aiml_jw_arr_arr_end  (void* wv);  // close sub-array in array
 // (open with obj_begin / close with obj_end)
 void   aiml_jw_map_i32  (void* wv, const char* key, int32_t val);
 void   aiml_jw_map_i64  (void* wv, const char* key, int64_t val);
-void   aiml_jw_map_f32  (void* wv, const char* key, float val);
-void   aiml_jw_map_f64  (void* wv, const char* key, double val);
+void   aiml_jw_map_f32  (void* wv, const char* key, float32_t val);
+void   aiml_jw_map_f64  (void* wv, const char* key, float64_t val);
 void   aiml_jw_map_bool (void* wv, const char* key, int32_t val);
 void   aiml_jw_map_str  (void* wv, const char* key, const char* val);
 
@@ -77,15 +78,15 @@ void     aiml_jr_free   (void* rv);
 
 int32_t  aiml_jr_i32    (void* rv, const char* key);
 int64_t  aiml_jr_i64    (void* rv, const char* key);
-float    aiml_jr_f32    (void* rv, const char* key);
-double   aiml_jr_f64    (void* rv, const char* key);
+float32_t    aiml_jr_f32    (void* rv, const char* key);
+float64_t   aiml_jr_f64    (void* rv, const char* key);
 int32_t      aiml_jr_bool   (void* rv, const char* key);
 char*    aiml_jr_str    (void* rv, const char* key);   // heap copy, caller frees
 // with the caller's default for a missing key / null
 int32_t  aiml_jr_i32d   (void* rv, const char* key, int32_t def);
 int64_t  aiml_jr_i64d   (void* rv, const char* key, int64_t def);
-float    aiml_jr_f32d   (void* rv, const char* key, float def);
-double   aiml_jr_f64d   (void* rv, const char* key, double def);
+float32_t    aiml_jr_f32d   (void* rv, const char* key, float32_t def);
+float64_t   aiml_jr_f64d   (void* rv, const char* key, float64_t def);
 int32_t      aiml_jr_boold  (void* rv, const char* key, int32_t def);
 char*    aiml_jr_strd   (void* rv, const char* key, const char* def);  // heap copy
 
@@ -93,8 +94,8 @@ char*    aiml_jr_strd   (void* rv, const char* key, const char* def);  // heap c
 int32_t      aiml_jr_arr_len (void* rv, const char* key);
 int32_t  aiml_jr_arr_i32 (void* rv, const char* key, int32_t idx);
 int64_t  aiml_jr_arr_i64 (void* rv, const char* key, int32_t idx);
-float    aiml_jr_arr_f32 (void* rv, const char* key, int32_t idx);
-double   aiml_jr_arr_f64 (void* rv, const char* key, int32_t idx);
+float32_t    aiml_jr_arr_f32 (void* rv, const char* key, int32_t idx);
+float64_t   aiml_jr_arr_f64 (void* rv, const char* key, int32_t idx);
 int32_t      aiml_jr_arr_bool(void* rv, const char* key, int32_t idx);
 char*    aiml_jr_arr_str (void* rv, const char* key, int32_t idx);  // heap copy
 void*    aiml_jr_arr_sub (void* rv, const char* key, int32_t idx);  // sub-reader for obj/arr element
@@ -104,8 +105,8 @@ int32_t      aiml_jr_map_count  (void* rv, const char* key);
 char*    aiml_jr_map_key    (void* rv, const char* key, int32_t idx);  // heap copy
 int32_t  aiml_jr_map_val_i32(void* rv, const char* key, int32_t idx);
 int64_t  aiml_jr_map_val_i64(void* rv, const char* key, int32_t idx);
-float    aiml_jr_map_val_f32(void* rv, const char* key, int32_t idx);
-double   aiml_jr_map_val_f64(void* rv, const char* key, int32_t idx);
+float32_t    aiml_jr_map_val_f32(void* rv, const char* key, int32_t idx);
+float64_t   aiml_jr_map_val_f64(void* rv, const char* key, int32_t idx);
 int32_t      aiml_jr_map_val_bool(void* rv, const char* key, int32_t idx);
 char*    aiml_jr_map_val_str(void* rv, const char* key, int32_t idx);  // heap copy
 
@@ -114,8 +115,8 @@ char*    aiml_jr_map_val_str(void* rv, const char* key, int32_t idx);  // heap c
 int32_t      aiml_jr_val_len     (void* rv);                   // array length of r->val
 int32_t  aiml_jr_val_i32     (void* rv, int32_t idx);
 int64_t  aiml_jr_val_i64     (void* rv, int32_t idx);
-float    aiml_jr_val_f32     (void* rv, int32_t idx);
-double   aiml_jr_val_f64     (void* rv, int32_t idx);
+float32_t    aiml_jr_val_f32     (void* rv, int32_t idx);
+float64_t   aiml_jr_val_f64     (void* rv, int32_t idx);
 int32_t      aiml_jr_val_bool    (void* rv, int32_t idx);
 char*    aiml_jr_val_str     (void* rv, int32_t idx);           // heap copy
 void*    aiml_jr_val_sub     (void* rv, int32_t idx);           // sub-reader for element

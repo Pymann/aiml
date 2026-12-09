@@ -13,6 +13,7 @@
  *   RPC payload:    [method_len:u8][method:N bytes][arg:i32 le]
  */
 
+#include "float_types.h"
 #include "mirror_runtime.h"
 #include "ser_runtime.h"
 #include "ws_runtime.h"
@@ -177,7 +178,7 @@ struct AimlMirrorRegistered {
     uint8_t* shadow   = nullptr;   /* malloc(obj_size) */
     int32_t  net_id   = 0;
     bool     is_owner = false;
-    float    sync_rate   = 0.0F;   /* Hz; 0 = every update */
+    float32_t    sync_rate   = 0.0F;   /* Hz; 0 = every update */
     bool     manual_sync = false;
     /* Typed serialization (spec/44_5 §10 DELTA format 2) */
     const AimlTypeNode* ser_nodes   = nullptr;
@@ -1636,7 +1637,7 @@ void* aiml_mirror_session_next_event(void* session) {
 
 /* ── Sync control ─────────────────────────────────────────────────────────── */
 
-void aiml_mirror_session_set_sync_rate(void* session, void* obj, float hz) {
+void aiml_mirror_session_set_sync_rate(void* session, void* obj, float32_t hz) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
     if (s == nullptr || obj == nullptr) { return; }
     auto it = s->by_ptr.find(obj);

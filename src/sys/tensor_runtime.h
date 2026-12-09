@@ -2,6 +2,7 @@
 // tensor_runtime.h — AIML Tensor Runtime (C-Interface)
 // Opaque tensor handle: i8* → AimlTensor*
 
+#include "float_types.h"
 #include <cstdint>
 
 #ifdef __cplusplus
@@ -15,30 +16,30 @@ void    aiml_tensor_arena_free(void);   // free arena memory (call at worker end
 // ── Lifecycle ───────────────────────────────────────────────────────────
 void*   aiml_tensor_zeros(const int32_t* shape, int32_t ndim);
 void*   aiml_tensor_ones(const int32_t* shape, int32_t ndim);
-void*   aiml_tensor_randn(const int32_t* shape, int32_t ndim, float mean, float stddev);
+void*   aiml_tensor_randn(const int32_t* shape, int32_t ndim, float32_t mean, float32_t stddev);
 // spec/50 §15: set the seed of the tensor runtime's own, platform-independent generator.
 void    aiml_tensor_seed(int64_t seed);
 // spec/50 §14.1: exempt a tensor from begin_graph's collection (index/constant tensors).
 void    aiml_tensor_keep(void* tv);
-void*   aiml_tensor_from_data(const float* data, const int32_t* shape, int32_t ndim);
+void*   aiml_tensor_from_data(const float32_t* data, const int32_t* shape, int32_t ndim);
 void*   aiml_tensor_clone(void* tv);
 void    aiml_tensor_free(void* tv);
 
 // ── In-place accumulation (no allocation) ────────────────────────────────
-void    aiml_tensor_fma_inplace(void* tv, void* sv, float scale);      // t[i] += s[i] * scale
-void    aiml_tensor_fma_sq_inplace(void* tv, void* sv, float scale);   // t[i] += s[i]^2 * scale
-void    aiml_tensor_fma_abs_inplace(void* tv, void* sv, float scale);  // t[i] += |s[i]| * scale
+void    aiml_tensor_fma_inplace(void* tv, void* sv, float32_t scale);      // t[i] += s[i] * scale
+void    aiml_tensor_fma_sq_inplace(void* tv, void* sv, float32_t scale);   // t[i] += s[i]^2 * scale
+void    aiml_tensor_fma_abs_inplace(void* tv, void* sv, float32_t scale);  // t[i] += |s[i]| * scale
 
 // ── Scalar access ───────────────────────────────────────────────────────
-float   aiml_tensor_get_flat(void* tv, int32_t idx);
-void    aiml_tensor_set_flat(void* tv, int32_t idx, float val);
-float   aiml_tensor_item(void* tv);  // scalar tensor → float
+float32_t   aiml_tensor_get_flat(void* tv, int32_t idx);
+void    aiml_tensor_set_flat(void* tv, int32_t idx, float32_t val);
+float32_t   aiml_tensor_item(void* tv);  // scalar tensor → float
 
 // ── Shape / metadata ────────────────────────────────────────────────────
 int32_t aiml_tensor_shape(void* tv, int32_t dim);
 int32_t aiml_tensor_ndim(void* tv);
 int32_t aiml_tensor_size(void* tv);
-float*  aiml_tensor_data_ptr(void* tv);
+float32_t*  aiml_tensor_data_ptr(void* tv);
 
 // ── View operations ─────────────────────────────────────────────────────
 void*   aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim);
@@ -50,7 +51,7 @@ void*   aiml_tensor_add(void* av, void* bv);
 void*   aiml_tensor_sub(void* av, void* bv);
 void*   aiml_tensor_mul(void* av, void* bv);
 void*   aiml_tensor_div(void* av, void* bv);
-void*   aiml_tensor_mul_scalar(void* tv, float s);
+void*   aiml_tensor_mul_scalar(void* tv, float32_t s);
 void*   aiml_tensor_neg(void* tv);
 
 // ── Matmul ──────────────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ void*   aiml_tensor_gelu(void* tv);
 
 // ── Composite ops ───────────────────────────────────────────────────────
 void*   aiml_tensor_softmax(void* tv, int32_t dim);
-void*   aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float eps);
+void*   aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float32_t eps);
 void*   aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len);
 void*   aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_size);
 void*   aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* weight_tensor, int32_t batch_size);
@@ -95,8 +96,8 @@ void    aiml_tensor_no_grad_begin(void);
 void    aiml_tensor_no_grad_end(void);
 
 // ── Optimizer ───────────────────────────────────────────────────────────
-void    aiml_tensor_adam_step(void* pv, void* mv, void* vv, float lr, float beta1, float beta2, float eps, int32_t step);
-void    aiml_tensor_adam_step_with_grad(void* pv, void* mv, void* vv, void* gv, float lr, float beta1, float beta2, float eps, int32_t step);
+void    aiml_tensor_adam_step(void* pv, void* mv, void* vv, float32_t lr, float32_t beta1, float32_t beta2, float32_t eps, int32_t step);
+void    aiml_tensor_adam_step_with_grad(void* pv, void* mv, void* vv, void* gv, float32_t lr, float32_t beta1, float32_t beta2, float32_t eps, int32_t step);
 
 // ── Concat ────────────────────────────────────────────────────────────
 void*   aiml_tensor_concat(void* av, void* bv, int32_t dim);
@@ -125,7 +126,7 @@ void*   aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* w
 
 // ── Utility ─────────────────────────────────────────────────────────────
 void    aiml_tensor_print(void* tv, const char* label);
-void    aiml_tensor_fill(void* tv, float val);
+void    aiml_tensor_fill(void* tv, float32_t val);
 char*   aiml_tensor_sha256(void* tv);
 
 #ifdef __cplusplus
@@ -138,9 +139,9 @@ extern "C" {
 /* Entry points of tensor_runtime.cpp that compiled AIML code calls by name. */
 void* aiml_tensor_grad_view(void* tv);
 void aiml_tensor_add_inplace(void* dstv, void* srcv);
-void aiml_tensor_scale_inplace(void* tv, float s);
-float aiml_tensor_l2_norm_sq(void* tv);
-float aiml_compute_clip_scale(float norm_sq, float clip_norm);
+void aiml_tensor_scale_inplace(void* tv, float32_t s);
+float32_t aiml_tensor_l2_norm_sq(void* tv);
+float32_t aiml_compute_clip_scale(float32_t norm_sq, float32_t clip_norm);
 #ifdef __cplusplus
 }
 #endif

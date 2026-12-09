@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -38,8 +39,8 @@ int32_t aiml_io_read_bool(void* f);
 int32_t aiml_io_read_i32_le(void* f);
 int64_t aiml_io_read_u32_le(void* f);
 int64_t aiml_io_read_i64_le(void* f);
-float   aiml_io_read_f32_le(void* f);
-double  aiml_io_read_f64_le(void* f);
+float32_t   aiml_io_read_f32_le(void* f);
+float64_t  aiml_io_read_f64_le(void* f);
 
 /* String reads */
 char*          aiml_io_read_cstring(void* f);  /* null-terminated; caller frees */

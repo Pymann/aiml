@@ -1,3 +1,4 @@
+#include "src/sys/float_types.h"
 #include "src/sys/log_runtime.h"
 #include "compiler.h"
 #include "src/core/clearance_flow.h"
@@ -1174,7 +1175,7 @@ static std::string bareOpKeyHint(const std::string& filename, const YAML::Except
 // spec/70 §11.2 — one clock for all phase counters.  Milliseconds as double:
 // rounding only happens on output, otherwise four short phases round down individually to
 // 0 and the sum is smaller than the whole.
-static double phaseNowMs() {
+static float64_t phaseNowMs() {
     return std::chrono::duration<double, std::milli>(
                std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -1215,7 +1216,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     // phase (clearance flow, diagnostics, imports via sub-compilers).
     // As a guard, so that EVERY return path counts -- compile() has many.
     struct TotalGuard {
-        double started; double& acc;
+        float64_t started; float64_t& acc;
         ~TotalGuard() { acc += phaseNowMs() - started; }
     } totalGuard{phaseNowMs(), phaseTotalMs};
     // Asset Registry: scan roots once at the top of the compile.  Stored in
@@ -1230,7 +1231,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         AIML::AssetScanner::instance().scan(roots);
     }
     YAML::Node config;
-    const double phaseConfigStart = phaseNowMs();
+    const float64_t phaseConfigStart = phaseNowMs();
     try {
         config = YAML::LoadFile(filename);
     } catch (const YAML::Exception& e) {
@@ -1340,7 +1341,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         LOG_ERROR(filename + std::string(": pipeline rewrite: ") + e.what());
         return;
     }
-    const double phaseParseStart = phaseNowMs();
+    const float64_t phaseParseStart = phaseNowMs();
     try {
         if (usedExpansion) {
             std::istringstream ein(expandedSource);
@@ -1368,7 +1369,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         if (programAST) {
             // Assign sourceNode to each top-level declaration for sys.bundle.
             // Load the file as a YAML tree and zip entries with AST nodes.
-            const double phaseZipStart = phaseNowMs();
+            const float64_t phaseZipStart = phaseNowMs();
             try {
                 YAML::Node rawSeq = usedExpansion ? YAML::Load(expandedSource)
                                                   : YAML::LoadFile(filename);
@@ -1397,7 +1398,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             // Track current source file for log.* location injection (Spec 46)
             ctx.currentSourceFile = filename;
 
-            const double phaseIrStart = phaseNowMs();
+            const float64_t phaseIrStart = phaseNowMs();
             AIML::AST::Compiler astCompiler(ctx);
 
             // A unit sees exactly its own transitive import closure (spec/21 §2.1):
@@ -1832,7 +1833,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
         LOG_ERROR(filename + ": Could not open file: " + EC.message());
         return;
     }
-    const double phaseEmitStart = phaseNowMs();
+    const float64_t phaseEmitStart = phaseNowMs();
     module_->print(dest, nullptr);
     phaseEmitMs += phaseNowMs() - phaseEmitStart;
     // Save State for JIT/Linker
@@ -2547,7 +2548,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
     // the object path reports a total that is smaller than its emit phase
     // (measured: total=33, emit=55).
     struct TotalGuard {
-        double started; double& acc;
+        float64_t started; float64_t& acc;
         ~TotalGuard() { acc += phaseNowMs() - started; }
     } totalGuard{phaseNowMs(), phaseTotalMs};
     // Reuse compile logic to generate IR in module_
@@ -2626,7 +2627,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
         }
     }
 
-    const double phaseObjStart = phaseNowMs();
+    const float64_t phaseObjStart = phaseNowMs();
     static_cast<void>(pass.run(*module_));
     phaseEmitMs += phaseNowMs() - phaseObjStart;
     LOG_INFO("Object code written to " + outputFilename);

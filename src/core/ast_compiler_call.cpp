@@ -1,4 +1,5 @@
 #define DEBUG_MODE
+#include "../sys/float_types.h"
 #include "collection_vocab.h"
 #include "clearance_builtins.h"
 #include "clearance_exports.h"
@@ -5906,7 +5907,7 @@ llvm::Constant* Compiler::floatLiteralIn(Expr* src, llvm::Type* dstTy) {
         sv.find('E') == std::string::npos) { return nullptr; }
     try {
         size_t used = 0;
-        const double d = std::stod(sv, &used);
+        const float64_t d = std::stod(sv, &used);
         if (used != sv.size()) { return nullptr; }          // trailing junk: not a plain literal
         return llvm::ConstantFP::get(dstTy, d);         // rounds to dstTy's semantics
     } catch (...) { return nullptr; }

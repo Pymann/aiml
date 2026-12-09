@@ -17,6 +17,7 @@
 // the browser (createImageBitmap / canvas / toBlob), where WebP is native and the
 // C++ codecs are stubbed out.
 
+#include "float_types.h"
 #include "gl_runtime.h"
 #include "art_runtime.h"
 #include <cstdint>
@@ -40,7 +41,7 @@ extern "C" {
                                  int32_t width, int32_t height, int32_t quality);
     int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_len,
                                  int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
-                                 float panx, float pany);
+                                 float32_t panx, float32_t pany);
 }
 
 // Allocate a scratch AimlArtBuf with `cap` bytes of data.  Returns nullptr on OOM.
@@ -447,7 +448,7 @@ extern "C" int32_t aiml_art_pick_source(void) {
 // don't leak GPU textures — the caller always gets a fresh, valid handle.
 static void* g_art_preview_tex = nullptr;
 extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
-                                         float panx, float pany) {
+                                         float32_t panx, float32_t pany) {
     if (g_art_src == nullptr || dw <= 0 || dh <= 0) { return nullptr; }
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (fit == nullptr) { return nullptr; }
@@ -466,7 +467,7 @@ extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
 // Crop the stashed source at (panx,pany) and WebP-encode it into `dst_buf`.
 // Returns byte count, 0 on failure.  Used for the final upload at save.
 extern "C" int32_t aiml_art_encode_source(void* dst_buf, int32_t dw, int32_t dh, int32_t mode,
-                                          float panx, float pany) {
+                                          float32_t panx, float32_t pany) {
     if (g_art_src == nullptr || dst_buf == nullptr || dw <= 0 || dh <= 0) { return 0; }
     AimlArtBuf* const dst = static_cast<AimlArtBuf*>(dst_buf);
     if (dst->data == nullptr || dst->cap <= 0) { return 0; }

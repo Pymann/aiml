@@ -6,6 +6,7 @@
  * stb_image is provided by gltf_runtime.cpp (no STB_IMAGE_IMPLEMENTATION here)
  */
 
+#include "float_types.h"
 #include "gl_runtime.h"
 
 #ifdef __EMSCRIPTEN__
@@ -253,7 +254,7 @@ void aiml_gl_viewport(int32_t x, int32_t y, int32_t w, int32_t h) {
     glViewport(x, y, w, h);
 }
 
-void aiml_gl_clear(float r, float g, float b, float a) {
+void aiml_gl_clear(float32_t r, float32_t g, float32_t b, float32_t a) {
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT);
 }
@@ -262,7 +263,7 @@ void aiml_gl_clear_depth(void) {
     glClear(GL_DEPTH_BUFFER_BIT);
 }
 
-void aiml_gl_clear_all(float r, float g, float b, float a) {
+void aiml_gl_clear_all(float32_t r, float32_t g, float32_t b, float32_t a) {
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
@@ -290,7 +291,7 @@ void aiml_gl_wireframe(int8_t on) {
     glPolygonMode(GL_FRONT_AND_BACK, on != 0 ? GL_LINE : GL_FILL);
 #endif
 }
-void aiml_gl_polygon_offset(float factor, float units) { glPolygonOffset(factor, units); }
+void aiml_gl_polygon_offset(float32_t factor, float32_t units) { glPolygonOffset(factor, units); }
 void aiml_gl_enable_polygon_offset_fill(void)  { glEnable(GL_POLYGON_OFFSET_FILL); }
 void aiml_gl_disable_polygon_offset_fill(void) { glDisable(GL_POLYGON_OFFSET_FILL); }
 
@@ -567,7 +568,7 @@ void aiml_gl_shader_use(void* shader) {
     }
 }
 
-void aiml_gl_shader_uniform_f32(void* shader, const char* name, float v) {
+void aiml_gl_shader_uniform_f32(void* shader, const char* name, float32_t v) {
     if (shader != nullptr) {
         glUniform1f((static_cast<AimlGLShader*>(shader))->location(name), v);
     }
@@ -600,25 +601,25 @@ void aiml_gl_shader_uniform_i32(void* shader, const char* name, int32_t v) {
     }
 }
 
-void aiml_gl_shader_uniform_vec2(void* shader, const char* name, const float* v) {
+void aiml_gl_shader_uniform_vec2(void* shader, const char* name, const float32_t* v) {
     if (shader != nullptr && v != nullptr) {
         glUniform2fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
     }
 }
 
-void aiml_gl_shader_uniform_vec3(void* shader, const char* name, const float* v) {
+void aiml_gl_shader_uniform_vec3(void* shader, const char* name, const float32_t* v) {
     if (shader != nullptr && v != nullptr) {
         glUniform3fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
     }
 }
 
-void aiml_gl_shader_uniform_vec4(void* shader, const char* name, const float* v) {
+void aiml_gl_shader_uniform_vec4(void* shader, const char* name, const float32_t* v) {
     if (shader != nullptr && v != nullptr) {
         glUniform4fv((static_cast<AimlGLShader*>(shader))->location(name), 1, v);
     }
 }
 
-void aiml_gl_shader_uniform_mat4(void* shader, const char* name, const float* m) {
+void aiml_gl_shader_uniform_mat4(void* shader, const char* name, const float32_t* m) {
     if (shader != nullptr && m != nullptr) {
         glUniformMatrix4fv((static_cast<AimlGLShader*>(shader))->location(name), 1, GL_FALSE, m);
     }
