@@ -27,11 +27,22 @@ bool isAllOf(const std::string& op, char c) {
 }
 
 bool isStrictUnaryOnlyOperator(const std::string& op) {
-    if (op == "!" || op == "not" || op == "&") { return true; }
-    if (isAllOf(op, '?')) { return true; }
-    // && is ambiguous because it is also the binary logical-and spelling.
-    if (op.size() > 2 && isAllOf(op, '&')) { return true; }
-    return false;
+    bool ret_val{};
+    if (op == "!" || op == "not" || op == "&") {
+        ret_val = true;
+    } else {
+        if (isAllOf(op, '?')) {
+            ret_val = true;
+        } else {
+            // && is ambiguous because it is also the binary logical-and spelling.
+            if (op.size() > 2 && isAllOf(op, '&')) {
+                ret_val = true;
+            } else {
+                ret_val = false;
+            }
+        }
+    }
+    return ret_val;
 }
 
 bool isKnownBinaryOperator(const std::string& op) {

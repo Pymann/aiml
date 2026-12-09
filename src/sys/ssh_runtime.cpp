@@ -133,106 +133,109 @@ std::string take(std::string& from, int32_t max_bytes) {
  * interface), and the channel input is passed on to the child's stdin
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
-    if (chan == nullptr || cmd == nullptr) { return; }
-    int32_t in_p[2]{};
-    int32_t out_p[2]{};
-    int32_t err_p[2]{};
-    if (pipe(in_p) != 0 || pipe(out_p) != 0 || pipe(err_p) != 0) { return; }
+    if (chan != nullptr && cmd != nullptr) {
+        int32_t in_p[2]{};
+        int32_t out_p[2]{};
+        int32_t err_p[2]{};
+        if (pipe(in_p) == 0 && pipe(out_p) == 0 && pipe(err_p) == 0) {
 
-    const pid_t pid = fork();
-    if (pid < 0) { return; }
-    if (pid == 0) {
-        if (dup2(in_p[0], 0) < 0 || dup2(out_p[1], 1) < 0 || dup2(err_p[1], 2) < 0) { _exit(127); }
-        static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
-        static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
-        static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
-        static_cast<void>(execl("/bin/sh", "sh", "-c", cmd, static_cast<char*>(nullptr)));
-        _exit(127);
-    }
-    static_cast<void>(close(in_p[0])); static_cast<void>(close(out_p[1])); static_cast<void>(close(err_p[1]));
-
-    bool child_in_open = true;
-    bool reaped = false;
-    int32_t  st = 0;
-    char buf[16384]{};
-    for (;;) {
-        /* Kanal → Kind */
-        const int32_t cin = ssh_channel_poll_timeout(chan, 20, 0);
-        if (cin == SSH_EOF) {
-            if (child_in_open) { static_cast<void>(close(in_p[1])); child_in_open = false; }
-        } else if (cin > 0) {
-            const int32_t want = cin > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : cin;
-            const int32_t got = ssh_channel_read(chan, buf, static_cast<uint32_t>(want), 0);
-            if (got > 0 && child_in_open) {
-                ssize_t off = 0;
-                while (off < got) {
-                    const ssize_t w = write(in_p[1], &buf[off], static_cast<size_t>((got - off)));
-                    if (w <= 0) { break; }
-                    off += w;
+            const pid_t pid = fork();
+            if (!(pid < 0)) {
+                if (pid == 0) {
+                    if (dup2(in_p[0], 0) < 0 || dup2(out_p[1], 1) < 0 || dup2(err_p[1], 2) < 0) { _exit(127); }
+                    static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
+                    static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
+                    static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
+                    static_cast<void>(execl("/bin/sh", "sh", "-c", cmd, static_cast<char*>(nullptr)));
+                    _exit(127);
                 }
-            }
-        } else {
-            // No other case.
-        }
+                static_cast<void>(close(in_p[0])); static_cast<void>(close(out_p[1])); static_cast<void>(close(err_p[1]));
 
-        /* Kind → Kanal */
-        struct pollfd pfd[2] = {{out_p[0], POLLIN, 0}, {err_p[0], POLLIN, 0}};
-        const int32_t pr = poll(pfd, 2, 20);
-        bool any = false;
-        if (pr > 0) {
-            for (int32_t i = 0; i < 2; i++) {
-                if (!((pfd[i].revents & (POLLIN | POLLHUP)) != 0)) { continue; }
-                const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
-                if (n > 0) {
-                    any = true;
-                    const int32_t w = (i == 0) ? ssh_channel_write(chan, buf, static_cast<uint32_t>(n))
-                                     : ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n));
-                    if (trace_on()) {
-                        fprintf(stderr, "[ssh-srv] relay %s %zd bytes (write rc=%d)\n",
-                                i == 0 ? "stdout" : "stderr", static_cast<ssize_t>(n), w);
-                    }
-                }
-            }
-        }
-
-        /* The child is reaped EXACTLY ONCE and the result remembered.
-         * Before, the condition was `waitpid(...) == pid && !any`: in the
-         * round with the last data `any` was true AND the child was reaped
-         * at the same time — afterwards waitpid only returned -1, the condition could never
-         * be met again, and the loop ran forever (the server never sent
-         * an exit status, the client waited for it). */
-        if (!reaped) {
-            const pid_t done = waitpid(pid, &st, WNOHANG);
-            if (done == pid)      { reaped = true; }
-            else if (done < 0)    { reaped = true; st = -1; } else {
-                // No other case.
-            }
-        }
-        if (reaped && !any) {
-            /* Fetch the remainder before the status goes out — otherwise the last line is missing. */
-            for (int32_t i = 0; i < 2; i++) {
+                bool child_in_open = true;
+                bool reaped = false;
+                int32_t  st = 0;
+                char buf[16384]{};
                 for (;;) {
-                    const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
-                    if (n <= 0) { break; }
-                    if (i == 0) {
-                        if (ssh_channel_write(chan, buf, static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
+                    /* Kanal → Kind */
+                    const int32_t cin = ssh_channel_poll_timeout(chan, 20, 0);
+                    if (cin == SSH_EOF) {
+                        if (child_in_open) { static_cast<void>(close(in_p[1])); child_in_open = false; }
+                    } else if (cin > 0) {
+                        const int32_t want = cin > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : cin;
+                        const int32_t got = ssh_channel_read(chan, buf, static_cast<uint32_t>(want), 0);
+                        if (got > 0 && child_in_open) {
+                            ssize_t off = 0;
+                            while (off < got) {
+                                const ssize_t w = write(in_p[1], &buf[off], static_cast<size_t>((got - off)));
+                                if (w <= 0) { break; }
+                                off += w;
+                            }
+                        }
+                    } else {
+                        // No other case.
                     }
-                    else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
+
+                    /* Kind → Kanal */
+                    struct pollfd pfd[2] = {{out_p[0], POLLIN, 0}, {err_p[0], POLLIN, 0}};
+                    const int32_t pr = poll(pfd, 2, 20);
+                    bool any = false;
+                    if (pr > 0) {
+                        for (int32_t i = 0; i < 2; i++) {
+                            if (!((pfd[i].revents & (POLLIN | POLLHUP)) != 0)) { continue; }
+                            const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
+                            if (n > 0) {
+                                any = true;
+                                const int32_t w = (i == 0) ? ssh_channel_write(chan, buf, static_cast<uint32_t>(n))
+                                                 : ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n));
+                                if (trace_on()) {
+                                    fprintf(stderr, "[ssh-srv] relay %s %zd bytes (write rc=%d)\n",
+                                            i == 0 ? "stdout" : "stderr", static_cast<ssize_t>(n), w);
+                                }
+                            }
+                        }
+                    }
+
+                    /* The child is reaped EXACTLY ONCE and the result remembered.
+                     * Before, the condition was `waitpid(...) == pid && !any`: in the
+                     * round with the last data `any` was true AND the child was reaped
+                     * at the same time — afterwards waitpid only returned -1, the condition could never
+                     * be met again, and the loop ran forever (the server never sent
+                     * an exit status, the client waited for it). */
+                    if (!reaped) {
+                        const pid_t done = waitpid(pid, &st, WNOHANG);
+                        if (done == pid)      { reaped = true; }
+                        else if (done < 0)    { reaped = true; st = -1; } else {
+                            // No other case.
+                        }
+                    }
+                    if (reaped && !any) {
+                        /* Fetch the remainder before the status goes out — otherwise the last line is missing. */
+                        for (int32_t i = 0; i < 2; i++) {
+                            for (;;) {
+                                const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
+                                if (n <= 0) { break; }
+                                if (i == 0) {
+                                    if (ssh_channel_write(chan, buf, static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
+                                }
+                                else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
+                            }
+                        }
+                        const int32_t code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;
+                        const int32_t sx = ssh_channel_request_send_exit_status(chan, code);
+                        if (trace_on()) {
+                            fprintf(stderr, "[ssh-srv] exit status %d sent (rc=%d)\n", code, sx);
+                        }
+                        break;
+                    }
                 }
+
+                if (child_in_open) { static_cast<void>(close(in_p[1])); }
+                static_cast<void>(close(out_p[0])); static_cast<void>(close(err_p[0]));
+                static_cast<void>(ssh_channel_send_eof(chan));
+                static_cast<void>(ssh_channel_close(chan));
             }
-            const int32_t code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;
-            const int32_t sx = ssh_channel_request_send_exit_status(chan, code);
-            if (trace_on()) {
-                fprintf(stderr, "[ssh-srv] exit status %d sent (rc=%d)\n", code, sx);
-            }
-            break;
         }
     }
-
-    if (child_in_open) { static_cast<void>(close(in_p[1])); }
-    static_cast<void>(close(out_p[0])); static_cast<void>(close(err_p[0]));
-    static_cast<void>(ssh_channel_send_eof(chan));
-    static_cast<void>(ssh_channel_close(chan));
 }
 
 void serve_session(AimlSshTestServer* srv, ssh_session s) {

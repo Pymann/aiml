@@ -387,12 +387,15 @@ static void store_wal_write(const AimlStore* s, uint8_t op, int32_t id, const vo
 }
 
 static void store_typed_free_slot(AimlStore* s, int32_t idx) {
-    if (s == nullptr || !s->typed_persistent || s->ser_nodes == nullptr || idx < 0) { return; }
-    if (idx >= static_cast<int32_t>(s->decoded_slots.size())) { return; }
-    auto& slot = s->decoded_slots[static_cast<size_t>(idx)];
-    if (slot.empty()) { return; }
-    aiml_ser_free_decoded(slot.data(), s->ser_nodes, s->ser_n);
-    slot.clear();
+    if (s != nullptr && s->typed_persistent && !(s->ser_nodes == nullptr) && !(idx < 0)) {
+        if (!(idx >= static_cast<int32_t>(s->decoded_slots.size()))) {
+            auto& slot = s->decoded_slots[static_cast<size_t>(idx)];
+            if (!slot.empty()) {
+                aiml_ser_free_decoded(slot.data(), s->ser_nodes, s->ser_n);
+                slot.clear();
+            }
+        }
+    }
 }
 
 static bool store_typed_assign_blob(AimlStore* s, int32_t idx, const char* blob) {
@@ -662,8 +665,9 @@ static void* store_col_get(AimlStore* s, int32_t idx) {
 }
 
 static void store_col_delete(AimlStore* s, int32_t idx) {
-    if (idx < 0 || idx >= static_cast<int32_t>(s->col_active.size())) { return; }
-    if (s->col_active[idx] != 0) { s->col_active[idx] = 0; s->count--; }
+    if (!(idx < 0) && !(idx >= static_cast<int32_t>(s->col_active.size()))) {
+        if (s->col_active[idx] != 0) { s->col_active[idx] = 0; s->count--; }
+    }
 }
 }  // namespace
 
@@ -1353,15 +1357,16 @@ static void kv_mmap_detach(AimlKv* kv) {
 // Reserves n bytes in the mmap and copies src into it. The caller holds kv->mtx.
 // On reserve overflow: kv_mmap_grow() doubles via ftruncate+mremap.
 static void kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
-    if (kv->wal_mmap == nullptr) { return; }
-    if (kv->wal_used + n > kv->wal_mmap_size) {
-        if (!kv_mmap_grow(kv, kv->wal_used + n)) {
-            // kv_mmap_grow has already logged FATAL — abort
-            _exit(1);
+    if (!(kv->wal_mmap == nullptr)) {
+        if (kv->wal_used + n > kv->wal_mmap_size) {
+            if (!kv_mmap_grow(kv, kv->wal_used + n)) {
+                // kv_mmap_grow has already logged FATAL — abort
+                _exit(1);
+            }
         }
+        memcpy(static_cast<char*>(kv->wal_mmap) + kv->wal_used, src, n);
+        kv->wal_used += n;
     }
-    memcpy(static_cast<char*>(kv->wal_mmap) + kv->wal_used, src, n);
-    kv->wal_used += n;
 }
 
 // ── Compaction on grow (spec/31 §6.3.1) ─────────────────────────────────────
@@ -1398,10 +1403,18 @@ static uint64_t kv_live_record_bytes(const AimlKv* kv) {
 
 // Would appending `rec_bytes` grow the mmap while at least half of the WAL is dead?
 static bool kv_wal_should_compact(const AimlKv* kv, uint64_t rec_bytes) {
-    if (!kv->persistent || kv->compacting || kv->wal_mmap == nullptr || kv->wal_fd < 0) { return false; }
-    if (kv->wal_used + rec_bytes <= kv->wal_mmap_size) { return false; }
-    const uint64_t live = kv_live_record_bytes(kv) + sizeof(AimlKvWalHeader);
-    return (live + rec_bytes) * 2 <= kv->wal_used;
+    bool ret_val{};
+    if (!kv->persistent || kv->compacting || kv->wal_mmap == nullptr || kv->wal_fd < 0) {
+        ret_val = false;
+    } else {
+        if (kv->wal_used + rec_bytes <= kv->wal_mmap_size) {
+            ret_val = false;
+        } else {
+            const uint64_t live = kv_live_record_bytes(kv) + sizeof(AimlKvWalHeader);
+            ret_val = (live + rec_bytes) * 2 <= kv->wal_used;
+        }
+    }
+    return ret_val;
 }
 
 // Compacts before a record is appended.  `key` and `val` may point INTO the old
@@ -1648,9 +1661,17 @@ namespace {
 static inline int32_t kv_idx_cmp(const char* a, size_t alen, const char* b, size_t blen) {
     const size_t n = alen < blen ? alen : blen;
     const int32_t c = n != 0 ? memcmp(a, b, n) : 0;
-    if (c != 0) { return c; }
-    if (alen == blen) { return 0; }
-    return alen < blen ? -1 : 1;
+    int32_t ret_val{};
+    if (c != 0) {
+        ret_val = c;
+    } else {
+        if (alen == blen) {
+            ret_val = 0;
+        } else {
+            ret_val = alen < blen ? -1 : 1;
+        }
+    }
+    return ret_val;
 }
 
 // Fingerprint over EXACTLY the range the dump describes.  Appending
@@ -1902,16 +1923,21 @@ static void kv_for_each_live(AimlKv* kv, F&& fn) {
 // a dump the dump's count, corrected by the entries the overflow hides
 // or adds.
 static int32_t kv_live_count(AimlKv* kv) {
-    if (kv->idx_entries == nullptr) { return static_cast<int32_t>(kv->index.size()); }
-    int64_t n = static_cast<int64_t>(kv->idx_count);
-    for (auto& kvp : kv->index) {
-        const bool im_dump = kv_idx_find(kv, kvp.first.data(), kvp.first.size(), nullptr);
-        if (kvp.second.offset == KV_IDX_TOMB) { if (im_dump) { n--; } }
-        else if (!im_dump) { n++; } else {
-            // No other case.
+    int32_t ret_val{};
+    if (kv->idx_entries == nullptr) {
+        ret_val = static_cast<int32_t>(kv->index.size());
+    } else {
+        int64_t n = static_cast<int64_t>(kv->idx_count);
+        for (auto& kvp : kv->index) {
+            const bool im_dump = kv_idx_find(kv, kvp.first.data(), kvp.first.size(), nullptr);
+            if (kvp.second.offset == KV_IDX_TOMB) { if (im_dump) { n--; } }
+            else if (!im_dump) { n++; } else {
+                // No other case.
+            }
         }
+        ret_val = n < 0 ? 0 : static_cast<int32_t>(n);
     }
-    return n < 0 ? 0 : static_cast<int32_t>(n);
+    return ret_val;
 }
 
 // Fallback route: build the index with read() if there is no mmap.
@@ -3009,23 +3035,25 @@ static const uint32_t VEC_WAL_DELETE = 0x80000000U;
 
 namespace {
 static void vec_wal_write_insert(const AimlVecStore* vs, const char* id, const float32_t* emb) {
-    if (vs->wal_fd < 0) { return; }
-    uint32_t id_len = static_cast<uint32_t>(strlen(id));
-    std::string rec;
-    wal_put(rec, &id_len, 4);
-    wal_put(rec, id, id_len);
-    wal_put(rec, emb, static_cast<size_t>(vs->dims) * sizeof(float));
-    static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
+    if (!(vs->wal_fd < 0)) {
+        uint32_t id_len = static_cast<uint32_t>(strlen(id));
+        std::string rec;
+        wal_put(rec, &id_len, 4);
+        wal_put(rec, id, id_len);
+        wal_put(rec, emb, static_cast<size_t>(vs->dims) * sizeof(float));
+        static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
+    }
 }
 
 static void vec_wal_write_delete(const AimlVecStore* vs, const char* id) {
-    if (vs->wal_fd < 0) { return; }
-    const uint32_t id_len = static_cast<uint32_t>(strlen(id));
-    uint32_t tag = id_len | VEC_WAL_DELETE;
-    std::string rec;
-    wal_put(rec, &tag, 4);
-    wal_put(rec, id, id_len);
-    static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
+    if (!(vs->wal_fd < 0)) {
+        const uint32_t id_len = static_cast<uint32_t>(strlen(id));
+        uint32_t tag = id_len | VEC_WAL_DELETE;
+        std::string rec;
+        wal_put(rec, &tag, 4);
+        wal_put(rec, id, id_len);
+        static_cast<void>(wal_append_record(vs->wal_fd, rec, "vector store"));
+    }
 }
 
 static long vec_find(const AimlVecStore* vs, const std::string& id) {
@@ -3062,22 +3090,23 @@ static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
 }
 
 static void vec_wal_replay(AimlVecStore* vs) {
-    if (vs->wal_fd < 0) { return; }
-    static_cast<void>(lseek(vs->wal_fd, 0, SEEK_SET));
-    const size_t emb_bytes = static_cast<size_t>(vs->dims) * sizeof(float);
-    std::vector<float> buf(static_cast<size_t>(vs->dims));
-    uint32_t tag{};
-    while (read(vs->wal_fd, &tag, 4) == 4) {
-        const bool del = (tag & VEC_WAL_DELETE) != 0;
-        const uint32_t id_len = tag & ~VEC_WAL_DELETE;
-        if (id_len > 1024 * 1024) { break; } // sanity limit
-        std::string id(id_len, '\0');
-        if (id_len > 0) {
-            if (static_cast<uint32_t>(read(vs->wal_fd, id.data(), id_len)) != id_len) { break; }
+    if (!(vs->wal_fd < 0)) {
+        static_cast<void>(lseek(vs->wal_fd, 0, SEEK_SET));
+        const size_t emb_bytes = static_cast<size_t>(vs->dims) * sizeof(float);
+        std::vector<float> buf(static_cast<size_t>(vs->dims));
+        uint32_t tag{};
+        while (read(vs->wal_fd, &tag, 4) == 4) {
+            const bool del = (tag & VEC_WAL_DELETE) != 0;
+            const uint32_t id_len = tag & ~VEC_WAL_DELETE;
+            if (id_len > 1024 * 1024) { break; } // sanity limit
+            std::string id(id_len, '\0');
+            if (id_len > 0) {
+                if (static_cast<uint32_t>(read(vs->wal_fd, id.data(), id_len)) != id_len) { break; }
+            }
+            if (del) { static_cast<void>(vec_mem_delete(vs, id)); continue; }
+            if (read(vs->wal_fd, buf.data(), emb_bytes) != static_cast<ssize_t>(emb_bytes)) { break; }
+            vec_mem_set(vs, id, buf.data());
         }
-        if (del) { static_cast<void>(vec_mem_delete(vs, id)); continue; }
-        if (read(vs->wal_fd, buf.data(), emb_bytes) != static_cast<ssize_t>(emb_bytes)) { break; }
-        vec_mem_set(vs, id, buf.data());
     }
 }
 }  // namespace
@@ -3747,15 +3776,16 @@ static void sidx_for_each(AimlIndex* idx, F&& fn) {
             }
         }
     }
-    if (!idx->loaded) { return; }
-    const char* base = static_cast<const char*>(idx->dump);
-    for (uint32_t i = 0; i < idx->dval_count; i++) {
-        const AimlSidxVal& v = idx->dvals[i];
-        const std::string val(&base[v.val_off], v.val_len);
-        if (idx->owned.find(val) != idx->owned.end()) { continue; }   // Speicher gewinnt
-        for (uint32_t j = 0; j < v.key_cnt; j++) {
-            const AimlSidxKey& ke = idx->dkeys[v.key_first + j];
-            fn(val, &base[ke.key_off], ke.key_len);
+    if (idx->loaded) {
+        const char* base = static_cast<const char*>(idx->dump);
+        for (uint32_t i = 0; i < idx->dval_count; i++) {
+            const AimlSidxVal& v = idx->dvals[i];
+            const std::string val(&base[v.val_off], v.val_len);
+            if (idx->owned.find(val) != idx->owned.end()) { continue; }   // Speicher gewinnt
+            for (uint32_t j = 0; j < v.key_cnt; j++) {
+                const AimlSidxKey& ke = idx->dkeys[v.key_first + j];
+                fn(val, &base[ke.key_off], ke.key_len);
+            }
         }
     }
 }
@@ -3910,10 +3940,11 @@ static void kv_sidx_for_all(AimlKv* kv, const std::function<void(AimlIndex*, con
 }
 
 static void kv_sidx_write_all(AimlKv* kv) {
-    if (kv == nullptr || !kv->index_dump) { return; }
-    kv_sidx_for_all(kv, [&](AimlIndex* idx, const std::string& field) {
-        sidx_write_one(kv, idx, field);
-    });
+    if (kv != nullptr && kv->index_dump) {
+        kv_sidx_for_all(kv, [&](AimlIndex* idx, const std::string& field) {
+            sidx_write_one(kv, idx, field);
+        });
+    }
 }
 
 // clear empties the store -- so the secondary indexes must be empty AND their
@@ -3922,16 +3953,17 @@ static void kv_sidx_write_all(AimlKv* kv) {
 // but relying on a check where deletion is unambiguous would be
 // careless.
 static void kv_sidx_unlink_all(AimlKv* kv) {
-    if (kv == nullptr) { return; }
-    kv_sidx_for_all(kv, [&](AimlIndex* idx, const std::string& field) {
-        std::lock_guard<std::mutex> lk(idx->mtx);
-        sidx_detach(idx);
-        idx->owned.clear();
-        idx->map_1n.clear();
-        idx->map_unique.clear();
-        const std::string pfad = idx->path.empty() ? sidx_path(kv, field) : idx->path;
-        static_cast<void>(unlink(pfad.c_str()));
-    });
+    if (kv != nullptr) {
+        kv_sidx_for_all(kv, [&](AimlIndex* idx, const std::string& field) {
+            std::lock_guard<std::mutex> lk(idx->mtx);
+            sidx_detach(idx);
+            idx->owned.clear();
+            idx->map_1n.clear();
+            idx->map_unique.clear();
+            const std::string pfad = idx->path.empty() ? sidx_path(kv, field) : idx->path;
+            static_cast<void>(unlink(pfad.c_str()));
+        });
+    }
 }
 }  // namespace
 

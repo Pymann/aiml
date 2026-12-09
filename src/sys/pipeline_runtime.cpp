@@ -137,10 +137,21 @@ int32_t kill_tree(pid_t root) {
 const int32_t kStatusPrecedence[6] = { 5, 0, 1, 3, 2, 4 };
 
 int32_t status_max(int32_t a, int32_t b) {
-    if (a < 0) { return b; }
-    if (b < 0) { return a; }
-    if (a > 5 || b > 5) { return (a > 5) ? b : a; }
-    return (kStatusPrecedence[a] >= kStatusPrecedence[b]) ? a : b;
+    int32_t ret_val{};
+    if (a < 0) {
+        ret_val = b;
+    } else {
+        if (b < 0) {
+            ret_val = a;
+        } else {
+            if (a > 5 || b > 5) {
+                ret_val = (a > 5) ? b : a;
+            } else {
+                ret_val = (kStatusPrecedence[a] >= kStatusPrecedence[b]) ? a : b;
+            }
+        }
+    }
+    return ret_val;
 }
 
 struct PStep {
@@ -752,14 +763,15 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
 // F62-40: called by aiml_process_spawn for every process it starts.
 void aiml_step_note_child(int64_t pid, int64_t monitor) {
     std::shared_ptr<StepWatch> w = g_watch;
-    if (!w) { return; }
-    std::lock_guard<std::mutex> lk(w->mu);
-    for (int64_t p : {pid, monitor}) {
-        if (p <= 0 || std::find(w->pids.begin(), w->pids.end(), static_cast<pid_t>(p)) != w->pids.end()) {
-            continue;
+    if (w) {
+        std::lock_guard<std::mutex> lk(w->mu);
+        for (int64_t p : {pid, monitor}) {
+            if (p <= 0 || std::find(w->pids.begin(), w->pids.end(), static_cast<pid_t>(p)) != w->pids.end()) {
+                continue;
+            }
+            w->pids.push_back(static_cast<pid_t>(p));
+            if (w->expired) { w->killed += kill_tree(static_cast<pid_t>(p)); }   // after the limit: at once
         }
-        w->pids.push_back(static_cast<pid_t>(p));
-        if (w->expired) { w->killed += kill_tree(static_cast<pid_t>(p)); }   // after the limit: at once
     }
 }
 
@@ -767,9 +779,10 @@ void aiml_step_note_child(int64_t pid, int64_t monitor) {
 // must not kill that one.
 void aiml_step_forget_child(int64_t pid) {
     std::shared_ptr<StepWatch> w = g_watch;
-    if (!w || pid <= 0) { return; }
-    std::lock_guard<std::mutex> lk(w->mu);
-    w->pids.erase(std::remove(w->pids.begin(), w->pids.end(), static_cast<pid_t>(pid)), w->pids.end());
+    if (w && !(pid <= 0)) {
+        std::lock_guard<std::mutex> lk(w->mu);
+        w->pids.erase(std::remove(w->pids.begin(), w->pids.end(), static_cast<pid_t>(pid)), w->pids.end());
+    }
 }
 
 char* aiml_step_workspace(void) {
@@ -1494,15 +1507,17 @@ static std::vector<Bindings> live_lanes(PPipeline* pp) {
 }
 
 void aiml_stage_set_attr(void* g, const char* key, const char* val) {
-    if (g == nullptr || key == nullptr || val == nullptr) { return; }
-    if (std::string* const slot = stage_text(static_cast<PStage*>(g), key); slot != nullptr) { *slot = val; }
-    else LOG_ERROR(std::string("stage.set_attr: unknown key '") + key + "'");
+    if (g != nullptr && key != nullptr && val != nullptr) {
+        if (std::string* const slot = stage_text(static_cast<PStage*>(g), key); slot != nullptr) { *slot = val; }
+        else LOG_ERROR(std::string("stage.set_attr: unknown key '") + key + "'");
+    }
 }
 
 void aiml_stage_set_limit(void* g, const char* key, int32_t value) {
-    if (g == nullptr || key == nullptr) { return; }
-    if (int32_t* const slot = stage_num(static_cast<PStage*>(g), key); slot != nullptr) { *slot = value; }
-    else LOG_ERROR(std::string("stage.set_limit: unknown key '") + key + "'");
+    if (g != nullptr && key != nullptr) {
+        if (int32_t* const slot = stage_num(static_cast<PStage*>(g), key); slot != nullptr) { *slot = value; }
+        else LOG_ERROR(std::string("stage.set_limit: unknown key '") + key + "'");
+    }
 }
 
 char* aiml_stage_attr(void* g, const char* key) {
@@ -1572,12 +1587,13 @@ char* aiml_step_need_at(void* s, int32_t idx) {
 }
 
 void aiml_pipeline_add_push(void* p, const char* from, const char* to, const char* tag) {
-    if (p == nullptr || from == nullptr || to == nullptr) { return; }
-    PPush push;
-    push.from = from;
-    push.to   = to;
-    push.tag  = tag != nullptr ? tag : "";
-    static_cast<PPipeline*>(p)->pushes.push_back(push);
+    if (p != nullptr && from != nullptr && to != nullptr) {
+        PPush push;
+        push.from = from;
+        push.to   = to;
+        push.tag  = tag != nullptr ? tag : "";
+        static_cast<PPipeline*>(p)->pushes.push_back(push);
+    }
 }
 
 char* aiml_pipeline_name_of(void* p) {
@@ -1625,11 +1641,19 @@ char* aiml_pipeline_axis_name(void* p, int32_t idx) {
 }
 
 char* aiml_pipeline_axis_type(void* p, int32_t idx) {
-    if (p == nullptr) { return aiml_str_alloc(0); }
-    auto* const pp = static_cast<PPipeline*>(p);
-    if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) { return aiml_str_alloc(0); }
-    auto it = pp->param_types.find(pp->params[static_cast<size_t>(idx)].first);
-    return str_out(it == pp->param_types.end() ? std::string("string") : it->second);
+    char* ret_val{};
+    if (p == nullptr) {
+        ret_val = aiml_str_alloc(0);
+    } else {
+        auto* const pp = static_cast<PPipeline*>(p);
+        if (idx < 0 || idx >= static_cast<int32_t>(pp->params.size())) {
+            ret_val = aiml_str_alloc(0);
+        } else {
+            auto it = pp->param_types.find(pp->params[static_cast<size_t>(idx)].first);
+            ret_val = str_out(it == pp->param_types.end() ? std::string("string") : it->second);
+        }
+    }
+    return ret_val;
 }
 
 int32_t aiml_pipeline_axis_value_count(void* p, int32_t idx) {

@@ -1129,52 +1129,53 @@ void checkEmsdk(const Config& c, const std::string& file) {
 // F68-117/F68-118: every pin is checked before anything is compiled; a mismatch is one
 // line on stderr in a fixed form and does not stop the build.
 void checkPins(const Config& c) {
-    if (c.pins.empty()) { return; }
-    std::map<std::string, std::string> installed;   // tool → version, from the active venv
-    std::string root = venvRoot();
-    bool haveRecord = false;
-    if (!root.empty()) {
-        fs::path rec = fs::path(root) / "lib" / "aiml" / "aiml.installed.json";
-        std::error_code ec;
-        if (fs::is_regular_file(rec, ec)) {
-            try {
-                YAML::Node tools = YAML::LoadFile(rec.string())["tools"];
-                if (tools && tools.IsMap()) {
-                    for (const auto& kv : tools) { installed[kv.first.as<std::string>()] = scalar(kv.second["version"]); }
-                }
-            } catch (const std::exception&) {}
-        }
-        haveRecord = true;
-    }
-    for (const Pin& pin : c.pins) {
-        std::string found;
-        std::string reason;
-        if (pin.kind == "compiler") {
-            // The aiml compiler: c.compiler, unless C/C++ sources made that the C compiler.
-            bool hasC = false;
-            for (const std::string& s : c.sources) { hasC = hasC || isCSource(fs::path(s).extension().string()); }
-            std::string comp = hasC ? compilerFromEnv() : c.compiler;
-            if (!comp.empty() && comp.find('/') == std::string::npos) { comp = which(comp); }
+    if (!c.pins.empty()) {
+        std::map<std::string, std::string> installed;   // tool → version, from the active venv
+        std::string root = venvRoot();
+        bool haveRecord = false;
+        if (!root.empty()) {
+            fs::path rec = fs::path(root) / "lib" / "aiml" / "aiml.installed.json";
             std::error_code ec;
-            fs::path real = comp.empty() ? fs::path() : fs::weakly_canonical(fs::path(comp), ec);
-            fs::path stamp = real.parent_path().parent_path() / "lib" / "aiml.version";
-            found = comp.empty() ? "" : firstLine(stamp);
-            if (found.empty()) { reason = "no " + stamp.string() + " — not a released compiler"; }
-        } else {
-            auto it = installed.find(pin.name);
-            if (!haveRecord) { reason = "no venv to look in"; }
-            else if (it == installed.end()) { reason = "not installed in " + root; }
-            else { found = it->second; }
-            if (reason.empty() && found.empty()) { reason = "installed without a version"; }
+            if (fs::is_regular_file(rec, ec)) {
+                try {
+                    YAML::Node tools = YAML::LoadFile(rec.string())["tools"];
+                    if (tools && tools.IsMap()) {
+                        for (const auto& kv : tools) { installed[kv.first.as<std::string>()] = scalar(kv.second["version"]); }
+                    }
+                } catch (const std::exception&) {}
+            }
+            haveRecord = true;
         }
-        std::vector<unsigned long> v;
-        if (reason.empty()) {
-            if (!parseVersion(found, v)) { reason = "not a released version"; }
+        for (const Pin& pin : c.pins) {
+            std::string found;
+            std::string reason;
+            if (pin.kind == "compiler") {
+                // The aiml compiler: c.compiler, unless C/C++ sources made that the C compiler.
+                bool hasC = false;
+                for (const std::string& s : c.sources) { hasC = hasC || isCSource(fs::path(s).extension().string()); }
+                std::string comp = hasC ? compilerFromEnv() : c.compiler;
+                if (!comp.empty() && comp.find('/') == std::string::npos) { comp = which(comp); }
+                std::error_code ec;
+                fs::path real = comp.empty() ? fs::path() : fs::weakly_canonical(fs::path(comp), ec);
+                fs::path stamp = real.parent_path().parent_path() / "lib" / "aiml.version";
+                found = comp.empty() ? "" : firstLine(stamp);
+                if (found.empty()) { reason = "no " + stamp.string() + " — not a released compiler"; }
+            } else {
+                auto it = installed.find(pin.name);
+                if (!haveRecord) { reason = "no venv to look in"; }
+                else if (it == installed.end()) { reason = "not installed in " + root; }
+                else { found = it->second; }
+                if (reason.empty() && found.empty()) { reason = "installed without a version"; }
+            }
+            std::vector<unsigned long> v;
+            if (reason.empty()) {
+                if (!parseVersion(found, v)) { reason = "not a released version"; }
+            }
+            if (reason.empty() && admits(pin, v)) { continue; }
+            std::cerr << "aiml: version-mismatch " << pin.kind << " " << pin.name << " "
+                      << (found.empty() ? "none" : found) << " not in " << showPin(pin) << " ("
+                      << c.file << ")" << (reason.empty() ? "" : " — " + reason) << std::endl;
         }
-        if (reason.empty() && admits(pin, v)) { continue; }
-        std::cerr << "aiml: version-mismatch " << pin.kind << " " << pin.name << " "
-                  << (found.empty() ? "none" : found) << " not in " << showPin(pin) << " ("
-                  << c.file << ")" << (reason.empty() ? "" : " — " + reason) << std::endl;
     }
 }
 

@@ -59,10 +59,21 @@ static void* makeNode(YamlDocument* document, const YAML::Node& value) {
     return ret_val;
 }
 static int32_t kindOf(const YAML::Node& node) {
-    if (!node.IsDefined() || node.IsNull()) { return kYamlNull; }
-    if (node.IsScalar()) { return kYamlScalar; }
-    if (node.IsSequence()) { return kYamlSequence; }
-    return node.IsMap() ? kYamlMapping : kYamlNull;
+    int32_t ret_val{};
+    if (!node.IsDefined() || node.IsNull()) {
+        ret_val = kYamlNull;
+    } else {
+        if (node.IsScalar()) {
+            ret_val = kYamlScalar;
+        } else {
+            if (node.IsSequence()) {
+                ret_val = kYamlSequence;
+            } else {
+                ret_val = node.IsMap() ? kYamlMapping : kYamlNull;
+            }
+        }
+    }
+    return ret_val;
 }
 static bool validIndex(int32_t index, size_t size) {
     return index >= 0 && static_cast<size_t>(index) < size;

@@ -81,8 +81,13 @@ extern "C" {
 // bytes.slice(buf, off, len) — copy of [off, off+len); len < 0 = to the end.
 void* aiml_bytes_slice(const uint8_t* data, int32_t size, int64_t off, int64_t n) {
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
-    if (data == nullptr || !in_range(size, off, n)) { return make_hdr(nullptr, 0); }
-    return make_hdr(&data[off], n);
+    void* ret_val{};
+    if (data == nullptr || !in_range(size, off, n)) {
+        ret_val = make_hdr(nullptr, 0);
+    } else {
+        ret_val = make_hdr(&data[off], n);
+    }
+    return ret_val;
 }
 
 // bytes.concat(a, b)
@@ -90,12 +95,20 @@ void* aiml_bytes_concat(const uint8_t* a, int32_t alen, const uint8_t* b, int32_
     if (alen < 0) { alen = 0; }
     if (blen < 0) { blen = 0; }
     const int64_t total = static_cast<int64_t>(alen) + blen;
-    if (total > INT32_MAX) { return make_hdr(nullptr, 0); }
-    BufHdr* const h = make_hdr(nullptr, total);
-    if (h == nullptr || h->data == nullptr) { return h; }
-    if (alen != 0 && a != nullptr) { memcpy(h->data, a, static_cast<size_t>(alen)); }
-    if (blen != 0 && b != nullptr) { memcpy(&h->data[alen], b, static_cast<size_t>(blen)); }
-    return h;
+    void* ret_val{};
+    if (total > INT32_MAX) {
+        ret_val = make_hdr(nullptr, 0);
+    } else {
+        BufHdr* const h = make_hdr(nullptr, total);
+        if (h == nullptr || h->data == nullptr) {
+            ret_val = h;
+        } else {
+            if (alen != 0 && a != nullptr) { memcpy(h->data, a, static_cast<size_t>(alen)); }
+            if (blen != 0 && b != nullptr) { memcpy(&h->data[alen], b, static_cast<size_t>(blen)); }
+            ret_val = h;
+        }
+    }
+    return ret_val;
 }
 
 // bytes.u8(buf, idx) → 0..255, or -1 outside.
@@ -143,15 +156,20 @@ void* aiml_bytes_from_u8(int32_t v) {
 // bytes.to_hex(buf, off, len) → lower-case hex; "" for an invalid range.
 char* aiml_bytes_to_hex(const uint8_t* data, int32_t size, int64_t off, int64_t n) {
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
-    if (data == nullptr || !in_range(size, off, n)) { return managed_str("", 0); }
-    static const char* digits = "0123456789abcdef";
-    std::string out;
-    out.resize(static_cast<size_t>(n) * 2);
-    for (int64_t i = 0; i < n; ++i) {
-        out[2 * i] = digits[data[off + i] >> 4];
-        out[2 * i + 1] = digits[data[off + i] & 15];
+    char* ret_val{};
+    if (data == nullptr || !in_range(size, off, n)) {
+        ret_val = managed_str("", 0);
+    } else {
+        static const char* digits = "0123456789abcdef";
+        std::string out;
+        out.resize(static_cast<size_t>(n) * 2);
+        for (int64_t i = 0; i < n; ++i) {
+            out[2 * i] = digits[data[off + i] >> 4];
+            out[2 * i + 1] = digits[data[off + i] & 15];
+        }
+        ret_val = managed_str(out.data(), out.size());
     }
-    return managed_str(out.data(), out.size());
+    return ret_val;
 }
 
 // bytes.from_hex(text) → bytes; empty for odd length or a non-hex digit.
@@ -183,10 +201,15 @@ void* aiml_bytes_from_string(const char* s) {
 // bytes.text(buf, off, len) → string of that range (stops at a NUL, like every aiml string).
 char* aiml_bytes_text(const uint8_t* data, int32_t size, int64_t off, int64_t n) {
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
-    if (data == nullptr || !in_range(size, off, n)) { return managed_str("", 0); }
-    const void* const nul = memchr(&data[off], 0, static_cast<size_t>(n));
-    if (nul != nullptr) { n = static_cast<const uint8_t*>(nul) - (data + off); }
-    return managed_str(reinterpret_cast<const char*>(&data[off]), static_cast<size_t>(n));
+    char* ret_val{};
+    if (data == nullptr || !in_range(size, off, n)) {
+        ret_val = managed_str("", 0);
+    } else {
+        const void* const nul = memchr(&data[off], 0, static_cast<size_t>(n));
+        if (nul != nullptr) { n = static_cast<const uint8_t*>(nul) - (data + off); }
+        ret_val = managed_str(reinterpret_cast<const char*>(&data[off]), static_cast<size_t>(n));
+    }
+    return ret_val;
 }
 
 // bytes.read_file(path) → whole file; empty when missing/unreadable (or > 2 GiB).
@@ -369,11 +392,22 @@ int64_t aiml_fsmeta_stat(const char* p, int32_t field) {
 // fsmeta.chmod(path, mode) → 0 / -1 (permission bits incl. setuid/setgid/sticky;
 // a symlink has none — 0 without touching it).
 int32_t aiml_fsmeta_chmod(const char* p, int64_t mode) {
-    if (p == nullptr) { return -1; }
-    struct stat st;
-    if (lstat(p, &st) != 0) { return -1; }
-    if (S_ISLNK(st.st_mode)) { return 0; }
-    return chmod(p, static_cast<mode_t>(mode & 0xFFF)) == 0 ? 0 : -1;
+    int32_t ret_val{};
+    if (p == nullptr) {
+        ret_val = -1;
+    } else {
+        struct stat st;
+        if (lstat(p, &st) != 0) {
+            ret_val = -1;
+        } else {
+            if (S_ISLNK(st.st_mode)) {
+                ret_val = 0;
+            } else {
+                ret_val = chmod(p, static_cast<mode_t>(mode & 0xFFF)) == 0 ? 0 : -1;
+            }
+        }
+    }
+    return ret_val;
 }
 
 // fsmeta.chown(path, uid, gid) → 0 / -1 (lchown; -1 keeps that id).
@@ -410,35 +444,57 @@ int32_t aiml_fsmeta_set_mtime(const char* p, int64_t sec, int64_t nsec) {
 // fsmeta.xattrs(path) → string: the attribute names, sorted, one per line
 // ("" for none or when the filesystem has no xattrs).
 char* aiml_fsmeta_xattrs(const char* p) {
-    if (p == nullptr) { return managed_str("", 0); }
-    ssize_t n = llistxattr(p, nullptr, 0);
-    if (n <= 0) { return managed_str("", 0); }
-    std::vector<char> raw(static_cast<size_t>(n) + 1, 0);
-    n = llistxattr(p, raw.data(), raw.size());
-    if (n <= 0) { return managed_str("", 0); }
-    std::vector<std::string> names;
-    for (ssize_t i = 0; i < n;) {
-        std::string nm(raw.data() + i);
-        i += static_cast<ssize_t>(nm.size()) + 1;
-        if (!nm.empty()) { names.push_back(nm); }
+    char* ret_val{};
+    if (p == nullptr) {
+        ret_val = managed_str("", 0);
+    } else {
+        ssize_t n = llistxattr(p, nullptr, 0);
+        if (n <= 0) {
+            ret_val = managed_str("", 0);
+        } else {
+            std::vector<char> raw(static_cast<size_t>(n) + 1, 0);
+            n = llistxattr(p, raw.data(), raw.size());
+            if (n <= 0) {
+                ret_val = managed_str("", 0);
+            } else {
+                std::vector<std::string> names;
+                for (ssize_t i = 0; i < n;) {
+                    std::string nm(raw.data() + i);
+                    i += static_cast<ssize_t>(nm.size()) + 1;
+                    if (!nm.empty()) { names.push_back(nm); }
+                }
+                for (size_t a = 1; a < names.size(); ++a) {
+                    for (size_t b = a; b > 0 && names[b] < names[b - 1]; --b) { names[b].swap(names[b - 1]); }
+                }
+                std::string out;
+                for (size_t k = 0; k < names.size(); ++k) { if (k != 0) { out += '\n'; } out += names[k]; }
+                ret_val = managed_str(out.data(), out.size());
+            }
+        }
     }
-    for (size_t a = 1; a < names.size(); ++a) {
-        for (size_t b = a; b > 0 && names[b] < names[b - 1]; --b) { names[b].swap(names[b - 1]); }
-    }
-    std::string out;
-    for (size_t k = 0; k < names.size(); ++k) { if (k != 0) { out += '\n'; } out += names[k]; }
-    return managed_str(out.data(), out.size());
+    return ret_val;
 }
 
 // fsmeta.xattr_get(path, name) → buffer<u8> (empty when missing).
 void* aiml_fsmeta_xattr_get(const char* p, const char* name) {
-    if (p == nullptr || name == nullptr) { return make_hdr(nullptr, 0); }
-    ssize_t n = lgetxattr(p, name, nullptr, 0);
-    if (n <= 0) { return make_hdr(nullptr, 0); }
-    std::vector<uint8_t> raw(static_cast<size_t>(n));
-    n = lgetxattr(p, name, raw.data(), raw.size());
-    if (n <= 0) { return make_hdr(nullptr, 0); }
-    return make_hdr(raw.data(), n);
+    void* ret_val{};
+    if (p == nullptr || name == nullptr) {
+        ret_val = make_hdr(nullptr, 0);
+    } else {
+        ssize_t n = lgetxattr(p, name, nullptr, 0);
+        if (n <= 0) {
+            ret_val = make_hdr(nullptr, 0);
+        } else {
+            std::vector<uint8_t> raw(static_cast<size_t>(n));
+            n = lgetxattr(p, name, raw.data(), raw.size());
+            if (n <= 0) {
+                ret_val = make_hdr(nullptr, 0);
+            } else {
+                ret_val = make_hdr(raw.data(), n);
+            }
+        }
+    }
+    return ret_val;
 }
 
 // fsmeta.xattr_set(path, name, value) → 0 / -1.

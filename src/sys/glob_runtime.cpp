@@ -54,9 +54,14 @@ size_t match_class(const std::string& pat, size_t i, char c, bool& matched) {
         if (c >= lo && c <= hi) { hit = true; }
         ++j;
     }
-    if (j >= pat.size()) { return std::string::npos; }
-    matched = hit != negate;
-    return j + 1;
+    size_t ret_val{};
+    if (j >= pat.size()) {
+        ret_val = std::string::npos;
+    } else {
+        matched = hit != negate;
+        ret_val = j + 1;
+    }
+    return ret_val;
 }
 
 // One segment: `*`, `?`, `[…]`, `\x`; wildcards never match a leading dot

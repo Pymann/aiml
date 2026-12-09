@@ -3034,41 +3034,43 @@ void Compiler::synthesizeImportedGroups(Program* prog) {
 }
 
 void Compiler::mergeGroupMethods(Program* prog) {
-    if (prog == nullptr) { return; }
-    // Only classgroups DEFINED in this prog can receive methods now; a group not
-    // yet in scope keeps its pending `groupmethods:` for the unit that has both.
-    std::map<std::string, ClassGroupDecl*> groupByName;
-    for (const auto& d : prog->declarations) {
-        if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
-    }
-    if (groupByName.empty()) { return; }
-
-    // Consume matching entries from the cross-file pending list (spec/58 §11):
-    // a `groupmethods:` block and its target group may be in different units, so
-    // the block was recorded in ctx during type registration.  Fold every pending
-    // block whose group is present here; leave the rest for another prog.
-    auto& pending = ctx.pendingGroupMethods;
-    for (auto it = pending.begin(); it != pending.end(); ) {
-        GroupMethodsDecl* const gm = *it;
-        auto git = groupByName.find(gm->group);
-        if (git == groupByName.end()) { ++it; continue; }   // group not here — keep
-        ClassGroupDecl* const g = git->second;
-        for (auto& tgt : gm->targets) {
-            ClassGroupInstance* inst = nullptr;
-            for (auto& ci : g->instances) {
-                if (ci.instanceName == tgt.instanceName) { inst = &ci; break; }
-            }
-            if (inst == nullptr) {
-                LOG_ERROR(ctx.fmtLoc() + "groupmethods for group '" + gm->group +
-                          "': unknown instance '" + tgt.instanceName + "'.");
-                continue;
-            }
-            for (auto& fn : tgt.methods) {
-                if (fn) { inst->functions.push_back(std::move(fn)); }
-            }
-            tgt.methods.clear();
+    if (prog != nullptr) {
+        // Only classgroups DEFINED in this prog can receive methods now; a group not
+        // yet in scope keeps its pending `groupmethods:` for the unit that has both.
+        std::map<std::string, ClassGroupDecl*> groupByName;
+        for (const auto& d : prog->declarations) {
+            if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
         }
-        it = pending.erase(it);   // consumed
+        if (!groupByName.empty()) {
+
+            // Consume matching entries from the cross-file pending list (spec/58 §11):
+            // a `groupmethods:` block and its target group may be in different units, so
+            // the block was recorded in ctx during type registration.  Fold every pending
+            // block whose group is present here; leave the rest for another prog.
+            auto& pending = ctx.pendingGroupMethods;
+            for (auto it = pending.begin(); it != pending.end(); ) {
+                GroupMethodsDecl* const gm = *it;
+                auto git = groupByName.find(gm->group);
+                if (git == groupByName.end()) { ++it; continue; }   // group not here — keep
+                ClassGroupDecl* const g = git->second;
+                for (auto& tgt : gm->targets) {
+                    ClassGroupInstance* inst = nullptr;
+                    for (auto& ci : g->instances) {
+                        if (ci.instanceName == tgt.instanceName) { inst = &ci; break; }
+                    }
+                    if (inst == nullptr) {
+                        LOG_ERROR(ctx.fmtLoc() + "groupmethods for group '" + gm->group +
+                                  "': unknown instance '" + tgt.instanceName + "'.");
+                        continue;
+                    }
+                    for (auto& fn : tgt.methods) {
+                        if (fn) { inst->functions.push_back(std::move(fn)); }
+                    }
+                    tgt.methods.clear();
+                }
+                it = pending.erase(it);   // consumed
+            }
+        }
     }
 }
 
@@ -4526,164 +4528,165 @@ void Compiler::synthesizeClassGroups(Program* prog) {
 }
 
 void Compiler::registerTypes(Program* prog) {
-    if (prog == nullptr) { return; }
+    if (prog != nullptr) {
 
-    // AIML v2: registerTypes forward-declares functions (model arg/return signatures depend on
-    // isRefcountModel → ctx.modelRefcount), and it runs BEFORE Compiler::compile() reads the env.
-    // Read the flag here too (idempotent) so forward-decl signatures match the later definitions.
-    if (const char* const mr = getenv("AIML_MODEL_REFCOUNT"); mr != nullptr) {
-        std::string s = mr;
-        ctx.modelRefcount = !(s.empty() || s == "0" || s == "off" || s == "OFF"
-                              || s == "false" || s == "FALSE");
-    }
-
-    // Inject built-in enum: MirrorEventType — typed companion to the string
-    // `mirror_event.type` field.  `evt.type_enum()` returns this enum so code
-    // can `eq: [evt.type_enum(), MirrorEventType.peer_connected]` instead of a
-    // string switch.  Values MUST match aiml_mirror_event_type_enum().
-    if (ctx.enums.count("MirrorEventType") == 0) {
-        ctx.enums["MirrorEventType"] = {
-            {"none", 0}, {"peer_connected", 1}, {"peer_disconnected", 2},
-            {"object_registered", 3}, {"object_unregistered", 4}
-        };
-    }
-
-    // Inject built-in enum: YamlTok — the kinds of yaml.tokens (spec/60).
-    // Values MUST match YamlTokKind in src/sys/yaml_runtime.cpp.
-    if (ctx.enums.count("YamlTok") == 0) {
-        ctx.enums["YamlTok"] = {
-            {"text", 0}, {"comment", 1}, {"key", 2}, {"string", 3}, {"number", 4},
-            {"keyword", 5}, {"punct", 6}, {"anchor", 7}, {"tag", 8}, {"directive", 9}
-        };
-    }
-
-    // spec/62 §7: CacheClass — the reuse class of a step.
-    // Values MUST match pipeline_runtime.cpp (0=opaque 1=resolved 2=pure).
-    if (ctx.enums.count("CacheClass") == 0) {
-        ctx.enums["CacheClass"] = { {"opaque", 0}, {"resolved", 1}, {"pure", 2} };
-    }
-    // spec/62 §5.6: reach of a failure (F62-39).
-    if (ctx.enums.count("OnFail") == 0) {
-        ctx.enums["OnFail"] = { {"lane", 0}, {"pipeline", 1}, {"proceed", 2} };
-    }
-    // spec/62 §5.7: StepStatus — six values, the meanings are open
-    // (F62-42, §16 item 6).  The order here is ONLY the numbering,
-    // not the precedence; that is in pipeline_runtime.cpp (F62-93).
-    // spec/62 §5.5: does a step run per lane or once for the matrix?
-    if (ctx.enums.count("Per") == 0) {
-        ctx.enums["Per"] = { {"lane", 0}, {"once", 1} };
-    }
-    // spec/62 §5.9: Lebenszyklus, getrennt vom Ausgang (F62-44 ergaenzt).
-    if (ctx.enums.count("Lifecycle") == 0) {
-        ctx.enums["Lifecycle"] = { {"pending", 0}, {"running", 1}, {"paused", 2}, {"done", 3} };
-    }
-    if (ctx.enums.count("StepStatus") == 0) {
-        ctx.enums["StepStatus"] = { {"red", 0}, {"green", 1}, {"blue", 2},
-                                    {"yellow", 3}, {"cyan", 4}, {"magenta", 5} };
-    }
-
-    // Inject BuiltIn Exception Classes
-    std::vector<std::string> builtinExceptions = {
-        "Exception", "NullPointerException", "TypeMismatchException", "IndexOutOfBoundsException",
-        "DivisionByZeroException", "StackOverflowException", "OutOfMemoryException", "TimeoutException",
-        "SerializationException", "DeserializationException", "BufferOverflowException", "BufferUnderflowException",
-        "CapacityExceededException",
-        "InvalidThreadStateException",
-        // spec/29_2 §14a (F29_2-…d2): two errors when grabbing a symbol
-        // from a context — the name is unknown, or the named type
-        // does not match.  Two names, so that a `catch` can tell them apart;
-        // without an entry here the throw carries a tag that no `catch` knows.
-        "SymbolMissingException", "SymbolTypeException"
-    };
-
-    for (const auto& excName : builtinExceptions) {
-        if (ctx.classes.count(excName) == 0) {
-             CompilerContext::ClassInfo classInfo;
-             classInfo.name = excName;
-             classInfo.version = 0;
-             classInfo.parentName = excName == "Exception" ? "" : "Exception";
-             
-             CompilerContext::StructMember msgMember;
-             msgMember.typeName = "string";
-             msgMember.type = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType("string")));
-             msgMember.index = 0;
-             msgMember.access = AccessLevel::Public;
-             classInfo.members["message"] = msgMember;
-             
-             std::vector<llvm::Type*> llvmMemberTypes;
-             llvmMemberTypes.push_back(msgMember.type);
-             
-             llvm::StructType* structType = llvm::StructType::create(ctx.context, excName);
-             structType->setBody(llvmMemberTypes);
-             classInfo.type = structType;
-             
-             ctx.classes[excName] = classInfo;
+        // AIML v2: registerTypes forward-declares functions (model arg/return signatures depend on
+        // isRefcountModel → ctx.modelRefcount), and it runs BEFORE Compiler::compile() reads the env.
+        // Read the flag here too (idempotent) so forward-decl signatures match the later definitions.
+        if (const char* const mr = getenv("AIML_MODEL_REFCOUNT"); mr != nullptr) {
+            std::string s = mr;
+            ctx.modelRefcount = !(s.empty() || s == "0" || s == "off" || s == "OFF"
+                                  || s == "false" || s == "FALSE");
         }
-    }
 
-    // spec/33_2 §6.4 (F33-2-32): ZimError carries a REASON and a CODE — the table there maps
-    // 1..6 onto "cannot open", "not a ZIM file", "corrupt", "redirect loop", "entry is a
-    // redirect" and "no such entry", so a handler can branch without parsing the message.
-    // Registered apart from the list above because every other builtin exception has the one
-    // `message` field.
-    if (ctx.classes.count("ZimError") == 0) {
-        CompilerContext::ClassInfo zimErr;
-        zimErr.name = "ZimError";
-        zimErr.version = 0;
-        zimErr.parentName = "Exception";
-
-        CompilerContext::StructMember msgMember;
-        msgMember.typeName = "string";
-        msgMember.type = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType("string")));
-        msgMember.index = 0;
-        msgMember.access = AccessLevel::Public;
-        zimErr.members["message"] = msgMember;
-
-        CompilerContext::StructMember codeMember;
-        codeMember.typeName = "i32";
-        codeMember.type = llvm::Type::getInt32Ty(ctx.context);
-        codeMember.index = 1;
-        codeMember.access = AccessLevel::Public;
-        zimErr.members["code"] = codeMember;
-
-        llvm::StructType* zimErrTy = llvm::StructType::create(ctx.context, "ZimError");
-        zimErrTy->setBody({msgMember.type, codeMember.type});
-        zimErr.type = zimErrTy;
-        ctx.classes["ZimError"] = zimErr;
-    }
-
-    // Fixed-point loop: ModelDecl with `inherits:` and ClassDecl with
-    // `parentName:` / `models:` may defer when their dependencies aren't
-    // registered yet.  In cross-file imports the declarations can arrive in
-    // an order where a dependent type is visited before its dependency, so
-    // a single pass is not enough.  Each pass re-tries all declarations;
-    // already-registered ones early-return.  Stop when no new types appear.
-    //
-    // Genuine "missing dependency" errors are NOT emitted here — they
-    // surface as "Unknown type" during visitTopLevel.  registerTypes is
-    // invoked from several phases (imports, siblings, main, compileFromString),
-    // and a final-pass error here would fire prematurely in earlier phases
-    // before later phases have a chance to register the missing pieces.
-    constexpr int32_t MAX_REGISTRATION_PASSES = 16;
-    size_t prevTotal = 0;
-    for (int32_t pass = 0; pass < MAX_REGISTRATION_PASSES; ++pass) {
-        for (const auto& decl : prog->declarations) {
-            registerTypeDecl(decl.get());
+        // Inject built-in enum: MirrorEventType — typed companion to the string
+        // `mirror_event.type` field.  `evt.type_enum()` returns this enum so code
+        // can `eq: [evt.type_enum(), MirrorEventType.peer_connected]` instead of a
+        // string switch.  Values MUST match aiml_mirror_event_type_enum().
+        if (ctx.enums.count("MirrorEventType") == 0) {
+            ctx.enums["MirrorEventType"] = {
+                {"none", 0}, {"peer_connected", 1}, {"peer_disconnected", 2},
+                {"object_registered", 3}, {"object_unregistered", 4}
+            };
         }
-        const size_t total = ctx.classes.size() + ctx.enums.size();
-        if (total == prevTotal) { break; }
-        prevTotal = total;
-    }
-    // round4 (forward-ref fix): serNodes built inline during registration cut forward-referenced
-    // field types (a type declared later) to opaque RAWBYTES → the scope-drop then never freed those
-    // pointees (probe 11). Now that the fixpoint has registered every type, rebuild each type's
-    // serNodes so forward ptr/shared/model/container-element fields resolve to their real (freed)
-    // descriptors. Idempotent; superseded globals are dead-stripped.
-    {
-        std::vector<std::string> names;
-        names.reserve(ctx.classes.size());
-        for (auto& kv : ctx.classes) { names.push_back(kv.first); }
-        for (const auto& nm : names) { rebuildSerNodesFor(ctx, nm); }
+
+        // Inject built-in enum: YamlTok — the kinds of yaml.tokens (spec/60).
+        // Values MUST match YamlTokKind in src/sys/yaml_runtime.cpp.
+        if (ctx.enums.count("YamlTok") == 0) {
+            ctx.enums["YamlTok"] = {
+                {"text", 0}, {"comment", 1}, {"key", 2}, {"string", 3}, {"number", 4},
+                {"keyword", 5}, {"punct", 6}, {"anchor", 7}, {"tag", 8}, {"directive", 9}
+            };
+        }
+
+        // spec/62 §7: CacheClass — the reuse class of a step.
+        // Values MUST match pipeline_runtime.cpp (0=opaque 1=resolved 2=pure).
+        if (ctx.enums.count("CacheClass") == 0) {
+            ctx.enums["CacheClass"] = { {"opaque", 0}, {"resolved", 1}, {"pure", 2} };
+        }
+        // spec/62 §5.6: reach of a failure (F62-39).
+        if (ctx.enums.count("OnFail") == 0) {
+            ctx.enums["OnFail"] = { {"lane", 0}, {"pipeline", 1}, {"proceed", 2} };
+        }
+        // spec/62 §5.7: StepStatus — six values, the meanings are open
+        // (F62-42, §16 item 6).  The order here is ONLY the numbering,
+        // not the precedence; that is in pipeline_runtime.cpp (F62-93).
+        // spec/62 §5.5: does a step run per lane or once for the matrix?
+        if (ctx.enums.count("Per") == 0) {
+            ctx.enums["Per"] = { {"lane", 0}, {"once", 1} };
+        }
+        // spec/62 §5.9: Lebenszyklus, getrennt vom Ausgang (F62-44 ergaenzt).
+        if (ctx.enums.count("Lifecycle") == 0) {
+            ctx.enums["Lifecycle"] = { {"pending", 0}, {"running", 1}, {"paused", 2}, {"done", 3} };
+        }
+        if (ctx.enums.count("StepStatus") == 0) {
+            ctx.enums["StepStatus"] = { {"red", 0}, {"green", 1}, {"blue", 2},
+                                        {"yellow", 3}, {"cyan", 4}, {"magenta", 5} };
+        }
+
+        // Inject BuiltIn Exception Classes
+        std::vector<std::string> builtinExceptions = {
+            "Exception", "NullPointerException", "TypeMismatchException", "IndexOutOfBoundsException",
+            "DivisionByZeroException", "StackOverflowException", "OutOfMemoryException", "TimeoutException",
+            "SerializationException", "DeserializationException", "BufferOverflowException", "BufferUnderflowException",
+            "CapacityExceededException",
+            "InvalidThreadStateException",
+            // spec/29_2 §14a (F29_2-…d2): two errors when grabbing a symbol
+            // from a context — the name is unknown, or the named type
+            // does not match.  Two names, so that a `catch` can tell them apart;
+            // without an entry here the throw carries a tag that no `catch` knows.
+            "SymbolMissingException", "SymbolTypeException"
+        };
+
+        for (const auto& excName : builtinExceptions) {
+            if (ctx.classes.count(excName) == 0) {
+                 CompilerContext::ClassInfo classInfo;
+                 classInfo.name = excName;
+                 classInfo.version = 0;
+                 classInfo.parentName = excName == "Exception" ? "" : "Exception";
+             
+                 CompilerContext::StructMember msgMember;
+                 msgMember.typeName = "string";
+                 msgMember.type = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType("string")));
+                 msgMember.index = 0;
+                 msgMember.access = AccessLevel::Public;
+                 classInfo.members["message"] = msgMember;
+             
+                 std::vector<llvm::Type*> llvmMemberTypes;
+                 llvmMemberTypes.push_back(msgMember.type);
+             
+                 llvm::StructType* structType = llvm::StructType::create(ctx.context, excName);
+                 structType->setBody(llvmMemberTypes);
+                 classInfo.type = structType;
+             
+                 ctx.classes[excName] = classInfo;
+            }
+        }
+
+        // spec/33_2 §6.4 (F33-2-32): ZimError carries a REASON and a CODE — the table there maps
+        // 1..6 onto "cannot open", "not a ZIM file", "corrupt", "redirect loop", "entry is a
+        // redirect" and "no such entry", so a handler can branch without parsing the message.
+        // Registered apart from the list above because every other builtin exception has the one
+        // `message` field.
+        if (ctx.classes.count("ZimError") == 0) {
+            CompilerContext::ClassInfo zimErr;
+            zimErr.name = "ZimError";
+            zimErr.version = 0;
+            zimErr.parentName = "Exception";
+
+            CompilerContext::StructMember msgMember;
+            msgMember.typeName = "string";
+            msgMember.type = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType("string")));
+            msgMember.index = 0;
+            msgMember.access = AccessLevel::Public;
+            zimErr.members["message"] = msgMember;
+
+            CompilerContext::StructMember codeMember;
+            codeMember.typeName = "i32";
+            codeMember.type = llvm::Type::getInt32Ty(ctx.context);
+            codeMember.index = 1;
+            codeMember.access = AccessLevel::Public;
+            zimErr.members["code"] = codeMember;
+
+            llvm::StructType* zimErrTy = llvm::StructType::create(ctx.context, "ZimError");
+            zimErrTy->setBody({msgMember.type, codeMember.type});
+            zimErr.type = zimErrTy;
+            ctx.classes["ZimError"] = zimErr;
+        }
+
+        // Fixed-point loop: ModelDecl with `inherits:` and ClassDecl with
+        // `parentName:` / `models:` may defer when their dependencies aren't
+        // registered yet.  In cross-file imports the declarations can arrive in
+        // an order where a dependent type is visited before its dependency, so
+        // a single pass is not enough.  Each pass re-tries all declarations;
+        // already-registered ones early-return.  Stop when no new types appear.
+        //
+        // Genuine "missing dependency" errors are NOT emitted here — they
+        // surface as "Unknown type" during visitTopLevel.  registerTypes is
+        // invoked from several phases (imports, siblings, main, compileFromString),
+        // and a final-pass error here would fire prematurely in earlier phases
+        // before later phases have a chance to register the missing pieces.
+        constexpr int32_t MAX_REGISTRATION_PASSES = 16;
+        size_t prevTotal = 0;
+        for (int32_t pass = 0; pass < MAX_REGISTRATION_PASSES; ++pass) {
+            for (const auto& decl : prog->declarations) {
+                registerTypeDecl(decl.get());
+            }
+            const size_t total = ctx.classes.size() + ctx.enums.size();
+            if (total == prevTotal) { break; }
+            prevTotal = total;
+        }
+        // round4 (forward-ref fix): serNodes built inline during registration cut forward-referenced
+        // field types (a type declared later) to opaque RAWBYTES → the scope-drop then never freed those
+        // pointees (probe 11). Now that the fixpoint has registered every type, rebuild each type's
+        // serNodes so forward ptr/shared/model/container-element fields resolve to their real (freed)
+        // descriptors. Idempotent; superseded globals are dead-stripped.
+        {
+            std::vector<std::string> names;
+            names.reserve(ctx.classes.size());
+            for (auto& kv : ctx.classes) { names.push_back(kv.first); }
+            for (const auto& nm : names) { rebuildSerNodesFor(ctx, nm); }
+        }
     }
 }
 
@@ -8658,14 +8661,25 @@ llvm::Value* Compiler::buildInterfaceUpcast(llvm::Value* srcValue,
 }
 
 CompilerContext::FunctionInfo* Compiler::resolveFunction(const std::string& name) {
-    if (ctx.currentNs != nullptr && ctx.currentNs->functions.count(name) != 0) { return &ctx.currentNs->functions[name]; }
-    if (ctx.functions.count(name) != 0) { return &ctx.functions[name]; }
+    CompilerContext::FunctionInfo* ret_val{};
+    if (ctx.currentNs != nullptr && ctx.currentNs->functions.count(name) != 0) {
+        ret_val = &ctx.currentNs->functions[name];
+    } else {
+        if (ctx.functions.count(name) != 0) {
+            ret_val = &ctx.functions[name];
+        } else {
 
-    // Check FQN fallback (e.g., calling `calc` inside `my.math` resolves to `my.math.calc`)
-    std::string qualifiedName = ctx.qualify(name);
-    if (ctx.functions.count(qualifiedName) != 0) { return &ctx.functions[qualifiedName]; }
+            // Check FQN fallback (e.g., calling `calc` inside `my.math` resolves to `my.math.calc`)
+            std::string qualifiedName = ctx.qualify(name);
+            if (ctx.functions.count(qualifiedName) != 0) {
+                ret_val = &ctx.functions[qualifiedName];
+            } else {
 
-    return nullptr;
+                ret_val = nullptr;
+            }
+        }
+    }
+    return ret_val;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

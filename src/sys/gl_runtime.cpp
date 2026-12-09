@@ -442,27 +442,31 @@ void* aiml_gl_create_vao(void) {
 }
 
 void aiml_gl_vao_bind_vbo(void* vao, void* vbo) {
-    if (vao == nullptr || vbo == nullptr) { return; }
-    AimlGLVao*    const v = static_cast<AimlGLVao*>(vao);
-    AimlGLBuffer* const b = static_cast<AimlGLBuffer*>(vbo);
-    if (b->target != GL_ARRAY_BUFFER) { return; }
-    v->current_vbo = b;
-    v->vbo_id = b->id;
-    glBindVertexArray(v->id);
-    glBindBuffer(GL_ARRAY_BUFFER, b->id);
-    /* Note: VAO remains bound so that subsequent attrib calls work */
+    if (vao != nullptr && vbo != nullptr) {
+        AimlGLVao*    const v = static_cast<AimlGLVao*>(vao);
+        AimlGLBuffer* const b = static_cast<AimlGLBuffer*>(vbo);
+        if (!(b->target != GL_ARRAY_BUFFER)) {
+            v->current_vbo = b;
+            v->vbo_id = b->id;
+            glBindVertexArray(v->id);
+            glBindBuffer(GL_ARRAY_BUFFER, b->id);
+            /* Note: VAO remains bound so that subsequent attrib calls work */
+        }
+    }
 }
 
 void aiml_gl_vao_bind_ibo(void* vao, void* ibo) {
-    if (vao == nullptr || ibo == nullptr) { return; }
-    AimlGLVao*    const v = static_cast<AimlGLVao*>(vao);
-    AimlGLBuffer* const b = static_cast<AimlGLBuffer*>(ibo);
-    if (b->target != GL_ELEMENT_ARRAY_BUFFER) { return; }
-    v->index_buffer = b;
-    v->ibo_id  = b->id;
-    v->has_ibo = true;
-    glBindVertexArray(v->id);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b->id);
+    if (vao != nullptr && ibo != nullptr) {
+        AimlGLVao*    const v = static_cast<AimlGLVao*>(vao);
+        AimlGLBuffer* const b = static_cast<AimlGLBuffer*>(ibo);
+        if (!(b->target != GL_ELEMENT_ARRAY_BUFFER)) {
+            v->index_buffer = b;
+            v->ibo_id  = b->id;
+            v->has_ibo = true;
+            glBindVertexArray(v->id);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b->id);
+        }
+    }
 }
 
 void aiml_gl_vao_attrib(void* vao, int32_t idx, int32_t components,
@@ -796,11 +800,13 @@ void aiml_gl_texture_delete(void* tex) {
 /* spec/43_2 §5.5: owner drop / tex.delete(): deletes an owned texture, frees only a view block,
  * leaves a runtime-held texture alone. */
 void aiml_gl_texture_release(void* tex) {
-    if (tex == nullptr) { return; }
-    AimlGLTexture* const t = static_cast<AimlGLTexture*>(tex);
-    if (t->owned == 0) { return; }
-    if (t->owned == 1) { glDeleteTextures(1, &t->id); }
-    delete t;
+    if (tex != nullptr) {
+        AimlGLTexture* const t = static_cast<AimlGLTexture*>(tex);
+        if (!(t->owned == 0)) {
+            if (t->owned == 1) { glDeleteTextures(1, &t->id); }
+            delete t;
+        }
+    }
 }
 
 /* The runtime (asset cache, preview) keeps the texture; the program's drop no longer deletes it. */
@@ -1058,15 +1064,16 @@ int32_t aiml_gl_mesh_index_count(void* mesh) {
 void aiml_gl_mesh_set_tangents(void* mesh, void* tan_buf) {
     auto* const m = static_cast<AimlGLMesh*>(mesh);
     auto* const t = static_cast<AimlGLRawBuf*>(tan_buf);
-    if (m == nullptr || t == nullptr || t->data == nullptr || t->size <= 0) { return; }
-    if (m->vbo_tan != 0) glDeleteBuffers(1, &m->vbo_tan);
-    m->vbo_tan = upload_vbo(t);
-    glBindVertexArray(m->vao);
-    glBindBuffer(GL_ARRAY_BUFFER, m->vbo_tan);
-    glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
+    if (m != nullptr && t != nullptr && !(t->data == nullptr) && !(t->size <= 0)) {
+        if (m->vbo_tan != 0) glDeleteBuffers(1, &m->vbo_tan);
+        m->vbo_tan = upload_vbo(t);
+        glBindVertexArray(m->vao);
+        glBindBuffer(GL_ARRAY_BUFFER, m->vbo_tan);
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindVertexArray(0);
+    }
 }
 
 /* spec/43_2 §3.4: attrib 4 = joint indices, attrib 5 = weights (4×f32 each, stride 16), glTF skin */
@@ -1074,20 +1081,21 @@ void aiml_gl_mesh_set_skin(void* mesh, void* joint_buf, void* weight_buf) {
     auto* const m = static_cast<AimlGLMesh*>(mesh);
     auto* const j = static_cast<AimlGLRawBuf*>(joint_buf);
     auto* const w = static_cast<AimlGLRawBuf*>(weight_buf);
-    if (m == nullptr || j == nullptr || w == nullptr || j->data == nullptr || w->data == nullptr || j->size <= 0 || j->size != w->size) { return; }
-    if (m->vbo_joint != 0)  glDeleteBuffers(1, &m->vbo_joint);
-    if (m->vbo_weight != 0) glDeleteBuffers(1, &m->vbo_weight);
-    m->vbo_joint  = upload_vbo(j);
-    m->vbo_weight = upload_vbo(w);
-    glBindVertexArray(m->vao);
-    glBindBuffer(GL_ARRAY_BUFFER, m->vbo_joint);
-    glEnableVertexAttribArray(4);
-    glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
-    glBindBuffer(GL_ARRAY_BUFFER, m->vbo_weight);
-    glEnableVertexAttribArray(5);
-    glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
+    if (m != nullptr && j != nullptr && w != nullptr && !(j->data == nullptr) && !(w->data == nullptr) && !(j->size <= 0) && !(j->size != w->size)) {
+        if (m->vbo_joint != 0)  glDeleteBuffers(1, &m->vbo_joint);
+        if (m->vbo_weight != 0) glDeleteBuffers(1, &m->vbo_weight);
+        m->vbo_joint  = upload_vbo(j);
+        m->vbo_weight = upload_vbo(w);
+        glBindVertexArray(m->vao);
+        glBindBuffer(GL_ARRAY_BUFFER, m->vbo_joint);
+        glEnableVertexAttribArray(4);
+        glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
+        glBindBuffer(GL_ARRAY_BUFFER, m->vbo_weight);
+        glEnableVertexAttribArray(5);
+        glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, 16, nullptr);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindVertexArray(0);
+    }
 }
 
 int32_t aiml_gl_mesh_set_attribute(void* mesh, int32_t location, int32_t components, void* data_buf) {
@@ -1338,17 +1346,28 @@ void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
 }
 
 int32_t aiml_gl_framebuffer_resize_checked(void* fbo, int32_t w, int32_t h) {
-    if (fbo == nullptr) { return 0; }
-    auto* const fb = static_cast<AimlGLFramebuffer*>(fbo);
-    if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) { return 0; }
-    GlBindSave save;
-    AimlGLFramebuffer fresh = *fb;
-    if (!fb_build(&fresh, w, h)) { return 0; }
-    glDeleteFramebuffers(1, &fb->fbo);
-    glDeleteTextures(1, &fb->color_tex);
-    if (fb->depth_rbo != 0) glDeleteRenderbuffers(1, &fb->depth_rbo);
-    *fb = fresh;
-    return 1;
+    int32_t ret_val{};
+    if (fbo == nullptr) {
+        ret_val = 0;
+    } else {
+        auto* const fb = static_cast<AimlGLFramebuffer*>(fbo);
+        if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) {
+            ret_val = 0;
+        } else {
+            GlBindSave save;
+            AimlGLFramebuffer fresh = *fb;
+            if (!fb_build(&fresh, w, h)) {
+                ret_val = 0;
+            } else {
+                glDeleteFramebuffers(1, &fb->fbo);
+                glDeleteTextures(1, &fb->color_tex);
+                if (fb->depth_rbo != 0) glDeleteRenderbuffers(1, &fb->depth_rbo);
+                *fb = fresh;
+                ret_val = 1;
+            }
+        }
+    }
+    return ret_val;
 }
 
 int32_t aiml_gl_framebuffer_width (void* fbo) { return fbo != nullptr ? (static_cast<AimlGLFramebuffer*>(fbo))->w : 0; }
@@ -1684,16 +1703,27 @@ int32_t aiml_gl_timer_query_end(void* query) {
 
 int32_t aiml_gl_timer_query_ready(void* query) {
     auto* const q = static_cast<AimlGLTimerQuery*>(query);
-    if (q == nullptr || q->state == 0 || q->state == 1) { return 0; }
-    if (q->state == 3) { return 1; }
-    GLint avail = 0;
-    glGetQueryObjectiv(q->id, GL_QUERY_RESULT_AVAILABLE, &avail);
-    if (avail == 0) { return 0; }
-    GLuint64 ns = 0;
-    glGetQueryObjectui64v(q->id, GL_QUERY_RESULT, &ns);
-    q->result = static_cast<int64_t>(ns);
-    q->state = 3;
-    return 1;
+    int32_t ret_val{};
+    if (q == nullptr || q->state == 0 || q->state == 1) {
+        ret_val = 0;
+    } else {
+        if (q->state == 3) {
+            ret_val = 1;
+        } else {
+            GLint avail = 0;
+            glGetQueryObjectiv(q->id, GL_QUERY_RESULT_AVAILABLE, &avail);
+            if (avail == 0) {
+                ret_val = 0;
+            } else {
+                GLuint64 ns = 0;
+                glGetQueryObjectui64v(q->id, GL_QUERY_RESULT, &ns);
+                q->result = static_cast<int64_t>(ns);
+                q->state = 3;
+                ret_val = 1;
+            }
+        }
+    }
+    return ret_val;
 }
 
 int64_t aiml_gl_timer_query_result_ns(void* query) {

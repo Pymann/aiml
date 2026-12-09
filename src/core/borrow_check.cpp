@@ -479,30 +479,31 @@ struct BorrowChecker {
 } // namespace
 
 void checkBorrowsMemV3(const ::CompilerContext& ctx, const FunctionDecl& fn) {
-    if (!ctx.memV3 || !fn.body) { return; }
-    BorrowChecker bc(ctx);
-    bc.fnName = fn.name;
-    // §8 borrow-return anchor: record the declared anchor + the ref<T> params for the check.
-    bc.returnAnchor = fn.returnBorrowsParam;
-    for (const auto& a : fn.args) {
-        if (a.second.rfind("ref<", 0) == 0) { bc.refParams.insert(a.first); }
-        bc.declTypes[a.first] = a.second;   // F3: params participate in target-type resolution
-    }
-    // Parameters are borrows by default (spec/61 §8) — do not track them as owned ptr locals.
-    bc.run(fn.body.get());
-    // §10 leak lint: a `persistent` box that reaches function exit still Live never escaped
-    // (the declared escape did not happen) → WARNING. `scope` (default) boxes cannot leak — they
-    // auto-free. Honours `static_off: ["leak"]`.
-    bool leakOff = false;
-    for (const auto& so : fn.staticOff) { if (so == "leak") { leakOff = true; } }
-    if (!leakOff) {
-        for (const auto& kv : bc.persistentPtrs) {
-            auto it = bc.state.find(kv.first);
-            if (it != bc.state.end() && it->second == St::Live)
-                LOG_WARNING(bc.loc(kv.second) + "leak: persistent box '" + kv.first +
-                    "' reaches scope exit without being moved out / stored / returned — its declared "
-                    "escape never happens, so it leaks (§9.1/§10). Move it out, or drop `persistent` "
-                    "to auto-free at scope. (static_off: [\"leak\"] to silence.)");
+    if (ctx.memV3 && fn.body) {
+        BorrowChecker bc(ctx);
+        bc.fnName = fn.name;
+        // §8 borrow-return anchor: record the declared anchor + the ref<T> params for the check.
+        bc.returnAnchor = fn.returnBorrowsParam;
+        for (const auto& a : fn.args) {
+            if (a.second.rfind("ref<", 0) == 0) { bc.refParams.insert(a.first); }
+            bc.declTypes[a.first] = a.second;   // F3: params participate in target-type resolution
+        }
+        // Parameters are borrows by default (spec/61 §8) — do not track them as owned ptr locals.
+        bc.run(fn.body.get());
+        // §10 leak lint: a `persistent` box that reaches function exit still Live never escaped
+        // (the declared escape did not happen) → WARNING. `scope` (default) boxes cannot leak — they
+        // auto-free. Honours `static_off: ["leak"]`.
+        bool leakOff = false;
+        for (const auto& so : fn.staticOff) { if (so == "leak") { leakOff = true; } }
+        if (!leakOff) {
+            for (const auto& kv : bc.persistentPtrs) {
+                auto it = bc.state.find(kv.first);
+                if (it != bc.state.end() && it->second == St::Live)
+                    LOG_WARNING(bc.loc(kv.second) + "leak: persistent box '" + kv.first +
+                        "' reaches scope exit without being moved out / stored / returned — its declared "
+                        "escape never happens, so it leaks (§9.1/§10). Move it out, or drop `persistent` "
+                        "to auto-free at scope. (static_off: [\"leak\"] to silence.)");
+            }
         }
     }
 }

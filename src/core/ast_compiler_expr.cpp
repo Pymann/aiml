@@ -93,84 +93,89 @@ IRValue* Compiler::visitListLiteralValue(BufferLiteralExpr* lit) {
     return ctx.ir_gen->wrap(handle);
 }
 IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
-    if (expr->parts.empty()) { return ctx.ir_gen->createGlobalStringPtr(""); }
+    IRValue* ret_val{};
+    if (expr->parts.empty()) {
+        ret_val = ctx.ir_gen->createGlobalStringPtr("");
+    } else {
     
-    llvm::Value* currentStr = nullptr;
-    for (auto& part : expr->parts) {
-        IRValue* irVal = visitExpression(part.get());
-        if (irVal == nullptr) { continue; }
+        llvm::Value* currentStr = nullptr;
+        for (auto& part : expr->parts) {
+            IRValue* irVal = visitExpression(part.get());
+            if (irVal == nullptr) { continue; }
         
-        llvm::Value* const val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(irVal));
-        llvm::Type* const ty = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(irVal->getType()));
+            llvm::Value* const val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(irVal));
+            llvm::Type* const ty = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(irVal->getType()));
         
-        LOG_DEBUG("Interpolation Part Ty: " + std::to_string(ty->getTypeID()));
-        if (ty->isIntegerTy()) LOG_DEBUG("  Bitwidth: " + std::to_string(ty->getIntegerBitWidth()));
+            LOG_DEBUG("Interpolation Part Ty: " + std::to_string(ty->getTypeID()));
+            if (ty->isIntegerTy()) LOG_DEBUG("  Bitwidth: " + std::to_string(ty->getIntegerBitWidth()));
         
-        llvm::Value* strVal = val;
-        // Type-dispatch: convert any non-string value to i8* for concatenation
-        if (ty->isIntegerTy(64)) {
-            strVal = StringUtils::int64ToString(ctx, val);
-        } else if (ty->isIntegerTy(32)) {
-            strVal = StringUtils::intToString(ctx, val);
-        } else if (ty->isIntegerTy(16)) {
-            // spec/09_1 §2: signed unless the declared type is unsigned (-5 printed as 65531).
-            const bool unsignedTy = declaredTypeOfExpr(part.get()).rfind("u", 0) == 0;
-            strVal = StringUtils::intToString(ctx,
-                unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
-                           : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
-        } else if (ty->isIntegerTy(8) && (declaredTypeOfExpr(part.get()) == "i8" ||
-                                          declaredTypeOfExpr(part.get()) == "u8")) {
-            // spec/09_1 §2: an i8/u8 is a number.  A bool is stored as an i8 too, so only
-            // the declared type tells them apart; without one an i8 stays a bool.
-            const bool unsignedTy = declaredTypeOfExpr(part.get()) == "u8";
-            strVal = StringUtils::intToString(ctx,
-                unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
-                           : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
-        } else if (ty->isIntegerTy(8)) {
-            // bool (u8) — show as "true" / "false"
-            llvm::Value* const cond     = ctx.builder.CreateICmpNE(val, ctx.builder.getInt8(0));
-            llvm::Value* const trueStr  = ctx.builder.CreateGlobalString("true");
-            llvm::Value* const falseStr = ctx.builder.CreateGlobalString("false");
-            strVal = ctx.builder.CreateSelect(cond, trueStr, falseStr);
-        } else if (ty->isIntegerTy(1)) {
-            llvm::Value* const trueStr  = ctx.builder.CreateGlobalString("true");
-            llvm::Value* const falseStr = ctx.builder.CreateGlobalString("false");
-            strVal = ctx.builder.CreateSelect(val, trueStr, falseStr);
-        } else if (ty->isFloatTy()) {
-            strVal = StringUtils::floatToString(ctx, val);
-        } else if (ty->isDoubleTy()) {
-            strVal = StringUtils::doubleToString(ctx, val);
-        } else {
-            // No other case.
+            llvm::Value* strVal = val;
+            // Type-dispatch: convert any non-string value to i8* for concatenation
+            if (ty->isIntegerTy(64)) {
+                strVal = StringUtils::int64ToString(ctx, val);
+            } else if (ty->isIntegerTy(32)) {
+                strVal = StringUtils::intToString(ctx, val);
+            } else if (ty->isIntegerTy(16)) {
+                // spec/09_1 §2: signed unless the declared type is unsigned (-5 printed as 65531).
+                const bool unsignedTy = declaredTypeOfExpr(part.get()).rfind("u", 0) == 0;
+                strVal = StringUtils::intToString(ctx,
+                    unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
+                               : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
+            } else if (ty->isIntegerTy(8) && (declaredTypeOfExpr(part.get()) == "i8" ||
+                                              declaredTypeOfExpr(part.get()) == "u8")) {
+                // spec/09_1 §2: an i8/u8 is a number.  A bool is stored as an i8 too, so only
+                // the declared type tells them apart; without one an i8 stays a bool.
+                const bool unsignedTy = declaredTypeOfExpr(part.get()) == "u8";
+                strVal = StringUtils::intToString(ctx,
+                    unsignedTy ? ctx.builder.CreateZExt(val, ctx.builder.getInt32Ty())
+                               : ctx.builder.CreateSExt(val, ctx.builder.getInt32Ty()));
+            } else if (ty->isIntegerTy(8)) {
+                // bool (u8) — show as "true" / "false"
+                llvm::Value* const cond     = ctx.builder.CreateICmpNE(val, ctx.builder.getInt8(0));
+                llvm::Value* const trueStr  = ctx.builder.CreateGlobalString("true");
+                llvm::Value* const falseStr = ctx.builder.CreateGlobalString("false");
+                strVal = ctx.builder.CreateSelect(cond, trueStr, falseStr);
+            } else if (ty->isIntegerTy(1)) {
+                llvm::Value* const trueStr  = ctx.builder.CreateGlobalString("true");
+                llvm::Value* const falseStr = ctx.builder.CreateGlobalString("false");
+                strVal = ctx.builder.CreateSelect(val, trueStr, falseStr);
+            } else if (ty->isFloatTy()) {
+                strVal = StringUtils::floatToString(ctx, val);
+            } else if (ty->isDoubleTy()) {
+                strVal = StringUtils::doubleToString(ctx, val);
+            } else {
+                // No other case.
+            }
+        
+            // spec/61: register EVERY freshly-allocated interpolation string as an owned
+            // statement temporary (a conversion result, and each concat accumulator).  A
+            // single string variable/literal part (no conversion/concat) is a borrow/literal
+            // and is NOT fresh → not registered (decref'ing it would double-free the source
+            // or misread a literal).  The final result is consumed by the enclosing
+            // decl/push/set/return (removed from the list); the intermediates are decref'd at
+            // statement end — this reclaims the int→string + intermediate-concat temporaries.
+            if (strVal != val && !ctx.stmtTempStack.empty()) {
+                aimlTrackStringTemp(ctx, strVal);      // fresh conversion result
+            }
+            if (currentStr == nullptr) { currentStr = strVal; }
+            else {
+                currentStr = StringUtils::concat(ctx, currentStr, strVal);
+                if (!ctx.stmtTempStack.empty()) { aimlTrackStringTemp(ctx, currentStr); }
+            }
         }
-        
-        // spec/61: register EVERY freshly-allocated interpolation string as an owned
-        // statement temporary (a conversion result, and each concat accumulator).  A
-        // single string variable/literal part (no conversion/concat) is a borrow/literal
-        // and is NOT fresh → not registered (decref'ing it would double-free the source
-        // or misread a literal).  The final result is consumed by the enclosing
-        // decl/push/set/return (removed from the list); the intermediates are decref'd at
-        // statement end — this reclaims the int→string + intermediate-concat temporaries.
-        if (strVal != val && !ctx.stmtTempStack.empty()) {
-            aimlTrackStringTemp(ctx, strVal);      // fresh conversion result
+        // spec/61 §7: an interpolation is always a FRESH owned string — a lone string part ("${x}") would
+        // otherwise alias its operand while consumers adopt it as owned (UAF once the source is freed).
+        if (currentStr != nullptr && currentStr->getType()->isPointerTy() && !ctx.stmtTempStack.empty()) {
+            auto& fr = ctx.stmtTempStack.back();
+            if (std::find(fr.begin(), fr.end(), currentStr) == fr.end()) {
+                llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
+                currentStr = ctx.builder.CreateCall(ctx.getFunction("aiml_str_dup", i8p, {i8p}), { currentStr }, "interp_own");
+                aimlTrackStringTemp(ctx, currentStr);
+            }
         }
-        if (currentStr == nullptr) { currentStr = strVal; }
-        else {
-            currentStr = StringUtils::concat(ctx, currentStr, strVal);
-            if (!ctx.stmtTempStack.empty()) { aimlTrackStringTemp(ctx, currentStr); }
-        }
+        ret_val = ctx.ir_gen->wrap(currentStr);
     }
-    // spec/61 §7: an interpolation is always a FRESH owned string — a lone string part ("${x}") would
-    // otherwise alias its operand while consumers adopt it as owned (UAF once the source is freed).
-    if (currentStr != nullptr && currentStr->getType()->isPointerTy() && !ctx.stmtTempStack.empty()) {
-        auto& fr = ctx.stmtTempStack.back();
-        if (std::find(fr.begin(), fr.end(), currentStr) == fr.end()) {
-            llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
-            currentStr = ctx.builder.CreateCall(ctx.getFunction("aiml_str_dup", i8p, {i8p}), { currentStr }, "interp_own");
-            aimlTrackStringTemp(ctx, currentStr);
-        }
-    }
-    return ctx.ir_gen->wrap(currentStr);
+    return ret_val;
 }
 IRValue* Compiler::visitNewArrayExpr(NewArrayExpr* na) {
     llvm::Type* const elemTy   = ctx.getLLVMType(na->elemTypeName);

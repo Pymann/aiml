@@ -1415,35 +1415,37 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
 }
 
 static void free_request(AimlHttpRequest* req) {
-    if (req == nullptr) { return; }
-    free(req->method); free(req->path); free(req->body);
-    if (req->url != nullptr) {
-        free(req->url->path); free(req->url->protocol); free(req->url->host);
-        free(req->url->fragment);
-        aiml_http_map_free(req->url->get_param);
-        if (req->url->credential != nullptr) {
-            AimlUrlCredential* const c = static_cast<AimlUrlCredential*>(req->url->credential);
-            free(c->user); free(c->pass); free(c);
+    if (req != nullptr) {
+        free(req->method); free(req->path); free(req->body);
+        if (req->url != nullptr) {
+            free(req->url->path); free(req->url->protocol); free(req->url->host);
+            free(req->url->fragment);
+            aiml_http_map_free(req->url->get_param);
+            if (req->url->credential != nullptr) {
+                AimlUrlCredential* const c = static_cast<AimlUrlCredential*>(req->url->credential);
+                free(c->user); free(c->pass); free(c);
+            }
+            free(req->url);
         }
-        free(req->url);
+        aiml_http_map_free(req->params);
+        aiml_http_map_free(req->req_headers);
+        aiml_http_map_free(req->cookies);
+        free(req->peer_ip);
+        free(req->peer_cert_pem);
+        // A spooled body the handler did not move away is removed with the request.
+        if (req->body_path != nullptr) { static_cast<void>(unlink(req->body_path)); free(req->body_path); }
+        free(req);
     }
-    aiml_http_map_free(req->params);
-    aiml_http_map_free(req->req_headers);
-    aiml_http_map_free(req->cookies);
-    free(req->peer_ip);
-    free(req->peer_cert_pem);
-    // A spooled body the handler did not move away is removed with the request.
-    if (req->body_path != nullptr) { static_cast<void>(unlink(req->body_path)); free(req->body_path); }
-    free(req);
 }
 
 static void free_response(AimlHttpResponse* resp) {
-    if (resp == nullptr) { return; }
-    aiml_http_map_free(resp->headers);
-    free(resp->body); free(resp->body_file); free(resp->req_range); free(resp->req_inm);
-    for (int32_t i = 0; i < resp->n_set_cookies; ++i) { free(resp->set_cookies[i]); }
-    free(resp->set_cookies);
-    free(resp);
+    if (resp != nullptr) {
+        aiml_http_map_free(resp->headers);
+        free(resp->body); free(resp->body_file); free(resp->req_range); free(resp->req_inm);
+        for (int32_t i = 0; i < resp->n_set_cookies; ++i) { free(resp->set_cookies[i]); }
+        free(resp->set_cookies);
+        free(resp);
+    }
 }
 
 // Standard reason phrase for the status line (RFC 9110 §15); "" for unknown codes.
@@ -1472,69 +1474,71 @@ static const char* http_reason(int32_t status) {
 
 // Format and send a full HTTP/1.1 response
 static void send_response(AimlHttpResponse* resp) {
-    if (resp == nullptr || resp->resp_sent != 0 || resp->conn_fd < 0) { return; }
-    resp->resp_sent = 1;
+    if (resp != nullptr && !(resp->resp_sent != 0) && !(resp->conn_fd < 0)) {
+        resp->resp_sent = 1;
 
-    const int32_t fd = resp->conn_fd;
-    void* const ssl = resp->ssl;
+        const int32_t fd = resp->conn_fd;
+        void* const ssl = resp->ssl;
 
-    // Status line
-    std::string out = "HTTP/1.1 ";
-    out += std::to_string(resp->status);
-    out += " ";
-    out += http_reason(resp->status);
-    out += "\r\n";
+        // Status line
+        std::string out = "HTTP/1.1 ";
+        out += std::to_string(resp->status);
+        out += " ";
+        out += http_reason(resp->status);
+        out += "\r\n";
 
-    // Default headers
-    if (aiml_http_map_get(resp->headers, "content-type") == nullptr) {
-        aiml_http_map_put(resp->headers, "content-type", "text/plain");
-    }
-
-    // body_file: read and serve
-    std::string file_body;
-    if (resp->body_file != nullptr && resp->body == nullptr && resp->head_only == 0) {
-        FILE* const f = fopen(resp->body_file, "rb");
-        if (f != nullptr) {
-            // ftell gives -1 on failure; a short read must not send zero bytes as content.
-            const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-            if (sz > 0 && fseek(f, 0, SEEK_SET) == 0) {
-                file_body.resize(static_cast<size_t>(sz));
-                file_body.resize(fread(&file_body[0], 1, static_cast<size_t>(sz), f));
-            }
-            static_cast<void>(fclose(f));
+        // Default headers
+        if (aiml_http_map_get(resp->headers, "content-type") == nullptr) {
+            aiml_http_map_put(resp->headers, "content-type", "text/plain");
         }
-    }
-    const char* const body_ptr  = !file_body.empty() ? file_body.c_str() : resp->body;
-    size_t      body_size = body_ptr != nullptr ? strlen(body_ptr) : 0;
-    if (!file_body.empty()) { body_size = file_body.size(); }
 
-    char cl[32]{};
-    snprintf(cl, sizeof(cl), "%zu", body_size);
-    aiml_http_map_put(resp->headers, "content-length", cl);
-    // The server closes every connection after one response (no keep-alive);
-    // say so, or HTTP/1.1 clients (Go's net/http) send the next request on
-    // this connection and read EOF instead of a response.
-    aiml_http_map_put(resp->headers, "connection", "close");
+        // body_file: read and serve
+        std::string file_body;
+        if (resp->body_file != nullptr && resp->body == nullptr && resp->head_only == 0) {
+            FILE* const f = fopen(resp->body_file, "rb");
+            if (f != nullptr) {
+                // ftell gives -1 on failure; a short read must not send zero bytes as content.
+                const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+                if (sz > 0 && fseek(f, 0, SEEK_SET) == 0) {
+                    file_body.resize(static_cast<size_t>(sz));
+                    file_body.resize(fread(&file_body[0], 1, static_cast<size_t>(sz), f));
+                }
+                static_cast<void>(fclose(f));
+            }
+        }
+        const char* const body_ptr  = !file_body.empty() ? file_body.c_str() : resp->body;
+        size_t      body_size = body_ptr != nullptr ? strlen(body_ptr) : 0;
+        if (!file_body.empty()) { body_size = file_body.size(); }
 
-    // User headers
-    for (int32_t i = 0; i < resp->headers->capacity; ++i) {
-        if (resp->headers->occupied[i] == 0) { continue; }
-        out += resp->headers->keys[i]; out += ": ";
-        out += resp->headers->values[i]; out += "\r\n";
-    }
-    // Set-Cookie headers — kept out of the header map because a client may receive
-    // several, and the map holds one value per key. Emitted as distinct lines.
-    for (int32_t i = 0; i < resp->n_set_cookies; ++i) {
-        if (resp->set_cookies[i] == nullptr) { continue; }
-        out += "Set-Cookie: "; out += resp->set_cookies[i]; out += "\r\n";
-    }
-    out += "\r\n";
+        char cl[32]{};
+        snprintf(cl, sizeof(cl), "%zu", body_size);
+        aiml_http_map_put(resp->headers, "content-length", cl);
+        // The server closes every connection after one response (no keep-alive);
+        // say so, or HTTP/1.1 clients (Go's net/http) send the next request on
+        // this connection and read EOF instead of a response.
+        aiml_http_map_put(resp->headers, "connection", "close");
 
-    // A client that is gone gets no body either; the connection is closed after the response.
-    if (send_all_fd(fd, ssl, out.c_str(), static_cast<int>(out.size())) < 0) { return; }
-    // HEAD (RFC 9110 §9.3.2): same headers, including Content-Length, no body.
-    if (body_ptr != nullptr && body_size > 0 && resp->head_only == 0) {
-        static_cast<void>(send_all_fd(fd, ssl, body_ptr, static_cast<int>(body_size)));
+        // User headers
+        for (int32_t i = 0; i < resp->headers->capacity; ++i) {
+            if (resp->headers->occupied[i] == 0) { continue; }
+            out += resp->headers->keys[i]; out += ": ";
+            out += resp->headers->values[i]; out += "\r\n";
+        }
+        // Set-Cookie headers — kept out of the header map because a client may receive
+        // several, and the map holds one value per key. Emitted as distinct lines.
+        for (int32_t i = 0; i < resp->n_set_cookies; ++i) {
+            if (resp->set_cookies[i] == nullptr) { continue; }
+            out += "Set-Cookie: "; out += resp->set_cookies[i]; out += "\r\n";
+        }
+        out += "\r\n";
+
+        // A client that is gone gets no body either; the connection is closed after the response.
+        if (!(send_all_fd(fd, ssl, out.c_str(), static_cast<int>(out.size())) < 0)) {
+            // HEAD (RFC 9110 §9.3.2): same headers, including Content-Length, no body.
+            if (body_ptr != nullptr && body_size > 0 && resp->head_only == 0) {
+                static_cast<void>(send_all_fd(fd, ssl, body_ptr, static_cast<int>(body_size)));
+            }
+        }
     }
 }
 
@@ -1570,9 +1574,11 @@ extern "C" void aiml_http_resp_set_body_file(void* resp_ptr, const char* file_pa
 namespace {
 static void send_chunk(const AimlHttpResponse* r, const char* data, size_t len) {
     char sz[16]{}; snprintf(sz, sizeof(sz), "%zx\r\n", len);
-    if (send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(strlen(sz))) < 0) { return; }
-    if (send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0) { return; }
-    static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
+    if (!(send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(strlen(sz))) < 0)) {
+        if (!(send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0)) {
+            static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
+        }
+    }
 }
 }  // namespace
 

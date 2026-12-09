@@ -803,39 +803,44 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
 int32_t cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
     std::error_code ec;
     fs::path dir = fs::weakly_canonical(fs::absolute(pathArg), ec);
-    if (ec || !fs::is_directory(dir, ec)) { return fail("--path " + pathArg + ": not a directory"); }
-    std::vector<fs::path> tools;
-    if (fs::is_regular_file(dir / "aiml.tool.json", ec)) {
-        tools.push_back(dir);
+    int32_t ret_val{};
+    if (ec || !fs::is_directory(dir, ec)) {
+        ret_val = fail("--path " + pathArg + ": not a directory");
     } else {
-        for (const auto& ent : fs::directory_iterator(dir, ec)) {
-            if (ent.is_directory(ec)) { tools.push_back(ent.path()); }
+        std::vector<fs::path> tools;
+        if (fs::is_regular_file(dir / "aiml.tool.json", ec)) {
+            tools.push_back(dir);
+        } else {
+            for (const auto& ent : fs::directory_iterator(dir, ec)) {
+                if (ent.is_directory(ec)) { tools.push_back(ent.path()); }
+            }
+            std::sort(tools.begin(), tools.end());
         }
-        std::sort(tools.begin(), tools.end());
+        int32_t installed = 0;
+        int32_t skipped = 0;
+        int32_t failed = 0;
+        for (const fs::path& t : tools) {
+            if (!fs::is_regular_file(t / "aiml.tool.json", ec)) {
+                std::cout << "  - " << t.filename().string() << ": no aiml.tool.json — not an aiml tool"
+                          << std::endl;
+                ++skipped;
+                continue;
+            }
+            Manifest man;
+            std::string err;
+            if (!readManifest(t, man, err)) {
+                std::cout << "  ! " << t.filename().string() << ": " << err << std::endl;
+                ++failed;
+                continue;
+            }
+            if (cmdInstall(root, man.name, "", "", t.string(), "", "") == 0) { ++installed; }
+            else { ++failed; }
+        }
+        std::cout << installed << " installed, " << skipped << " skipped, " << failed << " failed"
+                  << std::endl;
+        ret_val = failed == 0 ? 0 : 1;
     }
-    int32_t installed = 0;
-    int32_t skipped = 0;
-    int32_t failed = 0;
-    for (const fs::path& t : tools) {
-        if (!fs::is_regular_file(t / "aiml.tool.json", ec)) {
-            std::cout << "  - " << t.filename().string() << ": no aiml.tool.json — not an aiml tool"
-                      << std::endl;
-            ++skipped;
-            continue;
-        }
-        Manifest man;
-        std::string err;
-        if (!readManifest(t, man, err)) {
-            std::cout << "  ! " << t.filename().string() << ": " << err << std::endl;
-            ++failed;
-            continue;
-        }
-        if (cmdInstall(root, man.name, "", "", t.string(), "", "") == 0) { ++installed; }
-        else { ++failed; }
-    }
-    std::cout << installed << " installed, " << skipped << " skipped, " << failed << " failed"
-              << std::endl;
-    return failed == 0 ? 0 : 1;
+    return ret_val;
 }
 
 // F68-50…57: fetch, build with this venv, place the results.
@@ -1708,14 +1713,25 @@ int32_t cmdAssetRemove(const fs::path& root, const std::string& name) {
     AssetRecords recs = readAssetRecords(recAt);
     auto it = recs.find(name);
     std::error_code ec;
-    if (it == recs.end()) { return fail("no asset package '" + name + "' in " + root.string()); }
-    fs::remove_all(assetDir(root) / name, ec);
-    if (ec) { return fail("cannot remove " + (assetDir(root) / name).string() + ": " + ec.message()); }
-    recs.erase(it);
-    std::string err;
-    if (!writeAssetRecords(recAt, recs, err)) { return fail(err); }
-    std::cout << "removed the asset package " << name << " from " << root.string() << std::endl;
-    return 0;
+    int32_t ret_val{};
+    if (it == recs.end()) {
+        ret_val = fail("no asset package '" + name + "' in " + root.string());
+    } else {
+        fs::remove_all(assetDir(root) / name, ec);
+        if (ec) {
+            ret_val = fail("cannot remove " + (assetDir(root) / name).string() + ": " + ec.message());
+        } else {
+            recs.erase(it);
+            std::string err;
+            if (!writeAssetRecords(recAt, recs, err)) {
+                ret_val = fail(err);
+            } else {
+                std::cout << "removed the asset package " << name << " from " << root.string() << std::endl;
+                ret_val = 0;
+            }
+        }
+    }
+    return ret_val;
 }
 
 
