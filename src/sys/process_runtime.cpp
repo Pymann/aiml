@@ -71,9 +71,17 @@ void reap_orphans() {
 }
 
 int32_t decode_status(int32_t st) {
-    if (WIFEXITED(st)) { return WEXITSTATUS(st); }
-    if (WIFSIGNALED(st)) { return 128 + WTERMSIG(st); }
-    return -1;
+    int32_t ret_val{};
+    if (WIFEXITED(st)) {
+        ret_val = WEXITSTATUS(st);
+    } else {
+        if (WIFSIGNALED(st)) {
+            ret_val = 128 + WTERMSIG(st);
+        } else {
+            ret_val = -1;
+        }
+    }
+    return ret_val;
 }
 
 std::vector<std::string> list_strings(void* listPtr) {
@@ -194,12 +202,14 @@ bool pid_alive(pid_t pid) {
 }
 
 void enforce_timeout(ProcessHandle* h) {
-    if (h->deadline < 0 || h->finished) { return; }
-    const int64_t now = mono_ms();
-    if (now < h->deadline) { return; }
-    if (h->term_sent < 0) { static_cast<void>(kill(h->pid, SIGTERM)); h->term_sent = now; h->timed_out = true; }
-    else if (now - h->term_sent >= kTermGraceMs) { static_cast<void>(kill(h->pid, SIGKILL)); } else {
-        // No other case.
+    if (!(h->deadline < 0) && !h->finished) {
+        const int64_t now = mono_ms();
+        if (!(now < h->deadline)) {
+            if (h->term_sent < 0) { static_cast<void>(kill(h->pid, SIGTERM)); h->term_sent = now; h->timed_out = true; }
+            else if (now - h->term_sent >= kTermGraceMs) { static_cast<void>(kill(h->pid, SIGKILL)); } else {
+                // No other case.
+            }
+        }
     }
 }
 

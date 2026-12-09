@@ -360,137 +360,142 @@ static bool key_latched(const char* name, const uint8_t* latch) {
 
 static void glfw_scroll_cb(GLFWwindow*, double x, double y) {
     aiml_engine_note_event(1);
-    if (g_input == nullptr) { return; }
-    g_input->scroll_accum_x += static_cast<float>(x);
-    g_input->scroll_accum_y += static_cast<float>(y);
+    if (g_input != nullptr) {
+        g_input->scroll_accum_x += static_cast<float>(x);
+        g_input->scroll_accum_y += static_cast<float>(y);
+    }
 }
 
 static void glfw_key_cb(GLFWwindow*, int key, int /*scan*/, int action, int /*mods*/) {
     aiml_engine_note_event(1);
-    if (g_input == nullptr || key < 0 || key >= AIML_MAX_KEYS) { return; }
-    if (action == GLFW_PRESS || action == GLFW_REPEAT) {
-        if (action == GLFW_PRESS) { g_input->key_press_latch[key] = 1; }
-        g_input->curr_keys[key] = 1;
-    } else if (action == GLFW_RELEASE) {
-        g_input->curr_keys[key] = 0;
-        g_input->key_release_latch[key] = 1;
-    } else {
-        // No other case.
+    if (g_input != nullptr && !(key < 0) && !(key >= AIML_MAX_KEYS)) {
+        if (action == GLFW_PRESS || action == GLFW_REPEAT) {
+            if (action == GLFW_PRESS) { g_input->key_press_latch[key] = 1; }
+            g_input->curr_keys[key] = 1;
+        } else if (action == GLFW_RELEASE) {
+            g_input->curr_keys[key] = 0;
+            g_input->key_release_latch[key] = 1;
+        } else {
+            // No other case.
+        }
+        /* A repeat is NOT a press (spec/44_0 §3.1: one press, one key_down).  It gets
+         * its own type instead of being dropped: a text field needs auto-repeat, and
+         * without it holding an arrow moves the caret exactly once. */
+        AimlInputEvent ev = {};
+        if (action == GLFW_REPEAT)       { ev.type = "key_repeat"; }
+        else if (action == GLFW_RELEASE) { ev.type = "key_up"; }
+        else                             { ev.type = "key_down"; }
+        ev.key  = glfw_key_to_name(key);
+        g_input->events.push_back(ev);
     }
-    /* A repeat is NOT a press (spec/44_0 §3.1: one press, one key_down).  It gets
-     * its own type instead of being dropped: a text field needs auto-repeat, and
-     * without it holding an arrow moves the caret exactly once. */
-    AimlInputEvent ev = {};
-    if (action == GLFW_REPEAT)       { ev.type = "key_repeat"; }
-    else if (action == GLFW_RELEASE) { ev.type = "key_up"; }
-    else                             { ev.type = "key_down"; }
-    ev.key  = glfw_key_to_name(key);
-    g_input->events.push_back(ev);
 }
 
 static void glfw_char_cb(GLFWwindow*, unsigned int cp) {
     aiml_engine_note_event(1);
-    if (g_input == nullptr) { return; }
-    AimlInputEvent ev = {};
-    ev.type = "text";
-    /* Encode codepoint as UTF-8 in char_buf */
-    char* b = ev.char_buf;
-    if      (cp < 0x80)     { b[0]=static_cast<char>(cp); }
-    else if (cp < 0x800)    { b[0]=static_cast<char>((0xC0|(cp>>6))); b[1]=static_cast<char>((0x80|(cp&0x3F))); }
-    else if (cp < 0x10000)  { b[0]=static_cast<char>((0xE0|(cp>>12))); b[1]=static_cast<char>((0x80|((cp>>6)&0x3F))); b[2]=static_cast<char>((0x80|(cp&0x3F))); }
-    else                    { b[0]=static_cast<char>((0xF0|(cp>>18))); b[1]=static_cast<char>((0x80|((cp>>12)&0x3F))); b[2]=static_cast<char>((0x80|((cp>>6)&0x3F))); b[3]=static_cast<char>((0x80|(cp&0x3F))); }
-    g_input->events.push_back(ev);
+    if (g_input != nullptr) {
+        AimlInputEvent ev = {};
+        ev.type = "text";
+        /* Encode codepoint as UTF-8 in char_buf */
+        char* b = ev.char_buf;
+        if      (cp < 0x80)     { b[0]=static_cast<char>(cp); }
+        else if (cp < 0x800)    { b[0]=static_cast<char>((0xC0|(cp>>6))); b[1]=static_cast<char>((0x80|(cp&0x3F))); }
+        else if (cp < 0x10000)  { b[0]=static_cast<char>((0xE0|(cp>>12))); b[1]=static_cast<char>((0x80|((cp>>6)&0x3F))); b[2]=static_cast<char>((0x80|(cp&0x3F))); }
+        else                    { b[0]=static_cast<char>((0xF0|(cp>>18))); b[1]=static_cast<char>((0x80|((cp>>12)&0x3F))); b[2]=static_cast<char>((0x80|((cp>>6)&0x3F))); b[3]=static_cast<char>((0x80|(cp&0x3F))); }
+        g_input->events.push_back(ev);
+    }
 }
 
 static void glfw_cursor_cb(GLFWwindow*, double x, double y) {
     aiml_engine_note_event(1);
-    if (g_input == nullptr) { return; }
-    g_input->curr_pos_x = x;
-    g_input->curr_pos_y = y;
-    AimlInputEvent ev = {};
-    ev.type  = "mouse_move";
-    ev.pos_x = static_cast<float>(x);
-    ev.pos_y = static_cast<float>(y);
-    g_input->events.push_back(ev);
+    if (g_input != nullptr) {
+        g_input->curr_pos_x = x;
+        g_input->curr_pos_y = y;
+        AimlInputEvent ev = {};
+        ev.type  = "mouse_move";
+        ev.pos_x = static_cast<float>(x);
+        ev.pos_y = static_cast<float>(y);
+        g_input->events.push_back(ev);
 
-    /* Update drag accumulators for all held buttons */
-    for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
-        auto& ds = g_input->drag[b];
-        if (!ds.held) { continue; }
-        ds.acc_x = static_cast<float>(x) - ds.origin_x;
-        ds.acc_y = static_cast<float>(y) - ds.origin_y;
-        float32_t dist = sqrtf(ds.acc_x * ds.acc_x + ds.acc_y * ds.acc_y);
-        if (!ds.active && dist >= g_input->drag_threshold) {
-            ds.active             = true;
-            ds.started_this_frame = true;
-            ds.start_x = ds.origin_x;
-            ds.start_y = ds.origin_y;
-            AimlInputEvent dev = {};
-            dev.type     = "drag_start";
-            dev.btn      = b;
-            dev.pos_x    = static_cast<float>(x);
-            dev.pos_y    = static_cast<float>(y);
-            dev.scroll_x = ds.acc_x;
-            dev.scroll_y = ds.acc_y;
-            g_input->events.push_back(dev);
-        } else if (ds.active) {
-            AimlInputEvent dev = {};
-            dev.type     = "drag_move";
-            dev.btn      = b;
-            dev.pos_x    = static_cast<float>(x);
-            dev.pos_y    = static_cast<float>(y);
-            dev.scroll_x = ds.acc_x;
-            dev.scroll_y = ds.acc_y;
-            g_input->events.push_back(dev);
-        } else {
-            // No other case.
+        /* Update drag accumulators for all held buttons */
+        for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
+            auto& ds = g_input->drag[b];
+            if (!ds.held) { continue; }
+            ds.acc_x = static_cast<float>(x) - ds.origin_x;
+            ds.acc_y = static_cast<float>(y) - ds.origin_y;
+            float32_t dist = sqrtf(ds.acc_x * ds.acc_x + ds.acc_y * ds.acc_y);
+            if (!ds.active && dist >= g_input->drag_threshold) {
+                ds.active             = true;
+                ds.started_this_frame = true;
+                ds.start_x = ds.origin_x;
+                ds.start_y = ds.origin_y;
+                AimlInputEvent dev = {};
+                dev.type     = "drag_start";
+                dev.btn      = b;
+                dev.pos_x    = static_cast<float>(x);
+                dev.pos_y    = static_cast<float>(y);
+                dev.scroll_x = ds.acc_x;
+                dev.scroll_y = ds.acc_y;
+                g_input->events.push_back(dev);
+            } else if (ds.active) {
+                AimlInputEvent dev = {};
+                dev.type     = "drag_move";
+                dev.btn      = b;
+                dev.pos_x    = static_cast<float>(x);
+                dev.pos_y    = static_cast<float>(y);
+                dev.scroll_x = ds.acc_x;
+                dev.scroll_y = ds.acc_y;
+                g_input->events.push_back(dev);
+            } else {
+                // No other case.
+            }
         }
     }
 }
 
 static void glfw_mbtn_cb(GLFWwindow*, int btn, int action, int /*mods*/) {
     aiml_engine_note_event(1);
-    if (g_input == nullptr || btn < 0 || btn >= AIML_MAX_MOUSE) { return; }
-    if (action == GLFW_PRESS)   { g_input->curr_mouse[btn] = 1; g_input->press_latch[btn] = 1; }
-    if (action == GLFW_RELEASE) { g_input->curr_mouse[btn] = 0; g_input->release_latch[btn] = 1; }
-    AimlInputEvent ev = {};
-    ev.type  = (action == GLFW_PRESS) ? "mouse_button_down" : "mouse_button_up";
-    ev.btn   = btn;
-    ev.pos_x = static_cast<float>(g_input->curr_pos_x);
-    ev.pos_y = static_cast<float>(g_input->curr_pos_y);
-    g_input->events.push_back(ev);
+    if (g_input != nullptr && !(btn < 0) && !(btn >= AIML_MAX_MOUSE)) {
+        if (action == GLFW_PRESS)   { g_input->curr_mouse[btn] = 1; g_input->press_latch[btn] = 1; }
+        if (action == GLFW_RELEASE) { g_input->curr_mouse[btn] = 0; g_input->release_latch[btn] = 1; }
+        AimlInputEvent ev = {};
+        ev.type  = (action == GLFW_PRESS) ? "mouse_button_down" : "mouse_button_up";
+        ev.btn   = btn;
+        ev.pos_x = static_cast<float>(g_input->curr_pos_x);
+        ev.pos_y = static_cast<float>(g_input->curr_pos_y);
+        g_input->events.push_back(ev);
 
-    /* Update drag state */
-    if (action == GLFW_PRESS) {
-        auto& ds = g_input->drag[btn];
-        ds.held               = true;
-        ds.active             = false;
-        /* Do NOT clear started/ended: glfwPollEvents processes all events of
-         * a gap at the start of the frame in one go, so a release+press in
-         * the same gap lost the drop (spec/44_0 §2.3 — edges are
-         * kept, not discarded).  aiml_input_update cleans them up. */
-        ds.origin_x = static_cast<float>(g_input->curr_pos_x);
-        ds.origin_y = static_cast<float>(g_input->curr_pos_y);
-        ds.acc_x = 0.F;
-        ds.acc_y = 0.F;
-    } else { /* RELEASE */
-        auto& ds = g_input->drag[btn];
-        if (ds.active) {
-            ds.ended_this_frame = true;
-            ds.end_x = static_cast<float>(g_input->curr_pos_x);
-            ds.end_y = static_cast<float>(g_input->curr_pos_y);
-            g_input->drag_payload = nullptr;
-            AimlInputEvent dev = {};
-            dev.type     = "drag_end";
-            dev.btn      = btn;
-            dev.pos_x    = static_cast<float>(g_input->curr_pos_x);
-            dev.pos_y    = static_cast<float>(g_input->curr_pos_y);
-            dev.scroll_x = ds.acc_x;
-            dev.scroll_y = ds.acc_y;
-            g_input->events.push_back(dev);
+        /* Update drag state */
+        if (action == GLFW_PRESS) {
+            auto& ds = g_input->drag[btn];
+            ds.held               = true;
+            ds.active             = false;
+            /* Do NOT clear started/ended: glfwPollEvents processes all events of
+             * a gap at the start of the frame in one go, so a release+press in
+             * the same gap lost the drop (spec/44_0 §2.3 — edges are
+             * kept, not discarded).  aiml_input_update cleans them up. */
+            ds.origin_x = static_cast<float>(g_input->curr_pos_x);
+            ds.origin_y = static_cast<float>(g_input->curr_pos_y);
+            ds.acc_x = 0.F;
+            ds.acc_y = 0.F;
+        } else { /* RELEASE */
+            auto& ds = g_input->drag[btn];
+            if (ds.active) {
+                ds.ended_this_frame = true;
+                ds.end_x = static_cast<float>(g_input->curr_pos_x);
+                ds.end_y = static_cast<float>(g_input->curr_pos_y);
+                g_input->drag_payload = nullptr;
+                AimlInputEvent dev = {};
+                dev.type     = "drag_end";
+                dev.btn      = btn;
+                dev.pos_x    = static_cast<float>(g_input->curr_pos_x);
+                dev.pos_y    = static_cast<float>(g_input->curr_pos_y);
+                dev.scroll_x = ds.acc_x;
+                dev.scroll_y = ds.acc_y;
+                g_input->events.push_back(dev);
+            }
+            ds.held   = false;
+            ds.active = false;
         }
-        ds.held   = false;
-        ds.active = false;
     }
 }
 }  // namespace
@@ -546,11 +551,12 @@ extern "C" void aiml_input_post_mouse_up_pending(int32_t btn) {
  * tracks "held" from edges would otherwise hang without any event at all. */
 namespace {
 static void release_keys_on_focus_loss(void) {
-    if (g_input == nullptr) { return; }
-    for (int32_t k = 0; k < AIML_MAX_KEYS; k++) {
-        if (g_input->curr_keys[k] == 0) { continue; }
-        g_input->curr_keys[k]        = 0;
-        g_input->key_release_latch[k] = 1;
+    if (g_input != nullptr) {
+        for (int32_t k = 0; k < AIML_MAX_KEYS; k++) {
+            if (g_input->curr_keys[k] == 0) { continue; }
+            g_input->curr_keys[k]        = 0;
+            g_input->key_release_latch[k] = 1;
+        }
     }
 }
 
@@ -558,16 +564,17 @@ static void release_keys_on_focus_loss(void) {
  * completed — cancel it (spec/44_0 §2.2) instead of leaving it stuck down.
  * The same applies to held keys (§2.1). */
 static void glfw_focus_cb(GLFWwindow* /*w*/, int focused) {
-    if (g_input == nullptr || focused != 0) { return; }
-    for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
-        if (g_input->curr_mouse[b] == 0) { continue; }
-        g_input->curr_mouse[b]   = 0;
-        g_input->cancel_latch[b] = 1;
-        auto& ds = g_input->drag[b];
-        if (ds.active) { ds.cancelled_this_frame = true; }
-        ds.held = false; ds.active = false;
+    if (g_input != nullptr && focused == 0) {
+        for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
+            if (g_input->curr_mouse[b] == 0) { continue; }
+            g_input->curr_mouse[b]   = 0;
+            g_input->cancel_latch[b] = 1;
+            auto& ds = g_input->drag[b];
+            if (ds.active) { ds.cancelled_this_frame = true; }
+            ds.held = false; ds.active = false;
+        }
+        release_keys_on_focus_loss();
     }
-    release_keys_on_focus_loss();
 }
 }  // namespace
 
@@ -689,76 +696,77 @@ void aiml_input_init(void* win_handle) {
 }
 
 void aiml_input_update(void) {
-    if (g_input == nullptr) { return; }
+    if (g_input != nullptr) {
 
-    /* 0. Clear events from previous frame (prevents unbounded deque growth) */
-    g_input->events.clear();
+        /* 0. Clear events from previous frame (prevents unbounded deque growth) */
+        g_input->events.clear();
 
-    /* 1. Save prev state */
-    memcpy(g_input->prev_keys,  g_input->curr_keys,  AIML_MAX_KEYS);
-    memcpy(g_input->prev_mouse, g_input->curr_mouse, AIML_MAX_MOUSE);
-    memset(g_input->press_latch,   0, AIML_MAX_MOUSE);
-    memset(g_input->release_latch, 0, AIML_MAX_MOUSE);
-    memset(g_input->cancel_latch,  0, AIML_MAX_MOUSE);
-    memset(g_input->key_press_latch,   0, AIML_MAX_KEYS);
-    memset(g_input->key_release_latch, 0, AIML_MAX_KEYS);
-    /* New frame → rising-edge consumption for key_pressed_once resets, so the
-     * first _once read this frame sees the edge (subsequent reads get 0). */
-    memset(g_input->consumed_press, 0, AIML_MAX_KEYS);
-    for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
-        g_input->prev_gamepad[i] = g_input->curr_gamepad[i];
-    }
+        /* 1. Save prev state */
+        memcpy(g_input->prev_keys,  g_input->curr_keys,  AIML_MAX_KEYS);
+        memcpy(g_input->prev_mouse, g_input->curr_mouse, AIML_MAX_MOUSE);
+        memset(g_input->press_latch,   0, AIML_MAX_MOUSE);
+        memset(g_input->release_latch, 0, AIML_MAX_MOUSE);
+        memset(g_input->cancel_latch,  0, AIML_MAX_MOUSE);
+        memset(g_input->key_press_latch,   0, AIML_MAX_KEYS);
+        memset(g_input->key_release_latch, 0, AIML_MAX_KEYS);
+        /* New frame → rising-edge consumption for key_pressed_once resets, so the
+         * first _once read this frame sees the edge (subsequent reads get 0). */
+        memset(g_input->consumed_press, 0, AIML_MAX_KEYS);
+        for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
+            g_input->prev_gamepad[i] = g_input->curr_gamepad[i];
+        }
 
-    /* 2. Poll gamepad state (event-less) */
-    for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
-        if (glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + i) != 0) {
-            if (glfwGetGamepadState(GLFW_JOYSTICK_1 + i, &g_input->curr_gamepad[i]) == GLFW_FALSE) {
-                memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));   // disconnected meanwhile
+        /* 2. Poll gamepad state (event-less) */
+        for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
+            if (glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + i) != 0) {
+                if (glfwGetGamepadState(GLFW_JOYSTICK_1 + i, &g_input->curr_gamepad[i]) == GLFW_FALSE) {
+                    memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));   // disconnected meanwhile
+                }
+            }
+            else {
+                memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));
             }
         }
-        else {
-            memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));
+
+        /* 3. Drain scroll accumulator */
+        g_input->scroll_this_x   = g_input->scroll_accum_x;
+        g_input->scroll_this_y   = g_input->scroll_accum_y;
+        g_input->scroll_accum_x  = 0.F;
+        g_input->scroll_accum_y  = 0.F;
+
+        /* 4. Push scroll event if any */
+        if (g_input->scroll_this_x != 0.F || g_input->scroll_this_y != 0.F) {
+            AimlInputEvent ev = {};
+            ev.type     = "mouse_scroll";
+            ev.scroll_x = g_input->scroll_this_x;
+            ev.scroll_y = g_input->scroll_this_y;
+            g_input->events.push_back(ev);
         }
-    }
 
-    /* 3. Drain scroll accumulator */
-    g_input->scroll_this_x   = g_input->scroll_accum_x;
-    g_input->scroll_this_y   = g_input->scroll_accum_y;
-    g_input->scroll_accum_x  = 0.F;
-    g_input->scroll_accum_y  = 0.F;
+        /* 5. Compute mouse delta */
+        g_input->delta_x = static_cast<float>((g_input->curr_pos_x - g_input->prev_pos_x));
+        g_input->delta_y = static_cast<float>((g_input->curr_pos_y - g_input->prev_pos_y));
 
-    /* 4. Push scroll event if any */
-    if (g_input->scroll_this_x != 0.F || g_input->scroll_this_y != 0.F) {
-        AimlInputEvent ev = {};
-        ev.type     = "mouse_scroll";
-        ev.scroll_x = g_input->scroll_this_x;
-        ev.scroll_y = g_input->scroll_this_y;
-        g_input->events.push_back(ev);
-    }
+        if (g_input->captured) {
+            /* Re-center cursor so delta doesn't saturate */
+            int32_t w{};
+            int32_t h{};
+            glfwGetWindowSize(g_input->window, &w, &h);
+            float64_t cx = w * 0.5;
+            float64_t cy = h * 0.5;
+            glfwSetCursorPos(g_input->window, cx, cy);
+            g_input->curr_pos_x = cx;
+            g_input->curr_pos_y = cy;
+        }
+        g_input->prev_pos_x = g_input->curr_pos_x;
+        g_input->prev_pos_y = g_input->curr_pos_y;
 
-    /* 5. Compute mouse delta */
-    g_input->delta_x = static_cast<float>((g_input->curr_pos_x - g_input->prev_pos_x));
-    g_input->delta_y = static_cast<float>((g_input->curr_pos_y - g_input->prev_pos_y));
-
-    if (g_input->captured) {
-        /* Re-center cursor so delta doesn't saturate */
-        int32_t w{};
-        int32_t h{};
-        glfwGetWindowSize(g_input->window, &w, &h);
-        float64_t cx = w * 0.5;
-        float64_t cy = h * 0.5;
-        glfwSetCursorPos(g_input->window, cx, cy);
-        g_input->curr_pos_x = cx;
-        g_input->curr_pos_y = cy;
-    }
-    g_input->prev_pos_x = g_input->curr_pos_x;
-    g_input->prev_pos_y = g_input->curr_pos_y;
-
-    /* Reset per-frame drag flags */
-    for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
-        g_input->drag[b].started_this_frame   = false;
-        g_input->drag[b].ended_this_frame     = false;
-        g_input->drag[b].cancelled_this_frame = false;
+        /* Reset per-frame drag flags */
+        for (int32_t b = 0; b < AIML_MAX_MOUSE; b++) {
+            g_input->drag[b].started_this_frame   = false;
+            g_input->drag[b].ended_this_frame     = false;
+            g_input->drag[b].cancelled_this_frame = false;
+        }
     }
 }
 
@@ -784,11 +792,12 @@ void aiml_input_set_cursor(const char* shape) {
 }
 
 void aiml_input_set_capture(int32_t on) {
-    if (g_input == nullptr) { return; }
-    g_input->captured = (on != 0);
-    if (g_input->window != nullptr) {
-        glfwSetInputMode(g_input->window, GLFW_CURSOR,
-            on != 0 ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    if (g_input != nullptr) {
+        g_input->captured = (on != 0);
+        if (g_input->window != nullptr) {
+            glfwSetInputMode(g_input->window, GLFW_CURSOR,
+                on != 0 ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+        }
     }
 }
 
@@ -948,32 +957,35 @@ void aiml_input_clear_events(void) {
 /* ── Mapping: axis ────────────────────────────────────────────────────────── */
 
 void aiml_input_map_axis(const char* name, const char* key, float32_t scale) {
-    if (g_input == nullptr || name == nullptr || key == nullptr) { return; }
-    AimlInputState::AxisEntry e;
-    e.name     = name;
-    e.src      = AimlInputState::SRC_KEY;
-    e.glfw_key = key_name_to_glfw(key);
-    e.scale    = scale;
-    g_input->axes.push_back(e);
+    if (g_input != nullptr && name != nullptr && key != nullptr) {
+        AimlInputState::AxisEntry e;
+        e.name     = name;
+        e.src      = AimlInputState::SRC_KEY;
+        e.glfw_key = key_name_to_glfw(key);
+        e.scale    = scale;
+        g_input->axes.push_back(e);
+    }
 }
 void aiml_input_map_axis_mouse(const char* name, const char* comp, float32_t scale) {
-    if (g_input == nullptr || name == nullptr || comp == nullptr) { return; }
-    AimlInputState::AxisEntry e;
-    e.name      = name;
-    e.src       = AimlInputState::SRC_MOUSE;
-    e.component = (strcmp(comp, "y") == 0) ? 1 : 0;
-    e.scale     = scale;
-    g_input->axes.push_back(e);
+    if (g_input != nullptr && name != nullptr && comp != nullptr) {
+        AimlInputState::AxisEntry e;
+        e.name      = name;
+        e.src       = AimlInputState::SRC_MOUSE;
+        e.component = (strcmp(comp, "y") == 0) ? 1 : 0;
+        e.scale     = scale;
+        g_input->axes.push_back(e);
+    }
 }
 void aiml_input_map_axis_gamepad(const char* name, int32_t pad, int32_t axis, float32_t scale) {
-    if (g_input == nullptr || name == nullptr) { return; }
-    AimlInputState::AxisEntry e;
-    e.name     = name;
-    e.src      = AimlInputState::SRC_GAMEPAD;
-    e.pad      = pad;
-    e.axis_idx = axis;
-    e.scale    = scale;
-    g_input->axes.push_back(e);
+    if (g_input != nullptr && name != nullptr) {
+        AimlInputState::AxisEntry e;
+        e.name     = name;
+        e.src      = AimlInputState::SRC_GAMEPAD;
+        e.pad      = pad;
+        e.axis_idx = axis;
+        e.scale    = scale;
+        g_input->axes.push_back(e);
+    }
 }
 
 /* ── Mapping: action ─────────────────────────────────────────────────────── */
@@ -988,21 +1000,23 @@ void aiml_input_map_action(const char* name, const char* key) {
     }
 }
 void aiml_input_map_action_mouse(const char* name, int32_t btn) {
-    if (g_input == nullptr || name == nullptr) { return; }
-    AimlInputState::ActionEntry e;
-    e.name      = name;
-    e.src       = AimlInputState::SRC_MOUSE;
-    e.mouse_btn = btn;
-    g_input->actions.push_back(e);
+    if (g_input != nullptr && name != nullptr) {
+        AimlInputState::ActionEntry e;
+        e.name      = name;
+        e.src       = AimlInputState::SRC_MOUSE;
+        e.mouse_btn = btn;
+        g_input->actions.push_back(e);
+    }
 }
 void aiml_input_map_action_gamepad(const char* name, int32_t pad, int32_t btn) {
-    if (g_input == nullptr || name == nullptr) { return; }
-    AimlInputState::ActionEntry e;
-    e.name    = name;
-    e.src     = AimlInputState::SRC_GAMEPAD;
-    e.pad     = pad;
-    e.btn_idx = btn;
-    g_input->actions.push_back(e);
+    if (g_input != nullptr && name != nullptr) {
+        AimlInputState::ActionEntry e;
+        e.name    = name;
+        e.src     = AimlInputState::SRC_GAMEPAD;
+        e.pad     = pad;
+        e.btn_idx = btn;
+        g_input->actions.push_back(e);
+    }
 }
 
 /* ── Mapping: removal ────────────────────────────────────────────────────── */
@@ -1015,9 +1029,10 @@ void aiml_input_unmap(const char* name) {
     ac.erase(std::remove_if(ac.begin(), ac.end(), [&](auto& e){ return e.name == name; }), ac.end());
 }
 void aiml_input_clear_mappings(void) {
-    if (g_input == nullptr) { return; }
-    g_input->axes.clear();
-    g_input->actions.clear();
+    if (g_input != nullptr) {
+        g_input->axes.clear();
+        g_input->actions.clear();
+    }
 }
 
 /* ── Mapping: query ──────────────────────────────────────────────────────── */

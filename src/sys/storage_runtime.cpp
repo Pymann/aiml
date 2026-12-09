@@ -254,21 +254,23 @@ static std::string storage_file_path() {
 }
 
 static void load_locked_unsafe() {
-    if (g_loaded) { return; }
-    g_loaded = true;
-    FILE* const f = fopen(storage_file_path().c_str(), "r");
-    if (f == nullptr) { return; }
-    char line[8192]{};
-    while (fgets(line, sizeof(line), f) != nullptr) {
-        char* const tab = strchr(line, '\t');
-        if (tab == nullptr) { continue; }
-        *tab = '\0';
-        char* const val = &tab[1];
-        const size_t vlen = strlen(val);
-        if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
-        g_storage_map()[line] = val;
+    if (!g_loaded) {
+        g_loaded = true;
+        FILE* const f = fopen(storage_file_path().c_str(), "r");
+        if (f != nullptr) {
+            char line[8192]{};
+            while (fgets(line, sizeof(line), f) != nullptr) {
+                char* const tab = strchr(line, '\t');
+                if (tab == nullptr) { continue; }
+                *tab = '\0';
+                char* const val = &tab[1];
+                const size_t vlen = strlen(val);
+                if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
+                g_storage_map()[line] = val;
+            }
+            static_cast<void>(fclose(f));
+        }
     }
-    static_cast<void>(fclose(f));
 }
 
 static void persist_locked_unsafe() {

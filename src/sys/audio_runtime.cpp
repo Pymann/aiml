@@ -230,11 +230,13 @@ float32_t aiml_audio_sound_position(void* p) {
 /* ── audio_sound: group assignment ───────────────────────────────────────── */
 
 void aiml_audio_sound_set_group(void* p, void* grp) {
-    if (!snd_ok(p)) { return; }
-    AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(grp);
-    if (g == nullptr || !g->initialized) { return; }
-    /* miniaudio: attach node to group */
-    static_cast<void>(ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0));
+    if (snd_ok(p)) {
+        AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(grp);
+        if (g != nullptr && g->initialized) {
+            /* miniaudio: attach node to group */
+            static_cast<void>(ma_node_attach_output_bus(&snd(p)->sound, 0, &g->group, 0));
+        }
+    }
 }
 
 /* ── audio_sound: 3D positional ───────────────────────────────────────────── */

@@ -495,9 +495,17 @@ std::string textAt(const YAML::Node& node, const char* key) {
 
 // spec/62 §7: the order of the reuse classes, weakest first (F62-161).
 int32_t cacheRank(const std::string& cls) {
-    if (cls == "pure") { return 2; }
-    if (cls == "resolved") { return 1; }
-    return 0;
+    int32_t ret_val{};
+    if (cls == "pure") {
+        ret_val = 2;
+    } else {
+        if (cls == "resolved") {
+            ret_val = 1;
+        } else {
+            ret_val = 0;
+        }
+    }
+    return ret_val;
 }
 
 bool cacheKnown(const std::string& cls) {

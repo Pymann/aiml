@@ -108,16 +108,18 @@ extern "C" {
 
 void aiml_ctx_record_symbols(void* handle) {
     CtxSlot* const slot = slot_of(handle);
-    if (slot == nullptr || !slot->comp) { return; }
-    auto* const c = static_cast<CompilerContext*>(slot->comp->contextState());
-    if (c == nullptr) { return; }
-    std::lock_guard<std::mutex> lock(g_ctx_mu);
-    for (const auto& fn : c->functions) {
-        slot->types[fn.first] = signature_of(fn.second);
-    }
-    for (const auto& sym : c->symbol_table) {
-        slot->types[sym.first] = sym.second.typeName.empty() ? std::string("?")
-                                                             : sym.second.typeName;
+    if (slot != nullptr && slot->comp) {
+        auto* const c = static_cast<CompilerContext*>(slot->comp->contextState());
+        if (c != nullptr) {
+            std::lock_guard<std::mutex> lock(g_ctx_mu);
+            for (const auto& fn : c->functions) {
+                slot->types[fn.first] = signature_of(fn.second);
+            }
+            for (const auto& sym : c->symbol_table) {
+                slot->types[sym.first] = sym.second.typeName.empty() ? std::string("?")
+                                                                     : sym.second.typeName;
+            }
+        }
     }
 }
 

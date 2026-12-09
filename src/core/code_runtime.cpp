@@ -186,33 +186,41 @@ char* aiml_code_tostring(void* raw) {
 // aiml_code_merge(void* a, void* b) -> void* (new heap-allocated AimlCode)
 // Merges code_chunks and data_chunks; start_call inherited from a.
 void* aiml_code_merge(void* a_raw, void* b_raw) {
-    if (a_raw == nullptr) { return b_raw; }
-    if (b_raw == nullptr) { return a_raw; }
-    AimlCode* const a = static_cast<AimlCode*>(a_raw);
-    AimlCode* const b = static_cast<AimlCode*>(b_raw);
+    void* ret_val{};
+    if (a_raw == nullptr) {
+        ret_val = b_raw;
+    } else {
+        if (b_raw == nullptr) {
+            ret_val = a_raw;
+        } else {
+            AimlCode* const a = static_cast<AimlCode*>(a_raw);
+            AimlCode* const b = static_cast<AimlCode*>(b_raw);
 
-    const int32_t ca = (a->code_chunks != nullptr) ? a->code_chunks->size : 0;
-    const int32_t cb = (b->code_chunks != nullptr) ? b->code_chunks->size : 0;
-    AimlList* const cc = aiml_list_new(ca + cb + 1);
-    if (a->code_chunks != nullptr) { for (int32_t i = 0; i < a->code_chunks->size; i++) { aiml_list_push_borrow(cc, a->code_chunks->data[i]); } }
-    if (b->code_chunks != nullptr) { for (int32_t i = 0; i < b->code_chunks->size; i++) { aiml_list_push_borrow(cc, b->code_chunks->data[i]); } }
+            const int32_t ca = (a->code_chunks != nullptr) ? a->code_chunks->size : 0;
+            const int32_t cb = (b->code_chunks != nullptr) ? b->code_chunks->size : 0;
+            AimlList* const cc = aiml_list_new(ca + cb + 1);
+            if (a->code_chunks != nullptr) { for (int32_t i = 0; i < a->code_chunks->size; i++) { aiml_list_push_borrow(cc, a->code_chunks->data[i]); } }
+            if (b->code_chunks != nullptr) { for (int32_t i = 0; i < b->code_chunks->size; i++) { aiml_list_push_borrow(cc, b->code_chunks->data[i]); } }
 
-    const int32_t da = (a->data_chunks != nullptr) ? a->data_chunks->size : 0;
-    const int32_t db = (b->data_chunks != nullptr) ? b->data_chunks->size : 0;
-    AimlList* const dc = aiml_list_new(da + db + 1);
-    if (a->data_chunks != nullptr) { for (int32_t i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
-    if (b->data_chunks != nullptr) { for (int32_t i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
+            const int32_t da = (a->data_chunks != nullptr) ? a->data_chunks->size : 0;
+            const int32_t db = (b->data_chunks != nullptr) ? b->data_chunks->size : 0;
+            AimlList* const dc = aiml_list_new(da + db + 1);
+            if (a->data_chunks != nullptr) { for (int32_t i = 0; i < a->data_chunks->size; i++) { aiml_list_push_borrow(dc, a->data_chunks->data[i]); } }
+            if (b->data_chunks != nullptr) { for (int32_t i = 0; i < b->data_chunks->size; i++) { aiml_list_push_borrow(dc, b->data_chunks->data[i]); } }
 
-    AimlCode* const result = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
-    result->id          = a->id;
-    result->start_call  = a->start_call;
-    result->code_chunks = cc;
-    result->data_chunks = dc;
-    /* new_context used to stay UNinitialised here — malloc garbage in a
-     * field that decides isolated-vs-shared.  Inherit from the first operand,
-     * as start_call does too. */
-    result->new_context = a->new_context;
-    return result;
+            AimlCode* const result = static_cast<AimlCode*>(aiml_xmalloc(sizeof(AimlCode)));
+            result->id          = a->id;
+            result->start_call  = a->start_call;
+            result->code_chunks = cc;
+            result->data_chunks = dc;
+            /* new_context used to stay UNinitialised here — malloc garbage in a
+             * field that decides isolated-vs-shared.  Inherit from the first operand,
+             * as start_call does too. */
+            result->new_context = a->new_context;
+            ret_val = result;
+        }
+    }
+    return ret_val;
 }
 
 /* aiml_code_from_string — counterpart to aiml_code_tostring (spec/29_2 §13).

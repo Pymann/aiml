@@ -112,20 +112,22 @@ std::vector<KeyCode> g_spare;
 bool g_spare_scanned = false;
 
 void scan_spare() {
-    if (g_spare_scanned) { return; }
-    g_spare_scanned = true;
-    int32_t lo = 0;
-    int32_t hi = 0;
-    static_cast<void>(XDisplayKeycodes(g_dpy, &lo, &hi));
-    int32_t per = 0;
-    KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
-    if (map == nullptr) { return; }
-    for (int32_t kc = lo; kc <= hi; ++kc) {
-        bool empty = true;
-        for (int32_t j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
-        if (empty) { g_spare.push_back(static_cast<KeyCode>(kc)); }
+    if (!g_spare_scanned) {
+        g_spare_scanned = true;
+        int32_t lo = 0;
+        int32_t hi = 0;
+        static_cast<void>(XDisplayKeycodes(g_dpy, &lo, &hi));
+        int32_t per = 0;
+        KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
+        if (map != nullptr) {
+            for (int32_t kc = lo; kc <= hi; ++kc) {
+                bool empty = true;
+                for (int32_t j = 0; j < per; ++j) { if (map[(kc - lo) * per + j] != NoSymbol) { empty = false; break; } }
+                if (empty) { g_spare.push_back(static_cast<KeyCode>(kc)); }
+            }
+            static_cast<void>(XFree(map));
+        }
     }
-    static_cast<void>(XFree(map));
 }
 
 /* The keycode that produces `ks`, and whether Shift is needed.  0 = none could be made. */

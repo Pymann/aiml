@@ -135,18 +135,30 @@ static void arena_init(size_t megabytes) {
 
 // Bump-allocate from arena. Returns nullptr if arena not active or no space.
 static float32_t* arena_alloc(size_t n_floats, bool zero) {
-    if (!g_arena.active) { return nullptr; }
-    // Larger than the whole arena: malloc fallback.  Also keeps the rounding below
-    // and n_floats * sizeof(float) from wrapping.
-    if (n_floats > g_arena.capacity) { return nullptr; }
-    // Align to 16 floats (64 bytes) for SIMD/cache-line alignment
-    const size_t aligned = (n_floats + 15) & ~static_cast<size_t>(15);
-    if (g_arena.offset + aligned > g_arena.capacity) { return nullptr; }  // fallback to malloc
-    float* const ptr = &g_arena.base[g_arena.offset];
-    g_arena.offset += aligned;
-    if (g_arena.offset > g_arena.peak) { g_arena.peak = g_arena.offset; }
-    if (zero) { memset(ptr, 0, n_floats * sizeof(float)); }
-    return ptr;
+    float32_t* ret_val{};
+    if (!g_arena.active) {
+        ret_val = nullptr;
+    } else {
+        // Larger than the whole arena: malloc fallback.  Also keeps the rounding below
+        // and n_floats * sizeof(float) from wrapping.
+        if (n_floats > g_arena.capacity) {
+            ret_val = nullptr;
+        } else {
+            // Align to 16 floats (64 bytes) for SIMD/cache-line alignment
+            const size_t aligned = (n_floats + 15) & ~static_cast<size_t>(15);
+            // fallback to malloc
+            if (g_arena.offset + aligned > g_arena.capacity) {
+                ret_val = nullptr;
+            } else {
+                float* const ptr = &g_arena.base[g_arena.offset];
+                g_arena.offset += aligned;
+                if (g_arena.offset > g_arena.peak) { g_arena.peak = g_arena.offset; }
+                if (zero) { memset(ptr, 0, n_floats * sizeof(float)); }
+                ret_val = ptr;
+            }
+        }
+    }
+    return ret_val;
 }
 
 // Reset arena — instant free of all ephemeral data
@@ -289,10 +301,21 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
 }
 
 static bool needs_grad(const AimlTensor* a, const AimlTensor* b = nullptr) {
-    if (g_no_grad) { return false; }
-    if (a != nullptr && a->requires_grad != 0) { return true; }
-    if (b != nullptr && b->requires_grad != 0) { return true; }
-    return false;
+    bool ret_val{};
+    if (g_no_grad) {
+        ret_val = false;
+    } else {
+        if (a != nullptr && a->requires_grad != 0) {
+            ret_val = true;
+        } else {
+            if (b != nullptr && b->requires_grad != 0) {
+                ret_val = true;
+            } else {
+                ret_val = false;
+            }
+        }
+    }
+    return ret_val;
 }
 
 static void record_node(OpType op, AimlTensor* out, AimlTensor* a, AimlTensor* b = nullptr,
@@ -544,94 +567,107 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
 
 void* aiml_tensor_transpose(void* tv, int32_t d0, int32_t d1) {
     auto* const src = static_cast<AimlTensor*>(tv);
-    if (src->ndim < 2) { return aiml_tensor_clone(tv); }
-    if (d0 < 0 || d0 >= src->ndim || d1 < 0 || d1 >= src->ndim) { return aiml_tensor_clone(tv); }
-
-    // For 2D: simple transpose
-    auto* const out = alloc_tensor(src->shape, src->ndim, false);
-    out->is_param = 0;  // transpose output = ephemeral
-    // Swap shape dims
-    out->shape[d0] = src->shape[d1];
-    out->shape[d1] = src->shape[d0];
-
-    if (src->ndim == 2) {
-        const int32_t rows = src->shape[0];
-        const int32_t cols = src->shape[1];
-        for (int32_t r = 0; r < rows; r++) {
-            for (int32_t c = 0; c < cols; c++) {
-                out->data[c * rows + r] = src->data[r * cols + c];
-            }
-        }
+    void* ret_val{};
+    if (src->ndim < 2) {
+        ret_val = aiml_tensor_clone(tv);
     } else {
-        // General n-dim transpose: compute strides, permute
-        std::vector<int> src_strides(src->ndim);
-        std::vector<int> out_strides(src->ndim);
-        src_strides[src->ndim - 1] = 1;
-        out_strides[src->ndim - 1] = 1;
-        for (int32_t i = src->ndim - 2; i >= 0; i--) {
-            src_strides[i] = src_strides[i + 1] * src->shape[i + 1];
-            out_strides[i] = out_strides[i + 1] * out->shape[i + 1];
-        }
-        // Build permutation
-        std::vector<int> perm(src->ndim);
-        for (int32_t i = 0; i < src->ndim; i++) { perm[i] = i; }
-        std::swap(perm[d0], perm[d1]);
+        if (d0 < 0 || d0 >= src->ndim || d1 < 0 || d1 >= src->ndim) {
+            ret_val = aiml_tensor_clone(tv);
+        } else {
 
-        for (int32_t flat = 0; flat < src->size; flat++) {
-            // Decompose flat index into src multi-index
-            int32_t remaining = flat;
-            std::vector<int> idx(src->ndim);
-            for (int32_t i = 0; i < src->ndim; i++) {
-                idx[i] = remaining / src_strides[i];
-                remaining %= src_strides[i];
+            // For 2D: simple transpose
+            auto* const out = alloc_tensor(src->shape, src->ndim, false);
+            out->is_param = 0;  // transpose output = ephemeral
+            // Swap shape dims
+            out->shape[d0] = src->shape[d1];
+            out->shape[d1] = src->shape[d0];
+
+            if (src->ndim == 2) {
+                const int32_t rows = src->shape[0];
+                const int32_t cols = src->shape[1];
+                for (int32_t r = 0; r < rows; r++) {
+                    for (int32_t c = 0; c < cols; c++) {
+                        out->data[c * rows + r] = src->data[r * cols + c];
+                    }
+                }
+            } else {
+                // General n-dim transpose: compute strides, permute
+                std::vector<int> src_strides(src->ndim);
+                std::vector<int> out_strides(src->ndim);
+                src_strides[src->ndim - 1] = 1;
+                out_strides[src->ndim - 1] = 1;
+                for (int32_t i = src->ndim - 2; i >= 0; i--) {
+                    src_strides[i] = src_strides[i + 1] * src->shape[i + 1];
+                    out_strides[i] = out_strides[i + 1] * out->shape[i + 1];
+                }
+                // Build permutation
+                std::vector<int> perm(src->ndim);
+                for (int32_t i = 0; i < src->ndim; i++) { perm[i] = i; }
+                std::swap(perm[d0], perm[d1]);
+
+                for (int32_t flat = 0; flat < src->size; flat++) {
+                    // Decompose flat index into src multi-index
+                    int32_t remaining = flat;
+                    std::vector<int> idx(src->ndim);
+                    for (int32_t i = 0; i < src->ndim; i++) {
+                        idx[i] = remaining / src_strides[i];
+                        remaining %= src_strides[i];
+                    }
+                    // Compute output flat index
+                    int32_t out_flat = 0;
+                    for (int32_t i = 0; i < src->ndim; i++) {
+                        out_flat += idx[perm[i]] * out_strides[i];
+                    }
+                    out->data[out_flat] = src->data[flat];
+                }
             }
-            // Compute output flat index
-            int32_t out_flat = 0;
-            for (int32_t i = 0; i < src->ndim; i++) {
-                out_flat += idx[perm[i]] * out_strides[i];
-            }
-            out->data[out_flat] = src->data[flat];
+            ret_val = out;
         }
     }
-    return out;
+    return ret_val;
 }
 
 void* aiml_tensor_slice(void* tv, int32_t dim, int32_t start, int32_t end) {
     TENSOR_NULL_CHECK(tv != nullptr, "tensor.slice", "input", nullptr);
     auto* const src = static_cast<AimlTensor*>(tv);
-    if (dim < 0 || dim >= src->ndim) { return aiml_tensor_clone(tv); }
-    if (start < 0) { start = 0; }
-    if (end > src->shape[dim]) { end = src->shape[dim]; }
-    int32_t slice_len = end - start;
-    if (slice_len <= 0) { slice_len = 1; }
+    void* ret_val{};
+    if (dim < 0 || dim >= src->ndim) {
+        ret_val = aiml_tensor_clone(tv);
+    } else {
+        if (start < 0) { start = 0; }
+        if (end > src->shape[dim]) { end = src->shape[dim]; }
+        int32_t slice_len = end - start;
+        if (slice_len <= 0) { slice_len = 1; }
 
-    // Build output shape
-    std::vector<int> out_shape(src->ndim);
-    for (int32_t i = 0; i < src->ndim; i++) { out_shape[i] = src->shape[i]; }
-    out_shape[dim] = slice_len;
+        // Build output shape
+        std::vector<int> out_shape(src->ndim);
+        for (int32_t i = 0; i < src->ndim; i++) { out_shape[i] = src->shape[i]; }
+        out_shape[dim] = slice_len;
 
-    auto* const out = alloc_tensor(out_shape.data(), src->ndim, false);
-    out->is_param = 0;  // slice output = ephemeral
+        auto* const out = alloc_tensor(out_shape.data(), src->ndim, false);
+        out->is_param = 0;  // slice output = ephemeral
 
-    // Compute strides
-    int32_t outer = 1;
-    int32_t inner = 1;
-    for (int32_t i = 0; i < dim; i++) { outer *= src->shape[i]; }
-    for (int32_t i = dim + 1; i < src->ndim; i++) { inner *= src->shape[i]; }
+        // Compute strides
+        int32_t outer = 1;
+        int32_t inner = 1;
+        for (int32_t i = 0; i < dim; i++) { outer *= src->shape[i]; }
+        for (int32_t i = dim + 1; i < src->ndim; i++) { inner *= src->shape[i]; }
 
-    for (int32_t o = 0; o < outer; o++) {
-        for (int32_t s = 0; s < slice_len; s++) {
-            memcpy(&out->data[(o * slice_len + s) * inner],
-                   &src->data[(o * src->shape[dim] + start + s) * inner],
-                   inner * sizeof(float));
+        for (int32_t o = 0; o < outer; o++) {
+            for (int32_t s = 0; s < slice_len; s++) {
+                memcpy(&out->data[(o * slice_len + s) * inner],
+                       &src->data[(o * src->shape[dim] + start + s) * inner],
+                       inner * sizeof(float));
+            }
         }
+        if (needs_grad(src)) {
+            out->requires_grad = 1;
+            // int_arg = dim, scalar_arg = start (to recover offset in backward)
+            record_node(OP_SLICE, out, src, nullptr, static_cast<float>(start), dim);
+        }
+        ret_val = out;
     }
-    if (needs_grad(src)) {
-        out->requires_grad = 1;
-        // int_arg = dim, scalar_arg = start (to recover offset in backward)
-        record_node(OP_SLICE, out, src, nullptr, static_cast<float>(start), dim);
-    }
-    return out;
+    return ret_val;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1761,62 +1797,64 @@ static void backward_log(GradNode& n) {
 
 static void backward_softmax(GradNode& n) {
     auto* inp = n.inputs[0];
-    if (inp->requires_grad == 0) { return; }
-    ensure_grad(inp);
-    float32_t* og = n.output->grad;
-    float32_t* sm = n.output->data;
-    int32_t dim = n.int_arg;
+    if (!(inp->requires_grad == 0)) {
+        ensure_grad(inp);
+        float32_t* og = n.output->grad;
+        float32_t* sm = n.output->data;
+        int32_t dim = n.int_arg;
 
-    if (dim == -1 || inp->ndim == 1) {
-        // ∂a_i = s_i * (og_i - sum(og * s))
-        float32_t dot = 0;
-        for (int32_t i = 0; i < inp->size; i++) { dot += og[i] * sm[i]; }
-        for (int32_t i = 0; i < inp->size; i++) {
-            inp->grad[i] += sm[i] * (og[i] - dot);
-        }
-    } else if (inp->ndim == 2 && dim == 1) {
-        int32_t rows = inp->shape[0];
-        int32_t cols = inp->shape[1];
-        for (int32_t r = 0; r < rows; r++) {
+        if (dim == -1 || inp->ndim == 1) {
+            // ∂a_i = s_i * (og_i - sum(og * s))
             float32_t dot = 0;
-            for (int32_t c = 0; c < cols; c++) {
-                dot += og[r * cols + c] * sm[r * cols + c];
+            for (int32_t i = 0; i < inp->size; i++) { dot += og[i] * sm[i]; }
+            for (int32_t i = 0; i < inp->size; i++) {
+                inp->grad[i] += sm[i] * (og[i] - dot);
             }
-            for (int32_t c = 0; c < cols; c++) {
-                inp->grad[r * cols + c] += sm[r * cols + c] * (og[r * cols + c] - dot);
+        } else if (inp->ndim == 2 && dim == 1) {
+            int32_t rows = inp->shape[0];
+            int32_t cols = inp->shape[1];
+            for (int32_t r = 0; r < rows; r++) {
+                float32_t dot = 0;
+                for (int32_t c = 0; c < cols; c++) {
+                    dot += og[r * cols + c] * sm[r * cols + c];
+                }
+                for (int32_t c = 0; c < cols; c++) {
+                    inp->grad[r * cols + c] += sm[r * cols + c] * (og[r * cols + c] - dot);
+                }
             }
-        }
-    } else {
-        // Fallback: flat
-        float32_t dot = 0;
-        for (int32_t i = 0; i < inp->size; i++) { dot += og[i] * sm[i]; }
-        for (int32_t i = 0; i < inp->size; i++) {
-            inp->grad[i] += sm[i] * (og[i] - dot);
+        } else {
+            // Fallback: flat
+            float32_t dot = 0;
+            for (int32_t i = 0; i < inp->size; i++) { dot += og[i] * sm[i]; }
+            for (int32_t i = 0; i < inp->size; i++) {
+                inp->grad[i] += sm[i] * (og[i] - dot);
+            }
         }
     }
 }
 
 static void backward_sum(GradNode& n) {
     auto* inp = n.inputs[0];
-    if (inp->requires_grad == 0) { return; }
-    ensure_grad(inp);
-    float32_t* og = n.output->grad;
-    int32_t dim = n.int_arg;
+    if (!(inp->requires_grad == 0)) {
+        ensure_grad(inp);
+        float32_t* og = n.output->grad;
+        int32_t dim = n.int_arg;
 
-    if (dim == -1) {
-        // Broadcast scalar grad to all elements
-        float32_t g = og[0];
-        for (int32_t i = 0; i < inp->size; i++) { inp->grad[i] += g; }
-    } else {
-        int32_t outer = 1;
-        int32_t inner = 1;
-        for (int32_t i = 0; i < dim; i++) { outer *= inp->shape[i]; }
-        for (int32_t i = dim + 1; i < inp->ndim; i++) { inner *= inp->shape[i]; }
-        int32_t dim_size = inp->shape[dim];
-        for (int32_t o = 0; o < outer; o++) {
-            for (int32_t d = 0; d < dim_size; d++) {
-                for (int32_t in = 0; in < inner; in++) {
-                    inp->grad[(o * dim_size + d) * inner + in] += og[o * inner + in];
+        if (dim == -1) {
+            // Broadcast scalar grad to all elements
+            float32_t g = og[0];
+            for (int32_t i = 0; i < inp->size; i++) { inp->grad[i] += g; }
+        } else {
+            int32_t outer = 1;
+            int32_t inner = 1;
+            for (int32_t i = 0; i < dim; i++) { outer *= inp->shape[i]; }
+            for (int32_t i = dim + 1; i < inp->ndim; i++) { inner *= inp->shape[i]; }
+            int32_t dim_size = inp->shape[dim];
+            for (int32_t o = 0; o < outer; o++) {
+                for (int32_t d = 0; d < dim_size; d++) {
+                    for (int32_t in = 0; in < inner; in++) {
+                        inp->grad[(o * dim_size + d) * inner + in] += og[o * inner + in];
+                    }
                 }
             }
         }
@@ -1825,25 +1863,26 @@ static void backward_sum(GradNode& n) {
 
 static void backward_mean(GradNode& n) {
     auto* inp = n.inputs[0];
-    if (inp->requires_grad == 0) { return; }
-    ensure_grad(inp);
-    float32_t* og = n.output->grad;
-    int32_t dim = n.int_arg;
+    if (!(inp->requires_grad == 0)) {
+        ensure_grad(inp);
+        float32_t* og = n.output->grad;
+        int32_t dim = n.int_arg;
 
-    if (dim == -1) {
-        float32_t g = og[0] / static_cast<float>(inp->size);
-        for (int32_t i = 0; i < inp->size; i++) { inp->grad[i] += g; }
-    } else {
-        float32_t div = static_cast<float>(inp->shape[dim]);
-        int32_t outer = 1;
-        int32_t inner = 1;
-        for (int32_t i = 0; i < dim; i++) { outer *= inp->shape[i]; }
-        for (int32_t i = dim + 1; i < inp->ndim; i++) { inner *= inp->shape[i]; }
-        int32_t dim_size = inp->shape[dim];
-        for (int32_t o = 0; o < outer; o++) {
-            for (int32_t d = 0; d < dim_size; d++) {
-                for (int32_t in = 0; in < inner; in++) {
-                    inp->grad[(o * dim_size + d) * inner + in] += og[o * inner + in] / div;
+        if (dim == -1) {
+            float32_t g = og[0] / static_cast<float>(inp->size);
+            for (int32_t i = 0; i < inp->size; i++) { inp->grad[i] += g; }
+        } else {
+            float32_t div = static_cast<float>(inp->shape[dim]);
+            int32_t outer = 1;
+            int32_t inner = 1;
+            for (int32_t i = 0; i < dim; i++) { outer *= inp->shape[i]; }
+            for (int32_t i = dim + 1; i < inp->ndim; i++) { inner *= inp->shape[i]; }
+            int32_t dim_size = inp->shape[dim];
+            for (int32_t o = 0; o < outer; o++) {
+                for (int32_t d = 0; d < dim_size; d++) {
+                    for (int32_t in = 0; in < inner; in++) {
+                        inp->grad[(o * dim_size + d) * inner + in] += og[o * inner + in] / div;
+                    }
                 }
             }
         }
@@ -1908,18 +1947,19 @@ static void backward_layer_norm(GradNode& n) {
 
 static void backward_embedding_lookup(GradNode& n) {
     auto* w = n.inputs[0];
-    if (w->requires_grad == 0) { return; }
-    ensure_grad(w);
-    float32_t* og = n.output->grad;
-    int32_t seq_len = n.int_arg;
-    int32_t dim = w->shape[1];
-    int32_t* ids = n.int_data;
-    // scatter_add: for each token, add output grad row to weight grad row
-    for (int32_t s = 0; s < seq_len; s++) {
-        int32_t idx = ids[s];
-        if (idx >= 0 && idx < w->shape[0]) {
-            for (int32_t d = 0; d < dim; d++) {
-                w->grad[idx * dim + d] += og[s * dim + d];
+    if (!(w->requires_grad == 0)) {
+        ensure_grad(w);
+        float32_t* og = n.output->grad;
+        int32_t seq_len = n.int_arg;
+        int32_t dim = w->shape[1];
+        int32_t* ids = n.int_data;
+        // scatter_add: for each token, add output grad row to weight grad row
+        for (int32_t s = 0; s < seq_len; s++) {
+            int32_t idx = ids[s];
+            if (idx >= 0 && idx < w->shape[0]) {
+                for (int32_t d = 0; d < dim; d++) {
+                    w->grad[idx * dim + d] += og[s * dim + d];
+                }
             }
         }
     }
@@ -1927,37 +1967,39 @@ static void backward_embedding_lookup(GradNode& n) {
 
 static void backward_cross_entropy(GradNode& n) {
     auto* logits = n.inputs[0];
-    if (logits->requires_grad == 0) { return; }
-    ensure_grad(logits);
-    int32_t batch = n.int_arg;
-    int32_t classes = logits->shape[1];
-    int32_t* targets = n.int_data;
-    float32_t* og = n.output->grad;
+    if (!(logits->requires_grad == 0)) {
+        ensure_grad(logits);
+        int32_t batch = n.int_arg;
+        int32_t classes = logits->shape[1];
+        int32_t* targets = n.int_data;
+        float32_t* og = n.output->grad;
 
-    // Count valid (non-masked) positions for correct gradient scaling
-    int32_t valid_count = 0;
-    for (int32_t b = 0; b < batch; b++) {
-        if (targets[b] >= 0 && targets[b] < classes) { valid_count++; }
-    }
-    if (valid_count == 0) { return; }
-    float32_t scale = og[0] / static_cast<float>(valid_count);
+        // Count valid (non-masked) positions for correct gradient scaling
+        int32_t valid_count = 0;
+        for (int32_t b = 0; b < batch; b++) {
+            if (targets[b] >= 0 && targets[b] < classes) { valid_count++; }
+        }
+        if (valid_count != 0) {
+            float32_t scale = og[0] / static_cast<float>(valid_count);
 
-    // ∂logits = (softmax(logits) - one_hot(target)) / valid_count
-    // Masked positions (target < 0) are skipped — no gradient contribution
-    for (int32_t b = 0; b < batch; b++) {
-        int32_t t = targets[b];
-        if (t < 0 || t >= classes) { continue; }
-        float32_t* row = &logits->data[b * classes];
-        float32_t* grow = &logits->grad[b * classes];
-        // Compute softmax
-        float32_t mx = row[0];
-        for (int32_t c = 1; c < classes; c++) { if (row[c] > mx) { mx = row[c]; } }
-        float32_t sum = 0;
-        for (int32_t c = 0; c < classes; c++) { sum += expf(row[c] - mx); }
-        for (int32_t c = 0; c < classes; c++) {
-            float32_t sm = expf(row[c] - mx) / sum;
-            float32_t target_val = (c == t) ? 1.0F : 0.0F;
-            grow[c] += (sm - target_val) * scale;
+            // ∂logits = (softmax(logits) - one_hot(target)) / valid_count
+            // Masked positions (target < 0) are skipped — no gradient contribution
+            for (int32_t b = 0; b < batch; b++) {
+                int32_t t = targets[b];
+                if (t < 0 || t >= classes) { continue; }
+                float32_t* row = &logits->data[b * classes];
+                float32_t* grow = &logits->grad[b * classes];
+                // Compute softmax
+                float32_t mx = row[0];
+                for (int32_t c = 1; c < classes; c++) { if (row[c] > mx) { mx = row[c]; } }
+                float32_t sum = 0;
+                for (int32_t c = 0; c < classes; c++) { sum += expf(row[c] - mx); }
+                for (int32_t c = 0; c < classes; c++) {
+                    float32_t sm = expf(row[c] - mx) / sum;
+                    float32_t target_val = (c == t) ? 1.0F : 0.0F;
+                    grow[c] += (sm - target_val) * scale;
+                }
+            }
         }
     }
 }
@@ -1966,70 +2008,74 @@ static void backward_fused_mha(GradNode& node);  // forward decl
 
 static void backward_slice(GradNode& n) {
     auto* src = n.inputs[0];
-    if (src->requires_grad == 0) { return; }
-    ensure_grad(src);
-    int32_t dim   = n.int_arg;
-    int32_t start = static_cast<int>(n.scalar_arg);
-    auto* out = n.output;
-    float32_t* og = out->grad;
-    int32_t outer = 1;
-    int32_t inner = 1;
-    for (int32_t i = 0; i < dim; i++) { outer *= src->shape[i]; }
-    for (int32_t i = dim + 1; i < src->ndim; i++) { inner *= src->shape[i]; }
-    int32_t slice_len = out->shape[dim];
-    for (int32_t o = 0; o < outer; o++) {
-        for (int32_t s = 0; s < slice_len; s++) {
-            float32_t* dst = &src->grad[(o * src->shape[dim] + start + s) * inner];
-            float32_t* src_og = &og[(o * slice_len + s) * inner];
-            for (int32_t k = 0; k < inner; k++) { dst[k] += src_og[k]; }
+    if (!(src->requires_grad == 0)) {
+        ensure_grad(src);
+        int32_t dim   = n.int_arg;
+        int32_t start = static_cast<int>(n.scalar_arg);
+        auto* out = n.output;
+        float32_t* og = out->grad;
+        int32_t outer = 1;
+        int32_t inner = 1;
+        for (int32_t i = 0; i < dim; i++) { outer *= src->shape[i]; }
+        for (int32_t i = dim + 1; i < src->ndim; i++) { inner *= src->shape[i]; }
+        int32_t slice_len = out->shape[dim];
+        for (int32_t o = 0; o < outer; o++) {
+            for (int32_t s = 0; s < slice_len; s++) {
+                float32_t* dst = &src->grad[(o * src->shape[dim] + start + s) * inner];
+                float32_t* src_og = &og[(o * slice_len + s) * inner];
+                for (int32_t k = 0; k < inner; k++) { dst[k] += src_og[k]; }
+            }
         }
     }
 }
 
 static void backward_weighted_cross_entropy(GradNode& n) {
     auto* logits = n.inputs[0];
-    if (logits->requires_grad == 0) { return; }
-    ensure_grad(logits);
-    auto* wt = static_cast<AimlTensor*>(n.inputs[1]);
-    int32_t batch = n.int_arg;
-    int32_t classes = logits->shape[1];
-    int32_t* targets = n.int_data;
-    float32_t* og = n.output->grad;
-    float32_t* w = wt->data;
+    if (!(logits->requires_grad == 0)) {
+        ensure_grad(logits);
+        auto* wt = static_cast<AimlTensor*>(n.inputs[1]);
+        int32_t batch = n.int_arg;
+        int32_t classes = logits->shape[1];
+        int32_t* targets = n.int_data;
+        float32_t* og = n.output->grad;
+        float32_t* w = wt->data;
 
-    float32_t Z = 0;
-    for (int32_t b = 0; b < batch; b++) {
-        if (targets[b] >= 0 && targets[b] < classes) { Z += w[b]; }
-    }
-    if (Z <= 0) { return; }
+        float32_t Z = 0;
+        for (int32_t b = 0; b < batch; b++) {
+            if (targets[b] >= 0 && targets[b] < classes) { Z += w[b]; }
+        }
+        if (!(Z <= 0)) {
 
-    for (int32_t b = 0; b < batch; b++) {
-        int32_t t = targets[b];
-        if (t < 0 || t >= classes) { continue; }
-        float32_t* row = &logits->data[b * classes];
-        float32_t* grow = &logits->grad[b * classes];
-        float32_t scale = og[0] * w[b] / Z;
-        float32_t mx = row[0];
-        for (int32_t c = 1; c < classes; c++) { if (row[c] > mx) { mx = row[c]; } }
-        float32_t sum = 0;
-        for (int32_t c = 0; c < classes; c++) { sum += expf(row[c] - mx); }
-        for (int32_t c = 0; c < classes; c++) {
-            float32_t sm = expf(row[c] - mx) / sum;
-            float32_t target_val = (c == t) ? 1.0F : 0.0F;
-            grow[c] += (sm - target_val) * scale;
+            for (int32_t b = 0; b < batch; b++) {
+                int32_t t = targets[b];
+                if (t < 0 || t >= classes) { continue; }
+                float32_t* row = &logits->data[b * classes];
+                float32_t* grow = &logits->grad[b * classes];
+                float32_t scale = og[0] * w[b] / Z;
+                float32_t mx = row[0];
+                for (int32_t c = 1; c < classes; c++) { if (row[c] > mx) { mx = row[c]; } }
+                float32_t sum = 0;
+                for (int32_t c = 0; c < classes; c++) { sum += expf(row[c] - mx); }
+                for (int32_t c = 0; c < classes; c++) {
+                    float32_t sm = expf(row[c] - mx) / sum;
+                    float32_t target_val = (c == t) ? 1.0F : 0.0F;
+                    grow[c] += (sm - target_val) * scale;
+                }
+            }
         }
     }
 }
 
 static void backward_abs(GradNode& n) {
     auto* inp = n.inputs[0];
-    if (inp->requires_grad == 0) { return; }
-    ensure_grad(inp);
-    float32_t* og = n.output->grad;
-    for (int32_t i = 0; i < inp->size; i++) {
-        float32_t x = inp->data[i];
-        float32_t s = (x > 0) ? 1.0F : (x < 0) ? -1.0F : 0.0F;
-        inp->grad[i] += og[i] * s;
+    if (!(inp->requires_grad == 0)) {
+        ensure_grad(inp);
+        float32_t* og = n.output->grad;
+        for (int32_t i = 0; i < inp->size; i++) {
+            float32_t x = inp->data[i];
+            float32_t s = (x > 0) ? 1.0F : (x < 0) ? -1.0F : 0.0F;
+            inp->grad[i] += og[i] * s;
+        }
     }
 }
 }  // namespace
@@ -2235,17 +2281,22 @@ static thread_local std::unordered_map<int, AimlTensor*> g_causal_mask_cache;
 
 void* aiml_tensor_causal_mask(int32_t seq_len) {
     auto it = g_causal_mask_cache.find(seq_len);
-    if (it != g_causal_mask_cache.end()) { return it->second; }
-    // First call for this seq_len: build and cache
-    int32_t shape[2] = {seq_len, seq_len};
-    AimlTensor* const t = alloc_tensor(shape, 2, false, /*is_param_hint=*/1);
-    for (int32_t i = 0; i < seq_len; i++) {
-        for (int32_t j = 0; j < seq_len; j++) {
-            t->data[i * seq_len + j] = (j > i) ? -1e9F : 0.0F;
+    void* ret_val{};
+    if (it != g_causal_mask_cache.end()) {
+        ret_val = it->second;
+    } else {
+        // First call for this seq_len: build and cache
+        int32_t shape[2] = {seq_len, seq_len};
+        AimlTensor* const t = alloc_tensor(shape, 2, false, /*is_param_hint=*/1);
+        for (int32_t i = 0; i < seq_len; i++) {
+            for (int32_t j = 0; j < seq_len; j++) {
+                t->data[i * seq_len + j] = (j > i) ? -1e9F : 0.0F;
+            }
         }
+        g_causal_mask_cache[seq_len] = t;
+        ret_val = t;
     }
-    g_causal_mask_cache[seq_len] = t;
-    return t;
+    return ret_val;
 }
 
 // Bulk convert int list to float tensor — replaces element-by-element ids_to_tensor loop
@@ -2580,8 +2631,9 @@ void aiml_tensor_print(void* tv, const char* label) {
 
 void aiml_tensor_fill(void* tv, float32_t val) {
     auto* const t = static_cast<AimlTensor*>(tv);
-    if (t == nullptr) { return; }
-    for (int32_t i = 0; i < t->size; i++) { t->data[i] = val; }
+    if (t != nullptr) {
+        for (int32_t i = 0; i < t->size; i++) { t->data[i] = val; }
+    }
 }
 
 namespace {

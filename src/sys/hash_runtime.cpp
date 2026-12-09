@@ -351,20 +351,25 @@ char* aiml_hash_sha1      (const char* s) { return evp_hex(EVP_sha1(),       s);
 // hash.<algo> surface works on binary data (e.g. content-addressing WebP bytes).
 char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
     // sha256 (also the default) → shared portable impl, identical to the WASM client.
-    if (algo == nullptr || strcmp(algo, "sha256") == 0) { return aiml_sha256_hex(data, len); }
-    const EVP_MD* md = EVP_sha256();
-    if      (strcmp(algo, "sha512")   == 0) { md = EVP_sha512(); }
-    else if (strcmp(algo, "sha3_256") == 0) { md = EVP_sha3_256(); }
-    else if (strcmp(algo, "blake2b")  == 0) { md = EVP_blake2b512(); }
-    else if (strcmp(algo, "blake2s")  == 0) { md = EVP_blake2s256(); }
-    else if (strcmp(algo, "md5")      == 0) { md = EVP_md5(); }
-    else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); } else {
-        // No other case.
+    char* ret_val{};
+    if (algo == nullptr || strcmp(algo, "sha256") == 0) {
+        ret_val = aiml_sha256_hex(data, len);
+    } else {
+        const EVP_MD* md = EVP_sha256();
+        if      (strcmp(algo, "sha512")   == 0) { md = EVP_sha512(); }
+        else if (strcmp(algo, "sha3_256") == 0) { md = EVP_sha3_256(); }
+        else if (strcmp(algo, "blake2b")  == 0) { md = EVP_blake2b512(); }
+        else if (strcmp(algo, "blake2s")  == 0) { md = EVP_blake2s256(); }
+        else if (strcmp(algo, "md5")      == 0) { md = EVP_md5(); }
+        else if (strcmp(algo, "sha1")     == 0) { md = EVP_sha1(); } else {
+            // No other case.
+        }
+        uint8_t digest[EVP_MAX_MD_SIZE]{};
+        const size_t n = (data != nullptr && len > 0) ? static_cast<size_t>(len) : 0;
+        const uint32_t dlen = evp_digest(md, data, n, digest);
+        ret_val = to_hex(digest, dlen);
     }
-    uint8_t digest[EVP_MAX_MD_SIZE]{};
-    const size_t n = (data != nullptr && len > 0) ? static_cast<size_t>(len) : 0;
-    const uint32_t dlen = evp_digest(md, data, n, digest);
-    return to_hex(digest, dlen);
+    return ret_val;
 }
 
 char* aiml_hash_hmac_sha256(const char* key, const char* msg) { return hmac_hex(EVP_sha256(), key, msg); }
@@ -402,8 +407,13 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
     const int32_t ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(strlen(password)),
                                reinterpret_cast<const unsigned char*>(salt), static_cast<int>(strlen(salt)),
                                iterations, EVP_sha256(), static_cast<int>(sizeof(out)), out);
-    if (ok != 1) { return aiml_str_alloc(0); }
-    return to_hex_rc(out, sizeof(out));
+    char* ret_val{};
+    if (ok != 1) {
+        ret_val = aiml_str_alloc(0);
+    } else {
+        ret_val = to_hex_rc(out, sizeof(out));
+    }
+    return ret_val;
 }
 
 // hash.const_time_eq(a, b) — constant-time string comparison for secrets (tokens,
@@ -412,11 +422,19 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
 // attacks that a short-circuiting strcmp/== would enable). Differing lengths → 0
 // (length itself is not secret for fixed-size tokens).
 int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
-    if (a == nullptr || b == nullptr) { return (a == b) ? 1 : 0; }
-    const size_t la = strlen(a);
-    const size_t lb = strlen(b);
-    if (la != lb) { return 0; }
-    return CRYPTO_memcmp(a, b, la) == 0 ? 1 : 0;
+    int32_t ret_val{};
+    if (a == nullptr || b == nullptr) {
+        ret_val = (a == b) ? 1 : 0;
+    } else {
+        const size_t la = strlen(a);
+        const size_t lb = strlen(b);
+        if (la != lb) {
+            ret_val = 0;
+        } else {
+            ret_val = CRYPTO_memcmp(a, b, la) == 0 ? 1 : 0;
+        }
+    }
+    return ret_val;
 }
 
 // math.random_hex(nbytes) — CSPRNG (OpenSSL RAND_bytes) → hex (2*nbytes chars).

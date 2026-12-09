@@ -558,43 +558,44 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
     }
 
     DIR* const d = opendir(full);
-    if (d == nullptr) { return; }
+    if (d != nullptr) {
 
-    struct dirent* ent = nullptr;
-    while (((ent = readdir(d)) != nullptr)) {
-        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
+        struct dirent* ent = nullptr;
+        while (((ent = readdir(d)) != nullptr)) {
+            if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
 
-        char child_rel[4096]{};
-        if (rel_dir != nullptr && rel_dir[0] != 0) {
-            snprintf(child_rel, sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
-        }
-        else {
-            snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
-        }
-
-        char child_full[4096]{};
-        snprintf(child_full, sizeof(child_full), "%s/%s", full, ent->d_name);
-
-        struct stat st;
-        if (lstat(child_full, &st) != 0) { continue; }
-
-        if (S_ISDIR(st.st_mode)) {
-            char dir_entry[4096]{};
-            snprintf(dir_entry, sizeof(dir_entry), "%s/", child_rel);
-            // A directory entry only records the empty directory; its files follow anyway.
-            static_cast<void>(zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8));
-            add_dir_to_zip(za, base_root, child_rel);
-        } else if (S_ISREG(st.st_mode)) {
-            zip_source_t* const zs = zip_source_file(za, child_full, 0, -1);
-            if (zs != nullptr) {
-                // On failure the source stays the caller's (libzip).
-                if (zip_file_add(za, child_rel, zs, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE) < 0) { zip_source_free(zs); }
+            char child_rel[4096]{};
+            if (rel_dir != nullptr && rel_dir[0] != 0) {
+                snprintf(child_rel, sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
             }
-        } else {
-            // No other case.
+            else {
+                snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
+            }
+
+            char child_full[4096]{};
+            snprintf(child_full, sizeof(child_full), "%s/%s", full, ent->d_name);
+
+            struct stat st;
+            if (lstat(child_full, &st) != 0) { continue; }
+
+            if (S_ISDIR(st.st_mode)) {
+                char dir_entry[4096]{};
+                snprintf(dir_entry, sizeof(dir_entry), "%s/", child_rel);
+                // A directory entry only records the empty directory; its files follow anyway.
+                static_cast<void>(zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8));
+                add_dir_to_zip(za, base_root, child_rel);
+            } else if (S_ISREG(st.st_mode)) {
+                zip_source_t* const zs = zip_source_file(za, child_full, 0, -1);
+                if (zs != nullptr) {
+                    // On failure the source stays the caller's (libzip).
+                    if (zip_file_add(za, child_rel, zs, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE) < 0) { zip_source_free(zs); }
+                }
+            } else {
+                // No other case.
+            }
         }
+        static_cast<void>(closedir(d));
     }
-    static_cast<void>(closedir(d));
 }
 }  // namespace
 
@@ -646,56 +647,64 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
 }
 
 int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
-    if (src == nullptr || dst_dir == nullptr) { return -1; }
+    int32_t ret_val{};
+    if (src == nullptr || dst_dir == nullptr) {
+        ret_val = -1;
+    } else {
 
-    int32_t err{};
-    zip_t* const za = zip_open(src, ZIP_RDONLY, &err);
-    if (za == nullptr) { return -2; }
-
-    bool write_failed = false;
-    const zip_int64_t count = zip_get_num_entries(za, 0);
-    for (zip_int64_t i = 0; i < count; i++) {
-        zip_stat_t st;
-        if (zip_stat_index(za, static_cast<zip_uint64_t>(i), 0, &st) != 0) { continue; }
-        if (st.name == nullptr) { continue; }
-
-        /* Security: block path traversal */
-        if (strstr(st.name, "..") != nullptr) { continue; }
-
-        char out_path[4096]{};
-        snprintf(out_path, sizeof(out_path), "%s/%s", dst_dir, st.name);
-
-        const size_t name_len = strlen(st.name);
-        if (name_len > 0 && st.name[name_len - 1] == '/') {
-            mkdir_p(out_path);
+        int32_t err{};
+        zip_t* const za = zip_open(src, ZIP_RDONLY, &err);
+        if (za == nullptr) {
+            ret_val = -2;
         } else {
-            /* Create parent directories */
-            char parent[4096]{};
-            snprintf(parent, sizeof(parent), "%s", out_path);
-            char* const sl = strrchr(parent, '/');
-            if (sl != nullptr) { *sl = '\0'; mkdir_p(parent); }
 
-            zip_file_t* const zf = zip_fopen_index(za, static_cast<zip_uint64_t>(i), 0);
-            if (zf == nullptr) { continue; }
+            bool write_failed = false;
+            const zip_int64_t count = zip_get_num_entries(za, 0);
+            for (zip_int64_t i = 0; i < count; i++) {
+                zip_stat_t st;
+                if (zip_stat_index(za, static_cast<zip_uint64_t>(i), 0, &st) != 0) { continue; }
+                if (st.name == nullptr) { continue; }
 
-            FILE* const f = fopen(out_path, "wb");
-            if (f == nullptr) {
-                write_failed = true;
-            } else {
-                char buf[65536]{};
-                zip_int64_t n{};
-                while ((n = zip_fread(zf, buf, sizeof(buf))) > 0) {
-                    if (fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
+                /* Security: block path traversal */
+                if (strstr(st.name, "..") != nullptr) { continue; }
+
+                char out_path[4096]{};
+                snprintf(out_path, sizeof(out_path), "%s/%s", dst_dir, st.name);
+
+                const size_t name_len = strlen(st.name);
+                if (name_len > 0 && st.name[name_len - 1] == '/') {
+                    mkdir_p(out_path);
+                } else {
+                    /* Create parent directories */
+                    char parent[4096]{};
+                    snprintf(parent, sizeof(parent), "%s", out_path);
+                    char* const sl = strrchr(parent, '/');
+                    if (sl != nullptr) { *sl = '\0'; mkdir_p(parent); }
+
+                    zip_file_t* const zf = zip_fopen_index(za, static_cast<zip_uint64_t>(i), 0);
+                    if (zf == nullptr) { continue; }
+
+                    FILE* const f = fopen(out_path, "wb");
+                    if (f == nullptr) {
+                        write_failed = true;
+                    } else {
+                        char buf[65536]{};
+                        zip_int64_t n{};
+                        while ((n = zip_fread(zf, buf, sizeof(buf))) > 0) {
+                            if (fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
+                        }
+                        if (n < 0) { write_failed = true; }
+                        if (fclose(f) != 0) { write_failed = true; }
+                    }
+                    static_cast<void>(zip_fclose(zf));
                 }
-                if (n < 0) { write_failed = true; }
-                if (fclose(f) != 0) { write_failed = true; }
             }
-            static_cast<void>(zip_fclose(zf));
+
+            static_cast<void>(zip_close(za));
+            ret_val = write_failed ? -3 : 0;
         }
     }
-
-    static_cast<void>(zip_close(za));
-    return write_failed ? -3 : 0;
+    return ret_val;
 }
 
 /* ── Archive traversal ──────────────────────────────────────────────────── */

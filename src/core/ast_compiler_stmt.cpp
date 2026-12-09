@@ -66,26 +66,29 @@ static bool sizetrace_active(const std::string& fname) {
 // addr = runtime storage pointer.
 static void emitSizeTrace(CompilerContext& ctx, const std::string& symName) {
     auto it = ctx.symbol_table.find(symName);
-    if (it == ctx.symbol_table.end()) { return; }
-    auto& s = it->second;
-    if (s.ir_alloca_inst == nullptr || s.ir_element_type == nullptr) { return; }
-    llvm::Value* const allocaV = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s.ir_alloca_inst));
-    llvm::Type*  const elemTy  = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(s.ir_element_type));
-    if (allocaV == nullptr || elemTy == nullptr) { return; }
-    const uint64_t size = ctx.module().getDataLayout().getTypeAllocSize(elemTy);
-    std::string typeStr = s.typeName.empty() ? "?" : s.typeName;
+    if (it != ctx.symbol_table.end()) {
+        auto& s = it->second;
+        if (s.ir_alloca_inst != nullptr && s.ir_element_type != nullptr) {
+            llvm::Value* const allocaV = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(s.ir_alloca_inst));
+            llvm::Type*  const elemTy  = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(s.ir_element_type));
+            if (allocaV != nullptr && elemTy != nullptr) {
+                const uint64_t size = ctx.module().getDataLayout().getTypeAllocSize(elemTy);
+                std::string typeStr = s.typeName.empty() ? "?" : s.typeName;
 
-    llvm::PointerType* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
-    llvm::Type*        const i64t = ctx.builder.getInt64Ty();
-    llvm::FunctionCallee fn = ctx.module().getOrInsertFunction(
-        "aiml_sizetrace",
-        llvm::FunctionType::get(ctx.builder.getVoidTy(), {i8p, i8p, i8p, i64t, i8p}, false));
-    llvm::Value* const fnameV = ctx.builder.CreateGlobalString(ctx.currentFunctionName, "sz_fn");
-    llvm::Value* const symV   = ctx.builder.CreateGlobalString(symName, "sz_sym");
-    llvm::Value* const typeV  = ctx.builder.CreateGlobalString(typeStr, "sz_ty");
-    llvm::Value* const sizeV  = llvm::ConstantInt::get(i64t, size);
-    llvm::Value* const addrV  = ctx.builder.CreatePointerCast(allocaV, i8p, "sz_addr");
-    static_cast<void>(ctx.builder.CreateCall(fn, {fnameV, symV, typeV, sizeV, addrV}));
+                llvm::PointerType* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type*        const i64t = ctx.builder.getInt64Ty();
+                llvm::FunctionCallee fn = ctx.module().getOrInsertFunction(
+                    "aiml_sizetrace",
+                    llvm::FunctionType::get(ctx.builder.getVoidTy(), {i8p, i8p, i8p, i64t, i8p}, false));
+                llvm::Value* const fnameV = ctx.builder.CreateGlobalString(ctx.currentFunctionName, "sz_fn");
+                llvm::Value* const symV   = ctx.builder.CreateGlobalString(symName, "sz_sym");
+                llvm::Value* const typeV  = ctx.builder.CreateGlobalString(typeStr, "sz_ty");
+                llvm::Value* const sizeV  = llvm::ConstantInt::get(i64t, size);
+                llvm::Value* const addrV  = ctx.builder.CreatePointerCast(allocaV, i8p, "sz_addr");
+                static_cast<void>(ctx.builder.CreateCall(fn, {fnameV, symV, typeV, sizeV, addrV}));
+            }
+        }
+    }
 }
 
 // Detects `decl: [name, T, { call: [fn, ...] }]` or `set: [target, { call: [fn, ...] }]`
@@ -340,14 +343,16 @@ static bool consumeStatementTemp(CompilerContext& ctx, const llvm::Value* value,
     return false;
 }
 void aimlTrackStringTemp(CompilerContext& ctx, llvm::Value* value) {
-    if (value == nullptr || ctx.stmtTempStack.empty()) { return; }
-    auto& values = ctx.stmtTempStack.back();
-    if (std::find(values.begin(), values.end(), value) != values.end()) { return; }
-    values.push_back(value);
-    CompilerContext::ScopeDrop drop;
-    drop.kind = 1;
-    drop.managedStringSlot = true;
-    registerStatementTemp(ctx, value, value, drop);
+    if (value != nullptr && !ctx.stmtTempStack.empty()) {
+        auto& values = ctx.stmtTempStack.back();
+        if (std::find(values.begin(), values.end(), value) == values.end()) {
+            values.push_back(value);
+            CompilerContext::ScopeDrop drop;
+            drop.kind = 1;
+            drop.managedStringSlot = true;
+            registerStatementTemp(ctx, value, value, drop);
+        }
+    }
 }
 void Compiler::trackCallArgument(Expr* expression, IRValue* value) {
     if (value == nullptr || !ctx.memV3 || !ctx.lifetimeDropsEnabled) { return; }
@@ -466,16 +471,18 @@ static bool inStringTempStack(CompilerContext& ctx, const llvm::Value* v) {
 // (e.g. `if has_texture("@art:${hsh}")`) must be freed on every path, including a branch that
 // terminates (return/break) before the per-statement decref loop in visitStatement would run.
 static void decrefCurrentStmtTemps(CompilerContext& ctx) {
-    if (!ctx.lifetimeDropsEnabled || ctx.stmtTempStack.empty()) { return; }
-    auto* const bb = static_cast<llvm::BasicBlock*>(ctx.ir_gen->unwrapBlock(ctx.ir_gen->getInsertBlock()));
-    if (bb == nullptr || aiml_llvm::terminator(bb) != nullptr) { return; }
-    if (!ctx.statementTemps.empty()) {
-        for (auto it = ctx.statementTemps.back().temps.rbegin(); it != ctx.statementTemps.back().temps.rend(); ++it) {
-            emitScopeDrop(ctx, it->drop);
-            resetTemp(ctx, *it);
+    if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) {
+        auto* const bb = static_cast<llvm::BasicBlock*>(ctx.ir_gen->unwrapBlock(ctx.ir_gen->getInsertBlock()));
+        if (bb != nullptr && aiml_llvm::terminator(bb) == nullptr) {
+            if (!ctx.statementTemps.empty()) {
+                for (auto it = ctx.statementTemps.back().temps.rbegin(); it != ctx.statementTemps.back().temps.rend(); ++it) {
+                    emitScopeDrop(ctx, it->drop);
+                    resetTemp(ctx, *it);
+                }
+            }
+            ctx.stmtTempStack.back().clear();
         }
     }
-    ctx.stmtTempStack.back().clear();
 }
 static void traceSymbolTarget(CompilerContext& ctx, const char* phase, const std::string& target);
 // spec/61 §7 KILL-SWITCH: the managed string-local model (dup-on-copy + assign_copy/move +
@@ -697,9 +704,10 @@ void Compiler::releaseModelValue(llvm::Value* v, const std::string& typeName) {
 // spec/61 class 4: an iterator<T> local passed to a user call is moved (the callee releases it).
 void Compiler::moveIteratorArg(Expr* arg) {
     auto* const ve = dynamic_cast<VariableExpr*>(arg);
-    if (ve == nullptr || ve->name.find('.') != std::string::npos || ve->name.find('<') != std::string::npos) { return; }
-    Symbol* const s = resolveVariable(ve->name);
-    if (s != nullptr && s->typeName.rfind("iterator<", 0) == 0) { consumeLocalDrop(arg); }
+    if (ve != nullptr && !(ve->name.find('.') != std::string::npos) && !(ve->name.find('<') != std::string::npos)) {
+        Symbol* const s = resolveVariable(ve->name);
+        if (s != nullptr && s->typeName.rfind("iterator<", 0) == 0) { consumeLocalDrop(arg); }
+    }
 }
 
 // spec/61 §8: an argument for an owning ptr<T> parameter is moved — a ptr<T> local/parameter is
@@ -3298,16 +3306,27 @@ bool Compiler::isRuntimeStructMemberRead(Expr* value) {
         "StepRun", "rpc_event", "mirror_event", "zip_entry", "tar_entry", "VecResult",
     };
     auto* const ve = dynamic_cast<VariableExpr*>(value);
-    if (ve == nullptr) { return false; }
-    const size_t dot = ve->name.find('.');
-    if (dot == std::string::npos || ve->name.find('.', dot + 1) != std::string::npos) { return false; }
-    Symbol* const sym = resolveVariable(ve->name.substr(0, dot));
-    if (sym == nullptr) { return false; }
-    std::string tn = sym->typeName;
-    for (const char* wrap : {"ref<", "ptr<"}) {
-        if (tn.rfind(wrap, 0) == 0 && tn.back() == '>') { tn = tn.substr(std::strlen(wrap), tn.size() - std::strlen(wrap) - 1); }
+    bool ret_val{};
+    if (ve == nullptr) {
+        ret_val = false;
+    } else {
+        const size_t dot = ve->name.find('.');
+        if (dot == std::string::npos || ve->name.find('.', dot + 1) != std::string::npos) {
+            ret_val = false;
+        } else {
+            Symbol* const sym = resolveVariable(ve->name.substr(0, dot));
+            if (sym == nullptr) {
+                ret_val = false;
+            } else {
+                std::string tn = sym->typeName;
+                for (const char* wrap : {"ref<", "ptr<"}) {
+                    if (tn.rfind(wrap, 0) == 0 && tn.back() == '>') { tn = tn.substr(std::strlen(wrap), tn.size() - std::strlen(wrap) - 1); }
+                }
+                ret_val = kRuntimeStructs.count(tn) > 0;
+            }
+        }
     }
-    return kRuntimeStructs.count(tn) > 0;
+    return ret_val;
 }
 
 bool Compiler::isContainerBorrowRead(Expr* value) {
@@ -6335,72 +6354,83 @@ llvm::BasicBlock* Compiler::unwindDest(bool userCallee) { return aimlUnwindDest(
 llvm::BasicBlock* aimlUnwindDest(CompilerContext& ctx, bool userCallee) {
     const bool inTry = !ctx.tryStack.empty();
     const bool enabled = unwindCleanupEnabled(ctx);
-    if (!inTry && (!userCallee || !enabled || !ctx.lifetimeDropsEnabled)) { return nullptr; }
-    std::vector<const CompilerContext::ScopeDrop*> drops;
-    const size_t base = inTry ? ctx.tryStack.back().frameBase : 0;
-    if (enabled && ctx.lifetimeDropsEnabled) {
-        const std::set<llvm::Value*>* const snap = ctx.stmtDropSnapshot.empty() ? nullptr : &ctx.stmtDropSnapshot.back();
-        const FlowState* st = nullptr;
-        if (ctx.ownershipPlan != nullptr && !ctx.stmtStack.empty()) {
-            auto se = ctx.ownershipPlan->stmtEntry.find(ctx.stmtStack.back());
-            if (se != ctx.ownershipPlan->stmtEntry.end()) { st = &se->second; }
-        }
-        for (size_t f = ctx.cleanupStack.size(); f-- > base;) {
-            for (auto it = ctx.cleanupStack[f].rbegin(); it != ctx.cleanupStack[f].rend(); ++it) {
-                if (snap != nullptr && snap->count(it->addr) == 0) { continue; }
-                if (!unconditionalDrop(*it)
-                    && !(ctx.ownershipPlan != nullptr && st != nullptr && mayDrop(*ctx.ownershipPlan, *st, it->ownershipId))) {
-                    continue;
+    llvm::BasicBlock* ret_val{};
+    if (!inTry && (!userCallee || !enabled || !ctx.lifetimeDropsEnabled)) {
+        ret_val = nullptr;
+    } else {
+        std::vector<const CompilerContext::ScopeDrop*> drops;
+        const size_t base = inTry ? ctx.tryStack.back().frameBase : 0;
+        if (enabled && ctx.lifetimeDropsEnabled) {
+            const std::set<llvm::Value*>* const snap = ctx.stmtDropSnapshot.empty() ? nullptr : &ctx.stmtDropSnapshot.back();
+            const FlowState* st = nullptr;
+            if (ctx.ownershipPlan != nullptr && !ctx.stmtStack.empty()) {
+                auto se = ctx.ownershipPlan->stmtEntry.find(ctx.stmtStack.back());
+                if (se != ctx.ownershipPlan->stmtEntry.end()) { st = &se->second; }
+            }
+            for (size_t f = ctx.cleanupStack.size(); f-- > base;) {
+                for (auto it = ctx.cleanupStack[f].rbegin(); it != ctx.cleanupStack[f].rend(); ++it) {
+                    if (snap != nullptr && snap->count(it->addr) == 0) { continue; }
+                    if (!unconditionalDrop(*it)
+                        && !(ctx.ownershipPlan != nullptr && st != nullptr && mayDrop(*ctx.ownershipPlan, *st, it->ownershipId))) {
+                        continue;
+                    }
+                    drops.push_back(&*it);
                 }
-                drops.push_back(&*it);
+            }
+        }
+        // Statement temporaries are created AFTER the local snapshot. Their reset slots
+        // dominate each invoke, including a throw while evaluating a subsequent argument.
+        std::vector<const CompilerContext::StatementTemp*> temps;
+        if (enabled && ctx.lifetimeDropsEnabled) {
+            const size_t tempBase = inTry ? ctx.tryStack.back().tempFrameBase : 0;
+            for (size_t i = ctx.statementTemps.size(); i-- > tempBase;) {
+                const auto& frame = ctx.statementTemps[i];
+                if (frame.function != ctx.builder.GetInsertBlock()->getParent()) { continue; }
+                for (auto it = frame.temps.rbegin(); it != frame.temps.rend(); ++it) { temps.push_back(&*it); }
+            }
+        }
+        if (!inTry && drops.empty() && temps.empty()) {
+            ret_val = nullptr;
+        } else {
+            llvm::Function* fn = ctx.builder.GetInsertBlock()->getParent();
+            std::string key = std::to_string(reinterpret_cast<uintptr_t>(fn)) + "|"
+                + std::to_string(inTry ? reinterpret_cast<uintptr_t>(ctx.tryStack.back().dispatch) : 0);
+            for (auto* d : drops) { key += "|" + std::to_string(reinterpret_cast<uintptr_t>(d->addr)) + ":" + std::to_string(d->kind); }
+            for (auto* temp : temps) {
+                key += "|temp:" + std::to_string(reinterpret_cast<uintptr_t>(temp->drop.addr)) + ":" + std::to_string(temp->drop.kind);
+            }
+            auto hit = ctx.unwindPadCache.find(key);
+            if (hit != ctx.unwindPadCache.end()) {
+                ret_val = hit->second;
+            } else {
+                if (!fn->hasPersonalityFn()) {
+                    fn->setPersonalityFn(llvm::cast<llvm::Constant>(ctx.getPersonalityFunction().getCallee()));
+                }
+                llvm::IRBuilderBase::InsertPointGuard guard(ctx.builder);
+                llvm::BasicBlock* const pad = llvm::BasicBlock::Create(ctx.context, "unwind_pad", fn);
+                ctx.builder.SetInsertPoint(pad);
+                llvm::PointerType* const ptrTy = llvm::PointerType::getUnqual(ctx.context);
+                llvm::StructType* const lpTy = llvm::StructType::get(ctx.context, {ptrTy, ctx.builder.getInt32Ty()});
+                llvm::LandingPadInst* lp = ctx.builder.CreateLandingPad(lpTy, 1, "unwind_lp");
+                if (inTry) { lp->addClause(llvm::ConstantPointerNull::get(ptrTy)); }
+                else { lp->setCleanup(true); }
+                for (auto* temp : temps) {
+                    emitScopeDrop(ctx, temp->drop);
+                    resetTemp(ctx, *temp);
+                }
+                for (auto* d : drops) { emitScopeDrop(ctx, *d); }
+                if (inTry) {
+                    static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateExtractValue(lp, 0, "exc_ptr"), ctx.tryStack.back().excSlot));
+                    static_cast<void>(ctx.builder.CreateBr(ctx.tryStack.back().dispatch));
+                } else {
+                    static_cast<void>(ctx.builder.CreateResume(lp));
+                }
+                ctx.unwindPadCache[key] = pad;
+                ret_val = pad;
             }
         }
     }
-    // Statement temporaries are created AFTER the local snapshot. Their reset slots
-    // dominate each invoke, including a throw while evaluating a subsequent argument.
-    std::vector<const CompilerContext::StatementTemp*> temps;
-    if (enabled && ctx.lifetimeDropsEnabled) {
-        const size_t tempBase = inTry ? ctx.tryStack.back().tempFrameBase : 0;
-        for (size_t i = ctx.statementTemps.size(); i-- > tempBase;) {
-            const auto& frame = ctx.statementTemps[i];
-            if (frame.function != ctx.builder.GetInsertBlock()->getParent()) { continue; }
-            for (auto it = frame.temps.rbegin(); it != frame.temps.rend(); ++it) { temps.push_back(&*it); }
-        }
-    }
-    if (!inTry && drops.empty() && temps.empty()) { return nullptr; }
-    llvm::Function* fn = ctx.builder.GetInsertBlock()->getParent();
-    std::string key = std::to_string(reinterpret_cast<uintptr_t>(fn)) + "|"
-        + std::to_string(inTry ? reinterpret_cast<uintptr_t>(ctx.tryStack.back().dispatch) : 0);
-    for (auto* d : drops) { key += "|" + std::to_string(reinterpret_cast<uintptr_t>(d->addr)) + ":" + std::to_string(d->kind); }
-    for (auto* temp : temps) {
-        key += "|temp:" + std::to_string(reinterpret_cast<uintptr_t>(temp->drop.addr)) + ":" + std::to_string(temp->drop.kind);
-    }
-    auto hit = ctx.unwindPadCache.find(key);
-    if (hit != ctx.unwindPadCache.end()) { return hit->second; }
-    if (!fn->hasPersonalityFn()) {
-        fn->setPersonalityFn(llvm::cast<llvm::Constant>(ctx.getPersonalityFunction().getCallee()));
-    }
-    llvm::IRBuilderBase::InsertPointGuard guard(ctx.builder);
-    llvm::BasicBlock* const pad = llvm::BasicBlock::Create(ctx.context, "unwind_pad", fn);
-    ctx.builder.SetInsertPoint(pad);
-    llvm::PointerType* const ptrTy = llvm::PointerType::getUnqual(ctx.context);
-    llvm::StructType* const lpTy = llvm::StructType::get(ctx.context, {ptrTy, ctx.builder.getInt32Ty()});
-    llvm::LandingPadInst* lp = ctx.builder.CreateLandingPad(lpTy, 1, "unwind_lp");
-    if (inTry) { lp->addClause(llvm::ConstantPointerNull::get(ptrTy)); }
-    else { lp->setCleanup(true); }
-    for (auto* temp : temps) {
-        emitScopeDrop(ctx, temp->drop);
-        resetTemp(ctx, *temp);
-    }
-    for (auto* d : drops) { emitScopeDrop(ctx, *d); }
-    if (inTry) {
-        static_cast<void>(ctx.builder.CreateStore(ctx.builder.CreateExtractValue(lp, 0, "exc_ptr"), ctx.tryStack.back().excSlot));
-        static_cast<void>(ctx.builder.CreateBr(ctx.tryStack.back().dispatch));
-    } else {
-        static_cast<void>(ctx.builder.CreateResume(lp));
-    }
-    ctx.unwindPadCache[key] = pad;
-    return pad;
+    return ret_val;
 }
 
 void Compiler::visitBlockStmt(BlockStmt* block) {

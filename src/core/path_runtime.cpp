@@ -34,14 +34,22 @@ static std::string normalize(const std::string& raw) {
 }
 
 static const char* intern_str(const std::string& norm) {
-    if (norm.empty()) { return g_empty_path; }
-    std::lock_guard<std::mutex> lk(g_mutex);
-    auto it = g_intern.find(norm);
-    if (it != g_intern.end()) { return it->second; }
-    char* const copy = new char[norm.size() + 1];
-    std::memcpy(copy, norm.c_str(), norm.size() + 1);
-    g_intern[norm] = copy;
-    return copy;
+    const char* ret_val{};
+    if (norm.empty()) {
+        ret_val = g_empty_path;
+    } else {
+        std::lock_guard<std::mutex> lk(g_mutex);
+        auto it = g_intern.find(norm);
+        if (it != g_intern.end()) {
+            ret_val = it->second;
+        } else {
+            char* const copy = new char[norm.size() + 1];
+            std::memcpy(copy, norm.c_str(), norm.size() + 1);
+            g_intern[norm] = copy;
+            ret_val = copy;
+        }
+    }
+    return ret_val;
 }
 }  // namespace
 

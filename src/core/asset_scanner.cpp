@@ -250,15 +250,16 @@ void AssetScanner::scan_root(const std::string& root_arg) {
 
 void AssetScanner::scan(const std::string& comma_separated_roots) {
     clear();
-    if (comma_separated_roots.empty()) { return; }
-    std::stringstream ss(comma_separated_roots);
-    std::string token;
-    while (std::getline(ss, token, ',')) {
-        // Trim whitespace.
-        const size_t a = token.find_first_not_of(" \t");
-        const size_t b = token.find_last_not_of(" \t");
-        if (a == std::string::npos) { continue; }
-        scan_root(token.substr(a, b - a + 1));
+    if (!comma_separated_roots.empty()) {
+        std::stringstream ss(comma_separated_roots);
+        std::string token;
+        while (std::getline(ss, token, ',')) {
+            // Trim whitespace.
+            const size_t a = token.find_first_not_of(" \t");
+            const size_t b = token.find_last_not_of(" \t");
+            if (a == std::string::npos) { continue; }
+            scan_root(token.substr(a, b - a + 1));
+        }
     }
 }
 

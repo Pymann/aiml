@@ -244,28 +244,39 @@ static llvm::Value* rpcSymbolStorage(CompilerContext& ctx, const Symbol* sym) {
 }
 static bool rpcModelArg(CompilerContext& ctx, AIML::AST::Expr* expr, RpcModelArg& out) {
     auto* const vx = dynamic_cast<AIML::AST::VariableExpr*>(expr);
-    if (vx == nullptr) { return false; }
-    Symbol* const sym = rpcLookupSymbol(ctx, vx->name);
-    if (sym == nullptr) { return false; }
-    std::string tn = sym->typeName;
-    bool indirect = false;
-    for (const char* w : {"ptr<", "ref<", "shared<"}) {
-        const size_t wl = strlen(w);
-        if (tn.size() > wl && tn.compare(0, wl, w) == 0 && tn.back() == '>') {
-            tn = tn.substr(wl, tn.size() - wl - 1); indirect = true; break;
+    bool ret_val{};
+    if (vx == nullptr) {
+        ret_val = false;
+    } else {
+        Symbol* const sym = rpcLookupSymbol(ctx, vx->name);
+        if (sym == nullptr) {
+            ret_val = false;
+        } else {
+            std::string tn = sym->typeName;
+            bool indirect = false;
+            for (const char* w : {"ptr<", "ref<", "shared<"}) {
+                const size_t wl = strlen(w);
+                if (tn.size() > wl && tn.compare(0, wl, w) == 0 && tn.back() == '>') {
+                    tn = tn.substr(wl, tn.size() - wl - 1); indirect = true; break;
+                }
+            }
+            auto ci = ctx.classes.find(tn);
+            if (ci == ctx.classes.end() || ci->second.serNodesVar == nullptr || ci->second.type == nullptr) {
+                ret_val = false;
+            } else {
+                if (!indirect && ctx.isRefcountModel(tn)) { indirect = true; }
+                llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Value* const av = rpcSymbolStorage(ctx, sym);
+                out.ptr   = indirect ? ctx.builder.CreateLoad(i8p, av, "rpc_obj") : ctx.builder.CreateBitCast(av, i8p);
+                out.nodes = ci->second.serNodesVar;
+                out.n     = ctx.builder.getInt32(static_cast<uint32_t>(ci->second.serNodesCount));
+                out.size  = ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
+                out.tn    = tn;
+                ret_val = true;
+            }
         }
     }
-    auto ci = ctx.classes.find(tn);
-    if (ci == ctx.classes.end() || ci->second.serNodesVar == nullptr || ci->second.type == nullptr) { return false; }
-    if (!indirect && ctx.isRefcountModel(tn)) { indirect = true; }
-    llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
-    llvm::Value* const av = rpcSymbolStorage(ctx, sym);
-    out.ptr   = indirect ? ctx.builder.CreateLoad(i8p, av, "rpc_obj") : ctx.builder.CreateBitCast(av, i8p);
-    out.nodes = ci->second.serNodesVar;
-    out.n     = ctx.builder.getInt32(static_cast<uint32_t>(ci->second.serNodesCount));
-    out.size  = ctx.module().getDataLayout().getTypeAllocSize(ci->second.type);
-    out.tn    = tn;
-    return true;
+    return ret_val;
 }
 static llvm::Value* rpcEventArg(CompilerContext& ctx, AIML::AST::Expr* expr) {
     auto* const vx = dynamic_cast<AIML::AST::VariableExpr*>(expr);
@@ -437,9 +448,17 @@ static llvm::Type* gl43Ty(CompilerContext& ctx, char k) {
 }
 
 static llvm::Value* gl43Default(CompilerContext& ctx, char k) {
-    if (k == 'i') { return ctx.builder.getInt32(0); }
-    if (k == 'f') { return llvm::ConstantFP::get(ctx.builder.getFloatTy(), 0.0); }
-    return llvm::ConstantPointerNull::get(llvm::PointerType::get(ctx.context, 0));
+    llvm::Value* ret_val{};
+    if (k == 'i') {
+        ret_val = ctx.builder.getInt32(0);
+    } else {
+        if (k == 'f') {
+            ret_val = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 0.0);
+        } else {
+            ret_val = llvm::ConstantPointerNull::get(llvm::PointerType::get(ctx.context, 0));
+        }
+    }
+    return ret_val;
 }
 
 static IRValue* gl43Emit(CompilerContext& ctx, const char* cName, const std::string& sig, char ret,

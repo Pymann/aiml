@@ -53,11 +53,23 @@ bool ClassBuilder::OnMapStart() {
 }
 
 bool ClassBuilder::OnMapEnd() {
-    if (insideMethods) { return true; }
-    if (insideMembers && sequenceDepth > 1) { return true; } // Map inside member types
-    if (--mapDepth > 0) { return true; }
-    builder->popState();
-    return true;
+    bool ret_val{};
+    if (insideMethods) {
+        ret_val = true;
+    } else {
+        // Map inside member types
+        if (insideMembers && sequenceDepth > 1) {
+            ret_val = true;
+        } else {
+            if (--mapDepth > 0) {
+                ret_val = true;
+            } else {
+                builder->popState();
+                ret_val = true;
+            }
+        }
+    }
+    return ret_val;
 }
 
 bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {

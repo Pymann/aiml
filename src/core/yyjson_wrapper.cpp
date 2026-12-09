@@ -286,11 +286,16 @@ char* aiml_jw_done(void* wv) {
     char* const json = yyjson_mut_write(w->doc, YYJSON_WRITE_NOFLAG, &len);
     yyjson_mut_doc_free(w->doc);
     free(w);
-    if (json == nullptr) { return aiml_str_alloc(0); }
-    char* const rc = aiml_str_alloc(len);      // rc-header + NUL, refcount=1
-    if (rc != nullptr) { memcpy(rc, json, len); }       // aiml_str_alloc already NUL-terminates at [len]
-    free(json);                          // release the raw yyjson buffer once
-    return rc;
+    char* ret_val{};
+    if (json == nullptr) {
+        ret_val = aiml_str_alloc(0);
+    } else {
+        char* const rc = aiml_str_alloc(len);      // rc-header + NUL, refcount=1
+        if (rc != nullptr) { memcpy(rc, json, len); }       // aiml_str_alloc already NUL-terminates at [len]
+        free(json);                          // release the raw yyjson buffer once
+        ret_val = rc;
+    }
+    return ret_val;
 }
 
 // spec/29 §5.2a `bare`: remove `__type` from the FINISHED document, on every
@@ -499,24 +504,48 @@ static int64_t jr_as_i64(yyjson_val* v, int64_t def, const std::string& where) {
 }
 
 static float64_t jr_as_f64(yyjson_val* v, float64_t def, const std::string& where) {
-    if (jr_absent(v)) { return def; }
-    if (yyjson_is_num(v)) { return yyjson_get_num(v); }
-    jr_type_error(where, "a number", v);
-    return def;
+    float64_t ret_val{};
+    if (jr_absent(v)) {
+        ret_val = def;
+    } else {
+        if (yyjson_is_num(v)) {
+            ret_val = yyjson_get_num(v);
+        } else {
+            jr_type_error(where, "a number", v);
+            ret_val = def;
+        }
+    }
+    return ret_val;
 }
 
 static int32_t jr_as_bool(yyjson_val* v, int32_t def, const std::string& where) {
-    if (jr_absent(v)) { return def; }
-    if (yyjson_is_bool(v)) { return yyjson_get_bool(v) ? 1 : 0; }
-    jr_type_error(where, "true or false", v);
-    return def;
+    int32_t ret_val{};
+    if (jr_absent(v)) {
+        ret_val = def;
+    } else {
+        if (yyjson_is_bool(v)) {
+            ret_val = yyjson_get_bool(v) ? 1 : 0;
+        } else {
+            jr_type_error(where, "true or false", v);
+            ret_val = def;
+        }
+    }
+    return ret_val;
 }
 
 static char* jr_as_str(yyjson_val* v, const char* def, const std::string& where) {
-    if (jr_absent(v)) { return aiml_str_dup(def != nullptr ? def : ""); }
-    if (yyjson_is_str(v)) { return aiml_str_dup(yyjson_get_str(v)); }
-    jr_type_error(where, "a string", v);
-    return aiml_str_dup(def != nullptr ? def : "");
+    char* ret_val{};
+    if (jr_absent(v)) {
+        ret_val = aiml_str_dup(def != nullptr ? def : "");
+    } else {
+        if (yyjson_is_str(v)) {
+            ret_val = aiml_str_dup(yyjson_get_str(v));
+        } else {
+            jr_type_error(where, "a string", v);
+            ret_val = aiml_str_dup(def != nullptr ? def : "");
+        }
+    }
+    return ret_val;
 }
 
 void* aiml_jr_parse(const char* json) {
@@ -560,9 +589,10 @@ void* aiml_jr_sub(void* rv, const char* key) {
 
 void aiml_jr_free(void* rv) {
     auto* const r = static_cast<aiml_jr_t*>(rv);
-    if (r == nullptr) { return; }
-    if (r->owns_doc && r->doc != nullptr) { yyjson_doc_free(r->doc); }
-    delete r;
+    if (r != nullptr) {
+        if (r->owns_doc && r->doc != nullptr) { yyjson_doc_free(r->doc); }
+        delete r;
+    }
 }
 
 // Keyed scalars, with the caller's default for a missing key / null.

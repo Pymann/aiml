@@ -656,19 +656,21 @@ void foldBlock(BlockStmt* blk, const AstTable& tab) {
 }  // namespace
 
 void foldConstantIfs(Program* prog) {
-    if (prog == nullptr) { return; }
-    AstTable tab;
-    for (const auto& n : prog->declarations) {
-        auto* const d = dynamic_cast<DeclStmt*>(n.get());
-        if (d == nullptr || !d->is_const) { continue; }
-        CVal v;
-        if (evalExpr(d->initialValue.get(), AstTable{}, v)) { tab.values[d->varName] = v; }
-    }
-    if (tab.values.empty()) { return; }
-    for (const auto& n : prog->declarations) {
-        if (auto* const f = dynamic_cast<FunctionDecl*>(n.get()); f != nullptr) { foldBlock(f->body.get(), tab); }
-        else if (auto* const c = dynamic_cast<ClassDecl*>(n.get()); c != nullptr) {
-            for (auto& m : c->methods) { foldBlock(m->body.get(), tab); }
+    if (prog != nullptr) {
+        AstTable tab;
+        for (const auto& n : prog->declarations) {
+            auto* const d = dynamic_cast<DeclStmt*>(n.get());
+            if (d == nullptr || !d->is_const) { continue; }
+            CVal v;
+            if (evalExpr(d->initialValue.get(), AstTable{}, v)) { tab.values[d->varName] = v; }
+        }
+        if (!tab.values.empty()) {
+            for (const auto& n : prog->declarations) {
+                if (auto* const f = dynamic_cast<FunctionDecl*>(n.get()); f != nullptr) { foldBlock(f->body.get(), tab); }
+                else if (auto* const c = dynamic_cast<ClassDecl*>(n.get()); c != nullptr) {
+                    for (auto& m : c->methods) { foldBlock(m->body.get(), tab); }
+                }
+            }
         }
     }
 }

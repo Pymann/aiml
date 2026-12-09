@@ -454,9 +454,10 @@ static AimlWs* to_ws(void* p) { return static_cast<AimlWs*>(p); }
 // Why a read or a poll gave up -- the mirror attaches that to the
 // peer_disconnected reason (spec/44_5 §8: no silent abort).
 static void ws_err(AimlWs* ws, const char* what, int32_t err) {
-    if (ws == nullptr) { return; }
-    if (err != 0) { snprintf(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
-    else     { snprintf(ws->last_err, sizeof(ws->last_err), "%s", what); }
+    if (ws != nullptr) {
+        if (err != 0) { snprintf(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
+        else     { snprintf(ws->last_err, sizeof(ws->last_err), "%s", what); }
+    }
 }
 }  // namespace
 
@@ -728,23 +729,25 @@ static int32_t hs_step(WsHs* h) {
  * addresses (::ffff:a.b.c.d); those are unwrapped to plain dotted form so that
  * stored IPs, bans and rate-limit keys stay comparable across both stacks. */
 static void ws_render_peer_ip(const struct sockaddr* sa, char* out, size_t out_len) {
-    if (out == nullptr || out_len == 0) { return; }
-    out[0] = '\0';
-    if (sa == nullptr) { return; }
-    if (sa->sa_family == AF_INET) {
-        const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-        inet_ntop(AF_INET, &a4->sin_addr, out, static_cast<socklen_t>(out_len));
-    } else if (sa->sa_family == AF_INET6) {
-        const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
-        if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
-            struct in_addr v4{};
-            memcpy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
-            inet_ntop(AF_INET, &v4, out, static_cast<socklen_t>(out_len));
-        } else {
-            inet_ntop(AF_INET6, &a6->sin6_addr, out, static_cast<socklen_t>(out_len));
+    if (out != nullptr && out_len != 0) {
+        out[0] = '\0';
+        if (sa != nullptr) {
+            if (sa->sa_family == AF_INET) {
+                const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
+                inet_ntop(AF_INET, &a4->sin_addr, out, static_cast<socklen_t>(out_len));
+            } else if (sa->sa_family == AF_INET6) {
+                const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
+                if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
+                    struct in_addr v4{};
+                    memcpy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
+                    inet_ntop(AF_INET, &v4, out, static_cast<socklen_t>(out_len));
+                } else {
+                    inet_ntop(AF_INET6, &a6->sin6_addr, out, static_cast<socklen_t>(out_len));
+                }
+            } else {
+                // No other case.
+            }
         }
-    } else {
-        // No other case.
     }
 }
 

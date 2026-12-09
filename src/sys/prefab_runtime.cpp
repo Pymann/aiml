@@ -79,10 +79,15 @@ static int32_t utf8_prev(const std::string& t, int32_t pos) {
 }
 static int32_t utf8_next(const std::string& t, int32_t pos) {
     const int32_t n = static_cast<int32_t>(t.size());
-    if (pos >= n) { return n; }
-    ++pos;
-    while (pos < n && (static_cast<unsigned char>(t[pos]) & 0xC0) == 0x80) { ++pos; }
-    return pos;
+    int32_t ret_val{};
+    if (pos >= n) {
+        ret_val = n;
+    } else {
+        ++pos;
+        while (pos < n && (static_cast<unsigned char>(t[pos]) & 0xC0) == 0x80) { ++pos; }
+        ret_val = pos;
+    }
+    return ret_val;
 }
 
 static void render_dropdown_popups(void);
@@ -1647,195 +1652,196 @@ static bool tree_is_open(const PrefabChild& ch, const std::string& key) {
 }
 
 static void container_sync(AimlPrefabInstance* inst) {
-    if (inst == nullptr) { return; }
-    /* AIML list<T> layout: { i32 size, i32 capacity, ptr data }.
-     * For list<list<i32>>, `data` is an array of the same 16-byte struct. */
-    struct ListHdr { int32_t size; int32_t capacity; void* data; };
+    if (inst != nullptr) {
+        /* AIML list<T> layout: { i32 size, i32 capacity, ptr data }.
+         * For list<list<i32>>, `data` is an array of the same 16-byte struct. */
+        struct ListHdr { int32_t size; int32_t capacity; void* data; };
 
-    for (auto& ch : inst->children) {
-        if (ch.type != CHILD_CONTAINER)  { continue; }
-        if (ch.spawn.empty())            { continue; }
+        for (auto& ch : inst->children) {
+            if (ch.type != CHILD_CONTAINER)  { continue; }
+            if (ch.spawn.empty())            { continue; }
 
-        /* Per-widget bound_list wins over instance-level fallback.  Lets a
-         * single AbilityPage host separate Trigger / Effects / Costs
-         * containers each bound to its own list<list<i32>>.               */
-        ListHdr* const outer = static_cast<ListHdr*>(ch.bound_list_widget != nullptr ? ch.bound_list_widget
-                                                        : inst->bound_list);
-        if (outer == nullptr) { continue; }
+            /* Per-widget bound_list wins over instance-level fallback.  Lets a
+             * single AbilityPage host separate Trigger / Effects / Costs
+             * containers each bound to its own list<list<i32>>.               */
+            ListHdr* const outer = static_cast<ListHdr*>(ch.bound_list_widget != nullptr ? ch.bound_list_widget
+                                                            : inst->bound_list);
+            if (outer == nullptr) { continue; }
 
-        /* Detect a bind_list SWAP (page-switch on the Ability Pager) and
-         * nuke every existing spawned row.  Without this the surviving
-         * widgets carry their old selected_index / text into the next
-         * frame's persist pass and stomp the new ability's data. */
-        if (ch.last_bound_list_seen != static_cast<void*>(outer)) {
-            for (AimlPrefabInstance* dead : ch.spawned) {
+            /* Detect a bind_list SWAP (page-switch on the Ability Pager) and
+             * nuke every existing spawned row.  Without this the surviving
+             * widgets carry their old selected_index / text into the next
+             * frame's persist pass and stomp the new ability's data. */
+            if (ch.last_bound_list_seen != static_cast<void*>(outer)) {
+                for (AimlPrefabInstance* dead : ch.spawned) {
+                    if (dead != nullptr) { dead->pending_delete = true; }
+                }
+                ch.spawned.clear();
+                ch.last_bound_list_seen = static_cast<void*>(outer);
+            }
+
+            int32_t desired = outer->size;
+            if (desired < 0) { desired = 0; }
+            /* Defensive cap: `outer` is a NON-OWNING raw pointer into an AIML list handle
+             * (aiml_prefab_bind_list stores it as-is). If the bound list is freed/reassigned
+             * without a rebind (e.g. a screen's begin_load resets its list fields mid-load),
+             * this reads a DANGLING block → a wild `size` → an unbounded spawn loop that
+             * grows the (wasm) heap until OOM/abort (observed: 9rooms deck editor black
+             * screen, std::vector<PrefabChild> __throw_bad_alloc). A legitimate bound list is
+             * far below this cap; a value above it means a stale/garbage pointer, so render 0
+             * rows and log once rather than crash the whole client. */
+            static const int32_t kPrefabMaxSpawn = 100000;
+            if (desired > kPrefabMaxSpawn) {
+                fprintf(stderr, "[prefab] ERROR: container '%s' bind_list size=%d exceeds cap %d "
+                        "(dangling/garbage bound_list — freed without rebind?) — spawning 0 rows\n",
+                        ch.name.c_str(), desired, kPrefabMaxSpawn);
+                desired = 0;
+            }
+
+            /* Shrink first — mark for deferred deletion (see the pending_delete
+             * doc-comment on AimlPrefabInstance). */
+            while (static_cast<int>(ch.spawned.size()) > desired) {
+                AimlPrefabInstance* const dead = ch.spawned.back();
+                ch.spawned.pop_back();
                 if (dead != nullptr) { dead->pending_delete = true; }
             }
-            ch.spawned.clear();
-            ch.last_bound_list_seen = static_cast<void*>(outer);
-        }
-
-        int32_t desired = outer->size;
-        if (desired < 0) { desired = 0; }
-        /* Defensive cap: `outer` is a NON-OWNING raw pointer into an AIML list handle
-         * (aiml_prefab_bind_list stores it as-is). If the bound list is freed/reassigned
-         * without a rebind (e.g. a screen's begin_load resets its list fields mid-load),
-         * this reads a DANGLING block → a wild `size` → an unbounded spawn loop that
-         * grows the (wasm) heap until OOM/abort (observed: 9rooms deck editor black
-         * screen, std::vector<PrefabChild> __throw_bad_alloc). A legitimate bound list is
-         * far below this cap; a value above it means a stale/garbage pointer, so render 0
-         * rows and log once rather than crash the whole client. */
-        static const int32_t kPrefabMaxSpawn = 100000;
-        if (desired > kPrefabMaxSpawn) {
-            fprintf(stderr, "[prefab] ERROR: container '%s' bind_list size=%d exceeds cap %d "
-                    "(dangling/garbage bound_list — freed without rebind?) — spawning 0 rows\n",
-                    ch.name.c_str(), desired, kPrefabMaxSpawn);
-            desired = 0;
-        }
-
-        /* Shrink first — mark for deferred deletion (see the pending_delete
-         * doc-comment on AimlPrefabInstance). */
-        while (static_cast<int>(ch.spawned.size()) > desired) {
-            AimlPrefabInstance* const dead = ch.spawned.back();
-            ch.spawned.pop_back();
-            if (dead != nullptr) { dead->pending_delete = true; }
-        }
-        /* Grow */
-        const bool hflow = (ch.layout == "hflow");
-        while (static_cast<int>(ch.spawned.size()) < desired) {
-            void* const raw = aiml_prefab_instantiate(ch.spawn.c_str());
-            if (raw == nullptr) { break; }  /* unknown prefab — bail rather than loop forever */
-            auto* const row = static_cast<AimlPrefabInstance*>(raw);
-            row->parent = inst;
-            row->bound_index = static_cast<int>(ch.spawned.size());
-            /* Layout: vflow (default) stacks rows top-down.  hflow lays them
-             * side-by-side left-to-right — useful for card-library rows.    */
-            if (hflow) {
-                row->x = ch.x + row->bound_index * (row->def->width + ch.gap);
-                row->y = ch.y;
-            } else {
-                row->x = ch.x;
-                row->y = ch.y + row->bound_index * (row->def->height + ch.gap);
-            }
-            inst->child_instances.push_back(row);
-            ch.spawned.push_back(row);
-        }
-        /* Refresh each row's outer-list pointer + index.  Storing the outer
-         * struct pointer (NOT outer->data) is safe: outer itself lives on
-         * the caller's model and isn't reallocated when list.push grows the
-         * inner data buffer.  Consumers (cascade_payload_sync) dereference
-         * outer->data at ACCESS time so a mid-frame realloc is invisible.  */
-        for (int32_t i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
-            if (ch.spawned[i] == nullptr) { continue; }
-            ch.spawned[i]->bound_index = i;
-            ch.spawned[i]->bound_list  = outer;
-        }
-
-        /* For each freshly-spawned chip, PULL the cascade dropdown's
-         * selected_index from the bound row's tag ONCE — right after
-         * spawn, before cascade_payload_sync gets to react.  We detect
-         * "freshly spawned" by `last_node_id == -1` (its struct-init
-         * value; cascade_payload_sync stamps a real id once it processes
-         * the widget).  If we ran this every frame, we'd overwrite the
-         * user's live click before the persist pass sees it. */
-        for (int32_t i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
-            AimlPrefabInstance* const row = ch.spawned[i];
-            if (row == nullptr) { continue; }
-            for (auto& sub : row->children) {
-                if (sub.cascade_type.empty())                                { continue; }
-                if (sub.type != CHILD_DROPDOWN && sub.type != CHILD_CASCADE) { continue; }
-                if (sub.last_node_id != -1)                                  { break; }
-                if (i >= outer->size)                                        { break; }
-                ListHdr* const inner = static_cast<ListHdr*>(cascade_row_handle(outer->data, i));
-                if (inner == nullptr || inner->size < 1 || inner->data == nullptr)               { break; }
-                const int32_t stored_id = (static_cast<int32_t*>(inner->data))[0];
-                const int32_t opt = aiml_prefab_cascade_opt_idx_for(
-                                  sub.cascade_type.c_str(), stored_id);
-                if (opt >= 0) { sub.selected_index = opt; }
-                break;
-            }
-        }
-
-        /* ── Compacting layout ────────────────────────────────────────────
-         * When `compact` is set, hidden rows (set_visible(0)) take NO layout
-         * space: we re-pack the VISIBLE spawned rows contiguously from the
-         * container origin every frame.  This lets AIML filter a bound list
-         * purely by toggling row visibility — no gaps, always left-aligned.
-         * Cheap (arithmetic over the spawned rows); safe to run per frame. */
-        /* ── Scrollable window ────────────────────────────────────────────
-         * `scrollable: true` → the ENGINE windows the spawned rows by
-         * ch.scroll_offset (row index): only [offset, offset+visible) are shown
-         * and then packed like `compact`.  visible = floor(extent / row_pitch).
-         * (Overrides AIML row-visibility — for filtered lists keep AIML
-         * pagination instead.) */
-        /* ── Tree collapse (spec/44_6 §5c "Trees") ────────────────────────
-         * A row is hidden when an ancestor is closed: walking the rows in
-         * order, `closed_depth` is the depth of the nearest closed row above;
-         * every deeper row after it is its descendant.  The engine owns row
-         * visibility here, as with `scrollable`. */
-        std::vector<char> tree_vis;
-        if (ch.tree) {
-            tree_vis.assign(ch.spawned.size(), 1);
-            int32_t closed_depth = -1;
-            int32_t shown = 0;
-            for (size_t k = 0; k < ch.spawned.size(); ++k) {
-                const PrefabChild::TreeRow& tr = tree_row_at(ch, k);
-                bool vis = true;
-                if (closed_depth >= 0 && tr.depth > closed_depth) { vis = false; }
-                else { closed_depth = -1; }
-                if (vis && tr.parent && !tree_is_open(ch, tr.key)) { closed_depth = tr.depth; }
-                tree_vis[k] = vis ? 1 : 0;
-                if (ch.spawned[k] != nullptr) { ch.spawned[k]->visible = vis; }
-                if (vis) { ++shown; }
-            }
-            ch.tree_shown = shown;
-        }
-        if (ch.scrollable && !ch.spawned.empty()) {
-            const bool sflow_h = (ch.layout == "hflow");
-            AimlPrefabInstance* const r0 = ch.spawned[0];
-            const float32_t pitch  = sflow_h ? (r0->def->width + ch.gap) : (r0->def->height + ch.gap);
-            const float32_t extent = sflow_h ? ch.width : ch.height;
-            int32_t   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
-            if (visible < 1) { visible = 1; }
-            const int32_t total   = container_total(ch);
-            const int32_t max_off = total > visible ? total - visible : 0;
-            if (ch.scroll_offset > max_off) { ch.scroll_offset = max_off; }
-            if (ch.scroll_offset < 0)       { ch.scroll_offset = 0; }
-            /* `pos` counts the rows the tree left visible (all rows without
-             * a tree); the window is taken over those. */
-            int32_t pos = 0;
-            for (size_t k = 0; k < ch.spawned.size(); ++k) {
-                const bool in_tree = !ch.tree || tree_vis[k] != 0;
-                if (ch.spawned[k] != nullptr) {
-                    ch.spawned[k]->visible = in_tree && (pos >= ch.scroll_offset && pos < ch.scroll_offset + visible);
-                }
-                if (in_tree) { ++pos; }
-            }
-        }
-        if (ch.compact || ch.scrollable || ch.tree) {
-            const bool cflow_h = (ch.layout == "hflow");
-            int32_t slot = 0;
-            for (size_t k = 0; k < ch.spawned.size(); ++k) {
-                AimlPrefabInstance* const row = ch.spawned[k];
-                if (row == nullptr || !row->visible) { continue; }
-                /* Don't fight an active drag: the row being dragged keeps its
-                 * cursor-following position (set by the drag handler).  We still
-                 * reserve its slot so the remaining rows don't shift underneath
-                 * it.  Without this the compact re-pack overwrites row->x/y every
-                 * frame → the dragged card snaps back into the grid and never
-                 * follows the pointer. */
-                if (g_scene != nullptr && g_scene->dragged == row) { ++slot; continue; }
-                /* A tree row steps right by its depth plus one step for
-                 * the arrow column (drawn by the container, see render). */
-                const float32_t tree_dx = ch.tree ? static_cast<float>((tree_row_at(ch, k).depth + 1)) * ch.indent : 0.0F;
-                if (cflow_h) {
-                    row->x = ch.x + slot * (row->def->width  + ch.gap);
+            /* Grow */
+            const bool hflow = (ch.layout == "hflow");
+            while (static_cast<int>(ch.spawned.size()) < desired) {
+                void* const raw = aiml_prefab_instantiate(ch.spawn.c_str());
+                if (raw == nullptr) { break; }  /* unknown prefab — bail rather than loop forever */
+                auto* const row = static_cast<AimlPrefabInstance*>(raw);
+                row->parent = inst;
+                row->bound_index = static_cast<int>(ch.spawned.size());
+                /* Layout: vflow (default) stacks rows top-down.  hflow lays them
+                 * side-by-side left-to-right — useful for card-library rows.    */
+                if (hflow) {
+                    row->x = ch.x + row->bound_index * (row->def->width + ch.gap);
                     row->y = ch.y;
                 } else {
-                    row->x = ch.x + tree_dx;
-                    row->y = ch.y + slot * (row->def->height + ch.gap);
+                    row->x = ch.x;
+                    row->y = ch.y + row->bound_index * (row->def->height + ch.gap);
                 }
-                ++slot;
+                inst->child_instances.push_back(row);
+                ch.spawned.push_back(row);
+            }
+            /* Refresh each row's outer-list pointer + index.  Storing the outer
+             * struct pointer (NOT outer->data) is safe: outer itself lives on
+             * the caller's model and isn't reallocated when list.push grows the
+             * inner data buffer.  Consumers (cascade_payload_sync) dereference
+             * outer->data at ACCESS time so a mid-frame realloc is invisible.  */
+            for (int32_t i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
+                if (ch.spawned[i] == nullptr) { continue; }
+                ch.spawned[i]->bound_index = i;
+                ch.spawned[i]->bound_list  = outer;
+            }
+
+            /* For each freshly-spawned chip, PULL the cascade dropdown's
+             * selected_index from the bound row's tag ONCE — right after
+             * spawn, before cascade_payload_sync gets to react.  We detect
+             * "freshly spawned" by `last_node_id == -1` (its struct-init
+             * value; cascade_payload_sync stamps a real id once it processes
+             * the widget).  If we ran this every frame, we'd overwrite the
+             * user's live click before the persist pass sees it. */
+            for (int32_t i = 0; i < static_cast<int>(ch.spawned.size()); ++i) {
+                AimlPrefabInstance* const row = ch.spawned[i];
+                if (row == nullptr) { continue; }
+                for (auto& sub : row->children) {
+                    if (sub.cascade_type.empty())                                { continue; }
+                    if (sub.type != CHILD_DROPDOWN && sub.type != CHILD_CASCADE) { continue; }
+                    if (sub.last_node_id != -1)                                  { break; }
+                    if (i >= outer->size)                                        { break; }
+                    ListHdr* const inner = static_cast<ListHdr*>(cascade_row_handle(outer->data, i));
+                    if (inner == nullptr || inner->size < 1 || inner->data == nullptr)               { break; }
+                    const int32_t stored_id = (static_cast<int32_t*>(inner->data))[0];
+                    const int32_t opt = aiml_prefab_cascade_opt_idx_for(
+                                      sub.cascade_type.c_str(), stored_id);
+                    if (opt >= 0) { sub.selected_index = opt; }
+                    break;
+                }
+            }
+
+            /* ── Compacting layout ────────────────────────────────────────────
+             * When `compact` is set, hidden rows (set_visible(0)) take NO layout
+             * space: we re-pack the VISIBLE spawned rows contiguously from the
+             * container origin every frame.  This lets AIML filter a bound list
+             * purely by toggling row visibility — no gaps, always left-aligned.
+             * Cheap (arithmetic over the spawned rows); safe to run per frame. */
+            /* ── Scrollable window ────────────────────────────────────────────
+             * `scrollable: true` → the ENGINE windows the spawned rows by
+             * ch.scroll_offset (row index): only [offset, offset+visible) are shown
+             * and then packed like `compact`.  visible = floor(extent / row_pitch).
+             * (Overrides AIML row-visibility — for filtered lists keep AIML
+             * pagination instead.) */
+            /* ── Tree collapse (spec/44_6 §5c "Trees") ────────────────────────
+             * A row is hidden when an ancestor is closed: walking the rows in
+             * order, `closed_depth` is the depth of the nearest closed row above;
+             * every deeper row after it is its descendant.  The engine owns row
+             * visibility here, as with `scrollable`. */
+            std::vector<char> tree_vis;
+            if (ch.tree) {
+                tree_vis.assign(ch.spawned.size(), 1);
+                int32_t closed_depth = -1;
+                int32_t shown = 0;
+                for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                    const PrefabChild::TreeRow& tr = tree_row_at(ch, k);
+                    bool vis = true;
+                    if (closed_depth >= 0 && tr.depth > closed_depth) { vis = false; }
+                    else { closed_depth = -1; }
+                    if (vis && tr.parent && !tree_is_open(ch, tr.key)) { closed_depth = tr.depth; }
+                    tree_vis[k] = vis ? 1 : 0;
+                    if (ch.spawned[k] != nullptr) { ch.spawned[k]->visible = vis; }
+                    if (vis) { ++shown; }
+                }
+                ch.tree_shown = shown;
+            }
+            if (ch.scrollable && !ch.spawned.empty()) {
+                const bool sflow_h = (ch.layout == "hflow");
+                AimlPrefabInstance* const r0 = ch.spawned[0];
+                const float32_t pitch  = sflow_h ? (r0->def->width + ch.gap) : (r0->def->height + ch.gap);
+                const float32_t extent = sflow_h ? ch.width : ch.height;
+                int32_t   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
+                if (visible < 1) { visible = 1; }
+                const int32_t total   = container_total(ch);
+                const int32_t max_off = total > visible ? total - visible : 0;
+                if (ch.scroll_offset > max_off) { ch.scroll_offset = max_off; }
+                if (ch.scroll_offset < 0)       { ch.scroll_offset = 0; }
+                /* `pos` counts the rows the tree left visible (all rows without
+                 * a tree); the window is taken over those. */
+                int32_t pos = 0;
+                for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                    const bool in_tree = !ch.tree || tree_vis[k] != 0;
+                    if (ch.spawned[k] != nullptr) {
+                        ch.spawned[k]->visible = in_tree && (pos >= ch.scroll_offset && pos < ch.scroll_offset + visible);
+                    }
+                    if (in_tree) { ++pos; }
+                }
+            }
+            if (ch.compact || ch.scrollable || ch.tree) {
+                const bool cflow_h = (ch.layout == "hflow");
+                int32_t slot = 0;
+                for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                    AimlPrefabInstance* const row = ch.spawned[k];
+                    if (row == nullptr || !row->visible) { continue; }
+                    /* Don't fight an active drag: the row being dragged keeps its
+                     * cursor-following position (set by the drag handler).  We still
+                     * reserve its slot so the remaining rows don't shift underneath
+                     * it.  Without this the compact re-pack overwrites row->x/y every
+                     * frame → the dragged card snaps back into the grid and never
+                     * follows the pointer. */
+                    if (g_scene != nullptr && g_scene->dragged == row) { ++slot; continue; }
+                    /* A tree row steps right by its depth plus one step for
+                     * the arrow column (drawn by the container, see render). */
+                    const float32_t tree_dx = ch.tree ? static_cast<float>((tree_row_at(ch, k).depth + 1)) * ch.indent : 0.0F;
+                    if (cflow_h) {
+                        row->x = ch.x + slot * (row->def->width  + ch.gap);
+                        row->y = ch.y;
+                    } else {
+                        row->x = ch.x + tree_dx;
+                        row->y = ch.y + slot * (row->def->height + ch.gap);
+                    }
+                    ++slot;
+                }
             }
         }
     }
@@ -2312,547 +2318,1570 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
 }
 
 static void render_instance(AimlPrefabInstance* inst) {
-    if (inst == nullptr || !inst->visible) { return; }
-    if (inst->pending_delete) { return; }
-    /* Phase 6d: sync container children with bound list length. */
-    container_sync(inst);
-    /* Phase 6f-2: reactive cascade payload (destroy + respawn on node change). */
-    cascade_payload_sync(inst);
-    PrefabScene* const s = g_scene;
+    if (inst != nullptr && inst->visible) {
+        if (!inst->pending_delete) {
+            /* Phase 6d: sync container children with bound list length. */
+            container_sync(inst);
+            /* Phase 6f-2: reactive cascade payload (destroy + respawn on node change). */
+            cascade_payload_sync(inst);
+            PrefabScene* const s = g_scene;
 
-    float32_t ox{};
-    float32_t oy{};
-    get_actual_pos(inst, ox, oy);
-    float32_t sx = inst->scale_x;
-    float32_t sy = inst->scale_y;
-    /* Sizes: apply the design→screen ratio ONCE.  For nested instances the
-     * parent's g_render_scale already carries rel_scale, so we skip it here
-     * to avoid the same double-scale that hit position math. */
-    if (inst->parent == nullptr) {
-        float32_t rsx{};
-        float32_t rsy{};
-        get_rel_scale(rsx, rsy);
-        sx *= rsx;
-        sy *= rsy;
-    }
-    /* Inherit parent transform (nested instances). Identity at top level. */
-    ox = g_render_off_x + ox * g_render_scale_x;
-    oy = g_render_off_y + oy * g_render_scale_y;
-    sx *= g_render_scale_x;
-    sy *= g_render_scale_y;
-    /* World origin/scale of THIS instance — used to transform nested children. */
-    const float32_t wox = ox;
-    const float32_t woy = oy;
-    const float32_t wsx = sx;
-    const float32_t wsy = sy;
-    const float32_t alpha = inst->alpha;
-    const float32_t rot = inst->rotation;
-    /* Rotation center = center of the instance bounding box */
-    const float32_t rot_cx = ox + inst->def->width  * sx * 0.5F;
-    const float32_t rot_cy = oy + inst->def->height * sy * 0.5F;
+            float32_t ox{};
+            float32_t oy{};
+            get_actual_pos(inst, ox, oy);
+            float32_t sx = inst->scale_x;
+            float32_t sy = inst->scale_y;
+            /* Sizes: apply the design→screen ratio ONCE.  For nested instances the
+             * parent's g_render_scale already carries rel_scale, so we skip it here
+             * to avoid the same double-scale that hit position math. */
+            if (inst->parent == nullptr) {
+                float32_t rsx{};
+                float32_t rsy{};
+                get_rel_scale(rsx, rsy);
+                sx *= rsx;
+                sy *= rsy;
+            }
+            /* Inherit parent transform (nested instances). Identity at top level. */
+            ox = g_render_off_x + ox * g_render_scale_x;
+            oy = g_render_off_y + oy * g_render_scale_y;
+            sx *= g_render_scale_x;
+            sy *= g_render_scale_y;
+            /* World origin/scale of THIS instance — used to transform nested children. */
+            const float32_t wox = ox;
+            const float32_t woy = oy;
+            const float32_t wsx = sx;
+            const float32_t wsy = sy;
+            const float32_t alpha = inst->alpha;
+            const float32_t rot = inst->rotation;
+            /* Rotation center = center of the instance bounding box */
+            const float32_t rot_cx = ox + inst->def->width  * sx * 0.5F;
+            const float32_t rot_cy = oy + inst->def->height * sy * 0.5F;
 
-    /* 1) Base texture (card frame etc.) */
-    if (inst->base_texture != 0) {
-        DrawBatch batch;
-        batch.tex = inst->base_texture;
-        batch.mode = 1; /* rgba texture */
-        const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
-        push_quad(batch, ox, oy,
-                  inst->def->width * sx, inst->def->height * sy,
-                  0, 1, 1, 0, col);
-        rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-        flush_batch(batch);
-    }
+            /* 1) Base texture (card frame etc.) */
+            if (inst->base_texture != 0) {
+                DrawBatch batch;
+                batch.tex = inst->base_texture;
+                batch.mode = 1; /* rgba texture */
+                const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
+                push_quad(batch, ox, oy,
+                          inst->def->width * sx, inst->def->height * sy,
+                          0, 1, 1, 0, col);
+                rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                flush_batch(batch);
+            }
 
-    /* 2) Children */
-    for (auto& ch : inst->children) {
-        if (!ch.visible) { continue; }
+            /* 2) Children */
+            for (auto& ch : inst->children) {
+                if (!ch.visible) { continue; }
 
-        const float32_t cx = ox + ch.x * sx;
-        const float32_t cy = oy + ch.y * sy;
-        const float32_t cw = ch.width * sx;
-        const float32_t ch_h = ch.height * sy;
+                const float32_t cx = ox + ch.x * sx;
+                const float32_t cy = oy + ch.y * sy;
+                const float32_t cw = ch.width * sx;
+                const float32_t ch_h = ch.height * sy;
 
-        switch (ch.type) {
-        case CHILD_SPRITE: {
-            if (ch.texture == 0) { break; }
-            static int32_t sprite_log_count = 0;
-            DrawBatch batch;
-            batch.tex = ch.texture;
-            batch.mode = 1;
-            const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
-            push_quad(batch, cx, cy, cw, ch_h, 0, 1, 1, 0, col);
-            rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-            flush_batch(batch);
-            (void)0;
-            break;
-        }
-        case CHILD_RECT: {
-            DrawBatch batch;
-            if (ch.bg_texture != 0) {
-                /* Tileable panel background — UV wraps every tile_size
-                 * logical pixels.  Multiply the wrap count by the world-
-                 * scale to keep the tile at a constant screen size across
-                 * design→screen resizes.  V-flipped UV to match sprite
-                 * orientation (stb_image top-down rows vs. GL bottom-up). */
-                const float32_t wraps_x = (ch.tile_size > 0.0F)
-                                    ? (cw / (ch.tile_size * sx))
-                                    : 1.0F;
-                const float32_t wraps_y = (ch.tile_size > 0.0F)
-                                    ? (ch_h / (ch.tile_size * sy))
-                                    : 1.0F;
-                DrawBatch tile;
-                tile.tex  = ch.bg_texture;
-                tile.mode = 1;
-                /* Always white tint — the tile pattern brings its own
-                 * darkness; multiplying by the panel's bg_color
-                 * (typically already dark for a dark theme) crushed the
-                 * texture to near-black on dark backgrounds and made it
-                 * look invisible. */
-                const uint32_t col = color_with_alpha(0xFFFFFFU, alpha);
-                push_quad(tile, cx, cy, cw, ch_h,
-                          0.0F, wraps_y, wraps_x, 0.0F, col);
-                rotate_batch_verts(tile, 0, rot_cx, rot_cy, rot);
-                flush_batch(tile);
-                /* Optional SDF border/rounded corners on top of the
-                 * tile: transparent bg (already drawn) + solid border
-                 * stroke.  Runs only if the child has a visible border. */
-                if (ch.border_width > 0.0F && ch.border_color != 0) {
+                switch (ch.type) {
+                case CHILD_SPRITE: {
+                    if (ch.texture == 0) { break; }
+                    static int32_t sprite_log_count = 0;
+                    DrawBatch batch;
+                    batch.tex = ch.texture;
+                    batch.mode = 1;
+                    const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
+                    push_quad(batch, cx, cy, cw, ch_h, 0, 1, 1, 0, col);
+                    rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                    flush_batch(batch);
+                    (void)0;
+                    break;
+                }
+                case CHILD_RECT: {
+                    DrawBatch batch;
+                    if (ch.bg_texture != 0) {
+                        /* Tileable panel background — UV wraps every tile_size
+                         * logical pixels.  Multiply the wrap count by the world-
+                         * scale to keep the tile at a constant screen size across
+                         * design→screen resizes.  V-flipped UV to match sprite
+                         * orientation (stb_image top-down rows vs. GL bottom-up). */
+                        const float32_t wraps_x = (ch.tile_size > 0.0F)
+                                            ? (cw / (ch.tile_size * sx))
+                                            : 1.0F;
+                        const float32_t wraps_y = (ch.tile_size > 0.0F)
+                                            ? (ch_h / (ch.tile_size * sy))
+                                            : 1.0F;
+                        DrawBatch tile;
+                        tile.tex  = ch.bg_texture;
+                        tile.mode = 1;
+                        /* Always white tint — the tile pattern brings its own
+                         * darkness; multiplying by the panel's bg_color
+                         * (typically already dark for a dark theme) crushed the
+                         * texture to near-black on dark backgrounds and made it
+                         * look invisible. */
+                        const uint32_t col = color_with_alpha(0xFFFFFFU, alpha);
+                        push_quad(tile, cx, cy, cw, ch_h,
+                                  0.0F, wraps_y, wraps_x, 0.0F, col);
+                        rotate_batch_verts(tile, 0, rot_cx, rot_cy, rot);
+                        flush_batch(tile);
+                        /* Optional SDF border/rounded corners on top of the
+                         * tile: transparent bg (already drawn) + solid border
+                         * stroke.  Runs only if the child has a visible border. */
+                        if (ch.border_width > 0.0F && ch.border_color != 0) {
+                            batch.tex  = s->white_tex;
+                            batch.mode = 3;
+                            batch.material = ch.material;
+                            const uint32_t fg = 0;   /* transparent — bg already painted */
+                            const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                            push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
+                                          ch.corner_radius * sx,
+                                          ch.border_width * sx);
+                        }
+                    } else if (ch.texture != 0) {
+                        /* Textured panel/frame — alpha from texture (sprite mode).
+                         * V-flipped UV (v0=1, v1=0) — matches CHILD_SPRITE so that
+                         * asymmetric textures (creature images, icons) render with
+                         * the correct vertical orientation. stb_image returns top-down
+                         * rows; GL needs bottom-up. */
+                        batch.tex  = ch.texture;
+                        batch.mode = 1;
+                        const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
+                        push_quad(batch, cx, cy, cw, ch_h, 0, 1, 1, 0, col);
+                    } else if (ch.corner_radius > 0.0F || ch.border_width > 0.0F
+                               || ch.bg_color != 0 || ch.border_color != 0
+                               || ch.material != nullptr) {
+                        /* Rounded/bordered rect — SDF, optionally via a material's
+                         * custom fragment shader. */
+                        batch.tex  = s->white_tex;
+                        batch.mode = 3;
+                        batch.material = ch.material;
+                        const uint32_t fg = rgba32_to_gl(ch.bg_color, alpha);
+                        const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                        push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
+                                      ch.corner_radius * sx, ch.border_width * sx);
+                    } else {
+                        /* Legacy solid fill from .color (0xRRGGBB, no alpha). */
+                        batch.tex  = s->white_tex;
+                        batch.mode = 0;
+                        const uint32_t col = color_with_alpha(ch.color, alpha);
+                        push_quad(batch, cx, cy, cw, ch_h, 0, 0, 1, 1, col);
+                    }
+                    rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                    flush_batch(batch);
+                    break;
+                }
+                case CHILD_BAR: {
+                    /* Track (background) — rounded rect from bg_color/border. */
+                    DrawBatch track;
+                    track.tex  = s->white_tex;
+                    track.mode = 3;
+                    const uint32_t tg = rgba32_to_gl(ch.bg_color, alpha);
+                    const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                    push_quad_sdf(track, cx, cy, cw, ch_h, tg, bd,
+                                  ch.corner_radius * sx, ch.border_width * sx);
+                    rotate_batch_verts(track, 0, rot_cx, rot_cy, rot);
+                    flush_batch(track);
+
+                    /* Fill — fraction value/max of the width, same rounding. */
+                    float32_t frac = (ch.bar_max > 1e-6F) ? (ch.bar_value / ch.bar_max) : 0.0F;
+                    if (frac < 0.0F) { frac = 0.0F; } if (frac > 1.0F) { frac = 1.0F; }
+                    if (frac > 0.0F && ch.fill_color != 0) {
+                        DrawBatch fill;
+                        fill.tex  = s->white_tex;
+                        fill.mode = 3;
+                        const uint32_t fg = rgba32_to_gl(ch.fill_color, alpha);
+                        const float32_t fw = cw * frac;
+                        push_quad_sdf(fill, cx, cy, fw, ch_h, fg, 0,
+                                      ch.corner_radius * sx, 0.0F);
+                        rotate_batch_verts(fill, 0, rot_cx, rot_cy, rot);
+                        flush_batch(fill);
+                    }
+                    break;
+                }
+                case CHILD_SLIDER: {
+                    /* Slider: track + fill (range min..max → value) + handle knob.
+                     * Skin variants:
+                     *   • plain (default): SDF rounded rect track / fill / knob.
+                     *   • track_texture:   colored fill first, then the ornate frame
+                     *                      sprite stretched over the full rect.
+                     *   • handle_texture:  knob rendered as a stretched sprite. */
+                    const float32_t range = ch.bar_max - ch.slider_min;
+                    float32_t frac  = (range > 1e-6F) ? (ch.bar_value - ch.slider_min) / range : 0.0F;
+                    if (frac < 0.0F) { frac = 0.0F; } if (frac > 1.0F) { frac = 1.0F; }
+
+                    /* ── Track background: two-phase when a track_texture is set:
+                     *    1) fill (colored bar showing value/max) BEHIND the frame
+                     *    2) frame sprite (ornate rounded panel) ON TOP
+                     * Otherwise fall back to the SDF track + separate fill. */
+                    if (ch.track_texture != 0) {
+                        /* Inset the visible fill so it stays inside the frame's
+                         * inner opening — the artwork has ~6% padding on each side
+                         * horizontally and ~30% vertically before the transparent
+                         * hole starts. */
+                        const float32_t fx_pad = cw * 0.06F;
+                        const float32_t fy_pad = ch_h * 0.30F;
+                        const float32_t track_x = cx + fx_pad;
+                        const float32_t track_y = cy + fy_pad;
+                        const float32_t track_w = cw - fx_pad * 2.0F;
+                        const float32_t track_h = ch_h - fy_pad * 2.0F;
+                        if (frac > 0.0F && ch.fill_color != 0) {
+                            DrawBatch fill;
+                            fill.tex  = s->white_tex;
+                            fill.mode = 3;
+                            const uint32_t fg = rgba32_to_gl(ch.fill_color, alpha);
+                            const float32_t fw = track_w * frac;
+                            push_quad_sdf(fill, track_x, track_y, fw, track_h, fg, 0,
+                                          ch.corner_radius * sx, 0.0F);
+                            rotate_batch_verts(fill, 0, rot_cx, rot_cy, rot);
+                            flush_batch(fill);
+                        }
+                        /* Ornate frame — sprite, v-flipped UVs (stb_image top-down). */
+                        DrawBatch frame;
+                        frame.tex  = ch.track_texture;
+                        frame.mode = 1;
+                        const uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
+                        push_quad(frame, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
+                        rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
+                        flush_batch(frame);
+                    } else {
+                        DrawBatch track;
+                        track.tex  = s->white_tex;
+                        track.mode = 3;
+                        const uint32_t tg = rgba32_to_gl(ch.bg_color, alpha);
+                        const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                        push_quad_sdf(track, cx, cy, cw, ch_h, tg, bd,
+                                      ch.corner_radius * sx, ch.border_width * sx);
+                        rotate_batch_verts(track, 0, rot_cx, rot_cy, rot);
+                        flush_batch(track);
+
+                        if (frac > 0.0F && ch.fill_color != 0) {
+                            DrawBatch fill;
+                            fill.tex  = s->white_tex;
+                            fill.mode = 3;
+                            const uint32_t fg = rgba32_to_gl(ch.fill_color, alpha);
+                            const float32_t fw = cw * frac;
+                            push_quad_sdf(fill, cx, cy, fw, ch_h, fg, 0,
+                                          ch.corner_radius * sx, 0.0F);
+                            rotate_batch_verts(fill, 0, rot_cx, rot_cy, rot);
+                            flush_batch(fill);
+                        }
+                    }
+
+                    /* ── Handle: sprite when handle_texture is set, else SDF knob.
+                     * When a track_texture is used, constrain the knob's travel to
+                     * the frame's inner opening so at value=min the knob sits at
+                     * the LEFT diamond marker and at value=max at the RIGHT one,
+                     * instead of half-hanging outside the ornate frame. */
+                    const float32_t knob_h = ch_h * 1.6F;
+                    const float32_t knob_w = ch_h * (ch.handle_texture != 0 ? 1.4F : 0.9F);
+                    float32_t travel_x0 = cx;
+                    float32_t travel_w  = cw;
+                    if (ch.track_texture != 0) {
+                        const float32_t fx_pad = cw * 0.06F;
+                        travel_x0 = cx + fx_pad;
+                        travel_w  = cw - fx_pad * 2.0F;
+                    }
+                    const float32_t knob_x = travel_x0 + travel_w * frac - knob_w * 0.5F;
+                    const float32_t knob_y = cy + (ch_h - knob_h) * 0.5F;
+                    if (ch.handle_texture != 0) {
+                        /* Metal grip — neutral tint, keeps its natural silver. */
+                        DrawBatch knob;
+                        knob.tex  = ch.handle_texture;
+                        knob.mode = 1;
+                        const uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
+                        push_quad(knob, knob_x, knob_y, knob_w, knob_h, 0, 1, 1, 0, tint);
+                        rotate_batch_verts(knob, 0, rot_cx, rot_cy, rot);
+                        flush_batch(knob);
+
+                        /* Gem overlay — tinted with fill_color, brightens (and
+                         * grows slightly) during drag/hover to simulate a glow. */
+                        if (ch.handle_gem_texture != 0) {
+                            uint32_t gem_rgb =
+                                ch.fill_color != 0 ? (ch.fill_color >> 8) : 0xFFFFFFU;
+                            const bool active = (ch.slider_dragging || ch.hot);
+                            if (active) {
+                                /* Mix 45 % toward white so the gem visibly lights
+                                 * up but keeps its color identity. */
+                                uint32_t r = (gem_rgb >> 16) & 0xFF;
+                                uint32_t g = (gem_rgb >>  8) & 0xFF;
+                                uint32_t b = (gem_rgb      ) & 0xFF;
+                                r = r + (255 - r) * 45 / 100;
+                                g = g + (255 - g) * 45 / 100;
+                                b = b + (255 - b) * 45 / 100;
+                                gem_rgb = (r << 16) | (g << 8) | b;
+                            }
+                            const uint32_t gem_tint = color_with_alpha(gem_rgb, alpha);
+                            DrawBatch gem;
+                            gem.tex  = ch.handle_gem_texture;
+                            gem.mode = 1;
+                            /* Grow the gem quad ~8 % when active — cheap bloom
+                             * that reads as the gem "swelling" under the cursor. */
+                            const float32_t grow = active ? 1.08F : 1.0F;
+                            const float32_t gw = knob_w * grow;
+                            const float32_t gh = knob_h * grow;
+                            const float32_t gx = knob_x + (knob_w - gw) * 0.5F;
+                            const float32_t gy = knob_y + (knob_h - gh) * 0.5F;
+                            push_quad(gem, gx, gy, gw, gh, 0, 1, 1, 0, gem_tint);
+                            rotate_batch_verts(gem, 0, rot_cx, rot_cy, rot);
+                            flush_batch(gem);
+                        }
+                    } else {
+                        const uint32_t knob_rgba = ch.slider_dragging && ch.active_color != 0 ? ch.active_color
+                                          : ch.hot              && ch.hover_color != 0  ? ch.hover_color
+                                          : (ch.fill_color != 0 ? ch.fill_color : 0xFFFFFFFFU);
+                        const uint32_t kc = rgba32_to_gl(knob_rgba, alpha);
+                        const uint32_t kb = rgba32_to_gl(ch.border_color != 0 ? ch.border_color : 0x00000080, alpha);
+                        DrawBatch knob;
+                        knob.tex  = s->white_tex;
+                        knob.mode = 3;
+                        push_quad_sdf(knob, knob_x, knob_y, knob_w, knob_h, kc, kb,
+                                      (knob_w * 0.5F) * sx, 1.5F * sx);
+                        rotate_batch_verts(knob, 0, rot_cx, rot_cy, rot);
+                        flush_batch(knob);
+                    }
+                    break;
+                }
+                case CHILD_BUTTON: {
+                    /* Pick bg based on widget state. */
+                    const uint32_t bg_rgba = ch.pressed_now && ch.active_color != 0 ? ch.active_color
+                                    : ch.hot         && ch.hover_color != 0  ? ch.hover_color
+                                    :                                     ch.bg_color;
+                    if (ch.texture != 0) {
+                        /* Icon-button: textured sprite. The bg_rgba modulates the
+                         * texture as a tint (white = unmodified, hover/active gives
+                         * the press feedback without needing a second pass). */
+                        DrawBatch batch;
+                        batch.tex  = ch.texture;
+                        batch.mode = 1;
+                        const uint32_t tint = rgba32_to_gl(bg_rgba != 0 ? bg_rgba : 0xFFFFFFFFU, alpha);
+                        /* V-flipped UV (v0=1, v1=0) — same as CHILD_SPRITE.
+                         * Without the flip, asymmetric icons render upside-down because
+                         * stb_image returns top-down rows while GL expects bottom-up.
+                         * `flip_h` mirrors horizontally so a single "left arrow" asset
+                         * can serve as both prev/next by only setting the flag. */
+                        const float32_t bu0 = ch.flip_h ? 1.0F : 0.0F;
+                        const float32_t bu1 = ch.flip_h ? 0.0F : 1.0F;
+                        push_quad(batch, cx, cy, cw, ch_h, bu0, 1, bu1, 0, tint);
+                        rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                        flush_batch(batch);
+                        /* Optional border around the icon. */
+                        if (ch.border_color != 0 && ch.border_width > 0.0F) {
+                            DrawBatch frame;
+                            frame.tex  = s->white_tex;
+                            frame.mode = 3;
+                            const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                            push_quad_sdf(frame, cx, cy, cw, ch_h, 0, bd,
+                                          ch.corner_radius * sx, ch.border_width * sx);
+                            rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
+                            flush_batch(frame);
+                        }
+                    } else if (ch.bg_texture != 0) {
+                        /* Text-button with tileable stone bg (same field as rect):
+                         * pattern repeats every tile_size logical pixels so a
+                         * short button doesn't stretch the stone into blur.  An
+                         * SDF border on top gives a clean rounded frame around
+                         * the tile.  Hover/pressed tint the whole thing.
+                         *
+                         * If a frame_border_texture is also set, inset the bg by
+                         * frame_border_size on every side so the stone doesn't
+                         * peek past the rounded corners of the border tiling. */
+                        const float32_t bg_inset = (ch.frame_border_texture != 0)
+                                             ? ch.frame_border_size * sx
+                                             : 0.0F;
+                        const float32_t bg_x = cx + bg_inset;
+                        const float32_t bg_y = cy + bg_inset;
+                        float32_t bg_w = cw   - 2.0F * bg_inset;
+                        float32_t bg_h = ch_h - 2.0F * bg_inset;
+                        if (bg_w < 1.0F) { bg_w = 1.0F; }
+                        if (bg_h < 1.0F) { bg_h = 1.0F; }
+                        const float32_t wraps_x = (ch.tile_size > 0.0F)
+                                            ? (bg_w / (ch.tile_size * sx))
+                                            : 1.0F;
+                        const float32_t wraps_y = (ch.tile_size > 0.0F)
+                                            ? (bg_h / (ch.tile_size * sy))
+                                            : 1.0F;
+                        DrawBatch tile;
+                        tile.tex  = ch.bg_texture;
+                        tile.mode = 1;
+                        const uint32_t tint_rgb =
+                            ch.pressed_now && ch.active_color != 0 ? (ch.active_color >> 8)
+                          : ch.hot         && ch.hover_color != 0  ? (ch.hover_color  >> 8)
+                                                               : 0xFFFFFFU;
+                        const uint32_t tint = color_with_alpha(tint_rgb, alpha);
+                        push_quad(tile, bg_x, bg_y, bg_w, bg_h,
+                                  0.0F, wraps_y, wraps_x, 0.0F, tint);
+                        rotate_batch_verts(tile, 0, rot_cx, rot_cy, rot);
+                        flush_batch(tile);
+                        if (ch.border_width > 0.0F && ch.border_color != 0) {
+                            DrawBatch fr;
+                            fr.tex  = s->white_tex;
+                            fr.mode = 3;
+                            const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                            push_quad_sdf(fr, cx, cy, cw, ch_h, 0, bd,
+                                          ch.corner_radius * sx,
+                                          ch.border_width * sx);
+                            rotate_batch_verts(fr, 0, rot_cx, rot_cy, rot);
+                            flush_batch(fr);
+                        }
+                    } else if (ch.track_texture != 0) {
+                        /* Text-button with ornate frame — same slot as slider skins.
+                         * The stretched frame carries the visual weight; hover /
+                         * pressed states show as a tint on the sprite (fill_color
+                         * fallback: warm gold if unset). */
+                        DrawBatch frame;
+                        frame.tex  = ch.track_texture;
+                        frame.mode = 1;
+                        const uint32_t tint_rgb =
+                            ch.pressed_now && ch.active_color != 0 ? (ch.active_color >> 8)
+                          : ch.hot         && ch.hover_color != 0  ? (ch.hover_color  >> 8)
+                                                               : 0xFFFFFFU;
+                        const uint32_t tint = color_with_alpha(tint_rgb, alpha);
+                        push_quad(frame, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
+                        rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
+                        flush_batch(frame);
+                    } else {
+                        /* Text-button: SDF rounded rect, label drawn below. */
+                        DrawBatch batch;
+                        batch.tex  = s->white_tex;
+                        batch.mode = 3;
+                        batch.material = ch.material;
+                        const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
+                        const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                        push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
+                                      ch.corner_radius * sx, ch.border_width * sx);
+                        rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                        flush_batch(batch);
+                    }
+                    /* Tileable frame border — one shared mini-tile placed around
+                     * the perimeter as discrete rotated instances, so the ornament
+                     * orientation follows the edge direction.  Corners get a
+                     * quarter-circle arc of tiles rotating from the "top-edge
+                     * orientation" to the next edge, so the ornament turns
+                     * smoothly instead of butting against a hard 90° join. */
+                    if (ch.frame_border_texture != 0 && ch.frame_border_size > 0.0F) {
+                        float32_t fbs = ch.frame_border_size * sx;
+                        /* Corner radius = fbs by default → produces one full tile
+                         * of arc, enough for a visible curved turn without eating
+                         * too much of a short button.  Straight edges start
+                         * inside the arc's tangent point. */
+                        const float32_t R  = fbs;
+                        float32_t pi_f = static_cast<float>(M_PI);
+                        uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
+                        DrawBatch b;
+                        b.tex  = ch.frame_border_texture;
+                        b.mode = 1;
+                        /* Helper (lambda): push one square tile centered at
+                         * (px, py), rotated by `deg` degrees around its center. */
+                        auto tile = [&](float px, float py, float deg) {
+                            size_t v0 = b.verts.size();
+                            push_quad(b, px - fbs * 0.5F, py - fbs * 0.5F,
+                                      fbs, fbs, 0.0F, 1.0F, 1.0F, 0.0F, tint);
+                            if (deg != 0.0F) { rotate_batch_verts(b, v0, px, py, deg); }
+                        };
+                        /* Straight-edge tile counts (excluding the corner arcs).
+                         * ceil, not floor — that guarantees step_x/step_y ≤ fbs
+                         * and the tiles overlap slightly instead of leaving gaps
+                         * when the edge length does not divide evenly (e.g.
+                         * straight_x=88 / fbs=6 → step=6.286 with floor → 0.29 px
+                         * gap per edge; with ceil step=5.87 → 0.13 px overlap). */
+                        const float32_t straight_x = cw   - 2.0F * R;
+                        const float32_t straight_y = ch_h - 2.0F * R;
+                        int32_t nx = straight_x > 0.0F ? static_cast<int>(ceilf(straight_x / fbs)) : 0;
+                        int32_t ny = straight_y > 0.0F ? static_cast<int>(ceilf(straight_y / fbs)) : 0;
+                        if (nx < 1) { nx = 1; }
+                        if (ny < 1) { ny = 1; }
+                        const float32_t step_x = nx > 0 ? straight_x / static_cast<float>(nx) : fbs;
+                        const float32_t step_y = ny > 0 ? straight_y / static_cast<float>(ny) : fbs;
+                        /* Top edge — natural orientation. */
+                        for (int32_t i = 0; i < nx; ++i) {
+                            const float32_t tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
+                            tile(tx, cy + fbs * 0.5F, 0.0F);
+                        }
+                        /* Bottom edge — rotated 180° so ornament faces outward. */
+                        for (int32_t i = 0; i < nx; ++i) {
+                            const float32_t tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
+                            tile(tx, cy + ch_h - fbs * 0.5F, 180.0F);
+                        }
+                        /* Left edge — rotated 270° (-90°): ornament runs down the side. */
+                        for (int32_t i = 0; i < ny; ++i) {
+                            const float32_t ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
+                            tile(cx + fbs * 0.5F, ty, 270.0F);
+                        }
+                        /* Right edge — rotated 90°. */
+                        for (int32_t i = 0; i < ny; ++i) {
+                            const float32_t ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
+                            tile(cx + cw - fbs * 0.5F, ty, 90.0F);
+                        }
+                        /* Four corner arcs — N tiles each, rotating 90°/N per step.
+                         * Tile CENTERS follow an arc of radius (R - fbs/2), not R,
+                         * so they stay on the same fbs/2-inset locus as the
+                         * straight-edge tile centers.  Using R itself put the
+                         * centers on the button's outer corner, making half a
+                         * tile stick out (see user screenshot). */
+                        float32_t arc_r   = R - fbs * 0.5F;
+                        if (arc_r < 0.0F) { arc_r = 0.0F; }
+                        int32_t   corner_n = static_cast<int>(ceilf((pi_f * 0.5F * (arc_r + fbs * 0.5F)) / fbs));
+                        if (corner_n < 3) { corner_n = 3; }
+                        struct Corner { float32_t ax, ay, base_theta, base_deg; };
+                        /* Order: top-left, top-right, bottom-right, bottom-left.
+                         * base_theta = angle of the FIRST tile from arc center;
+                         * base_deg   = tile rotation at that position (the tile at
+                         * top-left starts as a "left-edge" tile, ends as a "top-edge"
+                         * tile, so it rotates from 270° down to 0°). */
+                        Corner corners[4] = {
+                            { cx + R,          cy + R,          pi_f,           270.0F },
+                            { cx + cw - R,     cy + R,          -pi_f * 0.5F,     0.0F },
+                            { cx + cw - R,     cy + ch_h - R,   0.0F,            90.0F },
+                            { cx + R,          cy + ch_h - R,   pi_f * 0.5F,    180.0F },
+                        };
+                        for (const auto& c : corners) {
+                            for (int32_t k = 0; k < corner_n; ++k) {
+                                const float32_t t   = (static_cast<float>(k) + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
+                                const float32_t th  = c.base_theta + t * (pi_f * 0.5F);
+                                const float32_t px  = c.ax + arc_r * cosf(th);
+                                const float32_t py  = c.ay + arc_r * sinf(th);
+                                const float32_t deg = c.base_deg + t * 90.0F;
+                                tile(px, py, deg);
+                            }
+                        }
+                        rotate_batch_verts(b, 0, rot_cx, rot_cy, rot);
+                        flush_batch(b);
+                    }
+                    /* Caption centered (skipped for icon-only buttons with empty text).
+                     * Reads ch.text so the AIML side can re-label a button via set_text. */
+                    if (!ch.text.empty() && s->font != nullptr) {
+                        const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                        AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                        if (lf != nullptr) {
+                            DrawBatch batch;
+                            batch.tex  = lf->atlas_tex;
+                            batch.mode = 2;
+                            const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
+                            const float32_t text_cx = cx + cw * 0.5F;
+                            const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                            /* Optional outline halo — same 8-tap ring used for
+                             * CHILD_LABEL, ported so text buttons can get a coloured
+                             * glow (e.g. light blue) around the caption.  Only runs
+                             * if outline_px > 0 AND outline_color has an alpha. */
+                            if (ch.outline_px > 0.0F && ((ch.outline_color & 0xFFU) != 0)) {
+                                const uint32_t ocol = rgba32_to_gl(ch.outline_color, alpha);
+                                float32_t d = ch.outline_px * sx;
+                                const float32_t offs[8][2] = {
+                                    { -d, -d }, {  0, -d }, {  d, -d },
+                                    { -d,  0 },              {  d,  0 },
+                                    { -d,  d }, {  0,  d }, {  d,  d },
+                                };
+                                for (int32_t oi = 0; oi < 8; ++oi) {
+                                    push_text_batch(batch, lf, ch.text.c_str(),
+                                                    text_cx + offs[oi][0],
+                                                    text_cy + offs[oi][1],
+                                                    cw, ocol, "center");
+                                }
+                            }
+                            push_text_batch(batch, lf, ch.text.c_str(),
+                                            text_cx, text_cy, cw, col, "center");
+                            rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                            flush_batch(batch);
+                        }
+                    }
+                    break;
+                }
+                case CHILD_TEXT_INPUT: {
+                    /* Background uses active_color when focused (otherwise bg_color). */
+                    const uint32_t bg_rgba = ch.focused && ch.active_color != 0 ? ch.active_color : ch.bg_color;
+                    {
+                        DrawBatch batch;
+                        batch.tex  = s->white_tex;
+                        batch.mode = 3;
+                        batch.material = ch.material;
+                        const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
+                        const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                        push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
+                                      ch.corner_radius * sx, ch.border_width * sx);
+                        rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                        flush_batch(batch);
+                    }
+                    /* Displayed text: hide chars when secret.  Single line with
+                     * horizontal caret-follow scrolling — long text stays visible and
+                     * is clipped (GL scissor) to the field's inner box. */
+                    if (s->font != nullptr) {
+                        std::string display = ch.is_secret
+                                                ? std::string(ch.text.size(), '*')
+                                                : ch.text;
+                        const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                        AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                        if (lf != nullptr) {
+                            const float32_t padding    = 8.0F * sx;
+                            const float32_t inner_w    = cw - 2.0F * padding;
+                            const float32_t text_start = cx + padding;
+                            const float32_t line_h     = lf->line_height;
+                            const int32_t dlen = static_cast<int32_t>(display.size());
+                            const size_t cpos0 = static_cast<size_t>(ch.cursor_pos) <= display.size() ? static_cast<size_t>(ch.cursor_pos) : display.size();
+                            const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
+                            /* A field taller than ~1.8 lines is MULTI-LINE (wrap + vertical
+                             * caret-follow scroll); otherwise SINGLE-LINE (horizontal
+                             * caret-follow scroll).  Both clip to the inner box. */
+                            const bool multiline = ch_h >= 1.8F * line_h;
+                            ch.ti_multiline = multiline;   /* read by the input pass */
+
+                            const GLboolean prev_sc = glIsEnabled(GL_SCISSOR_TEST);
+                            GLint prev_box[4] = {0,0,0,0};
+                            glGetIntegerv(GL_SCISSOR_BOX, prev_box);
+                            const int32_t sxp = static_cast<int>(ceilf(text_start));
+                            const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h)));
+                            int32_t swp = static_cast<int>(floorf(inner_w));
+                            int32_t shp = static_cast<int>(floorf(ch_h));
+                            if (swp < 0) { swp = 0; }
+                            if (shp < 0) { shp = 0; }
+                            glEnable(GL_SCISSOR_TEST);
+                            glScissor(sxp, syp, swp, shp);
+
+                            if (!multiline) {
+                                const float32_t caret_off = text_width_font(lf, display.substr(0, cpos0).c_str());
+                                if (!ch.focused) {
+                                    ch.text_scroll_x = 0.0F;
+                                } else {
+                                    if (caret_off - ch.text_scroll_x > inner_w) { ch.text_scroll_x = caret_off - inner_w; }
+                                    if (caret_off - ch.text_scroll_x < 0.0F)    { ch.text_scroll_x = caret_off; }
+                                    if (ch.text_scroll_x < 0.0F)                { ch.text_scroll_x = 0.0F; }
+                                }
+                                const float32_t tsx = ch.text_scroll_x;
+                                ch.caret_byte.clear();
+                                ch.caret_x.clear();
+                                ch.caret_byte.push_back(0);
+                                ch.caret_x.push_back(text_start - tsx);
+                                int32_t bpos = 0;
+                                while (bpos < static_cast<int32_t>(ch.text.size())) {
+                                    bpos = utf8_next(ch.text, bpos);
+                                    const int32_t db = bpos < dlen ? bpos : dlen;
+                                    const float32_t w = text_width_font(lf, display.substr(0, static_cast<size_t>(db)).c_str());
+                                    ch.caret_byte.push_back(bpos);
+                                    ch.caret_x.push_back(text_start + w - tsx);
+                                }
+                                if (ch.focused && ch.sel_anchor != ch.cursor_pos) {
+                                    int32_t lo = ch.sel_anchor < ch.cursor_pos ? ch.sel_anchor : ch.cursor_pos;
+                                    int32_t hi = ch.sel_anchor < ch.cursor_pos ? ch.cursor_pos : ch.sel_anchor;
+                                    if (lo < 0) { lo = 0; }
+                                    if (hi > dlen) { hi = dlen; }
+                                    if (lo > dlen) { lo = dlen; }
+                                    const float32_t xlo = text_start - tsx + text_width_font(lf, display.substr(0, static_cast<size_t>(lo)).c_str());
+                                    const float32_t xhi = text_start - tsx + text_width_font(lf, display.substr(0, static_cast<size_t>(hi)).c_str());
+                                    const float32_t sel_h = line_h;
+                                    const float32_t hy = cy + (ch_h - sel_h) * 0.5F;
+                                    DrawBatch hb; hb.tex = s->white_tex; hb.mode = 0;
+                                    const uint32_t hc = rgba32_to_gl(0x3A5FA0FF, alpha);
+                                    push_quad(hb, xlo, hy, xhi - xlo, sel_h, 0,0,1,1, hc);
+                                    rotate_batch_verts(hb, 0, rot_cx, rot_cy, rot);
+                                    flush_batch(hb);
+                                }
+                                if (!display.empty()) {
+                                    DrawBatch batch; batch.tex = lf->atlas_tex; batch.mode = 2;
+                                    const float32_t text_cy = cy + (ch_h - line_h) * 0.5F;
+                                    push_text_batch(batch, lf, display.c_str(),
+                                                    text_start - tsx, text_cy, 1.0e9F, col, "left");
+                                    rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                                    flush_batch(batch);
+                                }
+                                if (ch.focused) {
+                                    const float32_t bx = text_start - tsx + caret_off;
+                                    const float32_t by = cy + (ch_h - line_h) * 0.5F;
+                                    DrawBatch cbatch; cbatch.tex = s->white_tex; cbatch.mode = 0;
+                                    push_quad(cbatch, bx, by, 1.5F * sx, line_h, 0,0,1,1, col);
+                                    rotate_batch_verts(cbatch, 0, rot_cx, rot_cy, rot);
+                                    flush_batch(cbatch);
+                                }
+                            } else {
+                                /* Multi-line: wrap at inner_w, top-aligned, vertical scroll
+                                 * follows the caret line.  The whole wrapped text is drawn
+                                 * shifted up by scroll_line*line_h; the scissor windows it. */
+                                const float32_t vpad = 4.0F * sx;
+                                int32_t visible_lines = static_cast<int>(floorf((ch_h - 2.0F * vpad) / line_h));
+                                if (visible_lines < 1) { visible_lines = 1; }
+                                /* ONE wrap computation for everything: drawing, cursor and
+                                 * click map.  Previously the PREFIX alone was wrapped
+                                 * for the cursor (`display.substr(0, cpos0)`) — a
+                                 * prefix wraps differently from the same text with the rest
+                                 * behind it, so the cursor stood on a different line
+                                 * and column from the character it belongs to.  Together
+                                 * with the missing gutter width (below) that produced the
+                                 * cursor "hopping wildly back and forth". */
+                                std::vector<std::pair<int32_t,int32_t>> cspans;
+                                std::vector<std::string> clines =
+                                    wrap_text_lines(lf, display.c_str(), ch.wrap ? inner_w : 0.0F, &cspans);
+                                /* What the key pass needs to do the same computation
+                                 * (spec/44_6 §5f): font, width, window height. */
+                                ch.tb_font    = lf;
+                                ch.tb_inner_w = inner_w;
+                                ch.tb_visible = visible_lines;
+                                ch.tb_total   = static_cast<int32_t>(clines.size());
+                                /* Width of the number column.  It depends on the LINE COUNT
+                                 * ("9 " vs "16 ") and therefore changes while typing —
+                                 * whoever leaves it out at the cursor makes it jump. */
+                                float32_t cgut = 0.0F;
+                                if (ch.gutter) {
+                                    int32_t src_total = 1;
+                                    for (char dc : display) { if (dc == '\n') { ++src_total; } }
+                                    char wbuf[16]{};
+                                    snprintf(wbuf, sizeof(wbuf), "%d ", src_total);
+                                    cgut = text_width_font(lf, wbuf) + 8.0F * sx;
+                                }
+                                /* Cursor stops per line, RELATIVE to the start of the text — one
+                                 * source for the cursor position and the click mapping. */
+                                std::vector<float>   all_cx;
+                                std::vector<int32_t> all_cb;
+                                std::vector<int32_t> all_rows;
+                                const bool map_ok = (display == ch.text);
+                                if (map_ok) {
+                                    for (size_t li = 0; li < clines.size(); ++li) {
+                                        all_rows.push_back(static_cast<int32_t>(all_cx.size()));
+                                        const int32_t sb = (li < cspans.size()) ? cspans[li].first  : 0;
+                                        const int32_t se = (li < cspans.size()) ? cspans[li].second : 0;
+                                        tb_build_caret_stops(lf, ch.text, sb, se, clines[li],
+                                                             0.0F, all_cx, all_cb);
+                                    }
+                                    all_rows.push_back(static_cast<int32_t>(all_cx.size()));
+                                }
+                                int32_t   caret_line = 0;
+                                float32_t caret_lx   = 0.0F;
+                                if (map_ok && !all_cx.empty()) {
+                                    size_t best = 0;
+                                    for (size_t k = 0; k < all_cb.size(); ++k) {
+                                        if (all_cb[k] <= cpos0) { best = k; }
+                                    }
+                                    caret_lx = all_cx[best];
+                                    for (size_t r = 0; r + 1 < all_rows.size(); ++r) {
+                                        if (static_cast<int32_t>(best) >= all_rows[r]) { caret_line = static_cast<int>(r); }
+                                    }
+                                } else {
+                                    /* secret mode: the drawn dots say nothing
+                                     * about the bytes — then the old approximation. */
+                                    std::vector<std::string> pre_lines =
+                                        wrap_text_lines(lf, display.substr(0, cpos0).c_str(), inner_w);
+                                    caret_line = pre_lines.empty() ? 0 : static_cast<int>(pre_lines.size()) - 1;
+                                    caret_lx   = pre_lines.empty() ? 0.0F
+                                                 : text_width_font(lf, pre_lines.back().c_str());
+                                }
+                                int32_t scroll_line = static_cast<int>(ch.text_scroll_y);
+                                /* Follow the cursor if it has MOVED (typing,
+                                 * arrow keys) — otherwise stay where the reader
+                                 * scrolled to.  Previously every frame pulled back to the
+                                 * cursor and an unfocused field
+                                 * jumped to line 0: both made the scrollbar
+                                 * ineffective (reported 2026-10-22). */
+                                if (ch.cursor_pos != ch.ti_caret_seen) {
+                                    ch.ti_caret_seen = ch.cursor_pos;
+                                    ch.ti_free_scroll = false;
+                                }
+                                if (!ch.ti_free_scroll && ch.focused) {
+                                    if (caret_line < scroll_line) { scroll_line = caret_line; }
+                                    if (caret_line >= scroll_line + visible_lines) { scroll_line = caret_line - visible_lines + 1; }
+                                }
+                                int32_t max_line = static_cast<int>(clines.size()) - visible_lines;
+                                if (max_line < 0) { max_line = 0; }
+                                if (scroll_line > max_line) { scroll_line = max_line; }
+                                if (scroll_line < 0) { scroll_line = 0; }
+                                ch.text_scroll_y = static_cast<float>(scroll_line);
+                                /* spec/44_6: click positioning in the MULTI-LINE field.
+                                 * Until 2026-10-15 there was exactly ONE stop here (byte 0): every
+                                 * click jumped to the start of the document.  Now the visible
+                                 * window of the same map the cursor comes from —
+                                 * with the gutter width in the starting point. */
+                                ch.caret_byte.clear();
+                                ch.caret_x.clear();
+                                ch.caret_byte.push_back(0);
+                                ch.caret_x.push_back(text_start);
+                                ch.tb_caret_x.clear();
+                                ch.tb_caret_byte.clear();
+                                ch.tb_row_start.clear();
+                                ch.tb_row_y.clear();
+                                ch.tb_row_h = line_h;
+                                if (map_ok && !all_rows.empty()) {
+                                    float32_t crow_y = cy + vpad;
+                                    for (int32_t li = scroll_line;
+                                         li < scroll_line + visible_lines && li + 1 < static_cast<int>(all_rows.size()); ++li) {
+                                        ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
+                                        ch.tb_row_y.push_back(crow_y);
+                                        for (int32_t k = all_rows[static_cast<size_t>(li)]; k < all_rows[static_cast<size_t>(li) + 1]; ++k) {
+                                            ch.tb_caret_x.push_back(text_start + cgut + all_cx[static_cast<size_t>(k)]);
+                                            ch.tb_caret_byte.push_back(all_cb[static_cast<size_t>(k)]);
+                                        }
+                                        crow_y += line_h;
+                                    }
+                                    ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
+                                }
+                                if (!display.empty()) {
+                                    const float32_t top_y = cy + vpad - static_cast<float>(scroll_line) * line_h;
+                                    if (!ch.gutter && ch.color_runs.empty()) {
+                                        DrawBatch batch; batch.tex = lf->atlas_tex; batch.mode = 2;
+                                        push_text_batch(batch, lf, display.c_str(),
+                                                        text_start, top_y, inner_w, col, "left");
+                                        rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                                        flush_batch(batch);
+                                    } else {
+                                        /* spec/44_6 §5g: gutter and/or colour runs — line
+                                         * by line, because both apply per line or per
+                                         * byte section.  Because wrap_text_lines keeps
+                                         * whitespace literally, a rendered
+                                         * line is a clean excerpt of the source — the
+                                         * mapping run→line is thus a pure
+                                         * intersection, without a second way of counting. */
+                                        /* THE SAME wrap computation and gutter width as
+                                         * above (cursor + click map).  There used to be a
+                                         * second copy here — and exactly such copies drifted
+                                         * apart as soon as one of them had to take
+                                         * a little more into account. */
+                                        const std::vector<std::pair<int32_t,int32_t>>& spans = cspans;
+                                        const std::vector<std::string>& dl = clines;
+                                        const float32_t gut_w = cgut;
+                                        const float32_t tx0 = text_start + gut_w;
+                                        int32_t src_line = 1;
+                                        for (size_t li = 0; li < dl.size(); ++li) {
+                                            const float32_t ly = top_y + static_cast<float>(li) * line_h;
+                                            const int32_t sb = spans[li].first;
+                                            /* Numbers count SOURCE lines: a wrapped
+                                             * line keeps its number (spec/44_6 §5g). */
+                                            const bool starts_src = (sb == 0) ||
+                                                (sb > 0 && static_cast<size_t>(sb) <= display.size() &&
+                                                 display[static_cast<size_t>(sb) - 1] == '\n');
+                                            if (starts_src && li > 0) { ++src_line; }
+                                            if (ch.gutter && starts_src) {
+                                                char nbuf[16]{};
+                                                snprintf(nbuf, sizeof(nbuf), "%d", src_line);
+                                                const float32_t nw = text_width_font(lf, nbuf);
+                                                DrawBatch gb; gb.tex = lf->atlas_tex; gb.mode = 2;
+                                                push_text_batch(gb, lf, nbuf,
+                                                                text_start + gut_w - 8.0F * sx - nw,
+                                                                ly, 1.0e9F, rgba32_to_gl(0x667788FF, alpha), "left");
+                                                rotate_batch_verts(gb, 0, rot_cx, rot_cy, rot);
+                                                flush_batch(gb);
+                                            }
+                                            const std::string& ln = dl[li];
+                                            if (ln.empty()) { continue; }
+                                            if (ch.color_runs.empty()) {
+                                                DrawBatch tb; tb.tex = lf->atlas_tex; tb.mode = 2;
+                                                push_text_batch(tb, lf, ln.c_str(), tx0, ly, 1.0e9F, col, "left");
+                                                rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
+                                                flush_batch(tb);
+                                                continue;
+                                            }
+                                            /* Determine the colour per byte (later runs
+                                             * win), then draw same-coloured neighbours in one
+                                             * go. */
+                                            const size_t n = ln.size();
+                                            std::vector<uint32_t> cols(n, col);
+                                            for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
+                                                const int32_t rs = ch.color_runs[r];
+                                                const int32_t rl = ch.color_runs[r+1];
+                                                const uint32_t rc = static_cast<uint32_t>(ch.color_runs[r+2]);
+                                                const int32_t a = rs > sb ? rs : sb;
+                                                const int32_t b = (rs + rl) < (sb + static_cast<int32_t>(n)) ? (rs + rl) : (sb + static_cast<int32_t>(n));
+                                                for (int32_t q = a; q < b; ++q) {
+                                                    cols[static_cast<size_t>((q - sb))] = rgba32_to_gl(rc, alpha);
+                                                }
+                                            }
+                                            size_t seg = 0;
+                                            float32_t px = tx0;
+                                            while (seg < n) {
+                                                size_t e = seg + 1;
+                                                while (e < n && cols[e] == cols[seg]) { ++e; }
+                                                std::string part = ln.substr(seg, e - seg);
+                                                DrawBatch tb; tb.tex = lf->atlas_tex; tb.mode = 2;
+                                                push_text_batch(tb, lf, part.c_str(), px, ly, 1.0e9F, cols[seg], "left");
+                                                rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
+                                                flush_batch(tb);
+                                                px += text_width_font(lf, part.c_str());
+                                                seg = e;
+                                            }
+                                        }
+                                    }
+                                }
+                                if (ch.focused) {
+                                    /* WITH the number column: the text is drawn shifted right by `cgut`,
+                                     * a cursor without this
+                                     * offset would stand next to the character it means. */
+                                    const float32_t bx = text_start + cgut + caret_lx;
+                                    const float32_t by = cy + vpad + static_cast<float>((caret_line - scroll_line)) * line_h;
+                                    DrawBatch cbatch; cbatch.tex = s->white_tex; cbatch.mode = 0;
+                                    push_quad(cbatch, bx, by, 1.5F * sx, line_h, 0,0,1,1, col);
+                                    rotate_batch_verts(cbatch, 0, rot_cx, rot_cy, rot);
+                                    flush_batch(cbatch);
+                                }
+                            }
+
+                            if (prev_sc) { glScissor(prev_box[0], prev_box[1], prev_box[2], prev_box[3]); }
+                            else         { glDisable(GL_SCISSOR_TEST); }
+
+                            /* Scrollbar here too (spec/44_6 §5f): a multi-line
+                             * field without a bar hides that it continues — and
+                             * one does not see WHERE in the text one is.  Vertical always,
+                             * horizontal only without wrapping. */
+                            if (multiline && ch.tb_total > ch.tb_visible && ch.tb_visible > 0) {
+                                const float32_t sb_w    = 6.0F * sx;
+                                const float32_t sb_x    = cx + cw - sb_w - 2.0F * sx;
+                                const float32_t track_y = cy + 2.0F * sy;
+                                const float32_t track_h = ch_h - 4.0F * sy;
+                                { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
+                                  push_quad(tk, sb_x, track_y, sb_w, track_h, 0,0,1,1,
+                                            rgba32_to_gl(0x101828A0, alpha));
+                                  rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
+                                const int32_t max_l = ch.tb_total - ch.tb_visible;
+                                float32_t thumb_h = track_h * static_cast<float>(ch.tb_visible) / static_cast<float>(ch.tb_total);
+                                if (thumb_h < 16.0F * sy) { thumb_h = 16.0F * sy; }
+                                float32_t frac = max_l > 0 ? ch.text_scroll_y / static_cast<float>(max_l) : 0.0F;
+                                if (frac < 0.0F) { frac = 0.0F; }
+                                if (frac > 1.0F) { frac = 1.0F; }
+                                DrawBatch th; th.tex = s->white_tex; th.mode = 0;
+                                push_quad(th, sb_x, track_y + (track_h - thumb_h) * frac, sb_w, thumb_h,
+                                          0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
+                                rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
+                            }
+                        }
+                    }
+                    break;
+                }
+                case CHILD_TEXTBOX: {
+                    /* Multi-line scrollable text area: wrap ch.text into lines, draw a
+                     * window [scroll_offset, +visible), and a scrollbar on the right.
+                     * `tail: true` keeps the view stuck to the bottom as content grows. */
+                    if (s->font == nullptr) { break; }
+                    if (ch.bg_color != 0 || ch.border_width > 0.0F) {
+                        DrawBatch bb; bb.tex = s->white_tex; bb.mode = 3; bb.material = ch.material;
+                        push_quad_sdf(bb, cx, cy, cw, ch_h, rgba32_to_gl(ch.bg_color, alpha),
+                                      rgba32_to_gl(ch.border_color, alpha),
+                                      ch.corner_radius * sx, ch.border_width * sx);
+                        rotate_batch_verts(bb, 0, rot_cx, rot_cy, rot);
+                        flush_batch(bb);
+                    }
+                    const float32_t tb_target = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                    AimlUIFont* const lf = (tb_target > 0.0F) ? font_for_size_named(s, ch.font_name, tb_target)
+                                                        : s->font;
+                    if (lf == nullptr) { break; }
+                    const float32_t pad     = 6.0F * sx;
+                    const float32_t inner_w = cw - 2.0F * pad - 8.0F * sx;     /* leave room for the scrollbar */
+                    std::vector<std::pair<int32_t,int32_t>> spans;
+                    /* spec/44_6 §5f: without wrapping a line stays a line — for that
+                     * a width of 0 is enough, then `wrap_text_lines` only breaks at
+                     * '\n'/'|'.  The box scrolls sideways instead. */
+                    std::vector<std::string> lines = wrap_text_lines(lf, ch.text.c_str(),
+                                                                     ch.wrap ? inner_w : 0.0F, &spans);
+                    ch.tb_inner_w = inner_w;
+                    ch.tb_font    = lf;
+                    if (!ch.wrap) {
+                        float32_t widest = 0.0F;
+                        for (const std::string& ln : lines) {
+                            const float32_t w = text_width_font(lf, ln.c_str());
+                            if (w > widest) { widest = w; }
+                        }
+                        ch.tb_content_w = widest;
+                        float32_t max_x = widest - inner_w;
+                        if (max_x < 0.0F) { max_x = 0.0F; }
+                        if (ch.tb_off_x > max_x) { ch.tb_off_x = max_x; }
+                        if (ch.tb_off_x < 0.0F)  { ch.tb_off_x = 0.0F; }
+                    } else {
+                        ch.tb_content_w = inner_w;
+                        ch.tb_off_x = 0.0F;
+                    }
+                    const int32_t   total   = static_cast<int>(lines.size());
+                    const float32_t line_h  = lf->line_height;
+                    const float32_t bar_room = (!ch.wrap) ? (8.0F * sy) : 0.0F;   /* room for the lower bar */
+                    int32_t   visible = (line_h > 0.0F) ? static_cast<int>(((ch_h - 2.0F * pad - bar_room) / line_h)) : total;
+                    if (visible < 1) { visible = 1; }
+                    const int32_t   max_off = total > visible ? total - visible : 0;
+                    ch.tb_total = total; ch.tb_visible = visible;    /* cache for the input pass */
+                    /* Tail-follow (chat): stick to bottom when we were already there. */
+                    if (ch.tail) {
+                        if (ch.tb_prev_max < 0 || ch.scroll_offset >= ch.tb_prev_max) {
+                            ch.scroll_offset = max_off;
+                        }
+                        ch.tb_prev_max = max_off;
+                    }
+                    if (ch.scroll_offset > max_off) { ch.scroll_offset = max_off; }
+                    if (ch.scroll_offset < 0)       { ch.scroll_offset = 0; }
+                    /* Cache caret stops per visible line (like text_input, only 2D) —
+                     * the input pass turns them into click/drag → source byte index. */
+                    ch.tb_caret_x.clear();
+                    ch.tb_caret_byte.clear();
+                    ch.tb_row_start.clear();
+                    ch.tb_row_y.clear();
+                    ch.tb_row_h = line_h;
+                    {
+                        float32_t ty0 = cy + pad;
+                        for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
+                            ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
+                            ch.tb_row_y.push_back(ty0);
+                            const int32_t sb = (li < static_cast<int>(spans.size())) ? spans[static_cast<size_t>(li)].first  : 0;
+                            const int32_t se = (li < static_cast<int>(spans.size())) ? spans[static_cast<size_t>(li)].second : 0;
+                            tb_build_caret_stops(lf, ch.text, sb, se, lines[static_cast<size_t>(li)],
+                                                 cx + pad - ch.tb_off_x, ch.tb_caret_x, ch.tb_caret_byte);
+                            ty0 += line_h;
+                        }
+                        ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));   /* Endmarke */
+                    }
+                    /* SCISSOR around the text area: without wrapping a long line
+                     * would otherwise stick out over the frame and overwrite what lies
+                     * next to it.  With wrapping it changes nothing (everything fits there). */
+                    const GLboolean tb_prev_sc = glIsEnabled(GL_SCISSOR_TEST);
+                    GLint tb_prev_box[4] = {0,0,0,0};
+                    glGetIntegerv(GL_SCISSOR_BOX, tb_prev_box);
+                    {
+                        /* The INTERIOR, not the whole frame: otherwise the
+                         * text runs right onto the frame line (reported 2026-10-22).
+                         * On the right the vertical bar stays free, at the bottom the
+                         * horizontal one, if there is one. */
+                        const float32_t bar_b = (!ch.wrap && ch.tb_content_w > inner_w) ? (8.0F * sy) : 0.0F;
+                        const int32_t sxp = static_cast<int>(ceilf(cx + 1.0F * sx));
+                        const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h - bar_b)));
+                        int32_t swp = static_cast<int>(floorf(cw - 2.0F * sx - 8.0F * sx));
+                        int32_t shp = static_cast<int>(floorf(ch_h - 2.0F * sy - bar_b));
+                        if (swp < 0) { swp = 0; }
+                        if (shp < 0) { shp = 0; }
+                        glEnable(GL_SCISSOR_TEST);
+                        glScissor(sxp, syp, swp, shp);
+                    }
+                    /* Selection FIRST (behind the text), one rectangle per visible line. */
+                    if (ch.focused && ch.sel_anchor != ch.cursor_pos) {
+                        const int32_t lo = ch.sel_anchor < ch.cursor_pos ? ch.sel_anchor : ch.cursor_pos;
+                        const int32_t hi = ch.sel_anchor < ch.cursor_pos ? ch.cursor_pos : ch.sel_anchor;
+                        DrawBatch hb; hb.tex = s->white_tex; hb.mode = 0;
+                        const uint32_t hc = rgba32_to_gl(0x3A5FA0FF, alpha);
+                        const int32_t rows = static_cast<int>(ch.tb_row_y.size());
+                        for (int32_t r = 0; r < rows; ++r) {
+                            const int32_t a = ch.tb_row_start[static_cast<size_t>(r)];
+                            const int32_t b = ch.tb_row_start[static_cast<size_t>(r) + 1];
+                            if (b <= a) { continue; }
+                            float32_t xlo = -1.0F;
+                            float32_t xhi = -1.0F;
+                            for (int32_t k = a; k < b; ++k) {
+                                const int32_t by = ch.tb_caret_byte[static_cast<size_t>(k)];
+                                if (by >= lo && by <= hi) {
+                                    if (xlo < 0.0F) { xlo = ch.tb_caret_x[static_cast<size_t>(k)]; }
+                                    xhi = ch.tb_caret_x[static_cast<size_t>(k)];
+                                }
+                            }
+                            if (xlo < 0.0F || xhi <= xlo) { continue; }
+                            push_quad(hb, xlo, ch.tb_row_y[static_cast<size_t>(r)], xhi - xlo, line_h,
+                                      0,0,1,1, hc);
+                        }
+                        rotate_batch_verts(hb, 0, rot_cx, rot_cy, rot);
+                        flush_batch(hb);
+                    }
+                    {
+                        const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
+                        float32_t ty = cy + pad;
+                        if (ch.color_runs.empty()) {
+                            DrawBatch tbx; tbx.tex = lf->atlas_tex; tbx.mode = 2;
+                            for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
+                                /* Without wrapping the line may extend past the edge —
+                                 * the scissor below cuts it off. */
+                                push_text_batch(tbx, lf, lines[li].c_str(), cx + pad - ch.tb_off_x, ty,
+                                                ch.wrap ? inner_w : 1.0e9F, col, "left");
+                                ty += line_h;
+                            }
+                            rotate_batch_verts(tbx, 0, rot_cx, rot_cy, rot);
+                            flush_batch(tbx);
+                        } else {
+                            /* spec/44_6 §5g: colour runs also apply to the DISPLAY,
+                             * not only to the input field.  Colour is a
+                             * property of text, not of editability — a
+                             * status column (cosmos doc/spec/97 F97-17) needs it in
+                             * a text box just as much.  Same logic as in the
+                             * text_input path: determine the colour per byte, then
+                             * draw same-coloured neighbours in one go. */
+                            for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
+                                const std::string& ln = lines[static_cast<size_t>(li)];
+                                const int32_t sb = (li < static_cast<int>(spans.size())) ? static_cast<int32_t>(spans[static_cast<size_t>(li)].first) : 0;
+                                const size_t n = ln.size();
+                                if (n == 0) { ty += line_h; continue; }
+                                std::vector<uint32_t> cols(n, col);
+                                for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
+                                    const int32_t rs = ch.color_runs[r];
+                                    const int32_t rl = ch.color_runs[r+1];
+                                    const uint32_t rc = static_cast<uint32_t>(ch.color_runs[r+2]);
+                                    const int32_t a = rs > sb ? rs : sb;
+                                    const int32_t b = (rs + rl) < (sb + static_cast<int32_t>(n)) ? (rs + rl) : (sb + static_cast<int32_t>(n));
+                                    for (int32_t q = a; q < b; ++q) {
+                                        cols[static_cast<size_t>((q - sb))] = rgba32_to_gl(rc, alpha);
+                                    }
+                                }
+                                size_t seg = 0;
+                                float32_t px = cx + pad;
+                                while (seg < n) {
+                                    size_t e = seg + 1;
+                                    while (e < n && cols[e] == cols[seg]) { ++e; }
+                                    std::string part = ln.substr(seg, e - seg);
+                                    DrawBatch tb; tb.tex = lf->atlas_tex; tb.mode = 2;
+                                    push_text_batch(tb, lf, part.c_str(), px, ty, 1.0e9F, cols[seg], "left");
+                                    rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
+                                    flush_batch(tb);
+                                    px += text_width_font(lf, part.c_str());
+                                    seg = e;
+                                }
+                                ty += line_h;
+                            }
+                        }
+                    }
+                    if (tb_prev_sc) { glScissor(tb_prev_box[0], tb_prev_box[1], tb_prev_box[2], tb_prev_box[3]); }
+                    else            { glDisable(GL_SCISSOR_TEST); }
+                    if (total > visible) {
+                        const float32_t sb_w    = 6.0F * sx;
+                        const float32_t sb_x    = cx + cw - sb_w - 2.0F * sx;
+                        const float32_t track_y = cy + 2.0F * sy;
+                        const float32_t track_h = ch_h - 4.0F * sy;
+                        { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
+                          push_quad(tk, sb_x, track_y, sb_w, track_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
+                          rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
+                        float32_t thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(total);
+                        if (thumb_h < 16.0F * sy) { thumb_h = 16.0F * sy; }
+                        const float32_t thumb_y = track_y + (track_h - thumb_h) * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, max_off));
+                        DrawBatch th; th.tex = s->white_tex; th.mode = 0;
+                        push_quad(th, sb_x, thumb_y, sb_w, thumb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
+                        rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
+                    }
+                    /* The SECOND bar, at the bottom (spec/44_6 §5f): only without wrapping, and
+                     * only if the content really is wider.  A bar that has nothing
+                     * to scroll is a claim. */
+                    if (!ch.wrap && ch.tb_content_w > inner_w) {
+                        const float32_t sb_h    = 6.0F * sy;
+                        const float32_t sb_y    = cy + ch_h - sb_h - 2.0F * sy;
+                        const float32_t track_x = cx + 2.0F * sx;
+                        const float32_t track_w = cw - 4.0F * sx - 8.0F * sx;   /* room for the vertical one */
+                        { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
+                          push_quad(tk, track_x, sb_y, track_w, sb_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
+                          rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
+                        const float32_t frac    = inner_w / ch.tb_content_w;
+                        float32_t thumb_w = track_w * frac;
+                        if (thumb_w < 16.0F * sx) { thumb_w = 16.0F * sx; }
+                        const float32_t max_x   = ch.tb_content_w - inner_w;
+                        const float32_t thumb_x = track_x + (track_w - thumb_w) * (max_x > 0.0F ? ch.tb_off_x / max_x : 0.0F);
+                        DrawBatch th; th.tex = s->white_tex; th.mode = 0;
+                        push_quad(th, thumb_x, sb_y, thumb_w, sb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
+                        rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
+                    }
+                    break;
+                }
+                case CHILD_CONTAINER: {
+                    /* Native scrollbar for `scrollable` containers: a track + thumb on
+                     * the right edge, shown when more rows are spawned than fit. */
+                    if (ch.scrollable && !ch.spawned.empty()) {
+                        const bool cflow_h = (ch.layout == "hflow");
+                        AimlPrefabInstance* const r0 = ch.spawned[0];
+                        const float32_t pitch  = cflow_h ? (r0->def->width + ch.gap) : (r0->def->height + ch.gap);
+                        const float32_t extent = cflow_h ? ch.width : ch.height;
+                        int32_t   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
+                        if (visible < 1) { visible = 1; }
+                        const int32_t total = container_total(ch);
+                        if (total > visible) {
+                            const float32_t sb_w    = 6.0F * sx;
+                            const float32_t sb_x    = cx + cw - sb_w - 2.0F * sx;
+                            const float32_t track_y = cy + 2.0F * sy;
+                            const float32_t track_h = ch_h - 4.0F * sy;
+                            { DrawBatch tb; tb.tex = s->white_tex; tb.mode = 0;
+                              push_quad(tb, sb_x, track_y, sb_w, track_h, 0,0,1,1,
+                                        rgba32_to_gl(0x101828A0, alpha));
+                              rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
+                              flush_batch(tb); }
+                            float32_t thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(total);
+                            if (thumb_h < 16.0F * sy) { thumb_h = 16.0F * sy; }
+                            const float32_t thumb_y = track_y + (track_h - thumb_h)
+                                          * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, total - visible));
+                            DrawBatch sb; sb.tex = s->white_tex; sb.mode = 0;
+                            push_quad(sb, sb_x, thumb_y, sb_w, thumb_h, 0,0,1,1,
+                                      rgba32_to_gl(0x3A5578F0, alpha));
+                            rotate_batch_verts(sb, 0, rot_cx, rot_cy, rot);
+                            flush_batch(sb);
+                        }
+                    }
+                    /* spec/44_6 §5c "Trees": the arrow column.  Every visible row
+                     * that has children gets a triangle left of it, pointing right
+                     * when closed and down when open.  Drawn as a plain triangle, so
+                     * it needs no glyph from the font. */
+                    if (ch.tree && !ch.spawned.empty()) {
+                        DrawBatch ab; ab.tex = s->white_tex; ab.mode = 0;
+                        const uint32_t acol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xC8D2E0FFU, alpha);
+                        bool any = false;
+                        for (size_t k = 0; k < ch.spawned.size(); ++k) {
+                            AimlPrefabInstance* const row = ch.spawned[k];
+                            if (row == nullptr || !row->visible || row->def == nullptr) { continue; }
+                            const PrefabChild::TreeRow& tr = tree_row_at(ch, k);
+                            if (!tr.parent) { continue; }
+                            const float32_t rh   = row->def->height;
+                            float32_t side = std::min(ch.indent, rh) * 0.55F;
+                            if (side < 5.0F) { side = 5.0F; }
+                            const float32_t ax = static_cast<float>(tr.depth) * ch.indent + (ch.indent - side) * 0.5F;
+                            const float32_t ay = (row->y - ch.y) + (rh - side) * 0.5F;
+                            const bool open = tree_is_open(ch, tr.key);
+                            /* one triangle: ▸ when closed, ▾ when open */
+                            float32_t px[3]{};
+                            float32_t py[3]{};
+                            if (open) { px[0] = ax; py[0] = ay + side * 0.2F;
+                                        px[1] = ax + side; py[1] = ay + side * 0.2F;
+                                        px[2] = ax + side * 0.5F; py[2] = ay + side * 0.85F; }
+                            else      { px[0] = ax + side * 0.2F; py[0] = ay;
+                                        px[1] = ax + side * 0.85F; py[1] = ay + side * 0.5F;
+                                        px[2] = ax + side * 0.2F; py[2] = ay + side; }
+                            for (int32_t j = 0; j < 3; ++j) {
+                                PrefabVertex v = {cx + px[j] * sx, cy + py[j] * sy, 0.5F, 0.5F, acol, 0,0, 0,0, 0};
+                                ab.verts.push_back(v);
+                            }
+                            any = true;
+                        }
+                        if (any) { rotate_batch_verts(ab, 0, rot_cx, rot_cy, rot); flush_batch(ab); }
+                    }
+                    break;
+                }
+                case CHILD_CHECKBOX: {
+                    /* Layout: square box on the left (size = min(child.h, child.w)),
+                     * label to the right. When a texture is set, the entire bbox is
+                     * treated as the toggle target (no label cell), the texture fills
+                     * it as the "icon", and a tick overlay in the top-right corner
+                     * indicates the checked state. Without texture: original
+                     * box-on-left + label-on-right layout via SDF rendering. */
+                    if (ch.texture != 0) {
+                        /* Icon-checkbox mode: texture fills the whole bbox. */
+                        DrawBatch tex;
+                        tex.tex  = ch.texture;
+                        tex.mode = 1;
+                        const uint32_t tint = rgba32_to_gl(0xFFFFFFFFU, alpha);
+                        push_quad(tex, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
+                        rotate_batch_verts(tex, 0, rot_cx, rot_cy, rot);
+                        flush_batch(tex);
+                        /* Optional border (highlight when checked OR hovered). */
+                        const int32_t edge = ch.checked      ? (ch.active_color != 0 ? ch.active_color : ch.border_color)
+                                    : ch.hot && ch.hover_color != 0 ? ch.hover_color
+                                    :                            ch.border_color;
+                        const float32_t bw = ch.border_width > 0.0F
+                                     ? ch.border_width * sx
+                                     : (ch.checked ? 3.0F * sx : 0.0F);
+                        if (edge != 0 && bw > 0.0F) {
+                            DrawBatch frame;
+                            frame.tex  = s->white_tex;
+                            frame.mode = 3;
+                            const uint32_t bd = rgba32_to_gl(edge, alpha);
+                            push_quad_sdf(frame, cx, cy, cw, ch_h, 0, bd,
+                                          ch.corner_radius * sx, bw);
+                            rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
+                            flush_batch(frame);
+                        }
+                        /* Tick overlay in top-right corner when checked. */
+                        if (ch.checked) {
+                            const float32_t tick_size = (cw < ch_h ? cw : ch_h) * 0.30F;
+                            const float32_t tx = cx + cw - tick_size - 4.0F * sx;
+                            const float32_t ty = cy + 4.0F * sy;
+                            DrawBatch tick;
+                            tick.tex  = s->white_tex;
+                            tick.mode = 3;
+                            const uint32_t tfill = rgba32_to_gl(0xFFFFFFFFU, alpha);
+                            push_quad_sdf(tick, tx, ty, tick_size, tick_size, tfill, 0,
+                                          tick_size * 0.4F, 0);
+                            rotate_batch_verts(tick, 0, rot_cx, rot_cy, rot);
+                            flush_batch(tick);
+                        }
+                        break;
+                    }
+                    const float32_t box_size = ch_h < cw ? ch_h : cw;
+                    const uint32_t bg_rgba = ch.checked && ch.active_color != 0    ? ch.active_color
+                                    : ch.pressed_now && ch.active_color != 0 ? ch.active_color
+                                    : ch.hot         && ch.hover_color != 0  ? ch.hover_color
+                                    :                                     ch.bg_color;
+                    {
+                        DrawBatch batch;
+                        batch.tex  = s->white_tex;
+                        batch.mode = 3;
+                        batch.material = ch.material;
+                        /* Default border: without an explicit border_color/border_width
+                         * the box would be invisible (fg==bg often 0).  So that a checkbox
+                         * is ALWAYS visible, it falls back to a discreet frame
+                         * (overridable via border_color/border_width in the prefab). */
+                        const uint32_t box_border = ch.border_color != 0 ? ch.border_color : 0x8899AACCU;
+                        const float32_t    box_bw     = ch.border_width > 0.0F ? ch.border_width : 1.5F;
+                        const uint32_t fg = rgba32_to_gl(bg_rgba,     alpha);
+                        const uint32_t bd = rgba32_to_gl(box_border,  alpha);
+                        push_quad_sdf(batch, cx, cy, box_size, box_size, fg, bd,
+                                      ch.corner_radius * sx, box_bw * sx);
+                        rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                        flush_batch(batch);
+                    }
+                    if (ch.checked) {
+                        /* Bigger tick (15% inset = 70% of box width) for an obvious
+                         * visual that survives small box sizes. Always white-ish so
+                         * it contrasts against the active_color bg. */
+                        const float32_t inset = box_size * 0.15F;
+                        DrawBatch tick;
+                        tick.tex  = s->white_tex;
+                        tick.mode = 3;
+                        const uint32_t tick_fill = rgba32_to_gl(0xFFFFFFFFU, alpha);
+                        push_quad_sdf(tick, cx + inset, cy + inset,
+                                      box_size - 2.0F * inset, box_size - 2.0F * inset,
+                                      tick_fill, 0,
+                                      ch.corner_radius * sx * 0.5F, 0);
+                        rotate_batch_verts(tick, 0, rot_cx, rot_cy, rot);
+                        flush_batch(tick);
+                    }
+                    /* Label to the right of the box, vertically centered. */
+                    if (!ch.text.empty() && s->font != nullptr) {
+                        const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                        AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                        if (lf != nullptr) {
+                            DrawBatch tb;
+                            tb.tex  = lf->atlas_tex;
+                            tb.mode = 2;
+                            const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
+                            const float32_t gap = 8.0F * sx;
+                            const float32_t text_cx = cx + box_size + gap;
+                            const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                            push_text_batch(tb, lf, ch.text.c_str(),
+                                            text_cx, text_cy, cw - box_size - gap, lcol, "left");
+                            rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
+                            flush_batch(tb);
+                        }
+                    }
+                    break;
+                }
+                case CHILD_DROPDOWN: {
+                    /* Button-like field with the current option label + "▼".  A click
+                     * cycles through the pipe-separated option list (see the input
+                     * loop).  Rendering: bg + label on the left, arrow on the right. */
+                    const uint32_t bg_rgba = ch.pressed_now && ch.active_color != 0 ? ch.active_color
+                                    : ch.hot         && ch.hover_color != 0  ? ch.hover_color
+                                    :                                     ch.bg_color;
+                    DrawBatch batch;
                     batch.tex  = s->white_tex;
                     batch.mode = 3;
                     batch.material = ch.material;
-                    const uint32_t fg = 0;   /* transparent — bg already painted */
+                    const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
                     const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
                     push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
-                                  ch.corner_radius * sx,
-                                  ch.border_width * sx);
-                }
-            } else if (ch.texture != 0) {
-                /* Textured panel/frame — alpha from texture (sprite mode).
-                 * V-flipped UV (v0=1, v1=0) — matches CHILD_SPRITE so that
-                 * asymmetric textures (creature images, icons) render with
-                 * the correct vertical orientation. stb_image returns top-down
-                 * rows; GL needs bottom-up. */
-                batch.tex  = ch.texture;
-                batch.mode = 1;
-                const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
-                push_quad(batch, cx, cy, cw, ch_h, 0, 1, 1, 0, col);
-            } else if (ch.corner_radius > 0.0F || ch.border_width > 0.0F
-                       || ch.bg_color != 0 || ch.border_color != 0
-                       || ch.material != nullptr) {
-                /* Rounded/bordered rect — SDF, optionally via a material's
-                 * custom fragment shader. */
-                batch.tex  = s->white_tex;
-                batch.mode = 3;
-                batch.material = ch.material;
-                const uint32_t fg = rgba32_to_gl(ch.bg_color, alpha);
-                const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-                push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
-                              ch.corner_radius * sx, ch.border_width * sx);
-            } else {
-                /* Legacy solid fill from .color (0xRRGGBB, no alpha). */
-                batch.tex  = s->white_tex;
-                batch.mode = 0;
-                const uint32_t col = color_with_alpha(ch.color, alpha);
-                push_quad(batch, cx, cy, cw, ch_h, 0, 0, 1, 1, col);
-            }
-            rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-            flush_batch(batch);
-            break;
-        }
-        case CHILD_BAR: {
-            /* Track (background) — rounded rect from bg_color/border. */
-            DrawBatch track;
-            track.tex  = s->white_tex;
-            track.mode = 3;
-            const uint32_t tg = rgba32_to_gl(ch.bg_color, alpha);
-            const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-            push_quad_sdf(track, cx, cy, cw, ch_h, tg, bd,
-                          ch.corner_radius * sx, ch.border_width * sx);
-            rotate_batch_verts(track, 0, rot_cx, rot_cy, rot);
-            flush_batch(track);
-
-            /* Fill — fraction value/max of the width, same rounding. */
-            float32_t frac = (ch.bar_max > 1e-6F) ? (ch.bar_value / ch.bar_max) : 0.0F;
-            if (frac < 0.0F) { frac = 0.0F; } if (frac > 1.0F) { frac = 1.0F; }
-            if (frac > 0.0F && ch.fill_color != 0) {
-                DrawBatch fill;
-                fill.tex  = s->white_tex;
-                fill.mode = 3;
-                const uint32_t fg = rgba32_to_gl(ch.fill_color, alpha);
-                const float32_t fw = cw * frac;
-                push_quad_sdf(fill, cx, cy, fw, ch_h, fg, 0,
-                              ch.corner_radius * sx, 0.0F);
-                rotate_batch_verts(fill, 0, rot_cx, rot_cy, rot);
-                flush_batch(fill);
-            }
-            break;
-        }
-        case CHILD_SLIDER: {
-            /* Slider: track + fill (range min..max → value) + handle knob.
-             * Skin variants:
-             *   • plain (default): SDF rounded rect track / fill / knob.
-             *   • track_texture:   colored fill first, then the ornate frame
-             *                      sprite stretched over the full rect.
-             *   • handle_texture:  knob rendered as a stretched sprite. */
-            const float32_t range = ch.bar_max - ch.slider_min;
-            float32_t frac  = (range > 1e-6F) ? (ch.bar_value - ch.slider_min) / range : 0.0F;
-            if (frac < 0.0F) { frac = 0.0F; } if (frac > 1.0F) { frac = 1.0F; }
-
-            /* ── Track background: two-phase when a track_texture is set:
-             *    1) fill (colored bar showing value/max) BEHIND the frame
-             *    2) frame sprite (ornate rounded panel) ON TOP
-             * Otherwise fall back to the SDF track + separate fill. */
-            if (ch.track_texture != 0) {
-                /* Inset the visible fill so it stays inside the frame's
-                 * inner opening — the artwork has ~6% padding on each side
-                 * horizontally and ~30% vertically before the transparent
-                 * hole starts. */
-                const float32_t fx_pad = cw * 0.06F;
-                const float32_t fy_pad = ch_h * 0.30F;
-                const float32_t track_x = cx + fx_pad;
-                const float32_t track_y = cy + fy_pad;
-                const float32_t track_w = cw - fx_pad * 2.0F;
-                const float32_t track_h = ch_h - fy_pad * 2.0F;
-                if (frac > 0.0F && ch.fill_color != 0) {
-                    DrawBatch fill;
-                    fill.tex  = s->white_tex;
-                    fill.mode = 3;
-                    const uint32_t fg = rgba32_to_gl(ch.fill_color, alpha);
-                    const float32_t fw = track_w * frac;
-                    push_quad_sdf(fill, track_x, track_y, fw, track_h, fg, 0,
-                                  ch.corner_radius * sx, 0.0F);
-                    rotate_batch_verts(fill, 0, rot_cx, rot_cy, rot);
-                    flush_batch(fill);
-                }
-                /* Ornate frame — sprite, v-flipped UVs (stb_image top-down). */
-                DrawBatch frame;
-                frame.tex  = ch.track_texture;
-                frame.mode = 1;
-                const uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
-                push_quad(frame, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
-                rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
-                flush_batch(frame);
-            } else {
-                DrawBatch track;
-                track.tex  = s->white_tex;
-                track.mode = 3;
-                const uint32_t tg = rgba32_to_gl(ch.bg_color, alpha);
-                const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-                push_quad_sdf(track, cx, cy, cw, ch_h, tg, bd,
-                              ch.corner_radius * sx, ch.border_width * sx);
-                rotate_batch_verts(track, 0, rot_cx, rot_cy, rot);
-                flush_batch(track);
-
-                if (frac > 0.0F && ch.fill_color != 0) {
-                    DrawBatch fill;
-                    fill.tex  = s->white_tex;
-                    fill.mode = 3;
-                    const uint32_t fg = rgba32_to_gl(ch.fill_color, alpha);
-                    const float32_t fw = cw * frac;
-                    push_quad_sdf(fill, cx, cy, fw, ch_h, fg, 0,
-                                  ch.corner_radius * sx, 0.0F);
-                    rotate_batch_verts(fill, 0, rot_cx, rot_cy, rot);
-                    flush_batch(fill);
-                }
-            }
-
-            /* ── Handle: sprite when handle_texture is set, else SDF knob.
-             * When a track_texture is used, constrain the knob's travel to
-             * the frame's inner opening so at value=min the knob sits at
-             * the LEFT diamond marker and at value=max at the RIGHT one,
-             * instead of half-hanging outside the ornate frame. */
-            const float32_t knob_h = ch_h * 1.6F;
-            const float32_t knob_w = ch_h * (ch.handle_texture != 0 ? 1.4F : 0.9F);
-            float32_t travel_x0 = cx;
-            float32_t travel_w  = cw;
-            if (ch.track_texture != 0) {
-                const float32_t fx_pad = cw * 0.06F;
-                travel_x0 = cx + fx_pad;
-                travel_w  = cw - fx_pad * 2.0F;
-            }
-            const float32_t knob_x = travel_x0 + travel_w * frac - knob_w * 0.5F;
-            const float32_t knob_y = cy + (ch_h - knob_h) * 0.5F;
-            if (ch.handle_texture != 0) {
-                /* Metal grip — neutral tint, keeps its natural silver. */
-                DrawBatch knob;
-                knob.tex  = ch.handle_texture;
-                knob.mode = 1;
-                const uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
-                push_quad(knob, knob_x, knob_y, knob_w, knob_h, 0, 1, 1, 0, tint);
-                rotate_batch_verts(knob, 0, rot_cx, rot_cy, rot);
-                flush_batch(knob);
-
-                /* Gem overlay — tinted with fill_color, brightens (and
-                 * grows slightly) during drag/hover to simulate a glow. */
-                if (ch.handle_gem_texture != 0) {
-                    uint32_t gem_rgb =
-                        ch.fill_color != 0 ? (ch.fill_color >> 8) : 0xFFFFFFU;
-                    const bool active = (ch.slider_dragging || ch.hot);
-                    if (active) {
-                        /* Mix 45 % toward white so the gem visibly lights
-                         * up but keeps its color identity. */
-                        uint32_t r = (gem_rgb >> 16) & 0xFF;
-                        uint32_t g = (gem_rgb >>  8) & 0xFF;
-                        uint32_t b = (gem_rgb      ) & 0xFF;
-                        r = r + (255 - r) * 45 / 100;
-                        g = g + (255 - g) * 45 / 100;
-                        b = b + (255 - b) * 45 / 100;
-                        gem_rgb = (r << 16) | (g << 8) | b;
-                    }
-                    const uint32_t gem_tint = color_with_alpha(gem_rgb, alpha);
-                    DrawBatch gem;
-                    gem.tex  = ch.handle_gem_texture;
-                    gem.mode = 1;
-                    /* Grow the gem quad ~8 % when active — cheap bloom
-                     * that reads as the gem "swelling" under the cursor. */
-                    const float32_t grow = active ? 1.08F : 1.0F;
-                    const float32_t gw = knob_w * grow;
-                    const float32_t gh = knob_h * grow;
-                    const float32_t gx = knob_x + (knob_w - gw) * 0.5F;
-                    const float32_t gy = knob_y + (knob_h - gh) * 0.5F;
-                    push_quad(gem, gx, gy, gw, gh, 0, 1, 1, 0, gem_tint);
-                    rotate_batch_verts(gem, 0, rot_cx, rot_cy, rot);
-                    flush_batch(gem);
-                }
-            } else {
-                const uint32_t knob_rgba = ch.slider_dragging && ch.active_color != 0 ? ch.active_color
-                                  : ch.hot              && ch.hover_color != 0  ? ch.hover_color
-                                  : (ch.fill_color != 0 ? ch.fill_color : 0xFFFFFFFFU);
-                const uint32_t kc = rgba32_to_gl(knob_rgba, alpha);
-                const uint32_t kb = rgba32_to_gl(ch.border_color != 0 ? ch.border_color : 0x00000080, alpha);
-                DrawBatch knob;
-                knob.tex  = s->white_tex;
-                knob.mode = 3;
-                push_quad_sdf(knob, knob_x, knob_y, knob_w, knob_h, kc, kb,
-                              (knob_w * 0.5F) * sx, 1.5F * sx);
-                rotate_batch_verts(knob, 0, rot_cx, rot_cy, rot);
-                flush_batch(knob);
-            }
-            break;
-        }
-        case CHILD_BUTTON: {
-            /* Pick bg based on widget state. */
-            const uint32_t bg_rgba = ch.pressed_now && ch.active_color != 0 ? ch.active_color
-                            : ch.hot         && ch.hover_color != 0  ? ch.hover_color
-                            :                                     ch.bg_color;
-            if (ch.texture != 0) {
-                /* Icon-button: textured sprite. The bg_rgba modulates the
-                 * texture as a tint (white = unmodified, hover/active gives
-                 * the press feedback without needing a second pass). */
-                DrawBatch batch;
-                batch.tex  = ch.texture;
-                batch.mode = 1;
-                const uint32_t tint = rgba32_to_gl(bg_rgba != 0 ? bg_rgba : 0xFFFFFFFFU, alpha);
-                /* V-flipped UV (v0=1, v1=0) — same as CHILD_SPRITE.
-                 * Without the flip, asymmetric icons render upside-down because
-                 * stb_image returns top-down rows while GL expects bottom-up.
-                 * `flip_h` mirrors horizontally so a single "left arrow" asset
-                 * can serve as both prev/next by only setting the flag. */
-                const float32_t bu0 = ch.flip_h ? 1.0F : 0.0F;
-                const float32_t bu1 = ch.flip_h ? 0.0F : 1.0F;
-                push_quad(batch, cx, cy, cw, ch_h, bu0, 1, bu1, 0, tint);
-                rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-                flush_batch(batch);
-                /* Optional border around the icon. */
-                if (ch.border_color != 0 && ch.border_width > 0.0F) {
-                    DrawBatch frame;
-                    frame.tex  = s->white_tex;
-                    frame.mode = 3;
-                    const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-                    push_quad_sdf(frame, cx, cy, cw, ch_h, 0, bd,
                                   ch.corner_radius * sx, ch.border_width * sx);
-                    rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
-                    flush_batch(frame);
-                }
-            } else if (ch.bg_texture != 0) {
-                /* Text-button with tileable stone bg (same field as rect):
-                 * pattern repeats every tile_size logical pixels so a
-                 * short button doesn't stretch the stone into blur.  An
-                 * SDF border on top gives a clean rounded frame around
-                 * the tile.  Hover/pressed tint the whole thing.
-                 *
-                 * If a frame_border_texture is also set, inset the bg by
-                 * frame_border_size on every side so the stone doesn't
-                 * peek past the rounded corners of the border tiling. */
-                const float32_t bg_inset = (ch.frame_border_texture != 0)
-                                     ? ch.frame_border_size * sx
-                                     : 0.0F;
-                const float32_t bg_x = cx + bg_inset;
-                const float32_t bg_y = cy + bg_inset;
-                float32_t bg_w = cw   - 2.0F * bg_inset;
-                float32_t bg_h = ch_h - 2.0F * bg_inset;
-                if (bg_w < 1.0F) { bg_w = 1.0F; }
-                if (bg_h < 1.0F) { bg_h = 1.0F; }
-                const float32_t wraps_x = (ch.tile_size > 0.0F)
-                                    ? (bg_w / (ch.tile_size * sx))
-                                    : 1.0F;
-                const float32_t wraps_y = (ch.tile_size > 0.0F)
-                                    ? (bg_h / (ch.tile_size * sy))
-                                    : 1.0F;
-                DrawBatch tile;
-                tile.tex  = ch.bg_texture;
-                tile.mode = 1;
-                const uint32_t tint_rgb =
-                    ch.pressed_now && ch.active_color != 0 ? (ch.active_color >> 8)
-                  : ch.hot         && ch.hover_color != 0  ? (ch.hover_color  >> 8)
-                                                       : 0xFFFFFFU;
-                const uint32_t tint = color_with_alpha(tint_rgb, alpha);
-                push_quad(tile, bg_x, bg_y, bg_w, bg_h,
-                          0.0F, wraps_y, wraps_x, 0.0F, tint);
-                rotate_batch_verts(tile, 0, rot_cx, rot_cy, rot);
-                flush_batch(tile);
-                if (ch.border_width > 0.0F && ch.border_color != 0) {
-                    DrawBatch fr;
-                    fr.tex  = s->white_tex;
-                    fr.mode = 3;
-                    const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-                    push_quad_sdf(fr, cx, cy, cw, ch_h, 0, bd,
-                                  ch.corner_radius * sx,
-                                  ch.border_width * sx);
-                    rotate_batch_verts(fr, 0, rot_cx, rot_cy, rot);
-                    flush_batch(fr);
-                }
-            } else if (ch.track_texture != 0) {
-                /* Text-button with ornate frame — same slot as slider skins.
-                 * The stretched frame carries the visual weight; hover /
-                 * pressed states show as a tint on the sprite (fill_color
-                 * fallback: warm gold if unset). */
-                DrawBatch frame;
-                frame.tex  = ch.track_texture;
-                frame.mode = 1;
-                const uint32_t tint_rgb =
-                    ch.pressed_now && ch.active_color != 0 ? (ch.active_color >> 8)
-                  : ch.hot         && ch.hover_color != 0  ? (ch.hover_color  >> 8)
-                                                       : 0xFFFFFFU;
-                const uint32_t tint = color_with_alpha(tint_rgb, alpha);
-                push_quad(frame, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
-                rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
-                flush_batch(frame);
-            } else {
-                /* Text-button: SDF rounded rect, label drawn below. */
-                DrawBatch batch;
-                batch.tex  = s->white_tex;
-                batch.mode = 3;
-                batch.material = ch.material;
-                const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
-                const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-                push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
-                              ch.corner_radius * sx, ch.border_width * sx);
-                rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-                flush_batch(batch);
-            }
-            /* Tileable frame border — one shared mini-tile placed around
-             * the perimeter as discrete rotated instances, so the ornament
-             * orientation follows the edge direction.  Corners get a
-             * quarter-circle arc of tiles rotating from the "top-edge
-             * orientation" to the next edge, so the ornament turns
-             * smoothly instead of butting against a hard 90° join. */
-            if (ch.frame_border_texture != 0 && ch.frame_border_size > 0.0F) {
-                float32_t fbs = ch.frame_border_size * sx;
-                /* Corner radius = fbs by default → produces one full tile
-                 * of arc, enough for a visible curved turn without eating
-                 * too much of a short button.  Straight edges start
-                 * inside the arc's tangent point. */
-                const float32_t R  = fbs;
-                float32_t pi_f = static_cast<float>(M_PI);
-                uint32_t tint = color_with_alpha(0xFFFFFFU, alpha);
-                DrawBatch b;
-                b.tex  = ch.frame_border_texture;
-                b.mode = 1;
-                /* Helper (lambda): push one square tile centered at
-                 * (px, py), rotated by `deg` degrees around its center. */
-                auto tile = [&](float px, float py, float deg) {
-                    size_t v0 = b.verts.size();
-                    push_quad(b, px - fbs * 0.5F, py - fbs * 0.5F,
-                              fbs, fbs, 0.0F, 1.0F, 1.0F, 0.0F, tint);
-                    if (deg != 0.0F) { rotate_batch_verts(b, v0, px, py, deg); }
-                };
-                /* Straight-edge tile counts (excluding the corner arcs).
-                 * ceil, not floor — that guarantees step_x/step_y ≤ fbs
-                 * and the tiles overlap slightly instead of leaving gaps
-                 * when the edge length does not divide evenly (e.g.
-                 * straight_x=88 / fbs=6 → step=6.286 with floor → 0.29 px
-                 * gap per edge; with ceil step=5.87 → 0.13 px overlap). */
-                const float32_t straight_x = cw   - 2.0F * R;
-                const float32_t straight_y = ch_h - 2.0F * R;
-                int32_t nx = straight_x > 0.0F ? static_cast<int>(ceilf(straight_x / fbs)) : 0;
-                int32_t ny = straight_y > 0.0F ? static_cast<int>(ceilf(straight_y / fbs)) : 0;
-                if (nx < 1) { nx = 1; }
-                if (ny < 1) { ny = 1; }
-                const float32_t step_x = nx > 0 ? straight_x / static_cast<float>(nx) : fbs;
-                const float32_t step_y = ny > 0 ? straight_y / static_cast<float>(ny) : fbs;
-                /* Top edge — natural orientation. */
-                for (int32_t i = 0; i < nx; ++i) {
-                    const float32_t tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
-                    tile(tx, cy + fbs * 0.5F, 0.0F);
-                }
-                /* Bottom edge — rotated 180° so ornament faces outward. */
-                for (int32_t i = 0; i < nx; ++i) {
-                    const float32_t tx = cx + R + (static_cast<float>(i) + 0.5F) * step_x;
-                    tile(tx, cy + ch_h - fbs * 0.5F, 180.0F);
-                }
-                /* Left edge — rotated 270° (-90°): ornament runs down the side. */
-                for (int32_t i = 0; i < ny; ++i) {
-                    const float32_t ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
-                    tile(cx + fbs * 0.5F, ty, 270.0F);
-                }
-                /* Right edge — rotated 90°. */
-                for (int32_t i = 0; i < ny; ++i) {
-                    const float32_t ty = cy + R + (static_cast<float>(i) + 0.5F) * step_y;
-                    tile(cx + cw - fbs * 0.5F, ty, 90.0F);
-                }
-                /* Four corner arcs — N tiles each, rotating 90°/N per step.
-                 * Tile CENTERS follow an arc of radius (R - fbs/2), not R,
-                 * so they stay on the same fbs/2-inset locus as the
-                 * straight-edge tile centers.  Using R itself put the
-                 * centers on the button's outer corner, making half a
-                 * tile stick out (see user screenshot). */
-                float32_t arc_r   = R - fbs * 0.5F;
-                if (arc_r < 0.0F) { arc_r = 0.0F; }
-                int32_t   corner_n = static_cast<int>(ceilf((pi_f * 0.5F * (arc_r + fbs * 0.5F)) / fbs));
-                if (corner_n < 3) { corner_n = 3; }
-                struct Corner { float32_t ax, ay, base_theta, base_deg; };
-                /* Order: top-left, top-right, bottom-right, bottom-left.
-                 * base_theta = angle of the FIRST tile from arc center;
-                 * base_deg   = tile rotation at that position (the tile at
-                 * top-left starts as a "left-edge" tile, ends as a "top-edge"
-                 * tile, so it rotates from 270° down to 0°). */
-                Corner corners[4] = {
-                    { cx + R,          cy + R,          pi_f,           270.0F },
-                    { cx + cw - R,     cy + R,          -pi_f * 0.5F,     0.0F },
-                    { cx + cw - R,     cy + ch_h - R,   0.0F,            90.0F },
-                    { cx + R,          cy + ch_h - R,   pi_f * 0.5F,    180.0F },
-                };
-                for (const auto& c : corners) {
-                    for (int32_t k = 0; k < corner_n; ++k) {
-                        const float32_t t   = (static_cast<float>(k) + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
-                        const float32_t th  = c.base_theta + t * (pi_f * 0.5F);
-                        const float32_t px  = c.ax + arc_r * cosf(th);
-                        const float32_t py  = c.ay + arc_r * sinf(th);
-                        const float32_t deg = c.base_deg + t * 90.0F;
-                        tile(px, py, deg);
+                    rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                    flush_batch(batch);
+                    if (s->font != nullptr) {
+                        /* Aktuelle Option ermitteln. */
+                        std::string current;
+                        if (!ch.options.empty()) {
+                            int32_t idx = 0;
+                            size_t start = 0;
+                            for (size_t p = 0; p <= ch.options.size(); ++p) {
+                                if (p == ch.options.size() || ch.options[p] == '|') {
+                                    if (idx == ch.selected_index) {
+                                        current = ch.options.substr(start, p - start);
+                                        break;
+                                    }
+                                    idx++;
+                                    start = p + 1;
+                                }
+                            }
+                        }
+                        const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                        AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                        if (lf != nullptr) {
+                            DrawBatch tb;
+                            tb.tex  = lf->atlas_tex;
+                            tb.mode = 2;
+                            const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
+                            const float32_t pad_l = 8.0F * sx;
+                            const float32_t text_cx = cx + pad_l;
+                            const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                            push_text_batch(tb, lf, current.c_str(),
+                                            text_cx, text_cy, cw - 24.0F * sx, lcol, "left");
+                            rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
+                            flush_batch(tb);
+                            /* Arrow on the right — a small downward-pointing triangle
+                             * instead of the letter "v".  3 vertices as a batch of their own
+                             * (mode 0 = solid white texture).                        */
+                            {
+                                DrawBatch ab;
+                                ab.tex  = s->white_tex;
+                                ab.mode = 0;
+                                const float32_t arrow_w = 8.0F * sx;
+                                const float32_t arrow_h = 5.0F * sx;
+                                const float32_t arrow_cx = cx + cw - 12.0F * sx;
+                                const float32_t arrow_cy = cy + ch_h * 0.5F;
+                                PrefabVertex vl{ arrow_cx - arrow_w * 0.5F, arrow_cy - arrow_h * 0.5F,
+                                                 0, 0, lcol, 0,0,0,0,0 };
+                                PrefabVertex vr{ arrow_cx + arrow_w * 0.5F, arrow_cy - arrow_h * 0.5F,
+                                                 1, 0, lcol, 0,0,0,0,0 };
+                                PrefabVertex vb{ arrow_cx,                  arrow_cy + arrow_h * 0.5F,
+                                                 0.5F, 1, lcol, 0,0,0,0,0 };
+                                ab.verts.push_back(vl);
+                                ab.verts.push_back(vr);
+                                ab.verts.push_back(vb);
+                                rotate_batch_verts(ab, 0, rot_cx, rot_cy, rot);
+                                flush_batch(ab);
+                            }
+                        }
                     }
+                    /* spec/44_6 §5h: horizontal bar for the scrolled payload chain —
+                     * track + thumb at the bottom edge of the ROW above the payload zone.  Only
+                     * if there really is something to scroll (a bar without overhang is a
+                     * claim — the same rule as for the text box bar). */
+                    if (ch.payload_scroll && ch.payload_pitch > 0.0F && inst->def != nullptr) {
+                        const float32_t viewport = inst->def->width - ch.payload_start;
+                        if (viewport > 0.0F && ch.payload_span > viewport + 0.5F) {
+                            const float32_t sb_h    = 6.0F * sy;
+                            const float32_t sb_y    = oy + (inst->def->height - 7.0F) * sy;
+                            const float32_t track_x = ox + ch.payload_start * sx;
+                            const float32_t track_w = viewport * sx;
+                            { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
+                              push_quad(tk, track_x, sb_y, track_w, sb_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
+                              rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
+                            float32_t thumb_w = track_w * (viewport / ch.payload_span);
+                            if (thumb_w < 16.0F * sx) { thumb_w = 16.0F * sx; }
+                            const float32_t max_off = ch.payload_span - viewport;
+                            const float32_t frac    = max_off > 0.0F ? ch.payload_scroll_x / max_off : 0.0F;
+                            const float32_t thumb_x = track_x + (track_w - thumb_w) * frac;
+                            DrawBatch th; th.tex = s->white_tex; th.mode = 0;
+                            push_quad(th, thumb_x, sb_y, thumb_w, sb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
+                            rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
+                        }
+                    }
+                    break;
                 }
-                rotate_batch_verts(b, 0, rot_cx, rot_cy, rot);
-                flush_batch(b);
-            }
-            /* Caption centered (skipped for icon-only buttons with empty text).
-             * Reads ch.text so the AIML side can re-label a button via set_text. */
-            if (!ch.text.empty() && s->font != nullptr) {
-                const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
-                if (lf != nullptr) {
+                case CHILD_RADIO: {
+                    /* Circular indicator on the left + label on the right (like CHILD_CHECKBOX
+                     * without the texture branch).  corner_radius is forced to half the box size
+                     * so that the look is always round, regardless of the YAML. */
+                    const float32_t box_size = ch_h < cw ? ch_h : cw;
+                    const uint32_t bg_rgba = ch.checked && ch.active_color != 0    ? ch.active_color
+                                    : ch.pressed_now && ch.active_color != 0 ? ch.active_color
+                                    : ch.hot         && ch.hover_color != 0  ? ch.hover_color
+                                    :                                     ch.bg_color;
+                    const float32_t radius = box_size * 0.5F;
+                    {
+                        DrawBatch batch;
+                        batch.tex  = s->white_tex;
+                        batch.mode = 3;
+                        const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
+                        const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
+                        push_quad_sdf(batch, cx, cy, box_size, box_size, fg, bd,
+                                      radius, ch.border_width * sx);
+                        rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
+                        flush_batch(batch);
+                    }
+                    if (ch.checked) {
+                        const float32_t inset = box_size * 0.25F;
+                        DrawBatch dot;
+                        dot.tex  = s->white_tex;
+                        dot.mode = 3;
+                        const uint32_t dot_fill = rgba32_to_gl(0xFFFFFFFFU, alpha);
+                        push_quad_sdf(dot, cx + inset, cy + inset,
+                                      box_size - 2.0F * inset, box_size - 2.0F * inset,
+                                      dot_fill, 0, radius * 0.5F, 0);
+                        rotate_batch_verts(dot, 0, rot_cx, rot_cy, rot);
+                        flush_batch(dot);
+                    }
+                    if (!ch.text.empty() && s->font != nullptr) {
+                        const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                        AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
+                        if (lf != nullptr) {
+                            DrawBatch tb;
+                            tb.tex  = lf->atlas_tex;
+                            tb.mode = 2;
+                            const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
+                            const float32_t gap = 8.0F * sx;
+                            const float32_t text_cx = cx + box_size + gap;
+                            const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
+                            push_text_batch(tb, lf, ch.text.c_str(),
+                                            text_cx, text_cy, cw - box_size - gap, lcol, "left");
+                            rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
+                            flush_batch(tb);
+                        }
+                    }
+                    break;
+                }
+                case CHILD_LABEL: {
+                    if (ch.text.empty() || s->font == nullptr) { break; }
+                    /* Select font for this label's font_size (cached per size). */
+                    const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                    AimlUIFont* lf = (target_size > 0.0F)
+                                     ? font_for_size_named(s, ch.font_name, target_size)
+                                     : s->font;
+                    if (lf == nullptr) { break; }
+                    /* Auto-fit: in a "short" box (title height ≈ one line) a
+                     * long text would wrap and run out of the frame.  Instead of wrapping,
+                     * shrink the font so that the (unwrapped) text fits into the
+                     * width.  Only for short boxes WITHOUT an explicit line break —
+                     * multi-line labels (ability text, valign:top, tall box) stay.
+                     *
+                     * IMPORTANT: shrink iteratively with a safety margin.  A one-off
+                     * fit_size = target*(fit_w/tw) only ESTIMATES the width — after
+                     * re-baking at the smaller size the (integer) glyph
+                     * width may round slightly above fit_w, so that the text DOES wrap onto 2 lines
+                     * and slides out of the title box.  Therefore: measure → shrink
+                     * (with a 4 % margin) → measure again, until it safely fits on ONE line. */
+                    if (target_size > 0.0F && ch.height > 0.0F &&
+                        ch.text.find('\n') == std::string::npos &&
+                        ch.text.find('|') == std::string::npos) {
+                        const float32_t fit_w = ch.width > 0.0F ? ch.width * sx
+                                                      : (inst->def != nullptr ? inst->def->width * sx : 0.0F);
+                        const float32_t box_h = ch.height * sx;
+                        if (fit_w > 0.0F && box_h < 1.8F * lf->line_height) {
+                            const float32_t min_size = target_size * 0.4F;
+                            float32_t cur_size = target_size;
+                            AimlUIFont* fitf = lf;
+                            for (int32_t fit_it = 0; fit_it < 6; ++fit_it) {
+                                const float32_t tw = text_width_font(fitf, ch.text.c_str());
+                                if (tw <= fit_w) { break; }               /* fits on one line */
+                                cur_size = cur_size * (fit_w / tw) * 0.96F;  /* margin against rounding */
+                                if (cur_size < min_size) { cur_size = min_size; }
+                                AimlUIFont* const nf = font_for_size(s, cur_size);
+                                if (nf == nullptr) { break; }
+                                fitf = nf;
+                                if (cur_size <= min_size) { break; }      /* Untergrenze erreicht */
+                            }
+                            lf = fitf;
+                        }
+                    }
                     DrawBatch batch;
-                    batch.tex  = lf->atlas_tex;
-                    batch.mode = 2;
+                    batch.tex = lf->atlas_tex;
+                    batch.mode = 2; /* font atlas */
+                    /* Consistent with all other UI widgets: read .color as 0xRRGGBBAA
+                     * via rgba32_to_gl. The legacy 0xRRGGBB interpretation would
+                     * shift channels and disagree with button/checkbox labels. */
                     const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    const float32_t text_cx = cx + cw * 0.5F;
-                    const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
-                    /* Optional outline halo — same 8-tap ring used for
-                     * CHILD_LABEL, ported so text buttons can get a coloured
-                     * glow (e.g. light blue) around the caption.  Only runs
-                     * if outline_px > 0 AND outline_color has an alpha. */
+                    /* anchor + valign from the def (PrefabChild is only a render snapshot;
+                     * layout hints live in PrefabChildDef). */
+                    const char* anchor = "left";
+                    const char* valign = "";
+                    auto it = inst->child_index.find(ch.name);
+                    if (it != inst->child_index.end() && inst->def != nullptr) {
+                        const int32_t idx = it->second;
+                        if (idx >= 0 && idx < static_cast<int>(inst->def->children.size())) {
+                            anchor = inst->def->children[idx].anchor.c_str();
+                            valign = inst->def->children[idx].valign.c_str();
+                        }
+                    }
+                    /* Vertical position: an explicit valign (top/center/bottom) overrides
+                     * the default.  Default = center if height>0, otherwise top
+                     * (baseline at cy + ascent via push_text_batch).
+                     * For multi-line "bottom" / "top" → take the text block height into account. */
+                    float32_t text_cy{};
+                    if (valign != nullptr && strcmp(valign, "top") == 0) {
+                        text_cy = cy;
+                    } else if (valign != nullptr && strcmp(valign, "bottom") == 0) {
+                        const float32_t box_h = (ch.height > 0.0F) ? ch.height * sx : static_cast<float>(lf->line_height);
+                        auto lines = wrap_text_lines(lf, ch.text.c_str(),
+                                                     ch.width > 0.0F ? ch.width * sx : inst->def->width * sx);
+                        const float32_t block_h = static_cast<float>(lines.size()) * lf->line_height;
+                        text_cy = cy + (box_h - block_h);
+                    } else {
+                        /* Default centred (or top if height==0) — as before. */
+                        text_cy = (ch.height > 0.0F)
+                                      ? cy + (ch.height * sx - lf->line_height) * 0.5F
+                                      : cy;
+                    }
+                    /* With anchor="center"/"right", push_text_batch expects cx
+                     * to be the centre or right-edge reference point (see the x formula
+                     * there: cx - tw*0.5f / cx - tw).  For labels, however, we have the
+                     * LEFT edge as cx — shift according to the anchor. */
+                    const float32_t text_w = ch.width > 0.0F ? ch.width * sx : inst->def->width * sx;
+                    float32_t text_cx = cx;
+                    if (anchor != nullptr && strcmp(anchor, "center") == 0) {
+                        text_cx = cx + text_w * 0.5F;
+                    } else if (anchor != nullptr && strcmp(anchor, "right") == 0) {
+                        text_cx = cx + text_w;
+                    } else {
+                        // No other case.
+                    }
+                    /* Optional outline pass — before the main text is drawn.
+                     * 8-sample ring at ±outline_px in outline_color, then the text on top.
+                     * Prevents white numbers from disappearing on light icons
+                     * (e.g. a count label on light mana). */
                     if (ch.outline_px > 0.0F && ((ch.outline_color & 0xFFU) != 0)) {
                         const uint32_t ocol = rgba32_to_gl(ch.outline_color, alpha);
                         float32_t d = ch.outline_px * sx;
@@ -2865,1107 +3894,86 @@ static void render_instance(AimlPrefabInstance* inst) {
                             push_text_batch(batch, lf, ch.text.c_str(),
                                             text_cx + offs[oi][0],
                                             text_cy + offs[oi][1],
-                                            cw, ocol, "center");
+                                            text_w, ocol, anchor);
                         }
                     }
                     push_text_batch(batch, lf, ch.text.c_str(),
-                                    text_cx, text_cy, cw, col, "center");
+                                   text_cx, text_cy, text_w, col, anchor);
                     rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
                     flush_batch(batch);
+                    break;
+                }
                 }
             }
-            break;
-        }
-        case CHILD_TEXT_INPUT: {
-            /* Background uses active_color when focused (otherwise bg_color). */
-            const uint32_t bg_rgba = ch.focused && ch.active_color != 0 ? ch.active_color : ch.bg_color;
-            {
-                DrawBatch batch;
-                batch.tex  = s->white_tex;
-                batch.mode = 3;
-                batch.material = ch.material;
-                const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
-                const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-                push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
-                              ch.corner_radius * sx, ch.border_width * sx);
-                rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-                flush_batch(batch);
-            }
-            /* Displayed text: hide chars when secret.  Single line with
-             * horizontal caret-follow scrolling — long text stays visible and
-             * is clipped (GL scissor) to the field's inner box. */
-            if (s->font != nullptr) {
-                std::string display = ch.is_secret
-                                        ? std::string(ch.text.size(), '*')
-                                        : ch.text;
-                const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
-                if (lf != nullptr) {
-                    const float32_t padding    = 8.0F * sx;
-                    const float32_t inner_w    = cw - 2.0F * padding;
-                    const float32_t text_start = cx + padding;
-                    const float32_t line_h     = lf->line_height;
-                    const int32_t dlen = static_cast<int32_t>(display.size());
-                    const size_t cpos0 = static_cast<size_t>(ch.cursor_pos) <= display.size() ? static_cast<size_t>(ch.cursor_pos) : display.size();
-                    const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    /* A field taller than ~1.8 lines is MULTI-LINE (wrap + vertical
-                     * caret-follow scroll); otherwise SINGLE-LINE (horizontal
-                     * caret-follow scroll).  Both clip to the inner box. */
-                    const bool multiline = ch_h >= 1.8F * line_h;
-                    ch.ti_multiline = multiline;   /* read by the input pass */
 
-                    const GLboolean prev_sc = glIsEnabled(GL_SCISSOR_TEST);
-                    GLint prev_box[4] = {0,0,0,0};
+            /* Nested child instances — inherit this instance's world transform.
+             * If this instance is a clip/scroll container, scissor to its world
+             * bounds and shift children by the scroll offset (local px). */
+            if (!inst->child_instances.empty()) {
+                const float32_t s_ox = g_render_off_x;
+                const float32_t s_oy = g_render_off_y;
+                const float32_t s_sx = g_render_scale_x;
+                const float32_t s_sy = g_render_scale_y;
+
+                const bool clipping = inst->clip_children;
+                GLboolean prev_scissor = GL_FALSE;
+                GLint prev_box[4] = {0,0,0,0};
+                if (clipping) {
+                    prev_scissor = glIsEnabled(GL_SCISSOR_TEST);
                     glGetIntegerv(GL_SCISSOR_BOX, prev_box);
-                    const int32_t sxp = static_cast<int>(ceilf(text_start));
-                    const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h)));
-                    int32_t swp = static_cast<int>(floorf(inner_w));
-                    int32_t shp = static_cast<int>(floorf(ch_h));
-                    if (swp < 0) { swp = 0; }
-                    if (shp < 0) { shp = 0; }
+                    const float32_t cw = inst->def->width * wsx;
+                    const float32_t ch = inst->def->height * wsy;
+                    /* GL scissor origin is bottom-left; our coords are top-left.
+                     * Round the box INWARD (ceil position, floor size) so sub-pixel
+                     * widths/heights never leave a one-pixel gap where content can
+                     * leak beyond the visible panel. */
+                    const int32_t sxp = static_cast<int>(ceilf(wox));
+                    const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (woy + ch)));
+                    int32_t swp = static_cast<int>(floorf(cw));
+                    int32_t shp = static_cast<int>(floorf(ch));
+                    if (swp < 0) { swp = 0; } if (shp < 0) { shp = 0; }
                     glEnable(GL_SCISSOR_TEST);
                     glScissor(sxp, syp, swp, shp);
-
-                    if (!multiline) {
-                        const float32_t caret_off = text_width_font(lf, display.substr(0, cpos0).c_str());
-                        if (!ch.focused) {
-                            ch.text_scroll_x = 0.0F;
-                        } else {
-                            if (caret_off - ch.text_scroll_x > inner_w) { ch.text_scroll_x = caret_off - inner_w; }
-                            if (caret_off - ch.text_scroll_x < 0.0F)    { ch.text_scroll_x = caret_off; }
-                            if (ch.text_scroll_x < 0.0F)                { ch.text_scroll_x = 0.0F; }
-                        }
-                        const float32_t tsx = ch.text_scroll_x;
-                        ch.caret_byte.clear();
-                        ch.caret_x.clear();
-                        ch.caret_byte.push_back(0);
-                        ch.caret_x.push_back(text_start - tsx);
-                        int32_t bpos = 0;
-                        while (bpos < static_cast<int32_t>(ch.text.size())) {
-                            bpos = utf8_next(ch.text, bpos);
-                            const int32_t db = bpos < dlen ? bpos : dlen;
-                            const float32_t w = text_width_font(lf, display.substr(0, static_cast<size_t>(db)).c_str());
-                            ch.caret_byte.push_back(bpos);
-                            ch.caret_x.push_back(text_start + w - tsx);
-                        }
-                        if (ch.focused && ch.sel_anchor != ch.cursor_pos) {
-                            int32_t lo = ch.sel_anchor < ch.cursor_pos ? ch.sel_anchor : ch.cursor_pos;
-                            int32_t hi = ch.sel_anchor < ch.cursor_pos ? ch.cursor_pos : ch.sel_anchor;
-                            if (lo < 0) { lo = 0; }
-                            if (hi > dlen) { hi = dlen; }
-                            if (lo > dlen) { lo = dlen; }
-                            const float32_t xlo = text_start - tsx + text_width_font(lf, display.substr(0, static_cast<size_t>(lo)).c_str());
-                            const float32_t xhi = text_start - tsx + text_width_font(lf, display.substr(0, static_cast<size_t>(hi)).c_str());
-                            const float32_t sel_h = line_h;
-                            const float32_t hy = cy + (ch_h - sel_h) * 0.5F;
-                            DrawBatch hb; hb.tex = s->white_tex; hb.mode = 0;
-                            const uint32_t hc = rgba32_to_gl(0x3A5FA0FF, alpha);
-                            push_quad(hb, xlo, hy, xhi - xlo, sel_h, 0,0,1,1, hc);
-                            rotate_batch_verts(hb, 0, rot_cx, rot_cy, rot);
-                            flush_batch(hb);
-                        }
-                        if (!display.empty()) {
-                            DrawBatch batch; batch.tex = lf->atlas_tex; batch.mode = 2;
-                            const float32_t text_cy = cy + (ch_h - line_h) * 0.5F;
-                            push_text_batch(batch, lf, display.c_str(),
-                                            text_start - tsx, text_cy, 1.0e9F, col, "left");
-                            rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-                            flush_batch(batch);
-                        }
-                        if (ch.focused) {
-                            const float32_t bx = text_start - tsx + caret_off;
-                            const float32_t by = cy + (ch_h - line_h) * 0.5F;
-                            DrawBatch cbatch; cbatch.tex = s->white_tex; cbatch.mode = 0;
-                            push_quad(cbatch, bx, by, 1.5F * sx, line_h, 0,0,1,1, col);
-                            rotate_batch_verts(cbatch, 0, rot_cx, rot_cy, rot);
-                            flush_batch(cbatch);
-                        }
-                    } else {
-                        /* Multi-line: wrap at inner_w, top-aligned, vertical scroll
-                         * follows the caret line.  The whole wrapped text is drawn
-                         * shifted up by scroll_line*line_h; the scissor windows it. */
-                        const float32_t vpad = 4.0F * sx;
-                        int32_t visible_lines = static_cast<int>(floorf((ch_h - 2.0F * vpad) / line_h));
-                        if (visible_lines < 1) { visible_lines = 1; }
-                        /* ONE wrap computation for everything: drawing, cursor and
-                         * click map.  Previously the PREFIX alone was wrapped
-                         * for the cursor (`display.substr(0, cpos0)`) — a
-                         * prefix wraps differently from the same text with the rest
-                         * behind it, so the cursor stood on a different line
-                         * and column from the character it belongs to.  Together
-                         * with the missing gutter width (below) that produced the
-                         * cursor "hopping wildly back and forth". */
-                        std::vector<std::pair<int32_t,int32_t>> cspans;
-                        std::vector<std::string> clines =
-                            wrap_text_lines(lf, display.c_str(), ch.wrap ? inner_w : 0.0F, &cspans);
-                        /* What the key pass needs to do the same computation
-                         * (spec/44_6 §5f): font, width, window height. */
-                        ch.tb_font    = lf;
-                        ch.tb_inner_w = inner_w;
-                        ch.tb_visible = visible_lines;
-                        ch.tb_total   = static_cast<int32_t>(clines.size());
-                        /* Width of the number column.  It depends on the LINE COUNT
-                         * ("9 " vs "16 ") and therefore changes while typing —
-                         * whoever leaves it out at the cursor makes it jump. */
-                        float32_t cgut = 0.0F;
-                        if (ch.gutter) {
-                            int32_t src_total = 1;
-                            for (char dc : display) { if (dc == '\n') { ++src_total; } }
-                            char wbuf[16]{};
-                            snprintf(wbuf, sizeof(wbuf), "%d ", src_total);
-                            cgut = text_width_font(lf, wbuf) + 8.0F * sx;
-                        }
-                        /* Cursor stops per line, RELATIVE to the start of the text — one
-                         * source for the cursor position and the click mapping. */
-                        std::vector<float>   all_cx;
-                        std::vector<int32_t> all_cb;
-                        std::vector<int32_t> all_rows;
-                        const bool map_ok = (display == ch.text);
-                        if (map_ok) {
-                            for (size_t li = 0; li < clines.size(); ++li) {
-                                all_rows.push_back(static_cast<int32_t>(all_cx.size()));
-                                const int32_t sb = (li < cspans.size()) ? cspans[li].first  : 0;
-                                const int32_t se = (li < cspans.size()) ? cspans[li].second : 0;
-                                tb_build_caret_stops(lf, ch.text, sb, se, clines[li],
-                                                     0.0F, all_cx, all_cb);
-                            }
-                            all_rows.push_back(static_cast<int32_t>(all_cx.size()));
-                        }
-                        int32_t   caret_line = 0;
-                        float32_t caret_lx   = 0.0F;
-                        if (map_ok && !all_cx.empty()) {
-                            size_t best = 0;
-                            for (size_t k = 0; k < all_cb.size(); ++k) {
-                                if (all_cb[k] <= cpos0) { best = k; }
-                            }
-                            caret_lx = all_cx[best];
-                            for (size_t r = 0; r + 1 < all_rows.size(); ++r) {
-                                if (static_cast<int32_t>(best) >= all_rows[r]) { caret_line = static_cast<int>(r); }
-                            }
-                        } else {
-                            /* secret mode: the drawn dots say nothing
-                             * about the bytes — then the old approximation. */
-                            std::vector<std::string> pre_lines =
-                                wrap_text_lines(lf, display.substr(0, cpos0).c_str(), inner_w);
-                            caret_line = pre_lines.empty() ? 0 : static_cast<int>(pre_lines.size()) - 1;
-                            caret_lx   = pre_lines.empty() ? 0.0F
-                                         : text_width_font(lf, pre_lines.back().c_str());
-                        }
-                        int32_t scroll_line = static_cast<int>(ch.text_scroll_y);
-                        /* Follow the cursor if it has MOVED (typing,
-                         * arrow keys) — otherwise stay where the reader
-                         * scrolled to.  Previously every frame pulled back to the
-                         * cursor and an unfocused field
-                         * jumped to line 0: both made the scrollbar
-                         * ineffective (reported 2026-10-22). */
-                        if (ch.cursor_pos != ch.ti_caret_seen) {
-                            ch.ti_caret_seen = ch.cursor_pos;
-                            ch.ti_free_scroll = false;
-                        }
-                        if (!ch.ti_free_scroll && ch.focused) {
-                            if (caret_line < scroll_line) { scroll_line = caret_line; }
-                            if (caret_line >= scroll_line + visible_lines) { scroll_line = caret_line - visible_lines + 1; }
-                        }
-                        int32_t max_line = static_cast<int>(clines.size()) - visible_lines;
-                        if (max_line < 0) { max_line = 0; }
-                        if (scroll_line > max_line) { scroll_line = max_line; }
-                        if (scroll_line < 0) { scroll_line = 0; }
-                        ch.text_scroll_y = static_cast<float>(scroll_line);
-                        /* spec/44_6: click positioning in the MULTI-LINE field.
-                         * Until 2026-10-15 there was exactly ONE stop here (byte 0): every
-                         * click jumped to the start of the document.  Now the visible
-                         * window of the same map the cursor comes from —
-                         * with the gutter width in the starting point. */
-                        ch.caret_byte.clear();
-                        ch.caret_x.clear();
-                        ch.caret_byte.push_back(0);
-                        ch.caret_x.push_back(text_start);
-                        ch.tb_caret_x.clear();
-                        ch.tb_caret_byte.clear();
-                        ch.tb_row_start.clear();
-                        ch.tb_row_y.clear();
-                        ch.tb_row_h = line_h;
-                        if (map_ok && !all_rows.empty()) {
-                            float32_t crow_y = cy + vpad;
-                            for (int32_t li = scroll_line;
-                                 li < scroll_line + visible_lines && li + 1 < static_cast<int>(all_rows.size()); ++li) {
-                                ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
-                                ch.tb_row_y.push_back(crow_y);
-                                for (int32_t k = all_rows[static_cast<size_t>(li)]; k < all_rows[static_cast<size_t>(li) + 1]; ++k) {
-                                    ch.tb_caret_x.push_back(text_start + cgut + all_cx[static_cast<size_t>(k)]);
-                                    ch.tb_caret_byte.push_back(all_cb[static_cast<size_t>(k)]);
-                                }
-                                crow_y += line_h;
-                            }
-                            ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
-                        }
-                        if (!display.empty()) {
-                            const float32_t top_y = cy + vpad - static_cast<float>(scroll_line) * line_h;
-                            if (!ch.gutter && ch.color_runs.empty()) {
-                                DrawBatch batch; batch.tex = lf->atlas_tex; batch.mode = 2;
-                                push_text_batch(batch, lf, display.c_str(),
-                                                text_start, top_y, inner_w, col, "left");
-                                rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-                                flush_batch(batch);
-                            } else {
-                                /* spec/44_6 §5g: gutter and/or colour runs — line
-                                 * by line, because both apply per line or per
-                                 * byte section.  Because wrap_text_lines keeps
-                                 * whitespace literally, a rendered
-                                 * line is a clean excerpt of the source — the
-                                 * mapping run→line is thus a pure
-                                 * intersection, without a second way of counting. */
-                                /* THE SAME wrap computation and gutter width as
-                                 * above (cursor + click map).  There used to be a
-                                 * second copy here — and exactly such copies drifted
-                                 * apart as soon as one of them had to take
-                                 * a little more into account. */
-                                const std::vector<std::pair<int32_t,int32_t>>& spans = cspans;
-                                const std::vector<std::string>& dl = clines;
-                                const float32_t gut_w = cgut;
-                                const float32_t tx0 = text_start + gut_w;
-                                int32_t src_line = 1;
-                                for (size_t li = 0; li < dl.size(); ++li) {
-                                    const float32_t ly = top_y + static_cast<float>(li) * line_h;
-                                    const int32_t sb = spans[li].first;
-                                    /* Numbers count SOURCE lines: a wrapped
-                                     * line keeps its number (spec/44_6 §5g). */
-                                    const bool starts_src = (sb == 0) ||
-                                        (sb > 0 && static_cast<size_t>(sb) <= display.size() &&
-                                         display[static_cast<size_t>(sb) - 1] == '\n');
-                                    if (starts_src && li > 0) { ++src_line; }
-                                    if (ch.gutter && starts_src) {
-                                        char nbuf[16]{};
-                                        snprintf(nbuf, sizeof(nbuf), "%d", src_line);
-                                        const float32_t nw = text_width_font(lf, nbuf);
-                                        DrawBatch gb; gb.tex = lf->atlas_tex; gb.mode = 2;
-                                        push_text_batch(gb, lf, nbuf,
-                                                        text_start + gut_w - 8.0F * sx - nw,
-                                                        ly, 1.0e9F, rgba32_to_gl(0x667788FF, alpha), "left");
-                                        rotate_batch_verts(gb, 0, rot_cx, rot_cy, rot);
-                                        flush_batch(gb);
-                                    }
-                                    const std::string& ln = dl[li];
-                                    if (ln.empty()) { continue; }
-                                    if (ch.color_runs.empty()) {
-                                        DrawBatch tb; tb.tex = lf->atlas_tex; tb.mode = 2;
-                                        push_text_batch(tb, lf, ln.c_str(), tx0, ly, 1.0e9F, col, "left");
-                                        rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
-                                        flush_batch(tb);
-                                        continue;
-                                    }
-                                    /* Determine the colour per byte (later runs
-                                     * win), then draw same-coloured neighbours in one
-                                     * go. */
-                                    const size_t n = ln.size();
-                                    std::vector<uint32_t> cols(n, col);
-                                    for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
-                                        const int32_t rs = ch.color_runs[r];
-                                        const int32_t rl = ch.color_runs[r+1];
-                                        const uint32_t rc = static_cast<uint32_t>(ch.color_runs[r+2]);
-                                        const int32_t a = rs > sb ? rs : sb;
-                                        const int32_t b = (rs + rl) < (sb + static_cast<int32_t>(n)) ? (rs + rl) : (sb + static_cast<int32_t>(n));
-                                        for (int32_t q = a; q < b; ++q) {
-                                            cols[static_cast<size_t>((q - sb))] = rgba32_to_gl(rc, alpha);
-                                        }
-                                    }
-                                    size_t seg = 0;
-                                    float32_t px = tx0;
-                                    while (seg < n) {
-                                        size_t e = seg + 1;
-                                        while (e < n && cols[e] == cols[seg]) { ++e; }
-                                        std::string part = ln.substr(seg, e - seg);
-                                        DrawBatch tb; tb.tex = lf->atlas_tex; tb.mode = 2;
-                                        push_text_batch(tb, lf, part.c_str(), px, ly, 1.0e9F, cols[seg], "left");
-                                        rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
-                                        flush_batch(tb);
-                                        px += text_width_font(lf, part.c_str());
-                                        seg = e;
-                                    }
-                                }
-                            }
-                        }
-                        if (ch.focused) {
-                            /* WITH the number column: the text is drawn shifted right by `cgut`,
-                             * a cursor without this
-                             * offset would stand next to the character it means. */
-                            const float32_t bx = text_start + cgut + caret_lx;
-                            const float32_t by = cy + vpad + static_cast<float>((caret_line - scroll_line)) * line_h;
-                            DrawBatch cbatch; cbatch.tex = s->white_tex; cbatch.mode = 0;
-                            push_quad(cbatch, bx, by, 1.5F * sx, line_h, 0,0,1,1, col);
-                            rotate_batch_verts(cbatch, 0, rot_cx, rot_cy, rot);
-                            flush_batch(cbatch);
-                        }
-                    }
-
-                    if (prev_sc) { glScissor(prev_box[0], prev_box[1], prev_box[2], prev_box[3]); }
-                    else         { glDisable(GL_SCISSOR_TEST); }
-
-                    /* Scrollbar here too (spec/44_6 §5f): a multi-line
-                     * field without a bar hides that it continues — and
-                     * one does not see WHERE in the text one is.  Vertical always,
-                     * horizontal only without wrapping. */
-                    if (multiline && ch.tb_total > ch.tb_visible && ch.tb_visible > 0) {
-                        const float32_t sb_w    = 6.0F * sx;
-                        const float32_t sb_x    = cx + cw - sb_w - 2.0F * sx;
-                        const float32_t track_y = cy + 2.0F * sy;
-                        const float32_t track_h = ch_h - 4.0F * sy;
-                        { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
-                          push_quad(tk, sb_x, track_y, sb_w, track_h, 0,0,1,1,
-                                    rgba32_to_gl(0x101828A0, alpha));
-                          rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
-                        const int32_t max_l = ch.tb_total - ch.tb_visible;
-                        float32_t thumb_h = track_h * static_cast<float>(ch.tb_visible) / static_cast<float>(ch.tb_total);
-                        if (thumb_h < 16.0F * sy) { thumb_h = 16.0F * sy; }
-                        float32_t frac = max_l > 0 ? ch.text_scroll_y / static_cast<float>(max_l) : 0.0F;
-                        if (frac < 0.0F) { frac = 0.0F; }
-                        if (frac > 1.0F) { frac = 1.0F; }
-                        DrawBatch th; th.tex = s->white_tex; th.mode = 0;
-                        push_quad(th, sb_x, track_y + (track_h - thumb_h) * frac, sb_w, thumb_h,
-                                  0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
-                        rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
-                    }
-                }
-            }
-            break;
-        }
-        case CHILD_TEXTBOX: {
-            /* Multi-line scrollable text area: wrap ch.text into lines, draw a
-             * window [scroll_offset, +visible), and a scrollbar on the right.
-             * `tail: true` keeps the view stuck to the bottom as content grows. */
-            if (s->font == nullptr) { break; }
-            if (ch.bg_color != 0 || ch.border_width > 0.0F) {
-                DrawBatch bb; bb.tex = s->white_tex; bb.mode = 3; bb.material = ch.material;
-                push_quad_sdf(bb, cx, cy, cw, ch_h, rgba32_to_gl(ch.bg_color, alpha),
-                              rgba32_to_gl(ch.border_color, alpha),
-                              ch.corner_radius * sx, ch.border_width * sx);
-                rotate_batch_verts(bb, 0, rot_cx, rot_cy, rot);
-                flush_batch(bb);
-            }
-            const float32_t tb_target = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-            AimlUIFont* const lf = (tb_target > 0.0F) ? font_for_size_named(s, ch.font_name, tb_target)
-                                                : s->font;
-            if (lf == nullptr) { break; }
-            const float32_t pad     = 6.0F * sx;
-            const float32_t inner_w = cw - 2.0F * pad - 8.0F * sx;     /* leave room for the scrollbar */
-            std::vector<std::pair<int32_t,int32_t>> spans;
-            /* spec/44_6 §5f: without wrapping a line stays a line — for that
-             * a width of 0 is enough, then `wrap_text_lines` only breaks at
-             * '\n'/'|'.  The box scrolls sideways instead. */
-            std::vector<std::string> lines = wrap_text_lines(lf, ch.text.c_str(),
-                                                             ch.wrap ? inner_w : 0.0F, &spans);
-            ch.tb_inner_w = inner_w;
-            ch.tb_font    = lf;
-            if (!ch.wrap) {
-                float32_t widest = 0.0F;
-                for (const std::string& ln : lines) {
-                    const float32_t w = text_width_font(lf, ln.c_str());
-                    if (w > widest) { widest = w; }
-                }
-                ch.tb_content_w = widest;
-                float32_t max_x = widest - inner_w;
-                if (max_x < 0.0F) { max_x = 0.0F; }
-                if (ch.tb_off_x > max_x) { ch.tb_off_x = max_x; }
-                if (ch.tb_off_x < 0.0F)  { ch.tb_off_x = 0.0F; }
-            } else {
-                ch.tb_content_w = inner_w;
-                ch.tb_off_x = 0.0F;
-            }
-            const int32_t   total   = static_cast<int>(lines.size());
-            const float32_t line_h  = lf->line_height;
-            const float32_t bar_room = (!ch.wrap) ? (8.0F * sy) : 0.0F;   /* room for the lower bar */
-            int32_t   visible = (line_h > 0.0F) ? static_cast<int>(((ch_h - 2.0F * pad - bar_room) / line_h)) : total;
-            if (visible < 1) { visible = 1; }
-            const int32_t   max_off = total > visible ? total - visible : 0;
-            ch.tb_total = total; ch.tb_visible = visible;    /* cache for the input pass */
-            /* Tail-follow (chat): stick to bottom when we were already there. */
-            if (ch.tail) {
-                if (ch.tb_prev_max < 0 || ch.scroll_offset >= ch.tb_prev_max) {
-                    ch.scroll_offset = max_off;
-                }
-                ch.tb_prev_max = max_off;
-            }
-            if (ch.scroll_offset > max_off) { ch.scroll_offset = max_off; }
-            if (ch.scroll_offset < 0)       { ch.scroll_offset = 0; }
-            /* Cache caret stops per visible line (like text_input, only 2D) —
-             * the input pass turns them into click/drag → source byte index. */
-            ch.tb_caret_x.clear();
-            ch.tb_caret_byte.clear();
-            ch.tb_row_start.clear();
-            ch.tb_row_y.clear();
-            ch.tb_row_h = line_h;
-            {
-                float32_t ty0 = cy + pad;
-                for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
-                    ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));
-                    ch.tb_row_y.push_back(ty0);
-                    const int32_t sb = (li < static_cast<int>(spans.size())) ? spans[static_cast<size_t>(li)].first  : 0;
-                    const int32_t se = (li < static_cast<int>(spans.size())) ? spans[static_cast<size_t>(li)].second : 0;
-                    tb_build_caret_stops(lf, ch.text, sb, se, lines[static_cast<size_t>(li)],
-                                         cx + pad - ch.tb_off_x, ch.tb_caret_x, ch.tb_caret_byte);
-                    ty0 += line_h;
-                }
-                ch.tb_row_start.push_back(static_cast<int32_t>(ch.tb_caret_x.size()));   /* Endmarke */
-            }
-            /* SCISSOR around the text area: without wrapping a long line
-             * would otherwise stick out over the frame and overwrite what lies
-             * next to it.  With wrapping it changes nothing (everything fits there). */
-            const GLboolean tb_prev_sc = glIsEnabled(GL_SCISSOR_TEST);
-            GLint tb_prev_box[4] = {0,0,0,0};
-            glGetIntegerv(GL_SCISSOR_BOX, tb_prev_box);
-            {
-                /* The INTERIOR, not the whole frame: otherwise the
-                 * text runs right onto the frame line (reported 2026-10-22).
-                 * On the right the vertical bar stays free, at the bottom the
-                 * horizontal one, if there is one. */
-                const float32_t bar_b = (!ch.wrap && ch.tb_content_w > inner_w) ? (8.0F * sy) : 0.0F;
-                const int32_t sxp = static_cast<int>(ceilf(cx + 1.0F * sx));
-                const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h - bar_b)));
-                int32_t swp = static_cast<int>(floorf(cw - 2.0F * sx - 8.0F * sx));
-                int32_t shp = static_cast<int>(floorf(ch_h - 2.0F * sy - bar_b));
-                if (swp < 0) { swp = 0; }
-                if (shp < 0) { shp = 0; }
-                glEnable(GL_SCISSOR_TEST);
-                glScissor(sxp, syp, swp, shp);
-            }
-            /* Selection FIRST (behind the text), one rectangle per visible line. */
-            if (ch.focused && ch.sel_anchor != ch.cursor_pos) {
-                const int32_t lo = ch.sel_anchor < ch.cursor_pos ? ch.sel_anchor : ch.cursor_pos;
-                const int32_t hi = ch.sel_anchor < ch.cursor_pos ? ch.cursor_pos : ch.sel_anchor;
-                DrawBatch hb; hb.tex = s->white_tex; hb.mode = 0;
-                const uint32_t hc = rgba32_to_gl(0x3A5FA0FF, alpha);
-                const int32_t rows = static_cast<int>(ch.tb_row_y.size());
-                for (int32_t r = 0; r < rows; ++r) {
-                    const int32_t a = ch.tb_row_start[static_cast<size_t>(r)];
-                    const int32_t b = ch.tb_row_start[static_cast<size_t>(r) + 1];
-                    if (b <= a) { continue; }
-                    float32_t xlo = -1.0F;
-                    float32_t xhi = -1.0F;
-                    for (int32_t k = a; k < b; ++k) {
-                        const int32_t by = ch.tb_caret_byte[static_cast<size_t>(k)];
-                        if (by >= lo && by <= hi) {
-                            if (xlo < 0.0F) { xlo = ch.tb_caret_x[static_cast<size_t>(k)]; }
-                            xhi = ch.tb_caret_x[static_cast<size_t>(k)];
-                        }
-                    }
-                    if (xlo < 0.0F || xhi <= xlo) { continue; }
-                    push_quad(hb, xlo, ch.tb_row_y[static_cast<size_t>(r)], xhi - xlo, line_h,
-                              0,0,1,1, hc);
-                }
-                rotate_batch_verts(hb, 0, rot_cx, rot_cy, rot);
-                flush_batch(hb);
-            }
-            {
-                const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                float32_t ty = cy + pad;
-                if (ch.color_runs.empty()) {
-                    DrawBatch tbx; tbx.tex = lf->atlas_tex; tbx.mode = 2;
-                    for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
-                        /* Without wrapping the line may extend past the edge —
-                         * the scissor below cuts it off. */
-                        push_text_batch(tbx, lf, lines[li].c_str(), cx + pad - ch.tb_off_x, ty,
-                                        ch.wrap ? inner_w : 1.0e9F, col, "left");
-                        ty += line_h;
-                    }
-                    rotate_batch_verts(tbx, 0, rot_cx, rot_cy, rot);
-                    flush_batch(tbx);
+                    g_render_off_x = wox - inst->scroll_x * wsx;
+                    g_render_off_y = woy - inst->scroll_y * wsy;
                 } else {
-                    /* spec/44_6 §5g: colour runs also apply to the DISPLAY,
-                     * not only to the input field.  Colour is a
-                     * property of text, not of editability — a
-                     * status column (cosmos doc/spec/97 F97-17) needs it in
-                     * a text box just as much.  Same logic as in the
-                     * text_input path: determine the colour per byte, then
-                     * draw same-coloured neighbours in one go. */
-                    for (int32_t li = ch.scroll_offset; li < ch.scroll_offset + visible && li < total; ++li) {
-                        const std::string& ln = lines[static_cast<size_t>(li)];
-                        const int32_t sb = (li < static_cast<int>(spans.size())) ? static_cast<int32_t>(spans[static_cast<size_t>(li)].first) : 0;
-                        const size_t n = ln.size();
-                        if (n == 0) { ty += line_h; continue; }
-                        std::vector<uint32_t> cols(n, col);
-                        for (size_t r = 0; r + 2 < ch.color_runs.size(); r += 3) {
-                            const int32_t rs = ch.color_runs[r];
-                            const int32_t rl = ch.color_runs[r+1];
-                            const uint32_t rc = static_cast<uint32_t>(ch.color_runs[r+2]);
-                            const int32_t a = rs > sb ? rs : sb;
-                            const int32_t b = (rs + rl) < (sb + static_cast<int32_t>(n)) ? (rs + rl) : (sb + static_cast<int32_t>(n));
-                            for (int32_t q = a; q < b; ++q) {
-                                cols[static_cast<size_t>((q - sb))] = rgba32_to_gl(rc, alpha);
-                            }
-                        }
-                        size_t seg = 0;
-                        float32_t px = cx + pad;
-                        while (seg < n) {
-                            size_t e = seg + 1;
-                            while (e < n && cols[e] == cols[seg]) { ++e; }
-                            std::string part = ln.substr(seg, e - seg);
-                            DrawBatch tb; tb.tex = lf->atlas_tex; tb.mode = 2;
-                            push_text_batch(tb, lf, part.c_str(), px, ty, 1.0e9F, cols[seg], "left");
-                            rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
-                            flush_batch(tb);
-                            px += text_width_font(lf, part.c_str());
-                            seg = e;
-                        }
-                        ty += line_h;
-                    }
+                    g_render_off_x = wox; g_render_off_y = woy;
                 }
-            }
-            if (tb_prev_sc) { glScissor(tb_prev_box[0], tb_prev_box[1], tb_prev_box[2], tb_prev_box[3]); }
-            else            { glDisable(GL_SCISSOR_TEST); }
-            if (total > visible) {
-                const float32_t sb_w    = 6.0F * sx;
-                const float32_t sb_x    = cx + cw - sb_w - 2.0F * sx;
-                const float32_t track_y = cy + 2.0F * sy;
-                const float32_t track_h = ch_h - 4.0F * sy;
-                { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
-                  push_quad(tk, sb_x, track_y, sb_w, track_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
-                  rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
-                float32_t thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(total);
-                if (thumb_h < 16.0F * sy) { thumb_h = 16.0F * sy; }
-                const float32_t thumb_y = track_y + (track_h - thumb_h) * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, max_off));
-                DrawBatch th; th.tex = s->white_tex; th.mode = 0;
-                push_quad(th, sb_x, thumb_y, sb_w, thumb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
-                rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
-            }
-            /* The SECOND bar, at the bottom (spec/44_6 §5f): only without wrapping, and
-             * only if the content really is wider.  A bar that has nothing
-             * to scroll is a claim. */
-            if (!ch.wrap && ch.tb_content_w > inner_w) {
-                const float32_t sb_h    = 6.0F * sy;
-                const float32_t sb_y    = cy + ch_h - sb_h - 2.0F * sy;
-                const float32_t track_x = cx + 2.0F * sx;
-                const float32_t track_w = cw - 4.0F * sx - 8.0F * sx;   /* room for the vertical one */
-                { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
-                  push_quad(tk, track_x, sb_y, track_w, sb_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
-                  rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
-                const float32_t frac    = inner_w / ch.tb_content_w;
-                float32_t thumb_w = track_w * frac;
-                if (thumb_w < 16.0F * sx) { thumb_w = 16.0F * sx; }
-                const float32_t max_x   = ch.tb_content_w - inner_w;
-                const float32_t thumb_x = track_x + (track_w - thumb_w) * (max_x > 0.0F ? ch.tb_off_x / max_x : 0.0F);
-                DrawBatch th; th.tex = s->white_tex; th.mode = 0;
-                push_quad(th, thumb_x, sb_y, thumb_w, sb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
-                rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
-            }
-            break;
-        }
-        case CHILD_CONTAINER: {
-            /* Native scrollbar for `scrollable` containers: a track + thumb on
-             * the right edge, shown when more rows are spawned than fit. */
-            if (ch.scrollable && !ch.spawned.empty()) {
-                const bool cflow_h = (ch.layout == "hflow");
-                AimlPrefabInstance* const r0 = ch.spawned[0];
-                const float32_t pitch  = cflow_h ? (r0->def->width + ch.gap) : (r0->def->height + ch.gap);
-                const float32_t extent = cflow_h ? ch.width : ch.height;
-                int32_t   visible = (pitch > 0.0F) ? static_cast<int>((extent / pitch)) : static_cast<int>(ch.spawned.size());
-                if (visible < 1) { visible = 1; }
-                const int32_t total = container_total(ch);
-                if (total > visible) {
-                    const float32_t sb_w    = 6.0F * sx;
-                    const float32_t sb_x    = cx + cw - sb_w - 2.0F * sx;
-                    const float32_t track_y = cy + 2.0F * sy;
-                    const float32_t track_h = ch_h - 4.0F * sy;
-                    { DrawBatch tb; tb.tex = s->white_tex; tb.mode = 0;
-                      push_quad(tb, sb_x, track_y, sb_w, track_h, 0,0,1,1,
-                                rgba32_to_gl(0x101828A0, alpha));
-                      rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
-                      flush_batch(tb); }
-                    float32_t thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(total);
-                    if (thumb_h < 16.0F * sy) { thumb_h = 16.0F * sy; }
-                    const float32_t thumb_y = track_y + (track_h - thumb_h)
-                                  * static_cast<float>(ch.scroll_offset) / static_cast<float>(std::max(1, total - visible));
-                    DrawBatch sb; sb.tex = s->white_tex; sb.mode = 0;
-                    push_quad(sb, sb_x, thumb_y, sb_w, thumb_h, 0,0,1,1,
-                              rgba32_to_gl(0x3A5578F0, alpha));
-                    rotate_batch_verts(sb, 0, rot_cx, rot_cy, rot);
-                    flush_batch(sb);
-                }
-            }
-            /* spec/44_6 §5c "Trees": the arrow column.  Every visible row
-             * that has children gets a triangle left of it, pointing right
-             * when closed and down when open.  Drawn as a plain triangle, so
-             * it needs no glyph from the font. */
-            if (ch.tree && !ch.spawned.empty()) {
-                DrawBatch ab; ab.tex = s->white_tex; ab.mode = 0;
-                const uint32_t acol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xC8D2E0FFU, alpha);
-                bool any = false;
-                for (size_t k = 0; k < ch.spawned.size(); ++k) {
-                    AimlPrefabInstance* const row = ch.spawned[k];
-                    if (row == nullptr || !row->visible || row->def == nullptr) { continue; }
-                    const PrefabChild::TreeRow& tr = tree_row_at(ch, k);
-                    if (!tr.parent) { continue; }
-                    const float32_t rh   = row->def->height;
-                    float32_t side = std::min(ch.indent, rh) * 0.55F;
-                    if (side < 5.0F) { side = 5.0F; }
-                    const float32_t ax = static_cast<float>(tr.depth) * ch.indent + (ch.indent - side) * 0.5F;
-                    const float32_t ay = (row->y - ch.y) + (rh - side) * 0.5F;
-                    const bool open = tree_is_open(ch, tr.key);
-                    /* one triangle: ▸ when closed, ▾ when open */
-                    float32_t px[3]{};
-                    float32_t py[3]{};
-                    if (open) { px[0] = ax; py[0] = ay + side * 0.2F;
-                                px[1] = ax + side; py[1] = ay + side * 0.2F;
-                                px[2] = ax + side * 0.5F; py[2] = ay + side * 0.85F; }
-                    else      { px[0] = ax + side * 0.2F; py[0] = ay;
-                                px[1] = ax + side * 0.85F; py[1] = ay + side * 0.5F;
-                                px[2] = ax + side * 0.2F; py[2] = ay + side; }
-                    for (int32_t j = 0; j < 3; ++j) {
-                        PrefabVertex v = {cx + px[j] * sx, cy + py[j] * sy, 0.5F, 0.5F, acol, 0,0, 0,0, 0};
-                        ab.verts.push_back(v);
-                    }
-                    any = true;
-                }
-                if (any) { rotate_batch_verts(ab, 0, rot_cx, rot_cy, rot); flush_batch(ab); }
-            }
-            break;
-        }
-        case CHILD_CHECKBOX: {
-            /* Layout: square box on the left (size = min(child.h, child.w)),
-             * label to the right. When a texture is set, the entire bbox is
-             * treated as the toggle target (no label cell), the texture fills
-             * it as the "icon", and a tick overlay in the top-right corner
-             * indicates the checked state. Without texture: original
-             * box-on-left + label-on-right layout via SDF rendering. */
-            if (ch.texture != 0) {
-                /* Icon-checkbox mode: texture fills the whole bbox. */
-                DrawBatch tex;
-                tex.tex  = ch.texture;
-                tex.mode = 1;
-                const uint32_t tint = rgba32_to_gl(0xFFFFFFFFU, alpha);
-                push_quad(tex, cx, cy, cw, ch_h, 0, 1, 1, 0, tint);
-                rotate_batch_verts(tex, 0, rot_cx, rot_cy, rot);
-                flush_batch(tex);
-                /* Optional border (highlight when checked OR hovered). */
-                const int32_t edge = ch.checked      ? (ch.active_color != 0 ? ch.active_color : ch.border_color)
-                            : ch.hot && ch.hover_color != 0 ? ch.hover_color
-                            :                            ch.border_color;
-                const float32_t bw = ch.border_width > 0.0F
-                             ? ch.border_width * sx
-                             : (ch.checked ? 3.0F * sx : 0.0F);
-                if (edge != 0 && bw > 0.0F) {
-                    DrawBatch frame;
-                    frame.tex  = s->white_tex;
-                    frame.mode = 3;
-                    const uint32_t bd = rgba32_to_gl(edge, alpha);
-                    push_quad_sdf(frame, cx, cy, cw, ch_h, 0, bd,
-                                  ch.corner_radius * sx, bw);
-                    rotate_batch_verts(frame, 0, rot_cx, rot_cy, rot);
-                    flush_batch(frame);
-                }
-                /* Tick overlay in top-right corner when checked. */
-                if (ch.checked) {
-                    const float32_t tick_size = (cw < ch_h ? cw : ch_h) * 0.30F;
-                    const float32_t tx = cx + cw - tick_size - 4.0F * sx;
-                    const float32_t ty = cy + 4.0F * sy;
-                    DrawBatch tick;
-                    tick.tex  = s->white_tex;
-                    tick.mode = 3;
-                    const uint32_t tfill = rgba32_to_gl(0xFFFFFFFFU, alpha);
-                    push_quad_sdf(tick, tx, ty, tick_size, tick_size, tfill, 0,
-                                  tick_size * 0.4F, 0);
-                    rotate_batch_verts(tick, 0, rot_cx, rot_cy, rot);
-                    flush_batch(tick);
-                }
-                break;
-            }
-            const float32_t box_size = ch_h < cw ? ch_h : cw;
-            const uint32_t bg_rgba = ch.checked && ch.active_color != 0    ? ch.active_color
-                            : ch.pressed_now && ch.active_color != 0 ? ch.active_color
-                            : ch.hot         && ch.hover_color != 0  ? ch.hover_color
-                            :                                     ch.bg_color;
-            {
-                DrawBatch batch;
-                batch.tex  = s->white_tex;
-                batch.mode = 3;
-                batch.material = ch.material;
-                /* Default border: without an explicit border_color/border_width
-                 * the box would be invisible (fg==bg often 0).  So that a checkbox
-                 * is ALWAYS visible, it falls back to a discreet frame
-                 * (overridable via border_color/border_width in the prefab). */
-                const uint32_t box_border = ch.border_color != 0 ? ch.border_color : 0x8899AACCU;
-                const float32_t    box_bw     = ch.border_width > 0.0F ? ch.border_width : 1.5F;
-                const uint32_t fg = rgba32_to_gl(bg_rgba,     alpha);
-                const uint32_t bd = rgba32_to_gl(box_border,  alpha);
-                push_quad_sdf(batch, cx, cy, box_size, box_size, fg, bd,
-                              ch.corner_radius * sx, box_bw * sx);
-                rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-                flush_batch(batch);
-            }
-            if (ch.checked) {
-                /* Bigger tick (15% inset = 70% of box width) for an obvious
-                 * visual that survives small box sizes. Always white-ish so
-                 * it contrasts against the active_color bg. */
-                const float32_t inset = box_size * 0.15F;
-                DrawBatch tick;
-                tick.tex  = s->white_tex;
-                tick.mode = 3;
-                const uint32_t tick_fill = rgba32_to_gl(0xFFFFFFFFU, alpha);
-                push_quad_sdf(tick, cx + inset, cy + inset,
-                              box_size - 2.0F * inset, box_size - 2.0F * inset,
-                              tick_fill, 0,
-                              ch.corner_radius * sx * 0.5F, 0);
-                rotate_batch_verts(tick, 0, rot_cx, rot_cy, rot);
-                flush_batch(tick);
-            }
-            /* Label to the right of the box, vertically centered. */
-            if (!ch.text.empty() && s->font != nullptr) {
-                const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
-                if (lf != nullptr) {
-                    DrawBatch tb;
-                    tb.tex  = lf->atlas_tex;
-                    tb.mode = 2;
-                    const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    const float32_t gap = 8.0F * sx;
-                    const float32_t text_cx = cx + box_size + gap;
-                    const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
-                    push_text_batch(tb, lf, ch.text.c_str(),
-                                    text_cx, text_cy, cw - box_size - gap, lcol, "left");
-                    rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
-                    flush_batch(tb);
-                }
-            }
-            break;
-        }
-        case CHILD_DROPDOWN: {
-            /* Button-like field with the current option label + "▼".  A click
-             * cycles through the pipe-separated option list (see the input
-             * loop).  Rendering: bg + label on the left, arrow on the right. */
-            const uint32_t bg_rgba = ch.pressed_now && ch.active_color != 0 ? ch.active_color
-                            : ch.hot         && ch.hover_color != 0  ? ch.hover_color
-                            :                                     ch.bg_color;
-            DrawBatch batch;
-            batch.tex  = s->white_tex;
-            batch.mode = 3;
-            batch.material = ch.material;
-            const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
-            const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-            push_quad_sdf(batch, cx, cy, cw, ch_h, fg, bd,
-                          ch.corner_radius * sx, ch.border_width * sx);
-            rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-            flush_batch(batch);
-            if (s->font != nullptr) {
-                /* Aktuelle Option ermitteln. */
-                std::string current;
-                if (!ch.options.empty()) {
-                    int32_t idx = 0;
-                    size_t start = 0;
-                    for (size_t p = 0; p <= ch.options.size(); ++p) {
-                        if (p == ch.options.size() || ch.options[p] == '|') {
-                            if (idx == ch.selected_index) {
-                                current = ch.options.substr(start, p - start);
-                                break;
-                            }
-                            idx++;
-                            start = p + 1;
+                g_render_scale_x = wsx; g_render_scale_y = wsy;
+                /* Parent's world bounds (used by the cull below). */
+                const float32_t pbx = wox;
+                const float32_t pby = woy;
+                const float32_t pbw = inst->def->width  * wsx;
+                const float32_t pbh = inst->def->height * wsy;
+                for (auto* ci : inst->child_instances) {
+                    /* Software clip: when this instance is a clip container, render
+                     * each child only if its full bounding box fits inside the
+                     * parent's world bounds.  Strict cull (no partial-overlap render)
+                     * because GL_SCISSOR_TEST does not always clip reliably in our
+                     * WebGL2/emcc setup; this guarantees no edge leakage. The visual
+                     * trade-off: scrolling becomes discrete per row instead of smooth
+                     * (callers can mitigate by snapping scroll_y to the row pitch). */
+                    if (clipping) {
+                        const float32_t cw_ = ci->def->width  * wsx;
+                        const float32_t ch_ = ci->def->height * wsy;
+                        const float32_t clx = g_render_off_x + ci->x * wsx;
+                        const float32_t cly = g_render_off_y + ci->y * wsy;
+                        if (clx < pbx || clx + cw_ > pbx + pbw ||
+                            cly < pby || cly + ch_ > pby + pbh) {
+                            continue;
                         }
                     }
+                    render_instance(ci);
                 }
-                const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
-                if (lf != nullptr) {
-                    DrawBatch tb;
-                    tb.tex  = lf->atlas_tex;
-                    tb.mode = 2;
-                    const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    const float32_t pad_l = 8.0F * sx;
-                    const float32_t text_cx = cx + pad_l;
-                    const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
-                    push_text_batch(tb, lf, current.c_str(),
-                                    text_cx, text_cy, cw - 24.0F * sx, lcol, "left");
-                    rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
-                    flush_batch(tb);
-                    /* Arrow on the right — a small downward-pointing triangle
-                     * instead of the letter "v".  3 vertices as a batch of their own
-                     * (mode 0 = solid white texture).                        */
-                    {
-                        DrawBatch ab;
-                        ab.tex  = s->white_tex;
-                        ab.mode = 0;
-                        const float32_t arrow_w = 8.0F * sx;
-                        const float32_t arrow_h = 5.0F * sx;
-                        const float32_t arrow_cx = cx + cw - 12.0F * sx;
-                        const float32_t arrow_cy = cy + ch_h * 0.5F;
-                        PrefabVertex vl{ arrow_cx - arrow_w * 0.5F, arrow_cy - arrow_h * 0.5F,
-                                         0, 0, lcol, 0,0,0,0,0 };
-                        PrefabVertex vr{ arrow_cx + arrow_w * 0.5F, arrow_cy - arrow_h * 0.5F,
-                                         1, 0, lcol, 0,0,0,0,0 };
-                        PrefabVertex vb{ arrow_cx,                  arrow_cy + arrow_h * 0.5F,
-                                         0.5F, 1, lcol, 0,0,0,0,0 };
-                        ab.verts.push_back(vl);
-                        ab.verts.push_back(vr);
-                        ab.verts.push_back(vb);
-                        rotate_batch_verts(ab, 0, rot_cx, rot_cy, rot);
-                        flush_batch(ab);
-                    }
-                }
-            }
-            /* spec/44_6 §5h: horizontal bar for the scrolled payload chain —
-             * track + thumb at the bottom edge of the ROW above the payload zone.  Only
-             * if there really is something to scroll (a bar without overhang is a
-             * claim — the same rule as for the text box bar). */
-            if (ch.payload_scroll && ch.payload_pitch > 0.0F && inst->def != nullptr) {
-                const float32_t viewport = inst->def->width - ch.payload_start;
-                if (viewport > 0.0F && ch.payload_span > viewport + 0.5F) {
-                    const float32_t sb_h    = 6.0F * sy;
-                    const float32_t sb_y    = oy + (inst->def->height - 7.0F) * sy;
-                    const float32_t track_x = ox + ch.payload_start * sx;
-                    const float32_t track_w = viewport * sx;
-                    { DrawBatch tk; tk.tex = s->white_tex; tk.mode = 0;
-                      push_quad(tk, track_x, sb_y, track_w, sb_h, 0,0,1,1, rgba32_to_gl(0x101828A0, alpha));
-                      rotate_batch_verts(tk, 0, rot_cx, rot_cy, rot); flush_batch(tk); }
-                    float32_t thumb_w = track_w * (viewport / ch.payload_span);
-                    if (thumb_w < 16.0F * sx) { thumb_w = 16.0F * sx; }
-                    const float32_t max_off = ch.payload_span - viewport;
-                    const float32_t frac    = max_off > 0.0F ? ch.payload_scroll_x / max_off : 0.0F;
-                    const float32_t thumb_x = track_x + (track_w - thumb_w) * frac;
-                    DrawBatch th; th.tex = s->white_tex; th.mode = 0;
-                    push_quad(th, thumb_x, sb_y, thumb_w, sb_h, 0,0,1,1, rgba32_to_gl(0x3A5578F0, alpha));
-                    rotate_batch_verts(th, 0, rot_cx, rot_cy, rot); flush_batch(th);
-                }
-            }
-            break;
-        }
-        case CHILD_RADIO: {
-            /* Circular indicator on the left + label on the right (like CHILD_CHECKBOX
-             * without the texture branch).  corner_radius is forced to half the box size
-             * so that the look is always round, regardless of the YAML. */
-            const float32_t box_size = ch_h < cw ? ch_h : cw;
-            const uint32_t bg_rgba = ch.checked && ch.active_color != 0    ? ch.active_color
-                            : ch.pressed_now && ch.active_color != 0 ? ch.active_color
-                            : ch.hot         && ch.hover_color != 0  ? ch.hover_color
-                            :                                     ch.bg_color;
-            const float32_t radius = box_size * 0.5F;
-            {
-                DrawBatch batch;
-                batch.tex  = s->white_tex;
-                batch.mode = 3;
-                const uint32_t fg = rgba32_to_gl(bg_rgba,         alpha);
-                const uint32_t bd = rgba32_to_gl(ch.border_color, alpha);
-                push_quad_sdf(batch, cx, cy, box_size, box_size, fg, bd,
-                              radius, ch.border_width * sx);
-                rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-                flush_batch(batch);
-            }
-            if (ch.checked) {
-                const float32_t inset = box_size * 0.25F;
-                DrawBatch dot;
-                dot.tex  = s->white_tex;
-                dot.mode = 3;
-                const uint32_t dot_fill = rgba32_to_gl(0xFFFFFFFFU, alpha);
-                push_quad_sdf(dot, cx + inset, cy + inset,
-                              box_size - 2.0F * inset, box_size - 2.0F * inset,
-                              dot_fill, 0, radius * 0.5F, 0);
-                rotate_batch_verts(dot, 0, rot_cx, rot_cy, rot);
-                flush_batch(dot);
-            }
-            if (!ch.text.empty() && s->font != nullptr) {
-                const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                AimlUIFont* const lf = (target_size > 0.0F) ? font_for_size_named(s, ch.font_name, target_size) : s->font;
-                if (lf != nullptr) {
-                    DrawBatch tb;
-                    tb.tex  = lf->atlas_tex;
-                    tb.mode = 2;
-                    const uint32_t lcol = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-                    const float32_t gap = 8.0F * sx;
-                    const float32_t text_cx = cx + box_size + gap;
-                    const float32_t text_cy = cy + (ch_h - lf->line_height) * 0.5F;
-                    push_text_batch(tb, lf, ch.text.c_str(),
-                                    text_cx, text_cy, cw - box_size - gap, lcol, "left");
-                    rotate_batch_verts(tb, 0, rot_cx, rot_cy, rot);
-                    flush_batch(tb);
-                }
-            }
-            break;
-        }
-        case CHILD_LABEL: {
-            if (ch.text.empty() || s->font == nullptr) { break; }
-            /* Select font for this label's font_size (cached per size). */
-            const float32_t target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-            AimlUIFont* lf = (target_size > 0.0F)
-                             ? font_for_size_named(s, ch.font_name, target_size)
-                             : s->font;
-            if (lf == nullptr) { break; }
-            /* Auto-fit: in a "short" box (title height ≈ one line) a
-             * long text would wrap and run out of the frame.  Instead of wrapping,
-             * shrink the font so that the (unwrapped) text fits into the
-             * width.  Only for short boxes WITHOUT an explicit line break —
-             * multi-line labels (ability text, valign:top, tall box) stay.
-             *
-             * IMPORTANT: shrink iteratively with a safety margin.  A one-off
-             * fit_size = target*(fit_w/tw) only ESTIMATES the width — after
-             * re-baking at the smaller size the (integer) glyph
-             * width may round slightly above fit_w, so that the text DOES wrap onto 2 lines
-             * and slides out of the title box.  Therefore: measure → shrink
-             * (with a 4 % margin) → measure again, until it safely fits on ONE line. */
-            if (target_size > 0.0F && ch.height > 0.0F &&
-                ch.text.find('\n') == std::string::npos &&
-                ch.text.find('|') == std::string::npos) {
-                const float32_t fit_w = ch.width > 0.0F ? ch.width * sx
-                                              : (inst->def != nullptr ? inst->def->width * sx : 0.0F);
-                const float32_t box_h = ch.height * sx;
-                if (fit_w > 0.0F && box_h < 1.8F * lf->line_height) {
-                    const float32_t min_size = target_size * 0.4F;
-                    float32_t cur_size = target_size;
-                    AimlUIFont* fitf = lf;
-                    for (int32_t fit_it = 0; fit_it < 6; ++fit_it) {
-                        const float32_t tw = text_width_font(fitf, ch.text.c_str());
-                        if (tw <= fit_w) { break; }               /* fits on one line */
-                        cur_size = cur_size * (fit_w / tw) * 0.96F;  /* margin against rounding */
-                        if (cur_size < min_size) { cur_size = min_size; }
-                        AimlUIFont* const nf = font_for_size(s, cur_size);
-                        if (nf == nullptr) { break; }
-                        fitf = nf;
-                        if (cur_size <= min_size) { break; }      /* Untergrenze erreicht */
-                    }
-                    lf = fitf;
-                }
-            }
-            DrawBatch batch;
-            batch.tex = lf->atlas_tex;
-            batch.mode = 2; /* font atlas */
-            /* Consistent with all other UI widgets: read .color as 0xRRGGBBAA
-             * via rgba32_to_gl. The legacy 0xRRGGBB interpretation would
-             * shift channels and disagree with button/checkbox labels. */
-            const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
-            /* anchor + valign from the def (PrefabChild is only a render snapshot;
-             * layout hints live in PrefabChildDef). */
-            const char* anchor = "left";
-            const char* valign = "";
-            auto it = inst->child_index.find(ch.name);
-            if (it != inst->child_index.end() && inst->def != nullptr) {
-                const int32_t idx = it->second;
-                if (idx >= 0 && idx < static_cast<int>(inst->def->children.size())) {
-                    anchor = inst->def->children[idx].anchor.c_str();
-                    valign = inst->def->children[idx].valign.c_str();
-                }
-            }
-            /* Vertical position: an explicit valign (top/center/bottom) overrides
-             * the default.  Default = center if height>0, otherwise top
-             * (baseline at cy + ascent via push_text_batch).
-             * For multi-line "bottom" / "top" → take the text block height into account. */
-            float32_t text_cy{};
-            if (valign != nullptr && strcmp(valign, "top") == 0) {
-                text_cy = cy;
-            } else if (valign != nullptr && strcmp(valign, "bottom") == 0) {
-                const float32_t box_h = (ch.height > 0.0F) ? ch.height * sx : static_cast<float>(lf->line_height);
-                auto lines = wrap_text_lines(lf, ch.text.c_str(),
-                                             ch.width > 0.0F ? ch.width * sx : inst->def->width * sx);
-                const float32_t block_h = static_cast<float>(lines.size()) * lf->line_height;
-                text_cy = cy + (box_h - block_h);
-            } else {
-                /* Default centred (or top if height==0) — as before. */
-                text_cy = (ch.height > 0.0F)
-                              ? cy + (ch.height * sx - lf->line_height) * 0.5F
-                              : cy;
-            }
-            /* With anchor="center"/"right", push_text_batch expects cx
-             * to be the centre or right-edge reference point (see the x formula
-             * there: cx - tw*0.5f / cx - tw).  For labels, however, we have the
-             * LEFT edge as cx — shift according to the anchor. */
-            const float32_t text_w = ch.width > 0.0F ? ch.width * sx : inst->def->width * sx;
-            float32_t text_cx = cx;
-            if (anchor != nullptr && strcmp(anchor, "center") == 0) {
-                text_cx = cx + text_w * 0.5F;
-            } else if (anchor != nullptr && strcmp(anchor, "right") == 0) {
-                text_cx = cx + text_w;
-            } else {
-                // No other case.
-            }
-            /* Optional outline pass — before the main text is drawn.
-             * 8-sample ring at ±outline_px in outline_color, then the text on top.
-             * Prevents white numbers from disappearing on light icons
-             * (e.g. a count label on light mana). */
-            if (ch.outline_px > 0.0F && ((ch.outline_color & 0xFFU) != 0)) {
-                const uint32_t ocol = rgba32_to_gl(ch.outline_color, alpha);
-                float32_t d = ch.outline_px * sx;
-                const float32_t offs[8][2] = {
-                    { -d, -d }, {  0, -d }, {  d, -d },
-                    { -d,  0 },              {  d,  0 },
-                    { -d,  d }, {  0,  d }, {  d,  d },
-                };
-                for (int32_t oi = 0; oi < 8; ++oi) {
-                    push_text_batch(batch, lf, ch.text.c_str(),
-                                    text_cx + offs[oi][0],
-                                    text_cy + offs[oi][1],
-                                    text_w, ocol, anchor);
-                }
-            }
-            push_text_batch(batch, lf, ch.text.c_str(),
-                           text_cx, text_cy, text_w, col, anchor);
-            rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
-            flush_batch(batch);
-            break;
-        }
-        }
-    }
 
-    /* Nested child instances — inherit this instance's world transform.
-     * If this instance is a clip/scroll container, scissor to its world
-     * bounds and shift children by the scroll offset (local px). */
-    if (!inst->child_instances.empty()) {
-        const float32_t s_ox = g_render_off_x;
-        const float32_t s_oy = g_render_off_y;
-        const float32_t s_sx = g_render_scale_x;
-        const float32_t s_sy = g_render_scale_y;
-
-        const bool clipping = inst->clip_children;
-        GLboolean prev_scissor = GL_FALSE;
-        GLint prev_box[4] = {0,0,0,0};
-        if (clipping) {
-            prev_scissor = glIsEnabled(GL_SCISSOR_TEST);
-            glGetIntegerv(GL_SCISSOR_BOX, prev_box);
-            const float32_t cw = inst->def->width * wsx;
-            const float32_t ch = inst->def->height * wsy;
-            /* GL scissor origin is bottom-left; our coords are top-left.
-             * Round the box INWARD (ceil position, floor size) so sub-pixel
-             * widths/heights never leave a one-pixel gap where content can
-             * leak beyond the visible panel. */
-            const int32_t sxp = static_cast<int>(ceilf(wox));
-            const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (woy + ch)));
-            int32_t swp = static_cast<int>(floorf(cw));
-            int32_t shp = static_cast<int>(floorf(ch));
-            if (swp < 0) { swp = 0; } if (shp < 0) { shp = 0; }
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(sxp, syp, swp, shp);
-            g_render_off_x = wox - inst->scroll_x * wsx;
-            g_render_off_y = woy - inst->scroll_y * wsy;
-        } else {
-            g_render_off_x = wox; g_render_off_y = woy;
-        }
-        g_render_scale_x = wsx; g_render_scale_y = wsy;
-        /* Parent's world bounds (used by the cull below). */
-        const float32_t pbx = wox;
-        const float32_t pby = woy;
-        const float32_t pbw = inst->def->width  * wsx;
-        const float32_t pbh = inst->def->height * wsy;
-        for (auto* ci : inst->child_instances) {
-            /* Software clip: when this instance is a clip container, render
-             * each child only if its full bounding box fits inside the
-             * parent's world bounds.  Strict cull (no partial-overlap render)
-             * because GL_SCISSOR_TEST does not always clip reliably in our
-             * WebGL2/emcc setup; this guarantees no edge leakage. The visual
-             * trade-off: scrolling becomes discrete per row instead of smooth
-             * (callers can mitigate by snapping scroll_y to the row pitch). */
-            if (clipping) {
-                const float32_t cw_ = ci->def->width  * wsx;
-                const float32_t ch_ = ci->def->height * wsy;
-                const float32_t clx = g_render_off_x + ci->x * wsx;
-                const float32_t cly = g_render_off_y + ci->y * wsy;
-                if (clx < pbx || clx + cw_ > pbx + pbw ||
-                    cly < pby || cly + ch_ > pby + pbh) {
-                    continue;
+                if (clipping) {
+                    if (prev_scissor) { glScissor(prev_box[0], prev_box[1], prev_box[2], prev_box[3]); }
+                    else              { glDisable(GL_SCISSOR_TEST); }
                 }
+                g_render_off_x = s_ox; g_render_off_y = s_oy;
+                g_render_scale_x = s_sx; g_render_scale_y = s_sy;
             }
-            render_instance(ci);
         }
-
-        if (clipping) {
-            if (prev_scissor) { glScissor(prev_box[0], prev_box[1], prev_box[2], prev_box[3]); }
-            else              { glDisable(GL_SCISSOR_TEST); }
-        }
-        g_render_off_x = s_ox; g_render_off_y = s_oy;
-        g_render_scale_x = s_sx; g_render_scale_y = s_sy;
     }
 }
 
@@ -4542,37 +4550,40 @@ static PrefabChild* find_child(void* p, const char* child_name) {
 
 void aiml_prefab_set_text(void* inst, const char* child_name, const char* text) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return; }
-    ch->text = text != nullptr ? text : "";
-    /* An external text change (e.g. clearing a chat input after send) must keep
-     * the text_input cursor/selection valid, else the next insert/erase/substr
-     * runs past the end and throws std::out_of_range. */
-    const int32_t len = static_cast<int32_t>(ch->text.size());
-    if (ch->cursor_pos > len) { ch->cursor_pos = len; }
-    if (ch->cursor_pos < 0)   { ch->cursor_pos = 0; }
-    if (ch->sel_anchor > len) { ch->sel_anchor = len; }
-    if (ch->sel_anchor < 0)   { ch->sel_anchor = 0; }
+    if (ch != nullptr) {
+        ch->text = text != nullptr ? text : "";
+        /* An external text change (e.g. clearing a chat input after send) must keep
+         * the text_input cursor/selection valid, else the next insert/erase/substr
+         * runs past the end and throws std::out_of_range. */
+        const int32_t len = static_cast<int32_t>(ch->text.size());
+        if (ch->cursor_pos > len) { ch->cursor_pos = len; }
+        if (ch->cursor_pos < 0)   { ch->cursor_pos = 0; }
+        if (ch->sel_anchor > len) { ch->sel_anchor = len; }
+        if (ch->sel_anchor < 0)   { ch->sel_anchor = 0; }
+    }
 }
 
 /* Programmatically give keyboard focus to a text_input child (e.g. re-focus the
  * chat input after the Send button stole focus). */
 void aiml_prefab_set_focus(void* inst_p, const char* child_name) {
     auto* const inst = static_cast<AimlPrefabInstance*>(inst_p);
-    if (inst == nullptr || g_scene == nullptr || child_name == nullptr) { return; }
-    PrefabChild* const ch = find_child(inst_p, child_name);
-    if (ch == nullptr || ch->type != CHILD_TEXT_INPUT) { return; }
-    if (g_scene->focused_input_inst != nullptr && g_scene->focused_input_child_idx >= 0) {
-        auto* const old = g_scene->focused_input_inst;
-        const int32_t oi = g_scene->focused_input_child_idx;
-        if (oi < static_cast<int32_t>(old->children.size())) { old->children[oi].focused = false; }
-    }
-    for (size_t i = 0; i < inst->children.size(); ++i) {
-        if (&inst->children[i] == ch) {
-            g_scene->focused_input_inst = inst;
-            g_scene->focused_input_child_idx = static_cast<int32_t>(i);
-            ch->focused = true;
-            ch->sel_anchor = ch->cursor_pos;   /* collapsed cursor */
-            break;
+    if (inst != nullptr && g_scene != nullptr && child_name != nullptr) {
+        PrefabChild* const ch = find_child(inst_p, child_name);
+        if (ch != nullptr && !(ch->type != CHILD_TEXT_INPUT)) {
+            if (g_scene->focused_input_inst != nullptr && g_scene->focused_input_child_idx >= 0) {
+                auto* const old = g_scene->focused_input_inst;
+                const int32_t oi = g_scene->focused_input_child_idx;
+                if (oi < static_cast<int32_t>(old->children.size())) { old->children[oi].focused = false; }
+            }
+            for (size_t i = 0; i < inst->children.size(); ++i) {
+                if (&inst->children[i] == ch) {
+                    g_scene->focused_input_inst = inst;
+                    g_scene->focused_input_child_idx = static_cast<int32_t>(i);
+                    ch->focused = true;
+                    ch->sel_anchor = ch->cursor_pos;   /* collapsed cursor */
+                    break;
+                }
+            }
         }
     }
 }
@@ -4582,16 +4593,18 @@ void aiml_prefab_set_focus(void* inst_p, const char* child_name) {
  * tail-follow so subsequent growth keeps sticking to the bottom. */
 void aiml_prefab_scroll_to_end(void* inst_p, const char* child_name) {
     PrefabChild* const ch = find_child(inst_p, child_name);
-    if (ch == nullptr) { return; }
-    ch->scroll_offset = 1 << 30;   /* render clamps to max_off */
-    ch->tb_prev_max   = -1;        /* textbox: re-arm tail-follow */
+    if (ch != nullptr) {
+        ch->scroll_offset = 1 << 30;   /* render clamps to max_off */
+        ch->tb_prev_max   = -1;        /* textbox: re-arm tail-follow */
+    }
 }
 
 void aiml_prefab_set_texture(void* inst, const char* child_name, void* tex) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr || tex == nullptr) { return; }
-    const GLuint id = (static_cast<AimlGLTexture*>(tex))->id;
-    ch->texture = id;
+    if (ch != nullptr && tex != nullptr) {
+        const GLuint id = (static_cast<AimlGLTexture*>(tex))->id;
+        ch->texture = id;
+    }
 }
 
 int32_t aiml_prefab_dropdown_index(void* inst, const char* child_name) {
@@ -4633,62 +4646,65 @@ void aiml_prefab_bind_model(void* inst_ptr, void* model_ptr) {
 
 void aiml_prefab_sync_from_model(void* inst_ptr) {
     auto* const inst = static_cast<AimlPrefabInstance*>(inst_ptr);
-    if (inst == nullptr || inst->bound_model == nullptr) { return; }
-    uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
-    for (auto& ch : inst->children) {
-        if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
-        uint8_t* const fld = &base[ch.bind_offset];
-        if (ch.bind_tag == 0) {            /* i32 → slider/bar */
-            float32_t v = static_cast<float>((*reinterpret_cast<int32_t*>(fld)));
-            if (v < ch.slider_min) { v = ch.slider_min; }
-            if (v > ch.bar_max)    { v = ch.bar_max; }
-            ch.bar_value = v;
-        } else if (ch.bind_tag == 1) {     /* f32 → slider/bar */
-            float32_t v = *reinterpret_cast<float*>(fld);
-            if (v < ch.slider_min) { v = ch.slider_min; }
-            if (v > ch.bar_max)    { v = ch.bar_max; }
-            ch.bar_value = v;
-        } else if (ch.bind_tag == 3) {     /* enum → dropdown */
-            const int32_t idx = enum_index_of_value(ch.enum_type, *reinterpret_cast<int32_t*>(fld));
-            ch.selected_index = idx >= 0 ? idx : 0;
-        } else {
-            // No other case.
+    if (inst != nullptr && !(inst->bound_model == nullptr)) {
+        uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
+        for (auto& ch : inst->children) {
+            if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
+            uint8_t* const fld = &base[ch.bind_offset];
+            if (ch.bind_tag == 0) {            /* i32 → slider/bar */
+                float32_t v = static_cast<float>((*reinterpret_cast<int32_t*>(fld)));
+                if (v < ch.slider_min) { v = ch.slider_min; }
+                if (v > ch.bar_max)    { v = ch.bar_max; }
+                ch.bar_value = v;
+            } else if (ch.bind_tag == 1) {     /* f32 → slider/bar */
+                float32_t v = *reinterpret_cast<float*>(fld);
+                if (v < ch.slider_min) { v = ch.slider_min; }
+                if (v > ch.bar_max)    { v = ch.bar_max; }
+                ch.bar_value = v;
+            } else if (ch.bind_tag == 3) {     /* enum → dropdown */
+                const int32_t idx = enum_index_of_value(ch.enum_type, *reinterpret_cast<int32_t*>(fld));
+                ch.selected_index = idx >= 0 ? idx : 0;
+            } else {
+                // No other case.
+            }
+            /* bind_tag == 2 (string): Phase 2 */
         }
-        /* bind_tag == 2 (string): Phase 2 */
     }
 }
 
 void aiml_prefab_sync_to_model(void* inst_ptr) {
     auto* const inst = static_cast<AimlPrefabInstance*>(inst_ptr);
-    if (inst == nullptr || inst->bound_model == nullptr) { return; }
-    uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
-    for (auto& ch : inst->children) {
-        if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
-        uint8_t* const fld = &base[ch.bind_offset];
-        if (ch.bind_tag == 0) {            /* slider/bar → i32 (round to nearest) */
-            const float32_t v = ch.bar_value;
-            *reinterpret_cast<int32_t*>(fld) = static_cast<int32_t>((v + (v >= 0.0F ? 0.5F : -0.5F)));
-        } else if (ch.bind_tag == 1) {     /* slider/bar → f32 */
-            *reinterpret_cast<float*>(fld) = ch.bar_value;
-        } else if (ch.bind_tag == 3) {     /* dropdown → enum */
-            const int32_t ev = aiml_prefab_enum_value_at(ch.enum_type.c_str(), ch.selected_index);
-            *reinterpret_cast<int32_t*>(fld) = ev >= 0 ? ev : 0;
-        } else {
-            // No other case.
+    if (inst != nullptr && !(inst->bound_model == nullptr)) {
+        uint8_t* const base = static_cast<uint8_t*>(inst->bound_model);
+        for (auto& ch : inst->children) {
+            if (ch.bind_tag < 0 || ch.bind_offset < 0) { continue; }
+            uint8_t* const fld = &base[ch.bind_offset];
+            if (ch.bind_tag == 0) {            /* slider/bar → i32 (round to nearest) */
+                const float32_t v = ch.bar_value;
+                *reinterpret_cast<int32_t*>(fld) = static_cast<int32_t>((v + (v >= 0.0F ? 0.5F : -0.5F)));
+            } else if (ch.bind_tag == 1) {     /* slider/bar → f32 */
+                *reinterpret_cast<float*>(fld) = ch.bar_value;
+            } else if (ch.bind_tag == 3) {     /* dropdown → enum */
+                const int32_t ev = aiml_prefab_enum_value_at(ch.enum_type.c_str(), ch.selected_index);
+                *reinterpret_cast<int32_t*>(fld) = ev >= 0 ? ev : 0;
+            } else {
+                // No other case.
+            }
+            /* bind_tag == 2 (string): Phase 2 */
         }
-        /* bind_tag == 2 (string): Phase 2 */
     }
 }
 
 void aiml_prefab_set_dropdown_options(void* inst, const char* child_name, const char* options) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return; }
-    std::string prev = ch->options;
-    ch->options = options != nullptr ? options : "";
-    /* Options changed → reset selected_index + scroll_offset */
-    if (prev != ch->options) {
-        ch->selected_index = 0;
-        ch->scroll_offset  = 0;
+    if (ch != nullptr) {
+        std::string prev = ch->options;
+        ch->options = options != nullptr ? options : "";
+        /* Options changed → reset selected_index + scroll_offset */
+        if (prev != ch->options) {
+            ch->selected_index = 0;
+            ch->scroll_offset  = 0;
+        }
     }
 }
 
@@ -4905,10 +4921,11 @@ float32_t aiml_prefab_get_slider_value(void* inst, const char* child_name) {
 }
 void aiml_prefab_set_slider_value(void* inst, const char* child_name, float32_t value) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return; }
-    if (value < ch->slider_min) { value = ch->slider_min; }
-    if (value > ch->bar_max)    { value = ch->bar_max; }
-    ch->bar_value = value;
+    if (ch != nullptr) {
+        if (value < ch->slider_min) { value = ch->slider_min; }
+        if (value > ch->bar_max)    { value = ch->bar_max; }
+        ch->bar_value = value;
+    }
 }
 void aiml_prefab_set_slider_min(void* inst, const char* child_name, float32_t min_value) {
     PrefabChild* const ch = find_child(inst, child_name);
@@ -5101,49 +5118,109 @@ void aiml_prefab_register_enum(const char* name, const char* labels_pipe,
 }
 const char* aiml_prefab_enum_labels(const char* name) {
     static const char kEmpty[] = "";
-    if (name == nullptr) { return kEmpty; }
-    auto it = g_enums.find(name);
-    if (it == g_enums.end()) { return kEmpty; }
-    return it->second.c_str();
+    const char* ret_val{};
+    if (name == nullptr) {
+        ret_val = kEmpty;
+    } else {
+        auto it = g_enums.find(name);
+        if (it == g_enums.end()) {
+            ret_val = kEmpty;
+        } else {
+            ret_val = it->second.c_str();
+        }
+    }
+    return ret_val;
 }
 int32_t aiml_prefab_enum_value_at(const char* name, int32_t opt_idx) {
-    if (name == nullptr || opt_idx < 0) { return -1; }
-    auto it = g_enum_values.find(name);
-    if (it == g_enum_values.end()) { return -1; }
-    const std::vector<int>& vals = it->second;
-    if (opt_idx >= static_cast<int32_t>(vals.size())) { return -1; }
-    return static_cast<int32_t>(vals[opt_idx]);
+    int32_t ret_val{};
+    if (name == nullptr || opt_idx < 0) {
+        ret_val = -1;
+    } else {
+        auto it = g_enum_values.find(name);
+        if (it == g_enum_values.end()) {
+            ret_val = -1;
+        } else {
+            const std::vector<int>& vals = it->second;
+            if (opt_idx >= static_cast<int32_t>(vals.size())) {
+                ret_val = -1;
+            } else {
+                ret_val = static_cast<int32_t>(vals[opt_idx]);
+            }
+        }
+    }
+    return ret_val;
 }
 
 const char* aiml_prefab_cascade_options(const char* cascade_name) {
     static const char kEmpty[] = "";
-    if (cascade_name == nullptr) { return kEmpty; }
-    auto it = g_cascades.find(cascade_name);
-    if (it == g_cascades.end()) { return kEmpty; }
-    return it->second.options_cache.c_str();
+    const char* ret_val{};
+    if (cascade_name == nullptr) {
+        ret_val = kEmpty;
+    } else {
+        auto it = g_cascades.find(cascade_name);
+        if (it == g_cascades.end()) {
+            ret_val = kEmpty;
+        } else {
+            ret_val = it->second.options_cache.c_str();
+        }
+    }
+    return ret_val;
 }
 int32_t aiml_prefab_cascade_node_id_at(const char* cascade_name, int32_t opt_idx) {
-    if (cascade_name == nullptr) { return -1; }
-    auto it = g_cascades.find(cascade_name);
-    if (it == g_cascades.end()) { return -1; }
-    if (opt_idx < 0 || opt_idx >= static_cast<int>(it->second.nodes.size())) { return -1; }
-    return it->second.nodes[opt_idx].id;
+    int32_t ret_val{};
+    if (cascade_name == nullptr) {
+        ret_val = -1;
+    } else {
+        auto it = g_cascades.find(cascade_name);
+        if (it == g_cascades.end()) {
+            ret_val = -1;
+        } else {
+            if (opt_idx < 0 || opt_idx >= static_cast<int>(it->second.nodes.size())) {
+                ret_val = -1;
+            } else {
+                ret_val = it->second.nodes[opt_idx].id;
+            }
+        }
+    }
+    return ret_val;
 }
 int32_t aiml_prefab_cascade_opt_idx_for(const char* cascade_name, int32_t node_id) {
-    if (cascade_name == nullptr) { return -1; }
-    auto it = g_cascades.find(cascade_name);
-    if (it == g_cascades.end()) { return -1; }
-    auto it2 = it->second.id_to_opt_idx.find(node_id);
-    if (it2 == it->second.id_to_opt_idx.end()) { return -1; }
-    return it2->second;
+    int32_t ret_val{};
+    if (cascade_name == nullptr) {
+        ret_val = -1;
+    } else {
+        auto it = g_cascades.find(cascade_name);
+        if (it == g_cascades.end()) {
+            ret_val = -1;
+        } else {
+            auto it2 = it->second.id_to_opt_idx.find(node_id);
+            if (it2 == it->second.id_to_opt_idx.end()) {
+                ret_val = -1;
+            } else {
+                ret_val = it2->second;
+            }
+        }
+    }
+    return ret_val;
 }
 int32_t aiml_prefab_cascade_field_count(const char* cascade_name, int32_t node_id) {
-    if (cascade_name == nullptr) { return -1; }
-    auto it = g_cascades.find(cascade_name);
-    if (it == g_cascades.end()) { return -1; }
-    auto it2 = it->second.id_to_opt_idx.find(node_id);
-    if (it2 == it->second.id_to_opt_idx.end()) { return -1; }
-    return static_cast<int32_t>(it->second.nodes[it2->second].fields.size());
+    int32_t ret_val{};
+    if (cascade_name == nullptr) {
+        ret_val = -1;
+    } else {
+        auto it = g_cascades.find(cascade_name);
+        if (it == g_cascades.end()) {
+            ret_val = -1;
+        } else {
+            auto it2 = it->second.id_to_opt_idx.find(node_id);
+            if (it2 == it->second.id_to_opt_idx.end()) {
+                ret_val = -1;
+            } else {
+                ret_val = static_cast<int32_t>(it->second.nodes[it2->second].fields.size());
+            }
+        }
+    }
+    return ret_val;
 }
 const char* aiml_prefab_cascade_field_type(const char* cascade_name, int32_t node_id, int32_t field_idx) {
     static const char kEmpty[] = "";
@@ -5357,8 +5434,13 @@ static int64_t casc_sat_mul(int64_t a, int64_t b) {
     return a * b;
 }
 static int64_t casc_sat_add(int64_t a, int64_t b) {
-    if (a > kCascI64Max - b) { return kCascI64Max; }
-    return a + b;
+    int64_t ret_val{};
+    if (a > kCascI64Max - b) {
+        ret_val = kCascI64Max;
+    } else {
+        ret_val = a + b;
+    }
+    return ret_val;
 }
 
 /* Number of representative values a field of `type` yields:
@@ -5583,8 +5665,9 @@ void aiml_prefab_bind_list(void* inst, void* list_ptr) {
 }
 void aiml_prefab_child_bind_list(void* inst, const char* child_name, void* list_ptr) {
     PrefabChild* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return; }
-    ch->bound_list_widget = list_ptr;
+    if (ch != nullptr) {
+        ch->bound_list_widget = list_ptr;
+    }
 }
 void* aiml_prefab_bound_list(void* inst) {
     void* ret_val = nullptr;
@@ -6246,23 +6329,25 @@ static AimlPrefabInstance* implicit_claim_holder(void) {
  * dying loses the claim — otherwise a switched-off instance locks the scene for
  * good. */
 static void claim_sync(void) {
-    if (g_scene == nullptr) { return; }
-    AimlPrefabInstance* own = g_scene->input_owner;
-    if (own != nullptr && (!own->visible || own->pending_delete)) {
-        g_scene->input_owner = nullptr;
-        g_scene->input_owner_implicit = false;
-        own = nullptr;
-    }
-    if (own != nullptr && !g_scene->input_owner_implicit) { return; }
-    AimlPrefabInstance* const holder = implicit_claim_holder();
-    if (holder != nullptr) {
-        g_scene->input_owner = holder;
-        g_scene->input_owner_implicit = true;
-    } else if (g_scene->input_owner_implicit) {
-        g_scene->input_owner = nullptr;
-        g_scene->input_owner_implicit = false;
-    } else {
-        // No other case.
+    if (g_scene != nullptr) {
+        AimlPrefabInstance* own = g_scene->input_owner;
+        if (own != nullptr && (!own->visible || own->pending_delete)) {
+            g_scene->input_owner = nullptr;
+            g_scene->input_owner_implicit = false;
+            own = nullptr;
+        }
+        if (!(own != nullptr && !g_scene->input_owner_implicit)) {
+            AimlPrefabInstance* const holder = implicit_claim_holder();
+            if (holder != nullptr) {
+                g_scene->input_owner = holder;
+                g_scene->input_owner_implicit = true;
+            } else if (g_scene->input_owner_implicit) {
+                g_scene->input_owner = nullptr;
+                g_scene->input_owner_implicit = false;
+            } else {
+                // No other case.
+            }
+        }
     }
 }
 
@@ -6364,48 +6449,50 @@ static void tb_follow_x(PrefabChild& ch) {
  * (log, source text) that is exactly the column, and both fields concerned
  * are mono. */
 static void tb_move_rows(PrefabChild& ch, const char* key, bool shift_h, int32_t tlen) {
-    if (ch.tb_font == nullptr) { return; }
-    std::vector<std::pair<int32_t,int32_t>> ksp;
-    std::vector<std::string> klines =
-        wrap_text_lines(ch.tb_font, ch.text.c_str(), ch.wrap ? ch.tb_inner_w : 0.0F, &ksp);
-    if (klines.empty()) { return; }
-    const int32_t rows = static_cast<int>(ksp.size());
-    int32_t cur_row = 0;
-    for (int32_t r = 0; r < rows; ++r) {
-        if (ch.cursor_pos >= ksp[static_cast<size_t>(r)].first) { cur_row = r; }
+    if (ch.tb_font != nullptr) {
+        std::vector<std::pair<int32_t,int32_t>> ksp;
+        std::vector<std::string> klines =
+            wrap_text_lines(ch.tb_font, ch.text.c_str(), ch.wrap ? ch.tb_inner_w : 0.0F, &ksp);
+        if (!klines.empty()) {
+            const int32_t rows = static_cast<int>(ksp.size());
+            int32_t cur_row = 0;
+            for (int32_t r = 0; r < rows; ++r) {
+                if (ch.cursor_pos >= ksp[static_cast<size_t>(r)].first) { cur_row = r; }
+            }
+            int32_t col = ch.cursor_pos - ksp[static_cast<size_t>(cur_row)].first;
+            if (col < 0) { col = 0; }
+            const int32_t vis  = ch.tb_visible > 0 ? ch.tb_visible : 1;
+            const int32_t step = (strcmp(key, "Up") == 0) ? -1
+                     : (strcmp(key, "Down") == 0) ? 1
+                     : (strcmp(key, "PageUp") == 0) ? -vis : vis;
+            int32_t want = cur_row + step;
+            if (want < 0) { want = 0; }
+            if (want > rows - 1) { want = rows - 1; }
+            const int32_t beg = ksp[static_cast<size_t>(want)].first;
+            const int32_t end = ksp[static_cast<size_t>(want)].second;
+            int32_t tgt = beg + col;
+            if (tgt > end) { tgt = end; }
+            if (tgt > tlen) { tgt = tlen; }
+            ch.cursor_pos = tgt;
+            if (!shift_h) { ch.sel_anchor = ch.cursor_pos; }
+            /* The view FOLLOWS the caret — a key that moves it out of the window
+             * moves the window.  The text box keeps its window in `scroll_offset`,
+             * the input field in `text_scroll_y`. */
+            if (ch.type == CHILD_TEXTBOX) {
+                if (want < ch.scroll_offset)        { ch.scroll_offset = want; }
+                if (want >= ch.scroll_offset + vis) { ch.scroll_offset = want - vis + 1; }
+                if (ch.scroll_offset < 0)           { ch.scroll_offset = 0; }
+                if (ch.tail) { ch.tb_prev_max = -1; }   /* wer blaettert, will bleiben */
+            } else {
+                int32_t sl = static_cast<int>(ch.text_scroll_y);
+                if (want < sl)        { sl = want; }
+                if (want >= sl + vis) { sl = want - vis + 1; }
+                if (sl < 0) { sl = 0; }
+                ch.text_scroll_y = static_cast<float>(sl);
+            }
+            tb_follow_x(ch);
+        }
     }
-    int32_t col = ch.cursor_pos - ksp[static_cast<size_t>(cur_row)].first;
-    if (col < 0) { col = 0; }
-    const int32_t vis  = ch.tb_visible > 0 ? ch.tb_visible : 1;
-    const int32_t step = (strcmp(key, "Up") == 0) ? -1
-             : (strcmp(key, "Down") == 0) ? 1
-             : (strcmp(key, "PageUp") == 0) ? -vis : vis;
-    int32_t want = cur_row + step;
-    if (want < 0) { want = 0; }
-    if (want > rows - 1) { want = rows - 1; }
-    const int32_t beg = ksp[static_cast<size_t>(want)].first;
-    const int32_t end = ksp[static_cast<size_t>(want)].second;
-    int32_t tgt = beg + col;
-    if (tgt > end) { tgt = end; }
-    if (tgt > tlen) { tgt = tlen; }
-    ch.cursor_pos = tgt;
-    if (!shift_h) { ch.sel_anchor = ch.cursor_pos; }
-    /* The view FOLLOWS the caret — a key that moves it out of the window
-     * moves the window.  The text box keeps its window in `scroll_offset`,
-     * the input field in `text_scroll_y`. */
-    if (ch.type == CHILD_TEXTBOX) {
-        if (want < ch.scroll_offset)        { ch.scroll_offset = want; }
-        if (want >= ch.scroll_offset + vis) { ch.scroll_offset = want - vis + 1; }
-        if (ch.scroll_offset < 0)           { ch.scroll_offset = 0; }
-        if (ch.tail) { ch.tb_prev_max = -1; }   /* wer blaettert, will bleiben */
-    } else {
-        int32_t sl = static_cast<int>(ch.text_scroll_y);
-        if (want < sl)        { sl = want; }
-        if (want >= sl + vis) { sl = want - vis + 1; }
-        if (sl < 0) { sl = 0; }
-        ch.text_scroll_y = static_cast<float>(sl);
-    }
-    tb_follow_x(ch);
 }
 
 /* Apply text/key events from the input event queue to the currently focused
@@ -7622,83 +7709,85 @@ static GLuint material_get_or_load_texture(const char* path) {
 
 /* JSON parser — light-weight, expects the format described in the header. */
 static void material_parse_uniforms_json(Material* m, const char* json) {
-    if (m == nullptr || json == nullptr) { return; }
-    const char* p = json;
-    skip_ws(p);
-    if (*p != '{') { return; }
-    p++;
-    while (*p != 0) {
+    if (m != nullptr && json != nullptr) {
+        const char* p = json;
         skip_ws(p);
-        if (*p == '}') { p++; break; }
-        if (*p == ',') { p++; continue; }
-        if (*p != '"') { break; }
-        std::string key = parse_json_string(p);
-        skip_ws(p);
-        if (*p == ':') { p++; }
-        skip_ws(p);
-        if (*p != '{') {
-            /* Malformed entry — skip a token. */
-            if (*p == '"') { static_cast<void>(parse_json_string(p)); }
-            else { static_cast<void>(parse_json_number(p)); }
-            continue;
-        }
-        p++; /* { */
-        MaterialUniform u;
-        std::string k_tag;
-        while (*p != 0 && *p != '}') {
-            skip_ws(p);
-            if (*p == ',') { p++; continue; }
-            if (*p == '}') { break; }
-            if (*p != '"') { break; }
-            std::string inner_key = parse_json_string(p);
-            skip_ws(p); if (*p == ':') { p++; } skip_ws(p);
-            if (inner_key == "k") {
-                k_tag = parse_json_string(p);
-            } else if (inner_key == "v") {
-                if (k_tag == "f") {
-                    u.kind = MU_FLOAT;
-                    u.floats[0] = static_cast<float>(parse_json_number(p));
-                } else if (k_tag == "i") {
-                    u.kind = MU_INT;
-                    u.integer = static_cast<int32_t>(parse_json_number(p));
-                } else if (k_tag == "v2" || k_tag == "v3" || k_tag == "v4") {
-                    u.kind = (k_tag == "v2") ? MU_VEC2
-                           : (k_tag == "v3") ? MU_VEC3 : MU_VEC4;
-                    /* Expect "[n,n,...]" */
-                    if (*p == '[') {
-                        p++;
-                        int32_t idx = 0;
-                        while (*p != 0 && *p != ']' && idx < 4) {
-                            skip_ws(p);
-                            if (*p == ',') { p++; continue; }
-                            u.floats[idx] = static_cast<float>(parse_json_number(p)); ++idx;
-                            skip_ws(p);
-                        }
-                        if (*p == ']') { p++; }
-                    }
-                } else if (k_tag == "t") {
-                    u.kind = MU_TEXTURE;
-                    u.tex_path = parse_json_string(p);
-                    /* texture id resolved lazily on first use */
-                } else {
-                    /* Unknown tag — skip the value. */
+        if (!(*p != '{')) {
+            p++;
+            while (*p != 0) {
+                skip_ws(p);
+                if (*p == '}') { p++; break; }
+                if (*p == ',') { p++; continue; }
+                if (*p != '"') { break; }
+                std::string key = parse_json_string(p);
+                skip_ws(p);
+                if (*p == ':') { p++; }
+                skip_ws(p);
+                if (*p != '{') {
+                    /* Malformed entry — skip a token. */
                     if (*p == '"') { static_cast<void>(parse_json_string(p)); }
-                    else if (*p == '[') {
-                        int32_t depth = 1; p++;
-                        while (*p != 0 && depth != 0) { if (*p=='[') { depth++; } else if (*p==']') { depth--; } else {
-                            // No other case.
-                        } p++; }
-                    }
                     else { static_cast<void>(parse_json_number(p)); }
+                    continue;
                 }
-            } else {
-                /* Unknown inner key — skip value */
-                if (*p == '"') { static_cast<void>(parse_json_string(p)); }
-                else { static_cast<void>(parse_json_number(p)); }
+                p++; /* { */
+                MaterialUniform u;
+                std::string k_tag;
+                while (*p != 0 && *p != '}') {
+                    skip_ws(p);
+                    if (*p == ',') { p++; continue; }
+                    if (*p == '}') { break; }
+                    if (*p != '"') { break; }
+                    std::string inner_key = parse_json_string(p);
+                    skip_ws(p); if (*p == ':') { p++; } skip_ws(p);
+                    if (inner_key == "k") {
+                        k_tag = parse_json_string(p);
+                    } else if (inner_key == "v") {
+                        if (k_tag == "f") {
+                            u.kind = MU_FLOAT;
+                            u.floats[0] = static_cast<float>(parse_json_number(p));
+                        } else if (k_tag == "i") {
+                            u.kind = MU_INT;
+                            u.integer = static_cast<int32_t>(parse_json_number(p));
+                        } else if (k_tag == "v2" || k_tag == "v3" || k_tag == "v4") {
+                            u.kind = (k_tag == "v2") ? MU_VEC2
+                                   : (k_tag == "v3") ? MU_VEC3 : MU_VEC4;
+                            /* Expect "[n,n,...]" */
+                            if (*p == '[') {
+                                p++;
+                                int32_t idx = 0;
+                                while (*p != 0 && *p != ']' && idx < 4) {
+                                    skip_ws(p);
+                                    if (*p == ',') { p++; continue; }
+                                    u.floats[idx] = static_cast<float>(parse_json_number(p)); ++idx;
+                                    skip_ws(p);
+                                }
+                                if (*p == ']') { p++; }
+                            }
+                        } else if (k_tag == "t") {
+                            u.kind = MU_TEXTURE;
+                            u.tex_path = parse_json_string(p);
+                            /* texture id resolved lazily on first use */
+                        } else {
+                            /* Unknown tag — skip the value. */
+                            if (*p == '"') { static_cast<void>(parse_json_string(p)); }
+                            else if (*p == '[') {
+                                int32_t depth = 1; p++;
+                                while (*p != 0 && depth != 0) { if (*p=='[') { depth++; } else if (*p==']') { depth--; } else {
+                                    // No other case.
+                                } p++; }
+                            }
+                            else { static_cast<void>(parse_json_number(p)); }
+                        }
+                    } else {
+                        /* Unknown inner key — skip value */
+                        if (*p == '"') { static_cast<void>(parse_json_string(p)); }
+                        else { static_cast<void>(parse_json_number(p)); }
+                    }
+                }
+                if (*p == '}') { p++; }
+                m->uniforms.emplace_back(std::move(key), std::move(u));
             }
         }
-        if (*p == '}') { p++; }
-        m->uniforms.emplace_back(std::move(key), std::move(u));
     }
 }
 
@@ -7830,26 +7919,28 @@ int32_t aiml_prefab_child_clicked(void* inst, const char* child_name) {
  * marked), which an app can pass to input.clipboard_set from a button. */
 void aiml_prefab_select_all(void* inst, const char* child_name) {
     auto* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return; }
-    if (ch->type != CHILD_TEXTBOX && ch->type != CHILD_TEXT_INPUT) { return; }
-    ch->sel_anchor = 0;
-    ch->cursor_pos = static_cast<int32_t>(ch->text.size());
-    ch->focused    = true;
-    if (g_scene != nullptr) {
-        auto* const pi = static_cast<AimlPrefabInstance*>(inst);
-        auto it = pi->child_index.find(child_name != nullptr ? child_name : "");
-        if (it != pi->child_index.end()) {
-            /* Collect the previous focus, so that two widgets are not focused. */
-            if (g_scene->focused_input_inst != nullptr && g_scene->focused_input_child_idx >= 0) {
-                auto* const old = g_scene->focused_input_inst;
-                const int32_t oi = g_scene->focused_input_child_idx;
-                if (oi < static_cast<int32_t>(old->children.size()) && (old != pi || oi != it->second)) {
-                    old->children[oi].focused    = false;
-                    old->children[oi].sel_anchor = old->children[oi].cursor_pos;
+    if (ch != nullptr) {
+        if (!(ch->type != CHILD_TEXTBOX && ch->type != CHILD_TEXT_INPUT)) {
+            ch->sel_anchor = 0;
+            ch->cursor_pos = static_cast<int32_t>(ch->text.size());
+            ch->focused    = true;
+            if (g_scene != nullptr) {
+                auto* const pi = static_cast<AimlPrefabInstance*>(inst);
+                auto it = pi->child_index.find(child_name != nullptr ? child_name : "");
+                if (it != pi->child_index.end()) {
+                    /* Collect the previous focus, so that two widgets are not focused. */
+                    if (g_scene->focused_input_inst != nullptr && g_scene->focused_input_child_idx >= 0) {
+                        auto* const old = g_scene->focused_input_inst;
+                        const int32_t oi = g_scene->focused_input_child_idx;
+                        if (oi < static_cast<int32_t>(old->children.size()) && (old != pi || oi != it->second)) {
+                            old->children[oi].focused    = false;
+                            old->children[oi].sel_anchor = old->children[oi].cursor_pos;
+                        }
+                    }
+                    g_scene->focused_input_inst      = pi;
+                    g_scene->focused_input_child_idx = it->second;
                 }
             }
-            g_scene->focused_input_inst      = pi;
-            g_scene->focused_input_child_idx = it->second;
         }
     }
 }
@@ -7880,14 +7971,22 @@ extern "C" const char* aiml_focused_copy_text(void) {
 
 const char* aiml_prefab_selection(void* inst, const char* child_name) {
     auto* const ch = find_child(inst, child_name);
-    if (ch == nullptr) { return aiml_str_dup(""); }
-    const int32_t len = static_cast<int32_t>(ch->text.size());
-    int32_t lo = ch->sel_anchor < ch->cursor_pos ? ch->sel_anchor : ch->cursor_pos;
-    int32_t hi = ch->sel_anchor < ch->cursor_pos ? ch->cursor_pos : ch->sel_anchor;
-    if (lo < 0) { lo = 0; }
-    if (hi > len) { hi = len; }
-    if (hi <= lo) { return aiml_str_dup(""); }
-    return aiml_str_dup(ch->text.substr(static_cast<size_t>(lo), static_cast<size_t>((hi - lo))).c_str());
+    const char* ret_val{};
+    if (ch == nullptr) {
+        ret_val = aiml_str_dup("");
+    } else {
+        const int32_t len = static_cast<int32_t>(ch->text.size());
+        int32_t lo = ch->sel_anchor < ch->cursor_pos ? ch->sel_anchor : ch->cursor_pos;
+        int32_t hi = ch->sel_anchor < ch->cursor_pos ? ch->cursor_pos : ch->sel_anchor;
+        if (lo < 0) { lo = 0; }
+        if (hi > len) { hi = len; }
+        if (hi <= lo) {
+            ret_val = aiml_str_dup("");
+        } else {
+            ret_val = aiml_str_dup(ch->text.substr(static_cast<size_t>(lo), static_cast<size_t>((hi - lo))).c_str());
+        }
+    }
+    return ret_val;
 }
 
 /* Point-in-child test in SCREEN coords — works for ANY child type (incl.
@@ -8025,28 +8124,29 @@ static bool prefab_drag_pick_at(float32_t px, float32_t py) {
  * the coordinate-space conversions. */
 static void prefab_drag_follow(float32_t mx, float32_t my) {
     auto* const d = g_scene->dragged;
-    if (d == nullptr || !d->is_dragging) { return; }
-    const float32_t tgt_wx = mx - d->drag_offset_x;
-    const float32_t tgt_wy = my - d->drag_offset_y;
-    if (d->is_relative && g_scene->screen_w > 0 && g_scene->screen_h > 0) {
-        d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
-        d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
-    } else if (d->parent != nullptr) {
-        float32_t pwx{};
-        float32_t pwy{};
-        float32_t psx{};
-        float32_t psy{};
-        inst_world_transform(d->parent, pwx, pwy, psx, psy);
-        if (psx <= 0.0F) { psx = 1.0F; }
-        if (psy <= 0.0F) { psy = 1.0F; }
-        d->x = (tgt_wx - pwx) / psx + d->parent->scroll_x;
-        d->y = (tgt_wy - pwy) / psy + d->parent->scroll_y;
-    } else {
-        float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy);
-        if (rsx <= 0.0F) { rsx = 1.0F; }
-        if (rsy <= 0.0F) { rsy = 1.0F; }
-        d->x = tgt_wx / rsx;
-        d->y = tgt_wy / rsy;
+    if (d != nullptr && d->is_dragging) {
+        const float32_t tgt_wx = mx - d->drag_offset_x;
+        const float32_t tgt_wy = my - d->drag_offset_y;
+        if (d->is_relative && g_scene->screen_w > 0 && g_scene->screen_h > 0) {
+            d->x = tgt_wx / static_cast<float>(g_scene->screen_w);
+            d->y = tgt_wy / static_cast<float>(g_scene->screen_h);
+        } else if (d->parent != nullptr) {
+            float32_t pwx{};
+            float32_t pwy{};
+            float32_t psx{};
+            float32_t psy{};
+            inst_world_transform(d->parent, pwx, pwy, psx, psy);
+            if (psx <= 0.0F) { psx = 1.0F; }
+            if (psy <= 0.0F) { psy = 1.0F; }
+            d->x = (tgt_wx - pwx) / psx + d->parent->scroll_x;
+            d->y = (tgt_wy - pwy) / psy + d->parent->scroll_y;
+        } else {
+            float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy);
+            if (rsx <= 0.0F) { rsx = 1.0F; }
+            if (rsy <= 0.0F) { rsy = 1.0F; }
+            d->x = tgt_wx / rsx;
+            d->y = tgt_wy / rsy;
+        }
     }
 }
 
@@ -8214,12 +8314,13 @@ void* aiml_prefab_get_dragged(void) {
 
 void aiml_prefab_cancel_drag(void* p) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p);
-    if (inst == nullptr) { return; }
-    inst->x = inst->drag_origin_x;
-    inst->y = inst->drag_origin_y;
-    inst->is_dragging = false;
-    if (g_scene != nullptr && g_scene->dragged == inst) {
-        g_scene->dragged = nullptr;
+    if (inst != nullptr) {
+        inst->x = inst->drag_origin_x;
+        inst->y = inst->drag_origin_y;
+        inst->is_dragging = false;
+        if (g_scene != nullptr && g_scene->dragged == inst) {
+            g_scene->dragged = nullptr;
+        }
     }
 }
 
@@ -8246,16 +8347,17 @@ float32_t aiml_prefab_mouse_design_y(void) {
 void aiml_prefab_add_child(void* parent, void* child) {
     auto* const p = static_cast<AimlPrefabInstance*>(parent);
     auto* const c = static_cast<AimlPrefabInstance*>(child);
-    if (p == nullptr || c == nullptr || p == c) { return; }
-    /* Detach from a previous parent first. */
-    if (c->parent != nullptr) {
-        auto& sib = c->parent->child_instances;
-        sib.erase(std::remove(sib.begin(), sib.end(), c), sib.end());
-    }
-    c->parent = p;
-    if (std::find(p->child_instances.begin(), p->child_instances.end(), c)
-        == p->child_instances.end()) {
-        p->child_instances.push_back(c);
+    if (p != nullptr && c != nullptr && p != c) {
+        /* Detach from a previous parent first. */
+        if (c->parent != nullptr) {
+            auto& sib = c->parent->child_instances;
+            sib.erase(std::remove(sib.begin(), sib.end(), c), sib.end());
+        }
+        c->parent = p;
+        if (std::find(p->child_instances.begin(), p->child_instances.end(), c)
+            == p->child_instances.end()) {
+            p->child_instances.push_back(c);
+        }
     }
 }
 
@@ -8263,12 +8365,13 @@ void aiml_prefab_add_child(void* parent, void* child) {
 void aiml_prefab_remove_child(void* parent, void* child) {
     auto* const p = static_cast<AimlPrefabInstance*>(parent);
     auto* const c = static_cast<AimlPrefabInstance*>(child);
-    if (c == nullptr) { return; }
-    if (p != nullptr) {
-        auto& sib = p->child_instances;
-        sib.erase(std::remove(sib.begin(), sib.end(), c), sib.end());
+    if (c != nullptr) {
+        if (p != nullptr) {
+            auto& sib = p->child_instances;
+            sib.erase(std::remove(sib.begin(), sib.end(), c), sib.end());
+        }
+        c->parent = nullptr;
     }
-    c->parent = nullptr;
 }
 
 /* ── Scroll viewport / clipping ──────────────────────────────────────────── */
@@ -8344,29 +8447,33 @@ void aiml_prefab_set_connector_anchor(void* p, int32_t mode) {
 
 void aiml_prefab_dock_x(void* p, int32_t col, int32_t colspan) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p);
-    if (inst == nullptr || inst->is_dragging) { return; }
-    float32_t cx{};
-    float32_t cy{};
-    float32_t cw{};
-    float32_t ch{};
-    if (aiml_ui_grid_cell_rect(col, 0, colspan, 1, &cx, &cy, &cw, &ch) != 0) { return; }
-    inst->x = cx;
-    if (inst->def->width > 0) {
-        inst->scale_x = cw / inst->def->width;
+    if (inst != nullptr && !inst->is_dragging) {
+        float32_t cx{};
+        float32_t cy{};
+        float32_t cw{};
+        float32_t ch{};
+        if (!(aiml_ui_grid_cell_rect(col, 0, colspan, 1, &cx, &cy, &cw, &ch) != 0)) {
+            inst->x = cx;
+            if (inst->def->width > 0) {
+                inst->scale_x = cw / inst->def->width;
+            }
+        }
     }
 }
 
 void aiml_prefab_dock_y(void* p, int32_t row, int32_t rowspan) {
     auto* const inst = static_cast<AimlPrefabInstance*>(p);
-    if (inst == nullptr || inst->is_dragging) { return; }
-    float32_t cx{};
-    float32_t cy{};
-    float32_t cw{};
-    float32_t ch{};
-    if (aiml_ui_grid_cell_rect(0, row, 1, rowspan, &cx, &cy, &cw, &ch) != 0) { return; }
-    inst->y = cy;
-    if (inst->def->height > 0) {
-        inst->scale_y = ch / inst->def->height;
+    if (inst != nullptr && !inst->is_dragging) {
+        float32_t cx{};
+        float32_t cy{};
+        float32_t cw{};
+        float32_t ch{};
+        if (!(aiml_ui_grid_cell_rect(0, row, 1, rowspan, &cx, &cy, &cw, &ch) != 0)) {
+            inst->y = cy;
+            if (inst->def->height > 0) {
+                inst->scale_y = ch / inst->def->height;
+            }
+        }
     }
 }
 
@@ -8380,26 +8487,45 @@ static void clear_font_cache(PrefabScene* s) {
 
 /* Return a font baked at the requested size, using the cache. */
 static AimlUIFont* font_for_size(PrefabScene* s, float32_t font_size) {
-    if (s->font == nullptr) { return nullptr; }
-    const int32_t key = static_cast<int>(roundf(font_size * 10.0F));
-    auto it = s->font_cache.find(key);
-    if (it != s->font_cache.end()) { return it->second; }
-    AimlUIFont* const f = static_cast<AimlUIFont*>(aiml_ui_bake_font_for_size(s->font, font_size));
-    if (f != nullptr) { s->font_cache[key] = f; }
-    return f;
+    AimlUIFont* ret_val{};
+    if (s->font == nullptr) {
+        ret_val = nullptr;
+    } else {
+        const int32_t key = static_cast<int>(roundf(font_size * 10.0F));
+        auto it = s->font_cache.find(key);
+        if (it != s->font_cache.end()) {
+            ret_val = it->second;
+        } else {
+            AimlUIFont* const f = static_cast<AimlUIFont*>(aiml_ui_bake_font_for_size(s->font, font_size));
+            if (f != nullptr) { s->font_cache[key] = f; }
+            ret_val = f;
+        }
+    }
+    return ret_val;
 }
 
 static AimlUIFont* font_for_size_named(PrefabScene* s, const std::string& name, float32_t font_size) {
-    if (name.empty()) { return font_for_size(s, font_size); }
-    auto base = s->named_fonts.find(name);
-    if (base == s->named_fonts.end() || base->second == nullptr) { return font_for_size(s, font_size); }
-    const int32_t key = static_cast<int>(roundf(font_size * 10.0F));
-    auto& cache = s->named_cache[name];
-    auto it = cache.find(key);
-    if (it != cache.end()) { return it->second; }
-    AimlUIFont* const f = static_cast<AimlUIFont*>(aiml_ui_bake_font_for_size(base->second, font_size));
-    if (f != nullptr) { cache[key] = f; }
-    return f;
+    AimlUIFont* ret_val{};
+    if (name.empty()) {
+        ret_val = font_for_size(s, font_size);
+    } else {
+        auto base = s->named_fonts.find(name);
+        if (base == s->named_fonts.end() || base->second == nullptr) {
+            ret_val = font_for_size(s, font_size);
+        } else {
+            const int32_t key = static_cast<int>(roundf(font_size * 10.0F));
+            auto& cache = s->named_cache[name];
+            auto it = cache.find(key);
+            if (it != cache.end()) {
+                ret_val = it->second;
+            } else {
+                AimlUIFont* const f = static_cast<AimlUIFont*>(aiml_ui_bake_font_for_size(base->second, font_size));
+                if (f != nullptr) { cache[key] = f; }
+                ret_val = f;
+            }
+        }
+    }
+    return ret_val;
 }
 }  // namespace
 
