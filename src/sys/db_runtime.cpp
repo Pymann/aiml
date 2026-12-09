@@ -199,6 +199,11 @@ struct AimlKv {
     // difference says "it is moving", the snapshot time says "how old".
     std::string store_name;
     uint64_t    writes = 0;
+    // ── Compaction on grow (spec/31 §6.3.1) ─────────────────────────────────
+    // true while kv_checkpoint_locked rewrites the WAL: the rewrite appends
+    // through the same kv_wal_write_* helpers and must not trigger itself.
+    bool        compacting  = false;
+    uint64_t    compactions = 0;   // automatic compactions since open (insight only)
     // ── Index-Dump (spec/31 §6.2.1) ────────────────────────────────────────
     bool        index_dump = false;      // option at open
     std::string idx_path;                // <name>.kvidx
@@ -1327,8 +1332,71 @@ static void kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
     kv->wal_used += n;
 }
 
+// ── Compaction on grow (spec/31 §6.3.1) ─────────────────────────────────────
+// The WAL is append-only: every set of an existing key leaves the old record
+// behind as dead bytes.  A long-running process that keeps overwriting the same
+// few keys (a game server saving its match states) therefore grew its WAL --
+// file AND resident set, the WAL is mmap'd -- without bound until the next
+// manual db.checkpoint, which nobody calls in a server loop.
+//
+// Rule: when the next record would force the mmap to grow AND at least half of
+// what is in the WAL is dead, the WAL is compacted instead (the same rewrite as
+// kv.checkpoint).  That is exactly the moment at which kv_mmap_grow may move the
+// mapping anyway (MREMAP_MAYMOVE), so no pointer that was valid before becomes
+// invalid in a new place (spec/31 §6.7 table).  The cost of a compaction is the
+// live bytes, which by the rule are at most the dead bytes written since the
+// last one: amortised O(1) per written byte.
+static void kv_checkpoint_locked(AimlKv* kv);   // forward decl, defined with kv.checkpoint
+
+// Bytes the live records would occupy in a freshly written WAL.
+static uint64_t kv_live_record_bytes(const AimlKv* kv) {
+    uint64_t live = 0;
+    for (uint64_t i = 0; i < kv->idx_count; i++) {
+        const AimlKvIdxEntry& e = kv->idx_entries[i];
+        std::string k(&kv->idx_keys[e.key_off], e.key_len);
+        if (kv->index.find(k) != kv->index.end()) { continue; }   // shadowed by the overflow
+        live += 9U + e.key_len + e.val_len;
+    }
+    for (const auto& [k, loc] : kv->index) {
+        if (loc.offset == KV_IDX_TOMB) { continue; }
+        live += 9U + k.size() + loc.length;
+    }
+    return live;
+}
+
+// Would appending `rec_bytes` grow the mmap while at least half of the WAL is dead?
+static bool kv_wal_should_compact(const AimlKv* kv, uint64_t rec_bytes) {
+    if (!kv->persistent || kv->compacting || kv->wal_mmap == nullptr || kv->wal_fd < 0) { return false; }
+    if (kv->wal_used + rec_bytes <= kv->wal_mmap_size) { return false; }
+    const uint64_t live = kv_live_record_bytes(kv) + sizeof(AimlKvWalHeader);
+    return (live + rec_bytes) * 2 <= kv->wal_used;
+}
+
+// Compacts before a record is appended.  `key` and `val` may point INTO the old
+// mapping (a value read from this Kv and written back under another key): they
+// are copied into `key_hold` / `val_hold` first, because the old mapping is gone
+// after the rewrite.  The caller holds kv->mtx.
+static void kv_wal_compact_before_append(AimlKv* kv, const char** key, const void** val,
+                                         uint32_t val_bytes, std::string& key_hold,
+                                         std::vector<uint8_t>& val_hold) {
+    key_hold.assign(*key);
+    *key = key_hold.c_str();
+    if (val != nullptr && *val != nullptr && val_bytes > 0) {
+        const uint8_t* const src = static_cast<const uint8_t*>(*val);
+        val_hold.assign(src, src + val_bytes);
+        *val = val_hold.data();
+    }
+    kv_checkpoint_locked(kv);
+    kv->compactions++;
+}
+
 // Write a SET record: op(1) + key_len(4) + key + val_bytes(4) + val
 static void kv_wal_write_set(AimlKv* kv, const char* key, const void* val, uint32_t val_bytes) {
+    std::string key_hold;
+    std::vector<uint8_t> val_hold;
+    if (kv_wal_should_compact(kv, 9U + strlen(key) + val_bytes)) {
+        kv_wal_compact_before_append(kv, &key, &val, val_bytes, key_hold, val_hold);
+    }
     uint32_t key_len = static_cast<uint32_t>(strlen(key));
     kv_mmap_append(kv, &KV_WAL_SET, 1);
     kv_mmap_append(kv, &key_len,    4);
@@ -1339,6 +1407,11 @@ static void kv_wal_write_set(AimlKv* kv, const char* key, const void* val, uint3
 
 // Write a SET_BLOB record: same format as SET but op=3 (raw binary on replay)
 static void kv_wal_write_set_blob(AimlKv* kv, const char* key, const void* val, uint32_t val_bytes) {
+    std::string key_hold;
+    std::vector<uint8_t> val_hold;
+    if (kv_wal_should_compact(kv, 9U + strlen(key) + val_bytes)) {
+        kv_wal_compact_before_append(kv, &key, &val, val_bytes, key_hold, val_hold);
+    }
     uint32_t key_len = static_cast<uint32_t>(strlen(key));
     kv_mmap_append(kv, &KV_WAL_SET_BLOB, 1);
     kv_mmap_append(kv, &key_len,    4);
@@ -1349,6 +1422,11 @@ static void kv_wal_write_set_blob(AimlKv* kv, const char* key, const void* val, 
 
 // Write a DELETE record: op(1) + key_len(4) + key
 static void kv_wal_write_delete(AimlKv* kv, const char* key) {
+    std::string key_hold;
+    std::vector<uint8_t> val_hold;
+    if (kv_wal_should_compact(kv, 5U + strlen(key))) {
+        kv_wal_compact_before_append(kv, &key, nullptr, 0, key_hold, val_hold);
+    }
     uint32_t key_len = static_cast<uint32_t>(strlen(key));
     kv_mmap_append(kv, &KV_WAL_DELETE, 1);
     kv_mmap_append(kv, &key_len,       4);
@@ -1962,7 +2040,14 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     AimlKv* const kv = static_cast<AimlKv*>(kv_ptr);
     std::lock_guard<std::mutex> lock(kv->mtx);
     if (!kv->persistent || kv->wal_fd < 0) { return 0; }
+    kv_checkpoint_locked(kv);
+    return 0;
+}
 
+// The rewrite itself.  The caller holds kv->mtx; called by kv.checkpoint and by
+// the compaction on grow (spec/31 §6.3.1).
+static void kv_checkpoint_locked(AimlKv* kv) {
+    kv->compacting = true;
     // Crash-safe Compaction via Temp-File + atomic rename.
     // Old file stays intact until rename succeeds.
     const bool typed = (kv->ser_nodes != nullptr);
@@ -2113,7 +2198,7 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     // 9. And the secondary indexes (spec/45 "Writing happens at checkpoint time") --
     //    with the stamp of the WAL that was just renamed, i.e. after the primary index.
     kv_sidx_write_all(kv);
-    return 0;
+    kv->compacting = false;
 }
 
 // Reload: re-read WAL from the beginning so cross-process writes become visible.
