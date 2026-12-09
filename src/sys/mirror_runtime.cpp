@@ -825,7 +825,8 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
             aiml_free_rpc_event(ev);
             return;
         }
-        rpc_enqueue(s, from_peer, ev);
+        // On overload rpc_enqueue reports, marks the peer dead and frees ev itself.
+        static_cast<void>(rpc_enqueue(s, from_peer, ev));
     } else {
         // No other case.
     }

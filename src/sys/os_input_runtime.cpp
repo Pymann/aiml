@@ -289,8 +289,9 @@ extern "C" int32_t aiml_os_pointer_x(void) {
     int wx = 0;
     int wy = 0;
     uint32_t mask = 0;
-    XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
-                  &rx, &ry, &wx, &wy, &mask);
+    // False only means the pointer is on another screen; the root coordinates are still set.
+    static_cast<void>(XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
+                                    &rx, &ry, &wx, &wy, &mask));
     return static_cast<int32_t>(rx);
 }
 
@@ -303,8 +304,9 @@ extern "C" int32_t aiml_os_pointer_y(void) {
     int wx = 0;
     int wy = 0;
     uint32_t mask = 0;
-    XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
-                  &rx, &ry, &wx, &wy, &mask);
+    // False only means the pointer is on another screen; the root coordinates are still set.
+    static_cast<void>(XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
+                                    &rx, &ry, &wx, &wy, &mask));
     return static_cast<int32_t>(ry);
 }
 

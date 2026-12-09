@@ -705,7 +705,9 @@ void aiml_input_update(void) {
     /* 2. Poll gamepad state (event-less) */
     for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
         if (glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + i) != 0) {
-            glfwGetGamepadState(GLFW_JOYSTICK_1 + i, &g_input->curr_gamepad[i]);
+            if (glfwGetGamepadState(GLFW_JOYSTICK_1 + i, &g_input->curr_gamepad[i]) == GLFW_FALSE) {
+                memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));   // disconnected meanwhile
+            }
         }
         else {
             memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));
