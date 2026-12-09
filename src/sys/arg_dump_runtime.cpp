@@ -17,6 +17,7 @@
 // letters, digits, '_' or '-' — optionally "=value".  Anything else is a value or a
 // positional token: "-3" and "-0.5" (numbers), "-Flies(Tweety)" (a negated fact),
 // "--5 + 1" (an expression), "-" (stdin by convention).  "--" alone is handled by the caller.
+namespace {
 static int32_t is_flag(const char* s) {
     if (s == nullptr || s[0] != '-') { return 0; }
     const char* p = &s[1];
@@ -27,6 +28,7 @@ static int32_t is_flag(const char* s) {
     }
     return 1;
 }
+}  // namespace
 
 namespace {
 static void fail_value(const char* arg, const char* what, const char* got) {

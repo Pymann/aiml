@@ -409,8 +409,10 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
 namespace {
 static AimlArtBuf* g_art_src = nullptr;   // full decoded RGBA of the picked image
 }  // namespace
+namespace {
 static int g_art_src_w = 0;
 static int g_art_src_h = 0;
+}  // namespace
 
 // Open a file picker, decode the chosen image, and stash it as the pan source.
 // Returns 1 on success, 0 on cancel/failure.

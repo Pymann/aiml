@@ -319,6 +319,7 @@ static const char* glfw_key_to_name(int32_t key) {
 }
 }  // namespace
 
+namespace {
 static bool curr_key_active(const char* name) {
     if (g_input == nullptr) { return false; }
     if (strcmp(name,"Shift")==0) {
@@ -334,6 +335,7 @@ static bool curr_key_active(const char* name) {
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return g_input->curr_keys[k] != 0;
 }
+}  // namespace
 
 /* Latched edge (press_latch / release_latch) for a key name, aliases cover both physical keys. */
 namespace {

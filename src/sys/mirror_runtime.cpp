@@ -1737,7 +1737,9 @@ enum : int32_t { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CAL
 
 /* Receive-side queue limits per sender peer (AP4): overload disconnects THAT peer, visibly;
  * events of other consumers are never dropped to make room. */
+namespace {
 static const size_t kMaxQueuedBytesPerPeer = static_cast<size_t>(64) << 20;
+}  // namespace
 
 static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
     return sizeof(AimlRpcEvent) + (ev->method != nullptr ? strlen(ev->method) + 1 : 0) + static_cast<size_t>(ev->arg_blob_len);
