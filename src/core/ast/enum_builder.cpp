@@ -103,7 +103,7 @@ bool EnumBuilder::OnScalar(const std::string& value, const std::string& tag) {
         enumNode->wire = (value == "true" || value == "1");
     }
     else if (currentKey == "level" && !insideValues) {   // spec/65 F65-19
-        int parsed = aiml::clearance::kAbsent;
+        int32_t parsed = aiml::clearance::kAbsent;
         if (aiml::clearance::parseLevel(value, "enum " + enumNode->name, parsed)) {
             enumNode->level = parsed;
         }
@@ -142,7 +142,7 @@ std::unique_ptr<Node> EnumBuilder::finish() {
     // Fix implicit values (auto-numbering from 1 for entries that had no id).
     // Legacy behaviour: `values: [red, green]` gets red=0, green=1.  We
     // preserve that for backwards-compat.
-    int current = 0;
+    int32_t current = 0;
     for (auto& pair : enumNode->values) {
          if (pair.second != -1) { current = pair.second; }
          else { pair.second = current; }

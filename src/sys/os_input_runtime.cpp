@@ -48,10 +48,10 @@ bool ensure_display() {
         fprintf(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
         return false;
     }
-    int ev = 0;
-    int err = 0;
-    int major = 0;
-    int minor = 0;
+    int32_t ev = 0;
+    int32_t err = 0;
+    int32_t major = 0;
+    int32_t minor = 0;
     if (!XTestQueryExtension(g_dpy, &ev, &err, &major, &minor)) {
         fprintf(stderr, "[os_input] XTEST extension not present\n");
         static_cast<void>(XCloseDisplay(g_dpy));
@@ -113,8 +113,8 @@ bool g_spare_scanned = false;
 void scan_spare() {
     if (g_spare_scanned) { return; }
     g_spare_scanned = true;
-    int lo = 0;
-    int hi = 0;
+    int32_t lo = 0;
+    int32_t hi = 0;
     static_cast<void>(XDisplayKeycodes(g_dpy, &lo, &hi));
     int32_t per = 0;
     KeySym* const map = XGetKeyboardMapping(g_dpy, static_cast<KeyCode>(lo), hi - lo + 1, &per);
@@ -284,10 +284,10 @@ extern "C" int32_t aiml_os_pointer_x(void) {
     if (!ensure_display()) { return -1; }
     Window root_ret{};
     Window child_ret{};
-    int rx = -1;
-    int ry = -1;
-    int wx = 0;
-    int wy = 0;
+    int32_t rx = -1;
+    int32_t ry = -1;
+    int32_t wx = 0;
+    int32_t wy = 0;
     uint32_t mask = 0;
     // False only means the pointer is on another screen; the root coordinates are still set.
     static_cast<void>(XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,
@@ -299,10 +299,10 @@ extern "C" int32_t aiml_os_pointer_y(void) {
     if (!ensure_display()) { return -1; }
     Window root_ret{};
     Window child_ret{};
-    int rx = 0;
-    int ry = -1;
-    int wx = 0;
-    int wy = 0;
+    int32_t rx = 0;
+    int32_t ry = -1;
+    int32_t wx = 0;
+    int32_t wy = 0;
     uint32_t mask = 0;
     // False only means the pointer is on another screen; the root coordinates are still set.
     static_cast<void>(XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root_ret, &child_ret,

@@ -316,11 +316,11 @@ static inline uint32_t rot32(uint32_t x, int32_t n) { return (x << n) | (x >> (3
 namespace {
 static void sha1_compress(uint32_t h[5], const uint8_t blk[64]) {
     uint32_t w[80]{};
-    for (int i = 0; i < 16; i++) {
+    for (int32_t i = 0; i < 16; i++) {
         w[i] = (static_cast<uint32_t>(blk[i*4])   << 24) | (static_cast<uint32_t>(blk[i*4+1]) << 16)
              | (static_cast<uint32_t>(blk[i*4+2]) <<  8) |  static_cast<uint32_t>(blk[i*4+3]);
     }
-    for (int i = 16; i < 80; i++) {
+    for (int32_t i = 16; i < 80; i++) {
         w[i] = rot32(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
     }
 
@@ -837,7 +837,7 @@ static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
                             hdr[hl] = (len >> 8) & 0xFF; ++hl;
                             hdr[hl] =  len       & 0xFF; ++hl; }
     else                  { hdr[hl] = mbit | 127; ++hl;
-                            for (int i = 7; i >= 0; i--) {
+                            for (int32_t i = 7; i >= 0; i--) {
                                 hdr[hl++] = (len >> (i * 8)) & 0xFF;
                             } }
 
@@ -1024,8 +1024,8 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
     if (wildcard) {
         const int32_t fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (fd >= 0) {
-            int yes = 1;
-            int no = 0;
+            int32_t yes = 1;
+            int32_t no = 0;
             static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
             static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};
@@ -1413,7 +1413,7 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
         if (timeout_ms > 0) {                     // signal, not loss
             struct timespec t1;
             static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &t1));
-            const long weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
+            const intptr_t weg = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
             rest = static_cast<int>((timeout_ms - weg));
             if (rest <= 0) { return 0; }
         }

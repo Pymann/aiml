@@ -103,7 +103,7 @@ static int32_t      s_crc32_initialized = 0;
 static void crc32_init(void) {
     for (uint32_t i = 0; i < 256; i++) {
         uint32_t c = i;
-        for (int j = 0; j < 8; j++) {
+        for (int32_t j = 0; j < 8; j++) {
             c = (c >> 1) ^ ((c & 1U) != 0 ? 0xEDB88320U : 0U);
         }
         s_crc32_table[i] = c;
@@ -254,9 +254,9 @@ static void keccak_f1600(uint64_t st[25]) {
         0x8000000000008002ULL,0x8000000000000080ULL,0x000000000000800AULL,0x800000008000000AULL,
         0x8000000080008081ULL,0x8000000000008080ULL,0x0000000080000001ULL,0x8000000080008008ULL
     };
-    int i{};
-    int j{};
-    int r{};
+    int32_t i{};
+    int32_t j{};
+    int32_t r{};
     uint64_t t{};
     uint64_t bc[5]{};
     for (r = 0; r < 24; r++) {

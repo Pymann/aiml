@@ -121,8 +121,8 @@ struct AimlGLFramebuffer {
     GLuint fbo;
     GLuint color_tex;
     GLuint depth_rbo;
-    int w;
-    int h;
+    int32_t w;
+    int32_t h;
     GLenum format = GL_RGBA8;
     bool   has_depth = true;
 };
@@ -203,7 +203,7 @@ static char* read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return nullptr; }
     // ftell gives -1 on failure: buf[sz] would then write before the buffer.
-    const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
     if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return nullptr; }
     char* buf = static_cast<char*>(malloc(static_cast<size_t>(sz) + 1));
     if (buf != nullptr) {
@@ -662,7 +662,7 @@ void* aiml_gl_load_texture(const char* path) {
     // (stb cannot do WebP; hence format-detecting instead of stbi_load(path)).
     FILE* const fp = fopen(path, "rb");
     if (fp == nullptr) { fprintf(stderr, "[aiml_gl] load_texture: cannot open %s\n", path); return nullptr; }
-    const long flen = (fseek(fp, 0, SEEK_END) == 0) ? ftell(fp) : -1;
+    const intptr_t flen = (fseek(fp, 0, SEEK_END) == 0) ? ftell(fp) : -1;
     if (flen <= 0 || fseek(fp, 0, SEEK_SET) != 0) { static_cast<void>(fclose(fp)); fprintf(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
     std::vector<uint8_t> bytes(static_cast<size_t>(flen));
     const size_t rd = fread(bytes.data(), 1, static_cast<size_t>(flen), fp);
@@ -694,8 +694,8 @@ void* aiml_gl_load_texture(const char* path) {
     glBindTexture(GL_TEXTURE_2D, 0);
     return t;
 #else
-    int w = 0;
-    int h = 0;
+    int32_t w = 0;
+    int32_t h = 0;
     uint8_t* px = nullptr;
     if (is_webp) {
         px = WebPDecodeRGBA(bytes.data(), static_cast<size_t>(flen), &w, &h);   // top-down
@@ -1473,8 +1473,8 @@ static void read_target_size(int32_t* w, int32_t* h) {
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
 #ifndef AIML_WASM_BUILD
     if (rfb == 0) {
-        int fw = 0;
-        int fh = 0;
+        int32_t fw = 0;
+        int32_t fh = 0;
         if (void* const win = glfwGetCurrentContext(); win != nullptr) { glfwGetFramebufferSize(win, &fw, &fh); }
         *w = fw; *h = fh;
         return;

@@ -515,7 +515,7 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
         struct in_addr ip{};
         if (inet_pton(AF_INET, e.substr(0, slash).c_str(), &net) != 1) { return false; }
         if (inet_pton(AF_INET, h.c_str(), &ip) != 1) { return false; }
-        const int bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
+        const int32_t bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
         const uint32_t mask = bits == 0 ? 0U : ~0U << (32 - bits);
         return (ntohl(net.s_addr) & mask) == (ntohl(ip.s_addr) & mask);
     }
@@ -628,7 +628,7 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     }
     if (!ready) { client_fail(t.host + ": TLS: cannot set up the session"); return false; }
     if (SSL_connect(c.ssl) > 0) { return true; }
-    const long vr = SSL_get_verify_result(c.ssl);
+    const intptr_t vr = SSL_get_verify_result(c.ssl);
     client_fail(t.host + ": TLS: " + (vr != X509_V_OK ? X509_verify_cert_error_string(vr) : "handshake failed"));
     return false;
 }
@@ -1054,7 +1054,7 @@ struct AimlHttpServer {
     pthread_t    accept_tid = 0;
     pthread_mutex_t lock    = PTHREAD_MUTEX_INITIALIZER;
     int32_t          read_timeout_secs = 15; // per-recv + total request-read deadline (slowloris)
-    long         max_body_bytes    = 8L * 1024 * 1024; // request body cap (srv.set_max_body)
+    intptr_t         max_body_bytes    = 8L * 1024 * 1024; // request body cap (srv.set_max_body)
     // Body spooling (srv.set_spool): bodies larger than spool_threshold — and
     // chunked bodies once they grow past it — are written to a temp file in
     // spool_dir instead of memory; spool_max caps them (0 = max_body_bytes).
@@ -1163,7 +1163,7 @@ static bool recv_into_sink(int32_t fd, void* ssl, BodySink& sink, long long n, t
     return true;
 }
 
-static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeout_secs, long max_body_bytes,
+static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeout_secs, intptr_t max_body_bytes,
                                           const char* spool_dir = nullptr, long long spool_threshold = 0,
                                           long long spool_max = 0) {
     AimlHttpRequest* const req = static_cast<AimlHttpRequest*>(aiml_xcalloc(1, sizeof(AimlHttpRequest)));
@@ -1246,7 +1246,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
     constexpr int32_t    MAX_HEADER_COUNT = 100;         // # of header lines
     constexpr size_t MAX_HEADER_BYTES = 64 * 1024;   // total header bytes
     // Request body cap: server-configurable via srv.set_max_body (default 8 MiB).
-    const long       MAX_BODY_BYTES   = max_body_bytes > 0 ? max_body_bytes : 8L * 1024 * 1024;
+    const intptr_t       MAX_BODY_BYTES   = max_body_bytes > 0 ? max_body_bytes : 8L * 1024 * 1024;
     // With spooling the cap is spool_max (bodies leave memory), else the memory cap.
     const bool       spooling   = spool_dir != nullptr && *spool_dir != 0 && spool_threshold > 0;
     const long long  BODY_CAP   = (spooling && spool_max > 0) ? spool_max : static_cast<long long>(MAX_BODY_BYTES);
@@ -1479,7 +1479,7 @@ static void send_response(AimlHttpResponse* resp) {
         FILE* const f = fopen(resp->body_file, "rb");
         if (f != nullptr) {
             // ftell gives -1 on failure; a short read must not send zero bytes as content.
-            const long sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+            const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
             if (sz > 0 && fseek(f, 0, SEEK_SET) == 0) {
                 file_body.resize(static_cast<size_t>(sz));
                 file_body.resize(fread(&file_body[0], 1, static_cast<size_t>(sz), f));
@@ -2340,8 +2340,8 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
     if (wildcard) {
         fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (fd >= 0) {
-            int yes = 1;
-            int no = 0;
+            int32_t yes = 1;
+            int32_t no = 0;
             static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
             static_cast<void>(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
             struct sockaddr_in6 a6{};

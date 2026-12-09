@@ -166,7 +166,7 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
             skip_ws(p);
             std::string val = parse_string(p);
             char* end = nullptr;
-            const long ki = std::strtol(key.c_str(), &end, 10);
+            const intptr_t ki = std::strtol(key.c_str(), &end, 10);
             if (end == key.c_str()) { continue; }
             lang_entries.push_back({ static_cast<int32_t>(ki), std::move(val) });
             skip_ws(p);

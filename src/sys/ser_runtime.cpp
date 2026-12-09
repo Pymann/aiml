@@ -171,10 +171,10 @@ static void aiml_ser_fp_walk(const AimlTypeNode* nodes, int32_t n,
     h = (h ^ static_cast<uint32_t>(nd.elem_size)) * 16777619U;
     switch (nd.kind) {
         case AIML_TD_STRUCT: {
-            const int nf = nd.param1;
-            const int first = nd.param2;
+            const int32_t nf = nd.param1;
+            const int32_t first = nd.param2;
             h = (h ^ static_cast<uint32_t>(nf)) * 16777619U;
-            for (int i = 0; i < nf; i++) { aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1); }
+            for (int32_t i = 0; i < nf; i++) { aiml_ser_fp_walk(nodes, n, first + i, h, depth + 1); }
             break;
         }
         case AIML_TD_LIST:
@@ -388,7 +388,7 @@ static bool ser_fre_guard() {
     if (on < 0) { const char* const e = getenv("AIML_SER_FRE_GUARD"); on = (e != nullptr && *e != 0 && *e != '0') ? 1 : 0; }
     return on;
 }
-static inline bool ser_size_bad(long sz)  { return sz < 0 || sz > (1L << 24); }        // >16M elems = impossible
+static inline bool ser_size_bad(intptr_t sz)  { return sz < 0 || sz > (1L << 24); }        // >16M elems = impossible
 static inline bool ser_ptr_bad(const void* p) { return p != nullptr && reinterpret_cast<uintptr_t>(p) < 0x1000; } // near-null garbage
 }  // namespace
 
@@ -452,8 +452,8 @@ static void enc(std::vector<uint8_t>& buf,
 
     case AIML_TD_STRUCT: {
         // fields are laid out at [param2 .. param2+param1) in ns[]
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         for (int32_t i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             enc(buf, fi + i, ns, nn, &data[f.offset]);
@@ -673,8 +673,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
     }
 
     case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         if (g_aiml_ser_debug != 0 && g_ser_depth <= 1) {
             fprintf(stderr, "[ser-DBG] STRUCT idx=%d nf=%d off=%d sz=%d pos=%d depth=%d\n",
                     idx, nf, n.offset, n.elem_size, pos, g_ser_depth);
@@ -881,8 +881,8 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
     }
 
     case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         for (int32_t i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             fre(fi + i, ns, nn, &data[f.offset]);
@@ -1179,9 +1179,9 @@ static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             break;
         }
         case AIML_TD_STRUCT: {
-            const int nf = n.param1;
-            const int fi = n.param2;
-            for (int i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
+            const int32_t nf = n.param1;
+            const int32_t fi = n.param2;
+            for (int32_t i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
             break;
         }
         case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_list_handle_incref(o); }   break; }
@@ -1267,8 +1267,8 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
             break;
         }
         case AIML_TD_STRUCT: {
-            const int nf = n.param1;
-            const int fi = n.param2;
+            const int32_t nf = n.param1;
+            const int32_t fi = n.param2;
             fprintf(stderr, "%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
             for (int32_t i = 0; i < nf; i++) {
                 const AimlTypeNode& f = ns[fi + i];
@@ -1442,8 +1442,8 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
     }
 
     case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
+        const int32_t nf = n.param1;
+        const int32_t fi = n.param2;
         for (int32_t i = 0; i < nf; i++) {
             const AimlTypeNode& f = ns[fi + i];
             clw(fi + i, ns, nn, &src[f.offset], &dst[f.offset]);
@@ -1863,9 +1863,9 @@ static void initEmptyContainers(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         const AimlTypeNode& n = ns[idx];
         switch (static_cast<AimlTDKind>(n.kind)) {
         case AIML_TD_STRUCT: {
-            const int nf = n.param1;
-            const int fi = n.param2;
-            for (int i = 0; i < nf; i++) {
+            const int32_t nf = n.param1;
+            const int32_t fi = n.param2;
+            for (int32_t i = 0; i < nf; i++) {
                 initEmptyContainers(fi + i, ns, nn, &data[ns[fi + i].offset]);
             }
             break;

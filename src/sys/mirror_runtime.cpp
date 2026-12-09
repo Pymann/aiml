@@ -665,7 +665,7 @@ static int32_t apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob,
         return reg->last_decode_error = -1;
     }
     if (reg->snapshot_revision == UINT64_MAX) { return reg->last_decode_error = -1; }
-    const int rc = aiml_ser_decode_delta_tx(reinterpret_cast<const char*>(blob), len, reg->obj_ptr, static_cast<size_t>(reg->obj_size),
+    const int32_t rc = aiml_ser_decode_delta_tx(reinterpret_cast<const char*>(blob), len, reg->obj_ptr, static_cast<size_t>(reg->obj_size),
                                       reg->ser_nodes, reg->ser_n);
     reg->last_decode_error = rc;
     if (rc != 0) { return rc; }
@@ -1104,8 +1104,8 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
         if (wildcard) {
             srv = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (srv >= 0) {
-                int opt = 1;
-                int no = 0;
+                int32_t opt = 1;
+                int32_t no = 0;
                 static_cast<void>(setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)));
                 static_cast<void>(setsockopt(srv, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no)));
                 struct sockaddr_in6 a6{};

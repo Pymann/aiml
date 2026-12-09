@@ -167,8 +167,8 @@ void* aiml_bytes_from_hex(const char* s) {
         return -1;
     };
     for (size_t i = 0; i < n / 2; ++i) {
-        const int hi = val(s[2 * i]);
-        const int lo = val(s[2 * i + 1]);
+        const int32_t hi = val(s[2 * i]);
+        const int32_t lo = val(s[2 * i + 1]);
         if (hi < 0 || lo < 0) { return make_hdr(nullptr, 0); }
         out[i] = static_cast<char>((hi << 4) | lo);
     }
@@ -195,7 +195,7 @@ void* aiml_bytes_read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
     if (f == nullptr) { return make_hdr(nullptr, 0); }
     if (fseek(f, 0, SEEK_END) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
-    const long len = ftell(f);
+    const intptr_t len = ftell(f);
     if (len < 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     BufHdr* const h = make_hdr(nullptr, len);
     if (h != nullptr && h->data != nullptr && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
@@ -306,10 +306,10 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
         if ((op & 0x80) != 0) {
             int64_t cp_off = 0;
             int64_t cp_len = 0;
-            for (int i = 0; i < 4; ++i) {
+            for (int32_t i = 0; i < 4; ++i) {
                 if ((op & (1 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
             }
-            for (int i = 0; i < 3; ++i) {
+            for (int32_t i = 0; i < 3; ++i) {
                 if ((op & (0x10 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_len |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
             }
             if (cp_len == 0) { cp_len = 0x10000; }

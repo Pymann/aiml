@@ -687,9 +687,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
             }
         }
     };
-    int total = 0;
-    int reached = 0;
-    int dead = 0;
+    int32_t total = 0;
+    int32_t reached = 0;
+    int32_t dead = 0;
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
         ++total;
@@ -868,9 +868,9 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     }
 
     // ── Interaction summary: buttons and drag-and-drop across the build ──
-    int btnTotal = 0;
-    int btnUnwired = 0;
-    int dragPrefabs = 0;
+    int32_t btnTotal = 0;
+    int32_t btnUnwired = 0;
+    int32_t dragPrefabs = 0;
     std::vector<std::string> unwired;   // "Prefab.button" never polled anywhere
     for (auto& kv : P) {
         if (!kv.second.declared) { continue; }
@@ -2357,7 +2357,7 @@ void AIMLCompiler::generateEntryPoint() {
             const std::string mdIv = (env != nullptr) ? env : "";
             env = getenv("AIML_MEM_DIFF_ENDPOINT");   // HTTP receiver (memlog host) for WASM
             const std::string mdEnd = (env != nullptr) ? env : "";
-            const long ivVal = hasIv ? atol(mdIv.c_str()) : 60;
+            const intptr_t ivVal = hasIv ? atol(mdIv.c_str()) : 60;
             // int32 interval (fixed width): matches the C int32_t param on native AND wasm32 — `long`
             // is 32-bit on wasm32, so an i64 arg would mismatch the callee there (wasm-ld error).
             llvm::Value* const fileArg = mdFile.empty() == 0

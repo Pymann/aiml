@@ -907,7 +907,7 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
     if (s->column_layout) {
         if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return -1; }
         const uint8_t* const src = static_cast<const uint8_t*>(elem);
-        for (int i = 0; i < s->n_fields; i++) {
+        for (int32_t i = 0; i < s->n_fields; i++) {
             memcpy(s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
                    src + s->col_field_offsets[i], static_cast<size_t>(s->col_field_sizes[i]));
         }
@@ -1188,7 +1188,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
     const size_t target = static_cast<size_t>(st.st_size) > KV_MMAP_RESERVE_INITIAL
                     ? static_cast<size_t>(st.st_size)
                     : KV_MMAP_RESERVE_INITIAL;
-    long page = sysconf(_SC_PAGESIZE);
+    intptr_t page = sysconf(_SC_PAGESIZE);
     if (page <= 0) { page = 4096; }
     const size_t hdr_aligned = (static_cast<size_t>(sizeof(AimlKvWalHeader)) + static_cast<size_t>(page) - 1)
                          & ~(static_cast<size_t>(page) - 1);
@@ -1315,7 +1315,7 @@ static void kv_mmap_persist_used(const AimlKv* kv) {
     if (!(kv->wal_mmap == nullptr)) {
         AimlKvWalHeader* const hdr = static_cast<AimlKvWalHeader*>(kv->wal_mmap);
         hdr->wal_used = kv->wal_used;
-        long page = sysconf(_SC_PAGESIZE);
+        intptr_t page = sysconf(_SC_PAGESIZE);
         if (page <= 0) { page = 4096; }
         // Best effort: MS_ASYNC only schedules the write-back; munmap/fsync persist the page anyway.
         static_cast<void>(msync(kv->wal_mmap, static_cast<size_t>(page), MS_ASYNC));
@@ -2720,7 +2720,7 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
         //    address space is returned, the apparent file size drops.
         // 2) madvise(MADV_DONTNEED) on the remaining region → RSS drops.
         // The index stays intact; reads page the data back in on demand.
-        long page = sysconf(_SC_PAGESIZE);
+        intptr_t page = sysconf(_SC_PAGESIZE);
         if (page <= 0) { page = 4096; }
         if (kv->wal_mmap != nullptr && kv->wal_used > 0) {
             size_t aligned_used = (static_cast<size_t>(kv->wal_used) + static_cast<size_t>(page) - 1)
@@ -2929,7 +2929,7 @@ static long vec_find(const AimlVecStore* vs, const std::string& id) {
 static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* emb) {
     float norm = 0.0F;
     for (int32_t d = 0; d < vs->dims; d++) { norm += emb[d] * emb[d]; }
-    const long at = vec_find(vs, id);
+    const intptr_t at = vec_find(vs, id);
     if (at >= 0) {
         std::copy(emb, &emb[vs->dims], vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
         vs->norms[static_cast<size_t>(at)] = sqrtf(norm);
@@ -2941,7 +2941,7 @@ static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float* em
 }
 
 static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
-    const long at = vec_find(vs, id);
+    const intptr_t at = vec_find(vs, id);
     if (at < 0) { return 0; }
     vs->ids.erase(vs->ids.begin() + at);
     auto b = vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims;

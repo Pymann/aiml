@@ -315,7 +315,7 @@ int main(int argc, char** argv) {
             // Build proper argv: inputFile as argv[0], then post-'--' args
             std::vector<char*> progArgvVec;
             progArgvVec.push_back(const_cast<char*>(inputFile.c_str()));
-            for (int i = 1; i < programArgc; i++) {
+            for (int32_t i = 1; i < programArgc; i++) {
                 progArgvVec.push_back(programArgv[i]);
             }  // programArgv[0] was '--'
             progArgvVec.push_back(nullptr);

@@ -125,8 +125,8 @@ struct AimlInputState {
         SrcType     src;
         int32_t         glfw_key;
         int32_t         component;     /* mouse: 0=x, 1=y */
-        int pad;
-        int axis_idx;
+        int32_t pad;
+        int32_t axis_idx;
         float       scale;
     };
     std::vector<AxisEntry> axes;
@@ -136,8 +136,8 @@ struct AimlInputState {
         SrcType     src;
         int32_t         glfw_key;
         int32_t         mouse_btn;
-        int pad;
-        int btn_idx;
+        int32_t pad;
+        int32_t btn_idx;
     };
     std::vector<ActionEntry> actions;
 
@@ -246,7 +246,7 @@ static int32_t key_name_to_glfw(const char* name) {
                    ? static_cast<char>((name[len] + 32)) : name[len];
     }
     lower[len] = '\0';
-    for (int i = 0; table[i].n != nullptr; i++) {
+    for (int32_t i = 0; table[i].n != nullptr; i++) {
         if (strcmp(lower, table[i].n) == 0) { return table[i].k; }
     }
     return -1;
@@ -337,7 +337,7 @@ static bool curr_key_active(const char* name) {
     if (strcmp(name,"Alt")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_ALT] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_ALT] != 0;
     }
-    const int k = key_name_to_glfw(name);
+    const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return g_input->curr_keys[k] != 0;
 }
@@ -741,8 +741,8 @@ void aiml_input_update(void) {
 
     if (g_input->captured) {
         /* Re-center cursor so delta doesn't saturate */
-        int w{};
-        int h{};
+        int32_t w{};
+        int32_t h{};
         glfwGetWindowSize(g_input->window, &w, &h);
         double cx = w * 0.5;
         double cy = h * 0.5;

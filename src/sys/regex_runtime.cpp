@@ -81,8 +81,8 @@ struct Node {
     uint32_t ch = 0;
     int32_t      cls = -1;
     int32_t      capture = -1;        // Group: capture index, -1 = none
-    int min = 0;
-    int max = 0;    // Repeat: max -1 = unbounded
+    int32_t min = 0;
+    int32_t max = 0;    // Repeat: max -1 = unbounded
     bool     greedy = true;
     std::vector<std::unique_ptr<Node>> kids;
 };
@@ -149,7 +149,7 @@ private:
         size_t i = pos_ + 1;
         auto number = [&](int& out) {
             size_t start = i;
-            long v = 0;
+            intptr_t v = 0;
             while (i < p_.size() && p_[i] >= '0' && p_[i] <= '9' && v <= kMaxRepeat * 10L) { v = v * 10 + (p_[i] - '0'); ++i; }
             out = static_cast<int>(v);
             return i > start;
@@ -168,8 +168,8 @@ private:
     NodeP repetition() {
         NodeP atom_node = atom();
         if (done()) { return atom_node; }
-        int lo = 0;
-        int hi = 0;
+        int32_t lo = 0;
+        int32_t hi = 0;
         const char q = p_[pos_];
         if (q == '*')      { lo = 0; hi = -1; ++pos_; }
         else if (q == '+') { lo = 1; hi = -1; ++pos_; }
@@ -618,8 +618,8 @@ void each_match(const Program& prog, const char* text, size_t len, F each) {
     std::vector<int> caps;
     while (from <= len) {
         if (!vm.run(from, false, caps)) { break; }
-        int s = caps[0];
-        int e = caps[1];
+        int32_t s = caps[0];
+        int32_t e = caps[1];
         if (s == e && s == last_end) {                     // empty, abutting the previous match
             size_t n = 1;
             if (static_cast<size_t>(s) >= len) { break; }

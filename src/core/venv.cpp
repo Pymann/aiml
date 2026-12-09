@@ -758,9 +758,9 @@ int32_t cmdInstallAll(const fs::path& root, const std::string& kontorUrl) {
         std::cout << "kontor at " << base << " holds no project" << std::endl;
         return 0;
     }
-    int installed = 0;
-    int skipped = 0;
-    int failed = 0;
+    int32_t installed = 0;
+    int32_t skipped = 0;
+    int32_t failed = 0;
     for (const auto& p : projects) {
         // Looked at before installing, which fetches the archive a second
         // time: kontor may serve other bytes under the same version, so a
@@ -805,9 +805,9 @@ int32_t cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
         }
         std::sort(tools.begin(), tools.end());
     }
-    int installed = 0;
-    int skipped = 0;
-    int failed = 0;
+    int32_t installed = 0;
+    int32_t skipped = 0;
+    int32_t failed = 0;
     for (const fs::path& t : tools) {
         if (!fs::is_regular_file(t / "aiml.tool.json", ec)) {
             std::cout << "  - " << t.filename().string() << ": no aiml.tool.json — not an aiml tool"
@@ -2722,10 +2722,10 @@ static int32_t cmdDepsFetch(const fs::path& root,
         return 0;
     }
 
-    int mirror = 0;
-    int launchpad = 0;
-    int cached = 0;
-    int errors = 0;
+    int32_t mirror = 0;
+    int32_t launchpad = 0;
+    int32_t cached = 0;
+    int32_t errors = 0;
     for (const auto& kv : pins) {
         const Pin& pin = kv.second;
         std::string how;

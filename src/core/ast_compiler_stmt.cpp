@@ -5072,8 +5072,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                             val = ctx.ir_gen->wrap(coerceFloatToIntegral(ctx, sv3, fty, finalTypeName));
                         }
                         else if (fty->isIntegerTy() && sty->isIntegerTy()) {
-                            const unsigned db = fty->getIntegerBitWidth();
-                            const unsigned sb = sty->getIntegerBitWidth();
+                            const uint32_t db = fty->getIntegerBitWidth();
+                            const uint32_t sb = sty->getIntegerBitWidth();
                             val = ctx.ir_gen->wrap(db < sb ? ctx.builder.CreateTrunc(sv3, fty, "fld_trunc")
                                 : sb == 1 ? ctx.builder.CreateZExt(sv3, fty, "fld_zext")
                                 : ctx.builder.CreateSExt(sv3, fty, "fld_sext"));
