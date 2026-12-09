@@ -507,6 +507,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
         return gl43Emit(ctx, cName, sig, ret, vals);
     };
 }
+}  // namespace
 
 void registerBuiltins(CompilerContext& ctx) {
     // spec/61 §8: builtins that hand back an OWNED string (aiml_str_dup) — the receiving local drops it.
@@ -15794,4 +15795,3 @@ void registerBuiltins(CompilerContext& ctx) {
         };
     } // end tensor namespace
 }
-}  // namespace
