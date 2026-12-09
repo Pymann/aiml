@@ -125,13 +125,17 @@ std::string venvRoot() {
 // F68-121/128: <venv>/assets of the venv a compiler binary lies in ("" when it lies
 // in none or the venv has no asset packages) — the root that compiler scans.
 std::string compilerVenvAssets(const std::string& compiler) {
-    if (compiler.empty()) { return ""; }
-    std::error_code ec;
-    fs::path exe = fs::canonical(compiler, ec);
-    if (ec || exe.parent_path().filename() != "bin") { return ""; }
-    fs::path root = exe.parent_path().parent_path();
-    fs::path dir = root / "assets";
-    return isVenvRoot(root) && fs::is_directory(dir, ec) ? dir.string() : std::string();
+    std::string ret_val = "";
+    if (!compiler.empty()) {
+        std::error_code ec;
+        fs::path exe = fs::canonical(compiler, ec);
+        if (!ec && exe.parent_path().filename() == "bin") {
+            fs::path root = exe.parent_path().parent_path();
+            fs::path dir = root / "assets";
+            ret_val = isVenvRoot(root) && fs::is_directory(dir, ec) ? dir.string() : std::string();
+        }
+    }
+    return ret_val;
 }
 
 // F68-100: exodus' cache — $EXODUS_CACHE, else <working directory>/__exodus_cache.
@@ -513,11 +517,14 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
 std::string firstLine(const fs::path& file) {
     std::ifstream in(file);
     std::string line;
-    if (!in || !std::getline(in, line)) { return ""; }
-    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
-    size_t at = 0;
-    while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at])) != 0) { ++at; }
-    return line.substr(at);
+    std::string ret_val = "";
+    if (in && std::getline(in, line)) {
+        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
+        size_t at = 0;
+        while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at])) != 0) { ++at; }
+        ret_val = line.substr(at);
+    }
+    return ret_val;
 }
 
 // spec/72 F72-1: a define's value as JSON — what `--define` reads back.
@@ -941,8 +948,11 @@ std::string trim(std::string s) {
 
 std::string gitHead(const fs::path& dir) {
     std::string out;
-    if (spawnWait({"git", "-C", dir.string(), "rev-parse", "HEAD"}, {}, "", true, &out) != 0) { return ""; }
-    return trim(out);
+    std::string ret_val = "";
+    if (!(spawnWait({"git", "-C", dir.string(), "rev-parse", "HEAD"}, {}, "", true, &out) != 0)) {
+        ret_val = trim(out);
+    }
+    return ret_val;
 }
 
 bool ensureGit(const GitPkg& g, const fs::path& cache) {

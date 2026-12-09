@@ -1441,19 +1441,23 @@ float32_t aiml_ui_text_height(void* preset) {
  * apply_widget_layout this clips UNCONDITIONALLY: a drawing surface is expected
  * to overflow its cell — that is precisely why it is being clipped. */
 static bool cell_clip_scissor(int32_t out[4]) {
-    if (g_ui == nullptr || g_ui->cell_stack.empty()) { return false; }
-    const AimlUIStyle& st = cur_style();
-    UiCellState& cell = cur_cell();
-    const float32_t ax = cell.x + cell.w * st.padding_x;
-    const float32_t aw = cell.w * (1.0F - 2.0F * st.padding_x);
-    const float32_t ay = cell.y + cell.h * st.padding_y;
-    const float32_t ah = cell.h * (1.0F - 2.0F * st.padding_y);
-    if (aw <= 0.5F || ah <= 0.5F) { return false; }
-    out[0] = static_cast<int>(ax);
-    out[1] = g_ui->win_h - static_cast<int>((ay + ah + 0.5F));   /* flip Y for GL */
-    out[2] = static_cast<int>((aw + 0.5F));
-    out[3] = static_cast<int>((ah + 0.5F));
-    return out[2] > 0 && out[3] > 0;
+    bool ret_val = false;
+    if (g_ui != nullptr && !g_ui->cell_stack.empty()) {
+        const AimlUIStyle& st = cur_style();
+        UiCellState& cell = cur_cell();
+        const float32_t ax = cell.x + cell.w * st.padding_x;
+        const float32_t aw = cell.w * (1.0F - 2.0F * st.padding_x);
+        const float32_t ay = cell.y + cell.h * st.padding_y;
+        const float32_t ah = cell.h * (1.0F - 2.0F * st.padding_y);
+        if (!(aw <= 0.5F) && !(ah <= 0.5F)) {
+            out[0] = static_cast<int>(ax);
+            out[1] = g_ui->win_h - static_cast<int>((ay + ah + 0.5F));   /* flip Y for GL */
+            out[2] = static_cast<int>((aw + 0.5F));
+            out[3] = static_cast<int>((ah + 0.5F));
+            ret_val = out[2] > 0 && out[3] > 0;
+        }
+    }
+    return ret_val;
 }
 
 /* One segment as a quad across the line's normal.  A zero-length segment draws
@@ -2493,10 +2497,14 @@ void* aiml_ui_load_font_default(float32_t size) {
 
 /* Bake a new font at a different size from an existing font's TTF data. */
 void* aiml_ui_bake_font_for_size(void* base_font, float32_t size_px) {
-    if (base_font == nullptr || size_px <= 0.0F) { return nullptr; }
-    AimlUIFont* const base = static_cast<AimlUIFont*>(base_font);
-    if (base->ttf_data == nullptr || base->ttf_size <= 0) { return nullptr; }
-    return bake_font(base->ttf_data, base->ttf_size, size_px);
+    void* ret_val = nullptr;
+    if (base_font != nullptr && !(size_px <= 0.0F)) {
+        AimlUIFont* const base = static_cast<AimlUIFont*>(base_font);
+        if (!(base->ttf_data == nullptr) && !(base->ttf_size <= 0)) {
+            ret_val = bake_font(base->ttf_data, base->ttf_size, size_px);
+        }
+    }
+    return ret_val;
 }
 
 /* Free a font previously created by bake_font / aiml_ui_bake_font_for_size. */
@@ -2597,13 +2605,17 @@ int32_t aiml_ui_begin_notebook(const char* id) {
 }
 
 int32_t aiml_ui_notebook_tab(const char* label) {
-    if (label == nullptr || g_ui == nullptr || g_ui->cur_notebook_id == 0) { return 0; }
-    auto it = g_ui->notebook_states.find(g_ui->cur_notebook_id);
-    if (it == g_ui->notebook_states.end()) { return 0; }
-    auto& nb = it->second;
-    const int32_t idx = nb.tab_count++;
-    nb.cur_labels.push_back(label);
-    return (idx == nb.active_tab) ? 1 : 0;
+    int32_t ret_val = 0;
+    if (label != nullptr && g_ui != nullptr && !(g_ui->cur_notebook_id == 0)) {
+        auto it = g_ui->notebook_states.find(g_ui->cur_notebook_id);
+        if (!(it == g_ui->notebook_states.end())) {
+            auto& nb = it->second;
+            const int32_t idx = nb.tab_count++;
+            nb.cur_labels.push_back(label);
+            ret_val = (idx == nb.active_tab) ? 1 : 0;
+        }
+    }
+    return ret_val;
 }
 
 void aiml_ui_end_notebook(void) {
@@ -2617,11 +2629,15 @@ void aiml_ui_end_notebook(void) {
 }
 
 int32_t aiml_ui_notebook_remove_clicked(const char* id) {
-    if (id == nullptr || g_ui == nullptr) { return 0; }
-    const uint32_t nid = fnv1a(id);
-    auto it = g_ui->notebook_states.find(nid);
-    if (it == g_ui->notebook_states.end()) { return 0; }
-    return it->second.remove_clicked ? 1 : 0;
+    int32_t ret_val = 0;
+    if (id != nullptr && g_ui != nullptr) {
+        const uint32_t nid = fnv1a(id);
+        auto it = g_ui->notebook_states.find(nid);
+        if (!(it == g_ui->notebook_states.end())) {
+            ret_val = it->second.remove_clicked ? 1 : 0;
+        }
+    }
+    return ret_val;
 }
 
 } /* extern "C" */

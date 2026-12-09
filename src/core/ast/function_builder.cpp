@@ -136,9 +136,13 @@ bool FunctionBuilder::OnMapEnd() {
         expectingKey = true;              // back to outer function-map keys
         expectingValue = false;
     }
-    if (mapDepth > 0) { return true; }  // closing a nested submap, keep going
-    builder->popState();
-    return true;
+    bool ret_val = true;
+    // closing a nested submap, keep going
+    if (!(mapDepth > 0)) {
+        builder->popState();
+        ret_val = true;
+    }
+    return ret_val;
 }
 
 // Simple builder that collects scalar values into a string vector.

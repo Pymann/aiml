@@ -500,10 +500,14 @@ bool copyPackage(const fs::path& from, const fs::path& to,
 // teaches people to ignore warnings.
 bool runpathOk(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
-    if (!in) { return true; }
-    std::string blob((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (blob.find("libaiml.so") == std::string::npos) { return true; }
-    return blob.find("$ORIGIN") != std::string::npos;
+    bool ret_val = true;
+    if (in) {
+        std::string blob((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (blob.find("libaiml.so") != std::string::npos) {
+            ret_val = blob.find("$ORIGIN") != std::string::npos;
+        }
+    }
+    return ret_val;
 }
 
 int32_t fail(const std::string& msg) {
@@ -1747,9 +1751,12 @@ int32_t cmpVersion(std::vector<long> a, std::vector<long> b) {   // a missing se
 std::string firstLine(const fs::path& file) {
     std::ifstream in(file);
     std::string line;
-    if (!in || !std::getline(in, line)) { return ""; }
-    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
-    return line;
+    std::string ret_val = "";
+    if (in && std::getline(in, line)) {
+        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
+        ret_val = std::move(line);
+    }
+    return ret_val;
 }
 
 fs::path releaseRecordFile(const fs::path& root) { return root / "lib" / "aiml" / "aiml.release.json"; }
@@ -1848,10 +1855,13 @@ struct OciBlob {
 
 int64_t fixedMtime() {
     const char* const raw = std::getenv("SOURCE_DATE_EPOCH");
-    if (raw == nullptr || *raw == 0) { return 0; }
-    char* end = nullptr;
-    const long long v = std::strtoll(raw, &end, 10);
-    return (end != nullptr && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
+    int64_t ret_val = 0;
+    if (raw != nullptr && !(*raw == 0)) {
+        char* end = nullptr;
+        const long long v = std::strtoll(raw, &end, 10);
+        ret_val = (end != nullptr && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
+    }
+    return ret_val;
 }
 
 void tarOctal(char* field, size_t width, uint64_t value) {
@@ -2450,10 +2460,13 @@ std::string ownRoot() {
 
 std::string ownAssetRoot() {
     std::string root = ownRoot();
-    if (root.empty()) { return ""; }
-    std::error_code ec;
-    fs::path dir = fs::path(root) / "assets";
-    return fs::is_directory(dir, ec) ? dir.string() : std::string();
+    std::string ret_val = "";
+    if (!root.empty()) {
+        std::error_code ec;
+        fs::path dir = fs::path(root) / "assets";
+        ret_val = fs::is_directory(dir, ec) ? dir.string() : std::string();
+    }
+    return ret_val;
 }
 
 namespace {

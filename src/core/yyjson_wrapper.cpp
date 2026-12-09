@@ -66,9 +66,12 @@ static char* aiml_strdup_cpp(const std::string& s) {
     // Refcounted alloc — returns to AIML user code (aiml_json_* / aiml_jr_*
     // getters), which manages lifetime via aiml_str_decref on rebind/scope-exit.
     char* const out = aiml_str_alloc(s.size());
-    if (out == nullptr) { return nullptr; }
-    memcpy(out, s.c_str(), s.size());
-    return out;
+    char* ret_val = nullptr;
+    if (out != nullptr) {
+        memcpy(out, s.c_str(), s.size());
+        ret_val = out;
+    }
+    return ret_val;
 }
 
 static std::string aiml_pretty_json_cpp(const char* json, const char* indent, const char* newline_str) {

@@ -323,16 +323,22 @@ static ParsedUrl mirror_parse_url(const char* url) {
 
 static int32_t tcp_set_nonblocking(int32_t fd) {
     const int32_t fl = fcntl(fd, F_GETFL, 0);
-    if (fl < 0) { return -1; }
-    return fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    int32_t ret_val = -1;
+    if (!(fl < 0)) {
+        ret_val = fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    }
+    return ret_val;
 }
 
 /* Check if `fd` has readable data (select timeout = 0) */
 static bool tcp_readable(int32_t fd) {
-    if (fd < 0) { return false; }
-    fd_set fds; FD_ZERO(&fds); FD_SET(fd, &fds);
-    struct timeval tv = {0, 0};
-    return select(fd + 1, &fds, nullptr, nullptr, &tv) == 1;
+    bool ret_val = false;
+    if (!(fd < 0)) {
+        fd_set fds; FD_ZERO(&fds); FD_SET(fd, &fds);
+        struct timeval tv = {0, 0};
+        ret_val = select(fd + 1, &fds, nullptr, nullptr, &tv) == 1;
+    }
+    return ret_val;
 }
 }  // namespace
 
@@ -1368,25 +1374,34 @@ void aiml_mirror_session_update(void* session) {
 
 int32_t aiml_mirror_session_is_connected(void* session) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return 0; }
-    return s->peers.empty() ? 0 : 1;
+    int32_t ret_val = 0;
+    if (s != nullptr) {
+        ret_val = s->peers.empty() ? 0 : 1;
+    }
+    return ret_val;
 }
 
 int32_t aiml_mirror_session_peer_count(void* session) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return 0; }
-    return static_cast<int32_t>(s->peers.size());
+    int32_t ret_val = 0;
+    if (s != nullptr) {
+        ret_val = static_cast<int32_t>(s->peers.size());
+    }
+    return ret_val;
 }
 
 /* ── Object registration ──────────────────────────────────────────────────── */
 
 int32_t aiml_mirror_session_register(void* session, void* obj, int64_t obj_size) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr || obj == nullptr || obj_size <= 0) { return -1; }
+    int32_t ret_val = -1;
+    if (s != nullptr && obj != nullptr && !(obj_size <= 0)) {
 
-    const int32_t nid = s->next_net_id++;
-    aiml_mirror_session_register_id(session, obj, obj_size, nid);
-    return nid;
+        const int32_t nid = s->next_net_id++;
+        aiml_mirror_session_register_id(session, obj, obj_size, nid);
+        ret_val = nid;
+    }
+    return ret_val;
 }
 
 void aiml_mirror_session_register_id(void* session, void* obj, int64_t obj_size, int32_t id) {
@@ -1456,9 +1471,12 @@ void aiml_mirror_session_unregister(void* session, void* obj) {
 
 namespace {
 static bool typed_syncable(const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (aiml_ser_wire_syncable(nodes, n_nodes) != 0) { return true; }
-    fprintf(stderr, "[mirror] register: model has a recursive or resource field and cannot be synchronized\n");
-    return false;
+    bool ret_val = true;
+    if (aiml_ser_wire_syncable(nodes, n_nodes) == 0) {
+        fprintf(stderr, "[mirror] register: model has a recursive or resource field and cannot be synchronized\n");
+        ret_val = false;
+    }
+    return ret_val;
 }
 }  // namespace
 
@@ -1546,16 +1564,22 @@ void aiml_mirror_session_register_id_typed(void* session, void* obj, int64_t obj
 /* spec/44_5 §4 readiness: snapshots applied to a registration / the last snapshot result. */
 uint64_t aiml_mirror_session_snapshot_revision(void* session, int32_t net_id) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return 0; }
-    auto it = s->by_net_id.find(net_id);
-    return it == s->by_net_id.end() ? 0 : it->second->snapshot_revision;
+    uint64_t ret_val = 0;
+    if (s != nullptr) {
+        auto it = s->by_net_id.find(net_id);
+        ret_val = it == s->by_net_id.end() ? 0 : it->second->snapshot_revision;
+    }
+    return ret_val;
 }
 
 int32_t aiml_mirror_session_snapshot_error(void* session, int32_t net_id) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return -3; }
-    auto it = s->by_net_id.find(net_id);
-    return it == s->by_net_id.end() ? -3 : it->second->last_decode_error;
+    int32_t ret_val = -3;
+    if (s != nullptr) {
+        auto it = s->by_net_id.find(net_id);
+        ret_val = it == s->by_net_id.end() ? -3 : it->second->last_decode_error;
+    }
+    return ret_val;
 }
 
 /* ── Event queue ──────────────────────────────────────────────────────────── */
@@ -1618,21 +1642,28 @@ void* aiml_mirror_session_poll_rpc(void* session) {
 
 int32_t aiml_mirror_session_has_event(void* session) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return 0; }
-    const int32_t r = s->event_queue.empty() ? 0 : 1;
-    return r;
+    int32_t ret_val = 0;
+    if (s != nullptr) {
+        const int32_t r = s->event_queue.empty() ? 0 : 1;
+        ret_val = r;
+    }
+    return ret_val;
 }
 
 void* aiml_mirror_session_next_event(void* session) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return nullptr; }
-    aiml_free_mirror_event(s->last_consumed_event);
-    s->last_consumed_event = nullptr;
-    if (s->event_queue.empty()) { return nullptr; }
-    AimlMirrorEvent* const ev = s->event_queue.front();
-    s->event_queue.pop();
-    s->last_consumed_event = ev;
-    return ev;
+    void* ret_val = nullptr;
+    if (s != nullptr) {
+        aiml_free_mirror_event(s->last_consumed_event);
+        s->last_consumed_event = nullptr;
+        if (!s->event_queue.empty()) {
+            AimlMirrorEvent* const ev = s->event_queue.front();
+            s->event_queue.pop();
+            s->last_consumed_event = ev;
+            ret_val = ev;
+        }
+    }
+    return ret_val;
 }
 
 /* ── Sync control ─────────────────────────────────────────────────────────── */
@@ -1791,15 +1822,18 @@ static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent
 
 /* Remove the event at idx (others keep their positions) and release its accounting. */
 static AimlRpcEvent* rpc_take_at(AimlMirrorSession* s, size_t idx) {
-    if (idx >= s->rpc_queue.size()) { return nullptr; }
-    AimlRpcEvent* ev = s->rpc_queue[idx];
-    s->rpc_queue.erase(s->rpc_queue.begin() + static_cast<long>(idx));
-    size_t& cnt = s->rpc_q_count[ev->peer_id];
-    size_t& byt = s->rpc_q_bytes[ev->peer_id];
-    size_t b = rpc_ev_bytes(ev);
-    cnt = cnt > 0 ? cnt - 1 : 0;
-    byt = byt > b ? byt - b : 0;
-    return ev;
+    AimlRpcEvent* ret_val = nullptr;
+    if (!(idx >= s->rpc_queue.size())) {
+        AimlRpcEvent* ev = s->rpc_queue[idx];
+        s->rpc_queue.erase(s->rpc_queue.begin() + static_cast<long>(idx));
+        size_t& cnt = s->rpc_q_count[ev->peer_id];
+        size_t& byt = s->rpc_q_bytes[ev->peer_id];
+        size_t b = rpc_ev_bytes(ev);
+        cnt = cnt > 0 ? cnt - 1 : 0;
+        byt = byt > b ? byt - b : 0;
+        ret_val = ev;
+    }
+    return ret_val;
 }
 
 /* AP4: the one search-and-remove helper (send_and_await, take_rpc, take_response). */
@@ -1907,9 +1941,12 @@ static char* rpc_encode(const void* obj, const AimlTypeNode* nodes, int32_t n_no
     const int32_t prev_rpc = aiml_ser_set_rpc(1);
     char* const blob = aiml_ser_encode(obj, nodes, n_nodes);
     static_cast<void>(aiml_ser_set_rpc(prev_rpc));
-    if (blob == nullptr) { return nullptr; }
-    *total = static_cast<uint32_t>(read_i32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
-    return blob;
+    char* ret_val = nullptr;
+    if (blob != nullptr) {
+        *total = static_cast<uint32_t>(read_i32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
+        ret_val = blob;
+    }
+    return ret_val;
 }
 }  // namespace
 
@@ -2271,11 +2308,15 @@ int32_t aiml_mirror_session_has_rpc(void* session) {
 
 void* aiml_mirror_session_next_rpc(void* session) {
     auto* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return nullptr; }
-    aiml_free_rpc_event(s->last_consumed_rpc);
-    s->last_consumed_rpc = nullptr;
-    AimlRpcEvent* const ev = rpc_take_at(s, 0);
-    if (ev == nullptr) { return nullptr; }
-    s->last_consumed_rpc = ev;
-    return ev;
+    void* ret_val = nullptr;
+    if (s != nullptr) {
+        aiml_free_rpc_event(s->last_consumed_rpc);
+        s->last_consumed_rpc = nullptr;
+        AimlRpcEvent* const ev = rpc_take_at(s, 0);
+        if (ev != nullptr) {
+            s->last_consumed_rpc = ev;
+            ret_val = ev;
+        }
+    }
+    return ret_val;
 }

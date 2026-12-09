@@ -43,14 +43,18 @@ static int32_t resolve_len(const char* data, int32_t len) {
 
 /* Convert decompressed buffer to null-terminated string */
 static char* cbuf_to_str(AimlCompressBuffer* b) {
-    if (b == nullptr) { return nullptr; }
-    char* const s = static_cast<char*>(malloc(static_cast<size_t>(b->size) + 1));
-    if (s == nullptr) { return nullptr; }
-    memcpy(s, b->data, static_cast<size_t>(b->size));
-    s[b->size] = '\0';
-    free(b->data);
-    free(b);
-    return s;
+    char* ret_val = nullptr;
+    if (b != nullptr) {
+        char* const s = static_cast<char*>(malloc(static_cast<size_t>(b->size) + 1));
+        if (s != nullptr) {
+            memcpy(s, b->data, static_cast<size_t>(b->size));
+            s[b->size] = '\0';
+            free(b->data);
+            free(b);
+            ret_val = s;
+        }
+    }
+    return ret_val;
 }
 
 /* ── zlib inflate helper (handles gzip / zlib / raw deflate) ─────────────── */

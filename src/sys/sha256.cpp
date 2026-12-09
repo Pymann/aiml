@@ -93,11 +93,14 @@ char* hex(const uint8_t* bytes, size_t len) {
     // bytes before the allocation (Invalid read) and never released it (leak: auth legacy verify +
     // artwork upload, leak_probes/round3 §1). aiml_str_alloc allocates payload len*2 (+ NUL, rc=1).
     char* const s = aiml_str_alloc(len * 2);
-    if (s == nullptr) { return nullptr; }
-    static const char hx[] = "0123456789abcdef";
-    for (size_t i = 0; i < len; ++i) { s[i*2] = hx[bytes[i] >> 4]; s[i*2+1] = hx[bytes[i] & 0xF]; }
-    s[len * 2] = '\0';
-    return s;
+    char* ret_val = nullptr;
+    if (s != nullptr) {
+        static const char hx[] = "0123456789abcdef";
+        for (size_t i = 0; i < len; ++i) { s[i*2] = hx[bytes[i] >> 4]; s[i*2+1] = hx[bytes[i] & 0xF]; }
+        s[len * 2] = '\0';
+        ret_val = s;
+    }
+    return ret_val;
 }
 
 } // namespace

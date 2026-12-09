@@ -51,10 +51,13 @@ void note_alloc_size(const void* obj, size_t structSize) {
 size_t take_alloc_size(const void* obj) {
     std::lock_guard<std::mutex> lock(g_model_sizes_mutex);
     auto it = g_model_sizes.find(obj);
-    if (it == g_model_sizes.end()) { return 0; }
-    const size_t s = it->second;
-    g_model_sizes.erase(it);
-    return s;
+    size_t ret_val = 0;
+    if (it != g_model_sizes.end()) {
+        const size_t s = it->second;
+        g_model_sizes.erase(it);
+        ret_val = s;
+    }
+    return ret_val;
 }
 
 // Report a use-after-free on a poisoned (already-freed) shell: dump the object's

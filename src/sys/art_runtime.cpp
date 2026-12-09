@@ -336,13 +336,17 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
 namespace {
 static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
     FILE* const p = popen(cmd, "r");
-    if (p == nullptr) { return 0; }
-    char* const line = fgets(out, static_cast<int>(out_cap), p);
-    static_cast<void>(pclose(p));
-    if (line == nullptr) { return 0; }
-    size_t n = strlen(out);
-    while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) { --n; out[n] = '\0'; }
-    return n > 0 ? 1 : 0;
+    int32_t ret_val = 0;
+    if (p != nullptr) {
+        char* const line = fgets(out, static_cast<int>(out_cap), p);
+        static_cast<void>(pclose(p));
+        if (line != nullptr) {
+            size_t n = strlen(out);
+            while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) { --n; out[n] = '\0'; }
+            ret_val = n > 0 ? 1 : 0;
+        }
+    }
+    return ret_val;
 }
 
 // Read a whole file into a scratch buffer (caller frees).  nullptr on error.

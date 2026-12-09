@@ -134,12 +134,16 @@ xmlNodePtr child(xmlNodePtr parent, const char* ns, const char* name) {
 }
 
 std::string attr(xmlNodePtr n, const char* name) {
-    if (n == nullptr) { return ""; }
-    xmlChar* const v = xmlGetNoNsProp(n, reinterpret_cast<const xmlChar*>(name));
-    if (v == nullptr) { return ""; }
-    std::string s(reinterpret_cast<const char*>(v));
-    xmlFree(v);
-    return s;
+    std::string ret_val = "";
+    if (n != nullptr) {
+        xmlChar* const v = xmlGetNoNsProp(n, reinterpret_cast<const xmlChar*>(name));
+        if (v != nullptr) {
+            std::string s(reinterpret_cast<const char*>(v));
+            xmlFree(v);
+            ret_val = std::move(s);
+        }
+    }
+    return ret_val;
 }
 
 bool has_attr(xmlNodePtr n, const char* name) {
@@ -149,14 +153,18 @@ bool has_attr(xmlNodePtr n, const char* name) {
 // Text of an element: ALL text children concatenated (comments are rejected
 // before we get here, so nothing can hide between text nodes).
 std::string text(xmlNodePtr n) {
-    if (n == nullptr) { return ""; }
-    xmlChar* const v = xmlNodeGetContent(n);
-    if (v == nullptr) { return ""; }
-    std::string s(reinterpret_cast<const char*>(v));
-    xmlFree(v);
-    const size_t b = s.find_first_not_of(" \t\r\n");
-    const size_t e = s.find_last_not_of(" \t\r\n");
-    return b == std::string::npos ? "" : s.substr(b, e - b + 1);
+    std::string ret_val = "";
+    if (n != nullptr) {
+        xmlChar* const v = xmlNodeGetContent(n);
+        if (v != nullptr) {
+            std::string s(reinterpret_cast<const char*>(v));
+            xmlFree(v);
+            const size_t b = s.find_first_not_of(" \t\r\n");
+            const size_t e = s.find_last_not_of(" \t\r\n");
+            ret_val = b == std::string::npos ? "" : s.substr(b, e - b + 1);
+        }
+    }
+    return ret_val;
 }
 
 int32_t count_assertions(xmlNodePtr n) {

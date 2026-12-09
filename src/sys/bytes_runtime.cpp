@@ -262,10 +262,13 @@ int64_t aiml_bytes_zlib_consumed() { return g_zlib_consumed; }
 // bytes.crc32(buf, off, len) → CRC-32 (zlib) of the range as an unsigned value; -1 outside.
 int64_t aiml_bytes_crc32(const uint8_t* data, int32_t size, int64_t off, int64_t n) {
     if (n < 0) { n = static_cast<int64_t>(size) - off; }
-    if (!in_range(size, off, n)) { return -1; }
-    uLong c = crc32(0L, Z_NULL, 0);
-    if (n > 0 && data != nullptr) { c = crc32(c, &data[off], static_cast<uInt>(n)); }
-    return static_cast<int64_t>(c);
+    int64_t ret_val = -1;
+    if (in_range(size, off, n)) {
+        uLong c = crc32(0L, Z_NULL, 0);
+        if (n > 0 && data != nullptr) { c = crc32(c, &data[off], static_cast<uInt>(n)); }
+        ret_val = static_cast<int64_t>(c);
+    }
+    return ret_val;
 }
 
 // bytes.compare(a, a_off, b, b_off, len) → -1 / 0 / 1 (memcmp order); 2 when a range is outside.
@@ -458,13 +461,17 @@ extern "C" {
 
 // bytes.append_file(path, buf) → bytes written: append binary data (NULs included).
 int64_t aiml_bytes_append_file(const char* path, const uint8_t* data, int32_t len) {
-    if (path == nullptr || len < 0) { return -1; }
-    FILE* const f = fopen(path, "ab");
-    if (f == nullptr) { return -1; }
-    const size_t w = len > 0 ? fwrite(data, 1, static_cast<size_t>(len), f) : 0;
-    int32_t bad = ferror(f);
-    if (fclose(f) != 0) { bad = 1; }
-    return (bad != 0 || w != static_cast<size_t>(len)) ? -1 : static_cast<int64_t>(w);
+    int64_t ret_val = -1;
+    if (path != nullptr && !(len < 0)) {
+        FILE* const f = fopen(path, "ab");
+        if (f != nullptr) {
+            const size_t w = len > 0 ? fwrite(data, 1, static_cast<size_t>(len), f) : 0;
+            int32_t bad = ferror(f);
+            if (fclose(f) != 0) { bad = 1; }
+            ret_val = (bad != 0 || w != static_cast<size_t>(len)) ? -1 : static_cast<int64_t>(w);
+        }
+    }
+    return ret_val;
 }
 
 // bytes.file_slice(path, off, len) → buffer<u8>: len bytes from off (shorter at EOF).

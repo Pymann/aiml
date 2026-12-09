@@ -173,8 +173,11 @@ void aiml_tensor_arena_free() {
 // Check if pointer is inside arena
 namespace {
 static bool arena_owns(const float32_t* ptr) {
-    if (!g_arena.active || ptr == nullptr) { return false; }
-    return ptr >= g_arena.base && ptr < g_arena.base + g_arena.capacity;
+    bool ret_val = false;
+    if (g_arena.active && ptr != nullptr) {
+        ret_val = ptr >= g_arena.base && ptr < g_arena.base + g_arena.capacity;
+    }
+    return ret_val;
 }
 
 // ── Struct pool for AimlTensor headers ───────────────────────────────────
@@ -464,8 +467,11 @@ void aiml_tensor_free(void* tv) {
 
 float32_t aiml_tensor_get_flat(void* tv, int32_t idx) {
     auto* const t = static_cast<AimlTensor*>(tv);
-    if (idx < 0 || idx >= t->size) { return 0.0F; }
-    return t->data[idx];
+    float32_t ret_val = 0.0F;
+    if (!(idx < 0) && !(idx >= t->size)) {
+        ret_val = t->data[idx];
+    }
+    return ret_val;
 }
 
 void aiml_tensor_set_flat(void* tv, int32_t idx, float32_t val) {
@@ -484,8 +490,11 @@ float32_t aiml_tensor_item(void* tv) {
 
 int32_t aiml_tensor_shape(void* tv, int32_t dim) {
     auto* const t = static_cast<AimlTensor*>(tv);
-    if (dim < 0 || dim >= t->ndim) { return 0; }
-    return t->shape[dim];
+    int32_t ret_val = 0;
+    if (!(dim < 0) && !(dim >= t->ndim)) {
+        ret_val = t->shape[dim];
+    }
+    return ret_val;
 }
 
 int32_t aiml_tensor_ndim(void* tv) {
@@ -1340,21 +1349,24 @@ int32_t aiml_tensor_requires_grad(void* tv) {
 
 void* aiml_tensor_grad(void* tv) {
     auto* const t = static_cast<AimlTensor*>(tv);
-    if (t->grad == nullptr) { return nullptr; }
-    // Return a view tensor over the grad data
-    auto* const g = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
-    g->data = t->grad;
-    g->ndim = t->ndim;
-    g->shape = static_cast<int*>(malloc(t->ndim * sizeof(int)));
-    memcpy(g->shape, t->shape, t->ndim * sizeof(int));
-    g->size = t->size;
-    g->requires_grad = 0;
-    g->grad = nullptr;
-    g->grad_node_id = -1;
-    g->owns_data = 0;  // does NOT own the grad data
-    g->is_param = 0;
-    g_all_tensors.insert(g);
-    return g;
+    void* ret_val = nullptr;
+    if (!(t->grad == nullptr)) {
+        // Return a view tensor over the grad data
+        auto* const g = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
+        g->data = t->grad;
+        g->ndim = t->ndim;
+        g->shape = static_cast<int*>(malloc(t->ndim * sizeof(int)));
+        memcpy(g->shape, t->shape, t->ndim * sizeof(int));
+        g->size = t->size;
+        g->requires_grad = 0;
+        g->grad = nullptr;
+        g->grad_node_id = -1;
+        g->owns_data = 0;  // does NOT own the grad data
+        g->is_param = 0;
+        g_all_tensors.insert(g);
+        ret_val = g;
+    }
+    return ret_val;
 }
 
 void aiml_tensor_zero_grad(void* tv) {
@@ -2575,14 +2587,17 @@ void aiml_tensor_fill(void* tv, float32_t val) {
 namespace {
 static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len) {
     char* const s = static_cast<char*>(malloc(static_cast<size_t>(len) * 2 + 1));
-    if (s == nullptr) { return nullptr; }
-    static const char hex[] = "0123456789abcdef";
-    for (uint32_t i = 0; i < len; ++i) {
-        s[i * 2] = hex[bytes[i] >> 4];
-        s[i * 2 + 1] = hex[bytes[i] & 0x0F];
+    char* ret_val = nullptr;
+    if (s != nullptr) {
+        static const char hex[] = "0123456789abcdef";
+        for (uint32_t i = 0; i < len; ++i) {
+            s[i * 2] = hex[bytes[i] >> 4];
+            s[i * 2 + 1] = hex[bytes[i] & 0x0F];
+        }
+        s[static_cast<size_t>(len) * 2] = '\0';
+        ret_val = s;
     }
-    s[static_cast<size_t>(len) * 2] = '\0';
-    return s;
+    return ret_val;
 }
 
 static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
@@ -2600,32 +2615,36 @@ static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
 char* aiml_tensor_sha256(void* tv) {
     auto* const t = static_cast<AimlTensor*>(tv);
     EVP_MD_CTX* const ctx = EVP_MD_CTX_new();
-    if (ctx == nullptr) { return nullptr; }
+    char* ret_val = nullptr;
+    if (ctx != nullptr) {
 
-    bool ok = EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) == 1;
+        bool ok = EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) == 1;
 
-    const char magic[] = "AIML_TENSOR_SHA256_V1";
-    ok = ok && EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1) == 1;
+        const char magic[] = "AIML_TENSOR_SHA256_V1";
+        ok = ok && EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1) == 1;
 
-    if (t == nullptr) {
-        ok = ok && aiml_tensor_digest_i32(ctx, -1);
-    } else {
-        ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim));
-        ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size));
-        for (int32_t i = 0; i < t->ndim; ++i) {
-            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i]));
+        if (t == nullptr) {
+            ok = ok && aiml_tensor_digest_i32(ctx, -1);
+        } else {
+            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim));
+            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size));
+            for (int32_t i = 0; i < t->ndim; ++i) {
+                ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i]));
+            }
+            if (t->data != nullptr && t->size > 0) {
+                ok = ok && EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float)) == 1;
+            }
         }
-        if (t->data != nullptr && t->size > 0) {
-            ok = ok && EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float)) == 1;
+
+        unsigned char digest[EVP_MAX_MD_SIZE]{};
+        uint32_t dlen = 0;
+        ok = ok && EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
+        EVP_MD_CTX_free(ctx);
+        if (ok) {
+            ret_val = aiml_tensor_digest_to_hex(digest, dlen);
         }
     }
-
-    unsigned char digest[EVP_MAX_MD_SIZE]{};
-    uint32_t dlen = 0;
-    ok = ok && EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
-    EVP_MD_CTX_free(ctx);
-    if (!ok) { return nullptr; }
-    return aiml_tensor_digest_to_hex(digest, dlen);
+    return ret_val;
 }
 
 extern "C" void aiml_tensor_add_inplace(void* dstv, void* srcv) {

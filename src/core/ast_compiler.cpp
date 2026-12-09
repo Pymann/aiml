@@ -2687,10 +2687,14 @@ static std::unique_ptr<Node> parseDeclSnippet(const std::string& yamlText) {
     AIML::AST::Builder b;
     std::istringstream ss(yamlText);
     YAML::Parser parser(ss);
-    if (!parser.HandleNextDocument(b)) { return nullptr; }
-    auto prog = b.takeProgram();
-    if (!prog || prog->declarations.empty()) { return nullptr; }
-    return std::move(prog->declarations.front());
+    std::unique_ptr<Node> ret_val = nullptr;
+    if (parser.HandleNextDocument(b)) {
+        auto prog = b.takeProgram();
+        if (prog && !prog->declarations.empty()) {
+            ret_val = std::move(prog->declarations.front());
+        }
+    }
+    return ret_val;
 }
 
 void Compiler::synthesizeRpcMethods(Program* prog) {

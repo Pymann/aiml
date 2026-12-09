@@ -982,19 +982,22 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 
     struct addrinfo *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host, ps, &hints, &res) != 0 || res == nullptr) { return -1; }
+    int32_t ret_val = -1;
+    if (!(getaddrinfo(host, ps, &hints, &res) != 0) && res != nullptr) {
 
-    int32_t n_addrs = 0;
-    for (struct addrinfo* ai = res; ai != nullptr; ai = ai->ai_next) { ++n_addrs; }
-    int32_t per = (n_addrs > 1 && timeout_ms > 0) ? (timeout_ms / n_addrs) : timeout_ms;
-    if (per < 250 && timeout_ms > 0) { per = timeout_ms < 250 ? timeout_ms : 250; }
+        int32_t n_addrs = 0;
+        for (struct addrinfo* ai = res; ai != nullptr; ai = ai->ai_next) { ++n_addrs; }
+        int32_t per = (n_addrs > 1 && timeout_ms > 0) ? (timeout_ms / n_addrs) : timeout_ms;
+        if (per < 250 && timeout_ms > 0) { per = timeout_ms < 250 ? timeout_ms : 250; }
 
-    int32_t fd = -1;
-    for (struct addrinfo* ai = res; ai != nullptr && fd < 0; ai = ai->ai_next) {
-        fd = tcp_connect_addr(ai, per);
+        int32_t fd = -1;
+        for (struct addrinfo* ai = res; ai != nullptr && fd < 0; ai = ai->ai_next) {
+            fd = tcp_connect_addr(ai, per);
+        }
+        freeaddrinfo(res);
+        ret_val = fd;
     }
-    freeaddrinfo(res);
-    return fd;
+    return ret_val;
 }
 
 static std::once_flag g_ws_ssl_once;
