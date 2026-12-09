@@ -28,7 +28,7 @@ inline int32_t builtinLevel(const std::string& ns, const std::string& fn) {
     if (ns == "clearance") {
         return (fn == "level" || fn == "create_level" || fn == "replace_level") ? kMax : 0;
     }
-    if (kOpenNs.count(ns)) { return kMax; }
+    if (kOpenNs.count(ns) != 0U) { return kMax; }
     return 0;
 }
 

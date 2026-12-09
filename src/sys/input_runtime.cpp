@@ -660,7 +660,7 @@ void aiml_input_init(void* win_handle) {
     g_input->prev_pos_x = g_input->curr_pos_x;
     g_input->prev_pos_y = g_input->curr_pos_y;
 
-    glfwSetScrollCallback  (glfw, glfw_scroll_cb);
+    glfwSetScrollCallback  (glfw, &glfw_scroll_cb);
 #ifndef __EMSCRIPTEN__
     /* Keyboard: in the browser it is owned by its own backend path (bin_keydown /
      * bin_keypress on the window target, see below) — that delivers canonical
@@ -670,15 +670,15 @@ void aiml_input_init(void* win_handle) {
      * typed character appeared twice (reported 2026-10-15 on the cosmos
      * source text field; natively it never showed, because there is only this one source
      * there).  ONE source per event — otherwise someone counts twice. */
-    glfwSetKeyCallback     (glfw, glfw_key_cb);
-    glfwSetCharCallback    (glfw, glfw_char_cb);
+    glfwSetKeyCallback     (glfw, &glfw_key_cb);
+    glfwSetCharCallback    (glfw, &glfw_char_cb);
 #endif
-    static_cast<void>(glfwSetCursorPosCallback(glfw, glfw_cursor_cb));
-    static_cast<void>(glfwSetMouseButtonCallback(glfw, glfw_mbtn_cb));
-    static_cast<void>(glfwSetWindowFocusCallback(glfw, glfw_focus_cb));
+    static_cast<void>(glfwSetCursorPosCallback(glfw, &glfw_cursor_cb));
+    static_cast<void>(glfwSetMouseButtonCallback(glfw, &glfw_mbtn_cb));
+    static_cast<void>(glfwSetWindowFocusCallback(glfw, &glfw_focus_cb));
 
     /* Register per-frame update with the engine */
-    aiml_engine_register_input_update(aiml_input_update);
+    aiml_engine_register_input_update(&aiml_input_update);
 }
 
 void aiml_input_update(void) {
@@ -1050,9 +1050,10 @@ int32_t aiml_input_action_down(const char* name) {
     return 0;
 }
 int32_t aiml_input_action_pressed(const char* name) {
-    if (g_input == nullptr || name == nullptr) return 0;
-    for (auto& e : g_input->actions)
+    if (g_input == nullptr || name == nullptr) { return 0; }
+    for (auto& e : g_input->actions) {
         if (e.name == name && action_source_active_curr(e) && !action_source_active_prev(e)) return 1;
+    }
     return 0;
 }
 int32_t aiml_input_action_released(const char* name) {

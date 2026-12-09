@@ -40,13 +40,13 @@ inline llvm::StructType* serBufferHeaderTy(llvm::LLVMContext& c) {
 
 // Target-ABI byte sizes (64-bit → 16/32/24, wasm32 → 12/20/20).
 inline int32_t serListHeaderSize(llvm::LLVMContext& c, const llvm::DataLayout& dl) {
-    return (int32_t)dl.getTypeAllocSize(serListHeaderTy(c));
+    return static_cast<int32_t>(dl.getTypeAllocSize(serListHeaderTy(c)));
 }
 inline int32_t serMapHeaderSize(llvm::LLVMContext& c, const llvm::DataLayout& dl) {
-    return (int32_t)dl.getTypeAllocSize(serMapHeaderTy(c));
+    return static_cast<int32_t>(dl.getTypeAllocSize(serMapHeaderTy(c)));
 }
 inline int32_t serBufferHeaderSize(llvm::LLVMContext& c, const llvm::DataLayout& dl) {
-    return (int32_t)dl.getTypeAllocSize(serBufferHeaderTy(c));
+    return static_cast<int32_t>(dl.getTypeAllocSize(serBufferHeaderTy(c)));
 }
 
 } // namespace aiml

@@ -605,10 +605,10 @@ extern "C" int32_t aiml_exec_code(void* raw) {
             }
             void* const fp = g_fptable_current[fidx];
             if (llvmFn != nullptr && llvmFn->getReturnType()->isVoidTy()) {
-                ((void(*)())fp)();
+                (reinterpret_cast<void(*)()>(fp))();
                 return 0;
             }
-            return ((int32_t(*)())fp)();
+            return (reinterpret_cast<int32_t(*)()>(fp))();
         }
     }
 

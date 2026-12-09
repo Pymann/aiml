@@ -81,7 +81,7 @@ protected:
     // Refill in_ when empty; false at the end of the raw input.
     bool refill() {
         if (pos_ < len_) { return true; }
-        long r = raw_->read(in_.data(), in_.size());
+        const long r = raw_->read(in_.data(), in_.size());
         if (r <= 0) { eof_ = true; return false; }
         pos_ = 0;
         len_ = static_cast<size_t>(r);
@@ -210,7 +210,7 @@ std::unique_ptr<Input> open_any(const char* path) {
     if (f == nullptr) { return nullptr; }
     std::unique_ptr<Input> raw = std::make_unique<FileInput>(f);
     unsigned char magic[6] = {0};
-    long n = raw->read(magic, sizeof(magic));
+    const long n = raw->read(magic, sizeof(magic));
     if (n < 0) { return nullptr; }
     std::unique_ptr<Input> file = std::make_unique<Rewound>(std::move(raw), magic, static_cast<size_t>(n));
     if (n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b) { return std::make_unique<GzipInput>(std::move(file)); }

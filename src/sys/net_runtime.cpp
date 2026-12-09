@@ -87,7 +87,7 @@ extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) 
 
     if (s->timeout_ms <= 0) {
         // Blocking connect
-        int32_t ret = ::connect(fd, res->ai_addr, res->ai_addrlen);
+        const int32_t ret = ::connect(fd, res->ai_addr, res->ai_addrlen);
         ::freeaddrinfo(res);
         return ret;
     }
@@ -96,7 +96,7 @@ extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) 
     const int32_t flags = ::fcntl(fd, F_GETFL, 0);
     static_cast<void>(::fcntl(fd, F_SETFL, flags | O_NONBLOCK));
 
-    int32_t rc = ::connect(fd, res->ai_addr, res->ai_addrlen);
+    const int32_t rc = ::connect(fd, res->ai_addr, res->ai_addrlen);
     ::freeaddrinfo(res);
 
     if (rc == 0) {
@@ -164,7 +164,7 @@ extern "C" void* aiml_net_accept(void* sock) {
     if (sock == nullptr) { return nullptr; }
     struct sockaddr_in client_addr{};
     socklen_t len = sizeof(client_addr);
-    int32_t client_fd = ::accept4(to_sock(sock)->fd,
+    const int32_t client_fd = ::accept4(to_sock(sock)->fd,
                              reinterpret_cast<struct sockaddr*>(&client_addr), &len, SOCK_CLOEXEC);
     if (client_fd < 0) { return nullptr; }
     return new AimlSocket{client_fd};
@@ -183,7 +183,7 @@ extern "C" int32_t aiml_net_recv(void* sock, void* buf_ptr) {
     if (sock == nullptr || buf_ptr == nullptr) { return -1; }
     AimlBuffer* const buf = static_cast<AimlBuffer*>(buf_ptr);
     if (buf->data == nullptr || buf->capacity <= 0) { return -1; }
-    int32_t n = static_cast<int>(::recv(to_sock(sock)->fd, buf->data,
+    const int32_t n = static_cast<int>(::recv(to_sock(sock)->fd, buf->data,
                                     static_cast<size_t>(buf->capacity), 0));
     if (n < 0) { return -1; }
     buf->size       = n;

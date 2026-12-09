@@ -263,7 +263,7 @@ int64_t aiml_bytes_crc32(const uint8_t* data, int32_t size, int64_t off, int64_t
 int32_t aiml_bytes_compare(const uint8_t* a, int32_t alen, int64_t aoff,
                            const uint8_t* b, int32_t blen, int64_t boff, int64_t n) {
     if (!in_range(alen, aoff, n) || !in_range(blen, boff, n) || (n > 0 && (a == nullptr || b == nullptr))) { return 2; }
-    int32_t r = n > 0 ? memcmp(&a[aoff], &b[boff], static_cast<size_t>(n)) : 0;
+    const int32_t r = n > 0 ? memcmp(&a[aoff], &b[boff], static_cast<size_t>(n)) : 0;
     return r < 0 ? -1 : (r > 0 ? 1 : 0);
 }
 
@@ -440,7 +440,7 @@ int64_t aiml_bytes_append_file(const char* path, const uint8_t* data, int32_t le
     if (path == nullptr || len < 0) { return -1; }
     FILE* const f = fopen(path, "ab");
     if (f == nullptr) { return -1; }
-    size_t w = len > 0 ? fwrite(data, 1, static_cast<size_t>(len), f) : 0;
+    const size_t w = len > 0 ? fwrite(data, 1, static_cast<size_t>(len), f) : 0;
     int32_t bad = ferror(f);
     if (fclose(f) != 0) { bad = 1; }
     return (bad != 0 || w != static_cast<size_t>(len)) ? -1 : static_cast<int64_t>(w);

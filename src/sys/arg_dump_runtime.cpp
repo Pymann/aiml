@@ -43,8 +43,8 @@ static void fail_value(const char* arg, const char* what, const char* got) {
 
 // The whole token must be a number: "12" yes; "12abc", "", " 12" and "abc" no.
 static long long parse_int_or_fail(const char* arg, const char* value) {
-    char* end = NULL;
-    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) fail_value(arg, "an integer", value);
+    char* end = nullptr;
+    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "an integer", value); }
     errno = 0;   // right before the call: any library call in between may set errno
     const long long v = strtoll(value, &end, 10);
     if (*end != 0 || errno == ERANGE) { fail_value(arg, "an integer", value); }
@@ -53,8 +53,8 @@ static long long parse_int_or_fail(const char* arg, const char* value) {
 
 // Unsigned: no sign, the full u64 range.
 static unsigned long long parse_uint_or_fail(const char* arg, const char* value) {
-    char* end = NULL;
-    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') fail_value(arg, "a non-negative integer", value);
+    char* end = nullptr;
+    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') { fail_value(arg, "a non-negative integer", value); }
     errno = 0;
     const unsigned long long v = strtoull(value, &end, 10);
     if (*end != 0 || errno == ERANGE) { fail_value(arg, "a non-negative integer", value); }
@@ -63,8 +63,8 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
 
 // A real: overflow is an error, underflow to a subnormal or 0 is a valid value.
 static double parse_real_or_fail(const char* arg, const char* value) {
-    char* end = NULL;
-    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) fail_value(arg, "a number", value);
+    char* end = nullptr;
+    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "a number", value); }
     errno = 0;
     const double v = strtod(value, &end);
     if (*end != 0 || (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))) { fail_value(arg, "a number", value); }
@@ -155,7 +155,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             continue;
         }
         const char* inline_value = nullptr;
-        split_flag(arg, name, (int)sizeof(name), &inline_value);
+        split_flag(arg, name, static_cast<int>(sizeof(name)), &inline_value);
         int32_t fi = 0;
         while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || strcmp(name, names[fi]) != 0)) { fi++; }
         if (fi == num_fields) {

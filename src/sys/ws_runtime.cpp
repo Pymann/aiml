@@ -481,7 +481,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
             : static_cast<int>(::recv(ws->fd, static_cast<char*>(buf) + done, n - done, 0));
         if (r > 0) { done += r; continue; }
         if (ws->ssl != nullptr) {
-            int32_t e = SSL_get_error(ws->ssl, r);
+            const int32_t e = SSL_get_error(ws->ssl, r);
             // ONLY the signal is retried.  On a blocking socket WANT_READ means
             // "SO_RCVTIMEO has expired" -- whoever
             // retries that spins forever (tests/test_ws_accept_stall.aiml
@@ -700,7 +700,7 @@ static int32_t hs_step(WsHs* h) {
         if (r <= 0) { return hs_blocked(h, r, true); }
         h->out_off += r;
     }
-    int32_t fl = fcntl(ws->fd, F_GETFL, 0);
+    const int32_t fl = fcntl(ws->fd, F_GETFL, 0);
     static_cast<void>(fcntl(ws->fd, F_SETFL, fl & ~O_NONBLOCK));
     /* A stalled sender must not stop the server.
      *
@@ -751,7 +751,7 @@ static void ws_pump(const AimlWs* srv, WsPending* p) {
     for (;;) {
         struct sockaddr_storage addr{};
         socklen_t len = sizeof(addr);
-        int32_t cfd = ::accept4(srv->fd, reinterpret_cast<sockaddr*>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
+        const int32_t cfd = ::accept4(srv->fd, reinterpret_cast<sockaddr*>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (cfd < 0) { break; }
         if (p->hs.size() >= kMaxPendingHandshakes) { static_cast<void>(::close(cfd)); continue; }
         AimlWs* const c = new AimlWs{cfd, nullptr, nullptr, false, false, {0}};
@@ -799,7 +799,7 @@ static int32_t ws_listener_wait(AimlWs* srv, int32_t timeout_ms) {
                 wait = std::min(wait, std::max<int64_t>(h->deadline - now, 0));
             }
         }
-        if (::poll(fds.data(), fds.size(), (int)std::min<int64_t>(wait, INT32_MAX)) < 0 && errno != EINTR) {
+        if (::poll(fds.data(), fds.size(), static_cast<int>(std::min<int64_t>(wait, INT32_MAX))) < 0 && errno != EINTR) {
             return -1;
         }
     }
@@ -925,14 +925,14 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
  * Returns connected fd (blocking mode restored) or -1 on failure. */
 /* Connect to ONE resolved address with a millisecond timeout. */
 static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
-    int32_t fd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int32_t fd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) { return -1; }
 
     /* Switch to non-blocking so connect() returns immediately */
     const int32_t fl = fcntl(fd, F_GETFL, 0);
     static_cast<void>(fcntl(fd, F_SETFL, fl | O_NONBLOCK));
 
-    int32_t rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
+    const int32_t rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
 
     if (rc == 0) {
         /* Immediate success (unlikely but possible for loopback) */
@@ -1047,7 +1047,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
     if (getaddrinfo(wildcard ? nullptr : host, ps, &hints, &res) != 0 || res == nullptr) { return -1; }
     int32_t fd = -1;
     for (struct addrinfo* ai = res; ai != nullptr && fd < 0; ai = ai->ai_next) {
-        int32_t sfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        const int32_t sfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (sfd < 0) { continue; }
         int32_t yes = 1;
         static_cast<void>(setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));

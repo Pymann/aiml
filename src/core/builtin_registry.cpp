@@ -4944,8 +4944,8 @@ void registerBuiltins(CompilerContext& ctx) {
     // like hash.<algo>); lists are real memV3 handles filled by the runtime;
     // saml.verify_response returns a map<string:string> handle (sys.env layout).
     {
-        auto trackStr = ownedStringResult;
-        auto newStrList = freshStringList;
+        auto trackStr = &ownedStringResult;
+        auto newStrList = &freshStringList;
 
         // ── base64 namespace ─────────────────────────────────────────────────
         auto& b64 = ctx.namespaces["base64"];
@@ -6020,8 +6020,8 @@ void registerBuiltins(CompilerContext& ctx) {
                         const llvm::StructLayout* sl = dl.getStructLayout(ci.type);
                         auto mit = ci.members.find(ctx.dbQueryOrderBy);
                         if (mit != ci.members.end()) {
-                            ordOff = (int32_t)sl->getElementOffset(
-                                static_cast<unsigned>(mit->second.index));
+                            ordOff = static_cast<int32_t>(sl->getElementOffset(
+                                static_cast<unsigned>(mit->second.index)));
                             ordSz  = static_cast<int32_t>(dl.getTypeAllocSize(mit->second.type));
                         }
                     }

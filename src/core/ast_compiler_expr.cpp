@@ -920,7 +920,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
     // spec/43_0 operators: a user call returning a math struct arrives as the pointer to its
     // result temp (method_struct_tmp) → operate on the value.
     auto loadMathTemp = [&](IRValue* side, Expr* expr) -> IRValue* {
-        if (!dynamic_cast<CallExpr*>(expr)) { return side; }
+        if (dynamic_cast<CallExpr*>(expr) == nullptr) { return side; }
         auto* tmp = llvm::dyn_cast_or_null<llvm::AllocaInst>(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(side)));
         auto* st = tmp != nullptr ? llvm::dyn_cast<llvm::StructType>(tmp->getAllocatedType()) : nullptr;
         if (st == nullptr || !st->hasName()) { return side; }

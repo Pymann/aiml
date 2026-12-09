@@ -683,7 +683,7 @@ const char* aiml_gltf_scene_extras(void* scene) {
 void* aiml_gltf_tex_image(void* tex) {
     /* tex = cgltf_texture* */
     auto* const t = static_cast<cgltf_texture*>(tex);
-    if (t == nullptr || t->image == nullptr) return nullptr;
+    if (t == nullptr || t->image == nullptr) { return nullptr; }
     AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(aiml_xmalloc(sizeof(AimlGltfImageRef)));
     ref->ptr  = t->image;
     ref->data = nullptr; /* No scene backref from texture path — decode from URI if needed */

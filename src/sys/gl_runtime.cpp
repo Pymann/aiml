@@ -367,7 +367,7 @@ int32_t aiml_gl_buffer_reserve_bytes(void* buf, int32_t capacity) {
          * every grow of a non-empty vertex buffer failed with
          * GL_INVALID_OPERATION.  Index buffers skip the copy: they are
          * re-filled from b->indices above. */
-        if (ok && b->capacity && b->target != GL_ELEMENT_ARRAY_BUFFER) {
+        if (ok && b->capacity != 0 && b->target != GL_ELEMENT_ARRAY_BUFFER) {
             glBindBuffer(GL_COPY_READ_BUFFER, b->id);
             glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, b->capacity);
             ok = glGetError() == GL_NO_ERROR;
@@ -622,7 +622,7 @@ void aiml_gl_shader_uniform_mat4_array(void* shader, const char* name,
                                         void* buf, int32_t count) {
     if (shader == nullptr || count == 0) { return; }
     AimlGLRawBuf* const b = static_cast<AimlGLRawBuf*>(buf);
-    if (count < 0 || b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 16 * (int64_t)sizeof(float)) {
+    if (count < 0 || b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 16 * static_cast<int64_t>(sizeof(float))) {
         fprintf(stderr, "[aiml_gl] uniform_mat4_array '%s': buffer too short for %d\n", name != nullptr ? name : "", count);
         return;
     }
@@ -973,7 +973,7 @@ void* aiml_gl_create_mesh(void* pos_buf, void* uvs_buf, void* normals_buf, void*
     auto* const ix = static_cast<AimlGLRawBuf*>(idx_buf);
 
     AimlGLMesh* const m = new AimlGLMesh();
-    m->index_count = (ix->size > 0) ? (ix->size / (int32_t)sizeof(uint32_t)) : 0;
+    m->index_count = (ix->size > 0) ? (ix->size / static_cast<int32_t>(sizeof(uint32_t))) : 0;
 
     /* Upload VBOs before binding VAO so GL_ARRAY_BUFFER state is independent */
     m->vbo_pos  = upload_vbo(p);
@@ -1380,7 +1380,7 @@ int32_t aiml_gl_shader_uniform_vec3_array(void* shader, const char* name, void* 
     }
     if (count == 0) { return 1; }
     auto* const b = static_cast<AimlGLRawBuf*>(buf);
-    if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 3 * (int64_t)sizeof(float)) {
+    if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 3 * static_cast<int64_t>(sizeof(float))) {
         fprintf(stderr, "[aiml_gl] uniform_vec3_array '%s': buffer too short for %d\n", name, count);
         return 0;
     }
@@ -1588,7 +1588,7 @@ int32_t aiml_gl_cubemap_upload_face(void* cube, int32_t face, int32_t level, voi
     }
     int32_t dim = c->size >> level; if (dim < 1) { dim = 1; }
     auto* const b = static_cast<AimlGLRawBuf*>(px_buf);
-    const int64_t need = static_cast<int64_t>(dim) * dim * 4 * (int64_t)sizeof(float);
+    const int64_t need = static_cast<int64_t>(dim) * dim * 4 * static_cast<int64_t>(sizeof(float));
     if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) != need) {
         fprintf(stderr, "[aiml_gl] upload_face: expected %lld bytes, got %d\n", static_cast<long long>(need), b != nullptr ? b->size : -1);
         return 0;

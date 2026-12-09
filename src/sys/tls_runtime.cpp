@@ -213,7 +213,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
         int32_t domain = -1; socklen_t dl = sizeof(domain);
         ::getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl);
         if (!fresh || domain != ai->ai_family) {
-            int32_t nfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            const int32_t nfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (nfd < 0) { continue; }
             if (::dup3(nfd, fd, O_CLOEXEC) < 0) { static_cast<void>(::close(nfd)); continue; }
             static_cast<void>(::close(nfd));
@@ -297,7 +297,7 @@ extern "C" void* aiml_tls_accept(void* sock) {
 
     struct sockaddr_in client_addr{};
     socklen_t len = sizeof(client_addr);
-    int32_t client_fd = ::accept4(srv->fd,
+    const int32_t client_fd = ::accept4(srv->fd,
                              reinterpret_cast<struct sockaddr*>(&client_addr), &len, SOCK_CLOEXEC);
     if (client_fd < 0) { return nullptr; }
 
@@ -330,7 +330,7 @@ extern "C" int32_t aiml_tls_send(void* sock, void* buf_ptr) {
     int remaining = buf->writeIndex;
     const char* ptr = buf->data;
     while (remaining > 0) {
-        int32_t n = SSL_write(s->ssl, ptr, remaining);
+        const int32_t n = SSL_write(s->ssl, ptr, remaining);
         if (n <= 0) { return -1; }
         ptr       += n;
         total     += n;
@@ -345,7 +345,7 @@ extern "C" int32_t aiml_tls_recv(void* sock, void* buf_ptr) {
     if (s->ssl == nullptr) { return -1; }
     AimlBuffer* const buf = static_cast<AimlBuffer*>(buf_ptr);
     if (buf->data == nullptr || buf->capacity <= 0) { return -1; }
-    int32_t n = SSL_read(s->ssl, buf->data, buf->capacity);
+    const int32_t n = SSL_read(s->ssl, buf->data, buf->capacity);
     if (n < 0) { return -1; }
     buf->size       = n;
     buf->writeIndex = n;
@@ -362,7 +362,7 @@ extern "C" int32_t aiml_tls_send_string(void* sock, const char* str) {
     int remaining = len;
     const char* ptr = str;
     while (remaining > 0) {
-        int32_t n = SSL_write(s->ssl, ptr, remaining);
+        const int32_t n = SSL_write(s->ssl, ptr, remaining);
         if (n <= 0) { return -1; }
         ptr       += n;
         total     += n;
@@ -377,7 +377,7 @@ extern "C" char* aiml_tls_recv_string(void* sock, int32_t max_bytes) {
     if (s->ssl == nullptr) { return nullptr; }
     char* const buf = aiml_str_alloc(static_cast<size_t>(max_bytes));
     if (buf == nullptr) { return nullptr; }
-    int32_t n = SSL_read(s->ssl, buf, max_bytes);
+    const int32_t n = SSL_read(s->ssl, buf, max_bytes);
     if (n < 0) { aiml_str_decref(buf); return nullptr; }
     if (n < max_bytes) { buf[n] = '\0'; }
     return buf;

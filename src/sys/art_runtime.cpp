@@ -320,7 +320,7 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
     // so a 16 MiB scratch (≈2048×2048 RGBA) covers any sane card artwork.
     AimlArtBuf* const rgba = art_scratch(16 * 1024 * 1024);
     if (rgba == nullptr) { return nullptr; }
-    int64_t wh = aiml_img_decode(rgba, src->data, src->size);
+    const int64_t wh = aiml_img_decode(rgba, src->data, src->size);
     if (wh <= 0) { art_scratch_free(rgba); return nullptr; }
     const int w = static_cast<int>((wh >> 32));
     const int h = static_cast<int>(static_cast<uint32_t>(wh));
@@ -352,7 +352,7 @@ static AimlArtBuf* art_read_file(const char* path) {
     if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) { static_cast<void>(fclose(f)); return nullptr; }  // 64 MiB cap
     AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
     if (b == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
-    size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
+    const size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
     static_cast<void>(fclose(f));
     if (rd != static_cast<size_t>(sz)) { art_scratch_free(b); return nullptr; }
     b->size = static_cast<int32_t>(sz); b->wIdx = static_cast<int32_t>(sz);
@@ -383,7 +383,7 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     // decode → RGBA (sw×sh)
     AimlArtBuf* const rgba = art_scratch(16 * 1024 * 1024);
     if (rgba == nullptr) { art_scratch_free(raw); return 0; }
-    int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
+    const int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
     const int sw = static_cast<int>((wh >> 32));
@@ -392,12 +392,12 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     // resize/crop → EXACT dw×dh RGBA
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (fit == nullptr) { art_scratch_free(rgba); return 0; }
-    int32_t fn = aiml_img_resize_crop(fit, rgba->data, rgba->size, sw, sh, dw, dh, mode, 0.5F, 0.5F);
+    const int32_t fn = aiml_img_resize_crop(fit, rgba->data, rgba->size, sw, sh, dw, dh, mode, 0.5F, 0.5F);
     art_scratch_free(rgba);
     if (fn <= 0) { art_scratch_free(fit); return 0; }
 
     // encode → WebP (quality 90) straight into the caller's dst buffer
-    int32_t n = aiml_img_encode_webp(dst, fit->data, fit->size, dw, dh, 90);
+    const int32_t n = aiml_img_encode_webp(dst, fit->data, fit->size, dw, dh, 90);
     art_scratch_free(fit);
     if (n <= 0) { return 0; }
     dst->size = n; dst->wIdx = n; dst->rIdx = 0;
@@ -432,7 +432,7 @@ extern "C" int32_t aiml_art_pick_source(void) {
     if (raw == nullptr) { return 0; }
     AimlArtBuf* const rgba = art_scratch(64 * 1024 * 1024);   // up to ~4096² RGBA
     if (rgba == nullptr) { art_scratch_free(raw); return 0; }
-    int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
+    const int64_t wh = aiml_img_decode(rgba, raw->data, raw->size);
     art_scratch_free(raw);
     if (wh <= 0) { art_scratch_free(rgba); return 0; }
     if (g_art_src != nullptr) { art_scratch_free(g_art_src); }
@@ -451,7 +451,7 @@ extern "C" void* aiml_art_source_texture(int32_t dw, int32_t dh, int32_t mode,
     if (g_art_src == nullptr || dw <= 0 || dh <= 0) { return nullptr; }
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (fit == nullptr) { return nullptr; }
-    int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
+    const int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
                                       g_art_src_w, g_art_src_h, dw, dh, mode, panx, pany);
     if (fn <= 0) { art_scratch_free(fit); return nullptr; }
     art_flip_rows(reinterpret_cast<uint8_t*>(fit->data), dw, dh);
@@ -472,10 +472,10 @@ extern "C" int32_t aiml_art_encode_source(void* dst_buf, int32_t dw, int32_t dh,
     if (dst->data == nullptr || dst->cap <= 0) { return 0; }
     AimlArtBuf* const fit = art_scratch(dw * dh * 4);
     if (fit == nullptr) { return 0; }
-    int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
+    const int32_t fn = aiml_img_resize_crop(fit, g_art_src->data, g_art_src->size,
                                       g_art_src_w, g_art_src_h, dw, dh, mode, panx, pany);
     if (fn <= 0) { art_scratch_free(fit); return 0; }
-    int32_t n = aiml_img_encode_webp(dst, fit->data, fit->size, dw, dh, 90);
+    const int32_t n = aiml_img_encode_webp(dst, fit->data, fit->size, dw, dh, 90);
     art_scratch_free(fit);
     if (n <= 0) { return 0; }
     dst->size = n; dst->wIdx = n; dst->rIdx = 0;

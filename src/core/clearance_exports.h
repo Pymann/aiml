@@ -36,7 +36,7 @@ inline std::map<std::string, int>& exportTable() {
     if (loaded) { return table; }
     loaded = true;
     const char* const file = std::getenv("AIML_EXPORTS");
-    if (!file || !*file) { return table; }
+    if (file == nullptr || *file == '\0') { return table; }
     std::ifstream in(file);
     if (!in) {
         LOG_WARNING("AIML_EXPORTS: file not readable: " + std::string(file));

@@ -37,7 +37,7 @@ inline int32_t sessionClearance() {
     if (slot != -2) { return slot; }
     slot = 0;
     const char* const v = std::getenv("AIML_CLEARANCE");
-    if (!v || !*v) { return slot; }           // vertrauenswuerdiger Normalfall
+    if (v == nullptr || *v == '\0') { return slot; }           // vertrauenswuerdiger Normalfall
     std::string s = v;
     size_t pos = 0;
     long val = 0;
@@ -82,7 +82,7 @@ constexpr int32_t kPolicyUnset = -1;
 
 inline int32_t readEnvPolicy(const char* var) {
     const char* const v = std::getenv(var);
-    if (!v || !*v) { return kPolicyUnset; }
+    if (v == nullptr || *v == '\0') { return kPolicyUnset; }
     std::string s = v;
     size_t pos = 0;
     long val = 0;

@@ -58,7 +58,7 @@ inline std::string dumpPreservingQuotes(const YAML::Node& node) {
     YAML::Emitter out;
     emitPreservingQuotes(out, node);
     const char* const s = out.c_str();
-    return s ? std::string(s) : std::string();
+    return s != nullptr ? std::string(s) : std::string();
 }
 
 } // namespace aiml

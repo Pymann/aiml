@@ -326,14 +326,14 @@ static int32_t r_i32(const uint8_t* blob, int32_t& pos, int32_t end) {
 // ── Key stride helper ─────────────────────────────────────────────────────────
 // Returns the byte stride per entry in map->keys for a given key type node.
 static int32_t key_stride(int32_t key_idx, const AimlTypeNode* ns, int32_t nn) {
-    if (key_idx < 0 || key_idx >= nn) { return (int)sizeof(char*); }
+    if (key_idx < 0 || key_idx >= nn) { return static_cast<int>(sizeof(char*)); }
     switch (static_cast<AimlTDKind>(ns[key_idx].kind)) {
     case AIML_TD_I8:       return 1;
     case AIML_TD_I16:      return 2;
     case AIML_TD_I32:      return 4;
     case AIML_TD_I64:      return 8;
     case AIML_TD_RAWBYTES: return ns[key_idx].param1;  // enum/opaque types (e.g. i32 enum = 4)
-    default:               return (int)sizeof(char*);
+    default:               return static_cast<int>(sizeof(char*));
     }
 }
 
@@ -797,7 +797,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         else { g_dec_error = true; }   // missing marker byte = truncation, not valid null (P0.2)
         void* obj = nullptr;
         if (marker != 0) {
-            const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : (int32_t)sizeof(void*)));
+            const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : static_cast<int32_t>(sizeof(void*))));
             if (dec_budget(inner_sz)) {
                 obj = (n.kind == AIML_TD_MODEL) ? aiml_model_alloc(inner_sz) : calloc(1, inner_sz);
             }
@@ -1504,7 +1504,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         memcpy(&obj, src, sizeof(void*));
         void* nobj = nullptr;
         if (obj != nullptr) {
-            const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : (int32_t)sizeof(void*)));
+            const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : static_cast<int32_t>(sizeof(void*))));
             nobj = calloc(1, inner_sz);
             if (nobj != nullptr) {
                 if (g_clone_ctx != nullptr) { g_clone_ctx->relocated.emplace(obj, nobj); }  // before recursion (weak redirect)
@@ -1528,7 +1528,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 nobj = it->second;
                 aiml_model_incref(nobj);
             } else {
-                const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : (int32_t)sizeof(void*)));
+                const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : static_cast<int32_t>(sizeof(void*))));
                 nobj = aiml_model_alloc(inner_sz);   // refcount 1
                 if (nobj != nullptr) {
                     g_clone_ctx->ownedMemo[obj] = nobj;   // record BEFORE recursing (cycle-safe)
@@ -1675,7 +1675,7 @@ extern "C" void aiml_clone_deep(void*               dst,
 extern "C" int32_t aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNode* nodes, int32_t n_nodes) {
     if (blob == nullptr || nodes == nullptr || n_nodes <= 0) { return 0; }
     const uint8_t* const b = reinterpret_cast<const uint8_t*>(blob);
-    const int32_t data_len = (int32_t)(static_cast<uint32_t>(b[0]) | (static_cast<uint32_t>(b[1]) << 8)
+    const int32_t data_len = static_cast<int32_t>(static_cast<uint32_t>(b[0]) | (static_cast<uint32_t>(b[1]) << 8)
                                | (static_cast<uint32_t>(b[2]) << 16) | (static_cast<uint32_t>(b[3]) << 24));
     if (data_len < 8) { return 1; }
     const uint32_t m = static_cast<uint32_t>(b[4]) | (static_cast<uint32_t>(b[5]) << 8) | (static_cast<uint32_t>(b[6]) << 16) | (static_cast<uint32_t>(b[7]) << 24);
@@ -1788,7 +1788,7 @@ extern "C" int32_t aiml_ser_decode(const char*         blob,
     g_dec_error = false;
     // read 4-byte length prefix
     const uint8_t* const b = reinterpret_cast<const uint8_t*>(blob);
-    const int32_t data_len = (int32_t)(static_cast<uint32_t>(b[0])
+    const int32_t data_len = static_cast<int32_t>(static_cast<uint32_t>(b[0])
                                | (static_cast<uint32_t>(b[1]) <<  8)
                                | (static_cast<uint32_t>(b[2]) << 16)
                                | (static_cast<uint32_t>(b[3]) << 24));

@@ -40,7 +40,7 @@ struct LevelEnv {
 // kAbsent means: no restricted origin.
 inline int32_t exprLevel(const Expr* e, const LevelEnv& env,
                      const std::map<std::string, int>& carried) {
-    if (!e) { return kAbsent; }
+    if (e == nullptr) { return kAbsent; }
     int32_t best = kAbsent;
     auto take = [&best](int lv) {
         if (lv == kAbsent) { return; }
@@ -87,7 +87,7 @@ inline int32_t exprLevel(const Expr* e, const LevelEnv& env,
 inline int32_t walkBody(const BlockStmt* blk, const std::string& fname, const LevelEnv& env,
                     std::map<std::string, int>& bound,
                     std::map<std::string, int>& carried) {
-    if (!blk) { return 0; }
+    if (blk == nullptr) { return 0; }
     int32_t bad = 0;
 
     auto carry = [&carried](const std::string& nm, int lv) {
@@ -142,7 +142,7 @@ inline int32_t walkBody(const BlockStmt* blk, const std::string& fname, const Le
 // Entry: one file, one pass.  Runs only on explicit request (F65-17) and
 // at the same place as the flow check, so that there is ONE lever and not two.
 inline int32_t checkWritedown(const Program* prog) {
-    if (!prog) { return 0; }
+    if (prog == nullptr) { return 0; }
     LevelEnv env;
     for (const auto& d : prog->declarations) {
         if (auto* const fn = dynamic_cast<const FunctionDecl*>(d.get())) {
@@ -156,7 +156,7 @@ inline int32_t checkWritedown(const Program* prog) {
     int32_t bad = 0;
     for (const auto& d : prog->declarations) {
         auto* const fn = dynamic_cast<const FunctionDecl*>(d.get());
-        if (!fn || !fn->body) { continue; }
+        if (fn == nullptr || !fn->body) { continue; }
         // Fresh maps per body: a local from another function has no say
         // here.  Global barriers come from `env`, not from `bound`.
         std::map<std::string, int> bound;

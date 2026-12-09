@@ -248,7 +248,7 @@ bool layerStoreOk(const std::string& v) {
     if (v.rfind("kontor:", 0) != 0) { return false; }
     const std::string repo = v.substr(7);
     if (repo.empty() || repo.front() == '/' || repo.back() == '/') { return false; }
-    if (repo.find("..") != std::string::npos || repo.find("//") != std::string::npos) return false;
+    if (repo.find("..") != std::string::npos || repo.find("//") != std::string::npos) { return false; }
     for (char c : repo) {
         const bool fine = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
                           c == '.' || c == '_' || c == '-' || c == '/';

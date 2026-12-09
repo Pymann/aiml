@@ -196,7 +196,7 @@ static void emitWriteListElementsIntoWriter(CompilerContext& ctx, llvm::Value* w
     ctx.builder.SetInsertPoint(lb);
     llvm::Value* const ep = ctx.builder.CreateGEP(elemTy, dp, idx, lbl+"_ep");
 
-    if(elemIsRefModel && ctx.classes.count(elemTn) && ctx.classes[elemTn].type != nullptr) {
+    if(elemIsRefModel && ctx.classes.count(elemTn) != 0U && ctx.classes[elemTn].type != nullptr) {
         // v2: element slot holds a %M* → load it, null→{}, else serialize the pointee's fields.
         llvm::Value* const rp = ctx.builder.CreateLoad(ptrT(ctx), ep, lbl+"_mrp");
         auto* const okBB = llvm::BasicBlock::Create(ctx.context, lbl+"_mok", parentFn);
@@ -1075,7 +1075,7 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             else if(valTn=="f64")      { vv=ctx.builder.CreateCall(gJrMapValF64(ctx),{reader,fkey,idx},"v"); }
             else                       { vv=ctx.builder.CreateCall(gJrMapValI32(ctx),{reader,fkey,idx},"v"); }
             MapImpl::put(ctx,mapTgt,kv,vv,mapTy,valTn=="string");
-            if(intKey && keyDup) { static_cast<void>(ctx.builder.CreateCall(decf,{keyDup})); }   // reader dup of the int-key string
+            if(intKey && keyDup != nullptr) { static_cast<void>(ctx.builder.CreateCall(decf,{keyDup})); }   // reader dup of the int-key string
             else if(!intKey)     { static_cast<void>(ctx.builder.CreateCall(decf,{kv})); } else {
                 // No other case.
             }       // reader dup of the string key
@@ -1311,7 +1311,7 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     else if(valTn=="f64")      { vv=ctx.builder.CreateCall(gJrMapValF64(ctx),{reader,ek,idx},"v"); }
     else                       { vv=ctx.builder.CreateCall(gJrMapValI32(ctx),{reader,ek,idx},"v"); }
     MapImpl::put(ctx,heap,kv,vv,mapTy,valTn=="string");
-    if(intKey && keyDup) { static_cast<void>(ctx.builder.CreateCall(decf,{keyDup})); }
+    if(intKey && keyDup != nullptr) { static_cast<void>(ctx.builder.CreateCall(decf,{keyDup})); }
     else if(!intKey)     { static_cast<void>(ctx.builder.CreateCall(decf,{kv})); } else {
         // No other case.
     }

@@ -390,7 +390,7 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
     uint8_t out[32]{};
     const int32_t ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(strlen(password)),
                                reinterpret_cast<const unsigned char*>(salt), static_cast<int>(strlen(salt)),
-                               iterations, EVP_sha256(), (int)sizeof(out), out);
+                               iterations, EVP_sha256(), static_cast<int>(sizeof(out)), out);
     if (ok != 1) { return aiml_str_alloc(0); }
     return to_hex_rc(out, sizeof(out));
 }
