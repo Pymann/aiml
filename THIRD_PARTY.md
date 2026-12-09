@@ -118,7 +118,5 @@ versions before a binary release.
 
 ## 3. Build and test tooling (not linked)
 
-* **Exodus** — the build tool used to compile this project
-  (https://github.com/Pymann/exodus), MIT, by the same author.
 * **Emscripten / emsdk** — used for the `wasm32` target, MIT / NCSA.
 * **Valgrind**, **AddressSanitizer**, **Xvfb** — used in test gates only.

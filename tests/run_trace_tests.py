@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trace regression: native (default), plus WASM with --wasm. Run after exodus build --all."""
+"""Trace regression: native (default), plus WASM with --wasm. Run after aiml build --all."""
 import argparse
 import os
 from pathlib import Path

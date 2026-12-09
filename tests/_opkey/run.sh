@@ -21,7 +21,7 @@ PASS=0; FAIL=0
 W=$(mktemp -d /tmp/aiml_opkey.XXXXXX)
 trap 'rm -rf "$W"' EXIT
 
-[ -x "$AIML" ] || { echo "no binary at $AIML -- run 'exodus build --all' first"; exit 2; }
+[ -x "$AIML" ] || { echo "no binary at $AIML -- run 'aiml build --all' first"; exit 2; }
 
 ok()  { echo "[ OK ] $1"; PASS=$((PASS+1)); }
 bad() { echo "[FAIL] $1"; FAIL=$((FAIL+1)); }

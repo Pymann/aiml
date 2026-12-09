@@ -72,8 +72,8 @@ const AimlZimApi* module_api() {
     if (handle == nullptr) { handle = dlopen("libaiml_zim.so", RTLD_NOW | RTLD_LOCAL); }
     if (handle == nullptr) {
         g_load_error = "ZIM support is not installed: libaiml_zim.so could not be loaded "
-                       "(build it with `exodus build --all`, and fetch libzim with "
-                       "`exodus pkg install`)";
+                       "(build it with `aiml build --all`, which also fetches "
+                       "libzim)";
         return nullptr;
     }
 
