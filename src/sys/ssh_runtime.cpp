@@ -211,7 +211,9 @@ void relay_command(ssh_channel chan, const char* cmd) {
                 for (;;) {
                     const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
                     if (n <= 0) { break; }
-                    if (i == 0) { ssh_channel_write(chan, buf, static_cast<uint32_t>(n)); }
+                    if (i == 0) {
+                        if (ssh_channel_write(chan, buf, static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
+                    }
                     else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
                 }
             }
