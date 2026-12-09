@@ -50,8 +50,16 @@ class EnumBuilder : public StateHandler {
     std::string fullValueLabel;
     // Labels map: key currently expected
     std::string currentLabelKey;
+    // The enum block's source position, captured at construction (spec/49 F49-100).
+    // Without it an unused-enumerator warning on an imported enum, whose AST node
+    // carries no YAML Mark across the module fold, reported file:0:0.
+    int32_t capturedLine = -1;
+    int32_t capturedColumn = -1;
 public:
-    EnumBuilder(Builder* b) : StateHandler(b) { enumNode = std::make_unique<EnumDecl>(); }
+    EnumBuilder(Builder* b)
+        : StateHandler(b), capturedLine(b->currentLine), capturedColumn(b->currentColumn) {
+        enumNode = std::make_unique<EnumDecl>();
+    }
     bool OnMapStart() override;
     bool OnMapEnd() override;
     bool OnScalar(const std::string& value, const std::string& tag) override;

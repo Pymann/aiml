@@ -6051,7 +6051,7 @@ void Compiler::registerTypeDecl(Node* node) {
         {
             auto& declSet = ctx.enumDeclMembers[enumName];
             for (const auto& val : enm->values) { declSet.insert(val.first); }
-            ctx.enumDeclLoc[enumName] = ctx.fmtLoc(enm->sourceNode);
+            ctx.enumDeclLoc[enumName] = ctx.fmtLoc(enm->sourceNode, enm->sourceLine, enm->sourceColumn);
             // spec/49 §18.2a: `wire: true` counts like a reflexive
             // whole-enum use — the other build names the members.
             if (enm->wire) {
