@@ -951,7 +951,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
             static_cast<void>(::close(fd)); return -1;
         }
         int32_t err = 0; socklen_t elen = sizeof(err);
-        getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen) != 0) { err = errno; }
         if (err != 0) { static_cast<void>(::close(fd)); return -1; }
     }
 

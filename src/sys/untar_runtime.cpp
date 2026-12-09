@@ -114,7 +114,9 @@ public:
             pos_ = len_ - z_.avail_in;
             if (rc == Z_STREAM_END) {
                 // another gzip member may follow (concatenated gzip)
-                if (pos_ < len_ || refill()) { inflateReset(&z_); }
+                if (pos_ < len_ || refill()) {
+                    if (inflateReset(&z_) != Z_OK) { return -1; }
+                }
                 else { done_ = true; }
             } else if (rc != Z_OK && rc != Z_BUF_ERROR) {
                 return -1;
@@ -258,7 +260,8 @@ int32_t open_parent(int32_t root, const std::vector<std::string>& parts) {
 void clear_slot(int32_t parent, const char* leaf) {
     struct stat st;
     if (fstatat(parent, leaf, &st, AT_SYMLINK_NOFOLLOW) == 0 && !S_ISDIR(st.st_mode)) {
-        unlinkat(parent, leaf, 0);
+        // A failed unlink shows up in the exclusive create (symlinkat, linkat, O_EXCL) that follows.
+        static_cast<void>(unlinkat(parent, leaf, 0));
     }
 }
 

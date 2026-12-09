@@ -1924,7 +1924,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (!pax.empty()) {
             tarHeader(h, "PaxHeaders/entry", 'x', (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH), pax.size(), mtime, "");
             out.write(h, 512);
-            tarWrite(out, pax.data(), pax.size());
+            if (!tarWrite(out, pax.data(), pax.size())) { err = "cannot write the archive"; return false; }
         }
         tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 0xFFF), size, mtime, link);
         out.write(h, 512);
@@ -1972,7 +1972,12 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
         do {
             zs.avail_out = static_cast<uInt>(outBuf.size());
             zs.next_out = reinterpret_cast<Bytef*>(outBuf.data());
-            deflate(&zs, flush);
+            const int32_t zrc = deflate(&zs, flush);
+            if ((zrc != Z_OK) && (zrc != Z_STREAM_END) && (zrc != Z_BUF_ERROR)) {
+                static_cast<void>(deflateEnd(&zs));
+                err = "cannot compress " + dst.string();
+                return false;
+            }
             out.write(outBuf.data(), static_cast<std::streamsize>(outBuf.size() - zs.avail_out));
         } while (zs.avail_out == 0);
     } while (flush != Z_FINISH);

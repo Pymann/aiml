@@ -211,7 +211,9 @@ void relay_command(ssh_channel chan, const char* cmd) {
                 for (;;) {
                     const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
                     if (n <= 0) { break; }
-                    if (i == 0) { ssh_channel_write(chan, buf, static_cast<uint32_t>(n)); }
+                    if (i == 0) {
+                        if (ssh_channel_write(chan, buf, static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
+                    }
                     else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
                 }
             }
@@ -243,7 +245,9 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
      * short time limit on the session: message_get returns regularly,
      * and the loop checks `running`. */
     long tmo_usec = 100000;
-    ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec);
+    if (ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec) != SSH_OK) {
+        fprintf(stderr, "[ssh-srv] could not set the session timeout; stop() waits for the client\n");
+    }
     for (;;) {
         if (srv->running == 0) { break; }
         const ssh_message m = ssh_message_get(s);
@@ -536,9 +540,9 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
      * that could be left behind.  The bind takes over ownership. */
     const char* const addr = "127.0.0.1";
     int32_t p = port;
-    ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr);
-    ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p);
-    if (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK) {
+    if ((ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr) != SSH_OK) ||
+        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p) != SSH_OK) ||
+        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK)) {
         ssh_key_free(host_key);
         ssh_bind_free(srv->b); delete srv; return nullptr;
     }

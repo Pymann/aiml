@@ -239,8 +239,10 @@ extern "C" long long aiml_memdiff_dump(void) {
     // to the local file (native servers; or WASM MEMFS as a fallback), or stderr.
     char ts[32] = {0};
     const time_t now = time(nullptr);
-    struct tm tmv; localtime_r(&now, &tmv);
-    static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv));
+    struct tm tmv{};
+    if (localtime_r(&now, &tmv) != nullptr) {
+        static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv));
+    }
     std::string txt; txt.reserve(4096);
     char line[512]{};
     snprintf(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"

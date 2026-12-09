@@ -254,17 +254,24 @@ void* aiml_engine_create_window_fullscreen(const char* title) {
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     return aiml_engine_create_window(0, 0, title);
 #else
-    GLFWmonitor* const mon  = glfwGetPrimaryMonitor();
-    const GLFWvidmode* const vm = glfwGetVideoMode(mon);
+    // The monitor queries need an initialised GLFW and return nullptr without a display.
     if (glfwInit() == 0) { return nullptr; }
+    GLFWmonitor* const mon  = glfwGetPrimaryMonitor();
+    const GLFWvidmode* const vm = (mon != nullptr) ? glfwGetVideoMode(mon) : nullptr;
+    if (vm == nullptr) { glfwTerminate(); return nullptr; }
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     GLFWwindow* const glfw = glfwCreateWindow(vm->width, vm->height, title != nullptr ? title : "", mon, nullptr);
-    if (glfw == nullptr) { return nullptr; }
+    if (glfw == nullptr) { glfwTerminate(); return nullptr; }
     glfwMakeContextCurrent(glfw);
     glewExperimental = GL_TRUE;
-    glewInit();
+    if (glewInit() != GLEW_OK) {   // same handling as the windowed path
+        fprintf(stderr, "[engine] glewInit failed\n");
+        glfwDestroyWindow(glfw);
+        glfwTerminate();
+        return nullptr;
+    }
 
     AimlWindow* const win = new AimlWindow();
     memset(win, 0, sizeof(*win));

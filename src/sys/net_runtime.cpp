@@ -118,7 +118,7 @@ extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) 
     // Check if the connection actually succeeded
     int32_t err = 0;
     socklen_t len = sizeof(err);
-    ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
+    if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { return -1; }
     return (err == 0) ? 0 : -1;
 }
 

@@ -119,7 +119,8 @@ namespace BufferImpl {
         if (type->isStructTy()) {
              llvm::StructType* const st = llvm::cast<llvm::StructType>(type);
              if (st->hasName() && ctx.classes.count(st->getName().str()) != 0U) {
-                  read(ctx, bufPtr, ctx.builder.getInt64Ty());
+                  // Emits the read that advances past the version header; the value itself is not needed.
+                  static_cast<void>(read(ctx, bufPtr, ctx.builder.getInt64Ty()));
              }
         }
 

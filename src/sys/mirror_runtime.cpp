@@ -825,7 +825,8 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
             aiml_free_rpc_event(ev);
             return;
         }
-        rpc_enqueue(s, from_peer, ev);
+        // On overload rpc_enqueue reports, marks the peer dead and frees ev itself.
+        static_cast<void>(rpc_enqueue(s, from_peer, ev));
     } else {
         // No other case.
     }
@@ -1211,7 +1212,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
             tv.tv_usec = (per_ms % 1000) * 1000;
             if (select(cand + 1, nullptr, &wfds, nullptr, &tv) <= 0) { static_cast<void>(close(cand)); continue; }
             int32_t err = 0; socklen_t errlen = sizeof(err);
-            getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen);
+            if (getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen) != 0) { err = errno; }
             if (err != 0) { static_cast<void>(close(cand)); continue; }
             fd = cand;
         }

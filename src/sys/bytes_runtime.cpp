@@ -496,7 +496,9 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
     if (deflateInit2(&zs, level, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1; }
     gz_header hdr{};
     hdr.os = 3;   // Unix, independent of the host
-    deflateSetHeader(&zs, &hdr);
+    if (deflateSetHeader(&zs, &hdr) != Z_OK) {
+        static_cast<void>(deflateEnd(&zs)); static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1;
+    }
     std::vector<uint8_t> ibuf(1 << 16);
     std::vector<uint8_t> obuf(1 << 16);
     int64_t total = 0;
@@ -557,7 +559,7 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
                     if (c == EOF) { done = true; break; }
                     static_cast<void>(ungetc(c, in));
                 }
-                inflateReset(&zs);   // another member follows
+                if (inflateReset(&zs) != Z_OK) { bad = true; break; }   // another member follows
             }
         }
     }

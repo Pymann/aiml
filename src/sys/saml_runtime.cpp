@@ -309,10 +309,11 @@ std::string random_id() {
 
 std::string now_iso() {
     const time_t t = time(nullptr);
-    struct tm g;
-    gmtime_r(&t, &g);
+    struct tm g{};
     char buf[32]{};
-    static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+    if (gmtime_r(&t, &g) != nullptr) {
+        static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+    }
     return buf;
 }
 
@@ -336,15 +337,18 @@ std::string verify_enveloped(xmlDocPtr doc, xmlNodePtr signed_el, xmlNodePtr sig
     xmlSecTransformId refT[] = { xmlSecTransformEnvelopedId, xmlSecTransformExclC14NId,
                                  xmlSecTransformInclC14NId, xmlSecTransformSha256Id,
                                  xmlSecTransformSha384Id, xmlSecTransformSha512Id };
-    for (auto t : refT) { xmlSecDSigCtxEnableReferenceTransform(ctx, t); }
+    bool transforms_ok = true;
+    for (auto t : refT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableReferenceTransform(ctx, t) == 0); }
     xmlSecTransformId sigT[] = { xmlSecTransformExclC14NId, xmlSecTransformInclC14NId,
                                  xmlSecTransformRsaSha256Id, xmlSecTransformRsaSha384Id,
                                  xmlSecTransformRsaSha512Id, xmlSecTransformEcdsaSha256Id,
                                  xmlSecTransformEcdsaSha384Id, xmlSecTransformEcdsaSha512Id };
-    for (auto t : sigT) { xmlSecDSigCtxEnableSignatureTransform(ctx, t); }
+    for (auto t : sigT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableSignatureTransform(ctx, t) == 0); }
 
     std::string why;
-    if (xmlSecDSigCtxVerify(ctx, sig) < 0) {
+    if (!transforms_ok) {
+        why = "xmlsec transform allow-list could not be set up";
+    } else if (xmlSecDSigCtxVerify(ctx, sig) < 0) {
         why = "signature could not be processed (unsupported algorithm or malformed)";
     } else if (ctx->status != xmlSecDSigStatusSucceeded) {
         why = "signature is invalid";

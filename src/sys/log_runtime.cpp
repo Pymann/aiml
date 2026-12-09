@@ -67,10 +67,11 @@ static const char* level_color(int32_t lvl) {
 static void emit(int32_t lvl, const char* msg, const char* loc) {
     /* Timestamp */
     const time_t now = time(nullptr);
-    struct tm tm_buf;
-    localtime_r(&now, &tm_buf);
+    struct tm tm_buf{};
     char ts[20]{};
-    static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf));
+    if (localtime_r(&now, &tm_buf) != nullptr) {
+        static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf));
+    }
 
     const char* const tag = level_tag(lvl);
 

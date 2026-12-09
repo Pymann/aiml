@@ -115,7 +115,9 @@ static AimlGltfBuffer* accessor_to_float_buf(const cgltf_accessor* acc) {
     float* dst         = reinterpret_cast<float*>(b->data);
 
     for (cgltf_size i = 0; i < acc->count; ++i) {
-        cgltf_accessor_read_float(acc, i, dst, static_cast<cgltf_size>(num_components));
+        if (!cgltf_accessor_read_float(acc, i, dst, static_cast<cgltf_size>(num_components))) {
+            memset(dst, 0, static_cast<size_t>(num_components) * sizeof(float));   // unreadable element: zeros
+        }
         dst += num_components;
     }
     return b;
@@ -131,7 +133,7 @@ static AimlGltfBuffer* accessor_to_u32_buf(const cgltf_accessor* acc) {
 
     for (cgltf_size i = 0; i < acc->count; ++i) {
         uint32_t idx = 0;
-        cgltf_accessor_read_uint(acc, i, &idx, 1);
+        if (!cgltf_accessor_read_uint(acc, i, &idx, 1)) { idx = 0; }
         dst[i] = idx;
     }
     return b;
@@ -149,7 +151,7 @@ static AimlGltfBuffer* accessor_to_u16_buf(const cgltf_accessor* acc) {
     for (cgltf_size i = 0; i < acc->count; ++i) {
         /* Read as uint (cgltf normalises) then truncate to u16 */
         uint32_t tmp[4] = {};
-        cgltf_accessor_read_uint(acc, i, tmp, static_cast<cgltf_size>(num_comp));
+        if (!cgltf_accessor_read_uint(acc, i, tmp, static_cast<cgltf_size>(num_comp))) { memset(tmp, 0, sizeof(tmp)); }
         for (int c = 0; c < num_comp; ++c) {
             dst[i * num_comp + c] = static_cast<uint16_t>(tmp[c]);
         }
@@ -774,15 +776,13 @@ int32_t aiml_gltf_img_width(void* img) {
         int w = 0;
         int h = 0;
         int ch = 0;
-        stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch);
-        return w;
+        return (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? w : 0;
     }
     if (ci->uri != nullptr) {
         int w = 0;
         int h = 0;
         int ch = 0;
-        stbi_info(ci->uri, &w, &h, &ch);
-        return w;
+        return (stbi_info(ci->uri, &w, &h, &ch) != 0) ? w : 0;
     }
     return 0;
 }
@@ -797,15 +797,13 @@ int32_t aiml_gltf_img_height(void* img) {
         int w = 0;
         int h = 0;
         int ch = 0;
-        stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch);
-        return h;
+        return (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? h : 0;
     }
     if (ci->uri != nullptr) {
         int w = 0;
         int h = 0;
         int ch = 0;
-        stbi_info(ci->uri, &w, &h, &ch);
-        return h;
+        return (stbi_info(ci->uri, &w, &h, &ch) != 0) ? h : 0;
     }
     return 0;
 }
@@ -886,7 +884,9 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     if (have < cnt) { cnt = have; }
     if (cnt == 0) { return false; }
     auto read_key = [&](cgltf_size k, float* dst) {
-        cgltf_accessor_read_float(s->output, cubic ? 3 * k + 1 : k, dst, static_cast<cgltf_size>(nc));
+        if (!cgltf_accessor_read_float(s->output, cubic ? 3 * k + 1 : k, dst, static_cast<cgltf_size>(nc))) {
+            memset(dst, 0, static_cast<size_t>(nc) * sizeof(float));
+        }
     };
     float t0 = 0.F;
     float t1 = 0.F;

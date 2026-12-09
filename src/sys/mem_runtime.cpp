@@ -64,13 +64,19 @@ void aiml_sys_mem_limit(int64_t bytes) {
     if (bytes <= 0) {
         // Remove limit — restore to original hard limit
         struct rlimit cur;
-        getrlimit(RLIMIT_AS, &cur);
+        if (getrlimit(RLIMIT_AS, &cur) != 0) {
+            fprintf(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            return;
+        }
         rl.rlim_cur = cur.rlim_max;
         rl.rlim_max = cur.rlim_max;
     } else {
         // Set soft limit only — keeps hard limit unchanged so we can restore later
         struct rlimit cur;
-        getrlimit(RLIMIT_AS, &cur);
+        if (getrlimit(RLIMIT_AS, &cur) != 0) {
+            fprintf(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            return;
+        }
         rl.rlim_cur = static_cast<rlim_t>(bytes);
         rl.rlim_max = cur.rlim_max;  // preserve original hard limit
     }

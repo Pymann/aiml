@@ -1355,7 +1355,9 @@ extern "C" void aiml_ser_deep_copy(void*               dst,
     // NULL) — see header comment.
     char* const blob = aiml_ser_encode(src, nodes, n_nodes);
     if (blob == nullptr) { return; }
-    aiml_ser_decode(blob, dst, nodes, n_nodes);
+    if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {   // a blob encoded just now must decode
+        fprintf(stderr, "[ser] deep_copy: decoding the copy failed\n");
+    }
     free(blob);
 }
 
@@ -1374,7 +1376,10 @@ extern "C" void aiml_ser_deep_copy_replace(void*               dst,
     char* const blob = aiml_ser_encode(src, nodes, n_nodes);
     if (blob == nullptr) { return; }
     aiml_ser_free_decoded(dst, nodes, n_nodes);   // release dst's PREVIOUS heap (null-safe on zero-init)
-    aiml_ser_decode(blob, dst, nodes, n_nodes);   // decode the captured src into the now-cleared dst
+    // Decode the captured src into the now-cleared dst; a blob encoded just now must decode.
+    if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {
+        fprintf(stderr, "[ser] deep_copy_replace: decoding the copy failed\n");
+    }
     free(blob);
 }
 

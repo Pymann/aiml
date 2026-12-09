@@ -75,10 +75,11 @@ static void* evp_raw(const EVP_MD* md, const char* s) {
 static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
     uint8_t digest[EVP_MAX_MD_SIZE]{};
     uint32_t dlen = 0;
-    HMAC(md,
-         static_cast<const void*>(key), static_cast<int>(strlen(key)),
-         reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
-         digest, &dlen);
+    // Same convention as evp_digest: on failure the digest is empty.
+    if (HMAC(md,
+             static_cast<const void*>(key), static_cast<int>(strlen(key)),
+             reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
+             digest, &dlen) == nullptr) { dlen = 0; }
     return to_hex(digest, dlen);
 }
 
@@ -86,10 +87,11 @@ static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
 static void* hmac_raw(const EVP_MD* md, const char* key, const char* msg) {
     uint8_t digest[EVP_MAX_MD_SIZE]{};
     uint32_t dlen = 0;
-    HMAC(md,
-         static_cast<const void*>(key), static_cast<int>(strlen(key)),
-         reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
-         digest, &dlen);
+    // Same convention as evp_digest: on failure the digest is empty.
+    if (HMAC(md,
+             static_cast<const void*>(key), static_cast<int>(strlen(key)),
+             reinterpret_cast<const unsigned char*>(msg), static_cast<int>(strlen(msg)),
+             digest, &dlen) == nullptr) { dlen = 0; }
     return make_hash_buffer(digest, static_cast<int32_t>(dlen));
 }
 

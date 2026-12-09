@@ -104,6 +104,6 @@ extern "C" int32_t aiml_io_unlock(int32_t id) {
         std::lock_guard<std::mutex> guard(g_lock_mtx);
         if (g_locks.erase(id) == 0) { return -1; }
     }
-    flock(id, LOCK_UN);
+    static_cast<void>(flock(id, LOCK_UN));   // close() below releases the lock as well
     return close(id) == 0 ? 0 : -1;
 }
