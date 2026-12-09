@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <stdint.h>
 #include "ser_runtime.h"
 
@@ -69,7 +70,7 @@ void*   aiml_mirror_session_poll_event (void* session);
 
 /* ── Sync control ─────────────────────────────────────────────────────────── */
 
-void aiml_mirror_session_set_sync_rate  (void* session, void* obj, float hz);
+void aiml_mirror_session_set_sync_rate  (void* session, void* obj, float32_t hz);
 void aiml_mirror_session_sync_now       (void* session, void* obj);
 void aiml_mirror_session_set_sync_mode  (void* session, void* obj, const char* mode);
 void aiml_mirror_session_set_rpc_target (void* session, void* obj, const char* method, const char* target);

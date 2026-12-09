@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <cstdint>
 #include "ser_runtime.h"
 
@@ -154,9 +155,9 @@ void    aiml_iter_free(void* iter_ptr);             // release snapshot memory
 void*   aiml_db_vec_open(const char* name, int32_t dims);
 void*   aiml_db_vec_open_persist(const char* name, int32_t dims, const char* base_path);
 int32_t aiml_db_vec_checkpoint(void* vs_ptr);
-void    aiml_db_vec_set(void* vs_ptr, const char* id, const float* emb, int32_t dims);
+void    aiml_db_vec_set(void* vs_ptr, const char* id, const float32_t* emb, int32_t dims);
 int32_t aiml_db_vec_delete(void* vs_ptr, const char* id);
-void    aiml_db_vec_search(void* vs_ptr, const float* query, int32_t k, void* result_list);
+void    aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t k, void* result_list);
 int32_t aiml_db_vec_len(void* vs_ptr);
 
 // ── TimeSeries<T> ─────────────────────────────────────────────────────────────

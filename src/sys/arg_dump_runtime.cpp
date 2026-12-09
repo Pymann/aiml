@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "string_runtime.h"
 #include "arg_dump_runtime.h"
 #include <stdio.h>
@@ -62,11 +63,11 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
 }
 
 // A real: overflow is an error, underflow to a subnormal or 0 is a valid value.
-static double parse_real_or_fail(const char* arg, const char* value) {
+static float64_t parse_real_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
     if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "a number", value); }
     errno = 0;
-    const double v = strtod(value, &end);
+    const float64_t v = strtod(value, &end);
     if (*end != 0 || (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))) { fail_value(arg, "a number", value); }
     return v;
 }
@@ -208,7 +209,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             case ARG_F32: {
                 if (value == nullptr) { fail_value(arg, "a number", nullptr); }
-                const double v = parse_real_or_fail(arg, value);
+                const float64_t v = parse_real_or_fail(arg, value);
                 // finite but beyond float: an error, not inf (the cast would be undefined)
                 if (isfinite(v) && fabs(v) > FLT_MAX) { fail_value(arg, "a number in range of the field", value); }
                 *reinterpret_cast<float*>(field) = static_cast<float>(v);

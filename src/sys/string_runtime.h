@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <cstdint>
 #include <cstddef>  // size_t
 
@@ -80,9 +81,9 @@ int32_t aiml_str_split_fill(const char* s, const char* delim, void* list_ptr);
 int32_t aiml_str_parse_i32(const char* s);
 
 // string.parse_f32() -> f32 — like strtof but returns 0.0 for null/empty
-float aiml_str_parse_f32(const char* s);
-double aiml_str_parse_f64(const char* s);
-char* aiml_sys_format_fixed(double value, int32_t decimals);
+float32_t aiml_str_parse_f32(const char* s);
+float64_t aiml_str_parse_f64(const char* s);
+char* aiml_sys_format_fixed(float64_t value, int32_t decimals);
 
 }
 

@@ -1,3 +1,4 @@
+#include "float_types.h"
 #include "ui_runtime.h"
 #include "gl_runtime.h"
 #include "audio_runtime.h"
@@ -92,7 +93,7 @@ extern "C" void* aiml_asset_get_music(const char* stem) {
     return h;
 }
 
-extern "C" void* aiml_asset_get_font(const char* stem, float size) {
+extern "C" void* aiml_asset_get_font(const char* stem, float32_t size) {
     if (stem == nullptr) { return nullptr; }
     // Quantize size to one decimal so 18.0 and 18.00 share a cache slot.
     char key[256]{};

@@ -1,4 +1,5 @@
 #pragma once
+#include "float_types.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -13,9 +14,9 @@ void aiml_gl_init(void);
 /* ── Render state ──────────────────────────────────────────────────────────── */
 
 void aiml_gl_viewport(int32_t x, int32_t y, int32_t w, int32_t h);
-void aiml_gl_clear(float r, float g, float b, float a);
+void aiml_gl_clear(float32_t r, float32_t g, float32_t b, float32_t a);
 void aiml_gl_clear_depth(void);
-void aiml_gl_clear_all(float r, float g, float b, float a);
+void aiml_gl_clear_all(float32_t r, float32_t g, float32_t b, float32_t a);
 void aiml_gl_enable_depth_test(void);
 void aiml_gl_disable_depth_test(void);
 void aiml_gl_enable_blend(void);
@@ -25,7 +26,7 @@ void aiml_gl_disable_cull_face(void);
 void aiml_gl_cull_back(void);
 void aiml_gl_cull_front(void);
 void aiml_gl_wireframe(int8_t on);
-void aiml_gl_polygon_offset(float factor, float units);
+void aiml_gl_polygon_offset(float32_t factor, float32_t units);
 void aiml_gl_enable_polygon_offset_fill(void);
 void aiml_gl_disable_polygon_offset_fill(void);
 
@@ -59,14 +60,14 @@ void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src);
 void* aiml_gl_load_shader   (const char* vert_path, const char* frag_path);
 void  aiml_gl_shader_use    (void* shader);
 
-void  aiml_gl_shader_uniform_f32       (void* shader, const char* name, float v);
+void  aiml_gl_shader_uniform_f32       (void* shader, const char* name, float32_t v);
 int32_t aiml_gl_shader_uniform_location(void* shader, const char* name);
 int32_t aiml_gl_shader_attrib_location (void* shader, const char* name);
 void  aiml_gl_shader_uniform_i32       (void* shader, const char* name, int32_t v);
-void  aiml_gl_shader_uniform_vec2      (void* shader, const char* name, const float* v);
-void  aiml_gl_shader_uniform_vec3      (void* shader, const char* name, const float* v);
-void  aiml_gl_shader_uniform_vec4      (void* shader, const char* name, const float* v);
-void  aiml_gl_shader_uniform_mat4      (void* shader, const char* name, const float* m);
+void  aiml_gl_shader_uniform_vec2      (void* shader, const char* name, const float32_t* v);
+void  aiml_gl_shader_uniform_vec3      (void* shader, const char* name, const float32_t* v);
+void  aiml_gl_shader_uniform_vec4      (void* shader, const char* name, const float32_t* v);
+void  aiml_gl_shader_uniform_mat4      (void* shader, const char* name, const float32_t* m);
 /* buf: AimlGltfBuffer* holding count*16 floats */
 void  aiml_gl_shader_uniform_mat4_array(void* shader, const char* name,
                                         void* buf, int32_t count);

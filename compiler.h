@@ -1,5 +1,6 @@
 // Compiler header
 #pragma once
+#include "src/sys/float_types.h"
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -199,11 +200,11 @@ public:
     int32_t      obfuscateLevel   = 0;
     uint64_t obfuscateSeed    = 0;
     int32_t      obfuscateDensity = 2;
-    double phaseParseMs = 0.0;    // stream parse AND AST build: one pass (§11.2)
-    double phaseReparseMs = 0.0;  // config load + sourceNode tree: the two additional parses
-    double phaseIrMs = 0.0;       // registerTypes / synthesize* / astCompiler.compile
-    double phaseEmitMs = 0.0;     // writing IR text or object codegen
-    double phaseTotalMs = 0.0;    // whole compile() duration, including what is not a phase
+    float64_t phaseParseMs = 0.0;    // stream parse AND AST build: one pass (§11.2)
+    float64_t phaseReparseMs = 0.0;  // config load + sourceNode tree: the two additional parses
+    float64_t phaseIrMs = 0.0;       // registerTypes / synthesize* / astCompiler.compile
+    float64_t phaseEmitMs = 0.0;     // writing IR text or object codegen
+    float64_t phaseTotalMs = 0.0;    // whole compile() duration, including what is not a phase
     void reportPhaseTimes() const;   // F70-90: counters on stderr
     // Output directory for import .o files (used when noCache=true).
     std::string outputDir;

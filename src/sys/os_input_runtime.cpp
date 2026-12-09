@@ -16,6 +16,7 @@
  * (engine.window_pos_x/y).  This conversion deliberately stays with the
  * caller: only the caller knows which window an area refers to. */
 
+#include "float_types.h"
 #include "os_input_runtime.h"
 #include <cmath>
 #include <cstdint>
@@ -217,7 +218,7 @@ extern "C" int32_t aiml_os_text(const char* s) {
 
 /* spec/44_0 §8.5: scroll through the X server — buttons 4/5 (vertical: dy > 0 is up, as in
  * input.post_scroll) and 6/7 (horizontal: dx > 0 is right), one click per whole step. */
-extern "C" void aiml_os_scroll(float dx, float dy) {
+extern "C" void aiml_os_scroll(float32_t dx, float32_t dy) {
     if (!ensure_display()) { return; }
     auto clicks = [](unsigned int button, int count) {
         for (int32_t i = 0; i < count; ++i) {
