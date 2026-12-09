@@ -942,12 +942,13 @@ void aiml_input_map_axis_gamepad(const char* name, int32_t pad, int32_t axis, fl
 /* ── Mapping: action ─────────────────────────────────────────────────────── */
 
 void aiml_input_map_action(const char* name, const char* key) {
-    if (g_input == nullptr || name == nullptr || key == nullptr) { return; }
-    AimlInputState::ActionEntry e;
-    e.name     = name;
-    e.src      = AimlInputState::SRC_KEY;
-    e.glfw_key = key_name_to_glfw(key);
-    g_input->actions.push_back(e);
+    if (g_input != nullptr && name != nullptr && key != nullptr) {
+        AimlInputState::ActionEntry e;
+        e.name     = name;
+        e.src      = AimlInputState::SRC_KEY;
+        e.glfw_key = key_name_to_glfw(key);
+        g_input->actions.push_back(e);
+    }
 }
 void aiml_input_map_action_mouse(const char* name, int32_t btn) {
     if (g_input == nullptr || name == nullptr) { return; }

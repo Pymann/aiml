@@ -1160,49 +1160,50 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
 // double-freed) or deep-copying it (which §7 forbids — deep independence is `clone`).
 namespace {
 static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) {
-    if (idx < 0 || idx >= nn) { return; }
-    const AimlTypeNode& n = ns[idx];
-    switch (static_cast<AimlTDKind>(n.kind)) {
-    case AIML_TD_STRING: {
-        char* str = nullptr; memcpy(&str, data, sizeof(char*));
-        if (str != nullptr) { aiml_str_incref(str); }
-        break;
-    }
-    case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
-        for (int i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
-        break;
-    }
-    case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_list_handle_incref(o); }   break; }
-    case AIML_TD_MAP_PTR:    { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_map_handle_incref(o); }    break; }
-    case AIML_TD_BUFFER_PTR: { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_buffer_handle_incref(o); } break; }
-    case AIML_TD_MODEL: {   // refcounted %M* reference — co-own by one incref
-        void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_model_incref(o); }
-        break;
-    }
-    case AIML_TD_PTR_REF: {  // recursive: only a refcount MODEL/shared (param2!=0) is shareable
-        void* o=nullptr; memcpy(&o,data,sizeof(o));
-        if (o != nullptr && n.param2 != 0) { aiml_model_incref(o); }
-        // param2==0 = a unique ptr<T> box: move-only, §7 forbids sharing it — no incref (a value
-        // model carrying one is not copyable; this path should not be reached for a share).
-        break;
-    }
-    case AIML_TD_CHAN: {
-        void* c = nullptr; memcpy(&c, data, sizeof(c));
-        aiml_chan_retain(c);
-        break;
-    }
-    case AIML_TD_HASHMAP: {
-        void* h = nullptr; memcpy(&h, data, sizeof(h));
-        aiml_hashmap_retain(h);
-        break;
-    }
-    // AIML_TD_PTR_STRUCT (unique box) / AIML_TD_TENSOR (resource) are move-only (§7) → not shared.
-    // AIML_TD_LIST/MAP/BUFFER are inline value containers (do not occur as a memV3 model FIELD — those
-    // are *_PTR handles); a weak ref is not owned. Nothing to retain for these.
-    default:
-        break;
+    if (!(idx < 0) && !(idx >= nn)) {
+        const AimlTypeNode& n = ns[idx];
+        switch (static_cast<AimlTDKind>(n.kind)) {
+        case AIML_TD_STRING: {
+            char* str = nullptr; memcpy(&str, data, sizeof(char*));
+            if (str != nullptr) { aiml_str_incref(str); }
+            break;
+        }
+        case AIML_TD_STRUCT: {
+            const int nf = n.param1;
+            const int fi = n.param2;
+            for (int i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
+            break;
+        }
+        case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_list_handle_incref(o); }   break; }
+        case AIML_TD_MAP_PTR:    { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_map_handle_incref(o); }    break; }
+        case AIML_TD_BUFFER_PTR: { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_buffer_handle_incref(o); } break; }
+        case AIML_TD_MODEL: {   // refcounted %M* reference — co-own by one incref
+            void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_model_incref(o); }
+            break;
+        }
+        case AIML_TD_PTR_REF: {  // recursive: only a refcount MODEL/shared (param2!=0) is shareable
+            void* o=nullptr; memcpy(&o,data,sizeof(o));
+            if (o != nullptr && n.param2 != 0) { aiml_model_incref(o); }
+            // param2==0 = a unique ptr<T> box: move-only, §7 forbids sharing it — no incref (a value
+            // model carrying one is not copyable; this path should not be reached for a share).
+            break;
+        }
+        case AIML_TD_CHAN: {
+            void* c = nullptr; memcpy(&c, data, sizeof(c));
+            aiml_chan_retain(c);
+            break;
+        }
+        case AIML_TD_HASHMAP: {
+            void* h = nullptr; memcpy(&h, data, sizeof(h));
+            aiml_hashmap_retain(h);
+            break;
+        }
+        // AIML_TD_PTR_STRUCT (unique box) / AIML_TD_TENSOR (resource) are move-only (§7) → not shared.
+        // AIML_TD_LIST/MAP/BUFFER are inline value containers (do not occur as a memV3 model FIELD — those
+        // are *_PTR handles); a weak ref is not owned. Nothing to retain for these.
+        default:
+            break;
+        }
     }
 }
 }  // namespace
@@ -1233,65 +1234,66 @@ extern "C" int32_t aiml_ser_encoded_size(const void*         obj,
 #define AIML_DUMP_STR_MAGIC 0x5354524EU   // "STRN" — matches string_runtime.cpp
 namespace {
 static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, int32_t nn, int32_t depth) {
-    if (data == nullptr || idx < 0 || idx >= nn || depth > 10) { return; }
-    const AimlTypeNode& n = ns[idx];
-    char ind[24]{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } memset(ind, ' ', ni); ind[ni] = 0;
-    switch (n.kind) {
-    case AIML_TD_I8:  { int8_t  v{}; memcpy(&v, data, 1); fprintf(stderr, "%si8=%d\n",  ind, static_cast<int>(v)); break; }
-    case AIML_TD_I16: { int16_t v{}; memcpy(&v, data, 2); fprintf(stderr, "%si16=%d\n", ind, static_cast<int>(v)); break; }
-    case AIML_TD_I32: { int32_t v{}; memcpy(&v, data, 4); fprintf(stderr, "%si32=%d\n", ind, v); break; }
-    case AIML_TD_I64: { int64_t v{}; memcpy(&v, data, 8); fprintf(stderr, "%si64=%lld\n", ind, static_cast<long long>(v)); break; }
-    case AIML_TD_STRING: {
-        char* str = nullptr; memcpy(&str, data, sizeof(char*));
-        if (str == nullptr) { fprintf(stderr, "%sstr=NULL\n", ind); break; }
-        uint32_t magic = 0; memcpy(&magic, str - 8, 4);  // AimlStrHeader {u32 magic; u32 refcount}
-        if (magic != AIML_DUMP_STR_MAGIC) {
-            fprintf(stderr, "%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
-                    ind, static_cast<const void*>(str), magic);
+    if (data != nullptr && !(idx < 0) && !(idx >= nn) && !(depth > 10)) {
+        const AimlTypeNode& n = ns[idx];
+        char ind[24]{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } memset(ind, ' ', ni); ind[ni] = 0;
+        switch (n.kind) {
+        case AIML_TD_I8:  { int8_t  v{}; memcpy(&v, data, 1); fprintf(stderr, "%si8=%d\n",  ind, static_cast<int>(v)); break; }
+        case AIML_TD_I16: { int16_t v{}; memcpy(&v, data, 2); fprintf(stderr, "%si16=%d\n", ind, static_cast<int>(v)); break; }
+        case AIML_TD_I32: { int32_t v{}; memcpy(&v, data, 4); fprintf(stderr, "%si32=%d\n", ind, v); break; }
+        case AIML_TD_I64: { int64_t v{}; memcpy(&v, data, 8); fprintf(stderr, "%si64=%lld\n", ind, static_cast<long long>(v)); break; }
+        case AIML_TD_STRING: {
+            char* str = nullptr; memcpy(&str, data, sizeof(char*));
+            if (str == nullptr) { fprintf(stderr, "%sstr=NULL\n", ind); break; }
+            uint32_t magic = 0; memcpy(&magic, str - 8, 4);  // AimlStrHeader {u32 magic; u32 refcount}
+            if (magic != AIML_DUMP_STR_MAGIC) {
+                fprintf(stderr, "%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
+                        ind, static_cast<const void*>(str), magic);
+            }
+            else {
+                const size_t l = strlen(str);
+                fprintf(stderr, "%sstr len=%zu \"%.48s\"%s\n", ind, l, str, l > 48 ? "..." : "");
+            }
+            break;
         }
-        else {
-            const size_t l = strlen(str);
-            fprintf(stderr, "%sstr len=%zu \"%.48s\"%s\n", ind, l, str, l > 48 ? "..." : "");
+        case AIML_TD_STRUCT: {
+            const int nf = n.param1;
+            const int fi = n.param2;
+            fprintf(stderr, "%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
+            for (int32_t i = 0; i < nf; i++) {
+                const AimlTypeNode& f = ns[fi + i];
+                fprintf(stderr, "%s  [%d] off=%d kind=%d: ", ind, i, f.offset, f.kind);
+                dump_walk(&data[f.offset], fi + i, ns, nn, depth + 1);
+            }
+            fprintf(stderr, "%s}\n", ind);
+            break;
         }
-        break;
-    }
-    case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
-        fprintf(stderr, "%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
-        for (int32_t i = 0; i < nf; i++) {
-            const AimlTypeNode& f = ns[fi + i];
-            fprintf(stderr, "%s  [%d] off=%d kind=%d: ", ind, i, f.offset, f.kind);
-            dump_walk(&data[f.offset], fi + i, ns, nn, depth + 1);
+        case AIML_TD_LIST: {
+            const SerList* const list = reinterpret_cast<const SerList*>(data);
+            const int32_t esz = n.elem_size;
+            fprintf(stderr, "%slist count=%d esz=%d [\n", ind, list->size, esz);
+            const int32_t lim = (list->size < 16) ? list->size : 16;
+            for (int32_t i = 0; i < lim; i++) {
+                fprintf(stderr, "%s  <%d> ", ind, i);
+                dump_walk(static_cast<const uint8_t*>(list->data) + static_cast<size_t>(i) * esz, n.param1, ns, nn, depth + 1);
+            }
+            if (list->size > lim) { fprintf(stderr, "%s  ...(%d more)\n", ind, list->size - lim); }
+            fprintf(stderr, "%s]\n", ind);
+            break;
         }
-        fprintf(stderr, "%s}\n", ind);
-        break;
-    }
-    case AIML_TD_LIST: {
-        const SerList* const list = reinterpret_cast<const SerList*>(data);
-        const int32_t esz = n.elem_size;
-        fprintf(stderr, "%slist count=%d esz=%d [\n", ind, list->size, esz);
-        const int32_t lim = (list->size < 16) ? list->size : 16;
-        for (int32_t i = 0; i < lim; i++) {
-            fprintf(stderr, "%s  <%d> ", ind, i);
-            dump_walk(static_cast<const uint8_t*>(list->data) + static_cast<size_t>(i) * esz, n.param1, ns, nn, depth + 1);
+        case AIML_TD_MAP:    { const SerMap*    const m = reinterpret_cast<const SerMap*>(data);    fprintf(stderr, "%smap count=%d\n", ind, m->size); break; }
+        case AIML_TD_BUFFER: { const SerBuffer* const b = reinterpret_cast<const SerBuffer*>(data); fprintf(stderr, "%sbuffer size=%d\n", ind, b->size); break; }
+        case AIML_TD_RAWBYTES: fprintf(stderr, "%sraw %d bytes\n", ind, n.param1); break;
+        case AIML_TD_PTR_STRUCT:
+        case AIML_TD_MODEL: {
+            const void* obj = nullptr; memcpy(&obj, data, sizeof(void*));
+            if (obj == nullptr) { fprintf(stderr, "%sptr=NULL\n", ind); break; }
+            fprintf(stderr, "%s%s-> ", ind, n.kind == AIML_TD_MODEL ? "model" : "ptr");
+            dump_walk(static_cast<const uint8_t*>(obj), n.param1, ns, nn, depth + 1);
+            break;
         }
-        if (list->size > lim) { fprintf(stderr, "%s  ...(%d more)\n", ind, list->size - lim); }
-        fprintf(stderr, "%s]\n", ind);
-        break;
-    }
-    case AIML_TD_MAP:    { const SerMap*    const m = reinterpret_cast<const SerMap*>(data);    fprintf(stderr, "%smap count=%d\n", ind, m->size); break; }
-    case AIML_TD_BUFFER: { const SerBuffer* const b = reinterpret_cast<const SerBuffer*>(data); fprintf(stderr, "%sbuffer size=%d\n", ind, b->size); break; }
-    case AIML_TD_RAWBYTES: fprintf(stderr, "%sraw %d bytes\n", ind, n.param1); break;
-    case AIML_TD_PTR_STRUCT:
-    case AIML_TD_MODEL: {
-        const void* obj = nullptr; memcpy(&obj, data, sizeof(void*));
-        if (obj == nullptr) { fprintf(stderr, "%sptr=NULL\n", ind); break; }
-        fprintf(stderr, "%s%s-> ", ind, n.kind == AIML_TD_MODEL ? "model" : "ptr");
-        dump_walk(static_cast<const uint8_t*>(obj), n.param1, ns, nn, depth + 1);
-        break;
-    }
-    default: fprintf(stderr, "%skind=%d (unhandled)\n", ind, n.kind); break;
+        default: fprintf(stderr, "%skind=%d (unhandled)\n", ind, n.kind); break;
+        }
     }
 }
 }  // namespace
@@ -1842,31 +1844,32 @@ extern "C" int32_t aiml_ser_decode(const char*         blob,
 // model fields legitimately stay null (not "always live"), so they are left untouched.
 namespace {
 static void initEmptyContainers(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) {
-    if (idx < 0 || idx >= nn) { return; }
-    const AimlTypeNode& n = ns[idx];
-    switch (static_cast<AimlTDKind>(n.kind)) {
-    case AIML_TD_STRUCT: {
-        const int nf = n.param1;
-        const int fi = n.param2;
-        for (int i = 0; i < nf; i++) {
-            initEmptyContainers(fi + i, ns, nn, &data[ns[fi + i].offset]);
+    if (!(idx < 0) && !(idx >= nn)) {
+        const AimlTypeNode& n = ns[idx];
+        switch (static_cast<AimlTDKind>(n.kind)) {
+        case AIML_TD_STRUCT: {
+            const int nf = n.param1;
+            const int fi = n.param2;
+            for (int i = 0; i < nf; i++) {
+                initEmptyContainers(fi + i, ns, nn, &data[ns[fi + i].offset]);
+            }
+            break;
         }
-        break;
-    }
-    case AIML_TD_LIST_PTR:
-    case AIML_TD_MAP_PTR:
-    case AIML_TD_BUFFER_PTR: {
-        void* cur = nullptr;
-        memcpy(&cur, data, sizeof(void*));
-        if (cur == nullptr) {
-            void* h = (n.kind == AIML_TD_MAP_PTR) ? aiml_map_handle_new()
-                : (n.kind == AIML_TD_BUFFER_PTR) ? aiml_buffer_handle_new()
-                : aiml_list_handle_new();
-            memcpy(data, &h, sizeof(void*));
+        case AIML_TD_LIST_PTR:
+        case AIML_TD_MAP_PTR:
+        case AIML_TD_BUFFER_PTR: {
+            void* cur = nullptr;
+            memcpy(&cur, data, sizeof(void*));
+            if (cur == nullptr) {
+                void* h = (n.kind == AIML_TD_MAP_PTR) ? aiml_map_handle_new()
+                    : (n.kind == AIML_TD_BUFFER_PTR) ? aiml_buffer_handle_new()
+                    : aiml_list_handle_new();
+                memcpy(data, &h, sizeof(void*));
+            }
+            break;
         }
-        break;
-    }
-    default: break;   // ptr/model/scalar fields: null is a valid state, nothing to init
+        default: break;   // ptr/model/scalar fields: null is a valid state, nothing to init
+        }
     }
 }
 }  // namespace

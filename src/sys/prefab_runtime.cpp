@@ -1050,55 +1050,56 @@ static void push_quad_sdf(DrawBatch& batch, float x, float y, float w, float h,
 
 /* Flush a batch to GL */
 static void flush_batch(DrawBatch& batch) {
-    if (batch.verts.empty()) { return; }
-    PrefabScene* const s = g_scene;
+    if (!batch.verts.empty()) {
+        PrefabScene* const s = g_scene;
 
-    glBindVertexArray(s->quad_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, s->quad_vbo);
-    glBufferSubData(GL_ARRAY_BUFFER, 0,
-                    batch.verts.size() * sizeof(PrefabVertex),
-                    batch.verts.data());
+        glBindVertexArray(s->quad_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, s->quad_vbo);
+        glBufferSubData(GL_ARRAY_BUFFER, 0,
+                        batch.verts.size() * sizeof(PrefabVertex),
+                        batch.verts.data());
 
-    /* Resolve which program to use: material's custom program if attached
-     * and compilable, otherwise the default prefab shader. */
-    GLuint prog = s->shader;
-    if (batch.material != nullptr) {
-        if (batch.material->program == 0) {
-            batch.material->program = material_get_or_compile(batch.material->shader_path.c_str());
-        }
-        if (batch.material->program != 0) {
-            prog = batch.material->program;
-        } else {
-            /* Once-per-material warn so a missing/broken shader file does not
-             * silently render the default (which would look like the material
-             * “did nothing”). */
-            if (!batch.material->fallback_warned) {
-                fprintf(stderr,
-                    "[material] '%s' has no program → falling back to default shader\n",
-                    batch.material->shader_path.c_str());
-                batch.material->fallback_warned = true;
+        /* Resolve which program to use: material's custom program if attached
+         * and compilable, otherwise the default prefab shader. */
+        GLuint prog = s->shader;
+        if (batch.material != nullptr) {
+            if (batch.material->program == 0) {
+                batch.material->program = material_get_or_compile(batch.material->shader_path.c_str());
+            }
+            if (batch.material->program != 0) {
+                prog = batch.material->program;
+            } else {
+                /* Once-per-material warn so a missing/broken shader file does not
+                 * silently render the default (which would look like the material
+                 * “did nothing”). */
+                if (!batch.material->fallback_warned) {
+                    fprintf(stderr,
+                        "[material] '%s' has no program → falling back to default shader\n",
+                        batch.material->shader_path.c_str());
+                    batch.material->fallback_warned = true;
+                }
             }
         }
+
+        glUseProgram(prog);
+        glUniformMatrix4fv(glGetUniformLocation(prog, "u_proj"), 1, GL_FALSE, s->proj);
+        glUniform1i(glGetUniformLocation(prog, "u_mode"), batch.mode);
+        const GLint loc_time = glGetUniformLocation(prog, "u_time");
+        if (loc_time >= 0) glUniform1f(loc_time, s->u_time);
+
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, batch.tex);
+        glUniform1i(glGetUniformLocation(prog, "u_tex"), 0);
+
+        /* Custom material uniforms (after built-ins so a user can't accidentally
+         * stomp on u_proj/u_tex/u_mode/u_time — they're set just above). */
+        if (batch.material != nullptr && prog == batch.material->program) {
+            material_apply_uniforms(batch.material, prog);
+        }
+
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(batch.verts.size()));
+        glBindVertexArray(0);
     }
-
-    glUseProgram(prog);
-    glUniformMatrix4fv(glGetUniformLocation(prog, "u_proj"), 1, GL_FALSE, s->proj);
-    glUniform1i(glGetUniformLocation(prog, "u_mode"), batch.mode);
-    const GLint loc_time = glGetUniformLocation(prog, "u_time");
-    if (loc_time >= 0) glUniform1f(loc_time, s->u_time);
-
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, batch.tex);
-    glUniform1i(glGetUniformLocation(prog, "u_tex"), 0);
-
-    /* Custom material uniforms (after built-ins so a user can't accidentally
-     * stomp on u_proj/u_tex/u_mode/u_time — they're set just above). */
-    if (batch.material != nullptr && prog == batch.material->program) {
-        material_apply_uniforms(batch.material, prog);
-    }
-
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(batch.verts.size()));
-    glBindVertexArray(0);
 }
 
 /* ── Text rendering into a batch ─────────────────────────────────────────── */
@@ -3977,10 +3978,11 @@ static void register_prefab_def(const char* name, float width, float height,
  * design_w/h stays from the initial aiml_prefab_scene_init.  Called from the
  * GLFW framebuffer-size callback so that the UI grows along. */
 void aiml_prefab_scene_resize(int32_t screen_w, int32_t screen_h) {
-    if (g_scene == nullptr) { return; }
-    g_scene->screen_w = screen_w;
-    g_scene->screen_h = screen_h;
-    ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+    if (g_scene != nullptr) {
+        g_scene->screen_w = screen_w;
+        g_scene->screen_h = screen_h;
+        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+    }
 }
 
 void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
@@ -4223,19 +4225,20 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
  * click elsewhere), so every further key press wrote into freed
  * memory. */
 static void scene_forget_instance(const AimlPrefabInstance* inst) {
-    if (inst == nullptr || g_scene == nullptr) { return; }
-    if (g_scene->dragged == inst) { g_scene->dragged = nullptr; }
-    if (g_scene->drag_source == inst) { g_scene->drag_source = nullptr; }
-    if (g_scene->hovered == inst) { g_scene->hovered = nullptr; }
-    if (g_scene->focused_input_inst == inst) {
-        g_scene->focused_input_inst = nullptr;
-        g_scene->focused_input_child_idx = -1;
-    }
-    /* spec/44_6: a claim outliving its owner locks the scene for good — and the
-     * pointer would be freed memory. */
-    if (g_scene->input_owner == inst) {
-        g_scene->input_owner = nullptr;
-        g_scene->input_owner_implicit = false;
+    if (inst != nullptr && g_scene != nullptr) {
+        if (g_scene->dragged == inst) { g_scene->dragged = nullptr; }
+        if (g_scene->drag_source == inst) { g_scene->drag_source = nullptr; }
+        if (g_scene->hovered == inst) { g_scene->hovered = nullptr; }
+        if (g_scene->focused_input_inst == inst) {
+            g_scene->focused_input_inst = nullptr;
+            g_scene->focused_input_child_idx = -1;
+        }
+        /* spec/44_6: a claim outliving its owner locks the scene for good — and the
+         * pointer would be freed memory. */
+        if (g_scene->input_owner == inst) {
+            g_scene->input_owner = nullptr;
+            g_scene->input_owner_implicit = false;
+        }
     }
 }
 
@@ -4425,16 +4428,17 @@ namespace {
 // is the size of the list.  The caller (compiler glue) extracts it via
 // CreateExtractValue on the AimlList struct.  Avoids a bitcast struct→ptr.
 void aiml_engine_layout_hflow(void* data_ptr, int32_t count, float x, float y, float gap) {
-    if (data_ptr == nullptr || count <= 0) { return; }
-    void** const entries = static_cast<void**>(data_ptr);
-    float cur_x = x;
-    for (int32_t i = 0; i < count; ++i) {
-        AimlPrefabInstance* const pi = static_cast<AimlPrefabInstance*>(entries[i]);
-        if (pi == nullptr) { continue; }
-        pi->x = cur_x;
-        pi->y = y;
-        pi->is_relative = false;
-        cur_x += layout_w(pi) + gap;
+    if (data_ptr != nullptr && !(count <= 0)) {
+        void** const entries = static_cast<void**>(data_ptr);
+        float cur_x = x;
+        for (int32_t i = 0; i < count; ++i) {
+            AimlPrefabInstance* const pi = static_cast<AimlPrefabInstance*>(entries[i]);
+            if (pi == nullptr) { continue; }
+            pi->x = cur_x;
+            pi->y = y;
+            pi->is_relative = false;
+            cur_x += layout_w(pi) + gap;
+        }
     }
 }
 
@@ -5510,8 +5514,9 @@ extern "C" int32_t aiml_cascade_type_range(const char* type_name, void* out_list
 /* Phase 6: attach a bound list<list<i32>> to a prefab-instance.  Consumed
  * by CHILD_CONTAINER widgets whose `bind_list` names the list on the model. */
 void aiml_prefab_bind_list(void* inst, void* list_ptr) {
-    if (inst == nullptr) { return; }
-    (static_cast<AimlPrefabInstance*>(inst))->bound_list = list_ptr;
+    if (inst != nullptr) {
+        (static_cast<AimlPrefabInstance*>(inst))->bound_list = list_ptr;
+    }
 }
 void aiml_prefab_child_bind_list(void* inst, const char* child_name, void* list_ptr) {
     PrefabChild* const ch = find_child(inst, child_name);
@@ -5730,36 +5735,37 @@ static void push_cable(DrawBatch& batch, float x0, float y0, float x1, float y1,
 /* Render a single cable + its optional endpoint ports at its current
  * endpoints (resolved live from both instances). */
 static void render_one_connector(AimlConnector* c) {
-    if (!c->visible || c->from == nullptr || c->to == nullptr) { return; }
-    int tf=0;
-    int mf=0;
-    int tt=0;
-    int mt=0;
-    connector_count_for(c->from, tf, mf, c);
-    connector_count_for(c->to,   tt, mt, c);
-    float fbx{}, fby{}, fbw{}, fbh{}; inst_bounds(c->from, fbx, fby, fbw, fbh);
-    float tbx{}, tby{}, tbw{}, tbh{}; inst_bounds(c->to,   tbx, tby, tbw, tbh);
-    const float fcx = fbx + fbw*0.5F;
-    const float fcy = fby + fbh*0.5F;
-    const float tcx = tbx + tbw*0.5F;
-    const float tcy = tby + tbh*0.5F;
-    float x0{};
-    float y0{};
-    float x1{};
-    float y1{};
-    connector_anchor_point(c->from, tcx, tcy, mf, tf, x0, y0);
-    connector_anchor_point(c->to,   fcx, fcy, mt, tt, x1, y1);
+    if (c->visible && !(c->from == nullptr) && !(c->to == nullptr)) {
+        int tf=0;
+        int mf=0;
+        int tt=0;
+        int mt=0;
+        connector_count_for(c->from, tf, mf, c);
+        connector_count_for(c->to,   tt, mt, c);
+        float fbx{}, fby{}, fbw{}, fbh{}; inst_bounds(c->from, fbx, fby, fbw, fbh);
+        float tbx{}, tby{}, tbw{}, tbh{}; inst_bounds(c->to,   tbx, tby, tbw, tbh);
+        const float fcx = fbx + fbw*0.5F;
+        const float fcy = fby + fbh*0.5F;
+        const float tcx = tbx + tbw*0.5F;
+        const float tcy = tby + tbh*0.5F;
+        float x0{};
+        float y0{};
+        float x1{};
+        float y1{};
+        connector_anchor_point(c->from, tcx, tcy, mf, tf, x0, y0);
+        connector_anchor_point(c->to,   fcx, fcy, mt, tt, x1, y1);
 
-    DrawBatch cable; cable.tex = g_scene->white_tex; cable.mode = 4;
-    push_cable(cable, x0, y0, x1, y1, c->bow, c->width, c->color0, c->color1, c->highlight);
-    flush_batch(cable);
+        DrawBatch cable; cable.tex = g_scene->white_tex; cable.mode = 4;
+        push_cable(cable, x0, y0, x1, y1, c->bow, c->width, c->color0, c->color1, c->highlight);
+        flush_batch(cable);
 
-    if (c->port_tex != 0) {
-        const float ps = c->width * c->port_scale;
-        DrawBatch pb; pb.tex = c->port_tex; pb.mode = 1;
-        push_quad(pb, x0 - ps*0.5F, y0 - ps*0.5F, ps, ps, 0,0,1,1, 0xFFFFFFFFU);
-        push_quad(pb, x1 - ps*0.5F, y1 - ps*0.5F, ps, ps, 0,0,1,1, 0xFFFFFFFFU);
-        flush_batch(pb);
+        if (c->port_tex != 0) {
+            const float ps = c->width * c->port_scale;
+            DrawBatch pb; pb.tex = c->port_tex; pb.mode = 1;
+            push_quad(pb, x0 - ps*0.5F, y0 - ps*0.5F, ps, ps, 0,0,1,1, 0xFFFFFFFFU);
+            push_quad(pb, x1 - ps*0.5F, y1 - ps*0.5F, ps, ps, 0,0,1,1, 0xFFFFFFFFU);
+            flush_batch(pb);
+        }
     }
 }
 
@@ -5850,66 +5856,68 @@ static void render_scene_window(int64_t zlo, int64_t zhi) {
  * closing draw_scene.  The hook for putting an own drawing (3D, raw GL) inside
  * the prefab z-order instead of under or over all of it. */
 void aiml_prefab_draw_scene_upto(int32_t z) {
-    if (g_scene == nullptr) { return; }
-    if (g_scene->draw_z_floor == INT32_MIN) { scene_frame_prologue(); }
-    render_scene_window(static_cast<int64_t>(g_scene->draw_z_floor), static_cast<int64_t>(z));
-    /* Never lower the mark: a step backwards would redraw a layer, and with
-     * alpha blending a layer drawn twice is visibly wrong, not merely slow. */
-    if (z > g_scene->draw_z_floor) { g_scene->draw_z_floor = z; }
+    if (g_scene != nullptr) {
+        if (g_scene->draw_z_floor == INT32_MIN) { scene_frame_prologue(); }
+        render_scene_window(static_cast<int64_t>(g_scene->draw_z_floor), static_cast<int64_t>(z));
+        /* Never lower the mark: a step backwards would redraw a layer, and with
+         * alpha blending a layer drawn twice is visibly wrong, not merely slow. */
+        if (z > g_scene->draw_z_floor) { g_scene->draw_z_floor = z; }
+    }
 }
 
 void aiml_prefab_draw_scene(void) {
-    if (g_scene == nullptr) { return; }
+    if (g_scene != nullptr) {
 
-    if (g_scene->draw_z_floor == INT32_MIN) { scene_frame_prologue(); }
-    render_scene_window(static_cast<int64_t>(g_scene->draw_z_floor), INT64_MAX);
-    /* Frame is over: the mark drops back so the next frame draws everything. */
-    g_scene->draw_z_floor = INT32_MIN;
+        if (g_scene->draw_z_floor == INT32_MIN) { scene_frame_prologue(); }
+        render_scene_window(static_cast<int64_t>(g_scene->draw_z_floor), INT64_MAX);
+        /* Frame is over: the mark drops back so the next frame draws everything. */
+        g_scene->draw_z_floor = INT32_MIN;
 
-    /* Second pass: render open dropdown popups above everything. */
-    render_dropdown_popups();
+        /* Second pass: render open dropdown popups above everything. */
+        render_dropdown_popups();
 
-    /* Phase 6f-2 sweep: retire any prefab-instance marked for delete by
-     * container_sync / cascade_payload_sync earlier this frame.  Detach
-     * from parent nesting, drop from the scene registry, then free.       */
-    {
-        std::vector<AimlPrefabInstance*> dead_list;
-        for (auto* p : g_scene->instances) {
-            if (p != nullptr && p->pending_delete) { dead_list.push_back(p); }
-        }
-        for (auto* dead : dead_list) {
-            if (dead->parent != nullptr) {
-                auto& sib = dead->parent->child_instances;
-                sib.erase(std::remove(sib.begin(), sib.end(), dead), sib.end());
+        /* Phase 6f-2 sweep: retire any prefab-instance marked for delete by
+         * container_sync / cascade_payload_sync earlier this frame.  Detach
+         * from parent nesting, drop from the scene registry, then free.       */
+        {
+            std::vector<AimlPrefabInstance*> dead_list;
+            for (auto* p : g_scene->instances) {
+                if (p != nullptr && p->pending_delete) { dead_list.push_back(p); }
             }
-            /* If this dead instance had its OWN spawned payload / rows,
-             * mark them dead too so a follow-up frame cleans them up.
-             * Critical: also clear their `parent` pointer BEFORE we free
-             * this instance — otherwise next frame's sweep for `s` would
-             * dereference `s->parent` which now points to freed memory. */
-            for (auto& c : dead->children) {
-                for (auto* s : c.spawned) {
+            for (auto* dead : dead_list) {
+                if (dead->parent != nullptr) {
+                    auto& sib = dead->parent->child_instances;
+                    sib.erase(std::remove(sib.begin(), sib.end(), dead), sib.end());
+                }
+                /* If this dead instance had its OWN spawned payload / rows,
+                 * mark them dead too so a follow-up frame cleans them up.
+                 * Critical: also clear their `parent` pointer BEFORE we free
+                 * this instance — otherwise next frame's sweep for `s` would
+                 * dereference `s->parent` which now points to freed memory. */
+                for (auto& c : dead->children) {
+                    for (auto* s : c.spawned) {
+                        if (s == nullptr) { continue; }
+                        s->parent = nullptr;
+                        s->pending_delete = true;
+                    }
+                    for (auto* s : c.spawned_payload) {
+                        if (s == nullptr) { continue; }
+                        s->parent = nullptr;
+                        s->pending_delete = true;
+                    }
+                }
+                /* Same for any direct-nested children (add_child API) so the
+                 * chain doesn't dangle either. */
+                for (auto* s : dead->child_instances) {
                     if (s == nullptr) { continue; }
                     s->parent = nullptr;
                     s->pending_delete = true;
                 }
-                for (auto* s : c.spawned_payload) {
-                    if (s == nullptr) { continue; }
-                    s->parent = nullptr;
-                    s->pending_delete = true;
-                }
+                auto& all = g_scene->instances;
+                all.erase(std::remove(all.begin(), all.end(), dead), all.end());
+                scene_forget_instance(dead);
+                delete dead;
             }
-            /* Same for any direct-nested children (add_child API) so the
-             * chain doesn't dangle either. */
-            for (auto* s : dead->child_instances) {
-                if (s == nullptr) { continue; }
-                s->parent = nullptr;
-                s->pending_delete = true;
-            }
-            auto& all = g_scene->instances;
-            all.erase(std::remove(all.begin(), all.end(), dead), all.end());
-            scene_forget_instance(dead);
-            delete dead;
         }
     }
 }
@@ -5945,126 +5953,127 @@ static inline void compute_popup_rect(float bx, float by, float bw, float bh,
 }
 
 static void render_dropdown_popups(void) {
-    if (g_scene == nullptr) { return; }
-    for (auto* inst : g_scene->instances) {
-        if (!inst->visible) { continue; }
-        for (auto& ch : inst->children) {
-            if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open) { continue; }
-            if (!ch.visible) { continue; }
-            float bx{};
-            float by{};
-            float bw{};
-            float bh{};
-            child_screen_bbox(inst, ch, bx, by, bw, bh);
-            int32_t n_opts = ch.options.empty() ? 0 : 1;
-            for (char c : ch.options) { if (c == '|') { n_opts++; } }
-            if (n_opts <= 0) { continue; }
-            const int32_t MAX_VIS = 10;
-            /* Clamp scroll_offset to the valid range, so that visible always
-             * fills MIN(n_opts, MAX_VIS) rows (no empty rows at the end). */
-            int max_scroll = n_opts - MAX_VIS; if (max_scroll < 0) { max_scroll = 0; }
-            if (ch.scroll_offset > max_scroll) { ch.scroll_offset = max_scroll; }
-            if (ch.scroll_offset < 0) { ch.scroll_offset = 0; }
-            const int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
-            const float row_h = bh;
-            float popup_x{};
-            float popup_y{};
-            float popup_w{};
-            float popup_h{};
-            compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
-            float sx = 1.0F; { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; }
-            /* Popup-Hintergrund */
-            {
-                DrawBatch bg;
-                bg.tex  = g_scene->white_tex;
-                bg.mode = 3;
-                const uint32_t fg = rgba32_to_gl(0x0C1424FF, 1.0F);
-                /* Border muted (formerly 0x88BBEE light blue) — now matches the
-                 * dark popup and no longer draws attention away
-                 * from the highlighted row. */
-                const uint32_t bd = rgba32_to_gl(0x4A6890FF, 1.0F);
-                push_quad_sdf(bg, popup_x, popup_y, popup_w, popup_h, fg, bd,
-                              ch.corner_radius * sx, 1.5F * sx);
-                flush_batch(bg);
-            }
-            AimlUIFont* lf = nullptr;
-            if (g_scene->font != nullptr) {
-                const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
-                lf = (target_size > 0.0F) ? font_for_size(g_scene, target_size) : g_scene->font;
-            }
-            std::vector<std::string> opts;
-            size_t start = 0;
-            for (size_t p = 0; p <= ch.options.size(); ++p) {
-                if (p == ch.options.size() || ch.options[p] == '|') {
-                    opts.push_back(ch.options.substr(start, p - start));
-                    start = p + 1;
-                }
-            }
-            const float mx = aiml_input_mouse_pos_x();
-            const float my = aiml_input_mouse_pos_y();
-            for (int32_t r = 0; r < visible; ++r) {
-                const int32_t idx = ch.scroll_offset + r;
-                if (idx >= static_cast<int>(opts.size())) { break; }
-                const float ry = popup_y + static_cast<float>(r) * row_h;
-                const bool row_hot = (mx >= popup_x && mx < popup_x + popup_w
-                             && my >= ry && my < ry + row_h);
-                const bool row_sel = (idx == ch.selected_index);
-                const uint32_t row_bg = row_hot ? 0x1E3554FF : (row_sel ? 0x162034FF : 0x0C1424FF);
-                DrawBatch rb;
-                rb.tex  = g_scene->white_tex;
-                rb.mode = 0;
-                /* row_bg is 0xRRGGBBAA — strip the alpha byte (shift 8),
-                 * NOT mask the low 24 bits (which would drop RR and keep
-                 * alpha as if it were B — the old code turned every row
-                 * into knallblau because 0xXX__.__.FF became R,G,255). */
-                const uint32_t col = color_with_alpha(row_bg >> 8, 1.0F);
-                /* Inset the first/last visible row by 1 px vertically so
-                 * the outer popup border stays visible at top and bottom —
-                 * otherwise the row fill overdraws the SDF stroke. */
-                const float row_y  = ry + (r == 0 ? 1.0F : 0.0F);
-                const float row_bh = row_h
-                             - (r == 0 ? 1.0F : 0.0F)
-                             - (r == visible - 1 ? 1.0F : 0.0F);
-                push_quad(rb, popup_x + 1, row_y, popup_w - 2, row_bh, 0, 0, 1, 1, col);
-                flush_batch(rb);
-                if (lf != nullptr) {
-                    DrawBatch tb;
-                    tb.tex  = lf->atlas_tex;
-                    tb.mode = 2;
-                    const uint32_t lcol = rgba32_to_gl(0xFFFFFFFFU, 1.0F);
-                    const float pad_l = 8.0F * sx;
-                    const float text_cy = ry + (row_h - lf->line_height) * 0.5F;
-                    push_text_batch(tb, lf, opts[idx].c_str(),
-                                    popup_x + pad_l, text_cy, popup_w - pad_l, lcol, "left");
-                    flush_batch(tb);
-                }
-            }
-            if (n_opts > visible) {
-                const float sb_w = 6.0F * sx;
-                const float sb_x = popup_x + popup_w - sb_w - 2.0F * sx;
-                const float track_y = popup_y + 2.0F * sx;
-                const float track_h = popup_h - 4.0F * sx;
-                /* Track-Hintergrund */
+    if (g_scene != nullptr) {
+        for (auto* inst : g_scene->instances) {
+            if (!inst->visible) { continue; }
+            for (auto& ch : inst->children) {
+                if (ch.type != CHILD_DROPDOWN || !ch.dropdown_open) { continue; }
+                if (!ch.visible) { continue; }
+                float bx{};
+                float by{};
+                float bw{};
+                float bh{};
+                child_screen_bbox(inst, ch, bx, by, bw, bh);
+                int32_t n_opts = ch.options.empty() ? 0 : 1;
+                for (char c : ch.options) { if (c == '|') { n_opts++; } }
+                if (n_opts <= 0) { continue; }
+                const int32_t MAX_VIS = 10;
+                /* Clamp scroll_offset to the valid range, so that visible always
+                 * fills MIN(n_opts, MAX_VIS) rows (no empty rows at the end). */
+                int max_scroll = n_opts - MAX_VIS; if (max_scroll < 0) { max_scroll = 0; }
+                if (ch.scroll_offset > max_scroll) { ch.scroll_offset = max_scroll; }
+                if (ch.scroll_offset < 0) { ch.scroll_offset = 0; }
+                const int visible = n_opts < MAX_VIS ? n_opts : MAX_VIS;
+                const float row_h = bh;
+                float popup_x{};
+                float popup_y{};
+                float popup_w{};
+                float popup_h{};
+                compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
+                float sx = 1.0F; { float rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; }
+                /* Popup-Hintergrund */
                 {
-                    DrawBatch tb;
-                    tb.tex = g_scene->white_tex; tb.mode = 0;
-                    const uint32_t tcol = color_with_alpha(0x101828, 0.6F);
-                    push_quad(tb, sb_x, track_y, sb_w, track_h, 0, 0, 1, 1, tcol);
-                    flush_batch(tb);
+                    DrawBatch bg;
+                    bg.tex  = g_scene->white_tex;
+                    bg.mode = 3;
+                    const uint32_t fg = rgba32_to_gl(0x0C1424FF, 1.0F);
+                    /* Border muted (formerly 0x88BBEE light blue) — now matches the
+                     * dark popup and no longer draws attention away
+                     * from the highlighted row. */
+                    const uint32_t bd = rgba32_to_gl(0x4A6890FF, 1.0F);
+                    push_quad_sdf(bg, popup_x, popup_y, popup_w, popup_h, fg, bd,
+                                  ch.corner_radius * sx, 1.5F * sx);
+                    flush_batch(bg);
                 }
-                float thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(n_opts);
-                if (thumb_h < 16.0F * sx) { thumb_h = 16.0F * sx; }
-                const float thumb_y = track_y
-                              + (track_h - thumb_h) * static_cast<float>(ch.scroll_offset)
-                                / static_cast<float>(std::max(1, n_opts - visible));
-                DrawBatch sb;
-                sb.tex = g_scene->white_tex; sb.mode = 0;
-                /* Thumb in the tone of the new dark palette (formerly 0x88BBEE
-                 * light blue) — now sits with good contrast but calmly on the
-                 * almost black popup. */
-                const uint32_t col = color_with_alpha(0x3A5578, 0.95F);
-                push_quad(sb, sb_x, thumb_y, sb_w, thumb_h, 0, 0, 1, 1, col);
-                flush_batch(sb);
+                AimlUIFont* lf = nullptr;
+                if (g_scene->font != nullptr) {
+                    const float target_size = ch.font_size > 0.0F ? ch.font_size * sx : 0.0F;
+                    lf = (target_size > 0.0F) ? font_for_size(g_scene, target_size) : g_scene->font;
+                }
+                std::vector<std::string> opts;
+                size_t start = 0;
+                for (size_t p = 0; p <= ch.options.size(); ++p) {
+                    if (p == ch.options.size() || ch.options[p] == '|') {
+                        opts.push_back(ch.options.substr(start, p - start));
+                        start = p + 1;
+                    }
+                }
+                const float mx = aiml_input_mouse_pos_x();
+                const float my = aiml_input_mouse_pos_y();
+                for (int32_t r = 0; r < visible; ++r) {
+                    const int32_t idx = ch.scroll_offset + r;
+                    if (idx >= static_cast<int>(opts.size())) { break; }
+                    const float ry = popup_y + static_cast<float>(r) * row_h;
+                    const bool row_hot = (mx >= popup_x && mx < popup_x + popup_w
+                                 && my >= ry && my < ry + row_h);
+                    const bool row_sel = (idx == ch.selected_index);
+                    const uint32_t row_bg = row_hot ? 0x1E3554FF : (row_sel ? 0x162034FF : 0x0C1424FF);
+                    DrawBatch rb;
+                    rb.tex  = g_scene->white_tex;
+                    rb.mode = 0;
+                    /* row_bg is 0xRRGGBBAA — strip the alpha byte (shift 8),
+                     * NOT mask the low 24 bits (which would drop RR and keep
+                     * alpha as if it were B — the old code turned every row
+                     * into knallblau because 0xXX__.__.FF became R,G,255). */
+                    const uint32_t col = color_with_alpha(row_bg >> 8, 1.0F);
+                    /* Inset the first/last visible row by 1 px vertically so
+                     * the outer popup border stays visible at top and bottom —
+                     * otherwise the row fill overdraws the SDF stroke. */
+                    const float row_y  = ry + (r == 0 ? 1.0F : 0.0F);
+                    const float row_bh = row_h
+                                 - (r == 0 ? 1.0F : 0.0F)
+                                 - (r == visible - 1 ? 1.0F : 0.0F);
+                    push_quad(rb, popup_x + 1, row_y, popup_w - 2, row_bh, 0, 0, 1, 1, col);
+                    flush_batch(rb);
+                    if (lf != nullptr) {
+                        DrawBatch tb;
+                        tb.tex  = lf->atlas_tex;
+                        tb.mode = 2;
+                        const uint32_t lcol = rgba32_to_gl(0xFFFFFFFFU, 1.0F);
+                        const float pad_l = 8.0F * sx;
+                        const float text_cy = ry + (row_h - lf->line_height) * 0.5F;
+                        push_text_batch(tb, lf, opts[idx].c_str(),
+                                        popup_x + pad_l, text_cy, popup_w - pad_l, lcol, "left");
+                        flush_batch(tb);
+                    }
+                }
+                if (n_opts > visible) {
+                    const float sb_w = 6.0F * sx;
+                    const float sb_x = popup_x + popup_w - sb_w - 2.0F * sx;
+                    const float track_y = popup_y + 2.0F * sx;
+                    const float track_h = popup_h - 4.0F * sx;
+                    /* Track-Hintergrund */
+                    {
+                        DrawBatch tb;
+                        tb.tex = g_scene->white_tex; tb.mode = 0;
+                        const uint32_t tcol = color_with_alpha(0x101828, 0.6F);
+                        push_quad(tb, sb_x, track_y, sb_w, track_h, 0, 0, 1, 1, tcol);
+                        flush_batch(tb);
+                    }
+                    float thumb_h = track_h * static_cast<float>(visible) / static_cast<float>(n_opts);
+                    if (thumb_h < 16.0F * sx) { thumb_h = 16.0F * sx; }
+                    const float thumb_y = track_y
+                                  + (track_h - thumb_h) * static_cast<float>(ch.scroll_offset)
+                                    / static_cast<float>(std::max(1, n_opts - visible));
+                    DrawBatch sb;
+                    sb.tex = g_scene->white_tex; sb.mode = 0;
+                    /* Thumb in the tone of the new dark palette (formerly 0x88BBEE
+                     * light blue) — now sits with good contrast but calmly on the
+                     * almost black popup. */
+                    const uint32_t col = color_with_alpha(0x3A5578, 0.95F);
+                    push_quad(sb, sb_x, thumb_y, sb_w, thumb_h, 0, 0, 1, 1, col);
+                    flush_batch(sb);
+                }
             }
         }
     }
@@ -6254,16 +6263,17 @@ static void prefab_web_kbd_sync() {
  * to the left or right; then the window wanders along.  With wrapping there is nothing
  * to do — there every line is as wide as the box. */
 static void tb_follow_x(PrefabChild& ch) {
-    if (ch.wrap || ch.tb_font == nullptr || ch.tb_inner_w <= 0.0F) { return; }
-    /* Find the start of the line and measure the width up to the caret. */
-    int32_t b = ch.cursor_pos;
-    if (b > static_cast<int32_t>(ch.text.size())) { b = static_cast<int32_t>(ch.text.size()); }
-    while (b > 0 && ch.text[static_cast<size_t>(b) - 1] != '\n') { --b; }
-    std::string prefix = ch.text.substr(static_cast<size_t>(b), static_cast<size_t>((ch.cursor_pos - b)));
-    const float caret = text_width_font(ch.tb_font, prefix.c_str());
-    if (caret - ch.tb_off_x > ch.tb_inner_w) { ch.tb_off_x = caret - ch.tb_inner_w; }
-    if (caret - ch.tb_off_x < 0.0F)          { ch.tb_off_x = caret; }
-    if (ch.tb_off_x < 0.0F)                  { ch.tb_off_x = 0.0F; }
+    if (!ch.wrap && ch.tb_font != nullptr && !(ch.tb_inner_w <= 0.0F)) {
+        /* Find the start of the line and measure the width up to the caret. */
+        int32_t b = ch.cursor_pos;
+        if (b > static_cast<int32_t>(ch.text.size())) { b = static_cast<int32_t>(ch.text.size()); }
+        while (b > 0 && ch.text[static_cast<size_t>(b) - 1] != '\n') { --b; }
+        std::string prefix = ch.text.substr(static_cast<size_t>(b), static_cast<size_t>((ch.cursor_pos - b)));
+        const float caret = text_width_font(ch.tb_font, prefix.c_str());
+        if (caret - ch.tb_off_x > ch.tb_inner_w) { ch.tb_off_x = caret - ch.tb_inner_w; }
+        if (caret - ch.tb_off_x < 0.0F)          { ch.tb_off_x = caret; }
+        if (ch.tb_off_x < 0.0F)                  { ch.tb_off_x = 0.0F; }
+    }
 }
 
 /* tb_move_rows: move the caret by lines (spec/44_6 §5f) — for
@@ -7656,34 +7666,35 @@ static Material* material_find(const char* name) {
  * u_tex, u_time, u_mode) are set by the caller; this fn only handles the
  * material's custom uniforms. */
 static void material_apply_uniforms(Material* m, GLuint prog) {
-    if (m == nullptr || prog == 0) { return; }
-    int32_t tex_slot = 1; /* slot 0 reserved for u_tex */
-    for (auto& kv : m->uniforms) {
-        const GLint loc = glGetUniformLocation(prog, kv.first.c_str());
-        if (loc < 0) { continue; } /* uniform optimized out — skip */
-        MaterialUniform& u = kv.second;
-        switch (u.kind) {
-            case MU_FLOAT: glUniform1f(loc, u.floats[0]); break;
-            case MU_VEC2:  glUniform2fv(loc, 1, u.floats); break;
-            case MU_VEC3:  glUniform3fv(loc, 1, u.floats); break;
-            case MU_VEC4:  glUniform4fv(loc, 1, u.floats); break;
-            case MU_INT:   glUniform1i(loc, u.integer); break;
-            case MU_TEXTURE: {
-                if (u.texture == 0 && !u.tex_path.empty()) {
-                    u.texture = material_get_or_load_texture(u.tex_path.c_str());
+    if (m != nullptr && prog != 0) {
+        int32_t tex_slot = 1; /* slot 0 reserved for u_tex */
+        for (auto& kv : m->uniforms) {
+            const GLint loc = glGetUniformLocation(prog, kv.first.c_str());
+            if (loc < 0) { continue; } /* uniform optimized out — skip */
+            MaterialUniform& u = kv.second;
+            switch (u.kind) {
+                case MU_FLOAT: glUniform1f(loc, u.floats[0]); break;
+                case MU_VEC2:  glUniform2fv(loc, 1, u.floats); break;
+                case MU_VEC3:  glUniform3fv(loc, 1, u.floats); break;
+                case MU_VEC4:  glUniform4fv(loc, 1, u.floats); break;
+                case MU_INT:   glUniform1i(loc, u.integer); break;
+                case MU_TEXTURE: {
+                    if (u.texture == 0 && !u.tex_path.empty()) {
+                        u.texture = material_get_or_load_texture(u.tex_path.c_str());
+                    }
+                    if (u.texture != 0) {
+                        glActiveTexture(GL_TEXTURE0 + tex_slot);
+                        glBindTexture(GL_TEXTURE_2D, u.texture);
+                        glUniform1i(loc, tex_slot);
+                        tex_slot++;
+                    }
+                    break;
                 }
-                if (u.texture != 0) {
-                    glActiveTexture(GL_TEXTURE0 + tex_slot);
-                    glBindTexture(GL_TEXTURE_2D, u.texture);
-                    glUniform1i(loc, tex_slot);
-                    tex_slot++;
-                }
-                break;
             }
         }
+        /* Restore active texture unit */
+        glActiveTexture(GL_TEXTURE0);
     }
-    /* Restore active texture unit */
-    glActiveTexture(GL_TEXTURE0);
 }
 
 /* ── Callback table & widget property accessors ──────────────────────────── */
@@ -7691,8 +7702,9 @@ static void material_apply_uniforms(Material* m, GLuint prog) {
 static std::unordered_map<std::string, void*> g_callbacks;
 
 void aiml_prefab_register_callback(const char* fn_name, void* fn_ptr) {
-    if (fn_name == nullptr || fn_ptr == nullptr) { return; }
-    g_callbacks[fn_name] = fn_ptr;
+    if (fn_name != nullptr && fn_ptr != nullptr) {
+        g_callbacks[fn_name] = fn_ptr;
+    }
 }
 
 static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstance* inst) {
@@ -7946,11 +7958,12 @@ static void prefab_drag_follow(float mx, float my) {
 /* End the gesture: snap the item back to where it was picked up (a drag is a
  * GESTURE; the drop handler repositions it if it wants to) and clear state. */
 static void prefab_drag_release(void) {
-    if (g_scene->dragged == nullptr) { return; }
-    g_scene->dragged->x = g_scene->dragged->drag_origin_x;
-    g_scene->dragged->y = g_scene->dragged->drag_origin_y;
-    g_scene->dragged->is_dragging = false;
-    g_scene->dragged = nullptr;
+    if (!(g_scene->dragged == nullptr)) {
+        g_scene->dragged->x = g_scene->dragged->drag_origin_x;
+        g_scene->dragged->y = g_scene->dragged->drag_origin_y;
+        g_scene->dragged->is_dragging = false;
+        g_scene->dragged = nullptr;
+    }
 }
 
 /* spec/44_6: gesture-driven drag.  Picks at the PRESS POINT once the movement
@@ -8280,16 +8293,18 @@ static AimlUIFont* font_for_size_named(PrefabScene* s, const std::string& name, 
 }
 
 void aiml_prefab_set_font(void* font) {
-    if (g_scene == nullptr) { return; }
-    clear_font_cache(g_scene);
-    g_scene->font = static_cast<AimlUIFont*>(font);
+    if (g_scene != nullptr) {
+        clear_font_cache(g_scene);
+        g_scene->font = static_cast<AimlUIFont*>(font);
+    }
 }
 
 /* Register an additional named font for `font:` on a child (spec/44_6). */
 void aiml_prefab_add_font(const char* name, void* font) {
-    if (g_scene == nullptr || name == nullptr || *name == 0) { return; }
-    auto& cache = g_scene->named_cache[name];
-    for (auto& kv : cache) { aiml_ui_free_font(kv.second); }
-    cache.clear();
-    g_scene->named_fonts[name] = static_cast<AimlUIFont*>(font);
+    if (g_scene != nullptr && name != nullptr && !(*name == 0)) {
+        auto& cache = g_scene->named_cache[name];
+        for (auto& kv : cache) { aiml_ui_free_font(kv.second); }
+        cache.clear();
+        g_scene->named_fonts[name] = static_cast<AimlUIFont*>(font);
+    }
 }

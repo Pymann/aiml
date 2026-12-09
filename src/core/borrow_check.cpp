@@ -532,49 +532,50 @@ static void collectOwnedModels(const ::CompilerContext& ctx, const std::string& 
 } // namespace
 
 void checkOwningCyclesMemV3(const ::CompilerContext& ctx) {
-    if (!ctx.memV3) { return; }
-    // Build owning adjacency over model types.
-    std::map<std::string, std::vector<std::string>> adj;
-    for (const auto& [name, ci] : ctx.classes) {
-        if (!ci.isModel || ci.isBuiltin) { continue; }
-        auto& edges = adj[name];
-        for (const auto& [mn, mem] : ci.members) {
-            (void)mn;
-            std::vector<std::string> owned;
-            collectOwnedModels(ctx, mem.typeName, owned);
-            for (auto& b : owned) { if (b != name || true) { edges.push_back(b); } }  // include self-cycles
-        }
-    }
-    // DFS cycle detection (white/gray/black), dedupe warnings by the cycle's member set.
-    std::map<std::string, int> color;       // 0 white, 1 gray, 2 black
-    std::vector<std::string> stack;
-    std::set<std::string> warned;           // sorted-join keys already reported
-    std::function<void(const std::string&)> dfs = [&](const std::string& u) {
-        color[u] = 1; stack.push_back(u);
-        auto it = adj.find(u);
-        if (it != adj.end()) { for (const std::string& v : it->second) {
-            if (color[v] == 1) {
-                // back-edge → cycle from v..u on the stack.
-                std::vector<std::string> cyc;
-                bool in = false;
-                for (auto& n : stack) { if (n == v) { in = true; } if (in) { cyc.push_back(n); } }
-                std::set<std::string> keyset(cyc.begin(), cyc.end());
-                std::string key; for (auto& n : keyset) { key += n + ","; }
-                if (warned.insert(key).second) {
-                    std::string path; for (size_t i = 0; i < cyc.size(); ++i) { path += (i != 0 ? " → " : "") + cyc[i]; }
-                    path += " → " + v;
-                    LOG_WARNING("spec/61 §10 owning-cycle: " + path + " form a cycle of OWNING edges "
-                        "(ptr/shared/container/nested) with no ref<T> to break it — this structure can "
-                        "leak (the refcounts never reach 0). Make one back-edge a ref<T> (§5.2).");
-                }
-            } else if (color[v] == 0) { dfs(v); } else {
-                // No other case.
+    if (ctx.memV3) {
+        // Build owning adjacency over model types.
+        std::map<std::string, std::vector<std::string>> adj;
+        for (const auto& [name, ci] : ctx.classes) {
+            if (!ci.isModel || ci.isBuiltin) { continue; }
+            auto& edges = adj[name];
+            for (const auto& [mn, mem] : ci.members) {
+                (void)mn;
+                std::vector<std::string> owned;
+                collectOwnedModels(ctx, mem.typeName, owned);
+                for (auto& b : owned) { if (b != name || true) { edges.push_back(b); } }  // include self-cycles
             }
-        } }
-        color[u] = 2; stack.pop_back();
-    };
-    for (const auto& [name, ci] : ctx.classes) {
-        if (ci.isModel && !ci.isBuiltin && color[name] == 0) { dfs(name); }
+        }
+        // DFS cycle detection (white/gray/black), dedupe warnings by the cycle's member set.
+        std::map<std::string, int> color;       // 0 white, 1 gray, 2 black
+        std::vector<std::string> stack;
+        std::set<std::string> warned;           // sorted-join keys already reported
+        std::function<void(const std::string&)> dfs = [&](const std::string& u) {
+            color[u] = 1; stack.push_back(u);
+            auto it = adj.find(u);
+            if (it != adj.end()) { for (const std::string& v : it->second) {
+                if (color[v] == 1) {
+                    // back-edge → cycle from v..u on the stack.
+                    std::vector<std::string> cyc;
+                    bool in = false;
+                    for (auto& n : stack) { if (n == v) { in = true; } if (in) { cyc.push_back(n); } }
+                    std::set<std::string> keyset(cyc.begin(), cyc.end());
+                    std::string key; for (auto& n : keyset) { key += n + ","; }
+                    if (warned.insert(key).second) {
+                        std::string path; for (size_t i = 0; i < cyc.size(); ++i) { path += (i != 0 ? " → " : "") + cyc[i]; }
+                        path += " → " + v;
+                        LOG_WARNING("spec/61 §10 owning-cycle: " + path + " form a cycle of OWNING edges "
+                            "(ptr/shared/container/nested) with no ref<T> to break it — this structure can "
+                            "leak (the refcounts never reach 0). Make one back-edge a ref<T> (§5.2).");
+                    }
+                } else if (color[v] == 0) { dfs(v); } else {
+                    // No other case.
+                }
+            } }
+            color[u] = 2; stack.pop_back();
+        };
+        for (const auto& [name, ci] : ctx.classes) {
+            if (ci.isModel && !ci.isBuiltin && color[name] == 0) { dfs(name); }
+        }
     }
 }
 

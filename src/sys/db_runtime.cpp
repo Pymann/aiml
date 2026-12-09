@@ -1295,12 +1295,13 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
 
 // Writes the current wal_used value into the header and syncs only the first page.
 static void kv_mmap_persist_used(const AimlKv* kv) {
-    if (kv->wal_mmap == nullptr) { return; }
-    AimlKvWalHeader* const hdr = static_cast<AimlKvWalHeader*>(kv->wal_mmap);
-    hdr->wal_used = kv->wal_used;
-    long page = sysconf(_SC_PAGESIZE);
-    if (page <= 0) { page = 4096; }
-    msync(kv->wal_mmap, static_cast<size_t>(page), MS_ASYNC);
+    if (!(kv->wal_mmap == nullptr)) {
+        AimlKvWalHeader* const hdr = static_cast<AimlKvWalHeader*>(kv->wal_mmap);
+        hdr->wal_used = kv->wal_used;
+        long page = sysconf(_SC_PAGESIZE);
+        if (page <= 0) { page = 4096; }
+        msync(kv->wal_mmap, static_cast<size_t>(page), MS_ASYNC);
+    }
 }
 
 // Releases the mmap (e.g. before a compaction rewrite or on kv_clear).

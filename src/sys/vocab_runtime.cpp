@@ -222,9 +222,10 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
 
 extern "C"
 void aiml_vocab_set_language(int32_t idx) {
-    if (g_language_codes.empty()) { return; }
-    if (idx < 0 || idx >= static_cast<int32_t>(g_language_codes.size())) { idx = 0; }
-    g_current_language = idx;
+    if (!g_language_codes.empty()) {
+        if (idx < 0 || idx >= static_cast<int32_t>(g_language_codes.size())) { idx = 0; }
+        g_current_language = idx;
+    }
 }
 
 extern "C"

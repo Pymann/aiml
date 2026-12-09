@@ -299,13 +299,14 @@ static void resetTemp(CompilerContext& ctx, const CompilerContext::StatementTemp
     static_cast<void>(ctx.builder.CreateStore(llvm::Constant::getNullValue(temp.storedType), temp.drop.addr));
 }
 static void addTempResetPoint(CompilerContext& ctx) {
-    if (!ctx.lifetimeDropsEnabled || ctx.statementTemps.empty() || ctx.builder.GetInsertBlock() == nullptr) { return; }
-    auto& frame = ctx.statementTemps.back();
-    auto* marker = ctx.builder.CreateCall(aiml_llvm::intrinsic(&ctx.module(), llvm::Intrinsic::donothing));
-    frame.resetPoints.push_back(marker);
-    llvm::IRBuilderBase::InsertPointGuard guard(ctx.builder);
-    ctx.builder.SetInsertPoint(marker);
-    for (const auto& temp : frame.temps) { resetTemp(ctx, temp); }
+    if (ctx.lifetimeDropsEnabled && !ctx.statementTemps.empty() && ctx.builder.GetInsertBlock() != nullptr) {
+        auto& frame = ctx.statementTemps.back();
+        auto* marker = ctx.builder.CreateCall(aiml_llvm::intrinsic(&ctx.module(), llvm::Intrinsic::donothing));
+        frame.resetPoints.push_back(marker);
+        llvm::IRBuilderBase::InsertPointGuard guard(ctx.builder);
+        ctx.builder.SetInsertPoint(marker);
+        for (const auto& temp : frame.temps) { resetTemp(ctx, temp); }
+    }
 }
 static void registerStatementTemp(CompilerContext& ctx, llvm::Value* value,
                                   llvm::Value* stored, CompilerContext::ScopeDrop drop) {
@@ -434,12 +435,13 @@ void Compiler::finishCallArguments(CallExpr* call, const std::vector<IRValue*>& 
 }
 
 void Compiler::consumeStringTemp(llvm::Value* v) {
-    if (v == nullptr) { return; }
-    static_cast<void>(consumeStatementTemp(ctx, v, false));
-    for (auto& frame : ctx.stmtTempStack) {
-        for (size_t i = 0; i < frame.size(); ) {
-            if (frame[i] == v) { frame.erase(frame.begin() + static_cast<long>(i)); }
-            else { ++i; }
+    if (v != nullptr) {
+        static_cast<void>(consumeStatementTemp(ctx, v, false));
+        for (auto& frame : ctx.stmtTempStack) {
+            for (size_t i = 0; i < frame.size(); ) {
+                if (frame[i] == v) { frame.erase(frame.begin() + static_cast<long>(i)); }
+                else { ++i; }
+            }
         }
     }
 }
@@ -807,20 +809,21 @@ void Compiler::movePtrArg(Expr* arg, const std::string& paramType, const std::st
 }
 
 void Compiler::releaseContainerHandle(llvm::Value* handle, const std::string& typeName) {
-    if (consumeStatementTemp(ctx, handle, true)) { return; }
-    if (handle == nullptr || !ctx.lifetimeDropsEnabled) { return; }
-    llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
-    llvm::Value* const slot = ctx.createEntryAlloca(i8p, "ctr_tmp");
-    static_cast<void>(ctx.builder.CreateStore(handle, slot));
-    releaseContainerCopyTemp(slot, true, typeName);
+    if (!consumeStatementTemp(ctx, handle, true) && handle != nullptr && ctx.lifetimeDropsEnabled) {
+        llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
+        llvm::Value* const slot = ctx.createEntryAlloca(i8p, "ctr_tmp");
+        static_cast<void>(ctx.builder.CreateStore(handle, slot));
+        releaseContainerCopyTemp(slot, true, typeName);
+    }
 }
 
 void Compiler::releaseContainerCopyTemp(llvm::Value* tempSlot, bool tempOwned, const std::string& typeName) {
-    if (tempSlot == nullptr || !tempOwned) { return; }
-    llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
-    int32_t nc = 0; llvm::GlobalVariable* const d = elemHandleSerNodes(typeName, nc);
-    if (d != nullptr) { static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
-               {i8p, i8p, ctx.builder.getInt32Ty()}), { tempSlot, d, ctx.builder.getInt32(nc) })); }
+    if (tempSlot != nullptr && tempOwned) {
+        llvm::Type* const i8p = llvm::PointerType::get(ctx.context, 0);
+        int32_t nc = 0; llvm::GlobalVariable* const d = elemHandleSerNodes(typeName, nc);
+        if (d != nullptr) { static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_free_decoded", ctx.builder.getVoidTy(),
+                   {i8p, i8p, ctx.builder.getInt32Ty()}), { tempSlot, d, ctx.builder.getInt32(nc) })); }
+    }
 }
 
 // Type of the receiver of `a.b.c.method` (path before the last dot) via the symbol table and

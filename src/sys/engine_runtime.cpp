@@ -669,13 +669,14 @@ int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
 }
 
 void aiml_engine_reset_frame_clock(void* win_ptr) {
-    if (win_ptr == nullptr) { return; }
-    AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
-    const double now = now_sec();
-    win->last_time  = now;
-    win->frame_mark = now;
-    win->dt         = 0.0F;
-    win->dt_reset   = 1;
+    if (win_ptr != nullptr) {
+        AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
+        const double now = now_sec();
+        win->last_time  = now;
+        win->frame_mark = now;
+        win->dt         = 0.0F;
+        win->dt_reset   = 1;
+    }
 }
 
 /* ── Frame timing ─────────────────────────────────────────────────────────── */
@@ -686,8 +687,9 @@ float   aiml_engine_fps  (void) { return g_win != nullptr ? g_win->fps_cached  :
 int64_t aiml_engine_frame(void) { return g_win != nullptr ? g_win->frame_count : 0;     }
 
 void aiml_engine_target_fps(int32_t fps) {
-    if (g_win == nullptr) { return; }
-    g_win->target_frame_ms = (fps > 0) ? (1000.0F / static_cast<float>(fps)) : 0.0F;
+    if (g_win != nullptr) {
+        g_win->target_frame_ms = (fps > 0) ? (1000.0F / static_cast<float>(fps)) : 0.0F;
+    }
 }
 
 /* ── Platform information ────────────────────────────────────────────────── */

@@ -294,24 +294,25 @@ char* aiml_jw_done(void* wv) {
 // post-processing step anyway — that way the write path (and its IR) stays
 // untouched, and `bare` can falsify nothing except this one key.
 static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
-    if (node == nullptr) { return; }
-    if (yyjson_mut_is_obj(node)) {
-        yyjson_mut_obj_remove_key(node, "__type");
-        yyjson_mut_obj_iter it;
-        static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
-        yyjson_mut_val* key{};
-        while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
-            aiml_strip_type_keys(doc, yyjson_mut_obj_iter_get_val(key));
+    if (node != nullptr) {
+        if (yyjson_mut_is_obj(node)) {
+            yyjson_mut_obj_remove_key(node, "__type");
+            yyjson_mut_obj_iter it;
+            static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
+            yyjson_mut_val* key{};
+            while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
+                aiml_strip_type_keys(doc, yyjson_mut_obj_iter_get_val(key));
+            }
+        } else if (yyjson_mut_is_arr(node)) {
+            yyjson_mut_val* elem{};
+            yyjson_mut_arr_iter ait;
+            static_cast<void>(yyjson_mut_arr_iter_init(node, &ait));
+            while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) {
+                aiml_strip_type_keys(doc, elem);
+            }
+        } else {
+            // No other case.
         }
-    } else if (yyjson_mut_is_arr(node)) {
-        yyjson_mut_val* elem{};
-        yyjson_mut_arr_iter ait;
-        static_cast<void>(yyjson_mut_arr_iter_init(node, &ait));
-        while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) {
-            aiml_strip_type_keys(doc, elem);
-        }
-    } else {
-        // No other case.
     }
 }
 
@@ -343,40 +344,41 @@ static bool aiml_json_is_empty_val(const yyjson_mut_val* v) {
 }
 
 static void aiml_strip_empty(yyjson_mut_val* node) {
-    if (node == nullptr) { return; }
-    if (yyjson_mut_is_obj(node)) {
-        // Descend first (clean up below), then decide here.
-        {
-            yyjson_mut_obj_iter it;
-            static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
-            yyjson_mut_val* key{};
-            while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
-                aiml_strip_empty(yyjson_mut_obj_iter_get_val(key));
+    if (node != nullptr) {
+        if (yyjson_mut_is_obj(node)) {
+            // Descend first (clean up below), then decide here.
+            {
+                yyjson_mut_obj_iter it;
+                static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
+                yyjson_mut_val* key{};
+                while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
+                    aiml_strip_empty(yyjson_mut_obj_iter_get_val(key));
+                }
             }
-        }
-        // Removing during the walk is not allowed — collect names,
-        // delete afterwards.
-        std::vector<std::string> gone;
-        {
-            yyjson_mut_obj_iter it;
-            static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
-            yyjson_mut_val* key{};
-            while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
-                yyjson_mut_val* const val = yyjson_mut_obj_iter_get_val(key);
-                const char* const name = yyjson_mut_get_str(key);
-                if (name != nullptr && aiml_json_is_empty_val(val)) { gone.push_back(name); }
+            // Removing during the walk is not allowed — collect names,
+            // delete afterwards.
+            std::vector<std::string> gone;
+            {
+                yyjson_mut_obj_iter it;
+                static_cast<void>(yyjson_mut_obj_iter_init(node, &it));
+                yyjson_mut_val* key{};
+                while (((key = yyjson_mut_obj_iter_next(&it)) != nullptr)) {
+                    yyjson_mut_val* const val = yyjson_mut_obj_iter_get_val(key);
+                    const char* const name = yyjson_mut_get_str(key);
+                    if (name != nullptr && aiml_json_is_empty_val(val)) { gone.push_back(name); }
+                }
             }
+            for (const std::string& name : gone) {
+                yyjson_mut_obj_remove_key(node, name.c_str());
+            }
+        } else if (yyjson_mut_is_arr(node)) {
+            yyjson_mut_val* elem{};
+            yyjson_mut_arr_iter ait;
+            static_cast<void>(yyjson_mut_arr_iter_init(node, &ait));
+            while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) { aiml_strip_empty(elem); }
+        } else {
+            // No other case.
         }
-        for (const std::string& name : gone) {
-            yyjson_mut_obj_remove_key(node, name.c_str());
-        }
-    } else if (yyjson_mut_is_arr(node)) {
-        yyjson_mut_val* elem{};
-        yyjson_mut_arr_iter ait;
-        static_cast<void>(yyjson_mut_arr_iter_init(node, &ait));
-        while (((elem = yyjson_mut_arr_iter_next(&ait)) != nullptr)) { aiml_strip_empty(elem); }
-    } else {
-        // No other case.
     }
 }
 

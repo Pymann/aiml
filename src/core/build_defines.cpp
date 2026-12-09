@@ -645,8 +645,9 @@ void foldStmt(Stmt* s, const AstTable& tab) {
 }
 
 void foldBlock(BlockStmt* blk, const AstTable& tab) {
-    if (blk == nullptr) { return; }
-    for (auto& st : blk->statements) { foldStmt(st.get(), tab); }
+    if (blk != nullptr) {
+        for (auto& st : blk->statements) { foldStmt(st.get(), tab); }
+    }
 }
 
 }  // namespace

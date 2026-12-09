@@ -45,20 +45,21 @@ static std::string fetch_trim(const std::string& s) {
 // Calls `put(name, value)` for every "Name: value" line (F32-2-61).
 template <typename Put>
 static void fetch_each_header(const char* headers, Put put) {
-    if (headers == nullptr) { return; }
-    std::string all = headers;
-    size_t pos = 0;
-    while (pos <= all.size()) {
-        size_t nl = all.find('\n', pos);
-        std::string line = all.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
-        size_t colon = line.find(':');
-        if (colon != std::string::npos) {
-            std::string name = fetch_trim(line.substr(0, colon));
-            std::string value = fetch_trim(line.substr(colon + 1));
-            if (!name.empty()) { put(name, value); }
+    if (headers != nullptr) {
+        std::string all = headers;
+        size_t pos = 0;
+        while (pos <= all.size()) {
+            size_t nl = all.find('\n', pos);
+            std::string line = all.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+            size_t colon = line.find(':');
+            if (colon != std::string::npos) {
+                std::string name = fetch_trim(line.substr(0, colon));
+                std::string value = fetch_trim(line.substr(colon + 1));
+                if (!name.empty()) { put(name, value); }
+            }
+            if (nl == std::string::npos) { break; }
+            pos = nl + 1;
         }
-        if (nl == std::string::npos) { break; }
-        pos = nl + 1;
     }
 }
 }  // namespace

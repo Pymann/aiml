@@ -1551,10 +1551,11 @@ static AimlRpcEvent    s_empty_rpc_event    = { "", 0, 0, 0, nullptr, 0, 0, 0, 0
  * spec/61 §4.1 — a copy the program kept stays alive), the payload blob (malloc'd) and
  * the heap event itself.  Never touches the static empty sentinel. */
 static void aiml_free_rpc_event(AimlRpcEvent* ev) {
-    if (ev == nullptr || ev == &s_empty_rpc_event) { return; }
-    if (ev->method != nullptr)   { aiml_str_decref(const_cast<char*>(ev->method)); }   /* the event's reference (§4.1) */
-    if (ev->arg_blob != nullptr) { free((void*)ev->arg_blob); }
-    delete ev;
+    if (ev != nullptr && !(ev == &s_empty_rpc_event)) {
+        if (ev->method != nullptr)   { aiml_str_decref(const_cast<char*>(ev->method)); }   /* the event's reference (§4.1) */
+        if (ev->arg_blob != nullptr) { free((void*)ev->arg_blob); }
+        delete ev;
+    }
 }
 /* Free a consumed mirror event: only the heap object — `type` is a static string
  * literal and `peer` is owned by the session (or already deleted on disconnect). */

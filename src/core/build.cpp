@@ -1013,14 +1013,15 @@ bool ensureGit(const GitPkg& g, const fs::path& cache) {
 }
 
 void fetchPackages(const Config& c) {
-    if (c.apt.empty() && c.git.empty()) { return; }
-    fs::path cache = cacheRoot();
-    std::vector<fs::path> payloads;
-    for (const AptPkg& p : c.apt) {
-        if (ensureApt(p, cache)) { payloads.push_back(cache / "apt" / p.name / p.arch / p.version / "payload"); }
+    if (!(c.apt.empty() && c.git.empty())) {
+        fs::path cache = cacheRoot();
+        std::vector<fs::path> payloads;
+        for (const AptPkg& p : c.apt) {
+            if (ensureApt(p, cache)) { payloads.push_back(cache / "apt" / p.name / p.arch / p.version / "payload"); }
+        }
+        if (!payloads.empty()) { repairLinks(payloads); }
+        for (const GitPkg& g : c.git) { ensureGit(g, cache); }
     }
-    if (!payloads.empty()) { repairLinks(payloads); }
-    for (const GitPkg& g : c.git) { ensureGit(g, cache); }
 }
 
 // F68-102: a ':' in a library path splits the RUNPATH; inside the cache it gets a

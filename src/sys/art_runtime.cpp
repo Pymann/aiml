@@ -55,9 +55,10 @@ static AimlArtBuf* art_scratch(int32_t cap) {
     return b;
 }
 static void art_scratch_free(AimlArtBuf* b) {
-    if (b == nullptr) { return; }
-    if (b->data != nullptr) { free(b->data); }
-    free(b);
+    if (b != nullptr) {
+        if (b->data != nullptr) { free(b->data); }
+        free(b);
+    }
 }
 
 // Flip an RGBA image vertically in place (row-swap).  aiml_img_decode returns
