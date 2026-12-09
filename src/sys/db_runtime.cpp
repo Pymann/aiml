@@ -272,7 +272,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 
     // Sync and unmap
     if (s->mmap_ptr != nullptr && s->mmap_ptr != MAP_FAILED) {
-        msync(s->mmap_ptr, s->mmap_size, MS_SYNC);
+        if (msync(s->mmap_ptr, s->mmap_size, MS_SYNC) != 0) { return false; }   // keep the old mapping intact
         static_cast<void>(munmap(s->mmap_ptr, s->mmap_size));
         s->mmap_ptr = nullptr;
     }
@@ -710,11 +710,14 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     const size_t hdr_sz = sizeof(AimlDbHeader);
     bool valid_existing = false;
 
+    // A failed stat or header read must not fall through to the re-init below, which truncates the file.
     struct stat st;
-    fstat(s->db_fd, &st);
+    if (fstat(s->db_fd, &st) != 0) { static_cast<void>(close(s->db_fd)); delete s; return nullptr; }
     if (static_cast<size_t>(st.st_size) >= hdr_sz) {
         AimlDbHeader hdr;
-        pread(s->db_fd, &hdr, hdr_sz, 0);
+        if (pread(s->db_fd, &hdr, hdr_sz, 0) != static_cast<ssize_t>(hdr_sz)) {
+            static_cast<void>(close(s->db_fd)); delete s; return nullptr;
+        }
         if (memcmp(hdr.magic, "AIML", 4) == 0 && hdr.version == 1 &&
             hdr.elem_size == elem_size && hdr.capacity > 0) {
             s->total    = hdr.total;
@@ -759,8 +762,13 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
-        fstat(s->wal_fd, &ws);
-        if (ws.st_size > 0) { store_wal_replay(s); }
+        if ((fstat(s->wal_fd, &ws) != 0) || ((ws.st_size > 0) && !store_wal_replay(s))) {
+            static_cast<void>(close(s->wal_fd));
+            if ((s->mmap_ptr != nullptr) && (s->mmap_ptr != MAP_FAILED)) { static_cast<void>(munmap(s->mmap_ptr, s->mmap_size)); }
+            static_cast<void>(close(s->db_fd));
+            delete s;
+            return nullptr;
+        }
         static_cast<void>(lseek(s->wal_fd, 0, SEEK_END));
     }
 
@@ -793,8 +801,7 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
     s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
-        fstat(s->wal_fd, &ws);
-        if (ws.st_size > 0 && !store_wal_replay(s)) {
+        if ((fstat(s->wal_fd, &ws) != 0) || (ws.st_size > 0 && !store_wal_replay(s))) {
             static_cast<void>(close(s->wal_fd));
             delete s;
             return nullptr;
@@ -1301,7 +1308,8 @@ static void kv_mmap_persist_used(const AimlKv* kv) {
         hdr->wal_used = kv->wal_used;
         long page = sysconf(_SC_PAGESIZE);
         if (page <= 0) { page = 4096; }
-        msync(kv->wal_mmap, static_cast<size_t>(page), MS_ASYNC);
+        // Best effort: MS_ASYNC only schedules the write-back; munmap/fsync persist the page anyway.
+        static_cast<void>(msync(kv->wal_mmap, static_cast<size_t>(page), MS_ASYNC));
     }
 }
 
@@ -1506,7 +1514,8 @@ static int32_t kv_wal_open_with_header(const std::string& path, bool typed,
         if (!kv_wal_init_header(fd, typed, val_size)) { static_cast<void>(close(fd)); return -1; }
     } else {
         // spec/31 §6.10: check the header against what is requested (loud, not fatal).
-        kv_wal_check_header(fd, path, typed, val_size);  // does not return on magic/version mismatch
+        // Does not return on magic/version mismatch; false means the header could not be read.
+        if (!kv_wal_check_header(fd, path, typed, val_size)) { static_cast<void>(close(fd)); return -1; }
     }
     return fd;
 }
@@ -3809,7 +3818,7 @@ extern "C" void* aiml_db_index_open_for_kv(void* parent_kv, const char* field_na
     // Load the dump BEFORE the registry lock is taken: loading needs
     // kv->mtx, and the checkpoint holds kv->mtx and then reaches into the
     // registry -- the other order would be a deadlock (spec/45).
-    sidx_try_load(static_cast<AimlKv*>(parent_kv), idx, field_name);
+    static_cast<void>(sidx_try_load(static_cast<AimlKv*>(parent_kv), idx, field_name));   // no dump: the index fills from the data
 
     std::lock_guard<std::mutex> lk(g_index_registry_mtx);
     auto ins = g_index_registry.emplace(IndexKey{parent_kv, field_name}, idx);

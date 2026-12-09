@@ -466,13 +466,26 @@ void logAimlFunctionArgCountDiagnostic(const std::string& path, const AIML::AST:
 
 }
 
+namespace {
+// Makes the symbols of the running process visible to the JIT (the aiml runtime).
+// Without them every runtime call fails to resolve, so a failure is reported.
+void loadHostSymbols() {
+    std::string dlErr;
+    if (llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr, &dlErr)) {
+        LOG_ERROR("JIT: the symbols of the running process could not be loaded: " + dlErr);
+    }
+}
+}  // namespace
+
 AIMLCompiler::AIMLCompiler() {
     context_ = std::make_unique<llvm::LLVMContext>();
     module_ = std::make_unique<llvm::Module>("AIML_Module", *context_);
 
     // Initialize Target
-    llvm::InitializeNativeTarget();
-    llvm::InitializeNativeTargetAsmPrinter();
+    // Both return true on failure; lookupTarget below then fails with its own message.
+    if (llvm::InitializeNativeTarget() || llvm::InitializeNativeTargetAsmPrinter()) {
+        LOG_ERROR("LLVM: the native target could not be initialised");
+    }
     
     std::string error;
     auto targetTriple = llvm::sys::getDefaultTargetTriple();
@@ -1986,7 +1999,7 @@ int32_t AIMLCompiler::compileAndRun(const std::string& yaml_source) {
 int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
     compileFromString(yaml_source);
 
-    llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
+    loadHostSymbols();
     std::string errStr;
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
 
@@ -2134,7 +2147,7 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
         return -1;
     }
 
-    llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
+    loadHostSymbols();
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
 
     std::string errStr;
@@ -2193,7 +2206,7 @@ uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
     compileFromString(yaml_source);
 
     // Create a JIT engine without running any entry point.
-    llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
+    loadHostSymbols();
 
     std::string errStr;
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));

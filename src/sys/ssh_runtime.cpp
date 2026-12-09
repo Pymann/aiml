@@ -243,7 +243,9 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
      * short time limit on the session: message_get returns regularly,
      * and the loop checks `running`. */
     long tmo_usec = 100000;
-    ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec);
+    if (ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec) != SSH_OK) {
+        fprintf(stderr, "[ssh-srv] could not set the session timeout; stop() waits for the client\n");
+    }
     for (;;) {
         if (srv->running == 0) { break; }
         const ssh_message m = ssh_message_get(s);
@@ -536,9 +538,9 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
      * that could be left behind.  The bind takes over ownership. */
     const char* const addr = "127.0.0.1";
     int32_t p = port;
-    ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr);
-    ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p);
-    if (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK) {
+    if ((ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr) != SSH_OK) ||
+        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p) != SSH_OK) ||
+        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK)) {
         ssh_key_free(host_key);
         ssh_bind_free(srv->b); delete srv; return nullptr;
     }
