@@ -8,6 +8,7 @@
 #include <sstream>
 #include <vector>
 #include <cstring>
+#include <cstdlib>
 
 enum class LogLevel : int32_t {
     VERBOSE,
@@ -91,11 +92,23 @@ public:
                 break;
         }
         
+        // The C++ __FILE__:__LINE__ is where the compiler RAISED the message, not a
+        // location in the user's .aiml source. A compile error is an aiml-code issue,
+        // so by default the human output names only the aiml location (the message text
+        // already carries the "file.aiml:line:col: " prefix from Context::fmtLoc).
+        // Compiler developers can bring the C++ origin back with AIML_DIAG_CPP=1; it is
+        // also kept for the dev-only VERBOSE/DEBUG levels. Under --check the origin stays
+        // in its own structured field (see Diag::origin) — there it is a machine-readable
+        // check identifier, not presented as the source location.
         if (file != nullptr) {
-            if (level == LogLevel::ERROR) {
-                std::cerr << "[" << file << ":" << line << "] ";
-            } else {
-                std::cout << "[" << file << ":" << line << "] ";
+            static const bool showCppOrigin = (std::getenv("AIML_DIAG_CPP") != nullptr);
+            const bool devLevel = (level == LogLevel::VERBOSE || level == LogLevel::DEBUG);
+            if (showCppOrigin || devLevel) {
+                if (level == LogLevel::ERROR) {
+                    std::cerr << "[" << file << ":" << line << "] ";
+                } else {
+                    std::cout << "[" << file << ":" << line << "] ";
+                }
             }
         }
         
