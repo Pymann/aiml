@@ -1753,6 +1753,11 @@ extern "C" int32_t aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, 
 
 extern "C" char* aiml_ser_encode_wire(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes) {
     struct RestoreMode {
+        RestoreMode() = default;
+        RestoreMode(const RestoreMode&) = delete;
+        RestoreMode& operator=(const RestoreMode&) = delete;
+        RestoreMode(RestoreMode&&) = delete;
+        RestoreMode& operator=(RestoreMode&&) = delete;
         int32_t previous = aiml_ser_set_rpc(1);
         ~RestoreMode() { static_cast<void>(aiml_ser_set_rpc(previous)); }
     } restore;

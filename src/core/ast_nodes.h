@@ -13,6 +13,11 @@ namespace AST {
 // Base class for all AST nodes
 class Node {
 public:
+    Node() = default;
+    Node(const Node&) = delete;
+    Node& operator=(const Node&) = delete;
+    Node(Node&&) = delete;
+    Node& operator=(Node&&) = delete;
     virtual ~Node() = default;
     
     // For debugging/printing the tree
@@ -32,6 +37,11 @@ public:
 
 class Expr : public Node {
 public:
+    Expr() = default;
+    Expr(const Expr&) = delete;
+    Expr& operator=(const Expr&) = delete;
+    Expr(Expr&&) = delete;
+    Expr& operator=(Expr&&) = delete;
     virtual ~Expr() = default;
 };
 
@@ -156,6 +166,11 @@ public:
 
 class Stmt : public Node {
 public:
+    Stmt() = default;
+    Stmt(const Stmt&) = delete;
+    Stmt& operator=(const Stmt&) = delete;
+    Stmt(Stmt&&) = delete;
+    Stmt& operator=(Stmt&&) = delete;
     virtual ~Stmt() = default;
 };
 

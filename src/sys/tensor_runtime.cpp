@@ -201,6 +201,11 @@ static bool arena_owns(const float32_t* ptr) {
 // exit — otherwise the pool's contents show as "definitely lost" under valgrind (the pooled struct's
 // data/shape/grad were already freed by aiml_tensor_free before pooling; only the shell is retained).
 struct AimlStructPool {
+    AimlStructPool() = default;
+    AimlStructPool(const AimlStructPool&) = delete;
+    AimlStructPool& operator=(const AimlStructPool&) = delete;
+    AimlStructPool(AimlStructPool&&) = delete;
+    AimlStructPool& operator=(AimlStructPool&&) = delete;
     std::vector<AimlTensor*> pool;
     ~AimlStructPool() { for (auto* p : pool) { free(p); } pool.clear(); }
 };

@@ -151,6 +151,10 @@ struct AimlGLMesh {
    -- natively this goes unnoticed.  The index binding belongs to the bound
    VAO, which is why it is released for the duration of the upload. */
 struct GlPufferZiel {
+    GlPufferZiel(const GlPufferZiel&) = delete;
+    GlPufferZiel& operator=(const GlPufferZiel&) = delete;
+    GlPufferZiel(GlPufferZiel&&) = delete;
+    GlPufferZiel& operator=(GlPufferZiel&&) = delete;
     GLenum ziel; GLint vorher = 0; GLint vao = 0; bool index;
     explicit GlPufferZiel(GLenum target) : index(target == GL_ELEMENT_ARRAY_BUFFER) {
         ziel = index ? GL_ELEMENT_ARRAY_BUFFER : GL_COPY_WRITE_BUFFER;
@@ -1303,6 +1307,10 @@ static bool fb_storage(GLuint color, GLuint depth, int32_t w, int32_t h, GLenum 
 }
 
 struct GlBindSave {
+    GlBindSave(const GlBindSave&) = delete;
+    GlBindSave& operator=(const GlBindSave&) = delete;
+    GlBindSave(GlBindSave&&) = delete;
+    GlBindSave& operator=(GlBindSave&&) = delete;
     GLint tex = 0;
     GLint draw = 0;
     GLint read = 0;
