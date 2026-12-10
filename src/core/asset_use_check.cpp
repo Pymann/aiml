@@ -33,7 +33,8 @@ void checkUsesAssets(const FunctionDecl& func) {
         if (fs::is_directory(abs, ec)) {
             // Folder form (F74-3/4): at least one asset of the kind must be present (F74-4a).
             bool any = false;
-            for (fs::recursive_directory_iterator it(abs, ec), end; it != end; it.increment(ec)) {
+            const fs::recursive_directory_iterator end;
+            for (fs::recursive_directory_iterator it(abs, ec); it != end; it.increment(ec)) {
                 if (it->is_regular_file(ec) &&
                     AssetScanner::classify(it->path().filename().string()) == kind) { any = true; break; }
             }

@@ -115,7 +115,7 @@ AimlCompressBuffer* aiml_compress_gzip(const char* data, int32_t len, int32_t le
     if (deflateInit2(&zs, lv, Z_DEFLATED, 15 | 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         free(out); return nullptr;
     }
-    zs.next_in   = (Bytef*)data;
+    zs.next_in   = const_cast<Bytef*>(reinterpret_cast<const Bytef*>(data));
     zs.avail_in  = static_cast<uInt>(in_len);
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
@@ -150,7 +150,7 @@ AimlCompressBuffer* aiml_compress_deflate(const char* data, int32_t len, int32_t
     if (deflateInit2(&zs, lv, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         free(out); return nullptr;
     }
-    zs.next_in   = (Bytef*)data;
+    zs.next_in   = const_cast<Bytef*>(reinterpret_cast<const Bytef*>(data));
     zs.avail_in  = static_cast<uInt>(in_len);
     zs.next_out  = out;
     zs.avail_out = static_cast<uInt>(bound);
@@ -191,7 +191,7 @@ AimlCompressBuffer* aiml_compress_zlib(const char* data, int32_t len, int32_t le
                 free(out);
                 ret_val = nullptr;
             } else {
-                zs.next_in   = (Bytef*)data;
+                zs.next_in   = const_cast<Bytef*>(reinterpret_cast<const Bytef*>(data));
                 zs.avail_in  = static_cast<uInt>(in_len);
                 zs.next_out  = out;
                 zs.avail_out = static_cast<uInt>(bound);

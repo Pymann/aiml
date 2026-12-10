@@ -238,8 +238,10 @@ static void node_local_matrix(const cgltf_node* n, float32_t* m) {
         }
         /* Rotation (quaternion → mat3 embedded in mat4) */
         if (n->has_rotation) {
-            const float32_t x = n->rotation[0], y = n->rotation[1],
-                  z = n->rotation[2], w = n->rotation[3];
+            const float32_t x = n->rotation[0];
+            const float32_t y = n->rotation[1];
+            const float32_t z = n->rotation[2];
+            const float32_t w = n->rotation[3];
             m[0]  = 1 - 2*(y*y + z*z);
             m[1]  =     2*(x*y + w*z);
             m[2]  =     2*(x*z - w*y);

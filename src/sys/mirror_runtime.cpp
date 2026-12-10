@@ -1390,7 +1390,7 @@ void aiml_mirror_session_update(void* session) {
                 const bool dirty = (static_cast<int32_t>(total) != reg->shadow_blob_len) ||
                              memcmp(blob, reg->shadow_blob, total) != 0;
                 if (dirty) {
-                    AIML_DBG("  dirty net_id=%d typed=1 blob=%d — sending delta", id, (int)total);
+                    AIML_DBG("  dirty net_id=%d typed=1 blob=%d — sending delta", id, static_cast<int>(total));
                     std::vector<uint8_t> pkt = make_delta_packet(id, 2, blob, total);
                     for (auto* peer : s->peers) { send_delta_bytes(peer, pkt); }
                     remember_sent(reg, blob, total);

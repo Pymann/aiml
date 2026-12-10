@@ -5075,7 +5075,7 @@ void aiml_prefab_register_cascade(const char* name, const char* nodes_json,
                 if (*p == '"') { parse_str(); }
                 else if (*p == '[' || *p == '{') {
                     /* skip balanced */
-                    int32_t depth = 0; char open = *p, close = (open == '[') ? ']' : '}';
+                    int32_t depth = 0; char open = *p; char close = (open == '[') ? ']' : '}';
                     do {
                         if (*p == open)  { depth++; }
                         if (*p == close) { depth--; }
@@ -8087,7 +8087,10 @@ static int32_t child_bbox_or_fail(void* inst_p, const char* child_name,
 }  // namespace
 #define PREFAB_RECT_GETTER(fn, field)                                          \
     extern "C" float fn(void* inst_p, const char* child_name) {                \
-        float bx, by, bw, bh;                                                  \
+        float bx = 0.0F;                                                       \
+        float by = 0.0F;                                                       \
+        float bw = 0.0F;                                                       \
+        float bh = 0.0F;                                                       \
         if (child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh) == 0) return -1.F; \
         return field;                                                          \
     }
@@ -8108,9 +8111,14 @@ PREFAB_RECT_GETTER(aiml_prefab_child_rect_h, bh)
  * -1 means, as with child_rect_*, "child does not exist". */
 #define PREFAB_DESIGN_GETTER(fn, field)                                        \
     extern "C" float fn(void* inst_p, const char* child_name) {                \
-        float bx, by, bw, bh;                                                  \
+        float bx = 0.0F;                                                       \
+        float by = 0.0F;                                                       \
+        float bw = 0.0F;                                                       \
+        float bh = 0.0F;                                                       \
         if (child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh) == 0) return -1.F; \
-        float rsx, rsy; get_rel_scale(rsx, rsy);                               \
+        float rsx = 0.0F;                                                      \
+        float rsy = 0.0F;                                                      \
+        get_rel_scale(rsx, rsy);                                               \
         if (rsx <= 0.0F) rsx = 1.0F;                                           \
         if (rsy <= 0.0F) rsy = 1.0F;                                           \
         return field;                                                          \
