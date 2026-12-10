@@ -170,12 +170,15 @@ int aiml_ws_send_raw(void* h, const void* data, int32_t len) {
     return (r == EMSCRIPTEN_RESULT_SUCCESS) ? len : -1;
 }
 
+namespace {
+struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
+}  // namespace
+
 int aiml_ws_send_binary(void* h, void* buf_ptr) {
     // AIML buffer layout (shared with native, same compiler emits it):
     //   { i32 size, i32 cap, i32 rIdx, i32 wIdx; i8* data }  — data at offset 16.
     // Length sent = wIdx (bytes written), matching the native send path.
     if (!h || !buf_ptr) return -1;
-    struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
     AimlBuf* b = static_cast<AimlBuf*>(buf_ptr);
     if (!b->data || b->wIdx <= 0) return 0;
     return aiml_ws_send_raw(h, b->data, b->wIdx);
@@ -222,7 +225,6 @@ void* aiml_ws_recv_raw(void* h, int32_t* out_len) {
 // Mirrors the native ABI; one copy (rx node → dst).  See native impl for docs.
 int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
     if (!conn || !dst_buf) return -1;
-    struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
     AimlBuf* dst = static_cast<AimlBuf*>(dst_buf);
     if (!dst->data || dst->cap <= 0) return -1;
     int32_t len = 0;
@@ -240,7 +242,6 @@ int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
 // for reassembling N chunk frames.  Mirrors the native ABI.
 int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     if (!conn || !dst_buf) return -1;
-    struct AimlBuf { int32_t size, cap, rIdx, wIdx; char* data; };
     AimlBuf* dst = static_cast<AimlBuf*>(dst_buf);
     if (!dst->data || dst->cap <= 0) return -1;
     int32_t len = 0;
@@ -1265,9 +1266,12 @@ extern "C" int32_t aiml_ws_send(void* p, const char* text) {
     return ws_send_frame(ws, 0x1, text, strlen(text), ws->is_client_side);
 }
 
+namespace {
+struct AimlBuf { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
+}  // namespace
+
 extern "C" int32_t aiml_ws_send_binary(void* p, void* buf_ptr) {
     if (p == nullptr || buf_ptr == nullptr) { return -1; }
-    struct AimlBuf { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
     AimlWs*  const ws  = to_ws(p);
     AimlBuf* const buf = static_cast<AimlBuf*>(buf_ptr);
     if (buf->data == nullptr || buf->wIdx <= 0) { return 0; }
@@ -1351,7 +1355,6 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
 // juggling — callers stream fixed-size chunks through a reused buffer.
 extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
     if (conn == nullptr || dst_buf == nullptr) { return -1; }
-    struct AimlBuf { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
     AimlBuf* const dst = static_cast<AimlBuf*>(dst_buf);
     if (dst->data == nullptr || dst->cap <= 0) { return -1; }
     int32_t len = 0;
@@ -1373,7 +1376,6 @@ extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
 // -2 if the frame would overflow (appended up to capacity, remainder dropped).
 extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     if (conn == nullptr || dst_buf == nullptr) { return -1; }
-    struct AimlBuf { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
     AimlBuf* const dst = static_cast<AimlBuf*>(dst_buf);
     if (dst->data == nullptr || dst->cap <= 0) { return -1; }
     int32_t len = 0;

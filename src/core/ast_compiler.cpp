@@ -3111,6 +3111,10 @@ static std::vector<std::string> servicePathParams(const std::string& path) {
     return params;
 }
 
+namespace {
+typedef std::vector<std::pair<std::string, std::string>> FieldList;
+}  // namespace
+
 // spec/66 §5 — what a service declaration must satisfy before anything is
 // synthesized.  Every check here exists because the alternative is a silent
 // hole: an endpoint nobody can reach, a route served twice, or — the expensive
@@ -3198,7 +3202,6 @@ void Compiler::synthesizeServices(Program* prog) {
         else LOG_ERROR(std::string("internal: could not synthesize exception '") + ex + "' (spec/66 §8).");
     }
 
-    typedef std::vector<std::pair<std::string, std::string>> FieldList;
     auto modelFields = [&](const std::string& tn) -> FieldList {
         FieldList fields;
         for (auto& d : prog->declarations) {
@@ -3542,7 +3545,6 @@ void Compiler::synthesizeServiceBodies(Program* prog) {
     if (services.empty()) { return; }
 
     auto q = [](const std::string& t) { return "\"" + t + "\""; };
-    typedef std::vector<std::pair<std::string, std::string>> FieldList;
     auto modelFields = [&](const std::string& tn) -> FieldList {
         FieldList fields;
         auto it = ctx.classes.find(tn);

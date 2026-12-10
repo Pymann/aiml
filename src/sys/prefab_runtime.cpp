@@ -1649,11 +1649,14 @@ static bool tree_is_open(const PrefabChild& ch, const std::string& key) {
     return it != ch.tree_open.end() && it->second;
 }
 
+namespace {
+struct ListHdr { int32_t size; int32_t capacity; void* data; };
+}  // namespace
+
 static void container_sync(AimlPrefabInstance* inst) {
     if (inst != nullptr) {
         /* AIML list<T> layout: { i32 size, i32 capacity, ptr data }.
          * For list<list<i32>>, `data` is an array of the same 16-byte struct. */
-        struct ListHdr { int32_t size; int32_t capacity; void* data; };
 
         for (auto& ch : inst->children) {
             if (ch.type != CHILD_CONTAINER)  { continue; }
@@ -1917,7 +1920,6 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
          * the row's inner list<i32> and stamp slot 0 = node_id.            */
         AimlPrefabInstance* const row = inst;
         if (respawn && row->bound_list != nullptr && row->bound_index >= 0) {
-            struct ListHdr { int32_t size; int32_t capacity; void* data; };
             ListHdr* const outer = static_cast<ListHdr*>(row->bound_list);
             if (outer != nullptr && row->bound_index < outer->size) {
                 ListHdr* const inner = static_cast<ListHdr*>(cascade_row_handle(outer->data, row->bound_index));
@@ -4962,7 +4964,6 @@ void aiml_cascade_persist_row(void* outer_ptr, int32_t bound_index,
     if (outer_ptr == nullptr || bound_index < 0) { return; }
     if (n_values < 0) { n_values = 0; }
     if (n_values > 0 && values == nullptr) { return; }
-    struct ListHdr { int32_t size; int32_t capacity; void* data; };
     ListHdr* const outer = static_cast<ListHdr*>(outer_ptr);
     if (bound_index >= outer->size) { return; }
     // spec/61 §5.7 (memV3, the default): a `list<list<i32>>` stores its inner lists as refcounted

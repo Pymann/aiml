@@ -1287,6 +1287,12 @@ tn.builtinFuncs[name] = [](CompilerContext& ctx, const std::vector<IRValue*>& ar
         static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), dim})); \
 }
 
+namespace {
+using CI = CompilerContext::ClassInfo;
+using MH = CompilerContext::MethodHandler;
+using EvalFn = std::function<AIML::IRValue*(AIML::AST::Expr*)>;
+}  // namespace
+
 void registerBuiltins(CompilerContext& ctx) {
     // spec/61 §8: builtins that hand back an OWNED string (aiml_str_dup) — the receiving local drops it.
     for (const char* fn : {"text_value", "selection"}) {
@@ -13660,9 +13666,6 @@ void registerBuiltins(CompilerContext& ctx) {
 
     // ── Widget Style Preset Classes ───────────────────────────────────────────
     {
-        using MH = CompilerContext::MethodHandler;
-        using CI = CompilerContext::ClassInfo;
-        using EvalFn = std::function<AIML::IRValue*(AIML::AST::Expr*)>;
 
         auto mk_i32_set = [](const std::string& fn) -> MH {
             return [fn](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr* call, EvalFn evalExpr) -> AIML::IRValue* {
@@ -13764,8 +13767,6 @@ void registerBuiltins(CompilerContext& ctx) {
 
     // ── audio_sound + audio_group builtin classes + audio namespace ───────────
     {
-        using CI = CompilerContext::ClassInfo;
-        using MH = CompilerContext::MethodHandler;
 
         llvm::Type* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* const i32  = ctx.builder.getInt32Ty();
@@ -14123,9 +14124,6 @@ void registerBuiltins(CompilerContext& ctx) {
     // mirror_session: opaque i8* handle, preLoadBase=false
     // ──────────────────────────────────────────────────────────────────────────
     {
-        using CI     = CompilerContext::ClassInfo;
-        using MH     = CompilerContext::MethodHandler;
-        using EvalFn = std::function<AIML::IRValue*(AIML::AST::Expr*)>;
 
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* const i32 = ctx.builder.getInt32Ty();
@@ -15043,7 +15041,6 @@ void registerBuiltins(CompilerContext& ctx) {
     // preLoadBase=true → baseAlloca is already the loaded i8* tensor handle
     // ═══════════════════════════════════════════════════════════════════════
     {
-        using CI = CompilerContext::ClassInfo;
         CI ci;
         ci.name      = "tensor";
         ci.isBuiltin = true;
