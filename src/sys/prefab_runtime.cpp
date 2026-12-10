@@ -5077,7 +5077,7 @@ void aiml_prefab_register_cascade(const char* name, const char* nodes_json,
                 if (*p == '"') { parse_str(); }
                 else if (*p == '[' || *p == '{') {
                     /* skip balanced */
-                    int32_t depth = 0; char open = *p; char close = (open == '[') ? ']' : '}';
+                    int32_t depth = 0; const char open = *p; const char close = (open == '[') ? ']' : '}';
                     do {
                         if (*p == open)  { depth++; }
                         if (*p == close) { depth--; }
