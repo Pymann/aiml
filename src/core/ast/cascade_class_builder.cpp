@@ -31,24 +31,28 @@ bool CascadeClassBuilder::OnSequenceEnd() {
 }
 
 bool CascadeClassBuilder::OnScalar(const std::string& value, const std::string& /*tag*/) {
+    bool ret_val{};
     if (insideMembers) {
         node_->members.push_back(value);
-        return true;
+        ret_val = true;
+    } else {
+        if (expectingKey) {
+            currentKey = value;
+            expectingKey = false;
+            ret_val = true;
+        } else {
+            if      (currentKey == "name")          { node_->name         = value; }
+            else if (currentKey == "binds_cascade") { node_->bindsCascade = value; }
+            else if (currentKey == "binds_enum")    { node_->bindsEnum    = value; }
+            else if (currentKey == "carrier")       { node_->carrier      = value; }
+            else if (currentKey == "taker")         { node_->taker        = value; } else {
+                // No other case.
+            }
+            expectingKey = true;
+            ret_val = true;
+        }
     }
-    if (expectingKey) {
-        currentKey = value;
-        expectingKey = false;
-        return true;
-    }
-    if      (currentKey == "name")          { node_->name         = value; }
-    else if (currentKey == "binds_cascade") { node_->bindsCascade = value; }
-    else if (currentKey == "binds_enum")    { node_->bindsEnum    = value; }
-    else if (currentKey == "carrier")       { node_->carrier      = value; }
-    else if (currentKey == "taker")         { node_->taker        = value; } else {
-        // No other case.
-    }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 
 std::unique_ptr<Node> CascadeClassBuilder::finish() {

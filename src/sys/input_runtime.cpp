@@ -935,19 +935,22 @@ int32_t aiml_input_has_event(void) {
 }
 
 void* aiml_input_next_event(void) {
+    void* ret_val{};
     if (g_input == nullptr || g_input->events.empty()) {
         memset(&g_current_event, 0, sizeof(g_current_event));
         g_current_event.type = "";
         g_current_event.key  = "";
-        return &g_current_event;
+        ret_val = &g_current_event;
+    } else {
+        /* Copy front to static buffer, fix up char_buf pointer */
+        g_current_event = g_input->events.front();
+        g_input->events.pop_front();
+        /* char_ is always the char_buf of g_current_event (copy-on-pop) */
+        if (g_current_event.type == nullptr) { g_current_event.type = ""; }
+        if (g_current_event.key == nullptr)  { g_current_event.key  = ""; }
+        ret_val = &g_current_event;
     }
-    /* Copy front to static buffer, fix up char_buf pointer */
-    g_current_event = g_input->events.front();
-    g_input->events.pop_front();
-    /* char_ is always the char_buf of g_current_event (copy-on-pop) */
-    if (g_current_event.type == nullptr) { g_current_event.type = ""; }
-    if (g_current_event.key == nullptr)  { g_current_event.key  = ""; }
-    return &g_current_event;
+    return ret_val;
 }
 
 void aiml_input_clear_events(void) {

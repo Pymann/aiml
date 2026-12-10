@@ -102,6 +102,7 @@ static void meldeGeschlucktenOperator(Builder* builder) {
 }
 
 bool ExpressionBuilder::OnMapStart() {
+    bool ret_val{};
     if (!op.empty()) {
         // We are already inside an operator like `{ add: [ { mul: [1, 2] }, 3 ] }`
         // We just encountered the inner map `{ mul: ... }`
@@ -110,10 +111,12 @@ bool ExpressionBuilder::OnMapStart() {
         auto inner = std::make_unique<ExpressionBuilder>(builder);
         static_cast<void>(inner->OnMapStart());
         builder->pushState(std::move(inner));
-        return true;
+        ret_val = true;
+    } else {
+        expectingKey = true;
+        ret_val = true;
     }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 
 bool ExpressionBuilder::OnMapEnd() {
@@ -189,33 +192,41 @@ bool ExpressionBuilder::OnSequenceStart() {
     // A sequence in KEY position can only mean that YAML ate an
     // indicator character (`{ &: [...] }` -> the sequence IS the
     // key).  AIML knows no sequence as an operator key.
+    bool ret_val{};
     if (op.empty() && expectingKey) {
         meldeGeschlucktenOperator(builder);
-        return false;
+        ret_val = false;
+    } else {
+        if (!op.empty() && !expectingArgs) {
+            expectingArgs = true;
+            hadSequence = true;
+            ret_val = true;
+        } else {
+            // spec/10: a sequence INSIDE the argument list of a `call` is a list literal
+            // and therefore ONE argument.  Before, this returned `false` and the elements fell through individually.
+            if (expectingArgs && op == "call" && !pendingListLiteral) {
+                pendingListLiteral = std::make_unique<BufferLiteralExpr>();
+                ret_val = true;
+            } else {
+                ret_val = false;
+            }
+        }
     }
-    if (!op.empty() && !expectingArgs) {
-        expectingArgs = true;
-        hadSequence = true;
-        return true;
-    }
-    // spec/10: a sequence INSIDE the argument list of a `call` is a list literal
-    // and therefore ONE argument.  Before, this returned `false` and the elements fell through individually.
-    if (expectingArgs && op == "call" && !pendingListLiteral) {
-        pendingListLiteral = std::make_unique<BufferLiteralExpr>();
-        return true;
-    }
-    return false;
+    return ret_val;
 }
 
 bool ExpressionBuilder::OnSequenceEnd() {
+    bool ret_val{};
     if (pendingListLiteral) {
         // End of the literal — the outer argument list continues.
         args.push_back(std::move(pendingListLiteral));
         pendingListLiteral.reset();
-        return true;
+        ret_val = true;
+    } else {
+        expectingArgs = false;
+        ret_val = true;
     }
-    expectingArgs = false;
-    return true;
+    return ret_val;
 }
 
 void ExpressionBuilder::receiveChildNode(std::unique_ptr<Node> node) {

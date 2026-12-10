@@ -71,37 +71,55 @@ void aiml_audio_set_volume(float32_t v) {
 
 void* aiml_audio_load(const char* path) {
     aiml_audio_ensure_init();
-    if (path == nullptr) { return nullptr; }
-    AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
-    if (s == nullptr) { return nullptr; }
-    const ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
-                                          MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION,
-                                          nullptr, nullptr, &s->sound);
-    if (r != MA_SUCCESS) {
-        fprintf(stderr, "[audio] load('%s') failed: %d\n", path, static_cast<int>(r));
-        free(s);
-        return nullptr;
+    void* ret_val{};
+    if (path == nullptr) {
+        ret_val = nullptr;
+    } else {
+        AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
+        if (s == nullptr) {
+            ret_val = nullptr;
+        } else {
+            const ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
+                                                  MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION,
+                                                  nullptr, nullptr, &s->sound);
+            if (r != MA_SUCCESS) {
+                fprintf(stderr, "[audio] load('%s') failed: %d\n", path, static_cast<int>(r));
+                free(s);
+                ret_val = nullptr;
+            } else {
+                s->initialized = true;
+                ret_val = s;
+            }
+        }
     }
-    s->initialized = true;
-    return s;
+    return ret_val;
 }
 
 void* aiml_audio_load_stream(const char* path) {
     aiml_audio_ensure_init();
-    if (path == nullptr) { return nullptr; }
-    AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
-    if (s == nullptr) { return nullptr; }
-    /* streaming: no MA_SOUND_FLAG_DECODE — decode on the fly */
-    const ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
-                                          MA_SOUND_FLAG_NO_SPATIALIZATION,
-                                          nullptr, nullptr, &s->sound);
-    if (r != MA_SUCCESS) {
-        fprintf(stderr, "[audio] load_stream('%s') failed: %d\n", path, static_cast<int>(r));
-        free(s);
-        return nullptr;
+    void* ret_val{};
+    if (path == nullptr) {
+        ret_val = nullptr;
+    } else {
+        AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
+        if (s == nullptr) {
+            ret_val = nullptr;
+        } else {
+            /* streaming: no MA_SOUND_FLAG_DECODE — decode on the fly */
+            const ma_result r = ma_sound_init_from_file(&g_audio.engine, path,
+                                                  MA_SOUND_FLAG_NO_SPATIALIZATION,
+                                                  nullptr, nullptr, &s->sound);
+            if (r != MA_SUCCESS) {
+                fprintf(stderr, "[audio] load_stream('%s') failed: %d\n", path, static_cast<int>(r));
+                free(s);
+                ret_val = nullptr;
+            } else {
+                s->initialized = true;
+                ret_val = s;
+            }
+        }
     }
-    s->initialized = true;
-    return s;
+    return ret_val;
 }
 
 /* ── Groups ───────────────────────────────────────────────────────────────── */
@@ -109,15 +127,21 @@ void* aiml_audio_load_stream(const char* path) {
 void* aiml_audio_create_group(void) {
     aiml_audio_ensure_init();
     AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(calloc(1, sizeof(AimlAudioGroup)));
-    if (g == nullptr) { return nullptr; }
-    const ma_result r = ma_sound_group_init(&g_audio.engine, 0, nullptr, &g->group);
-    if (r != MA_SUCCESS) {
-        fprintf(stderr, "[audio] create_group failed: %d\n", static_cast<int>(r));
-        free(g);
-        return nullptr;
+    void* ret_val{};
+    if (g == nullptr) {
+        ret_val = nullptr;
+    } else {
+        const ma_result r = ma_sound_group_init(&g_audio.engine, 0, nullptr, &g->group);
+        if (r != MA_SUCCESS) {
+            fprintf(stderr, "[audio] create_group failed: %d\n", static_cast<int>(r));
+            free(g);
+            ret_val = nullptr;
+        } else {
+            g->initialized = true;
+            ret_val = g;
+        }
     }
-    g->initialized = true;
-    return g;
+    return ret_val;
 }
 
 /* ── audio_sound: helpers ─────────────────────────────────────────────────── */

@@ -8,13 +8,16 @@ namespace AST {
 
 bool InterfaceBuilder::OnMapStart() {
     // spec/61 §3.1: a { lifetime: consumed } modifier map as the 3rd element of an arg pair.
+    bool ret_val{};
     if (insideMethods && methodDepth == 3) {
         inArgModMap = true;
         argModExpectKey = true;
-        return true;
+        ret_val = true;
+    } else {
+        expectingKey = true;
+        ret_val = true;
     }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 bool InterfaceBuilder::OnMapEnd() {
     if (inArgModMap) { inArgModMap = false; return true; }

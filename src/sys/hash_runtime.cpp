@@ -167,18 +167,46 @@ static const uint32_t kRmdKL[5] = {0x00000000U,0x5A827999U,0x6ED9EBA1U,0x8F1BBCD
 static const uint32_t kRmdKR[5] = {0x50A28BE6U,0x5C4DD124U,0x6D703EF3U,0x7A6D76E9U,0x00000000U};
 
 static inline uint32_t rmd_f(int32_t r, uint32_t x, uint32_t y, uint32_t z) {
-    if (r < 16) { return x ^ y ^ z; }
-    if (r < 32) { return (x & y) | (~x & z); }
-    if (r < 48) { return (x | ~y) ^ z; }
-    if (r < 64) { return (x & z) | (y & ~z); }
-    return x ^ (y | ~z);
+    uint32_t ret_val{};
+    if (r < 16) {
+        ret_val = x ^ y ^ z;
+    } else {
+        if (r < 32) {
+            ret_val = (x & y) | (~x & z);
+        } else {
+            if (r < 48) {
+                ret_val = (x | ~y) ^ z;
+            } else {
+                if (r < 64) {
+                    ret_val = (x & z) | (y & ~z);
+                } else {
+                    ret_val = x ^ (y | ~z);
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 static inline uint32_t rmd_fr(int32_t r, uint32_t x, uint32_t y, uint32_t z) {
-    if (r < 16) { return x ^ (y | ~z); }
-    if (r < 32) { return (x & z) | (y & ~z); }
-    if (r < 48) { return (x | ~y) ^ z; }
-    if (r < 64) { return (x & y) | (~x & z); }
-    return x ^ y ^ z;
+    uint32_t ret_val{};
+    if (r < 16) {
+        ret_val = x ^ (y | ~z);
+    } else {
+        if (r < 32) {
+            ret_val = (x & z) | (y & ~z);
+        } else {
+            if (r < 48) {
+                ret_val = (x | ~y) ^ z;
+            } else {
+                if (r < 64) {
+                    ret_val = (x & y) | (~x & z);
+                } else {
+                    ret_val = x ^ y ^ z;
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 static void rmd160_compress(uint32_t* h, const uint32_t* w) {

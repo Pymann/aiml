@@ -15,39 +15,45 @@ bool ClassGroupBuilder::OnMapStart() {
     ++depth;
     // Optional 3rd element of a `subgroups:` entry — a `{port: inst}` binding map
     // (`[fx, EffectRuntime, {cards: cards}]`).  Its scalars are key/value pairs.
+    bool ret_val{};
     if (inSubgroups && subgDepth == 2) {
         inSubgPortMap = true;
         subgPortKey = true;
         expectingKey = true;
-        return true;
+        ret_val = true;
+    } else {
+        if (depth == 2 && inInstances && !inFunctions) {
+            // Start a fresh instance.
+            inInstanceMap = true;
+            cur_ = ClassGroupInstance{};
+        }
+        // depth==3 (a functions-list `- def:` element) needs no state beyond a
+        // key expectation for the upcoming "def" scalar.
+        expectingKey = true;
+        ret_val = true;
     }
-    if (depth == 2 && inInstances && !inFunctions) {
-        // Start a fresh instance.
-        inInstanceMap = true;
-        cur_ = ClassGroupInstance{};
-    }
-    // depth==3 (a functions-list `- def:` element) needs no state beyond a
-    // key expectation for the upcoming "def" scalar.
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 
 bool ClassGroupBuilder::OnMapEnd() {
+    bool ret_val{};
     if (inSubgPortMap) {
         // Close the subgroup's port-binding map; store under the subgroup name.
         node_->subgroupPorts[curSubg.first] = curSubgPorts;
         curSubgPorts.clear();
         inSubgPortMap = false;
         --depth;
-        return true;
+        ret_val = true;
+    } else {
+        if (depth == 2 && inInstanceMap) {
+            node_->instances.push_back(std::move(cur_));
+            inInstanceMap = false;
+        }
+        --depth;
+        if (depth == 0) { builder->popState(); }   // group body closed
+        ret_val = true;
     }
-    if (depth == 2 && inInstanceMap) {
-        node_->instances.push_back(std::move(cur_));
-        inInstanceMap = false;
-    }
-    --depth;
-    if (depth == 0) { builder->popState(); }   // group body closed
-    return true;
+    return ret_val;
 }
 
 bool ClassGroupBuilder::OnSequenceStart() {

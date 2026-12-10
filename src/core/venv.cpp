@@ -85,19 +85,25 @@ bool sameFile(const fs::path& lhs, const fs::path& rhs) {
 
 // F68-12: write next to the target, then rename over it.
 bool installFile(const fs::path& src, const fs::path& dst, fs::perms mode, std::string& err) {
-    if (sameFile(src, dst)) { return true; }
-    fs::path tmp = dst;
-    tmp += ".tmp." + std::to_string(getpid());
-    std::error_code ec;
-    fs::copy_file(src, tmp, fs::copy_options::overwrite_existing, ec);
-    if (!ec) { fs::permissions(tmp, mode, ec); }
-    if (!ec) { fs::rename(tmp, dst, ec); }
-    if (ec) {
-        fs::remove(tmp);
-        err = "cannot install " + dst.string() + ": " + ec.message();
-        return false;
+    bool ret_val{};
+    if (sameFile(src, dst)) {
+        ret_val = true;
+    } else {
+        fs::path tmp = dst;
+        tmp += ".tmp." + std::to_string(getpid());
+        std::error_code ec;
+        fs::copy_file(src, tmp, fs::copy_options::overwrite_existing, ec);
+        if (!ec) { fs::permissions(tmp, mode, ec); }
+        if (!ec) { fs::rename(tmp, dst, ec); }
+        if (ec) {
+            fs::remove(tmp);
+            err = "cannot install " + dst.string() + ": " + ec.message();
+            ret_val = false;
+        } else {
+            ret_val = true;
+        }
     }
-    return true;
+    return ret_val;
 }
 
 bool writeText(const fs::path& dst, const std::string& text, std::string& err) {
@@ -579,38 +585,50 @@ void dropFiles(const fs::path& root, const Record& rec, const std::map<std::stri
 
 int32_t cmdList(const fs::path& root) {
     Records recs = readRecords(recordFile(root));
+    int32_t ret_val{};
     if (recs.empty()) {
         std::cout << "no tools installed in " << root.string() << std::endl;
-        return 0;
+        ret_val = 0;
+    } else {
+        for (const auto& kv : recs) {
+            const Record& r = kv.second;
+            std::cout << kv.first;
+            if (!r.version.empty()) { std::cout << " " << r.version; }
+            std::cout << "  " << r.source;
+            if (!r.commit.empty()) { std::cout << " @ " << r.commit; }
+            else { std::cout << "  (unreproducible: a local tree, F68-50)"; }
+            std::cout << "  " << r.files.size() << " file(s)" << std::endl;
+        }
+        ret_val = 0;
     }
-    for (const auto& kv : recs) {
-        const Record& r = kv.second;
-        std::cout << kv.first;
-        if (!r.version.empty()) { std::cout << " " << r.version; }
-        std::cout << "  " << r.source;
-        if (!r.commit.empty()) { std::cout << " @ " << r.commit; }
-        else { std::cout << "  (unreproducible: a local tree, F68-50)"; }
-        std::cout << "  " << r.files.size() << " file(s)" << std::endl;
-    }
-    return 0;
+    return ret_val;
 }
 
 int32_t cmdRemove(const fs::path& root, const std::string& name) {
     fs::path recAt = recordFile(root);
     Records recs = readRecords(recAt);
     auto it = recs.find(name);
+    int32_t ret_val{};
     if (it == recs.end()) {
-        return fail("'" + name + "' is not installed in " + root.string());
+        ret_val = fail("'" + name + "' is not installed in " + root.string());
+    } else {
+        dropFiles(root, it->second, recs, name);
+        recs.erase(it);
+        Table table = readTable(tableFile(root));
+        table.erase(name);
+        std::string err;
+        if (!writeTable(tableFile(root), table, err)) {
+            ret_val = fail(err);
+        } else {
+            if (!writeRecords(recAt, recs, err)) {
+                ret_val = fail(err);
+            } else {
+                std::cout << "removed " << name << " from " << root.string() << std::endl;
+                ret_val = 0;
+            }
+        }
     }
-    dropFiles(root, it->second, recs, name);
-    recs.erase(it);
-    Table table = readTable(tableFile(root));
-    table.erase(name);
-    std::string err;
-    if (!writeTable(tableFile(root), table, err)) { return fail(err); }
-    if (!writeRecords(recAt, recs, err)) { return fail(err); }
-    std::cout << "removed " << name << " from " << root.string() << std::endl;
-    return 0;
+    return ret_val;
 }
 
 // ── §6.1: kontor as a source ──────────────────────────────────────────────
@@ -1695,17 +1713,20 @@ int32_t cmdAssetInstall(const fs::path& root, const std::string& name, const std
 // F68-127
 int32_t cmdAssetList(const fs::path& root) {
     AssetRecords recs = readAssetRecords(assetRecordFile(root));
+    int32_t ret_val{};
     if (recs.empty()) {
         std::cout << "no asset packages installed in " << root.string() << std::endl;
-        return 0;
+        ret_val = 0;
+    } else {
+        for (const auto& kv : recs) {
+            std::cout << kv.first;
+            if (!kv.second.version.empty()) { std::cout << " " << kv.second.version; }
+            std::cout << "  " << kv.second.source << " @ " << kv.second.digest << "  "
+                      << countFiles(assetDir(root) / kv.first) << " file(s)" << std::endl;
+        }
+        ret_val = 0;
     }
-    for (const auto& kv : recs) {
-        std::cout << kv.first;
-        if (!kv.second.version.empty()) { std::cout << " " << kv.second.version; }
-        std::cout << "  " << kv.second.source << " @ " << kv.second.digest << "  "
-                  << countFiles(assetDir(root) / kv.first) << " file(s)" << std::endl;
-    }
-    return 0;
+    return ret_val;
 }
 
 int32_t cmdAssetRemove(const fs::path& root, const std::string& name) {
@@ -1832,12 +1853,18 @@ bool githubReleases(const std::string& repo, std::vector<GithubRelease>& out, st
 bool fetchTo(const std::string& url, const fs::path& file, std::string& err) {
     int32_t status = 0;
     std::string body;
-    if (!httpCall("GET", url, {}, file, status, body, err, {{"User-Agent", "aiml-venv-update"}}, false)) { return false; }
-    if (status != 200) {
-        err = url + ": HTTP " + std::to_string(status);
-        return false;
+    bool ret_val{};
+    if (!httpCall("GET", url, {}, file, status, body, err, {{"User-Agent", "aiml-venv-update"}}, false)) {
+        ret_val = false;
+    } else {
+        if (status != 200) {
+            err = url + ": HTTP " + std::to_string(status);
+            ret_val = false;
+        } else {
+            ret_val = true;
+        }
     }
-    return true;
+    return ret_val;
 }
 
 // ── §11: the venv as OCI layers in kontor (publish --oci, update --kontor) ──

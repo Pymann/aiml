@@ -34,24 +34,27 @@ bool BlockBuilder::OnScalar(const std::string& value, const std::string& tag) {
     // OnMapStart.  Previously this silently spawned a dangling StatementBuilder
     // that swallowed the following YAML events (dropping later statements AND
     // even later top-level defs) with no diagnostic.  Reject it loudly instead.
+    bool ret_val{};
     if (!inStatementMap) {
         LOG_ERROR(builder->fmtLoc() + "invalid statement: bare scalar '" + value +
                   "' in a statement block — a statement must be a map, e.g. write "
                   "`- { " + value + " }` or `- " + value + ":` (with a value) "
                   "instead of `- " + value + "` (spec/49 §2a).");
-        return true;  // swallow the scalar; do NOT spawn a builder that eats the rest
-    }
-    inStatementMap = false;  // consume: the map's key has been read
-    if (value == "if" || value == "while" || value == "ret") {
-        builder->pushState(std::make_unique<ControlFlowBuilder>(builder, value));
-    } else if (value == "try") {
-        builder->pushState(std::make_unique<TryBuilder>(builder));
-    } else if (value == "text") {
-        builder->pushState(std::make_unique<TextBuilder>(builder));
+        ret_val = true;
     } else {
-        builder->pushState(std::make_unique<StatementBuilder>(builder, value));
+        inStatementMap = false;  // consume: the map's key has been read
+        if (value == "if" || value == "while" || value == "ret") {
+            builder->pushState(std::make_unique<ControlFlowBuilder>(builder, value));
+        } else if (value == "try") {
+            builder->pushState(std::make_unique<TryBuilder>(builder));
+        } else if (value == "text") {
+            builder->pushState(std::make_unique<TextBuilder>(builder));
+        } else {
+            builder->pushState(std::make_unique<StatementBuilder>(builder, value));
+        }
+        ret_val = true;
     }
-    return true;
+    return ret_val;
 }
 
 void BlockBuilder::receiveChildNode(std::unique_ptr<Node> node) {

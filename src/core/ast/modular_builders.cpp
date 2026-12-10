@@ -24,14 +24,18 @@ bool ConfigBuilder::OnMapStart() {
     return true;
 }
 bool ConfigBuilder::OnMapEnd() {
+    bool ret_val{};
     if (insideConfig) {
         insideConfig = false;
-        return true;
+        ret_val = true;
+    } else {
+        builder->popState();
+        ret_val = true;
     }
-    builder->popState();
-    return true;
+    return ret_val;
 }
 bool ConfigBuilder::OnScalar(const std::string& value, const std::string& tag) {
+    bool ret_val{};
     if (expectingKey) {
         currentKey = value;
         expectingKey = false;
@@ -39,19 +43,21 @@ bool ConfigBuilder::OnScalar(const std::string& value, const std::string& tag) {
              insideConfig = true; // The value is a map, so next event is MapStart
              expectingKey = true;
         }
-        return true;
-    }
-    if (insideConfig) {
-        if (currentKey == "entrypoint") { configNode->entryPoint = value; }
-        else if (currentKey == "stack_size") { configNode->stackSize = std::stoull(value); }
-        else if (currentKey == "heap_size") { configNode->heapSize = std::stoull(value); }
-        else if (currentKey == "target") { configNode->target = value; }
-        else if (currentKey == "version") { configNode->version = value; } else {
-            // No other case.
+        ret_val = true;
+    } else {
+        if (insideConfig) {
+            if (currentKey == "entrypoint") { configNode->entryPoint = value; }
+            else if (currentKey == "stack_size") { configNode->stackSize = std::stoull(value); }
+            else if (currentKey == "heap_size") { configNode->heapSize = std::stoull(value); }
+            else if (currentKey == "target") { configNode->target = value; }
+            else if (currentKey == "version") { configNode->version = value; } else {
+                // No other case.
+            }
+            expectingKey = true;
         }
-        expectingKey = true;
+        ret_val = true;
     }
-    return true;
+    return ret_val;
 }
 std::unique_ptr<Node> ConfigBuilder::finish() { return std::move(configNode); }
 

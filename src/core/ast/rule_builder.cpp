@@ -64,21 +64,25 @@ bool RuleBuilder::OnScalar(const std::string& value, const std::string& /*tag*/)
 }
 
 bool RuleBuilder::OnSequenceStart() {
+    bool ret_val{};
     if (seqCtx == Seq::Before || seqCtx == Seq::After) {
         // Nested selection slot begins.
         slotDepth = 1;
         curSelection = Mask{};
-        return true;
+        ret_val = true;
+    } else {
+        if      (currentKey == "before") { seqCtx = Seq::Before; }
+        else if (currentKey == "after")  { seqCtx = Seq::After; node_->hasAfter = true; }
+        else if (currentKey == "on")     { seqCtx = Seq::On; } else {
+            // No other case.
+        }
+        ret_val = true;
     }
-    if      (currentKey == "before") { seqCtx = Seq::Before; }
-    else if (currentKey == "after")  { seqCtx = Seq::After; node_->hasAfter = true; }
-    else if (currentKey == "on")     { seqCtx = Seq::On; } else {
-        // No other case.
-    }
-    return true;
+    return ret_val;
 }
 
 bool RuleBuilder::OnSequenceEnd() {
+    bool ret_val{};
     if (seqCtx == Seq::Before || seqCtx == Seq::After) {
         if (slotDepth == 1) {                 // finish a selection slot
             if (seqCtx == Seq::Before) { node_->before.push_back(std::move(curSelection)); }
@@ -89,13 +93,15 @@ bool RuleBuilder::OnSequenceEnd() {
             seqCtx = Seq::None;
             expectingKey = true;
         }
-        return true;
+        ret_val = true;
+    } else {
+        if (seqCtx == Seq::On) {
+            seqCtx = Seq::None;
+            expectingKey = true;
+        }
+        ret_val = true;
     }
-    if (seqCtx == Seq::On) {
-        seqCtx = Seq::None;
-        expectingKey = true;
-    }
-    return true;
+    return ret_val;
 }
 
 void RuleBuilder::receiveChildNode(std::unique_ptr<Node> node) {

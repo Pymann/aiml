@@ -402,38 +402,45 @@ extern "C" int32_t aiml_ctx_exec_code(void* handle, void* raw) {
 }
 
 static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int32_t run_entry) {
-    if (handle == nullptr || raw == nullptr) { return -2; }
-    ExecCode* const code = static_cast<ExecCode*>(raw);
-    std::string yaml_source = exec_chunks_to_yaml(code);
-    if (yaml_source.empty()) {
-        LOG_WARNING("aiml_ctx_exec_code: empty bundle — nothing to compile");
-        return 0;
+    int32_t ret_val{};
+    if (handle == nullptr || raw == nullptr) {
+        ret_val = -2;
+    } else {
+        ExecCode* const code = static_cast<ExecCode*>(raw);
+        std::string yaml_source = exec_chunks_to_yaml(code);
+        if (yaml_source.empty()) {
+            LOG_WARNING("aiml_ctx_exec_code: empty bundle — nothing to compile");
+            ret_val = 0;
+        } else {
+
+            auto* const saved_ctx     = g_active_context;
+            auto* const saved_ee      = g_active_ee;
+            auto* const saved_fptable = g_fptable_current;
+
+            // The handle is a table entry; the instance fetches the table.
+            auto* comp = static_cast<AIMLCompiler*>(aiml_ctx_compiler(handle));
+            if (comp == nullptr) {
+                LOG_ERROR("aiml_ctx_exec_code: unknown context handle");
+                ret_val = -2;
+            } else {
+                const int32_t rc = run_entry != 0 ? comp->execInContext(yaml_source)
+                                   : comp->loadInContext(yaml_source);
+                // The context remembers what this bundle defined (F29_2-…f):
+                // the CompilerContext itself is discarded with the next bundle.
+                aiml_ctx_record_symbols(handle);
+
+                g_active_context   = saved_ctx;
+                g_active_ee        = saved_ee;
+                g_fptable_current  = saved_fptable;
+                g_fptable          = nullptr;
+                g_fptable_versions = nullptr;
+                g_func_names       = nullptr;
+                g_func_count       = 0;
+                ret_val = rc;
+            }
+        }
     }
-
-    auto* const saved_ctx     = g_active_context;
-    auto* const saved_ee      = g_active_ee;
-    auto* const saved_fptable = g_fptable_current;
-
-    // The handle is a table entry; the instance fetches the table.
-    auto* comp = static_cast<AIMLCompiler*>(aiml_ctx_compiler(handle));
-    if (comp == nullptr) {
-        LOG_ERROR("aiml_ctx_exec_code: unknown context handle");
-        return -2;
-    }
-    const int32_t rc = run_entry != 0 ? comp->execInContext(yaml_source)
-                       : comp->loadInContext(yaml_source);
-    // The context remembers what this bundle defined (F29_2-…f):
-    // the CompilerContext itself is discarded with the next bundle.
-    aiml_ctx_record_symbols(handle);
-
-    g_active_context   = saved_ctx;
-    g_active_ee        = saved_ee;
-    g_fptable_current  = saved_fptable;
-    g_fptable          = nullptr;
-    g_fptable_versions = nullptr;
-    g_func_names       = nullptr;
-    g_func_count       = 0;
-    return rc;
+    return ret_val;
 }
 
 extern "C" int32_t aiml_exec_code(void* raw) {

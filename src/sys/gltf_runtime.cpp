@@ -220,40 +220,40 @@ static void mat4_identity(float32_t* m) {
 static void node_local_matrix(const cgltf_node* n, float32_t* m) {
     if (n->has_matrix) {
         memcpy(m, n->matrix, 16 * sizeof(float));
-        return;
-    }
-    mat4_identity(m);
-    /* Translation */
-    if (n->has_translation) {
-        m[12] = n->translation[0];
-        m[13] = n->translation[1];
-        m[14] = n->translation[2];
-    }
-    /* Rotation (quaternion → mat3 embedded in mat4) */
-    if (n->has_rotation) {
-        const float32_t x = n->rotation[0], y = n->rotation[1],
-              z = n->rotation[2], w = n->rotation[3];
-        m[0]  = 1 - 2*(y*y + z*z);
-        m[1]  =     2*(x*y + w*z);
-        m[2]  =     2*(x*z - w*y);
-        m[4]  =     2*(x*y - w*z);
-        m[5]  = 1 - 2*(x*x + z*z);
-        m[6]  =     2*(y*z + w*x);
-        m[8]  =     2*(x*z + w*y);
-        m[9]  =     2*(y*z - w*x);
-        m[10] = 1 - 2*(x*x + y*y);
-    }
-    /* Scale */
-    if (n->has_scale) {
-        m[0]  *= n->scale[0];
-        m[1]  *= n->scale[0];
-        m[2]  *= n->scale[0];
-        m[4]  *= n->scale[1];
-        m[5]  *= n->scale[1];
-        m[6]  *= n->scale[1];
-        m[8]  *= n->scale[2];
-        m[9]  *= n->scale[2];
-        m[10] *= n->scale[2];
+    } else {
+        mat4_identity(m);
+        /* Translation */
+        if (n->has_translation) {
+            m[12] = n->translation[0];
+            m[13] = n->translation[1];
+            m[14] = n->translation[2];
+        }
+        /* Rotation (quaternion → mat3 embedded in mat4) */
+        if (n->has_rotation) {
+            const float32_t x = n->rotation[0], y = n->rotation[1],
+                  z = n->rotation[2], w = n->rotation[3];
+            m[0]  = 1 - 2*(y*y + z*z);
+            m[1]  =     2*(x*y + w*z);
+            m[2]  =     2*(x*z - w*y);
+            m[4]  =     2*(x*y - w*z);
+            m[5]  = 1 - 2*(x*x + z*z);
+            m[6]  =     2*(y*z + w*x);
+            m[8]  =     2*(x*z + w*y);
+            m[9]  =     2*(y*z - w*x);
+            m[10] = 1 - 2*(x*x + y*y);
+        }
+        /* Scale */
+        if (n->has_scale) {
+            m[0]  *= n->scale[0];
+            m[1]  *= n->scale[0];
+            m[2]  *= n->scale[0];
+            m[4]  *= n->scale[1];
+            m[5]  *= n->scale[1];
+            m[6]  *= n->scale[1];
+            m[8]  *= n->scale[2];
+            m[9]  *= n->scale[2];
+            m[10] *= n->scale[2];
+        }
     }
 }
 }  // namespace
@@ -273,23 +273,27 @@ void* aiml_gltf_load(const char* path) {
 
     cgltf_options opts = {};
     cgltf_result  rc   = cgltf_parse_file(&opts, path, &s->data);
+    void* ret_val{};
     if (rc != cgltf_result_success) {
         char buf[256]{};
         snprintf(buf, sizeof(buf), "cgltf_parse_file failed: %d", static_cast<int>(rc));
         s->error_msg = strdup(buf);
-        return s;
+        ret_val = s;
+    } else {
+        rc = cgltf_load_buffers(&opts, s->data, path);
+        if (rc != cgltf_result_success) {
+            char buf[256]{};
+            snprintf(buf, sizeof(buf), "cgltf_load_buffers failed: %d", static_cast<int>(rc));
+            s->error_msg = strdup(buf);
+            cgltf_free(s->data);
+            s->data = nullptr;
+            ret_val = s;
+        } else {
+            live_add(s->data);
+            ret_val = s;
+        }
     }
-    rc = cgltf_load_buffers(&opts, s->data, path);
-    if (rc != cgltf_result_success) {
-        char buf[256]{};
-        snprintf(buf, sizeof(buf), "cgltf_load_buffers failed: %d", static_cast<int>(rc));
-        s->error_msg = strdup(buf);
-        cgltf_free(s->data);
-        s->data = nullptr;
-        return s;
-    }
-    live_add(s->data);
-    return s;
+    return ret_val;
 }
 
 int32_t aiml_gltf_scene_valid(void* scene) {
@@ -827,44 +831,58 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
 
 int32_t aiml_gltf_img_width(void* img) {
     auto* const ref = static_cast<AimlGltfImageRef*>(img);
-    if (ref == nullptr || ref->ptr == nullptr) { return 0; }
-    cgltf_image* const ci = ref->ptr;
-    if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
-        const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
-                             + ci->buffer_view->offset;
-        int32_t w = 0;
-        int32_t h = 0;
-        int32_t ch = 0;
-        return (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? w : 0;
+    int32_t ret_val{};
+    if (ref == nullptr || ref->ptr == nullptr) {
+        ret_val = 0;
+    } else {
+        cgltf_image* const ci = ref->ptr;
+        if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
+            const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
+                                 + ci->buffer_view->offset;
+            int32_t w = 0;
+            int32_t h = 0;
+            int32_t ch = 0;
+            ret_val = (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? w : 0;
+        } else {
+            if (ci->uri != nullptr) {
+                int32_t w = 0;
+                int32_t h = 0;
+                int32_t ch = 0;
+                ret_val = (stbi_info(ci->uri, &w, &h, &ch) != 0) ? w : 0;
+            } else {
+                ret_val = 0;
+            }
+        }
     }
-    if (ci->uri != nullptr) {
-        int32_t w = 0;
-        int32_t h = 0;
-        int32_t ch = 0;
-        return (stbi_info(ci->uri, &w, &h, &ch) != 0) ? w : 0;
-    }
-    return 0;
+    return ret_val;
 }
 
 int32_t aiml_gltf_img_height(void* img) {
     auto* const ref = static_cast<AimlGltfImageRef*>(img);
-    if (ref == nullptr || ref->ptr == nullptr) { return 0; }
-    cgltf_image* const ci = ref->ptr;
-    if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
-        const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
-                             + ci->buffer_view->offset;
-        int32_t w = 0;
-        int32_t h = 0;
-        int32_t ch = 0;
-        return (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? h : 0;
+    int32_t ret_val{};
+    if (ref == nullptr || ref->ptr == nullptr) {
+        ret_val = 0;
+    } else {
+        cgltf_image* const ci = ref->ptr;
+        if (ci->buffer_view != nullptr && ci->buffer_view->buffer != nullptr && ci->buffer_view->buffer->data != nullptr) {
+            const uint8_t* const raw = static_cast<const uint8_t*>(ci->buffer_view->buffer->data)
+                                 + ci->buffer_view->offset;
+            int32_t w = 0;
+            int32_t h = 0;
+            int32_t ch = 0;
+            ret_val = (stbi_info_from_memory(raw, static_cast<int>(ci->buffer_view->size), &w, &h, &ch) != 0) ? h : 0;
+        } else {
+            if (ci->uri != nullptr) {
+                int32_t w = 0;
+                int32_t h = 0;
+                int32_t ch = 0;
+                ret_val = (stbi_info(ci->uri, &w, &h, &ch) != 0) ? h : 0;
+            } else {
+                ret_val = 0;
+            }
+        }
     }
-    if (ci->uri != nullptr) {
-        int32_t w = 0;
-        int32_t h = 0;
-        int32_t ch = 0;
-        return (stbi_info(ci->uri, &w, &h, &ch) != 0) ? h : 0;
-    }
-    return 0;
+    return ret_val;
 }
 
 void* aiml_gltf_img_to_gl_texture(void* img) {

@@ -42,25 +42,32 @@ bool     g_have_xtest = false;
  * everything stays a no-op instead of crashing: a scenario should be able to report
  * "not available", not abort. */
 bool ensure_display() {
-    if (g_probed) { return g_have_xtest; }
-    g_probed = true;
-    g_dpy = XOpenDisplay(nullptr);
-    if (g_dpy == nullptr) {
-        fprintf(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
-        return false;
+    bool ret_val{};
+    if (g_probed) {
+        ret_val = g_have_xtest;
+    } else {
+        g_probed = true;
+        g_dpy = XOpenDisplay(nullptr);
+        if (g_dpy == nullptr) {
+            fprintf(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
+            ret_val = false;
+        } else {
+            int32_t ev = 0;
+            int32_t err = 0;
+            int32_t major = 0;
+            int32_t minor = 0;
+            if (!XTestQueryExtension(g_dpy, &ev, &err, &major, &minor)) {
+                fprintf(stderr, "[os_input] XTEST extension not present\n");
+                static_cast<void>(XCloseDisplay(g_dpy));
+                g_dpy = nullptr;
+                ret_val = false;
+            } else {
+                g_have_xtest = true;
+                ret_val = true;
+            }
+        }
     }
-    int32_t ev = 0;
-    int32_t err = 0;
-    int32_t major = 0;
-    int32_t minor = 0;
-    if (!XTestQueryExtension(g_dpy, &ev, &err, &major, &minor)) {
-        fprintf(stderr, "[os_input] XTEST extension not present\n");
-        static_cast<void>(XCloseDisplay(g_dpy));
-        g_dpy = nullptr;
-        return false;
-    }
-    g_have_xtest = true;
-    return true;
+    return ret_val;
 }
 
 /* aiml counts 0=left, 1=middle, 2=right (spec/44_0 §2.2); X11 counts

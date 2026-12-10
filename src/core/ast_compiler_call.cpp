@@ -5836,30 +5836,33 @@ IRValue* Compiler::visitDbRunSystem(CallExpr* call) {
 // sys.bundle — `context: true` is the only one that runs in an
 // AOT binary (spec/29_2 §11).
 IRValue* Compiler::visitSysCodeFromCall(CallExpr* call) {
+    IRValue* ret_val{};
     if (call->args.empty()) {
         LOG_ERROR(ctx.fmtLoc(call->sourceNode) +
                   "sys.code_from: requires 1 argument (aiml source string)");
-        return ctx.ir_gen->getInt32(0);
-    }
-    llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
-    llvm::Type* const i8  = ctx.builder.getInt8Ty();
-    llvm::Value* const src = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(visitExpression(call->args[0].get())));
-    std::string startName;
-    int8_t newCtxVal = 0;
-    if (call->args.size() >= 2) {
-        if (auto* const dict = dynamic_cast<DictLiteralExpr*>(call->args[1].get()); dict != nullptr) {
-            auto itc = dict->entries.find("context");
-            if (itc != dict->entries.end() && itc->second == "true") { newCtxVal = 1; }
-            auto its = dict->entries.find("start");
-            if (its != dict->entries.end()) { startName = its->second; }
+        ret_val = ctx.ir_gen->getInt32(0);
+    } else {
+        llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::Type* const i8  = ctx.builder.getInt8Ty();
+        llvm::Value* const src = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(visitExpression(call->args[0].get())));
+        std::string startName;
+        int8_t newCtxVal = 0;
+        if (call->args.size() >= 2) {
+            if (auto* const dict = dynamic_cast<DictLiteralExpr*>(call->args[1].get()); dict != nullptr) {
+                auto itc = dict->entries.find("context");
+                if (itc != dict->entries.end() && itc->second == "true") { newCtxVal = 1; }
+                auto its = dict->entries.find("start");
+                if (its != dict->entries.end()) { startName = its->second; }
+            }
         }
+        llvm::Value* startV = static_cast<llvm::Value*>(
+            ctx.ir_gen->unwrap(ctx.ir_gen->createGlobalStringPtr(startName)));
+        if (startV->getType() != i8p) { startV = ctx.builder.CreateBitCast(startV, i8p); }
+        llvm::Function* const fn = ctx.getFunction("aiml_code_from_string", i8p, {i8p, i8p, i8});
+        llvm::Value* const codePtr = ctx.builder.CreateCall(fn, {src, startV, ctx.builder.getInt8(newCtxVal)}, "code_from");
+        ret_val = ctx.ir_gen->wrap(codePtr);
     }
-    llvm::Value* startV = static_cast<llvm::Value*>(
-        ctx.ir_gen->unwrap(ctx.ir_gen->createGlobalStringPtr(startName)));
-    if (startV->getType() != i8p) { startV = ctx.builder.CreateBitCast(startV, i8p); }
-    llvm::Function* const fn = ctx.getFunction("aiml_code_from_string", i8p, {i8p, i8p, i8});
-    llvm::Value* const codePtr = ctx.builder.CreateCall(fn, {src, startV, ctx.builder.getInt8(newCtxVal)}, "code_from");
-    return ctx.ir_gen->wrap(codePtr);
+    return ret_val;
 }
 
 // spec/58 §12.2: the export `exportName` of the group-interface value held by

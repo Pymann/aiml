@@ -41,33 +41,36 @@ bool CascadeBuilder::OnMapStart() {
 
 bool CascadeBuilder::OnMapEnd() {
     --depth;
+    bool ret_val{};
     if (depth == 0) {
         // Closing cascade body
         builder->popState();
-        return true;
+        ret_val = true;
+    } else {
+        switch (where) {
+            case Where::NodeItemMap:
+                // Compact-form node just finished — commit.
+                if (!currentNode.name.empty()) {
+                    node_->nodes.push_back(std::move(currentNode));
+                    currentNode = CascadeNode{};
+                }
+                where = Where::NodesSeq;
+                break;
+            case Where::NodeExplicitMap:
+                where = Where::NodeItemMap;
+                expectingKey = true;
+                break;
+            case Where::LabelsMap:
+                where = Where::TopLevel;
+                expectingKey = true;
+                break;
+            default:
+                expectingKey = true;
+                break;
+        }
+        ret_val = true;
     }
-    switch (where) {
-        case Where::NodeItemMap:
-            // Compact-form node just finished — commit.
-            if (!currentNode.name.empty()) {
-                node_->nodes.push_back(std::move(currentNode));
-                currentNode = CascadeNode{};
-            }
-            where = Where::NodesSeq;
-            break;
-        case Where::NodeExplicitMap:
-            where = Where::NodeItemMap;
-            expectingKey = true;
-            break;
-        case Where::LabelsMap:
-            where = Where::TopLevel;
-            expectingKey = true;
-            break;
-        default:
-            expectingKey = true;
-            break;
-    }
-    return true;
+    return ret_val;
 }
 
 bool CascadeBuilder::OnSequenceStart() {

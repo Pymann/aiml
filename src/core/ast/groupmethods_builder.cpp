@@ -50,26 +50,30 @@ bool GroupMethodsBuilder::OnSequenceEnd() {
 
 bool GroupMethodsBuilder::OnScalar(const std::string& value, const std::string& /*tag*/) {
     // `methods: [- def: ...]` — delegate each `def` to a FunctionBuilder.
+    bool ret_val{};
     if (inMethods && expectingKey && value == "def") {
         builder->pushState(std::make_unique<FunctionBuilder>(builder));
         expectingKey = true;
-        return true;
-    }
-    if (expectingKey) {
-        currentKey = value;
-        expectingKey = false;
-        return true;
-    }
-    // Scalar value for currentKey.
-    if (inInstanceMap) {
-        if (currentKey == "instance") { cur_.instanceName = value; }
-    } else if (depth == 1) {
-        if (currentKey == "group") { node_->group = value; }
+        ret_val = true;
     } else {
-        // No other case.
+        if (expectingKey) {
+            currentKey = value;
+            expectingKey = false;
+            ret_val = true;
+        } else {
+            // Scalar value for currentKey.
+            if (inInstanceMap) {
+                if (currentKey == "instance") { cur_.instanceName = value; }
+            } else if (depth == 1) {
+                if (currentKey == "group") { node_->group = value; }
+            } else {
+                // No other case.
+            }
+            expectingKey = true;
+            ret_val = true;
+        }
     }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 
 void GroupMethodsBuilder::receiveChildNode(std::unique_ptr<Node> node) {

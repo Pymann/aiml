@@ -1707,11 +1707,25 @@ static const char* mime_for_ext(const std::string& path) {
 // backslash (Windows-style separator).  The realpath containment check in
 // resolve_under is the definitive backstop; this rejects the obvious cases early.
 static bool path_is_safe(const std::string& rel) {
-    if (rel.find("..")   != std::string::npos) { return false; }
-    if (rel.find('\0')   != std::string::npos) { return false; }
-    if (rel.find('\\')   != std::string::npos) { return false; }
-    if (!rel.empty() && rel[0] == '/') { return false; }
-    return true;
+    bool ret_val{};
+    if (rel.find("..")   != std::string::npos) {
+        ret_val = false;
+    } else {
+        if (rel.find('\0')   != std::string::npos) {
+            ret_val = false;
+        } else {
+            if (rel.find('\\')   != std::string::npos) {
+                ret_val = false;
+            } else {
+                if (!rel.empty() && rel[0] == '/') {
+                    ret_val = false;
+                } else {
+                    ret_val = true;
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 // Strip the route's URL prefix from the request path; returns relative path.

@@ -233,13 +233,19 @@ void* aiml_bytes_zlib(const uint8_t* data, int32_t size, int32_t level) {
     if (size < 0) { size = 0; }
     uLongf bound = compressBound(static_cast<uLong>(size));
     uint8_t* const out = static_cast<uint8_t*>(malloc(bound != 0 ? bound : 1));
-    if (out == nullptr) { return make_hdr(nullptr, 0); }
-    const int32_t lv = (level <= 0 || level > 9) ? Z_DEFAULT_COMPRESSION : level;
-    if (compress2(out, &bound, data != nullptr ? data : reinterpret_cast<const uint8_t*>(""), static_cast<uLong>(size), lv) != Z_OK) {
-        free(out);
-        return make_hdr(nullptr, 0);
+    void* ret_val{};
+    if (out == nullptr) {
+        ret_val = make_hdr(nullptr, 0);
+    } else {
+        const int32_t lv = (level <= 0 || level > 9) ? Z_DEFAULT_COMPRESSION : level;
+        if (compress2(out, &bound, data != nullptr ? data : reinterpret_cast<const uint8_t*>(""), static_cast<uLong>(size), lv) != Z_OK) {
+            free(out);
+            ret_val = make_hdr(nullptr, 0);
+        } else {
+            ret_val = adopt_hdr(out, static_cast<int64_t>(bound));
+        }
     }
-    return adopt_hdr(out, static_cast<int64_t>(bound));
+    return ret_val;
 }
 
 // compress.zlib_at(buf, off) — inflate ONE zlib stream starting at `off` and

@@ -29,14 +29,20 @@ bool ModelBuilder::OnMapStart() {
 }
 
 bool ModelBuilder::OnMapEnd() {
+    bool ret_val{};
     if (insideModifier) {
         insideModifier = false;
         memberAttrIndex++;
-        return true;
+        ret_val = true;
+    } else {
+        if (insideFields) {
+            ret_val = true;
+        } else {
+            builder->popState();
+            ret_val = true;
+        }
     }
-    if (insideFields) { return true; }
-    builder->popState();
-    return true;
+    return ret_val;
 }
 
 bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
@@ -135,32 +141,35 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
 }
 
 bool ModelBuilder::OnSequenceStart() {
+    bool ret_val{};
     if (defaultSeqDepth > 0 || (insideFields && memberAttrIndex == 2 && !currentField.empty())) {
         // A sequence in the default literal is itself an element: `[[]]` has one
         // element and is therefore not empty, even if there is no scalar in it.
         if (defaultSeqDepth > 0) { defaultSeqItems = true; }
         ++defaultSeqDepth;               // a list literal as the field's default
-        return true;
-    }
-    if (currentKey == "fields") {
-        insideFields = true;
-        currentKey = "";
-    } else if (currentKey == "sync") {
-        insideSync = true;
-        currentKey = "";
-    } else if (currentKey == "rpc") {
-        insideRpc = true;
-        currentKey = "";
-    } else if (insideFields) {
-        currentField = "";
-        currentType = "";
-        memberAttrIndex = 0;
-        currentInitValue = nullptr;
-        currentAccess = "public";
+        ret_val = true;
     } else {
-        // No other case.
+        if (currentKey == "fields") {
+            insideFields = true;
+            currentKey = "";
+        } else if (currentKey == "sync") {
+            insideSync = true;
+            currentKey = "";
+        } else if (currentKey == "rpc") {
+            insideRpc = true;
+            currentKey = "";
+        } else if (insideFields) {
+            currentField = "";
+            currentType = "";
+            memberAttrIndex = 0;
+            currentInitValue = nullptr;
+            currentAccess = "public";
+        } else {
+            // No other case.
+        }
+        ret_val = true;
     }
-    return true;
+    return ret_val;
 }
 
 bool ModelBuilder::OnSequenceEnd() {
