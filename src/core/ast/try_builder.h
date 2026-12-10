@@ -92,7 +92,7 @@ public:
     }
 
     void receiveChildNode(std::unique_ptr<Node> node) override {
-        if (auto b = dynamic_cast<BlockStmt*>(node.get())) {
+        if (auto b = dynamic_cast<BlockStmt*>(node.get()); b != nullptr) {
             b = dynamic_cast<BlockStmt*>(node.release());
             if (currentKey == "body") {
                 if (!inCatch && !tryStmt->tryBlock) {

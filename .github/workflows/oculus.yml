@@ -38,8 +38,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pymann/oculus main as of 2026-12-09: --fix (OC-0254 leaves casts that drop const and change the pointee alone).
-  OCULUS_PINNED_REF: d2890695f66c26de282435afa7405b02253a7b19
+  # Pymann/oculus main as of 2026-12-10: OC-0172 no longer reports a pointer freed inside `if (p != nullptr)` or handed to std::make_unique.
+  OCULUS_PINNED_REF: 56a5c134fac0f3a3e82bc5187861ba0cac09c851
   EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
 
 jobs:

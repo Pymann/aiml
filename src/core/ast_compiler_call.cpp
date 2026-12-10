@@ -791,7 +791,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 if ((dynamic_cast<AIML::AST::LiteralExpr*>(call->args[0].get())) != nullptr) {
                     arg_type = "Literal";
                 } else if (auto* const argv_var =
-                               dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get())) {
+                               dynamic_cast<AIML::AST::VariableExpr*>(call->args[0].get()); argv_var != nullptr) {
                     if (Symbol* const argv_sym = resolveVariable(argv_var->name); argv_sym != nullptr) {
                         arg_type = argv_sym->typeName;
                     }

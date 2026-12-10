@@ -10468,7 +10468,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto* p = llvm::PointerType::get(ctx.context, 0);
                 if (!args.empty()) {
                     if (auto* lit = dynamic_cast<AIML::AST::LiteralExpr*>(
-                            ctx.currentCall != nullptr ? ctx.currentCall->args[0].get() : nullptr)) {
+                            ctx.currentCall != nullptr ? ctx.currentCall->args[0].get() : nullptr); lit != nullptr) {
                         if (lit->type == "string" &&
                             AIML::AssetScanner::instance().path_under_root(lit->value)) {
                             // Suggest the stem for the user's existing path.
