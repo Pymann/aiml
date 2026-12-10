@@ -20,7 +20,7 @@ namespace clearance {
 // F65-17: runs only on explicit request.  The normal case is a binary
 // from one author (F65-1); there the rule has nothing to say.
 inline bool flowCheckEnabled() {
-    if (const char* const v = std::getenv("AIML_STATIC_CLEARANCE")) {
+    if (const char* const v = std::getenv("AIML_STATIC_CLEARANCE"); v != nullptr) {
         std::string s = v;
         return !(s.empty() || s == "0" || s == "off" || s == "OFF" ||
                  s == "false" || s == "FALSE");

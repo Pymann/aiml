@@ -276,7 +276,7 @@ namespace AIML {
         // fields INLINE while the main compile (modelRefcount=true) emits incref/decref on them as
         // %M* pointers → an incref-on-struct IR verify failure / crash (the reaction/trigger cluster:
         // PendingReaction.sub). The later reads in compile()/registerTypes stay (idempotent).
-        if (const char* const mr = std::getenv("AIML_MODEL_REFCOUNT")) {
+        if (const char* const mr = std::getenv("AIML_MODEL_REFCOUNT"); mr != nullptr) {
             std::string s = mr;
             modelRefcount = !(s.empty() || s == "0" || s == "off" || s == "OFF" || s == "false" || s == "FALSE");
         }
@@ -288,7 +288,7 @@ namespace AIML {
         // occurs — an invalid AIML_CLEARANCE must make a source WITHOUT `level:`
         // fail too, otherwise it silently falls back to trusted.
         (void)aiml::clearance::sessionClearance();
-        if (const char* const mv = std::getenv("AIML_MEM_V3")) {
+        if (const char* const mv = std::getenv("AIML_MEM_V3"); mv != nullptr) {
             std::string s = mv;
             memV3 = !(s.empty() || s == "0" || s == "off" || s == "OFF" || s == "false" || s == "FALSE");
         }
@@ -404,7 +404,7 @@ namespace AIML {
         llvm::PointerType* const p = llvm::PointerType::getUnqual(context);
         const std::string mangled = std::to_string(className.size()) + className;
         const std::string tiName  = "_ZTI" + mangled;
-        if (llvm::GlobalVariable* const hit = module().getNamedGlobal(tiName)) { return hit; }
+        if (llvm::GlobalVariable* const hit = module().getNamedGlobal(tiName); hit != nullptr) { return hit; }
 
         llvm::Constant* const nameInit = llvm::ConstantDataArray::getString(context, mangled, true);
         auto* const nameGV = new llvm::GlobalVariable(module(), nameInit->getType(), true,
@@ -1204,7 +1204,7 @@ namespace AIML {
     struct RpcMethodEntry { std::string method; std::string argsModel; std::string thunk; std::vector<std::pair<std::string, std::string>> params; };
     std::map<std::string, std::vector<RpcMethodEntry>> rpcMethodsByClass;
         llvm::StructType* rpcEventType() {
-        if (auto* const t = llvm::StructType::getTypeByName(context, "rpc_event")) { return t; }
+        if (auto* const t = llvm::StructType::getTypeByName(context, "rpc_event"); t != nullptr) { return t; }
         auto* const i8p = llvm::Type::getInt8Ty(context)->getPointerTo();
         auto* const i32 = llvm::Type::getInt32Ty(context);
         auto* const i64 = llvm::Type::getInt64Ty(context);

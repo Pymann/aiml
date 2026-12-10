@@ -6200,7 +6200,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo(); \
                 llvm::Value* ptr = ctx.builder.CreateLoad(i8p, base, "url_ptr"); \
                 llvm::Function* fn = ctx.module().getFunction(cFn); \
-                if (!fn) fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p}, false), llvm::Function::ExternalLinkage, cFn, ctx.module()); \
+                if (fn == nullptr) fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p}, false), llvm::Function::ExternalLinkage, cFn, ctx.module()); \
                 llvm::Value* raw = ctx.builder.CreateCall(fn, {ptr}); \
                 const char* conv = managed; \
                 if (ctx.memV3 && conv && !ctx.httpMapRawView) \
@@ -8209,11 +8209,11 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* i32 = ctx.builder.getInt32Ty(); \
             llvm::Value* a = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) \
                                               : llvm::Constant::getNullValue(p); \
-            if (a && a->getType() == ctx.getLLVMType("buffer")) { \
+            if (a != nullptr && a->getType() == ctx.getLLVMType("buffer")) { \
                 llvm::Value* dataP = ctx.builder.CreateExtractValue(a, {4}, "hash_buf_data"); \
                 llvm::Value* lenV  = ctx.builder.CreateExtractValue(a, {0}, "hash_buf_len"); \
                 llvm::Function* bf = ctx.module().getFunction("aiml_hash_hex_buf"); \
-                if (!bf) bf = llvm::Function::Create( \
+                if (bf == nullptr) bf = llvm::Function::Create( \
                     llvm::FunctionType::get(p, {p, p, i32}, false), \
                     llvm::Function::ExternalLinkage, "aiml_hash_hex_buf", ctx.module()); \
                 llvm::Value* algo = ctx.builder.CreateGlobalString(aimlName); \
@@ -8658,7 +8658,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* p   = llvm::PointerType::get(ctx.context, 0); \
             auto* i32 = ctx.builder.getInt32Ty(); \
             llvm::Function* fn = ctx.module().getFunction(cName); \
-            if (!fn) fn = llvm::Function::Create( \
+            if (fn == nullptr) fn = llvm::Function::Create( \
                 llvm::FunctionType::get(p, {p, i32, i32}, false), \
                 llvm::Function::ExternalLinkage, cName, ctx.module()); \
             llvm::Value* data  = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) \
@@ -8676,7 +8676,7 @@ void registerBuiltins(CompilerContext& ctx) {
         compress.builtinFuncs[aimlName] = [](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* { \
             auto* p = llvm::PointerType::get(ctx.context, 0); \
             llvm::Function* fn = ctx.module().getFunction(cName); \
-            if (!fn) fn = llvm::Function::Create( \
+            if (fn == nullptr) fn = llvm::Function::Create( \
                 llvm::FunctionType::get(p, {p}, false), \
                 llvm::Function::ExternalLinkage, cName, ctx.module()); \
             llvm::Value* inPtr = (args.size() > 0) \
@@ -8690,7 +8690,7 @@ void registerBuiltins(CompilerContext& ctx) {
         compress.builtinFuncs[aimlName] = [](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* { \
             auto* p = llvm::PointerType::get(ctx.context, 0); \
             llvm::Function* fn = ctx.module().getFunction(cName); \
-            if (!fn) fn = llvm::Function::Create( \
+            if (fn == nullptr) fn = llvm::Function::Create( \
                 llvm::FunctionType::get(p, {p}, false), \
                 llvm::Function::ExternalLinkage, cName, ctx.module()); \
             llvm::Value* inPtr = (args.size() > 0) \
@@ -8706,7 +8706,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* p   = llvm::PointerType::get(ctx.context, 0); \
             auto* i32 = ctx.builder.getInt32Ty(); \
             llvm::Function* fn = ctx.module().getFunction(cName); \
-            if (!fn) fn = llvm::Function::Create( \
+            if (fn == nullptr) fn = llvm::Function::Create( \
                 llvm::FunctionType::get(i32, {p, p}, false), \
                 llvm::Function::ExternalLinkage, cName, ctx.module()); \
             llvm::Value* a0 = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) \
@@ -9437,7 +9437,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto* p   = llvm::PointerType::get(ctx.context, 0); \
                 auto* i32 = ctx.builder.getInt32Ty(); \
                 llvm::Value* set = ctx.builder.getInt32(0); \
-                if (call && !call->args.empty()) { \
+                if (call != nullptr && !call->args.empty()) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
                     if (a) set = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
@@ -9493,7 +9493,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto* p   = llvm::PointerType::get(ctx.context, 0); \
                 auto* i32 = ctx.builder.getInt32Ty(); \
                 llvm::Value* slot = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p)); \
-                if (call && !call->args.empty()) { \
+                if (call != nullptr && !call->args.empty()) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
                     if (a) slot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
@@ -9558,11 +9558,11 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Value* nodeArg = llvm::ConstantPointerNull::get( \
                     llvm::cast<llvm::PointerType>(p)); \
                 llvm::Value* tArg = llvm::ConstantFP::get(f32, 0.0); \
-                if (call && call->args.size() >= 1) { \
+                if (call != nullptr && call->args.size() >= 1) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
                     if (a) nodeArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
-                if (call && call->args.size() >= 2) { \
+                if (call != nullptr && call->args.size() >= 2) { \
                     IRValue* a = evalExpr(call->args[1].get()); \
                     if (a) tArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
@@ -9758,7 +9758,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* { \
                 auto* p = llvm::PointerType::get(ctx.context, 0); \
                 llvm::Value* arg = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p)); \
-                if (call && !call->args.empty()) { \
+                if (call != nullptr && !call->args.empty()) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
                     if (a) arg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
@@ -9779,7 +9779,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto g = [&](int i) -> llvm::Value* { \
                     if (!call || (int)call->args.size() <= i) return ctx.builder.getInt32(0); \
                     IRValue* a = evalExpr(call->args[i].get()); \
-                    if (!a) return ctx.builder.getInt32(0); \
+                    if (a == nullptr) return ctx.builder.getInt32(0); \
                     llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                     return ctx.builder.CreateZExtOrTrunc(v, i32); \
                 }; \
@@ -9859,11 +9859,11 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto* sTy = ctx.getLLVMType(structTyName); \
                 llvm::Value* nameArg = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p)); \
                 llvm::Value* vPtr    = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p)); \
-                if (call && call->args.size() >= 1) { \
+                if (call != nullptr && call->args.size() >= 1) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
                     if (a) nameArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
-                if (call && call->args.size() >= 2) { \
+                if (call != nullptr && call->args.size() >= 2) { \
                     IRValue* a = evalExpr(call->args[1].get()); \
                     if (a) { \
                         llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
@@ -14274,7 +14274,7 @@ void registerBuiltins(CompilerContext& ctx) {
                     return _mp; } \
             } \
             IRValue* _av2 = evalExpr(call->args[(call_arg_idx)].get()); \
-            if (!_av2) return nullptr; \
+            if (_av2 == nullptr) return nullptr; \
             llvm::Value* _v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(_av2)); \
             if (_v->getType()->isPointerTy()) return ctx.builder.CreateBitCast(_v, i8p); \
             /* spec/44_5 §4: the session borrows the object — a temporary would be gone */ \
@@ -14925,7 +14925,7 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* p = llvm::PointerType::get(ctx.context, 0); \
             auto* vd = ctx.builder.getVoidTy(); \
             llvm::Function* fn = ctx.module().getFunction(cName); \
-            if (!fn) \
+            if (fn == nullptr) \
                 fn = llvm::Function::Create( \
                     llvm::FunctionType::get(vd, {p, p}, false), \
                     llvm::Function::ExternalLinkage, cName, ctx.module()); \
