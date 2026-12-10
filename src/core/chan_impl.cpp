@@ -334,7 +334,6 @@ static llvm::Function* emitRecvFn(CompilerContext& ctx) {
 void init(CompilerContext& ctx, llvm::Value* chanAlloca, llvm::Value* capacity) {
     auto& builder  = ctx.builder;
     auto* const i8p      = builder.getInt8Ty()->getPointerTo();
-    auto* const i64Ty    = builder.getInt64Ty();
     auto* structTy = getStructType(ctx);
     auto* const null8p   = llvm::ConstantPointerNull::get(i8p);
 

@@ -1801,7 +1801,6 @@ void registerBuiltins(CompilerContext& ctx) {
     io.builtinFuncs["read_bytes"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* i32 = ctx.builder.getInt32Ty();
-        llvm::Type* i64 = ctx.builder.getInt64Ty();
         llvm::Type* sz  = ctx.getSizeType();
         llvm::Type* bt  = ctx.getLLVMType("buffer");
         if (args.size() < 2) {
@@ -3445,10 +3444,6 @@ void registerBuiltins(CompilerContext& ctx) {
         pi.name      = "path";
         pi.isBuiltin = true;
 
-        llvm::Type* const i8p_ty = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
-        llvm::Type* const i32_ty = llvm::Type::getInt32Ty(ctx.context);
-        llvm::Type* const i8_ty  = llvm::Type::getInt8Ty(ctx.context);
-        llvm::Type* const i64_ty = llvm::Type::getInt64Ty(ctx.context);
 
         // Helper: load i8* from the alloca
         auto loadPath = [](CompilerContext& ctx, llvm::Value* alloca) -> llvm::Value* {
@@ -3777,7 +3772,6 @@ void registerBuiltins(CompilerContext& ctx) {
         io.builtinFuncs["file_size"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
             llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
             llvm::Function* f = ctx.getFunction("aiml_io_file_size", i64, {i8p});
             if (args.empty()) { return ctx.ir_gen->wrap(ctx.builder.getInt64(-1)); }
             llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
@@ -5796,7 +5790,6 @@ void registerBuiltins(CompilerContext& ctx) {
         db.builtinFuncs["open_kv"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
             llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
             llvm::Type* i32 = ctx.builder.getInt32Ty();
 
             // Extract value type from deserializeTargetType "Kv<string:ValueType>"
@@ -5957,7 +5950,6 @@ void registerBuiltins(CompilerContext& ctx) {
                 const std::vector<IRValue*>& args) -> IRValue* {
             llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
 
             std::string targetType = ctx.deserializeTargetType;
             std::string elemName;
@@ -11072,8 +11064,6 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* i32 = ctx.builder.getInt32Ty();
             llvm::Value* listVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(listArg));
             llvm::StructType* listStructTy = ListImpl::getListStructType(ctx);
-            llvm::Value* sizePtrOrField = nullptr;
-            llvm::Value* dataPtrOrField = nullptr;
             if (listVal->getType()->isPointerTy()) {
                 // Pointer to AimlList → GEP into the struct in-place
                 llvm::Value* sizeGEP = ctx.builder.CreateStructGEP(listStructTy, listVal, 0, "list_size_gep");

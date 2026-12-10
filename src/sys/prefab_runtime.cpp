@@ -2382,7 +2382,6 @@ static void render_instance(AimlPrefabInstance* inst) {
                 switch (ch.type) {
                 case CHILD_SPRITE: {
                     if (ch.texture == 0) { break; }
-                    static int32_t sprite_log_count = 0;
                     DrawBatch batch;
                     batch.tex = ch.texture;
                     batch.mode = 1;
