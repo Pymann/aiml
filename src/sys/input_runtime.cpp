@@ -1103,11 +1103,19 @@ static bool action_source_active_prev(const AimlInputState::ActionEntry& e) {
 }  // namespace
 
 int32_t aiml_input_action_down(const char* name) {
-    if (g_input == nullptr || name == nullptr) { return 0; }
-    for (auto& e : g_input->actions) {
-        if (e.name == name && action_source_active_curr(e)) { return 1; }
+    int32_t ret_val{};
+    bool ret_found = false;
+    if (g_input == nullptr || name == nullptr) {
+        ret_val = 0;
+    } else {
+        for (auto& e : g_input->actions) {
+            if (e.name == name && action_source_active_curr(e)) { ret_val = 1; ret_found = true; break; }
+        }
+        if (!ret_found) {
+            ret_val = 0;
+        }
     }
-    return 0;
+    return ret_val;
 }
 int32_t aiml_input_action_pressed(const char* name) {
     if (g_input == nullptr || name == nullptr) { return 0; }
@@ -1117,13 +1125,23 @@ int32_t aiml_input_action_pressed(const char* name) {
     return 0;
 }
 int32_t aiml_input_action_released(const char* name) {
-    if (g_input == nullptr || name == nullptr) { return 0; }
-    for (auto& e : g_input->actions) {
-        if (e.name == name && !action_source_active_curr(e) && action_source_active_prev(e)) {
-            return 1;
+    int32_t ret_val{};
+    bool ret_found = false;
+    if (g_input == nullptr || name == nullptr) {
+        ret_val = 0;
+    } else {
+        for (auto& e : g_input->actions) {
+            if (e.name == name && !action_source_active_curr(e) && action_source_active_prev(e)) {
+                ret_val = 1;
+                ret_found = true;
+                break;
+            }
+        }
+        if (!ret_found) {
+            ret_val = 0;
         }
     }
-    return 0;
+    return ret_val;
 }
 
 /* ── Drag-and-drop polling ───────────────────────────────────────────────── */
@@ -2251,16 +2269,19 @@ int32_t aiml_input_has_event(void) {
     return (g_b && !g_b->events.empty()) ? 1 : 0;
 }
 void*   aiml_input_next_event(void) {
+    void* ret_val{};
     if (!g_b || g_b->events.empty()) {
         memset(&g_current_event, 0, sizeof(g_current_event));
         g_current_event.type = ""; g_current_event.key = "";
-        return &g_current_event;
+        ret_val = &g_current_event;
+    } else {
+        g_current_event = g_b->events.front();
+        g_b->events.pop_front();
+        if (!g_current_event.type) g_current_event.type = "";
+        if (!g_current_event.key)  g_current_event.key  = "";
+        ret_val = &g_current_event;
     }
-    g_current_event = g_b->events.front();
-    g_b->events.pop_front();
-    if (!g_current_event.type) g_current_event.type = "";
-    if (!g_current_event.key)  g_current_event.key  = "";
-    return &g_current_event;
+    return ret_val;
 }
 void    aiml_input_clear_events(void) { if (g_b) g_b->events.clear(); }
 

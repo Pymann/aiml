@@ -2206,11 +2206,16 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
 // searched, newest first — a later bundle may overwrite an earlier
 // one, and whoever asks means the state as of now.
 uint64_t AIMLCompiler::symbolAddress(const std::string& name) const {
+    uint64_t ret_val{};
+    bool ret_found = false;
     for (auto it = ctx_engines_.rbegin(); it != ctx_engines_.rend(); ++it) {
         const uint64_t addr = (*it)->getFunctionAddress(name);
-        if (addr != 0) { return addr; }
+        if (addr != 0) { ret_val = addr; ret_found = true; break; }
     }
-    return 0;
+    if (!ret_found) {
+        ret_val = 0;
+    }
+    return ret_val;
 }
 
 uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,

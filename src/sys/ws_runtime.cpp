@@ -78,41 +78,51 @@ static EM_BOOL ws_on_error(int, const EmscriptenWebSocketErrorEvent*, void* ud) 
  * handshake left this loop spinning forever — and because emscripten_sleep gives
  * up the frame, the page simply stopped repainting, with no error anywhere. */
 static AimlWs* ws_connect_url(const char* url, int32_t timeout_ms = 10000) {
+    AimlWs* ret_val{};
+    bool ret_found = false;
     if (!emscripten_websocket_is_supported()) {
         fprintf(stderr, "[ws] WebSocket API not supported in this environment\n");
-        return nullptr;
-    }
-    EmscriptenWebSocketCreateAttributes attrs = {url, nullptr, EM_TRUE};
-    EMSCRIPTEN_WEBSOCKET_T s = emscripten_websocket_new(&attrs);
-    if (s <= 0) {
-        fprintf(stderr, "[ws] emscripten_websocket_new(%s) failed: %d\n", url, (int)s);
-        return nullptr;
-    }
-    auto* ws = (AimlWs*)calloc(1, sizeof(AimlWs));
-    ws->sock = s;
-    emscripten_websocket_set_onopen_callback(s, ws, ws_on_open);
-    emscripten_websocket_set_onmessage_callback(s, ws, ws_on_message);
-    emscripten_websocket_set_onclose_callback(s, ws, ws_on_close);
-    emscripten_websocket_set_onerror_callback(s, ws, ws_on_error);
-    if (timeout_ms <= 0) timeout_ms = 10000;
-    const double deadline = emscripten_get_now() + (double)timeout_ms;
-    while (!ws->is_open && !ws->is_closed) {
-        if (emscripten_get_now() >= deadline) {
-            fprintf(stderr, "[ws] connect to %s timed out after %d ms\n", url, (int)timeout_ms);
-            emscripten_websocket_close(s, 1000, "connect-timeout");
-            emscripten_websocket_delete(s);
-            free(ws);
-            return nullptr;
+        ret_val = nullptr;
+    } else {
+        EmscriptenWebSocketCreateAttributes attrs = {url, nullptr, EM_TRUE};
+        EMSCRIPTEN_WEBSOCKET_T s = emscripten_websocket_new(&attrs);
+        if (s <= 0) {
+            fprintf(stderr, "[ws] emscripten_websocket_new(%s) failed: %d\n", url, (int)s);
+            ret_val = nullptr;
+        } else {
+            auto* ws = (AimlWs*)calloc(1, sizeof(AimlWs));
+            ws->sock = s;
+            emscripten_websocket_set_onopen_callback(s, ws, ws_on_open);
+            emscripten_websocket_set_onmessage_callback(s, ws, ws_on_message);
+            emscripten_websocket_set_onclose_callback(s, ws, ws_on_close);
+            emscripten_websocket_set_onerror_callback(s, ws, ws_on_error);
+            if (timeout_ms <= 0) timeout_ms = 10000;
+            const double deadline = emscripten_get_now() + (double)timeout_ms;
+            while (!ws->is_open && !ws->is_closed) {
+                if (emscripten_get_now() >= deadline) {
+                    fprintf(stderr, "[ws] connect to %s timed out after %d ms\n", url, (int)timeout_ms);
+                    emscripten_websocket_close(s, 1000, "connect-timeout");
+                    emscripten_websocket_delete(s);
+                    free(ws);
+                    ret_val = nullptr;
+                    ret_found = true;
+                    break;
+                }
+                emscripten_sleep(5);
+            }
+            if (!ret_found) {
+                if (ws->is_closed) {
+                    emscripten_websocket_close(s, 1000, "open-failed");
+                    emscripten_websocket_delete(s);
+                    free(ws);
+                    ret_val = nullptr;
+                } else {
+                    ret_val = ws;
+                }
+            }
         }
-        emscripten_sleep(5);
     }
-    if (ws->is_closed) {
-        emscripten_websocket_close(s, 1000, "open-failed");
-        emscripten_websocket_delete(s);
-        free(ws);
-        return nullptr;
-    }
-    return ws;
+    return ret_val;
 }
 
 extern "C" {
@@ -507,14 +517,19 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
 
 static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
     int32_t done = 0;
+    int32_t ret_val{};
+    bool ret_found = false;
     while (done < n) {
         const int32_t r = (ws->ssl != nullptr)
             ? SSL_write(ws->ssl, static_cast<const char*>(buf) + done, n - done)
             : static_cast<int>(::send(ws->fd, static_cast<const char*>(buf) + done, n - done, MSG_NOSIGNAL));
-        if (r <= 0) { return -1; }
+        if (r <= 0) { ret_val = -1; ret_found = true; break; }
         done += r;
     }
-    return done;
+    if (!ret_found) {
+        ret_val = done;
+    }
+    return ret_val;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

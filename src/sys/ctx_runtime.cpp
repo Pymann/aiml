@@ -35,10 +35,15 @@ std::vector<std::unique_ptr<CtxSlot>>   g_ctxs;
 
 CtxSlot* slot_of(void* handle) {
     std::lock_guard<std::mutex> lock(g_ctx_mu);
+    CtxSlot* ret_val{};
+    bool ret_found = false;
     for (auto& s : g_ctxs) {
-        if (s.get() == handle) { return s.get(); }
+        if (s.get() == handle) { ret_val = s.get(); ret_found = true; break; }
     }
-    return nullptr;
+    if (!ret_found) {
+        ret_val = nullptr;
+    }
+    return ret_val;
 }
 
 // For comparison: whitespace is decoration.  Whoever writes `fn(i32, string) -> i32`

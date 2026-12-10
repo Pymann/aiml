@@ -65,13 +65,21 @@ static void live_remove(const cgltf_data* d) {
 }
 template <typename T>
 static int32_t live_index(const T* elem, T* cgltf_data::*arr, cgltf_size cgltf_data::*count) {
-    if (!elem) { return -1; }
-    std::lock_guard<std::mutex> lk(g_live_mu);
-    for (cgltf_data* d : g_live) {
-        T* base = d->*arr;
-        if (base && elem >= base && elem < base + d->*count) { return static_cast<int32_t>((elem - base)); }
+    int32_t ret_val{};
+    bool ret_found = false;
+    if (!elem) {
+        ret_val = -1;
+    } else {
+        std::lock_guard<std::mutex> lk(g_live_mu);
+        for (cgltf_data* d : g_live) {
+            T* base = d->*arr;
+            if (base && elem >= base && elem < base + d->*count) { ret_val = static_cast<int32_t>((elem - base)); ret_found = true; break; }
+        }
+        if (!ret_found) {
+            ret_val = -1;
+        }
     }
-    return -1;
+    return ret_val;
 }
 
 /* ── Buffer helpers ──────────────────────────────────────────────────────── */

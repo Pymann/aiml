@@ -20,14 +20,25 @@
 // "--5 + 1" (an expression), "-" (stdin by convention).  "--" alone is handled by the caller.
 namespace {
 static int32_t is_flag(const char* s) {
-    if (s == nullptr || s[0] != '-') { return 0; }
-    const char* p = &s[1];
-    if (*p == '-') { p++; }
-    if (!(isalpha(static_cast<unsigned char>(*p)) != 0 || *p == '_')) { return 0; }
-    for (p++; *p != 0 && *p != '='; p++) {
-        if (!(isalnum(static_cast<unsigned char>(*p)) != 0 || *p == '_' || *p == '-')) { return 0; }
+    int32_t ret_val{};
+    bool ret_found = false;
+    if (s == nullptr || s[0] != '-') {
+        ret_val = 0;
+    } else {
+        const char* p = &s[1];
+        if (*p == '-') { p++; }
+        if (!(isalpha(static_cast<unsigned char>(*p)) != 0 || *p == '_')) {
+            ret_val = 0;
+        } else {
+            for (p++; *p != 0 && *p != '='; p++) {
+                if (!(isalnum(static_cast<unsigned char>(*p)) != 0 || *p == '_' || *p == '-')) { ret_val = 0; ret_found = true; break; }
+            }
+            if (!ret_found) {
+                ret_val = 1;
+            }
+        }
     }
-    return 1;
+    return ret_val;
 }
 }  // namespace
 

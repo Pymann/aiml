@@ -7,33 +7,38 @@ namespace AIML {
 namespace AST {
 
 bool EnumBuilder::OnMapStart() {
+    bool ret_val{};
     if (currentKey == "labels" && !insideValues && !insideLabels) {
         insideLabels = true;
         expectingKey = true;
-        return true;
+        ret_val = true;
+    } else {
+        if (insideLabels) {
+            // Nested map inside labels — not supported; treat as no-op.
+            expectingKey = true;
+            ret_val = true;
+        } else {
+            if (insideValues) {
+                // A value-item map begins.  Could be legacy override `{Name: id}`
+                // or full form `{id: N, name: X, label: L}`.  We don't know yet
+                // which — dispatch based on the first key we see.
+                fullValueDepth++;
+                activeValueName = "";
+                overrideValue = -1;
+                inFullValueMap = false;
+                fullValueId = -1;
+                fullValueName.clear();
+                fullValueLabel.clear();
+                fullValueKey.clear();
+                expectingKey = true;
+                ret_val = true;
+            } else {
+                expectingKey = true;
+                ret_val = true;
+            }
+        }
     }
-    if (insideLabels) {
-        // Nested map inside labels — not supported; treat as no-op.
-        expectingKey = true;
-        return true;
-    }
-    if (insideValues) {
-        // A value-item map begins.  Could be legacy override `{Name: id}`
-        // or full form `{id: N, name: X, label: L}`.  We don't know yet
-        // which — dispatch based on the first key we see.
-        fullValueDepth++;
-        activeValueName = "";
-        overrideValue = -1;
-        inFullValueMap = false;
-        fullValueId = -1;
-        fullValueName.clear();
-        fullValueLabel.clear();
-        fullValueKey.clear();
-        expectingKey = true;
-        return true;
-    }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 bool EnumBuilder::OnMapEnd() {
     if (insideLabels) {

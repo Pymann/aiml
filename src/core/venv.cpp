@@ -229,10 +229,15 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
 }
 
 bool allHex(const std::string& s) {
+    bool ret_val{};
+    bool ret_found = false;
     for (char c : s) {
-        if (std::isxdigit(static_cast<unsigned char>(c)) == 0) { return false; }
+        if (std::isxdigit(static_cast<unsigned char>(c)) == 0) { ret_val = false; ret_found = true; break; }
     }
-    return !s.empty();
+    if (!ret_found) {
+        ret_val = !s.empty();
+    }
+    return ret_val;
 }
 
 // F68-50: the ref becomes a commit BEFORE the clone, so what was built is
@@ -463,10 +468,15 @@ bool writeRecords(const fs::path& file, const Records& r, std::string& err) {
 // would make it bigger than the tool and different on every machine.
 bool skipInPackage(const std::string& name) {
     static const char* const kSkip[] = {".git", "out", "build", "__aiml_cache", "__exodus_cache"};
+    bool ret_val{};
+    bool ret_found = false;
     for (const char* s : kSkip) {
-        if (name == s) { return true; }
+        if (name == s) { ret_val = true; ret_found = true; break; }
     }
-    return name.size() > 2 && name.compare(name.size() - 2, 2, ".o") == 0;
+    if (!ret_found) {
+        ret_val = name.size() > 2 && name.compare(name.size() - 2, 2, ".o") == 0;
+    }
+    return ret_val;
 }
 
 // `skipPaths` are the build outputs this install places itself: a program
@@ -1407,13 +1417,23 @@ bool snakeWord(const std::string& s) {
 bool assetPackageName(const std::string& s) { return !s.empty() && s[0] >= 'a' && s[0] <= 'z' && snakeWord(s); }
 
 bool assetVersion(const std::string& s) {
-    if (s.empty() || std::isalnum(static_cast<unsigned char>(s[0])) == 0) { return false; }
-    for (char c : s) {
-        if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '.' && c != '+' && c != '_' && c != '-') {
-            return false;
+    bool ret_val{};
+    bool ret_found = false;
+    if (s.empty() || std::isalnum(static_cast<unsigned char>(s[0])) == 0) {
+        ret_val = false;
+    } else {
+        for (char c : s) {
+            if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '.' && c != '+' && c != '_' && c != '-') {
+                ret_val = false;
+                ret_found = true;
+                break;
+            }
+        }
+        if (!ret_found) {
+            ret_val = true;
         }
     }
-    return true;
+    return ret_val;
 }
 
 // (kind, stem) → the path it was found at, relative to its package.

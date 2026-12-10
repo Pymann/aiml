@@ -132,10 +132,15 @@ const char* AssetScanner::lookup_abs_path(AssetKind k, const std::string& stem) 
 }
 
 bool AssetScanner::any_kind_has_stem(const std::string& stem) const {
+    bool ret_val{};
+    bool ret_found = false;
     for (const auto& [_, store] : stores_) {
-        if (store.find(stem) != store.end()) { return true; }
+        if (store.find(stem) != store.end()) { ret_val = true; ret_found = true; break; }
     }
-    return false;
+    if (!ret_found) {
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 bool AssetScanner::path_under_root(const std::string& path) const {
@@ -143,10 +148,15 @@ bool AssetScanner::path_under_root(const std::string& path) const {
     fs::path abs = fs::weakly_canonical(fs::path(path), ec);
     if (ec) { abs = fs::absolute(fs::path(path), ec); }
     std::string abs_s = abs.string();
+    bool ret_val{};
+    bool ret_found = false;
     for (const auto& root : roots_canonical_) {
-        if (abs_s.rfind(root, 0) == 0) { return true; }
+        if (abs_s.rfind(root, 0) == 0) { ret_val = true; ret_found = true; break; }
     }
-    return false;
+    if (!ret_found) {
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 void AssetScanner::register_file(const std::string& abs_path,

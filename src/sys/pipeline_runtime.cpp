@@ -1737,24 +1737,35 @@ char* aiml_pipeline_push_field(void* p, int32_t idx, const char* which) {
 // compile time.  The message names three things: what is requested, that there is
 // no runtime here, and the way to get there (F62-124).
 int32_t aiml_pipeline_local_refusal(void* p) {
-    if (p == nullptr) { return 0; }
-    auto* const pp = static_cast<PPipeline*>(p);
-    for (const auto& stg : pp->stages) {
-        if (!stg.image.empty()) {
-            LOG_ERROR("pipeline '" + pp->name + "': stage '" + stg.name + "' requests the image '"
-                      + stg.image + "' (spec/62 §18.1) — a local run has no runtime "
-                      "that provides a root.  The way: run it through a host that can do "
-                      "containers (cosmos doc/spec/110).");
-            return -4;
+    int32_t ret_val{};
+    bool ret_found = false;
+    if (p == nullptr) {
+        ret_val = 0;
+    } else {
+        auto* const pp = static_cast<PPipeline*>(p);
+        for (const auto& stg : pp->stages) {
+            if (!stg.image.empty()) {
+                LOG_ERROR("pipeline '" + pp->name + "': stage '" + stg.name + "' requests the image '"
+                          + stg.image + "' (spec/62 §18.1) — a local run has no runtime "
+                          "that provides a root.  The way: run it through a host that can do "
+                          "containers (cosmos doc/spec/110).");
+                ret_val = -4;
+                ret_found = true;
+                break;
+            }
+        }
+        if (!ret_found) {
+            if (!pp->pushes.empty()) {
+                LOG_ERROR("pipeline '" + pp->name + "': `push:` requires a place to which an image "
+                          "is written (spec/62 §18.1) — a local run has none.  The way: run it through "
+                          "a host that can do containers (cosmos doc/spec/110).");
+                ret_val = -4;
+            } else {
+                ret_val = 0;
+            }
         }
     }
-    if (!pp->pushes.empty()) {
-        LOG_ERROR("pipeline '" + pp->name + "': `push:` requires a place to which an image "
-                  "is written (spec/62 §18.1) — a local run has none.  The way: run it through "
-                  "a host that can do containers (cosmos doc/spec/110).");
-        return -4;
-    }
-    return 0;
+    return ret_val;
 }
 
 } // extern "C"

@@ -328,14 +328,19 @@ namespace { struct SerGuardOn { int32_t prev; SerGuardOn() { prev = aiml_ser_set
 namespace {
 static bool wal_write_all(int32_t fd, const void* data, size_t n) {
     const char* p = static_cast<const char*>(data);
+    bool ret_val{};
+    bool ret_found = false;
     while (n > 0) {
         const ssize_t w = write(fd, p, n);
         if (w < 0 && errno == EINTR) { continue; }
-        if (w <= 0) { return false; }
+        if (w <= 0) { ret_val = false; ret_found = true; break; }
         p = &p[w];
         n -= static_cast<size_t>(w);
     }
-    return true;
+    if (!ret_found) {
+        ret_val = true;
+    }
+    return ret_val;
 }
 
 // Appends one complete record to a log file.  A record that cannot be written
@@ -3647,18 +3652,26 @@ static void sidx_detach(AimlIndex* idx) {
 
 // Binary search in the mapped dump -- no build-up, no allocation.
 static const AimlSidxVal* sidx_find(const AimlIndex* idx, const std::string& k) {
-    if (!idx->loaded || idx->dval_count == 0) { return nullptr; }
-    const char* const base = static_cast<const char*>(idx->dump);
-    uint32_t lo = 0;
-    uint32_t hi = idx->dval_count;
-    while (lo < hi) {
-        const uint32_t mid = lo + (hi - lo) / 2;
-        const AimlSidxVal& v = idx->dvals[mid];
-        const int32_t c = kv_idx_cmp(&base[v.val_off], v.val_len, k.data(), k.size());
-        if (c == 0) { return &v; }
-        if (c < 0) { lo = mid + 1; } else { hi = mid; }
+    const AimlSidxVal* ret_val{};
+    bool ret_found = false;
+    if (!idx->loaded || idx->dval_count == 0) {
+        ret_val = nullptr;
+    } else {
+        const char* const base = static_cast<const char*>(idx->dump);
+        uint32_t lo = 0;
+        uint32_t hi = idx->dval_count;
+        while (lo < hi) {
+            const uint32_t mid = lo + (hi - lo) / 2;
+            const AimlSidxVal& v = idx->dvals[mid];
+            const int32_t c = kv_idx_cmp(&base[v.val_off], v.val_len, k.data(), k.size());
+            if (c == 0) { ret_val = &v; ret_found = true; break; }
+            if (c < 0) { lo = mid + 1; } else { hi = mid; }
+        }
+        if (!ret_found) {
+            ret_val = nullptr;
+        }
     }
-    return nullptr;
+    return ret_val;
 }
 }  // namespace
 

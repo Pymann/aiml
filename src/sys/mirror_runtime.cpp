@@ -1202,11 +1202,19 @@ void* aiml_mirror_listen_tls(const char* url, const char* cert, const char* key)
 // Lets RPC handlers rate-limit / ban by source IP (peer_id comes from rpc_event).
 char* aiml_mirror_peer_ip(void* session, int32_t peer_id) {
     AimlMirrorSession* const s = static_cast<AimlMirrorSession*>(session);
-    if (s == nullptr) { return aiml_str_dup(""); }
-    for (auto* peer : s->peers) {
-        if (peer != nullptr && peer->id == peer_id) { return aiml_str_dup(peer->ip.c_str()); }
+    char* ret_val{};
+    bool ret_found = false;
+    if (s == nullptr) {
+        ret_val = aiml_str_dup("");
+    } else {
+        for (auto* peer : s->peers) {
+            if (peer != nullptr && peer->id == peer_id) { ret_val = aiml_str_dup(peer->ip.c_str()); ret_found = true; break; }
+        }
+        if (!ret_found) {
+            ret_val = aiml_str_dup("");
+        }
     }
-    return aiml_str_dup("");
+    return ret_val;
 }
 
 void* aiml_mirror_connect(const char* url) {
@@ -1885,10 +1893,15 @@ static AimlRpcEvent* rpc_take_at(AimlMirrorSession* s, size_t idx) {
 /* AP4: the one search-and-remove helper (send_and_await, take_rpc, take_response). */
 template <class Pred>
 static AimlRpcEvent* rpc_take_matching(AimlMirrorSession* s, Pred pred) {
+    AimlRpcEvent* ret_val{};
+    bool ret_found = false;
     for (size_t i = 0; i < s->rpc_queue.size(); ++i) {
-        if (s->rpc_queue[i] != nullptr && pred(s->rpc_queue[i])) { return rpc_take_at(s, i); }
+        if (s->rpc_queue[i] != nullptr && pred(s->rpc_queue[i])) { ret_val = rpc_take_at(s, i); ret_found = true; break; }
     }
-    return nullptr;
+    if (!ret_found) {
+        ret_val = nullptr;
+    }
+    return ret_val;
 }
 
 static uint64_t rpc_new_request_id(AimlMirrorSession* s) {
@@ -2252,10 +2265,15 @@ int32_t aiml_mirror_session_take_rpc(void* session, const char* method, void* ou
 /* Find the peer an expected response comes from: the host's target peer, or the client's server. */
 namespace {
 static AimlMirrorPeer* rpc_peer_for(AimlMirrorSession* s, int32_t target) {
+    AimlMirrorPeer* ret_val{};
+    bool ret_found = false;
     for (auto* p : s->peers) {
-        if (p != nullptr && !p->dead && (!s->is_host || p->id == target)) { return p; }
+        if (p != nullptr && !p->dead && (!s->is_host || p->id == target)) { ret_val = p; ret_found = true; break; }
     }
-    return nullptr;
+    if (!ret_found) {
+        ret_val = nullptr;
+    }
+    return ret_val;
 }
 }  // namespace
 

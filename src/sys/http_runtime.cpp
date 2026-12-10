@@ -107,14 +107,19 @@ static int32_t recv_line(int32_t fd, void* ssl, char* buf, int32_t max) {
 
 static int32_t recv_n(int32_t fd, void* ssl, char* buf, int32_t n) {
     int32_t got = 0;
+    int32_t ret_val{};
+    bool ret_found = false;
     while (got < n) {
         int32_t r{};
         if (ssl != nullptr) { r = SSL_read(static_cast<SSL*>(ssl), &buf[got], n - got); }
         else     { r = static_cast<int>(::recv(fd, &buf[got], static_cast<size_t>(n - got), 0)); }
-        if (r <= 0) { return got; }
+        if (r <= 0) { ret_val = got; ret_found = true; break; }
         got += r;
     }
-    return got;
+    if (!ret_found) {
+        ret_val = got;
+    }
+    return ret_val;
 }
 }  // namespace
 
@@ -534,10 +539,15 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
 static bool no_proxy_matches(const std::string& list, const std::string& host, int32_t port) {
     std::stringstream ss(list);
     std::string entry;
+    bool ret_val{};
+    bool ret_found = false;
     while (std::getline(ss, entry, ',')) {
-        if (no_proxy_entry_matches(entry, host, port)) { return true; }
+        if (no_proxy_entry_matches(entry, host, port)) { ret_val = true; ret_found = true; break; }
     }
-    return false;
+    if (!ret_found) {
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 // The proxy for `t` from the client's setting:
