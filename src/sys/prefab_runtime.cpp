@@ -4590,7 +4590,7 @@ void aiml_prefab_set_focus(void* inst_p, const char* child_name) {
 void aiml_prefab_scroll_to_end(void* inst_p, const char* child_name) {
     PrefabChild* const ch = find_child(inst_p, child_name);
     if (ch != nullptr) {
-        ch->scroll_offset = 1 << 30;   /* render clamps to max_off */
+        ch->scroll_offset = 1U << 30;   /* render clamps to max_off */
         ch->tb_prev_max   = -1;        /* textbox: re-arm tail-follow */
     }
 }

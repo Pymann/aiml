@@ -1330,10 +1330,11 @@ extern "C" char* aiml_ser_encode(const void*         obj,
         const int32_t total = data_len + 8;
         uint32_t fp = g_ser_rpc ? aiml_ser_rpc_fp(nodes, n_nodes) : aiml_ser_schema_fp(nodes, n_nodes);
         char* const blob = static_cast<char*>(aiml_xmalloc(static_cast<size_t>(total) + 4));
-        blob[0] = static_cast<char>(( total        & 0xFF));
-        blob[1] = static_cast<char>(((total >>  8) & 0xFF));
-        blob[2] = static_cast<char>(((total >> 16) & 0xFF));
-        blob[3] = static_cast<char>(((total >> 24) & 0xFF));
+        const uint32_t utotal = static_cast<uint32_t>(total);
+        blob[0] = static_cast<char>(( utotal        & 0xFFU));
+        blob[1] = static_cast<char>(((utotal >>  8) & 0xFFU));
+        blob[2] = static_cast<char>(((utotal >> 16) & 0xFFU));
+        blob[3] = static_cast<char>(((utotal >> 24) & 0xFFU));
         memcpy(&blob[4], g_ser_rpc ? &AIML_RPC_MAGIC : &AIML_SER_MAGIC, 4);   // [MAGIC]
         memcpy(&blob[8], &fp,             4);   // [schema_fp]
         if (data_len > 0) { memcpy(&blob[12], payload.data(), static_cast<size_t>(data_len)); }
@@ -1341,10 +1342,11 @@ extern "C" char* aiml_ser_encode(const void*         obj,
     }
     // Un-guarded (WS/other): original [len(4)][payload].
     char* const blob = static_cast<char*>(aiml_xmalloc(static_cast<size_t>(data_len) + 4));
-    blob[0] = static_cast<char>(( data_len        & 0xFF));
-    blob[1] = static_cast<char>(((data_len >>  8) & 0xFF));
-    blob[2] = static_cast<char>(((data_len >> 16) & 0xFF));
-    blob[3] = static_cast<char>(((data_len >> 24) & 0xFF));
+    const uint32_t ulen = static_cast<uint32_t>(data_len);
+    blob[0] = static_cast<char>(( ulen        & 0xFFU));
+    blob[1] = static_cast<char>(((ulen >>  8) & 0xFFU));
+    blob[2] = static_cast<char>(((ulen >> 16) & 0xFFU));
+    blob[3] = static_cast<char>(((ulen >> 24) & 0xFFU));
     if (data_len > 0) { memcpy(&blob[4], payload.data(), static_cast<size_t>(data_len)); }
     return blob;
 }

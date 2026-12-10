@@ -78,7 +78,7 @@ private:
 // A decoder fed from a raw input in 64 KiB blocks.
 class Decoder : public Input {
 public:
-    explicit Decoder(std::unique_ptr<Input> raw) : raw_(std::move(raw)), in_(1 << 16) {}
+    explicit Decoder(std::unique_ptr<Input> raw) : raw_(std::move(raw)), in_(1U << 16) {}
 protected:
     // Refill in_ when empty; false at the end of the raw input.
     bool refill() {
@@ -452,7 +452,7 @@ private:
         clear_slot(parent, leaf);
         const int32_t fd = openat(parent, leaf, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, (S_IRUSR | S_IWUSR));
         if (fd < 0) { return kWrite; }
-        std::vector<unsigned char> buf(1 << 16);
+        std::vector<unsigned char> buf(1U << 16);
         uint64_t left = size;
         int32_t rc = kOk;
         while (left > 0 && rc == kOk) {
@@ -566,7 +566,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
         const int32_t fd = openat(root, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
                         static_cast<mode_t>((strtoull(std::string(reinterpret_cast<const char*>(h) + 40, 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO))));
         if (fd < 0) { rc = kWrite; break; }
-        std::vector<unsigned char> buf(1 << 16);
+        std::vector<unsigned char> buf(1U << 16);
         uint64_t left = body;
         while (left > 0 && rc == kOk) {
             const size_t want = left < buf.size() ? static_cast<size_t>(left) : buf.size();

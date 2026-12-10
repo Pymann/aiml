@@ -63,7 +63,7 @@ uint32_t decode(const char* s, size_t len, size_t pos, size_t& n) {
     if (b < 0x80) { return b; }
     int32_t extra = (b >= 0xF8) ? 0 : (b >= 0xF0) ? 3 : (b >= 0xE0) ? 2 : (b >= 0xC0) ? 1 : 0;
     if (extra == 0) { return b; }                 // a stray continuation byte
-    uint32_t cp = b & (0x3F >> extra);
+    uint32_t cp = static_cast<uint32_t>(b) & (0x3FU >> extra);
     for (int32_t i = 1; i <= extra; ++i) {
         if (pos + i >= len) { return b; }
         unsigned char nb = static_cast<unsigned char>(s[pos + i]);

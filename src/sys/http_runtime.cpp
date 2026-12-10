@@ -707,7 +707,7 @@ struct ClientBody {
 static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink) {
     const char* const te = aiml_http_map_get(headers, "transfer-encoding");
     const char* const cl = aiml_http_map_get(headers, "content-length");
-    std::vector<char> buf(1 << 16);
+    std::vector<char> buf(1U << 16);
     if (te != nullptr && str_tolower(te).find("chunked") != std::string::npos) {
         char line[1024]{};
         while (true) {
@@ -799,7 +799,7 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     if (body_fp == nullptr && body_len > 0) { req += rq.body_str; }
     bool sent = send_all_fd(c.fd, c.ssl, req.c_str(), static_cast<int>(req.size())) >= 0;
     if (body_fp != nullptr) {
-        std::vector<char> chunk(1 << 20);
+        std::vector<char> chunk(1U << 20);
         while (sent) {
             const size_t got = std::fread(chunk.data(), 1, chunk.size(), body_fp);
             if (got > 0) { sent = send_all_fd(c.fd, c.ssl, chunk.data(), static_cast<int>(got)) >= 0; }
