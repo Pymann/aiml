@@ -718,7 +718,7 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
                 return true;
             }
             while (size > 0) {
-                const int32_t want = static_cast<int>(std::min<long long>(size, (long long)buf.size()));
+                const int32_t want = static_cast<int>(std::min<long long>(size, static_cast<long long>(buf.size())));
                 const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
                 if (got > 0) {
                     if (!sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
@@ -733,7 +733,7 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
     if (cl != nullptr) {
         long long left = strtoll(cl, nullptr, 10);
         while (left > 0) {
-            const int32_t want = static_cast<int>(std::min<long long>(left, (long long)buf.size()));
+            const int32_t want = static_cast<int>(std::min<long long>(left, static_cast<long long>(buf.size())));
             const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
             if (got > 0) {
                 if (!sink.put(buf.data(), static_cast<size_t>(got))) { return false; }

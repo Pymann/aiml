@@ -30,7 +30,9 @@ void  aiml_math_vec2_lerp    (const AimlVec2* a, const AimlVec2* b, float32_t t,
     o->x=a->x+(b->x-a->x)*t; o->y=a->y+(b->y-a->y)*t;
 }
 float32_t aiml_math_vec2_distance(const AimlVec2* a, const AimlVec2* b) {
-    const float32_t dx=a->x-b->x, dy=a->y-b->y; return sqrtf(dx*dx+dy*dy);
+    const float32_t dx=a->x-b->x;
+    const float32_t dy=a->y-b->y;
+    return sqrtf(dx*dx+dy*dy);
 }
 float32_t aiml_math_vec2_angle   (const AimlVec2* a) { return atan2f(a->y, a->x); }
 void  aiml_math_vec2_perp    (const AimlVec2* a, AimlVec2* o) { o->x=-a->y; o->y=a->x; }
@@ -75,7 +77,10 @@ void  aiml_math_vec3_lerp     (const AimlVec3* a, const AimlVec3* b, float32_t t
     o->x=a->x+(b->x-a->x)*t; o->y=a->y+(b->y-a->y)*t; o->z=a->z+(b->z-a->z)*t; o->_w=0;
 }
 float32_t aiml_math_vec3_distance (const AimlVec3* a, const AimlVec3* b) {
-    const float32_t dx=a->x-b->x, dy=a->y-b->y, dz=a->z-b->z; return sqrtf(dx*dx+dy*dy+dz*dz);
+    const float32_t dx=a->x-b->x;
+    const float32_t dy=a->y-b->y;
+    const float32_t dz=a->z-b->z;
+    return sqrtf(dx*dx+dy*dy+dz*dz);
 }
 void  aiml_math_vec3_reflect  (const AimlVec3* v, const AimlVec3* n, AimlVec3* o) {
     const float32_t d = 2.0F * aiml_math_vec3_dot(v, n);

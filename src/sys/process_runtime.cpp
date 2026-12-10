@@ -451,9 +451,11 @@ extern "C" void* aiml_process_spawn(void* argvList, const char* cwd, void* env, 
     }
     bool has_env = false;
     std::vector<std::string> envv = env_strings(env, has_env);
-    std::string cwd_s = cwd != nullptr ? cwd : "", in_s = stdin_path != nullptr ? stdin_path : "",
-                out_s = stdout_path != nullptr ? stdout_path : "",
-                err_s = stderr_path != nullptr ? stderr_path : "", st_s = status_file != nullptr ? status_file : "";
+    std::string cwd_s = cwd != nullptr ? cwd : "";
+    std::string in_s = stdin_path != nullptr ? stdin_path : "";
+    std::string out_s = stdout_path != nullptr ? stdout_path : "";
+    std::string err_s = stderr_path != nullptr ? stderr_path : "";
+    std::string st_s = status_file != nullptr ? status_file : "";
     ProcessHandle* const h = (detach != 0)
         ? spawn_detached(argv, cwd_s, envv, has_env, timeout, out_s, err_s, st_s)
         : spawn_attached(argv, cwd_s, envv, has_env, timeout, capture != 0, in_s, out_s, err_s);

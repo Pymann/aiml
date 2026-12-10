@@ -5526,7 +5526,8 @@ void registerBuiltins(CompilerContext& ctx) {
                 // "fn(<argtypes>) -> <return>", whitespace does not count.
                 std::string sig;
                 for (char ch : sigLit->value) { if (ch != ' ' && ch != '\t') { sig += ch; } }
-                size_t open_at = sig.find('('), close_at = sig.find(')');
+                size_t open_at = sig.find('(');
+                size_t close_at = sig.find(')');
                 size_t arrow_at = sig.find("->");
                 if (sig.compare(0, 3, "fn(") != 0 || close_at == std::string::npos ||
                     arrow_at == std::string::npos || arrow_at < close_at) {
