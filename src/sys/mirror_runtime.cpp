@@ -1095,6 +1095,8 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
         }
         else if (peer->transport.ws_ptr != nullptr) {
             static_cast<void>(aiml_ws_close(peer->transport.ws_ptr));
+        } else {
+            // no other case
         }   /* WS/WSS: full close (socket+SSL+object) — was leaked */
         s->peers.erase(std::remove(s->peers.begin(), s->peers.end(), peer), s->peers.end());
         delete peer;
@@ -2070,6 +2072,8 @@ static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* 
             }
             else if (m->target == 3) {   /* others: everyone except the caller */
                 rpc_send_object_call(s, net_id, method.c_str(), 1, f.blob, f.blob_len, sender);
+            } else {
+                // no other case
             }
         }
         rpc_execute(reg, m, f.blob, f.blob_len);

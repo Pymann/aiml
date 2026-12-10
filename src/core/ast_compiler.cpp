@@ -2029,6 +2029,8 @@ void Compiler::compile(Program* prog) {
             } else if (ctx.classes.count(tn) != 0 && !ctx.classes[tn].isBuiltin &&
                        ctx.classes[tn].type != nullptr) {
                 initClassContainerMembers(gv, tn);
+            } else {
+                // no other case
             }
         }
 
@@ -2229,6 +2231,8 @@ void Compiler::compile(Program* prog) {
             } else if (ctx.classes.count(tn) != 0 && !ctx.classes[tn].isBuiltin &&
                        ctx.classes[tn].type != nullptr) {
                 initClassContainerMembers(gv, tn);
+            } else {
+                // no other case
             }
         }
 
@@ -3898,6 +3902,7 @@ void Compiler::checkClassGroups(Program* prog) {
             else if (!instNames.insert(inst.instanceName).second)
                 LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name +
                           "': duplicate instance name '" + inst.instanceName + "'.");
+            else { /* no other case */ }
             if (inst.className.empty())
                 LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': instance '" +
                           inst.instanceName + "' is missing `class:`.");
@@ -3905,6 +3910,7 @@ void Compiler::checkClassGroups(Program* prog) {
                      ctx.classes.count(ctx.qualify(inst.className)) == 0)
                 LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': instance '" +
                           inst.instanceName + "' names unknown class '" + inst.className + "'.");
+            else { /* no other case */ }
         }
 
         // subgroups: member name unique (shares the container namespace with
@@ -3937,6 +3943,7 @@ void Compiler::checkClassGroups(Program* prog) {
             else if (instNames.count(p.first) != 0 || !portNames.insert(p.first).second)
                 LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': port '" + p.first +
                           "' clashes with an instance/subgroup/port of the same name.");
+            else { /* no other case */ }
             if (!p.second.empty() && ctx.classes.count(p.second) == 0 &&
                 ctx.classes.count(ctx.qualify(p.second)) == 0)
                 LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': port '" + p.first +
@@ -3988,6 +3995,7 @@ void Compiler::checkClassGroups(Program* prog) {
                         LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': subgroup '" + sg.first +
                                   "' binds port '" + b.first + "' (needs '" + portClass + "') to '" +
                                   b.second + "' of incompatible class '" + bc + "'.");
+                    else { /* no other case */ }
                     if (portExists && !bound.insert(b.first).second)
                         LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': subgroup '" + sg.first +
                                   "' binds port '" + b.first + "' more than once.");
@@ -4026,6 +4034,7 @@ void Compiler::checkClassGroups(Program* prog) {
                     else if (instNames.count(tpart) == 0 && portNames.count(tpart) == 0)
                         LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': instance '" +
                                   inst.instanceName + "' sees unknown instance '" + tpart + "'.");
+                    else { /* no other case */ }
                     continue;
                 }
                 // Cross-group `subgroup.instance` — must resolve to an EXPORTED
@@ -4054,6 +4063,7 @@ void Compiler::checkClassGroups(Program* prog) {
                     LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': sees '" + s +
                               "' — '" + tgt + "' is not exported by group '" + sgType +
                               "' (spec/58 §6).");
+                else { /* no other case */ }
             }
             std::set<std::string> baseMethods;
             std::set<std::string> visited;
@@ -6180,6 +6190,7 @@ void Compiler::registerTypeDecl(Node* node) {
                         LOG_ERROR(ctx.fmtLoc(casc->sourceNode, casc->sourceLine, casc->sourceColumn) + "cascade '" + casName + "': node '" + n.name + "' id " +
                                   std::to_string(n.id) + " != " + casc->opcode + "." + n.name +
                                   " (" + std::to_string(mit->second) + ").");
+                    else { /* no other case */ }
                 } else {
                     // No other case.
                 }

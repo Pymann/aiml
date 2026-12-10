@@ -1007,6 +1007,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                          LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "free of a non-heap value '" + fv->name +
                              "' of type '" + tn + "': only a ptr<T> new-box is released with free (§10). "
                              "Stack values are released automatically at scope exit.");
+                     else { /* no other case */ }
                  }
              }
          }

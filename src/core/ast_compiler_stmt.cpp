@@ -1783,6 +1783,7 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + "illegal ref<T> → shared<T> assignment ('"
                         + decl->varName + "' <- '" + sv->name + "'): a borrow does not own, so it cannot "
                         "become a co-owner (§6.2/§10).");
+                else { /* no other case */ }
             }
         }
     }
