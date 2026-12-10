@@ -1320,6 +1320,8 @@ void aiml_mirror_session_close(void* session) {
             }
             else if (peer->transport.ws_ptr != nullptr) {
                 static_cast<void>(aiml_ws_close(peer->transport.ws_ptr));
+            } else {
+                // no other case
             }
             delete peer;
         }
@@ -1331,6 +1333,8 @@ void aiml_mirror_session_close(void* session) {
             }
             else if (s->listener.ws_ptr != nullptr) {
                 static_cast<void>(aiml_ws_close(s->listener.ws_ptr));
+            } else {
+                // no other case
             }
         }
         /* Drop all registrations (the objects themselves stay with their owners) */

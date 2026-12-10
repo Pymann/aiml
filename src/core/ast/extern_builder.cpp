@@ -195,7 +195,7 @@ bool ExternBuilder::OnScalar(const std::string& value, const std::string& tag) {
             defExpectKey  = false;
         } else {
             if (defCurrentKey == "name")        { currentFunc.name       = value; }
-            else if (defCurrentKey == "return") { currentFunc.returnType = value; }
+            else if (defCurrentKey == "return") { currentFunc.returnType = value; } else { /* no other case */ }
             defCurrentKey = "";
             defExpectKey  = true;
         }

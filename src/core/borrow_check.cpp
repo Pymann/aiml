@@ -234,7 +234,7 @@ struct BorrowChecker {
                  || d->typeName.rfind("buffer<", 0) == 0) && d->typeName.back() == '>') {
                 containerType[d->varName] = d->typeName;
             }
-            else if (d->typeName == "buffer") { containerType[d->varName] = d->typeName; }
+            else if (d->typeName == "buffer") { containerType[d->varName] = d->typeName; } else { /* no other case */ }
             return;
         }
         if (auto* const set = dynamic_cast<const SetStmt*>(s); set != nullptr) {

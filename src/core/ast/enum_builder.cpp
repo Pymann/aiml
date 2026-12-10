@@ -122,6 +122,8 @@ bool EnumBuilder::OnScalar(const std::string& value, const std::string& tag) {
                 fullValueName = value;
             } else if (fullValueKey == "label") {
                 fullValueLabel = value;
+            } else {
+                // no other case
             }
             fullValueKey.clear();
         } else if (!activeValueName.empty()) {
@@ -130,9 +132,11 @@ bool EnumBuilder::OnScalar(const std::string& value, const std::string& tag) {
         } else {
             enumNode->values.push_back({value, -1});
         }
+    } else {
+        // no other case
     }
     if (!insideValues) { expectingKey = true; }
-    else if (inFullValueMap) { expectingKey = true; }
+    else if (inFullValueMap) { expectingKey = true; } else { /* no other case */ }
     return true;
 }
 bool EnumBuilder::OnSequenceStart() {

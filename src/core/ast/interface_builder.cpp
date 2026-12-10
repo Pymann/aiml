@@ -45,7 +45,7 @@ bool InterfaceBuilder::OnScalar(const std::string& value, const std::string& tag
         if (methodDepth == 1) {
             // Outer [name, ret, args] — first two scalars.
             if (currentMethod.name.empty()) { currentMethod.name = value; }
-            else if (currentMethod.returnType.empty()) { currentMethod.returnType = value; }
+            else if (currentMethod.returnType.empty()) { currentMethod.returnType = value; } else { /* no other case */ }
         } else if (methodDepth == 3) {
             // Inner [argName, argType] sub-sequence.
             if (!curArgGotName) {
@@ -54,6 +54,8 @@ bool InterfaceBuilder::OnScalar(const std::string& value, const std::string& tag
             } else {
                 currentArg.second = value;
             }
+        } else {
+            // no other case
         }
         // methodDepth == 2 → args sub-sequence container, scalars there ignored
     } else if (currentKey == "level") {   // spec/65 F65-19
@@ -63,6 +65,8 @@ bool InterfaceBuilder::OnScalar(const std::string& value, const std::string& tag
         }
     } else if (currentKey == "name") {
         interfaceNode->name = value;
+    } else {
+        // no other case
     }
     if (!insideMethods) { expectingKey = true; }
     return true;
@@ -81,8 +85,12 @@ bool InterfaceBuilder::OnSequenceStart() {
             currentArg = {};
             curArgGotName = false;
             curArgLifetime = "scope";
+        } else {
+            // no other case
         }
         // depth == 2: args sub-sequence container
+    } else {
+        // no other case
     }
     return true;
 }
@@ -104,6 +112,8 @@ bool InterfaceBuilder::OnSequenceEnd() {
         // End of outer methods array
         insideMethods = false;
         expectingKey = true;
+    } else {
+        // no other case
     }
     return true;
 }

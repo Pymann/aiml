@@ -92,7 +92,7 @@ static FnTypeInfo parseFnType(const std::string& typeName) {
     for (int32_t i = 0; i < static_cast<int>(inner.size()); ++i) {
         if      (inner[i] == '<') { ++depth; }
         else if (inner[i] == '>') { --depth; }
-        else if (inner[i] == ':' && depth == 0) { retSep = i; }
+        else if (inner[i] == ':' && depth == 0) { retSep = i; } else { /* no other case */ }
     }
 
     std::string paramStr = (retSep >= 0) ? inner.substr(0, retSep) : inner;
@@ -152,7 +152,7 @@ Compiler::ResolvedCallSignature Compiler::resolveCallSignature(const std::string
     std::string root = name.substr(0, dot);
     std::string type;
     if (root == "<" || root == "this") { type = ctx.currentClassKey(); }
-    else if (auto* const sym = resolveVariable(root); sym != nullptr) { type = sym->typeName; }
+    else if (auto* const sym = resolveVariable(root); sym != nullptr) { type = sym->typeName; } else { /* no other case */ }
     if (dot == std::string::npos) {
         if (type.rfind("fn<", 0) == 0 && type.back() == '>') {
             auto fn = parseFnType(type);
@@ -239,7 +239,7 @@ std::string Compiler::dottedPathType(const std::string& name) {
     std::string root = name.substr(0, dot);
     std::string type;
     if (root == "<" || root == "this") { type = ctx.currentClassKey(); }
-    else if (auto* const symbol = resolveVariable(root); symbol != nullptr) { type = symbol->typeName; }
+    else if (auto* const symbol = resolveVariable(root); symbol != nullptr) { type = symbol->typeName; } else { /* no other case */ }
     while (dot != std::string::npos) {
         const size_t next = name.find('.', dot + 1);
         std::string field = name.substr(dot + 1, next - dot - 1);
@@ -569,6 +569,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         }
                         else if (auto* const var = dynamic_cast<AIML::AST::VariableExpr*>(u->operand.get()); var != nullptr) {
                             val = var->name;
+                        } else {
+                            // no other case
                         }
                         if (!val.empty()) { applyDbOpt(u->op, val); }
                     }
@@ -682,6 +684,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     }
                 } else if (auto* const u = dynamic_cast<AIML::AST::UnaryExpr*>(call->args[i].get()); u != nullptr) {
                     if (kExeOpts.count(u->op) != 0) { applyExeOpt(u->op, u->operand.get(), ""); }
+                } else {
+                    // no other case
                 }
             }
             if (ctx.exeOpts.model == nullptr && ctx.exeOpts.capture && ctx.exeOpts.detach)
@@ -1880,6 +1884,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 }
                 else if (elemTy->isIntegerTy() && v->getType()->isIntegerTy()) {
                     v = ctx.builder.CreateZExtOrTrunc(v, elemTy, "int_cast");
+                } else {
+                    // no other case
                 }
             }
             llvm::Type* const useTy = (elemTy != nullptr) ? elemTy : v->getType();
@@ -2435,6 +2441,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                              }
                          }
                      }
+                 } else {
+                     // no other case
                  }
                  if (!why.empty()) {
                      std::string inner = listElemName.substr(4, listElemName.size() - 5);
@@ -2542,6 +2550,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                              || ctx.ownsReturnMatches(sn, listElemName)) {
                              moveOwned = true;
                          }
+                     } else {
+                         // no other case
                      }
                      if (!moveOwned) {
                          // Source address for the deep-copy: pushVal is either already an element
@@ -2677,6 +2687,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  }
                  else if (vt->isIntegerTy() && llvmListElemType->isIntegerTy()) {
                      pushVal = ctx.builder.CreateSExtOrTrunc(pushVal, llvmListElemType, "push_icast");
+                 } else {
+                     // no other case
                  }
              }
              ListImpl::push(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), pushVal);
@@ -3181,6 +3193,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              }
              else if (methodName == "size" || methodName == "length" || methodName == "count") {
                  hint = " — the length is the property `" + className + ".len` (spec/10 §1)";
+             } else {
+                 // no other case
              }
              LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "Unknown list method: " + methodName +
                        " on " + className + hint);
@@ -3430,7 +3444,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      dflt = dflt->getType()->isFloatingPointTy() ? ctx.builder.CreateFPCast(dflt, got->getType())
                                                                  : ctx.builder.CreateSIToFP(dflt, got->getType());
                  }
-                 else if (dflt->getType()->isIntegerTy()) { dflt = ctx.builder.CreateSExtOrTrunc(dflt, got->getType()); }
+                 else if (dflt->getType()->isIntegerTy()) { dflt = ctx.builder.CreateSExtOrTrunc(dflt, got->getType()); } else { /* no other case */ }
              }
              return ctx.ir_gen->wrap(ctx.builder.CreateSelect(MapImpl::contains(ctx, mp, keyVal, mapStructTy),
                                                               got, dflt, "map_get_or"));
@@ -4106,6 +4120,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             }
                         }
                     }
+                } else {
+                    // no other case
                 }
             }
             if (bufAlloca == nullptr) {
@@ -4165,6 +4181,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             }
                         }
                     }
+                } else {
+                    // no other case
                 }
             }
             if (bufAlloca == nullptr) {

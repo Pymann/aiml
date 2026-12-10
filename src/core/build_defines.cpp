@@ -669,6 +669,8 @@ void foldConstantIfs(Program* prog) {
                 if (auto* const f = dynamic_cast<FunctionDecl*>(n.get()); f != nullptr) { foldBlock(f->body.get(), tab); }
                 else if (auto* const c = dynamic_cast<ClassDecl*>(n.get()); c != nullptr) {
                     for (auto& m : c->methods) { foldBlock(m->body.get(), tab); }
+                } else {
+                    // no other case
                 }
             }
         }

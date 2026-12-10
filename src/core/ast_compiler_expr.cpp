@@ -87,6 +87,8 @@ IRValue* Compiler::visitListLiteralValue(BufferLiteralExpr* lit) {
                 }
                 else if (elemTy->isFloatingPointTy() && vt->isFloatingPointTy() && vt != elemTy) {
                     val = ctx.builder.CreateFPCast(val, elemTy, "litarg_v");
+                } else {
+                    // no other case
                 }
                 ListImpl::push(ctx, handle, val);
             }
