@@ -14,7 +14,7 @@
 
 namespace {
 
-struct BufHeader { int32_t size, cap, rIdx, wIdx; char* data; };
+struct BufHeader { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
 
 int32_t sextet(unsigned char c, bool url) {
     if (c >= 'A' && c <= 'Z') { return c - 'A'; }

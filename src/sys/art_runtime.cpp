@@ -28,7 +28,7 @@
 // Layout mirrors AimlImgBuf in img_runtime.cpp and the buffer runtime: the AIML
 // `buffer` type is {size, cap, rIdx, wIdx, data}.
 namespace {
-struct AimlArtBuf { int32_t size, cap, rIdx, wIdx; char* data; };
+struct AimlArtBuf { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
 
 // Layout mirrors AimlGLTexture in gl_runtime.cpp (first three fields).
 struct AimlArtTex { uint32_t id; int32_t width; int32_t height; };

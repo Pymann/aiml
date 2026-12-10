@@ -1199,7 +1199,7 @@ namespace AIML {
     // there): { i8* method, i32 net_id, i32 arg, i32 arg_kind, i8* arg_blob, i32 arg_blob_len,
     //           i32 peer_id, i32 kind, i64 request_id }.  Natural alignment on both 64-bit and wasm32.
 // spec/44_5 §7.1: per class, its rpc methods after synthesis (method, args model, receive thunk).
-    struct RpcMethodEntry { std::string method, argsModel, thunk; std::vector<std::pair<std::string, std::string>> params; };
+    struct RpcMethodEntry { std::string method; std::string argsModel; std::string thunk; std::vector<std::pair<std::string, std::string>> params; };
     std::map<std::string, std::vector<RpcMethodEntry>> rpcMethodsByClass;
         llvm::StructType* rpcEventType() {
         if (auto* const t = llvm::StructType::getTypeByName(context, "rpc_event")) { return t; }

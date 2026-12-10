@@ -1619,7 +1619,7 @@ extern "C" void aiml_http_resp_write(void* resp_ptr, const char* chunk) {
 
 extern "C" void aiml_http_resp_write_bytes(void* resp_ptr, void* buf) {
     // buf = AimlBuffer*: { i32 size, i32 cap, i32 rIdx, i32 wIdx, char* data }
-    struct AimlBuf { int32_t sz, cap, rIdx, wIdx; char* data; };
+    struct AimlBuf { int32_t sz; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
     AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp_ptr);
     AimlBuf* const b = static_cast<AimlBuf*>(buf);
     if (r == nullptr || b == nullptr || r->conn_fd < 0) { return; }
@@ -2855,7 +2855,7 @@ extern "C" char* aiml_http_req_body(void* req) {
 // The caller copies the header by value and frees it; `data` is owned by the
 // resulting AIML buffer<u8>. An empty body yields a zero-length buffer.
 extern "C" void* aiml_http_req_body_bytes(void* req) {
-    struct AimlBuf { int32_t sz, cap, rIdx, wIdx; char* data; };
+    struct AimlBuf { int32_t sz; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
     AimlHttpRequest* const r = static_cast<AimlHttpRequest*>(req);
     int64_t len = (r != nullptr && r->body != nullptr) ? r->body_len : 0;
     // Spooled body: load the file (the caller asked for bytes in memory).

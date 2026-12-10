@@ -256,7 +256,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         struct mallinfo2 mi = mallinfo2();
         intptr_t rss_kb = 0;
         FILE* const sf = fopen("/proc/self/statm", "r");
-        if (sf != nullptr) { intptr_t tot = 0, res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(fclose(sf)); }
+        if (sf != nullptr) { intptr_t tot = 0; intptr_t res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(fclose(sf)); }
         snprintf(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
                  static_cast<size_t>(mi.uordblks), static_cast<size_t>(mi.arena), static_cast<size_t>(mi.hblkhd), static_cast<size_t>(mi.fordblks), rss_kb);

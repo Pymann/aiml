@@ -788,7 +788,7 @@ static inline void get_actual_pos(const AimlPrefabInstance* inst,
         ax = inst->x;
         ay = inst->y;
     } else {
-        float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy);
+        float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy);
         ax = inst->x * rsx;
         ay = inst->y * rsy;
     }
@@ -2818,7 +2818,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                         if (arc_r < 0.0F) { arc_r = 0.0F; }
                         int32_t   corner_n = static_cast<int>(ceilf((pi_f * 0.5F * (arc_r + fbs * 0.5F)) / fbs));
                         if (corner_n < 3) { corner_n = 3; }
-                        struct Corner { float32_t ax, ay, base_theta, base_deg; };
+                        struct Corner { float32_t ax; float32_t ay; float32_t base_theta; float32_t base_deg; };
                         /* Order: top-left, top-right, bottom-right, bottom-left.
                          * base_theta = angle of the FIRST tile from arc center;
                          * base_deg   = tile rotation at that position (the tile at
@@ -3994,7 +3994,7 @@ static std::vector<PendingPrefab> g_pending_prefabs;
  * here and flushed once the GL context + scene exist. (Definition lives
  * here so aiml_prefab_scene_init can iterate them; the register helper is
  * defined later, after the JSON-parsing utilities.) */
-struct PendingMaterial { std::string name, shader_path, uniforms_json; };
+struct PendingMaterial { std::string name; std::string shader_path; std::string uniforms_json; };
 static std::vector<PendingMaterial> g_pending_materials;
 
 static void register_prefab_def(const char* name, float32_t width, float32_t height,
@@ -5732,7 +5732,7 @@ namespace {
 static void inst_world_transform(AimlPrefabInstance* in,
                                  float32_t& wx, float32_t& wy,
                                  float32_t& sx, float32_t& sy) {
-    float32_t lx{}, ly{}; get_actual_pos(in, lx, ly);
+    float32_t lx{}; float32_t ly{}; get_actual_pos(in, lx, ly);
     sx = in->scale_x;
     sy = in->scale_y;
     /* rel_scale only at top-level.  For nested instances the parent's psx
@@ -5741,7 +5741,7 @@ static void inst_world_transform(AimlPrefabInstance* in,
      * appear to "hover" from far away.  Mirrors the render_instance /
      * get_actual_pos policy. */
     if (in->parent == nullptr) {
-        float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy;
+        float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy;
     }
     if (in->parent != nullptr) {
         float32_t pwx{};
@@ -5775,7 +5775,7 @@ static void inst_bounds(AimlPrefabInstance* in,
  * the `distributed` anchor mode). */
 static void connector_anchor_point(AimlPrefabInstance* in, float32_t tx, float32_t ty,
                                    int32_t idx, int32_t cnt, float32_t& px, float32_t& py) {
-    float32_t x{}, y{}, w{}, h{}; inst_bounds(in, x, y, w, h);
+    float32_t x{}; float32_t y{}; float32_t w{}; float32_t h{}; inst_bounds(in, x, y, w, h);
     const float32_t cx = x + w * 0.5F;
     const float32_t cy = y + h * 0.5F;
     if (in->connector_anchor == 0) {           /* center */
@@ -5931,8 +5931,8 @@ static void render_one_connector(AimlConnector* c) {
         int32_t mt=0;
         connector_count_for(c->from, tf, mf, c);
         connector_count_for(c->to,   tt, mt, c);
-        float32_t fbx{}, fby{}, fbw{}, fbh{}; inst_bounds(c->from, fbx, fby, fbw, fbh);
-        float32_t tbx{}, tby{}, tbw{}, tbh{}; inst_bounds(c->to,   tbx, tby, tbw, tbh);
+        float32_t fbx{}; float32_t fby{}; float32_t fbw{}; float32_t fbh{}; inst_bounds(c->from, fbx, fby, fbw, fbh);
+        float32_t tbx{}; float32_t tby{}; float32_t tbw{}; float32_t tbh{}; inst_bounds(c->to,   tbx, tby, tbw, tbh);
         const float32_t fcx = fbx + fbw*0.5F;
         const float32_t fcy = fby + fbh*0.5F;
         const float32_t tcx = tbx + tbw*0.5F;
@@ -6171,7 +6171,7 @@ static void render_dropdown_popups(void) {
                 float32_t popup_w{};
                 float32_t popup_h{};
                 compute_popup_rect(bx, by, bw, bh, n_opts, popup_x, popup_y, popup_w, popup_h);
-                float32_t sx = 1.0F; { float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; }
+                float32_t sx = 1.0F; { float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; }
                 /* Popup-Hintergrund */
                 {
                     DrawBatch bg;
@@ -6294,7 +6294,7 @@ void* aiml_prefab_hit_test(float32_t mx, float32_t my) {
         get_actual_pos(inst, ax, ay);
         float32_t sx = inst->scale_x;
         float32_t sy = inst->scale_y;
-        { float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
+        { float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
         const float32_t w = inst->def->width * sx;
         const float32_t h = inst->def->height * sy;
         if (mx >= ax && mx <= ax + w &&
@@ -6412,7 +6412,7 @@ static int32_t modal_block_z(float32_t mx, float32_t my, bool& found) {
             get_actual_pos(inst, ax, ay);
             float32_t sx = inst->scale_x;
             float32_t sy = inst->scale_y;
-            { float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
+            { float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy); sx *= rsx; sy *= rsy; }
             const float32_t w = inst->def->width * sx;
             const float32_t h = inst->def->height * sy;
             if (mx < ax || mx > ax + w || my < ay || my > ay + h) { continue; }
@@ -7584,7 +7584,7 @@ void aiml_prefab_update_hover(float32_t mx, float32_t my) {
             }
             /* Scrollbar-Drag: bbox rechts im Popup.  Start on press,
              * follow while held, release stops. */
-            float32_t sx2 = 1.0F; { float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy); sx2 *= rsx; }
+            float32_t sx2 = 1.0F; { float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy); sx2 *= rsx; }
             const float32_t sb_w = 6.0F * sx2;
             const float32_t sb_x = popup_x + popup_w - sb_w - 2.0F * sx2;
             const float32_t sb_track_y = popup_y + 2.0F * sx2;
@@ -8201,7 +8201,7 @@ static void prefab_drag_follow(float32_t mx, float32_t my) {
             d->x = (tgt_wx - pwx) / psx + d->parent->scroll_x;
             d->y = (tgt_wy - pwy) / psy + d->parent->scroll_y;
         } else {
-            float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy);
+            float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy);
             if (rsx <= 0.0F) { rsx = 1.0F; }
             if (rsy <= 0.0F) { rsy = 1.0F; }
             d->x = tgt_wx / rsx;
@@ -8346,7 +8346,7 @@ void aiml_prefab_update_drag(float32_t mx, float32_t my, int32_t btn_down, int32
             d->x = (tgt_wx - pwx) / psx + d->parent->scroll_x;
             d->y = (tgt_wy - pwy) / psy + d->parent->scroll_y;
         } else {
-            float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy);
+            float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy);
             if (rsx <= 0.0F) { rsx = 1.0F; }
             if (rsy <= 0.0F) { rsy = 1.0F; }
             d->x = tgt_wx / rsx;
@@ -8389,12 +8389,12 @@ void aiml_prefab_cancel_drag(void* p) {
  * exposes the same conversion update_drag/hit_test use internally, so AIML can
  * place things at the cursor (drag-centering, tooltips, context menus …). */
 float32_t aiml_prefab_mouse_design_x(void) {
-    float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy);
+    float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy);
     if (rsx <= 0.0F) { rsx = 1.0F; }
     return aiml_input_mouse_pos_x() / rsx;
 }
 float32_t aiml_prefab_mouse_design_y(void) {
-    float32_t rsx{}, rsy{}; get_rel_scale(rsx, rsy);
+    float32_t rsx{}; float32_t rsy{}; get_rel_scale(rsx, rsy);
     if (rsy <= 0.0F) { rsy = 1.0F; }
     return aiml_input_mouse_pos_y() / rsy;
 }

@@ -357,7 +357,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 // is a group-interface value — reach the export through its accessor.
                 if (receiverExpr[recvSep] == '.') {
                     std::vector<std::string> segs;
-                    { size_t st = 0, dp{}; while ((dp = receiverPath.find('.', st)) != std::string::npos) { segs.push_back(receiverPath.substr(st, dp - st)); st = dp + 1; } segs.push_back(receiverPath.substr(st)); }
+                    { size_t st = 0; size_t dp{}; while ((dp = receiverPath.find('.', st)) != std::string::npos) { segs.push_back(receiverPath.substr(st, dp - st)); st = dp + 1; } segs.push_back(receiverPath.substr(st)); }
                     // Static walk: which segment's value is a group interface?
                     std::string ty = receiverSym->typeName;
                     int32_t giAt = groupInterfaceOf(ty).empty() ? -2 : -1;   // -1 = the base itself
@@ -3221,7 +3221,7 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
          const bool handleVal = ctx.memV3 && ctx.isMemV3ContainerHandle(vName);
          if (handleVal) { vTy = ctx.builder.getInt8Ty()->getPointerTo(); }
          // spec/61 §5.4/§5.5/§5.7: how a stored value is released on replace/remove.
-         llvm::GlobalVariable* relDesc = nullptr; int32_t relN = 0, relKind = 0;
+         llvm::GlobalVariable* relDesc = nullptr; int32_t relN = 0; int32_t relKind = 0;
          bool inlineModelVal = false;
          {
              auto ci = ctx.classes.find(vName);

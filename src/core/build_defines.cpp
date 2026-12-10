@@ -89,7 +89,7 @@ std::string quoteString(const std::string& s) {
     return out + "\"";
 }
 
-struct IntRange { long double lo, hi; };
+struct IntRange { long double lo; long double hi; };
 bool intRange(const std::string& type, IntRange& r) {
     static const std::map<std::string, IntRange> m = {
         {"i8", {-128.0L, 127.0L}},       {"i16", {-32768.0L, 32767.0L}},
