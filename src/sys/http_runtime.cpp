@@ -267,7 +267,6 @@ extern "C" void*    aiml_url_credential(const AimlUrl* u)  { return u != nullptr
 // table makes the caller's incref/drop touch 8 bytes before the block (heap
 // corruption, valgrind "Invalid write"). These helpers build the managed form —
 // same approach as sys.env (mem_runtime.cpp).
-extern "C" void* aiml_map_handle_new(void);
 
 // Fresh map<string:string> handle (rc=1, dense store) copying an AimlHttpMap.
 extern "C" void* aiml_http_map_to_handle(void* src_ptr) {

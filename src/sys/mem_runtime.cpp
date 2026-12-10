@@ -23,7 +23,6 @@ extern "C" {
 // with a DENSE store (keys[0..size)/vals[0..size)) of aiml-managed strings, freed by
 // aiml_map_handle_release → aiml_map_free (aiml_str_decref per entry). Declared here (defined in
 // string_runtime.cpp) so sys.env produces the SAME representation the caller's scope-drop expects.
-extern "C" void* aiml_map_handle_new(void);
 
 // sys.env — build a map<string:string> of all process environment variables.
 // Returns a memV3 map HANDLE (rc=1) with a dense store of aiml-managed string keys/values, so the

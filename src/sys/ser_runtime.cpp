@@ -14,15 +14,8 @@
 #include <unordered_set>
 #include <pthread.h>
 #include "checked_alloc.h"
+#include "hashmap_runtime.h"
 #include <unordered_map>
-
-// spec/61 §5 Option B (memV3): list/map-handle allocators (string_runtime.cpp).
-extern "C" void* aiml_list_handle_new();
-extern "C" void* aiml_map_handle_new();
-extern "C" void* aiml_buffer_handle_new();
-extern "C" void  aiml_list_handle_incref(void*);
-extern "C" void  aiml_map_handle_incref(void*);
-extern "C" void  aiml_buffer_handle_incref(void*);
 
 // spec/61 Class 5: mirror of ChanImpl's __aiml_chan_struct (chan_impl.cpp) — keep in lockstep.
 namespace {
@@ -37,9 +30,6 @@ struct AimlChanBlock {
     int64_t rc;
 };
 }  // namespace
-extern "C" void  aiml_hashmap_retain(void* h);
-extern "C" void  aiml_hashmap_release(void* h);
-extern "C" void* aiml_hashmap_clone(void* h);
 
 extern "C" void aiml_chan_retain(void* ch) {
     if (ch != nullptr) { __atomic_fetch_add(&static_cast<AimlChanBlock*>(ch)->rc, 1, __ATOMIC_RELAXED); }
@@ -380,7 +370,6 @@ static void dec(const uint8_t* blob, int32_t& pos, int32_t end,
 
 static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data);
 }  // namespace
-extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc);  // AIML_TRACE_FRE (string_runtime)
 
 // Diagnostic guard (opt-in via AIML_SER_FRE_GUARD=1): the recursive free (fre) AND encode (enc) walk
 // a value model by its descriptor. If the model's state is corrupt (a garbage container size or a

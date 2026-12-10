@@ -34,7 +34,6 @@
 #include <utility>
 #include <vector>
 
-extern "C" void* aiml_map_handle_new(void);
 
 namespace {
 
