@@ -1,6 +1,7 @@
 #include "hash_runtime.h"
 #include "sha256.h"         // aiml_sha256_hex — shared portable sha256 (native + WASM)
 #include "math_runtime.h"   // aiml_math_random_hex decl (C linkage); impl here (OpenSSL)
+#include <array>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
@@ -163,8 +164,8 @@ static const int32_t kRmdSR[80] = {
     8,5,12,9,12,5,14,6,8,13,6,5,15,13,11,11
 };
 /* Round constants */
-static const uint32_t kRmdKL[5] = {0x00000000U,0x5A827999U,0x6ED9EBA1U,0x8F1BBCDCU,0xA953FD4EU};
-static const uint32_t kRmdKR[5] = {0x50A28BE6U,0x5C4DD124U,0x6D703EF3U,0x7A6D76E9U,0x00000000U};
+static const std::array<uint32_t, 5> kRmdKL = {0x00000000U,0x5A827999U,0x6ED9EBA1U,0x8F1BBCDCU,0xA953FD4EU};
+static const std::array<uint32_t, 5> kRmdKR = {0x50A28BE6U,0x5C4DD124U,0x6D703EF3U,0x7A6D76E9U,0x00000000U};
 
 static inline uint32_t rmd_f(int32_t r, uint32_t x, uint32_t y, uint32_t z) {
     uint32_t ret_val{};
@@ -272,8 +273,8 @@ void* aiml_hash_ripemd160_raw(const char* s) {
 
 /* piln / rotc cycle: starting from lane[1], traces the 24 non-trivial π destinations */
 namespace {
-static const int32_t kKeccakPiln[24] = {10,7,11,17,18,3,5,16,8,21,24,4,15,23,19,13,12,2,20,14,22,9,6,1};
-static const int32_t kKeccakRotc[24] = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,25,43,62,18,39,61,20,44};
+static const std::array<int32_t, 24> kKeccakPiln = {10,7,11,17,18,3,5,16,8,21,24,4,15,23,19,13,12,2,20,14,22,9,6,1};
+static const std::array<int32_t, 24> kKeccakRotc = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,25,43,62,18,39,61,20,44};
 }  // namespace
 
 #define ROL64(x,n) (((x)<<(n))|((x)>>(64-(n))))

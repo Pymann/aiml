@@ -11,6 +11,7 @@
 #include "input_runtime.h"
 #include "engine_runtime.h"     /* aiml_engine_glfw_window, aiml_engine_register_input_update */
 
+#include <array>
 #include <cstring>
 #include <cmath>
 #include <cstdio>
@@ -777,7 +778,7 @@ void aiml_input_update(void) {
 void aiml_input_set_cursor(const char* shape) {
     if (g_input == nullptr || g_input->window == nullptr || shape == nullptr) { return; }
     static GLFWcursor* cache[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-    static const char* names[6] = {"arrow", "text", "crosshair", "hand", "resize_ew", "resize_ns"};
+    static std::array<const char*, 6> names = {"arrow", "text", "crosshair", "hand", "resize_ew", "resize_ns"};
     static const int32_t   codes[6] = {GLFW_ARROW_CURSOR, GLFW_IBEAM_CURSOR, GLFW_CROSSHAIR_CURSOR,
                                    GLFW_HAND_CURSOR, GLFW_HRESIZE_CURSOR, GLFW_VRESIZE_CURSOR};
     static int32_t current = -1;

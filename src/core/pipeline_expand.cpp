@@ -651,7 +651,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
     // a pipeline that runs in the wrong order and reports green while doing so.
     // F62-111: what the rewrite rejects by name.  `outputs` belongs to the step that
     // writes it (F62-168); on a stage it would not say which step that is.
-    static const char* const kUnsupportedStageFields[] = { "outputs" };
+    static const std::array<const char*, 1> kUnsupportedStageFields = { "outputs" };
     static const OldName kOldNames[] = {
         { "runs_on",   "agent",     "" },
         { "label",     "agent",     "" },

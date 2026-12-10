@@ -13,6 +13,7 @@
 #include "src/core/jit_symbol.h"
 #include "src/core/venv.h"
 #include "src/sys/asset_runtime.h"
+#include <array>
 #include <chrono>
 #include <iostream>
 #include <fstream>
@@ -639,7 +640,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     auto behavioralBlock = [&](std::ostringstream& out, const std::string& prefab) {
         auto oit = prefabOwners.find(prefab);
         if (oit == prefabOwners.end()) { return; }   // not held in a class field we could link
-        static const char* order[] = {"create", "content", "gauge", "motion", "visibility", "interaction"};
+        static std::array<const char*, 6> order = {"create", "content", "gauge", "motion", "visibility", "interaction"};
         for (const std::string& key : oit->second) {
             size_t tab = key.find('\t');
             std::string cls = key.substr(0, tab);

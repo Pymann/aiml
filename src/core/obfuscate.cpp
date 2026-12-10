@@ -1,6 +1,7 @@
 // spec/73 §2 — opaque-branch obfuscation.  See obfuscate.h for the contract.
 #include "obfuscate.h"
 
+#include <array>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/BasicBlock.h>
@@ -100,8 +101,8 @@ static llvm::Value* zeroTemplate(llvm::IRBuilder<>& b, std::vector<llvm::Value*>
 static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*>& pool,
                                   std::mt19937_64& rng) {
     static const int32_t col[5][4] = {{0,0,1,1},{0,1,0,1},{0,0,0,1},{0,1,1,1},{0,1,1,0}};
-    static const int32_t R1[5] = { 1, 1,-2, 0,-1};
-    static const int32_t R2[5] = {-1,-1, 1, 1, 0};
+    static const std::array<int32_t, 5> R1 = { 1, 1,-2, 0,-1};
+    static const std::array<int32_t, 5> R2 = {-1,-1, 1, 1, 0};
     intptr_t a = static_cast<intptr_t>((rng() % 9)) - 4;
     const intptr_t be = static_cast<intptr_t>((rng() % 9)) - 4;        // [-4,4]
     if (a == 0 && be == 0) { a = 1; }
