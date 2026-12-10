@@ -247,7 +247,7 @@ extern "C" void aiml_ser_retain(void* obj, const void* nodes, int32_t n_nodes);
 // (index = interface method count) is the concrete class's __free_ (fields + shell); without a
 // vtable / method count the shell is freed shallow.
 namespace {
-static void aiml_free_iface_elem(char* slot, int32_t methodCount) {
+static void aiml_free_iface_elem(const char* slot, int32_t methodCount) {
     void* const obj = aiml::load_unaligned<void*>(slot);
     if (obj == nullptr) { return; }
     void** const vt = aiml::load_unaligned<void**>(&slot[sizeof(void*)]);

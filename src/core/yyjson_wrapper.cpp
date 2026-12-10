@@ -806,7 +806,7 @@ static yyjson_val* jr_map_nth_val(const yyjson_val* obj, int32_t idx) {
     return k != nullptr ? yyjson_obj_iter_get_val(k) : nullptr;
 }
 
-static std::string jr_map_where(aiml_jr_t* r, const char* key, int32_t idx) {
+static std::string jr_map_where(const aiml_jr_t* r, const char* key, int32_t idx) {
     yyjson_val* const k = jr_map_nth_key(jr_map_obj(r, key), idx);
     const char* const name = k != nullptr ? yyjson_get_str(k) : nullptr;
     return jr_join(r, key) + "." + (name != nullptr ? name : "?");

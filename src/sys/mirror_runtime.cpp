@@ -656,7 +656,7 @@ static void remember_sent(AimlMirrorRegistered* reg, char* blob, size_t len) {
 }  // namespace
 
 /* Send the current state to a single peer.  Does NOT update the shadow. */
-static void send_delta_to_peer(AimlMirrorPeer* peer, AimlMirrorRegistered* reg) {
+static void send_delta_to_peer(AimlMirrorPeer* peer, const AimlMirrorRegistered* reg) {
     if (peer != nullptr) {
         std::vector<uint8_t> pkt;
         if (build_delta(reg, pkt, nullptr, nullptr)) { send_delta_bytes(peer, pkt); }

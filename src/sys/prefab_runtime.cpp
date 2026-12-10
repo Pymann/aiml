@@ -5772,7 +5772,7 @@ static void inst_world_transform(const AimlPrefabInstance* in,
 
 /* Resolve an instance's WORLD pixel bounds (top-left + size), accounting for
  * relative positioning, per-axis scale, and the full parent transform chain. */
-static void inst_bounds(AimlPrefabInstance* in,
+static void inst_bounds(const AimlPrefabInstance* in,
                         float32_t& x, float32_t& y, float32_t& w, float32_t& h) {
     float32_t sx{};
     float32_t sy{};
@@ -6124,7 +6124,7 @@ void aiml_prefab_draw_scene(void) {
 }
 
 namespace {
-static void child_screen_bbox(AimlPrefabInstance* inst, const PrefabChild& ch,
+static void child_screen_bbox(const AimlPrefabInstance* inst, const PrefabChild& ch,
                               float32_t& bx, float32_t& by, float32_t& bw, float32_t& bh);
 
 /* Compute the popup rect for a CHILD_DROPDOWN.  Anchored below the box by
@@ -6435,7 +6435,7 @@ static int32_t modal_block_z(float32_t mx, float32_t my, bool& found) {
 }
 
 /* Compute a child's screen-space bbox (post-scale, post-instance-position). */
-static void child_screen_bbox(AimlPrefabInstance* inst, const PrefabChild& ch,
+static void child_screen_bbox(const AimlPrefabInstance* inst, const PrefabChild& ch,
                               float32_t& bx, float32_t& by, float32_t& bw, float32_t& bh)
 {
     /* Walk the parent chain so nested / spawned instances (e.g. container
