@@ -102,7 +102,7 @@ EVP_PKEY* read_key(const char* pem) {
         BIO* const b = mem_in(pem);
         if (b != nullptr) {
             EVP_PKEY* const k = PEM_read_bio_PrivateKey(b, nullptr, nullptr, nullptr);
-            BIO_free(b);
+            static_cast<void>(BIO_free(b));
             ret_val = k;
         }
     }
@@ -115,7 +115,7 @@ X509* read_cert(const char* pem) {
         BIO* const b = mem_in(pem);
         if (b != nullptr) {
             X509* const c = PEM_read_bio_X509(b, nullptr, nullptr, nullptr);
-            BIO_free(b);
+            static_cast<void>(BIO_free(b));
             ret_val = c;
         }
     }
@@ -130,7 +130,7 @@ std::string cert_pem(X509* c) {
     } else {
         std::string out;
         if (PEM_write_bio_X509(b, c) == 1) { out = bio_text(b); }
-        BIO_free(b);
+        static_cast<void>(BIO_free(b));
         ret_val = std::move(out);
     }
     return ret_val;
@@ -144,7 +144,7 @@ std::string key_pem(EVP_PKEY* k) {
     } else {
         std::string out;
         if (PEM_write_bio_PrivateKey(b, k, nullptr, nullptr, 0, nullptr, nullptr) == 1) { out = bio_text(b); }
-        BIO_free(b);
+        static_cast<void>(BIO_free(b));
         ret_val = std::move(out);
     }
     return ret_val;
@@ -346,7 +346,7 @@ extern "C" char* aiml_x509_csr(const char* key, const char* cn) {
         BIO* const b = BIO_new(BIO_s_mem());
         if (b != nullptr) {
             if (PEM_write_bio_X509_REQ(b, req) == 1) { out = bio_text(b); }
-            BIO_free(b);
+            static_cast<void>(BIO_free(b));
         }
     }
     X509_REQ_free(req);
@@ -393,7 +393,7 @@ extern "C" void* aiml_x509_sign_csr(const char* csr, const char* ca_cert, const 
 
     BIO* const b = mem_in(csr);
     X509_REQ* const req = b != nullptr ? PEM_read_bio_X509_REQ(b, nullptr, nullptr, nullptr) : nullptr;
-    BIO_free(b);
+    static_cast<void>(BIO_free(b));
     if (req == nullptr) { return fail("csr is not a PEM certificate request"); }
     EVP_PKEY* const pub = X509_REQ_get_pubkey(req);
     // Proof of possession: the request is signed with the key it carries.

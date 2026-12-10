@@ -173,7 +173,7 @@ private:
 class ZstdInput : public Decoder {
 public:
     explicit ZstdInput(std::unique_ptr<Input> raw) : Decoder(std::move(raw)), d_(ZSTD_createDStream()) {
-        if (d_ != nullptr) { ZSTD_initDStream(d_); }
+        if (d_ != nullptr) { static_cast<void>(ZSTD_initDStream(d_)); }
     }
     ~ZstdInput() override { if (d_ != nullptr) { static_cast<void>(ZSTD_freeDStream(d_)); } }
     long read(unsigned char* buf, size_t n) override {
