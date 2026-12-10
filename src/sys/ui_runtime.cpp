@@ -1381,7 +1381,7 @@ static void draw_widget_rect(float32_t x, float32_t y, float32_t w, float32_t h,
 
 /* Query GL texture dimensions from GL state (AimlGLTexture only stores id) */
 static void style_set_tex(GLuint* tex, int32_t* w, int32_t* h, void* gl_tex) {
-    if (gl_tex == nullptr) { *tex = 0; *w = *h = 0; return; }
+    if (gl_tex == nullptr) { *tex = 0; *w = 0; *h = 0; return; }
     const GLuint id = (static_cast<AimlGLTexture*>(gl_tex))->id;
     *tex = id;
 #ifdef __EMSCRIPTEN__

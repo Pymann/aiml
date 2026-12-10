@@ -395,7 +395,8 @@ void aiml_tensor_seed(int64_t seed) {
 // splitmix64 → the 24 high bits as a float in [0, 1)
 namespace {
 static float32_t tensor_rand_unit(void) {
-    uint64_t z = (g_tensor_rng += 0x9E3779B97F4A7C15ULL);
+    g_tensor_rng += 0x9E3779B97F4A7C15ULL;
+    uint64_t z = g_tensor_rng;
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
     z = z ^ (z >> 31);

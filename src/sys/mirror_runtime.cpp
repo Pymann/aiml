@@ -679,10 +679,12 @@ namespace {
 static int32_t apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob, size_t len) {
     int32_t ret_val{};
     if (reg->obj_ptr == nullptr || reg->obj_size <= 0 || reg->ser_nodes == nullptr || reg->ser_n <= 0) {
-        ret_val = reg->last_decode_error = -1;
+        reg->last_decode_error = -1;
+        ret_val = -1;
     } else {
         if (reg->snapshot_revision == UINT64_MAX) {
-            ret_val = reg->last_decode_error = -1;
+            reg->last_decode_error = -1;
+            ret_val = -1;
         } else {
             const int32_t rc = aiml_ser_decode_delta_tx(reinterpret_cast<const char*>(blob), len, reg->obj_ptr, static_cast<size_t>(reg->obj_size),
                                               reg->ser_nodes, reg->ser_n);
@@ -1557,9 +1559,12 @@ void aiml_mirror_session_register_id_typed(void* session, void* obj, int64_t obj
             s->by_ptr[obj] = existing;
             /* A DELTA that arrived before binding: same rules as a live one (spec/44_5 §10) */
             if (existing->pending_blob != nullptr) {
-                const int32_t rc = existing->pending_format == 2
-                    ? apply_typed_delta(existing, existing->pending_blob, static_cast<size_t>(existing->pending_blob_len))
-                    : (existing->last_decode_error = -2);
+                int32_t rc = -2;
+                if (existing->pending_format == 2) {
+                    rc = apply_typed_delta(existing, existing->pending_blob, static_cast<size_t>(existing->pending_blob_len));
+                } else {
+                    existing->last_decode_error = -2;
+                }
                 if (rc != 0) {
                     fprintf(stderr, "[mirror] initial DELTA rejected net_id=%d rc=%d\n", id, rc);
                 }
