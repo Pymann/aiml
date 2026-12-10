@@ -19,6 +19,7 @@
 #include "sha256.h"
 #include "../core/code_runtime.h"  // aiml_code_id (step key BODY part, spec/62 F62-85), aiml_code_is_pure (F62-103)
 
+#include <array>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -128,7 +129,7 @@ int32_t kill_tree(pid_t root) {
 // is: the order is total, and aggregation happens by choosing the
 // highest rank, not by additive mixing.
 // StepStatus: 0 red, 1 green, 2 blue, 3 yellow, 4 cyan, 5 magenta.
-const int32_t kStatusPrecedence[6] = { 5, 0, 1, 3, 2, 4 };
+const std::array<int32_t, 6> kStatusPrecedence = { 5, 0, 1, 3, 2, 4 };
 
 int32_t status_max(int32_t a, int32_t b) {
     int32_t ret_val{};

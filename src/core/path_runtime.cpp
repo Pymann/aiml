@@ -403,7 +403,7 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
         in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino) {
         static_cast<void>(std::fclose(in)); static_cast<void>(std::fclose(out)); return -1;  // same file via another path
     }
-    std::vector<char> buf(1 << 20);
+    std::vector<char> buf(1U << 20);
     int64_t total = 0;
     bool ok = true;
     while (true) {

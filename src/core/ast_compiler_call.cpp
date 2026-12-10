@@ -14,6 +14,7 @@
 #include "serialize_impl.h"
 #include "../../src/sys/db_runtime.h"
 #include "../../src/sys/arg_dump_runtime.h"   // ARG_* field codes
+#include <array>
 #include <iostream>
 #include <queue>
 #include <set>
@@ -5477,7 +5478,7 @@ IRValue* Compiler::visitSysExecCall(CallExpr* call) {
             return ctx.ir_gen->getInt32(-1);
         }
         llvm::Type* const i32t = ctx.builder.getInt32Ty();
-        static const char* kWhich[] = { "clearance", "create_level", "replace_level" };
+        static std::array<const char*, 3> kWhich = { "clearance", "create_level", "replace_level" };
         llvm::Value* pol[3] = { nullptr, nullptr, nullptr };
         for (size_t i = 1; i < call->args.size(); ++i) {
             IRValue* const v = visitExpression(call->args[i].get());

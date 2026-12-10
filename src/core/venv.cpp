@@ -4,6 +4,7 @@
 #include "../sys/http_runtime.h"
 #include "venv.h"
 
+#include <array>
 #include <dlfcn.h>
 #include <sys/stat.h>
 #include <zlib.h>
@@ -467,7 +468,7 @@ bool writeRecords(const fs::path& file, const Records& r, std::string& err) {
 // of the package, and a venv is a layer: copying `out/` and the caches in
 // would make it bigger than the tool and different on every machine.
 bool skipInPackage(const std::string& name) {
-    static const char* const kSkip[] = {".git", "out", "build", "__aiml_cache", "__exodus_cache"};
+    static const std::array<const char*, 5> kSkip = {".git", "out", "build", "__aiml_cache", "__exodus_cache"};
     bool ret_val{};
     bool ret_found = false;
     for (const char* s : kSkip) {
@@ -2014,7 +2015,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (type == '0') {
             std::ifstream in(e.src, std::ios::binary);
             if (!in) { err = "cannot read " + e.src.string(); return false; }
-            std::vector<char> buf(1 << 20);
+            std::vector<char> buf(1U << 20);
             uint64_t left = size;
             while (left > 0) {
                 const size_t want = static_cast<size_t>(std::min<uint64_t>(left, buf.size()));
@@ -2044,8 +2045,8 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
     z_stream zs;
     std::memset(&zs, 0, sizeof zs);
     if (deflateInit2(&zs, 6, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) { err = "zlib"; return false; }
-    std::vector<char> inBuf(1 << 20);
-    std::vector<char> outBuf(1 << 20);
+    std::vector<char> inBuf(1U << 20);
+    std::vector<char> outBuf(1U << 20);
     int32_t flush = Z_NO_FLUSH;
     do {
         in.read(inBuf.data(), static_cast<std::streamsize>(inBuf.size()));
