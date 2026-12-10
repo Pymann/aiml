@@ -705,7 +705,7 @@ struct ClientBody {
 
 // The body: chunked, Content-Length, or until the server closes.
 // false = it ended early or the sink failed.
-static bool read_body(HttpConn& c, AimlHttpMap* headers, ClientBody& sink) {
+static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink) {
     const char* const te = aiml_http_map_get(headers, "transfer-encoding");
     const char* const cl = aiml_http_map_get(headers, "content-length");
     std::vector<char> buf(1 << 16);

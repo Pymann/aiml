@@ -566,7 +566,7 @@ static void send_register_pkt(AimlMirrorPeer* peer, int32_t net_id, int32_t obj_
     mirror_send(peer, pkt, 14);
 }
 
-static void send_unregister_pkt(AimlMirrorSession* s, int32_t net_id, AimlMirrorPeer* exclude) {
+static void send_unregister_pkt(AimlMirrorSession* s, int32_t net_id, const AimlMirrorPeer* exclude) {
     uint8_t pkt[6]{};
     write_u32_le(pkt, static_cast<uint32_t>(net_id));
     pkt[4] = PKT_UNREGISTER; pkt[5] = 0;
@@ -631,7 +631,7 @@ static std::vector<uint8_t> make_delta_packet(int32_t net_id, uint8_t format, co
 
 /* The current DELTA of a registration: format 2 for typed, raw format 0 for the legacy C API.
  * `blob_out` (typed only) receives the encoded blob for dirty tracking; else it is freed. */
-static bool build_delta(AimlMirrorRegistered* reg, std::vector<uint8_t>& pkt, char** blob_out, size_t* blob_len) {
+static bool build_delta(const AimlMirrorRegistered* reg, std::vector<uint8_t>& pkt, char** blob_out, size_t* blob_len) {
     if (reg == nullptr || reg->obj_ptr == nullptr) { return false; }
     if (reg->ser_nodes != nullptr) {
         size_t len = 0;

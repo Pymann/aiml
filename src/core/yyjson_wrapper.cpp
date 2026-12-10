@@ -52,12 +52,12 @@ static void jw_pop(aiml_jw_t* w) {
 }
 
 // Add a key-value pair to the current object on the stack
-static void jw_add_kv(aiml_jw_t* w, const char* key, yyjson_mut_val* val) {
+static void jw_add_kv(const aiml_jw_t* w, const char* key, yyjson_mut_val* val) {
     static_cast<void>(yyjson_mut_obj_add(jw_cur(w), yyjson_mut_str(w->doc, key), val));
 }
 
 // Append a value to the current array on the stack
-static void jw_arr_append(aiml_jw_t* w, yyjson_mut_val* val) {
+static void jw_arr_append(const aiml_jw_t* w, yyjson_mut_val* val) {
     static_cast<void>(yyjson_mut_arr_append(jw_cur(w), val));
 }
 
@@ -487,7 +487,7 @@ static std::string jr_index(const std::string& base, int32_t idx) {
     return (base.empty() ? std::string("$") : base) + "[" + std::to_string(idx) + "]";
 }
 
-static void jr_type_error(const std::string& where, const char* expected, yyjson_val* got) {
+static void jr_type_error(const std::string& where, const char* expected, const yyjson_val* got) {
     jr_error((where.empty() ? std::string("$") : where) + ": expected " + expected + ", got " + jr_kind(got));
 }
 
@@ -671,7 +671,7 @@ char*   aiml_jr_str(void* rv, const char* key)  { return aiml_jr_strd(rv, key, "
 
 // ── Array reads ───────────────────────────────────────────────────────────────
 
-static yyjson_val* jr_arr(aiml_jr_t* r, const char* key) {
+static yyjson_val* jr_arr(const aiml_jr_t* r, const char* key) {
     yyjson_val* const v = jr_get(r, key);
     if (jr_absent(v)) { return nullptr; }
     if (!yyjson_is_arr(v)) { jr_type_error(jr_join(r, key), "an array", v); return nullptr; }
@@ -680,7 +680,7 @@ static yyjson_val* jr_arr(aiml_jr_t* r, const char* key) {
 
 // Element access does not repeat the "not an array" error of jr_arr: the
 // length read (always first) reports it once.
-static yyjson_val* jr_arr_quiet(aiml_jr_t* r, const char* key) {
+static yyjson_val* jr_arr_quiet(const aiml_jr_t* r, const char* key) {
     yyjson_val* const v = jr_get(r, key);
     return (v != nullptr && yyjson_is_arr(v)) ? v : nullptr;
 }
@@ -729,7 +729,7 @@ void* aiml_jr_arr_sub(void* rv, const char* key, int32_t idx) {
 // Maps are stored as JSON objects under a key.
 // We iterate by index using yyjson_obj_iter.
 
-static yyjson_val* jr_map_obj(aiml_jr_t* r, const char* key) {
+static yyjson_val* jr_map_obj(const aiml_jr_t* r, const char* key) {
     yyjson_val* const v = jr_get(r, key);
     return (v != nullptr && yyjson_is_obj(v)) ? v : nullptr;
 }
@@ -753,7 +753,7 @@ static yyjson_val* jr_map_nth_key(const yyjson_val* obj, int32_t idx) {
     return ret_val;
 }
 
-static yyjson_val* jr_map_nth_val(yyjson_val* obj, int32_t idx) {
+static yyjson_val* jr_map_nth_val(const yyjson_val* obj, int32_t idx) {
     yyjson_val* const k = jr_map_nth_key(obj, idx);
     return k != nullptr ? yyjson_obj_iter_get_val(k) : nullptr;
 }

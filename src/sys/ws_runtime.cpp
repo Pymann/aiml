@@ -844,7 +844,7 @@ static void ws_pending_free(WsPending* p) {
 //
 // Opcodes: 0=continuation, 1=text, 2=binary, 8=close, 9=ping, 0xA=pong
 
-static int32_t ws_send_frame(AimlWs* ws, uint8_t opcode,
+static int32_t ws_send_frame(const AimlWs* ws, uint8_t opcode,
                          const char* data, size_t len, bool masked) {
     uint8_t hdr[14]{}; int32_t hl = 0;
     hdr[hl] = 0x80 | opcode; ++hl;          // FIN=1
