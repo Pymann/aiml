@@ -3539,7 +3539,6 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* const i32 = ctx.builder.getInt32Ty();
         llvm::Type* const i64 = ctx.builder.getInt64Ty();
-        llvm::Type* const sz  = ctx.getSizeType();
         llvm::Value* const storePtr = ctx.builder.CreateLoad(i8p,
             static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), "store_ptr");
 
@@ -3697,7 +3696,6 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
         llvm::Type* i32 = ctx.builder.getInt32Ty();
         llvm::Type* i64 = ctx.builder.getInt64Ty();
-        llvm::Type* const sz  = ctx.getSizeType();
         llvm::Value* kvPtr = ctx.builder.CreateLoad(i8p,
             static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca)), "kv_ptr");
 

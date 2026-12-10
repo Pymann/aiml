@@ -52,7 +52,7 @@ public:
     struct Diag { const char* sev; std::string text; std::string origin; };
     void setCollect(bool c) { collect_ = c; }
     bool isCollecting() const { return collect_; }
-    const std::vector<Diag>& diags() const { return diags_; }
+    const std::vector<Diag>& diags() const & { return diags_; }
 
     template<typename T>
     void log(LogLevel level, const T& msg, const char* file = nullptr, int32_t line = 0) {

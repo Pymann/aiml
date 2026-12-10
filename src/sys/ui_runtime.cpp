@@ -581,7 +581,7 @@ static bool shielded(float32_t mx, float32_t my) {
                                             g_ui->shield_w, g_ui->shield_h);
 }
 
-static bool widget_hot(uint32_t id, float32_t x, float32_t y, float32_t w, float32_t h) {
+static bool widget_hot(uint32_t /*id*/, float32_t x, float32_t y, float32_t w, float32_t h) {
     bool ret_val = false;
     if (!shielded(g_ui->mouse_x, g_ui->mouse_y)) {
         ret_val = point_in_rect(g_ui->mouse_x, g_ui->mouse_y, x, y, w, h);

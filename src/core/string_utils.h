@@ -195,8 +195,6 @@ namespace StringUtils {
             char quoteChar = 0;
             bool found = false;
             
-            // LOG_DEBUG("Scanning from: " + std::to_string(scan));
-            
             while (scan < input.length()) {
                 const char c = input[scan];
                 

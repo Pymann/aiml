@@ -231,7 +231,7 @@ namespace BufferImpl {
              // Migration: read old buffer. Old buffer was written with `buffer.write`. So it HAS header.
              // So we should ALWAYS read the header to advance pointer?
              // But if we override it, we ignore the read value.
-             llvm::Value* const fileVer = read(ctx, bufPtr, ctx.builder.getInt64Ty());
+             static_cast<void>(read(ctx, bufPtr, ctx.builder.getInt64Ty()));   // advances past the stored version
              // if explicitVersion, use it. Else use fileVer.
              
              // Wait, if explicitVersion provided, maybe we shouldn't read?

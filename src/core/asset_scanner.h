@@ -73,7 +73,7 @@ public:
     // Read-only iteration over all entries, used by the compiler to emit
     // the runtime-register call sequence.
     const std::unordered_map<AssetKind,
-        std::unordered_map<std::string, AssetEntry>>& all_stores() const {
+        std::unordered_map<std::string, AssetEntry>>& all_stores() const & {
         return stores_;
     }
 
