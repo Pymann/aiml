@@ -574,7 +574,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* { \
             llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo(); \
             llvm::Value* p = ctx.builder.CreateLoad(i8p, baseAlloca); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {i8p}), {p}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {i8p}), {p})); \
             return nullptr; \
         };
 #define SSH_M1STR_I32(cls, mName, cName) \
@@ -677,11 +677,11 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             llvm::Function* _cur = ctx.builder.GetInsertBlock()->getParent(); \
             auto* _copy = llvm::BasicBlock::Create(ctx.context, "comp_copy", _cur); \
             auto* _done = llvm::BasicBlock::Create(ctx.context, "comp_done", _cur); \
-            ctx.builder.CreateCondBr(ctx.builder.CreateIsNull(_hp), _done, _copy); \
+            static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateIsNull(_hp), _done, _copy)); \
             ctx.builder.SetInsertPoint(_copy); \
-            ctx.builder.CreateCall(_mcf, {_out, _hp, ctx.getSizeConst(_sz)}); \
-            ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {_p}), {_hp}); \
-            ctx.builder.CreateBr(_done); \
+            static_cast<void>(ctx.builder.CreateCall(_mcf, {_out, _hp, ctx.getSizeConst(_sz)})); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {_p}), {_hp})); \
+            static_cast<void>(ctx.builder.CreateBr(_done)); \
             ctx.builder.SetInsertPoint(_done); \
             return _out; \
         }())
@@ -689,7 +689,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
         ([&]() -> llvm::Value* { \
             auto* _bt  = ctx.getLLVMType("buffer"); \
             auto* _tmp = ctx.createEntryAlloca(_bt, "decomp_in"); \
-            ctx.builder.CreateStore((argVal), _tmp); \
+            static_cast<void>(ctx.builder.CreateStore((argVal), _tmp)); \
             return _tmp; \
         }())
 #define REG_COMP(aimlName, cName) \
@@ -758,10 +758,10 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             llvm::Value* _out = ctx.memV3 \
                 ? static_cast<llvm::Value*>(ctx.builder.CreateCall(ctx.getFunction("aiml_buffer_handle_new", _p, {}), {}, "gltf_buf_h")) \
                 : static_cast<llvm::Value*>(ctx.createEntryAlloca(_bt, "gltf_buf")); \
-            ctx.builder.CreateCall(ctx.getFunction("memcpy", _p, {_p, _p, _szt}), \
-                {_out, _hp, ctx.getSizeConst(_sz)}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("memcpy", _p, {_p, _p, _szt}), \
+                {_out, _hp, ctx.getSizeConst(_sz)})); \
             if (ctx.memV3) \
-                ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {_p}), {_hp}); \
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("free", ctx.builder.getVoidTy(), {_p}), {_hp})); \
             return _out; \
         }())
 #define GLTF_STR(ci, aimlName, cName) \
@@ -815,7 +815,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 ? static_cast<llvm::Value*>(ctx.builder.CreateCall(ctx.getFunction("aiml_list_handle_new", p, {}), {}, "gltf_list_h")) \
                 : static_cast<llvm::Value*>(ctx.createEntryAlloca(lt, "gltf_list")); \
             ListImpl::initList(ctx, la, p, 8); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, vt, {p, p}), {base, la}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, vt, {p, p}), {base, la})); \
             return ctx.ir_gen->wrap(la); \
         };
 #define GLTF_BUF1(ci, aimlName, cName) \
@@ -867,14 +867,14 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
 #define GL_STORE_TMP(val, ty) \
         ([&]() -> llvm::Value* { \
             llvm::AllocaInst* _a = ctx.createEntryAlloca((ty), "gl_tmp"); \
-            ctx.builder.CreateStore((val), _a); \
+            static_cast<void>(ctx.builder.CreateStore((val), _a)); \
             return _a; \
         }())
 #define GL_VOID0(ci, aimlName, cName) \
         (ci).builtinMethods[aimlName] = [](CompilerContext& ctx, llvm::Value* base, \
             AIML::AST::CallExpr*, auto) -> IRValue* { \
             auto* p = llvm::PointerType::get(ctx.context, 0); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p}), {base}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p}), {base})); \
             return nullptr; \
         };
 #define GL_PTR0(ci, aimlName, cName) \
@@ -893,8 +893,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                     IRValue* a = evalExpr(call->args[0].get()); \
                     if (a != nullptr) arg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
-                ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p, p}), \
-                    {base, arg}); \
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p, p}), \
+                    {base, arg})); \
                 return nullptr; \
             };
 #define GL_VAO_ATTRIB(aimlName, cName) \
@@ -938,7 +938,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             };
 #define GL_NS_VOID0(name, cName) \
             gl.builtinFuncs[name] = [](CompilerContext& ctx, const std::vector<AIML::IRValue*>&) -> AIML::IRValue* { \
-                ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {}), {}); \
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {}), {})); \
                 return nullptr; \
             };
 #define GL_NS_CLEAR(name, cName) \
@@ -950,15 +950,15 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                     llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])); \
                     return v->getType()->isFloatTy() ? v : ctx.builder.CreateFPCast(v, f32); \
                 }; \
-                ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {f32,f32,f32,f32}), \
-                    {g(0), g(1), g(2), g(3)}); \
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {f32,f32,f32,f32}), \
+                    {g(0), g(1), g(2), g(3)})); \
                 return nullptr; \
             };
 #define GL_NS_VOID0_INLINE(name, cName) \
             gl.builtinFuncs[name] = [](CompilerContext& ctx, \
                 const std::vector<AIML::IRValue*>&) -> AIML::IRValue* { \
-                ctx.builder.CreateCall(ctx.getFunction(cName, \
-                    ctx.builder.getVoidTy(), {}), {}); \
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, \
+                    ctx.builder.getVoidTy(), {}), {})); \
                 return nullptr; \
             };
 #define GL_NS_MKBUF(name, cName) \
@@ -972,7 +972,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                     arg = v->getType()->isPointerTy() ? v : \
                           ([&]() -> llvm::Value* { \
                               auto* _a = ctx.createEntryAlloca(bt, "gl_buf_in"); \
-                              ctx.builder.CreateStore(v, _a); return _a; }()); \
+                              static_cast<void>(ctx.builder.CreateStore(v, _a)); return _a; }()); \
                 } \
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall( \
                     ctx.getFunction(cName, p, {p}), {arg})); \
@@ -989,8 +989,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                     ? ctx.builder.CreateZExtOrTrunc( \
                         static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])), i32) \
                     : ctx.builder.getInt32(0); \
-                ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p, i32}), \
-                    {vao, cnt}); \
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p, i32}), \
+                    {vao, cnt})); \
                 return nullptr; \
             };
 #define ENG_WIN_RET_PTR(name, cName) \
@@ -1033,8 +1033,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             auto* f32 = ctx.builder.getFloatTy(); \
             llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get()))); \
             if (v->getType() != f32) v = ctx.builder.CreateSIToFP(v, f32); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, \
-                ctx.builder.getVoidTy(), {i8p, f32}), {base, v}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, \
+                ctx.builder.getVoidTy(), {i8p, f32}), {base, v})); \
             return nullptr; \
         };
 #define PI_I32_SETTER(aimlName, cName) \
@@ -1044,8 +1044,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             auto* i32 = ctx.builder.getInt32Ty(); \
             llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get()))); \
             if (v->getType() != i32) v = ctx.builder.CreateZExtOrTrunc(v, i32); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, \
-                ctx.builder.getVoidTy(), {i8p, i32}), {base, v}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, \
+                ctx.builder.getVoidTy(), {i8p, i32}), {base, v})); \
             return nullptr; \
         };
 #define PREFAB_RECT_METHOD(mName, cName)                                        \
@@ -1086,8 +1086,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 : ctx.builder.CreateZExtOrTrunc( \
                     static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), \
                     ctx.builder.getInt32Ty()); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, \
-                ctx.builder.getVoidTy(), {ctx.builder.getInt32Ty()}), {b}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, \
+                ctx.builder.getVoidTy(), {ctx.builder.getInt32Ty()}), {b})); \
             return nullptr; \
         };
 #define INP_POST_STR(name, cName) \
@@ -1097,8 +1097,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             llvm::Value* s = args.empty() \
                 ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString("")) \
                 : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, \
-                ctx.builder.getVoidTy(), {i8p}), {s}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, \
+                ctx.builder.getVoidTy(), {i8p}), {s})); \
             return nullptr; \
         };
 #define INP_OS_BTN(name, cName) \
@@ -1108,8 +1108,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 : ctx.builder.CreateZExtOrTrunc( \
                     static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), \
                     ctx.builder.getInt32Ty()); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, \
-                ctx.builder.getVoidTy(), {ctx.builder.getInt32Ty()}), {b}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, \
+                ctx.builder.getVoidTy(), {ctx.builder.getInt32Ty()}), {b})); \
             return nullptr; \
         };
 #define INP_OS_STR(name, cName) \
@@ -1119,8 +1119,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             llvm::Value* str = args.empty() \
                 ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString("")) \
                 : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])); \
-            ctx.builder.CreateCall(ctx.getFunction(cName, \
-                ctx.builder.getVoidTy(), {i8p}), {str}); \
+            static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, \
+                ctx.builder.getVoidTy(), {i8p}), {str})); \
             return nullptr; \
         };
 #define INP_OS_I32_0(name, cName) \
@@ -1241,7 +1241,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                                                 : ctx.builder.CreateGlobalString(""); \
             llvm::Value* loc = args.size() > 1 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])) \
                                                 : ctx.builder.CreateGlobalString("?"); \
-            ctx.builder.CreateCall(fn, {msg, loc}); \
+            static_cast<void>(ctx.builder.CreateCall(fn, {msg, loc})); \
             return nullptr; \
         };
 #define REG_TT_TO_T(name, cname) \
@@ -1268,10 +1268,10 @@ tn.builtinFuncs[name] = [](CompilerContext& ctx, const std::vector<IRValue*>& ar
     auto* voidTy = ctx.builder.getVoidTy(); \
     if (args.size() < 3) return ctx.ir_gen->wrap(llvm::Constant::getNullValue(i8p)); \
     llvm::Function* f = ctx.getFunction(cname, voidTy, {i8p, i8p, f32}); \
-    ctx.builder.CreateCall(f, { \
+    static_cast<void>(ctx.builder.CreateCall(f, { \
         static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), \
         static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])), \
-        static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[2]))}); \
+        static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[2]))})); \
     return ctx.ir_gen->wrap(llvm::Constant::getNullValue(i8p)); \
 };
 #define REG_REDUCE(name, cname) \

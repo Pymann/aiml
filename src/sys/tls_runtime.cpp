@@ -226,7 +226,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
     bool fresh = true;  // s->fd has not seen a connect yet
     for (struct addrinfo* ai = res; ai != nullptr && tcp_rc != 0; ai = ai->ai_next) {
         int32_t domain = -1; socklen_t dl = sizeof(domain);
-        ::getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl);
+        static_cast<void>(::getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl));
         if (!fresh || domain != ai->ai_family) {
             const int32_t nfd = ::socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (nfd < 0) { continue; }
