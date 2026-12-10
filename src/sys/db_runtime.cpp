@@ -564,16 +564,22 @@ static std::string resolve_aiondb_dir(const char* sub_path) {
     path_ensure_trailing_slash(root);
 
     // 2. Apply the sub-path
-    if (sub_path == nullptr || *sub_path == 0) { return root; }
-    if (sub_path[0] == '/') {
-        // Absolute Pfade haben Vorrang (backward compat).
-        std::string abs = sub_path;
-        path_ensure_trailing_slash(abs);
-        return abs;
+    std::string ret_val{};
+    if (sub_path == nullptr || *sub_path == 0) {
+        ret_val = std::move(root);
+    } else {
+        if (sub_path[0] == '/') {
+            // Absolute Pfade haben Vorrang (backward compat).
+            std::string abs = sub_path;
+            path_ensure_trailing_slash(abs);
+            ret_val = std::move(abs);
+        } else {
+            std::string combined = root + sub_path;
+            path_ensure_trailing_slash(combined);
+            ret_val = std::move(combined);
+        }
     }
-    std::string combined = root + sub_path;
-    path_ensure_trailing_slash(combined);
-    return combined;
+    return ret_val;
 }
 }  // namespace
 
@@ -3612,10 +3618,15 @@ std::unordered_map<IndexKey, AimlIndex*, IndexKeyHash> g_index_registry;
 std::mutex g_index_registry_mtx;
 
 std::string idx_normalize(const std::string& v, const std::string& mode) {
-    if (mode != "lower") { return v; }
-    std::string r = v;
-    for (char& c : r) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
-    return r;
+    std::string ret_val{};
+    if (mode != "lower") {
+        ret_val = v;
+    } else {
+        std::string r = v;
+        for (char& c : r) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+        ret_val = std::move(r);
+    }
+    return ret_val;
 }
 }  // namespace
 

@@ -113,20 +113,30 @@ X509* read_cert(const char* pem) {
 
 std::string cert_pem(X509* c) {
     BIO* const b = BIO_new(BIO_s_mem());
-    if (b == nullptr) { return std::string(); }
-    std::string out;
-    if (PEM_write_bio_X509(b, c) == 1) { out = bio_text(b); }
-    BIO_free(b);
-    return out;
+    std::string ret_val{};
+    if (b == nullptr) {
+        ret_val = std::string();
+    } else {
+        std::string out;
+        if (PEM_write_bio_X509(b, c) == 1) { out = bio_text(b); }
+        BIO_free(b);
+        ret_val = std::move(out);
+    }
+    return ret_val;
 }
 
 std::string key_pem(EVP_PKEY* k) {
     BIO* const b = BIO_new(BIO_s_mem());
-    if (b == nullptr) { return std::string(); }
-    std::string out;
-    if (PEM_write_bio_PrivateKey(b, k, nullptr, nullptr, 0, nullptr, nullptr) == 1) { out = bio_text(b); }
-    BIO_free(b);
-    return out;
+    std::string ret_val{};
+    if (b == nullptr) {
+        ret_val = std::string();
+    } else {
+        std::string out;
+        if (PEM_write_bio_PrivateKey(b, k, nullptr, nullptr, 0, nullptr, nullptr) == 1) { out = bio_text(b); }
+        BIO_free(b);
+        ret_val = std::move(out);
+    }
+    return ret_val;
 }
 
 EVP_PKEY* new_p256() {
@@ -195,14 +205,22 @@ bool random_serial(X509* c, std::string* hex_out) {
 std::string serial_hex(const X509* c) {
     const ASN1_INTEGER* const ai = X509_get0_serialNumber(c);
     BIGNUM* const bn = ASN1_INTEGER_to_BN(ai, nullptr);
-    if (bn == nullptr) { return std::string(); }
-    char* const hex = BN_bn2hex(bn);
-    BN_free(bn);
-    if (hex == nullptr) { return std::string(); }
-    std::string h(hex);
-    OPENSSL_free(hex);
-    for (auto& ch : h) { if (ch >= 'A' && ch <= 'F') { ch = static_cast<char>(ch - 'A' + 'a'); } }
-    return h;
+    std::string ret_val{};
+    if (bn == nullptr) {
+        ret_val = std::string();
+    } else {
+        char* const hex = BN_bn2hex(bn);
+        BN_free(bn);
+        if (hex == nullptr) {
+            ret_val = std::string();
+        } else {
+            std::string h(hex);
+            OPENSSL_free(hex);
+            for (auto& ch : h) { if (ch >= 'A' && ch <= 'F') { ch = static_cast<char>(ch - 'A' + 'a'); } }
+            ret_val = std::move(h);
+        }
+    }
+    return ret_val;
 }
 
 int64_t asn1_time_unix(const ASN1_TIME* t) {
@@ -243,32 +261,42 @@ std::string uris_of(const X509* c) {
     std::string out;
     GENERAL_NAMES* const names = static_cast<GENERAL_NAMES*>(
         X509_get_ext_d2i(c, NID_subject_alt_name, nullptr, nullptr));
-    if (names == nullptr) { return out; }
-    const int n = sk_GENERAL_NAME_num(names);
-    for (int i = 0; i < n; ++i) {
-        const GENERAL_NAME* const g = sk_GENERAL_NAME_value(names, i);
-        if (g == nullptr || g->type != GEN_URI) { continue; }
-        const ASN1_IA5STRING* const s = g->d.uniformResourceIdentifier;
-        if (s == nullptr) { continue; }
-        if (!out.empty()) { out += "\n"; }
-        out.append(reinterpret_cast<const char*>(ASN1_STRING_get0_data(s)),
-                   static_cast<size_t>(ASN1_STRING_length(s)));
+    std::string ret_val{};
+    if (names == nullptr) {
+        ret_val = std::move(out);
+    } else {
+        const int n = sk_GENERAL_NAME_num(names);
+        for (int i = 0; i < n; ++i) {
+            const GENERAL_NAME* const g = sk_GENERAL_NAME_value(names, i);
+            if (g == nullptr || g->type != GEN_URI) { continue; }
+            const ASN1_IA5STRING* const s = g->d.uniformResourceIdentifier;
+            if (s == nullptr) { continue; }
+            if (!out.empty()) { out += "\n"; }
+            out.append(reinterpret_cast<const char*>(ASN1_STRING_get0_data(s)),
+                       static_cast<size_t>(ASN1_STRING_length(s)));
+        }
+        GENERAL_NAMES_free(names);
+        ret_val = std::move(out);
     }
-    GENERAL_NAMES_free(names);
-    return out;
+    return ret_val;
 }
 
 std::string sha256_hex(const X509* c) {
     unsigned char md[EVP_MAX_MD_SIZE] = {};
     unsigned int len = 0;
-    if (X509_digest(c, EVP_sha256(), md, &len) != 1) { return std::string(); }
-    static const char* const hexd = "0123456789abcdef";
-    std::string out;
-    for (unsigned int i = 0; i < len; ++i) {
-        out += hexd[(md[i] >> 4U) & 0xfU];
-        out += hexd[md[i] & 0xfU];
+    std::string ret_val{};
+    if (X509_digest(c, EVP_sha256(), md, &len) != 1) {
+        ret_val = std::string();
+    } else {
+        static const char* const hexd = "0123456789abcdef";
+        std::string out;
+        for (unsigned int i = 0; i < len; ++i) {
+            out += hexd[(md[i] >> 4U) & 0xfU];
+            out += hexd[md[i] & 0xfU];
+        }
+        ret_val = std::move(out);
     }
-    return out;
+    return ret_val;
 }
 
 void put_info(Result* r, const X509* c) {

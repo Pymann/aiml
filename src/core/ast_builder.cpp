@@ -90,12 +90,15 @@ std::string currentParseFile() { return g_parseFile; }
 std::string locOf(const YAML::Node& node) {
     const int32_t line = node.IsDefined() ? node.Mark().line + 1 : 0;
     const int32_t col  = node.IsDefined() ? node.Mark().column + 1 : 0;
+    std::string ret_val{};
     if (g_parseFile.empty()) {
-        return line > 0 ? ("line " + std::to_string(line) + ": ") : std::string();
+        ret_val = line > 0 ? ("line " + std::to_string(line) + ": ") : std::string();
+    } else {
+        std::string out = g_parseFile + ":" + std::to_string(line);
+        if (col > 0) { out += ":" + std::to_string(col); }
+        ret_val = out + ": ";
     }
-    std::string out = g_parseFile + ":" + std::to_string(line);
-    if (col > 0) { out += ":" + std::to_string(col); }
-    return out + ": ";
+    return ret_val;
 }
 
 std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {

@@ -264,16 +264,22 @@ bool knownKey(const std::string& key, const char* const* list, size_t n) {
 
 // Text OR list → one line, comma-separated (`requires:`, F62-126).
 std::string csvOf(const YAML::Node& node) {
-    if (!node) { return std::string(); }
-    if (node.IsSequence()) {
-        std::string out;
-        for (const auto& item : node) {
-            if (!out.empty()) { out += ","; }
-            out += item.Scalar();
+    std::string ret_val{};
+    if (!node) {
+        ret_val = std::string();
+    } else {
+        if (node.IsSequence()) {
+            std::string out;
+            for (const auto& item : node) {
+                if (!out.empty()) { out += ","; }
+                out += item.Scalar();
+            }
+            ret_val = std::move(out);
+        } else {
+            ret_val = node.IsScalar() ? node.Scalar() : std::string();
         }
-        return out;
     }
-    return node.IsScalar() ? node.Scalar() : std::string();
+    return ret_val;
 }
 
 // `shares:` → "name:target:mode,…" (F62-136).  The NAME is a name, never a

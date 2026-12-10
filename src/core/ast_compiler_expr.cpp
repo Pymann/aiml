@@ -1413,10 +1413,13 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
 }
 // Helper: strip one level of ptr<...> or ref<...> wrapper, returns inner type string
 static std::string stripPtrWrapper(const std::string& typeName) {
+    std::string ret_val{};
     if ((typeName.rfind("ptr<", 0) == 0 || typeName.rfind("ref<", 0) == 0) && typeName.back() == '>') {
-        return typeName.substr(4, typeName.size() - 5);
+        ret_val = typeName.substr(4, typeName.size() - 5);
+    } else {
+        ret_val = "";
     }
-    return "";
+    return ret_val;
 }
 
 IRValue* Compiler::visitUnary(UnaryExpr* unary) {

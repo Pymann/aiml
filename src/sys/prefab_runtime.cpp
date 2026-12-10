@@ -7662,22 +7662,28 @@ int32_t aiml_prefab_was_clicked(void* inst, int32_t btn) {
 
 namespace {
 static std::string read_text_file(const char* path) {
-    if (path == nullptr) { return ""; }
-    FILE* const f = fopen(path, "rb");
-    if (f == nullptr) {
-        fprintf(stderr, "[material] cannot open shader file '%s'\n", path);
-        return "";
+    std::string ret_val{};
+    if (path == nullptr) {
+        ret_val = "";
+    } else {
+        FILE* const f = fopen(path, "rb");
+        if (f == nullptr) {
+            fprintf(stderr, "[material] cannot open shader file '%s'\n", path);
+            ret_val = "";
+        } else {
+            const intptr_t n = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+            std::string s;
+            // ftell gives -1 on failure, which resize would take as a huge size.
+            if (n > 0 && fseek(f, 0, SEEK_SET) == 0) {
+                s.resize(static_cast<size_t>(n));
+                s.resize(fread(&s[0], 1, static_cast<size_t>(n), f));
+            }
+            if (n < 0) { fprintf(stderr, "[material] cannot read shader file '%s'\n", path); }
+            static_cast<void>(fclose(f));
+            ret_val = s;
+        }
     }
-    const intptr_t n = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-    std::string s;
-    // ftell gives -1 on failure, which resize would take as a huge size.
-    if (n > 0 && fseek(f, 0, SEEK_SET) == 0) {
-        s.resize(static_cast<size_t>(n));
-        s.resize(fread(&s[0], 1, static_cast<size_t>(n), f));
-    }
-    if (n < 0) { fprintf(stderr, "[material] cannot read shader file '%s'\n", path); }
-    static_cast<void>(fclose(f));
-    return s;
+    return ret_val;
 }
 
 /* Preamble injected at the top of every user material shader. Brings the

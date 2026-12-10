@@ -268,29 +268,34 @@ bool fileDeclaresMain(const std::string& path) {
 std::set<std::string> findNewExprClassNames(const std::string& path) {
     std::set<std::string> out;
     std::ifstream in(path);
-    if (!in.is_open()) { return out; }
-    std::string line;
-    while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r') { line.pop_back(); }
-        size_t pos = 0;
-        while ((pos = line.find("new:", pos)) != std::string::npos) {
-            size_t i = pos + 4;
-            while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
-            std::string name;
-            // Read a (possibly fully qualified) class name: `Holder` or
-            // `demo.lib.Holder`.  Classes are declared by their short name, so
-            // a qualified instantiation is recorded under its last segment.
-            while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_' || line[i] == '.')) {
-                name += line[i]; ++i;
+    std::set<std::string> ret_val{};
+    if (!in.is_open()) {
+        ret_val = std::move(out);
+    } else {
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') { line.pop_back(); }
+            size_t pos = 0;
+            while ((pos = line.find("new:", pos)) != std::string::npos) {
+                size_t i = pos + 4;
+                while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
+                std::string name;
+                // Read a (possibly fully qualified) class name: `Holder` or
+                // `demo.lib.Holder`.  Classes are declared by their short name, so
+                // a qualified instantiation is recorded under its last segment.
+                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_' || line[i] == '.')) {
+                    name += line[i]; ++i;
+                }
+                while (!name.empty() && name.back() == '.') { name.pop_back(); }
+                const size_t lastDot = name.rfind('.');
+                if (lastDot != std::string::npos) { name = name.substr(lastDot + 1); }
+                if (!name.empty()) { out.insert(name); }
+                pos += 4;
             }
-            while (!name.empty() && name.back() == '.') { name.pop_back(); }
-            const size_t lastDot = name.rfind('.');
-            if (lastDot != std::string::npos) { name = name.substr(lastDot + 1); }
-            if (!name.empty()) { out.insert(name); }
-            pos += 4;
         }
+        ret_val = std::move(out);
     }
-    return out;
+    return ret_val;
 }
 
 void logMainComposesExternalClassDiagnostic(
@@ -4055,27 +4060,37 @@ static std::string artifactRev(const std::string& file) {
 static std::string compilerBinaryRev(const std::string& compilerPath) {
     static std::string cached;
     static bool haveCached = false;
-    if (haveCached) { return cached; }
+    std::string ret_val{};
+    if (haveCached) {
+        ret_val = cached;
+    } else {
 
-    std::string rev = artifactRev(compilerPath);
-    if (rev.empty()) {
-        Dl_info info;
-        if (dladdr(reinterpret_cast<void*>(&artifactRev), &info) != 0 && info.dli_fname != nullptr) {
-            rev = artifactRev(info.dli_fname);
+        std::string rev = artifactRev(compilerPath);
+        if (rev.empty()) {
+            Dl_info info;
+            if (dladdr(reinterpret_cast<void*>(&artifactRev), &info) != 0 && info.dli_fname != nullptr) {
+                rev = artifactRev(info.dli_fname);
+            }
         }
+        if (rev.empty())
+            LOG_WARNING("Object cache switched off: revision of the compiler cannot "
+                        "be determined (spec/29_2 §12)");
+        cached = rev;
+        haveCached = true;
+        ret_val = cached;
     }
-    if (rev.empty())
-        LOG_WARNING("Object cache switched off: revision of the compiler cannot "
-                    "be determined (spec/29_2 §12)");
-    cached = rev;
-    haveCached = true;
-    return cached;
+    return ret_val;
 }
 
 static std::string cacheBaseDir() {
     const char* const envCache = std::getenv("AIML_CACHE");
-    if (envCache != nullptr && std::strlen(envCache) > 0) { return std::string(envCache); }
-    return "__aiml_cache";
+    std::string ret_val{};
+    if (envCache != nullptr && std::strlen(envCache) > 0) {
+        ret_val = std::string(envCache);
+    } else {
+        ret_val = "__aiml_cache";
+    }
+    return ret_val;
 }
 
 // Removes other revisions' directories and own stale temp files not touched for an
@@ -4096,18 +4111,23 @@ static void sweepCache(const fs::path& base, const fs::path& own) {
 
 static std::string cacheRevDir(const std::string& compilerPath) {
     static std::string dir;
-    if (!dir.empty()) { return dir; }
-    fs::path base = cacheBaseDir();
-    // Without a key nothing is ever READ (computeImportCacheKey returns "");
-    // the directory then only serves as storage and is cleaned up by sweepCache.
-    const std::string rev_tag = compilerBinaryRev(compilerPath);
-    fs::path own = base / ("rev_" + (rev_tag.empty() ? std::string("nokey") : rev_tag));
-    std::error_code ec;
-    fs::create_directories(own, ec);
-    fs::last_write_time(own, fs::file_time_type::clock::now(), ec);
-    sweepCache(base, own);
-    dir = own.string();
-    return dir;
+    std::string ret_val{};
+    if (!dir.empty()) {
+        ret_val = dir;
+    } else {
+        fs::path base = cacheBaseDir();
+        // Without a key nothing is ever READ (computeImportCacheKey returns "");
+        // the directory then only serves as storage and is cleaned up by sweepCache.
+        const std::string rev_tag = compilerBinaryRev(compilerPath);
+        fs::path own = base / ("rev_" + (rev_tag.empty() ? std::string("nokey") : rev_tag));
+        std::error_code ec;
+        fs::create_directories(own, ec);
+        fs::last_write_time(own, fs::file_time_type::clock::now(), ec);
+        sweepCache(base, own);
+        dir = own.string();
+        ret_val = dir;
+    }
+    return ret_val;
 }
 }  // namespace
 

@@ -884,23 +884,28 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
 namespace {
 static std::string mirror_peer_ip(const struct sockaddr* sa) {
     char buf[INET6_ADDRSTRLEN] = {0};
-    if (sa == nullptr) { return std::string(); }
-    if (sa->sa_family == AF_INET) {
-        const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-        static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
-    } else if (sa->sa_family == AF_INET6) {
-        const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
-        if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
-            struct in_addr v4{};
-            memcpy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
-            static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
-        } else {
-            static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
-        }
+    std::string ret_val{};
+    if (sa == nullptr) {
+        ret_val = std::string();
     } else {
-        // No other case.
+        if (sa->sa_family == AF_INET) {
+            const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
+            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
+        } else if (sa->sa_family == AF_INET6) {
+            const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
+            if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
+                struct in_addr v4{};
+                memcpy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
+                static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
+            } else {
+                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
+            }
+        } else {
+            // No other case.
+        }
+        ret_val = std::string(buf);
     }
-    return std::string(buf);
+    return ret_val;
 }
 }  // namespace
 
