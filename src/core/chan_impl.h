@@ -14,8 +14,6 @@ namespace ChanImpl {
 //   i64        tail      (field 6) — next write index
 //   i8*        buffer    (field 7) — heap array of i64 elements
 
-llvm::StructType* getStructType(CompilerContext& ctx);
-
 // Auto-init: malloc struct + pthread_mutex_init + 2x cond_init + malloc buffer.
 // chanAlloca: alloca holding the i8* channel pointer.
 // capacity: i64 value (e.g. builder.getInt64(1) for unbuffered).

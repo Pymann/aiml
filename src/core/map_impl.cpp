@@ -88,7 +88,7 @@ namespace MapImpl {
         static_cast<void>(ctx.builder.CreateStore(valsPtr, dataPtrMember));
     }
     
-    llvm::Value* compareKeys(CompilerContext& ctx, llvm::Value* k1, llvm::Value* k2, const llvm::Type* keyType) {
+    static llvm::Value* compareKeys(CompilerContext& ctx, llvm::Value* k1, llvm::Value* k2, const llvm::Type* keyType) {
         if (keyType->isIntegerTy()) {
             return ctx.builder.CreateICmpEQ(k1, k2, "key_eq");
         } else if (keyType->isPointerTy()) {

@@ -8,7 +8,7 @@ namespace AST {
 // Join two facts for the SAME slot arriving on two control-flow edges. Origin agrees or
 // becomes Unknown; life bits union (so live-on-one-edge + moved-on-other = Live|Moved, which
 // the diagnostics later flag); resources union (a merge must never lose an alias).
-OwnFact joinFact(const OwnFact& a, const OwnFact& b) {
+static OwnFact joinFact(const OwnFact& a, const OwnFact& b) {
     OwnFact out;
     out.origin = (a.origin == b.origin) ? a.origin : Origin::Unknown;
     out.life = static_cast<std::uint8_t>(a.life | b.life);

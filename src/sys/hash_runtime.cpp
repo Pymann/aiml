@@ -123,7 +123,8 @@ int32_t aiml_hash_crc32(const char* s) {
     if (s_crc32_initialized == 0) { crc32_init(); }
     uint32_t crc = 0xFFFFFFFFU;
     while (*s != 0) {
-        crc = (crc >> 8) ^ s_crc32_table[(crc ^ static_cast<uint8_t>(*s++)) & 0xFF];
+        crc = (crc >> 8) ^ s_crc32_table[(crc ^ static_cast<uint8_t>(*s)) & 0xFF];
+        ++s;
     }
     return static_cast<int32_t>((crc ^ 0xFFFFFFFFU));
 }

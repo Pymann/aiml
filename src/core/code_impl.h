@@ -22,9 +22,6 @@
 // ---------------------------------------------------------------------------
 namespace CodeImpl {
 
-// Returns (creates on first call) the __aiml_code_t struct type.
-llvm::StructType* getStructType(CompilerContext& ctx);
-
 // Allocate and initialise a new Code object.
 // id:          i8*  — hash string
 // start_call:  i8*  — JSON call-node (may be empty string)

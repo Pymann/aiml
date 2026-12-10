@@ -15,7 +15,7 @@ namespace ChanImpl {
 //   8: [48 x i8]  cond_taken  (rendezvous only: sender waits here for recv ack)
 //   9: i64        rc          (spec/61 Class 5 atomic refcount; AimlChanBlock in ser_runtime.cpp)
 
-llvm::StructType* getStructType(CompilerContext& ctx) {
+static llvm::StructType* getStructType(CompilerContext& ctx) {
     if (auto* const existing = llvm::StructType::getTypeByName(ctx.context, "__aiml_chan_struct"); existing != nullptr) {
         return existing;
     }

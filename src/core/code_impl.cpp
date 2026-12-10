@@ -15,7 +15,8 @@ enum Field : unsigned {
 // ---------------------------------------------------------------------------
 // getStructType
 // ---------------------------------------------------------------------------
-llvm::StructType* getStructType(CompilerContext& ctx) {
+// Returns (creates on first call) the __aiml_code_t struct type.
+static llvm::StructType* getStructType(CompilerContext& ctx) {
     if (auto* const ty = llvm::StructType::getTypeByName(ctx.context, "__aiml_code_t"); ty != nullptr) {
         return ty;
     }

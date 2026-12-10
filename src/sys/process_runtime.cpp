@@ -173,8 +173,8 @@ void write_int(int32_t fd, intptr_t v) {   // async-signal-safe decimal + "\n"
     char tmp[24]{}; int32_t t = 0;
     do { tmp[t] = static_cast<char>(('0' + u % 10)); ++t; u /= 10; } while (u != 0);
     if (neg) { buf[n] = '-'; ++n; }
-    while (t != 0) { buf[n++] = tmp[--t]; }
-    buf[n++] = '\n';
+    while (t != 0) { --t; buf[n] = tmp[t]; ++n; }
+    buf[n] = '\n'; ++n;
     const ssize_t w = write(fd, buf, n); (void)w;
 }
 

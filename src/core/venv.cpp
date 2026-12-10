@@ -40,7 +40,8 @@ namespace fs = std::filesystem;
 namespace aiml {
 namespace venv {
 
-const char* const kMarker = "# aiml venv";
+// The marker on the first line of <venv>/env (F68-13, F68-20).
+static const char* const kMarker = "# aiml venv";
 
 namespace {
 

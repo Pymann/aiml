@@ -44,7 +44,7 @@ size_t match_class(const std::string& pat, size_t i, char c, bool& matched) {
     while (j < pat.size() && (pat[j] != ']' || first)) {
         first = false;
         char lo = pat[j];
-        if (lo == '\\' && j + 1 < pat.size()) { lo = pat[++j]; }
+        if (lo == '\\' && j + 1 < pat.size()) { ++j; lo = pat[j]; }
         char hi = lo;
         if (j + 2 < pat.size() && pat[j + 1] == '-' && pat[j + 2] != ']') {
             hi = pat[j + 2];
