@@ -40,7 +40,7 @@ public:
     std::string value; // e.g. "42", "true", "\"hello\""
     std::string type;  // e.g. "i32", "bool", "string"
 
-    LiteralExpr(std::string v, std::string t) : value(v), type(t) {}
+    LiteralExpr(std::string v, std::string t) : Expr(), value(v), type(t) {}
     std::string toString() const override { return "Literal(" + type + ": " + value + ")"; }
 };
 
@@ -48,7 +48,7 @@ class VariableExpr : public Expr {
 public:
     std::string name;
 
-    VariableExpr(std::string n) : name(n) {}
+    VariableExpr(std::string n) : Expr(), name(n) {}
     std::string toString() const override { return "Variable(" + name + ")"; }
 };
 
@@ -59,7 +59,7 @@ public:
     std::unique_ptr<Expr> rhs;
 
     BinaryExpr(std::string op, std::unique_ptr<Expr> l, std::unique_ptr<Expr> r)
-        : op(op), lhs(std::move(l)), rhs(std::move(r)) {}
+        : Expr(), op(op), lhs(std::move(l)), rhs(std::move(r)) {}
     std::string toString() const override { return "Binary(" + op + ", " + lhs->toString() + ", " + rhs->toString() + ")"; }
 };
 
@@ -70,7 +70,7 @@ public:
     std::unique_ptr<Expr> operand;
 
     UnaryExpr(std::string op, std::unique_ptr<Expr> operand)
-        : op(op), operand(std::move(operand)) {}
+        : Expr(), op(op), operand(std::move(operand)) {}
     std::string toString() const override { return "Unary(" + op + ", " + operand->toString() + ")"; }
 };
 
@@ -79,7 +79,7 @@ public:
     std::string functionName;
     std::vector<std::unique_ptr<Expr>> args;
 
-    CallExpr(std::string name) : functionName(name) {}
+    CallExpr(std::string name) : Expr(), functionName(name) {}
     std::string toString() const override { return "Call(" + functionName + ")"; }
 };
 
@@ -95,7 +95,7 @@ public:
     std::string typeName;
     std::map<std::string, std::unique_ptr<Expr>> initValues;
 
-    NewExpr(std::string tName) : typeName(tName) {}
+    NewExpr(std::string tName) : Expr(), typeName(tName) {}
     std::string toString() const override { return "New(" + typeName + ")"; }
 };
 
@@ -104,7 +104,7 @@ class NewArrayExpr : public Expr {
 public:
     std::string elemTypeName;
     std::unique_ptr<Expr> countExpr;
-    NewArrayExpr(std::string t) : elemTypeName(t) {}
+    NewArrayExpr(std::string t) : Expr(), elemTypeName(t) {}
     std::string toString() const override { return "NewArray(" + elemTypeName + ")"; }
 };
 
@@ -113,7 +113,7 @@ public:
     std::string functionName;
     std::vector<std::unique_ptr<Expr>> args;
 
-    SpawnExpr(std::string name) : functionName(name) {}
+    SpawnExpr(std::string name) : Expr(), functionName(name) {}
     std::string toString() const override { return "Spawn(" + functionName + ")"; }
 };
 
@@ -127,7 +127,7 @@ public:
     // element[index].field.field2 — the dash-free form of `container-index.field.field2`.
     std::vector<std::string> memberPath;
 
-    AtExpr() {}
+    AtExpr() : Expr() {}
     std::string toString() const override { return "At(...)"; }
 };
 
@@ -136,7 +136,7 @@ public:
 class BufferLiteralExpr : public Expr {
 public:
     std::vector<std::unique_ptr<Expr>> elements;
-    BufferLiteralExpr() {}
+    BufferLiteralExpr() : Expr() {}
     std::string toString() const override { return "BufferLiteral(...)"; }
 };
 
@@ -148,7 +148,7 @@ class DictLiteralExpr : public Expr {
 public:
     std::map<std::string, std::string> entries;
     std::vector<std::pair<std::string, std::unique_ptr<Expr>>> entriesExpr;
-    explicit DictLiteralExpr(std::map<std::string, std::string> e) : entries(std::move(e)) {}
+    explicit DictLiteralExpr(std::map<std::string, std::string> e) : Expr(), entries(std::move(e)) {}
     std::string toString() const override { return "Dict(...)"; }
 };
 
@@ -184,7 +184,7 @@ public:
     // annotation (NOT level 0).  Only carried here, not enforced.
     int32_t level = -1;
 
-    DeclStmt(std::string n, std::string t) : varName(n), typeName(t) {}
+    DeclStmt(std::string n, std::string t) : Stmt(), varName(n), typeName(t) {}
     std::string toString() const override { return "Decl(" + typeName + " " + varName + ")"; }
 };
 
@@ -193,7 +193,7 @@ public:
     std::string target; // Simple variable for now, later LHS expression
     std::unique_ptr<Expr> value;
 
-    SetStmt(std::string t, std::unique_ptr<Expr> v) : target(t), value(std::move(v)) {}
+    SetStmt(std::string t, std::unique_ptr<Expr> v) : Stmt(), target(t), value(std::move(v)) {}
     std::string toString() const override { return "Set(" + target + " = ...)"; }
 };
 
@@ -209,7 +209,7 @@ public:
     int32_t depth;                      // dereference count (>=1)
 
     StoreStmt(std::string t, std::unique_ptr<Expr> v, int d = 1)
-        : target(t), value(std::move(v)), depth(d) {}
+        : Stmt(), target(t), value(std::move(v)), depth(d) {}
     std::string toString() const override {
         return "Store(" + std::string(depth, '*') + target + " = ...)";
     }
@@ -226,7 +226,7 @@ public:
     std::vector<std::string> memberPath;
     std::unique_ptr<Expr> value;
 
-    IdxStmt(std::string c) : container(c) {}
+    IdxStmt(std::string c) : Stmt(), container(c) {}
     std::string toString() const override { return "Idx(" + container + "[...] = ...)"; }
 };
 
@@ -234,7 +234,7 @@ class ExprStmt : public Stmt {
 public:
     std::unique_ptr<Expr> expr;
 
-    ExprStmt(std::unique_ptr<Expr> e) : expr(std::move(e)) {}
+    ExprStmt(std::unique_ptr<Expr> e) : Stmt(), expr(std::move(e)) {}
     std::string toString() const override { return "ExprStmt(" + expr->toString() + ")"; }
 };
 
@@ -266,7 +266,7 @@ class ThrowStmt : public Stmt {
 public:
     std::unique_ptr<Expr> value;
 
-    ThrowStmt(std::unique_ptr<Expr> v) : value(std::move(v)) {}
+    ThrowStmt(std::unique_ptr<Expr> v) : Stmt(), value(std::move(v)) {}
     std::string toString() const override { return "Throw(" + value->toString() + ")"; }
 };
 
