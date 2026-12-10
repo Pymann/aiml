@@ -19,7 +19,6 @@
 
 namespace {
 
-constexpr uint32_t kMaxCodePoint = 0x10FFFF;
 constexpr size_t   kMaxProgram   = 20000;   // instructions after expanding {n,m}
 constexpr int32_t      kMaxRepeat    = 1000;
 
@@ -218,6 +217,7 @@ private:
 
     // The complement of the ranges of a shorthand (for \D \W \S inside [...]).
     static void add_complement(CharClass& cc, char kind) {
+        constexpr uint32_t kMaxCodePoint = 0x10FFFF;
         CharClass pos_set;
         add_shorthand(pos_set, kind);
         std::vector<std::pair<uint32_t, uint32_t>> rs = pos_set.ranges;

@@ -205,7 +205,6 @@ struct AimlStructPool {
     ~AimlStructPool() { for (auto* p : pool) { free(p); } pool.clear(); }
 };
 static thread_local AimlStructPool g_struct_pool_holder;
-static constexpr int32_t STRUCT_POOL_MAX = 256;
 
 static AimlTensor* struct_alloc() {
     auto& g_struct_pool = g_struct_pool_holder.pool;
@@ -221,6 +220,7 @@ static AimlTensor* struct_alloc() {
 }
 
 static void struct_free(AimlTensor* t) {
+    static constexpr int32_t STRUCT_POOL_MAX = 256;
     auto& g_struct_pool = g_struct_pool_holder.pool;
     if (static_cast<int>(g_struct_pool.size()) < STRUCT_POOL_MAX) {
         g_struct_pool.push_back(t);

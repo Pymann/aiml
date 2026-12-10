@@ -54,8 +54,6 @@ namespace {
 
 constexpr int32_t kCaptureFrames = 28;   // frames grabbed per allocation (deep ser_decode nesting eats ~8)
 constexpr int32_t kSkipFrames    = 2;    // drop aiml_memdiff_record + the leaf allocator frame
-constexpr int32_t kPrintFrames   = 22;   // frames shown per site in the dump
-constexpr int32_t kTopSites      = 30;   // sites listed per dump
 
 struct LiveBlock { size_t size; uint64_t site; };
 struct Site {
@@ -214,6 +212,8 @@ extern "C" void aiml_memdiff_forget(void* ptr) {
 }
 
 extern "C" long long aiml_memdiff_dump(void) {
+    constexpr int32_t kPrintFrames   = 22;   // frames shown per site in the dump
+    constexpr int32_t kTopSites      = 30;   // sites listed per dump
     if (enabled_cached() == 0) { return 0; }
     std::vector<Site> snapshot;
     long long total{};

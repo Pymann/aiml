@@ -90,14 +90,9 @@
 
 namespace {
 
-constexpr int32_t kAimlFileWarningLines = 1000;
-constexpr int32_t kAimlFileErrorLines = 1500;
-constexpr int32_t kAimlFunctionErrorLines = 301;
-constexpr int32_t kAimlFunctionMaxArgs = 5;
 // Per-file structural limit: how many top-level model/class/interface
 // declarations are allowed in a single AIML source file.  Forces module
 // splitting at the declaration-level instead of the file-line-level alone.
-constexpr int32_t kAimlMaxModelsPerFile = 3;
 
 // Effective lines: ignores pure comment lines (`# ...`) and
 // completely empty lines.  Documentation is free, the limit only counts code.
@@ -169,6 +164,7 @@ static bool fileOptsOutOfStaticChecks(const std::string& path) {
 }
 
 void logAimlDeclCountDiagnostic(const std::string& path) {
+    constexpr int32_t kAimlMaxModelsPerFile = 3;
     static std::mutex s_mu;
     static std::unordered_set<std::string> s_seen;
     {
@@ -362,6 +358,8 @@ bool emitAimlDiagOnce(const std::string& key) {
 
 void logAimlFileSizeDiagnostic(const std::string& path,
                                std::unordered_set<std::string>* = nullptr) {
+    constexpr int32_t kAimlFileWarningLines = 1000;
+    constexpr int32_t kAimlFileErrorLines = 1500;
     static std::mutex s_mu;
     static std::unordered_set<std::string> s_seen;
     {
@@ -440,6 +438,7 @@ int32_t countCodeLinesInRange(const std::string& path, int32_t startLine, int32_
 }
 
 void logAimlFunctionSizeDiagnostic(const std::string& path, const AIML::AST::FunctionDecl* func) {
+    constexpr int32_t kAimlFunctionErrorLines = 301;
     if (func == nullptr || func->sourceLine <= 0 || !func->body) { return; }
     // Respect static_off: ["lines"] — skip line-count check for this function
     for (const auto& opt : func->staticOff) {
@@ -460,6 +459,7 @@ void logAimlFunctionSizeDiagnostic(const std::string& path, const AIML::AST::Fun
 }
 
 void logAimlFunctionArgCountDiagnostic(const std::string& path, const AIML::AST::FunctionDecl* func) {
+    constexpr int32_t kAimlFunctionMaxArgs = 5;
     if (func == nullptr || func->sourceLine <= 0) { return; }
     for (const auto& opt : func->staticOff) {
         if (opt == "args") { return; }

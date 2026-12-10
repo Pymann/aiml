@@ -649,7 +649,6 @@ static int32_t ws_client_handshake(AimlWs* ws, const char* host, int32_t port, c
 // The listener drives every incoming connection's TLS handshake + HTTP upgrade
 // non-blocking; only fully handshaken clients are handed out by accept.
 
-static const size_t kMaxPendingHandshakes = 64;
 
 static int64_t ws_mono_ms() {
     struct timespec ts;
@@ -783,6 +782,7 @@ static void ws_render_peer_ip(const struct sockaddr* sa, char* out, size_t out_l
 // Accept new connections, advance pending handshakes, drop failed/expired ones.
 // Caller holds p->mtx.
 static void ws_pump(const AimlWs* srv, WsPending* p) {
+    static const size_t kMaxPendingHandshakes = 64;
     for (;;) {
         struct sockaddr_storage addr{};
         socklen_t len = sizeof(addr);

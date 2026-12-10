@@ -80,8 +80,6 @@ static thread_local bool g_dec_error = false;
 // trusted local data; aiml_ser_decode_sized arms a finite allocation budget.
 static thread_local size_t g_dec_budget = SIZE_MAX;
 static thread_local int32_t    g_dec_nest   = 0;
-static const int32_t    kDecMaxNest   = 64;
-static const size_t kDecRpcBudget = static_cast<size_t>(64) << 20;   // total heap one RPC decode may allocate
 static bool dec_budget(size_t n) {
     bool ret_val{};
     if (n > g_dec_budget) {
@@ -576,6 +574,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
 static void dec(const uint8_t* blob, int32_t& pos, int32_t end,
                 int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 uint8_t* out) {
+    static const int32_t    kDecMaxNest   = 64;
     if (++g_dec_nest > kDecMaxNest) { g_dec_error = true; --g_dec_nest; return; }
     dec_node(blob, pos, end, idx, ns, nn, out);
     --g_dec_nest;
@@ -1703,6 +1702,7 @@ extern "C" int32_t aiml_ser_rpc_blob_matches(const char* blob, const AimlTypeNod
 // carry this model's structural fingerprint (-2 otherwise).  `out` must be zero-initialised.
 extern "C" int32_t aiml_ser_decode_sized(const char* blob, size_t blob_size, void* out,
                                      const AimlTypeNode* nodes, int32_t n_nodes) {
+    static const size_t kDecRpcBudget = static_cast<size_t>(64) << 20;   // total heap one RPC decode may allocate
     if (blob == nullptr || out == nullptr || nodes == nullptr || n_nodes <= 0 || blob_size < 4) { return -1; }
     const uint8_t* const b = reinterpret_cast<const uint8_t*>(blob);
     const uint32_t data_len = static_cast<uint32_t>(b[0]) | (static_cast<uint32_t>(b[1]) << 8) | (static_cast<uint32_t>(b[2]) << 16) | (static_cast<uint32_t>(b[3]) << 24);

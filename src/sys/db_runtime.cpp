@@ -3561,8 +3561,6 @@ struct AimlIndexBucket {
 // search finds nothing, and does so silently.
 static const char     KV_SIDX_MAGIC[8] = {'A','I','M','L','K','V','S','X'};
 static const uint32_t KV_SIDX_VERSION  = 1;
-static const uint32_t KV_SIDX_F_UNIQUE = 1U << 0;
-static const uint32_t KV_SIDX_F_LOWER  = 1U << 1;
 
 struct AimlSidxHeader {     // 64 Byte, natuerlich ausgerichtet
     char     magic[8];
@@ -3654,6 +3652,8 @@ static std::string sidx_path(AimlKv* kv, const std::string& field) {
 
 namespace {
 static inline uint32_t sidx_flags(bool unique, const std::string& mode) {
+    static const uint32_t KV_SIDX_F_UNIQUE = 1U << 0;
+    static const uint32_t KV_SIDX_F_LOWER  = 1U << 1;
     uint32_t f = 0;
     if (unique)         { f |= KV_SIDX_F_UNIQUE; }
     if (mode == "lower") { f |= KV_SIDX_F_LOWER; }
