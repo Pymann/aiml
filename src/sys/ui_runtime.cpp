@@ -2085,7 +2085,7 @@ float32_t aiml_ui_slider(const char* id, float32_t value, float32_t mn, float32_
         float32_t track_h{};
         float32_t track_y{};
         if (track_tex != 0 && track_th > 0) {
-            const float32_t aspect = static_cast<float>(track_tw) / track_th;
+            const float32_t aspect = static_cast<float>(track_tw) / static_cast<float>(track_th);
             track_h = h * 0.55F;
             const float32_t tw = track_h * aspect;
             (void)tw;
@@ -2250,7 +2250,7 @@ void aiml_ui_image(void* tex) {
         /* Aspect-ratio preserve */
         const float32_t cw = cell.w;
         const float32_t ch = cell.h - cell.cursor_y;
-        const float32_t aspect = (t->height > 0) ? static_cast<float>(t->width) / t->height : 1.0F;
+        const float32_t aspect = (t->height > 0) ? static_cast<float>(t->width) / static_cast<float>(t->height) : 1.0F;
         float32_t iw{};
         float32_t ih{};
         if (cw / ch > aspect) { ih = ch; iw = ih * aspect; }

@@ -1714,11 +1714,11 @@ static void container_sync(AimlPrefabInstance* inst) {
                 /* Layout: vflow (default) stacks rows top-down.  hflow lays them
                  * side-by-side left-to-right — useful for card-library rows.    */
                 if (hflow) {
-                    row->x = ch.x + row->bound_index * (row->def->width + ch.gap);
+                    row->x = ch.x + static_cast<float32_t>(row->bound_index) * (row->def->width + ch.gap);
                     row->y = ch.y;
                 } else {
                     row->x = ch.x;
-                    row->y = ch.y + row->bound_index * (row->def->height + ch.gap);
+                    row->y = ch.y + static_cast<float32_t>(row->bound_index) * (row->def->height + ch.gap);
                 }
                 inst->child_instances.push_back(row);
                 ch.spawned.push_back(row);
@@ -1832,11 +1832,11 @@ static void container_sync(AimlPrefabInstance* inst) {
                      * the arrow column (drawn by the container, see render). */
                     const float32_t tree_dx = ch.tree ? static_cast<float>((tree_row_at(ch, k).depth + 1)) * ch.indent : 0.0F;
                     if (cflow_h) {
-                        row->x = ch.x + slot * (row->def->width  + ch.gap);
+                        row->x = ch.x + static_cast<float32_t>(slot) * (row->def->width  + ch.gap);
                         row->y = ch.y;
                     } else {
                         row->x = ch.x + tree_dx;
-                        row->y = ch.y + slot * (row->def->height + ch.gap);
+                        row->y = ch.y + static_cast<float32_t>(slot) * (row->def->height + ch.gap);
                     }
                     ++slot;
                 }

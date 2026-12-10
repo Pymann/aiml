@@ -133,7 +133,7 @@ std::vector<Entry> list_dir(const std::string& dir) {
     std::vector<Entry> out;
     DIR* const d = opendir(dir.empty() ? "." : dir.c_str());
     if (d == nullptr) { return out; }
-    while (struct dirent* const e = readdir(d)) {
+    for (struct dirent* e = readdir(d); e != nullptr; e = readdir(d)) {
         std::string name = e->d_name;
         if (name == "." || name == "..") { continue; }
         bool is_dir = e->d_type == DT_DIR;
