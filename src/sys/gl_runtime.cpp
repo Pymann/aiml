@@ -47,7 +47,7 @@
 #include <webp/decode.h>
 #endif
 #include "checked_alloc.h"
-extern "C" void* aiml_art_decode_texture(void* enc_buf);   // bytes → GL-Textur (WASM: browser)
+#include "art_runtime.h"
 
 /* ── Interne Struct-Definitionen ────────────────────────────────────────── */
 

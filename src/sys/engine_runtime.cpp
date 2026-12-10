@@ -11,6 +11,7 @@
 #include "engine_runtime.h"
 #include "input_runtime.h"
 #include "prefab_runtime.h"  /* aiml_prefab_scene_init for the resize callback */
+#include "mirror_runtime.h"
 
 #include <cstring>
 #include <cmath>
@@ -418,7 +419,6 @@ static void engine_tick(AimlWindow* win, void (*update)(float), void (*render)(v
  * has stalled.  aiml_rt_rpc_phase() (defined in mirror_runtime) then names the
  * blocking call the frame is stuck inside.  Defined outside the __EMSCRIPTEN__
  * guard so the symbols link on native too (harmless — never polled there). */
-extern "C" const char* aiml_rt_rpc_phase(void);   // breadcrumb (mirror_runtime)
 #if defined(__EMSCRIPTEN__)
 #  define AIML_RT_EXPORT EMSCRIPTEN_KEEPALIVE
 #else

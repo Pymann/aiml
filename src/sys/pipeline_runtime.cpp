@@ -17,6 +17,7 @@
 #include "../../exec_impl.h"
 #include "../core/path_runtime.h"
 #include "sha256.h"
+#include "../core/code_runtime.h"  // aiml_code_id (step key BODY part, spec/62 F62-85), aiml_code_is_pure (F62-103)
 
 #include <algorithm>
 #include <atomic>
@@ -39,13 +40,6 @@
 #include <set>
 #include <string>
 #include <vector>
-
-// Content address of a code bundle (FNV-1a of the chunks), defined in
-// src/core/code_runtime.cpp — here the part of the step key that captures the
-// BODY (spec/62 F62-85).
-extern "C" const char* aiml_code_id(void* code);
-// spec/62 F62-103: was the body bundled with `pure: true` (i.e. checked)?
-extern "C" int32_t aiml_code_is_pure(void* code);
 
 namespace {
 

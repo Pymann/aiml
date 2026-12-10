@@ -20,6 +20,7 @@
 #include "float_types.h"
 #include "gl_runtime.h"
 #include "art_runtime.h"
+#include "img_runtime.h"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -34,15 +35,6 @@ struct AimlArtBuf { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char*
 struct AimlArtTex { uint32_t id; int32_t width; int32_t height; };
 }  // namespace
 
-// ── Cross-target extern-C helpers we build on ────────────────────────────────
-extern "C" {
-    int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len);
-    int32_t aiml_img_encode_webp(void* dst_buf, const void* src_data, int32_t src_len,
-                                 int32_t width, int32_t height, int32_t quality);
-    int32_t aiml_img_resize_crop(void* dst_buf, const void* src_data, int32_t src_len,
-                                 int32_t sw, int32_t sh, int32_t dw, int32_t dh, int32_t mode,
-                                 float32_t panx, float32_t pany);
-}
 
 // Allocate a scratch AimlArtBuf with `cap` bytes of data.  Returns nullptr on OOM.
 namespace {

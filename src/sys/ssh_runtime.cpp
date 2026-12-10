@@ -15,6 +15,7 @@
  */
 
 #include "ssh_runtime.h"
+#include "string_runtime.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -42,7 +43,6 @@
  * read_err would otherwise share a buffer, and the second call would overwrite
  * what the result of the first still points to (exactly the bug that made stdout
  * appear swapped with stderr). */
-extern "C" char* aiml_str_dup(const char* s);
 
 namespace {
 

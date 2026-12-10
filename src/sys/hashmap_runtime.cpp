@@ -12,6 +12,7 @@
 // A missing key reads as 0 / 0.0 / "" (immortal empty string), never as null.
 #include "string_runtime.h"
 #include "hashmap_runtime.h"
+#include "collection_runtime.h"
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -80,8 +81,6 @@ extern "C" void aiml_hashmap_retain(void* h) {
     if (h != nullptr) { as_map(h)->rc.fetch_add(1, std::memory_order_relaxed); }
 }
 
-extern "C" void aiml_cap_forget(const void* c);
-extern "C" void aiml_cap_copy(const void* from, const void* to);
 extern "C" void aiml_hashmap_release(void* h) {
     if (h == nullptr) { return; }
     AimlHashMap* const m = as_map(h);

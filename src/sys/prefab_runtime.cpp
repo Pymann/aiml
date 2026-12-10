@@ -44,6 +44,7 @@
 #include "gl_runtime.h"
 #include "asset_runtime.h"
 #include "log_runtime.h"   // F1-Debug: Drag-Pick-Diagnose
+#include "string_runtime.h"
 
 /* ── Forward declarations from other runtimes ────────────────────────────── */
 
@@ -59,11 +60,6 @@ static Material* material_find(const char* name);
 static void      register_material_def(const char* name, const char* shader_path,
                                        const char* uniforms_json);
 }  // namespace
-extern "C" float32_t       aiml_input_drag_origin_x(int32_t btn);
-extern "C" float32_t       aiml_input_drag_origin_y(int32_t btn);
-extern "C" int32_t     aiml_input_mouse_button(int32_t b);
-extern "C" const char* aiml_input_clipboard_get(void);
-extern "C" void        aiml_input_clipboard_set(const char* s);
 
 /* ── UTF-8 caret navigation (text_input) — move by whole codepoint so umlauts
  *    (ä/ö/ü) and other multi-byte chars are never split. ───────────────── */
@@ -4749,7 +4745,6 @@ void aiml_prefab_set_dropdown_selected(void* inst, const char* child_name, const
     ch->selected_index = 0;
 }
 
-extern "C" char* aiml_str_dup(const char* s);   // RC-managed dup (string_runtime); see below
 
 const char* aiml_prefab_dropdown_value(void* inst, const char* child_name) {
     /* spec/61 — return an RC-managed copy (aiml_str_dup, NOT strdup): AIML strings carry a

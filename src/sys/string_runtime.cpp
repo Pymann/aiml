@@ -4,6 +4,7 @@
 #include "mem_diff_runtime.h"   // AIML_MEM_DIFF leaf-allocation tracking (no-op when disabled)
 #include "log_runtime.h"        // AIML_MODEL_TRACE diagnostic ring (no-op when disabled)
 #include "checked_alloc.h"     // aiml_xrealloc / aiml_alloc_failed for aiml_list_push_str_copy
+#include "collection_runtime.h"
 #include <cstring>
 #include <cstdlib>
 #include <cctype>
@@ -404,8 +405,6 @@ extern "C" void aiml_list_pop_free(void* list_ptr, int32_t elemKind, int64_t ele
 // bytes before the returned pointer. Assignment increfs (aliasing); scope-exit
 // decrefs and frees data + block at rc 0. Kept out of the OFF/deployed path
 // (list stays an inline value struct there).
-extern "C" void aiml_cap_forget(const void* c);
-extern "C" void aiml_cap_copy(const void* from, const void* to);
 extern "C" void* aiml_list_handle_new() {
     // 8-byte header + AimlListRaw (16 bytes on 64-bit); calloc → size=cap=0, data=null.
     char* const block = static_cast<char*>(calloc(1, 8 + sizeof(AimlListRaw)));
