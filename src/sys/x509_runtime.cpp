@@ -122,7 +122,7 @@ X509* read_cert(const char* pem) {
     return ret_val;
 }
 
-std::string cert_pem(X509* c) {
+std::string cert_pem(const X509* c) {
     BIO* const b = BIO_new(BIO_s_mem());
     std::string ret_val{};
     if (b == nullptr) {
@@ -136,7 +136,7 @@ std::string cert_pem(X509* c) {
     return ret_val;
 }
 
-std::string key_pem(EVP_PKEY* k) {
+std::string key_pem(const EVP_PKEY* k) {
     BIO* const b = BIO_new(BIO_s_mem());
     std::string ret_val{};
     if (b == nullptr) {
@@ -264,7 +264,7 @@ bool set_cn(X509_NAME* name, const char* cn) {
 
 std::string name_cn(const X509_NAME* name) {
     char buf[256] = {};
-    const int n = X509_NAME_get_text_by_NID(const_cast<X509_NAME*>(name), NID_commonName, buf, static_cast<int>(sizeof(buf)));
+    const int n = X509_NAME_get_text_by_NID(name, NID_commonName, buf, static_cast<int>(sizeof(buf)));
     return n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
 }
 
