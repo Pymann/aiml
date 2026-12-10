@@ -222,7 +222,7 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
         static_cast<void>(close(fds[1]));
         char buf[4096]{};
         ssize_t n{};
-        while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
+        for (n = read(fds[0], buf, sizeof buf); n > 0; n = read(fds[0], buf, sizeof buf)) { out->append(buf, static_cast<size_t>(n)); }
         static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;

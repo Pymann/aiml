@@ -472,7 +472,7 @@ static void collect_entries(const char* base_root, const char* rel,
         DIR* const d = opendir(full);
         if (d == nullptr) { return; }
         struct dirent* ent = nullptr;
-        while (((ent = readdir(d)) != nullptr)) {
+        for (ent = readdir(d); ent != nullptr; ent = readdir(d)) {
             if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
             char child[4096]{};
             if (rel != nullptr && rel[0] != 0) {
@@ -554,7 +554,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         char buf[65536]{};
         size_t total = 0;
         size_t n{};
-        while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        for (n = fread(buf, 1, sizeof(buf), f); n > 0; n = fread(buf, 1, sizeof(buf), f)) {
             put(buf, n);
             total += n;
         }
@@ -599,7 +599,7 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
             char buf[65536]{};
             size_t total = 0;
             size_t n{};
-            while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+            for (n = fread(buf, 1, sizeof(buf), f); n > 0; n = fread(buf, 1, sizeof(buf), f)) {
                 put(buf, n);
                 total += n;
             }
@@ -649,7 +649,7 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
     if (d != nullptr) {
 
         struct dirent* ent = nullptr;
-        while (((ent = readdir(d)) != nullptr)) {
+        for (ent = readdir(d); ent != nullptr; ent = readdir(d)) {
             if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { continue; }
 
             char child_rel[4096]{};
@@ -778,7 +778,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
                     } else {
                         char buf[65536]{};
                         zip_int64_t n{};
-                        while ((n = zip_fread(zf, buf, sizeof(buf))) > 0) {
+                        for (n = zip_fread(zf, buf, sizeof(buf)); n > 0; n = zip_fread(zf, buf, sizeof(buf))) {
                             if (fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
                         }
                         if (n < 0) { write_failed = true; }
