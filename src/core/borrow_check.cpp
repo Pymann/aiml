@@ -99,6 +99,7 @@ struct BorrowChecker {
             else if (it->second == St::Freed)
                 LOG_ERROR(loc(line) + "use-after-free: '" + n + "' was freed and is used here ("
                     + how + ") (spec/61 §10).");
+            else { /* no other case */ }
         }
         // §5.4: an element borrow used after its container was structurally mutated is dangling.
         auto ri = refInvalid.find(n);        if (ri != refInvalid.end() && ri->second)
@@ -462,6 +463,7 @@ struct BorrowChecker {
                     LOG_ERROR(loc(line) + "double free: '" + p + "' is freed again here (spec/61 §10).");
                 else if (it != state.end() && it->second == St::Moved)
                     LOG_ERROR(loc(line) + "use-after-move: '" + p + "' was moved out, then freed here (spec/61 §10).");
+                else { /* no other case */ }
                 state[p] = St::Freed;
                 return;
             }

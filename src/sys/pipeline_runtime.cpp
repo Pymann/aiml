@@ -1141,6 +1141,7 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
                             LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
                                         "': the stored entry is unreadable — a miss, the step runs "
                                         "(spec/62 F62-24a)");
+                        else { /* no other case */ }
                     }
                     if (it != pp->cache.end()) {
                         hit       = true;
