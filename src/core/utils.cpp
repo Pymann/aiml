@@ -221,9 +221,9 @@ static llvm::Value* resolveLValueLoad(CompilerContext& ctx, const std::string& a
                  className = sym.className;
              } else if (sym.element_type != nullptr && sym.element_type->isStructTy()) {
                  className = sym.element_type->getStructName().str();
-                 const size_t dotPos = className.rfind('.');
-                 if (dotPos != std::string::npos && className.find_first_not_of("0123456789", dotPos + 1) == std::string::npos) {
-                     className = className.substr(0, dotPos);
+                 const size_t lastDot = className.rfind('.');
+                 if (lastDot != std::string::npos && className.find_first_not_of("0123456789", lastDot + 1) == std::string::npos) {
+                     className = className.substr(0, lastDot);
                  }
              } else {
                  // No other case.

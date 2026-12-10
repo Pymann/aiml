@@ -53,9 +53,9 @@ const Table& load(const std::string& file) {
                 if (dir.empty()) { continue; }
                 fs::path p(dir);
                 if (p.is_relative()) { p = base / p; }
-                std::error_code ec;
-                fs::path canon = fs::weakly_canonical(p, ec);
-                t.dirs[name] = (ec ? p : canon).string();
+                std::error_code canonEc;
+                fs::path canon = fs::weakly_canonical(p, canonEc);
+                t.dirs[name] = (canonEc ? p : canon).string();
             }
         }
         t.loaded = true;
