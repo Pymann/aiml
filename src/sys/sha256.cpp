@@ -32,7 +32,7 @@ void transform(Ctx* c, const uint8_t* d) {
     };
     uint32_t m[64]{};
     for (uint32_t i = 0, j = 0; i < 16; ++i, j += 4) {
-        m[i] = (d[j] << 24) | (d[j+1] << 16) | (d[j+2] << 8) | d[j+3];
+        m[i] = (static_cast<uint32_t>(d[j]) << 24) | (static_cast<uint32_t>(d[j+1]) << 16) | (static_cast<uint32_t>(d[j+2]) << 8) | d[j+3];
     }
     for (uint32_t i = 16; i < 64; ++i) {
         const uint32_t s0 = rotr(m[i-15],7) ^ rotr(m[i-15],18) ^ (m[i-15] >> 3);

@@ -10852,7 +10852,6 @@ void registerBuiltins(CompilerContext& ctx) {
         auto* const p   = llvm::PointerType::get(ctx.context, 0);
         auto* const i32 = ctx.builder.getInt32Ty();
         auto* const f32 = ctx.builder.getFloatTy();
-        auto* const f64 = ctx.builder.getDoubleTy();
         auto* const i64 = ctx.builder.getInt64Ty();
         auto* const vd  = ctx.builder.getVoidTy();
         auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();

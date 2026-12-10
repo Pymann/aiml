@@ -812,7 +812,7 @@ static uint32_t color_with_alpha(uint32_t color_i32, float32_t alpha) {
     const uint8_t b = (color_i32      ) & 0xFF;
     const uint8_t a = static_cast<uint8_t>((alpha * 255.0F));
     /* Return in ABGR for OpenGL */
-    return static_cast<uint32_t>(a) << 24 | static_cast<uint32_t>(b) << 16 | static_cast<uint32_t>(g) << 8 | r;
+    return (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(g) << 8) | r;
 }
 
 /* 0xRRGGBBAA → GL-bytes (ABGR low→high), with instance alpha multiplied in. */
@@ -821,7 +821,7 @@ static uint32_t rgba32_to_gl(uint32_t rgba, float32_t alpha_mul) {
     const uint8_t g = (rgba >> 16) & 0xFF;
     const uint8_t b = (rgba >>  8) & 0xFF;
     const uint8_t a = static_cast<uint8_t>((((rgba & 0xFF) / 255.0F) * alpha_mul * 255.0F));
-    return static_cast<uint32_t>(a) << 24 | static_cast<uint32_t>(b) << 16 | static_cast<uint32_t>(g) << 8 | r;
+    return (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(g) << 8) | r;
 }
 }  // namespace
 
