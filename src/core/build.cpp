@@ -163,12 +163,12 @@ std::string expand(std::string s) {
     if (s.find(cacheWord) != std::string::npos) {
         std::string root = cacheRoot().string();
         size_t from = 0;
-        while ((at = s.find(cacheWord, from)) != std::string::npos) {
+        for (at = s.find(cacheWord, from); at != std::string::npos; at = s.find(cacheWord, from)) {
             s.replace(at, cacheWord.size(), root);
             from = at + root.size();
         }
     }
-    while ((at = s.find("$AIML_VENV")) != std::string::npos) {
+    for (at = s.find("$AIML_VENV"); at != std::string::npos; at = s.find("$AIML_VENV")) {
         std::string root = venvRoot();
         if (root.empty()) {
             refuse("$AIML_VENV cannot be resolved: no AIML_VENV set and the compiler belongs to "
@@ -176,7 +176,7 @@ std::string expand(std::string s) {
         }
         s.replace(at, 10, root);
     }
-    while ((at = s.find("$AIML")) != std::string::npos) {
+    for (at = s.find("$AIML"); at != std::string::npos; at = s.find("$AIML")) {
         std::string comp = compilerFromEnv();
         if (comp.empty()) {
             refuse("$AIML cannot be resolved: no AIML set and no aiml on PATH — activate a venv "
@@ -274,7 +274,7 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     if (out != nullptr) {
         char buf[4096]{};
         ssize_t n{};
-        while ((n = read(fds[0], buf, sizeof buf)) > 0) { out->append(buf, static_cast<size_t>(n)); }
+        for (n = read(fds[0], buf, sizeof buf); n > 0; n = read(fds[0], buf, sizeof buf)) { out->append(buf, static_cast<size_t>(n)); }
         static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
