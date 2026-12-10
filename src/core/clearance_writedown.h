@@ -48,33 +48,33 @@ inline int32_t exprLevel(const Expr* e, const LevelEnv& env,
     };
     auto sub = [&](const Expr* x) { take(exprLevel(x, env, carried)); };
 
-    if (auto* const v = dynamic_cast<const VariableExpr*>(e)) {
+    if (auto* const v = dynamic_cast<const VariableExpr*>(e); v != nullptr) {
         auto it = carried.find(v->name);
         if (it != carried.end()) { take(it->second); }
         auto g = env.globals.find(v->name);
         if (g != env.globals.end()) { take(g->second); }
-    } else if (auto* const c = dynamic_cast<const CallExpr*>(e)) {
+    } else if (auto* const c = dynamic_cast<const CallExpr*>(e); c != nullptr) {
         auto f = env.funcs.find(c->functionName);
         if (f != env.funcs.end()) { take(f->second); }
         for (const auto& a : c->args) { sub(a.get()); }
-    } else if (auto* const b = dynamic_cast<const BinaryExpr*>(e)) {
+    } else if (auto* const b = dynamic_cast<const BinaryExpr*>(e); b != nullptr) {
         sub(b->lhs.get()); sub(b->rhs.get());
-    } else if (auto* const u = dynamic_cast<const UnaryExpr*>(e)) {
+    } else if (auto* const u = dynamic_cast<const UnaryExpr*>(e); u != nullptr) {
         sub(u->operand.get());
-    } else if (auto* const s = dynamic_cast<const StringInterpolationExpr*>(e)) {
+    } else if (auto* const s = dynamic_cast<const StringInterpolationExpr*>(e); s != nullptr) {
         for (const auto& p : s->parts) { sub(p.get()); }
-    } else if (auto* const a = dynamic_cast<const AtExpr*>(e)) {
+    } else if (auto* const a = dynamic_cast<const AtExpr*>(e); a != nullptr) {
         sub(a->container.get());
         for (const auto& i : a->indices) { sub(i.get()); }
-    } else if (auto* const sp = dynamic_cast<const SpawnExpr*>(e)) {
+    } else if (auto* const sp = dynamic_cast<const SpawnExpr*>(e); sp != nullptr) {
         auto f = env.funcs.find(sp->functionName);
         if (f != env.funcs.end()) { take(f->second); }
         for (const auto& x : sp->args) { sub(x.get()); }
-    } else if (auto* const n = dynamic_cast<const NewExpr*>(e)) {
+    } else if (auto* const n = dynamic_cast<const NewExpr*>(e); n != nullptr) {
         for (const auto& kv : n->initValues) { sub(kv.second.get()); }
-    } else if (auto* const bl = dynamic_cast<const BufferLiteralExpr*>(e)) {
+    } else if (auto* const bl = dynamic_cast<const BufferLiteralExpr*>(e); bl != nullptr) {
         for (const auto& x : bl->elements) { sub(x.get()); }
-    } else if (auto* const d = dynamic_cast<const DictLiteralExpr*>(e)) {
+    } else if (auto* const d = dynamic_cast<const DictLiteralExpr*>(e); d != nullptr) {
         for (const auto& kv : d->entriesExpr) { sub(kv.second.get()); }
     } else {
         // No other case.
@@ -113,24 +113,24 @@ inline int32_t walkBody(const BlockStmt* blk, const std::string& fname, const Le
 
     for (const auto& st : blk->statements) {
         Stmt* const s = st.get();
-        if (auto* const d = dynamic_cast<DeclStmt*>(s)) {
+        if (auto* const d = dynamic_cast<DeclStmt*>(s); d != nullptr) {
             if (d->level >= 0) { bound[d->varName] = d->level; }
             if (d->initialValue) { check(d->varName, d->initialValue.get()); }
-        } else if (auto* const se = dynamic_cast<SetStmt*>(s)) {
+        } else if (auto* const se = dynamic_cast<SetStmt*>(s); se != nullptr) {
             check(se->target, se->value.get());
-        } else if (auto* const so = dynamic_cast<StoreStmt*>(s)) {
+        } else if (auto* const so = dynamic_cast<StoreStmt*>(s); so != nullptr) {
             check(so->target, so->value.get());
-        } else if (auto* const ix = dynamic_cast<IdxStmt*>(s)) {
+        } else if (auto* const ix = dynamic_cast<IdxStmt*>(s); ix != nullptr) {
             check(ix->container, ix->value.get());
-        } else if (auto* const iff = dynamic_cast<IfStmt*>(s)) {
+        } else if (auto* const iff = dynamic_cast<IfStmt*>(s); iff != nullptr) {
             bad += walkBody(iff->thenBranch.get(), fname, env, bound, carried);
             bad += walkBody(iff->elseBranch.get(), fname, env, bound, carried);
-        } else if (auto* const wh = dynamic_cast<WhileStmt*>(s)) {
+        } else if (auto* const wh = dynamic_cast<WhileStmt*>(s); wh != nullptr) {
             bad += walkBody(wh->body.get(), fname, env, bound, carried);
-        } else if (auto* const tr = dynamic_cast<TryStmt*>(s)) {
+        } else if (auto* const tr = dynamic_cast<TryStmt*>(s); tr != nullptr) {
             bad += walkBody(tr->tryBlock.get(), fname, env, bound, carried);
             for (auto* cb : tr->catchBodies()) { bad += walkBody(cb, fname, env, bound, carried); }
-        } else if (auto* const bs = dynamic_cast<BlockStmt*>(s)) {
+        } else if (auto* const bs = dynamic_cast<BlockStmt*>(s); bs != nullptr) {
             bad += walkBody(bs, fname, env, bound, carried);
         } else {
             // No other case.
@@ -145,9 +145,9 @@ inline int32_t checkWritedown(const Program* prog) {
     if (prog == nullptr) { return 0; }
     LevelEnv env;
     for (const auto& d : prog->declarations) {
-        if (auto* const fn = dynamic_cast<const FunctionDecl*>(d.get())) {
+        if (auto* const fn = dynamic_cast<const FunctionDecl*>(d.get()); fn != nullptr) {
             if (fn->level >= 0) { env.funcs[fn->name] = fn->level; }
-        } else if (auto* const gd = dynamic_cast<const DeclStmt*>(d.get())) {
+        } else if (auto* const gd = dynamic_cast<const DeclStmt*>(d.get()); gd != nullptr) {
             if (gd->level >= 0) { env.globals[gd->varName] = gd->level; }
         } else {
             // No other case.
