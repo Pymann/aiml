@@ -23,33 +23,49 @@ bool GroupInterfaceBuilder::OnSequenceStart() {
 }
 
 bool GroupInterfaceBuilder::OnSequenceEnd() {
+    bool ret_val{};
     if (exportsDepth == 2) {
         if (!cur.first.empty()) { node_->groupExports.push_back(cur); }
         exportsDepth = 1;
-        return true;
+        ret_val = true;
+    } else {
+        if (exportsDepth == 1) {
+            exportsDepth = 0;
+            expectingKey = true;
+            ret_val = true;
+        } else {
+            ret_val = true;
+        }
     }
-    if (exportsDepth == 1) { exportsDepth = 0; expectingKey = true; return true; }
-    return true;
+    return ret_val;
 }
 
 bool GroupInterfaceBuilder::OnScalar(const std::string& value, const std::string& /*tag*/) {
+    bool ret_val{};
     if (exportsDepth == 2) {
         if (field == 0) { cur.first = value; field = 1; }
         else            { cur.second = value; field = 2; }
-        return true;
-    }
-    if (expectingKey) { currentKey = value; expectingKey = false; return true; }
-    if (currentKey == "name") { node_->name = value; }
-    else if (currentKey == "level") {   // spec/65 F65-19
-        int32_t parsed = aiml::clearance::kAbsent;
-        if (aiml::clearance::parseLevel(value, "groupinterface " + node_->name, parsed)) {
-            node_->level = parsed;
-        }
+        ret_val = true;
     } else {
-        // No other case.
+        if (expectingKey) {
+            currentKey = value;
+            expectingKey = false;
+            ret_val = true;
+        } else {
+            if (currentKey == "name") { node_->name = value; }
+            else if (currentKey == "level") {   // spec/65 F65-19
+                int32_t parsed = aiml::clearance::kAbsent;
+                if (aiml::clearance::parseLevel(value, "groupinterface " + node_->name, parsed)) {
+                    node_->level = parsed;
+                }
+            } else {
+                // No other case.
+            }
+            expectingKey = true;
+            ret_val = true;
+        }
     }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 
 std::unique_ptr<Node> GroupInterfaceBuilder::finish() {

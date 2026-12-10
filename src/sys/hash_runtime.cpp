@@ -472,11 +472,20 @@ char* aiml_math_random_hex(int32_t nbytes) {
     if (nbytes < 1)    { nbytes = 16; }
     if (nbytes > 1024) { nbytes = 1024; }           // clamp: for salts/nonces/tokens
     uint8_t* const buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(nbytes)));
-    if (buf == nullptr) { return aiml_str_alloc(0); }
-    if (RAND_bytes(buf, nbytes) != 1) { free(buf); return aiml_str_alloc(0); }
-    char* const hex = to_hex_rc(buf, static_cast<size_t>(nbytes));
-    free(buf);
-    return hex;
+    char* ret_val{};
+    if (buf == nullptr) {
+        ret_val = aiml_str_alloc(0);
+    } else {
+        if (RAND_bytes(buf, nbytes) != 1) {
+            free(buf);
+            ret_val = aiml_str_alloc(0);
+        } else {
+            char* const hex = to_hex_rc(buf, static_cast<size_t>(nbytes));
+            free(buf);
+            ret_val = hex;
+        }
+    }
+    return ret_val;
 }
 
 void* aiml_hash_sha256_raw    (const char* s) { return evp_raw(EVP_sha256(),    s); }

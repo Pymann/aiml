@@ -47,13 +47,25 @@ extern "C" {
 // Allocate a scratch AimlArtBuf with `cap` bytes of data.  Returns nullptr on OOM.
 namespace {
 static AimlArtBuf* art_scratch(int32_t cap) {
-    if (cap <= 0) { return nullptr; }
-    AimlArtBuf* const b = static_cast<AimlArtBuf*>(malloc(sizeof(AimlArtBuf)));
-    if (b == nullptr) { return nullptr; }
-    b->data = static_cast<char*>(malloc(static_cast<size_t>(cap)));
-    if (b->data == nullptr) { free(b); return nullptr; }
-    b->size = 0; b->cap = cap; b->rIdx = 0; b->wIdx = 0;
-    return b;
+    AimlArtBuf* ret_val{};
+    if (cap <= 0) {
+        ret_val = nullptr;
+    } else {
+        AimlArtBuf* const b = static_cast<AimlArtBuf*>(malloc(sizeof(AimlArtBuf)));
+        if (b == nullptr) {
+            ret_val = nullptr;
+        } else {
+            b->data = static_cast<char*>(malloc(static_cast<size_t>(cap)));
+            if (b->data == nullptr) {
+                free(b);
+                ret_val = nullptr;
+            } else {
+                b->size = 0; b->cap = cap; b->rIdx = 0; b->wIdx = 0;
+                ret_val = b;
+            }
+        }
+    }
+    return ret_val;
 }
 static void art_scratch_free(AimlArtBuf* b) {
     if (b != nullptr) {
@@ -354,16 +366,34 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
 // Read a whole file into a scratch buffer (caller frees).  nullptr on error.
 static AimlArtBuf* art_read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
-    if (f == nullptr) { return nullptr; }
-    const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-    if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) { static_cast<void>(fclose(f)); return nullptr; }  // 64 MiB cap
-    AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
-    if (b == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
-    const size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
-    static_cast<void>(fclose(f));
-    if (rd != static_cast<size_t>(sz)) { art_scratch_free(b); return nullptr; }
-    b->size = static_cast<int32_t>(sz); b->wIdx = static_cast<int32_t>(sz);
-    return b;
+    AimlArtBuf* ret_val{};
+    if (f == nullptr) {
+        ret_val = nullptr;
+    } else {
+        const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+        // 64 MiB cap
+        if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) {
+            static_cast<void>(fclose(f));
+            ret_val = nullptr;
+        } else {
+            AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
+            if (b == nullptr) {
+                static_cast<void>(fclose(f));
+                ret_val = nullptr;
+            } else {
+                const size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
+                static_cast<void>(fclose(f));
+                if (rd != static_cast<size_t>(sz)) {
+                    art_scratch_free(b);
+                    ret_val = nullptr;
+                } else {
+                    b->size = static_cast<int32_t>(sz); b->wIdx = static_cast<int32_t>(sz);
+                    ret_val = b;
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 }  // namespace
 

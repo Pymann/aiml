@@ -214,9 +214,18 @@ bool sameValue(const CVal& a, const CVal& b, bool& comparable) {
     comparable = true;
     const bool na = a.kind == Kind::Int || a.kind == Kind::Float;
     const bool nb = b.kind == Kind::Int || b.kind == Kind::Float;
-    if (na && nb) { return std::strtold(a.text.c_str(), nullptr) == std::strtold(b.text.c_str(), nullptr); }
-    if (a.kind != b.kind) { comparable = false; return false; }
-    return a.text == b.text;
+    bool ret_val{};
+    if (na && nb) {
+        ret_val = std::strtold(a.text.c_str(), nullptr) == std::strtold(b.text.c_str(), nullptr);
+    } else {
+        if (a.kind != b.kind) {
+            comparable = false;
+            ret_val = false;
+        } else {
+            ret_val = a.text == b.text;
+        }
+    }
+    return ret_val;
 }
 
 CVal cvalOf(const YAML::Node& n) {

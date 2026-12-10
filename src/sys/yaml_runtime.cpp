@@ -33,16 +33,34 @@ static void invalidHandle(const char* what, const void* raw) {
     fprintf(stderr, "[aiml] yaml: invalid or freed %s handle %p\n", what, raw);
 }
 static YamlDocument* asDocument(void* raw) {
-    if (raw == nullptr) { return nullptr; }
-    std::lock_guard<std::mutex> lk(g_yamlMtx);
-    if (g_liveDocs.count(raw) == 0) { invalidHandle("yaml_doc", raw); return nullptr; }
-    return static_cast<YamlDocument*>(raw);
+    YamlDocument* ret_val{};
+    if (raw == nullptr) {
+        ret_val = nullptr;
+    } else {
+        std::lock_guard<std::mutex> lk(g_yamlMtx);
+        if (g_liveDocs.count(raw) == 0) {
+            invalidHandle("yaml_doc", raw);
+            ret_val = nullptr;
+        } else {
+            ret_val = static_cast<YamlDocument*>(raw);
+        }
+    }
+    return ret_val;
 }
 static YamlNode* asNode(void* raw) {
-    if (raw == nullptr) { return nullptr; }
-    std::lock_guard<std::mutex> lk(g_yamlMtx);
-    if (g_liveNodes.count(raw) == 0) { invalidHandle("yaml_node", raw); return nullptr; }
-    return static_cast<YamlNode*>(raw);
+    YamlNode* ret_val{};
+    if (raw == nullptr) {
+        ret_val = nullptr;
+    } else {
+        std::lock_guard<std::mutex> lk(g_yamlMtx);
+        if (g_liveNodes.count(raw) == 0) {
+            invalidHandle("yaml_node", raw);
+            ret_val = nullptr;
+        } else {
+            ret_val = static_cast<YamlNode*>(raw);
+        }
+    }
+    return ret_val;
 }
 static void* makeNode(YamlDocument* document, const YAML::Node& value) {
     void* ret_val = nullptr;

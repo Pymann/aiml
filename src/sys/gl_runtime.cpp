@@ -202,17 +202,26 @@ static void upload_texture(GLuint id, int32_t w, int32_t h, const uint8_t* rgba)
 
 static char* read_file(const char* path) {
     FILE* const f = fopen(path, "rb");
-    if (f == nullptr) { return nullptr; }
-    // ftell gives -1 on failure: buf[sz] would then write before the buffer.
-    const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-    if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return nullptr; }
-    char* buf = static_cast<char*>(malloc(static_cast<size_t>(sz) + 1));
-    if (buf != nullptr) {
-        if (fread(buf, 1, static_cast<size_t>(sz), f) == static_cast<size_t>(sz)) { buf[sz] = '\0'; }
-        else { free(buf); buf = nullptr; }
+    char* ret_val{};
+    if (f == nullptr) {
+        ret_val = nullptr;
+    } else {
+        // ftell gives -1 on failure: buf[sz] would then write before the buffer.
+        const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+        if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) {
+            static_cast<void>(fclose(f));
+            ret_val = nullptr;
+        } else {
+            char* buf = static_cast<char*>(malloc(static_cast<size_t>(sz) + 1));
+            if (buf != nullptr) {
+                if (fread(buf, 1, static_cast<size_t>(sz), f) == static_cast<size_t>(sz)) { buf[sz] = '\0'; }
+                else { free(buf); buf = nullptr; }
+            }
+            static_cast<void>(fclose(f));
+            ret_val = buf;
+        }
     }
-    static_cast<void>(fclose(f));
-    return buf;
+    return ret_val;
 }
 
 static GLuint compile_stage(GLenum type, const char* src) {
@@ -529,28 +538,35 @@ void aiml_gl_vao_delete(void* vao) {
 void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src) {
     const GLuint vs = compile_stage(GL_VERTEX_SHADER,   vert_src != nullptr ? vert_src : "");
     const GLuint fs = compile_stage(GL_FRAGMENT_SHADER, frag_src != nullptr ? frag_src : "");
-    if (vs == 0 || fs == 0) { glDeleteShader(vs); glDeleteShader(fs); return nullptr; }
+    void* ret_val{};
+    if (vs == 0 || fs == 0) {
+        glDeleteShader(vs); glDeleteShader(fs);
+        ret_val = nullptr;
+    } else {
 
-    const GLuint prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-    glLinkProgram(prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
+        const GLuint prog = glCreateProgram();
+        glAttachShader(prog, vs);
+        glAttachShader(prog, fs);
+        glLinkProgram(prog);
+        glDeleteShader(vs);
+        glDeleteShader(fs);
 
-    GLint ok = 0;
-    glGetProgramiv(prog, GL_LINK_STATUS, &ok);
-    if (ok == 0) {
-        char log[1024]{}; GLsizei len = 0;
-        glGetProgramInfoLog(prog, sizeof(log), &len, log);
-        fprintf(stderr, "[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log);
-        glDeleteProgram(prog);
-        return nullptr;
+        GLint ok = 0;
+        glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+        if (ok == 0) {
+            char log[1024]{}; GLsizei len = 0;
+            glGetProgramInfoLog(prog, sizeof(log), &len, log);
+            fprintf(stderr, "[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log);
+            glDeleteProgram(prog);
+            ret_val = nullptr;
+        } else {
+
+            AimlGLShader* const s = new AimlGLShader();
+            s->prog = prog;
+            ret_val = s;
+        }
     }
-
-    AimlGLShader* const s = new AimlGLShader();
-    s->prog = prog;
-    return s;
+    return ret_val;
 }
 
 void* aiml_gl_load_shader(const char* vert_path, const char* frag_path) {
@@ -1336,20 +1352,28 @@ static bool fb_build(AimlGLFramebuffer* fb, int32_t w, int32_t h) {
 }  // namespace
 
 void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, int32_t depth) {
+    void* ret_val{};
     if (format != GL_RGBA8 && format != GL_RGBA16F) {
         fprintf(stderr, "[aiml_gl] create_framebuffer_format: unsupported format 0x%x\n", format);
-        return nullptr;
+        ret_val = nullptr;
+    } else {
+        if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) {
+            fprintf(stderr, "[aiml_gl] create_framebuffer_format: invalid size %dx%d\n", w, h);
+            ret_val = nullptr;
+        } else {
+            GlBindSave save;
+            AimlGLFramebuffer* const fb = new AimlGLFramebuffer();
+            fb->format = static_cast<GLenum>(format);
+            fb->has_depth = depth != 0;
+            if (!fb_build(fb, w, h)) {
+                delete fb;
+                ret_val = nullptr;
+            } else {
+                ret_val = fb;
+            }
+        }
     }
-    if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) {
-        fprintf(stderr, "[aiml_gl] create_framebuffer_format: invalid size %dx%d\n", w, h);
-        return nullptr;
-    }
-    GlBindSave save;
-    AimlGLFramebuffer* const fb = new AimlGLFramebuffer();
-    fb->format = static_cast<GLenum>(format);
-    fb->has_depth = depth != 0;
-    if (!fb_build(fb, w, h)) { delete fb; return nullptr; }
-    return fb;
+    return ret_val;
 }
 
 void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
@@ -1571,28 +1595,35 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
     int32_t lim_w = 0;
     int32_t lim_h = 0;
     read_target_size(&lim_w, &lim_h);
+    void* ret_val{};
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || static_cast<int64_t>(x) + w > lim_w || static_cast<int64_t>(y) + h > lim_h) {
         fprintf(stderr, "[aiml_gl] read_rgba8: rectangle %d,%d %dx%d outside %dx%d\n", x, y, w, h, lim_w, lim_h);
-        return out;
+        ret_val = out;
+    } else {
+        const size_t row = static_cast<size_t>(w) * 4;
+        const size_t n = row * static_cast<size_t>(h);
+        uint8_t* const px = static_cast<uint8_t*>(malloc(n));
+        uint8_t* const tmp = static_cast<uint8_t*>(malloc(row));
+        if (px == nullptr || tmp == nullptr) {
+            free(px); free(tmp);
+            ret_val = out;
+        } else {
+            GLint pack = 4;
+            glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            glPixelStorei(GL_PACK_ALIGNMENT, pack);
+            for (int32_t r = 0; r < h / 2; ++r) {
+                memcpy(tmp, px + static_cast<size_t>(r) * row, row);
+                memcpy(px + static_cast<size_t>(r) * row, px + static_cast<size_t>((h - 1 - r)) * row, row);
+                memcpy(px + static_cast<size_t>((h - 1 - r)) * row, tmp, row);
+            }
+            free(tmp);
+            out->data = px; out->size = static_cast<int32_t>(n); out->capacity = static_cast<int32_t>(n); out->write_idx = static_cast<int32_t>(n);
+            ret_val = out;
+        }
     }
-    const size_t row = static_cast<size_t>(w) * 4;
-    const size_t n = row * static_cast<size_t>(h);
-    uint8_t* const px = static_cast<uint8_t*>(malloc(n));
-    uint8_t* const tmp = static_cast<uint8_t*>(malloc(row));
-    if (px == nullptr || tmp == nullptr) { free(px); free(tmp); return out; }
-    GLint pack = 4;
-    glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    glPixelStorei(GL_PACK_ALIGNMENT, pack);
-    for (int32_t r = 0; r < h / 2; ++r) {
-        memcpy(tmp, px + static_cast<size_t>(r) * row, row);
-        memcpy(px + static_cast<size_t>(r) * row, px + static_cast<size_t>((h - 1 - r)) * row, row);
-        memcpy(px + static_cast<size_t>((h - 1 - r)) * row, tmp, row);
-    }
-    free(tmp);
-    out->data = px; out->size = static_cast<int32_t>(n); out->capacity = static_cast<int32_t>(n); out->write_idx = static_cast<int32_t>(n);
-    return out;
+    return ret_val;
 }
 
 /* ── spec/43_5 §5: cubemaps (RGBA16F, Class 4) ──────────────────────────── */
@@ -1709,11 +1740,20 @@ static AimlGLTimerQuery* g_active_timer = nullptr;
 }  // namespace
 
 void* aiml_gl_create_timer_query(void) {
-    if (aiml_gl_supports("timer_query") == 0) { return nullptr; }
-    auto* const q = new AimlGLTimerQuery{0, 0, -1};
-    glGenQueries(1, &q->id);
-    if (q->id == 0) { delete q; return nullptr; }
-    return q;
+    void* ret_val{};
+    if (aiml_gl_supports("timer_query") == 0) {
+        ret_val = nullptr;
+    } else {
+        auto* const q = new AimlGLTimerQuery{0, 0, -1};
+        glGenQueries(1, &q->id);
+        if (q->id == 0) {
+            delete q;
+            ret_val = nullptr;
+        } else {
+            ret_val = q;
+        }
+    }
+    return ret_val;
 }
 
 int32_t aiml_gl_timer_query_begin(void* query) {

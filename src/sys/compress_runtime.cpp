@@ -27,13 +27,19 @@
 namespace {
 static AimlCompressBuffer* make_cbuf(uint8_t* data, int32_t size) {
     AimlCompressBuffer* const b = static_cast<AimlCompressBuffer*>(malloc(sizeof(AimlCompressBuffer)));
-    if (b == nullptr) { free(data); return nullptr; }
-    b->data      = data;
-    b->size      = size;
-    b->capacity  = size;
-    b->read_idx  = 0;
-    b->write_idx = size;
-    return b;
+    AimlCompressBuffer* ret_val{};
+    if (b == nullptr) {
+        free(data);
+        ret_val = nullptr;
+    } else {
+        b->data      = data;
+        b->size      = size;
+        b->capacity  = size;
+        b->read_idx  = 0;
+        b->write_idx = size;
+        ret_val = b;
+    }
+    return ret_val;
 }
 
 /* Resolve input length: -1 → strlen, otherwise use given length */
@@ -166,25 +172,41 @@ char* aiml_compress_inflate_str(AimlCompressBuffer* in) {
 /* ── zlib-wrapped deflate ────────────────────────────────────────────────── */
 
 AimlCompressBuffer* aiml_compress_zlib(const char* data, int32_t len, int32_t level) {
-    if (data == nullptr) { return nullptr; }
-    const int32_t in_len = resolve_len(data, len);
+    AimlCompressBuffer* ret_val{};
+    if (data == nullptr) {
+        ret_val = nullptr;
+    } else {
+        const int32_t in_len = resolve_len(data, len);
 
-    const uLong bound = compressBound(static_cast<uLong>(in_len));
-    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound)));
-    if (out == nullptr) { return nullptr; }
+        const uLong bound = compressBound(static_cast<uLong>(in_len));
+        uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound)));
+        if (out == nullptr) {
+            ret_val = nullptr;
+        } else {
 
-    z_stream zs;
-    memset(&zs, 0, sizeof(zs));
-    const int32_t lv = (level <= 0) ? Z_DEFAULT_COMPRESSION : level;
-    if (deflateInit(&zs, lv) != Z_OK) { free(out); return nullptr; }
-    zs.next_in   = (Bytef*)data;
-    zs.avail_in  = static_cast<uInt>(in_len);
-    zs.next_out  = out;
-    zs.avail_out = static_cast<uInt>(bound);
-    const int32_t rc = deflate(&zs, Z_FINISH);
-    static_cast<void>(deflateEnd(&zs));
-    if (rc != Z_STREAM_END) { free(out); return nullptr; }
-    return make_cbuf(out, static_cast<int32_t>(zs.total_out));
+            z_stream zs;
+            memset(&zs, 0, sizeof(zs));
+            const int32_t lv = (level <= 0) ? Z_DEFAULT_COMPRESSION : level;
+            if (deflateInit(&zs, lv) != Z_OK) {
+                free(out);
+                ret_val = nullptr;
+            } else {
+                zs.next_in   = (Bytef*)data;
+                zs.avail_in  = static_cast<uInt>(in_len);
+                zs.next_out  = out;
+                zs.avail_out = static_cast<uInt>(bound);
+                const int32_t rc = deflate(&zs, Z_FINISH);
+                static_cast<void>(deflateEnd(&zs));
+                if (rc != Z_STREAM_END) {
+                    free(out);
+                    ret_val = nullptr;
+                } else {
+                    ret_val = make_cbuf(out, static_cast<int32_t>(zs.total_out));
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 AimlCompressBuffer* aiml_compress_zlib_decompress(const AimlCompressBuffer* in) {
@@ -216,16 +238,28 @@ AimlCompressBuffer* aiml_compress_brotli(const char* data, int32_t len, int32_t 
 }
 
 AimlCompressBuffer* aiml_compress_brotli_decompress(const AimlCompressBuffer* in) {
-    if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
+    AimlCompressBuffer* ret_val{};
+    if (in == nullptr || in->data == nullptr || in->size <= 0) {
+        ret_val = nullptr;
+    } else {
 
-    size_t out_size = static_cast<size_t>(in->size) * 8 + 4096;
-    uint8_t* const out = static_cast<uint8_t*>(malloc(out_size));
-    if (out == nullptr) { return nullptr; }
+        size_t out_size = static_cast<size_t>(in->size) * 8 + 4096;
+        uint8_t* const out = static_cast<uint8_t*>(malloc(out_size));
+        if (out == nullptr) {
+            ret_val = nullptr;
+        } else {
 
-    const BrotliDecoderResult res = BrotliDecoderDecompress(
-        static_cast<size_t>(in->size), in->data, &out_size, out);
-    if (res != BROTLI_DECODER_RESULT_SUCCESS) { free(out); return nullptr; }
-    return make_cbuf(out, static_cast<int32_t>(out_size));
+            const BrotliDecoderResult res = BrotliDecoderDecompress(
+                static_cast<size_t>(in->size), in->data, &out_size, out);
+            if (res != BROTLI_DECODER_RESULT_SUCCESS) {
+                free(out);
+                ret_val = nullptr;
+            } else {
+                ret_val = make_cbuf(out, static_cast<int32_t>(out_size));
+            }
+        }
+    }
+    return ret_val;
 }
 
 char* aiml_compress_brotli_decompress_str(AimlCompressBuffer* in) {
@@ -235,37 +269,61 @@ char* aiml_compress_brotli_decompress_str(AimlCompressBuffer* in) {
 /* ── zstd ────────────────────────────────────────────────────────────────── */
 
 AimlCompressBuffer* aiml_compress_zstd(const char* data, int32_t len, int32_t level) {
-    if (data == nullptr) { return nullptr; }
-    const int32_t in_len = resolve_len(data, len);
+    AimlCompressBuffer* ret_val{};
+    if (data == nullptr) {
+        ret_val = nullptr;
+    } else {
+        const int32_t in_len = resolve_len(data, len);
 
-    const int32_t lv = (level <= 0) ? 3 : level;
-    const size_t bound = ZSTD_compressBound(static_cast<size_t>(in_len));
-    uint8_t* const out = static_cast<uint8_t*>(malloc(bound));
-    if (out == nullptr) { return nullptr; }
+        const int32_t lv = (level <= 0) ? 3 : level;
+        const size_t bound = ZSTD_compressBound(static_cast<size_t>(in_len));
+        uint8_t* const out = static_cast<uint8_t*>(malloc(bound));
+        if (out == nullptr) {
+            ret_val = nullptr;
+        } else {
 
-    const size_t result = ZSTD_compress(out, bound, data, static_cast<size_t>(in_len), lv);
-    if (ZSTD_isError(result) != 0) { free(out); return nullptr; }
-    return make_cbuf(out, static_cast<int32_t>(result));
+            const size_t result = ZSTD_compress(out, bound, data, static_cast<size_t>(in_len), lv);
+            if (ZSTD_isError(result) != 0) {
+                free(out);
+                ret_val = nullptr;
+            } else {
+                ret_val = make_cbuf(out, static_cast<int32_t>(result));
+            }
+        }
+    }
+    return ret_val;
 }
 
 AimlCompressBuffer* aiml_compress_zstd_decompress(const AimlCompressBuffer* in) {
-    if (in == nullptr || in->data == nullptr || in->size <= 0) { return nullptr; }
+    AimlCompressBuffer* ret_val{};
+    if (in == nullptr || in->data == nullptr || in->size <= 0) {
+        ret_val = nullptr;
+    } else {
 
-    const unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
-    int32_t out_size{};
-    if (orig == ZSTD_CONTENTSIZE_UNKNOWN || orig == ZSTD_CONTENTSIZE_ERROR) {
-        out_size = in->size * 8 + 4096;
+        const unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
+        int32_t out_size{};
+        if (orig == ZSTD_CONTENTSIZE_UNKNOWN || orig == ZSTD_CONTENTSIZE_ERROR) {
+            out_size = in->size * 8 + 4096;
+        }
+        else {
+            out_size = static_cast<int32_t>(orig);
+        }
+
+        uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(out_size)));
+        if (out == nullptr) {
+            ret_val = nullptr;
+        } else {
+
+            const size_t result = ZSTD_decompress(out, static_cast<size_t>(out_size), in->data, static_cast<size_t>(in->size));
+            if (ZSTD_isError(result) != 0) {
+                free(out);
+                ret_val = nullptr;
+            } else {
+                ret_val = make_cbuf(out, static_cast<int32_t>(result));
+            }
+        }
     }
-    else {
-        out_size = static_cast<int32_t>(orig);
-    }
-
-    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(out_size)));
-    if (out == nullptr) { return nullptr; }
-
-    const size_t result = ZSTD_decompress(out, static_cast<size_t>(out_size), in->data, static_cast<size_t>(in->size));
-    if (ZSTD_isError(result) != 0) { free(out); return nullptr; }
-    return make_cbuf(out, static_cast<int32_t>(result));
+    return ret_val;
 }
 
 char* aiml_compress_zstd_decompress_str(AimlCompressBuffer* in) {
@@ -279,35 +337,65 @@ char* aiml_compress_zstd_decompress_str(AimlCompressBuffer* in) {
  */
 
 AimlCompressBuffer* aiml_compress_lz4(const char* data, int32_t len) {
-    if (data == nullptr) { return nullptr; }
-    int32_t in_len = resolve_len(data, len);
+    AimlCompressBuffer* ret_val{};
+    if (data == nullptr) {
+        ret_val = nullptr;
+    } else {
+        int32_t in_len = resolve_len(data, len);
 
-    const int32_t bound = LZ4_compressBound(in_len);
-    if (bound <= 0) { return nullptr; }
-    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound) + 4));
-    if (out == nullptr) { return nullptr; }
+        const int32_t bound = LZ4_compressBound(in_len);
+        if (bound <= 0) {
+            ret_val = nullptr;
+        } else {
+            uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(bound) + 4));
+            if (out == nullptr) {
+                ret_val = nullptr;
+            } else {
 
-    /* Store original size as 4-byte LE header */
-    memcpy(out, &in_len, 4);
-    const int32_t comp_size = LZ4_compress_default(data, reinterpret_cast<char*>((out + 4)), in_len, bound);
-    if (comp_size <= 0) { free(out); return nullptr; }
-    return make_cbuf(out, comp_size + 4);
+                /* Store original size as 4-byte LE header */
+                memcpy(out, &in_len, 4);
+                const int32_t comp_size = LZ4_compress_default(data, reinterpret_cast<char*>((out + 4)), in_len, bound);
+                if (comp_size <= 0) {
+                    free(out);
+                    ret_val = nullptr;
+                } else {
+                    ret_val = make_cbuf(out, comp_size + 4);
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 AimlCompressBuffer* aiml_compress_lz4_decompress(const AimlCompressBuffer* in) {
-    if (in == nullptr || in->data == nullptr || in->size < 4) { return nullptr; }
+    AimlCompressBuffer* ret_val{};
+    if (in == nullptr || in->data == nullptr || in->size < 4) {
+        ret_val = nullptr;
+    } else {
 
-    int32_t orig_size{};
-    memcpy(&orig_size, in->data, 4);
-    if (orig_size <= 0 || orig_size > 256 * 1024 * 1024) { return nullptr; }
+        int32_t orig_size{};
+        memcpy(&orig_size, in->data, 4);
+        if (orig_size <= 0 || orig_size > 256 * 1024 * 1024) {
+            ret_val = nullptr;
+        } else {
 
-    uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(orig_size)));
-    if (out == nullptr) { return nullptr; }
+            uint8_t* const out = static_cast<uint8_t*>(malloc(static_cast<size_t>(orig_size)));
+            if (out == nullptr) {
+                ret_val = nullptr;
+            } else {
 
-    const int32_t result = LZ4_decompress_safe(reinterpret_cast<const char*>((in->data + 4)), reinterpret_cast<char*>(out),
-                                      in->size - 4, orig_size);
-    if (result < 0) { free(out); return nullptr; }
-    return make_cbuf(out, result);
+                const int32_t result = LZ4_decompress_safe(reinterpret_cast<const char*>((in->data + 4)), reinterpret_cast<char*>(out),
+                                                  in->size - 4, orig_size);
+                if (result < 0) {
+                    free(out);
+                    ret_val = nullptr;
+                } else {
+                    ret_val = make_cbuf(out, result);
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 char* aiml_compress_lz4_decompress_str(AimlCompressBuffer* in) {

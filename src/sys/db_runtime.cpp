@@ -1700,17 +1700,26 @@ static uint64_t kv_idx_fingerprint(const uint8_t* base, size_t start, size_t end
     auto mix = [&h](const uint8_t* p, size_t n) {
         for (size_t i = 0; i < n; i++) { h ^= static_cast<uint64_t>(p[i]); h *= 1099511628211ULL; }
     };
-    if (end <= start) { return h; }
-    const size_t len = end - start;
-    const uint64_t seed = static_cast<uint64_t>(len);
-    mix(reinterpret_cast<const uint8_t*>(&seed), sizeof(seed));
-    const size_t CH = 4096;
-    if (len <= 64 * 1024) { mix(&base[start], len); return h; }
-    for (uint32_t i = 0; i < 16; i++) {
-        const size_t off = start + static_cast<size_t>(((static_cast<uint64_t>(i) * static_cast<uint64_t>((len - CH))) / 15ULL));
-        mix(&base[off], CH);
+    uint64_t ret_val{};
+    if (end <= start) {
+        ret_val = h;
+    } else {
+        const size_t len = end - start;
+        const uint64_t seed = static_cast<uint64_t>(len);
+        mix(reinterpret_cast<const uint8_t*>(&seed), sizeof(seed));
+        const size_t CH = 4096;
+        if (len <= 64 * 1024) {
+            mix(&base[start], len);
+            ret_val = h;
+        } else {
+            for (uint32_t i = 0; i < 16; i++) {
+                const size_t off = start + static_cast<size_t>(((static_cast<uint64_t>(i) * static_cast<uint64_t>((len - CH))) / 15ULL));
+                mix(&base[off], CH);
+            }
+            ret_val = h;
+        }
     }
-    return h;
+    return ret_val;
 }
 }  // namespace
 

@@ -354,11 +354,26 @@ static std::string aiml_json_bare_cpp(const char* json) {
 // members falls away itself (F29-19).  Array ELEMENTS stay,
 // empty ones too — a removed entry shifts all following ones (F29-20).
 static bool aiml_json_is_empty_val(const yyjson_mut_val* v) {
-    if (v == nullptr) { return false; }
-    if (yyjson_mut_is_str(v)) { const char* const t = yyjson_mut_get_str(v); return t != nullptr && *t == 0; }
-    if (yyjson_mut_is_arr(v)) { return yyjson_mut_arr_size(v) == 0; }
-    if (yyjson_mut_is_obj(v)) { return yyjson_mut_obj_size(v) == 0; }
-    return false;
+    bool ret_val{};
+    if (v == nullptr) {
+        ret_val = false;
+    } else {
+        if (yyjson_mut_is_str(v)) {
+            const char* const t = yyjson_mut_get_str(v);
+            ret_val = t != nullptr && *t == 0;
+        } else {
+            if (yyjson_mut_is_arr(v)) {
+                ret_val = yyjson_mut_arr_size(v) == 0;
+            } else {
+                if (yyjson_mut_is_obj(v)) {
+                    ret_val = yyjson_mut_obj_size(v) == 0;
+                } else {
+                    ret_val = false;
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 static void aiml_strip_empty(yyjson_mut_val* node) {
@@ -590,23 +605,29 @@ static char* jr_as_str(yyjson_val* v, const char* def, const std::string& where)
 void* aiml_jr_parse(const char* json) {
     g_jr_error.clear();
     g_jr_error_count = 0;
-    if (json == nullptr) { jr_error("no document"); return nullptr; }
-    auto* const r = new aiml_jr_t;
-    r->owns_doc = true;
-    yyjson_read_err err;
-    r->doc = yyjson_read_opts(const_cast<char*>(json), strlen(json), YYJSON_READ_NOFLAG, nullptr, &err);
-    r->val = r->doc != nullptr ? yyjson_doc_get_root(r->doc) : nullptr;
-    if (r->doc == nullptr) {
-        // line/column of the byte yyjson stopped at (1-based)
-        size_t line = 1;
-        size_t col = 1;
-        for (size_t i = 0; i < err.pos && json[i] != 0; ++i) {
-            if (json[i] == '\n') { ++line; col = 1; } else { ++col; }
+    void* ret_val{};
+    if (json == nullptr) {
+        jr_error("no document");
+        ret_val = nullptr;
+    } else {
+        auto* const r = new aiml_jr_t;
+        r->owns_doc = true;
+        yyjson_read_err err;
+        r->doc = yyjson_read_opts(const_cast<char*>(json), strlen(json), YYJSON_READ_NOFLAG, nullptr, &err);
+        r->val = r->doc != nullptr ? yyjson_doc_get_root(r->doc) : nullptr;
+        if (r->doc == nullptr) {
+            // line/column of the byte yyjson stopped at (1-based)
+            size_t line = 1;
+            size_t col = 1;
+            for (size_t i = 0; i < err.pos && json[i] != 0; ++i) {
+                if (json[i] == '\n') { ++line; col = 1; } else { ++col; }
+            }
+            jr_error("line " + std::to_string(line) + " column " + std::to_string(col) + ": "
+                     + (err.msg != nullptr ? err.msg : "invalid JSON"));
         }
-        jr_error("line " + std::to_string(line) + " column " + std::to_string(col) + ": "
-                 + (err.msg != nullptr ? err.msg : "invalid JSON"));
+        ret_val = r;
     }
-    return r;
+    return ret_val;
 }
 
 const char* aiml_jr_error(void) { return g_jr_error.c_str(); }
@@ -621,9 +642,18 @@ int32_t aiml_jr_has(void* rv, const char* key) {
 void* aiml_jr_sub(void* rv, const char* key) {
     auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const sub = jr_get(r, key);
-    if (jr_absent(sub)) { return nullptr; }
-    if (!yyjson_is_obj(sub)) { jr_type_error(jr_join(r, key), "an object", sub); return nullptr; }
-    return jr_new(sub, jr_join(r, key));
+    void* ret_val{};
+    if (jr_absent(sub)) {
+        ret_val = nullptr;
+    } else {
+        if (!yyjson_is_obj(sub)) {
+            jr_type_error(jr_join(r, key), "an object", sub);
+            ret_val = nullptr;
+        } else {
+            ret_val = jr_new(sub, jr_join(r, key));
+        }
+    }
+    return ret_val;
 }
 
 void aiml_jr_free(void* rv) {
@@ -673,9 +703,18 @@ char*   aiml_jr_str(void* rv, const char* key)  { return aiml_jr_strd(rv, key, "
 
 static yyjson_val* jr_arr(const aiml_jr_t* r, const char* key) {
     yyjson_val* const v = jr_get(r, key);
-    if (jr_absent(v)) { return nullptr; }
-    if (!yyjson_is_arr(v)) { jr_type_error(jr_join(r, key), "an array", v); return nullptr; }
-    return v;
+    yyjson_val* ret_val{};
+    if (jr_absent(v)) {
+        ret_val = nullptr;
+    } else {
+        if (!yyjson_is_arr(v)) {
+            jr_type_error(jr_join(r, key), "an array", v);
+            ret_val = nullptr;
+        } else {
+            ret_val = v;
+        }
+    }
+    return ret_val;
 }
 
 // Element access does not repeat the "not an array" error of jr_arr: the
@@ -719,10 +758,19 @@ char* aiml_jr_arr_str(void* rv, const char* key, int32_t idx) {
 void* aiml_jr_arr_sub(void* rv, const char* key, int32_t idx) {
     auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const v = yyjson_arr_get(jr_arr_quiet(r, key), static_cast<size_t>(idx));
-    if (jr_absent(v)) { return nullptr; }
-    std::string where = jr_index(jr_join(r, key), idx);
-    if (!yyjson_is_obj(v) && !yyjson_is_arr(v)) { jr_type_error(where, "an object or array", v); return nullptr; }
-    return jr_new(v, where);
+    void* ret_val{};
+    if (jr_absent(v)) {
+        ret_val = nullptr;
+    } else {
+        std::string where = jr_index(jr_join(r, key), idx);
+        if (!yyjson_is_obj(v) && !yyjson_is_arr(v)) {
+            jr_type_error(where, "an object or array", v);
+            ret_val = nullptr;
+        } else {
+            ret_val = jr_new(v, where);
+        }
+    }
+    return ret_val;
 }
 
 // ── Map reads ─────────────────────────────────────────────────────────────────
@@ -767,9 +815,18 @@ static std::string jr_map_where(aiml_jr_t* r, const char* key, int32_t idx) {
 int32_t aiml_jr_map_count(void* rv, const char* key) {
     auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const v = jr_get(r, key);
-    if (jr_absent(v)) { return 0; }
-    if (!yyjson_is_obj(v)) { jr_type_error(jr_join(r, key), "an object", v); return 0; }
-    return static_cast<int>(yyjson_obj_size(v));
+    int32_t ret_val{};
+    if (jr_absent(v)) {
+        ret_val = 0;
+    } else {
+        if (!yyjson_is_obj(v)) {
+            jr_type_error(jr_join(r, key), "an object", v);
+            ret_val = 0;
+        } else {
+            ret_val = static_cast<int>(yyjson_obj_size(v));
+        }
+    }
+    return ret_val;
 }
 
 char* aiml_jr_map_key(void* rv, const char* key, int32_t idx) {
@@ -809,9 +866,18 @@ char* aiml_jr_map_val_str(void* rv, const char* key, int32_t idx) {
 
 int32_t aiml_jr_val_len(void* rv) {
     auto* const r = static_cast<aiml_jr_t*>(rv);
-    if (r == nullptr || r->val == nullptr) { return 0; }
-    if (!yyjson_is_arr(r->val)) { jr_type_error(r->path, "an array", r->val); return 0; }
-    return static_cast<int>(yyjson_arr_size(r->val));
+    int32_t ret_val{};
+    if (r == nullptr || r->val == nullptr) {
+        ret_val = 0;
+    } else {
+        if (!yyjson_is_arr(r->val)) {
+            jr_type_error(r->path, "an array", r->val);
+            ret_val = 0;
+        } else {
+            ret_val = static_cast<int>(yyjson_arr_size(r->val));
+        }
+    }
+    return ret_val;
 }
 
 static yyjson_val* jr_val_at(const aiml_jr_t* r, int32_t idx) {
@@ -846,10 +912,19 @@ char* aiml_jr_val_str(void* rv, int32_t idx) {
 void* aiml_jr_val_sub(void* rv, int32_t idx) {
     auto* const r = static_cast<aiml_jr_t*>(rv);
     yyjson_val* const v = jr_val_at(r, idx);
-    if (jr_absent(v)) { return nullptr; }
-    std::string where = jr_index(r != nullptr ? r->path : "", idx);
-    if (!yyjson_is_obj(v) && !yyjson_is_arr(v)) { jr_type_error(where, "an object or array", v); return nullptr; }
-    return jr_new(v, where);
+    void* ret_val{};
+    if (jr_absent(v)) {
+        ret_val = nullptr;
+    } else {
+        std::string where = jr_index(r != nullptr ? r->path : "", idx);
+        if (!yyjson_is_obj(v) && !yyjson_is_arr(v)) {
+            jr_type_error(where, "an object or array", v);
+            ret_val = nullptr;
+        } else {
+            ret_val = jr_new(v, where);
+        }
+    }
+    return ret_val;
 }
 
 } // extern "C"

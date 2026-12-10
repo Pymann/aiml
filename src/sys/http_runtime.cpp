@@ -1777,15 +1777,28 @@ static bool is_regular_file(const std::string& path) {
 // and any traversal that slipped past the string checks.  Both must exist.
 static bool path_within_root(const std::string& root, const std::string& candidate) {
     char* const rp_root = realpath(root.c_str(), nullptr);
-    if (rp_root == nullptr) { return false; }
-    char* const rp_cand = realpath(candidate.c_str(), nullptr);
-    if (rp_cand == nullptr) { free(rp_root); return false; }
-    std::string r(rp_root);
-    std::string c(rp_cand);
-    free(rp_root); free(rp_cand);
-    if (c == r) { return true; }                       // the root itself
-    if (!r.empty() && r.back() != '/') { r += '/'; }
-    return c.rfind(r, 0) == 0;                      // c starts with "<root>/"
+    bool ret_val{};
+    if (rp_root == nullptr) {
+        ret_val = false;
+    } else {
+        char* const rp_cand = realpath(candidate.c_str(), nullptr);
+        if (rp_cand == nullptr) {
+            free(rp_root);
+            ret_val = false;
+        } else {
+            std::string r(rp_root);
+            std::string c(rp_cand);
+            free(rp_root); free(rp_cand);
+            // the root itself
+            if (c == r) {
+                ret_val = true;
+            } else {
+                if (!r.empty() && r.back() != '/') { r += '/'; }
+                ret_val = c.rfind(r, 0) == 0;                      // c starts with "<root>/"
+            }
+        }
+    }
+    return ret_val;
 }
 
 static std::string resolve_under(const std::string& root,

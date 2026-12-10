@@ -90,21 +90,28 @@ std::string parse_string(const char*& p) {
  * malformed input. */
 bool skip_value(const char*& p) {
     skip_ws(p);
-    if (*p == '"') { (void)parse_string(p); return true; }
-    if (*p == '{' || *p == '[') {
-        const char open = *p;
-        const char close = (open == '{') ? '}' : ']';
-        int32_t depth = 0;
-        do {
-            if (*p == open)  { ++depth; }
-            if (*p == close) { --depth; }
-            ++p;
-        } while (*p != 0 && depth > 0);
-        return depth == 0;
+    bool ret_val{};
+    if (*p == '"') {
+        (void)parse_string(p);
+        ret_val = true;
+    } else {
+        if (*p == '{' || *p == '[') {
+            const char open = *p;
+            const char close = (open == '{') ? '}' : ']';
+            int32_t depth = 0;
+            do {
+                if (*p == open)  { ++depth; }
+                if (*p == close) { --depth; }
+                ++p;
+            } while (*p != 0 && depth > 0);
+            ret_val = depth == 0;
+        } else {
+            /* number / true / false / null — skip until delimiter */
+            while (*p != 0 && *p != ',' && *p != '}' && *p != ']') { ++p; }
+            ret_val = true;
+        }
     }
-    /* number / true / false / null — skip until delimiter */
-    while (*p != 0 && *p != ',' && *p != '}' && *p != ']') { ++p; }
-    return true;
+    return ret_val;
 }
 
 /* Parses a JSON array of strings at *p.  Fills `out`, returns false on

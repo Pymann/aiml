@@ -678,23 +678,30 @@ void aiml_pipeline_set_workspace_root(void* p, const char* root) {
 // §13.5e: the body reads its lane.  Without a running step this is an error —
 // the same principle as for set_status (F62-90): no silent no-op.
 char* aiml_step_arg(const char* axis) {
-    if (!g_cur.active) { LOG_ERROR("step.arg: no running step"); return aiml_str_alloc(0); }
-    std::string name = axis != nullptr ? axis : "";
-    // F62-106: undeclared means error, not empty.  An empty value
-    // would hide exactly the hole the key is supposed to close.
-    if (g_cur.declared.count(name) == 0) {
-        LOG_ERROR("step.arg('" + name + "'): this axis is not declared with use_arg — "
-                  "it would act on the result without being in the key "
-                  "(spec/62 F62-106)");
-        g_cur.fail_reach = 0;
-        g_cur.fail_msg   = "step.arg('" + name + "') not declared";
-        return aiml_str_alloc(0);
+    char* ret_val{};
+    if (!g_cur.active) {
+        LOG_ERROR("step.arg: no running step");
+        ret_val = aiml_str_alloc(0);
+    } else {
+        std::string name = axis != nullptr ? axis : "";
+        // F62-106: undeclared means error, not empty.  An empty value
+        // would hide exactly the hole the key is supposed to close.
+        if (g_cur.declared.count(name) == 0) {
+            LOG_ERROR("step.arg('" + name + "'): this axis is not declared with use_arg — "
+                      "it would act on the result without being in the key "
+                      "(spec/62 F62-106)");
+            g_cur.fail_reach = 0;
+            g_cur.fail_msg   = "step.arg('" + name + "') not declared";
+            ret_val = aiml_str_alloc(0);
+        } else {
+            auto it = g_cur.bindings.find(name);
+            const std::string val = (it != g_cur.bindings.end()) ? it->second : std::string();
+            char* const out = aiml_str_alloc(val.size());
+            if (!val.empty()) { memcpy(out, val.data(), val.size()); }
+            ret_val = out;
+        }
     }
-    auto it = g_cur.bindings.find(name);
-    const std::string val = (it != g_cur.bindings.end()) ? it->second : std::string();
-    char* const out = aiml_str_alloc(val.size());
-    if (!val.empty()) { memcpy(out, val.data(), val.size()); }
-    return out;
+    return ret_val;
 }
 
 // §13.5h: publish the result of this step.  A number is written in
@@ -709,27 +716,35 @@ void aiml_step_set_result(const char* value) {
 // result would otherwise act on the body without being in the key via input_keys
 // — exactly the blind key that §1.1 describes.
 char* aiml_step_need_result(const char* name) {
-    if (!g_cur.active) { LOG_ERROR("step.need_result: no running step"); return aiml_str_alloc(0); }
-    std::string key = name != nullptr ? name : "";
-    auto it = g_cur.need_results.find(key);
-    if (it == g_cur.need_results.end() && g_cur.need_lists.count(key) != 0) {
-        LOG_ERROR("step.need_result('" + key + "'): '" + key + "' runs per lane and this step "
-                  "once — it has one result per lane; read them with step.need_results (spec/62 F62-8)");
-        g_cur.fail_reach = 0;
-        g_cur.fail_msg   = "step.need_result('" + key + "') of a per-lane step in a per-once step";
-        return aiml_str_alloc(0);
+    char* ret_val{};
+    if (!g_cur.active) {
+        LOG_ERROR("step.need_result: no running step");
+        ret_val = aiml_str_alloc(0);
+    } else {
+        std::string key = name != nullptr ? name : "";
+        auto it = g_cur.need_results.find(key);
+        if (it == g_cur.need_results.end() && g_cur.need_lists.count(key) != 0) {
+            LOG_ERROR("step.need_result('" + key + "'): '" + key + "' runs per lane and this step "
+                      "once — it has one result per lane; read them with step.need_results (spec/62 F62-8)");
+            g_cur.fail_reach = 0;
+            g_cur.fail_msg   = "step.need_result('" + key + "') of a per-lane step in a per-once step";
+            ret_val = aiml_str_alloc(0);
+        } else {
+            if (it == g_cur.need_results.end()) {
+                LOG_ERROR("step.need_result('" + key + "'): this step is not in the needs — "
+                          "its result would take effect without being in the key "
+                          "(spec/62 F62-119)");
+                g_cur.fail_reach = 0;
+                g_cur.fail_msg   = "step.need_result('" + key + "') not in needs";
+                ret_val = aiml_str_alloc(0);
+            } else {
+                char* const out = aiml_str_alloc(it->second.size());
+                if (!it->second.empty()) { memcpy(out, it->second.data(), it->second.size()); }
+                ret_val = out;
+            }
+        }
     }
-    if (it == g_cur.need_results.end()) {
-        LOG_ERROR("step.need_result('" + key + "'): this step is not in the needs — "
-                  "its result would take effect without being in the key "
-                  "(spec/62 F62-119)");
-        g_cur.fail_reach = 0;
-        g_cur.fail_msg   = "step.need_result('" + key + "') not in needs";
-        return aiml_str_alloc(0);
-    }
-    char* const out = aiml_str_alloc(it->second.size());
-    if (!it->second.empty()) { memcpy(out, it->second.data(), it->second.size()); }
-    return out;
+    return ret_val;
 }
 
 // F62-8: the results of a `per: lane` need, one per lane in lane order, for a
@@ -794,19 +809,31 @@ void aiml_step_forget_child(int64_t pid) {
 }
 
 char* aiml_step_workspace(void) {
-    if (!g_cur.active) { LOG_ERROR("step.workspace: no running step"); return aiml_str_alloc(0); }
-    char* const out = aiml_str_alloc(g_cur.workspace.size());
-    if (!g_cur.workspace.empty()) { memcpy(out, g_cur.workspace.data(), g_cur.workspace.size()); }
-    return out;
+    char* ret_val{};
+    if (!g_cur.active) {
+        LOG_ERROR("step.workspace: no running step");
+        ret_val = aiml_str_alloc(0);
+    } else {
+        char* const out = aiml_str_alloc(g_cur.workspace.size());
+        if (!g_cur.workspace.empty()) { memcpy(out, g_cur.workspace.data(), g_cur.workspace.size()); }
+        ret_val = out;
+    }
+    return ret_val;
 }
 
 char* aiml_step_host(const char* name) {
-    if (!g_cur.active) { LOG_ERROR("step.host: no running step"); return aiml_str_alloc(0); }
-    auto it = g_cur.host.find(name != nullptr ? name : "");
-    const std::string val = (it != g_cur.host.end()) ? it->second : std::string();
-    char* const out = aiml_str_alloc(val.size());
-    if (!val.empty()) { memcpy(out, val.data(), val.size()); }
-    return out;
+    char* ret_val{};
+    if (!g_cur.active) {
+        LOG_ERROR("step.host: no running step");
+        ret_val = aiml_str_alloc(0);
+    } else {
+        auto it = g_cur.host.find(name != nullptr ? name : "");
+        const std::string val = (it != g_cur.host.end()) ? it->second : std::string();
+        char* const out = aiml_str_alloc(val.size());
+        if (!val.empty()) { memcpy(out, val.data(), val.size()); }
+        ret_val = out;
+    }
+    return ret_val;
 }
 
 int32_t aiml_pipeline_run(void* p) { return aiml_pipeline_run_observed(p, nullptr); }
