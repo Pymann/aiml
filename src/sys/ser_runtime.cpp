@@ -1023,12 +1023,12 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             break;
         }
         if (obj != nullptr) {
-            int32_t* const rc = reinterpret_cast<int32_t*>((static_cast<char*>(obj) - 8));
+            int32_t* const rc = reinterpret_cast<int32_t*>((&static_cast<char*>(obj)[-8]));
             aiml_trace_fre_log("FRE_PTR", obj, *rc - 1);
             if (--(*rc) <= 0) {
                 aiml_trace_fre_log("FRE_FREE", obj, *rc);
                 fre(n.param1, ns, nn, static_cast<uint8_t*>(obj));   // frees arrays + per-element heap
-                free(static_cast<char*>(obj) - 8);                    // free the handle block
+                free(&static_cast<char*>(obj)[-8]);                    // free the handle block
             }
         }
         obj = nullptr;
@@ -1251,7 +1251,7 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
         case AIML_TD_STRING: {
             char* str = nullptr; memcpy(&str, data, sizeof(char*));
             if (str == nullptr) { fprintf(stderr, "%sstr=NULL\n", ind); break; }
-            uint32_t magic = 0; memcpy(&magic, str - 8, 4);  // AimlStrHeader {u32 magic; u32 refcount}
+            uint32_t magic = 0; memcpy(&magic, &str[-8], 4);  // AimlStrHeader {u32 magic; u32 refcount}
             if (magic != AIML_DUMP_STR_MAGIC) {
                 fprintf(stderr, "%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
                         ind, static_cast<const void*>(str), magic);

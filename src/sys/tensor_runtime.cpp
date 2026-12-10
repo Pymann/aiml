@@ -2799,13 +2799,13 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
     const char* p = static_cast<const char*>(blob);
     int32_t ndim{};
     memcpy(&ndim, p, sizeof(int32_t));
-    p += sizeof(int32_t);
+    p = &p[sizeof(int32_t)];
     if (ndim <= 0 || ndim > 8) { return nullptr; }
     const int32_t header_bytes = (1 + ndim) * static_cast<int>(sizeof(int32_t));
     if (blob_size < header_bytes) { return nullptr; }
     int32_t shape[8]{};
     memcpy(shape, p, ndim * sizeof(int32_t));
-    p += ndim * sizeof(int32_t);
+    p = &p[ndim * sizeof(int32_t)];
     auto* const t = alloc_tensor(shape, ndim, false, /*is_param_hint=*/1);
     const int32_t data_bytes = t->size * static_cast<int>(sizeof(float));
     if (blob_size >= header_bytes + data_bytes) {
@@ -2866,7 +2866,7 @@ void* aiml_tensor_bind(const char* store_name, const char* key,
     memcpy(t->shape, shape, ndim * sizeof(int));
     t->size = size;
     // Point data directly into DB blob (after header)
-    t->data = reinterpret_cast<float*>((static_cast<char*>(existing) + header_bytes));
+    t->data = reinterpret_cast<float*>((&static_cast<char*>(existing)[header_bytes]));
     t->owns_data = 0;  // DB owns this memory
     t->requires_grad = 0;
     t->grad = nullptr;

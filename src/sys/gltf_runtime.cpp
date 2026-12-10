@@ -130,7 +130,7 @@ static AimlGltfBuffer* accessor_to_float_buf(const cgltf_accessor* acc) {
             if (!cgltf_accessor_read_float(acc, i, dst, static_cast<cgltf_size>(num_components))) {
                 memset(dst, 0, static_cast<size_t>(num_components) * sizeof(float));   // unreadable element: zeros
             }
-            dst += num_components;
+            dst = &dst[num_components];
         }
         ret_val = b;
     }

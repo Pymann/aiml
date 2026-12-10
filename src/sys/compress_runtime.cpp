@@ -354,7 +354,7 @@ AimlCompressBuffer* aiml_compress_lz4(const char* data, int32_t len) {
 
                 /* Store original size as 4-byte LE header */
                 memcpy(out, &in_len, 4);
-                const int32_t comp_size = LZ4_compress_default(data, reinterpret_cast<char*>((out + 4)), in_len, bound);
+                const int32_t comp_size = LZ4_compress_default(data, reinterpret_cast<char*>((&out[4])), in_len, bound);
                 if (comp_size <= 0) {
                     free(out);
                     ret_val = nullptr;
@@ -384,7 +384,7 @@ AimlCompressBuffer* aiml_compress_lz4_decompress(const AimlCompressBuffer* in) {
                 ret_val = nullptr;
             } else {
 
-                const int32_t result = LZ4_decompress_safe(reinterpret_cast<const char*>((in->data + 4)), reinterpret_cast<char*>(out),
+                const int32_t result = LZ4_decompress_safe(reinterpret_cast<const char*>((&in->data[4])), reinterpret_cast<char*>(out),
                                                   in->size - 4, orig_size);
                 if (result < 0) {
                     free(out);

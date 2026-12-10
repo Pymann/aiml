@@ -70,13 +70,13 @@ std::string parse_string(const char*& p) {
                             out += static_cast<char>((0x80 | ((code >> 6) & 0x3F)));
                             out += static_cast<char>((0x80 | (code & 0x3F)));
                         }
-                        p += 4;
+                        p = &p[4];
                     }
                     break;
                 }
                 default: out += c; break;
             }
-            p += 2;
+            p = &p[2];
         } else {
             out += *p; ++p;
         }

@@ -575,8 +575,8 @@ static char* hdr_get(const char* hdrs, const char* name) {
     // Skip request/status line
     const char* p = strstr(hdrs, "\r\n");
     if (p == nullptr) { return nullptr; }
-    p += 2;
-    while (*p != 0 && !(*p == '\r' && *(p+1) == '\n' && *(p+2) == '\0')) {
+    p = &p[2];
+    while (*p != 0 && !(*p == '\r' && p[1] == '\n' && p[2] == '\0')) {
         if (strncasecmp(p, name, nlen) == 0 && p[nlen] == ':') {
             const char* v = &p[nlen + 1];
             while (*v == ' ' || *v == '\t') { v++; }

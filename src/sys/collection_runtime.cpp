@@ -166,9 +166,9 @@ extern "C" void* aiml_darr_new(int64_t count, int64_t elem_size) {
 
 extern "C" int32_t aiml_darr_len(const void* data) {
     if (data == nullptr) { return 0; }
-    return static_cast<int32_t>(aiml::load_unaligned<int64_t>(static_cast<const char*>(data) - 16));
+    return static_cast<int32_t>(aiml::load_unaligned<int64_t>(&static_cast<const char*>(data)[-16]));
 }
 
 extern "C" void aiml_darr_free(void* data) {
-    if (data != nullptr) { std::free(static_cast<char*>(data) - 16); }
+    if (data != nullptr) { std::free(&static_cast<char*>(data)[-16]); }
 }
