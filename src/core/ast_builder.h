@@ -22,15 +22,8 @@ class Builder;
 // quotation marks (`"{ *: [a, b] }"` as test input).
 std::string bareOperatorKey(const std::string& text);
 
-// The line the event parser is currently delivering (1-based, 0 = unknown).
-// `parseInterpolatedString` only gets the string and otherwise has no
-// location -- but in a 10,000-line module the location is half the
-// message.  Thread-local, because several sources are compiled in parallel.
-extern thread_local int32_t g_builderLine;
-
 std::unique_ptr<Expr> parseInterpolatedString(const std::string& input);
 std::unique_ptr<Expr> parseScalarExpr(const std::string& val, const std::string& tag);
-std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node);
 
 // File of the stream currently being parsed.  The free helpers of this unit
 // (nodeToExpr & co.) have no builder, so they could not name a file and
@@ -39,8 +32,6 @@ std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node);
 // and every run needs its own name.
 void setCurrentParseFile(const std::string& file);
 std::string currentParseFile();
-// "file:line:column: " from the YAML mark, or "line N: " without a file.
-std::string locOf(const YAML::Node& node);
 
 // Base class for object-oriented states in the streaming parser
 class StateHandler {

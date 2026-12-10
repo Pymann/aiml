@@ -22,9 +22,6 @@
 namespace aiml {
 namespace venv {
 
-// The marker on the first line of <venv>/env (F68-13, F68-20).
-extern const char* const kMarker;
-
 // The venv that contains this compiler image (aiml binary or libaiml.so),
 // "" when it is in none (F68-31).
 std::string ownRoot();

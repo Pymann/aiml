@@ -84,7 +84,6 @@ struct OwnershipPlan {
 };
 
 // ── pure merge / compare kernel (Increment A) ────────────────────────────────
-OwnFact   joinFact(const OwnFact& a, const OwnFact& b);
 FlowState joinStates(const FlowState& a, const FlowState& b);
 bool      sameState(const FlowState& a, const FlowState& b);
 

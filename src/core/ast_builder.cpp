@@ -63,7 +63,11 @@ namespace AIML {
 namespace AST {
 
 
-thread_local int32_t g_builderLine = 0;
+// The line the event parser is currently delivering (1-based, 0 = unknown).
+// `parseInterpolatedString` only gets the string and otherwise has no
+// location -- but in a 10,000-line module the location is half the
+// message.  Thread-local, because several sources are compiled in parallel.
+static thread_local int32_t g_builderLine = 0;
 
 std::string bareOperatorKey(const std::string& text) {
     // Long forms first, otherwise `>` swallows the `>=`.
@@ -87,7 +91,8 @@ static thread_local std::string g_parseFile;
 void setCurrentParseFile(const std::string& file) { g_parseFile = file; }
 std::string currentParseFile() { return g_parseFile; }
 
-std::string locOf(const YAML::Node& node) {
+// "file:line:column: " from the YAML mark, or "line N: " without a file.
+static std::string locOf(const YAML::Node& node) {
     const int32_t line = node.IsDefined() ? node.Mark().line + 1 : 0;
     const int32_t col  = node.IsDefined() ? node.Mark().column + 1 : 0;
     std::string ret_val{};
@@ -101,7 +106,7 @@ std::string locOf(const YAML::Node& node) {
     return ret_val;
 }
 
-std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
+static std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
     if (node.Mark().line >= 0) { g_builderLine = node.Mark().line + 1; }
     if (node.IsScalar()) {
         std::string val = node.as<std::string>();

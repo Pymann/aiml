@@ -91,7 +91,8 @@ static void split_flag(const char* arg, char* buf, int32_t bufsz, const char** v
     *value = nullptr;
     while (*src != 0 && i < bufsz - 1) {
         if (*src == '=') { *value = &src[1]; break; }
-        buf[i++] = (*src == '-') ? '_' : *src;
+        buf[i] = (*src == '-') ? '_' : *src;
+        ++i;
         src++;
     }
     buf[i] = '\0';

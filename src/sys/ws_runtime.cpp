@@ -870,7 +870,7 @@ static int32_t ws_send_frame(const AimlWs* ws, uint8_t opcode,
                             hdr[hl] =  len       & 0xFF; ++hl; }
     else                  { hdr[hl] = mbit | 127; ++hl;
                             for (int32_t i = 7; i >= 0; i--) {
-                                hdr[hl++] = (len >> (i * 8)) & 0xFF;
+                                hdr[hl] = (len >> (i * 8)) & 0xFF; ++hl;
                             } }
 
     uint8_t mk[4] = {};

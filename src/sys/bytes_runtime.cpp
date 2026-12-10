@@ -345,10 +345,10 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
             int64_t cp_off = 0;
             int64_t cp_len = 0;
             for (int32_t i = 0; i < 4; ++i) {
-                if ((op & (1 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
+                if ((op & (1 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos]) << (8 * i); ++pos; }
             }
             for (int32_t i = 0; i < 3; ++i) {
-                if ((op & (0x10 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_len |= static_cast<int64_t>(delta[pos++]) << (8 * i); }
+                if ((op & (0x10 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_len |= static_cast<int64_t>(delta[pos]) << (8 * i); ++pos; }
             }
             if (cp_len == 0) { cp_len = 0x10000; }
             if (base == nullptr || cp_off < 0 || cp_off + cp_len > base_len || w + cp_len > dst_size) { goto bad; }
