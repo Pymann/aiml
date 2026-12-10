@@ -245,10 +245,18 @@ struct PPipeline {
 // leaves no torn entry; read back only when every part is as written.
 
 std::string store_root(const PPipeline& p) {
-    if (!p.store_dir.empty()) { return p.store_dir; }
-    const char* const env = std::getenv("AIML_PIPELINE_STORE");
-    if (env != nullptr && *env != 0) { return env; }
-    return p.workspace_root + "/store";
+    std::string ret_val{};
+    if (!p.store_dir.empty()) {
+        ret_val = p.store_dir;
+    } else {
+        const char* const env = std::getenv("AIML_PIPELINE_STORE");
+        if (env != nullptr && *env != 0) {
+            ret_val = env;
+        } else {
+            ret_val = p.workspace_root + "/store";
+        }
+    }
+    return ret_val;
 }
 
 // The key IS the sha256 of the key material (§8), so it names its file as it is.

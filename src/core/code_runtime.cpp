@@ -130,30 +130,35 @@ extern "C" int32_t aiml_code_is_pure(void* raw) {
 // serialisation (spec/29_2 §21).  exec_chunks_to_yaml does the same.
 static std::string chunks_as_sequence(const AimlList* lst) {
     std::string out;
-    if (lst == nullptr) { return out; }
-    for (int32_t i = 0; i < lst->size; i++) {
-        const char* const raw = lst->data[i];
-        if (raw == nullptr || *raw == 0) { continue; }
-        std::string chunk(raw);
-        while (!chunk.empty() && (chunk.back() == '\n' || chunk.back() == '\r')) { chunk.pop_back(); }
-        if (chunk.empty()) { continue; }
-        const size_t head = chunk.find_first_not_of(" \t");
-        // Already a sequence element (e.g. a whole program from code_from)?
-        // Then take it over unchanged, otherwise there would be a sequence inside
-        // a sequence.
-        if (head != std::string::npos && chunk.compare(head, 2, "- ") == 0) {
-            out += chunk;
+    std::string ret_val{};
+    if (lst == nullptr) {
+        ret_val = std::move(out);
+    } else {
+        for (int32_t i = 0; i < lst->size; i++) {
+            const char* const raw = lst->data[i];
+            if (raw == nullptr || *raw == 0) { continue; }
+            std::string chunk(raw);
+            while (!chunk.empty() && (chunk.back() == '\n' || chunk.back() == '\r')) { chunk.pop_back(); }
+            if (chunk.empty()) { continue; }
+            const size_t head = chunk.find_first_not_of(" \t");
+            // Already a sequence element (e.g. a whole program from code_from)?
+            // Then take it over unchanged, otherwise there would be a sequence inside
+            // a sequence.
+            if (head != std::string::npos && chunk.compare(head, 2, "- ") == 0) {
+                out += chunk;
+                out += "\n";
+                continue;
+            }
+            out += "- ";
+            for (char ch : chunk) {
+                out += ch;
+                if (ch == '\n') { out += "  "; }
+            }
             out += "\n";
-            continue;
         }
-        out += "- ";
-        for (char ch : chunk) {
-            out += ch;
-            if (ch == '\n') { out += "  "; }
-        }
-        out += "\n";
+        ret_val = std::move(out);
     }
-    return out;
+    return ret_val;
 }
 
 char* aiml_code_tostring(void* raw) {

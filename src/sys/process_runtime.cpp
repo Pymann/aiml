@@ -86,31 +86,49 @@ int32_t decode_status(int32_t st) {
 
 std::vector<std::string> list_strings(void* listPtr) {
     std::vector<std::string> out;
-    if (listPtr == nullptr) { return out; }
-    auto* const l = static_cast<AimlList*>(listPtr);
-    char** const data = static_cast<char**>(l->data);
-    for (int32_t i = 0; i < l->size; ++i) { out.emplace_back(data != nullptr && data[i] != nullptr ? data[i] : ""); }
-    return out;
+    std::vector<std::string> ret_val{};
+    if (listPtr == nullptr) {
+        ret_val = std::move(out);
+    } else {
+        auto* const l = static_cast<AimlList*>(listPtr);
+        char** const data = static_cast<char**>(l->data);
+        for (int32_t i = 0; i < l->size; ++i) { out.emplace_back(data != nullptr && data[i] != nullptr ? data[i] : ""); }
+        ret_val = std::move(out);
+    }
+    return ret_val;
 }
 
 std::vector<std::string> env_strings(void* mapPtr, bool& has_env) {
     std::vector<std::string> out;
     has_env = mapPtr != nullptr;
-    if (mapPtr == nullptr) { return out; }
-    auto* const m = static_cast<AimlMapRaw*>(mapPtr);
-    char** const keys = static_cast<char**>(m->keys);
-    char** const vals = static_cast<char**>(m->vals);
-    for (int32_t i = 0; i < m->size; ++i) {
-        if (keys != nullptr && keys[i] != nullptr) { out.push_back(std::string(keys[i]) + "=" + (vals != nullptr && vals[i] != nullptr ? vals[i] : "")); }
+    std::vector<std::string> ret_val{};
+    if (mapPtr == nullptr) {
+        ret_val = std::move(out);
+    } else {
+        auto* const m = static_cast<AimlMapRaw*>(mapPtr);
+        char** const keys = static_cast<char**>(m->keys);
+        char** const vals = static_cast<char**>(m->vals);
+        for (int32_t i = 0; i < m->size; ++i) {
+            if (keys != nullptr && keys[i] != nullptr) { out.push_back(std::string(keys[i]) + "=" + (vals != nullptr && vals[i] != nullptr ? vals[i] : "")); }
+        }
+        ret_val = std::move(out);
     }
-    return out;
+    return ret_val;
 }
 
 std::string absolute(const std::string& p) {
-    if (p.empty() || p[0] == '/') { return p; }
-    char cwd[4096]{};
-    if (getcwd(cwd, sizeof(cwd)) == nullptr) { return p; }
-    return std::string(cwd) + "/" + p;
+    std::string ret_val{};
+    if (p.empty() || p[0] == '/') {
+        ret_val = p;
+    } else {
+        char cwd[4096]{};
+        if (getcwd(cwd, sizeof(cwd)) == nullptr) {
+            ret_val = p;
+        } else {
+            ret_val = std::string(cwd) + "/" + p;
+        }
+    }
+    return ret_val;
 }
 
 // PATH lookup done before fork (execv in the monitor's child stays async-signal-safe).

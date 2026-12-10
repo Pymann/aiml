@@ -3723,20 +3723,39 @@ void Compiler::checkServices(Program* prog) {
 // registered tables: exact, then qualified in the current namespace, then in
 // the namespace `ns` the referring declaration lives in.  "" = unknown.
 std::string Compiler::resolveIfaceName(const std::string& raw, const std::string& ns) {
-    if (ctx.interfaces.count(raw) != 0) { return raw; }
-    std::string q = ctx.qualify(raw);
-    if (ctx.interfaces.count(q) != 0) { return q; }
-    if (!ns.empty() && ctx.interfaces.count(ns + "." + raw) != 0) { return ns + "." + raw; }
-    return "";
+    std::string ret_val{};
+    if (ctx.interfaces.count(raw) != 0) {
+        ret_val = raw;
+    } else {
+        std::string q = ctx.qualify(raw);
+        if (ctx.interfaces.count(q) != 0) {
+            ret_val = std::move(q);
+        } else {
+            if (!ns.empty() && ctx.interfaces.count(ns + "." + raw) != 0) {
+                ret_val = ns + "." + raw;
+            } else {
+                ret_val = "";
+            }
+        }
+    }
+    return ret_val;
 }
 
 std::string Compiler::groupInterfaceOf(const std::string& typeName) {
     std::string t = typeName;
     if ((t.rfind("ptr<", 0) == 0 || t.rfind("ref<", 0) == 0) && t.back() == '>') { t = t.substr(4, t.size() - 5); }
-    if (ctx.groupInterfaces.count(t) != 0) { return t; }
-    std::string q = ctx.qualify(t);
-    if (ctx.groupInterfaces.count(q) != 0) { return q; }
-    return "";
+    std::string ret_val{};
+    if (ctx.groupInterfaces.count(t) != 0) {
+        ret_val = t;
+    } else {
+        std::string q = ctx.qualify(t);
+        if (ctx.groupInterfaces.count(q) != 0) {
+            ret_val = std::move(q);
+        } else {
+            ret_val = "";
+        }
+    }
+    return ret_val;
 }
 
 // Does class `cls` (or a parent) implement interface `ifaceQ` (qualified)?

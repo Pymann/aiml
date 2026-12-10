@@ -103,10 +103,18 @@ std::string which(const std::string& prog) {
 // F68-21: $AIML, else $AIML_VENV/bin/aiml, else aiml from PATH.
 std::string compilerFromEnv() {
     const char* const a = std::getenv("AIML");
-    if (a != nullptr && *a != 0) { return a; }
-    const char* const v = std::getenv("AIML_VENV");
-    if (v != nullptr && *v != 0) { return (fs::path(v) / "bin" / "aiml").string(); }
-    return which("aiml");
+    std::string ret_val{};
+    if (a != nullptr && *a != 0) {
+        ret_val = a;
+    } else {
+        const char* const v = std::getenv("AIML_VENV");
+        if (v != nullptr && *v != 0) {
+            ret_val = (fs::path(v) / "bin" / "aiml").string();
+        } else {
+            ret_val = which("aiml");
+        }
+    }
+    return ret_val;
 }
 
 // F68-23: $AIML_VENV, else the venv the resolved compiler belongs to.
@@ -777,12 +785,17 @@ std::string safeName(const std::string& name) {
 std::vector<fs::path> debsIn(const fs::path& dir) {
     std::vector<fs::path> out;
     std::error_code ec;
-    if (!fs::is_directory(dir, ec)) { return out; }
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ent.path().extension() == ".deb") { out.push_back(ent.path()); }
+    std::vector<fs::path> ret_val{};
+    if (!fs::is_directory(dir, ec)) {
+        ret_val = std::move(out);
+    } else {
+        for (const auto& ent : fs::directory_iterator(dir, ec)) {
+            if (ent.path().extension() == ".deb") { out.push_back(ent.path()); }
+        }
+        std::sort(out.begin(), out.end());
+        ret_val = std::move(out);
     }
-    std::sort(out.begin(), out.end());
-    return out;
+    return ret_val;
 }
 
 // F68-100a: dpkg-deb -x, else ar x + tar -xf data.tar.*.
