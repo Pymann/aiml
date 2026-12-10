@@ -275,7 +275,8 @@ int32_t aiml_ctx_errors_fill(void* handle, void* list_ptr) {
     int32_t ret_val = 0;
     if (slot != nullptr && slot->comp && list != nullptr) {
         int32_t count = 0;
-        for (const std::string& why : slot->comp->ctxErrors()) {
+        const auto& ctxErrs = slot->comp->ctxErrors();
+        for (const std::string& why : ctxErrs) {
             list_push(list, why);
             ++count;
         }

@@ -216,7 +216,8 @@ int main(int argc, char** argv) {
         compiler.noCache = true;
         compiler.compile(inputFile, "/dev/null");
         int32_t errs = 0;
-        for (const auto& d : Logger::instance().diags()) {
+        const auto& diagList = Logger::instance().diags();
+        for (const auto& d : diagList) {
             std::string file = "-";
             std::string line = "0";
             std::string col = "0";
@@ -370,7 +371,8 @@ int main(int argc, char** argv) {
             // registry → this object depends on their paths.  That way
             // Exodus' .d mtime check triggers a recompile when an asset changes
             // (no more --clean needed after png→webp or similar).
-            for (const auto& kv : AIML::AssetScanner::instance().all_stores()) {
+            const auto& assetStores = AIML::AssetScanner::instance().all_stores();
+            for (const auto& kv : assetStores) {
                 for (const auto& se : kv.second) {
                     depOut << " \\\n  " << se.second.abs_path;
                 }
@@ -453,7 +455,8 @@ int main(int argc, char** argv) {
                  }
                  // Asset deps (see the .ll branch): scanned assets as dependencies
                  // → recompile on asset change without --clean.
-                 for (const auto& kv : AIML::AssetScanner::instance().all_stores()) {
+                 const auto& assetStores = AIML::AssetScanner::instance().all_stores();
+                 for (const auto& kv : assetStores) {
                      for (const auto& se : kv.second) {
                          depOut << " \\\n  " << se.second.abs_path;
                      }

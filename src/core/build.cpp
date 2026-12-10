@@ -673,7 +673,8 @@ Config load(const std::string& file) {
         }
     }
 
-    for (const std::string& src : resolveSources(strings(d["sources"]))) {
+    const std::vector<std::string> sourceList = resolveSources(strings(d["sources"]));
+    for (const std::string& src : sourceList) {
         std::string ext = fs::path(src).extension().string();
         if (ext != ".aiml" && ext != ".o" && !isCSource(ext)) {
             refuse(file + ": the source '" + src + "' is neither .aiml, .o nor C/C++ (.c .cc .cpp "
@@ -709,7 +710,8 @@ Config load(const std::string& file) {
     for (const std::string& s : c.sources) { hasC = hasC || isCSource(fs::path(s).extension().string()); }
     c.compiler = expand(scalar(comp ? comp["name"] : YAML::Node(), hasC ? "cc" : "$AIML"));
     if (comp) {
-        for (const std::string& f : strings(comp["flags"])) { c.compilerFlags.push_back(expand(f)); }
+        const std::vector<std::string> compFlags = strings(comp["flags"]);
+        for (const std::string& f : compFlags) { c.compilerFlags.push_back(expand(f)); }
         c.langStd = scalar(comp["lang_standard"]);
     }
     c.optimization = scalar(d["optimization"], "0");
@@ -748,15 +750,19 @@ Config load(const std::string& file) {
     if (c.outputType == "static_lib") { defaultLinker = "ar"; }     // F68-113
     c.linker = expand(scalar(link ? link["name"] : YAML::Node(), defaultLinker));
     if (link) {
-        for (const std::string& f : strings(link["flags"])) { c.linkerFlags.push_back(expand(f)); }
+        const std::vector<std::string> linkFlags = strings(link["flags"]);
+        for (const std::string& f : linkFlags) { c.linkerFlags.push_back(expand(f)); }
         c.libraries = strings(link["libraries"]);
-        for (const std::string& p : strings(link["library_paths"])) { c.libraryPaths.push_back(expand(p)); }
+        const std::vector<std::string> linkPaths = strings(link["library_paths"]);
+        for (const std::string& p : linkPaths) { c.libraryPaths.push_back(expand(p)); }
         c.rpath = flag(link["rpath"], true);
         if (!scalar(link["script"]).empty()) { c.script = expand(scalar(link["script"])); }
         if (!scalar(link["map_file"]).empty()) { c.mapFile = expand(scalar(link["map_file"])); }
     }
-    for (const std::string& p : strings(d["asset_directories"])) { c.assets.push_back(expand(p)); }
-    for (const std::string& p : strings(d["search_paths"])) { c.includes.push_back("-I" + expand(p)); }
+    const std::vector<std::string> assetDirs = strings(d["asset_directories"]);
+    for (const std::string& p : assetDirs) { c.assets.push_back(expand(p)); }
+    const std::vector<std::string> searchPaths = strings(d["search_paths"]);
+    for (const std::string& p : searchPaths) { c.includes.push_back("-I" + expand(p)); }
     if (d["defines"] && d["defines"].IsMap()) {
         for (const auto& kv : d["defines"]) {
             std::string k = kv.first.as<std::string>();

@@ -2425,7 +2425,8 @@ void AIMLCompiler::generateEntryPoint() {
                 default: return -1;
             }
         };
-        for (const auto& [kind, store] : AIML::AssetScanner::instance().all_stores()) {
+        const auto& assetStores = AIML::AssetScanner::instance().all_stores();
+        for (const auto& [kind, store] : assetStores) {
             const int32_t kidx = kindIdx(kind);
             if (kidx < 0) { continue; }
             for (const auto& [stem, entry] : store) {
@@ -2694,7 +2695,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
                 if (ecfg["linker"] && ecfg["linker"]["library_paths"]) {
                     // __exodus_cache means $EXODUS_CACHE when set (as in exodus itself).
                     const char* const exoCache = std::getenv("EXODUS_CACHE");
-                    for (const auto& lp : ecfg["linker"]["library_paths"]) {
+                    const YAML::Node libPathNodes = ecfg["linker"]["library_paths"];
+                    for (const auto& lp : libPathNodes) {
                         std::string p = lp.as<std::string>();
                         if (exoCache != nullptr && *exoCache != 0 && p.rfind("__exodus_cache", 0) == 0) {
                             p = std::string(exoCache) + p.substr(std::string("__exodus_cache").size());
@@ -2735,7 +2737,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
                 };
 
                 if (ecfg["linker"] && ecfg["linker"]["libraries"]) {
-                    for (const auto& lib : ecfg["linker"]["libraries"]) {
+                    const YAML::Node libNodes = ecfg["linker"]["libraries"];
+                    for (const auto& lib : libNodes) {
                         std::string libName = lib.as<std::string>();
                         // Convert short name → full .so name: "SDL2" → "libSDL2.so"
                         tryLoad("lib" + libName + ".so");

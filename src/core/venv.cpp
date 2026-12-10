@@ -2489,7 +2489,8 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
     size_t dropped = 0;
     try {
         YAML::Node prev = YAML::LoadFile(releaseRecordFile(root).string());
-        for (const std::string& f : strList(prev["files"])) {
+        const std::vector<std::string> prevFiles = strList(prev["files"]);
+        for (const std::string& f : prevFiles) {
             if (std::find(files.begin(), files.end(), f) != files.end() || !toolOwning(f).empty()) { continue; }
             if (fs::remove(root / f, ec)) { ++dropped; }
         }
