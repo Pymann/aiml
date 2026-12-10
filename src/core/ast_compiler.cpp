@@ -2629,7 +2629,7 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
                 std::vector<std::string> prefix(path.begin(), path.begin() + i);
                 std::vector<std::string> suffix(path.begin() + i + 1, path.end());
                 // Most-specific wins; `weight:` breaks a tie; unresolved tie = error.
-                RuleDecl* best = nullptr; int32_t bestScore = -1, bestWeight = 0; bool tie = false;
+                RuleDecl* best = nullptr; int32_t bestScore = -1; int32_t bestWeight = 0; bool tie = false;
                 for (auto* r : rules) {
                     if (!maskMatches(r->on, path[i])) { continue; }
                     if (!beforeMatches(r->before, prefix)) { continue; }
@@ -2898,7 +2898,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
         // Best rule for (onTok, prefix, suffix); nullptr on gap/tie (already reported by M2).
         auto resolve = [&](const std::string& onTok, const std::vector<std::string>& prefix,
                            const std::vector<std::string>& suffix) -> RuleDecl* {
-            RuleDecl* best = nullptr; int32_t bs = -1, bw = 0; bool tie = false;
+            RuleDecl* best = nullptr; int32_t bs = -1; int32_t bw = 0; bool tie = false;
             for (auto* r : rules) {
                 if (!maskMatches(r->on, onTok) || !beforeMatches(r->before, prefix) ||
                     !afterMatches(r, suffix)) { continue; }

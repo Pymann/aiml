@@ -548,7 +548,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
         auto lower = [](std::string s) { for (char& c : s) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); } return s; };
         return lower(hay).find(lower(needle)) != std::string::npos;
     };
-    struct Child { std::string name, type, spawnTgt, channel, attrs; };
+    struct Child { std::string name; std::string type; std::string spawnTgt; std::string channel; std::string attrs; };
     struct PInfo {
         bool declared = false;
         bool drag = false;                       // whole-prefab draggable
@@ -580,7 +580,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     std::set<std::string> clicked;               // button names polled via child_clicked
     std::set<std::string> spawnTargets;          // every prefab named by a spawn/payload_spawn
     // Behavioral wiring (F/O records).
-    struct FieldOp { std::string op, bucket, def, arg0; };
+    struct FieldOp { std::string op; std::string bucket; std::string def; std::string arg0; };
     std::map<std::string, std::string> fieldPrefab;               // "class\tfield" -> prefab
     std::map<std::string, std::vector<FieldOp>> fieldOps;         // "class\tfield" -> ops
     std::map<std::string, std::vector<std::string>> prefabOwners; // prefab -> ["class\tfield", ...]

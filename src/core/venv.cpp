@@ -2779,7 +2779,7 @@ static int32_t cmdDepsFetch(const fs::path& root,
 
     // Collect unique pins (name, arch, version); keep a digest if any config
     // gives one.
-    struct Pin { std::string name, arch, version, digest; };
+    struct Pin { std::string name; std::string arch; std::string version; std::string digest; };
     std::map<std::string, Pin> pins;
     for (const fs::path& cfg : configs) {
         YAML::Node doc;

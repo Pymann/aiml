@@ -132,26 +132,26 @@ struct AimlGLTexture {
  * ─────────────────────────────────────────────────────────────────────────── */
 struct AimlUISliderStyle {
     AimlUIStyle base;
-    GLuint thumb_tex; int32_t thumb_w, thumb_h;
-    GLuint track_tex; int32_t track_w, track_h;
+    GLuint thumb_tex; int32_t thumb_w; int32_t thumb_h;
+    GLuint track_tex; int32_t track_w; int32_t track_h;
 };
 struct AimlUIButtonStyle {
     AimlUIStyle base;
-    GLuint bg_tex;     int32_t bg_w,     bg_h;
-    GLuint hover_tex;  int32_t hover_w,  hover_h;
-    GLuint active_tex; int32_t active_w, active_h;
+    GLuint bg_tex;     int32_t bg_w; int32_t bg_h;
+    GLuint hover_tex;  int32_t hover_w; int32_t hover_h;
+    GLuint active_tex; int32_t active_w; int32_t active_h;
 };
 struct AimlUILabelStyle {
     AimlUIStyle base;  /* font is in base.font; all appearance via base */
 };
 struct AimlUIProgressStyle {
     AimlUIStyle base;
-    GLuint fill_tex; int32_t fill_w, fill_h;
-    GLuint bg_tex;   int32_t bg_w,   bg_h;
+    GLuint fill_tex; int32_t fill_w; int32_t fill_h;
+    GLuint bg_tex;   int32_t bg_w; int32_t bg_h;
 };
 struct AimlUIPanelStyle {
     AimlUIStyle base;
-    GLuint bg_tex; int32_t bg_w, bg_h;
+    GLuint bg_tex; int32_t bg_w; int32_t bg_h;
 };
 
 struct UiGridState {
@@ -516,7 +516,7 @@ static void push_scissor_cmd(const int32_t scissor[4]) {
 /* ── Widget layout helper ────────────────────────────────────────────────── */
 
 /* Returned by apply_widget_layout */
-struct WidgetRect { float32_t x, y, w, h; };
+struct WidgetRect { float32_t x; float32_t y; float32_t w; float32_t h; };
 
 /* Compute widget x/y/w/h honouring padding_x/y and size_w/h from cur_style().
  * cell_x/y/w = base cell position and width.

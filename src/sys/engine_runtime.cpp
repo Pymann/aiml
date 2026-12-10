@@ -327,7 +327,7 @@ int32_t aiml_engine_window_pos_x(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
-    int32_t x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
+    int32_t x = 0; int32_t y = 0; glfwGetWindowPos(win->glfw, &x, &y);
     return x;
 #else
     return 0;
@@ -338,7 +338,7 @@ int32_t aiml_engine_window_pos_y(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
-    int32_t x = 0, y = 0; glfwGetWindowPos(win->glfw, &x, &y);
+    int32_t x = 0; int32_t y = 0; glfwGetWindowPos(win->glfw, &x, &y);
     return y;
 #else
     return 0;
@@ -349,7 +349,7 @@ int32_t aiml_engine_window_size_x(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int32_t w{}, h{}; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w{}; int32_t h{}; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
     return w;
 #else
@@ -361,7 +361,7 @@ int32_t aiml_engine_window_size_y(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int32_t w{}, h{}; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w{}; int32_t h{}; glfwGetFramebufferSize(win->glfw, &w, &h);
     win->width = w; win->height = h;
     return h;
 #else
@@ -631,7 +631,7 @@ int32_t aiml_engine_framebuffer_size_x(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int32_t w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w = 0; int32_t h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
     return w;
 #elif defined(__EMSCRIPTEN__)
     int w = 0, h = 0; emscripten_get_canvas_element_size(win->canvas_id, &w, &h);
@@ -645,7 +645,7 @@ int32_t aiml_engine_framebuffer_size_y(void* win_ptr) {
     if (win_ptr == nullptr) { return 0; }
     AimlWindow* const win = static_cast<AimlWindow*>(win_ptr);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    int32_t w = 0, h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
+    int32_t w = 0; int32_t h = 0; glfwGetFramebufferSize(win->glfw, &w, &h);
     return h;
 #elif defined(__EMSCRIPTEN__)
     int w = 0, h = 0; emscripten_get_canvas_element_size(win->canvas_id, &w, &h);

@@ -3830,7 +3830,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
 
     // Flat layout: one field-value array, plus all keys one after the other.
     // Pointers instead of copies -- the maps and the mapping are under the lock.
-    struct Tmp { const char* val; uint32_t val_len; uint32_t first, cnt; };
+    struct Tmp { const char* val; uint32_t val_len; uint32_t first; uint32_t cnt; };
     std::vector<Tmp> vals;
     std::vector<std::pair<const char*, uint32_t>> keys;
     {

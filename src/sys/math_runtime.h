@@ -15,13 +15,13 @@ extern "C" {
  *  ivec2 = {i32, i32}
  *  ivec3 = {i32, i32, i32, i32}  (4th int = 0 padding)
  */
-typedef struct { float32_t x, y;           } AimlVec2;
-typedef struct { float32_t x, y, z, _w;   } AimlVec3;   /* _w always 0 for 3-D ops */
-typedef struct { float32_t x, y, z, w;    } AimlVec4;
-typedef struct { float32_t x, y, z, w;    } AimlQuat;
+typedef struct { float32_t x; float32_t y;           } AimlVec2;
+typedef struct { float32_t x; float32_t y; float32_t z; float32_t _w;   } AimlVec3;   /* _w always 0 for 3-D ops */
+typedef struct { float32_t x; float32_t y; float32_t z; float32_t w;    } AimlVec4;
+typedef struct { float32_t x; float32_t y; float32_t z; float32_t w;    } AimlQuat;
 typedef struct { float32_t m[16];          } AimlMat4;
-typedef struct { int32_t x, y;         } AimlIVec2;
-typedef struct { int32_t x, y, z, _w; } AimlIVec3;
+typedef struct { int32_t x; int32_t y;         } AimlIVec2;
+typedef struct { int32_t x; int32_t y; int32_t z; int32_t _w; } AimlIVec3;
 
 /* AimlBuffer (matches buffer<f32> layout used by mat4_to_buffer) */
 typedef struct {
