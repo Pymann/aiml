@@ -89,7 +89,7 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
     int flags = EM_LOG_C_STACK | EM_LOG_JS_STACK | EM_LOG_DEMANGLE | EM_LOG_NO_PATHS;
     emscripten_get_callstack(flags, buf, (int)sizeof(buf));
     fprintf(stderr, "\n=== AIML RPC %s: method='%s' waited=%dms ===\n%s\n",
-            tag, method ? method : "?", waited_ms, buf);
+            tag, method != nullptr ? method : "?", waited_ms, buf);
 #else
     fprintf(stderr, "[rpc] %s: method='%s' waited=%dms\n",
             tag, method != nullptr ? method : "?", waited_ms);
@@ -1668,7 +1668,7 @@ void* aiml_mirror_session_poll_event(void* session) {
             AimlMirrorEvent* const ev = s->event_queue.front();
             s->event_queue.pop();
             s->last_consumed_event = ev;
-            AIML_DBG("poll_event type=%s net_id=%d", ev->type ? ev->type : "", ev->net_id);
+            AIML_DBG("poll_event type=%s net_id=%d", ev->type != nullptr ? ev->type : "", ev->net_id);
             ret_val = ev;
         }
     }
@@ -2108,7 +2108,7 @@ int32_t aiml_mirror_object_call(void* obj, const char* method, void* args) {
 
 void aiml_mirror_session_send_rpc(void* session, int32_t net_id,
                                   const char* method, int32_t arg) {
-    AIML_DBG("send_rpc net_id=%d method=%s arg=%d", net_id, method ? method : "", arg);
+    AIML_DBG("send_rpc net_id=%d method=%s arg=%d", net_id, method != nullptr ? method : "", arg);
     static_cast<void>(mirror_send_rpc_any(static_cast<AimlMirrorSession*>(session), net_id, RPC_PUSH, 0, method, 0, arg, nullptr, 0));
 }
 

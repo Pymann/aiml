@@ -8092,7 +8092,7 @@ static int32_t child_bbox_or_fail(void* inst_p, const char* child_name,
 #define PREFAB_RECT_GETTER(fn, field)                                          \
     extern "C" float fn(void* inst_p, const char* child_name) {                \
         float bx, by, bw, bh;                                                  \
-        if (!child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh)) return -1.F; \
+        if (child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh) == 0) return -1.F; \
         return field;                                                          \
     }
 PREFAB_RECT_GETTER(aiml_prefab_child_rect_x, bx)
@@ -8113,7 +8113,7 @@ PREFAB_RECT_GETTER(aiml_prefab_child_rect_h, bh)
 #define PREFAB_DESIGN_GETTER(fn, field)                                        \
     extern "C" float fn(void* inst_p, const char* child_name) {                \
         float bx, by, bw, bh;                                                  \
-        if (!child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh)) return -1.F; \
+        if (child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh) == 0) return -1.F; \
         float rsx, rsy; get_rel_scale(rsx, rsy);                               \
         if (rsx <= 0.0F) rsx = 1.0F;                                           \
         if (rsy <= 0.0F) rsy = 1.0F;                                           \
