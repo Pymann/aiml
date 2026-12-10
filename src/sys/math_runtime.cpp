@@ -266,55 +266,58 @@ void aiml_math_mat4_to_quat(const AimlMat4* m, AimlQuat* o) {
 
 /* ── mat4 ─────────────────────────────────────────────────────────────── */
 /* Column-major: m[col*4 + row]  i.e. m[c][r] */
-#define M(mp,r,c) (mp)->m[(c)*4+(r)]
+namespace {
+inline float32_t& mat_at(AimlMat4* mp, int32_t r, int32_t c) { return mp->m[c * 4 + r]; }
+inline float32_t mat_at(const AimlMat4* mp, int32_t r, int32_t c) { return mp->m[c * 4 + r]; }
+}  // namespace
 
 void aiml_math_mat4_identity(AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
-    M(o,0,0) = 1.0F; M(o,1,1) = 1.0F; M(o,2,2) = 1.0F; M(o,3,3) = 1.0F;
+    mat_at(o,0,0) = 1.0F; mat_at(o,1,1) = 1.0F; mat_at(o,2,2) = 1.0F; mat_at(o,3,3) = 1.0F;
 }
 
 void aiml_math_mat4_mul(const AimlMat4* a, const AimlMat4* b, AimlMat4* o) {
     for (int32_t r=0; r<4; r++) {
         for (int32_t c=0; c<4; c++) {
             float32_t s=0;
-            for (int32_t k=0; k<4; k++) { s += M(a,r,k) * M(b,k,c); }
-            M(o,r,c) = s;
+            for (int32_t k=0; k<4; k++) { s += mat_at(a,r,k) * mat_at(b,k,c); }
+            mat_at(o,r,c) = s;
         }
     }
 }
 
 void aiml_math_mat4_mul_vec4(const AimlMat4* m, const AimlVec4* v, AimlVec4* o) {
-    o->x = M(m,0,0)*v->x + M(m,0,1)*v->y + M(m,0,2)*v->z + M(m,0,3)*v->w;
-    o->y = M(m,1,0)*v->x + M(m,1,1)*v->y + M(m,1,2)*v->z + M(m,1,3)*v->w;
-    o->z = M(m,2,0)*v->x + M(m,2,1)*v->y + M(m,2,2)*v->z + M(m,2,3)*v->w;
-    o->w = M(m,3,0)*v->x + M(m,3,1)*v->y + M(m,3,2)*v->z + M(m,3,3)*v->w;
+    o->x = mat_at(m,0,0)*v->x + mat_at(m,0,1)*v->y + mat_at(m,0,2)*v->z + mat_at(m,0,3)*v->w;
+    o->y = mat_at(m,1,0)*v->x + mat_at(m,1,1)*v->y + mat_at(m,1,2)*v->z + mat_at(m,1,3)*v->w;
+    o->z = mat_at(m,2,0)*v->x + mat_at(m,2,1)*v->y + mat_at(m,2,2)*v->z + mat_at(m,2,3)*v->w;
+    o->w = mat_at(m,3,0)*v->x + mat_at(m,3,1)*v->y + mat_at(m,3,2)*v->z + mat_at(m,3,3)*v->w;
 }
 
 void aiml_math_mat4_translate(const AimlVec3* v, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    M(o,0,3) = v->x; M(o,1,3) = v->y; M(o,2,3) = v->z;
+    mat_at(o,0,3) = v->x; mat_at(o,1,3) = v->y; mat_at(o,2,3) = v->z;
 }
 
 void aiml_math_mat4_rotate_x(float32_t a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
     const float32_t c=cosf(a);
     const float32_t s=sinf(a);
-    M(o,1,1)=c; M(o,1,2)=-s;
-    M(o,2,1)=s; M(o,2,2)= c;
+    mat_at(o,1,1)=c; mat_at(o,1,2)=-s;
+    mat_at(o,2,1)=s; mat_at(o,2,2)= c;
 }
 void aiml_math_mat4_rotate_y(float32_t a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
     const float32_t c=cosf(a);
     const float32_t s=sinf(a);
-    M(o,0,0)= c; M(o,0,2)=s;
-    M(o,2,0)=-s; M(o,2,2)=c;
+    mat_at(o,0,0)= c; mat_at(o,0,2)=s;
+    mat_at(o,2,0)=-s; mat_at(o,2,2)=c;
 }
 void aiml_math_mat4_rotate_z(float32_t a, AimlMat4* o) {
     aiml_math_mat4_identity(o);
     const float32_t c=cosf(a);
     const float32_t s=sinf(a);
-    M(o,0,0)=c; M(o,0,1)=-s;
-    M(o,1,0)=s; M(o,1,1)= c;
+    mat_at(o,0,0)=c; mat_at(o,0,1)=-s;
+    mat_at(o,1,0)=s; mat_at(o,1,1)= c;
 }
 void aiml_math_mat4_rotate(const AimlVec3* axis, float32_t angle, AimlMat4* o) {
     AimlQuat q;
@@ -324,28 +327,28 @@ void aiml_math_mat4_rotate(const AimlVec3* axis, float32_t angle, AimlMat4* o) {
 
 void aiml_math_mat4_scale(const AimlVec3* v, AimlMat4* o) {
     aiml_math_mat4_identity(o);
-    M(o,0,0)=v->x; M(o,1,1)=v->y; M(o,2,2)=v->z;
+    mat_at(o,0,0)=v->x; mat_at(o,1,1)=v->y; mat_at(o,2,2)=v->z;
 }
 
 void aiml_math_mat4_perspective(float32_t fov, float32_t aspect, float32_t nearZ, float32_t farZ, AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
     const float32_t f = 1.0F / tanf(fov * 0.5F);
-    M(o,0,0) = f / aspect;
-    M(o,1,1) = f;
-    M(o,2,2) = (farZ + nearZ) / (nearZ - farZ);
-    M(o,2,3) = (2.0F * farZ * nearZ) / (nearZ - farZ);
-    M(o,3,2) = -1.0F;
+    mat_at(o,0,0) = f / aspect;
+    mat_at(o,1,1) = f;
+    mat_at(o,2,2) = (farZ + nearZ) / (nearZ - farZ);
+    mat_at(o,2,3) = (2.0F * farZ * nearZ) / (nearZ - farZ);
+    mat_at(o,3,2) = -1.0F;
 }
 
 void aiml_math_mat4_ortho(float32_t l, float32_t r, float32_t b, float32_t t, float32_t nearZ, float32_t farZ, AimlMat4* o) {
     memset(o, 0, sizeof(AimlMat4));
-    M(o,0,0) =  2.0F/(r-l);
-    M(o,1,1) =  2.0F/(t-b);
-    M(o,2,2) = -2.0F/(farZ-nearZ);
-    M(o,0,3) = -(r+l)/(r-l);
-    M(o,1,3) = -(t+b)/(t-b);
-    M(o,2,3) = -(farZ+nearZ)/(farZ-nearZ);
-    M(o,3,3) = 1.0F;
+    mat_at(o,0,0) =  2.0F/(r-l);
+    mat_at(o,1,1) =  2.0F/(t-b);
+    mat_at(o,2,2) = -2.0F/(farZ-nearZ);
+    mat_at(o,0,3) = -(r+l)/(r-l);
+    mat_at(o,1,3) = -(t+b)/(t-b);
+    mat_at(o,2,3) = -(farZ+nearZ)/(farZ-nearZ);
+    mat_at(o,3,3) = 1.0F;
 }
 
 void aiml_math_mat4_lookat(const AimlVec3* eye, const AimlVec3* center, const AimlVec3* up, AimlMat4* o) {
@@ -360,19 +363,19 @@ void aiml_math_mat4_lookat(const AimlVec3* eye, const AimlVec3* center, const Ai
     aiml_math_vec3_cross(&s, &f, &u);
 
     memset(o, 0, sizeof(AimlMat4));
-    M(o,0,0)= s.x; M(o,0,1)= s.y; M(o,0,2)= s.z;
-    M(o,1,0)= u.x; M(o,1,1)= u.y; M(o,1,2)= u.z;
-    M(o,2,0)=-f.x; M(o,2,1)=-f.y; M(o,2,2)=-f.z;
-    M(o,0,3)=-(s.x*eye->x+s.y*eye->y+s.z*eye->z);
-    M(o,1,3)=-(u.x*eye->x+u.y*eye->y+u.z*eye->z);
-    M(o,2,3)= (f.x*eye->x+f.y*eye->y+f.z*eye->z);
-    M(o,3,3)= 1.0F;
+    mat_at(o,0,0)= s.x; mat_at(o,0,1)= s.y; mat_at(o,0,2)= s.z;
+    mat_at(o,1,0)= u.x; mat_at(o,1,1)= u.y; mat_at(o,1,2)= u.z;
+    mat_at(o,2,0)=-f.x; mat_at(o,2,1)=-f.y; mat_at(o,2,2)=-f.z;
+    mat_at(o,0,3)=-(s.x*eye->x+s.y*eye->y+s.z*eye->z);
+    mat_at(o,1,3)=-(u.x*eye->x+u.y*eye->y+u.z*eye->z);
+    mat_at(o,2,3)= (f.x*eye->x+f.y*eye->y+f.z*eye->z);
+    mat_at(o,3,3)= 1.0F;
 }
 
 void aiml_math_mat4_transpose(const AimlMat4* m, AimlMat4* o) {
     for (int32_t r=0; r<4; r++) {
         for (int32_t c=0; c<4; c++)
-            M(o,r,c) = M(m,c,r);
+            mat_at(o,r,c) = mat_at(m,c,r);
     }
 }
 
@@ -413,8 +416,8 @@ void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
     return static_cast<void*>(buf);
 }
 
-float32_t aiml_math_mat4_get(const AimlMat4* m, int32_t row, int32_t col) { return M(m, row, col); }
-void  aiml_math_mat4_set(AimlMat4* m, int32_t row, int32_t col, float32_t v) { M(m, row, col) = v; }
+float32_t aiml_math_mat4_get(const AimlMat4* m, int32_t row, int32_t col) { return mat_at(m, row, col); }
+void  aiml_math_mat4_set(AimlMat4* m, int32_t row, int32_t col, float32_t v) { mat_at(m, row, col) = v; }
 
 /* ── ivec ─────────────────────────────────────────────────────────────── */
 void aiml_math_ivec2_add    (const AimlIVec2* a, const AimlIVec2* b, AimlIVec2* o) { o->x=a->x+b->x; o->y=a->y+b->y; }

@@ -131,7 +131,9 @@ int32_t aiml_hash_crc32(const char* s) {
 
 /* ── RIPEMD-160 (handrolled — avoids OpenSSL 3.x legacy-provider issues) ─ */
 
-#define ROL32(x, n) (((x) << (n)) | ((x) >> (32 - (n))))
+namespace {
+inline uint32_t rol32(uint32_t x, int32_t n) { return (x << n) | (x >> (32 - n)); }
+}  // namespace
 
 namespace {
 
@@ -222,10 +224,10 @@ static void rmd160_compress(uint32_t* h, const uint32_t* w) {
     uint32_t er=h[4];
     for (int32_t i = 0; i < 80; i++) {
         const int32_t r = i / 16;
-        const uint32_t tl = ROL32(al + rmd_f(i, bl, cl, dl) + w[kRmdRL[i]] + kRmdKL[r], kRmdSL[i]) + el;
-        al = el; el = dl; dl = ROL32(cl, 10); cl = bl; bl = tl;
-        const uint32_t tr = ROL32(ar + rmd_fr(i, br, cr, dr) + w[kRmdRR[i]] + kRmdKR[r], kRmdSR[i]) + er;
-        ar = er; er = dr; dr = ROL32(cr, 10); cr = br; br = tr;
+        const uint32_t tl = rol32(al + rmd_f(i, bl, cl, dl) + w[kRmdRL[i]] + kRmdKL[r], kRmdSL[i]) + el;
+        al = el; el = dl; dl = rol32(cl, 10); cl = bl; bl = tl;
+        const uint32_t tr = rol32(ar + rmd_fr(i, br, cr, dr) + w[kRmdRR[i]] + kRmdKR[r], kRmdSR[i]) + er;
+        ar = er; er = dr; dr = rol32(cr, 10); cr = br; br = tr;
     }
     const uint32_t t = h[1] + cl + dr;
     h[1] = h[2] + dl + er;
@@ -270,7 +272,9 @@ void* aiml_hash_ripemd160_raw(const char* s) {
 /* Uses the "tiny_keccak" cycle-based ρ+π approach; RC / rotc / piln verified
  * against the Keccak Team reference implementation.                         */
 
-#define ROL64(x,n) (((x)<<(n))|((x)>>(64-(n))))
+namespace {
+inline uint64_t rol64(uint64_t x, int32_t n) { return (x << n) | (x >> (64 - n)); }
+}  // namespace
 
 namespace {
 static void keccak_f1600(uint64_t st[25]) {
@@ -296,7 +300,7 @@ static void keccak_f1600(uint64_t st[25]) {
             bc[i] = st[i] ^ st[i+5] ^ st[i+10] ^ st[i+15] ^ st[i+20];
         }
         for (i = 0; i < 5; i++) {
-            t = bc[(i+4)%5] ^ ROL64(bc[(i+1)%5], 1);
+            t = bc[(i+4)%5] ^ rol64(bc[(i+1)%5], 1);
             for (j = 0; j < 25; j += 5) { st[j+i] ^= t; }
         }
         /* ρ + π (cycle-based) */
@@ -304,7 +308,7 @@ static void keccak_f1600(uint64_t st[25]) {
         for (i = 0; i < 24; i++) {
             j = kKeccakPiln[i];
             bc[0] = st[j];
-            st[j] = ROL64(t, kKeccakRotc[i]);
+            st[j] = rol64(t, kKeccakRotc[i]);
             t = bc[0];
         }
         /* χ */

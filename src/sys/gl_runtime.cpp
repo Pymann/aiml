@@ -1254,7 +1254,8 @@ void* aiml_gl_create_texture_f32(int32_t w, int32_t h, void* px_buf, int32_t mip
         ret_val = nullptr;
     } else {
         const float* const f = reinterpret_cast<const float*>(b->data);
-        for (int64_t i = 0, n = static_cast<int64_t>(w) * h * 4; i < n; ++i) {
+        const int64_t n = static_cast<int64_t>(w) * h * 4;
+        for (int64_t i = 0; i < n; ++i) {
             if (!std::isfinite(f[i])) {
                 fprintf(stderr, "[aiml_gl] create_texture_f32: non-finite component %lld\n", static_cast<long long>(i));
                 ret_val = nullptr;
