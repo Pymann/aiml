@@ -222,7 +222,7 @@ char* aiml_netfs_list(const char* rel) {
             ret_val = aiml_str_alloc(0);
         } else {
             std::string out;
-            while (void* const raw = g_smb.readdir(static_cast<unsigned>(dh))) {
+            for (void* raw = g_smb.readdir(static_cast<unsigned>(dh)); raw != nullptr; raw = g_smb.readdir(static_cast<unsigned>(dh))) {
                 auto* const de = static_cast<smbc_dirent_head*>(raw);
                 const std::string nm(de->name, de->namelen);
                 if (nm == "." || nm == "..") { continue; }

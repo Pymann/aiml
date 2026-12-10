@@ -55,7 +55,7 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
             result[d] += emb[d];
         }
     }
-    const float32_t inv = 1.0F / n_tokens;
+    const float32_t inv = 1.0F / static_cast<float32_t>(n_tokens);
     for (int32_t d = 0; d < dim; d++) {
         result[d] *= inv;
     }

@@ -199,7 +199,7 @@ void aiml_audio_sound_set_pan(void* p, float32_t pan) {
 void aiml_audio_sound_seek(void* p, float32_t seconds) {
     if (snd_ok(p)) {
         const ma_uint32 srate = ma_engine_get_sample_rate(&g_audio.engine);
-        const ma_uint64 frame = static_cast<ma_uint64>((seconds * srate));
+        const ma_uint64 frame = static_cast<ma_uint64>((seconds * static_cast<float>(srate)));
         static_cast<void>(ma_sound_seek_to_pcm_frame(&snd(p)->sound, frame));
     }
 }

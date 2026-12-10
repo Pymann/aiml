@@ -101,7 +101,7 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
 
 static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 }  // namespace
-#define AIML_DBG(fmt, ...) do { if (g_aiml_debug != 0) fprintf(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while(0)
+#define AIML_DBG(fmt, ...) do { if (g_aiml_debug != 0) fprintf(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while (false)
 
 /* ── Crash handler (auto-installed via constructor) ──────────────────────── */
 
@@ -2223,9 +2223,10 @@ void aiml_mirror_session_cancel_request(void* session, int64_t id) {
     if (s == nullptr || id <= 0) { return; }
     const uint64_t rid = static_cast<uint64_t>(id);
     s->outstanding.erase(rid);
-    while (AimlRpcEvent* const ev = rpc_take_matching(s, [rid](AimlRpcEvent* e) {
-               return e->kind == RPC_RESPONSE && e->request_id == rid;
-           })) {
+    const auto is_reply = [rid](AimlRpcEvent* e) {
+        return e->kind == RPC_RESPONSE && e->request_id == rid;
+    };
+    for (AimlRpcEvent* ev = rpc_take_matching(s, is_reply); ev != nullptr; ev = rpc_take_matching(s, is_reply)) {
         aiml_free_rpc_event(ev);
     }
 }
