@@ -457,9 +457,9 @@ char* aiml_json_style_format(const char* json, int32_t pretty, const char* inden
 
 static thread_local std::string g_jr_error;
 static thread_local int32_t g_jr_error_count = 0;
-static const int32_t kJrMaxErrors = 20;
 
 static void jr_error(const std::string& msg) {
+    static const int32_t kJrMaxErrors = 20;
     if (g_jr_error_count < kJrMaxErrors) {
         if (!g_jr_error.empty()) { g_jr_error += "\n"; }
         g_jr_error += msg;

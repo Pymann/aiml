@@ -129,9 +129,9 @@ int32_t kill_tree(pid_t root) {
 // is: the order is total, and aggregation happens by choosing the
 // highest rank, not by additive mixing.
 // StepStatus: 0 red, 1 green, 2 blue, 3 yellow, 4 cyan, 5 magenta.
-const std::array<int32_t, 6> kStatusPrecedence = { 5, 0, 1, 3, 2, 4 };
 
 int32_t status_max(int32_t a, int32_t b) {
+    static const std::array<int32_t, 6> kStatusPrecedence = { 5, 0, 1, 3, 2, 4 };
     int32_t ret_val{};
     if (a < 0) {
         ret_val = b;

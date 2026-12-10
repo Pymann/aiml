@@ -5470,8 +5470,6 @@ int32_t aiml_cascade_field_indices(const char* cascade_name, const void* row_dat
  * kCascOpMax = unbounded); nested cascades always enumerate all their nodes. */
 namespace {
 static const int64_t kCascI64Max = 0x7fffffffffffffffLL;
-static const int32_t kCascOpMin  = (-2147483647 - 1);
-static const int32_t kCascOpMax  = 2147483647;
 
 static int64_t casc_sat_mul(int64_t a, int64_t b) {
     if (a == 0 || b == 0) { return 0; }
@@ -5537,6 +5535,8 @@ static void casc_decode_cascade(const std::string& name, int64_t k,
 static void casc_decode_field(const CascadeFieldMeta& f, int64_t k,
                               std::unordered_map<std::string,int64_t>& memo,
                               AimlI32ListRaw* out) {
+    static const int32_t kCascOpMin  = (-2147483647 - 1);
+    static const int32_t kCascOpMax  = 2147483647;
     auto e = g_enum_values.find(f.type);
     if (e != g_enum_values.end() && !e->second.empty()) {
         const int64_t idx = k % static_cast<int64_t>(e->second.size());

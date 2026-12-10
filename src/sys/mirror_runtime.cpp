@@ -356,8 +356,6 @@ static bool tcp_readable(int32_t fd) {
 #define AIML_RPC_VERSION 3                                /* highest RPC protocol we speak */
 namespace {
 static const size_t kMaxRpcFrame   = static_cast<size_t>(8) << 20;    /* spec/44_5 §10: max RPC / object payload */
-static const size_t kMaxPacket     = kMaxRpcFrame + 512; /* + headers / method name */
-static const size_t kMaxTxBacklog  = static_cast<size_t>(64) << 20;   /* unsent bytes per peer before disconnect */
 
 static void write_u32_le(uint8_t* p, uint32_t v) {
     p[0]=(v)&0xFF; p[1]=(v>>8)&0xFF; p[2]=(v>>16)&0xFF; p[3]=(v>>24)&0xFF;
@@ -402,6 +400,7 @@ static void tcp_flush(AimlMirrorPeer* peer) {
 }
 
 static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
+    static const size_t kMaxTxBacklog  = static_cast<size_t>(64) << 20;   /* unsent bytes per peer before disconnect */
     if (peer == nullptr || peer->dead) { return; }
     if (peer->transport.type == MT_TCP) {
         /* spec/44_5 §10: never lose a short send — queue the rest, flush on the next update */
@@ -499,6 +498,7 @@ static bool mirror_parse_rpc(const uint8_t* d, size_t len, RpcFields& f) {
 namespace {
 static PktParse mirror_packet_length(AimlMirrorSession* s, const uint8_t* d, size_t avail,
                                      bool framed, size_t* total) {
+    static const size_t kMaxPacket     = kMaxRpcFrame + 512; /* + headers / method name */
     const PktParse more = framed ? PKT_INVALID : PKT_NEED_MORE;
     if (avail < 6) { return more; }
     size_t t = 0;
@@ -1861,10 +1861,6 @@ enum : int32_t { RPC_PUSH = 0, RPC_REQUEST = 1, RPC_RESPONSE = 2, RPC_OBJECT_CAL
 
 /* Receive-side queue limits per sender peer (AP4): overload disconnects THAT peer, visibly;
  * events of other consumers are never dropped to make room. */
-namespace {
-static const size_t kMaxQueuedBytesPerPeer = static_cast<size_t>(64) << 20;
-}  // namespace
-
 static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
     return sizeof(AimlRpcEvent) + (ev->method != nullptr ? strlen(ev->method) + 1 : 0) + static_cast<size_t>(ev->arg_blob_len);
 }
@@ -1872,6 +1868,7 @@ static size_t rpc_ev_bytes(const AimlRpcEvent* ev) {
 namespace {
 static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent* ev) {
     static const size_t kMaxQueuedPerPeer      = 4096;
+    static const size_t kMaxQueuedBytesPerPeer = static_cast<size_t>(64) << 20;
     size_t& cnt = s->rpc_q_count[ev->peer_id];
     size_t& byt = s->rpc_q_bytes[ev->peer_id];
     const size_t b = rpc_ev_bytes(ev);
