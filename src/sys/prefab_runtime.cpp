@@ -19,6 +19,7 @@
 #  include <GL/gl.h>
 #endif
 
+#include "unaligned_load.h"
 #include "float_types.h"
 #include "vocab_runtime.h"
 #include "input_runtime.h"
@@ -1631,7 +1632,7 @@ static float32_t g_render_scale_y = 1.0F;
 // spec/61 §5.7 (memV3): a list<list<i32>> / list<cascade<X>> stores its rows as HANDLE pointers
 // (pointer stride), not inline {size,cap,data} structs — same rule as aiml_cascade_persist_row.
 static void* cascade_row_handle(void* outer_data, int32_t idx) {
-    return outer_data != nullptr ? *reinterpret_cast<void**>((static_cast<char*>(outer_data) + static_cast<size_t>(idx) * sizeof(void*))) : nullptr;
+    return outer_data != nullptr ? aiml::load_unaligned<void*>(static_cast<char*>(outer_data) + static_cast<size_t>(idx) * sizeof(void*)) : nullptr;
 }
 
 /* spec/44_6 §5c "Trees": rows a scrollbar counts.  A tree hides the
@@ -4968,7 +4969,7 @@ void aiml_cascade_persist_row(void* outer_ptr, int32_t bound_index,
     // HANDLE pointers (target-pointer stride), NOT inline {size,cap,data} structs — so index at
     // pointer stride and dereference to reach the inner list. (Reading it as an inline-struct array
     // used a 16-byte stride and no deref → wrong address → crash, test_cascade_persist_min.)
-    ListHdr* const inner = *reinterpret_cast<ListHdr**>((static_cast<char*>(outer->data) + static_cast<size_t>(bound_index) * sizeof(void*)));
+    ListHdr* const inner = aiml::load_unaligned<ListHdr*>(static_cast<char*>(outer->data) + static_cast<size_t>(bound_index) * sizeof(void*));
     if (inner == nullptr) { return; }
     /* Grow the row buffer to fit tag + N payload slots. */
     const int32_t need = 1 + n_values;

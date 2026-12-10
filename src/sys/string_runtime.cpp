@@ -1,3 +1,4 @@
+#include "unaligned_load.h"
 #include "float_types.h"
 #include "model_runtime.h"
 #include "string_runtime.h"
@@ -247,9 +248,9 @@ extern "C" void aiml_ser_retain(void* obj, const void* nodes, int32_t n_nodes);
 // vtable / method count the shell is freed shallow.
 namespace {
 static void aiml_free_iface_elem(char* slot, int32_t methodCount) {
-    void* const obj = *reinterpret_cast<void**>(slot);
+    void* const obj = aiml::load_unaligned<void*>(slot);
     if (obj == nullptr) { return; }
-    void** const vt = *reinterpret_cast<void***>(&slot[sizeof(void*)]);
+    void** const vt = aiml::load_unaligned<void**>(&slot[sizeof(void*)]);
     if (vt != nullptr && methodCount > 0 && vt[methodCount] != nullptr) {
         reinterpret_cast<void (*)(void*)>(vt[methodCount])(obj);
         return;
@@ -350,14 +351,14 @@ static void free_list_elem_at(char* slot, int32_t elemKind, int64_t /*elemSize*/
                               void* serNodes, int32_t serNodesCount) {
     if (slot == nullptr) { return; }
     switch (elemKind) {
-        case 1: { char* const s = *reinterpret_cast<char**>(slot); if (s != nullptr) { aiml_str_decref(s); } break; }
-        case 3: { char* const m = *reinterpret_cast<char**>(slot); if (m != nullptr) { aiml_model_decref(m, serNodes, serNodesCount); } break; }
-        case 4: { char* const box = *reinterpret_cast<char**>(slot);
+        case 1: { char* const s = aiml::load_unaligned<char*>(slot); if (s != nullptr) { aiml_str_decref(s); } break; }
+        case 3: { char* const m = aiml::load_unaligned<char*>(slot); if (m != nullptr) { aiml_model_decref(m, serNodes, serNodesCount); } break; }
+        case 4: { char* const box = aiml::load_unaligned<char*>(slot);
                   if (box != nullptr) { if (serNodes != nullptr) { aiml_ser_free_decoded(box, serNodes, serNodesCount); } free(box); } break; }
         case 5: { if (serNodes != nullptr) { aiml_ser_free_decoded(slot, serNodes, serNodesCount); } break; }  // nested handle (slot-rooted)
         case 6: { aiml_free_iface_elem(slot, serNodesCount); break; }                          // iface fat pointer
         case 2: { if (serNodes != nullptr) { aiml_ser_free_decoded(slot, serNodes, serNodesCount); } break; }
-        case 7: { release_process_elem(*reinterpret_cast<void**>(slot)); break; }
+        case 7: { release_process_elem(aiml::load_unaligned<void*>(slot)); break; }
         default: break;  // elemKind 0: scalar/POD, nothing to free
     }
 }
@@ -542,23 +543,23 @@ extern "C" void aiml_map_free(void* map_ptr, int32_t keyKind, int64_t keyStride,
         char* const valBase = reinterpret_cast<char*>(m->vals);
         for (int32_t i = 0; i < m->size; ++i) {
             if (keyKind == 1 && keyBase != nullptr) {
-                char* const k = *reinterpret_cast<char**>(keyBase + static_cast<int64_t>(i) * keyStride);
+                char* const k = aiml::load_unaligned<char*>(keyBase + static_cast<int64_t>(i) * keyStride);
                 if (k != nullptr) { aiml_str_decref(k); }
             }
             if (valKind == 1 && valBase != nullptr) {
-                char* const v = *reinterpret_cast<char**>(valBase + static_cast<int64_t>(i) * valStride);
+                char* const v = aiml::load_unaligned<char*>(valBase + static_cast<int64_t>(i) * valStride);
                 if (v != nullptr) { aiml_str_decref(v); }
             } else if (valKind == 2 && valBase != nullptr && valNodes != nullptr) {
                 aiml_ser_free_decoded(valBase + static_cast<int64_t>(i) * valStride, valNodes, valNodesCount);
             } else if (valKind == 5 && valBase != nullptr) {
                 // spec/61 §6.1: owning ptr<T> box value → free fields (if any) + shell
-                void* const v = *reinterpret_cast<void**>(valBase + static_cast<int64_t>(i) * valStride);
+                void* const v = aiml::load_unaligned<void*>(valBase + static_cast<int64_t>(i) * valStride);
                 if (v != nullptr) { if (valNodes != nullptr) { aiml_ser_free_decoded(v, valNodes, valNodesCount); } free(v); }
             } else if (valKind == 6 && valBase != nullptr) {
                 aiml_free_iface_elem(valBase + static_cast<int64_t>(i) * valStride, valNodesCount);   // interface fat pointer
             } else if (valKind == 3 && valBase != nullptr && valNodes != nullptr) {
                 // AIML v2 P3: map<K:Model> value is a %M* reference — decref it.
-                char* const v = *reinterpret_cast<char**>(valBase + static_cast<int64_t>(i) * valStride);
+                char* const v = aiml::load_unaligned<char*>(valBase + static_cast<int64_t>(i) * valStride);
                 aiml_trace_record("map_free3", map_ptr, reinterpret_cast<unsigned long>(v), static_cast<unsigned long>(i), "valK3");
                 if (v != nullptr) { aiml_model_decref(v, valNodes, valNodesCount); }
             } else {
@@ -620,18 +621,18 @@ extern "C" void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valS
     if (s->vals != nullptr) { memcpy(d->vals, s->vals, static_cast<size_t>(n) * static_cast<size_t>(valStride)); }
     if (keyKind == 1 && d->keys != nullptr) {
         char* const kb = reinterpret_cast<char*>(d->keys);
-        for (int32_t i = 0; i < n; ++i) { char* const k = *reinterpret_cast<char**>(kb + static_cast<int64_t>(i)*keyStride); if (k != nullptr) { aiml_str_incref(k); } }
+        for (int32_t i = 0; i < n; ++i) { char* const k = aiml::load_unaligned<char*>(kb + static_cast<int64_t>(i)*keyStride); if (k != nullptr) { aiml_str_incref(k); } }
     }
     if (valKind == 1 && d->vals != nullptr) {
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { char* const v = *reinterpret_cast<char**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_str_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { char* const v = aiml::load_unaligned<char*>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_str_incref(v); } }
     } else if (valKind == 3 && d->vals != nullptr) {
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { void* const v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_model_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { void* const v = aiml::load_unaligned<void*>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_model_incref(v); } }
     } else if (valKind == 4 && d->vals != nullptr) {
         // spec/61 §5.7: shallow copy shares each nested container handle (rc at h-8 for list/map/buffer).
         char* const vb = reinterpret_cast<char*>(d->vals);
-        for (int32_t i = 0; i < n; ++i) { void* const v = *reinterpret_cast<void**>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_list_handle_incref(v); } }
+        for (int32_t i = 0; i < n; ++i) { void* const v = aiml::load_unaligned<void*>(vb + static_cast<int64_t>(i)*valStride); if (v != nullptr) { aiml_list_handle_incref(v); } }
     } else {
         // No other case.
     }

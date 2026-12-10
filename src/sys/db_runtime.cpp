@@ -1,3 +1,4 @@
+#include "unaligned_load.h"
 #include "float_types.h"
 #include "db_runtime.h"
 #include "string_runtime.h"
@@ -4168,7 +4169,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
                 break;
             }
             case AIML_IDX_FT_I64: {
-                int64_t v = *reinterpret_cast<const int64_t*>(field);
+                int64_t v = aiml::load_unaligned<int64_t>(field);
                 char buf[32]{};
                 std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(v));
                 aiml_db_index_add(idx, buf, key.c_str());
@@ -4177,7 +4178,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
             case AIML_IDX_FT_LIST_STR: {
                 // OFF: `field` IS the inline list struct { i32 size, i32 capacity, char** data }.
                 int32_t size = *reinterpret_cast<const int32_t*>(field);
-                char* const* data = *reinterpret_cast<char* const* const*>((field + 8));
+                char* const* data = aiml::load_unaligned<char* const*>(field + 8);
                 if (data == nullptr || size <= 0) { return; }
                 for (int32_t i = 0; i < size; i++) {
                     if (data[i] != nullptr) { aiml_db_index_add(idx, data[i], key.c_str()); }
@@ -4193,7 +4194,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
                 const uint8_t* handle = *reinterpret_cast<const uint8_t* const*>(field);
                 if (handle == nullptr) { return; }
                 int32_t size = *reinterpret_cast<const int32_t*>(handle);
-                char* const* data = *reinterpret_cast<char* const* const*>((handle + 8));
+                char* const* data = aiml::load_unaligned<char* const*>(handle + 8);
                 if (data == nullptr || size <= 0) { return; }
                 for (int32_t i = 0; i < size; i++) {
                     if (data[i] != nullptr) { aiml_db_index_add(idx, data[i], key.c_str()); }
