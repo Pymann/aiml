@@ -1202,7 +1202,7 @@ static float32_t text_width_font(const AimlUIFont* font, const char* text) {
  * (spec/44_6, cosmos spec/98 F98-14).  The only whitespace that disappears is
  * the run at which a line was wrapped, because a continuation line starts at
  * the left edge. */
-static std::vector<std::string> wrap_text_lines(AimlUIFont* font, const char* text, float32_t max_w,
+static std::vector<std::string> wrap_text_lines(const AimlUIFont* font, const char* text, float32_t max_w,
                                                 std::vector<std::pair<int32_t,int32_t>>* spans = nullptr) {
     std::vector<std::string> lines;
     if (spans != nullptr) { spans->clear(); }
@@ -1282,7 +1282,7 @@ static std::vector<std::string> wrap_text_lines(AimlUIFont* font, const char* te
  * the break happened, so that run is skipped once at the start.  Byte offsets
  * stay monotonic and clamped to the line's span, so a click never lands
  * outside its own line. */
-static void tb_build_caret_stops(AimlUIFont* font, const std::string& src,
+static void tb_build_caret_stops(const AimlUIFont* font, const std::string& src,
                                  int32_t span_b, int32_t span_e,
                                  const std::string& line, float32_t x0,
                                  std::vector<float>& out_x,
@@ -5728,7 +5728,7 @@ int32_t aiml_prefab_bound_index(void* inst) {
  * logic in render_instance() so cable endpoints (and bounds) match exactly
  * where nested children are drawn. */
 namespace {
-static void inst_world_transform(AimlPrefabInstance* in,
+static void inst_world_transform(const AimlPrefabInstance* in,
                                  float32_t& wx, float32_t& wy,
                                  float32_t& sx, float32_t& sy) {
     float32_t lx{}; float32_t ly{}; get_actual_pos(in, lx, ly);
@@ -5922,7 +5922,7 @@ static void push_cable(DrawBatch& batch, float32_t x0, float32_t y0, float32_t x
 
 /* Render a single cable + its optional endpoint ports at its current
  * endpoints (resolved live from both instances). */
-static void render_one_connector(AimlConnector* c) {
+static void render_one_connector(const AimlConnector* c) {
     if (c->visible && !(c->from == nullptr) && !(c->to == nullptr)) {
         int32_t tf=0;
         int32_t mf=0;
