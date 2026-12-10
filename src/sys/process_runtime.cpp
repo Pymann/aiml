@@ -369,7 +369,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     bool redirect[2] = {!out_path.empty(), !err_path.empty()};
     for (int32_t i = 0; i < 2; ++i) {
         if (redirect[i] || !capture) { continue; }
-        if (pipe2(pipes[i], O_CLOEXEC) != 0) { pipes[i][0] = pipes[i][1] = -1; continue; }
+        if (pipe2(pipes[i], O_CLOEXEC) != 0) { pipes[i][0] = -1; pipes[i][1] = -1; continue; }
         setup |= posix_spawn_file_actions_adddup2(&fa, pipes[i][1], i + 1);
     }
     // redirect paths are relative to the parent's cwd: open before the chdir
