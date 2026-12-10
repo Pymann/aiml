@@ -101,7 +101,7 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
 
 static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 }  // namespace
-#define AIML_DBG(fmt, ...) do { if (g_aiml_debug) fprintf(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while(0)
+#define AIML_DBG(fmt, ...) do { if (g_aiml_debug != 0) fprintf(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while(0)
 
 /* ── Crash handler (auto-installed via constructor) ──────────────────────── */
 
