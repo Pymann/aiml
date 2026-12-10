@@ -1232,15 +1232,25 @@ void* aiml_gl_create_texture_format(int32_t w, int32_t h, void* px_buf, int32_t 
 
 void* aiml_gl_create_texture_f32(int32_t w, int32_t h, void* px_buf, int32_t mipmaps) {
     auto* const b = static_cast<AimlGLRawBuf*>(px_buf);
-    if (!tex_input_ok("create_texture_f32", w, h, b, 4)) { return nullptr; }
-    const float* const f = reinterpret_cast<const float*>(b->data);
-    for (int64_t i = 0, n = static_cast<int64_t>(w) * h * 4; i < n; ++i) {
-        if (!std::isfinite(f[i])) {
-            fprintf(stderr, "[aiml_gl] create_texture_f32: non-finite component %lld\n", static_cast<long long>(i));
-            return nullptr;
+    void* ret_val{};
+    bool ret_found = false;
+    if (!tex_input_ok("create_texture_f32", w, h, b, 4)) {
+        ret_val = nullptr;
+    } else {
+        const float* const f = reinterpret_cast<const float*>(b->data);
+        for (int64_t i = 0, n = static_cast<int64_t>(w) * h * 4; i < n; ++i) {
+            if (!std::isfinite(f[i])) {
+                fprintf(stderr, "[aiml_gl] create_texture_f32: non-finite component %lld\n", static_cast<long long>(i));
+                ret_val = nullptr;
+                ret_found = true;
+                break;
+            }
+        }
+        if (!ret_found) {
+            ret_val = tex_alloc(w, h, GL_RGBA16F, GL_FLOAT, f, mipmaps != 0);
         }
     }
-    return tex_alloc(w, h, GL_RGBA16F, GL_FLOAT, f, mipmaps != 0);
+    return ret_val;
 }
 
 int32_t aiml_gl_texture_width (void* tex) { return tex != nullptr ? (static_cast<AimlGLTexture*>(tex))->width : 0; }
@@ -1473,11 +1483,16 @@ static int32_t probe_rgba16f_renderable() {
 static bool has_gl_extension(const char* name) {
     GLint n = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &n);
+    bool ret_val{};
+    bool ret_found = false;
     for (GLint i = 0; i < n; ++i) {
         const char* const e = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
-        if (e != nullptr && strcmp(e, name) == 0) { return true; }
+        if (e != nullptr && strcmp(e, name) == 0) { ret_val = true; ret_found = true; break; }
     }
-    return false;
+    if (!ret_found) {
+        ret_val = false;
+    }
+    return ret_val;
 }
 }  // namespace
 

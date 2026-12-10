@@ -6485,11 +6485,25 @@ void Compiler::visitBlockStmt(BlockStmt* block) {
 static IRValue* conditionToI1(CompilerContext& ctx, IRValue* cond, const char* name) {
     llvm::Value* const v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(cond));
     llvm::Type* const ty = v->getType();
-    if (ty->isIntegerTy(1)) { return cond; }
-    if (ty->isIntegerTy()) { return ctx.ir_gen->wrap(ctx.builder.CreateICmpNE(v, llvm::ConstantInt::get(ty, 0), name)); }
-    if (ty->isFloatingPointTy()) { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpUNE(v, llvm::ConstantFP::get(ty, 0.0), name)); }
-    if (ty->isPointerTy()) { return ctx.ir_gen->wrap(ctx.builder.CreateIsNotNull(v, name)); }
-    return ctx.ir_gen->createICmpNE(cond, ctx.ir_gen->getInt32(0), name);
+    IRValue* ret_val{};
+    if (ty->isIntegerTy(1)) {
+        ret_val = cond;
+    } else {
+        if (ty->isIntegerTy()) {
+            ret_val = ctx.ir_gen->wrap(ctx.builder.CreateICmpNE(v, llvm::ConstantInt::get(ty, 0), name));
+        } else {
+            if (ty->isFloatingPointTy()) {
+                ret_val = ctx.ir_gen->wrap(ctx.builder.CreateFCmpUNE(v, llvm::ConstantFP::get(ty, 0.0), name));
+            } else {
+                if (ty->isPointerTy()) {
+                    ret_val = ctx.ir_gen->wrap(ctx.builder.CreateIsNotNull(v, name));
+                } else {
+                    ret_val = ctx.ir_gen->createICmpNE(cond, ctx.ir_gen->getInt32(0), name);
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 void Compiler::visitIfStmt(IfStmt* ifStmt) {

@@ -323,14 +323,27 @@ std::string sharesOf(const YAML::Node& node, const std::string& where,
 // ENV is the environment name the step sees; the host may derive more names
 // from it (ENV_USER, ENV_PASSWORD, …), so it is a plain identifier.
 bool envNameOk(const std::string& env) {
-    if (env.empty()) { return false; }
-    if (!(std::isupper(static_cast<unsigned char>(env[0])) != 0 || env[0] == '_')) { return false; }
-    for (char ch : env) {
-        if (!(std::isupper(static_cast<unsigned char>(ch)) != 0 || std::isdigit(static_cast<unsigned char>(ch)) != 0 || ch == '_')) {
-            return false;
+    bool ret_val{};
+    bool ret_found = false;
+    if (env.empty()) {
+        ret_val = false;
+    } else {
+        if (!(std::isupper(static_cast<unsigned char>(env[0])) != 0 || env[0] == '_')) {
+            ret_val = false;
+        } else {
+            for (char ch : env) {
+                if (!(std::isupper(static_cast<unsigned char>(ch)) != 0 || std::isdigit(static_cast<unsigned char>(ch)) != 0 || ch == '_')) {
+                    ret_val = false;
+                    ret_found = true;
+                    break;
+                }
+            }
+            if (!ret_found) {
+                ret_val = true;
+            }
         }
     }
-    return true;
+    return ret_val;
 }
 
 bool envNameReserved(const std::string& env) {
@@ -561,12 +574,23 @@ std::string limitLine(const std::string& var, const char* key, int32_t value) {
 }
 
 bool isIdent(const std::string& name) {
-    if (name.empty()) { return false; }
-    if (!(isalpha(static_cast<unsigned char>(name[0])) != 0 || name[0] == '_')) { return false; }
-    for (char ch : name) {
-        if (!(isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_')) { return false; }
+    bool ret_val{};
+    bool ret_found = false;
+    if (name.empty()) {
+        ret_val = false;
+    } else {
+        if (!(isalpha(static_cast<unsigned char>(name[0])) != 0 || name[0] == '_')) {
+            ret_val = false;
+        } else {
+            for (char ch : name) {
+                if (!(isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_')) { ret_val = false; ret_found = true; break; }
+            }
+            if (!ret_found) {
+                ret_val = true;
+            }
+        }
     }
-    return true;
+    return ret_val;
 }
 
 } // namespace
@@ -601,12 +625,17 @@ bool sourceHasPipelineDecl(const std::string& text) {
     // starts a line with "- pipeline:".
     std::istringstream in(text);
     std::string line;
+    bool ret_val{};
+    bool ret_found = false;
     while (std::getline(in, line)) {
         const size_t pos = line.find_first_not_of(" \t");
         if (pos == std::string::npos) { continue; }
-        if (line.compare(pos, 11, "- pipeline:") == 0) { return true; }
+        if (line.compare(pos, 11, "- pipeline:") == 0) { ret_val = true; ret_found = true; break; }
     }
-    return false;
+    if (!ret_found) {
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 bool expandPipelineDeclarations(const std::string& text, const std::string& where,

@@ -4630,12 +4630,20 @@ int32_t aiml_prefab_dropdown_enum_value(void* inst, const char* child_name) {
 namespace {
 static int32_t enum_index_of_value(const std::string& enum_type, int32_t value) {
     auto it = g_enum_values.find(enum_type);
-    if (it == g_enum_values.end()) { return -1; }
-    const std::vector<int>& vals = it->second;
-    for (size_t i = 0; i < vals.size(); ++i) {
-        if (vals[i] == value) { return static_cast<int>(i); }
+    int32_t ret_val{};
+    bool ret_found = false;
+    if (it == g_enum_values.end()) {
+        ret_val = -1;
+    } else {
+        const std::vector<int>& vals = it->second;
+        for (size_t i = 0; i < vals.size(); ++i) {
+            if (vals[i] == value) { ret_val = static_cast<int>(i); ret_found = true; break; }
+        }
+        if (!ret_found) {
+            ret_val = -1;
+        }
     }
-    return -1;
+    return ret_val;
 }
 }  // namespace
 
@@ -6328,13 +6336,24 @@ static int32_t effective_z(const AimlPrefabInstance* inst) {
  * otherwise only the owner and its subtree — so the children of an opened menu
  * stay operable while everything else is mute. */
 static bool claim_allows(const AimlPrefabInstance* inst) {
-    if (g_scene == nullptr || g_scene->input_owner == nullptr) { return true; }
-    if (inst == nullptr) { return false; }
-    int32_t guard = 0;
-    for (const AimlPrefabInstance* q = inst; q != nullptr && ++guard < 64; q = q->parent) {
-        if (q == g_scene->input_owner) { return true; }
+    bool ret_val{};
+    bool ret_found = false;
+    if (g_scene == nullptr || g_scene->input_owner == nullptr) {
+        ret_val = true;
+    } else {
+        if (inst == nullptr) {
+            ret_val = false;
+        } else {
+            int32_t guard = 0;
+            for (const AimlPrefabInstance* q = inst; q != nullptr && ++guard < 64; q = q->parent) {
+                if (q == g_scene->input_owner) { ret_val = true; ret_found = true; break; }
+            }
+            if (!ret_found) {
+                ret_val = false;
+            }
+        }
     }
-    return false;
+    return ret_val;
 }
 
 /* Does a visible child hold an open dropdown list?  That is the only implicit
@@ -8123,6 +8142,8 @@ static bool prefab_drag_pick_at(float32_t px, float32_t py) {
      * a dialog for the card beneath. */
     bool mod_found = false;
     const int32_t mod_z = modal_block_z(px, py, mod_found);
+    bool ret_val{};
+    bool ret_found = false;
     for (int32_t i = static_cast<int>(g_scene->instances.size()) - 1; i >= 0; i--) {
         auto* const inst = g_scene->instances[i];
         if (!inst->visible || !inst->draggable) { continue; }
@@ -8142,10 +8163,15 @@ static bool prefab_drag_pick_at(float32_t px, float32_t py) {
             inst->drag_origin_y = inst->y;
             g_scene->dragged = inst;
             g_scene->drag_source = inst;
-            return true;
+            ret_val = true;
+            ret_found = true;
+            break;
         }
     }
-    return false;
+    if (!ret_found) {
+        ret_val = false;
+    }
+    return ret_val;
 }
 
 /* Keep the dragged item under the cursor.  See the long note in update_drag for

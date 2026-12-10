@@ -425,12 +425,17 @@ bool parseVersion(std::string text, std::vector<unsigned long>& out) {
 // Segment by segment, a missing segment counts as 0 (F68-116).
 int32_t compareVersions(const std::vector<unsigned long>& a, const std::vector<unsigned long>& b) {
     const size_t n = std::max(a.size(), b.size());
+    int32_t ret_val{};
+    bool ret_found = false;
     for (size_t i = 0; i < n; ++i) {
         const uintptr_t x = i < a.size() ? a[i] : 0;
         const uintptr_t y = i < b.size() ? b[i] : 0;
-        if (x != y) { return x < y ? -1 : 1; }
+        if (x != y) { ret_val = x < y ? -1 : 1; ret_found = true; break; }
     }
-    return 0;
+    if (!ret_found) {
+        ret_val = 0;
+    }
+    return ret_val;
 }
 
 bool admits(const Pin& pin, const std::vector<unsigned long>& v) {

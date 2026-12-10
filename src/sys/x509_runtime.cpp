@@ -137,14 +137,25 @@ EVP_PKEY* new_p256() {
 // characters, bounded.  The issuer decides these, but a caller that passes
 // request data through must not be able to smuggle structure into them.
 bool safe_text(const char* s, size_t max_len) {
-    if (s == nullptr) { return false; }
-    const size_t n = strlen(s);
-    if (n > max_len) { return false; }
-    for (size_t i = 0; i < n; ++i) {
-        const unsigned char ch = static_cast<unsigned char>(s[i]);
-        if (ch < 0x21U || ch > 0x7eU || ch == static_cast<unsigned char>(',')) { return false; }
+    bool ret_val{};
+    bool ret_found = false;
+    if (s == nullptr) {
+        ret_val = false;
+    } else {
+        const size_t n = strlen(s);
+        if (n > max_len) {
+            ret_val = false;
+        } else {
+            for (size_t i = 0; i < n; ++i) {
+                const unsigned char ch = static_cast<unsigned char>(s[i]);
+                if (ch < 0x21U || ch > 0x7eU || ch == static_cast<unsigned char>(',')) { ret_val = false; ret_found = true; break; }
+            }
+            if (!ret_found) {
+                ret_val = true;
+            }
+        }
     }
-    return true;
+    return ret_val;
 }
 
 // 16 random bytes, top bit cleared so the INTEGER stays positive.

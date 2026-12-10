@@ -700,15 +700,26 @@ static bool rt_tool_in_path(const std::string& name) {
 static long rt_tool_version(const std::string& tool) {
     std::string cmd = tool + " --version 2>/dev/null";
     FILE* const pipe = popen(cmd.c_str(), "r");
-    if (pipe == nullptr) { return -1; }
-    char line[512] = {0};
-    char* const got = fgets(line, sizeof(line), pipe);
-    static_cast<void>(pclose(pipe));
-    if (got == nullptr) { return -1; }
-    for (const char* p = line; *p != 0; ++p) {
-        if (*p >= '0' && *p <= '9') { return strtol(p, nullptr, 10); }
+    long ret_val{};
+    bool ret_found = false;
+    if (pipe == nullptr) {
+        ret_val = -1;
+    } else {
+        char line[512] = {0};
+        char* const got = fgets(line, sizeof(line), pipe);
+        static_cast<void>(pclose(pipe));
+        if (got == nullptr) {
+            ret_val = -1;
+        } else {
+            for (const char* p = line; *p != 0; ++p) {
+                if (*p >= '0' && *p <= '9') { ret_val = strtol(p, nullptr, 10); ret_found = true; break; }
+            }
+            if (!ret_found) {
+                ret_val = -1;
+            }
+        }
     }
-    return -1;
+    return ret_val;
 }
 }  // namespace
 

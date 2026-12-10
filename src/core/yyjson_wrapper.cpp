@@ -710,14 +710,22 @@ static yyjson_val* jr_map_obj(aiml_jr_t* r, const char* key) {
 }
 
 static yyjson_val* jr_map_nth_key(const yyjson_val* obj, int32_t idx) {
-    if (obj == nullptr) { return nullptr; }
-    yyjson_obj_iter iter = yyjson_obj_iter_with(obj);
-    yyjson_val* key = nullptr;
-    for (int32_t i = 0; i <= idx; i++) {
-        key = yyjson_obj_iter_next(&iter);
-        if (key == nullptr) { return nullptr; }
+    yyjson_val* ret_val{};
+    bool ret_found = false;
+    if (obj == nullptr) {
+        ret_val = nullptr;
+    } else {
+        yyjson_obj_iter iter = yyjson_obj_iter_with(obj);
+        yyjson_val* key = nullptr;
+        for (int32_t i = 0; i <= idx; i++) {
+            key = yyjson_obj_iter_next(&iter);
+            if (key == nullptr) { ret_val = nullptr; ret_found = true; break; }
+        }
+        if (!ret_found) {
+            ret_val = key;
+        }
     }
-    return key;
+    return ret_val;
 }
 
 static yyjson_val* jr_map_nth_val(yyjson_val* obj, int32_t idx) {

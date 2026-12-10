@@ -7117,17 +7117,28 @@ static void collectLocalsAndReturns(const Stmt* s,
         return; }
 }
 static bool classifyOwnedStringReturn(FunctionDecl* fn, CompilerContext& ctx) {
-    if (fn == nullptr || fn->returnType != "string" || !fn->body) { return false; }
-    std::set<std::string> params;
-    for (const auto& a : fn->args) { params.insert(a.first); }
-    std::map<std::string, std::string> locals;
-    std::vector<const Expr*> returns;
-    collectLocalsAndReturns(fn->body.get(), locals, returns);
-    if (returns.empty()) { return false; }
-    for (const Expr* r : returns) {
-        if (!ownedStringReturnExpr(r, params, locals, ctx)) { return false; }
+    bool ret_val{};
+    bool ret_found = false;
+    if (fn == nullptr || fn->returnType != "string" || !fn->body) {
+        ret_val = false;
+    } else {
+        std::set<std::string> params;
+        for (const auto& a : fn->args) { params.insert(a.first); }
+        std::map<std::string, std::string> locals;
+        std::vector<const Expr*> returns;
+        collectLocalsAndReturns(fn->body.get(), locals, returns);
+        if (returns.empty()) {
+            ret_val = false;
+        } else {
+            for (const Expr* r : returns) {
+                if (!ownedStringReturnExpr(r, params, locals, ctx)) { ret_val = false; ret_found = true; break; }
+            }
+            if (!ret_found) {
+                ret_val = true;
+            }
+        }
     }
-    return true;
+    return ret_val;
 }
 
 // spec/61 §8: does the body rebind plain local `name` (set: [name, …]) anywhere?

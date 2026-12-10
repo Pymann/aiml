@@ -230,13 +230,18 @@ struct RpcModelArg {
 static Symbol* rpcLookupSymbol(CompilerContext& ctx, const std::string& name) {
     std::string vname = (name == "<") ? std::string("this") : name;
     CompilerContext::Scope* sc = ctx.currentScope;
+    Symbol* ret_val{};
+    bool ret_found = false;
     while (sc != nullptr) {
         auto it = sc->variables.find(vname);
-        if (it != sc->variables.end()) { return &it->second; }
+        if (it != sc->variables.end()) { ret_val = &it->second; ret_found = true; break; }
         sc = sc->parent;
     }
-    auto it = ctx.symbol_table.find(vname);
-    return it != ctx.symbol_table.end() ? &it->second : nullptr;
+    if (!ret_found) {
+        auto it = ctx.symbol_table.find(vname);
+        ret_val = it != ctx.symbol_table.end() ? &it->second : nullptr;
+    }
+    return ret_val;
 }
 static llvm::Value* rpcSymbolStorage(CompilerContext& ctx, const Symbol* sym) {
     return sym->alloca_inst != nullptr ? static_cast<llvm::Value*>(sym->alloca_inst)

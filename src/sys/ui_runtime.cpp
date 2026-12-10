@@ -2503,6 +2503,8 @@ void* aiml_ui_load_font_default(float32_t size) {
         "C:/Windows/Fonts/consola.ttf",
         nullptr
     };
+    void* ret_val{};
+    bool ret_found = false;
     for (int32_t i = 0; candidates[i] != nullptr; i++) {
         FILE* const f = fopen(candidates[i], "rb");
         if (f == nullptr) { continue; }
@@ -2514,10 +2516,13 @@ void* aiml_ui_load_font_default(float32_t size) {
         if (got != static_cast<size_t>(sz)) { free(data); continue; }
         AimlUIFont* const font = bake_font(data, sz, size);
         free(data);
-        if (font != nullptr) { return font; }
+        if (font != nullptr) { ret_val = font; ret_found = true; break; }
     }
-    fprintf(stderr, "[ui] load_font_default: no system font found\n");
-    return nullptr;
+    if (!ret_found) {
+        fprintf(stderr, "[ui] load_font_default: no system font found\n");
+        ret_val = nullptr;
+    }
+    return ret_val;
 }
 
 /* Bake a new font at a different size from an existing font's TTF data. */
