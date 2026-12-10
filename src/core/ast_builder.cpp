@@ -1,4 +1,3 @@
-#define DEBUG_MODE
 #include "ast_builder.h"
 #include <cstring>
 #include "ast/root_state.h"

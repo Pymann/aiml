@@ -1,4 +1,3 @@
-#define DEBUG_MODE
 #include "ast_compiler.h"
 #include "llvm_compat.h"
 #include "list_impl.h"

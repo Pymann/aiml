@@ -123,7 +123,7 @@ static void cache_fptable_globals() {
 
 // ── aiml_fptable_find / aiml_fptable_update ───────────────────────────────────
 
-extern "C" int aiml_fptable_find(const char* name) {
+extern "C" int32_t aiml_fptable_find(const char* name) {
     cache_fptable_globals();
     if (g_func_names == nullptr || name == nullptr) { return -1; }
     for (int32_t i = 0; i < g_func_count; i++) {
@@ -134,7 +134,7 @@ extern "C" int aiml_fptable_find(const char* name) {
     return -1;
 }
 
-extern "C" void aiml_fptable_update(int func_idx, int version, void* fn_ptr) {
+extern "C" void aiml_fptable_update(int32_t func_idx, int32_t version, void* fn_ptr) {
     if (g_fptable_current == nullptr || g_fptable == nullptr || g_fptable_versions == nullptr) {
         LOG_ERROR("aiml_fptable_update: fptable not cached");
         return;

@@ -2003,7 +2003,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         std::string pax;
         if (name.size() > 100) { pax += paxRecord("path", name); }
         if (link.size() > 100) { pax += paxRecord("linkpath", link); }
-        if (size > 077777777777ULL) { pax += paxRecord("size", std::to_string(size)); }
+        if (size > 0x1FFFFFFFFULL) { pax += paxRecord("size", std::to_string(size)); }
         if (!pax.empty()) {
             tarHeader(h, "PaxHeaders/entry", 'x', (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH), pax.size(), mtime, "");
             out.write(h, 512);

@@ -1,4 +1,3 @@
-#define DEBUG_MODE
 #include "code_impl.h"
 #include "list_impl.h"
 #include <llvm/IR/IRBuilder.h>
