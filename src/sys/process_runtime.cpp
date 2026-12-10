@@ -675,7 +675,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
         if (deadline >= 0) {
             const int64_t left = deadline - mono_ms();
             if (left <= 0) { return -1; }
-            wait = static_cast<int>(std::min<int64_t>(left, 1 << 30));
+            wait = static_cast<int>(std::min<int64_t>(left, 1U << 30));
         }
         if (need_ticks && (wait < 0 || wait > 20)) { wait = 20; }
         if (poll(fds.data(), static_cast<nfds_t>(fds.size()), wait) < 0 && errno == EINTR

@@ -2678,10 +2678,11 @@ static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len)
 
 static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
     unsigned char b[4]{};
-    b[0] = static_cast<unsigned char>((v & 0xFF));
-    b[1] = static_cast<unsigned char>(((v >> 8) & 0xFF));
-    b[2] = static_cast<unsigned char>(((v >> 16) & 0xFF));
-    b[3] = static_cast<unsigned char>(((v >> 24) & 0xFF));
+    const uint32_t bits = static_cast<uint32_t>(v);
+    b[0] = static_cast<unsigned char>((bits & 0xFFU));
+    b[1] = static_cast<unsigned char>(((bits >> 8) & 0xFFU));
+    b[2] = static_cast<unsigned char>(((bits >> 16) & 0xFFU));
+    b[3] = static_cast<unsigned char>(((bits >> 24) & 0xFFU));
     return EVP_DigestUpdate(ctx, b, sizeof(b)) == 1;
 }
 }  // namespace

@@ -579,7 +579,7 @@ int64_t aiml_bytes_copy_range(const char* src, int64_t off, int64_t len, const c
     if (fseeko(in, static_cast<off_t>(off), SEEK_SET) != 0) { static_cast<void>(fclose(in)); return -1; }
     FILE* const out = fopen(dst, "ab");
     if (out == nullptr) { static_cast<void>(fclose(in)); return -1; }
-    static thread_local std::vector<uint8_t> chunk(1 << 16);
+    static thread_local std::vector<uint8_t> chunk(1U << 16);
     int64_t done = 0;
     bool bad = false;
     while (len < 0 || done < len) {
@@ -611,8 +611,8 @@ int64_t aiml_bytes_gzip_file(const char* src, const char* dst, int32_t level) {
     if (deflateSetHeader(&zs, &hdr) != Z_OK) {
         static_cast<void>(deflateEnd(&zs)); static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1;
     }
-    std::vector<uint8_t> ibuf(1 << 16);
-    std::vector<uint8_t> obuf(1 << 16);
+    std::vector<uint8_t> ibuf(1U << 16);
+    std::vector<uint8_t> obuf(1U << 16);
     int64_t total = 0;
     bool bad = false;
     int32_t flush = Z_NO_FLUSH;
@@ -648,8 +648,8 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
     if (out == nullptr) { static_cast<void>(fclose(in)); return -1; }
     z_stream zs{};
     if (inflateInit2(&zs, 15 + 32) != Z_OK) { static_cast<void>(fclose(in)); static_cast<void>(fclose(out)); return -1; }
-    std::vector<uint8_t> ibuf(1 << 16);
-    std::vector<uint8_t> obuf(1 << 16);
+    std::vector<uint8_t> ibuf(1U << 16);
+    std::vector<uint8_t> obuf(1U << 16);
     int64_t total = 0;
     bool bad = false;
     bool done = false;

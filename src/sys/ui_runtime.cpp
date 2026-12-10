@@ -315,10 +315,11 @@ static uint32_t fnv1a(const char* s) {
 
 static uint32_t rgba_to_gl(int32_t rgba) {
     /* Input: 0xRRGGBBAA, output: same (little-endian RGBA bytes) */
-    const uint8_t r = (rgba >> 24) & 0xFF;
-    const uint8_t g = (rgba >> 16) & 0xFF;
-    const uint8_t b = (rgba >>  8) & 0xFF;
-    const uint8_t a = (rgba      ) & 0xFF;
+    const uint32_t bits = static_cast<uint32_t>(rgba);
+    const uint8_t r = static_cast<uint8_t>((bits >> 24) & 0xFFU);
+    const uint8_t g = static_cast<uint8_t>((bits >> 16) & 0xFFU);
+    const uint8_t b = static_cast<uint8_t>((bits >>  8) & 0xFFU);
+    const uint8_t a = static_cast<uint8_t>(bits & 0xFFU);
     return (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(g) << 8) | r;
 }
 }  // namespace

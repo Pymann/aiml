@@ -59,7 +59,7 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
     std::string part = std::string(dst) + ".part";
     const int32_t out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0xFFF);
     if (out < 0) { static_cast<void>(close(in)); return -1; }
-    std::vector<char> buf(1 << 20);
+    std::vector<char> buf(1U << 20);
     bool ok = true;
     for (;;) {
         const ssize_t got = read(in, buf.data(), buf.size());

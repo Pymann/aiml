@@ -3900,7 +3900,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
 
         std::string buf;
-        buf.reserve(1 << 20);
+        buf.reserve(1U << 20);
         bool ok = true;
         auto spuel = [&](bool erzwingen) {
             if (!ok) { return; }
