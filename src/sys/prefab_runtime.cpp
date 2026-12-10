@@ -8099,7 +8099,6 @@ PREFAB_RECT_GETTER(aiml_prefab_child_rect_x, bx)
 PREFAB_RECT_GETTER(aiml_prefab_child_rect_y, by)
 PREFAB_RECT_GETTER(aiml_prefab_child_rect_w, bw)
 PREFAB_RECT_GETTER(aiml_prefab_child_rect_h, bh)
-#undef PREFAB_RECT_GETTER
 
 /* child_design_x/y/w/h — the same rectangle as child_rect_*, but in DESIGN
  * coordinates (1280x720), i.e. divided by the window scaling.
@@ -8124,7 +8123,6 @@ PREFAB_DESIGN_GETTER(aiml_prefab_child_design_x, bx / rsx)
 PREFAB_DESIGN_GETTER(aiml_prefab_child_design_y, by / rsy)
 PREFAB_DESIGN_GETTER(aiml_prefab_child_design_w, bw / rsx)
 PREFAB_DESIGN_GETTER(aiml_prefab_child_design_h, bh / rsy)
-#undef PREFAB_DESIGN_GETTER
 
 extern "C" void aiml_prefab_trace_hits(int32_t on) { g_trace_hits = (on != 0); }
 /* spec/44_6: the resolved hits of the last press, "|"-separated.
