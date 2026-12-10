@@ -12,6 +12,7 @@
 #include "string_runtime.h"
 #include "zim_runtime.h"
 
+#include <array>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -56,9 +57,9 @@ const AimlZimApi* module_api() {
         const char* slash = strrchr(info.dli_fname, '/');
         if (slash != nullptr) {
             size_t dir = static_cast<size_t>((slash - info.dli_fname)) + 1;
-            static const char* const rel[] = { "libaiml_zim.so",
-                                               "../libaiml_zim/libaiml_zim.so" };
-            for (size_t i = 0; i < sizeof(rel) / sizeof(rel[0]) && handle == nullptr; i++) {
+            static const std::array<const char*, 2> rel = { "libaiml_zim.so",
+                                                          "../libaiml_zim/libaiml_zim.so" };
+            for (size_t i = 0; i < rel.size() && handle == nullptr; i++) {
                 char path[4096]{};
                 size_t n = strlen(rel[i]) + 1;
                 if (dir + n > sizeof(path)) { continue; }

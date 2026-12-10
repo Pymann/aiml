@@ -9,6 +9,7 @@
 #include "yaml_runtime.h"
 #include "string_runtime.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -63,7 +64,7 @@ bool scalar_is_number(const std::string& s) {
     return digit;
 }
 bool scalar_is_keyword(const std::string& s) {
-    static const char* kw[] = {"true","false","null","~","yes","no","on","off",
+    static std::array<const char*, 14> kw = {"true","false","null","~","yes","no","on","off",
                                "True","False","Null","TRUE","FALSE","NULL"};
     for (const char* k : kw) { if (s == k) { return true; } }
     return false;

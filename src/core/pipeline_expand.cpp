@@ -114,7 +114,7 @@ std::string bodyBlock(const YAML::Node& seq, const std::string& pad) {
 }
 
 // spec/62 §5.4 (F62-27): the fields of ExeOptions — spec/23 §5.1's options, no more.
-const char* kExeFields[] = {
+std::array<const char*, 10> kExeFields = {
     "cwd", "env", "shell", "timeout", "capture", "stdin", "stdout", "stderr", "detach", "status_file",
 };
 
@@ -217,12 +217,12 @@ struct OldName { const char* old_key; const char* now; const char* why; };
 // What may stand at PIPELINE level or on a STAGE.  An allow list
 // and not a block list: an unknown key is an error (§20.5), and
 // exactly that makes the controller's check unnecessary.
-const char* kPipelineKeys[] = {
+std::array<const char*, 21> kPipelineKeys = {
     "name", "params", "exclude", "parallel", "workspace_root", "steps", "host",
     "agent", "steplayer", "image", "base", "requires", "shares", "resources",
     "timeout", "push", "runtime", "cache", "secrets", "exec_defaults", "layerstore",
 };
-const char* kStageKeys[] = {
+std::array<const char*, 22> kStageKeys = {
     "name", "steps", "run", "args", "host", "cache", "on_fail", "timeout",
     "retry", "exec_defaults", "agent", "steplayer", "image", "base",
     "requires", "shares", "resources", "resolve", "secrets", "per", "needs",
@@ -232,11 +232,11 @@ const char* kStageKeys[] = {
 // F62-65: what a step may say.  Anything else is an error — a typo must not
 // fall back to a default quietly.  The stage-only attributes (where a stage
 // runs, what it is built from) are named as such (F62-60).
-const char* kStepKeys[] = {
+std::array<const char*, 16> kStepKeys = {
     "name", "per", "cache", "args", "return", "body", "needs", "host", "on_fail",
     "timeout", "retry", "pause_before", "resolve", "assert_pure", "outputs", "exec_defaults",
 };
-const char* kStageOnlyKeys[] = {
+std::array<const char*, 10> kStageOnlyKeys = {
     "agent", "steplayer", "image", "base", "requires", "shares", "resources", "secrets", "push",
     "layerstore",
 };
@@ -353,7 +353,7 @@ bool envNameOk(const std::string& env) {
 }
 
 bool envNameReserved(const std::string& env) {
-    static const char* kTaken[] = {"PATH", "HOME", "TMPDIR", "LANG", "TZ", "SHELL", "USER",
+    static std::array<const char*, 11> kTaken = {"PATH", "HOME", "TMPDIR", "LANG", "TZ", "SHELL", "USER",
                                    "PWD", "IFS", "ENV", "BASH_ENV"};
     for (const char* one : kTaken) { if (env == one) { return true; } }
     return env.rfind("COSMOS_", 0) == 0 || env.rfind("LD_", 0) == 0;
@@ -730,7 +730,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         if (pl.IsMap()) {
             for (auto it = pl.begin(); it != pl.end(); ++it) {
                 const std::string key = it->first.Scalar();
-                if (knownKey(key, kPipelineKeys, sizeof(kPipelineKeys)/sizeof(kPipelineKeys[0]))) {
+                if (knownKey(key, kPipelineKeys.data(), kPipelineKeys.size())) {
                     continue;
                 }
                 if (key == "stages") { continue; }   // already reported
@@ -922,7 +922,7 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                 if (stg.IsMap()) {
                     for (auto it = stg.begin(); it != stg.end(); ++it) {
                         const std::string key = it->first.Scalar();
-                        if (knownKey(key, kStageKeys, sizeof(kStageKeys)/sizeof(kStageKeys[0]))) {
+                        if (knownKey(key, kStageKeys.data(), kStageKeys.size())) {
                             continue;
                         }
                         bool known_bad = false;
@@ -1146,13 +1146,13 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
                         if (sp.IsMap()) {
                             for (auto kit = sp.begin(); kit != sp.end(); ++kit) {
                                 const std::string key = kit->first.Scalar();
-                                if (knownKey(key, kStepKeys, sizeof(kStepKeys) / sizeof(kStepKeys[0]))) {
+                                if (knownKey(key, kStepKeys.data(), kStepKeys.size())) {
                                     continue;
                                 }
                                 bool oldName = false;
                                 for (const OldName& on : kOldNames) { if (key == on.old_key) { oldName = true; } }
                                 if (oldName) { continue; }                      // reported with its new name below
-                                if (knownKey(key, kStageOnlyKeys, sizeof(kStageOnlyKeys) / sizeof(kStageOnlyKeys[0])))
+                                if (knownKey(key, kStageOnlyKeys.data(), kStageOnlyKeys.size()))
                                     LOG_ERROR(where + ": pipeline '" + pname + "': `" + key +
                                               ":` is an attribute of the stage, not of a step — the "
                                               "steps of a stage share where it runs (spec/62 F62-60)");

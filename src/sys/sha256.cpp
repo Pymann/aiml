@@ -8,6 +8,7 @@
 
 #include "sha256.h"
 #include "string_runtime.h"   // aiml_str_alloc: refcounted result (rc-header, no Invalid-read/leak)
+#include <array>
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>   // aiml_sha256_file: block-wise reading
@@ -19,7 +20,7 @@ struct Ctx { uint32_t state[8]; uint64_t bitlen; uint8_t data[64]; uint32_t data
 inline uint32_t rotr(uint32_t x, uint32_t n) { return (x >> n) | (x << (32 - n)); }
 
 void transform(Ctx* c, const uint8_t* d) {
-    static const uint32_t K[64] = {
+    static const std::array<uint32_t, 64> K = {
         0x428a2f98,0x71374491,0xb5c0fbcfU,0xe9b5dba5U,0x3956c25b,0x59f111f1,0x923f82a4U,0xab1c5ed5U,
         0xd807aa98U,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1feU,0x9bdc06a7U,0xc19bf174U,
         0xe49b69c1U,0xefbe4786U,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,

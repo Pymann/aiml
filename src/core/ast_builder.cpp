@@ -1,4 +1,5 @@
 #include "ast_builder.h"
+#include <array>
 #include <cstring>
 #include "ast/root_state.h"
 #include "ast/statement_builder.h"
@@ -66,7 +67,7 @@ thread_local int32_t g_builderLine = 0;
 
 std::string bareOperatorKey(const std::string& text) {
     // Long forms first, otherwise `>` swallows the `>=`.
-    static const char* kReserved[] = {">=", ">>", "||", "&&", "!=",
+    static std::array<const char*, 15> kReserved = {">=", ">>", "||", "&&", "!=",
                                       "*", "%", ">", "|", "?", "&", "!", "~", "@", "`"};
     for (size_t i = 0; i < text.size(); ++i) {
         if (text[i] != '{' && text[i] != ',') { continue; }

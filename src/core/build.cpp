@@ -2,6 +2,7 @@
 #include "build.h"
 #include "venv.h"
 
+#include <array>
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <spawn.h>
@@ -479,7 +480,7 @@ Pin readPin(const YAML::Node& n, const std::string& file, const std::string& kin
                "(a bare string is no shorthand, spec/68 F68-115)");
     }
     Pin pin{kind, name, {}};
-    static const char* const order[] = {"eq", "gt", "ge", "lt", "le"};
+    static const std::array<const char*, 5> order = {"eq", "gt", "ge", "lt", "le"};
     for (const auto& kv : n) {
         std::string key = kv.first.as<std::string>();
         if (std::find(std::begin(order), std::end(order), key) == std::end(order)) {

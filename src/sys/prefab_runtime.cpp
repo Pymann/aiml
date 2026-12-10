@@ -22,6 +22,7 @@
 #include "float_types.h"
 #include "vocab_runtime.h"
 #include "input_runtime.h"
+#include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6316,7 +6317,7 @@ void* aiml_prefab_hit_test(float32_t mx, float32_t my) {
 /* ── Hover tracking ──────────────────────────────────────────────────────── */
 
 namespace {
-static int32_t s_mouse_btn_pressed[3] = {0, 0, 0};
+static std::array<int32_t, 3> s_mouse_btn_pressed = {0, 0, 0};
 
 /* The z level that counts for arbitration: that of the topmost
  * parent instance.  Nested instances (bind_list rows, spawn_child) have
