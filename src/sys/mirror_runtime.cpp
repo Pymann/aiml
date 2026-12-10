@@ -1364,8 +1364,8 @@ void aiml_mirror_session_update(void* session) {
         /* Watchdog: net_pump calls this every frame; if the WS recv path below
          * emscripten_sleep()s and never rewinds, the render loop dies with this
          * breadcrumb naming session.update as the culprit. */
-        const char* const _su_prev = g_rt_rpc_phase; g_rt_rpc_phase = "mirror.session_update";
-        struct _SuGuard { const char* p; ~_SuGuard(){ g_rt_rpc_phase = p; } } _su_guard{_su_prev};
+        const char* const su_prev = g_rt_rpc_phase; g_rt_rpc_phase = "mirror.session_update";
+        struct SuGuard { const char* p; ~SuGuard(){ g_rt_rpc_phase = p; } } su_guard{su_prev};
 
         if (!s->event_queue.empty() || !s->rpc_queue.empty())
             AIML_DBG("update peers=%d registered=%d events=%d rpcs=%d",

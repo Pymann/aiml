@@ -185,9 +185,10 @@ std::vector<uint32_t> code_points(const char* s) {
         else { ++p; continue; }
         ++p;
         bool ok = true;
-        for (int32_t i = 0; i < more; ++i, ++p) {
+        for (int32_t i = 0; i < more; ++i) {
             if ((*p & 0xC0) != 0x80) { ok = false; break; }
             cp = (cp << 6) | (*p & 0x3F);
+            ++p;
         }
         if (ok) { out.push_back(cp); }
     }

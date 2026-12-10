@@ -150,7 +150,8 @@ static bool fileOptsOutOfStaticChecks(const std::string& path) {
     if (!in) { return false; }
     std::string line;
     int32_t scanned = 0;
-    while (std::getline(in, line) && scanned++ < 20) {
+    while (scanned < 20 && std::getline(in, line)) {
+        ++scanned;
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
         // Strip leading whitespace.
         const size_t s = line.find_first_not_of(" \t");

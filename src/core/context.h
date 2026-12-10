@@ -1106,7 +1106,7 @@ namespace AIML {
     }
 
     // Helper: Qualify name with current namespace
-    std::string qualify(const std::string& name) {
+    std::string qualify(const std::string& name) const {
         if (currentNamespace.empty()) { return name; }
         return currentNamespace + "." + name;
     }

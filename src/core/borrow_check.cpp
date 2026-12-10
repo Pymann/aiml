@@ -157,7 +157,7 @@ struct BorrowChecker {
         if (auto* const dl = dynamic_cast<const DictLiteralExpr*>(e); dl != nullptr) { for (auto& kv : dl->entriesExpr) { scanUses(kv.second.get(), line); } return; }
     }
 
-    bool memberIsOwningPtr(const std::string& cls, const std::string& field) {
+    bool memberIsOwningPtr(const std::string& cls, const std::string& field) const {
         auto ci = ctx.classes.find(cls);
         if (ci == ctx.classes.end()) { return false; }
         auto mi = ci->second.members.find(field);

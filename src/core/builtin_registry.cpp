@@ -6376,7 +6376,6 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Type* i8p   = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::Type* i32   = ctx.builder.getInt32Ty();
             llvm::Type* i64   = ctx.builder.getInt64Ty();
-        llvm::Type* sz  = ctx.getSizeType();
             llvm::Type* ptrTy = llvm::PointerType::get(ctx.context, 0);
 
             std::string targetType = ctx.deserializeTargetType;
@@ -9671,7 +9670,7 @@ void registerBuiltins(CompilerContext& ctx) {
 
             llvm::Value* qVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
             llvm::Value* qPtr = getListField(ctx, qVal, 2, "tg_q");
-            llvm::Value* qDim = getListField(ctx, qVal, 0, "tg_dim");
+            static_cast<void>(getListField(ctx, qVal, 0, "tg_dim"));
 
             llvm::Value* posVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]));
             llvm::Value* posPtr = getListField(ctx, posVal, 2, "tg_pos");

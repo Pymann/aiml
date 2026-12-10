@@ -89,7 +89,7 @@ public:
     // They belong to the context, not to the process — two contexts must not mix
     // their errors, otherwise one submission explains the error
     // of the other.
-    const std::vector<std::string>& ctxErrors() const { return ctx_errors_; }
+    const std::vector<std::string>& ctxErrors() const & { return ctx_errors_; }
     // spec/21 §3.1: the package table for `@name/…` imports of this compiler
     // ("" = AIML_PACKAGES, then aiml.packages.json); a host sets it per context.
     void setPackageTable(const std::string& path);

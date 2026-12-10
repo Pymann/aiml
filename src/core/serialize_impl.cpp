@@ -521,7 +521,7 @@ static llvm::Function* emitSerializeList(CompilerContext& ctx,
     std::string fnName = "__aiml_ser_"+sanitize(listTn);
     if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
     std::string elemTn = listElem(listTn);
-    llvm::Type* const elemTy = ctx.getLLVMType(elemTn);
+    static_cast<void>(ctx.getLLVMType(elemTn));
     llvm::Type* const listTy = ctx.getLLVMType(listTn);
 
     auto savedIP = ctx.builder.saveIP();

@@ -3545,7 +3545,7 @@ struct AimlIndexBucket {
     void compact() {
         size_t write = 0;
         for (size_t read = 0; read < slots.size(); ++read) {
-            if (slots[read] != nullptr) { slots[write++] = slots[read]; }
+            if (slots[read] != nullptr) { slots[write] = slots[read]; ++write; }
         }
         slots.resize(write);
         // Only relabel existing keys — no insert, hence no
