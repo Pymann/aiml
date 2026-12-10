@@ -41,12 +41,15 @@ inline void release_value(const AimlHashMap* m, uint64_t bits) {
 }
 
 inline uint64_t* find_slot(AimlHashMap* m, const char* sk, int64_t ik) {
+    uint64_t* ret_val{};
     if (m->key_kind == 0) {
         auto it = m->skeys.find(sk != nullptr ? std::string(sk) : std::string());
-        return it == m->skeys.end() ? nullptr : &it->second;
+        ret_val = it == m->skeys.end() ? nullptr : &it->second;
+    } else {
+        auto it = m->ikeys.find(ik);
+        ret_val = it == m->ikeys.end() ? nullptr : &it->second;
     }
-    auto it = m->ikeys.find(ik);
-    return it == m->ikeys.end() ? nullptr : &it->second;
+    return ret_val;
 }
 
 // Slot for key, created (value 0) if missing.

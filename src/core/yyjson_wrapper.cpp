@@ -495,12 +495,26 @@ static yyjson_val* jr_get(const aiml_jr_t* r, const char* key) {
 static bool jr_absent(const yyjson_val* v) { return v == nullptr || yyjson_is_null(v); }
 
 static int64_t jr_as_i64(yyjson_val* v, int64_t def, const std::string& where) {
-    if (jr_absent(v)) { return def; }
-    if (yyjson_is_int(v)) { return yyjson_get_sint(v); }
-    if (yyjson_is_real(v)) { return static_cast<int64_t>(yyjson_get_real(v)); }
-    if (yyjson_is_bool(v)) { return yyjson_get_bool(v) ? 1 : 0; }
-    jr_type_error(where, "a number", v);
-    return def;
+    int64_t ret_val{};
+    if (jr_absent(v)) {
+        ret_val = def;
+    } else {
+        if (yyjson_is_int(v)) {
+            ret_val = yyjson_get_sint(v);
+        } else {
+            if (yyjson_is_real(v)) {
+                ret_val = static_cast<int64_t>(yyjson_get_real(v));
+            } else {
+                if (yyjson_is_bool(v)) {
+                    ret_val = yyjson_get_bool(v) ? 1 : 0;
+                } else {
+                    jr_type_error(where, "a number", v);
+                    ret_val = def;
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 static float64_t jr_as_f64(yyjson_val* v, float64_t def, const std::string& where) {

@@ -440,11 +440,25 @@ static llvm::Value* gl43Arg(CompilerContext& ctx, llvm::Value* v, char k) {
 }
 
 static llvm::Type* gl43Ty(CompilerContext& ctx, char k) {
-    if (k == 'i' || k == 'z') { return ctx.builder.getInt32Ty(); }
-    if (k == 'l') { return ctx.builder.getInt64Ty(); }
-    if (k == 'f') { return ctx.builder.getFloatTy(); }
-    if (k == 'v') { return ctx.builder.getVoidTy(); }
-    return llvm::PointerType::get(ctx.context, 0);
+    llvm::Type* ret_val{};
+    if (k == 'i' || k == 'z') {
+        ret_val = ctx.builder.getInt32Ty();
+    } else {
+        if (k == 'l') {
+            ret_val = ctx.builder.getInt64Ty();
+        } else {
+            if (k == 'f') {
+                ret_val = ctx.builder.getFloatTy();
+            } else {
+                if (k == 'v') {
+                    ret_val = ctx.builder.getVoidTy();
+                } else {
+                    ret_val = llvm::PointerType::get(ctx.context, 0);
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 static llvm::Value* gl43Default(CompilerContext& ctx, char k) {

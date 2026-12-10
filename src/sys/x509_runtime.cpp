@@ -150,26 +150,35 @@ bool safe_text(const char* s, size_t max_len) {
 // 16 random bytes, top bit cleared so the INTEGER stays positive.
 bool random_serial(X509* c, std::string* hex_out) {
     unsigned char raw[16] = {};
-    if (RAND_bytes(raw, static_cast<int>(sizeof(raw))) != 1) { return false; }
-    raw[0] = static_cast<unsigned char>(raw[0] & 0x7fU);
-    if (raw[0] == 0U) { raw[0] = 0x01U; }
-    BIGNUM* const bn = BN_bin2bn(raw, static_cast<int>(sizeof(raw)), nullptr);
-    if (bn == nullptr) { return false; }
-    ASN1_INTEGER* const ai = BN_to_ASN1_INTEGER(bn, nullptr);
-    char* const hex = BN_bn2hex(bn);
-    BN_free(bn);
-    if (ai == nullptr || hex == nullptr) {
-        ASN1_INTEGER_free(ai);
-        OPENSSL_free(hex);
-        return false;
+    bool ret_val{};
+    if (RAND_bytes(raw, static_cast<int>(sizeof(raw))) != 1) {
+        ret_val = false;
+    } else {
+        raw[0] = static_cast<unsigned char>(raw[0] & 0x7fU);
+        if (raw[0] == 0U) { raw[0] = 0x01U; }
+        BIGNUM* const bn = BN_bin2bn(raw, static_cast<int>(sizeof(raw)), nullptr);
+        if (bn == nullptr) {
+            ret_val = false;
+        } else {
+            ASN1_INTEGER* const ai = BN_to_ASN1_INTEGER(bn, nullptr);
+            char* const hex = BN_bn2hex(bn);
+            BN_free(bn);
+            if (ai == nullptr || hex == nullptr) {
+                ASN1_INTEGER_free(ai);
+                OPENSSL_free(hex);
+                ret_val = false;
+            } else {
+                const int ok = X509_set_serialNumber(c, ai);
+                ASN1_INTEGER_free(ai);
+                std::string h(hex);
+                OPENSSL_free(hex);
+                for (auto& ch : h) { if (ch >= 'A' && ch <= 'F') { ch = static_cast<char>(ch - 'A' + 'a'); } }
+                *hex_out = h;
+                ret_val = ok == 1;
+            }
+        }
     }
-    const int ok = X509_set_serialNumber(c, ai);
-    ASN1_INTEGER_free(ai);
-    std::string h(hex);
-    OPENSSL_free(hex);
-    for (auto& ch : h) { if (ch >= 'A' && ch <= 'F') { ch = static_cast<char>(ch - 'A' + 'a'); } }
-    *hex_out = h;
-    return ok == 1;
+    return ret_val;
 }
 
 std::string serial_hex(const X509* c) {

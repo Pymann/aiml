@@ -731,47 +731,50 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
     f->baked_size_px = size_px;
     memcpy(f->ttf_data, ttf_data, ttf_size);
     // Not a usable TrueType font: the metrics below would read garbage (callers handle nullptr).
+    AimlUIFont* ret_val{};
     if (stbtt_InitFont(&f->info, f->ttf_data, stbtt_GetFontOffsetForIndex(f->ttf_data, 0)) == 0) {
         fprintf(stderr, "[ui] bake_font: not a usable TrueType font\n");
         free(f->ttf_data);
         delete f;
-        return nullptr;
+        ret_val = nullptr;
+    } else {
+
+        /* Bake at requested size into atlas */
+        f->atlas_w = 512; f->atlas_h = 512;
+        unsigned char* bitmap = static_cast<unsigned char*>(aiml_xcalloc(f->atlas_w * f->atlas_h, 1));
+        while (true) {
+            const int32_t r = stbtt_BakeFontBitmap(f->ttf_data, 0, size_px,
+                                         bitmap, f->atlas_w, f->atlas_h,
+                                         32, 224, f->cdata);
+            if (r > 0 || f->atlas_h >= 2048) { break; }
+            f->atlas_h *= 2;
+            bitmap = static_cast<unsigned char*>(aiml_xrealloc(bitmap, f->atlas_w * f->atlas_h));
+            memset(bitmap, 0, f->atlas_w * f->atlas_h);
+        }
+
+        glGenTextures(1, &f->atlas_tex);
+        glBindTexture(GL_TEXTURE_2D, f->atlas_tex);
+        /* WebGL2 requires a sized internalformat (GL_R8) here; desktop GL accepts
+         * either GL_RED or GL_R8 — GL_R8 is the safe choice for both. */
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, f->atlas_w, f->atlas_h,
+                     0, GL_RED, GL_UNSIGNED_BYTE, bitmap);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        free(bitmap);
+
+        f->scale = stbtt_ScaleForPixelHeight(&f->info, size_px);
+
+        int32_t ascent{};
+        int32_t descent{};
+        int32_t line_gap{};
+        stbtt_GetFontVMetrics(&f->info, &ascent, &descent, &line_gap);
+        f->line_height = static_cast<float>((ascent - descent + line_gap)) * f->scale;
+        f->ascent_px   = static_cast<float>(ascent) * f->scale;  /* baseline offset from top of line box */
+
+        ret_val = f;
     }
-
-    /* Bake at requested size into atlas */
-    f->atlas_w = 512; f->atlas_h = 512;
-    unsigned char* bitmap = static_cast<unsigned char*>(aiml_xcalloc(f->atlas_w * f->atlas_h, 1));
-    while (true) {
-        const int32_t r = stbtt_BakeFontBitmap(f->ttf_data, 0, size_px,
-                                     bitmap, f->atlas_w, f->atlas_h,
-                                     32, 224, f->cdata);
-        if (r > 0 || f->atlas_h >= 2048) { break; }
-        f->atlas_h *= 2;
-        bitmap = static_cast<unsigned char*>(aiml_xrealloc(bitmap, f->atlas_w * f->atlas_h));
-        memset(bitmap, 0, f->atlas_w * f->atlas_h);
-    }
-
-    glGenTextures(1, &f->atlas_tex);
-    glBindTexture(GL_TEXTURE_2D, f->atlas_tex);
-    /* WebGL2 requires a sized internalformat (GL_R8) here; desktop GL accepts
-     * either GL_RED or GL_R8 — GL_R8 is the safe choice for both. */
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, f->atlas_w, f->atlas_h,
-                 0, GL_RED, GL_UNSIGNED_BYTE, bitmap);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    free(bitmap);
-
-    f->scale = stbtt_ScaleForPixelHeight(&f->info, size_px);
-
-    int32_t ascent{};
-    int32_t descent{};
-    int32_t line_gap{};
-    stbtt_GetFontVMetrics(&f->info, &ascent, &descent, &line_gap);
-    f->line_height = static_cast<float>((ascent - descent + line_gap)) * f->scale;
-    f->ascent_px   = static_cast<float>(ascent) * f->scale;  /* baseline offset from top of line box */
-
-    return f;
+    return ret_val;
 }
 }  // namespace
 

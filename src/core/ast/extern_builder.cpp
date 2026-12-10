@@ -74,24 +74,28 @@ static void commitFunc(ExternBlock* block, ExternFuncDecl& f) {
 bool ExternBuilder::OnMapStart() {
     mapDepth++;
 
+    bool ret_val{};
     if (state == State::SAW_DEF_KEY) {
         // Start of the def body {name: …, args: …, return: …}
         state = State::IN_DEF_BODY;
         defExpectKey = true;
-        return true;
+        ret_val = true;
+    } else {
+        if (state == State::IN_DEFS) {
+            // Start of a sequence item map — e.g. { def: { … } }
+            state = State::IN_DEF_OUTER_MAP;
+            defOuterExpectKey = true;
+            ret_val = true;
+        } else {
+            // Other map starts (e.g. inline def: { name: … })
+            if (state == State::IN_DEF_BODY) {
+                // Nested map inside def body — skip
+                skipDepth++;
+            }
+            ret_val = true;
+        }
     }
-    if (state == State::IN_DEFS) {
-        // Start of a sequence item map — e.g. { def: { … } }
-        state = State::IN_DEF_OUTER_MAP;
-        defOuterExpectKey = true;
-        return true;
-    }
-    // Other map starts (e.g. inline def: { name: … })
-    if (state == State::IN_DEF_BODY) {
-        // Nested map inside def body — skip
-        skipDepth++;
-    }
-    return true;
+    return ret_val;
 }
 
 bool ExternBuilder::OnMapEnd() {
@@ -118,25 +122,31 @@ bool ExternBuilder::OnMapEnd() {
 // ── sequence events ───────────────────────────────────────────────────────────
 
 bool ExternBuilder::OnSequenceStart() {
+    bool ret_val{};
     if (state == State::IN_DEF_BODY && defCurrentKey == "args") {
         state = State::IN_ARGS;
         argPairDepth = 0;
         currentArgName = "";
-        return true;
+        ret_val = true;
+    } else {
+        if (state == State::IN_ARGS) {
+            argPairDepth++;   // entering a [name, type] inner pair
+            currentArgName = "";
+            ret_val = true;
+        } else {
+            if (state == State::OUTER && currentOuterKey == "defs") {
+                state = State::IN_DEFS;
+                ret_val = true;
+            } else {
+                ret_val = true;
+            }
+        }
     }
-    if (state == State::IN_ARGS) {
-        argPairDepth++;   // entering a [name, type] inner pair
-        currentArgName = "";
-        return true;
-    }
-    if (state == State::OUTER && currentOuterKey == "defs") {
-        state = State::IN_DEFS;
-        return true;
-    }
-    return true;
+    return ret_val;
 }
 
 bool ExternBuilder::OnSequenceEnd() {
+    bool ret_val{};
     if (state == State::IN_ARGS) {
         if (argPairDepth > 0) {
             argPairDepth--;   // closed inner pair
@@ -147,14 +157,17 @@ bool ExternBuilder::OnSequenceEnd() {
             defCurrentKey = "";
             defExpectKey  = true;
         }
-        return true;
+        ret_val = true;
+    } else {
+        if (state == State::IN_DEFS) {
+            // defs list closed → back to outer
+            state = State::OUTER;
+            ret_val = true;
+        } else {
+            ret_val = true;
+        }
     }
-    if (state == State::IN_DEFS) {
-        // defs list closed → back to outer
-        state = State::OUTER;
-        return true;
-    }
-    return true;
+    return ret_val;
 }
 
 // ── scalar events ─────────────────────────────────────────────────────────────

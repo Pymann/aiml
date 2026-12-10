@@ -116,13 +116,16 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
 }
 
 bool MaterialBuilder::OnSequenceStart() {
+    bool ret_val{};
     if (insideUniforms && !uniformKey.empty() && !uniformExpectingKey) {
         /* A vec value — collect numbers until OnSequenceEnd. */
         insideVecSeq = true;
         currentVec.clear();
-        return true;
+        ret_val = true;
+    } else {
+        ret_val = true;
     }
-    return true;
+    return ret_val;
 }
 
 bool MaterialBuilder::OnSequenceEnd() {

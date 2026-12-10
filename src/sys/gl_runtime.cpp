@@ -556,14 +556,17 @@ void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src) {
 void* aiml_gl_load_shader(const char* vert_path, const char* frag_path) {
     char* const vs = read_file(vert_path);
     char* const fs = read_file(frag_path);
+    void* ret_val{};
     if (vs == nullptr || fs == nullptr) {
         free(vs); free(fs);
         fprintf(stderr, "[aiml_gl] load_shader: cannot open %s or %s\n", vert_path, frag_path);
-        return nullptr;
+        ret_val = nullptr;
+    } else {
+        void* const sh = aiml_gl_compile_shader(vs, fs);
+        free(vs); free(fs);
+        ret_val = sh;
     }
-    void* const sh = aiml_gl_compile_shader(vs, fs);
-    free(vs); free(fs);
-    return sh;
+    return ret_val;
 }
 
 void aiml_gl_shader_use(void* shader) {
@@ -1164,17 +1167,21 @@ static int32_t mip_levels(int32_t w, int32_t h) {
 
 /* Validates dims and the exact element count of `buf` (comp bytes per channel, 4 channels). */
 static bool tex_input_ok(const char* fn, int32_t w, int32_t h, const AimlGLRawBuf* b, int32_t comp) {
+    bool ret_val{};
     if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) {
         fprintf(stderr, "[aiml_gl] %s: invalid size %dx%d\n", fn, w, h);
-        return false;
+        ret_val = false;
+    } else {
+        const int64_t need = static_cast<int64_t>(w) * h * 4 * comp;
+        if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) != need) {
+            fprintf(stderr, "[aiml_gl] %s: expected %lld bytes, got %d\n", fn,
+                    static_cast<long long>(need), b != nullptr ? b->size : -1);
+            ret_val = false;
+        } else {
+            ret_val = true;
+        }
     }
-    const int64_t need = static_cast<int64_t>(w) * h * 4 * comp;
-    if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) != need) {
-        fprintf(stderr, "[aiml_gl] %s: expected %lld bytes, got %d\n", fn,
-                static_cast<long long>(need), b != nullptr ? b->size : -1);
-        return false;
-    }
-    return true;
+    return ret_val;
 }
 
 static AimlGLTexture* tex_alloc(int32_t w, int32_t h, GLenum ifmt, GLenum type,
@@ -1208,13 +1215,19 @@ static AimlGLTexture* tex_alloc(int32_t w, int32_t h, GLenum ifmt, GLenum type,
 }  // namespace
 
 void* aiml_gl_create_texture_format(int32_t w, int32_t h, void* px_buf, int32_t format, int32_t mipmaps) {
+    void* ret_val{};
     if (format != GL_RGBA8 && format != GL_SRGB8_ALPHA8) {
         fprintf(stderr, "[aiml_gl] create_texture_format: unsupported format 0x%x\n", format);
-        return nullptr;
+        ret_val = nullptr;
+    } else {
+        auto* const b = static_cast<AimlGLRawBuf*>(px_buf);
+        if (!tex_input_ok("create_texture_format", w, h, b, 1)) {
+            ret_val = nullptr;
+        } else {
+            ret_val = tex_alloc(w, h, static_cast<GLenum>(format), GL_UNSIGNED_BYTE, b->data, mipmaps != 0);
+        }
     }
-    auto* const b = static_cast<AimlGLRawBuf*>(px_buf);
-    if (!tex_input_ok("create_texture_format", w, h, b, 1)) { return nullptr; }
-    return tex_alloc(w, h, static_cast<GLenum>(format), GL_UNSIGNED_BYTE, b->data, mipmaps != 0);
+    return ret_val;
 }
 
 void* aiml_gl_create_texture_f32(int32_t w, int32_t h, void* px_buf, int32_t mipmaps) {
@@ -1298,14 +1311,17 @@ static bool fb_build(AimlGLFramebuffer* fb, int32_t w, int32_t h) {
             ok = false;
         }
     }
+    bool ret_val{};
     if (!ok) {
         if (fbo != 0) glDeleteFramebuffers(1, &fbo);
         glDeleteTextures(1, &color);
         if (depth != 0) glDeleteRenderbuffers(1, &depth);
-        return false;
+        ret_val = false;
+    } else {
+        fb->fbo = fbo; fb->color_tex = color; fb->depth_rbo = depth; fb->w = w; fb->h = h;
+        ret_val = true;
     }
-    fb->fbo = fbo; fb->color_tex = color; fb->depth_rbo = depth; fb->w = w; fb->h = h;
-    return true;
+    return ret_val;
 }
 }  // namespace
 
@@ -1378,16 +1394,16 @@ void aiml_gl_depth_write(int32_t on) { glDepthMask(on != 0 ? GL_TRUE : GL_FALSE)
 void aiml_gl_depth_func(int32_t mode) {
     if (mode != GL_LESS && mode != GL_LEQUAL) {
         fprintf(stderr, "[aiml_gl] depth_func: unsupported mode 0x%x\n", mode);
-        return;
+    } else {
+        glDepthFunc(static_cast<GLenum>(mode));
     }
-    glDepthFunc(static_cast<GLenum>(mode));
 }
 void aiml_gl_front_face(int32_t mode) {
     if (mode != GL_CW && mode != GL_CCW) {
         fprintf(stderr, "[aiml_gl] front_face: unsupported mode 0x%x\n", mode);
-        return;
+    } else {
+        glFrontFace(static_cast<GLenum>(mode));
     }
-    glFrontFace(static_cast<GLenum>(mode));
 }
 namespace {
 static bool blend_factor_ok(int32_t f) {
@@ -1412,19 +1428,26 @@ int32_t aiml_gl_framebuffer_srgb(int32_t on) {
 }
 
 int32_t aiml_gl_shader_uniform_vec3_array(void* shader, const char* name, void* buf, int32_t count) {
+    int32_t ret_val{};
     if (shader == nullptr || name == nullptr || count < 0) {
         fprintf(stderr, "[aiml_gl] uniform_vec3_array: invalid arguments\n");
-        return 0;
+        ret_val = 0;
+    } else {
+        if (count == 0) {
+            ret_val = 1;
+        } else {
+            auto* const b = static_cast<AimlGLRawBuf*>(buf);
+            if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 3 * static_cast<int64_t>(sizeof(float))) {
+                fprintf(stderr, "[aiml_gl] uniform_vec3_array '%s': buffer too short for %d\n", name, count);
+                ret_val = 0;
+            } else {
+                const GLint loc = (static_cast<AimlGLShader*>(shader))->location(name);
+                if (loc >= 0) glUniform3fv(loc, count, reinterpret_cast<const float*>(b->data));
+                ret_val = 1;
+            }
+        }
     }
-    if (count == 0) { return 1; }
-    auto* const b = static_cast<AimlGLRawBuf*>(buf);
-    if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 3 * static_cast<int64_t>(sizeof(float))) {
-        fprintf(stderr, "[aiml_gl] uniform_vec3_array '%s': buffer too short for %d\n", name, count);
-        return 0;
-    }
-    const GLint loc = (static_cast<AimlGLShader*>(shader))->location(name);
-    if (loc >= 0) glUniform3fv(loc, count, reinterpret_cast<const float*>(b->data));
-    return 1;
+    return ret_val;
 }
 
 /* Probes a complete RGBA16F target once per context. */

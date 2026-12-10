@@ -60,15 +60,18 @@ llvm::Value* fromBits(CompilerContext& ctx, const Kinds& k, llvm::Value* bits) {
 
 // Value V -> i64 bit pattern.
 llvm::Value* toBits(CompilerContext& ctx, const Kinds& k, llvm::Value* v) {
+    llvm::Value* ret_val{};
     if (k.val == 1) {
         llvm::Value* d = v;
         if (v->getType()->isFloatTy()) { d = ctx.builder.CreateFPExt(v, ctx.builder.getDoubleTy(), "hm_fpext"); }
         else if (v->getType()->isIntegerTy()) { d = ctx.builder.CreateSIToFP(v, ctx.builder.getDoubleTy(), "hm_sitofp"); } else {
             // No other case.
         }
-        return ctx.builder.CreateBitCast(d, ctx.builder.getInt64Ty(), "hm_bits");
+        ret_val = ctx.builder.CreateBitCast(d, ctx.builder.getInt64Ty(), "hm_bits");
+    } else {
+        ret_val = toI64(ctx, v, k.valName == "bool" || (!k.valName.empty() && k.valName[0] == 'u'));
     }
-    return toI64(ctx, v, k.valName == "bool" || (!k.valName.empty() && k.valName[0] == 'u'));
+    return ret_val;
 }
 
 bool expectArgs(CompilerContext& ctx, const std::string& methodName, const std::vector<llvm::Value*>& args, size_t n) {

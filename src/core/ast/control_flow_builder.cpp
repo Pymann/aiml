@@ -8,14 +8,17 @@ namespace AIML {
 namespace AST {
 
 bool ControlFlowBuilder::OnMapStart() {
+    bool ret_val{};
     if (!expectingKey && (currentKey == "cond" || currentKey == "condition" || type == "ret")) {
         auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
         static_cast<void>(exprBuilder->OnMapStart());
         builder->pushState(std::move(exprBuilder));
-        return true;
+        ret_val = true;
+    } else {
+        expectingKey = true;
+        ret_val = true; // We are inside e.g. `if: { cond: ..., then: ... }`
     }
-    expectingKey = true;
-    return true; // We are inside e.g. `if: { cond: ..., then: ... }`
+    return ret_val;
 }
 
 bool ControlFlowBuilder::OnMapEnd() {
@@ -24,25 +27,29 @@ bool ControlFlowBuilder::OnMapEnd() {
 }
 
 bool ControlFlowBuilder::OnSequenceStart() {
+    bool ret_val{};
     if (type == "ret") {
         builder->pushState(std::make_unique<ExpressionBuilder>(builder));
-        return true;
-    }
+        ret_val = true;
+    } else {
     
-    // An array inside an if/while map is typically a block (e.g., `then: [...]`)
-    if (currentKey == "then" || currentKey == "else" || currentKey == "body") {
-        builder->pushState(std::make_unique<BlockBuilder>(builder));
-        return true;
-    }
+        // An array inside an if/while map is typically a block (e.g., `then: [...]`)
+        if (currentKey == "then" || currentKey == "else" || currentKey == "body") {
+            builder->pushState(std::make_unique<BlockBuilder>(builder));
+            ret_val = true;
+        } else {
     
-    // Could also be an expression `cond: { eq: [...] }` but the ExpressionBuilder handles its own sequence.
-    // If we reach here, maybe `cond` itself is a direct array? Push expression builder.
-    auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
-    if (!expectingKey && (currentKey == "cond" || currentKey == "condition")) {
-        static_cast<void>(exprBuilder->OnMapStart());
+            // Could also be an expression `cond: { eq: [...] }` but the ExpressionBuilder handles its own sequence.
+            // If we reach here, maybe `cond` itself is a direct array? Push expression builder.
+            auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
+            if (!expectingKey && (currentKey == "cond" || currentKey == "condition")) {
+                static_cast<void>(exprBuilder->OnMapStart());
+            }
+            builder->pushState(std::move(exprBuilder));
+            ret_val = true;
+        }
     }
-    builder->pushState(std::move(exprBuilder));
-    return true;
+    return ret_val;
 }
 
 bool ControlFlowBuilder::OnScalar(const std::string& value, const std::string& tag) {

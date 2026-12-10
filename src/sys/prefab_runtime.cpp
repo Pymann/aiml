@@ -4019,38 +4019,38 @@ void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
         g_scene->screen_w = screen_w;
         g_scene->screen_h = screen_h;
         ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
-        return;
+    } else {
+
+        g_scene = new PrefabScene();
+        g_scene->screen_w = screen_w;
+        g_scene->screen_h = screen_h;
+        g_scene->design_w = screen_w;
+        g_scene->design_h = screen_h;
+        g_scene->dragged = nullptr;
+        g_scene->font = nullptr;
+
+        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+        g_scene->shader = create_prefab_shader();
+        setup_quad_vao(g_scene);
+        g_scene->white_tex = create_white_texture();
+
+        fprintf(stderr, "[prefab] scene init %dx%d\n", screen_w, screen_h);
+
+        // Flush any prefabs that were registered before scene_init
+        for (auto& p : g_pending_prefabs) {
+            register_prefab_def(p.name.c_str(), p.width, p.height,
+                                p.texture_path.c_str(), p.draggable,
+                                p.children_json.c_str(), p.input_transparent);
+        }
+        g_pending_prefabs.clear();
+
+        // Flush deferred materials (registered before scene_init).
+        for (auto& mp : g_pending_materials) {
+            register_material_def(mp.name.c_str(), mp.shader_path.c_str(),
+                                  mp.uniforms_json.c_str());
+        }
+        g_pending_materials.clear();
     }
-
-    g_scene = new PrefabScene();
-    g_scene->screen_w = screen_w;
-    g_scene->screen_h = screen_h;
-    g_scene->design_w = screen_w;
-    g_scene->design_h = screen_h;
-    g_scene->dragged = nullptr;
-    g_scene->font = nullptr;
-
-    ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
-    g_scene->shader = create_prefab_shader();
-    setup_quad_vao(g_scene);
-    g_scene->white_tex = create_white_texture();
-
-    fprintf(stderr, "[prefab] scene init %dx%d\n", screen_w, screen_h);
-
-    // Flush any prefabs that were registered before scene_init
-    for (auto& p : g_pending_prefabs) {
-        register_prefab_def(p.name.c_str(), p.width, p.height,
-                            p.texture_path.c_str(), p.draggable,
-                            p.children_json.c_str(), p.input_transparent);
-    }
-    g_pending_prefabs.clear();
-
-    // Flush deferred materials (registered before scene_init).
-    for (auto& mp : g_pending_materials) {
-        register_material_def(mp.name.c_str(), mp.shader_path.c_str(),
-                              mp.uniforms_json.c_str());
-    }
-    g_pending_materials.clear();
 }
 
 namespace {
@@ -5224,27 +5224,55 @@ int32_t aiml_prefab_cascade_field_count(const char* cascade_name, int32_t node_i
 }
 const char* aiml_prefab_cascade_field_type(const char* cascade_name, int32_t node_id, int32_t field_idx) {
     static const char kEmpty[] = "";
-    if (cascade_name == nullptr) { return kEmpty; }
-    auto it = g_cascades.find(cascade_name);
-    if (it == g_cascades.end()) { return kEmpty; }
-    auto it2 = it->second.id_to_opt_idx.find(node_id);
-    if (it2 == it->second.id_to_opt_idx.end()) { return kEmpty; }
-    const auto& n = it->second.nodes[it2->second];
-    if (field_idx < 0 || field_idx >= static_cast<int>(n.fields.size())) { return kEmpty; }
-    return n.fields[field_idx].type.c_str();
+    const char* ret_val{};
+    if (cascade_name == nullptr) {
+        ret_val = kEmpty;
+    } else {
+        auto it = g_cascades.find(cascade_name);
+        if (it == g_cascades.end()) {
+            ret_val = kEmpty;
+        } else {
+            auto it2 = it->second.id_to_opt_idx.find(node_id);
+            if (it2 == it->second.id_to_opt_idx.end()) {
+                ret_val = kEmpty;
+            } else {
+                const auto& n = it->second.nodes[it2->second];
+                if (field_idx < 0 || field_idx >= static_cast<int>(n.fields.size())) {
+                    ret_val = kEmpty;
+                } else {
+                    ret_val = n.fields[field_idx].type.c_str();
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 const char* aiml_prefab_cascade_field_label(const char* cascade_name, int32_t node_id, int32_t field_idx) {
     static const char kEmpty[] = "";
-    if (cascade_name == nullptr) { return kEmpty; }
-    auto it = g_cascades.find(cascade_name);
-    if (it == g_cascades.end()) { return kEmpty; }
-    auto it2 = it->second.id_to_opt_idx.find(node_id);
-    if (it2 == it->second.id_to_opt_idx.end()) { return kEmpty; }
-    const auto& n = it->second.nodes[it2->second];
-    if (field_idx < 0 || field_idx >= static_cast<int>(n.fields.size())) { return kEmpty; }
-    const auto& f = n.fields[field_idx];
-    /* Prefer explicit name, else derive from type. */
-    return f.name.empty() ? f.type.c_str() : f.name.c_str();
+    const char* ret_val{};
+    if (cascade_name == nullptr) {
+        ret_val = kEmpty;
+    } else {
+        auto it = g_cascades.find(cascade_name);
+        if (it == g_cascades.end()) {
+            ret_val = kEmpty;
+        } else {
+            auto it2 = it->second.id_to_opt_idx.find(node_id);
+            if (it2 == it->second.id_to_opt_idx.end()) {
+                ret_val = kEmpty;
+            } else {
+                const auto& n = it->second.nodes[it2->second];
+                if (field_idx < 0 || field_idx >= static_cast<int>(n.fields.size())) {
+                    ret_val = kEmpty;
+                } else {
+                    const auto& f = n.fields[field_idx];
+                    /* Prefer explicit name, else derive from type. */
+                    ret_val = f.name.empty() ? f.type.c_str() : f.name.c_str();
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 /* ── Cascade validation (spec/44_7_cascade_validate.md) ────────────────────
@@ -7891,10 +7919,10 @@ static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstanc
     auto it = g_callbacks.find(fn_name);
     if (it == g_callbacks.end()) {
         fprintf(stderr, "[prefab] callback '%s' not registered\n", fn_name.c_str());
-        return;
+    } else {
+        using cb_t = void(*)(void*);
+        (reinterpret_cast<cb_t>(it->second))(static_cast<void*>(inst));
     }
-    using cb_t = void(*)(void*);
-    (reinterpret_cast<cb_t>(it->second))(static_cast<void*>(inst));
 }
 }  // namespace
 

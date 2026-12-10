@@ -52,45 +52,49 @@ IRValue* Compiler::visitListLiteralValue(BufferLiteralExpr* lit) {
             elemName = declaredTypeOfExpr(lit->elements[0].get());
         }
     }
+    IRValue* ret_val{};
     if (elemName.empty()) {
         LOG_ERROR(ctx.fmtLoc(lit->sourceNode) + "list literal as argument: the element type cannot"
                   " be determined — the parameter must be `list<T>` (spec/10).");
-        return nullptr;
+        ret_val = nullptr;
+    } else {
+        llvm::Type* const elemTy = ctx.isRefcountModel(elemName)
+            ? static_cast<llvm::Type*>(llvm::PointerType::get(ctx.context, 0))
+            : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
+        if (elemTy == nullptr) {
+            LOG_ERROR(ctx.fmtLoc(lit->sourceNode) + "list literal as an argument: unknown"
+                      " element type '" + elemName + "' (spec/10).");
+            ret_val = nullptr;
+        } else {
+            llvm::Value* const handle = ctx.builder.CreateCall(
+                ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "litarg_new");
+            ListImpl::initList(ctx, handle, elemTy, 4);
+            const std::string saved = ctx.listLiteralArgType;
+            ctx.listLiteralArgType.clear();           // nested literals do not inherit the hint
+            for (auto& elem : lit->elements) {
+                IRValue* const ev = visitExpression(elem.get());
+                if (ev == nullptr) { continue; }
+                llvm::Value* val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(ev));
+                llvm::Type* const vt = val->getType();
+                if (elemTy->isIntegerTy() && vt->isIntegerTy() && vt != elemTy) {
+                    val = ctx.builder.CreateSExtOrTrunc(val, elemTy, "litarg_v");
+                }
+                else if (elemTy->isIntegerTy() && vt->isFloatingPointTy()) {
+                    val = ctx.builder.CreateFPToSI(val, elemTy, "litarg_v");
+                }
+                else if (elemTy->isFloatingPointTy() && vt->isIntegerTy()) {
+                    val = ctx.builder.CreateSIToFP(val, elemTy, "litarg_v");
+                }
+                else if (elemTy->isFloatingPointTy() && vt->isFloatingPointTy() && vt != elemTy) {
+                    val = ctx.builder.CreateFPCast(val, elemTy, "litarg_v");
+                }
+                ListImpl::push(ctx, handle, val);
+            }
+            ctx.listLiteralArgType = saved;
+            ret_val = ctx.ir_gen->wrap(handle);
+        }
     }
-    llvm::Type* const elemTy = ctx.isRefcountModel(elemName)
-        ? static_cast<llvm::Type*>(llvm::PointerType::get(ctx.context, 0))
-        : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(elemName)));
-    if (elemTy == nullptr) {
-        LOG_ERROR(ctx.fmtLoc(lit->sourceNode) + "list literal as an argument: unknown"
-                  " element type '" + elemName + "' (spec/10).");
-        return nullptr;
-    }
-    llvm::Value* const handle = ctx.builder.CreateCall(
-        ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "litarg_new");
-    ListImpl::initList(ctx, handle, elemTy, 4);
-    const std::string saved = ctx.listLiteralArgType;
-    ctx.listLiteralArgType.clear();           // nested literals do not inherit the hint
-    for (auto& elem : lit->elements) {
-        IRValue* const ev = visitExpression(elem.get());
-        if (ev == nullptr) { continue; }
-        llvm::Value* val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(ev));
-        llvm::Type* const vt = val->getType();
-        if (elemTy->isIntegerTy() && vt->isIntegerTy() && vt != elemTy) {
-            val = ctx.builder.CreateSExtOrTrunc(val, elemTy, "litarg_v");
-        }
-        else if (elemTy->isIntegerTy() && vt->isFloatingPointTy()) {
-            val = ctx.builder.CreateFPToSI(val, elemTy, "litarg_v");
-        }
-        else if (elemTy->isFloatingPointTy() && vt->isIntegerTy()) {
-            val = ctx.builder.CreateSIToFP(val, elemTy, "litarg_v");
-        }
-        else if (elemTy->isFloatingPointTy() && vt->isFloatingPointTy() && vt != elemTy) {
-            val = ctx.builder.CreateFPCast(val, elemTy, "litarg_v");
-        }
-        ListImpl::push(ctx, handle, val);
-    }
-    ctx.listLiteralArgType = saved;
-    return ctx.ir_gen->wrap(handle);
+    return ret_val;
 }
 IRValue* Compiler::visitStringInterpolation(StringInterpolationExpr* expr) {
     IRValue* ret_val{};
@@ -224,6 +228,7 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
             if (ctx.serviceDecls.count(base) != 0) { ctx.serviceUses.insert(base); }
         }
     }
+    IRValue* ret_val{};
     if (!className.empty() && ctx.classes.count(className) != 0) {
         auto& classInfo = ctx.classes[className];
         llvm::StructType* const structTy = classInfo.type;
@@ -325,11 +330,13 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
                 static_cast<void>(ctx.ir_gen->createCall(ctorName, { rawPtr }, ""));
             }
         }
-        return rawPtr;
-    }
+        ret_val = rawPtr;
+    } else {
     
-    LOG_ERROR(ctx.fmtLoc(newExpr->sourceNode) + "Unknown class for new: " + className);
-    return ctx.ir_gen->getInt32(0);
+        LOG_ERROR(ctx.fmtLoc(newExpr->sourceNode) + "Unknown class for new: " + className);
+        ret_val = ctx.ir_gen->getInt32(0);
+    }
+    return ret_val;
 }
 IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
     if (lit->type == "i32" || lit->type == "int") {
@@ -1526,186 +1533,190 @@ IRValue* Compiler::visitUnary(UnaryExpr* unary) {
 IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
     // 1. Resolve the target function
     CompilerContext::FunctionInfo* const fi = resolveFunction(spawn->functionName);
+    IRValue* ret_val{};
     if (fi == nullptr || fi->func == nullptr) {
         LOG_ERROR(ctx.fmtLoc(spawn->sourceNode) + "spawn: unknown function: " + spawn->functionName);
-        return nullptr;
-    }
-    llvm::Function* const targetFn = fi->func;
+        ret_val = nullptr;
+    } else {
+        llvm::Function* const targetFn = fi->func;
 
-    // 2. Evaluate arguments
-    std::vector<llvm::Value*> argVals;
-    for (auto& arg : spawn->args) {
-        IRValue* const v = visitExpression(arg.get());
-        if (v != nullptr) { argVals.push_back(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v))); }
-    }
-    // spec/61 §8: a ptr<T> parameter of the thread function takes the box (moved into the thread)
-    if (fi != nullptr && ctx.memV3 && ctx.lifetimeDropsEnabled) {
-        for (size_t ai = 0; ai < spawn->args.size() && ai < fi->argTypeNames.size(); ++ai) {
-            movePtrArg(spawn->args[ai].get(), fi->argTypeNames[ai], spawn->functionName,
-                       ai < fi->argNames.size() ? fi->argNames[ai] : "");
+        // 2. Evaluate arguments
+        std::vector<llvm::Value*> argVals;
+        for (auto& arg : spawn->args) {
+            IRValue* const v = visitExpression(arg.get());
+            if (v != nullptr) { argVals.push_back(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v))); }
         }
-    }
-
-    llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-
-    // spec/61 Class 5: the thread co-owns each chan argument (retained here, released by the trampoline)
-    std::vector<bool> chanArg(argVals.size(), false);
-    std::vector<bool> hashmapArg(argVals.size(), false);   // spec/69: hashmap args co-owned the same way
-    if (ctx.memV3 && ctx.lifetimeDropsEnabled) {
-        for (size_t ai = 0; ai < argVals.size() && ai < fi->argTypeNames.size(); ++ai) {
-            const std::string& at = fi->argTypeNames[ai];
-            const bool hm = at.size() > 9 && at.rfind("hashmap<", 0) == 0 && at.back() == '>';
-            if (((at.rfind("chan<", 0) == 0 && at.back() == '>') || hm) && argVals[ai]->getType()->isPointerTy()) {
-                chanArg[ai] = true;
-                hashmapArg[ai] = hm;
-                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(hm ? "aiml_hashmap_retain" : "aiml_chan_retain",
-                    ctx.builder.getVoidTy(), {i8p}), { argVals[ai] }));
+        // spec/61 §8: a ptr<T> parameter of the thread function takes the box (moved into the thread)
+        if (fi != nullptr && ctx.memV3 && ctx.lifetimeDropsEnabled) {
+            for (size_t ai = 0; ai < spawn->args.size() && ai < fi->argTypeNames.size(); ++ai) {
+                movePtrArg(spawn->args[ai].get(), fi->argTypeNames[ai], spawn->functionName,
+                           ai < fi->argNames.size() ? fi->argNames[ai] : "");
             }
         }
-    }
-    auto releaseChanArgs = [&](const std::vector<llvm::Value*>& vals) {
-        for (size_t i = 0; i < vals.size() && i < chanArg.size(); ++i) {
-            if (chanArg[i]) {
-                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(hashmapArg[i] ? "aiml_hashmap_release" : "aiml_chan_release",
-                    ctx.builder.getVoidTy(), {i8p}), { vals[i] }));
+
+        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+
+        // spec/61 Class 5: the thread co-owns each chan argument (retained here, released by the trampoline)
+        std::vector<bool> chanArg(argVals.size(), false);
+        std::vector<bool> hashmapArg(argVals.size(), false);   // spec/69: hashmap args co-owned the same way
+        if (ctx.memV3 && ctx.lifetimeDropsEnabled) {
+            for (size_t ai = 0; ai < argVals.size() && ai < fi->argTypeNames.size(); ++ai) {
+                const std::string& at = fi->argTypeNames[ai];
+                const bool hm = at.size() > 9 && at.rfind("hashmap<", 0) == 0 && at.back() == '>';
+                if (((at.rfind("chan<", 0) == 0 && at.back() == '>') || hm) && argVals[ai]->getType()->isPointerTy()) {
+                    chanArg[ai] = true;
+                    hashmapArg[ai] = hm;
+                    static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(hm ? "aiml_hashmap_retain" : "aiml_chan_retain",
+                        ctx.builder.getVoidTy(), {i8p}), { argVals[ai] }));
+                }
             }
         }
-    };
-
-    // 3. Build or reuse a trampoline: void*(void*) that unpacks args and calls targetFn
-    std::string trampolineName = "__aiml_spawn_" + spawn->functionName;
-    llvm::Function* trampoline = ctx.module().getFunction(trampolineName);
-    if (trampoline == nullptr) {
-        std::vector<llvm::Type*> argTypes;
-        for (auto* v : argVals) { argTypes.push_back(v->getType()); }
-        llvm::StructType* const argStructTy = argTypes.empty()
-            ? nullptr : llvm::StructType::get(ctx.context, argTypes);
-
-        llvm::FunctionType* const trampolineTy = llvm::FunctionType::get(i8p, {i8p}, false);
-        trampoline = llvm::Function::Create(trampolineTy,
-            llvm::Function::InternalLinkage, trampolineName, ctx.module());
-
-        llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
-        llvm::BasicBlock* const tBB     = llvm::BasicBlock::Create(ctx.context, "entry",  trampoline);
-        llvm::BasicBlock* const normalBB = llvm::BasicBlock::Create(ctx.context, "normal", trampoline);
-        llvm::BasicBlock* const catchBB  = llvm::BasicBlock::Create(ctx.context, "catch",  trampoline);
-
-        // Give trampoline a personality so it can have a landingpad
-        llvm::Function* persPtr = ctx.module().getFunction("__gxx_personality_v0");
-        if (persPtr == nullptr) {
-            llvm::FunctionType* const persTy = llvm::FunctionType::get(ctx.builder.getInt32Ty(), true);
-            persPtr = llvm::Function::Create(persTy, llvm::Function::ExternalLinkage,
-                                             "__gxx_personality_v0", ctx.module());
-        }
-        trampoline->setPersonalityFn(persPtr);
-
-        ctx.builder.SetInsertPoint(tBB);
-        llvm::Value* const rawArgPtr = trampoline->arg_begin();
-        std::vector<llvm::Value*> callArgs;
-        if (argStructTy != nullptr) {
-            llvm::Value* const argStructPtr = ctx.builder.CreateBitCast(
-                rawArgPtr, argStructTy->getPointerTo(), "args");
-            for (size_t i = 0; i < argTypes.size(); ++i) {
-                llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argStructPtr, static_cast<unsigned>(i));
-                callArgs.push_back(ctx.builder.CreateLoad(argTypes[i], gep));
+        auto releaseChanArgs = [&](const std::vector<llvm::Value*>& vals) {
+            for (size_t i = 0; i < vals.size() && i < chanArg.size(); ++i) {
+                if (chanArg[i]) {
+                    static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(hashmapArg[i] ? "aiml_hashmap_release" : "aiml_chan_release",
+                        ctx.builder.getVoidTy(), {i8p}), { vals[i] }));
+                }
             }
-            static_cast<void>(ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs));
+        };
 
-            ctx.builder.SetInsertPoint(normalBB);
-            releaseChanArgs(callArgs);
-            llvm::Function* const freeFn = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
-            static_cast<void>(ctx.builder.CreateCall(freeFn, {rawArgPtr}));
+        // 3. Build or reuse a trampoline: void*(void*) that unpacks args and calls targetFn
+        std::string trampolineName = "__aiml_spawn_" + spawn->functionName;
+        llvm::Function* trampoline = ctx.module().getFunction(trampolineName);
+        if (trampoline == nullptr) {
+            std::vector<llvm::Type*> argTypes;
+            for (auto* v : argVals) { argTypes.push_back(v->getType()); }
+            llvm::StructType* const argStructTy = argTypes.empty()
+                ? nullptr : llvm::StructType::get(ctx.context, argTypes);
+
+            llvm::FunctionType* const trampolineTy = llvm::FunctionType::get(i8p, {i8p}, false);
+            trampoline = llvm::Function::Create(trampolineTy,
+                llvm::Function::InternalLinkage, trampolineName, ctx.module());
+
+            llvm::IRBuilder<>::InsertPoint savedIP = ctx.builder.saveIP();
+            llvm::BasicBlock* const tBB     = llvm::BasicBlock::Create(ctx.context, "entry",  trampoline);
+            llvm::BasicBlock* const normalBB = llvm::BasicBlock::Create(ctx.context, "normal", trampoline);
+            llvm::BasicBlock* const catchBB  = llvm::BasicBlock::Create(ctx.context, "catch",  trampoline);
+
+            // Give trampoline a personality so it can have a landingpad
+            llvm::Function* persPtr = ctx.module().getFunction("__gxx_personality_v0");
+            if (persPtr == nullptr) {
+                llvm::FunctionType* const persTy = llvm::FunctionType::get(ctx.builder.getInt32Ty(), true);
+                persPtr = llvm::Function::Create(persTy, llvm::Function::ExternalLinkage,
+                                                 "__gxx_personality_v0", ctx.module());
+            }
+            trampoline->setPersonalityFn(persPtr);
+
+            ctx.builder.SetInsertPoint(tBB);
+            llvm::Value* const rawArgPtr = trampoline->arg_begin();
+            std::vector<llvm::Value*> callArgs;
+            if (argStructTy != nullptr) {
+                llvm::Value* const argStructPtr = ctx.builder.CreateBitCast(
+                    rawArgPtr, argStructTy->getPointerTo(), "args");
+                for (size_t i = 0; i < argTypes.size(); ++i) {
+                    llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argStructPtr, static_cast<unsigned>(i));
+                    callArgs.push_back(ctx.builder.CreateLoad(argTypes[i], gep));
+                }
+                static_cast<void>(ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs));
+
+                ctx.builder.SetInsertPoint(normalBB);
+                releaseChanArgs(callArgs);
+                llvm::Function* const freeFn = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
+                static_cast<void>(ctx.builder.CreateCall(freeFn, {rawArgPtr}));
+                static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
+            } else {
+                static_cast<void>(ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs));
+
+                ctx.builder.SetInsertPoint(normalBB);
+                static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
+            }
+
+            // catch-all: swallow any exception so it never escapes the pthread boundary
+            ctx.builder.SetInsertPoint(catchBB);
+            llvm::Type* const lpTy = llvm::StructType::get(ctx.context,
+                {i8p, ctx.builder.getInt32Ty()});
+            llvm::LandingPadInst* lp = ctx.builder.CreateLandingPad(lpTy, 1, "lp");
+            lp->addClause(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
+            llvm::Value* const excPtr = ctx.builder.CreateExtractValue(lp, {0U});
+            llvm::Function* const beginCatch = ctx.getFunction("__cxa_begin_catch", i8p, {i8p});
+            static_cast<void>(ctx.builder.CreateCall(beginCatch, {excPtr}));
+            llvm::Function* const endCatch = ctx.getFunction("__cxa_end_catch", ctx.builder.getVoidTy(), {});
+            static_cast<void>(ctx.builder.CreateCall(endCatch, {}));
+            if (argStructTy != nullptr) {
+                releaseChanArgs(callArgs);
+                llvm::Function* const freeFn2 = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
+                static_cast<void>(ctx.builder.CreateCall(freeFn2, {rawArgPtr}));
+            }
             static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
+
+            ctx.builder.restoreIP(savedIP);
+        }
+
+        // 4. Malloc args struct and fill it
+        llvm::Value* argsVoidPtr = llvm::ConstantPointerNull::get(
+            static_cast<llvm::PointerType*>(i8p));
+        if (!argVals.empty()) {
+            std::vector<llvm::Type*> argTypes;
+            for (auto* v : argVals) { argTypes.push_back(v->getType()); }
+            llvm::StructType* const argStructTy = llvm::StructType::get(ctx.context, argTypes);
+            llvm::DataLayout dl(ctx.module().getDataLayout());
+            const uint64_t argStructSize = dl.getTypeAllocSize(argStructTy);
+
+            llvm::Function* const mallocFn = ctx.getFunction("malloc", i8p, {ctx.getSizeType()});
+            llvm::Value* const rawArgsPtr  = ctx.builder.CreateCall(mallocFn,
+                {ctx.getSizeConst(argStructSize)}, "args_raw");
+            llvm::Value* const argsPtr = ctx.builder.CreateBitCast(
+                rawArgsPtr, argStructTy->getPointerTo(), "args_ptr");
+            for (size_t i = 0; i < argVals.size(); ++i) {
+                llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argsPtr, static_cast<unsigned>(i));
+                static_cast<void>(ctx.builder.CreateStore(argVals[i], gep));
+            }
+            argsVoidPtr = rawArgsPtr;
+        }
+
+        // 5. Malloc the thread_handle struct { i64 tid, i8 joined, i8 detached }
+        llvm::StructType* const handleTy = llvm::StructType::getTypeByName(ctx.context, "thread_handle");
+        if (handleTy == nullptr) {
+            LOG_ERROR(ctx.fmtLoc(spawn->sourceNode) + "spawn: thread_handle type not found");
+            ret_val = nullptr;
         } else {
-            static_cast<void>(ctx.builder.CreateInvoke(targetFn, normalBB, catchBB, callArgs));
+            llvm::DataLayout dl(ctx.module().getDataLayout());
+            llvm::Function* const mallocFn = ctx.getFunction("malloc", i8p, {ctx.getSizeType()});
+            llvm::Value* const rawHandle = ctx.builder.CreateCall(mallocFn,
+                {ctx.getSizeConst(dl.getTypeAllocSize(handleTy))}, "handle_raw");
+            llvm::Value* const handlePtr = ctx.builder.CreateBitCast(rawHandle, handleTy->getPointerTo(), "handle_ptr");
+            static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt8(0),
+                ctx.builder.CreateStructGEP(handleTy, handlePtr, 1, "joined_ptr")));
+            static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt8(0),
+                ctx.builder.CreateStructGEP(handleTy, handlePtr, 2, "detached_ptr")));
 
-            ctx.builder.SetInsertPoint(normalBB);
-            static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
+            // 6. pthread_create(&handle->tid, NULL, trampoline, args)
+            // `pthread_t` is pointer-wide (i64 native, i32 on wasm32), the handle slot
+            // on the other hand is i64 everywhere — `thread.id` should not change type per target.
+            // So pthread_create writes into a suitably wide temporary field, and that
+            // moves from there into the slot; otherwise its upper half would stay garbage.
+            llvm::Type* const tidTy = ctx.getSizeType();
+            llvm::Value* const tidTmp = ctx.createEntryAlloca(tidTy, "tid_tmp");
+            static_cast<void>(ctx.builder.CreateStore(llvm::ConstantInt::get(tidTy, 0), tidTmp));
+            llvm::Value* const trampolinePtr = ctx.builder.CreateBitCast(trampoline, i8p);
+            llvm::Function* const pthreadCreate = ctx.getFunction("pthread_create",
+                ctx.builder.getInt32Ty(), {tidTy->getPointerTo(), i8p, i8p, i8p});
+            static_cast<void>(ctx.builder.CreateCall(pthreadCreate, {
+                tidTmp,
+                llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)),
+                trampolinePtr,
+                argsVoidPtr
+            }));
+            static_cast<void>(ctx.builder.CreateStore(
+                ctx.builder.CreateZExtOrTrunc(ctx.builder.CreateLoad(tidTy, tidTmp, "tid_raw"),
+                                              ctx.builder.getInt64Ty(), "tid_i64"),
+                ctx.builder.CreateStructGEP(handleTy, handlePtr, 0, "tid_gep")));
+
+            // 7. Return the handle pointer (stored into the thread_handle* alloca by visitSetStmt)
+            ret_val = ctx.ir_gen->wrap(handlePtr);
         }
-
-        // catch-all: swallow any exception so it never escapes the pthread boundary
-        ctx.builder.SetInsertPoint(catchBB);
-        llvm::Type* const lpTy = llvm::StructType::get(ctx.context,
-            {i8p, ctx.builder.getInt32Ty()});
-        llvm::LandingPadInst* lp = ctx.builder.CreateLandingPad(lpTy, 1, "lp");
-        lp->addClause(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)));
-        llvm::Value* const excPtr = ctx.builder.CreateExtractValue(lp, {0U});
-        llvm::Function* const beginCatch = ctx.getFunction("__cxa_begin_catch", i8p, {i8p});
-        static_cast<void>(ctx.builder.CreateCall(beginCatch, {excPtr}));
-        llvm::Function* const endCatch = ctx.getFunction("__cxa_end_catch", ctx.builder.getVoidTy(), {});
-        static_cast<void>(ctx.builder.CreateCall(endCatch, {}));
-        if (argStructTy != nullptr) {
-            releaseChanArgs(callArgs);
-            llvm::Function* const freeFn2 = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
-            static_cast<void>(ctx.builder.CreateCall(freeFn2, {rawArgPtr}));
-        }
-        static_cast<void>(ctx.builder.CreateRet(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))));
-
-        ctx.builder.restoreIP(savedIP);
     }
-
-    // 4. Malloc args struct and fill it
-    llvm::Value* argsVoidPtr = llvm::ConstantPointerNull::get(
-        static_cast<llvm::PointerType*>(i8p));
-    if (!argVals.empty()) {
-        std::vector<llvm::Type*> argTypes;
-        for (auto* v : argVals) { argTypes.push_back(v->getType()); }
-        llvm::StructType* const argStructTy = llvm::StructType::get(ctx.context, argTypes);
-        llvm::DataLayout dl(ctx.module().getDataLayout());
-        const uint64_t argStructSize = dl.getTypeAllocSize(argStructTy);
-
-        llvm::Function* const mallocFn = ctx.getFunction("malloc", i8p, {ctx.getSizeType()});
-        llvm::Value* const rawArgsPtr  = ctx.builder.CreateCall(mallocFn,
-            {ctx.getSizeConst(argStructSize)}, "args_raw");
-        llvm::Value* const argsPtr = ctx.builder.CreateBitCast(
-            rawArgsPtr, argStructTy->getPointerTo(), "args_ptr");
-        for (size_t i = 0; i < argVals.size(); ++i) {
-            llvm::Value* const gep = ctx.builder.CreateStructGEP(argStructTy, argsPtr, static_cast<unsigned>(i));
-            static_cast<void>(ctx.builder.CreateStore(argVals[i], gep));
-        }
-        argsVoidPtr = rawArgsPtr;
-    }
-
-    // 5. Malloc the thread_handle struct { i64 tid, i8 joined, i8 detached }
-    llvm::StructType* const handleTy = llvm::StructType::getTypeByName(ctx.context, "thread_handle");
-    if (handleTy == nullptr) {
-        LOG_ERROR(ctx.fmtLoc(spawn->sourceNode) + "spawn: thread_handle type not found");
-        return nullptr;
-    }
-    llvm::DataLayout dl(ctx.module().getDataLayout());
-    llvm::Function* const mallocFn = ctx.getFunction("malloc", i8p, {ctx.getSizeType()});
-    llvm::Value* const rawHandle = ctx.builder.CreateCall(mallocFn,
-        {ctx.getSizeConst(dl.getTypeAllocSize(handleTy))}, "handle_raw");
-    llvm::Value* const handlePtr = ctx.builder.CreateBitCast(rawHandle, handleTy->getPointerTo(), "handle_ptr");
-    static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt8(0),
-        ctx.builder.CreateStructGEP(handleTy, handlePtr, 1, "joined_ptr")));
-    static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt8(0),
-        ctx.builder.CreateStructGEP(handleTy, handlePtr, 2, "detached_ptr")));
-
-    // 6. pthread_create(&handle->tid, NULL, trampoline, args)
-    // `pthread_t` is pointer-wide (i64 native, i32 on wasm32), the handle slot
-    // on the other hand is i64 everywhere — `thread.id` should not change type per target.
-    // So pthread_create writes into a suitably wide temporary field, and that
-    // moves from there into the slot; otherwise its upper half would stay garbage.
-    llvm::Type* const tidTy = ctx.getSizeType();
-    llvm::Value* const tidTmp = ctx.createEntryAlloca(tidTy, "tid_tmp");
-    static_cast<void>(ctx.builder.CreateStore(llvm::ConstantInt::get(tidTy, 0), tidTmp));
-    llvm::Value* const trampolinePtr = ctx.builder.CreateBitCast(trampoline, i8p);
-    llvm::Function* const pthreadCreate = ctx.getFunction("pthread_create",
-        ctx.builder.getInt32Ty(), {tidTy->getPointerTo(), i8p, i8p, i8p});
-    static_cast<void>(ctx.builder.CreateCall(pthreadCreate, {
-        tidTmp,
-        llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)),
-        trampolinePtr,
-        argsVoidPtr
-    }));
-    static_cast<void>(ctx.builder.CreateStore(
-        ctx.builder.CreateZExtOrTrunc(ctx.builder.CreateLoad(tidTy, tidTmp, "tid_raw"),
-                                      ctx.builder.getInt64Ty(), "tid_i64"),
-        ctx.builder.CreateStructGEP(handleTy, handlePtr, 0, "tid_gep")));
-
-    // 7. Return the handle pointer (stored into the thread_handle* alloca by visitSetStmt)
-    return ctx.ir_gen->wrap(handlePtr);
+    return ret_val;
 }
 
 IRValue* Compiler::visitAtExpr(AtExpr* at) {

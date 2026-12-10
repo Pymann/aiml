@@ -18,21 +18,24 @@ bool AliasBuilder::OnMapEnd() {
 }
 
 bool AliasBuilder::OnScalar(const std::string& value, const std::string& /*tag*/) {
+    bool ret_val{};
     if (expectingKey) {
         currentKey = value;
         expectingKey = false;
-        return true;
+        ret_val = true;
+    } else {
+        if      (currentKey == "name")    { node_->name         = value; }
+        else if (currentKey == "type")    { node_->typeName     = value; }
+        else if (currentKey == "label")   { node_->label        = value; }
+        else if (currentKey == "min")     { node_->minValue     = value; }
+        else if (currentKey == "max")     { node_->maxValue     = value; }
+        else if (currentKey == "default") { node_->defaultValue = value; } else {
+            // No other case.
+        }
+        expectingKey = true;
+        ret_val = true;
     }
-    if      (currentKey == "name")    { node_->name         = value; }
-    else if (currentKey == "type")    { node_->typeName     = value; }
-    else if (currentKey == "label")   { node_->label        = value; }
-    else if (currentKey == "min")     { node_->minValue     = value; }
-    else if (currentKey == "max")     { node_->maxValue     = value; }
-    else if (currentKey == "default") { node_->defaultValue = value; } else {
-        // No other case.
-    }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 
 std::unique_ptr<Node> AliasBuilder::finish() {

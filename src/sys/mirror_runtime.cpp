@@ -604,15 +604,21 @@ static void send_delta_bytes(AimlMirrorPeer* peer, const std::vector<uint8_t>& p
 namespace {
 static char* encode_delta_blob(const AimlMirrorRegistered* reg, size_t* blob_len) {
     char* const blob = aiml_ser_encode_wire(reg->obj_ptr, reg->ser_nodes, reg->ser_n);
-    if (blob == nullptr) { return nullptr; }
-    const size_t len = static_cast<size_t>(read_u32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
-    if (len < 12 || len - 4 > kMaxRpcFrame) {
-        fprintf(stderr, "[mirror] DELTA net_id=%d too large (%zu bytes), not sent\n", reg->net_id, len);
-        free(blob);
-        return nullptr;
+    char* ret_val{};
+    if (blob == nullptr) {
+        ret_val = nullptr;
+    } else {
+        const size_t len = static_cast<size_t>(read_u32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
+        if (len < 12 || len - 4 > kMaxRpcFrame) {
+            fprintf(stderr, "[mirror] DELTA net_id=%d too large (%zu bytes), not sent\n", reg->net_id, len);
+            free(blob);
+            ret_val = nullptr;
+        } else {
+            *blob_len = len;
+            ret_val = blob;
+        }
     }
-    *blob_len = len;
-    return blob;
+    return ret_val;
 }
 
 static std::vector<uint8_t> make_delta_packet(int32_t net_id, uint8_t format, const void* body, size_t len) {
@@ -671,17 +677,26 @@ static void send_delta_pkt(AimlMirrorSession* s, AimlMirrorRegistered* reg, cons
 /* spec/44_5 §10: complete, bounded, transactional apply; the replica changes only on success. */
 namespace {
 static int32_t apply_typed_delta(AimlMirrorRegistered* reg, const uint8_t* blob, size_t len) {
+    int32_t ret_val{};
     if (reg->obj_ptr == nullptr || reg->obj_size <= 0 || reg->ser_nodes == nullptr || reg->ser_n <= 0) {
-        return reg->last_decode_error = -1;
+        ret_val = reg->last_decode_error = -1;
+    } else {
+        if (reg->snapshot_revision == UINT64_MAX) {
+            ret_val = reg->last_decode_error = -1;
+        } else {
+            const int32_t rc = aiml_ser_decode_delta_tx(reinterpret_cast<const char*>(blob), len, reg->obj_ptr, static_cast<size_t>(reg->obj_size),
+                                              reg->ser_nodes, reg->ser_n);
+            reg->last_decode_error = rc;
+            if (rc != 0) {
+                ret_val = rc;
+            } else {
+                ++reg->snapshot_revision;
+                if (reg->shadow != nullptr) { memcpy(reg->shadow, reg->obj_ptr, static_cast<size_t>(reg->obj_size)); }
+                ret_val = 0;
+            }
+        }
     }
-    if (reg->snapshot_revision == UINT64_MAX) { return reg->last_decode_error = -1; }
-    const int32_t rc = aiml_ser_decode_delta_tx(reinterpret_cast<const char*>(blob), len, reg->obj_ptr, static_cast<size_t>(reg->obj_size),
-                                      reg->ser_nodes, reg->ser_n);
-    reg->last_decode_error = rc;
-    if (rc != 0) { return rc; }
-    ++reg->snapshot_revision;
-    if (reg->shadow != nullptr) { memcpy(reg->shadow, reg->obj_ptr, static_cast<size_t>(reg->obj_size)); }
-    return 0;
+    return ret_val;
 }
 }  // namespace
 
@@ -1836,16 +1851,19 @@ static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent
     size_t& cnt = s->rpc_q_count[ev->peer_id];
     size_t& byt = s->rpc_q_bytes[ev->peer_id];
     const size_t b = rpc_ev_bytes(ev);
+    bool ret_val{};
     if (cnt + 1 > kMaxQueuedPerPeer || byt + b > kMaxQueuedBytesPerPeer) {
         fprintf(stderr, "[mirror] rpc queue overload from peer %d (%zu events, %zu bytes)\n",
                 ev->peer_id, cnt, byt);
         mirror_mark_dead(from, "rpc queue overload");
         aiml_free_rpc_event(ev);
-        return false;
+        ret_val = false;
+    } else {
+        cnt += 1; byt += b;
+        s->rpc_queue.push_back(ev);
+        ret_val = true;
     }
-    cnt += 1; byt += b;
-    s->rpc_queue.push_back(ev);
-    return true;
+    return ret_val;
 }
 
 /* Remove the event at idx (others keep their positions) and release its accounting. */
@@ -2015,20 +2033,20 @@ static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* 
     if (m == nullptr || f.arg_kind != 1) {
         fprintf(stderr, "[mirror] object call '%s' on object %d: not a registered rpc method — dropped\n",
                 method.c_str(), net_id);
-        return;
-    }
-    AimlMirrorRegistered* const reg = it->second;
-    if (s->is_host) {
-        /* route by the HOST's target (a client cannot widen it); the host is never the caller here */
-        const int32_t sender = from != nullptr ? from->id : -1;
-        if (m->target == 2) {        /* all: everyone once — the sender only if it did not run it yet */
-            rpc_send_object_call(s, net_id, method.c_str(), 1, f.blob, f.blob_len, f.arg_i32 != 0 ? sender : -1);
+    } else {
+        AimlMirrorRegistered* const reg = it->second;
+        if (s->is_host) {
+            /* route by the HOST's target (a client cannot widen it); the host is never the caller here */
+            const int32_t sender = from != nullptr ? from->id : -1;
+            if (m->target == 2) {        /* all: everyone once — the sender only if it did not run it yet */
+                rpc_send_object_call(s, net_id, method.c_str(), 1, f.blob, f.blob_len, f.arg_i32 != 0 ? sender : -1);
+            }
+            else if (m->target == 3) {   /* others: everyone except the caller */
+                rpc_send_object_call(s, net_id, method.c_str(), 1, f.blob, f.blob_len, sender);
+            }
         }
-        else if (m->target == 3) {   /* others: everyone except the caller */
-            rpc_send_object_call(s, net_id, method.c_str(), 1, f.blob, f.blob_len, sender);
-        }
+        rpc_execute(reg, m, f.blob, f.blob_len);
     }
-    rpc_execute(reg, m, f.blob, f.blob_len);
 }
 
 /* Called by the synthesized rpc wrapper: 0 = run the body locally (also for unregistered objects),

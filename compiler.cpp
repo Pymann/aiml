@@ -1990,11 +1990,14 @@ int32_t AIMLCompiler::compileAndRun(const std::string& yaml_source) {
     // spec/29_2 §17: without this check a bundle with
     // compile errors (e.g. "Unknown function") still reported rc=0 — the
     // receiver would have reported a step as successful that never ran.
+    int32_t ret_val{};
     if (Logger::instance().errorCount() > errsBefore) {
         LOG_ERROR("compileAndRun: bundle has compile errors — not executed");
-        return -3;
+        ret_val = -3;
+    } else {
+        ret_val = jitRun();
     }
-    return jitRun();
+    return ret_val;
 }
 
 // ── compileLibraryAndRegister (spec/29_2 §15) ────────────────────────────────
@@ -2014,33 +2017,36 @@ int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) 
     static_cast<void>(eb.setErrorStr(&errStr));
     static_cast<void>(eb.setEngineKind(llvm::EngineKind::JIT));
     llvm::ExecutionEngine* eng = eb.create();
+    int32_t ret_val{};
     if (eng == nullptr) {
         LOG_ERROR("compileLibraryAndRegister: engine creation failed: " + errStr);
-        return -1;
-    }
-    addImportObjects(eng);
-    eng->finalizeObject();
+        ret_val = -1;
+    } else {
+        addImportObjects(eng);
+        eng->finalizeObject();
 
-    CompilerContext* const c = static_cast<CompilerContext*>(compiler_ctx_);
-    int32_t registered = 0;
-    std::string missed;
-    if (c != nullptr) {
-        for (const auto& kv : c->functions) {
-            if (kv.first.empty()) { continue; }
-            const uint64_t addr = eng->getFunctionAddress(kv.first);
-            if (addr == 0) { missed += " " + kv.first; continue; }
-            llvm::sys::DynamicLibrary::AddSymbol(kv.first, reinterpret_cast<void*>(static_cast<intptr_t>(addr)));
-            ++registered;
+        CompilerContext* const c = static_cast<CompilerContext*>(compiler_ctx_);
+        int32_t registered = 0;
+        std::string missed;
+        if (c != nullptr) {
+            for (const auto& kv : c->functions) {
+                if (kv.first.empty()) { continue; }
+                const uint64_t addr = eng->getFunctionAddress(kv.first);
+                if (addr == 0) { missed += " " + kv.first; continue; }
+                llvm::sys::DynamicLibrary::AddSymbol(kv.first, reinterpret_cast<void*>(static_cast<intptr_t>(addr)));
+                ++registered;
+            }
         }
+        if (!missed.empty())
+            LOG_WARNING("compileLibraryAndRegister: without address:" + missed);
+        // Keep the engine: otherwise the code is freed and the addresses just
+        // registered point into nothing.
+        engine_ = eng;
+        LOG_WARNING("compileLibraryAndRegister: " + std::to_string(registered) + " of " +
+                    std::to_string(c != nullptr ? c->functions.size() : 0) + " entries registered");
+        ret_val = registered;
     }
-    if (!missed.empty())
-        LOG_WARNING("compileLibraryAndRegister: without address:" + missed);
-    // Keep the engine: otherwise the code is freed and the addresses just
-    // registered point into nothing.
-    engine_ = eng;
-    LOG_WARNING("compileLibraryAndRegister: " + std::to_string(registered) + " of " +
-                std::to_string(c != nullptr ? c->functions.size() : 0) + " entries registered");
-    return registered;
+    return ret_val;
 }
 
 // ── compileDeclarationsOnly (spec/29_2 §15) ──────────────────────────────────
@@ -2479,15 +2485,15 @@ void AIMLCompiler::setTargetTriple(const std::string& triple) {
     auto* const target = llvm::TargetRegistry::lookupTarget(aiml_llvm::triple(triple), err);
     if (target == nullptr) {
         LOG_ERROR("setTargetTriple: " + err);
-        return;
+    } else {
+        llvm::TargetOptions opt;
+        auto rm = std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_);
+        auto* const tm = target->createTargetMachine(aiml_llvm::triple(triple), "generic", "", opt, rm);
+        module_->setDataLayout(tm->createDataLayout());
+        module_->setTargetTriple(aiml_llvm::triple(triple));
+        targetTripleStr = triple;
+        LOG_DEBUG("compiler target set to " + triple);
     }
-    llvm::TargetOptions opt;
-    auto rm = std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_);
-    auto* const tm = target->createTargetMachine(aiml_llvm::triple(triple), "generic", "", opt, rm);
-    module_->setDataLayout(tm->createDataLayout());
-    module_->setTargetTriple(aiml_llvm::triple(triple));
-    targetTripleStr = triple;
-    LOG_DEBUG("compiler target set to " + triple);
 }
 
 void AIMLCompiler::setAssetRoots(const std::string& commaList) {

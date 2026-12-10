@@ -38,6 +38,7 @@ namespace AST {
 
 bool PrefabBuilder::OnMapStart() {
     mapDepth++;
+    bool ret_val{};
     if (insideChildren && !insideChildObj) {
         /* Start of a child object inside the children sequence */
         insideChildObj = true;
@@ -45,36 +46,45 @@ bool PrefabBuilder::OnMapStart() {
         currentChild.src_line = builder->currentLine;
         currentChild.src_col  = builder->currentColumn;
         childExpectingKey = true;
-        return true;
+        ret_val = true;
+    } else {
+        if (mapDepth == 1) {
+            expectingKey = true;
+        }
+        ret_val = true;
     }
-    if (mapDepth == 1) {
-        expectingKey = true;
-    }
-    return true;
+    return ret_val;
 }
 
 bool PrefabBuilder::OnMapEnd() {
     mapDepth--;
+    bool ret_val{};
     if (insideChildObj) {
         /* Finished parsing one child object */
         prefabNode->children.push_back(std::move(currentChild));
         insideChildObj = false;
-        return true;
+        ret_val = true;
+    } else {
+        if (mapDepth <= 0) {
+            builder->popState();
+        }
+        ret_val = true;
     }
-    if (mapDepth <= 0) {
-        builder->popState();
-    }
-    return true;
+    return ret_val;
 }
 
 static uint32_t parse_color(const std::string& s) {
+    uint32_t ret_val{};
     if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-        return static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 16));
+        ret_val = static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 16));
+    } else {
+        ret_val = static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 10));
     }
-    return static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 10));
+    return ret_val;
 }
 
 bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
+    bool ret_val{};
     if (insideChildObj) {
         if (childExpectingKey) {
             childKey = value;
@@ -169,34 +179,37 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
             }
             childExpectingKey = true;
         }
-        return true;
-    }
+        ret_val = true;
+    } else {
 
-    if (expectingKey) {
-        currentKey = value;
-        expectingKey = false;
-        return true;
-    }
+        if (expectingKey) {
+            currentKey = value;
+            expectingKey = false;
+            ret_val = true;
+        } else {
 
-    if (currentKey == "name")      { prefabNode->name = value; }
-    else if (currentKey == "width")  { prefabNode->width = strtof(value.c_str(), nullptr); }
-    else if (currentKey == "height") { prefabNode->height = strtof(value.c_str(), nullptr); }
-    else if (currentKey == "texture") { prefabNode->texture = value; }
-    else if (currentKey == "input_transparent") {
-        prefabNode->inputTransparent = (value == "true" || value == "1");
-    }
-    else if (currentKey == "draggable") {
-        prefabNode->draggable = (value == "true" || value == "1");
-    }
-    /* Phase 6: `binds: TypeName` — this prefab is a view over an instance
-     * of TypeName (model or cascade).  Runtime uses it to route child
-     * bindings to the right model-instance per prefab-instance. */
-    else if (currentKey == "binds") { prefabNode->binds = value; } else {
-        // No other case.
-    }
+            if (currentKey == "name")      { prefabNode->name = value; }
+            else if (currentKey == "width")  { prefabNode->width = strtof(value.c_str(), nullptr); }
+            else if (currentKey == "height") { prefabNode->height = strtof(value.c_str(), nullptr); }
+            else if (currentKey == "texture") { prefabNode->texture = value; }
+            else if (currentKey == "input_transparent") {
+                prefabNode->inputTransparent = (value == "true" || value == "1");
+            }
+            else if (currentKey == "draggable") {
+                prefabNode->draggable = (value == "true" || value == "1");
+            }
+            /* Phase 6: `binds: TypeName` — this prefab is a view over an instance
+             * of TypeName (model or cascade).  Runtime uses it to route child
+             * bindings to the right model-instance per prefab-instance. */
+            else if (currentKey == "binds") { prefabNode->binds = value; } else {
+                // No other case.
+            }
 
-    expectingKey = true;
-    return true;
+            expectingKey = true;
+            ret_val = true;
+        }
+    }
+    return ret_val;
 }
 
 bool PrefabBuilder::OnSequenceStart() {

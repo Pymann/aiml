@@ -400,17 +400,23 @@ static void store_typed_free_slot(AimlStore* s, int32_t idx) {
 
 static bool store_typed_assign_blob(AimlStore* s, int32_t idx, const char* blob) {
     SerGuardOn _sg_;
-    if (s == nullptr || !s->typed_persistent || s->ser_nodes == nullptr || idx < 0 || blob == nullptr) { return false; }
-    if (static_cast<int32_t>(s->decoded_slots.size()) <= idx) { s->decoded_slots.resize(static_cast<size_t>(idx) + 1); }
-    if (static_cast<int32_t>(s->mem_active.size()) <= idx) { s->mem_active.resize(static_cast<size_t>(idx) + 1, 0); }
-    store_typed_free_slot(s, idx);
-    auto& slot = s->decoded_slots[static_cast<size_t>(idx)];
-    slot.assign(static_cast<size_t>(s->elem_size), 0);
-    if (aiml_ser_decode(blob, slot.data(), s->ser_nodes, s->ser_n) != 0) {
-        slot.clear();
-        return false;
+    bool ret_val{};
+    if (s == nullptr || !s->typed_persistent || s->ser_nodes == nullptr || idx < 0 || blob == nullptr) {
+        ret_val = false;
+    } else {
+        if (static_cast<int32_t>(s->decoded_slots.size()) <= idx) { s->decoded_slots.resize(static_cast<size_t>(idx) + 1); }
+        if (static_cast<int32_t>(s->mem_active.size()) <= idx) { s->mem_active.resize(static_cast<size_t>(idx) + 1, 0); }
+        store_typed_free_slot(s, idx);
+        auto& slot = s->decoded_slots[static_cast<size_t>(idx)];
+        slot.assign(static_cast<size_t>(s->elem_size), 0);
+        if (aiml_ser_decode(blob, slot.data(), s->ser_nodes, s->ser_n) != 0) {
+            slot.clear();
+            ret_val = false;
+        } else {
+            ret_val = true;
+        }
     }
-    return true;
+    return ret_val;
 }
 
 static bool store_typed_assign_value(AimlStore* s, int32_t idx, const void* elem) {
@@ -3069,11 +3075,11 @@ static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float32_t
     if (at >= 0) {
         std::copy(emb, &emb[vs->dims], vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
         vs->norms[static_cast<size_t>(at)] = sqrtf(norm);
-        return;
+    } else {
+        vs->ids.push_back(id);
+        vs->embeddings.insert(vs->embeddings.end(), emb, &emb[vs->dims]);
+        vs->norms.push_back(sqrtf(norm));
     }
-    vs->ids.push_back(id);
-    vs->embeddings.insert(vs->embeddings.end(), emb, &emb[vs->dims]);
-    vs->norms.push_back(sqrtf(norm));
 }
 
 static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
