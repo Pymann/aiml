@@ -88,3 +88,30 @@ which also cleared its 16 line==EOF cases). Remaining: a small set of single-arg
 `fmtLoc(X->sourceNode)` whose node carries neither a Mark nor a usable currentLine at the
 time of the finding — convert those to the 3-arg `fmtLoc(node, X->sourceLine, X->sourceColumn)`
 form, per the pattern above. Re-run `audit_locations.sh` against a built aiml to confirm.
+
+## Measured result — v2.0.0.15 (fixes #91 + #92)
+
+Swept the corpus with the released v2.0.0.15 binary (724 files, 3056 diagnostics,
+95 distinct checks) via `audit_locations.sh`:
+
+| metric        | baseline | v2.0.0.15 | change        |
+|---------------|---------:|----------:|---------------|
+| col==0        |      593 |        21 | -572 (-96%)   |
+| line==EOF     |       29 |        13 | -16 (-55%)    |
+| .cpp-as-file  |        0 |         0 | 0 (required)  |
+
+The hard requirement — the source-location `file` is never a compiler `.cpp` — holds at 0.
+Column completeness went from essentially absent to a small, now-localized residual.
+
+### Residual (heterogeneous long tail — each needs its own fix, not a batch)
+
+col==0 origins: ast_compiler.cpp:6102 (6; cascade 'unknown type' is logged as a bare
+string with no fmtLoc prefix), ast_compiler.cpp:961 & :1371 (use the `locOf(call)` helper,
+not fmtLoc), compiler.cpp:466/334/181/1246, context.h:1682, borrow_check.cpp:97,
+ast_compiler.cpp:7352/7319/2561/1132.
+
+line==EOF origins: ast_compiler_stmt.cpp:5929 & ast_compiler.cpp:889/572/1768 (2 each),
+statement_builder.cpp:262, ast_compiler_stmt.cpp:3973, ast_compiler_call.cpp:5878/395,
+ast_compiler.cpp:559. Note :1768 is already 3-arg but the builder never captured the line
+for that module-global decl; :5929 is a no-arg fmtLoc() with a stale currentLine; :889 reads
+a stored loc node with no Mark. These are driven by measurement, one site at a time.
