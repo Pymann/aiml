@@ -2064,6 +2064,8 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             else if (vt->isFloatingPointTy() && ty->isIntegerTy()) {
                 v = unsignedTy ? ctx.builder.CreateFPToUI(v, ty) : ctx.builder.CreateFPToSI(v, ty);
+            } else {
+                // no other case
             }
         }
         BufferImpl::write(ctx, baseAlloca, v, ty);
@@ -8930,6 +8932,8 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             else if (lr->getType()->isIntegerTy()) {
                 lr = ctx.builder.CreateSIToFP(lr, f32ty);
+            } else {
+                // no other case
             }
 
             llvm::Function* updateFn = ctx.getFunction("aiml_ai_embedding_update",
@@ -9124,6 +9128,8 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             else if (margin->getType()->isIntegerTy()) {
                 margin = ctx.builder.CreateSIToFP(margin, f32ty);
+            } else {
+                // no other case
             }
 
             llvm::Value* dim = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[4]));
@@ -9156,6 +9162,8 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             else if (margin->getType()->isIntegerTy()) {
                 margin = ctx.builder.CreateSIToFP(margin, f32ty);
+            } else {
+                // no other case
             }
 
             llvm::Value* dim = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[4]));
@@ -9197,6 +9205,8 @@ void registerBuiltins(CompilerContext& ctx) {
             }
             else if (temperature->getType()->isIntegerTy()) {
                 temperature = ctx.builder.CreateSIToFP(temperature, f32ty);
+            } else {
+                // no other case
             }
 
             llvm::Value* topK = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[2]));

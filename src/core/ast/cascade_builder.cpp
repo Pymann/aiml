@@ -235,6 +235,8 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
                     catch (...) { LOG_ERROR(builder->fmtLoc() + "cascade: expected numeric id for '" + currentNode.name + "' (spec/57)"); }
                 } else if (topKey == "label") {
                     currentNode.label = value;
+                } else {
+                    // no other case
                 }
                 expectingKey = true;
             }
@@ -243,7 +245,7 @@ bool CascadeBuilder::OnScalar(const std::string& value, const std::string& /*tag
         case Where::NodeFieldItem:
             if (fieldItemPos == 0)      { currentField.name = value; }
             else if (fieldItemPos == 1) { currentField.typeName = value; }
-            else if (fieldItemPos == 2) { currentField.defaultValue = value; }
+            else if (fieldItemPos == 2) { currentField.defaultValue = value; } else { /* no other case */ }
             ++fieldItemPos;
             return true;
 

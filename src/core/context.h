@@ -1100,6 +1100,8 @@ namespace AIML {
         }
         else if (interfaceSources.count(typeName) != 0U) {
             out.insert(typeName);
+        } else {
+            // no other case
         }
     }
 

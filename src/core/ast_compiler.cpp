@@ -304,6 +304,8 @@ void Compiler::initClassContainerMembers(llvm::Value* basePtr,
                         }
                         else if (slotTy->isIntegerTy() && valTy->isFloatingPointTy()) {
                             raw = coerceFloatToIntegral(ctx, raw, slotTy, mt);
+                        } else {
+                            // no other case
                         }
                     }
                     static_cast<void>(ctx.builder.CreateStore(raw, fieldPtr));
@@ -342,6 +344,8 @@ void Compiler::checkStringComparisons(Program* prog) {
                 }
                 else if ((dynamic_cast<VariableExpr*>(r)) != nullptr && isStrLit(l)) {
                     var = static_cast<VariableExpr*>(r);
+                } else {
+                    // no other case
                 }
                 if (var != nullptr) { counts[var->name]++; }
             }
@@ -859,6 +863,8 @@ void Compiler::checkFrameBlocking(Program* prog) {
         if (auto* const fn = dynamic_cast<FunctionDecl*>(d.get()); fn != nullptr) { walkFn(fn, fnId(fn->name), ""); }
         else if (auto* const cd = dynamic_cast<ClassDecl*>(d.get()); cd != nullptr) {
             for (const auto& m : cd->methods) { walkFn(m.get(), cd->name + "::" + m->name, cd->name); }
+        } else {
+            // no other case
         }
     }
 
@@ -1508,7 +1514,7 @@ void Compiler::checkPrefabUsage(Program* prog) {
             } else if (auto* at = dynamic_cast<AtExpr*>(e); at != nullptr) { collInstE(at->container.get(),out); for(auto&i:at->indices) { collInstE(i.get(),out); }
             } else if (auto* ne = dynamic_cast<NewExpr*>(e); ne != nullptr) { for(auto&kv:ne->initValues) { collInstE(kv.second.get(),out); }
             } else if (auto* dl = dynamic_cast<DictLiteralExpr*>(e); dl != nullptr) { for(auto&kv:dl->entriesExpr) { collInstE(kv.second.get(),out); }
-            } else if (auto* ip = dynamic_cast<StringInterpolationExpr*>(e); ip != nullptr) { for(auto&p:ip->parts) { collInstE(p.get(),out); } }
+            } else if (auto* ip = dynamic_cast<StringInterpolationExpr*>(e); ip != nullptr) { for(auto&p:ip->parts) { collInstE(p.get(),out); } } else { /* no other case */ }
         };
         collInstS = [&](Stmt* s, std::set<std::string>& out) {
             if (s == nullptr) { return; }
@@ -2650,6 +2656,8 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
                     emit("cascade_class '" + pool.name + "': ambiguous handlers for opcode '" +
                          opcodeName + "' element '" + path[i] + "' — add `weight:` or make one "
                          "context more specific.");
+                } else {
+                    // no other case
                 }
                 resolved[i] = best;
             }
@@ -2905,7 +2913,7 @@ void Compiler::synthesizeCascadeClasses(Program* prog) {
                 int32_t sc = specificity(r);
                 int32_t w = r->weight;
                 if (best == nullptr || sc > bs || (sc == bs && w > bw)) { best = r; bs = sc; bw = w; tie = false; }
-                else if (sc == bs && w == bw) { tie = true; }
+                else if (sc == bs && w == bw) { tie = true; } else { /* no other case */ }
             }
             return (best == nullptr || tie) ? nullptr : best;
         };
@@ -5045,6 +5053,8 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         }
         else if (modelClass.rfind("ref<",0)==0 && modelClass.back()=='>') {
             modelClass = modelClass.substr(4, modelClass.size()-5);
+        } else {
+            // no other case
         }
         auto& ci = ctx.classes[modelClass];
         const llvm::StructLayout* const sl = dl.getStructLayout(ci.type);
