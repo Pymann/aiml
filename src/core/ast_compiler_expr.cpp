@@ -7,6 +7,7 @@
 #include "chan_impl.h"
 #include "buffer_impl.h"
 #include "string_utils.h"
+#include <deque>
 #include <iostream>
 #include <cmath>
 #include <set>
@@ -1567,8 +1568,8 @@ IRValue* Compiler::visitSpawn(SpawnExpr* spawn) {
         llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
 
         // spec/61 Class 5: the thread co-owns each chan argument (retained here, released by the trampoline)
-        std::vector<bool> chanArg(argVals.size(), false);
-        std::vector<bool> hashmapArg(argVals.size(), false);   // spec/69: hashmap args co-owned the same way
+        std::deque<bool> chanArg(argVals.size(), false);
+        std::deque<bool> hashmapArg(argVals.size(), false);   // spec/69: hashmap args co-owned the same way
         if (ctx.memV3 && ctx.lifetimeDropsEnabled) {
             for (size_t ai = 0; ai < argVals.size() && ai < fi->argTypeNames.size(); ++ai) {
                 const std::string& at = fi->argTypeNames[ai];

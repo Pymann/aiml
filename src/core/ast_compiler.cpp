@@ -1,5 +1,6 @@
 #include "llvm_compat.h"
 #include "serialize_impl.h"
+#include <deque>
 #include <cctype>   // std::isdigit (classgroup constructor literals)
 #include "ast_compiler.h"
 #include "asset_use_check.h"   // spec/74: validate `decorator: [{ uses_assets: [...] }]`
@@ -7237,8 +7238,8 @@ void Compiler::visitFunction(FunctionDecl* func) {
 
     std::vector<IRType*> argTypes;
     std::vector<std::string> argNames;
-    std::vector<bool>        argIsByref;  // parallel to argTypes; true for list/map args
-    std::vector<bool>        argIsRefModel; // parallel to argTypes; true for v2 refcount-model args
+    std::deque<bool>         argIsByref;   // parallel to argTypes; true for list/map args
+    std::deque<bool>         argIsRefModel; // parallel to argTypes; true for v2 refcount-model args
     std::vector<std::string> argLifetimes; // parallel to argNames; spec/61 §3.1 ownership
 
     for (size_t ai = 0; ai < func->args.size(); ++ai) {

@@ -282,7 +282,7 @@ uint64_t number(const unsigned char* field, size_t len) {
     uint64_t v = 0;
     size_t i = 0;
     while (i < len && (field[i] == ' ' || field[i] == 0)) { ++i; }
-    for (; i < len && field[i] >= '0' && field[i] <= '7'; ++i) { v = v * 8 + static_cast<uint64_t>((field[i] - '0')); }
+    for (; i < len && field[i] >= '0' && field[i] <= '7'; ++i) { v = v * 8 + (static_cast<uint64_t>(field[i]) - static_cast<uint64_t>('0')); }
     return v;
 }
 

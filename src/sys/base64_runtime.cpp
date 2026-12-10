@@ -17,9 +17,10 @@ namespace {
 struct BufHeader { int32_t size; int32_t cap; int32_t rIdx; int32_t wIdx; char* data; };
 
 int32_t sextet(unsigned char c, bool url) {
-    if (c >= 'A' && c <= 'Z') { return c - 'A'; }
-    if (c >= 'a' && c <= 'z') { return c - 'a' + 26; }
-    if (c >= '0' && c <= '9') { return c - '0' + 52; }
+    const int32_t code = static_cast<int32_t>(c);
+    if (c >= 'A' && c <= 'Z') { return code - static_cast<int32_t>('A'); }
+    if (c >= 'a' && c <= 'z') { return code - static_cast<int32_t>('a') + 26; }
+    if (c >= '0' && c <= '9') { return code - static_cast<int32_t>('0') + 52; }
     if (!url && c == '+') { return 62; }
     if (!url && c == '/') { return 63; }
     if (url && c == '-') { return 62; }
