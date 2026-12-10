@@ -34,6 +34,7 @@
 #define __XMLSEC_FUNCTION__ __func__
 #endif
 
+#include <random>
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <xmlsec/xmlsec.h>
@@ -318,7 +319,8 @@ std::string xml_escape(const char* s) {
 std::string random_id() {
     unsigned char raw[20]{};
     if (RAND_bytes(raw, sizeof(raw)) != 1) {
-        for (auto& b : raw) { b = static_cast<unsigned char>(rand()); }
+        std::random_device rd;
+        for (auto& b : raw) { b = static_cast<unsigned char>(rd() & 0xFFU); }
     }
     static const char hex[] = "0123456789abcdef";
     std::string id = "_";

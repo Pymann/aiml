@@ -141,7 +141,7 @@ int64_t aiml_bytes_be32(const uint8_t* data, int32_t size, int64_t off) {
     int64_t ret_val = -1;
     if (data != nullptr && in_range(size, off, 4)) {
         const uint8_t* const p = &data[off];
-        ret_val = (static_cast<int64_t>(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
+        ret_val = (static_cast<int64_t>(p[0]) << 24) | (static_cast<int64_t>(p[1]) << 16) | (static_cast<int64_t>(p[2]) << 8) | p[3];
     }
     return ret_val;
 }

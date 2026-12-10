@@ -313,6 +313,7 @@ int aiml_ws_poll_listener(void*, int32_t) { errno = ENOTSUP; return -1; }
 #include <fcntl.h>
 #include <sys/select.h>
 #include <strings.h>    // strncasecmp
+#include <random>
 
 #include <cstring>
 #include <cstdlib>
@@ -440,15 +441,18 @@ static void ws_gen_key(char out[25]) {
     FILE* const f = fopen("/dev/urandom", "rb");
     size_t got = 0;
     if (f != nullptr) { got = fread(raw, 1, 16, f); static_cast<void>(fclose(f)); }
-    if (got != 16) { for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>((rand() >> 3)); } }
+    if (got != 16) {
+        std::random_device rd;
+        for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>(rd() & 0xFFU); }
+    }
     b64_encode(raw, 16, out);
 }
 
-// Simple PRNG for mask keys (seeded once from time)
+// Mask keys (RFC 6455 §5.3: must not be predictable): a per-thread generator
+// seeded from std::random_device, not rand() seeded with the time.
 static uint32_t ws_next_mask() {
-    static std::once_flag flag;
-    std::call_once(flag, [] { srand(static_cast<unsigned>(time(nullptr))); });
-    return (static_cast<uint32_t>(rand()) << 16) ^ static_cast<uint32_t>(rand());
+    thread_local std::mt19937 gen{std::random_device{}()};
+    return static_cast<uint32_t>(gen());
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

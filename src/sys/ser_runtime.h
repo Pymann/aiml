@@ -14,7 +14,7 @@ extern "C" {
 //
 // Root node is always at index 0.
 
-typedef enum {
+typedef enum : int32_t {
     AIML_TD_I8       =  0,   // 1 byte
     AIML_TD_I16      =  1,   // 2 bytes
     AIML_TD_I32      =  2,   // 4 bytes  (also u32, f32)

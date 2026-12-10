@@ -475,14 +475,14 @@ static std::string base64_of(const std::string& in) {
     std::string out;
     size_t i = 0;
     for (; i + 2 < in.size(); i += 3) {
-        const uint32_t n = (static_cast<uint8_t>(in[i]) << 16) | (static_cast<uint8_t>(in[i + 1]) << 8) | static_cast<uint8_t>(in[i + 2]);
+        const uint32_t n = (static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16) | (static_cast<uint32_t>(static_cast<uint8_t>(in[i + 1])) << 8) | static_cast<uint8_t>(in[i + 2]);
         out += tbl[(n >> 18) & 63]; out += tbl[(n >> 12) & 63];
         out += tbl[(n >> 6) & 63];  out += tbl[n & 63];
     }
     const size_t left = in.size() - i;
     if (left > 0) {
-        uint32_t n = static_cast<uint8_t>(in[i]) << 16;
-        if (left == 2) { n |= static_cast<uint8_t>(in[i + 1]) << 8; }
+        uint32_t n = static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16;
+        if (left == 2) { n |= static_cast<uint32_t>(static_cast<uint8_t>(in[i + 1])) << 8; }
         out += tbl[(n >> 18) & 63]; out += tbl[(n >> 12) & 63];
         out += left == 2 ? tbl[(n >> 6) & 63] : '=';
         out += '=';
