@@ -609,7 +609,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 if (fn == nullptr) fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p}, false), llvm::Function::ExternalLinkage, cFn, ctx.module()); \
                 llvm::Value* raw = ctx.builder.CreateCall(fn, {ptr}); \
                 const char* conv = managed; \
-                if (ctx.memV3 && conv && !ctx.httpMapRawView) \
+                if (ctx.memV3 && conv != nullptr && !ctx.httpMapRawView) \
                     raw = ctx.builder.CreateCall(ctx.getFunction(conv, i8p, {i8p}), {raw}); \
                 return ctx.ir_gen->wrap(raw); \
             }
@@ -827,7 +827,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 llvm::Value* set = ctx.builder.getInt32(0); \
                 if (call != nullptr && !call->args.empty()) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
-                    if (a) set = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
+                    if (a != nullptr) set = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
                 llvm::Value* hp = ctx.builder.CreateCall( \
                     ctx.getFunction(cName, p, {p, i32}), {base, set}); \
@@ -841,7 +841,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 llvm::Value* slot = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p)); \
                 if (call != nullptr && !call->args.empty()) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
-                    if (a) slot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
+                    if (a != nullptr) slot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall( \
                     ctx.getFunction(cName, i32, {p, p}), {base, slot})); \
@@ -856,11 +856,11 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 llvm::Value* tArg = llvm::ConstantFP::get(f32, 0.0); \
                 if (call != nullptr && call->args.size() >= 1) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
-                    if (a) nodeArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
+                    if (a != nullptr) nodeArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
                 if (call != nullptr && call->args.size() >= 2) { \
                     IRValue* a = evalExpr(call->args[1].get()); \
-                    if (a) tArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
+                    if (a != nullptr) tArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall( \
                     ctx.getFunction(cName, f32, {p, p, f32}), {base, nodeArg, tArg})); \
@@ -892,7 +892,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 llvm::Value* arg = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p)); \
                 if (call != nullptr && !call->args.empty()) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
-                    if (a) arg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
+                    if (a != nullptr) arg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
                 ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p, p}), \
                     {base, arg}); \
@@ -904,7 +904,7 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 auto* p   = llvm::PointerType::get(ctx.context, 0); \
                 auto* i32 = ctx.builder.getInt32Ty(); \
                 auto g = [&](int i) -> llvm::Value* { \
-                    if (!call || (int)call->args.size() <= i) return ctx.builder.getInt32(0); \
+                    if (call == nullptr || (int)call->args.size() <= i) return ctx.builder.getInt32(0); \
                     IRValue* a = evalExpr(call->args[i].get()); \
                     if (a == nullptr) return ctx.builder.getInt32(0); \
                     llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
@@ -924,11 +924,11 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                 llvm::Value* vPtr    = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p)); \
                 if (call != nullptr && call->args.size() >= 1) { \
                     IRValue* a = evalExpr(call->args[0].get()); \
-                    if (a) nameArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
+                    if (a != nullptr) nameArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                 } \
                 if (call != nullptr && call->args.size() >= 2) { \
                     IRValue* a = evalExpr(call->args[1].get()); \
-                    if (a) { \
+                    if (a != nullptr) { \
                         llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); \
                         vPtr = v->getType()->isPointerTy() ? v : GL_STORE_TMP(v, sTy); \
                     } \
@@ -1226,19 +1226,19 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
 #define MIRROR_FIND_OBJ_PTR(call_arg_idx) \
         ([&]() -> llvm::Value* { \
             if (call->args.size() <= (call_arg_idx)) return nullptr; \
-            if (auto* _vx = dynamic_cast<AIML::AST::VariableExpr*>(call->args[(call_arg_idx)].get())) { \
+            if (auto* _vx = dynamic_cast<AIML::AST::VariableExpr*>(call->args[(call_arg_idx)].get()); _vx != nullptr) { \
                 CompilerContext::Scope* _sc = ctx.currentScope; \
-                while (_sc) { if (_sc->variables.count(_vx->name)) { \
+                while (_sc != nullptr) { if (_sc->variables.count(_vx->name) != 0) { \
                     Symbol& _os = _sc->variables[_vx->name]; \
-                    llvm::Value* _av = _os.alloca_inst \
+                    llvm::Value* _av = _os.alloca_inst != nullptr \
                         ? static_cast<llvm::Value*>(_os.alloca_inst) \
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(_os.ir_alloca_inst)); \
                     llvm::Value* _mp = ctx.builder.CreateBitCast(_av, i8p); \
                     if (ctx.isRefcountModel(_os.typeName) || mirrorIsPtrLike(_os.typeName)) _mp = ctx.builder.CreateLoad(i8p, _mp, "mirror_modelptr"); \
                     return _mp; } _sc = _sc->parent; } \
-                if (ctx.symbol_table.count(_vx->name)) { \
+                if (ctx.symbol_table.count(_vx->name) != 0) { \
                     Symbol& _os = ctx.symbol_table[_vx->name]; \
-                    llvm::Value* _av = _os.alloca_inst \
+                    llvm::Value* _av = _os.alloca_inst != nullptr \
                         ? static_cast<llvm::Value*>(_os.alloca_inst) \
                         : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(_os.ir_alloca_inst)); \
                     llvm::Value* _mp = ctx.builder.CreateBitCast(_av, i8p); \
@@ -4635,7 +4635,7 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             if (!args.empty() && ctx.currentCall != nullptr && !ctx.currentCall->args.empty()) {
                 if (auto* lit = dynamic_cast<AIML::AST::LiteralExpr*>(
-                        ctx.currentCall->args[0].get())) {
+                        ctx.currentCall->args[0].get()); lit != nullptr) {
                     if (lit->type == "string" &&
                         !AIML::AssetScanner::instance().has_stem(
                             AIML::AssetKind::Data, lit->value)) {
@@ -10060,7 +10060,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 // builds for WASM.  Dynamic paths (command line) stay allowed.
                 if (!args.empty() && ctx.currentCall != nullptr && !ctx.currentCall->args.empty()) {
                     if (auto* lit = dynamic_cast<AIML::AST::LiteralExpr*>(
-                            ctx.currentCall->args[0].get())) {
+                            ctx.currentCall->args[0].get()); lit != nullptr) {
                         if (lit->type == "string" &&
                             AIML::AssetScanner::instance().path_under_root(lit->value)) {
                             auto dot   = lit->value.find_last_of('.');
@@ -10090,7 +10090,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto* p = llvm::PointerType::get(ctx.context, 0);
                 if (!args.empty() && ctx.currentCall != nullptr && !ctx.currentCall->args.empty()) {
                     if (auto* lit = dynamic_cast<AIML::AST::LiteralExpr*>(
-                            ctx.currentCall->args[0].get())) {
+                            ctx.currentCall->args[0].get()); lit != nullptr) {
                         if (lit->type == "string" &&
                             !AIML::AssetScanner::instance().has_stem(
                                 AIML::AssetKind::Mesh, lit->value)) {
@@ -10526,7 +10526,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (!args.empty() && ctx.currentCall != nullptr &&
                     !ctx.currentCall->args.empty()) {
                     if (auto* lit = dynamic_cast<AIML::AST::LiteralExpr*>(
-                            ctx.currentCall->args[0].get())) {
+                            ctx.currentCall->args[0].get()); lit != nullptr) {
                         if (lit->type == "string" &&
                             !AIML::AssetScanner::instance().has_stem(
                                 AIML::AssetKind::Texture, lit->value)) {
@@ -10552,7 +10552,7 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (!args.empty() && ctx.currentCall != nullptr &&
                     !ctx.currentCall->args.empty()) {
                     if (auto* lit = dynamic_cast<AIML::AST::LiteralExpr*>(
-                            ctx.currentCall->args[0].get())) {
+                            ctx.currentCall->args[0].get()); lit != nullptr) {
                         if (lit->type == "string" &&
                             !AIML::AssetScanner::instance().has_stem(
                                 AIML::AssetKind::Font, lit->value)) {
@@ -14030,7 +14030,7 @@ void registerBuiltins(CompilerContext& ctx) {
                     if (!args.empty() && ctx.currentCall != nullptr &&
                         !ctx.currentCall->args.empty()) {
                         if (auto* lit = dynamic_cast<AIML::AST::LiteralExpr*>(
-                                ctx.currentCall->args[0].get())) {
+                                ctx.currentCall->args[0].get()); lit != nullptr) {
                             if (lit->type == "string" &&
                                 !AIML::AssetScanner::instance().has_stem(kind, lit->value)) {
                                 LOG_ERROR(ctx.fmtLoc() + std::string("audio.") + method +
