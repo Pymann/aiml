@@ -35,7 +35,6 @@ static llvm::Function* emitNewFn(CompilerContext& ctx) {
 
     llvm::Type*       const i8p    = llvm::Type::getInt8Ty(ctx.context)->getPointerTo();
     llvm::Type*       const i8     = llvm::Type::getInt8Ty(ctx.context);
-    llvm::Type*       const i64    = llvm::Type::getInt64Ty(ctx.context);
     llvm::Type*       const sz     = ctx.getSizeType();  // size_t for target libc
     llvm::StructType* const codeTy = getStructType(ctx);
 

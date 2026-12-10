@@ -4897,7 +4897,6 @@ IRValue* Compiler::visitSysNamespaceCall(const std::string& baseName, const std:
 // Intercepted before eager arg evaluation so we can inspect argument types.
 // ---------------------------------------------------------------------------
 IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* call) {
-    llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
 
     if (method == "serialize") {
         if (call->args.empty()) {
@@ -5286,7 +5285,6 @@ IRValue* Compiler::visitSysBundleCall(CallExpr* call) {
     }
 
     llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-    llvm::Type* const i64 = ctx.builder.getInt64Ty();
         llvm::Type* const sz  = ctx.getSizeType();
 
     // Helper: malloc a new empty GenericList, init it, return raw i8*
@@ -5588,7 +5586,6 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
     Type* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
     Type* const i8pp = i8p->getPointerTo();
     Type* const i32Ty = ctx.builder.getInt32Ty();
-    Type* const i64Ty = ctx.builder.getInt64Ty();
 
     // Build parallel arrays on the stack:
     //   names[N]   = i8** (array of string pointers)

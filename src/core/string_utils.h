@@ -107,7 +107,6 @@ namespace StringUtils {
     // Emit __aiml_f32_to_string once per module: sprintf(buf, "%.6g", val) -> i8*
     inline llvm::Value* floatToString(CompilerContext& ctx, llvm::Value* floatVal) {
         llvm::PointerType* const i8p  = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type*        const i64  = ctx.builder.getInt64Ty();
         llvm::Type* const sz  = ctx.getSizeType();
         llvm::Type*        const f32  = ctx.builder.getFloatTy();
 
@@ -136,7 +135,6 @@ namespace StringUtils {
     // Emit __aiml_f64_to_string once per module: sprintf(buf, "%.15g", val) -> i8*
     inline llvm::Value* doubleToString(CompilerContext& ctx, llvm::Value* dblVal) {
         llvm::PointerType* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Type*        const i64 = ctx.builder.getInt64Ty();
         llvm::Type* const sz  = ctx.getSizeType();
         llvm::Type*        const f64 = ctx.builder.getDoubleTy();
 

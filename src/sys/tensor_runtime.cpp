@@ -686,7 +686,6 @@ void* aiml_tensor_add(void* av, void* bv) {
     auto* const a = static_cast<AimlTensor*>(av);
     auto* const b = static_cast<AimlTensor*>(bv);
     auto* const out = alloc_tensor(a->shape, a->ndim, false);
-    const int32_t n = std::min(a->size, b->size);
     for (int32_t i = 0; i < out->size; i++) { out->data[i] = a->data[i % a->size] + b->data[i % b->size]; }
     if (needs_grad(a, b)) {
         out->requires_grad = 1;
@@ -2269,7 +2268,6 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
             for (int32_t i = dim + 1; i < a->ndim; i++) { inner_a *= a->shape[i]; inner_b *= b->shape[i]; }
             const int32_t a_dim = a->shape[dim];
             const int32_t b_dim = b->shape[dim];
-            const int32_t out_dim = a_dim + b_dim;
             const int32_t inner = inner_a; // same for a and b
             int32_t o_idx = 0;
             for (int32_t o = 0; o < outer; o++) {
