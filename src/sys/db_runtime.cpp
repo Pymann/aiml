@@ -303,7 +303,7 @@ static bool store_mmap_extend(AimlStore* s, int32_t new_capacity) {
 
     uint8_t* const base = static_cast<uint8_t*>(ptr);
     s->data_ptr   = &base[hdr_sz];
-    s->active_ptr = base + hdr_sz + static_cast<size_t>(new_capacity) * s->elem_size;
+    s->active_ptr = &base[hdr_sz + static_cast<size_t>(new_capacity) * s->elem_size];
 
     // Restore active bitmap at new position (zero-init, then copy back)
     memset(s->active_ptr, 0, new_capacity);
@@ -468,7 +468,7 @@ static bool store_wal_replay(AimlStore* s) {
                     while (nc <= idx) { nc *= 2; }
                     if (!store_mmap_extend(s, nc)) { return false; }
                 }
-                memcpy(s->data_ptr + static_cast<size_t>(idx) * s->elem_size, buf.data(), static_cast<size_t>(s->elem_size));
+                memcpy(&s->data_ptr[static_cast<size_t>(idx) * s->elem_size], buf.data(), static_cast<size_t>(s->elem_size));
                 if (s->active_ptr[idx] == 0) { s->active_ptr[idx] = 1; s->count++; }
                 if (id > s->total) { s->total = id; }
             }
@@ -672,8 +672,8 @@ static void* store_col_get(AimlStore* s, int32_t idx) {
         if (!(idx >= static_cast<int32_t>(s->col_active.size())) && !(s->col_active[idx] == 0)) {
             s->view_buf.resize(static_cast<size_t>(s->elem_size));
             for (int32_t i = 0; i < s->n_fields; i++) {
-                memcpy(s->view_buf.data() + s->col_field_offsets[i],
-                       s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
+                memcpy(&s->view_buf.data()[s->col_field_offsets[i]],
+                       &s->col_data[i].data()[static_cast<size_t>(idx) * s->col_field_sizes[i]],
                        static_cast<size_t>(s->col_field_sizes[i]));
             }
             ret_val = s->view_buf.data();
@@ -775,8 +775,8 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
             if (ptr != MAP_FAILED) {
                 s->mmap_ptr  = ptr;
                 s->mmap_size = esz;
-                s->data_ptr   = static_cast<uint8_t*>(ptr) + hdr_sz;
-                s->active_ptr = static_cast<uint8_t*>(ptr) + hdr_sz + static_cast<size_t>(s->capacity) * s->elem_size;
+                s->data_ptr   = &static_cast<uint8_t*>(ptr)[hdr_sz];
+                s->active_ptr = &static_cast<uint8_t*>(ptr)[hdr_sz + static_cast<size_t>(s->capacity) * s->elem_size];
                 valid_existing = true;
             }
         }
@@ -802,8 +802,8 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
         s->mmap_ptr  = ptr;
         s->mmap_size = init_sz;
         s->capacity  = init_cap;
-        s->data_ptr   = static_cast<uint8_t*>(ptr) + hdr_sz;
-        s->active_ptr = static_cast<uint8_t*>(ptr) + hdr_sz + static_cast<size_t>(init_cap) * s->elem_size;
+        s->data_ptr   = &static_cast<uint8_t*>(ptr)[hdr_sz];
+        s->active_ptr = &static_cast<uint8_t*>(ptr)[hdr_sz + static_cast<size_t>(init_cap) * s->elem_size];
     }
 
     s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
@@ -911,7 +911,7 @@ extern "C" int32_t aiml_db_store_insert(void* store, const void* elem, int64_t e
             if (!store_mmap_extend(s, nc)) { return -1; }
         }
         store_wal_write(s, WAL_INSERT, s->total + 1, elem);
-        memcpy(s->data_ptr + static_cast<size_t>(s->total) * s->elem_size, elem, static_cast<size_t>(s->elem_size));
+        memcpy(&s->data_ptr[static_cast<size_t>(s->total) * s->elem_size], elem, static_cast<size_t>(s->elem_size));
         s->active_ptr[s->total] = 1;
         s->total++;
         s->count++;
@@ -924,13 +924,13 @@ extern "C" int32_t aiml_db_store_insert(void* store, const void* elem, int64_t e
     // In-memory
     s->mem_data.resize(static_cast<size_t>((s->total + 1)) * static_cast<size_t>(s->elem_size));
     s->mem_active.resize(static_cast<size_t>((s->total + 1)));
-    memcpy(s->mem_data.data() + static_cast<size_t>(s->total) * s->elem_size, elem, static_cast<size_t>(s->elem_size));
+    memcpy(&s->mem_data.data()[static_cast<size_t>(s->total) * s->elem_size], elem, static_cast<size_t>(s->elem_size));
     // spec/61 §7: the memcpy shares the source's heap-field pointers (strings/containers). Retain
     // them so the store co-owns the referents — else a caller that reuses/mutates the source model
     // after insert frees strings the stored record still points at (dangling → test_model). Needs
     // the element's ser_nodes (in-memory typed store via aiml_db_store_open_typed).
     if (s->ser_nodes != nullptr) {
-        aiml_ser_retain(s->mem_data.data() + static_cast<size_t>(s->total) * s->elem_size, s->ser_nodes, s->ser_n);
+        aiml_ser_retain(&s->mem_data.data()[static_cast<size_t>(s->total) * s->elem_size], s->ser_nodes, s->ser_n);
     }
     s->mem_active[s->total] = 1;
     s->total++;
@@ -949,8 +949,8 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
         if (idx >= static_cast<int32_t>(s->col_active.size()) || s->col_active[idx] == 0) { return -1; }
         const uint8_t* const src = static_cast<const uint8_t*>(elem);
         for (int32_t i = 0; i < s->n_fields; i++) {
-            memcpy(s->col_data[i].data() + static_cast<size_t>(idx) * s->col_field_sizes[i],
-                   src + s->col_field_offsets[i], static_cast<size_t>(s->col_field_sizes[i]));
+            memcpy(&s->col_data[i].data()[static_cast<size_t>(idx) * s->col_field_sizes[i]],
+                   &src[s->col_field_offsets[i]], static_cast<size_t>(s->col_field_sizes[i]));
         }
         return 0;
     }
@@ -964,12 +964,12 @@ extern "C" int32_t aiml_db_store_update(void* store, int32_t id, const void* ele
         }
         if (idx >= s->total || s->active_ptr[idx] == 0) { return -1; }
         store_wal_write(s, WAL_INSERT, id, elem);  // WAL_INSERT replay is idempotent for active slots
-        memcpy(s->data_ptr + static_cast<size_t>(idx) * s->elem_size, elem, static_cast<size_t>(s->elem_size));
+        memcpy(&s->data_ptr[static_cast<size_t>(idx) * s->elem_size], elem, static_cast<size_t>(s->elem_size));
         return 0;
     }
 
     if (idx >= s->total || s->mem_active[idx] == 0) { return -1; }
-    memcpy(s->mem_data.data() + static_cast<size_t>(idx) * s->elem_size, elem, static_cast<size_t>(s->elem_size));
+    memcpy(&s->mem_data.data()[static_cast<size_t>(idx) * s->elem_size], elem, static_cast<size_t>(s->elem_size));
     return 0;
 }
 
@@ -987,10 +987,10 @@ static void* store_get_unlocked(AimlStore* s, int32_t id) {
             return slot.empty() ? nullptr : slot.data();
         }
         if (idx >= s->total || s->active_ptr[idx] == 0) { return nullptr; }
-        return s->data_ptr + static_cast<size_t>(idx) * s->elem_size;
+        return &s->data_ptr[static_cast<size_t>(idx) * s->elem_size];
     }
     if (idx >= s->total || s->mem_active[idx] == 0) { return nullptr; }
-    return s->mem_data.data() + static_cast<size_t>(idx) * s->elem_size;
+    return &s->mem_data.data()[static_cast<size_t>(idx) * s->elem_size];
 }
 }  // namespace
 
@@ -1016,7 +1016,7 @@ extern "C" void* aiml_db_store_get_by_key(void* store_ptr, const void* key_ptr,
                 void* const elem = store_get_unlocked(s, slot);
                 if (elem == nullptr) { continue; }
                 const char* stored = nullptr;
-                memcpy(&stored, static_cast<const uint8_t*>(elem) + key_offset, sizeof(char*));
+                memcpy(&stored, &static_cast<const uint8_t*>(elem)[key_offset], sizeof(char*));
                 if (stored != nullptr) { idx[stored] = slot; }
             }
         }
@@ -1030,7 +1030,7 @@ extern "C" void* aiml_db_store_get_by_key(void* store_ptr, const void* key_ptr,
     for (int32_t slot = 1; slot <= s->total; slot++) {
         void* const elem = store_get_unlocked(s, slot);
         if (elem == nullptr) { continue; }
-        if (memcmp(static_cast<const uint8_t*>(elem) + key_offset, key_ptr, static_cast<size_t>(key_size)) == 0) {
+        if (memcmp(&static_cast<const uint8_t*>(elem)[key_offset], key_ptr, static_cast<size_t>(key_size)) == 0) {
             return elem;
         }
     }
@@ -1382,7 +1382,7 @@ static void kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
                 _exit(1);
             }
         }
-        memcpy(static_cast<char*>(kv->wal_mmap) + kv->wal_used, src, n);
+        memcpy(&static_cast<char*>(kv->wal_mmap)[kv->wal_used], src, n);
         kv->wal_used += n;
     }
 }
@@ -1446,7 +1446,7 @@ static void kv_wal_compact_before_append(AimlKv* kv, const char** key, const voi
     *key = key_hold.c_str();
     if (val != nullptr && *val != nullptr && val_bytes > 0) {
         const uint8_t* const src = static_cast<const uint8_t*>(*val);
-        val_hold.assign(src, src + val_bytes);
+        val_hold.assign(src, &src[val_bytes]);
         *val = val_hold.data();
     }
     kv_checkpoint_locked(kv);
@@ -1786,7 +1786,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
     if (keys_at > msize) { return verwerfen(); }
 
     const AimlKvIdxEntry* const ents = reinterpret_cast<const AimlKvIdxEntry*>((static_cast<const char*>(m) + arr_at));
-    const char* const keys = static_cast<const char*>(m) + keys_at;
+    const char* const keys = &static_cast<const char*>(m)[keys_at];
     const size_t keys_len = msize - keys_at;
     // Every key must lie in the block, every value in the WAL.
     for (uint64_t i = 0; i < count; i++) {
@@ -2033,13 +2033,13 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
             memcpy(&val_bytes, &base[vb_at], 4);
             const size_t value_offset = vb_at + 4;
             if (val_bytes > n - value_offset) { break; }
-            std::string key(reinterpret_cast<const char*>(base) + key_at, key_len);
+            std::string key(&reinterpret_cast<const char*>(base)[key_at], key_len);
             if (op == KV_WAL_SET_BLOB) { kv->blob_only = true; }
             if (kv->ser_nodes != nullptr) { kv_decoded_evict(kv, key); }
             kv->index[key] = AimlKvValueLoc{ static_cast<uint64_t>(value_offset), val_bytes };
             p = value_offset + val_bytes;
         } else if (op == KV_WAL_DELETE) {
-            std::string key(reinterpret_cast<const char*>(base) + key_at, key_len);
+            std::string key(&reinterpret_cast<const char*>(base)[key_at], key_len);
             if (kv->idx_entries != nullptr) {
                 // Dump active: the key can be in it.  Deleting in the
                 // overflow would bring it back after a restart --
@@ -2228,7 +2228,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
         const AimlKvIdxEntry& e = old_ents[i];
         std::string k(&old_keys[e.key_off], e.key_len);
         if (old_index.find(k) != old_index.end()) { continue; }  // value or tombstone in the overflow
-        const void* const old_val = static_cast<const char*>(old_mmap) + e.val_off;
+        const void* const old_val = &static_cast<const char*>(old_mmap)[e.val_off];
         if (blob_only_save) {
             kv_wal_write_set_blob(kv, k.c_str(), old_val, e.val_len);
         } else {
@@ -2240,7 +2240,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     }
     for (auto& [k, old_loc] : old_index) {
         if (old_loc.offset == KV_IDX_TOMB) { continue; }   // tombstone: nothing to write
-        const void* const old_val = static_cast<const char*>(old_mmap) + old_loc.offset;
+        const void* const old_val = &static_cast<const char*>(old_mmap)[old_loc.offset];
         if (blob_only_save) {
             kv_wal_write_set_blob(kv, k.c_str(), old_val, old_loc.length);
         } else {
@@ -2506,7 +2506,7 @@ extern "C" void* aiml_db_kv_get(void* kv_ptr, const char* key) {
         // index path (step 3)
         AimlKvValueLoc loc{};
         if (!kv_lookup(kv, key, &loc)) { return nullptr; }
-        const char* const val_ptr = static_cast<const char*>(kv->wal_mmap) + loc.offset;
+        const char* const val_ptr = &static_cast<const char*>(kv->wal_mmap)[loc.offset];
         if (kv->ser_nodes != nullptr) {
             // Typed: decode in cache (bounded LRU)
             auto dc = kv->decoded_cache.find(key);
@@ -2586,7 +2586,7 @@ extern "C" void* aiml_db_kv_get_copy(void* kv_ptr, const char* key) {
     if (kv->persistent) {
         AimlKvValueLoc loc{};
         if (!kv_lookup(kv, key, &loc)) { return nullptr; }
-        const char* const val_ptr = static_cast<const char*>(kv->wal_mmap) + loc.offset;
+        const char* const val_ptr = &static_cast<const char*>(kv->wal_mmap)[loc.offset];
         if (kv->ser_nodes != nullptr) {
             // Always decode fresh from WAL. Previous slot heap allocations
             // (if any from a prior get/get_copy) are freed first.
@@ -2655,7 +2655,7 @@ extern "C" int32_t aiml_db_kv_get_copy_at(void* kv_ptr, const char* key, void* d
     if (kv->persistent) {
         AimlKvValueLoc loc{};
         if (!kv_lookup(kv, key, &loc)) { return 0; }
-        val_ptr = static_cast<const char*>(kv->wal_mmap) + loc.offset;
+        val_ptr = &static_cast<const char*>(kv->wal_mmap)[loc.offset];
     } else {
         auto it = kv->map.find(key);
         if (it == kv->map.end()) { return 0; }
@@ -2807,7 +2807,7 @@ extern "C" void* aiml_db_kv_get_blob(void* kv_ptr, const char* key, int32_t* out
         AimlKvValueLoc loc{};
         if (!kv_lookup(kv, key, &loc)) { if (out_size != nullptr) { *out_size = 0; } return nullptr; }
         if (out_size != nullptr) { *out_size = static_cast<int32_t>(loc.length); }
-        return const_cast<char*>(static_cast<const char*>(kv->wal_mmap) + loc.offset);
+        return const_cast<char*>(&static_cast<const char*>(kv->wal_mmap)[loc.offset]);
     }
     // Non-persistent: legacy map path
     auto it = kv->map.find(key);
@@ -3233,7 +3233,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t
 
     std::vector<std::pair<float, int32_t>> scores(n);
     for (int32_t i = 0; i < n; i++) {
-        const float* const emb = vs->embeddings.data() + static_cast<size_t>(i) * vs->dims;
+        const float* const emb = &vs->embeddings.data()[static_cast<size_t>(i) * vs->dims];
         scores[i] = { cosine_sim_prenorm(query, qnorm, emb, vs->norms[i], vs->dims), i };
     }
 
@@ -3339,7 +3339,7 @@ extern "C" void aiml_db_ts_append(void* ts_ptr, const void* elem,
         static_cast<void>(wal_append_record(ts->log_fd, rec, "time series"));
     }
     const uint8_t* const src = static_cast<const uint8_t*>(elem);
-    ts->data.insert(ts->data.end(), src, src + static_cast<size_t>(ts->elem_size));
+    ts->data.insert(ts->data.end(), src, &src[static_cast<size_t>(ts->elem_size)]);
     ts->timestamps.push_back(timestamp);
     ts->count++;
 }
@@ -3354,7 +3354,7 @@ extern "C" void* aiml_db_ts_at(void* ts_ptr, int64_t timestamp) {
     if (it == ts->timestamps.begin()) { return nullptr; }
     --it;
     const int32_t idx = static_cast<int32_t>((it - ts->timestamps.begin()));
-    return ts->data.data() + static_cast<size_t>(idx) * static_cast<size_t>(ts->elem_size);
+    return &ts->data.data()[static_cast<size_t>(idx) * static_cast<size_t>(ts->elem_size)];
 }
 
 extern "C" void aiml_db_ts_range(void* ts_ptr, int64_t from, int64_t to, void* result_list) {
@@ -3376,7 +3376,7 @@ extern "C" void aiml_db_ts_range(void* ts_ptr, int64_t from, int64_t to, void* r
     }
     const int32_t base_idx = static_cast<int32_t>((begin_it - ts->timestamps.begin()));
     for (int32_t i = 0; i < n; i++) {
-        list->data[i] = ts->data.data() + static_cast<size_t>((base_idx + i)) * static_cast<size_t>(ts->elem_size);
+        list->data[i] = &ts->data.data()[static_cast<size_t>((base_idx + i)) * static_cast<size_t>(ts->elem_size)];
     }
     list->size = n;
 }
@@ -3450,8 +3450,8 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
     if (ord_off >= 0 && ord_sz > 0 && matches.size() > 1) {
         std::sort(matches.begin(), matches.end(),
             [ord_off, ord_sz, ord_dir](const void* a, const void* b) {
-                const uint8_t* fa = static_cast<const uint8_t*>(a) + ord_off;
-                const uint8_t* fb = static_cast<const uint8_t*>(b) + ord_off;
+                const uint8_t* fa = &static_cast<const uint8_t*>(a)[ord_off];
+                const uint8_t* fb = &static_cast<const uint8_t*>(b)[ord_off];
                 int32_t cmp = 0;
                 if (ord_sz == 4) {
                     int32_t va{};
@@ -4093,7 +4093,7 @@ extern "C" void aiml_db_index_findings(void* idx_ptr, const char* field_val, voi
         if (v != nullptr) {
             hits.reserve(v->key_cnt);
             for (uint32_t i = 0; i < v->key_cnt; i++) {
-                hits.push_back(static_cast<const char*>(idx->dump) + idx->dkeys[v->key_first + i].key_off);
+                hits.push_back(&static_cast<const char*>(idx->dump)[idx->dkeys[v->key_first + i].key_off]);
             }
         }
     } else if (idx->unique) {
@@ -4178,7 +4178,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
             case AIML_IDX_FT_LIST_STR: {
                 // OFF: `field` IS the inline list struct { i32 size, i32 capacity, char** data }.
                 int32_t size = *reinterpret_cast<const int32_t*>(field);
-                char* const* data = aiml::load_unaligned<char* const*>(field + 8);
+                char* const* data = aiml::load_unaligned<char* const*>(&field[8]);
                 if (data == nullptr || size <= 0) { return; }
                 for (int32_t i = 0; i < size; i++) {
                     if (data[i] != nullptr) { aiml_db_index_add(idx, data[i], key.c_str()); }
@@ -4194,7 +4194,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
                 const uint8_t* handle = *reinterpret_cast<const uint8_t* const*>(field);
                 if (handle == nullptr) { return; }
                 int32_t size = *reinterpret_cast<const int32_t*>(handle);
-                char* const* data = aiml::load_unaligned<char* const*>(handle + 8);
+                char* const* data = aiml::load_unaligned<char* const*>(&handle[8]);
                 if (data == nullptr || size <= 0) { return; }
                 for (int32_t i = 0; i < size; i++) {
                     if (data[i] != nullptr) { aiml_db_index_add(idx, data[i], key.c_str()); }
@@ -4207,7 +4207,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
     std::lock_guard<std::mutex> lock(kv->mtx);
     if (kv->persistent) {
         kv_for_each_live(kv, [&](const std::string& key, const AimlKvValueLoc& loc) {
-            const uint8_t* val_ptr = static_cast<const uint8_t*>(kv->wal_mmap) + loc.offset;
+            const uint8_t* val_ptr = &static_cast<const uint8_t*>(kv->wal_mmap)[loc.offset];
             if (kv->ser_nodes != nullptr) {
                 // spec/31 §6.7.3 rule 2: only reading fills the decoded_cache.  An already
                 // decoded entry is SHARED (and not touched), a row decoded here
@@ -4258,7 +4258,7 @@ extern "C" const char* aiml_db_index_finding(void* idx_ptr, const char* field_va
     if (idx->loaded && idx->owned.find(k) == idx->owned.end()) {
         const AimlSidxVal* const v = sidx_find(idx, k);
         if (v != nullptr && v->key_cnt > 0) {
-            return static_cast<const char*>(idx->dump) + idx->dkeys[v->key_first].key_off;
+            return &static_cast<const char*>(idx->dump)[idx->dkeys[v->key_first].key_off];
         }
         return empty;
     }

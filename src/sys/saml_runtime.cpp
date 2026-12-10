@@ -240,7 +240,7 @@ long long parse_time(const std::string& s) {
     if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
         int32_t oh = 0;
         int32_t om = 0;
-        if (sscanf(s.c_str() + p + 1, "%2d:%2d", &oh, &om) != 2) { return -1; }
+        if (sscanf(&s.c_str()[p + 1], "%2d:%2d", &oh, &om) != 2) { return -1; }
         const long long off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
         epoch -= off;
     } else if (p < s.size() && s[p] != 'Z') {

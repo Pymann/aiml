@@ -506,8 +506,8 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     while (done < n) {
         errno = 0;
         const int32_t r = (ws->ssl != nullptr)
-            ? SSL_read(ws->ssl, static_cast<char*>(buf) + done, n - done)
-            : static_cast<int>(::recv(ws->fd, static_cast<char*>(buf) + done, n - done, 0));
+            ? SSL_read(ws->ssl, &static_cast<char*>(buf)[done], n - done)
+            : static_cast<int>(::recv(ws->fd, &static_cast<char*>(buf)[done], n - done, 0));
         if (r > 0) { done += r; continue; }
         if (ws->ssl != nullptr) {
             const int32_t e = SSL_get_error(ws->ssl, r);
@@ -536,8 +536,8 @@ static int32_t ws_write_n(const AimlWs* ws, const void* buf, int32_t n) {
     bool ret_found = false;
     while (done < n) {
         const int32_t r = (ws->ssl != nullptr)
-            ? SSL_write(ws->ssl, static_cast<const char*>(buf) + done, n - done)
-            : static_cast<int>(::send(ws->fd, static_cast<const char*>(buf) + done, n - done, MSG_NOSIGNAL));
+            ? SSL_write(ws->ssl, &static_cast<const char*>(buf)[done], n - done)
+            : static_cast<int>(::send(ws->fd, &static_cast<const char*>(buf)[done], n - done, MSG_NOSIGNAL));
         if (r <= 0) { ret_val = -1; ret_found = true; break; }
         done += r;
     }
@@ -726,7 +726,7 @@ static int32_t hs_step(WsHs* h) {
         h->stage = 2;
     }
     while (h->out_off < h->out.size()) {
-        const char* const b = h->out.data() + h->out_off;
+        const char* const b = &h->out.data()[h->out_off];
         const int32_t n = static_cast<int>((h->out.size() - h->out_off));
         if (ws->ssl != nullptr) { ERR_clear_error(); }
         const int32_t r = ws->ssl != nullptr ? SSL_write(ws->ssl, b, n) : static_cast<int>(::send(ws->fd, b, n, MSG_NOSIGNAL));

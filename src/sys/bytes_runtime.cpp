@@ -471,7 +471,7 @@ char* aiml_fsmeta_xattrs(const char* p) {
             } else {
                 std::vector<std::string> names;
                 for (ssize_t i = 0; i < n;) {
-                    std::string nm(raw.data() + i);
+                    std::string nm(&raw.data()[i]);
                     i += static_cast<ssize_t>(nm.size()) + 1;
                     if (!nm.empty()) { names.push_back(nm); }
                 }
