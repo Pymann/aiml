@@ -1006,13 +1006,13 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
              * 0.123456791043282, because the digits were already gone before widening. */
             if (lTy->isFloatingPointTy()) {
                 if (llvm::Constant* const c = floatLiteralIn(bin->rhs.get(), lTy); c != nullptr) { rhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(rv, lTy); c != nullptr) { rhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                else if (llvm::Value* const cv = asFloatConst(rv, lTy); cv != nullptr) { rhs = ctx.ir_gen->wrap(cv); handled = true; } else {
                     // No other case.
                 }
             }
             if (!handled && rTy->isFloatingPointTy()) {
                 if (llvm::Constant* const c = floatLiteralIn(bin->lhs.get(), rTy); c != nullptr) { lhs = ctx.ir_gen->wrap(static_cast<llvm::Value*>(c)); handled = true; }
-                else if (llvm::Value* const c = asFloatConst(lv, rTy); c != nullptr) { lhs = ctx.ir_gen->wrap(c); handled = true; } else {
+                else if (llvm::Value* const cv = asFloatConst(lv, rTy); cv != nullptr) { lhs = ctx.ir_gen->wrap(cv); handled = true; } else {
                     // No other case.
                 }
             }

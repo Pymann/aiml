@@ -519,8 +519,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                         }
                     }
                     if (ctx.dbQueryStoreType.empty()) {
-                        Symbol* const sym = resolveVariable(var->name);
-                        if (sym != nullptr) { ctx.dbQueryStoreType = sym->typeName; }
+                        Symbol* const storeSym = resolveVariable(var->name);
+                        if (storeSym != nullptr) { ctx.dbQueryStoreType = storeSym->typeName; }
                     }
                 }
             }
@@ -543,8 +543,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                     for (auto& [k, v] : d->entries) {
                         if (k == "path") {
                             // v may be a variable name (e.g. path: db_path) or a literal string
-                            Symbol* const sym = resolveVariable(v);
-                            if (sym != nullptr) {
+                            Symbol* const pathSym = resolveVariable(v);
+                            if (pathSym != nullptr) {
                                 // Evaluate v as a variable expression to get the runtime i8* value
                                 VariableExpr tmp(v);
                                 IRValue* const pv = visitExpression(&tmp);
@@ -4088,19 +4088,19 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 const size_t dot = vn.find('.');
                 std::string base = (dot != std::string::npos) ? vn.substr(0, dot) : vn;
                 std::string prop = (dot != std::string::npos) ? vn.substr(dot + 1) : "";
-                Symbol* const sym = resolveVariable(base);
-                if (sym != nullptr && prop.empty()) {
-                    bufAlloca = (sym->alloca_inst != nullptr)
-                        ? static_cast<llvm::Value*>(sym->alloca_inst)
-                        : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
+                Symbol* const blobSym = resolveVariable(base);
+                if (blobSym != nullptr && prop.empty()) {
+                    bufAlloca = (blobSym->alloca_inst != nullptr)
+                        ? static_cast<llvm::Value*>(blobSym->alloca_inst)
+                        : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(blobSym->ir_alloca_inst));
                     // spec/61 §5: a memV3 buffer (LOCAL or GLOBAL) slot holds the handle POINTER, not
                     // the inline struct — load it so the StructGEPs below hit the {…,data} struct.
-                    if (sym->is_byref_arg) {
+                    if (blobSym->is_byref_arg) {
                         bufAlloca = ctx.builder.CreateLoad(i8p, bufAlloca, "blob_conh");
                     }
-                } else if (sym != nullptr && !prop.empty()) {
+                } else if (blobSym != nullptr && !prop.empty()) {
                     // struct member access — resolve class name (strip ref<> wrapper)
-                    std::string clsName = sym->typeName;
+                    std::string clsName = blobSym->typeName;
                     if (clsName.find("ref<") == 0 && clsName.back() == '>') {
                         clsName = clsName.substr(4, clsName.size() - 5);
                     }
@@ -4108,11 +4108,11 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                         auto& ci = ctx.classes[clsName];
                         if (ci.members.count(prop) != 0) {
                             auto& mem = ci.members[prop];
-                            llvm::Value* const parentAlloca = (sym->alloca_inst != nullptr)
-                                ? static_cast<llvm::Value*>(sym->alloca_inst)
-                                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
+                            llvm::Value* const parentAlloca = (blobSym->alloca_inst != nullptr)
+                                ? static_cast<llvm::Value*>(blobSym->alloca_inst)
+                                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(blobSym->ir_alloca_inst));
                             // For ref<T>, load the pointer first, then GEP
-                            if (sym->typeName.find("ref<") == 0) {
+                            if (blobSym->typeName.find("ref<") == 0) {
                                 llvm::Value* const objPtr = ctx.builder.CreateLoad(i8p, parentAlloca, "this_ptr");
                                 llvm::Value* const castPtr = ctx.builder.CreateBitCast(objPtr, ci.type->getPointerTo());
                                 bufAlloca = ctx.builder.CreateStructGEP(ci.type, castPtr, mem.index, prop + "_ptr");
@@ -4151,18 +4151,18 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 const size_t dot = vn.find('.');
                 std::string base = (dot != std::string::npos) ? vn.substr(0, dot) : vn;
                 std::string prop = (dot != std::string::npos) ? vn.substr(dot + 1) : "";
-                Symbol* const sym = resolveVariable(base);
-                if (sym != nullptr && prop.empty()) {
-                    bufAlloca = (sym->alloca_inst != nullptr)
-                        ? static_cast<llvm::Value*>(sym->alloca_inst)
-                        : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
+                Symbol* const blobSym = resolveVariable(base);
+                if (blobSym != nullptr && prop.empty()) {
+                    bufAlloca = (blobSym->alloca_inst != nullptr)
+                        ? static_cast<llvm::Value*>(blobSym->alloca_inst)
+                        : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(blobSym->ir_alloca_inst));
                     // spec/61 §5: a memV3 buffer (LOCAL or GLOBAL) slot holds the handle POINTER, not
                     // the inline struct — load it so the StructGEPs below hit the {…,data} struct.
-                    if (sym->is_byref_arg) {
+                    if (blobSym->is_byref_arg) {
                         bufAlloca = ctx.builder.CreateLoad(i8p, bufAlloca, "blob_conh");
                     }
-                } else if (sym != nullptr && !prop.empty()) {
-                    std::string clsName = sym->typeName;
+                } else if (blobSym != nullptr && !prop.empty()) {
+                    std::string clsName = blobSym->typeName;
                     if (clsName.find("ref<") == 0 && clsName.back() == '>') {
                         clsName = clsName.substr(4, clsName.size() - 5);
                     }
@@ -4170,10 +4170,10 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                         auto& ci = ctx.classes[clsName];
                         if (ci.members.count(prop) != 0) {
                             auto& mem = ci.members[prop];
-                            llvm::Value* const parentAlloca = (sym->alloca_inst != nullptr)
-                                ? static_cast<llvm::Value*>(sym->alloca_inst)
-                                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(sym->ir_alloca_inst));
-                            if (sym->typeName.find("ref<") == 0) {
+                            llvm::Value* const parentAlloca = (blobSym->alloca_inst != nullptr)
+                                ? static_cast<llvm::Value*>(blobSym->alloca_inst)
+                                : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(blobSym->ir_alloca_inst));
+                            if (blobSym->typeName.find("ref<") == 0) {
                                 llvm::Value* const objPtr = ctx.builder.CreateLoad(i8p, parentAlloca, "this_ptr");
                                 llvm::Value* const castPtr = ctx.builder.CreateBitCast(objPtr, ci.type->getPointerTo());
                                 bufAlloca = ctx.builder.CreateStructGEP(ci.type, castPtr, mem.index, prop + "_ptr");

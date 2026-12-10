@@ -4479,7 +4479,7 @@ void registerBuiltins(CompilerContext& ctx) {
 
     // ── io namespace: path-aware filesystem operations ────────────────────────
     {
-        auto& io = ctx.namespaces["io"];
+        // `io` (ctx.namespaces["io"], std::map: the reference stays valid) from above
 
         auto ioP2I = [](const char* fn_name) {
             return [fn_name](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
@@ -5977,7 +5977,7 @@ void registerBuiltins(CompilerContext& ctx) {
             return ownedStringResult(ctx, ctx.builder.CreateCall(ctx.getFunction("aiml_regex_error", p, {}), {}));
         };
 
-        auto& io = ctx.namespaces["io"];
+        // `io` (ctx.namespaces["io"], std::map: the reference stays valid) from above
         io.builtinFuncs["glob"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
             llvm::Type* p = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::Value* out = freshStringList(ctx, "glob_list");
