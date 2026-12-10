@@ -117,7 +117,6 @@ static thread_local std::unordered_set<const void*>* g_fre_seen = nullptr;
 /* ── Debug logging (AIML_DEBUG=1 env var) ─────────────────────────────────── */
 static int32_t g_aiml_ser_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 }  // namespace
-#define SER_DBG(fmt, ...) do { if (g_aiml_ser_debug) fprintf(stderr, "[ser-DBG] " fmt "\n", ##__VA_ARGS__); } while(0)
 // Depth-limited: only log STRUCT field traces up to depth 3 to avoid noise.
 namespace {
 static thread_local int32_t g_ser_depth = 0;

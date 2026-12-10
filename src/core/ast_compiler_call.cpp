@@ -1,4 +1,3 @@
-#define DEBUG_MODE
 #include "../sys/float_types.h"
 #include "collection_vocab.h"
 #include "clearance_builtins.h"

@@ -1,4 +1,3 @@
-#define DEBUG_MODE
 #include "llvm_compat.h"
 #include "serialize_impl.h"
 #include <cctype>   // std::isdigit (classgroup constructor literals)

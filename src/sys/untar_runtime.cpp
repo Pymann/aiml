@@ -498,7 +498,7 @@ private:
 int32_t open_target(const char* dst_dir) {
     std::string dir(dst_dir);
     for (size_t i = 1; i <= dir.size(); ++i) {                // mkdir -p
-        if (i == dir.size() || dir[i] == '/') { static_cast<void>(mkdir(dir.substr(0, i).c_str(), 0755)); }   // open() below tells
+        if (i == dir.size() || dir[i] == '/') { static_cast<void>(mkdir(dir.substr(0, i).c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH))); }   // open() below tells
     }
     return open(dst_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 }

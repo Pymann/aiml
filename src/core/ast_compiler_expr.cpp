@@ -1,4 +1,3 @@
-#define DEBUG_MODE
 #include "../sys/float_types.h"
 #include "llvm_compat.h"
 #include "clearance.h"

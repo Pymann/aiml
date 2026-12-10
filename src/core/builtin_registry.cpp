@@ -1,4 +1,3 @@
-#define DEBUG_MODE
 #include "builtin_registry.h"
 #include "ast_nodes.h"
 #include "buffer_impl.h"
@@ -1198,31 +1197,6 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             return ctx.ir_gen->wrap(ctx.builder.CreateCall( \
                 ctx.getFunction(cName, f32, {i32}), {b})); \
         };
-#define UI_STYLE_ARG(argIdx) \
-        ([&]() -> llvm::Value* { \
-            if ((int)args.size() <= (argIdx)) return null; \
-            llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[argIdx])); \
-            if (v->getType()->isPointerTy()) return v; \
-            auto* tmp = ctx.createEntryAlloca(v->getType(), "ui_style_arg"); \
-            ctx.builder.CreateStore(v, tmp); return tmp; \
-        }())
-#define UI_BUF_ARG(argIdx) \
-        ([&]() -> llvm::Value* { \
-            if ((int)args.size() <= (argIdx)) return null; \
-            llvm::Value* v = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[argIdx])); \
-            if (v->getType()->isPointerTy()) return v; \
-            auto* tmp = ctx.createEntryAlloca(v->getType(), "ui_buf_arg"); \
-            ctx.builder.CreateStore(v, tmp); return tmp; \
-        }())
-#define UI_PTR_ARG(i) \
-        ((int)args.size() > (i) \
-            ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])) : null)
-#define UI_I32_ARG(i) \
-        ((int)args.size() > (i) \
-            ? ctx.builder.CreateZExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])), i32) : ctx.builder.getInt32(0))
-#define UI_F32_ARG(i) \
-        ((int)args.size() > (i) \
-            ? ctx.builder.CreateFPCast(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])), f32) : llvm::ConstantFP::get(f32, 0.0))
 #define MIRROR_FIND_OBJ_PTR(call_arg_idx) \
         ([&]() -> llvm::Value* { \
             if (call->args.size() <= (call_arg_idx)) return nullptr; \

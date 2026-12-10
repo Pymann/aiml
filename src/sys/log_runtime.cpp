@@ -52,14 +52,14 @@ static const char* level_tag(int32_t lvl) {
 /* ANSI color codes */
 static const char* level_color(int32_t lvl) {
     switch (lvl) {
-        case LVL_VERBOSE: return "\033" "[90m";        /* dark gray  */
-        case LVL_DEBUG:   return "\033" "[36m";        /* cyan       */
-        case LVL_INFO:    return "\033" "[32m";        /* green      */
-        case LVL_WARN:    return "\033" "[33m";        /* yellow     */
-        case LVL_ERROR:   return "\033" "[31m";        /* red        */
-        case LVL_FATAL:   return "\033" "[1;31m";      /* red bold   */
-        case 100:         return "\033" "[35m";        /* magenta    */
-        case 101:         return "\033" "[34m";        /* blue       */
+        case LVL_VERBOSE: return "\x1b" "[90m";        /* dark gray  */
+        case LVL_DEBUG:   return "\x1b" "[36m";        /* cyan       */
+        case LVL_INFO:    return "\x1b" "[32m";        /* green      */
+        case LVL_WARN:    return "\x1b" "[33m";        /* yellow     */
+        case LVL_ERROR:   return "\x1b" "[31m";        /* red        */
+        case LVL_FATAL:   return "\x1b" "[1;31m";      /* red bold   */
+        case 100:         return "\x1b" "[35m";        /* magenta    */
+        case 101:         return "\x1b" "[34m";        /* blue       */
         default:          return "";
     }
 }
@@ -80,7 +80,7 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
     /* stderr — with optional color */
     if (stderr_is_tty()) {
         const char* const c = level_color(lvl);
-        fprintf(stderr, "%s %s[%-10s]\033" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
+        fprintf(stderr, "%s %s[%-10s]\x1b" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     } else {
         fprintf(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     }
