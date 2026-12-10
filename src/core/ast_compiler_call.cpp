@@ -14,6 +14,7 @@
 #include "serialize_impl.h"
 #include "../../src/sys/db_runtime.h"
 #include "../../src/sys/arg_dump_runtime.h"   // ARG_* field codes
+#include <deque>
 #include <array>
 #include <iostream>
 #include <queue>
@@ -1390,7 +1391,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
             // same parameter ABI as the concrete target (visitFunction): containers and rc models
             // travel as handle pointers (spec/61 §8)
             std::vector<llvm::Type*> paramTys;
-            std::vector<bool> handleParam;
+            std::deque<bool> handleParam;
             for (auto& pt : fi.paramTypes) {
                 const bool h = CompilerContext::isByrefParamType(pt) || ctx.isRefcountModel(pt);
                 llvm::Type* const t = h ? i8p : ctx.getLLVMType(pt);
