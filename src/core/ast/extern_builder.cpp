@@ -101,22 +101,30 @@ bool ExternBuilder::OnMapStart() {
 bool ExternBuilder::OnMapEnd() {
     mapDepth--;
 
-    if (skipDepth > 0) { skipDepth--; return true; }
+    bool ret_val{};
+    if (skipDepth > 0) {
+        skipDepth--;
+        ret_val = true;
+    } else {
 
-    if (state == State::IN_DEF_BODY) {
-        // Finished a def body → commit, back to defs-sequence level
-        commitFunc(block.get(), currentFunc);
-        state = State::IN_DEF_OUTER_MAP;
-        return true;
+        if (state == State::IN_DEF_BODY) {
+            // Finished a def body → commit, back to defs-sequence level
+            commitFunc(block.get(), currentFunc);
+            state = State::IN_DEF_OUTER_MAP;
+            ret_val = true;
+        } else {
+            if (state == State::IN_DEF_OUTER_MAP) {
+                // Finished the outer {def: {…}} wrapper → back to defs list
+                state = State::IN_DEFS;
+                ret_val = true;
+            } else {
+                // Outermost map end — we're done
+                builder->popState();
+                ret_val = true;
+            }
+        }
     }
-    if (state == State::IN_DEF_OUTER_MAP) {
-        // Finished the outer {def: {…}} wrapper → back to defs list
-        state = State::IN_DEFS;
-        return true;
-    }
-    // Outermost map end — we're done
-    builder->popState();
-    return true;
+    return ret_val;
 }
 
 // ── sequence events ───────────────────────────────────────────────────────────

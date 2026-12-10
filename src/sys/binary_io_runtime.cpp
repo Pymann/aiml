@@ -138,14 +138,23 @@ extern "C" char* aiml_io_read_cstring(void* f) {
 namespace {
 static AimlBinBuffer* aiml_binbuf_alloc(int32_t n) {
     AimlBinBuffer* const b = static_cast<AimlBinBuffer*>(malloc(sizeof(AimlBinBuffer)));
-    if (b == nullptr) { return nullptr; }
-    b->data = static_cast<uint8_t*>(malloc(static_cast<size_t>((n > 0 ? n : 1))));
-    if (b->data == nullptr) { free(b); return nullptr; }
-    b->size      = 0;
-    b->capacity  = n;
-    b->read_idx  = 0;
-    b->write_idx = 0;
-    return b;
+    AimlBinBuffer* ret_val{};
+    if (b == nullptr) {
+        ret_val = nullptr;
+    } else {
+        b->data = static_cast<uint8_t*>(malloc(static_cast<size_t>((n > 0 ? n : 1))));
+        if (b->data == nullptr) {
+            free(b);
+            ret_val = nullptr;
+        } else {
+            b->size      = 0;
+            b->capacity  = n;
+            b->read_idx  = 0;
+            b->write_idx = 0;
+            ret_val = b;
+        }
+    }
+    return ret_val;
 }
 }  // namespace
 

@@ -188,23 +188,29 @@ IRValue* Compiler::visitNewArrayExpr(NewArrayExpr* na) {
     const uint64_t    elemSize = ctx.module().getDataLayout().getTypeAllocSize(elemTy);
 
     IRValue* const countIR = visitExpression(na->countExpr.get());
-    if (countIR == nullptr) { LOG_ERROR(ctx.fmtLoc() + "new_array: could not evaluate count"); return ctx.ir_gen->getInt32(0); }
-    llvm::Value* count = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(countIR));
-    count = ctx.toSizeType(count);
+    IRValue* ret_val{};
+    if (countIR == nullptr) {
+        LOG_ERROR(ctx.fmtLoc() + "new_array: could not evaluate count");
+        ret_val = ctx.ir_gen->getInt32(0);
+    } else {
+        llvm::Value* count = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(countIR));
+        count = ctx.toSizeType(count);
 
-    llvm::Function* mallocFn = ctx.module().getFunction("malloc");
-    if (mallocFn == nullptr) {
-        llvm::FunctionType* const ft = llvm::FunctionType::get(
-            ctx.builder.getInt8Ty()->getPointerTo(), {ctx.getSizeType()}, false);
-        mallocFn = llvm::Function::Create(ft, llvm::Function::ExternalLinkage, "malloc", ctx.module());
+        llvm::Function* mallocFn = ctx.module().getFunction("malloc");
+        if (mallocFn == nullptr) {
+            llvm::FunctionType* const ft = llvm::FunctionType::get(
+                ctx.builder.getInt8Ty()->getPointerTo(), {ctx.getSizeType()}, false);
+            mallocFn = llvm::Function::Create(ft, llvm::Function::ExternalLinkage, "malloc", ctx.module());
+        }
+        (void)mallocFn;
+        // spec/71 §6: the count lives in a header in front of the elements (aiml_darr_new).
+        llvm::Type* const i64 = ctx.builder.getInt64Ty();
+        llvm::Value* const ptr = ctx.builder.CreateCall(
+            ctx.getFunction("aiml_darr_new", ctx.builder.getInt8Ty()->getPointerTo(), {i64, i64}),
+            {ctx.builder.CreateSExtOrTrunc(count, i64), ctx.builder.getInt64(elemSize)}, "darr_ptr");
+        ret_val = ctx.ir_gen->wrap(ptr);
     }
-    (void)mallocFn;
-    // spec/71 §6: the count lives in a header in front of the elements (aiml_darr_new).
-    llvm::Type* const i64 = ctx.builder.getInt64Ty();
-    llvm::Value* const ptr = ctx.builder.CreateCall(
-        ctx.getFunction("aiml_darr_new", ctx.builder.getInt8Ty()->getPointerTo(), {i64, i64}),
-        {ctx.builder.CreateSExtOrTrunc(count, i64), ctx.builder.getInt64(elemSize)}, "darr_ptr");
-    return ctx.ir_gen->wrap(ptr);
+    return ret_val;
 }
 
 IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {

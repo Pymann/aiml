@@ -93,9 +93,15 @@ static thread_local int32_t    g_dec_nest   = 0;
 static const int32_t    kDecMaxNest   = 64;
 static const size_t kDecRpcBudget = static_cast<size_t>(64) << 20;   // total heap one RPC decode may allocate
 static bool dec_budget(size_t n) {
-    if (n > g_dec_budget) { g_dec_error = true; return false; }
-    g_dec_budget -= n;
-    return true;
+    bool ret_val{};
+    if (n > g_dec_budget) {
+        g_dec_error = true;
+        ret_val = false;
+    } else {
+        g_dec_budget -= n;
+        ret_val = true;
+    }
+    return ret_val;
 }
 
 // spec/61 §5.1 (memV3): cycle guard for the free walker. A recursive UNIQUE ptr<T> graph can form a

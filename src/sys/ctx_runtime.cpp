@@ -95,16 +95,26 @@ std::string signature_of(const CompilerContext::FunctionInfo& fi) {
 
 std::string type_in_context(CompilerContext* c, const std::string& name, bool& found) {
     found = false;
-    if (c == nullptr) { return std::string(); }
-    auto fit = c->functions.find(name);
-    if (fit != c->functions.end()) { found = true; return signature_of(fit->second); }
-    // Global values are in the context's symbol table.
-    auto git = c->symbol_table.find(name);
-    if (git != c->symbol_table.end()) {
-        found = true;
-        return git->second.typeName.empty() ? std::string("?") : git->second.typeName;
+    std::string ret_val{};
+    if (c == nullptr) {
+        ret_val = std::string();
+    } else {
+        auto fit = c->functions.find(name);
+        if (fit != c->functions.end()) {
+            found = true;
+            ret_val = signature_of(fit->second);
+        } else {
+            // Global values are in the context's symbol table.
+            auto git = c->symbol_table.find(name);
+            if (git != c->symbol_table.end()) {
+                found = true;
+                ret_val = git->second.typeName.empty() ? std::string("?") : git->second.typeName;
+            } else {
+                ret_val = std::string();
+            }
+        }
     }
-    return std::string();
+    return ret_val;
 }
 
 }  // namespace

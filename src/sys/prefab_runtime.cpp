@@ -5367,19 +5367,33 @@ int32_t aiml_cascade_validate(const char* cascade_name, const void* row_data, in
 const char* aiml_cascade_explain(const char* cascade_name, const void* row_data, int32_t len) {
     static thread_local std::string buf;
     buf.clear();
-    if (cascade_name == nullptr) { buf = "null cascade name"; return buf.c_str(); }
-    std::string casc(cascade_name);
-    if (g_cascades.count(casc) == 0) { buf = "unknown cascade '" + casc + "'"; return buf.c_str(); }
-    const int32_t* const row = static_cast<const int32_t*>(row_data);
-    int32_t bad = -1;
-    const int32_t end = aiml_casc_validate_from(casc, row, static_cast<int>(len), 0, &bad, &buf);
-    if (end < 0) { return buf.c_str(); }
-    if (end != static_cast<int>(len)) {
-        buf = "pos " + std::to_string(end) + ": trailing element(s) after a complete '" + casc + "' node";
-        return buf.c_str();
+    const char* ret_val{};
+    if (cascade_name == nullptr) {
+        buf = "null cascade name";
+        ret_val = buf.c_str();
+    } else {
+        std::string casc(cascade_name);
+        if (g_cascades.count(casc) == 0) {
+            buf = "unknown cascade '" + casc + "'";
+            ret_val = buf.c_str();
+        } else {
+            const int32_t* const row = static_cast<const int32_t*>(row_data);
+            int32_t bad = -1;
+            const int32_t end = aiml_casc_validate_from(casc, row, static_cast<int>(len), 0, &bad, &buf);
+            if (end < 0) {
+                ret_val = buf.c_str();
+            } else {
+                if (end != static_cast<int>(len)) {
+                    buf = "pos " + std::to_string(end) + ": trailing element(s) after a complete '" + casc + "' node";
+                    ret_val = buf.c_str();
+                } else {
+                    buf.clear();  /* valid → empty reason */
+                    ret_val = buf.c_str();
+                }
+            }
+        }
     }
-    buf.clear();  /* valid → empty reason */
-    return buf.c_str();
+    return ret_val;
 }
 
 /* ── Cascade field lookup (spec/44_7) ──────────────────────────────────────

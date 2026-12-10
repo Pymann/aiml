@@ -130,22 +130,37 @@ char* aiml_hash_sha256(const char* s) {
 // cannot be opened or read — never null, so AIML callers never see a null
 // string.  "" is unambiguous: an empty FILE hashes to e3b0c442….
 char* aiml_sha256_file(const char* path) {
-    if (path == nullptr || *path == 0) { return hex(nullptr, 0); }
-    FILE* const fobj = fopen(path, "rbe");       // e: close-on-exec, like io.open
-    if (fobj == nullptr) { return hex(nullptr, 0); }
-    const size_t chunk = 1U << 20;         // 1 MiB
-    uint8_t* const buf = static_cast<uint8_t*>(malloc(chunk));
-    if (buf == nullptr) { static_cast<void>(fclose(fobj)); return hex(nullptr, 0); }
-    Ctx c; init(&c);
-    size_t got{};
-    while ((got = fread(buf, 1, chunk, fobj)) > 0) { update(&c, buf, got); }
-    const bool failed = ferror(fobj) != 0;
-    free(buf);
-    static_cast<void>(fclose(fobj));
-    if (failed) { return hex(nullptr, 0); }
-    uint8_t digest[32]{};
-    final(&c, digest);
-    return hex(digest, 32);
+    char* ret_val{};
+    if (path == nullptr || *path == 0) {
+        ret_val = hex(nullptr, 0);
+    } else {
+        FILE* const fobj = fopen(path, "rbe");       // e: close-on-exec, like io.open
+        if (fobj == nullptr) {
+            ret_val = hex(nullptr, 0);
+        } else {
+            const size_t chunk = 1U << 20;         // 1 MiB
+            uint8_t* const buf = static_cast<uint8_t*>(malloc(chunk));
+            if (buf == nullptr) {
+                static_cast<void>(fclose(fobj));
+                ret_val = hex(nullptr, 0);
+            } else {
+                Ctx c; init(&c);
+                size_t got{};
+                while ((got = fread(buf, 1, chunk, fobj)) > 0) { update(&c, buf, got); }
+                const bool failed = ferror(fobj) != 0;
+                free(buf);
+                static_cast<void>(fclose(fobj));
+                if (failed) {
+                    ret_val = hex(nullptr, 0);
+                } else {
+                    uint8_t digest[32]{};
+                    final(&c, digest);
+                    ret_val = hex(digest, 32);
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 } // extern "C"

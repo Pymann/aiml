@@ -20,9 +20,15 @@ bool InterfaceBuilder::OnMapStart() {
     return ret_val;
 }
 bool InterfaceBuilder::OnMapEnd() {
-    if (inArgModMap) { inArgModMap = false; return true; }
-    builder->popState();
-    return true;
+    bool ret_val{};
+    if (inArgModMap) {
+        inArgModMap = false;
+        ret_val = true;
+    } else {
+        builder->popState();
+        ret_val = true;
+    }
+    return ret_val;
 }
 bool InterfaceBuilder::OnScalar(const std::string& value, const std::string& tag) {
     if (inArgModMap) {

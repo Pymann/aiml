@@ -9,23 +9,34 @@ namespace AST {
 
 bool ModelBuilder::OnMapStart() {
     // A map INSIDE the default literal is an element, not an expression of its own.
-    if (defaultSeqDepth > 0) { defaultSeqItems = true; return true; }
-    if (insideFields && memberAttrIndex == 2) {
-        auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
-        static_cast<void>(exprBuilder->OnMapStart());
-        builder->pushState(std::move(exprBuilder));
-        return true;
+    bool ret_val{};
+    if (defaultSeqDepth > 0) {
+        defaultSeqItems = true;
+        ret_val = true;
+    } else {
+        if (insideFields && memberAttrIndex == 2) {
+            auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
+            static_cast<void>(exprBuilder->OnMapStart());
+            builder->pushState(std::move(exprBuilder));
+            ret_val = true;
+        } else {
+            if (insideFields && memberAttrIndex == 3) {
+                // 4th-position modifier dict: {db_indexed: true, unique: true, ...}.
+                // Parsed inline here (flat single-level dict).
+                insideModifier = true;
+                modifierExpectingKey = true;
+                ret_val = true;
+            } else {
+                if (mapDepth++ > 0) {
+                    ret_val = true;
+                } else {
+                    expectingKey = true;
+                    ret_val = true;
+                }
+            }
+        }
     }
-    if (insideFields && memberAttrIndex == 3) {
-        // 4th-position modifier dict: {db_indexed: true, unique: true, ...}.
-        // Parsed inline here (flat single-level dict).
-        insideModifier = true;
-        modifierExpectingKey = true;
-        return true;
-    }
-    if (mapDepth++ > 0) { return true; }
-    expectingKey = true;
-    return true;
+    return ret_val;
 }
 
 bool ModelBuilder::OnMapEnd() {

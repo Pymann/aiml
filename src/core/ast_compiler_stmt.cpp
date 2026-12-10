@@ -1264,30 +1264,38 @@ bool Compiler::makeHandleDrop(const std::string& type, llvm::Value* slot, Compil
     sd.addr = slot;
     sd.isListHandle = true;
     sd.debugType = type;
-    if (type == "buffer" || type.rfind("buffer<", 0) == 0) { sd.kind = 8; return true; }
-    if (type.rfind("list<", 0) == 0 || type.rfind("cascade<", 0) == 0) {
-        std::string en = type.rfind("cascade<", 0) == 0 ? "i32" : type.substr(5, type.size() - 6);
-        sd.kind = 2;
-        classifyListElem(en, sd.elemKind, sd.elemSize, sd.serNodes, sd.serNodesCount);
-        return true;
+    bool ret_val{};
+    if (type == "buffer" || type.rfind("buffer<", 0) == 0) {
+        sd.kind = 8;
+        ret_val = true;
+    } else {
+        if (type.rfind("list<", 0) == 0 || type.rfind("cascade<", 0) == 0) {
+            std::string en = type.rfind("cascade<", 0) == 0 ? "i32" : type.substr(5, type.size() - 6);
+            sd.kind = 2;
+            classifyListElem(en, sd.elemKind, sd.elemSize, sd.serNodes, sd.serNodesCount);
+            ret_val = true;
+        } else {
+            if (type.rfind("map<", 0) == 0) {
+                auto* const i8p = llvm::PointerType::get(ctx.context, 0);
+                std::string inner = type.substr(4, type.size() - 5);
+                const size_t colon = inner.find(':');
+                std::string kName = (colon == std::string::npos) ? inner : inner.substr(0, colon);
+                std::string vName = (colon == std::string::npos) ? std::string("i32") : inner.substr(colon + 1);
+                llvm::Type* kTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(kName)));
+                llvm::Type* vTyRaw = (ctx.isRefcountModel(vName) || ctx.isMemV3ContainerHandle(vName))
+                    ? i8p : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vName)));
+                if (kTy == nullptr) { kTy = ctx.builder.getInt32Ty(); }
+                if (vTyRaw == nullptr) { vTyRaw = ctx.builder.getInt32Ty(); }
+                sd.kind = 3;
+                classifyMapKV(kName, vName, kTy, vTyRaw, sd.keyKind, sd.keyStride, sd.elemKind, sd.elemSize,
+                              sd.serNodes, sd.serNodesCount);
+                ret_val = true;
+            } else {
+                ret_val = false;
+            }
+        }
     }
-    if (type.rfind("map<", 0) == 0) {
-        auto* const i8p = llvm::PointerType::get(ctx.context, 0);
-        std::string inner = type.substr(4, type.size() - 5);
-        const size_t colon = inner.find(':');
-        std::string kName = (colon == std::string::npos) ? inner : inner.substr(0, colon);
-        std::string vName = (colon == std::string::npos) ? std::string("i32") : inner.substr(colon + 1);
-        llvm::Type* kTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(kName)));
-        llvm::Type* vTyRaw = (ctx.isRefcountModel(vName) || ctx.isMemV3ContainerHandle(vName))
-            ? i8p : static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vName)));
-        if (kTy == nullptr) { kTy = ctx.builder.getInt32Ty(); }
-        if (vTyRaw == nullptr) { vTyRaw = ctx.builder.getInt32Ty(); }
-        sd.kind = 3;
-        classifyMapKV(kName, vName, kTy, vTyRaw, sd.keyKind, sd.keyStride, sd.elemKind, sd.elemSize,
-                      sd.serNodes, sd.serNodesCount);
-        return true;
-    }
-    return false;
+    return ret_val;
 }
 
 void Compiler::emitMapHandleDecl(DeclStmt* decl) {
@@ -3289,24 +3297,33 @@ bool Compiler::borrowReadInfo(Expr* value, std::string& meth, std::string& recv)
     } else {
         // No other case.
     }
-    if (meth.empty()) { return false; }
-    std::string rt;
-    if (recv == "yaml") { rt = "yaml"; }   // builtin namespace: yaml.get → node view (borrow)
-    else if (Symbol* const rs = resolveVariable(recv); rs != nullptr) { rt = rs->typeName; }
-    // A field path (`bag.notes.get`, `<.index.get`): the container is a member — the
-    // read is just as much a borrow (the owning model/instance keeps the only reference).
-    else if (recv.find('.') != std::string::npos) { rt = dottedPathType(recv); } else {
-        // No other case.
+    bool ret_val{};
+    if (meth.empty()) {
+        ret_val = false;
+    } else {
+        std::string rt;
+        if (recv == "yaml") { rt = "yaml"; }   // builtin namespace: yaml.get → node view (borrow)
+        else if (Symbol* const rs = resolveVariable(recv); rs != nullptr) { rt = rs->typeName; }
+        // A field path (`bag.notes.get`, `<.index.get`): the container is a member — the
+        // read is just as much a borrow (the owning model/instance keeps the only reference).
+        else if (recv.find('.') != std::string::npos) { rt = dottedPathType(recv); } else {
+            // No other case.
+        }
+        // Scoped to KNOWN borrow-returning receivers so a user method happening to be named
+        // `get` is not caught.
+        const bool borrowSource = rt == "yaml"
+            || rt.rfind("list<", 0) == 0 || rt.rfind("map<", 0) == 0
+            || rt.rfind("cascade<", 0) == 0 || rt.rfind("array<", 0) == 0
+            || rt.rfind("Kv<", 0) == 0 || rt.rfind("Store<", 0) == 0
+            || rt.rfind("TimeSeries<", 0) == 0 || rt == "VecStore";
+        if (!borrowSource) {
+            meth.clear(); recv.clear();
+            ret_val = false;
+        } else {
+            ret_val = true;
+        }
     }
-    // Scoped to KNOWN borrow-returning receivers so a user method happening to be named
-    // `get` is not caught.
-    const bool borrowSource = rt == "yaml"
-        || rt.rfind("list<", 0) == 0 || rt.rfind("map<", 0) == 0
-        || rt.rfind("cascade<", 0) == 0 || rt.rfind("array<", 0) == 0
-        || rt.rfind("Kv<", 0) == 0 || rt.rfind("Store<", 0) == 0
-        || rt.rfind("TimeSeries<", 0) == 0 || rt == "VecStore";
-    if (!borrowSource) { meth.clear(); recv.clear(); return false; }
-    return true;
+    return ret_val;
 }
 
 // spec/61 §4.1: `x.field` where x is a struct the RUNTIME fills and owns (it is handed to the

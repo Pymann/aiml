@@ -47,30 +47,37 @@ bool ServiceBuilder::OnSequenceEnd() {
 
 bool ServiceBuilder::OnScalar(const std::string& value, const std::string& tag) {
     (void)tag;
-    if (inTransport) { node_->transports.push_back(value); return true; }
-
-    if (expectingKey) {
-        currentKey = value;
-        expectingKey = false;
-        // An endpoint element is `- def: {...}` — hand the def to FunctionBuilder;
-        // its `http`/`roles`/`cli` keys land on the FunctionDecl (spec/66 §2).
-        if (inEndpoints && currentKey == "def") {
-            builder->pushState(std::make_unique<FunctionBuilder>(builder));
-            expectingKey = true;
-        }
-        return true;
-    }
-
-    expectingKey = true;
-    if (currentKey == "name")      { node_->name = value; }
-    else if (currentKey == "base") { node_->base = value; }
-    else if (currentKey == "auth") { node_->auth = value; }
-    else if (currentKey == "transport" || currentKey == "transports") {
-        node_->transports.push_back(value);   // scalar form: `transport: rpc`
+    bool ret_val{};
+    if (inTransport) {
+        node_->transports.push_back(value);
+        ret_val = true;
     } else {
-        // No other case.
+
+        if (expectingKey) {
+            currentKey = value;
+            expectingKey = false;
+            // An endpoint element is `- def: {...}` — hand the def to FunctionBuilder;
+            // its `http`/`roles`/`cli` keys land on the FunctionDecl (spec/66 §2).
+            if (inEndpoints && currentKey == "def") {
+                builder->pushState(std::make_unique<FunctionBuilder>(builder));
+                expectingKey = true;
+            }
+            ret_val = true;
+        } else {
+
+            expectingKey = true;
+            if (currentKey == "name")      { node_->name = value; }
+            else if (currentKey == "base") { node_->base = value; }
+            else if (currentKey == "auth") { node_->auth = value; }
+            else if (currentKey == "transport" || currentKey == "transports") {
+                node_->transports.push_back(value);   // scalar form: `transport: rpc`
+            } else {
+                // No other case.
+            }
+            ret_val = true;
+        }
     }
-    return true;
+    return ret_val;
 }
 
 void ServiceBuilder::receiveChildNode(std::unique_ptr<Node> node) {

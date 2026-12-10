@@ -55,10 +55,16 @@ BufHdr* make_hdr(const uint8_t* src, int64_t len) {
 // Takes ownership of `data` (malloc'd).
 BufHdr* adopt_hdr(uint8_t* data, int64_t len) {
     BufHdr* const h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
-    if (h == nullptr) { free(data); return nullptr; }
-    h->data = data;
-    h->write_idx = static_cast<int32_t>(len); h->capacity = h->write_idx; h->size = h->capacity;
-    return h;
+    BufHdr* ret_val{};
+    if (h == nullptr) {
+        free(data);
+        ret_val = nullptr;
+    } else {
+        h->data = data;
+        h->write_idx = static_cast<int32_t>(len); h->capacity = h->write_idx; h->size = h->capacity;
+        ret_val = h;
+    }
+    return ret_val;
 }
 
 bool in_range(int32_t len, int64_t off, int64_t n) {
@@ -538,15 +544,31 @@ int64_t aiml_bytes_append_file(const char* path, const uint8_t* data, int32_t le
 
 // bytes.file_slice(path, off, len) → buffer<u8>: len bytes from off (shorter at EOF).
 void* aiml_bytes_file_slice(const char* path, int64_t off, int64_t len) {
-    if (path == nullptr || off < 0 || len < 0 || len > INT32_MAX) { return make_hdr(nullptr, 0); }
-    FILE* const f = fopen(path, "rb");
-    if (f == nullptr) { return make_hdr(nullptr, 0); }
-    if (fseeko(f, static_cast<off_t>(off), SEEK_SET) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
-    uint8_t* const out = static_cast<uint8_t*>(malloc(len != 0 ? static_cast<size_t>(len) : 1));
-    if (out == nullptr) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
-    const size_t got = len != 0 ? fread(out, 1, static_cast<size_t>(len), f) : 0;
-    static_cast<void>(fclose(f));
-    return adopt_hdr(out, static_cast<int64_t>(got));
+    void* ret_val{};
+    if (path == nullptr || off < 0 || len < 0 || len > INT32_MAX) {
+        ret_val = make_hdr(nullptr, 0);
+    } else {
+        FILE* const f = fopen(path, "rb");
+        if (f == nullptr) {
+            ret_val = make_hdr(nullptr, 0);
+        } else {
+            if (fseeko(f, static_cast<off_t>(off), SEEK_SET) != 0) {
+                static_cast<void>(fclose(f));
+                ret_val = make_hdr(nullptr, 0);
+            } else {
+                uint8_t* const out = static_cast<uint8_t*>(malloc(len != 0 ? static_cast<size_t>(len) : 1));
+                if (out == nullptr) {
+                    static_cast<void>(fclose(f));
+                    ret_val = make_hdr(nullptr, 0);
+                } else {
+                    const size_t got = len != 0 ? fread(out, 1, static_cast<size_t>(len), f) : 0;
+                    static_cast<void>(fclose(f));
+                    ret_val = adopt_hdr(out, static_cast<int64_t>(got));
+                }
+            }
+        }
+    }
+    return ret_val;
 }
 
 // bytes.copy_range(src, off, len, dst) → bytes appended to dst (len = -1: to EOF).

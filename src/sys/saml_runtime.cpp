@@ -95,21 +95,33 @@ struct MapRaw { int32_t size; int32_t capacity; int8_t* occupied; char** keys; c
 
 void* to_handle(const Result& r) {
     void* const handle = aiml_map_handle_new();
-    if (handle == nullptr) { return handle; }
-    MapRaw* const m = static_cast<MapRaw*>(handle);
-    const int32_t n = static_cast<int32_t>(r.kv.size());
-    if (n == 0) { return handle; }
-    m->keys = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
-    m->values = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
-    m->occupied = nullptr;
-    m->capacity = n;
-    if (m->keys == nullptr || m->values == nullptr) { m->size = 0; return handle; }
-    for (int32_t i = 0; i < n; ++i) {
-        m->keys[i] = aiml_str_dup(r.kv[static_cast<size_t>(i)].first.c_str());
-        m->values[i] = aiml_str_dup(r.kv[static_cast<size_t>(i)].second.c_str());
+    void* ret_val{};
+    if (handle == nullptr) {
+        ret_val = handle;
+    } else {
+        MapRaw* const m = static_cast<MapRaw*>(handle);
+        const int32_t n = static_cast<int32_t>(r.kv.size());
+        if (n == 0) {
+            ret_val = handle;
+        } else {
+            m->keys = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
+            m->values = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
+            m->occupied = nullptr;
+            m->capacity = n;
+            if (m->keys == nullptr || m->values == nullptr) {
+                m->size = 0;
+                ret_val = handle;
+            } else {
+                for (int32_t i = 0; i < n; ++i) {
+                    m->keys[i] = aiml_str_dup(r.kv[static_cast<size_t>(i)].first.c_str());
+                    m->values[i] = aiml_str_dup(r.kv[static_cast<size_t>(i)].second.c_str());
+                }
+                m->size = n;
+                ret_val = handle;
+            }
+        }
     }
-    m->size = n;
-    return handle;
+    return ret_val;
 }
 
 void* fail(const std::string& why) {

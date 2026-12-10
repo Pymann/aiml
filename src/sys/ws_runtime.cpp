@@ -195,17 +195,27 @@ char* aiml_ws_recv(void* h) {
 }
 
 void* aiml_ws_recv_raw(void* h, int32_t* out_len) {
-    if (!h) { if (out_len) *out_len = 0; return nullptr; }
-    auto* ws = static_cast<AimlWs*>(h);
-    while (!ws->rx_head && !ws->is_closed) emscripten_sleep(5);
-    WsRxNode* n = rx_pop(ws);
-    if (!n) { if (out_len) *out_len = 0; return nullptr; }
-    void* p = malloc((size_t)n->len);
-    memcpy(p, n->data, (size_t)n->len);
-    if (out_len) *out_len = n->len;
-    free(n->data);
-    free(n);
-    return p;
+    void* ret_val{};
+    if (!h) {
+        if (out_len) *out_len = 0;
+        ret_val = nullptr;
+    } else {
+        auto* ws = static_cast<AimlWs*>(h);
+        while (!ws->rx_head && !ws->is_closed) emscripten_sleep(5);
+        WsRxNode* n = rx_pop(ws);
+        if (!n) {
+            if (out_len) *out_len = 0;
+            ret_val = nullptr;
+        } else {
+            void* p = malloc((size_t)n->len);
+            memcpy(p, n->data, (size_t)n->len);
+            if (out_len) *out_len = n->len;
+            free(n->data);
+            free(n);
+            ret_val = p;
+        }
+    }
+    return ret_val;
 }
 
 // Binary receive into a caller-owned AIML buffer (browser client side).
