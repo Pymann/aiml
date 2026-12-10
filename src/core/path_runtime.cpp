@@ -18,7 +18,10 @@ namespace fs = std::filesystem;
 
 // runtime-owned intern table (spec/61 Class 2 path) — never destroyed, so interned strings stay reachable
 namespace {
-static auto& g_intern = *new std::unordered_map<std::string, const char*>();
+static std::unordered_map<std::string, const char*>& intern_table() {
+    static auto& inst = *new std::unordered_map<std::string, const char*>();
+    return inst;
+}
 static std::mutex g_mutex;
 
 static const char* g_empty_path = "";  // sentinel for empty paths
@@ -39,13 +42,13 @@ static const char* intern_str(const std::string& norm) {
         ret_val = g_empty_path;
     } else {
         std::lock_guard<std::mutex> lk(g_mutex);
-        auto it = g_intern.find(norm);
-        if (it != g_intern.end()) {
+        auto it = intern_table().find(norm);
+        if (it != intern_table().end()) {
             ret_val = it->second;
         } else {
             char* const copy = new char[norm.size() + 1];
             std::memcpy(copy, norm.c_str(), norm.size() + 1);
-            g_intern[norm] = copy;
+            intern_table()[norm] = copy;
             ret_val = copy;
         }
     }

@@ -618,35 +618,35 @@ namespace {
 static std::mutex                      g_db_mutex;
 }  // namespace
 namespace {
-static std::vector<AimlStore*>&        g_persistent_stores = *new std::vector<AimlStore*>();
+static std::vector<AimlStore*>& persistent_stores() { static std::vector<AimlStore*>& inst = *new std::vector<AimlStore*>(); return inst; }
 }  // namespace
-static std::vector<AimlKv*>&           g_persistent_kvs    = *new std::vector<AimlKv*>();
+static std::vector<AimlKv*>& persistent_kvs() { static std::vector<AimlKv*>& inst = *new std::vector<AimlKv*>(); return inst; }
 namespace {
-static std::vector<AimlTimeSeries*>&   g_persistent_ts     = *new std::vector<AimlTimeSeries*>();
+static std::vector<AimlTimeSeries*>& persistent_ts() { static std::vector<AimlTimeSeries*>& inst = *new std::vector<AimlTimeSeries*>(); return inst; }
 }  // namespace
 namespace {
-static std::vector<AimlVecStore*>&     g_persistent_vecs   = *new std::vector<AimlVecStore*>();
+static std::vector<AimlVecStore*>& persistent_vecs() { static std::vector<AimlVecStore*>& inst = *new std::vector<AimlVecStore*>(); return inst; }
 
 // Global name-based registries: base_path+name → open handle (singleton reuse)
-static std::unordered_map<std::string, AimlStore*>&      g_persistent_stores_by_name = *new std::unordered_map<std::string, AimlStore*>();
+static std::unordered_map<std::string, AimlStore*>& persistent_stores_by_name() { static std::unordered_map<std::string, AimlStore*>& inst = *new std::unordered_map<std::string, AimlStore*>(); return inst; }
 }  // namespace
-static std::unordered_map<std::string, AimlKv*>&         g_persistent_kvs_by_name    = *new std::unordered_map<std::string, AimlKv*>();
+static std::unordered_map<std::string, AimlKv*>& persistent_kvs_by_name() { static std::unordered_map<std::string, AimlKv*>& inst = *new std::unordered_map<std::string, AimlKv*>(); return inst; }
 namespace {
-static std::unordered_map<std::string, AimlTimeSeries*>& g_persistent_ts_by_name     = *new std::unordered_map<std::string, AimlTimeSeries*>();
+static std::unordered_map<std::string, AimlTimeSeries*>& persistent_ts_by_name() { static std::unordered_map<std::string, AimlTimeSeries*>& inst = *new std::unordered_map<std::string, AimlTimeSeries*>(); return inst; }
 }  // namespace
 namespace {
-static std::unordered_map<std::string, AimlVecStore*>&   g_persistent_vecs_by_name   = *new std::unordered_map<std::string, AimlVecStore*>();
+static std::unordered_map<std::string, AimlVecStore*>& persistent_vecs_by_name() { static std::unordered_map<std::string, AimlVecStore*>& inst = *new std::unordered_map<std::string, AimlVecStore*>(); return inst; }
 }  // namespace
 // In-memory (non-persistent) KV registry: name → singleton handle, shared across calls.
 // Ensures db.open_kv("name", {persist: false}) returns the same instance on every call.
-static std::unordered_map<std::string, AimlKv*>&         g_non_persist_kvs_by_name   = *new std::unordered_map<std::string, AimlKv*>();
+static std::unordered_map<std::string, AimlKv*>& non_persist_kvs_by_name() { static std::unordered_map<std::string, AimlKv*>& inst = *new std::unordered_map<std::string, AimlKv*>(); return inst; }
 // spec/47 §1, spec/61 §11.10: in-memory Store/VecStore/TimeSeries are Class-6 singletons too.
 namespace {
-static std::unordered_map<std::string, AimlStore*>&      g_non_persist_stores_by_name = *new std::unordered_map<std::string, AimlStore*>();
-static std::unordered_map<std::string, AimlVecStore*>&   g_non_persist_vecs_by_name   = *new std::unordered_map<std::string, AimlVecStore*>();
+static std::unordered_map<std::string, AimlStore*>& non_persist_stores_by_name() { static std::unordered_map<std::string, AimlStore*>& inst = *new std::unordered_map<std::string, AimlStore*>(); return inst; }
+static std::unordered_map<std::string, AimlVecStore*>& non_persist_vecs_by_name() { static std::unordered_map<std::string, AimlVecStore*>& inst = *new std::unordered_map<std::string, AimlVecStore*>(); return inst; }
 }  // namespace
 namespace {
-static std::unordered_map<std::string, AimlTimeSeries*>& g_non_persist_ts_by_name     = *new std::unordered_map<std::string, AimlTimeSeries*>();
+static std::unordered_map<std::string, AimlTimeSeries*>& non_persist_ts_by_name() { static std::unordered_map<std::string, AimlTimeSeries*>& inst = *new std::unordered_map<std::string, AimlTimeSeries*>(); return inst; }
 }  // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -697,12 +697,12 @@ extern "C" void* aiml_db_store_open(const char* name, const char* type_name, int
     if (elem_size <= 0) { return nullptr; }
     std::string nm = name != nullptr ? name : "store";
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_non_persist_stores_by_name.find(nm);
-    if (it != g_non_persist_stores_by_name.end()) { return it->second; }
+    auto it = non_persist_stores_by_name().find(nm);
+    if (it != non_persist_stores_by_name().end()) { return it->second; }
     AimlStore* const s = new AimlStore();
     s->type_name = type_name != nullptr ? type_name : "";
     s->elem_size = elem_size;
-    g_non_persist_stores_by_name[nm] = s;
+    non_persist_stores_by_name()[nm] = s;
     return s;
 }
 
@@ -717,14 +717,14 @@ extern "C" void* aiml_db_store_open_typed(const char* name, const char* type_nam
     if (elem_size <= 0) { return nullptr; }
     std::string nm = name != nullptr ? name : "store";
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_non_persist_stores_by_name.find(nm);
-    if (it != g_non_persist_stores_by_name.end()) { return it->second; }
+    auto it = non_persist_stores_by_name().find(nm);
+    if (it != non_persist_stores_by_name().end()) { return it->second; }
     AimlStore* const s = new AimlStore();
     s->type_name = type_name != nullptr ? type_name : "";
     s->elem_size = elem_size;
     s->ser_nodes = nodes;   // in-memory (not persistent) → typed_persistent stays false
     s->ser_n = n_nodes;
-    g_non_persist_stores_by_name[nm] = s;
+    non_persist_stores_by_name()[nm] = s;
     return s;
 }
 
@@ -738,8 +738,8 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     // Return existing handle if already open (same process, same name+path)
     std::string registry_key = bp + nm;
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_persistent_stores_by_name.find(registry_key);
-    if (it != g_persistent_stores_by_name.end()) { return it->second; }
+    auto it = persistent_stores_by_name().find(registry_key);
+    if (it != persistent_stores_by_name().end()) { return it->second; }
 
     AimlStore* const s = new AimlStore();
     s->type_name  = type_name != nullptr ? type_name : "";
@@ -819,8 +819,8 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
         static_cast<void>(lseek(s->wal_fd, 0, SEEK_END));
     }
 
-    g_persistent_stores_by_name[registry_key] = s;
-    g_persistent_stores.push_back(s);
+    persistent_stores_by_name()[registry_key] = s;
+    persistent_stores().push_back(s);
     return s;
 }
 
@@ -832,8 +832,8 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
     std::string registry_key = dir + nm;
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_persistent_stores_by_name.find(registry_key);
-    if (it != g_persistent_stores_by_name.end()) { return it->second; }
+    auto it = persistent_stores_by_name().find(registry_key);
+    if (it != persistent_stores_by_name().end()) { return it->second; }
 
     db_mkdir_p(dir);
     AimlStore* const s = new AimlStore();
@@ -856,8 +856,8 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
         static_cast<void>(lseek(s->wal_fd, 0, SEEK_END));
     }
 
-    g_persistent_stores_by_name[registry_key] = s;
-    g_persistent_stores.push_back(s);
+    persistent_stores_by_name()[registry_key] = s;
+    persistent_stores().push_back(s);
     return s;
 }
 
@@ -867,10 +867,10 @@ extern "C" void* aiml_db_store_open_col(const char* name, const char* type_name,
     if (elem_size <= 0 || n_fields <= 0 || field_sizes == nullptr) { return nullptr; }
     std::string nm = name != nullptr ? name : "store";
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto found = g_non_persist_stores_by_name.find(nm);
-    if (found != g_non_persist_stores_by_name.end()) { return found->second; }
+    auto found = non_persist_stores_by_name().find(nm);
+    if (found != non_persist_stores_by_name().end()) { return found->second; }
     AimlStore* const s = new AimlStore();
-    g_non_persist_stores_by_name[nm] = s;
+    non_persist_stores_by_name()[nm] = s;
     s->type_name    = type_name != nullptr ? type_name : "";
     s->elem_size    = elem_size;
     s->column_layout = true;
@@ -1125,10 +1125,10 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
 extern "C" int32_t aiml_db_checkpoint_all(void) {
     std::lock_guard<std::mutex> lock(g_db_mutex);
     int32_t result = 0;
-    for (AimlStore*      s  : g_persistent_stores) { if (aiml_db_store_checkpoint(s)  != 0) { result = -1; } }
-    for (AimlKv*         kv : g_persistent_kvs)    { if (aiml_db_kv_checkpoint(kv)    != 0) { result = -1; } }
-    for (AimlTimeSeries* ts : g_persistent_ts)     { if (aiml_db_ts_checkpoint(ts)    != 0) { result = -1; } }
-    for (AimlVecStore*  vs : g_persistent_vecs)   { if (aiml_db_vec_checkpoint(vs)   != 0) { result = -1; } }
+    for (AimlStore*      s  : persistent_stores()) { if (aiml_db_store_checkpoint(s)  != 0) { result = -1; } }
+    for (AimlKv*         kv : persistent_kvs())    { if (aiml_db_kv_checkpoint(kv)    != 0) { result = -1; } }
+    for (AimlTimeSeries* ts : persistent_ts())     { if (aiml_db_ts_checkpoint(ts)    != 0) { result = -1; } }
+    for (AimlVecStore*  vs : persistent_vecs())   { if (aiml_db_vec_checkpoint(vs)   != 0) { result = -1; } }
     return result;
 }
 
@@ -1185,14 +1185,14 @@ static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val
 extern "C" void* aiml_db_kv_open(const char* name, int64_t val_size) {
     std::string nm = name != nullptr ? name : "kv";
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_non_persist_kvs_by_name.find(nm);
-    if (it != g_non_persist_kvs_by_name.end()) {
+    auto it = non_persist_kvs_by_name().find(nm);
+    if (it != non_persist_kvs_by_name().end()) {
         kv_guard_reopen(it->second, nm, val_size, nullptr, 0);   // spec/31 §6.10
         return it->second;
     }
     AimlKv* const kv = new AimlKv();
     kv->val_size = val_size;
-    g_non_persist_kvs_by_name[nm] = kv;
+    non_persist_kvs_by_name()[nm] = kv;
     return kv;
 }
 
@@ -2074,8 +2074,8 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
     std::string registry_key = dir + nm;
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_persistent_kvs_by_name.find(registry_key);
-    if (it != g_persistent_kvs_by_name.end()) {
+    auto it = persistent_kvs_by_name().find(registry_key);
+    if (it != persistent_kvs_by_name().end()) {
         kv_guard_reopen(it->second, registry_key, val_size, nullptr, 0);   // spec/31 §6.10
         return it->second;
     }
@@ -2114,8 +2114,8 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
         kv_wal_replay(kv, kv_idx_try_load(kv));
     }
     kv->store_name = registry_key;
-    g_persistent_kvs_by_name[registry_key] = kv;
-    g_persistent_kvs.push_back(kv);
+    persistent_kvs_by_name()[registry_key] = kv;
+    persistent_kvs().push_back(kv);
     return kv;
 }
 }  // namespace
@@ -2337,8 +2337,8 @@ extern "C" void* aiml_db_kv_open_typed(const char* name, int64_t val_size,
                                          const AimlTypeNode* nodes, int32_t n_nodes) {
     std::string nm = name != nullptr ? name : "kv";
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_non_persist_kvs_by_name.find(nm);
-    if (it != g_non_persist_kvs_by_name.end()) {
+    auto it = non_persist_kvs_by_name().find(nm);
+    if (it != non_persist_kvs_by_name().end()) {
         kv_guard_reopen(it->second, nm, val_size, nodes, n_nodes);   // spec/31 §6.10
         return it->second;
     }
@@ -2346,7 +2346,7 @@ extern "C" void* aiml_db_kv_open_typed(const char* name, int64_t val_size,
     kv->val_size  = val_size;
     kv->ser_nodes = nodes;
     kv->ser_n     = n_nodes;
-    g_non_persist_kvs_by_name[nm] = kv;
+    non_persist_kvs_by_name()[nm] = kv;
     return kv;
 }
 
@@ -2360,8 +2360,8 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
     std::string registry_key = dir + nm;
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_persistent_kvs_by_name.find(registry_key);
-    if (it != g_persistent_kvs_by_name.end()) {
+    auto it = persistent_kvs_by_name().find(registry_key);
+    if (it != persistent_kvs_by_name().end()) {
         kv_guard_reopen(it->second, registry_key, val_size, nodes, n_nodes);   // spec/31 §6.10
         return it->second;
     }
@@ -2388,8 +2388,8 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
         // high-water mark is replayed -- otherwise everything.
         kv_wal_replay(kv, kv_idx_try_load(kv));
     }
-    g_persistent_kvs_by_name[registry_key] = kv;
-    g_persistent_kvs.push_back(kv);
+    persistent_kvs_by_name()[registry_key] = kv;
+    persistent_kvs().push_back(kv);
     return kv;
 }
 }  // namespace
@@ -3045,11 +3045,11 @@ extern "C" void* aiml_db_vec_open(const char* name, int32_t dims) {
     if (dims <= 0) { return nullptr; }
     std::string nm = name != nullptr ? name : "vec";
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_non_persist_vecs_by_name.find(nm);
-    if (it != g_non_persist_vecs_by_name.end()) { return it->second; }
+    auto it = non_persist_vecs_by_name().find(nm);
+    if (it != non_persist_vecs_by_name().end()) { return it->second; }
     AimlVecStore* const vs = new AimlVecStore();
     vs->dims = dims;
-    g_non_persist_vecs_by_name[nm] = vs;
+    non_persist_vecs_by_name()[nm] = vs;
     return vs;
 }
 
@@ -3146,8 +3146,8 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
     std::string registry_key = dir + nm;
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_persistent_vecs_by_name.find(registry_key);
-    if (it != g_persistent_vecs_by_name.end()) { return it->second; }
+    auto it = persistent_vecs_by_name().find(registry_key);
+    if (it != persistent_vecs_by_name().end()) { return it->second; }
 
     db_mkdir_p(dir);
     AimlVecStore* const vs = new AimlVecStore();
@@ -3160,8 +3160,8 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
         vec_wal_replay(vs);
         static_cast<void>(lseek(fd, 0, SEEK_END)); // append mode
     }
-    g_persistent_vecs_by_name[registry_key] = vs;
-    g_persistent_vecs.push_back(vs);
+    persistent_vecs_by_name()[registry_key] = vs;
+    persistent_vecs().push_back(vs);
     return vs;
 }
 
@@ -3274,11 +3274,11 @@ extern "C" void* aiml_db_ts_open(const char* name, int64_t elem_size) {
     if (elem_size <= 0) { return nullptr; }
     std::string nm = name != nullptr ? name : "ts";
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_non_persist_ts_by_name.find(nm);
-    if (it != g_non_persist_ts_by_name.end()) { return it->second; }
+    auto it = non_persist_ts_by_name().find(nm);
+    if (it != non_persist_ts_by_name().end()) { return it->second; }
     AimlTimeSeries* const ts = new AimlTimeSeries();
     ts->elem_size = elem_size;
-    g_non_persist_ts_by_name[nm] = ts;
+    non_persist_ts_by_name()[nm] = ts;
     return ts;
 }
 
@@ -3290,8 +3290,8 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
     std::string registry_key = dir + nm;
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    auto it = g_persistent_ts_by_name.find(registry_key);
-    if (it != g_persistent_ts_by_name.end()) { return it->second; }
+    auto it = persistent_ts_by_name().find(registry_key);
+    if (it != persistent_ts_by_name().end()) { return it->second; }
 
     db_mkdir_p(dir);
     AimlTimeSeries* const ts = new AimlTimeSeries();
@@ -3314,8 +3314,8 @@ extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
         }
         static_cast<void>(lseek(fd, 0, SEEK_END)); // append mode
     }
-    g_persistent_ts_by_name[registry_key] = ts;
-    g_persistent_ts.push_back(ts);
+    persistent_ts_by_name()[registry_key] = ts;
+    persistent_ts().push_back(ts);
     return ts;
 }
 
@@ -4285,14 +4285,14 @@ extern "C" const char* aiml_db_index_finding(void* idx_ptr, const char* field_va
 
 extern "C" int32_t aiml_db_kv_open_count(void) {
     std::lock_guard<std::mutex> lock(g_db_mutex);
-    return static_cast<int32_t>(g_persistent_kvs.size());
+    return static_cast<int32_t>(persistent_kvs().size());
 }
 
 namespace {
 static AimlKv* kv_at_index(int32_t idx) {
     AimlKv* ret_val = nullptr;
-    if (!(idx < 0) && !(idx >= static_cast<int32_t>(g_persistent_kvs.size()))) {
-        ret_val = g_persistent_kvs[static_cast<size_t>(idx)];
+    if (!(idx < 0) && !(idx >= static_cast<int32_t>(persistent_kvs().size()))) {
+        ret_val = persistent_kvs()[static_cast<size_t>(idx)];
     }
     return ret_val;
 }
