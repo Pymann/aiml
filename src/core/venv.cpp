@@ -73,7 +73,8 @@ fs::path runningBinary() {
 fs::path findRuntime(const fs::path& exe, const std::string& given) {
     if (!given.empty()) { return fs::is_regular_file(given) ? fs::absolute(given) : fs::path(); }
     fs::path dir = exe.parent_path();
-    for (const fs::path& cand : {dir / "../lib/libaiml.so", dir / "../libaiml/libaiml.so"}) {
+    const std::array<fs::path, 2> candidates = {dir / "../lib/libaiml.so", dir / "../libaiml/libaiml.so"};
+    for (const fs::path& cand : candidates) {
         std::error_code ec;
         if (fs::is_regular_file(cand, ec)) { return fs::canonical(cand, ec); }
     }
@@ -1330,8 +1331,9 @@ int32_t cmdPublish(const std::string& wantName, const std::string& pathArg, cons
 
     // F68-71: manifest first — kontor takes no package without one.
     struct Put { std::string what; fs::path file; std::string url; };
-    for (const Put& put : {Put{"manifest", manifest, prefix + "/exodus.json"},
-                           Put{"package", archive, prefix + "/package"}}) {
+    const std::array<Put, 2> puts = {Put{"manifest", manifest, prefix + "/exodus.json"},
+                                     Put{"package", archive, prefix + "/package"}};
+    for (const Put& put : puts) {
         if (!httpCall("PUT", put.url, put.file, {}, status, answer, err)) { return fail(err); }
         if (status == 409) {
             return fail(put.url + ": HTTP 409 — " + kontorMessage(answer) +
