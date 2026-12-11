@@ -7732,6 +7732,10 @@ void Compiler::visitFunction(FunctionDecl* func) {
     // Compile Body (track referenced user types for sys.bundle)
     ctx.bundleTrackingTarget = mangledName;
     if (func->body) {
+        // spec/03a `let`: resolve let-binding types BEFORE the ownership plan is built, so an
+        // owning let (e.g. ptr<T> from { new: T }) is planned for its scope-drop instead of being
+        // read as a type-less non-owner and leaked.
+        inferLetTypesInBlock(func->body.get());
         // spec/61 §4: compute the intraprocedural ownership plan and make it current for the
         // whole body emission (RAII restore). visitDeclStmt tags ScopeDrops with their slot id;
         // visitBlockStmt then gates each drop through mayDrop() (fail-safe: doubt → no drop).
@@ -8692,6 +8696,31 @@ std::string Compiler::inferLetType(Expr* e) {
     }
     // `at`, operators and everything else: left to `decl` in this version.
     return "";
+}
+
+// spec/03a `let`: pre-fill inferred types before the ownership plan is built (see header).
+// Recurses into the block-bearing statements; `for` is not a statement in aiml.
+void Compiler::inferLetTypesInBlock(BlockStmt* block) {
+    if (block == nullptr) { return; }
+    for (auto& s : block->statements) {
+        Stmt* const st = s.get();
+        if (auto* const d = dynamic_cast<DeclStmt*>(st); d != nullptr) {
+            if (d->is_let && d->typeName.empty() && d->initialValue) {
+                const std::string t = inferLetType(d->initialValue.get());
+                if (!t.empty()) { d->typeName = t; }
+            }
+        } else if (auto* const iff = dynamic_cast<IfStmt*>(st); iff != nullptr) {
+            inferLetTypesInBlock(iff->thenBranch.get());
+            inferLetTypesInBlock(iff->elseBranch.get());
+        } else if (auto* const wh = dynamic_cast<WhileStmt*>(st); wh != nullptr) {
+            inferLetTypesInBlock(wh->body.get());
+        } else if (auto* const tr = dynamic_cast<TryStmt*>(st); tr != nullptr) {
+            inferLetTypesInBlock(tr->tryBlock.get());
+            for (auto* const cb : tr->catchBodies()) { inferLetTypesInBlock(cb); }
+        } else {
+            // No block-bearing statement; nothing to recurse into.
+        }
+    }
 }
 
 // buildInterfaceUpcast — emit fat-pointer struct {obj_ptr, vtable_ptr} for
