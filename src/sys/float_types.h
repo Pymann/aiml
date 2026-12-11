@@ -9,12 +9,14 @@
  * (C++23 std::float32_t from <stdfloat> is a distinct type; these are not it.)
  */
 #include <float.h>
+#ifdef __cplusplus
+#include <limits>
+#endif
 
 typedef float  float32_t;
 typedef double float64_t;
 
 #ifdef __cplusplus
-#include <limits>
 static_assert(sizeof(float32_t) == 4 && std::numeric_limits<float32_t>::is_iec559 && std::numeric_limits<float32_t>::digits == 24,
               "float32_t must be IEEE-754 binary32");
 static_assert(sizeof(float64_t) == 8 && std::numeric_limits<float64_t>::is_iec559 && std::numeric_limits<float64_t>::digits == 53,

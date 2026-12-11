@@ -19,6 +19,9 @@
 #include <cctype>
 #include <cstdint>
 #include <string>
+#ifndef __EMSCRIPTEN__
+#include "http_runtime.h"    // aiml_url_parse / aiml_http_get / AimlHttpResponse
+#endif
 
 // Status of the last http.fetch on this thread (0 = no answer / none yet).
 namespace {
@@ -135,7 +138,6 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
 }
 
 #else
-#include "http_runtime.h"    // aiml_url_parse / aiml_http_get / AimlHttpResponse
 
 extern "C" char* aiml_fetch_text(const char* url) {
     if (url == nullptr) { return aiml_str_dup(""); }
