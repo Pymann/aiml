@@ -1,0 +1,51 @@
+# SPEC: 76_json,61_memory_management
+# static-check: off
+# spec/61 §2.1 Class 4 / spec/76 §1.2: a json_doc is released at owner drop on every exit;
+# json.free is an early release; a returned json_doc is moved (its drop erased).
+- def:
+    name: make_doc
+    args: [[num, i32]]
+    return: ptr<json_doc>
+    body:
+      - decl: [built, ptr<json_doc>, { call: [json.parse, "{\"n\": ${num}}"] }]
+      - return: built
+- def:
+    name: first_name
+    args: [[source, string], [early, i32]]
+    return: string
+    body:
+      - decl: [document, ptr<json_doc>, { call: [json.parse, source] }]
+      - decl: [root, ptr<json_node>, { call: [json.root, document] }]
+      - decl: [field, ptr<json_node>, { call: [json.get, root, "name"] }]
+      - if: {condition: {eq: [early, 1]}, then: [{return: "early"}]}
+      - if: {condition: {eq: [early, 2]}, then: [{throw: {new: Exception, message: "x"}}]}
+      - return: { call: [json.scalar, field] }
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [counter, i32, 0]
+      - decl: [caught, i32, 0]
+      - while:
+          condition: {lt: [counter, 40]}
+          body:
+            - decl: [name, string, {call: [first_name, "{\"name\": \"Ada\", \"items\": [1, 2, 3]}", 0]}]
+            - if: {condition: {neq: [name, "Ada"]}, then: [{return: 1}]}
+            - decl: [early, string, {call: [first_name, "{\"name\": \"Grace\"}", 1]}]
+            - try:
+                body:
+                  - decl: [thrown, string, {call: [first_name, "{\"name\": \"Ida\"}", 2]}]
+                catch:
+                  - type: Exception
+                    var: err
+                    body:
+                      - set: [caught, {+: [caught, 1]}]
+            - decl: [freed, ptr<json_doc>, { call: [json.parse, "{\"z\": 1}"] }]
+            - call: [json.free, freed]
+            - decl: [made, ptr<json_doc>, {call: [make_doc, counter]}]
+            - if: {condition: {neq: [{call: [json.error, made]}, ""]}, then: [{return: 2}]}
+            - decl: [bad, ptr<json_doc>, { call: [json.parse, "{ not json"] }]
+            - if: {condition: {eq: [{call: [json.error, bad]}, ""]}, then: [{return: 3}]}
+            - set: [counter, {+: [counter, 1]}]
+      - if: {condition: {neq: [caught, 40]}, then: [{return: 4}]}
+      - return: 0

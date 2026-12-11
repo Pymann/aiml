@@ -30,6 +30,7 @@
 #include "src/sys/mem_runtime.h"
 #include "src/core/path_runtime.h"
 #include "src/sys/yaml_runtime.h"
+#include "src/sys/json_read_runtime.h"
 #include "src/sys/string_runtime.h"
 #include "src/sys/net_runtime.h"
 #include "src/sys/tls_runtime.h"
