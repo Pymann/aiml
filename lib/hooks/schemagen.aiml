@@ -1,0 +1,231 @@
+# schemagen.aiml — the bundled schema→model generator (spec/77), run as an implicit
+# pre_compilation hook when a build config declares `schemed_model`.
+#
+# It reads the schema list from the build config (AIML_BUILD_CONFIG), and for each schema
+# emits an aiml `- model:` file under the output directory (AIML_SCHEMED_OUT_DIR, default
+# `generated/`). The main program imports the generated file(s) by their known path.
+#
+# Slice 1: a flat top-level object with scalar and scalar-array properties. Nested objects,
+# $ref/$defs, allOf, oneOf/anyOf, enum and additionalProperties abort with a clear message
+# (they follow in later slices). Paths are `path` throughout — never string-paths (house rule).
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+- def:
+    name: die
+    args: [[msg, string]]
+    return: i32
+    body:
+      - call: [io.write, io.stderr, "schemagen: ${msg}\n"]
+      - call: [sys.exit, 1]
+      - return: 1
+
+# PascalCase a name: title-case words, then drop separators.
+- def:
+    name: pascal
+    args: [[raw, string]]
+    return: string
+    body:
+      - decl: [out, string, { call: [raw.title] }]
+      - set: [out, { call: [out.replace, "_", ""] }]
+      - set: [out, { call: [out.replace, "-", ""] }]
+      - set: [out, { call: [out.replace, ".", ""] }]
+      - set: [out, { call: [out.replace, " ", ""] }]
+      - return: out
+
+# Filename stem: last path segment, minus .json / .schema.json suffixes.
+- def:
+    name: stem_of
+    args: [[name, string]]
+    return: string
+    body:
+      - decl: [parts, list<string>, { call: [name.split, "/"] }]
+      - decl: [base, string, { call: [parts.get, { -: [parts.len, 1] }] }]
+      - if:
+          condition: { eq: [{ call: [base.ends_with, ".json"] }, 1] }
+          then:
+            - set: [base, { call: [base.substr, 0, { -: [base.len, 5] }] }]
+      - if:
+          condition: { eq: [{ call: [base.ends_with, ".schema"] }, 1] }
+          then:
+            - set: [base, { call: [base.substr, 0, { -: [base.len, 7] }] }]
+      - return: base
+
+# A JSON scalar type name → an aiml scalar type name.
+- def:
+    name: scalar_type
+    args: [[jtype, string]]
+    return: string
+    body:
+      - if: { condition: { eq: [jtype, "string"] },  then: [{ return: "string" }] }
+      - if: { condition: { eq: [jtype, "integer"] }, then: [{ return: "i64" }] }
+      - if: { condition: { eq: [jtype, "number"] },  then: [{ return: "f64" }] }
+      - if: { condition: { eq: [jtype, "boolean"] }, then: [{ return: "bool" }] }
+      - decl: [bail, i32, { call: [die, "scalar type '${jtype}' is not supported (slice 1: string/integer/number/boolean)"] }]
+      - return: ""
+
+# A property schema node → an aiml field type.
+- def:
+    name: field_type
+    args: [[prop, ref<json_node>]]
+    return: string
+    body:
+      - decl: [tnode, ref<json_node>, { call: [json.get, prop, "type"] }]
+      - if:
+          condition: { eq: [{ call: [json.kind, tnode] }, json.null] }
+          then:
+            - decl: [bail1, i32, { call: [die, "a property has no 'type' — ref/oneOf/anyOf/allOf are not supported yet (slice 1)"] }]
+      - decl: [jtype, string, { call: [json.scalar, tnode] }]
+      - if:
+          condition: { eq: [jtype, "array"] }
+          then:
+            - decl: [items, ref<json_node>, { call: [json.get, prop, "items"] }]
+            - decl: [itemt, ref<json_node>, { call: [json.get, items, "type"] }]
+            - if:
+                condition: { eq: [{ call: [json.kind, itemt] }, json.null] }
+                then:
+                  - decl: [bail2, i32, { call: [die, "array 'items' need a scalar 'type' (slice 1)"] }]
+            - decl: [elem, string, { call: [scalar_type, { call: [json.scalar, itemt] }] }]
+            - return: "list<${elem}>"
+      - if:
+          condition: { eq: [jtype, "object"] }
+          then:
+            - decl: [bail3, i32, { call: [die, "nested object properties are not supported yet (slice 1)"] }]
+      - return: { call: [scalar_type, jtype] }
+
+# Generate one model file from one schema file.
+- def:
+    name: gen_one
+    args: [[file, string], [type_override, string], [out_override, string], [out_dir, path]]
+    return: i32
+    body:
+      - decl: [spath, path, { call: [path.from_string, file] }]
+      - decl: [stext, string, { call: [io.read_file, spath] }]
+      - decl: [sdoc, ptr<json_doc>, { call: [json.parse, stext] }]
+      - decl: [perr, string, { call: [json.error, sdoc] }]
+      - if:
+          condition: { neq: [perr, ""] }
+          then:
+            - decl: [bad1, i32, { call: [die, "cannot parse schema '${file}': ${perr}"] }]
+      - decl: [sroot, ref<json_node>, { call: [json.root, sdoc] }]
+      - if:
+          condition: { neq: [{ call: [json.kind, sroot] }, json.object] }
+          then:
+            - decl: [bad2, i32, { call: [die, "schema '${file}' top level must be an object (slice 1)"] }]
+      # type name: explicit override, else schema title, else the file stem
+      - decl: [tname, string, type_override]
+      - if:
+          condition: { eq: [tname, ""] }
+          then:
+            - decl: [titlen, ref<json_node>, { call: [json.get, sroot, "title"] }]
+            - if:
+                condition: { eq: [{ call: [json.kind, titlen] }, json.string] }
+                then:
+                  - set: [tname, { call: [pascal, { call: [json.scalar, titlen] }] }]
+                else:
+                  - set: [tname, { call: [pascal, { call: [stem_of, file] }] }]
+      - if:
+          condition: { lt: [tname.len, 3] }
+          then:
+            - decl: [bad3, i32, { call: [die, "model name '${tname}' is shorter than 3 chars (spec/49 §23)"] }]
+      # properties
+      - decl: [props, ref<json_node>, { call: [json.get, sroot, "properties"] }]
+      - if:
+          condition: { neq: [{ call: [json.kind, props] }, json.object] }
+          then:
+            - decl: [bad4, i32, { call: [die, "schema '${file}' has no 'properties' object (slice 1)"] }]
+      - decl: [lines, list<string>]
+      - call: [lines.push, "# Generated by schemagen (spec/77) from ${file} — do not edit by hand."]
+      - call: [lines.push, "- model:"]
+      - call: [lines.push, "    name: ${tname}"]
+      - call: [lines.push, "    fields:"]
+      - decl: [pcount, i32, { call: [json.len, props] }]
+      - decl: [pidx, i32, 0]
+      - while:
+          condition: { lt: [pidx, pcount] }
+          body:
+            - decl: [key, string, { call: [json.key, props, pidx] }]
+            - if:
+                condition: { lt: [key.len, 3] }
+                then:
+                  - decl: [bad5, i32, { call: [die, "property '${key}' is shorter than 3 chars — needs an alias, not supported yet (slice 1)"] }]
+            - decl: [pnode, ref<json_node>, { call: [json.value, props, pidx] }]
+            - decl: [ftype, string, { call: [field_type, pnode] }]
+            - call: [lines.push, "      - [${key}, ${ftype}]"]
+            - set: [pidx, { +: [pidx, 1] }]
+      - decl: [body, string, { call: [lines.join, "\n"] }]
+      - decl: [content, string, "${body}\n"]
+      # output path: out_override wins, else <out_dir>/<stem>.aiml
+      - decl: [stem, string, { call: [stem_of, file] }]
+      - call: [io.mkdir_all, out_dir]
+      - decl: [outp, path, { call: [out_dir.join, "${stem}.aiml"] }]
+      - if:
+          condition: { neq: [out_override, ""] }
+          then:
+            - set: [outp, { call: [path.from_string, out_override] }]
+      - call: [io.write_file, outp, content]
+      - decl: [outs, string, { call: [outp.to_string] }]
+      - call: [io.write, io.stdout, "schemagen: wrote ${outs} (model ${tname})\n"]
+      - return: 0
+
+# ── driver ───────────────────────────────────────────────────────────────────
+
+- decl: [env, map<string:string>]
+- set: [env, sys.env]
+
+- decl: [cfg_str, string, ""]
+- if:
+    condition: { eq: [{ call: [env.has, "AIML_BUILD_CONFIG"] }, 1] }
+    then:
+      - set: [cfg_str, { call: [env.get, "AIML_BUILD_CONFIG"] }]
+- if:
+    condition: { eq: [cfg_str, ""] }
+    then:
+      - decl: [bailc, i32, { call: [die, "AIML_BUILD_CONFIG is not set"] }]
+
+- decl: [out_str, string, "generated"]
+- if:
+    condition: { eq: [{ call: [env.has, "AIML_SCHEMED_OUT_DIR"] }, 1] }
+    then:
+      - decl: [got, string, { call: [env.get, "AIML_SCHEMED_OUT_DIR"] }]
+      - if: { condition: { neq: [got, ""] }, then: [{ set: [out_str, got] }] }
+- decl: [out_dir, path, { call: [path.from_string, out_str] }]
+
+- decl: [cfg_path, path, { call: [path.from_string, cfg_str] }]
+- decl: [cfg_text, string, { call: [io.read_file, cfg_path] }]
+- decl: [doc, ptr<json_doc>, { call: [json.parse, cfg_text] }]
+- decl: [cerr, string, { call: [json.error, doc] }]
+- if:
+    condition: { neq: [cerr, ""] }
+    then:
+      - decl: [bailp, i32, { call: [die, "cannot parse build config ${cfg_str}: ${cerr}"] }]
+- decl: [root, ref<json_node>, { call: [json.root, doc] }]
+- decl: [smlist, ref<json_node>, { call: [json.get, root, "schemed_model"] }]
+- if:
+    condition: { neq: [{ call: [json.kind, smlist] }, json.array] }
+    then:
+      - decl: [bails, i32, { call: [die, "'schemed_model' must be a list"] }]
+
+- decl: [count, i32, { call: [json.len, smlist] }]
+- decl: [idx, i32, 0]
+- while:
+    condition: { lt: [idx, count] }
+    body:
+      - decl: [entry, ref<json_node>, { call: [json.item, smlist, idx] }]
+      - decl: [efile, string, ""]
+      - decl: [etype, string, ""]
+      - decl: [eout, string, ""]
+      - if:
+          condition: { eq: [{ call: [json.kind, entry] }, json.string] }
+          then:
+            - set: [efile, { call: [json.scalar, entry] }]
+          else:
+            - set: [efile, { call: [json.scalar, { call: [json.get, entry, "file"] }] }]
+            - set: [etype, { call: [json.scalar, { call: [json.get, entry, "type"] }] }]
+            - set: [eout, { call: [json.scalar, { call: [json.get, entry, "out"] }] }]
+      - if:
+          condition: { eq: [efile, ""] }
+          then:
+            - decl: [baile, i32, { call: [die, "a schemed_model entry has no file"] }]
+      - decl: [genrc, i32, { call: [gen_one, efile, etype, eout, out_dir] }]
+      - set: [idx, { +: [idx, 1] }]
