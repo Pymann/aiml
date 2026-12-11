@@ -2849,6 +2849,20 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                  }
              } else if (ctx.isRefcountModel(listElemName) && insVal != nullptr && insVal->getType()->isPointerTy()) {
                  static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_model_incref", ctx.builder.getVoidTy(), {i8p}), { insVal }));
+             } else if (insVal != nullptr && llvmListElemType != nullptr && insVal->getType() != llvmListElemType) {
+                 // spec/01: a scalar of another width/kind takes the declared element type, exactly as
+                 // `push` does — else ListImpl::insert derives the element stride from the value's own
+                 // type (an i32 value into list<i64> → 4-byte slots, so reads see only the low 32 bits).
+                 const llvm::Type* const vt = insVal->getType();
+                 if (vt->isFloatingPointTy() && llvmListElemType->isFloatingPointTy()) {
+                     insVal = ctx.builder.CreateFPCast(insVal, llvmListElemType, "ins_fcast");
+                 } else if (vt->isIntegerTy() && llvmListElemType->isFloatingPointTy() && !vt->isIntegerTy(1)) {
+                     insVal = ctx.builder.CreateSIToFP(insVal, llvmListElemType, "ins_i2f");
+                 } else if (vt->isIntegerTy() && llvmListElemType->isIntegerTy()) {
+                     insVal = ctx.builder.CreateSExtOrTrunc(insVal, llvmListElemType, "ins_icast");
+                 } else {
+                     // no other case
+                 }
              } else {
                  // No other case.
              }
