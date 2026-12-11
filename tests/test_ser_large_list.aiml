@@ -1,0 +1,32 @@
+# spec/29: a serialize → deserialize round-trip (the same decoder deep-copy uses) of a list
+# with more than 65536 elements must keep every element. Regression for the ser decoder
+# capping LIST/MAP count at 65536 and silently emptying anything larger — which lost whole
+# structs on deep-copy and whole IR on big units.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [nums, "list<i32>"]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 70000] }
+          body:
+            - call: [nums.push, idx]
+            - set: [idx, { "+": [idx, 1] }]
+      - decl: [blob, string, { call: [sys.serialize, nums, "list<i32>"] }]
+      - decl: [back, "list<i32>", { call: [sys.deserialize, blob, "list<i32>"] }]
+      - decl: [got, i32, back.len]
+      - if:
+          condition: { neq: [got, 70000] }
+          then:
+            - print: ["FAIL large-list round-trip: got ${got} (expected 70000)"]
+            - return: 1
+      # an element past the old 65536 cap must have survived
+      - decl: [tail, i32, { at: [back, 69999] }]
+      - if:
+          condition: { neq: [tail, 69999] }
+          then:
+            - print: ["FAIL large-list element: ${tail} (expected 69999)"]
+            - return: 1
+      - print: ["PASS large-list round-trip size=${got}"]
+      - return: 0

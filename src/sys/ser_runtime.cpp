@@ -696,10 +696,12 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         int32_t count = r_i32(blob, pos, end);
         const int32_t esz = n.elem_size;
         // Every element occupies >= 1 wire byte → a count above the remaining bytes is a lie (AP1:
-        // a small frame must not drive a huge allocation).
-        if (count < 0 || count > 65536 || count > end - pos
+        // a small frame must not drive a huge allocation). That structural bound plus the decode
+        // budget are the real guards; there is no arbitrary element cap, so a legitimately large
+        // list survives a deep-copy / decode instead of being silently emptied.
+        if (count < 0 || count > end - pos
             || !dec_budget(static_cast<size_t>((count > 0 ? count : 4)) * static_cast<size_t>((esz > 0 ? esz : 1)))) {
-            if (count < 0 || count > 65536) {
+            if (count < 0 || count > end - pos) {
                 aiml::rt::err_print("[ser-ERROR] absurd LIST count=%d idx=%d off=%d esz=%d pos=%d end=%d — aborting decode\n",
                         count, idx, n.offset, esz, pos - 4, end);
             }
@@ -727,7 +729,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
     case AIML_TD_MAP: {
         // Dense format: read count, then decode each key+value into slots 0..count-1.
         int32_t count = r_i32(blob, pos, end);
-        if (count < 0 || count > 65536 || count > end - pos) {
+        // As for LIST: the "count <= remaining bytes" structural bound is the guard; no arbitrary cap.
+        if (count < 0 || count > end - pos) {
             aiml::rt::err_print("[ser-ERROR] absurd MAP count=%d idx=%d off=%d pos=%d end=%d — aborting decode\n",
                     count, idx, n.offset, pos - 4, end);
             g_dec_error = true;
