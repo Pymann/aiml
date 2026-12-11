@@ -463,7 +463,7 @@ static void enc(std::vector<uint8_t>& buf,
         // data points directly to the inline SerList struct
         const SerList* const list = reinterpret_cast<const SerList*>(data);
         if (ser_fre_guard() && (ser_size_bad(list->size) || ser_ptr_bad(list->data))) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt LIST (encode) node idx=%d offset=%d size=%ld data=%p — emitting empty\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt LIST (encode) node idx=%d offset=%d size=%ld data=%p — emitting empty\n",
                     idx, n.offset, static_cast<long>(list->size), static_cast<void*>(list->data));
             w_i32(buf, 0);
             break;
@@ -486,7 +486,7 @@ static void enc(std::vector<uint8_t>& buf,
         // map->keys is a dense array (no holes), indexed 0..size-1.
         const SerMap* const map = reinterpret_cast<const SerMap*>(data);
         if (ser_fre_guard() && (ser_size_bad(map->size) || ser_ptr_bad(map->keys) || ser_ptr_bad(map->values))) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt MAP (encode) node idx=%d offset=%d size=%ld keys=%p values=%p — emitting empty\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt MAP (encode) node idx=%d offset=%d size=%ld keys=%p values=%p — emitting empty\n",
                     idx, n.offset, static_cast<long>(map->size), static_cast<void*>(map->keys), static_cast<void*>(map->values));
             w_i32(buf, 0);
             break;
@@ -508,7 +508,7 @@ static void enc(std::vector<uint8_t>& buf,
         // data points directly to the inline SerBuffer struct
         const SerBuffer* const b = reinterpret_cast<const SerBuffer*>(data);
         if (ser_fre_guard() && (ser_size_bad(b->size) || ser_ptr_bad(b->data))) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt BUFFER (encode) node idx=%d offset=%d size=%ld data=%p — emitting empty\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt BUFFER (encode) node idx=%d offset=%d size=%ld data=%p — emitting empty\n",
                     idx, n.offset, static_cast<long>(b->size), static_cast<void*>(b->data));
             w_i32(buf, 0);
             break;
@@ -613,7 +613,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             aiml::rt::mem_copy(&handle, &blob[pos], sizeof(handle)); pos += sizeof(handle);
             aiml::rt::mem_copy(&stamp, &blob[pos], sizeof(stamp));   pos += sizeof(stamp);
             if (stamp != aiml_proc_stamp()) {
-                aiml::rt::file_print(stderr, "[ser-ERROR] handle from another process (idx=%d off=%d) — decoded as null\n",
+                aiml::rt::err_print("[ser-ERROR] handle from another process (idx=%d off=%d) — decoded as null\n",
                         idx, n.offset);
                 g_dec_error = true;
                 handle = nullptr;                        // do NOT touch
@@ -675,7 +675,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         const int32_t nf = n.param1;
         const int32_t fi = n.param2;
         if (g_aiml_ser_debug != 0 && g_ser_depth <= 1) {
-            aiml::rt::file_print(stderr, "[ser-DBG] STRUCT idx=%d nf=%d off=%d sz=%d pos=%d depth=%d\n",
+            aiml::rt::err_print("[ser-DBG] STRUCT idx=%d nf=%d off=%d sz=%d pos=%d depth=%d\n",
                     idx, nf, n.offset, n.elem_size, pos, g_ser_depth);
         }
         g_ser_depth++;
@@ -684,7 +684,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             const int32_t pos_before = pos;
             dec(blob, pos, end, fi + i, ns, nn, &out[f.offset]);
             if (g_aiml_ser_debug != 0 && g_ser_depth <= 1) {
-                aiml::rt::file_print(stderr, "[ser-DBG] d%d field[%d] kind=%d off=%d esz=%d pos=%d->%d bytes=%d\n",
+                aiml::rt::err_print("[ser-DBG] d%d field[%d] kind=%d off=%d esz=%d pos=%d->%d bytes=%d\n",
                         g_ser_depth, i, f.kind, f.offset, f.elem_size, pos_before, pos, pos - pos_before);
             }
         }
@@ -700,7 +700,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         if (count < 0 || count > 65536 || count > end - pos
             || !dec_budget(static_cast<size_t>((count > 0 ? count : 4)) * static_cast<size_t>((esz > 0 ? esz : 1)))) {
             if (count < 0 || count > 65536) {
-                aiml::rt::file_print(stderr, "[ser-ERROR] absurd LIST count=%d idx=%d off=%d esz=%d pos=%d end=%d — aborting decode\n",
+                aiml::rt::err_print("[ser-ERROR] absurd LIST count=%d idx=%d off=%d esz=%d pos=%d end=%d — aborting decode\n",
                         count, idx, n.offset, esz, pos - 4, end);
             }
             g_dec_error = true;
@@ -728,7 +728,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         // Dense format: read count, then decode each key+value into slots 0..count-1.
         int32_t count = r_i32(blob, pos, end);
         if (count < 0 || count > 65536 || count > end - pos) {
-            aiml::rt::file_print(stderr, "[ser-ERROR] absurd MAP count=%d idx=%d off=%d pos=%d end=%d — aborting decode\n",
+            aiml::rt::err_print("[ser-ERROR] absurd MAP count=%d idx=%d off=%d pos=%d end=%d — aborting decode\n",
                     count, idx, n.offset, pos - 4, end);
             g_dec_error = true;
             pos = end;
@@ -893,7 +893,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         // data points directly to the inline SerList struct
         SerList* const list = reinterpret_cast<SerList*>(data);
         if (ser_fre_guard() && (ser_size_bad(list->size) || ser_ptr_bad(list->data))) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt LIST node idx=%d offset=%d size=%ld data=%p elem_size=%d — skipping free\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt LIST node idx=%d offset=%d size=%ld data=%p elem_size=%d — skipping free\n",
                     idx, n.offset, static_cast<long>(list->size), static_cast<void*>(list->data), n.elem_size);
             break;
         }
@@ -920,7 +920,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         // Dense: free heap allocations for entries 0..size-1, then free arrays.
         SerMap* const map = reinterpret_cast<SerMap*>(data);
         if (ser_fre_guard() && (ser_size_bad(map->size) || ser_ptr_bad(map->keys) || ser_ptr_bad(map->values))) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt MAP node idx=%d offset=%d size=%ld keys=%p values=%p — skipping free\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt MAP node idx=%d offset=%d size=%ld keys=%p values=%p — skipping free\n",
                     idx, n.offset, static_cast<long>(map->size), static_cast<void*>(map->keys), static_cast<void*>(map->values));
             break;
         }
@@ -928,7 +928,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             const int32_t ksz = key_stride(n.param1, ns, nn);
             const int32_t vsz = n.elem_size;
             if (g_aiml_ser_debug != 0) {
-                aiml::rt::file_print(stderr, "[ser-DBG] MAP-FREE size=%ld ksz=%d vsz=%d valkind=%d valesz=%d valparam1=%d\n",
+                aiml::rt::err_print("[ser-DBG] MAP-FREE size=%ld ksz=%d vsz=%d valkind=%d valesz=%d valparam1=%d\n",
                         static_cast<long>(map->size), ksz, vsz, static_cast<int>(ns[n.param2].kind),
                         static_cast<int>(ns[n.param2].elem_size), static_cast<int>(ns[n.param2].param1));
             }
@@ -949,7 +949,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         // data points directly to the inline SerBuffer struct
         SerBuffer* const b = reinterpret_cast<SerBuffer*>(data);
         if (ser_fre_guard() && (ser_size_bad(b->size) || ser_ptr_bad(b->data))) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt BUFFER node idx=%d offset=%d size=%ld data=%p — skipping free\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt BUFFER node idx=%d offset=%d size=%ld data=%p — skipping free\n",
                     idx, n.offset, static_cast<long>(b->size), static_cast<void*>(b->data));
             break;
         }
@@ -975,7 +975,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         void* obj = nullptr;
         aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (ser_fre_guard() && ser_ptr_bad(obj)) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt PTR_STRUCT handle node idx=%d offset=%d obj=%p — skipping free\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt PTR_STRUCT handle node idx=%d offset=%d obj=%p — skipping free\n",
                     idx, n.offset, obj);
             break;
         }
@@ -1000,7 +1000,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         void* obj = nullptr;
         aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (ser_fre_guard() && ser_ptr_bad(obj)) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt MODEL handle node idx=%d offset=%d obj=%p — skipping free\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt MODEL handle node idx=%d offset=%d obj=%p — skipping free\n",
                     idx, n.offset, obj);
             break;
         }
@@ -1021,7 +1021,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         void* obj = nullptr;
         aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (ser_fre_guard() && ser_ptr_bad(obj)) {
-            aiml::rt::file_print(stderr, "[SER_FRE_GUARD] corrupt CONTAINER_PTR handle node idx=%d offset=%d kind=%d obj=%p — skipping free\n",
+            aiml::rt::err_print("[SER_FRE_GUARD] corrupt CONTAINER_PTR handle node idx=%d offset=%d kind=%d obj=%p — skipping free\n",
                     idx, n.offset, static_cast<int>(n.kind), obj);
             break;
         }
@@ -1247,71 +1247,71 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
         const AimlTypeNode& n = ns[idx];
         char ind[24]{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } aiml::rt::mem_fill(ind, ' ', ni); ind[ni] = 0;
         switch (n.kind) {
-        case AIML_TD_I8:  { int8_t  v{}; aiml::rt::mem_copy(&v, data, 1); aiml::rt::file_print(stderr, "%si8=%d\n",  ind, static_cast<int>(v)); break; }
-        case AIML_TD_I16: { int16_t v{}; aiml::rt::mem_copy(&v, data, 2); aiml::rt::file_print(stderr, "%si16=%d\n", ind, static_cast<int>(v)); break; }
-        case AIML_TD_I32: { int32_t v{}; aiml::rt::mem_copy(&v, data, 4); aiml::rt::file_print(stderr, "%si32=%d\n", ind, v); break; }
-        case AIML_TD_I64: { int64_t v{}; aiml::rt::mem_copy(&v, data, 8); aiml::rt::file_print(stderr, "%si64=%lld\n", ind, static_cast<long long>(v)); break; }
+        case AIML_TD_I8:  { int8_t  v{}; aiml::rt::mem_copy(&v, data, 1); aiml::rt::err_print("%si8=%d\n",  ind, static_cast<int>(v)); break; }
+        case AIML_TD_I16: { int16_t v{}; aiml::rt::mem_copy(&v, data, 2); aiml::rt::err_print("%si16=%d\n", ind, static_cast<int>(v)); break; }
+        case AIML_TD_I32: { int32_t v{}; aiml::rt::mem_copy(&v, data, 4); aiml::rt::err_print("%si32=%d\n", ind, v); break; }
+        case AIML_TD_I64: { int64_t v{}; aiml::rt::mem_copy(&v, data, 8); aiml::rt::err_print("%si64=%lld\n", ind, static_cast<long long>(v)); break; }
         case AIML_TD_STRING: {
             char* str = nullptr; aiml::rt::mem_copy(&str, data, sizeof(char*));
-            if (str == nullptr) { aiml::rt::file_print(stderr, "%sstr=NULL\n", ind); break; }
+            if (str == nullptr) { aiml::rt::err_print("%sstr=NULL\n", ind); break; }
             uint32_t magic = 0; aiml::rt::mem_copy(&magic, &str[-8], 4);  // AimlStrHeader {u32 magic; u32 refcount}
             if (magic != AIML_DUMP_STR_MAGIC) {
-                aiml::rt::file_print(stderr, "%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
+                aiml::rt::err_print("%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
                         ind, static_cast<const void*>(str), magic);
             }
             else {
                 const size_t l = aiml::rt::str_length(str);
-                aiml::rt::file_print(stderr, "%sstr len=%zu \"%.48s\"%s\n", ind, l, str, l > 48 ? "..." : "");
+                aiml::rt::err_print("%sstr len=%zu \"%.48s\"%s\n", ind, l, str, l > 48 ? "..." : "");
             }
             break;
         }
         case AIML_TD_STRUCT: {
             const int32_t nf = n.param1;
             const int32_t fi = n.param2;
-            aiml::rt::file_print(stderr, "%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
+            aiml::rt::err_print("%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
             for (int32_t i = 0; i < nf; i++) {
                 const AimlTypeNode& f = ns[fi + i];
-                aiml::rt::file_print(stderr, "%s  [%d] off=%d kind=%d: ", ind, i, f.offset, f.kind);
+                aiml::rt::err_print("%s  [%d] off=%d kind=%d: ", ind, i, f.offset, f.kind);
                 dump_walk(&data[f.offset], fi + i, ns, nn, depth + 1);
             }
-            aiml::rt::file_print(stderr, "%s}\n", ind);
+            aiml::rt::err_print("%s}\n", ind);
             break;
         }
         case AIML_TD_LIST: {
             const SerList* const list = reinterpret_cast<const SerList*>(data);
             const int32_t esz = n.elem_size;
-            aiml::rt::file_print(stderr, "%slist count=%d esz=%d [\n", ind, list->size, esz);
+            aiml::rt::err_print("%slist count=%d esz=%d [\n", ind, list->size, esz);
             const int32_t lim = (list->size < 16) ? list->size : 16;
             for (int32_t i = 0; i < lim; i++) {
-                aiml::rt::file_print(stderr, "%s  <%d> ", ind, i);
+                aiml::rt::err_print("%s  <%d> ", ind, i);
                 dump_walk(&static_cast<const uint8_t*>(list->data)[static_cast<size_t>(i) * esz], n.param1, ns, nn, depth + 1);
             }
-            if (list->size > lim) { aiml::rt::file_print(stderr, "%s  ...(%d more)\n", ind, list->size - lim); }
-            aiml::rt::file_print(stderr, "%s]\n", ind);
+            if (list->size > lim) { aiml::rt::err_print("%s  ...(%d more)\n", ind, list->size - lim); }
+            aiml::rt::err_print("%s]\n", ind);
             break;
         }
-        case AIML_TD_MAP:    { const SerMap*    const m = reinterpret_cast<const SerMap*>(data);    aiml::rt::file_print(stderr, "%smap count=%d\n", ind, m->size); break; }
-        case AIML_TD_BUFFER: { const SerBuffer* const b = reinterpret_cast<const SerBuffer*>(data); aiml::rt::file_print(stderr, "%sbuffer size=%d\n", ind, b->size); break; }
-        case AIML_TD_RAWBYTES: aiml::rt::file_print(stderr, "%sraw %d bytes\n", ind, n.param1); break;
+        case AIML_TD_MAP:    { const SerMap*    const m = reinterpret_cast<const SerMap*>(data);    aiml::rt::err_print("%smap count=%d\n", ind, m->size); break; }
+        case AIML_TD_BUFFER: { const SerBuffer* const b = reinterpret_cast<const SerBuffer*>(data); aiml::rt::err_print("%sbuffer size=%d\n", ind, b->size); break; }
+        case AIML_TD_RAWBYTES: aiml::rt::err_print("%sraw %d bytes\n", ind, n.param1); break;
         case AIML_TD_PTR_STRUCT:
         case AIML_TD_MODEL: {
             const void* obj = nullptr; aiml::rt::mem_copy(&obj, data, sizeof(void*));
-            if (obj == nullptr) { aiml::rt::file_print(stderr, "%sptr=NULL\n", ind); break; }
-            aiml::rt::file_print(stderr, "%s%s-> ", ind, n.kind == AIML_TD_MODEL ? "model" : "ptr");
+            if (obj == nullptr) { aiml::rt::err_print("%sptr=NULL\n", ind); break; }
+            aiml::rt::err_print("%s%s-> ", ind, n.kind == AIML_TD_MODEL ? "model" : "ptr");
             dump_walk(static_cast<const uint8_t*>(obj), n.param1, ns, nn, depth + 1);
             break;
         }
-        default: aiml::rt::file_print(stderr, "%skind=%d (unhandled)\n", ind, n.kind); break;
+        default: aiml::rt::err_print("%skind=%d (unhandled)\n", ind, n.kind); break;
         }
     }
 }
 }  // namespace
 
 extern "C" void aiml_ser_dump(const void* obj, const AimlTypeNode* nodes, int32_t n_nodes) {
-    if (obj == nullptr || nodes == nullptr || n_nodes <= 0) { aiml::rt::file_print(stderr, "[dump] (null obj/nodes)\n"); return; }
-    aiml::rt::file_print(stderr, "[dump] ===== BEGIN (n_nodes=%d) =====\n", n_nodes);
+    if (obj == nullptr || nodes == nullptr || n_nodes <= 0) { aiml::rt::err_print("[dump] (null obj/nodes)\n"); return; }
+    aiml::rt::err_print("[dump] ===== BEGIN (n_nodes=%d) =====\n", n_nodes);
     dump_walk(static_cast<const uint8_t*>(obj), 0, nodes, n_nodes, 0);
-    aiml::rt::file_print(stderr, "[dump] ===== END =====\n");
+    aiml::rt::err_print("[dump] ===== END =====\n");
 }
 
 extern "C" char* aiml_ser_encode(const void*         obj,
@@ -1367,7 +1367,7 @@ extern "C" void aiml_ser_deep_copy(void*               dst,
     char* const blob = aiml_ser_encode(src, nodes, n_nodes);
     if (blob == nullptr) { return; }
     if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {   // a blob encoded just now must decode
-        aiml::rt::file_print(stderr, "[ser] deep_copy: decoding the copy failed\n");
+        aiml::rt::err_print("[ser] deep_copy: decoding the copy failed\n");
     }
     aiml::rt::mem_release(blob);
 }
@@ -1389,7 +1389,7 @@ extern "C" void aiml_ser_deep_copy_replace(void*               dst,
     aiml_ser_free_decoded(dst, nodes, n_nodes);   // release dst's PREVIOUS heap (null-safe on zero-init)
     // Decode the captured src into the now-cleared dst; a blob encoded just now must decode.
     if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {
-        aiml::rt::file_print(stderr, "[ser] deep_copy_replace: decoding the copy failed\n");
+        aiml::rt::err_print("[ser] deep_copy_replace: decoding the copy failed\n");
     }
     aiml::rt::mem_release(blob);
 }
@@ -1842,7 +1842,7 @@ extern "C" int32_t aiml_ser_decode(const char*         blob,
                                | (static_cast<uint32_t>(b[10]) << 16) | (static_cast<uint32_t>(b[11]) << 24);
             const uint32_t exp_fp = aiml_ser_schema_fp(nodes, n_nodes);
             if (stored_fp != exp_fp) {
-                aiml::rt::file_print(stderr, "[ser-FATAL] SerializationFormatException: incompatible KV "
+                aiml::rt::err_print("[ser-FATAL] SerializationFormatException: incompatible KV "
                         "blob (schema fp stored=0x%08x expected=0x%08x, n_nodes=%d) — data "
                         "was written by a different struct layout (stale after a model "
                         "change); wipe + reseed this KV.\n", stored_fp, exp_fp, n_nodes);

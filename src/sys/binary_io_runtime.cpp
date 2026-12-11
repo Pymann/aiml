@@ -212,7 +212,7 @@ extern "C" AimlBinBuffer* aiml_io_read_at(void* f, int64_t offset, int32_t n) {
         if ((saved >= 0) && (aiml::rt::file_seek(fp, static_cast<long>(offset), SEEK_SET) == 0)) {
             const size_t got = aiml::rt::file_read(b->data, 1, static_cast<size_t>(n), fp);
             if (aiml::rt::file_seek(fp, static_cast<long>(saved), SEEK_SET) != 0) {
-                aiml::rt::file_print(stderr, "[io] read_at: the file position could not be restored\n");
+                aiml::rt::err_print("[io] read_at: the file position could not be restored\n");
             }
             b->size      = static_cast<int32_t>(got);
             b->write_idx = static_cast<int32_t>(got);

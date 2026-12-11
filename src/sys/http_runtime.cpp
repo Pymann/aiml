@@ -315,7 +315,7 @@ extern "C" char*    aiml_url_cred_pass(const AimlUrlCredential* c) { return c !=
 namespace {
 static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
     char port_str[16]{};
-    aiml::rt::text_format(port_str, sizeof(port_str), "%d", port);
+    aiml::rt::text_write(port_str, sizeof(port_str), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res{};
     hints.ai_family   = AF_UNSPEC;
@@ -1522,7 +1522,7 @@ static void send_response(AimlHttpResponse* resp) {
         if (!file_body.empty()) { body_size = file_body.size(); }
 
         char cl[32]{};
-        aiml::rt::text_format(cl, sizeof(cl), "%zu", body_size);
+        aiml::rt::text_write(cl, sizeof(cl), "%zu", body_size);
         aiml_http_map_put(resp->headers, "content-length", cl);
         // The server closes every connection after one response (no keep-alive);
         // say so, or HTTP/1.1 clients (Go's net/http) send the next request on
@@ -1584,7 +1584,7 @@ extern "C" void aiml_http_resp_set_body_file(void* resp_ptr, const char* file_pa
 // One chunk of a chunked response: size line, data, CRLF; stops at the first failed send.
 namespace {
 static void send_chunk(const AimlHttpResponse* r, const char* data, size_t len) {
-    char sz[16]{}; aiml::rt::text_format(sz, sizeof(sz), "%zx\r\n", len);
+    char sz[16]{}; aiml::rt::text_write(sz, sizeof(sz), "%zx\r\n", len);
     if (!(send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(aiml::rt::str_length(sz))) < 0)) {
         if (!(send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0)) {
             static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
@@ -1891,7 +1891,7 @@ static void serve_file(AimlHttpResponse* resp,
     // browsers also use it for If-None-Match / If-Modified-Since revalidation.
     {
         char etag[80]{};
-        aiml::rt::text_format(etag, sizeof(etag), "\"%llx-%llx\"",
+        aiml::rt::text_write(etag, sizeof(etag), "\"%llx-%llx\"",
                  static_cast<unsigned long long>(st.st_size),
                  static_cast<unsigned long long>(st.st_mtime));
         aiml_http_map_put(resp->headers, "etag", etag);
@@ -1909,7 +1909,7 @@ static void serve_file(AimlHttpResponse* resp,
     }
     if (route.fs_cache_max_age > 0) {
         char cache_val[64]{};
-        aiml::rt::text_format(cache_val, sizeof(cache_val),
+        aiml::rt::text_write(cache_val, sizeof(cache_val),
                  "max-age=%d", route.fs_cache_max_age);
         aiml_http_map_put(resp->headers, "cache-control", cache_val);
     } else {
@@ -1966,19 +1966,19 @@ static void serve_file(AimlHttpResponse* resp,
 
     if (unsatisfiable) {
         resp->status = 416;
-        char cr[64]{}; aiml::rt::text_format(cr, sizeof(cr), "bytes */%zu", total);
+        char cr[64]{}; aiml::rt::text_write(cr, sizeof(cr), "bytes */%zu", total);
         aiml_http_map_put(resp->headers, "content-range", cr);
         aiml_http_map_put(resp->headers, "content-length", "0");
     } else {
         resp->status = is_range ? 206 : 200;
         if (is_range) {
             char cr[96]{};
-            aiml::rt::text_format(cr, sizeof(cr), "bytes %zu-%zu/%zu",
+            aiml::rt::text_write(cr, sizeof(cr), "bytes %zu-%zu/%zu",
                      range_start, range_end, total);
             aiml_http_map_put(resp->headers, "content-range", cr);
         }
         const size_t body_len = is_range ? (range_end - range_start + 1) : total;
-        aiml::rt::text_format(cl_buf, sizeof(cl_buf), "%zu", body_len);
+        aiml::rt::text_write(cl_buf, sizeof(cl_buf), "%zu", body_len);
         aiml_http_map_put(resp->headers, "content-length", cl_buf);
     }
 
@@ -2023,7 +2023,7 @@ static void serve_file(AimlHttpResponse* resp,
                 if (n < 0) {
                     if (aiml::rt::last_error() == EINTR || aiml::rt::last_error() == EAGAIN) { continue; }
                     // EPIPE / ECONNRESET / etc. — peer closed mid-stream.
-                    aiml::rt::file_print(stderr,
+                    aiml::rt::err_print(
                         "[http] serve_file: sendfile aborted at %zu/%zu "
                         "errno=%d (%s) path=%s\n",
                         body_len - remaining, body_len, aiml::rt::last_error(), strerror(aiml::rt::last_error()),
@@ -2031,7 +2031,7 @@ static void serve_file(AimlHttpResponse* resp,
                     break;
                 }
                 if (n == 0) {
-                    aiml::rt::file_print(stderr,
+                    aiml::rt::err_print(
                         "[http] serve_file: sendfile returned 0 at %zu/%zu "
                         "path=%s\n", body_len - remaining, body_len,
                         file_path.c_str());
@@ -2382,7 +2382,7 @@ static void* accept_loop(void* arg) {
         if (!rate_allow(srv, peer_ip)) {
             if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 429, "Too Many Requests"); }
             static_cast<void>(::close(cfd));
-            aiml::rt::file_print(stderr, "[http] rate-limit: rejected %s (>%d/%ds)\n",
+            aiml::rt::err_print("[http] rate-limit: rejected %s (>%d/%ds)\n",
                     peer_ip.c_str(), srv->rate_max, srv->rate_window_secs);
             continue;
         }
@@ -2391,7 +2391,7 @@ static void* accept_loop(void* arg) {
             srv->active_conns.load(std::memory_order_relaxed) >= srv->max_conns) {
             if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 503, "Service Unavailable"); }
             static_cast<void>(::close(cfd));
-            aiml::rt::file_print(stderr, "[http] conn-cap: rejected %s (active=%d max=%d)\n",
+            aiml::rt::err_print("[http] conn-cap: rejected %s (active=%d max=%d)\n",
                     peer_ip.c_str(),
                     srv->active_conns.load(std::memory_order_relaxed), srv->max_conns);
             continue;
@@ -2438,7 +2438,7 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
         }
     }
     if (fd < 0) {
-        char ps[16]{}; aiml::rt::text_format(ps, sizeof(ps), "%d", port);
+        char ps[16]{}; aiml::rt::text_write(ps, sizeof(ps), "%d", port);
         struct addrinfo hints{};
         struct addrinfo *res = nullptr;
         hints.ai_family   = AF_UNSPEC;

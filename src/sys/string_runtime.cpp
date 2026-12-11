@@ -45,7 +45,7 @@ static inline bool aiml_trace_fre() {
 }  // namespace
 extern "C" void aiml_trace_fre_log(const char* tag, void* h, int32_t rc) {
     if (aiml_trace_fre() && h != nullptr) {
-        aiml::rt::file_print(stderr, "[FRE] %-10s h=%p rc=%d\n", tag, h, rc);
+        aiml::rt::err_print("[FRE] %-10s h=%p rc=%d\n", tag, h, rc);
     }
 }
 
@@ -332,7 +332,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
         // No other case.
     }
     if (lst->data != nullptr && aiml_trace_fre()) {
-        aiml::rt::file_print(stderr, "[FRE] %-10s h=%p rc=%d  (elemKind=%d size=%d)\n", "LDATA", lst->data, elemKind, elemKind, lst->size);
+        aiml::rt::err_print("[FRE] %-10s h=%p rc=%d  (elemKind=%d size=%d)\n", "LDATA", lst->data, elemKind, elemKind, lst->size);
     }
     aiml::rt::mem_release(lst->data);
     lst->data = nullptr;
@@ -757,7 +757,7 @@ extern "C" void aiml_list_push_str_copy(void* list_ptr, const char* s, size_t le
 // spec/10: the message of an IndexOutOfBoundsException ("index 5 of 1"), managed.
 extern "C" char* aiml_index_message(int32_t index, int32_t len) {
     char buf[64]{};
-    aiml::rt::text_format(buf, sizeof(buf), "index %d of %d", index, len);
+    aiml::rt::text_write(buf, sizeof(buf), "index %d of %d", index, len);
     return aiml_str_dup(buf);
 }
 
@@ -834,7 +834,7 @@ extern "C" char* aiml_sys_format_fixed(float64_t value, int32_t decimals) {
     // a huge magnitude needs more room than the stack buffer
     char* const big = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(n) + 1));
     if (big == nullptr) { return aiml_str_dup(""); }
-    aiml::rt::text_format(big, static_cast<size_t>(n) + 1, "%.*f", static_cast<int>(decimals), value);
+    aiml::rt::text_write(big, static_cast<size_t>(n) + 1, "%.*f", static_cast<int>(decimals), value);
     char* const out = aiml_str_dup(big);
     aiml::rt::mem_release(big);
     return out;

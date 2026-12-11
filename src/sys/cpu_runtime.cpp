@@ -49,14 +49,14 @@ int32_t read_physical(int32_t logical) {
         char path[160]{};
         intptr_t pkg = 0;
         intptr_t core = -1;
-        aiml::rt::text_format(path, sizeof(path),
+        aiml::rt::text_write(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
         FILE* f = aiml::rt::file_open(path, "r");
         if (f == nullptr) { continue; }                      // CPU does not exist (or no sysfs)
         if (aiml::rt::file_scan(f, "%ld", &core) != 1) { core = -1; }
         static_cast<void>(aiml::rt::file_close(f));
         if (core < 0) { continue; }
-        aiml::rt::text_format(path, sizeof(path),
+        aiml::rt::text_write(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
         f = aiml::rt::file_open(path, "r");
         if (f != nullptr) {

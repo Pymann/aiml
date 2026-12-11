@@ -15,7 +15,7 @@
 #include <cstdlib>
 
 [[noreturn]] inline void aiml_alloc_failed(std::size_t bytes) {
-    aiml::rt::file_print(stderr, "[aiml] FATAL: out of memory (%zu bytes)\n", bytes);
+    aiml::rt::err_print("[aiml] FATAL: out of memory (%zu bytes)\n", bytes);
     std::abort();
 }
 

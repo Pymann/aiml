@@ -65,7 +65,7 @@ void aiml_sys_mem_limit(int64_t bytes) {
         // Remove limit — restore to original hard limit
         struct rlimit cur;
         if (getrlimit(RLIMIT_AS, &cur) != 0) {
-            aiml::rt::file_print(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            aiml::rt::err_print("[AIML] Warning: sys.mem_limit could not read the current limit\n");
             return;
         }
         rl.rlim_cur = cur.rlim_max;
@@ -74,16 +74,16 @@ void aiml_sys_mem_limit(int64_t bytes) {
         // Set soft limit only — keeps hard limit unchanged so we can restore later
         struct rlimit cur;
         if (getrlimit(RLIMIT_AS, &cur) != 0) {
-            aiml::rt::file_print(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            aiml::rt::err_print("[AIML] Warning: sys.mem_limit could not read the current limit\n");
             return;
         }
         rl.rlim_cur = static_cast<rlim_t>(bytes);
         rl.rlim_max = cur.rlim_max;  // preserve original hard limit
     }
     if (setrlimit(RLIMIT_AS, &rl) != 0) {
-        aiml::rt::file_print(stderr, "[AIML] Warning: sys.mem_limit failed to set limit\n");
+        aiml::rt::err_print("[AIML] Warning: sys.mem_limit failed to set limit\n");
     } else if (bytes > 0) {
-        aiml::rt::file_print(stderr, "[AIML] Memory limit set: %ld MB\n",
+        aiml::rt::err_print("[AIML] Memory limit set: %ld MB\n",
                 static_cast<long>((bytes / (1024 * 1024))));
     } else {
         // No other case.

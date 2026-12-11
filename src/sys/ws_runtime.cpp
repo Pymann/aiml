@@ -481,8 +481,8 @@ static AimlWs* to_ws(void* p) { return static_cast<AimlWs*>(p); }
 // peer_disconnected reason (spec/44_5 §8: no silent abort).
 static void ws_err(AimlWs* ws, const char* what, int32_t err) {
     if (ws != nullptr) {
-        if (err != 0) { aiml::rt::text_format(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
-        else     { aiml::rt::text_format(ws->last_err, sizeof(ws->last_err), "%s", what); }
+        if (err != 0) { aiml::rt::text_write(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
+        else     { aiml::rt::text_write(ws->last_err, sizeof(ws->last_err), "%s", what); }
     }
 }
 }  // namespace
@@ -627,7 +627,7 @@ static int32_t ws_client_handshake(AimlWs* ws, const char* host, int32_t port, c
     ws_gen_key(key);
 
     char req[1024]{};
-    aiml::rt::text_format(req, sizeof(req),
+    aiml::rt::text_write(req, sizeof(req),
         "GET %s HTTP/1.1\r\n"
         "Host: %s:%d\r\n"
         "Upgrade: websocket\r\n"
@@ -1011,7 +1011,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
  */
 static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 5000) {
     char ps[16]{};
-    aiml::rt::text_format(ps, sizeof(ps), "%d", port);
+    aiml::rt::text_write(ps, sizeof(ps), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
@@ -1080,7 +1080,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
     }
 
     char ps[16]{};
-    aiml::rt::text_format(ps, sizeof(ps), "%d", port);
+    aiml::rt::text_write(ps, sizeof(ps), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
@@ -1158,7 +1158,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
     if (wss_ca != nullptr && *wss_ca != 0 && SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr) != 1) {
-        aiml::rt::file_print(stderr, "[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
+        aiml::rt::err_print("[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
         SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
@@ -1167,7 +1167,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     const bool insecure = ws_client_insecure();
     if (insecure) {
         SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, nullptr);
-        aiml::rt::file_print(stderr, "[wss] WARNING: TLS certificate verification DISABLED (AIML_WSS_INSECURE=1)\n");
+        aiml::rt::err_print("[wss] WARNING: TLS certificate verification DISABLED (AIML_WSS_INSECURE=1)\n");
     } else {
         SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
     }
