@@ -13,6 +13,7 @@
 // REST API — any method, "Name: value" header lines, a text body; the body
 // comes back whatever the status, the status from fetch_status().
 #include "fetch_runtime.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "string_runtime.h"   // aiml_str_dup — refcounted result
 #include <cstdlib>
 #include <cstring>
@@ -33,7 +34,7 @@ extern "C" int32_t aiml_fetch_status(void) { return g_fetch_status; }
 namespace {
 static std::string fetch_upper(const char* method) {
     std::string m = (method != nullptr && *method != 0) ? method : "GET";
-    for (auto& ch : m) { ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); }
+    for (auto& ch : m) { ch = static_cast<char>(aiml::ascii_toupper(static_cast<unsigned char>(ch))); }
     return m;
 }
 

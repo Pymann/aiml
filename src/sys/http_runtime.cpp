@@ -1,4 +1,5 @@
 #include "http_runtime.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include <sys/socket.h>
 #include <sys/sendfile.h>
 #include <sys/stat.h>
@@ -45,7 +46,7 @@ static char* xstrdup(const char* s) { return s != nullptr ? strdup(s) : nullptr;
 
 static std::string str_tolower(const std::string& s) {
     std::string r = s;
-    std::transform(r.begin(), r.end(), r.begin(), &::tolower);
+    std::transform(r.begin(), r.end(), r.begin(), &aiml::ascii_tolower);
     return r;
 }
 

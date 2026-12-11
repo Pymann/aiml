@@ -1,5 +1,6 @@
 // venv.cpp — see venv.h (spec/68).
 #include "../sys/untar_runtime.h"
+#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../sys/sha256.h"
 #include "../sys/http_runtime.h"
 #include "venv.h"
@@ -235,7 +236,7 @@ bool allHex(const std::string& s) {
     bool ret_val{};
     bool ret_found = false;
     for (char c : s) {
-        if (std::isxdigit(static_cast<unsigned char>(c)) == 0) { ret_val = false; ret_found = true; break; }
+        if (aiml::ascii_isxdigit(static_cast<unsigned char>(c)) == 0) { ret_val = false; ret_found = true; break; }
     }
     if (!ret_found) {
         ret_val = !s.empty();
@@ -1423,11 +1424,11 @@ bool assetPackageName(const std::string& s) { return !s.empty() && s[0] >= 'a' &
 bool assetVersion(const std::string& s) {
     bool ret_val{};
     bool ret_found = false;
-    if (s.empty() || std::isalnum(static_cast<unsigned char>(s[0])) == 0) {
+    if (s.empty() || aiml::ascii_isalnum(static_cast<unsigned char>(s[0])) == 0) {
         ret_val = false;
     } else {
         for (char c : s) {
-            if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '.' && c != '+' && c != '_' && c != '-') {
+            if (aiml::ascii_isalnum(static_cast<unsigned char>(c)) == 0 && c != '.' && c != '+' && c != '_' && c != '-') {
                 ret_val = false;
                 ret_found = true;
                 break;
@@ -1486,7 +1487,7 @@ void checkAssetTree(const fs::path& tree, bool inArchive, AssetIndex& index,
         std::string stem = leaf.substr(0, dot);
         std::string ext = leaf.substr(dot + 1);
         const AIML::AssetKind kind = AIML::AssetScanner::classify(leaf);
-        const bool lowerExt = std::none_of(ext.begin(), ext.end(), [](char c) { return std::isupper(static_cast<unsigned char>(c)); });
+        const bool lowerExt = std::none_of(ext.begin(), ext.end(), [](char c) { return aiml::ascii_isupper(static_cast<unsigned char>(c)); });
         if (kind == AIML::AssetKind::Unknown) {
             problems.push_back(rel + ": '." + ext + "' is no asset kind of spec/44_7 (F68-124)");
             continue;
@@ -1814,7 +1815,7 @@ std::string firstLine(const fs::path& file) {
     std::string line;
     std::string ret_val = "";
     if (in && std::getline(in, line)) {
-        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
+        while (!line.empty() && aiml::ascii_isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
         ret_val = std::move(line);
     }
     return ret_val;
@@ -2155,8 +2156,8 @@ int32_t cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::v
         tags.push_back(version);
     }
     for (const std::string& t : tags) {
-        bool ok = !t.empty() && t.size() <= 128 && (std::isalnum(static_cast<unsigned char>(t[0])) != 0 || t[0] == '_');
-        for (char ch : t) { ok = ok && (std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_' || ch == '.' || ch == '-'); }
+        bool ok = !t.empty() && t.size() <= 128 && (aiml::ascii_isalnum(static_cast<unsigned char>(t[0])) != 0 || t[0] == '_');
+        for (char ch : t) { ok = ok && (aiml::ascii_isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_' || ch == '.' || ch == '-'); }
         if (!ok) { return fail("'" + t + "' is no OCI tag ([A-Za-z0-9_][A-Za-z0-9._-]{0,127})"); }
     }
     const std::string repo = repoArg.empty() ? "aiml" : repoArg;

@@ -1,4 +1,5 @@
 #include "../sys/float_types.h"
+#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "collection_vocab.h"
 #include "clearance_builtins.h"
 #include "clearance_exports.h"
@@ -5622,9 +5623,9 @@ IRValue* Compiler::visitSysArgDumpCall(CallExpr* call) {
         // on it plays no part, like on `positional`.
         if (!fmem.alias.empty() && fname != "positional" && fname != "given") {
             const std::string& al = fmem.alias;
-            bool usable = !al.empty() && (std::isalpha(static_cast<unsigned char>(al[0])) != 0 || al[0] == '_');
+            bool usable = !al.empty() && (aiml::ascii_isalpha(static_cast<unsigned char>(al[0])) != 0 || al[0] == '_');
             for (char ch : al) {
-                if (!(std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_' || ch == '-')) { usable = false; }
+                if (!(aiml::ascii_isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_' || ch == '-')) { usable = false; }
             }
             // `given` is reserved for the same reason as `positional` (F23-64): the runtime
             // finds that collector by its real name and `--given` is not a flag, so an alias

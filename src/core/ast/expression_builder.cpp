@@ -1,4 +1,5 @@
 #include "../../../logger.h"
+#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../ast_builder.h"
 #include <fstream>
 #include "expression_builder.h"
@@ -162,7 +163,7 @@ bool ExpressionBuilder::OnScalar(const std::string& value, const std::string& ta
         else if (value == "null") {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>("null", "null"));
         }
-        else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) != 0
+        else if (value == "true" || value == "false" || aiml::ascii_isdigit(static_cast<unsigned char>(value[0])) != 0
                  || (!value.empty() && value[0] == '-')) {
             pendingListLiteral->elements.push_back(std::make_unique<LiteralExpr>(value, "unknown"));
         }
@@ -177,7 +178,7 @@ bool ExpressionBuilder::OnScalar(const std::string& value, const std::string& ta
             else { args.push_back(std::make_unique<LiteralExpr>(value, "string")); }
         } else if (value == "null") {
             args.push_back(std::make_unique<LiteralExpr>("null", "null"));
-        } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
+        } else if (value == "true" || value == "false" || aiml::ascii_isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
              args.push_back(std::make_unique<LiteralExpr>(value, "unknown"));
         } else {
              args.push_back(std::make_unique<VariableExpr>(value));

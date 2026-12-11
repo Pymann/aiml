@@ -1,4 +1,5 @@
 #include "unaligned_load.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "float_types.h"
 #include "db_runtime.h"
 #include "string_runtime.h"
@@ -3631,7 +3632,7 @@ std::string idx_normalize(const std::string& v, const std::string& mode) {
         ret_val = v;
     } else {
         std::string r = v;
-        for (char& c : r) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+        for (char& c : r) { c = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(c))); }
         ret_val = std::move(r);
     }
     return ret_val;

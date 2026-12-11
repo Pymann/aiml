@@ -11,6 +11,7 @@
 // check F62-7 demands (F62-110) — without a second check pass that
 // could disagree with the first.
 #include "pipeline_expand.h"
+#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "yaml_dump.h"
 #include "../../logger.h"
 
@@ -334,11 +335,11 @@ bool envNameOk(const std::string& env) {
     if (env.empty()) {
         ret_val = false;
     } else {
-        if (!(std::isupper(static_cast<unsigned char>(env[0])) != 0 || env[0] == '_')) {
+        if (!(aiml::ascii_isupper(static_cast<unsigned char>(env[0])) != 0 || env[0] == '_')) {
             ret_val = false;
         } else {
             for (char ch : env) {
-                if (!(std::isupper(static_cast<unsigned char>(ch)) != 0 || std::isdigit(static_cast<unsigned char>(ch)) != 0 || ch == '_')) {
+                if (!(aiml::ascii_isupper(static_cast<unsigned char>(ch)) != 0 || aiml::ascii_isdigit(static_cast<unsigned char>(ch)) != 0 || ch == '_')) {
                     ret_val = false;
                     ret_found = true;
                     break;
@@ -585,11 +586,11 @@ bool isIdent(const std::string& name) {
     if (name.empty()) {
         ret_val = false;
     } else {
-        if (!(isalpha(static_cast<unsigned char>(name[0])) != 0 || name[0] == '_')) {
+        if (!(aiml::ascii_isalpha(static_cast<unsigned char>(name[0])) != 0 || name[0] == '_')) {
             ret_val = false;
         } else {
             for (char ch : name) {
-                if (!(isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_')) { ret_val = false; ret_found = true; break; }
+                if (!(aiml::ascii_isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_')) { ret_val = false; ret_found = true; break; }
             }
             if (!ret_found) {
                 ret_val = true;
@@ -698,9 +699,9 @@ bool expandPipelineDeclarations(const std::string& text, const std::string& wher
         if (!isIdent(fname)) {
             std::string safe;
             for (char ch : fname) {
-                safe += (isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_') ? ch : '_';
+                safe += (aiml::ascii_isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_') ? ch : '_';
             }
-            if (safe.empty() || !(isalpha(static_cast<unsigned char>(safe[0])) != 0 || safe[0] == '_')) {
+            if (safe.empty() || !(aiml::ascii_isalpha(static_cast<unsigned char>(safe[0])) != 0 || safe[0] == '_')) {
                 safe = "pl_" + safe;
             }
             fname = safe;

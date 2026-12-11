@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "prefab_meta.h"
 #include "clearance.h"
 #include <llvm/IR/LLVMContext.h>
@@ -626,13 +627,13 @@ namespace AIML {
             const char c = t[i];
             if (c == '<') {
                 size_t b = i;
-                while (b > 0 && (std::isalnum(static_cast<unsigned char>(t[b - 1])) != 0 || t[b - 1] == '_')) { --b; }
+                while (b > 0 && (aiml::ascii_isalnum(static_cast<unsigned char>(t[b - 1])) != 0 || t[b - 1] == '_')) { --b; }
                 open.push_back(t.substr(b, i - b));
             } else if (c == '>') {
                 if (!open.empty()) { open.pop_back(); }
             } else if (!open.empty() && t.compare(i, 3, "any") == 0
-                       && (i == 0 || !(std::isalnum(static_cast<unsigned char>(t[i - 1])) != 0 || t[i - 1] == '_'))
-                       && (i + 3 >= t.size() || !(std::isalnum(static_cast<unsigned char>(t[i + 3])) != 0 || t[i + 3] == '_'))) {
+                       && (i == 0 || !(aiml::ascii_isalnum(static_cast<unsigned char>(t[i - 1])) != 0 || t[i - 1] == '_'))
+                       && (i + 3 >= t.size() || !(aiml::ascii_isalnum(static_cast<unsigned char>(t[i + 3])) != 0 || t[i + 3] == '_'))) {
                 for (const char* k : kContainers) { if (open.back() == k) { return open.back(); } }
             } else {
                 // No other case.
@@ -1404,7 +1405,7 @@ namespace AIML {
             std::string sizeStr = typeName.substr(hyphenPos + 1);
             
             // Check if sizeStr is numeric
-            if (!sizeStr.empty() && std::all_of(sizeStr.begin(), sizeStr.end(), &::isdigit)) {
+            if (!sizeStr.empty() && std::all_of(sizeStr.begin(), sizeStr.end(), &aiml::ascii_isdigit)) {
                 llvm::Type* const baseType = getLLVMType(baseTypeStr);
                 const uint64_t size = std::stoull(sizeStr);
                 

@@ -20,6 +20,7 @@
 #endif
 
 #include "unaligned_load.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "float_types.h"
 #include "vocab_runtime.h"
 #include "input_runtime.h"
@@ -749,7 +750,7 @@ static std::string derive_label_from_name(const std::string& n) {
     bool cap = true;
     for (char c : n) {
         if (c == '_') { out += ' '; cap = true; }
-        else if (cap) { out += static_cast<char>(toupper(static_cast<unsigned char>(c))); cap = false; }
+        else if (cap) { out += static_cast<char>(aiml::ascii_toupper(static_cast<unsigned char>(c))); cap = false; }
         else          { out += c; }
     }
     return out;

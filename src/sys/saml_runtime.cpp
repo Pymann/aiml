@@ -20,6 +20,7 @@
 //     ECDSA).  SHA-1 and XSLT are rejected.
 //   * Encrypted assertions are not supported and rejected explicitly.
 #include "string_runtime.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "identity_runtime.h"
 
 #define XMLSEC_NO_SIZE_T 1
@@ -236,7 +237,7 @@ long long parse_time(const std::string& s) {
     t.tm_hour = h; t.tm_min = m; t.tm_sec = sec;
     long long epoch = static_cast<long long>(timegm(&t));
     size_t p = 19;
-    if (p < s.size() && s[p] == '.') { ++p; while (p < s.size() && isdigit(static_cast<unsigned char>(s[p])) != 0) { ++p; } }
+    if (p < s.size() && s[p] == '.') { ++p; while (p < s.size() && aiml::ascii_isdigit(static_cast<unsigned char>(s[p])) != 0) { ++p; } }
     if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
         int32_t oh = 0;
         int32_t om = 0;
@@ -295,7 +296,7 @@ std::string url_encode(const std::string& s) {
     static const char hex[] = "0123456789ABCDEF";
     std::string out;
     for (unsigned char c : s) {
-        if (isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') { out += static_cast<char>(c); }
+        if (aiml::ascii_isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') { out += static_cast<char>(c); }
         else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
     }
     return out;
