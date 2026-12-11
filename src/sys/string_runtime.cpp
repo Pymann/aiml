@@ -6,6 +6,7 @@
 #include "log_runtime.h"        // AIML_MODEL_TRACE diagnostic ring (no-op when disabled)
 #include "checked_alloc.h"     // aiml_xrealloc / aiml_alloc_failed for aiml_list_push_str_copy
 #include "collection_runtime.h"
+#include "ser_runtime.h"        // aiml_ser_free_decoded, aiml_ser_retain
 #include <cstring>
 #include <cstdlib>
 #include <cctype>
@@ -241,8 +242,6 @@ extern "C" char* aiml_str_take_local(char** src) {
 // no incref/copy — see list_impl.cpp), so exactly one free per element balances the
 // original alloc.  Idempotent: nulls the struct so a double-drop (should not happen
 // given move-detection) is a no-op, not a crash.
-extern "C" void aiml_ser_free_decoded(void* obj, void* nodes, int32_t node_count);
-extern "C" void aiml_ser_retain(void* obj, const void* nodes, int32_t n_nodes);
 // spec/61 §5.5: release one owning interface fat pointer {obj, vtable}. The vtable's trailing slot
 // (index = interface method count) is the concrete class's __free_ (fields + shell); without a
 // vtable / method count the shell is freed shallow.
@@ -283,7 +282,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
     } else if (elemKind == 2 && serNodes != nullptr && elemSize > 0) {
         char* const base = reinterpret_cast<char*>(lst->data);
         for (int32_t i = 0; i < lst->size; ++i) {
-            aiml_ser_free_decoded(&base[static_cast<int64_t>(i) * elemSize], serNodes, serNodesCount);
+            aiml_ser_free_decoded(&base[static_cast<int64_t>(i) * elemSize], static_cast<const AimlTypeNode*>(serNodes), serNodesCount);
         }
     } else if (elemKind == 3 && serNodes != nullptr) {
         // AIML v2 P3: elements are %M* references — decref each (order-independent, frees at 0).
@@ -299,7 +298,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
         char** const elems = reinterpret_cast<char**>(lst->data);
         for (int32_t i = 0; i < lst->size; ++i) {
             if (elems[i] != nullptr) {
-                if (serNodes != nullptr) { aiml_ser_free_decoded(elems[i], serNodes, serNodesCount); }
+                if (serNodes != nullptr) { aiml_ser_free_decoded(elems[i], static_cast<const AimlTypeNode*>(serNodes), serNodesCount); }
                 free(elems[i]);
             }
         }
@@ -310,7 +309,7 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
         // elemSize is the pointer stride; the descriptor root reads the handle at the slot address.
         char* const base = reinterpret_cast<char*>(lst->data);
         for (int32_t i = 0; i < lst->size; ++i) {
-            aiml_ser_free_decoded(&base[static_cast<int64_t>(i) * elemSize], serNodes, serNodesCount);
+            aiml_ser_free_decoded(&base[static_cast<int64_t>(i) * elemSize], static_cast<const AimlTypeNode*>(serNodes), serNodesCount);
         }
     } else if (elemKind == 7) {
         // spec/23 §5.5: list<process> elements are owned process handles.
@@ -354,10 +353,10 @@ static void free_list_elem_at(char* slot, int32_t elemKind, int64_t /*elemSize*/
         case 1: { char* const s = aiml::load_unaligned<char*>(slot); if (s != nullptr) { aiml_str_decref(s); } break; }
         case 3: { char* const m = aiml::load_unaligned<char*>(slot); if (m != nullptr) { aiml_model_decref(m, serNodes, serNodesCount); } break; }
         case 4: { char* const box = aiml::load_unaligned<char*>(slot);
-                  if (box != nullptr) { if (serNodes != nullptr) { aiml_ser_free_decoded(box, serNodes, serNodesCount); } free(box); } break; }
-        case 5: { if (serNodes != nullptr) { aiml_ser_free_decoded(slot, serNodes, serNodesCount); } break; }  // nested handle (slot-rooted)
+                  if (box != nullptr) { if (serNodes != nullptr) { aiml_ser_free_decoded(box, static_cast<const AimlTypeNode*>(serNodes), serNodesCount); } free(box); } break; }
+        case 5: { if (serNodes != nullptr) { aiml_ser_free_decoded(slot, static_cast<const AimlTypeNode*>(serNodes), serNodesCount); } break; }  // nested handle (slot-rooted)
         case 6: { aiml_free_iface_elem(slot, serNodesCount); break; }                          // iface fat pointer
-        case 2: { if (serNodes != nullptr) { aiml_ser_free_decoded(slot, serNodes, serNodesCount); } break; }
+        case 2: { if (serNodes != nullptr) { aiml_ser_free_decoded(slot, static_cast<const AimlTypeNode*>(serNodes), serNodesCount); } break; }
         case 7: { release_process_elem(aiml::load_unaligned<void*>(slot)); break; }
         default: break;  // elemKind 0: scalar/POD, nothing to free
     }
@@ -473,7 +472,7 @@ extern "C" void aiml_list_retain_elems(void* list, int64_t elemSize, const void*
     if (list == nullptr || nodes == nullptr) { return; }
     AimlListRaw* const l = static_cast<AimlListRaw*>(list);
     char* const base = reinterpret_cast<char*>(l->data);
-    for (int32_t i = 0; base != nullptr && i < l->size; ++i) { aiml_ser_retain(&base[static_cast<int64_t>(i) * elemSize], nodes, n_nodes); }
+    for (int32_t i = 0; base != nullptr && i < l->size; ++i) { aiml_ser_retain(&base[static_cast<int64_t>(i) * elemSize], static_cast<const AimlTypeNode*>(nodes), n_nodes); }
 }
 
 // ── spec/61 §5 Option B (memV3): buffer as a refcounted HANDLE ────────────────
@@ -550,11 +549,11 @@ extern "C" void aiml_map_free(void* map_ptr, int32_t keyKind, int64_t keyStride,
                 char* const v = aiml::load_unaligned<char*>(&valBase[static_cast<int64_t>(i) * valStride]);
                 if (v != nullptr) { aiml_str_decref(v); }
             } else if (valKind == 2 && valBase != nullptr && valNodes != nullptr) {
-                aiml_ser_free_decoded(&valBase[static_cast<int64_t>(i) * valStride], valNodes, valNodesCount);
+                aiml_ser_free_decoded(&valBase[static_cast<int64_t>(i) * valStride], static_cast<const AimlTypeNode*>(valNodes), valNodesCount);
             } else if (valKind == 5 && valBase != nullptr) {
                 // spec/61 §6.1: owning ptr<T> box value → free fields (if any) + shell
                 void* const v = aiml::load_unaligned<void*>(&valBase[static_cast<int64_t>(i) * valStride]);
-                if (v != nullptr) { if (valNodes != nullptr) { aiml_ser_free_decoded(v, valNodes, valNodesCount); } free(v); }
+                if (v != nullptr) { if (valNodes != nullptr) { aiml_ser_free_decoded(v, static_cast<const AimlTypeNode*>(valNodes), valNodesCount); } free(v); }
             } else if (valKind == 6 && valBase != nullptr) {
                 aiml_free_iface_elem(&valBase[static_cast<int64_t>(i) * valStride], valNodesCount);   // interface fat pointer
             } else if (valKind == 3 && valBase != nullptr && valNodes != nullptr) {

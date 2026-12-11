@@ -1,5 +1,7 @@
 #include "zim_runtime.h"
 #include "ser_runtime.h"
+#include "gl_runtime.h"       // aiml_gl_*_release / _delete (resource handles)
+#include "process_runtime.h"  // aiml_process_release
 #include "string_runtime.h"
 #include "model_runtime.h"   // AIML v2: aiml_model_alloc / dec_hits_zero / free_shell (AIML_TD_MODEL)
 #include "tensor_runtime.h"  // round4 §3: aiml_tensor_clone / aiml_tensor_free (AIML_TD_TENSOR)

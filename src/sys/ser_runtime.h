@@ -90,12 +90,8 @@ typedef enum : int32_t {
 void aiml_chan_retain(void* ch);
 void aiml_chan_release(void* ch);
 void aiml_thread_handle_drop(void* h);
-void aiml_gl_texture_release(void* tex);
-void aiml_gl_cubemap_release(void* cube);
-void aiml_gl_timer_query_release(void* query);
-void aiml_gl_buffer_delete(void* buf);
-void aiml_gl_vao_delete(void* vao);
-void aiml_process_release(void* handle);
+// The gl handle releases are declared in gl_runtime.h, aiml_process_release in
+// process_runtime.h.
 
 // Each node is 24 bytes.  The whole descriptor for a type is an array of these.
 typedef struct {
