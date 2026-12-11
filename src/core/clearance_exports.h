@@ -44,16 +44,17 @@ inline std::map<std::string, int>& exportTable() {
     }
     std::string line;
     while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') { continue; }
-        const size_t bar = line.find('|');
-        if (bar == std::string::npos) { continue; }
-        const std::string name = line.substr(0, bar);
-        std::string rest = line.substr(bar + 1);
-        const size_t bar2 = rest.find('|');
-        if (bar2 != std::string::npos) { rest = rest.substr(0, bar2); }
-        int32_t level = kAbsent;
-        if (!parseLevelSyntax(rest, "AIML_EXPORTS " + name, level)) { continue; }
-        if (!name.empty()) { table[name] = level; }
+        // A blank line, a comment or a line without '|' carries no entry.
+        const bool comment = line.empty() || line[0] == '#';
+        const size_t bar = comment ? std::string::npos : line.find('|');
+        if (bar != std::string::npos) {
+            const std::string name = line.substr(0, bar);
+            std::string rest = line.substr(bar + 1);
+            const size_t bar2 = rest.find('|');
+            if (bar2 != std::string::npos) { rest = rest.substr(0, bar2); }
+            int32_t level = kAbsent;
+            if (parseLevelSyntax(rest, "AIML_EXPORTS " + name, level) && !name.empty()) { table[name] = level; }
+        }
     }
     return table;
 }

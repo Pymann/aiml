@@ -437,12 +437,12 @@ std::string mergeSecrets(const std::string& at_pipe, const std::string& at_stage
     std::string out;
     std::stringstream pin(at_pipe);
     while (std::getline(pin, row, ',')) {
-        if (row.empty()) { continue; }
-        bool taken = false;
+        bool taken = row.empty();
         for (const auto& own : mine) { if (secretEnv(own) == secretEnv(row)) { taken = true; } }
-        if (taken) { continue; }
-        if (!out.empty()) { out += ","; }
-        out += row;
+        if (!taken) {
+            if (!out.empty()) { out += ","; }
+            out += row;
+        }
     }
     for (const auto& own : mine) {
         if (!out.empty()) { out += ","; }
@@ -471,12 +471,12 @@ std::string mergeShares(const std::string& at_pipe, const std::string& at_stage)
     std::string out;
     std::stringstream pin(at_pipe);
     while (std::getline(pin, row, ',')) {
-        if (row.empty()) { continue; }
-        bool taken = false;
+        bool taken = row.empty();
         for (const auto& own : mine) { if (shareDest(own) == shareDest(row)) { taken = true; } }
-        if (taken) { continue; }
-        if (!out.empty()) { out += ","; }
-        out += row;
+        if (!taken) {
+            if (!out.empty()) { out += ","; }
+            out += row;
+        }
     }
     for (const auto& own : mine) {
         if (!out.empty()) { out += ","; }
@@ -639,8 +639,8 @@ bool sourceHasPipelineDecl(const std::string& text) {
     bool ret_found = false;
     while (std::getline(in, line)) {
         const size_t pos = line.find_first_not_of(" \t");
-        if (pos == std::string::npos) { continue; }
-        if (line.compare(pos, 11, "- pipeline:") == 0) { ret_val = true; ret_found = true; break; }
+        const bool pipeline_item = (pos != std::string::npos) ? (line.compare(pos, 11, "- pipeline:") == 0) : false;
+        if (pipeline_item) { ret_val = true; ret_found = true; break; }
     }
     if (!ret_found) {
         ret_val = false;

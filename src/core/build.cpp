@@ -98,10 +98,11 @@ std::string which(const std::string& prog) {
         if (end == std::string::npos) { end = all.size(); }
         std::string dir = all.substr(at, end - at);
         at = end + 1;
-        if (dir.empty()) { continue; }
-        fs::path cand = fs::path(dir) / prog;
-        std::error_code ec;
-        if (fs::is_regular_file(cand, ec) && access(cand.c_str(), X_OK) == 0) { return cand.string(); }
+        if (!dir.empty()) {                                   // an empty entry names no directory
+            fs::path cand = fs::path(dir) / prog;
+            std::error_code ec;
+            if (fs::is_regular_file(cand, ec) && access(cand.c_str(), X_OK) == 0) { return cand.string(); }
+        }
     }
     return "";
 }
@@ -241,9 +242,10 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
                 if (end == std::string::npos) { end = all.size(); }
                 std::string dir = all.substr(at, end - at);
                 at = end + 1;
-                if (dir.empty()) { continue; }
-                fs::path cand = fs::path(dir) / prog;
-                if (access(cand.c_str(), X_OK) == 0) { prog = cand.string(); break; }
+                if (!dir.empty()) {                           // an empty entry names no directory
+                    const fs::path cand = fs::path(dir) / prog;
+                    if (access(cand.c_str(), X_OK) == 0) { prog = cand.string(); break; }
+                }
             }
         }
     }
