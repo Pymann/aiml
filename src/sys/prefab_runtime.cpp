@@ -287,7 +287,7 @@ struct PrefabDef {
  *   uniform float     u_time;      // seconds since process start
  * ─────────────────────────────────────────────────────────────────────────── */
 
-enum MaterialUniformKind : int32_t {
+enum class MaterialUniformKind : int32_t {
     MU_FLOAT, MU_VEC2, MU_VEC3, MU_VEC4, MU_INT, MU_TEXTURE,
 };
 
@@ -7808,14 +7808,14 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                         k_tag = parse_json_string(p);
                     } else if (inner_key == "v") {
                         if (k_tag == "f") {
-                            u.kind = MU_FLOAT;
+                            u.kind = MaterialUniformKind::MU_FLOAT;
                             u.floats[0] = static_cast<float>(parse_json_number(p));
                         } else if (k_tag == "i") {
-                            u.kind = MU_INT;
+                            u.kind = MaterialUniformKind::MU_INT;
                             u.integer = static_cast<int32_t>(parse_json_number(p));
                         } else if (k_tag == "v2" || k_tag == "v3" || k_tag == "v4") {
-                            u.kind = (k_tag == "v2") ? MU_VEC2
-                                   : (k_tag == "v3") ? MU_VEC3 : MU_VEC4;
+                            u.kind = (k_tag == "v2") ? MaterialUniformKind::MU_VEC2
+                                   : (k_tag == "v3") ? MaterialUniformKind::MU_VEC3 : MaterialUniformKind::MU_VEC4;
                             /* Expect "[n,n,...]" */
                             if (*p == '[') {
                                 p++;
@@ -7829,7 +7829,7 @@ static void material_parse_uniforms_json(Material* m, const char* json) {
                                 if (*p == ']') { p++; }
                             }
                         } else if (k_tag == "t") {
-                            u.kind = MU_TEXTURE;
+                            u.kind = MaterialUniformKind::MU_TEXTURE;
                             u.tex_path = parse_json_string(p);
                             /* texture id resolved lazily on first use */
                         } else {
@@ -7916,12 +7916,12 @@ static void material_apply_uniforms(Material* m, GLuint prog) {
             if (loc < 0) { continue; } /* uniform optimized out — skip */
             MaterialUniform& u = kv.second;
             switch (u.kind) {
-                case MU_FLOAT: glUniform1f(loc, u.floats[0]); break;
-                case MU_VEC2:  glUniform2fv(loc, 1, u.floats); break;
-                case MU_VEC3:  glUniform3fv(loc, 1, u.floats); break;
-                case MU_VEC4:  glUniform4fv(loc, 1, u.floats); break;
-                case MU_INT:   glUniform1i(loc, u.integer); break;
-                case MU_TEXTURE: {
+                case MaterialUniformKind::MU_FLOAT: glUniform1f(loc, u.floats[0]); break;
+                case MaterialUniformKind::MU_VEC2:  glUniform2fv(loc, 1, u.floats); break;
+                case MaterialUniformKind::MU_VEC3:  glUniform3fv(loc, 1, u.floats); break;
+                case MaterialUniformKind::MU_VEC4:  glUniform4fv(loc, 1, u.floats); break;
+                case MaterialUniformKind::MU_INT:   glUniform1i(loc, u.integer); break;
+                case MaterialUniformKind::MU_TEXTURE: {
                     if (u.texture == 0 && !u.tex_path.empty()) {
                         u.texture = material_get_or_load_texture(u.tex_path.c_str());
                     }

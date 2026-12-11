@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace {
-enum YamlKind : int32_t { kYamlNull, kYamlScalar, kYamlSequence, kYamlMapping };
+enum class YamlKind : int32_t { kYamlNull, kYamlScalar, kYamlSequence, kYamlMapping };
 struct YamlDocument;
 struct YamlNode { YamlDocument* document; YAML::Node value; };
 struct YamlDocument {
@@ -79,15 +79,15 @@ static void* makeNode(YamlDocument* document, const YAML::Node& value) {
 static int32_t kindOf(const YAML::Node& node) {
     int32_t ret_val{};
     if (!node.IsDefined() || node.IsNull()) {
-        ret_val = kYamlNull;
+        ret_val = static_cast<int32_t>(YamlKind::kYamlNull);
     } else {
         if (node.IsScalar()) {
-            ret_val = kYamlScalar;
+            ret_val = static_cast<int32_t>(YamlKind::kYamlScalar);
         } else {
             if (node.IsSequence()) {
-                ret_val = kYamlSequence;
+                ret_val = static_cast<int32_t>(YamlKind::kYamlSequence);
             } else {
-                ret_val = node.IsMap() ? kYamlMapping : kYamlNull;
+                ret_val = static_cast<int32_t>(node.IsMap() ? YamlKind::kYamlMapping : YamlKind::kYamlNull);
             }
         }
     }
@@ -141,7 +141,7 @@ extern "C" void* aiml_yaml_root(void* raw) {
         ? makeNode(document, document->root) : nullptr;
 }
 extern "C" int32_t aiml_yaml_kind(void* raw) {
-    auto* const node = asNode(raw); return node != nullptr ? kindOf(node->value) : kYamlNull;
+    auto* const node = asNode(raw); return node != nullptr ? kindOf(node->value) : static_cast<int32_t>(YamlKind::kYamlNull);
 }
 extern "C" int32_t aiml_yaml_size(void* raw) {
     auto* const node = asNode(raw);
