@@ -14,7 +14,7 @@ out=$($AIML "$DIR/probe.aiml" 2>&1); rc=$?
 check "runs cleanly"                              "$([ $rc -eq 0 ] && echo 1)" "rc=$rc; $out"
 check "free call inferred i32 (triple 5 -> 15)"   "$(printf '%s' "$out" | grep -q 'got=15'   && echo 1)" "$out"
 check "method return inferred i32 (bump -> 16)"    "$(printf '%s' "$out" | grep -q 'total=16' && echo 1)" "$out"
-check "string interpolation let"                   "$(printf '%s' "$out" | grep -q 'msg=n0=5' && echo 1)" "$out"
+check "string interpolation let"                   "$(printf '%s' "$out" | grep -q 'msg=seed=5' && echo 1)" "$out"
 
 echo "let_binding: $([ $fails -eq 0 ] && echo PASS || echo FAIL)"
 [ $fails -eq 0 ]

@@ -1,11 +1,12 @@
 # SPEC: 03a_let
+# Requires: driver
 # EXPECT: would alias the container
 # A `let` bound to a bare container variable would share its handle (a write through
-# either name is seen by both). spec/03a §4 rejects it and asks for `{ copy: xs }`.
+# either name is seen by both). spec/03a §4 rejects it and asks for `{ copy: vals }`.
 - def:
     name: main
     return: i32
     body:
-      - decl: [xs, list<i32>, [1, 2, 3]]
-      - let: [ys, xs]               # <<HERE
+      - decl: [vals, list<i32>, [1, 2, 3]]
+      - let: [alias, vals]          # <<HERE
       - return: 0
