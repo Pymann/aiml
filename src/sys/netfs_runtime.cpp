@@ -13,7 +13,7 @@
 #include "string_runtime.h"
 
 #include <dlfcn.h>
-#include <cstring>
+#include <cstddef>
 #include <cstdio>
 #include <mutex>
 #include <string>

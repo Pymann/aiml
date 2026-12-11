@@ -4,7 +4,6 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <string>

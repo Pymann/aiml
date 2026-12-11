@@ -8,8 +8,7 @@
 #include <vector>
 #include <string>
 #include <functional>
-#include <cstdio>
-#include <cstdlib>
+#include <cstddef>
 
 namespace AIML { namespace AST {
 namespace {

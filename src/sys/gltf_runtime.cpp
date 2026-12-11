@@ -21,10 +21,8 @@
 #include "gltf_runtime.h"
 #include "gl_runtime.h"
 
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cmath>
-#include <cstdio>
 #include <mutex>
 #include <vector>
 #include "checked_alloc.h"

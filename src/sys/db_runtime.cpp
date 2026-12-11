@@ -5,7 +5,7 @@
 #include "db_runtime.h"
 #include "string_runtime.h"
 #include <cerrno>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <cstdio>
 #include <string>

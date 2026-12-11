@@ -3,7 +3,7 @@
 #include "binary_io_runtime.h"
 #include "string_runtime.h"
 #include <stdio.h>
-#include <stdlib.h>
+#include <cstddef>
 #include <string.h>
 #include <stdint.h>
 

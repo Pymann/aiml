@@ -22,8 +22,7 @@
 #include "bytes_runtime.h"
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 #include <zlib.h>
 #include <fcntl.h>
@@ -33,7 +32,6 @@
 #include <sys/xattr.h>
 #include <unistd.h>
 #include <vector>
-#include <cerrno>
 
 
 namespace {

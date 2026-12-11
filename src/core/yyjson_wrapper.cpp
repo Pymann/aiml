@@ -9,8 +9,7 @@
 #include "yyjson_third_party.h"
 #include "yyjson_wrapper.h"
 #include "../sys/string_runtime.h"
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cassert>
 #include <string>
 #include <vector>

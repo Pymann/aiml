@@ -17,7 +17,7 @@
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "string_runtime.h"   // aiml_str_dup — refcounted result
 #include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #ifndef __EMSCRIPTEN__

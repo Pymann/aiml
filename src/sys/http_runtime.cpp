@@ -12,7 +12,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <cerrno>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <cstdio>
 #include <cassert>

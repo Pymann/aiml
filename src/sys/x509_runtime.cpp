@@ -28,8 +28,7 @@
 #include <openssl/x509v3.h>
 
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <ctime>
 #include <string>
 #include <utility>

@@ -20,8 +20,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>

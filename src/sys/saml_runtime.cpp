@@ -49,8 +49,7 @@
 #include <zlib.h>
 
 #include <atomic>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <ctime>
 #include <map>
 #include <mutex>

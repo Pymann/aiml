@@ -6,8 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 #include <type_traits>
 #include <vector>

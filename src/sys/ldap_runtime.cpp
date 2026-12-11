@@ -18,8 +18,7 @@
 #define LDAP_DEPRECATED 0
 #include <ldap.h>
 
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 
 

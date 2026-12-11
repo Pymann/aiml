@@ -23,7 +23,6 @@
 #include "time_runtime.h"
 
 #include <cstdlib>
-#include <cstring>
 #include <cstdio>
 #include <cstddef>
 #include <cstdint>

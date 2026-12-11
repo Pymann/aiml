@@ -317,7 +317,7 @@ int aiml_ws_poll_listener(void*, int32_t) { aiml::rt::set_last_error(ENOTSUP); r
 #include <strings.h>    // strncasecmp
 #include <random>
 
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <cstdio>
 #include <cstdint>

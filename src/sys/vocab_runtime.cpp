@@ -14,9 +14,7 @@
 #include "vocab_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>

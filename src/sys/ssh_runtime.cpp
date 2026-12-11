@@ -20,7 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
@@ -31,7 +31,6 @@
 #include <pthread.h>
 #include <poll.h>
 #include <unistd.h>
-#include <signal.h>
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <fcntl.h>

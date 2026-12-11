@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <iostream>
 #include <cstdlib>   // std::getenv (AIML_SIZETRACE)
-#include <cstring>   // strlen (bareTypeName)
+#include <cstddef>
 #include <set>
 #include <vector>
 #include <llvm/TargetParser/Triple.h>

@@ -19,7 +19,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <mutex>
 #include <string>
 #include <vector>

@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <unordered_map>
 #include <mutex>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <climits>
 #include <sys/stat.h>

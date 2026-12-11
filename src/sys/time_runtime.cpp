@@ -3,7 +3,6 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <ctime>
-#include <cstdio>
 #include <iostream>
 
 #ifdef __EMSCRIPTEN__

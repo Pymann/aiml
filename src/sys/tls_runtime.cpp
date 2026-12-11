@@ -16,9 +16,7 @@
 #include <unistd.h>
 
 #include <cerrno>
-#include <cstring>
-#include <cstdlib>
-#include <cstdio>
+#include <cstddef>
 #include <mutex>
 
 // ── OpenSSL one-time init ─────────────────────────────────────────────────────

@@ -14,10 +14,8 @@
 #include "prefab_runtime.h"  /* aiml_prefab_scene_init for the resize callback */
 #include "mirror_runtime.h"
 
-#include <cstring>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <atomic>
 #include <cstdint>
 #include <exception>

@@ -13,9 +13,7 @@
 #include "engine_runtime.h"     /* aiml_engine_glfw_window, aiml_engine_register_input_update */
 
 #include <array>
-#include <cstring>
 #include <cmath>
-#include <cstdio>
 
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     #include <GLFW/glfw3.h>

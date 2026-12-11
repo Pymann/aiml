@@ -9,10 +9,9 @@
 #include "checked_alloc.h"     // aiml_xrealloc / aiml_alloc_failed for aiml_list_push_str_copy
 #include "collection_runtime.h"
 #include "ser_runtime.h"        // aiml_ser_free_decoded, aiml_ser_retain
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <cstdint>
-#include <cstdio>
 #include <type_traits>
 #if !defined(__wasm__)
 #include <sys/mman.h>   // mincore: is the page before a string mapped?

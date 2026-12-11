@@ -23,7 +23,6 @@
 #include <yaml-cpp/yaml.h>
 #include <memory>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <vector>
 

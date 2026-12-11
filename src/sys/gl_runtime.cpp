@@ -30,10 +30,9 @@
  * implementations — the linker promptly reported duplicate symbols. */
 #include <stb/stb_image.h>
 
-#include <cstdlib>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
+#include <cstddef>
 #include <unordered_map>
 #include <string>
 #include <vector>

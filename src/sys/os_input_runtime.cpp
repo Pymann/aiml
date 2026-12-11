@@ -21,8 +21,6 @@
 #include "os_input_runtime.h"
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
 #include <map>
 #include <vector>
 

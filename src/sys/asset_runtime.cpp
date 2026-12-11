@@ -12,7 +12,6 @@
 #include <mutex>
 #include <fstream>
 #include <sstream>
-#include <cstring>
 #include <cmath>
 #include "checked_alloc.h"
 

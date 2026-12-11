@@ -8,7 +8,7 @@
 #include <openssl/rand.h>
 #include <openssl/crypto.h>   // CRYPTO_memcmp (constant-time)
 #include "string_runtime.h"   // aiml_str_alloc: refcounted result (no leak)
-#include <stdlib.h>
+#include <cstddef>
 #include <string.h>
 #include <stdint.h>
 #include "checked_alloc.h"

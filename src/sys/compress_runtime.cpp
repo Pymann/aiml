@@ -10,7 +10,6 @@
 #include <lz4.h>
 #include <zip.h>
 
-#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdint.h>

@@ -11,8 +11,7 @@
 #include "hash_runtime.h"     // aiml_hash_sha256 (defined here, declared with the other hash entry points)
 #include "string_runtime.h"   // aiml_str_alloc: refcounted result (rc-header, no Invalid-read/leak)
 #include <array>
-#include <cstring>
-#include <cstdlib>
+#include <cstddef>
 #include <cstdio>   // aiml_sha256_file: block-wise reading
 
 namespace {

@@ -23,8 +23,7 @@
 #include "art_runtime.h"
 #include "img_runtime.h"
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cstdio>
 
 // Layout mirrors AimlImgBuf in img_runtime.cpp and the buffer runtime: the AIML

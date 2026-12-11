@@ -11,8 +11,6 @@
 #include <set>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #ifdef __linux__
 #include <sched.h>
 #include <unistd.h>

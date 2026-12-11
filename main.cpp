@@ -4,7 +4,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include "compiler.h"
 #include "src/core/asset_scanner.h"   // AssetScanner::all_stores() → write asset deps into the .d

@@ -31,7 +31,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstdint>
-#include <cstring>
+#include <cstddef>
 #include <ctime>
 #include <mutex>
 #include <unordered_map>

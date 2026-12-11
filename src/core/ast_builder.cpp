@@ -2,7 +2,7 @@
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include <array>
-#include <cstring>
+#include <cstddef>
 #include "ast/root_state.h"
 #include "ast/statement_builder.h"
 #include "ast/block_builder.h"

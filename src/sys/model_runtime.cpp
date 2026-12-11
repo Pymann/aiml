@@ -3,10 +3,8 @@
 #include "ser_runtime.h"        // aiml_ser_free_decoded + AimlTypeNode
 #include "mem_diff_runtime.h"   // AIML_MEM_DIFF leaf-allocation tracking (no-op when disabled)
 #include "log_runtime.h"        // AIML_MODEL_TRACE diagnostic ring + loud UAF reports
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <mutex>
 #include <unordered_map>
 

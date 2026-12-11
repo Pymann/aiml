@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
-#include <cstring>
+#include <cstddef>
 #include <set>
 #include <string>
 #include <utility>

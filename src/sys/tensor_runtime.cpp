@@ -10,8 +10,7 @@
 #include <cblas.h>
 #include <cstdlib>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
+#include <cstddef>
 #include <cmath>
 #include <cfloat>
 #include <cassert>
