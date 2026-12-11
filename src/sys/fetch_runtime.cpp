@@ -17,7 +17,6 @@
 #include "string_runtime.h"   // aiml_str_dup — refcounted result
 #include <cstdlib>
 #include <cstring>
-#include <cctype>
 #include <cstdint>
 #include <string>
 #ifndef __EMSCRIPTEN__

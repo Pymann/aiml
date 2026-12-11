@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <regex>
-#include <cctype>
 #include <array>
 #include <map>
 #include <set>

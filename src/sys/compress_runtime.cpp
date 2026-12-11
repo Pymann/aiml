@@ -17,7 +17,6 @@
 #include <sys/types.h>
 #include <dirent.h>
 #include <unistd.h>
-#include <errno.h>
 #include <time.h>
 #include <fcntl.h>
 #include <stddef.h>  /* for offsetof */

@@ -1,4 +1,3 @@
-#include <cctype>
 #include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include <iostream>
 #include <fstream>
