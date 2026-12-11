@@ -179,6 +179,14 @@ bool StatementBuilder::OnMapStart() {
             return true;
         }
     }
+    // spec/03a `let: [name, init, { modifiers }]` — like decl but with no type slot, so the
+    // modifier map follows the initializer. It is the modifier (not the init) once the init is
+    // already captured: as a map value in exprArg, or as a scalar that made args.size() >= 2.
+    if (type == "let" && !insideSeqLiteral() && (exprArg || args.size() >= 2)) {
+        builder->pushState(std::make_unique<ModifierBuilder>(builder, &is_const, &is_volatile, &is_extern, &decl_lifetime, &decl_level,
+                               "let " + (args.empty() ? std::string("(?)") : args[0].first), &is_singleton));
+        return true;
+    }
     // A statement received a map, likely an expression like `set: [x, { add: [1, 2] }]`
     expectingValue = false;
     auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
@@ -222,6 +230,43 @@ std::unique_ptr<BufferLiteralExpr> StatementBuilder::buildSeqLiteral(int32_t fro
 }
 
 std::unique_ptr<Node> StatementBuilder::finish() {
+    if (type == "let") {
+         // spec/03a `let: [name, init]` / `let: [name, init, { modifiers }]`.
+         // Lowered to a const DeclStmt with an EMPTY typeName; the compiler fills it by
+         // inferring the initializer's type (visitDeclStmt → inferLetType). `let` is
+         // single-assignment (is_const) and always has an initializer.
+         if (args.empty()) {
+             LOG_ERROR(builder->fmtLoc(capturedLine, capturedColumn) +
+                 "malformed 'let': expected `let: [name, value]`.");
+             return nullptr;
+         }
+         auto decl = std::make_unique<DeclStmt>(args[0].first, "");
+         if (exprArg) {
+             decl->initialValue = std::move(exprArg);
+         } else if (innerSeqStart >= 0) {
+             // A list/buffer literal gives no decidable element type (list<i32> vs list<i64>).
+             LOG_ERROR(builder->fmtLoc(capturedLine, capturedColumn) +
+                 "`let " + args[0].first + "`: cannot infer a type from a list literal — use "
+                 "`decl: [" + args[0].first + ", list<T>, [ ... ]]` (spec/03a §3).");
+             return nullptr;
+         } else if (args.size() >= 2) {
+             decl->initialValue = parseScalarExpr(args[1].first, args[1].second);
+         } else {
+             LOG_ERROR(builder->fmtLoc(capturedLine, capturedColumn) +
+                 "`let " + args[0].first + "` has no initializer — write `let: [" + args[0].first +
+                 ", value]`, or `decl: [name, type]` for an uninitialized variable.");
+             return nullptr;
+         }
+         decl->is_const     = true;
+         decl->is_let       = true;
+         decl->is_singleton = is_singleton;
+         decl->is_volatile  = is_volatile;
+         decl->lifetime     = decl_lifetime;
+         decl->level        = decl_level;
+         decl->sourceLine   = capturedLine;
+         decl->sourceColumn = capturedColumn;
+         return decl;
+    }
     if (type == "decl" && args.size() >= 2) {
          // Rejoin type-name fragments split by YAML commas inside angle brackets.
          // e.g. args=["fp", "fn<i32", "i32:i32>"] → typeName="fn<i32, i32:i32>", initStart=2
@@ -486,8 +531,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
             {"else",     "`else:` belongs INSIDE `if:`, next to `then:` (spec/05)"},
             {"log",      "use `call: [log.info, ...]` (spec/46)"},
             {"assert",   "use `if:` with a `throw:` or `call: [sys.exit, N]`"},
-            {"let",      "use `decl: [name, type, value]`"},
-            {"var",      "use `decl: [name, type, value]`"},
+            {"var",      "use `decl: [name, type, value]` or `let: [name, value]`"},
             {"spawn",    "`spawn:` is an expression: `decl: [h, thread_handle, { spawn: [fn, args] }]` (spec/26)"},
         };
         // A KNOWN key that ends up here is not unknown but
@@ -505,7 +549,7 @@ std::unique_ptr<Node> StatementBuilder::finish() {
             msg = "unknown statement '" + type + "' — not an aiml statement.";
             auto hint = kHints.find(type);
             if (hint != kHints.end()) { msg += "  " + hint->second + "."; }
-            else { msg += "  Statements are: decl, set, store, idx, call, print, return, free,"
+            else { msg += "  Statements are: decl, let, set, store, idx, call, print, return, free,"
                         " throw, if, while, ret, try, text."; }
         }
         msg = builder->fmtLoc(capturedLine, capturedColumn) + msg;

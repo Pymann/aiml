@@ -1667,6 +1667,32 @@ bool aimlModelIsMoveOnly(CompilerContext& ctx, const std::string& className) {
 }
 
 void Compiler::visitDeclStmt(DeclStmt* decl) {
+    // spec/03a `let`: the parser left the type empty for us to infer from the initializer.
+    // Reject a bare container initializer first (it would silently alias — §4), then infer;
+    // an undecidable type points the user back at `decl`. Done before the checks below so
+    // they all see the resolved type.
+    if (decl->is_let && decl->typeName.empty()) {
+        if (auto* const ve = dynamic_cast<VariableExpr*>(decl->initialValue.get()); ve != nullptr) {
+            const std::string vt = declaredTypeOfExpr(ve);
+            if (ctx.isMemV3ContainerHandle(vt) || vt.rfind("list<", 0) == 0
+                || vt.rfind("map<", 0) == 0 || vt.rfind("cascade<", 0) == 0) {
+                LOG_ERROR(ctx.fmtLoc(decl->sourceNode, decl->sourceLine, decl->sourceColumn) +
+                    "`let " + decl->varName + "` would alias the container '" + ve->name +
+                    "' (a shared handle — a write through either is seen by both). Write "
+                    "`{ copy: " + ve->name + " }` for an independent one, use '" + ve->name +
+                    "' directly, or `decl` to alias on purpose (spec/03a §4).");
+                return;
+            }
+        }
+        const std::string inferred = inferLetType(decl->initialValue.get());
+        if (inferred.empty()) {
+            LOG_ERROR(ctx.fmtLoc(decl->sourceNode, decl->sourceLine, decl->sourceColumn) +
+                "cannot infer a type for let binding '" + decl->varName + "' from its initializer — "
+                "use decl: [" + decl->varName + ", type, value] (spec/03a §3).");
+            return;
+        }
+        decl->typeName = inferred;
+    }
     if (ctx.isRefContainerType(decl->typeName))
         LOG_ERROR(ctx.fmtLoc(decl->sourceNode) + ctx.refContainerError("variable '" + decl->varName + "'", decl->typeName));
     if (!ctx.anyElementContainer(decl->typeName).empty())
