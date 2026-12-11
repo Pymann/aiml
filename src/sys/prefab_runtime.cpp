@@ -858,7 +858,21 @@ void main(){
 }
 )";
 
-static const char* PREFAB_FRAG = PREFAB_GLSL_HEADER R"(
+
+static GLuint compile_shader_src(GLenum type, const char* src) {
+    const GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (ok == 0) {
+        char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
+        fprintf(stderr, "[prefab] shader error: %s\n", buf);
+    }
+    return s;
+}
+
+static GLuint create_prefab_shader() {
+    static const char* PREFAB_FRAG = PREFAB_GLSL_HEADER R"(
 in vec2 v_uv;
 in vec4 v_color;
 in vec2 v_quad;
@@ -926,20 +940,6 @@ void main(){
     }
 }
 )";
-
-static GLuint compile_shader_src(GLenum type, const char* src) {
-    const GLuint s = glCreateShader(type);
-    glShaderSource(s, 1, &src, nullptr);
-    glCompileShader(s);
-    GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (ok == 0) {
-        char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
-        fprintf(stderr, "[prefab] shader error: %s\n", buf);
-    }
-    return s;
-}
-
-static GLuint create_prefab_shader() {
     const GLuint v = compile_shader_src(GL_VERTEX_SHADER, PREFAB_VERT);
     const GLuint f = compile_shader_src(GL_FRAGMENT_SHADER, PREFAB_FRAG);
     const GLuint p = glCreateProgram();
@@ -5784,7 +5784,7 @@ static void inst_bounds(const AimlPrefabInstance* in,
 /* Compute the anchor point where a cable meets `in` on its way to (tx,ty).
  * `idx`/`cnt` index this cable among all cables sharing the same edge (used by
  * the `distributed` anchor mode). */
-static void connector_anchor_point(AimlPrefabInstance* in, float32_t tx, float32_t ty,
+static void connector_anchor_point(const AimlPrefabInstance* in, float32_t tx, float32_t ty,
                                    int32_t idx, int32_t cnt, float32_t& px, float32_t& py) {
     float32_t x{}; float32_t y{}; float32_t w{}; float32_t h{}; inst_bounds(in, x, y, w, h);
     const float32_t cx = x + w * 0.5F;
@@ -7700,7 +7700,10 @@ static std::string read_text_file(const char* path) {
 /* Preamble injected at the top of every user material shader. Brings the
  * standard varyings + built-in uniforms + `out vec4 out_color;` into scope
  * so the user shader only needs to declare custom uniforms + main(). */
-static const char* MATERIAL_FRAG_PREAMBLE =
+
+
+static GLuint material_get_or_compile(const char* shader_path) {
+    static const char* MATERIAL_FRAG_PREAMBLE =
     "in vec2 v_uv;\n"
     "in vec4 v_color;\n"
     "in vec2 v_quad;\n"
@@ -7710,9 +7713,6 @@ static const char* MATERIAL_FRAG_PREAMBLE =
     "uniform int       u_mode;\n"
     "uniform float     u_time;\n"
     "out vec4 out_color;\n";
-
-
-static GLuint material_get_or_compile(const char* shader_path) {
     if (g_scene == nullptr || shader_path == nullptr || *shader_path == 0) { return 0; }
     auto it = g_scene->shader_programs.find(shader_path);
     if (it != g_scene->shader_programs.end()) { return it->second; }

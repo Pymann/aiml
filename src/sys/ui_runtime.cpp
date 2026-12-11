@@ -637,79 +637,7 @@ static void compute_sizes(const AimlGLRawBuf* buf, float32_t total, float32_t ga
 #endif
 
 namespace {
-static const char* VERT_SRC = AIML_GLSL_VERSION R"(
-layout(location=0) in vec2 a_pos;
-layout(location=1) in vec2 a_uv;
-layout(location=2) in vec2 a_quad;    /* qw, qh */
-layout(location=3) in vec2 a_style;   /* radius, border_w */
-layout(location=4) in vec4 a_color;
-layout(location=5) in vec4 a_bcolor;
-uniform mat4 u_proj;
-out vec2 v_uv;
-out vec2 v_quad;
-out vec2 v_style;
-out vec4 v_color;
-out vec4 v_bcolor;
-void main(){
-    gl_Position = u_proj * vec4(a_pos, 0.0, 1.0);
-    v_uv    = a_uv;
-    v_quad  = a_quad;
-    v_style = a_style;
-    v_color = a_color;
-    v_bcolor = a_bcolor;
-}
-)";
 
-static const char* FRAG_SRC = AIML_GLSL_VERSION R"(
-in vec2 v_uv;
-in vec2 v_quad;    /* qw, qh; 0 = skip SDF (text mode) */
-in vec2 v_style;   /* radius, border_w */
-in vec4 v_color;
-in vec4 v_bcolor;
-uniform sampler2D u_tex;
-uniform int       u_image_mode;
-out vec4 out_color;
-
-float sdf_rrect(vec2 p, vec2 half_size, float r) {
-    vec2 q = abs(p) - half_size + r;
-    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
-}
-
-void main(){
-    /* Texture sampling */
-    vec4 tex_col;
-    if (u_image_mode == 1)
-        tex_col = texture(u_tex, v_uv);
-    else
-        tex_col = vec4(1.0, 1.0, 1.0, texture(u_tex, v_uv).r);
-    vec4 col = v_color * tex_col;
-
-    /* SDF rounded-rect clipping (skipped for text when qw == 0) */
-    if (v_quad.x > 0.5) {
-        vec2  hs   = v_quad * 0.5;          /* half-size of widget quad */
-        vec2  p    = v_uv * v_quad - hs;
-        float r    = min(v_style.x, min(hs.x, hs.y));
-        float bw   = v_style.y;
-        float aa   = max(fwidth(p.x), fwidth(p.y));
-
-        /* Outer shape */
-        float d_out = sdf_rrect(p, hs, r);
-        float outer = 1.0 - smoothstep(-aa, aa, d_out);
-
-        /* Border: blend border color inside the outer ring */
-        vec4 final_col = col;
-        if (bw > 0.5) {
-            float d_in    = sdf_rrect(p, hs - vec2(bw), max(r - bw, 0.0));
-            float in_mask = 1.0 - smoothstep(-aa, aa, d_in);
-            final_col = mix(col, v_bcolor, in_mask);
-        }
-        final_col.a *= outer;
-        out_color = final_col;
-    } else {
-        out_color = col;
-    }
-}
-)";
 
 static GLuint compile_shader(GLenum type, const char* src) {
     const GLuint s = glCreateShader(type);
@@ -784,6 +712,78 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
 extern "C" {
 
 void aiml_ui_init(void) {
+    static const char* VERT_SRC = AIML_GLSL_VERSION R"(
+layout(location=0) in vec2 a_pos;
+layout(location=1) in vec2 a_uv;
+layout(location=2) in vec2 a_quad;    /* qw, qh */
+layout(location=3) in vec2 a_style;   /* radius, border_w */
+layout(location=4) in vec4 a_color;
+layout(location=5) in vec4 a_bcolor;
+uniform mat4 u_proj;
+out vec2 v_uv;
+out vec2 v_quad;
+out vec2 v_style;
+out vec4 v_color;
+out vec4 v_bcolor;
+void main(){
+    gl_Position = u_proj * vec4(a_pos, 0.0, 1.0);
+    v_uv    = a_uv;
+    v_quad  = a_quad;
+    v_style = a_style;
+    v_color = a_color;
+    v_bcolor = a_bcolor;
+}
+)";
+    static const char* FRAG_SRC = AIML_GLSL_VERSION R"(
+in vec2 v_uv;
+in vec2 v_quad;    /* qw, qh; 0 = skip SDF (text mode) */
+in vec2 v_style;   /* radius, border_w */
+in vec4 v_color;
+in vec4 v_bcolor;
+uniform sampler2D u_tex;
+uniform int       u_image_mode;
+out vec4 out_color;
+
+float sdf_rrect(vec2 p, vec2 half_size, float r) {
+    vec2 q = abs(p) - half_size + r;
+    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void main(){
+    /* Texture sampling */
+    vec4 tex_col;
+    if (u_image_mode == 1)
+        tex_col = texture(u_tex, v_uv);
+    else
+        tex_col = vec4(1.0, 1.0, 1.0, texture(u_tex, v_uv).r);
+    vec4 col = v_color * tex_col;
+
+    /* SDF rounded-rect clipping (skipped for text when qw == 0) */
+    if (v_quad.x > 0.5) {
+        vec2  hs   = v_quad * 0.5;          /* half-size of widget quad */
+        vec2  p    = v_uv * v_quad - hs;
+        float r    = min(v_style.x, min(hs.x, hs.y));
+        float bw   = v_style.y;
+        float aa   = max(fwidth(p.x), fwidth(p.y));
+
+        /* Outer shape */
+        float d_out = sdf_rrect(p, hs, r);
+        float outer = 1.0 - smoothstep(-aa, aa, d_out);
+
+        /* Border: blend border color inside the outer ring */
+        vec4 final_col = col;
+        if (bw > 0.5) {
+            float d_in    = sdf_rrect(p, hs - vec2(bw), max(r - bw, 0.0));
+            float in_mask = 1.0 - smoothstep(-aa, aa, d_in);
+            final_col = mix(col, v_bcolor, in_mask);
+        }
+        final_col.a *= outer;
+        out_color = final_col;
+    } else {
+        out_color = col;
+    }
+}
+)";
     if (!(g_ui != nullptr && g_ui->initialized)) {
         if (g_ui == nullptr) { g_ui = new AimlUIState(); }
 

@@ -53,7 +53,6 @@
 namespace {
 
 constexpr int32_t kCaptureFrames = 28;   // frames grabbed per allocation (deep ser_decode nesting eats ~8)
-constexpr int32_t kSkipFrames    = 2;    // drop aiml_memdiff_record + the leaf allocator frame
 
 struct LiveBlock { size_t size; uint64_t site; };
 struct Site {
@@ -131,6 +130,7 @@ extern "C" void aiml_memdiff_init_baked(const char* file, int32_t interval_secon
 extern "C" int32_t aiml_memdiff_enabled(void) { return enabled_cached(); }
 
 extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
+    constexpr int32_t kSkipFrames    = 2;    // drop aiml_memdiff_record + the leaf allocator frame
     if (enabled_cached() == 0 || ptr == nullptr || t_inside) { return; }
     t_inside = true;
     // Register a process-exit dump on the first allocation, so a leak snapshot prints at shutdown

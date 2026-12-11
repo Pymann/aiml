@@ -150,7 +150,7 @@ private:
     void consumeLocalDrop(Expr* argExpr, bool nullManagedStringSlot = true);
     // spec/61 render-temporaries: a heap-string temp value moved into a decl-local /
     // container / member / caller is removed from the pending statement-temp decref list.
-    void consumeStringTemp(llvm::Value* v);
+    void consumeStringTemp(const llvm::Value* v);
     void visitIfStmt(IfStmt* ifStmt);
     void visitWhileStmt(WhileStmt* whileStmt);
     void visitTry(TryStmt* tryStmt);

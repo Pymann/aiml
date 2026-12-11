@@ -130,7 +130,7 @@ AimlCompressBuffer* aiml_compress_gunzip(const AimlCompressBuffer* in) {
     return inflate_all(in->data, in->size, 15 | 32); /* 32 = auto gzip/zlib */
 }
 
-char* aiml_compress_gunzip_str(AimlCompressBuffer* in) {
+char* aiml_compress_gunzip_str(const AimlCompressBuffer* in) {
     return cbuf_to_str(aiml_compress_gunzip(in));
 }
 
@@ -165,7 +165,7 @@ AimlCompressBuffer* aiml_compress_inflate(const AimlCompressBuffer* in) {
     return inflate_all(in->data, in->size, -15); /* raw deflate */
 }
 
-char* aiml_compress_inflate_str(AimlCompressBuffer* in) {
+char* aiml_compress_inflate_str(const AimlCompressBuffer* in) {
     return cbuf_to_str(aiml_compress_inflate(in));
 }
 
@@ -214,7 +214,7 @@ AimlCompressBuffer* aiml_compress_zlib_decompress(const AimlCompressBuffer* in) 
     return inflate_all(in->data, in->size, 15); /* zlib format */
 }
 
-char* aiml_compress_zlib_decompress_str(AimlCompressBuffer* in) {
+char* aiml_compress_zlib_decompress_str(const AimlCompressBuffer* in) {
     return cbuf_to_str(aiml_compress_zlib_decompress(in));
 }
 
@@ -262,7 +262,7 @@ AimlCompressBuffer* aiml_compress_brotli_decompress(const AimlCompressBuffer* in
     return ret_val;
 }
 
-char* aiml_compress_brotli_decompress_str(AimlCompressBuffer* in) {
+char* aiml_compress_brotli_decompress_str(const AimlCompressBuffer* in) {
     return cbuf_to_str(aiml_compress_brotli_decompress(in));
 }
 
@@ -326,7 +326,7 @@ AimlCompressBuffer* aiml_compress_zstd_decompress(const AimlCompressBuffer* in) 
     return ret_val;
 }
 
-char* aiml_compress_zstd_decompress_str(AimlCompressBuffer* in) {
+char* aiml_compress_zstd_decompress_str(const AimlCompressBuffer* in) {
     return cbuf_to_str(aiml_compress_zstd_decompress(in));
 }
 
@@ -398,7 +398,7 @@ AimlCompressBuffer* aiml_compress_lz4_decompress(const AimlCompressBuffer* in) {
     return ret_val;
 }
 
-char* aiml_compress_lz4_decompress_str(AimlCompressBuffer* in) {
+char* aiml_compress_lz4_decompress_str(const AimlCompressBuffer* in) {
     return cbuf_to_str(aiml_compress_lz4_decompress(in));
 }
 
