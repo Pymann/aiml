@@ -1303,6 +1303,10 @@ void registerBuiltins(CompilerContext& ctx) {
         ctx.stringProducerFns.insert(fn);
     }
     ctx.enums["yaml"] = {{"null", 0}, {"scalar", 1}, {"sequence", 2}, {"mapping", 3}};
+    // spec/76 §1.3: a json node's kind. int/float are split (yyjson subtype) so a consumer can
+    // pick json.as_int vs json.as_float without reparsing the scalar text.
+    ctx.enums["json"] = {{"null", 0}, {"bool", 1}, {"int", 2}, {"float", 3},
+                         {"string", 4}, {"array", 5}, {"object", 6}};
 
     // -----------------------------------------------------------------------
     // mirror.RpcHandler builtin interface
@@ -4483,6 +4487,117 @@ void registerBuiltins(CompilerContext& ctx) {
                 static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])),
                 static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))}));
         };
+    }
+
+    // ── json namespace: parsed document navigation (spec/76) ────────────────────
+    // Modelled 1:1 on the yaml namespace above (spec/60): json.parse → an owned
+    // ptr<json_doc> (released at owner drop, spec/61 Class 4); json.root/get/item/
+    // value return borrowed ptr<json_node> views that live as long as the document.
+    // Backed by the vendored yyjson reader.
+    {
+        auto& json = ctx.namespaces["json"];
+
+        auto unaryPtr = [](const char* name) {
+            return [name](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                if (args.empty()) { return ctx.ir_gen->wrap(llvm::ConstantPointerNull::get(i8p)); }
+                auto* function = ctx.getFunction(name, i8p, {i8p});
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(function, {
+                    static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))}));
+            };
+        };
+        auto unaryI32 = [](const char* name) {
+            return [name](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                auto* i32 = ctx.builder.getInt32Ty();
+                if (args.empty()) { return ctx.ir_gen->getInt32(0); }
+                auto* function = ctx.getFunction(name, i32, {i8p});
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(function, {
+                    static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))}));
+            };
+        };
+        // Same owned-string handling as yaml's unaryStrOwned (spec/61 §7): the result is a FRESH
+        // owned aiml string (copyString → aiml_str_ndup, rc=1); register it as an owned stmt-temp.
+        auto unaryStrOwned = [](const char* name) {
+            return [name](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                if (args.empty()) { return ctx.ir_gen->wrap(llvm::ConstantPointerNull::get(i8p)); }
+                auto* function = ctx.getFunction(name, i8p, {i8p});
+                llvm::Value* res = ctx.builder.CreateCall(function, {
+                    static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))});
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) {
+                    AIML::AST::aimlTrackStringTemp(ctx, res);
+                }
+                return ctx.ir_gen->wrap(res);
+            };
+        };
+        auto indexedPtr = [](const char* name) {
+            return [name](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                auto* i32 = ctx.builder.getInt32Ty();
+                if (args.size() < 2) { return ctx.ir_gen->wrap(llvm::ConstantPointerNull::get(i8p)); }
+                auto* function = ctx.getFunction(name, i8p, {i8p, i32});
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(function, {
+                    static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])),
+                    static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))}));
+            };
+        };
+        json.builtinFuncs["parse"] = unaryPtr("aiml_json_parse");
+        json.builtinFuncs["parse_file"] = unaryPtr("aiml_json_parse_file");
+        json.builtinFuncs["error"] = unaryStrOwned("aiml_json_error");
+        json.builtinFuncs["root"] = unaryPtr("aiml_json_root");
+        json.builtinFuncs["kind"] = unaryI32("aiml_json_kind");
+        json.builtinFuncs["len"] = unaryI32("aiml_json_size");
+        json.builtinFuncs["scalar"] = unaryStrOwned("aiml_json_scalar");
+        json.builtinFuncs["dump"] = unaryStrOwned("aiml_json_dump");
+        json.builtinFuncs["free"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            if (args.empty()) { return nullptr; }
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* function = ctx.getFunction("aiml_json_free", ctx.builder.getVoidTy(), {i8p});
+            static_cast<void>(ctx.builder.CreateCall(function, {static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))}));
+            return nullptr;
+        };
+        json.builtinFuncs["item"] = indexedPtr("aiml_json_item");
+        json.builtinFuncs["value"] = indexedPtr("aiml_json_value");
+        json.builtinFuncs["key"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            if (args.size() < 2) { return ctx.ir_gen->wrap(ctx.builder.CreateGlobalString("")); }
+            auto* function = ctx.getFunction("aiml_json_key", i8p, {i8p, i32});
+            llvm::Value* res = ctx.builder.CreateCall(function, {
+                static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])),
+                static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))});
+            if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) {
+                AIML::AST::aimlTrackStringTemp(ctx, res);
+            }
+            return ctx.ir_gen->wrap(res);
+        };
+        json.builtinFuncs["get"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            if (args.size() < 2) { return ctx.ir_gen->wrap(llvm::ConstantPointerNull::get(i8p)); }
+            auto* function = ctx.getFunction("aiml_json_get", i8p, {i8p, i8p});
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(function, {
+                static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])),
+                static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))}));
+        };
+        // Typed scalar reads (yyjson subtype-aware; no reparse of scalar text).
+        json.builtinFuncs["as_int"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i64 = ctx.builder.getInt64Ty();
+            if (args.empty()) { return ctx.ir_gen->wrap(ctx.builder.getInt64(0)); }
+            auto* function = ctx.getFunction("aiml_json_as_int", i64, {i8p});
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(function, {
+                static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))}));
+        };
+        json.builtinFuncs["as_float"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* f64 = ctx.builder.getDoubleTy();
+            if (args.empty()) { return ctx.ir_gen->wrap(llvm::ConstantFP::get(f64, 0.0)); }
+            auto* function = ctx.getFunction("aiml_json_as_float", f64, {i8p});
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(function, {
+                static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))}));
+        };
+        json.builtinFuncs["as_bool"] = unaryI32("aiml_json_as_bool");
     }
 
     // ── io namespace: path-aware filesystem operations ────────────────────────

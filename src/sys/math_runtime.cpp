@@ -422,7 +422,19 @@ void  aiml_math_mat4_set(AimlMat4* m, int32_t row, int32_t col, float32_t v) { m
 
 /* ── ivec ─────────────────────────────────────────────────────────────── */
 void aiml_math_ivec2_add    (const AimlIVec2* a, const AimlIVec2* b, AimlIVec2* o) { o->x=a->x+b->x; o->y=a->y+b->y; }
-void aiml_math_ivec2_div    (const AimlIVec2* a, int32_t s, AimlIVec2* o)           { o->x=a->x/s;    o->y=a->y/s; }
+void aiml_math_ivec2_div    (const AimlIVec2* a, int32_t s, AimlIVec2* o)           {
+    // A zero divisor would raise SIGFPE and kill the whole program; so would INT_MIN/-1 (overflow).
+    // Report it and degrade to a defined result instead of crashing — the math runtime already
+    // takes this non-aborting line elsewhere (e.g. mat4_inverse on a singular matrix).
+    if (s == 0) {
+        aiml::rt::err_print("[math-ERROR] ivec2 idiv by zero — result set to (0,0)\n");
+        o->x = 0; o->y = 0;
+        return;
+    }
+    const int32_t kIntMin = -2147483647 - 1;
+    o->x = (a->x == kIntMin && s == -1) ? kIntMin : a->x / s;
+    o->y = (a->y == kIntMin && s == -1) ? kIntMin : a->y / s;
+}
 void aiml_math_ivec2_to_vec2(const AimlIVec2* a, AimlVec2* o)                       { o->x=static_cast<float>(a->x); o->y=static_cast<float>(a->y); }
 void aiml_math_vec2_to_ivec2(const AimlVec2*  a, AimlIVec2* o)                      { o->x=static_cast<int32_t>(a->x); o->y=static_cast<int32_t>(a->y); }
 void aiml_math_ivec3_add    (const AimlIVec3* a, const AimlIVec3* b, AimlIVec3* o) { o->x=a->x+b->x; o->y=a->y+b->y; o->z=a->z+b->z; o->_w=0; }

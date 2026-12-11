@@ -20,7 +20,7 @@ the current state.
 | `run_aot_tests.sh` | AOT smoke: compile to an object, link, run | 3 cases | yes (its own exit code) |
 | `run_wasm_tests.sh` | the Emscripten path under node | 12 cases | yes |
 | `tests/run_memory_sanitizers.sh` | valgrind memcheck: **memory safety only**, leaks are counted but not judged | 111 probes | yes |
-| `tests/run_lifetime_leak_gates.sh` | valgrind leak **counts** (spec/61 §7), AOT-compiled and linked against `libaiml` | 183 probes | yes |
+| `tests/run_lifetime_leak_gates.sh` | valgrind leak **counts** (spec/61 §7), AOT-compiled and linked against `libaiml` | 184 probes | yes |
 | `tests/lifetime/run_lifetime.sh` | the spec/61 **lab** — acceptance targets written before the implementation | lab probes | no (red by design) |
 
 The two valgrind runners answer different questions and must not be conflated:

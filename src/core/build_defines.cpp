@@ -69,6 +69,9 @@ bool validName(const std::string& n) {
 }
 
 bool mentions(const std::string& text, const std::string& name) {
+    // An empty name is not an identifier (validName("") is false) and would make find() return
+    // the same position forever (at += 0) — an infinite loop. It mentions nothing.
+    if (name.empty()) { return false; }
     size_t at = 0;
     auto isId = [](char c) { return aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
     while ((at = text.find(name, at)) != std::string::npos) {

@@ -1,0 +1,26 @@
+# spec/44: math.idiv (ivec2 / scalar) must not crash on a zero divisor. A SIGFPE would kill
+# the whole program; the runtime now reports and returns (0,0). Regression for
+# aiml_math_ivec2_div (and the INT_MIN/-1 overflow case on the same hardware trap).
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [vec, ivec2, { call: [math.ivec2, 100, 200] }]
+      - decl: [res, ivec2, { call: [math.idiv, vec, 0] }]
+      - decl: [rex, i32, res.x]
+      - decl: [rey, i32, res.y]
+      - if:
+          condition: { or: [{ neq: [rex, 0] }, { neq: [rey, 0] }] }
+          then:
+            - print: ["FAIL idiv-by-zero result: ${rex},${rey} (expected 0,0)"]
+            - return: 1
+      # a normal divisor still works
+      - decl: [half, ivec2, { call: [math.idiv, vec, 2] }]
+      - decl: [halfx, i32, half.x]
+      - if:
+          condition: { neq: [halfx, 50] }
+          then:
+            - print: ["FAIL idiv normal: ${halfx} (expected 50)"]
+            - return: 1
+      - print: ["PASS idiv-by-zero handled (no SIGFPE)"]
+      - return: 0
