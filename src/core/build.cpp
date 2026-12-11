@@ -406,6 +406,8 @@ struct Config {
     int32_t jobs = 0;
     std::vector<std::string> env;   // K=V, expanded
     std::map<std::string, std::string> hooks;   // stage → .aiml file
+    bool schemedModel = false;          // spec/77: schemed_model present → run the bundled generator
+    std::string schemedOutDir;          // optional schemed_model_out_dir (generator default: generated/)
     std::vector<AptPkg> apt;
     std::vector<GitPkg> git;
     std::string entrypoint;   // spec/75: a launch script, run by `aiml build --run` after the build
@@ -703,6 +705,21 @@ Config load(const std::string& file) {
             refuse(file + ": the " + std::string(stage) + " hook '" + hook + "' is not there");
         }
         c.hooks[stage] = hook;
+    }
+
+    // spec/77: schemed_model → the bundled schema→model generator runs as an implicit
+    // pre_compilation hook (before any user pre_compilation hook). The generator reads the
+    // schema list from this very config via AIML_BUILD_CONFIG; here we only detect its presence.
+    {
+        YAML::Node sm = d["schemed_model"];
+        if (sm) {
+            if (!sm.IsSequence() || sm.size() == 0) {
+                refuse(file + ": 'schemed_model' must be a non-empty list of schema files "
+                       "(each a path or { file, out, type }) — spec/77");
+            }
+            c.schemedModel = true;
+            c.schemedOutDir = scalar(d["schemed_model_out_dir"]);
+        }
     }
 
     YAML::Node comp = d["compiler"];
@@ -1322,6 +1339,50 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
     return objects;
 }
 
+// spec/77: locate the bundled schema→model generator. $AIML_SCHEMAGEN wins; otherwise
+// candidates relative to the running compiler (/proc/self/exe): the installed layout
+// (<bin>/../lib/hooks) and the build tree (out/<name>/aiml → repo/lib/hooks).
+std::string schemagenPath() {
+    if (const char* e = std::getenv("AIML_SCHEMAGEN"); e != nullptr && *e != '\0') {
+        std::error_code ec;
+        if (fs::is_regular_file(e, ec)) { return e; }
+    }
+    std::error_code ec;
+    const fs::path exe = fs::canonical("/proc/self/exe", ec);
+    if (!ec) {
+        const fs::path d = exe.parent_path();
+        const fs::path cands[] = {
+            d / ".." / "lib" / "hooks" / "schemagen.aiml",         // installed: bin/aiml → ../lib
+            d / ".." / ".." / "lib" / "hooks" / "schemagen.aiml",  // tree: out/aiml/aiml → repo/lib
+            d / "lib" / "hooks" / "schemagen.aiml",
+        };
+        for (const fs::path& p : cands) {
+            std::error_code pe;
+            if (fs::is_regular_file(p, pe)) { return fs::weakly_canonical(p, pe).string(); }
+        }
+    }
+    return "";
+}
+
+// spec/77: run the generator as a pre_compilation step. aimlc is the compiler that runs the
+// hook (a hook is aiml, whatever compiles C). Non-zero exit aborts the build (via run()).
+void runSchemaGen(const Config& c, const fs::path& dir, const fs::path& output,
+                  const std::string& file, const std::string& aimlc) {
+    const std::string gen = schemagenPath();
+    if (gen.empty()) {
+        refuse(file + ": schemed_model is set but the generator lib/hooks/schemagen.aiml was not "
+               "found — set $AIML_SCHEMAGEN or install it next to the compiler (spec/77)");
+    }
+    std::vector<std::string> env = c.env;
+    env.push_back("AIML_BUILD_STAGE=pre_compilation");
+    env.push_back("AIML_BUILD_CONFIG=" + c.file);
+    env.push_back("AIML_BUILD_NAME=" + c.name);
+    env.push_back("AIML_BUILD_DIR=" + dir.string());
+    env.push_back("AIML_BUILD_OUTPUT=" + output.string());
+    if (!c.schemedOutDir.empty()) { env.push_back("AIML_SCHEMED_OUT_DIR=" + c.schemedOutDir); }
+    run({aimlc, gen}, env, file + ": the schema→model generator (schemed_model)");
+}
+
 void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
     say("building " + file);
     Config c = load(file);
@@ -1371,6 +1432,13 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
         run({aimlc, it->second}, env, file + ": the " + std::string(stage) + " hook " + it->second);
     };
 
+    // spec/77: the bundled schema→model generator runs first, before any user pre_compilation
+    // hook, so the hook (and the compile below) see the generated model .aiml.
+    if (c.schemedModel) {
+        std::string genc = c.compiler;
+        if (!cSrcs.empty()) { genc = compilerFromEnv(); }
+        runSchemaGen(c, dir, output, file, genc);
+    }
     hook("pre_compilation");
     std::vector<std::string> objects = givenObjs;
     if (!cSrcs.empty()) {
@@ -1496,6 +1564,7 @@ bool isProjectFile(const fs::path& file) {
 
 int32_t usage() {
     std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [--strip] [--run [-- args...]]   (spec/68 §7, spec/75)" << std::endl;
+    std::cerr << "       aiml build gen-hooks [-c <config.json>]...   run the schema→model generator only (spec/77)" << std::endl;
     return 1;
 }
 
@@ -1565,7 +1634,12 @@ int32_t command(int32_t argc, char** argv) {
     bool run = false;
     std::vector<std::string> fwd;   // spec/75 F75-4: args after `--`, forwarded to the entrypoint
     int32_t jobs = 0;
-    for (int32_t i = 0; i < argc; ++i) {
+    // spec/77: `aiml build gen-hooks [-c ...]` runs the schema→model generator standalone
+    // (regenerate models without a full build), then exits.
+    bool genHooksOnly = false;
+    int32_t argStart = 0;
+    if (argc > 0 && std::string(argv[0]) == "gen-hooks") { genHooksOnly = true; argStart = 1; }
+    for (int32_t i = argStart; i < argc; ++i) {
         std::string arg = argv[i];
         if ((arg == "-c" || arg == "--config") && i + 1 < argc) { ++i; configs.push_back(argv[i]); }
         else if (arg == "--all") { all = true; }
@@ -1614,6 +1688,33 @@ int32_t command(int32_t argc, char** argv) {
                 return 1;
             }
         }
+    }
+    // spec/77: standalone generation — run the schema→model generator for each config and exit,
+    // without compiling or linking.
+    if (genHooksOnly) {
+        for (const std::string& file : configs) {
+            std::error_code ec;
+            if (!fs::is_regular_file(file, ec)) {
+                std::cerr << "aiml build gen-hooks: " << file << " is not there" << std::endl;
+                return 1;
+            }
+            try {
+                Config c = load(file);
+                if (!c.schemedModel) {
+                    std::cerr << "aiml build gen-hooks: " << file << " has no schemed_model (spec/77)" << std::endl;
+                    continue;
+                }
+                bool hasC = false;
+                for (const std::string& s : c.sources) { hasC = hasC || isCSource(fs::path(s).extension().string()); }
+                const std::string genc = hasC ? compilerFromEnv() : c.compiler;
+                const fs::path dir = fs::current_path() / "out" / safeName(c.name);
+                runSchemaGen(c, dir, dir / c.name, file, genc);
+            } catch (const Failure& f) {
+                std::cerr << "aiml build gen-hooks: " << f.what << std::endl;
+                return 1;
+            }
+        }
+        return 0;
     }
     for (const std::string& file : configs) {
         std::error_code ec;
