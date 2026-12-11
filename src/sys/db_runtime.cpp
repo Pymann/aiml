@@ -456,9 +456,9 @@ static bool store_wal_replay(AimlStore* s) {
                 uint32_t blob_bytes = 0;
                 if (read(s->wal_fd, &blob_bytes, 4) != 4) { break; }
                 std::vector<char> blob(blob_bytes);
-                if (blob_bytes > 0) {
-                    if (static_cast<uint32_t>(read(s->wal_fd, blob.data(), blob_bytes)) != blob_bytes) { break; }
-                }
+                bool blob_read = true;
+                if (blob_bytes > 0) { blob_read = static_cast<uint32_t>(read(s->wal_fd, blob.data(), blob_bytes)) == blob_bytes; }
+                if (!blob_read) { break; }
                 if (!store_typed_assign_blob(s, idx, blob.data())) { return false; }
                 if (s->mem_active[static_cast<size_t>(idx)] == 0) { s->mem_active[static_cast<size_t>(idx)] = 1; s->count++; }
                 if (id > s->total) { s->total = id; }
@@ -1106,8 +1106,9 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     std::lock_guard<std::mutex> lock(s->mtx);
     if (s->typed_persistent && s->ser_nodes != nullptr) {
         if (!s->persistent || s->wal_fd < 0) { return 0; }
-        if (ftruncate(s->wal_fd, 0) != 0) { return -1; }
-        if (lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
+        bool reset = ftruncate(s->wal_fd, 0) == 0;
+        if (reset) { reset = lseek(s->wal_fd, 0, SEEK_SET) == 0; }
+        if (!reset) { return -1; }
         for (int32_t slot = 1; slot <= s->total; slot++) {
             const int32_t idx = slot - 1;
             if (idx >= static_cast<int32_t>(s->mem_active.size()) || s->mem_active[static_cast<size_t>(idx)] == 0) { continue; }
@@ -1126,8 +1127,9 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     // msync the log is still the only durable copy of the recent changes.
     if (msync(s->mmap_ptr, s->mmap_size, MS_SYNC) != 0) { return -1; }
     if (s->wal_fd >= 0) {
-        if (ftruncate(s->wal_fd, 0) != 0) { return -1; }
-        if (lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
+        bool reset = ftruncate(s->wal_fd, 0) == 0;
+        if (reset) { reset = lseek(s->wal_fd, 0, SEEK_SET) == 0; }
+        if (!reset) { return -1; }
     }
     return 0;
 }

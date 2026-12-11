@@ -560,8 +560,9 @@ static bool choose_proxy(const HttpTarget& t, const char* setting, ProxyChoice& 
     if (spec.empty()) {
         spec = t.tls ? env_first("HTTPS_PROXY", "https_proxy") : env_first("HTTP_PROXY", "http_proxy");
         if (spec.empty()) { spec = env_first("ALL_PROXY", "all_proxy"); }
-        if (spec.empty()) { return true; }
-        if (no_proxy_matches(env_first("NO_PROXY", "no_proxy"), t.host, t.port)) { return true; }
+        bool direct = spec.empty();
+        if (!direct) { direct = no_proxy_matches(env_first("NO_PROXY", "no_proxy"), t.host, t.port); }
+        if (direct) { return true; }
     }
     if (spec.find("://") == std::string::npos) { spec = "http://" + spec; }
     HttpTarget p;
@@ -2139,8 +2140,9 @@ static bool tls_accept_deadline(SSL* ssl, int32_t fd, int32_t timeout_ms) {
         const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(
             end - std::chrono::steady_clock::now()).count();
         struct pollfd pfd = { fd, ev, 0 };
-        if (rem <= 0) { break; }
-        if (::poll(&pfd, 1, static_cast<int>(rem)) <= 0) { break; }
+        bool expired = rem <= 0;
+        if (!expired) { expired = ::poll(&pfd, 1, static_cast<int>(rem)) <= 0; }
+        if (expired) { break; }
     }
     static_cast<void>(fcntl(fd, F_SETFL, fl));
     return ok;
