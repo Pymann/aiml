@@ -8,7 +8,7 @@ namespace CodeImpl {
 // Field indices in __aiml_code_t
 // { i8* id, i8* start_call, i8* code_chunks, i8* data_chunks, i8 new_context }
 // ---------------------------------------------------------------------------
-enum Field : unsigned {
+enum class Field : unsigned {
     ID = 0, START_CALL = 1, CODE_CHUNKS = 2, DATA_CHUNKS = 3, NEW_CONTEXT = 4
 };
 
@@ -56,15 +56,15 @@ static llvm::Function* emitNewFn(CompilerContext& ctx) {
     llvm::Value* const codePtr = ctx.builder.CreateBitCast(raw, codeTy->getPointerTo(), "code_ptr");
 
     static_cast<void>(ctx.builder.CreateStore(fn->getArg(0),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::ID,          "id_gep")));
+        ctx.builder.CreateStructGEP(codeTy, codePtr, static_cast<unsigned>(Field::ID),          "id_gep")));
     static_cast<void>(ctx.builder.CreateStore(fn->getArg(1),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::START_CALL,  "sc_gep")));
+        ctx.builder.CreateStructGEP(codeTy, codePtr, static_cast<unsigned>(Field::START_CALL),  "sc_gep")));
     static_cast<void>(ctx.builder.CreateStore(fn->getArg(2),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::CODE_CHUNKS, "cc_gep")));
+        ctx.builder.CreateStructGEP(codeTy, codePtr, static_cast<unsigned>(Field::CODE_CHUNKS), "cc_gep")));
     static_cast<void>(ctx.builder.CreateStore(fn->getArg(3),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::DATA_CHUNKS, "dc_gep")));
+        ctx.builder.CreateStructGEP(codeTy, codePtr, static_cast<unsigned>(Field::DATA_CHUNKS), "dc_gep")));
     static_cast<void>(ctx.builder.CreateStore(fn->getArg(4),
-        ctx.builder.CreateStructGEP(codeTy, codePtr, Field::NEW_CONTEXT, "nc_gep")));
+        ctx.builder.CreateStructGEP(codeTy, codePtr, static_cast<unsigned>(Field::NEW_CONTEXT), "nc_gep")));
 
     static_cast<void>(ctx.builder.CreateRet(raw));
     ctx.builder.restoreIP(savedIP);
@@ -227,7 +227,7 @@ void push_code(CompilerContext& ctx, llvm::Value* codePtr, llvm::Value* chunk) {
     llvm::StructType* const listTy = ListImpl::getListStructType(ctx);
 
     llvm::Value* const typed   = ctx.builder.CreateBitCast(codePtr, codeTy->getPointerTo(), "pc_code");
-    llvm::Value* const ccGEP   = ctx.builder.CreateStructGEP(codeTy, typed, Field::CODE_CHUNKS, "cc_gep");
+    llvm::Value* const ccGEP   = ctx.builder.CreateStructGEP(codeTy, typed, static_cast<unsigned>(Field::CODE_CHUNKS), "cc_gep");
     llvm::Value* const listRaw = ctx.builder.CreateLoad(i8p, ccGEP, "cc_raw");
     llvm::Value* const listPtr = ctx.builder.CreateBitCast(listRaw, listTy->getPointerTo(), "cc_list");
     ListImpl::push(ctx, listPtr, chunk);
@@ -242,7 +242,7 @@ void push_data(CompilerContext& ctx, llvm::Value* codePtr, llvm::Value* chunk) {
     llvm::StructType* const listTy = ListImpl::getListStructType(ctx);
 
     llvm::Value* const typed   = ctx.builder.CreateBitCast(codePtr, codeTy->getPointerTo(), "pd_code");
-    llvm::Value* const dcGEP   = ctx.builder.CreateStructGEP(codeTy, typed, Field::DATA_CHUNKS, "dc_gep");
+    llvm::Value* const dcGEP   = ctx.builder.CreateStructGEP(codeTy, typed, static_cast<unsigned>(Field::DATA_CHUNKS), "dc_gep");
     llvm::Value* const listRaw = ctx.builder.CreateLoad(i8p, dcGEP, "dc_raw");
     llvm::Value* const listPtr = ctx.builder.CreateBitCast(listRaw, listTy->getPointerTo(), "dc_list");
     ListImpl::push(ctx, listPtr, chunk);

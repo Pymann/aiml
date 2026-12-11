@@ -149,10 +149,10 @@ static void aiml_install_crash_handler() {
 /* ── Internal structs ─────────────────────────────────────────────────────── */
 
 namespace {
-enum MirrorTransportType : int32_t { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
+enum class MirrorTransportType : int32_t { MT_TCP = 0, MT_WS = 1, MT_WSS = 2 };
 
 struct AimlMirrorTransport {
-    MirrorTransportType type = MT_TCP;
+    MirrorTransportType type = MirrorTransportType::MT_TCP;
     int32_t   tcp_fd  = -1;
     void* ws_ptr  = nullptr;   /* AimlWs* */
 };
@@ -293,9 +293,9 @@ static ParsedUrl mirror_parse_url(const char* url) {
     ParsedUrl r{}; r.ok = false;
     if (url == nullptr) { return r; }
     std::string u(url);
-    if (u.substr(0, 6) == "tcp://") { r.type = MT_TCP; u = u.substr(6); }
-    else if (u.substr(0, 5) == "ws://")  { r.type = MT_WS;  u = u.substr(5); }
-    else if (u.substr(0, 6) == "wss://") { r.type = MT_WSS; u = u.substr(6); }
+    if (u.substr(0, 6) == "tcp://") { r.type = MirrorTransportType::MT_TCP; u = u.substr(6); }
+    else if (u.substr(0, 5) == "ws://")  { r.type = MirrorTransportType::MT_WS;  u = u.substr(5); }
+    else if (u.substr(0, 6) == "wss://") { r.type = MirrorTransportType::MT_WSS; u = u.substr(6); }
     else { return r; }
 
     /* RFC 3986: an IPv6 literal is bracketed — "ws://[::1]:8765".  Without this the
@@ -380,7 +380,7 @@ static void mirror_mark_dead(AimlMirrorPeer* peer, const char* why) {
 /* Flush a TCP peer's unsent backlog (non-blocking; the rest waits for the next update). */
 namespace {
 static void tcp_flush(AimlMirrorPeer* peer) {
-    if (peer == nullptr || peer->dead || peer->transport.type != MT_TCP) { return; }
+    if (peer == nullptr || peer->dead || peer->transport.type != MirrorTransportType::MT_TCP) { return; }
     const int32_t fd = peer->transport.tcp_fd;
     while (peer->tx_off < peer->tx.size()) {
         const ssize_t n = send(fd, &peer->tx.data()[peer->tx_off], peer->tx.size() - peer->tx_off, MSG_NOSIGNAL);
@@ -402,7 +402,7 @@ static void tcp_flush(AimlMirrorPeer* peer) {
 static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
     static const size_t kMaxTxBacklog  = static_cast<size_t>(64) << 20;   /* unsent bytes per peer before disconnect */
     if (peer == nullptr || peer->dead) { return; }
-    if (peer->transport.type == MT_TCP) {
+    if (peer->transport.type == MirrorTransportType::MT_TCP) {
         /* spec/44_5 §10: never lose a short send — queue the rest, flush on the next update */
         const uint8_t* const p = static_cast<const uint8_t*>(buf);
         size_t done = 0;
@@ -433,7 +433,7 @@ static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
 
 /* ── Packet parser (spec/44_5 §10) ────────────────────────────────────────── */
 
-enum PktParse : int32_t { PKT_NEED_MORE, PKT_COMPLETE, PKT_INVALID };
+enum class PktParse : int32_t { PKT_NEED_MORE, PKT_COMPLETE, PKT_INVALID };
 
 /* Total length of the packet at d (avail bytes).  framed = one WebSocket message carries exactly one
  * packet: a raw DELTA then spans the whole message, and NEED_MORE means a truncated frame. */
@@ -499,7 +499,7 @@ namespace {
 static PktParse mirror_packet_length(AimlMirrorSession* s, const uint8_t* d, size_t avail,
                                      bool framed, size_t* total) {
     static const size_t kMaxPacket     = kMaxRpcFrame + 512; /* + headers / method name */
-    const PktParse more = framed ? PKT_INVALID : PKT_NEED_MORE;
+    const PktParse more = framed ? PktParse::PKT_INVALID : PktParse::PKT_NEED_MORE;
     if (avail < 6) { return more; }
     size_t t = 0;
     switch (d[4]) {
@@ -507,10 +507,10 @@ static PktParse mirror_packet_length(AimlMirrorSession* s, const uint8_t* d, siz
         if (d[5] == 2) {
             if (avail < 10) { return more; }
             const uint32_t dl = read_u32_le(&d[6]);
-            if (dl < 8 || dl > kMaxRpcFrame) { return PKT_INVALID; }
+            if (dl < 8 || dl > kMaxRpcFrame) { return PktParse::PKT_INVALID; }
             t = 10 + static_cast<size_t>(dl);
         } else if (d[5] != 0) {
-            return PKT_INVALID;   /* incl. the untagged former format 1 */
+            return PktParse::PKT_INVALID;   /* incl. the untagged former format 1 */
         } else if (framed) {
             t = avail;   /* raw struct bytes: the message is the packet */
         } else {
@@ -527,25 +527,25 @@ static PktParse mirror_packet_length(AimlMirrorSession* s, const uint8_t* d, siz
         const size_t o = 7 + static_cast<size_t>(d[6]);
         if (avail < o + 9) { return more; }
         const uint32_t bl = read_u32_le(&d[o + 5]);
-        if (bl > kMaxRpcFrame) { return PKT_INVALID; }
+        if (bl > kMaxRpcFrame) { return PktParse::PKT_INVALID; }
         t = o + 9 + static_cast<size_t>(bl);
         break;
     }
     case PKT_RPC_V3: {
         if (avail < 10) { return more; }
         const uint32_t tl = read_u32_le(&d[6]);
-        if (tl < 30 || tl > kMaxPacket) { return PKT_INVALID; }
+        if (tl < 30 || tl > kMaxPacket) { return PktParse::PKT_INVALID; }
         t = tl;
         break;
     }
     default:
-        return PKT_INVALID;
+        return PktParse::PKT_INVALID;
     }
-    if (t > kMaxPacket) { return PKT_INVALID; }
+    if (t > kMaxPacket) { return PktParse::PKT_INVALID; }
     if (avail < t) { return more; }
-    if (framed && t != avail) { return PKT_INVALID; }   /* exactly one packet per message */
+    if (framed && t != avail) { return PktParse::PKT_INVALID; }   /* exactly one packet per message */
     *total = t;
-    return PKT_COMPLETE;
+    return PktParse::PKT_COMPLETE;
 }
 
 /* ── Packet send helpers ──────────────────────────────────────────────────── */
@@ -921,7 +921,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
     if (!s->is_host) { return; }
     if (static_cast<int>(s->peers.size()) >= s->max_peers) { return; }
 
-    if (s->listener.type == MT_TCP) {
+    if (s->listener.type == MirrorTransportType::MT_TCP) {
         const int32_t srv_fd = s->listener.tcp_fd;
         if (srv_fd < 0) { return; }
         if (!tcp_readable(srv_fd)) { return; }
@@ -931,7 +931,7 @@ static void mirror_try_accept(AimlMirrorSession* s) {
         if (tcp_set_nonblocking(client_fd) != 0) { static_cast<void>(close(client_fd)); return; }
 
         auto* const peer = new AimlMirrorPeer();
-        peer->transport.type   = MT_TCP;
+        peer->transport.type   = MirrorTransportType::MT_TCP;
         peer->transport.tcp_fd = client_fd;
         peer->id = s->next_peer_id; ++s->next_peer_id;
         peer->ip = mirror_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr));
@@ -994,8 +994,8 @@ static void tcp_consume(AimlMirrorSession* s, AimlMirrorPeer* peer) {
         const size_t avail = peer->rx.size() - peer->rx_off;
         size_t total = 0;
         const PktParse r = mirror_packet_length(s, &peer->rx.data()[peer->rx_off], avail, false, &total);
-        if (r == PKT_NEED_MORE) { break; }
-        if (r == PKT_INVALID) { mirror_mark_dead(peer, "invalid frame"); break; }
+        if (r == PktParse::PKT_NEED_MORE) { break; }
+        if (r == PktParse::PKT_INVALID) { mirror_mark_dead(peer, "invalid frame"); break; }
         process_packet(s, peer, &peer->rx.data()[peer->rx_off], static_cast<int>(total));
         peer->rx_off += total;
     }
@@ -1012,7 +1012,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
     std::vector<AimlMirrorPeer*> disconnected;
     for (auto* peer : s->peers) {
         if (peer->dead) { disconnected.push_back(peer); continue; }
-        if (peer->transport.type == MT_TCP) {
+        if (peer->transport.type == MirrorTransportType::MT_TCP) {
             /* Non-blocking: read what is there, keep partial packets for the next update. */
             tcp_flush(peer);
             bool closed = false;
@@ -1067,7 +1067,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                     break;
                 }
                 size_t total = 0;
-                if (mirror_packet_length(s, static_cast<const uint8_t*>(msg), static_cast<size_t>(msg_len), true, &total) != PKT_COMPLETE) {
+                if (mirror_packet_length(s, static_cast<const uint8_t*>(msg), static_cast<size_t>(msg_len), true, &total) != PktParse::PKT_COMPLETE) {
                     free(msg);
                     mirror_mark_dead(peer, "invalid frame");
                     disconnected.push_back(peer);
@@ -1090,7 +1090,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
         ev->net_id  = 0;
         ev->peer_id = peer->id;
         s->event_queue.push(ev);
-        if (peer->transport.type == MT_TCP && peer->transport.tcp_fd >= 0) {
+        if (peer->transport.type == MirrorTransportType::MT_TCP && peer->transport.tcp_fd >= 0) {
             static_cast<void>(close(peer->transport.tcp_fd));
         }
         else if (peer->transport.ws_ptr != nullptr) {
@@ -1120,7 +1120,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
         fprintf(stderr, "[mirror] invalid url: %s\n", url != nullptr ? url : "(null)");
         return nullptr;
     }
-    if (pu.type == MT_WSS && (cert == nullptr || *cert == 0 || key == nullptr || *key == 0)) {
+    if (pu.type == MirrorTransportType::MT_WSS && (cert == nullptr || *cert == 0 || key == nullptr || *key == 0)) {
         fprintf(stderr, "[mirror] wss:// requires a cert and key — use mirror.listen_tls(url, cert, key)\n");
         return nullptr;
     }
@@ -1129,7 +1129,7 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
     s->is_host   = true;
     s->max_peers = max_peers;
 
-    if (pu.type == MT_TCP) {
+    if (pu.type == MirrorTransportType::MT_TCP) {
         /* spec/32_4 §1.1: wildcard bind → ONE dual-stack AF_INET6 socket
          * (IPV6_V6ONLY off) so both stacks are served; AF_INET-only silently
          * refused every IPv6 client while DNS kept advertising the AAAA. */
@@ -1174,12 +1174,12 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
         }
         if (srv < 0) { delete s; return nullptr; }
         if (tcp_set_nonblocking(srv) != 0) { static_cast<void>(close(srv)); delete s; return nullptr; }
-        s->listener.type   = MT_TCP;
+        s->listener.type   = MirrorTransportType::MT_TCP;
         s->listener.tcp_fd = srv;
     } else {
         /* WS/WSS server — WSS gets the hardened TLS defaults from ws_runtime */
         void* ws_srv = nullptr;
-        if (pu.type == MT_WS) {
+        if (pu.type == MirrorTransportType::MT_WS) {
             ws_srv = aiml_ws_server(pu.host.c_str(), pu.port);
         }
         else {
@@ -1243,7 +1243,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
     AimlMirrorPeer* const peer = new AimlMirrorPeer();
     peer->id = 0;  /* server is peer 0 */
 
-    if (pu.type == MT_TCP) {
+    if (pu.type == MirrorTransportType::MT_TCP) {
         /* spec/32_4 §1.1: resolve with AF_UNSPEC and try EVERY address in order.
          * AF_INET-only could not reach an IPv6-only host at all; stopping at the
          * first address would strand a host whose preferred (v6) address is
@@ -1282,14 +1282,14 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
         freeaddrinfo(res);
         if (fd < 0) { delete peer; delete s; return nullptr; }
 
-        peer->transport.type   = MT_TCP;
+        peer->transport.type   = MirrorTransportType::MT_TCP;
         peer->transport.tcp_fd = fd;
     } else {
         /* WS/WSS connect */
         void* ws_client = nullptr;
         /* The promised deadline MUST cover the whole connection setup, not only
          * the TCP part: the HTTP upgrade used to hang without limit (spec/44_5 §3.3). */
-        if (pu.type == MT_WS) {
+        if (pu.type == MirrorTransportType::MT_WS) {
             ws_client = aiml_ws_connect_to(pu.host.c_str(), pu.port, "/", ms);
         }
         else {
@@ -1319,7 +1319,7 @@ void aiml_mirror_session_close(void* session) {
     if (s != nullptr) {
         /* Close all peers */
         for (auto* peer : s->peers) {
-            if (peer->transport.type == MT_TCP && peer->transport.tcp_fd >= 0) {
+            if (peer->transport.type == MirrorTransportType::MT_TCP && peer->transport.tcp_fd >= 0) {
                 static_cast<void>(close(peer->transport.tcp_fd));
             }
             else if (peer->transport.ws_ptr != nullptr) {
@@ -1332,7 +1332,7 @@ void aiml_mirror_session_close(void* session) {
         s->peers.clear();
         /* Close listener */
         if (s->is_host) {
-            if (s->listener.type == MT_TCP && s->listener.tcp_fd >= 0) {
+            if (s->listener.type == MirrorTransportType::MT_TCP && s->listener.tcp_fd >= 0) {
                 static_cast<void>(close(s->listener.tcp_fd));
             }
             else if (s->listener.ws_ptr != nullptr) {

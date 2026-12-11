@@ -46,7 +46,7 @@ struct AimlTensor {
 // Autograd — Compute Graph (global singleton)
 // ═══════════════════════════════════════════════════════════════════════════
 
-enum OpType : int32_t {
+enum class OpType : int32_t {
     OP_ADD, OP_SUB, OP_MUL, OP_MUL_SCALAR, OP_MATMUL,
     OP_RELU, OP_GELU, OP_TANH, OP_SOFTMAX, OP_EXP, OP_LOG,
     OP_LAYER_NORM, OP_EMBEDDING_LOOKUP, OP_CROSS_ENTROPY,
@@ -570,7 +570,7 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
         // (only the shape header differs).  backward_reshape just adds the
         // output's grad data into src->grad — element count is identical.
         if (needs_grad(src)) {
-            record_node(OP_RESHAPE, t, src);
+            record_node(OpType::OP_RESHAPE, t, src);
         }
         ret_val = t;
     }
@@ -675,7 +675,7 @@ void* aiml_tensor_slice(void* tv, int32_t dim, int32_t start, int32_t end) {
         if (needs_grad(src)) {
             out->requires_grad = 1;
             // int_arg = dim, scalar_arg = start (to recover offset in backward)
-            record_node(OP_SLICE, out, src, nullptr, static_cast<float>(start), dim);
+            record_node(OpType::OP_SLICE, out, src, nullptr, static_cast<float>(start), dim);
         }
         ret_val = out;
     }
@@ -695,7 +695,7 @@ void* aiml_tensor_add(void* av, void* bv) {
     for (int32_t i = 0; i < out->size; i++) { out->data[i] = a->data[i % a->size] + b->data[i % b->size]; }
     if (needs_grad(a, b)) {
         out->requires_grad = 1;
-        record_node(OP_ADD, out, a, b);
+        record_node(OpType::OP_ADD, out, a, b);
     }
     return out;
 }
@@ -709,7 +709,7 @@ void* aiml_tensor_sub(void* av, void* bv) {
     for (int32_t i = 0; i < out->size; i++) { out->data[i] = a->data[i % a->size] - b->data[i % b->size]; }
     if (needs_grad(a, b)) {
         out->requires_grad = 1;
-        record_node(OP_SUB, out, a, b);
+        record_node(OpType::OP_SUB, out, a, b);
     }
     return out;
 }
@@ -723,7 +723,7 @@ void* aiml_tensor_mul(void* av, void* bv) {
     for (int32_t i = 0; i < out->size; i++) { out->data[i] = a->data[i % a->size] * b->data[i % b->size]; }
     if (needs_grad(a, b)) {
         out->requires_grad = 1;
-        record_node(OP_MUL, out, a, b);
+        record_node(OpType::OP_MUL, out, a, b);
     }
     return out;
 }
@@ -746,7 +746,7 @@ void* aiml_tensor_mul_scalar(void* tv, float32_t s) {
     for (int32_t i = 0; i < out->size; i++) { out->data[i] = t->data[i] * s; }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_MUL_SCALAR, out, t, nullptr, s);
+        record_node(OpType::OP_MUL_SCALAR, out, t, nullptr, s);
     }
     return out;
 }
@@ -757,7 +757,7 @@ void* aiml_tensor_neg(void* tv) {
     for (int32_t i = 0; i < out->size; i++) { out->data[i] = -t->data[i]; }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_NEG, out, t);
+        record_node(OpType::OP_NEG, out, t);
     }
     return out;
 }
@@ -805,7 +805,7 @@ void* aiml_tensor_matmul(void* av, void* bv) {
                     out->data, N); // C: M x N, ldc = N
         if (needs_grad(a, b)) {
             out->requires_grad = 1;
-            record_node(OP_MATMUL, out, a, b);
+            record_node(OpType::OP_MATMUL, out, a, b);
         }
         return out;
     }
@@ -817,7 +817,7 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         out->data[0] = cblas_sdot(a->size, a->data, 1, b->data, 1);
         if (needs_grad(a, b)) {
             out->requires_grad = 1;
-            record_node(OP_MATMUL, out, a, b);
+            record_node(OpType::OP_MATMUL, out, a, b);
         }
         return out;
     }
@@ -846,7 +846,7 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         }
         if (needs_grad(a, b)) {
             out->requires_grad = 1;
-            record_node(OP_MATMUL, out, a, b);
+            record_node(OpType::OP_MATMUL, out, a, b);
         }
         return out;
     }
@@ -875,7 +875,7 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         }
         if (needs_grad(a, b)) {
             out->requires_grad = 1;
-            record_node(OP_MATMUL, out, a, b);
+            record_node(OpType::OP_MATMUL, out, a, b);
         }
         return out;
     }
@@ -901,7 +901,7 @@ void* aiml_tensor_sum(void* tv, int32_t dim) {
         out->data[0] = s;
         if (needs_grad(t)) {
             out->requires_grad = 1;
-            record_node(OP_SUM, out, t, nullptr, 0.0F, -1);
+            record_node(OpType::OP_SUM, out, t, nullptr, 0.0F, -1);
         }
         ret_val = out;
     } else {
@@ -934,7 +934,7 @@ void* aiml_tensor_sum(void* tv, int32_t dim) {
             }
             if (needs_grad(t)) {
                 out->requires_grad = 1;
-                record_node(OP_SUM, out, t, nullptr, 0.0F, dim);
+                record_node(OpType::OP_SUM, out, t, nullptr, 0.0F, dim);
             }
             ret_val = out;
         }
@@ -954,7 +954,7 @@ void* aiml_tensor_mean(void* tv, int32_t dim) {
         out->data[0] = s / static_cast<float>(t->size);
         if (needs_grad(t)) {
             out->requires_grad = 1;
-            record_node(OP_MEAN, out, t, nullptr, 0.0F, -1);
+            record_node(OpType::OP_MEAN, out, t, nullptr, 0.0F, -1);
         }
         ret_val = out;
     } else {
@@ -968,7 +968,7 @@ void* aiml_tensor_mean(void* tv, int32_t dim) {
         if (needs_grad(t)) {
             // Replace the SUM grad node with MEAN
             if (st->grad_node_id >= 0 && st->grad_node_id < static_cast<int>(g_graph.size())) {
-                g_graph[st->grad_node_id].op = OP_MEAN;
+                g_graph[st->grad_node_id].op = OpType::OP_MEAN;
             }
         }
         ret_val = s;
@@ -986,7 +986,7 @@ void* aiml_tensor_exp(void* tv) {
     for (int32_t i = 0; i < t->size; i++) { out->data[i] = expf(t->data[i]); }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_EXP, out, t);
+        record_node(OpType::OP_EXP, out, t);
     }
     return out;
 }
@@ -997,7 +997,7 @@ void* aiml_tensor_log_op(void* tv) {
     for (int32_t i = 0; i < t->size; i++) { out->data[i] = logf(t->data[i] + 1e-10F); }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_LOG, out, t);
+        record_node(OpType::OP_LOG, out, t);
     }
     return out;
 }
@@ -1008,7 +1008,7 @@ void* aiml_tensor_tanh_op(void* tv) {
     for (int32_t i = 0; i < t->size; i++) { out->data[i] = tanhf(t->data[i]); }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_TANH, out, t);
+        record_node(OpType::OP_TANH, out, t);
     }
     return out;
 }
@@ -1020,7 +1020,7 @@ void* aiml_tensor_relu(void* tv) {
     for (int32_t i = 0; i < t->size; i++) { out->data[i] = t->data[i] > 0.0F ? t->data[i] : 0.0F; }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_RELU, out, t);
+        record_node(OpType::OP_RELU, out, t);
     }
     return out;
 }
@@ -1038,7 +1038,7 @@ void* aiml_tensor_gelu(void* tv) {
     }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_GELU, out, t);
+        record_node(OpType::OP_GELU, out, t);
     }
     return out;
 }
@@ -1092,7 +1092,7 @@ void* aiml_tensor_softmax(void* tv, int32_t dim) {
 
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_SOFTMAX, out, t, nullptr, 0.0F, dim);
+        record_node(OpType::OP_SOFTMAX, out, t, nullptr, 0.0F, dim);
     }
     return out;
 }
@@ -1136,7 +1136,7 @@ void* aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float32_t eps) {
     if (needs_grad(t) || needs_grad(gamma, beta)) {
         out->requires_grad = 1;
         GradNode node;
-        node.op = OP_LAYER_NORM;
+        node.op = OpType::OP_LAYER_NORM;
         node.inputs[0] = t;
         node.inputs[1] = gamma;
         node.inputs[2] = beta;
@@ -1184,7 +1184,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
             }
             if (needs_grad(w)) {
                 out->requires_grad = 1;
-                record_node(OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, total, int_ids);
+                record_node(OpType::OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, total, int_ids);
             } else {
                 free(int_ids);
             }
@@ -1207,7 +1207,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
             }
             if (needs_grad(w)) {
                 out->requires_grad = 1;
-                record_node(OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, seq_len, int_ids);
+                record_node(OpType::OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, seq_len, int_ids);
             } else {
                 free(int_ids);
             }
@@ -1258,7 +1258,7 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
 
         if (needs_grad(logits)) {
             out->requires_grad = 1;
-            record_node(OP_CROSS_ENTROPY, out, logits, nullptr, 0.0F, batch_size, int_targets);
+            record_node(OpType::OP_CROSS_ENTROPY, out, logits, nullptr, 0.0F, batch_size, int_targets);
         } else {
             free(int_targets);
         }
@@ -1308,7 +1308,7 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
 
         if (needs_grad(logits)) {
             out->requires_grad = 1;
-            record_node(OP_WEIGHTED_CROSS_ENTROPY, out, logits, wt, 0.0F, batch_size, int_targets);
+            record_node(OpType::OP_WEIGHTED_CROSS_ENTROPY, out, logits, wt, 0.0F, batch_size, int_targets);
         } else {
             free(int_targets);
         }
@@ -1324,7 +1324,7 @@ void* aiml_tensor_abs(void* tv) {
     for (int32_t i = 0; i < t->size; i++) { out->data[i] = fabsf(t->data[i]); }
     if (needs_grad(t)) {
         out->requires_grad = 1;
-        record_node(OP_ABS, out, t);
+        record_node(OpType::OP_ABS, out, t);
     }
     return out;
 }
@@ -2119,7 +2119,7 @@ void aiml_tensor_backward(void* lv) {
 
     // Backward dispatch table — indexed by OpType, O(1) lookup
     using BackwardFn = void(*)(GradNode&);
-    static const BackwardFn dispatch[OP_COUNT] = {
+    static const BackwardFn dispatch[static_cast<size_t>(OpType::OP_COUNT)] = {
         backward_add,              // OP_ADD
         backward_sub,              // OP_SUB
         backward_mul,              // OP_MUL
@@ -2149,7 +2149,7 @@ void aiml_tensor_backward(void* lv) {
     for (int32_t i = static_cast<int>(g_graph.size()) - 1; i >= 0; i--) {
         auto& node = g_graph[i];
         if (node.output->grad == nullptr) { continue; }
-        dispatch[node.op](node);
+        dispatch[static_cast<size_t>(node.op)](node);
     }
 }
 
@@ -2293,7 +2293,7 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
 
     if (needs_grad(a, b)) {
         out->requires_grad = 1;
-        record_node(OP_CONCAT, out, a, b, 0.0F, dim);
+        record_node(OpType::OP_CONCAT, out, a, b, 0.0F, dim);
     }
     return out;
 }
@@ -2447,7 +2447,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
         if (needs_grad(x) || needs_grad(wq) || needs_grad(wk) || needs_grad(wv) || needs_grad(wo)) {
             out->requires_grad = 1;
             GradNode node;
-            node.op = OP_FUSED_MHA;
+            node.op = OpType::OP_FUSED_MHA;
             node.inputs[0] = x; node.inputs[1] = wq; node.inputs[2] = wk;
             node.inputs[3] = wv; node.inputs[4] = wo;
             node.n_inputs = 5; node.output = out;
@@ -2470,7 +2470,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
     if (needs_grad(x) || needs_grad(wq) || needs_grad(wk) || needs_grad(wv) || needs_grad(wo)) {
         out->requires_grad = 1;
         GradNode node;
-        node.op = OP_FUSED_MHA;
+        node.op = OpType::OP_FUSED_MHA;
         node.inputs[0] = x; node.inputs[1] = wq; node.inputs[2] = wk;
         node.inputs[3] = wv; node.inputs[4] = wo;
         node.n_inputs = 5; node.output = out;
