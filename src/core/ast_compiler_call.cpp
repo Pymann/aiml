@@ -3408,6 +3408,18 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(incF, ctx.builder.getVoidTy(), {i8p}), { valVal }));
                  }
              }
+             // spec/01: widen/narrow a scalar value to the map's DECLARED value type before the
+             // store. MapImpl::put derives the value-array stride from valVal's own type (opaque
+             // pointers hide the declared type in the map struct), so an i32 value into a
+             // map<string:i64> would make 4-byte value slots while `.get` reads 8 — storing only
+             // the low 32 bits. Mirrors the map-literal path in visitDeclStmt.
+             if (valVal != nullptr && vTy->isIntegerTy() && valVal->getType()->isIntegerTy()
+                 && valVal->getType() != vTy) {
+                 valVal = ctx.builder.CreateZExtOrTrunc(valVal, vTy, "map_set_vw");
+             } else if (valVal != nullptr && vTy->isFloatingPointTy() && valVal->getType()->isFloatingPointTy()
+                 && valVal->getType() != vTy) {
+                 valVal = ctx.builder.CreateFPCast(valVal, vTy, "map_set_vw");
+             }
              {   // spec/71 F71-2: a NEW key past .capacity is refused; overwriting a key is free.
                  llvm::Value* mp = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
                  ListImpl::checkCapacityLazy(ctx, mp, [&]() {
@@ -3729,8 +3741,21 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             } else {
                 // Value-type arg (loaded struct): spill into a temp alloca so
                 // we can pass a pointer.
-                llvm::AllocaInst* const tmp = ctx.createEntryAlloca(valVal->getType(), "kv_val_tmp");
-                static_cast<void>(ctx.builder.CreateStore(valVal, tmp));
+                // spec/01: a scalar value narrower than the DECLARED value type is widened to it
+                // first, so the spill (and the valSize-byte copy into the store) carries all the
+                // bits — an i32 into a kv<...:i64> would otherwise spill 4 bytes and the i64 read
+                // back only the low 32.
+                llvm::Value* spillVal = valVal;
+                llvm::Type* const declVTy = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vName)));
+                if (declVTy != nullptr && spillVal->getType()->isIntegerTy() && declVTy->isIntegerTy()
+                    && spillVal->getType() != declVTy) {
+                    spillVal = ctx.builder.CreateZExtOrTrunc(spillVal, declVTy, "kv_set_vw");
+                } else if (declVTy != nullptr && spillVal->getType()->isFloatingPointTy() && declVTy->isFloatingPointTy()
+                    && spillVal->getType() != declVTy) {
+                    spillVal = ctx.builder.CreateFPCast(spillVal, declVTy, "kv_set_vw");
+                }
+                llvm::AllocaInst* const tmp = ctx.createEntryAlloca(spillVal->getType(), "kv_val_tmp");
+                static_cast<void>(ctx.builder.CreateStore(spillVal, tmp));
                 valPtr = ctx.builder.CreateBitCast(tmp, i8p);
             }
 
