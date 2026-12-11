@@ -373,3 +373,15 @@ value mutation via the shared `data` pointer (which already worked).
 Code that pushed onto an arg and **returned the list** (the old
 work-around) still works — the return path is unaffected.  The new
 behaviour only *adds* propagation for size/capacity changes.
+
+## Scalar value width (F10-W)
+
+A scalar stored into a collection takes the collection's **declared** element or value
+type — its width and signedness — not the type of the value expression. Pushing,
+inserting or setting a narrow value (for example the `i32` literal `0`) into a wide
+collection (`list<i64>`, `map<string:i64>`, `hashmap<string:i64>`) stores all 64 bits:
+the value is sign-extended (signed element types) or zero-extended (unsigned) / truncated
+to the element type before the store, and floating-point element types convert likewise.
+This keeps the store side and the `get`/`at` read side on the same stride; without it a
+narrow value would allocate narrow slots while reads took the declared width, so only the
+low bits survived.
