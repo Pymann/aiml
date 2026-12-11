@@ -722,13 +722,13 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
         std::array<char, 1024> line{};
         while (true) {
             if (recv_line(c.fd, c.ssl, line.data(), sizeof(line)) <= 0) { return false; }
-            long long size = aiml::rt::text_to_long_long(line.data(), nullptr, 16);
+            int64_t size = aiml::rt::text_to_long_long(line.data(), nullptr, 16);
             if (size <= 0) {
                 while (recv_line(c.fd, c.ssl, line.data(), sizeof(line)) > 2) {}   // trailers
                 return true;
             }
             while (size > 0) {
-                const int32_t want = static_cast<int>(std::min<long long>(size, static_cast<long long>(buf.size())));
+                const int32_t want = static_cast<int>(std::min<long long>(size, static_cast<int64_t>(buf.size())));
                 const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
                 if (got > 0) {
                     if (!sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
@@ -741,9 +741,9 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
         }
     }
     if (cl != nullptr) {
-        long long left = aiml::rt::text_to_long_long(cl, nullptr, 10);
+        int64_t left = aiml::rt::text_to_long_long(cl, nullptr, 10);
         while (left > 0) {
-            const int32_t want = static_cast<int>(std::min<long long>(left, static_cast<long long>(buf.size())));
+            const int32_t want = static_cast<int>(std::min<long long>(left, static_cast<int64_t>(buf.size())));
             const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
             if (got > 0) {
                 if (!sink.put(buf.data(), static_cast<size_t>(got))) { return false; }
@@ -778,7 +778,7 @@ static bool is_redirect(int32_t status) {
 
 static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq, bool send_auth) {
     FILE* body_fp = nullptr;
-    long long file_len = -1;
+    int64_t file_len = -1;
     if (rq.body_file != nullptr && *rq.body_file != 0) {
         body_fp = aiml::rt::file_open(rq.body_file, "rb");
         if (body_fp == nullptr) { client_fail(std::string("cannot read the body file ") + rq.body_file); return false; }
@@ -1099,8 +1099,8 @@ struct AimlHttpServer {
     // chunked bodies once they grow past it — are written to a temp file in
     // spool_dir instead of memory; spool_max caps them (0 = max_body_bytes).
     std::string  spool_dir;
-    long long    spool_threshold   = 0;
-    long long    spool_max         = 0;
+    int64_t    spool_threshold   = 0;
+    int64_t    spool_max         = 0;
 
     // ── Abuse resistance (spec/32_2 §3.12) ────────────────────────────────
     int32_t              max_conns = 0;          // 0 = unlimited concurrent connections
@@ -1156,9 +1156,9 @@ struct BodySink {
     std::string mem;
     FILE*       file = nullptr;
     std::string path;
-    long long   total = 0;
+    int64_t   total = 0;
     const char* spool_dir = nullptr;
-    long long   threshold = 0;     // 0 = never spool
+    int64_t   threshold = 0;     // 0 = never spool
     bool        failed = false;
 
     bool spill() {
@@ -1178,12 +1178,12 @@ struct BodySink {
     }
     bool add(const char* data, size_t n) {
         if (n == 0) { return true; }
-        if (file == nullptr && threshold > 0 && total + static_cast<long long>(n) > threshold) {
+        if (file == nullptr && threshold > 0 && total + static_cast<int64_t>(n) > threshold) {
             if (!spill()) { return false; }
         }
         if (file != nullptr) { if (aiml::rt::file_write(data, 1, n, file) != n) { failed = true; return false; } }
         else { mem.append(data, n); }
-        total += static_cast<long long>(n);
+        total += static_cast<int64_t>(n);
         return true;
     }
     void discard() {
@@ -1193,11 +1193,11 @@ struct BodySink {
 };
 
 // Read exactly `n` bytes into the sink in bounded pieces (n may exceed INT_MAX).
-static bool recv_into_sink(int32_t fd, void* ssl, BodySink& sink, long long n, time_t deadline) {
+static bool recv_into_sink(int32_t fd, void* ssl, BodySink& sink, int64_t n, time_t deadline) {
     std::array<char, 64 * 1024> buf{};
     while (n > 0) {
         if (time(nullptr) > deadline) { return false; }
-        const int32_t want = static_cast<int>((n < static_cast<long long>(sizeof(buf)) ? n : static_cast<long long>(sizeof(buf))));
+        const int32_t want = static_cast<int>((n < static_cast<int64_t>(sizeof(buf)) ? n : static_cast<int64_t>(sizeof(buf))));
         const int32_t got = recv_n(fd, ssl, buf.data(), want);
         if (got <= 0) { return false; }
         if (!sink.add(buf.data(), static_cast<size_t>(got))) { return false; }
@@ -1208,8 +1208,8 @@ static bool recv_into_sink(int32_t fd, void* ssl, BodySink& sink, long long n, t
 }
 
 static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeout_secs, intptr_t max_body_bytes,
-                                          const char* spool_dir = nullptr, long long spool_threshold = 0,
-                                          long long spool_max = 0) {
+                                          const char* spool_dir = nullptr, int64_t spool_threshold = 0,
+                                          int64_t spool_max = 0) {
     AimlHttpRequest* const req = static_cast<AimlHttpRequest*>(aiml_xcalloc(1, sizeof(AimlHttpRequest)));
     req->params      = aiml_http_map_new();
     req->req_headers = aiml_http_map_new();
@@ -1293,12 +1293,12 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
     const intptr_t       MAX_BODY_BYTES   = max_body_bytes > 0 ? max_body_bytes : 8L * 1024 * 1024;
     // With spooling the cap is spool_max (bodies leave memory), else the memory cap.
     const bool       spooling   = spool_dir != nullptr && *spool_dir != 0 && spool_threshold > 0;
-    const long long  BODY_CAP   = (spooling && spool_max > 0) ? spool_max : static_cast<long long>(MAX_BODY_BYTES);
+    const int64_t  BODY_CAP   = (spooling && spool_max > 0) ? spool_max : static_cast<int64_t>(MAX_BODY_BYTES);
     bool             chunked_te = false;
     bool             have_cl    = false;
 
     // Headers
-    long long content_length = 0;
+    int64_t content_length = 0;
     int32_t    header_count   = 0;
     size_t header_bytes   = 0;
     while (true) {
@@ -1326,7 +1326,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
                 // Validate: a single, well-formed, non-negative integer within cap.
                 aiml::rt::set_last_error(0);
                 char* endp = nullptr;
-                const long long cl = aiml::rt::text_to_long_long(v, &endp, 10);
+                const int64_t cl = aiml::rt::text_to_long_long(v, &endp, 10);
                 while (endp != nullptr && (*endp == ' ' || *endp == '\t')) { ++endp; }
                 if (aiml::rt::last_error() != 0 || endp == nullptr || *endp != '\0' || cl < 0 || have_cl) {
                     req->reject_status = 400;          // Bad Request (malformed / repeated length)
@@ -1385,7 +1385,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             char* const semi = aiml::rt::str_find_char(line.data(), ';');
             if (semi != nullptr) { *semi = '\0'; }
             if (line[0] == 0) { sink.discard(); req->reject_status = 400; return req; }
-            long long size = 0;
+            int64_t size = 0;
             for (const char* q = line.data(); *q != 0; ++q) {
                 const int32_t d = (*q >= '0' && *q <= '9') ? *q - '0'
                       : (*q >= 'a' && *q <= 'f') ? *q - 'a' + 10
@@ -1427,7 +1427,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         req->body_path = xstrdup(sink.path.c_str());
         req->body_len  = sink.total;
     } else if (sink.total > 0) {
-        if (sink.total > static_cast<long long>(MAX_BODY_BYTES)) { req->reject_status = 413; return req; }
+        if (sink.total > static_cast<int64_t>(MAX_BODY_BYTES)) { req->reject_status = 413; return req; }
         char* const raw = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(sink.total) + 1));
         if (raw == nullptr) { req->reject_status = 413; return req; }
         aiml::rt::mem_copy(raw, sink.mem.data(), static_cast<size_t>(sink.total));
@@ -1959,13 +1959,13 @@ static void serve_file(AimlHttpResponse* resp,
         const char* p = aiml::rt::str_find(range_header, "bytes=");
         if (p != nullptr && aiml::rt::str_find_char(range_header, ',') == nullptr) {
             p = &p[6];
-            long long s = -1;
-            long long e = -1;
+            int64_t s = -1;
+            int64_t e = -1;
             char* endp = nullptr;
             if (*p != '-') { s = aiml::rt::text_to_long_long(p, &endp, 10); p = endp; }
             if (*p == '-') { p++; if (*p != 0 && *p != ' ') { e = aiml::rt::text_to_long_long(p, &endp, 10); } }
             if (s < 0 && e >= 0) {                       // suffix: last e bytes
-                const long long len = e > static_cast<long long>(total) ? static_cast<long long>(total) : e;
+                const int64_t len = e > static_cast<int64_t>(total) ? static_cast<int64_t>(total) : e;
                 range_start = total - static_cast<size_t>(len); range_end = total - 1;
                 is_range = true;
             } else if (s >= 0) {

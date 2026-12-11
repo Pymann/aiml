@@ -453,7 +453,7 @@ static void push_text(AimlUIFont* font, const char* text,
 }
 
 static float32_t text_width(const AimlUIFont* font, const char* text) {
-    float ret_val = 0;
+    float32_t ret_val = 0;
     if (font != nullptr && text != nullptr) {
         float32_t w = 0;
         while (*text != 0) {
@@ -604,7 +604,7 @@ static void compute_sizes(const AimlGLRawBuf* buf, float32_t total, float32_t ga
     }
     int32_t n = buf->size / static_cast<int>(sizeof(float));
     if (n > 63) { n = 63; }
-    float* const vals = reinterpret_cast<float*>(buf->data);
+    float32_t* const vals = reinterpret_cast<float*>(buf->data);
 
     /* Count flexible slots */
     float32_t fixed_sum = 0;
@@ -1423,7 +1423,7 @@ static void draw_label_in_rect(const char* text, float32_t x, float32_t y, float
 /* Deliberately does NOT lazily aiml_ui_init(): measuring must not create GL
  * state, and a caller before ui.init gets the documented 0.0. */
 float32_t aiml_ui_measure_text(const char* text, void* preset) {
-    float ret_val = 0.0F;
+    float32_t ret_val = 0.0F;
     if (g_ui != nullptr && text != nullptr) {
         AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
         if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
@@ -1436,7 +1436,7 @@ float32_t aiml_ui_measure_text(const char* text, void* preset) {
 }
 
 float32_t aiml_ui_text_height(void* preset) {
-    float ret_val = 0.0F;
+    float32_t ret_val = 0.0F;
     if (g_ui != nullptr) {
         AimlUILabelStyle* const st = static_cast<AimlUILabelStyle*>(preset);
         if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
@@ -1508,7 +1508,7 @@ void aiml_ui_draw_polyline(void* pts_buf, float32_t width, int32_t color) {
     const int32_t floats = b->size / static_cast<int>(sizeof(float));
     if (b->data == nullptr || floats < 4) { return; }    /* fewer than two points: nothing */
     const int32_t pt_count = floats / 2;             /* a trailing odd float is ignored */
-    const float* const p = reinterpret_cast<const float*>(b->data);
+    const float32_t* const p = reinterpret_cast<const float*>(b->data);
     const uint32_t rgba = style_rgba(color, cur_style().opacity);
     const float32_t half = lp(width) * 0.5F;
     ensure_cmd(g_ui->white_tex, 1);
@@ -2050,7 +2050,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
 /* ── Value widgets ────────────────────────────────────────────────────────── */
 
 float32_t aiml_ui_slider(const char* id, float32_t value, float32_t mn, float32_t mx, void* preset) {
-    float ret_val = value;
+    float32_t ret_val = value;
     if (id != nullptr && !g_ui->cell_stack.empty()) {
         AimlUISliderStyle* const st = static_cast<AimlUISliderStyle*>(preset);
         if (st != nullptr) { g_ui->style_stack.push_back(st->base); }

@@ -23,7 +23,7 @@ void aiml_memdiff_record(void* ptr, size_t size);
 void aiml_memdiff_forget(void* ptr);
 // Print the live-allocation diff (top sites by growth since the last dump) to stderr;
 // returns total live bytes. Safe to call when disabled (returns 0, prints nothing).
-long long aiml_memdiff_dump(void);
+int64_t aiml_memdiff_dump(void);
 // sys.mem_diff() builtin entry point (dump + return total live bytes).
-long long aiml_sys_mem_diff(void);
+int64_t aiml_sys_mem_diff(void);
 }

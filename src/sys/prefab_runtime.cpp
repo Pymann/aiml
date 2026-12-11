@@ -1176,12 +1176,12 @@ static float32_t text_width_font(const AimlUIFont* font, const char* text) {
             if (try_parse_icon_tok(p, nullptr, &tok_end)) {
                 w += font->ascent_px;
                 p = tok_end;
-                continue;
+            } else if (*p == '\n') {
+                break;
+            } else {
+                const uint32_t cp = decode_utf8_char(p);
+                if (cp >= 32 && cp < 256) { w += font->cdata[cp - 32].xadvance; }   // others have no glyph
             }
-            if (*p == '\n') { break; }
-            const uint32_t cp = decode_utf8_char(p);
-            if (cp < 32 || cp >= 256) { continue; }
-            w += font->cdata[cp - 32].xadvance;
         }
         ret_val = w;
     }
@@ -1247,22 +1247,20 @@ static std::vector<std::string> wrap_text_lines(const AimlUIFont* font, const ch
             flush_line();
             pending_ws.clear();
             line_begin = pos; line_end = pos;
-            continue;
-        }
-        if (c == ' ') {
+        } else if (c == ' ') {
             append_word(cpos);
             pending_ws += ' ';
             line_end = pos;
-            continue;
-        }
-        if (current_word.empty()) { word_begin = cpos; }
-        current_word += c;
-        if (max_w > 0.0F && current_line.empty() && text_width_font(font, current_word.c_str()) > max_w) {
-            lines.push_back(current_word);
-            if (spans != nullptr) { spans->push_back({word_begin, pos}); }
-            current_word.clear();
-            line_begin = pos; line_end = pos;
-            pending_ws.clear();
+        } else {
+            if (current_word.empty()) { word_begin = cpos; }
+            current_word += c;
+            if (max_w > 0.0F && current_line.empty() && text_width_font(font, current_word.c_str()) > max_w) {
+                lines.push_back(current_word);
+                if (spans != nullptr) { spans->push_back({word_begin, pos}); }
+                current_word.clear();
+                line_begin = pos; line_end = pos;
+                pending_ws.clear();
+            }
         }
     }
     append_word(pos);

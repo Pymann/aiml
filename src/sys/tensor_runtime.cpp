@@ -151,7 +151,7 @@ static float32_t* arena_alloc(size_t n_floats, bool zero) {
             if (g_arena.offset + aligned > g_arena.capacity) {
                 ret_val = nullptr;
             } else {
-                float* const ptr = &g_arena.base[g_arena.offset];
+                float32_t* const ptr = &g_arena.base[g_arena.offset];
                 g_arena.offset += aligned;
                 if (g_arena.offset > g_arena.peak) { g_arena.peak = g_arena.offset; }
                 if (zero) { aiml::rt::mem_fill(ptr, 0, n_floats * sizeof(float)); }
@@ -1113,8 +1113,8 @@ void* aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float32_t eps) {
     const int32_t batch = t->size / last_dim;
 
     for (int32_t b = 0; b < batch; b++) {
-        float* const row = &t->data[b * last_dim];
-        float* const orow = &out->data[b * last_dim];
+        float32_t* const row = &t->data[b * last_dim];
+        float32_t* const orow = &out->data[b * last_dim];
         // Mean
         float32_t mean = 0;
         for (int32_t i = 0; i < last_dim; i++) { mean += row[i]; }
@@ -1246,7 +1246,7 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
             const int32_t target = int_targets[b];
             if (target < 0 || target >= classes) { continue; } // ignore_index: skip masked positions
             valid_count++;
-            float* const row = &logits->data[b * classes];
+            float32_t* const row = &logits->data[b * classes];
             // Stable log-softmax
             float32_t mx = row[0];
             for (int32_t c = 1; c < classes; c++) { if (row[c] > mx) { mx = row[c]; } }
@@ -1297,7 +1297,7 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
             if (target < 0 || target >= classes) { continue; }
             const float32_t w = wt->data[b];
             Z += w;
-            float* const row = &logits->data[b * classes];
+            float32_t* const row = &logits->data[b * classes];
             float32_t mx = row[0];
             for (int32_t c = 1; c < classes; c++) { if (row[c] > mx) { mx = row[c]; } }
             float32_t log_sum_exp = 0;
@@ -2384,10 +2384,10 @@ static void mha_forward_single(const float32_t* x_row, float32_t* out_row,
                 S, E, E, 1.0F, x_row, E, wk_data, E, 0.0F, g_mha_K, E);
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0F, x_row, E, wv_data, E, 0.0F, g_mha_V, E);
-    float* const qh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const kh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const vh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const oh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const qh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const kh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const vh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const oh = static_cast<float*>(alloca(S * D * sizeof(float)));
     for (int32_t h = 0; h < n_heads; h++) {
         const int32_t off = h * D;
         for (int32_t s = 0; s < S; s++) {
@@ -2505,23 +2505,23 @@ static void mha_backward_single(
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                 S, E, E, 1.0F, x_row, E, wv->data, E, 0.0F, g_mha_V, E);
 
-    float* const d_cat = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float32_t* const d_cat = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                 S, E, E, 1.0F, dout_row, E, wo->data, E, 0.0F, d_cat, E);
 
-    float* const d_Q = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
-    float* const d_K = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
-    float* const d_V = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float32_t* const d_Q = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float32_t* const d_K = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
+    float32_t* const d_V = static_cast<float*>(aiml_xcalloc(S * E, sizeof(float)));
 
-    float* const qh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const kh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const vh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const d_oh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const d_attn = static_cast<float*>(alloca(S * S * sizeof(float)));
-    float* const d_scores = static_cast<float*>(alloca(S * S * sizeof(float)));
-    float* const d_qh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const d_kh = static_cast<float*>(alloca(S * D * sizeof(float)));
-    float* const d_vh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const qh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const kh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const vh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const d_oh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const d_attn = static_cast<float*>(alloca(S * S * sizeof(float)));
+    float32_t* const d_scores = static_cast<float*>(alloca(S * S * sizeof(float)));
+    float32_t* const d_qh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const d_kh = static_cast<float*>(alloca(S * D * sizeof(float)));
+    float32_t* const d_vh = static_cast<float*>(alloca(S * D * sizeof(float)));
 
     for (int32_t h = 0; h < n_heads; h++) {
         const int32_t off = h * D;
@@ -2542,7 +2542,7 @@ static void mha_backward_single(
             const float32_t inv = 1.0F / (sum + 1e-10F);
             for (int32_t j = 0; j < S; j++) { g_mha_attn[i * S + j] *= inv; }
         }
-        float* const oh_tmp = static_cast<float*>(alloca(S * D * sizeof(float)));
+        float32_t* const oh_tmp = static_cast<float*>(alloca(S * D * sizeof(float)));
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                     S, D, S, 1.0F, g_mha_attn, S, vh, D, 0.0F, oh_tmp, D);
         for (int32_t s = 0; s < S; s++) {

@@ -3256,7 +3256,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t
 
     std::vector<std::pair<float, int32_t>> scores(n);
     for (int32_t i = 0; i < n; i++) {
-        const float* const emb = &vs->embeddings.data()[static_cast<size_t>(i) * vs->dims];
+        const float32_t* const emb = &vs->embeddings.data()[static_cast<size_t>(i) * vs->dims];
         scores[i] = { cosine_sim_prenorm(query, qnorm, emb, vs->norms[i], vs->dims), i };
     }
 

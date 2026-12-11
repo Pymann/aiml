@@ -4044,11 +4044,11 @@ static std::string sha256Hex(llvm::StringRef data) {
 // Memoized by (path, size, mtime): computeImportCacheKey hashes every transitive
 // file for every import, so re-reading unchanged files would dominate large graphs.
 static std::string fileHash(const std::string& path) {
-    struct Entry { uintmax_t sz; long long mt; std::string hash; };
+    struct Entry { uintmax_t sz; int64_t mt; std::string hash; };
     static std::unordered_map<std::string, Entry> cache;
 
     uintmax_t sz = 0;
-    long long mt = 0;
+    int64_t mt = 0;
     try {
         if (!fs::exists(path)) { return ""; }
         sz = fs::file_size(path);

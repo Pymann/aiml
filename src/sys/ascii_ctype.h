@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 // ascii_ctype.h — character classes and case mapping for ASCII (OC-0372).
 //
 // The <cctype> functions depend on the current locale and are undefined for
@@ -7,21 +8,21 @@
 // locale, where these classes are exactly the ASCII ones below; the helpers
 // give the same results without the locale and accept any int.
 // They return int (0 or 1) like their <cctype> counterparts, so a call site
-// keeps its `!= 0` test.
+// keeps its `!= 0` test.  int32_t is int on every target aiml builds for.
 
 namespace aiml {
 
-inline int ascii_isdigit(int c) { return (c >= '0' && c <= '9') ? 1 : 0; }
-inline int ascii_isupper(int c) { return (c >= 'A' && c <= 'Z') ? 1 : 0; }
-inline int ascii_islower(int c) { return (c >= 'a' && c <= 'z') ? 1 : 0; }
-inline int ascii_isalpha(int c) { return (ascii_isupper(c) != 0 || ascii_islower(c) != 0) ? 1 : 0; }
-inline int ascii_isalnum(int c) { return (ascii_isalpha(c) != 0 || ascii_isdigit(c) != 0) ? 1 : 0; }
-inline int ascii_isxdigit(int c) {
+inline int32_t ascii_isdigit(int32_t c) { return (c >= '0' && c <= '9') ? 1 : 0; }
+inline int32_t ascii_isupper(int32_t c) { return (c >= 'A' && c <= 'Z') ? 1 : 0; }
+inline int32_t ascii_islower(int32_t c) { return (c >= 'a' && c <= 'z') ? 1 : 0; }
+inline int32_t ascii_isalpha(int32_t c) { return (ascii_isupper(c) != 0 || ascii_islower(c) != 0) ? 1 : 0; }
+inline int32_t ascii_isalnum(int32_t c) { return (ascii_isalpha(c) != 0 || ascii_isdigit(c) != 0) ? 1 : 0; }
+inline int32_t ascii_isxdigit(int32_t c) {
     return (ascii_isdigit(c) != 0 || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) ? 1 : 0;
 }
 // ' ', '\t', '\n', '\v', '\f', '\r'
-inline int ascii_isspace(int c) { return (c == ' ' || (c >= '\t' && c <= '\r')) ? 1 : 0; }
-inline int ascii_tolower(int c) { return ascii_isupper(c) != 0 ? c + ('a' - 'A') : c; }
+inline int32_t ascii_isspace(int32_t c) { return (c == ' ' || (c >= '\t' && c <= '\r')) ? 1 : 0; }
+inline int32_t ascii_tolower(int32_t c) { return ascii_isupper(c) != 0 ? c + ('a' - 'A') : c; }
 inline int ascii_toupper(int c) { return ascii_islower(c) != 0 ? c - ('a' - 'A') : c; }
 
 }  // namespace aiml

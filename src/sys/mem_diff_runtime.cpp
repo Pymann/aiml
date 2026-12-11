@@ -31,6 +31,7 @@
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include <cstdlib>
 #include <cstdio>
+#include <cinttypes>
 #include <cstdint>
 #include <cstddef>
 #include <ctime>
@@ -213,26 +214,26 @@ extern "C" void aiml_memdiff_forget(void* ptr) {
     t_inside = false;
 }
 
-extern "C" long long aiml_memdiff_dump(void) {
+extern "C" int64_t aiml_memdiff_dump(void) {
     constexpr int32_t kPrintFrames   = 22;   // frames shown per site in the dump
     constexpr int32_t kTopSites      = 30;   // sites listed per dump
     if (enabled_cached() == 0) { return 0; }
     std::vector<Site> snapshot;
-    long long total{};
+    int64_t total{};
     {
         std::lock_guard<std::mutex> lk(g_mtx);
         snapshot.reserve(g_sites.size());
         for (auto& kv : g_sites) {
             if (kv.second.live_bytes > 0 || kv.second.live_count > 0) { snapshot.push_back(kv.second); }
         }
-        total = static_cast<long long>(g_total_live_bytes);
+        total = static_cast<int64_t>(g_total_live_bytes);
         // stamp last_dump_bytes for the NEXT delta (write back into the live map)
         for (auto& kv : g_sites) { kv.second.last_dump_bytes = kv.second.live_bytes; }
     }
     // Sort by delta-since-last-dump (what is actively growing), then by live bytes.
     std::sort(snapshot.begin(), snapshot.end(), [](const Site& a, const Site& b) {
-        long long da = static_cast<long long>(a.live_bytes) - static_cast<long long>(a.last_dump_bytes);
-        long long db = static_cast<long long>(b.live_bytes) - static_cast<long long>(b.last_dump_bytes);
+        int64_t da = static_cast<int64_t>(a.live_bytes) - static_cast<int64_t>(a.last_dump_bytes);
+        int64_t db = static_cast<int64_t>(b.live_bytes) - static_cast<int64_t>(b.last_dump_bytes);
         if (da != db) { return da > db; }
         return a.live_bytes > b.live_bytes;
     });
@@ -247,7 +248,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     }
     std::string txt; txt.reserve(4096);
     char line[512]{};
-    aiml::rt::text_write(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"
+    aiml::rt::text_write(line, sizeof(line), "[mem-diff %s] total live: %" PRId64 " bytes in %zu blocks across %zu sites"
              " (top %d by growth since last dump)\n",
              ts, total, g_total_live_count, snapshot.size(), kTopSites);
     txt += line;
@@ -268,8 +269,8 @@ extern "C" long long aiml_memdiff_dump(void) {
     int32_t shown = 0;
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
-        const long long delta = static_cast<long long>(s.live_bytes) - static_cast<long long>(s.last_dump_bytes);
-        aiml::rt::text_write(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
+        const int64_t delta = static_cast<int64_t>(s.live_bytes) - static_cast<int64_t>(s.last_dump_bytes);
+        aiml::rt::text_write(line, sizeof(line), "  [%+" PRId64 " B]  live %zu B / %zu blocks (ever %zu)\n",
                  delta, s.live_bytes, s.live_count, s.total_count);
         txt += line;
 #ifndef __EMSCRIPTEN__
@@ -338,7 +339,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     return total;
 }
 
-extern "C" long long aiml_sys_mem_diff(void) {
+extern "C" int64_t aiml_sys_mem_diff(void) {
     if (!g_dump_registered && enabled_cached() != 0) {
         g_dump_registered = true;
         static_cast<void>(atexit([](){ static_cast<void>(aiml_memdiff_dump()); }));   // final dump at process exit

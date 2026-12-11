@@ -1272,7 +1272,7 @@ void* aiml_gl_create_texture_f32(int32_t w, int32_t h, void* px_buf, int32_t mip
     if (!tex_input_ok("create_texture_f32", w, h, b, 4)) {
         ret_val = nullptr;
     } else {
-        const float* const f = reinterpret_cast<const float*>(b->data);
+        const float32_t* const f = reinterpret_cast<const float*>(b->data);
         const int64_t n = static_cast<int64_t>(w) * h * 4;
         for (int64_t i = 0; i < n; ++i) {
             if (!std::isfinite(f[i])) {
@@ -1733,7 +1733,7 @@ int32_t aiml_gl_cubemap_upload_face(void* cube, int32_t face, int32_t level, voi
         aiml::rt::err_print("[aiml_gl] upload_face: expected %lld bytes, got %d\n", static_cast<long long>(need), b != nullptr ? b->size : -1);
         return 0;
     }
-    const float* const f = reinterpret_cast<const float*>(b->data);
+    const float32_t* const f = reinterpret_cast<const float*>(b->data);
     for (int64_t i = 0; i < static_cast<int64_t>(dim) * dim * 4; ++i) {
         if (!std::isfinite(f[i])) { aiml::rt::err_print("[aiml_gl] upload_face: non-finite value\n"); return 0; }
     }

@@ -224,7 +224,7 @@ bool scan_tree(xmlNodePtr n, std::set<std::string>& ids, std::string& why) {
 }
 
 // xs:dateTime → epoch seconds.  "YYYY-MM-DDThh:mm:ss[.fff][Z|±hh:mm]"; -1 on error.
-long long parse_time(const std::string& s) {
+int64_t parse_time(const std::string& s) {
     int32_t Y{};
     int32_t M{};
     int32_t D{};
@@ -240,14 +240,14 @@ long long parse_time(const std::string& s) {
     aiml::rt::mem_fill(&t, 0, sizeof(t));
     t.tm_year = Y - 1900; t.tm_mon = M - 1; t.tm_mday = D;
     t.tm_hour = h; t.tm_min = m; t.tm_sec = sec;
-    long long epoch = static_cast<long long>(timegm(&t));
+    int64_t epoch = static_cast<int64_t>(timegm(&t));
     size_t p = 19;
     if (p < s.size() && s[p] == '.') { ++p; while (p < s.size() && aiml::ascii_isdigit(static_cast<unsigned char>(s[p])) != 0) { ++p; } }
     if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
         int32_t oh = 0;
         int32_t om = 0;
         if (aiml::rt::text_scan(&s.c_str()[p + 1], "%2d:%2d", &oh, &om) != 2) { return -1; }
-        const long long off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
+        const int64_t off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
         epoch -= off;
     } else if (p < s.size() && s[p] != 'Z') {
         return -1;
@@ -519,18 +519,18 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
         return fail("InResponseTo does not match the request");
     }
 
-    const long long now = static_cast<long long>(time(nullptr));
-    const long long skew = g_skew_seconds.load();
+    const int64_t now = static_cast<int64_t>(time(nullptr));
+    const int64_t skew = g_skew_seconds.load();
 
     const xmlNodePtr conds = child(assertion, NS_A, "Conditions");
     if (conds == nullptr) { return fail("Assertion has no Conditions"); }
     if (has_attr(conds, "NotBefore")) {
-        const long long nb = parse_time(attr(conds, "NotBefore"));
+        const int64_t nb = parse_time(attr(conds, "NotBefore"));
         if (nb < 0) { return fail("invalid NotBefore"); }
         if (now + skew < nb) { return fail("Assertion is not yet valid"); }
     }
     if (has_attr(conds, "NotOnOrAfter")) {
-        const long long na = parse_time(attr(conds, "NotOnOrAfter"));
+        const int64_t na = parse_time(attr(conds, "NotOnOrAfter"));
         if (na < 0) { return fail("invalid NotOnOrAfter"); }
         if (now - skew >= na) { return fail("Assertion has expired"); }
     }
@@ -564,7 +564,7 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
             if (attr(scd, "Recipient") != acs) { continue; }
         }
         if (has_attr(scd, "NotOnOrAfter")) {
-            const long long na = parse_time(attr(scd, "NotOnOrAfter"));
+            const int64_t na = parse_time(attr(scd, "NotOnOrAfter"));
             if (na < 0 || now - skew >= na) { continue; }
         }
         if (has_attr(scd, "InResponseTo")) {

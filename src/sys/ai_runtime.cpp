@@ -20,7 +20,7 @@ extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token
         aiml::rt::mem_fill(result, 0, static_cast<size_t>(dim) * sizeof(float));
         return;
     }
-    const float* const src = reinterpret_cast<const float*>(&flat_data[static_cast<int64_t>(token_id) * dim * 4]);
+    const float32_t* const src = reinterpret_cast<const float*>(&flat_data[static_cast<int64_t>(token_id) * dim * 4]);
     aiml::rt::mem_copy(result, src, dim * sizeof(float));
 }
 
@@ -28,7 +28,7 @@ extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token
 extern "C" void aiml_ai_embedding_update(uint8_t* flat_data, int32_t token_id,
                                           const float32_t* grad_data, float32_t lr, int32_t dim) {
     if (token_id < 0 || flat_data == nullptr || dim <= 0) { return; }
-    float* const base = reinterpret_cast<float*>(&flat_data[static_cast<int64_t>(token_id) * dim * 4]);
+    float32_t* const base = reinterpret_cast<float*>(&flat_data[static_cast<int64_t>(token_id) * dim * 4]);
     for (int32_t d = 0; d < dim; d++) {
         base[d] -= lr * grad_data[d];
     }
@@ -50,7 +50,7 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
     aiml::rt::mem_fill(result, 0, dim * sizeof(float));
     if (n_tokens <= 0) { return; }
     for (int32_t i = 0; i < n_tokens; i++) {
-        const float* const emb = reinterpret_cast<const float*>(&emb_flat[static_cast<int64_t>(token_ids[i]) * dim * 4]);
+        const float32_t* const emb = reinterpret_cast<const float*>(&emb_flat[static_cast<int64_t>(token_ids[i]) * dim * 4]);
         for (int32_t d = 0; d < dim; d++) {
             result[d] += emb[d];
         }
@@ -71,7 +71,7 @@ extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t 
     for (int32_t i = 0; i < n_tokens; i++) {
         const float32_t pos = static_cast<float>(i) / static_cast<float>(n_tokens);
         const float32_t w = 1.0F + 0.5F * std::fabs(2.0F * pos - 1.0F);
-        const float* const emb = reinterpret_cast<const float*>(&emb_flat[static_cast<int64_t>(token_ids[i]) * dim * 4]);
+        const float32_t* const emb = reinterpret_cast<const float*>(&emb_flat[static_cast<int64_t>(token_ids[i]) * dim * 4]);
         for (int32_t d = 0; d < dim; d++) {
             result[d] += emb[d] * w;
         }

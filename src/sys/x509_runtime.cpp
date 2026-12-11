@@ -201,7 +201,7 @@ bool random_serial(X509* c, std::string* hex_out) {
                 OPENSSL_free(hex);
                 ret_val = false;
             } else {
-                const int ok = X509_set_serialNumber(c, ai);
+                const int32_t ok = X509_set_serialNumber(c, ai);
                 ASN1_INTEGER_free(ai);
                 std::string h(hex);
                 OPENSSL_free(hex);
@@ -246,14 +246,14 @@ int64_t asn1_time_unix(const ASN1_TIME* t) {
     return ret_val;
 }
 
-bool add_ext(X509* c, X509* issuer, int nid, const char* value) {
+bool add_ext(X509* c, X509* issuer, int32_t nid, const char* value) {
     X509V3_CTX v3;
     X509V3_set_ctx_nodb(&v3);
     X509V3_set_ctx(&v3, issuer, c, nullptr, nullptr, 0);
     X509_EXTENSION* const ext = X509V3_EXT_conf_nid(nullptr, &v3, nid, value);
     bool ret_val = false;
     if (ext != nullptr) {
-        const int ok = X509_add_ext(c, ext, -1);
+        const int32_t ok = X509_add_ext(c, ext, -1);
         X509_EXTENSION_free(ext);
         ret_val = ok == 1;
     }
@@ -267,7 +267,7 @@ bool set_cn(X509_NAME* name, const char* cn) {
 
 std::string name_cn(const X509_NAME* name) {
     std::array<char, 256> buf = {};
-    const int n = X509_NAME_get_text_by_NID(name, NID_commonName, buf.data(), static_cast<int>(sizeof(buf)));
+    const int32_t n = X509_NAME_get_text_by_NID(name, NID_commonName, buf.data(), static_cast<int>(sizeof(buf)));
     return n > 0 ? std::string(buf.data(), static_cast<size_t>(n)) : std::string();
 }
 
@@ -279,8 +279,8 @@ std::string uris_of(const X509* c) {
     if (names == nullptr) {
         ret_val = std::move(out);
     } else {
-        const int n = sk_GENERAL_NAME_num(names);
-        for (int i = 0; i < n; ++i) {
+        const int32_t n = sk_GENERAL_NAME_num(names);
+        for (int32_t i = 0; i < n; ++i) {
             const GENERAL_NAME* const g = sk_GENERAL_NAME_value(names, i);
             if (g == nullptr || g->type != GEN_URI) { continue; }
             const ASN1_IA5STRING* const s = g->d.uniformResourceIdentifier;
@@ -297,14 +297,14 @@ std::string uris_of(const X509* c) {
 
 std::string sha256_hex(const X509* c) {
     std::array<unsigned char, EVP_MAX_MD_SIZE> md = {};
-    unsigned int len = 0;
+    uint32_t len = 0;
     std::string ret_val{};
     if (X509_digest(c, EVP_sha256(), md.data(), &len) != 1) {
         ret_val = std::string();
     } else {
         static const char* const hexd = "0123456789abcdef";
         std::string out;
-        for (unsigned int i = 0; i < len; ++i) {
+        for (uint32_t i = 0; i < len; ++i) {
             out += hexd[(md[i] >> 4U) & 0xfU];
             out += hexd[md[i] & 0xfU];
         }
@@ -410,8 +410,8 @@ extern "C" void* aiml_x509_sign_csr(const char* csr, const char* ca_cert, const 
         return fail("csr signature does not verify");
     }
     X509_REQ_free(req);
-    const int bits = EVP_PKEY_get_bits(pub);
-    const int id = EVP_PKEY_get_base_id(pub);
+    const int32_t bits = EVP_PKEY_get_bits(pub);
+    const int32_t id = EVP_PKEY_get_base_id(pub);
     if (!((id == EVP_PKEY_EC && bits >= 256) || (id == EVP_PKEY_RSA && bits >= 2048) || id == EVP_PKEY_ED25519)) {
         EVP_PKEY_free(pub);
         return fail("csr key too weak (want EC >= 256, RSA >= 2048 or Ed25519)");
