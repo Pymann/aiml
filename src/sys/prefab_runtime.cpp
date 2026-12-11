@@ -5639,7 +5639,6 @@ static std::string casc_range_of(const std::string& type) {
 }  // namespace
 /* String list ABI (GenericList: {i32 size, i32 cap, void** data} with
  * refcounted char* elements; see string_runtime aiml_str_split_fill). */
-extern "C" char* aiml_str_dup(const char* s);
 namespace {
 struct AimlStrListRaw { int32_t size; int32_t capacity; void** data; };
 static void casc_strlist_push(AimlStrListRaw* l, const std::string& s) {
