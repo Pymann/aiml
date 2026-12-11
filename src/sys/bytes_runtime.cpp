@@ -338,33 +338,35 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
     if (src_size != base_len || dst_size < 0 || dst_size > INT32_MAX) { return make_hdr(nullptr, 0); }
     uint8_t* const out = static_cast<uint8_t*>(malloc(dst_size != 0 ? static_cast<size_t>(dst_size) : 1));
     if (out == nullptr) { return make_hdr(nullptr, 0); }
-    int64_t w = 0;
-    while (pos < delta_len) {
-        const uint8_t op = delta[pos++];
-        if ((op & 0x80) != 0) {
-            int64_t cp_off = 0;
-            int64_t cp_len = 0;
-            for (int32_t i = 0; i < 4; ++i) {
-                if ((op & (1 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_off |= static_cast<int64_t>(delta[pos]) << (8 * i); ++pos; }
+    // Applies the instructions to out; false on a malformed delta.
+    const auto apply = [&]() -> bool {
+        int64_t w = 0;
+        while (pos < delta_len) {
+            const uint8_t op = delta[pos++];
+            if ((op & 0x80) != 0) {
+                int64_t cp_off = 0;
+                int64_t cp_len = 0;
+                for (int32_t i = 0; i < 4; ++i) {
+                    if ((op & (1 << i)) != 0) { if (pos >= delta_len) { return false; } cp_off |= static_cast<int64_t>(delta[pos]) << (8 * i); ++pos; }
+                }
+                for (int32_t i = 0; i < 3; ++i) {
+                    if ((op & (0x10 << i)) != 0) { if (pos >= delta_len) { return false; } cp_len |= static_cast<int64_t>(delta[pos]) << (8 * i); ++pos; }
+                }
+                if (cp_len == 0) { cp_len = 0x10000; }
+                if (base == nullptr || cp_off < 0 || cp_off + cp_len > base_len || w + cp_len > dst_size) { return false; }
+                memcpy(&out[w], &base[cp_off], static_cast<size_t>(cp_len));
+                w += cp_len;
+            } else if (op != 0) {
+                if (pos + op > delta_len || w + op > dst_size) { return false; }
+                memcpy(&out[w], &delta[pos], op);
+                pos += op; w += op;
+            } else {
+                return false;  // opcode 0 is reserved
             }
-            for (int32_t i = 0; i < 3; ++i) {
-                if ((op & (0x10 << i)) != 0) { if (pos >= delta_len) { goto bad; } cp_len |= static_cast<int64_t>(delta[pos]) << (8 * i); ++pos; }
-            }
-            if (cp_len == 0) { cp_len = 0x10000; }
-            if (base == nullptr || cp_off < 0 || cp_off + cp_len > base_len || w + cp_len > dst_size) { goto bad; }
-            memcpy(&out[w], &base[cp_off], static_cast<size_t>(cp_len));
-            w += cp_len;
-        } else if (op != 0) {
-            if (pos + op > delta_len || w + op > dst_size) { goto bad; }
-            memcpy(&out[w], &delta[pos], op);
-            pos += op; w += op;
-        } else {
-            goto bad;  // opcode 0 is reserved
         }
-    }
-    if (w != dst_size) { goto bad; }
-    return adopt_hdr(out, dst_size);
-bad:
+        return w == dst_size;
+    };
+    if (apply()) { return adopt_hdr(out, dst_size); }
     free(out);
     return make_hdr(nullptr, 0);
 }

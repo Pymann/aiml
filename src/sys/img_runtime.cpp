@@ -13,6 +13,15 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>
+#ifndef __EMSCRIPTEN__
+#include <stb/stb_image.h>          // declarations only (impl in gltf_runtime.cpp)
+#include <zlib.h>
+#include <vector>
+#define STB_IMAGE_RESIZE_IMPLEMENTATION
+#include <stb/stb_image_resize.h>   // impl owned here (no other TU defines it)
+#include <webp/decode.h>
+#include <webp/encode.h>
+#endif
 
 // AIML buffer layout (shared, single compiler): { i32 size, cap, rIdx, wIdx; i8* data }
 namespace {
@@ -30,13 +39,6 @@ int32_t aiml_img_resize_crop(void*, const void*, int32_t, int32_t, int32_t, int3
 
 #else // ─── native ───────────────────────────────────────────────────────────
 
-#include <stb/stb_image.h>          // declarations only (impl in gltf_runtime.cpp)
-#include <zlib.h>
-#include <vector>
-#define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include <stb/stb_image_resize.h>   // impl owned here (no other TU defines it)
-#include <webp/decode.h>
-#include <webp/encode.h>
 
 extern "C" {
 

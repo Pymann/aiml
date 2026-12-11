@@ -149,7 +149,7 @@ char* aiml_sha256_file(const char* path) {
             } else {
                 Ctx c; init(&c);
                 size_t got{};
-                while ((got = fread(buf, 1, chunk, fobj)) > 0) { update(&c, buf, got); }
+                for (got = fread(buf, 1, chunk, fobj); got > 0; got = fread(buf, 1, chunk, fobj)) { update(&c, buf, got); }
                 const bool failed = ferror(fobj) != 0;
                 free(buf);
                 static_cast<void>(fclose(fobj));

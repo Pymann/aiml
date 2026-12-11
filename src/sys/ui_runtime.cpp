@@ -834,8 +834,8 @@ void aiml_ui_init(void) {
         g_ui->style_stack.push_back(default_style());
         g_ui->next_gap_h = 4.0F;
         g_ui->next_gap_v = 4.0F;
-        strcpy(g_ui->next_align_h, "left");
-        strcpy(g_ui->next_align_v, "top");
+        memcpy(g_ui->next_align_h, "left", sizeof("left"));
+        memcpy(g_ui->next_align_v, "top", sizeof("top"));
         g_ui->hot = 0; g_ui->active_w = 0; g_ui->focused = 0;
         g_ui->default_font = nullptr;
         g_ui->initialized  = true;
@@ -1156,8 +1156,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
         }
 
         /* Reset alignment for next cell */
-        strcpy(g_ui->next_align_h, "left");
-        strcpy(g_ui->next_align_v, "top");
+        memcpy(g_ui->next_align_h, "left", sizeof("left"));
+        memcpy(g_ui->next_align_v, "top", sizeof("top"));
 
         g_ui->cell_stack.push_back(cs);
 
