@@ -1,4 +1,5 @@
 #include "net_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 #include <sys/socket.h>
 #include <netdb.h>
@@ -53,7 +54,7 @@ static int32_t send_all(int32_t fd, const char* buf, int32_t len) {
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 extern "C" void* aiml_net_socket(const char* proto) {
-    const int32_t type = (proto != nullptr && std::strcmp(proto, "udp") == 0) ? SOCK_DGRAM : SOCK_STREAM;
+    const int32_t type = (proto != nullptr && aiml::rt::str_compare(proto, "udp") == 0) ? SOCK_DGRAM : SOCK_STREAM;
     const int32_t fd = ::socket(AF_INET, type | SOCK_CLOEXEC, 0);
     if (fd < 0) { return nullptr; }
     int32_t yes = 1;
@@ -151,7 +152,7 @@ extern "C" int32_t aiml_net_bind(void* sock, const char* host, int32_t port) {
     addr.sin_family = AF_INET;
     addr.sin_port   = htons(static_cast<uint16_t>(port));
 
-    if (host == nullptr || std::strcmp(host, "0.0.0.0") == 0 || host[0] == '\0') {
+    if (host == nullptr || aiml::rt::str_compare(host, "0.0.0.0") == 0 || host[0] == '\0') {
         addr.sin_addr.s_addr = INADDR_ANY;
     } else {
         if (::inet_pton(AF_INET, host, &addr.sin_addr) <= 0) { return -1; }
@@ -200,7 +201,7 @@ extern "C" int32_t aiml_net_recv(void* sock, void* buf_ptr) {
 
 extern "C" int32_t aiml_net_send_string(void* sock, const char* str) {
     if (sock == nullptr || str == nullptr) { return -1; }
-    const int32_t len = static_cast<int>(std::strlen(str));
+    const int32_t len = static_cast<int>(aiml::rt::str_length(str));
     if (len == 0) { return 0; }
     return send_all(to_sock(sock)->fd, str, len);
 }

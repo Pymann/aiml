@@ -13,10 +13,10 @@
 extern "C" void* aiml_io_open(const char* path, const char* mode) {
     if (path == nullptr || mode == nullptr) { return nullptr; }
     char m[16]{};
-    size_t n = strlen(mode);
+    size_t n = aiml::rt::str_length(mode);
     if (n > sizeof(m) - 2) { return fopen(path, mode); }
-    memcpy(m, mode, n);
-    if (memchr(mode, 'e', n) == nullptr) { m[n] = 'e'; ++n; }
+    aiml::rt::mem_copy(m, mode, n);
+    if (aiml::rt::mem_find_byte(mode, 'e', n) == nullptr) { m[n] = 'e'; ++n; }
     m[n] = '\0';
     return fopen(path, m);
 }
@@ -123,7 +123,7 @@ extern "C" float64_t aiml_io_read_f64_le(void* f) {
 
 /* Read null-terminated string from current position; returns strdup'd copy. */
 extern "C" char* aiml_io_read_cstring(void* f) {
-    if (f == nullptr) { return strdup(""); }
+    if (f == nullptr) { return aiml::rt::str_duplicate(""); }
     char buf[4096]{};
     int32_t len = 0;
     int32_t c{};
@@ -131,7 +131,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
         buf[len] = static_cast<char>(c); ++len;
     }
     buf[len] = '\0';
-    return strdup(buf);
+    return aiml::rt::str_duplicate(buf);
 }
 
 /* ── helpers for AimlBinBuffer ─────────────────────────────────────────────── */
@@ -238,11 +238,11 @@ extern "C" int32_t aiml_buffer_write_to(const void* buf, void* f) {
 extern "C" int32_t aiml_buffer_write_string(void* buf, const char* s) {
     if (buf == nullptr || s == nullptr) { return -1; }
     AimlBinBuffer* const b = static_cast<AimlBinBuffer*>(buf);
-    const size_t n = strlen(s);
+    const size_t n = aiml::rt::str_length(s);
     if (n == 0) { return 0; }
     if (b->data == nullptr || b->write_idx < 0 || b->capacity < 0) { return -1; }
     if (static_cast<int64_t>(b->write_idx) + static_cast<int64_t>(n) > static_cast<int64_t>(b->capacity)) { return -1; }  // no silent truncation
-    memcpy(&b->data[b->write_idx], s, n);
+    aiml::rt::mem_copy(&b->data[b->write_idx], s, n);
     b->write_idx += static_cast<int32_t>(n);
     if (b->write_idx > b->size) { b->size = b->write_idx; }
     return static_cast<int32_t>(n);

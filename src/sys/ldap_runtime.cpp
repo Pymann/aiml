@@ -106,7 +106,7 @@ extern "C" int32_t aiml_ldap_bind(void* hp, const char* dn, const char* password
     }
     struct berval cred;
     cred.bv_val = const_cast<char*>(password);
-    cred.bv_len = strlen(password);
+    cred.bv_len = aiml::rt::str_length(password);
     const int32_t rc = ldap_sasl_bind_s(h->ld, dn, LDAP_SASL_SIMPLE, &cred, nullptr, nullptr, nullptr);
     if (rc == LDAP_SUCCESS) { h->err.clear(); return 1; }
     set_err(h, "bind", rc);
@@ -210,7 +210,7 @@ extern "C" char* aiml_ldap_escape_dn(const char* s) {
     if (s == nullptr) { return aiml_str_alloc(0); }
     std::string out;
     static const char hex[] = "0123456789abcdef";
-    const size_t n = strlen(s);
+    const size_t n = aiml::rt::str_length(s);
     for (size_t i = 0; i < n; ++i) {
         const unsigned char c = static_cast<unsigned char>(s[i]);
         const bool special = c == ',' || c == '+' || c == '"' || c == '\\' || c == '<' || c == '>' ||

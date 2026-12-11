@@ -102,15 +102,15 @@ extern "C" char* aiml_str_empty(void) {
 // WASM string-corruption hunt, root-caused to a serializer stride bug — see
 // container_abi.h).  Kept so the exported symbol/header decl stay valid.
 extern "C" int32_t aiml_dbg_strcmp(const char* a, const char* b) {
-    return strcmp(a, b);
+    return aiml::rt::str_compare(a, b);
 }
 
 extern "C" char* aiml_str_dup(const char* s) {
     if (s == nullptr) { return aiml_str_alloc(0); }
-    const size_t len = strlen(s);
+    const size_t len = aiml::rt::str_length(s);
     char* const dst = aiml_str_alloc(len);
     if (dst == nullptr) { return nullptr; }
-    memcpy(dst, s, len);
+    aiml::rt::mem_copy(dst, s, len);
     return dst;
 }
 
@@ -121,7 +121,7 @@ extern "C" char* aiml_str_ndup(const char* s, size_t len) {
     while (actual < len && s[actual] != '\0') { actual++; }
     char* const dst = aiml_str_alloc(actual);
     if (dst == nullptr) { return nullptr; }
-    memcpy(dst, s, actual);
+    aiml::rt::mem_copy(dst, s, actual);
     return dst;
 }
 
@@ -446,7 +446,7 @@ extern "C" void* aiml_list_handle_copy(void* src, int64_t elemSize, int32_t elem
     if (n <= 0 || s->data == nullptr) { return h; }
     d->size = n; d->capacity = n;
     d->data = static_cast<void**>(aiml::rt::mem_alloc(static_cast<size_t>(n) * static_cast<size_t>(elemSize)));
-    memcpy(d->data, s->data, static_cast<size_t>(n) * static_cast<size_t>(elemSize));
+    aiml::rt::mem_copy(d->data, s->data, static_cast<size_t>(n) * static_cast<size_t>(elemSize));
     // Shallow copy: shared referents must be retained so both spines can free.
     if (elemKind == 1) {                       // list<string>: incref each shared string
         char** const e = reinterpret_cast<char**>(d->data);
@@ -512,7 +512,7 @@ extern "C" void* aiml_buffer_handle_copy(void* src) {
     d->read_idx = s->read_idx; d->write_idx = s->write_idx;
     if (s->capacity > 0) {
         d->data = aiml::rt::mem_alloc(static_cast<size_t>(s->capacity));
-        if (d->data != nullptr && s->data != nullptr) { memcpy(d->data, s->data, static_cast<size_t>(s->capacity)); }
+        if (d->data != nullptr && s->data != nullptr) { aiml::rt::mem_copy(d->data, s->data, static_cast<size_t>(s->capacity)); }
     }
     return h;
 }
@@ -617,8 +617,8 @@ extern "C" void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valS
     d->occ  = static_cast<uint8_t*>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(n), 1));
     d->keys = aiml::rt::mem_alloc(static_cast<size_t>(n) * static_cast<size_t>(keyStride));
     d->vals = aiml::rt::mem_alloc(static_cast<size_t>(n) * static_cast<size_t>(valStride));
-    if (s->keys != nullptr) { memcpy(d->keys, s->keys, static_cast<size_t>(n) * static_cast<size_t>(keyStride)); }
-    if (s->vals != nullptr) { memcpy(d->vals, s->vals, static_cast<size_t>(n) * static_cast<size_t>(valStride)); }
+    if (s->keys != nullptr) { aiml::rt::mem_copy(d->keys, s->keys, static_cast<size_t>(n) * static_cast<size_t>(keyStride)); }
+    if (s->vals != nullptr) { aiml::rt::mem_copy(d->vals, s->vals, static_cast<size_t>(n) * static_cast<size_t>(valStride)); }
     if (keyKind == 1 && d->keys != nullptr) {
         char* const kb = reinterpret_cast<char*>(d->keys);
         for (int32_t i = 0; i < n; ++i) { char* const k = aiml::load_unaligned<char*>(&kb[static_cast<int64_t>(i)*keyStride]); if (k != nullptr) { aiml_str_incref(k); } }
@@ -690,7 +690,7 @@ extern "C" char* aiml_str_trim(const char* s) {
     while (*s != 0 && aiml::ascii_isspace(static_cast<unsigned char>(*s)) != 0) { ++s; }
     if (*s == '\0') { return aiml_str_alloc(0); }
     // find last non-whitespace
-    const char* end = s + strlen(s) - 1;
+    const char* end = s + aiml::rt::str_length(s) - 1;
     while (end > s && aiml::ascii_isspace(static_cast<unsigned char>(*end)) != 0) { --end; }
     const size_t len = static_cast<size_t>((end - s + 1));
     return aiml_str_ndup(s, len);
@@ -702,17 +702,17 @@ extern "C" char* aiml_str_replace(const char* s, const char* old_str, const char
     if (old_str == nullptr || old_str[0] == '\0') { return aiml_str_dup(s); }
     if (new_str == nullptr) { new_str = ""; }
 
-    const size_t old_len = strlen(old_str);
-    const size_t new_len = strlen(new_str);
+    const size_t old_len = aiml::rt::str_length(old_str);
+    const size_t new_len = aiml::rt::str_length(new_str);
 
     // Count occurrences to pre-allocate
     size_t count = 0;
     const char* p = s;
-    for (p = strstr(p, old_str); p != nullptr; p = strstr(&p[old_len], old_str)) { ++count; }
+    for (p = aiml::rt::str_find(p, old_str); p != nullptr; p = aiml::rt::str_find(&p[old_len], old_str)) { ++count; }
 
     if (count == 0) { return aiml_str_dup(s); }
 
-    const size_t src_len = strlen(s);
+    const size_t src_len = aiml::rt::str_length(s);
     const size_t out_len = src_len + count * (new_len - old_len);
     char* const out = aiml_str_alloc(out_len);
     if (out == nullptr) { return aiml_str_dup(s); }
@@ -720,15 +720,15 @@ extern "C" char* aiml_str_replace(const char* s, const char* old_str, const char
     char* dst = out;
     p = s;
     while (*p != 0) {
-        const char* const hit = strstr(p, old_str);
+        const char* const hit = aiml::rt::str_find(p, old_str);
         if (hit == nullptr) {
             strcpy(dst, p);
             break;
         }
         const size_t chunk = static_cast<size_t>((hit - p));
-        memcpy(dst, p, chunk);
+        aiml::rt::mem_copy(dst, p, chunk);
         dst = &dst[chunk];
-        memcpy(dst, new_str, new_len);
+        aiml::rt::mem_copy(dst, new_str, new_len);
         dst = &dst[new_len];
         p = &hit[old_len];
     }
@@ -767,10 +767,10 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
     AimlListRaw* const list = static_cast<AimlListRaw*>(list_ptr);
     if (s == nullptr || delim == nullptr || list == nullptr) { return 0; }
 
-    const size_t delim_len = strlen(delim);
+    const size_t delim_len = aiml::rt::str_length(delim);
     if (delim_len == 0) {
         // Split into individual characters
-        const size_t slen = strlen(s);
+        const size_t slen = aiml::rt::str_length(s);
         for (size_t i = 0; i < slen; ++i) {
             if (list->size >= list->capacity) {
                 const int32_t newCap = list->capacity * 2;
@@ -787,8 +787,8 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
     const char* p = s;
     int32_t count = 0;
     while (true) {
-        const char* const hit = strstr(p, delim);
-        const size_t part_len = hit != nullptr ? static_cast<size_t>((hit - p)) : strlen(p);
+        const char* const hit = aiml::rt::str_find(p, delim);
+        const size_t part_len = hit != nullptr ? static_cast<size_t>((hit - p)) : aiml::rt::str_length(p);
 
         // Grow if needed
         if (list->size >= list->capacity) {

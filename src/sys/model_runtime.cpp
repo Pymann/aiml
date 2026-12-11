@@ -80,7 +80,7 @@ extern "C" void* aiml_model_alloc(size_t structSize) {
     hdr->magic    = AIML_MODEL_MAGIC;
     hdr->refcount = 1;
     void* const obj = &static_cast<char*>(mem)[sizeof(AimlModelHeader)];
-    memset(obj, 0, structSize);   // aiml_ser_* precondition: heap pointer fields NULL
+    aiml::rt::mem_fill(obj, 0, structSize);   // aiml_ser_* precondition: heap pointer fields NULL
     aiml_memdiff_record(obj, sizeof(AimlModelHeader) + structSize);
     if (aiml_trace_level() != 0) {
         note_alloc_size(obj, structSize);
@@ -95,7 +95,7 @@ extern "C" void* aiml_model_adopt(void* oldObj, size_t structSize) {
     if (oldObj == nullptr) { return nullptr; }
     void* const obj = aiml_model_alloc(structSize);        // [rc=1|fields], fields zeroed
     if (obj == nullptr) { return nullptr; }
-    memcpy(obj, oldObj, structSize);                 // move fields (string/container handles verbatim)
+    aiml::rt::mem_copy(obj, oldObj, structSize);                 // move fields (string/container handles verbatim)
     // The old block is a unique ptr<T> box: plain-allocated (calloc in visitNewExpr), no MODL
     // header, no member release (members moved). Free it raw at its own base.
     aiml_memdiff_forget(oldObj);
@@ -148,7 +148,7 @@ static bool quarantine_shell(void* obj) {
     bool ret_val = false;
     if (!(aiml_trace_level() < 2)) {
         const size_t sz = take_alloc_size(obj);
-        if (sz != 0) { memset(obj, 0xDD, sz); }
+        if (sz != 0) { aiml::rt::mem_fill(obj, 0xDD, sz); }
         ret_val = true;   // keep the allocation; header stays FREE-poisoned
     }
     return ret_val;

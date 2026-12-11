@@ -18,11 +18,11 @@
 extern "C" void aiml_ai_embedding_lookup(const uint8_t* flat_data, int32_t token_id,
                                           int32_t dim, float32_t* result) {
     if (token_id < 0 || flat_data == nullptr || dim <= 0) {
-        std::memset(result, 0, static_cast<size_t>(dim) * sizeof(float));
+        aiml::rt::mem_fill(result, 0, static_cast<size_t>(dim) * sizeof(float));
         return;
     }
     const float* const src = reinterpret_cast<const float*>(&flat_data[static_cast<int64_t>(token_id) * dim * 4]);
-    std::memcpy(result, src, dim * sizeof(float));
+    aiml::rt::mem_copy(result, src, dim * sizeof(float));
 }
 
 // ── embedding_update: pointer arithmetic replaces dim × seek/read/write ──
@@ -48,7 +48,7 @@ extern "C" float32_t aiml_ai_dot(const float32_t* a, const float32_t* b, int32_t
 extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
                                       const uint8_t* emb_flat, int32_t dim,
                                       float32_t* result) {
-    std::memset(result, 0, dim * sizeof(float));
+    aiml::rt::mem_fill(result, 0, dim * sizeof(float));
     if (n_tokens <= 0) { return; }
     for (int32_t i = 0; i < n_tokens; i++) {
         const float* const emb = reinterpret_cast<const float*>(&emb_flat[static_cast<int64_t>(token_ids[i]) * dim * 4]);
@@ -66,7 +66,7 @@ extern "C" void aiml_ai_encode_dense(const int32_t* token_ids, int32_t n_tokens,
 extern "C" void aiml_ai_encode_dense_weighted(const int32_t* token_ids, int32_t n_tokens,
                                                const uint8_t* emb_flat, int32_t dim,
                                                float32_t* result) {
-    std::memset(result, 0, dim * sizeof(float));
+    aiml::rt::mem_fill(result, 0, dim * sizeof(float));
     if (n_tokens <= 0) { return; }
     float32_t weight_sum = 0.0F;
     for (int32_t i = 0; i < n_tokens; i++) {
@@ -114,7 +114,7 @@ extern "C" void aiml_ai_triplet_grad(const float32_t* q, const float32_t* pos, c
     }
     const float32_t loss = dist_pos - dist_neg + margin;
     if (loss <= 0.0F) {
-        std::memset(grad_out, 0, dim * sizeof(float));
+        aiml::rt::mem_fill(grad_out, 0, dim * sizeof(float));
         return;
     }
     for (int32_t d = 0; d < dim; d++) {
@@ -344,8 +344,8 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
         result->left  = static_cast<char**>(aiml::rt::mem_alloc(result->count * sizeof(char*)));
         result->right = static_cast<char**>(aiml::rt::mem_alloc(result->count * sizeof(char*)));
         for (int32_t i = 0; i < result->count; i++) {
-            result->left[i]  = strdup(merges[i].first.c_str());
-            result->right[i] = strdup(merges[i].second.c_str());
+            result->left[i]  = aiml::rt::str_duplicate(merges[i].first.c_str());
+            result->right[i] = aiml::rt::str_duplicate(merges[i].second.c_str());
         }
     }
 

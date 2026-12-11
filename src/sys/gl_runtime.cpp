@@ -337,7 +337,7 @@ int32_t aiml_gl_buffer_update_range(void* buf, int32_t offset, void* data_buf) {
         ok = glGetError() == GL_NO_ERROR;
     }
     if (ok && b->target == GL_ELEMENT_ARRAY_BUFFER) {
-        memcpy(&b->indices.data()[offset], src->data, src->size);
+        aiml::rt::mem_copy(&b->indices.data()[offset], src->data, src->size);
     }
     return ok;
 }
@@ -699,8 +699,8 @@ void* aiml_gl_load_texture(const char* path) {
     if (rd != static_cast<size_t>(flen)) { fprintf(stderr, "[aiml_gl] load_texture: read failed %s\n", path); return nullptr; }
 
     const bool is_webp = (flen >= 12 &&
-        memcmp(bytes.data(), "RIFF", 4) == 0 &&
-        memcmp(&bytes.data()[8], "WEBP", 4) == 0);
+        aiml::rt::mem_compare(bytes.data(), "RIFF", 4) == 0 &&
+        aiml::rt::mem_compare(&bytes.data()[8], "WEBP", 4) == 0);
 
 #ifdef __EMSCRIPTEN__
     // Web: decode via the browser (createImageBitmap; PNG/JPG/WebP) — the same
@@ -871,7 +871,7 @@ int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instan
     uint32_t maximum = 0;
     for (int32_t i = 0; i < count; ++i) {
         uint32_t index{};
-        memcpy(&index, &ib->indices.data()[static_cast<size_t>(i) * 4], 4);
+        aiml::rt::mem_copy(&index, &ib->indices.data()[static_cast<size_t>(i) * 4], 4);
         maximum = std::max(maximum, index);
     }
     for (const auto& a : v->attributes) {
@@ -1521,7 +1521,7 @@ static bool has_gl_extension(const char* name) {
     bool ret_found = false;
     for (GLint i = 0; i < n; ++i) {
         const char* const e = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
-        if (e != nullptr && strcmp(e, name) == 0) { ret_val = true; ret_found = true; break; }
+        if (e != nullptr && aiml::rt::str_compare(e, name) == 0) { ret_val = true; ret_found = true; break; }
     }
     if (!ret_found) {
         ret_val = false;
@@ -1537,12 +1537,12 @@ int32_t aiml_gl_supports(const char* feature) {
 #else
     const bool desktop = true;
 #endif
-    if (strcmp(feature, "srgb_texture") == 0)       { return 1; }
-    if (strcmp(feature, "rgba16f_renderable") == 0) { return probe_rgba16f_renderable(); }
-    if (strcmp(feature, "rgba16f_filterable") == 0) { return desktop || has_gl_extension("OES_texture_float_linear") || has_gl_extension("GL_OES_texture_float_linear") ? 1 : 0; }
-    if (strcmp(feature, "cubemap_float") == 0)      { return 1; }
-    if (strcmp(feature, "timer_query") == 0)        { return desktop ? 1 : 0; }   // WebGL disjoint-timer path not implemented
-    if (strcmp(feature, "framebuffer_srgb") == 0)   { return desktop ? 1 : 0; }
+    if (aiml::rt::str_compare(feature, "srgb_texture") == 0)       { return 1; }
+    if (aiml::rt::str_compare(feature, "rgba16f_renderable") == 0) { return probe_rgba16f_renderable(); }
+    if (aiml::rt::str_compare(feature, "rgba16f_filterable") == 0) { return desktop || has_gl_extension("OES_texture_float_linear") || has_gl_extension("GL_OES_texture_float_linear") ? 1 : 0; }
+    if (aiml::rt::str_compare(feature, "cubemap_float") == 0)      { return 1; }
+    if (aiml::rt::str_compare(feature, "timer_query") == 0)        { return desktop ? 1 : 0; }   // WebGL disjoint-timer path not implemented
+    if (aiml::rt::str_compare(feature, "framebuffer_srgb") == 0)   { return desktop ? 1 : 0; }
     fprintf(stderr, "[aiml_gl] supports: unknown feature '%s'\n", feature);
     return 0;
 }
@@ -1551,10 +1551,10 @@ int32_t aiml_gl_limit(const char* name) {
     GLint v = -1;
     int32_t ret_val = -1;
     if (name != nullptr) {
-        if      (strcmp(name, "max_texture_size") == 0)            { glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v); }
-        else if (strcmp(name, "max_cube_size") == 0)               { glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &v); }
-        else if (strcmp(name, "max_fragment_texture_units") == 0)  { glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &v); }
-        else if (strcmp(name, "max_vertex_uniform_components") == 0) { glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v); }
+        if      (aiml::rt::str_compare(name, "max_texture_size") == 0)            { glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v); }
+        else if (aiml::rt::str_compare(name, "max_cube_size") == 0)               { glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &v); }
+        else if (aiml::rt::str_compare(name, "max_fragment_texture_units") == 0)  { glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &v); }
+        else if (aiml::rt::str_compare(name, "max_vertex_uniform_components") == 0) { glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v); }
         else { fprintf(stderr, "[aiml_gl] limit: unknown name '%s'\n", name); }
         ret_val = v;
     }
@@ -1624,9 +1624,9 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
             glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
             glPixelStorei(GL_PACK_ALIGNMENT, pack);
             for (int32_t r = 0; r < h / 2; ++r) {
-                memcpy(tmp, &px[static_cast<size_t>(r) * row], row);
-                memcpy(&px[static_cast<size_t>(r) * row], &px[static_cast<size_t>((h - 1 - r)) * row], row);
-                memcpy(&px[static_cast<size_t>((h - 1 - r)) * row], tmp, row);
+                aiml::rt::mem_copy(tmp, &px[static_cast<size_t>(r) * row], row);
+                aiml::rt::mem_copy(&px[static_cast<size_t>(r) * row], &px[static_cast<size_t>((h - 1 - r)) * row], row);
+                aiml::rt::mem_copy(&px[static_cast<size_t>((h - 1 - r)) * row], tmp, row);
             }
             aiml::rt::mem_release(tmp);
             out->data = px; out->size = static_cast<int32_t>(n); out->capacity = static_cast<int32_t>(n); out->write_idx = static_cast<int32_t>(n);

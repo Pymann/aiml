@@ -1,6 +1,7 @@
 /* ── log_runtime.cpp — Spec 46: leveled logging ──────────────────────────── */
 
 #include "log_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 
 #include <cstdio>
 #include <cstdlib>
@@ -119,12 +120,12 @@ extern "C" void aiml_log_system(const char* msg, const char* loc)     { emit(101
 
 extern "C" void aiml_log_set_level(const char* level) {
     if (level == nullptr) { return; }
-    if      (strcmp(level, "verbose") == 0) { g_threshold = LVL_VERBOSE; }
-    else if (strcmp(level, "debug")   == 0) { g_threshold = LVL_DEBUG; }
-    else if (strcmp(level, "info")    == 0) { g_threshold = LVL_INFO; }
-    else if (strcmp(level, "warn")    == 0) { g_threshold = LVL_WARN; }
-    else if (strcmp(level, "error")   == 0) { g_threshold = LVL_ERROR; }
-    else if (strcmp(level, "fatal")   == 0) { g_threshold = LVL_FATAL; } else {
+    if      (aiml::rt::str_compare(level, "verbose") == 0) { g_threshold = LVL_VERBOSE; }
+    else if (aiml::rt::str_compare(level, "debug")   == 0) { g_threshold = LVL_DEBUG; }
+    else if (aiml::rt::str_compare(level, "info")    == 0) { g_threshold = LVL_INFO; }
+    else if (aiml::rt::str_compare(level, "warn")    == 0) { g_threshold = LVL_WARN; }
+    else if (aiml::rt::str_compare(level, "error")   == 0) { g_threshold = LVL_ERROR; }
+    else if (aiml::rt::str_compare(level, "fatal")   == 0) { g_threshold = LVL_FATAL; } else {
         // No other case.
     }
 }
@@ -162,7 +163,7 @@ int32_t compute_trace_level() {
     int32_t ret_val = 0;
     if (v != nullptr && v[0] != 0) {
         const int32_t n = atoi(v);
-        ret_val = n > 0 ? n : (strcmp(v, "0") == 0 ? 0 : 1);
+        ret_val = n > 0 ? n : (aiml::rt::str_compare(v, "0") == 0 ? 0 : 1);
     }
     return ret_val;
 }

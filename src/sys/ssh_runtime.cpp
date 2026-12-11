@@ -446,7 +446,7 @@ extern "C" void* aiml_ssh_exec(void* s, const char* cmd) {
 extern "C" int32_t aiml_ssh_ch_write(void* c, const char* text) {
     AimlSshChannel* const ch = static_cast<AimlSshChannel*>(c);
     if (ch == nullptr || ch->c == nullptr || text == nullptr) { return 0; }
-    const int32_t n = ssh_channel_write(ch->c, text, static_cast<uint32_t>(strlen(text)));
+    const int32_t n = ssh_channel_write(ch->c, text, static_cast<uint32_t>(aiml::rt::str_length(text)));
     return n > 0 ? n : 0;
 }
 

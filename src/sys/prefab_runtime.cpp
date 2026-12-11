@@ -797,7 +797,7 @@ static inline void get_actual_pos(const AimlPrefabInstance* inst,
 /* ── Orthographic projection (column-major, matches GL convention) ───────── */
 
 static void ortho(float32_t* m, float32_t l, float32_t r, float32_t b, float32_t t) {
-    memset(m, 0, 16 * sizeof(float));
+    aiml::rt::mem_fill(m, 0, 16 * sizeof(float));
     m[0]  = 2.0F / (r - l);
     m[5]  = 2.0F / (t - b);
     m[10] = -1.0F;
@@ -1128,9 +1128,9 @@ static GLuint load_texture_cached(const char* path);
  * they agree on token boundaries. */
 static bool try_parse_icon_tok(const char* p, std::string* stem_out, const char** end_out) {
     bool ret_val = false;
-    if (p != nullptr && strncmp(p, "{icon:", 6) == 0) {
+    if (p != nullptr && aiml::rt::str_compare_n(p, "{icon:", 6) == 0) {
         const char* const start = &p[6];
-        const char* const end = strchr(start, '}');
+        const char* const end = aiml::rt::str_find_char(start, '}');
         if (end != nullptr) {
             if (stem_out != nullptr) { stem_out->assign(start, static_cast<size_t>((end - start))); }
             if (end_out != nullptr)  { *end_out = &end[1]; }
@@ -1334,9 +1334,9 @@ static void push_text_batch(DrawBatch& batch, AimlUIFont* font,
         const std::string& line = lines[li];
         const float32_t tw = text_width_font(font, line.c_str());
         float32_t x{};
-        if (anchor != nullptr && strcmp(anchor, "center") == 0) {
+        if (anchor != nullptr && aiml::rt::str_compare(anchor, "center") == 0) {
             x = cx - tw * 0.5F;
-        } else if (anchor != nullptr && strcmp(anchor, "right") == 0) {
+        } else if (anchor != nullptr && aiml::rt::str_compare(anchor, "right") == 0) {
             x = cx - tw;
         } else {
             x = cx;
@@ -1412,7 +1412,7 @@ static GLuint load_texture_cached(const char* path) {
      * extension), resolve via the AssetScanner.  Falls back to raw-path
      * loading for legacy callers that pass a real path. */
     void* t = nullptr;
-    const bool looks_like_stem = strchr(path, '/') == nullptr && strchr(path, '.') == nullptr;
+    const bool looks_like_stem = aiml::rt::str_find_char(path, '/') == nullptr && aiml::rt::str_find_char(path, '.') == nullptr;
     if (looks_like_stem) {
         t = aiml_asset_get_texture(path);
     }
@@ -1436,18 +1436,18 @@ static GLuint load_texture_cached(const char* path) {
  * This is intentionally minimal — only handles the fields we need. */
 
 static PrefabChildType parse_child_type(const char* s) {
-    if (strcmp(s, "label") == 0)      { return CHILD_LABEL; }
-    if (strcmp(s, "rect") == 0)       { return CHILD_RECT; }
-    if (strcmp(s, "button") == 0)     { return CHILD_BUTTON; }
-    if (strcmp(s, "text_input") == 0) { return CHILD_TEXT_INPUT; }
-    if (strcmp(s, "checkbox") == 0)   { return CHILD_CHECKBOX; }
-    if (strcmp(s, "radio") == 0)      { return CHILD_RADIO; }
-    if (strcmp(s, "dropdown") == 0)   { return CHILD_DROPDOWN; }
-    if (strcmp(s, "bar") == 0)        { return CHILD_BAR; }
-    if (strcmp(s, "slider") == 0)     { return CHILD_SLIDER; }
-    if (strcmp(s, "container") == 0)  { return CHILD_CONTAINER; }
-    if (strcmp(s, "textbox") == 0)    { return CHILD_TEXTBOX; }
-    if (strcmp(s, "cascade") == 0)    { return CHILD_CASCADE; }
+    if (aiml::rt::str_compare(s, "label") == 0)      { return CHILD_LABEL; }
+    if (aiml::rt::str_compare(s, "rect") == 0)       { return CHILD_RECT; }
+    if (aiml::rt::str_compare(s, "button") == 0)     { return CHILD_BUTTON; }
+    if (aiml::rt::str_compare(s, "text_input") == 0) { return CHILD_TEXT_INPUT; }
+    if (aiml::rt::str_compare(s, "checkbox") == 0)   { return CHILD_CHECKBOX; }
+    if (aiml::rt::str_compare(s, "radio") == 0)      { return CHILD_RADIO; }
+    if (aiml::rt::str_compare(s, "dropdown") == 0)   { return CHILD_DROPDOWN; }
+    if (aiml::rt::str_compare(s, "bar") == 0)        { return CHILD_BAR; }
+    if (aiml::rt::str_compare(s, "slider") == 0)     { return CHILD_SLIDER; }
+    if (aiml::rt::str_compare(s, "container") == 0)  { return CHILD_CONTAINER; }
+    if (aiml::rt::str_compare(s, "textbox") == 0)    { return CHILD_TEXTBOX; }
+    if (aiml::rt::str_compare(s, "cascade") == 0)    { return CHILD_CASCADE; }
     return CHILD_SPRITE;
 }
 
@@ -3852,9 +3852,9 @@ static void render_instance(AimlPrefabInstance* inst) {
                      * (baseline at cy + ascent via push_text_batch).
                      * For multi-line "bottom" / "top" → take the text block height into account. */
                     float32_t text_cy{};
-                    if (valign != nullptr && strcmp(valign, "top") == 0) {
+                    if (valign != nullptr && aiml::rt::str_compare(valign, "top") == 0) {
                         text_cy = cy;
-                    } else if (valign != nullptr && strcmp(valign, "bottom") == 0) {
+                    } else if (valign != nullptr && aiml::rt::str_compare(valign, "bottom") == 0) {
                         const float32_t box_h = (ch.height > 0.0F) ? ch.height * sx : static_cast<float>(lf->line_height);
                         auto lines = wrap_text_lines(lf, ch.text.c_str(),
                                                      ch.width > 0.0F ? ch.width * sx : inst->def->width * sx);
@@ -3872,9 +3872,9 @@ static void render_instance(AimlPrefabInstance* inst) {
                      * LEFT edge as cx — shift according to the anchor. */
                     const float32_t text_w = ch.width > 0.0F ? ch.width * sx : inst->def->width * sx;
                     float32_t text_cx = cx;
-                    if (anchor != nullptr && strcmp(anchor, "center") == 0) {
+                    if (anchor != nullptr && aiml::rt::str_compare(anchor, "center") == 0) {
                         text_cx = cx + text_w * 0.5F;
-                    } else if (anchor != nullptr && strcmp(anchor, "right") == 0) {
+                    } else if (anchor != nullptr && aiml::rt::str_compare(anchor, "right") == 0) {
                         text_cx = cx + text_w;
                     } else {
                         // No other case.
@@ -6522,9 +6522,9 @@ static void tb_move_rows(PrefabChild& ch, const char* key, bool shift_h, int32_t
             int32_t col = ch.cursor_pos - ksp[static_cast<size_t>(cur_row)].first;
             if (col < 0) { col = 0; }
             const int32_t vis  = ch.tb_visible > 0 ? ch.tb_visible : 1;
-            const int32_t step = (strcmp(key, "Up") == 0) ? -1
-                     : (strcmp(key, "Down") == 0) ? 1
-                     : (strcmp(key, "PageUp") == 0) ? -vis : vis;
+            const int32_t step = (aiml::rt::str_compare(key, "Up") == 0) ? -1
+                     : (aiml::rt::str_compare(key, "Down") == 0) ? 1
+                     : (aiml::rt::str_compare(key, "PageUp") == 0) ? -vis : vis;
             int32_t want = cur_row + step;
             if (want < 0) { want = 0; }
             if (want > rows - 1) { want = rows - 1; }
@@ -6578,37 +6578,37 @@ static void apply_text_events_to_focus() {
         while (aiml_input_has_event() != 0) {
             void* const ev = aiml_input_next_event();
             const char* const type = aiml_input_event_type(ev);
-            if (type == nullptr || strcmp(type, "key_down") != 0) { continue; }   /* "text" verwerfen */
+            if (type == nullptr || aiml::rt::str_compare(type, "key_down") != 0) { continue; }   /* "text" verwerfen */
             const char* const key = aiml_input_event_key(ev);
             if (key == nullptr) { continue; }
             const int32_t lo = ch.sel_anchor < ch.cursor_pos ? ch.sel_anchor : ch.cursor_pos;
             const int32_t hi = ch.sel_anchor < ch.cursor_pos ? ch.cursor_pos : ch.sel_anchor;
-            if (ctrl_h && strcmp(key, "A") == 0) {
+            if (ctrl_h && aiml::rt::str_compare(key, "A") == 0) {
                 ch.sel_anchor = 0; ch.cursor_pos = tlen;
-            } else if (ctrl_h && strcmp(key, "C") == 0) {
+            } else if (ctrl_h && aiml::rt::str_compare(key, "C") == 0) {
                 /* Without a selection copy the WHOLE content — for a log/
                  * output box that is practically always what is meant. */
                 if (lo != hi) { aiml_input_clipboard_set(ch.text.substr(static_cast<size_t>(lo), static_cast<size_t>((hi - lo))).c_str()); }
                 else          { aiml_input_clipboard_set(ch.text.c_str()); }
-            } else if (strcmp(key, "Left") == 0) {
+            } else if (aiml::rt::str_compare(key, "Left") == 0) {
                 if (!shift_h && lo != hi) { ch.cursor_pos = lo; }
                 else                      { ch.cursor_pos = utf8_prev(ch.text, ch.cursor_pos); }
                 if (!shift_h) { ch.sel_anchor = ch.cursor_pos; }
                 tb_follow_x(ch);
-            } else if (strcmp(key, "Right") == 0) {
+            } else if (aiml::rt::str_compare(key, "Right") == 0) {
                 if (!shift_h && lo != hi) { ch.cursor_pos = hi; }
                 else                      { ch.cursor_pos = utf8_next(ch.text, ch.cursor_pos); }
                 if (!shift_h) { ch.sel_anchor = ch.cursor_pos; }
                 tb_follow_x(ch);
-            } else if (strcmp(key, "Up") == 0 || strcmp(key, "Down") == 0 ||
-                       strcmp(key, "PageUp") == 0 || strcmp(key, "PageDown") == 0) {
+            } else if (aiml::rt::str_compare(key, "Up") == 0 || aiml::rt::str_compare(key, "Down") == 0 ||
+                       aiml::rt::str_compare(key, "PageUp") == 0 || aiml::rt::str_compare(key, "PageDown") == 0) {
                 /* spec/44_6 §5f: all four directions.  The line structure
                  * comes from THE SAME function as for drawing — two
                  * derivations would be two opportunities to let them drift
                  * apart.  Column here means: byte distance from the
                  * start of the line; for a mono font that is the column. */
                 tb_move_rows(ch, key, shift_h, tlen);
-            } else if (strcmp(key, "Home") == 0) {
+            } else if (aiml::rt::str_compare(key, "Home") == 0) {
                 /* Start of line; with Ctrl the start of the WHOLE text. */
                 if (ctrl_h) { ch.cursor_pos = 0; }
                 else {
@@ -6618,7 +6618,7 @@ static void apply_text_events_to_focus() {
                     ch.tb_off_x = 0.0F;
                 }
                 if (!shift_h) { ch.sel_anchor = ch.cursor_pos; }
-            } else if (strcmp(key, "End") == 0) {
+            } else if (aiml::rt::str_compare(key, "End") == 0) {
                 if (ctrl_h) { ch.cursor_pos = tlen; }
                 else {
                     int32_t e = ch.cursor_pos;
@@ -6626,7 +6626,7 @@ static void apply_text_events_to_focus() {
                     ch.cursor_pos = e;
                 }
                 if (!shift_h) { ch.sel_anchor = ch.cursor_pos; }
-            } else if (strcmp(key, "Escape") == 0) {
+            } else if (aiml::rt::str_compare(key, "Escape") == 0) {
                 ch.focused = false;
                 ch.sel_anchor = ch.cursor_pos;
                 g_scene->focused_input_inst = nullptr;
@@ -6674,7 +6674,7 @@ static void apply_text_events_to_focus() {
         void* const ev = aiml_input_next_event();
         const char* const type = aiml_input_event_type(ev);
         if (type == nullptr) { continue; }
-        if (strcmp(type, "text") == 0) {
+        if (aiml::rt::str_compare(type, "text") == 0) {
             /* GLFW usually suppresses char events for Ctrl+letter, but guard
              * anyway so Ctrl+V/C/etc. never inserts the literal letter. */
             if (ctrl) { continue; }
@@ -6682,43 +6682,43 @@ static void apply_text_events_to_focus() {
             if (s == nullptr) { continue; }
             if (has_sel()) { del_sel(); }
             ch.text.insert(static_cast<size_t>(ch.cursor_pos), s);
-            ch.cursor_pos += static_cast<int32_t>(strlen(s));
+            ch.cursor_pos += static_cast<int32_t>(aiml::rt::str_length(s));
             ch.sel_anchor = ch.cursor_pos;
             changed = true;
-        } else if (strcmp(type, "key_down") == 0) {
+        } else if (aiml::rt::str_compare(type, "key_down") == 0) {
             const char* const key = aiml_input_event_key(ev);
             if (key == nullptr) { continue; }
             const int32_t len = static_cast<int32_t>(ch.text.size());
-            if (ctrl && strcmp(key, "A") == 0) {
+            if (ctrl && aiml::rt::str_compare(key, "A") == 0) {
                 ch.sel_anchor = 0; ch.cursor_pos = len;               /* select all */
-            } else if (ctrl && strcmp(key, "C") == 0) {
+            } else if (ctrl && aiml::rt::str_compare(key, "C") == 0) {
                 if (has_sel()) { aiml_input_clipboard_set(ch.text.substr(static_cast<size_t>(sel_lo()), static_cast<size_t>((sel_hi() - sel_lo()))).c_str()); }
-            } else if (ctrl && strcmp(key, "X") == 0) {
+            } else if (ctrl && aiml::rt::str_compare(key, "X") == 0) {
                 if (has_sel()) { aiml_input_clipboard_set(ch.text.substr(static_cast<size_t>(sel_lo()), static_cast<size_t>((sel_hi() - sel_lo()))).c_str()); del_sel(); }
-            } else if (ctrl && strcmp(key, "V") == 0) {
+            } else if (ctrl && aiml::rt::str_compare(key, "V") == 0) {
                 const char* const clip = aiml_input_clipboard_get();
                 if (clip != nullptr && *clip != 0) {
                     if (has_sel()) { del_sel(); }
                     ch.text.insert(static_cast<size_t>(ch.cursor_pos), clip);
-                    ch.cursor_pos += static_cast<int32_t>(strlen(clip));
+                    ch.cursor_pos += static_cast<int32_t>(aiml::rt::str_length(clip));
                     ch.sel_anchor = ch.cursor_pos; changed = true;
                 }
-            } else if (strcmp(key, "Left") == 0) {
+            } else if (aiml::rt::str_compare(key, "Left") == 0) {
                 if (!shift && has_sel()) { ch.cursor_pos = sel_lo(); }
                 else                     { ch.cursor_pos = utf8_prev(ch.text, ch.cursor_pos); }
                 if (!shift) { ch.sel_anchor = ch.cursor_pos; }
-            } else if (strcmp(key, "Right") == 0) {
+            } else if (aiml::rt::str_compare(key, "Right") == 0) {
                 if (!shift && has_sel()) { ch.cursor_pos = sel_hi(); }
                 else                     { ch.cursor_pos = utf8_next(ch.text, ch.cursor_pos); }
                 if (!shift) { ch.sel_anchor = ch.cursor_pos; }
             } else if (ch.ti_multiline &&
-                       (strcmp(key, "Up") == 0 || strcmp(key, "Down") == 0 ||
-                        strcmp(key, "PageUp") == 0 || strcmp(key, "PageDown") == 0)) {
+                       (aiml::rt::str_compare(key, "Up") == 0 || aiml::rt::str_compare(key, "Down") == 0 ||
+                        aiml::rt::str_compare(key, "PageUp") == 0 || aiml::rt::str_compare(key, "PageDown") == 0)) {
                 /* spec/44_6 §5f: all four directions in the multi-line field
                  * too.  Previously there was no up/down at all — the caret
                  * could not leave line one by keyboard. */
                 tb_move_rows(ch, key, shift, len);
-            } else if (strcmp(key, "Home") == 0) {
+            } else if (aiml::rt::str_compare(key, "Home") == 0) {
                 /* Start of line; with Ctrl the start of the WHOLE text. */
                 if (ctrl || !ch.ti_multiline) { ch.cursor_pos = 0; }
                 else {
@@ -6727,7 +6727,7 @@ static void apply_text_events_to_focus() {
                     ch.cursor_pos = b;
                 }
                 if (!shift) { ch.sel_anchor = ch.cursor_pos; }
-            } else if (strcmp(key, "End") == 0) {
+            } else if (aiml::rt::str_compare(key, "End") == 0) {
                 if (ctrl || !ch.ti_multiline) { ch.cursor_pos = len; }
                 else {
                     int32_t e = ch.cursor_pos;
@@ -6735,7 +6735,7 @@ static void apply_text_events_to_focus() {
                     ch.cursor_pos = e;
                 }
                 if (!shift) { ch.sel_anchor = ch.cursor_pos; }
-            } else if (strcmp(key, "Backspace") == 0) {
+            } else if (aiml::rt::str_compare(key, "Backspace") == 0) {
                 if (has_sel()) { del_sel(); }
                 else if (ch.cursor_pos > 0) {
                     const int32_t p = utf8_prev(ch.text, ch.cursor_pos);
@@ -6744,7 +6744,7 @@ static void apply_text_events_to_focus() {
                 } else {
                     // No other case.
                 }
-            } else if (strcmp(key, "Delete") == 0) {
+            } else if (aiml::rt::str_compare(key, "Delete") == 0) {
                 if (has_sel()) { del_sel(); }
                 else if (ch.cursor_pos < len) {
                     const int32_t q = utf8_next(ch.text, ch.cursor_pos);
@@ -6753,7 +6753,7 @@ static void apply_text_events_to_focus() {
                 } else {
                     // No other case.
                 }
-            } else if (strcmp(key, "Enter") == 0) {
+            } else if (aiml::rt::str_compare(key, "Enter") == 0) {
                 /* A multi-line field is an EDITOR: the Enter key makes
                  * a new line there.  Until 2026-10-18 it did nothing of the sort
                  * — a code field in which one cannot start a line, although
@@ -6770,7 +6770,7 @@ static void apply_text_events_to_focus() {
                 } else {
                     // No other case.
                 }
-            } else if (strcmp(key, "Escape") == 0) {
+            } else if (aiml::rt::str_compare(key, "Escape") == 0) {
                 ch.focused = false;
                 g_scene->focused_input_inst = nullptr;
                 g_scene->focused_input_child_idx = -1;

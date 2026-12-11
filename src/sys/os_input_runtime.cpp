@@ -17,6 +17,7 @@
  * caller: only the caller knows which window an area refers to. */
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "os_input_runtime.h"
 #include <cmath>
 #include <cstdint>
@@ -99,7 +100,7 @@ KeySym keysym_for(const char* name) {
         {"lshift", XK_Shift_L},  {"rshift", XK_Shift_R},
         {"lalt", XK_Alt_L},      {"ralt", XK_Alt_R},
     };
-    for (auto& m : map) { if (strcmp(name, m.n) == 0) { return m.k; } }
+    for (auto& m : map) { if (aiml::rt::str_compare(name, m.n) == 0) { return m.k; } }
     /* Einzelzeichen: XStringToKeysym kennt "a", "0", "comma", … */
     return XStringToKeysym(name);
 }

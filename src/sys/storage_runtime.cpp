@@ -261,11 +261,11 @@ static void load_locked_unsafe() {
         if (f != nullptr) {
             char line[8192]{};
             while (fgets(line, sizeof(line), f) != nullptr) {
-                char* const tab = strchr(line, '\t');
+                char* const tab = aiml::rt::str_find_char(line, '\t');
                 if (tab == nullptr) { continue; }
                 *tab = '\0';
                 char* const val = &tab[1];
-                const size_t vlen = strlen(val);
+                const size_t vlen = aiml::rt::str_length(val);
                 if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
                 g_storage_map()[line] = val;
             }

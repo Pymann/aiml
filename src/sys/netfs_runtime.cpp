@@ -9,6 +9,7 @@
 // network drive.  If the library is missing, there is a clear message
 // instead of a link error on every build.
 #include "netfs_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
 #include <dlfcn.h>
@@ -76,7 +77,7 @@ void auth_cb(const char*, const char*,
     auto copy_in = [](char* dst, int cap, const std::string& src) {
         if (dst == nullptr || cap <= 0) { return; }
         const size_t n = src.size() < static_cast<size_t>(cap) - 1 ? src.size() : static_cast<size_t>(cap) - 1;
-        memcpy(dst, src.data(), n);
+        aiml::rt::mem_copy(dst, src.data(), n);
         dst[n] = '\0';
     };
     copy_in(wg, wglen, c != nullptr ? c->domain : std::string());
@@ -201,7 +202,7 @@ int32_t aiml_netfs_connect(const char* url, int32_t cred) {
 char* aiml_netfs_last_error(void) {
     std::lock_guard<std::mutex> lock(g_mtx);
     char* const out = aiml_str_alloc(g_last_error.size());
-    if (!g_last_error.empty()) { memcpy(out, g_last_error.data(), g_last_error.size()); }
+    if (!g_last_error.empty()) { aiml::rt::mem_copy(out, g_last_error.data(), g_last_error.size()); }
     return out;
 }
 
@@ -231,7 +232,7 @@ char* aiml_netfs_list(const char* rel) {
             }
             static_cast<void>(g_smb.closedir(dh));
             char* const res = aiml_str_alloc(out.size());
-            if (!out.empty()) { memcpy(res, out.data(), out.size()); }
+            if (!out.empty()) { aiml::rt::mem_copy(res, out.data(), out.size()); }
             ret_val = res;
         }
     }
@@ -260,7 +261,7 @@ char* aiml_netfs_read_file(const char* rel) {
             }
             static_cast<void>(g_smb.close(fd));
             char* const res = aiml_str_alloc(data.size());
-            if (!data.empty()) { memcpy(res, data.data(), data.size()); }
+            if (!data.empty()) { aiml::rt::mem_copy(res, data.data(), data.size()); }
             ret_val = res;
         }
     }
@@ -281,7 +282,7 @@ int32_t aiml_netfs_write_file(const char* rel, const char* data) {
             set_error("write_file: open failed for " + url);
             ret_val = -1;
         } else {
-            const size_t len = data != nullptr ? strlen(data) : 0;
+            const size_t len = data != nullptr ? aiml::rt::str_length(data) : 0;
             const ssize_t n = len != 0 ? g_smb.write(fd, data, len) : 0;
             static_cast<void>(g_smb.close(fd));
             if (n < 0 || static_cast<size_t>(n) != len) {

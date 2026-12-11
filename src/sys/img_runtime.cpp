@@ -9,6 +9,7 @@
 // via Canvas, so these are native-only; WASM gets no-op stubs.
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "img_runtime.h"
 #include <cstdint>
 #include <cstring>
@@ -54,8 +55,8 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     int32_t h = 0;
     uint8_t* rgba = nullptr;
     const bool is_webp = (src_len >= 12 &&
-        memcmp(src_data, "RIFF", 4) == 0 &&
-        memcmp(&static_cast<const char*>(src_data)[8], "WEBP", 4) == 0);
+        aiml::rt::mem_compare(src_data, "RIFF", 4) == 0 &&
+        aiml::rt::mem_compare(&static_cast<const char*>(src_data)[8], "WEBP", 4) == 0);
     if (is_webp) {
         rgba = WebPDecodeRGBA(static_cast<const uint8_t*>(src_data), static_cast<size_t>(src_len), &w, &h);
     } else {
@@ -72,7 +73,7 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
         if (is_webp) { WebPFree(rgba); } else { stbi_image_free(rgba); }
         return 0;
     }
-    memcpy(dst->data, rgba, static_cast<size_t>(need));
+    aiml::rt::mem_copy(dst->data, rgba, static_cast<size_t>(need));
     dst->size = static_cast<int32_t>(need); dst->wIdx = static_cast<int32_t>(need); dst->rIdx = 0;
     if (is_webp) { WebPFree(rgba); } else { stbi_image_free(rgba); }
     return (static_cast<int64_t>(w) << 32) | static_cast<int64_t>(static_cast<uint32_t>(h));
@@ -101,7 +102,7 @@ int32_t aiml_img_encode_webp(void* dst_buf, const void* src_data, int32_t src_le
     }
     if (out == nullptr || n == 0) { return 0; }
     if (static_cast<int64_t>(n) > static_cast<int64_t>(dst->cap)) { WebPFree(out); return 0; }
-    memcpy(dst->data, out, n);
+    aiml::rt::mem_copy(dst->data, out, n);
     dst->size = static_cast<int32_t>(n); dst->wIdx = static_cast<int32_t>(n); dst->rIdx = 0;
     WebPFree(out);
     return static_cast<int32_t>(n);
@@ -124,7 +125,7 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
     std::vector<uint8_t> raw(static_cast<size_t>(raw_len));
     for (int32_t y = 0; y < height; ++y) {
         raw[static_cast<size_t>((y * (row + 1)))] = 0;
-        memcpy(&raw[static_cast<size_t>((y * (row + 1) + 1))], &static_cast<const uint8_t*>(src_data)[y * row], static_cast<size_t>(row));
+        aiml::rt::mem_copy(&raw[static_cast<size_t>((y * (row + 1) + 1))], &static_cast<const uint8_t*>(src_data)[y * row], static_cast<size_t>(row));
     }
     uLongf zlen = compressBound(static_cast<uLong>(raw_len));
     std::vector<uint8_t> z(zlen);
@@ -133,12 +134,12 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
     if (total > static_cast<int64_t>(dst->cap)) { return 0; }
     uint8_t* out = reinterpret_cast<uint8_t*>(dst->data);
     static const uint8_t sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
-    memcpy(out, sig, 8);
+    aiml::rt::mem_copy(out, sig, 8);
     size_t pos = 8;
     auto chunk = [&](const char* type, const uint8_t* body, uint32_t len) {
         png_put32(&out[pos], len);
-        memcpy(&out[pos + 4], type, 4);
-        if (len != 0) { memcpy(&out[pos + 8], body, len); }
+        aiml::rt::mem_copy(&out[pos + 4], type, 4);
+        if (len != 0) { aiml::rt::mem_copy(&out[pos + 8], body, len); }
         uLong crc = crc32(0L, &out[pos + 4], len + 4);
         png_put32(&out[pos + 8 + len], static_cast<uint32_t>(crc));
         pos += 12 + len;

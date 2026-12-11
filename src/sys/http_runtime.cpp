@@ -41,7 +41,7 @@
  * ──────────────────────────────────────────────────────────────── */
 
 namespace {
-static char* xstrdup(const char* s) { return s != nullptr ? strdup(s) : nullptr; }
+static char* xstrdup(const char* s) { return s != nullptr ? aiml::rt::str_duplicate(s) : nullptr; }
 
 static std::string str_tolower(const std::string& s) {
     std::string r = s;
@@ -207,8 +207,8 @@ extern "C" AimlUrl* aiml_url_parse(const char* raw) {
     } else {
         u->host = xstrdup(authority.c_str());
         // Default ports
-        if (u->protocol != nullptr && strcmp(u->protocol, "https") == 0) { u->port = 443; }
-        else if (u->protocol != nullptr && strcmp(u->protocol, "http") == 0) { u->port = 80; } else {
+        if (u->protocol != nullptr && aiml::rt::str_compare(u->protocol, "https") == 0) { u->port = 443; }
+        else if (u->protocol != nullptr && aiml::rt::str_compare(u->protocol, "http") == 0) { u->port = 80; } else {
             // No other case.
         }
     }
@@ -248,7 +248,7 @@ extern "C" char* aiml_url_to_string(const AimlUrl* u) {
 }
 
 extern "C" int8_t aiml_url_is_https(const AimlUrl* u) {
-    return u != nullptr && u->protocol != nullptr && strcmp(u->protocol, "https") == 0;
+    return u != nullptr && u->protocol != nullptr && aiml::rt::str_compare(u->protocol, "https") == 0;
 }
 
 extern "C" char*    aiml_url_protocol(const AimlUrl* u)   { return u != nullptr ? u->protocol : nullptr; }
@@ -385,7 +385,7 @@ struct HttpTarget {
 
 static HttpTarget target_of(const AimlUrl* u) {
     HttpTarget t;
-    t.tls  = u->protocol != nullptr && strcmp(u->protocol, "https") == 0;
+    t.tls  = u->protocol != nullptr && aiml::rt::str_compare(u->protocol, "https") == 0;
     t.host = u->host != nullptr ? u->host : "";
     t.explicit_port = u->port != 0;
     t.port = u->port != 0 ? u->port : (t.tls ? 443 : 80);
@@ -606,7 +606,7 @@ static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
             if (n <= 0) { break; }
             while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n')) { --n; line[n] = '\0'; }
             if (n == 0) { break; }                                  // blank line: end of the head
-            char* const colon = strchr(line, ':');
+            char* const colon = aiml::rt::str_find_char(line, ':');
             if (colon == nullptr || headers == nullptr) { continue; }
             *colon = '\0';
             const char* v = &colon[1];
@@ -792,7 +792,7 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
             req += k; req += ": "; req += rq.headers->values[i]; req += "\r\n";
         }
     }
-    const size_t body_len = rq.body_str != nullptr ? strlen(rq.body_str) : 0;
+    const size_t body_len = rq.body_str != nullptr ? aiml::rt::str_length(rq.body_str) : 0;
     if (body_fp != nullptr)           { req += "Content-Length: " + std::to_string(file_len) + "\r\n"; }
     else if (body_len > 0) { req += "Content-Length: " + std::to_string(body_len) + "\r\n"; } else {
         // No other case.
@@ -838,7 +838,7 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
         r->body = xstrdup(sink.mem.c_str());               // text view (stops at a NUL)
         r->raw_len = static_cast<int64_t>(sink.mem.size());
         r->raw_body = static_cast<char*>(aiml::rt::mem_alloc(sink.mem.size()));
-        if (r->raw_body != nullptr) { memcpy(r->raw_body, sink.mem.data(), sink.mem.size()); }
+        if (r->raw_body != nullptr) { aiml::rt::mem_copy(r->raw_body, sink.mem.data(), sink.mem.size()); }
         else { r->raw_len = 0; }
     }
     return true;
@@ -1299,7 +1299,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             req->reject_status = 431;                  // Request Header Fields Too Large
             return req;
         }
-        char* const colon = strchr(line, ':');
+        char* const colon = aiml::rt::str_find_char(line, ':');
         if (colon != nullptr) {
             *colon = '\0';
             const char* const k = line; const char* v = &colon[1];
@@ -1366,7 +1366,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             n = recv_line(fd, ssl, line, sizeof(line));
             if (n <= 0) { sink.discard(); req->reject_status = 400; return req; }
             while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
-            char* const semi = strchr(line, ';');
+            char* const semi = aiml::rt::str_find_char(line, ';');
             if (semi != nullptr) { *semi = '\0'; }
             if (line[0] == 0) { sink.discard(); req->reject_status = 400; return req; }
             long long size = 0;
@@ -1414,7 +1414,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         if (sink.total > static_cast<long long>(MAX_BODY_BYTES)) { req->reject_status = 413; return req; }
         char* const raw = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(sink.total) + 1));
         if (raw == nullptr) { req->reject_status = 413; return req; }
-        memcpy(raw, sink.mem.data(), static_cast<size_t>(sink.total));
+        aiml::rt::mem_copy(raw, sink.mem.data(), static_cast<size_t>(sink.total));
         raw[sink.total] = '\0';
         req->body     = raw;
         req->body_len = sink.total;
@@ -1518,7 +1518,7 @@ static void send_response(AimlHttpResponse* resp) {
             }
         }
         const char* const body_ptr  = !file_body.empty() ? file_body.c_str() : resp->body;
-        size_t      body_size = body_ptr != nullptr ? strlen(body_ptr) : 0;
+        size_t      body_size = body_ptr != nullptr ? aiml::rt::str_length(body_ptr) : 0;
         if (!file_body.empty()) { body_size = file_body.size(); }
 
         char cl[32]{};
@@ -1585,7 +1585,7 @@ extern "C" void aiml_http_resp_set_body_file(void* resp_ptr, const char* file_pa
 namespace {
 static void send_chunk(const AimlHttpResponse* r, const char* data, size_t len) {
     char sz[16]{}; snprintf(sz, sizeof(sz), "%zx\r\n", len);
-    if (!(send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(strlen(sz))) < 0)) {
+    if (!(send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(aiml::rt::str_length(sz))) < 0)) {
         if (!(send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0)) {
             static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
         }
@@ -1615,7 +1615,7 @@ extern "C" void aiml_http_resp_write(void* resp_ptr, const char* chunk) {
         if (send_all_fd(r->conn_fd, r->ssl, hdr.c_str(), static_cast<int>(hdr.size())) < 0) { return; }
     }
     if (chunk == nullptr) { return; }
-    send_chunk(r, chunk, strlen(chunk));
+    send_chunk(r, chunk, aiml::rt::str_length(chunk));
 }
 
 namespace {
@@ -1693,7 +1693,7 @@ extern "C" void* aiml_http_req_peer_cert(void* req_ptr) {
 // Minimal MIME type table. Default is application/octet-stream.
 namespace {
 static const char* mime_for_ext(const std::string& path) {
-    const char* const dot = strrchr(path.c_str(), '.');
+    const char* const dot = aiml::rt::str_find_last_char(path.c_str(), '.');
     if (dot == nullptr) { return "application/octet-stream"; }
     std::string ext = str_tolower(dot);
     if (ext == ".html" || ext == ".htm") { return "text/html; charset=utf-8"; }
@@ -1936,8 +1936,8 @@ static void serve_file(AimlHttpResponse* resp,
     bool is_range = false;
     bool unsatisfiable = false;
     if (range_header != nullptr && total > 0) {
-        const char* p = strstr(range_header, "bytes=");
-        if (p != nullptr && strchr(range_header, ',') == nullptr) {
+        const char* p = aiml::rt::str_find(range_header, "bytes=");
+        if (p != nullptr && aiml::rt::str_find_char(range_header, ',') == nullptr) {
             p = &p[6];
             long long s = -1;
             long long e = -1;
@@ -2231,7 +2231,7 @@ static void* handle_connection(void* arg) {
     if (const char* inm = aiml_http_map_get(req->req_headers, "if-none-match"); inm != nullptr) {
         resp->req_inm = xstrdup(inm);
     }
-    resp->head_only = (req->method != nullptr && strcmp(req->method, "HEAD") == 0) ? 1 : 0;
+    resp->head_only = (req->method != nullptr && aiml::rt::str_compare(req->method, "HEAD") == 0) ? 1 : 0;
 
     // Apply default server headers
     if (srv->default_headers != nullptr) {
@@ -2332,7 +2332,7 @@ static std::string http_render_peer_ip(const struct sockaddr* sa) {
             const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
             if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
                 struct in_addr v4{};
-                memcpy(&v4, &reinterpret_cast<const uint8_t*>(&a6->sin6_addr)[12], 4);
+                aiml::rt::mem_copy(&v4, &reinterpret_cast<const uint8_t*>(&a6->sin6_addr)[12], 4);
                 static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
             } else {
                 static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
@@ -2419,8 +2419,8 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
      * host answers on both stacks.  AF_INET-only meant a page served under a name
      * with an AAAA record was refused over IPv6 — silently, because the connection
      * never reached this server. */
-    const bool wildcard = host == nullptr || *host == 0 || strcmp(host, "0.0.0.0") == 0
-                       || strcmp(host, "::") == 0 || strcmp(host, "*") == 0;
+    const bool wildcard = host == nullptr || *host == 0 || aiml::rt::str_compare(host, "0.0.0.0") == 0
+                       || aiml::rt::str_compare(host, "::") == 0 || aiml::rt::str_compare(host, "*") == 0;
     int32_t fd = -1;
     if (wildcard) {
         fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -2810,7 +2810,7 @@ extern "C" void aiml_http_resp_set_cookie(void* resp, const char* name, const ch
 
     const char* ss = (same_site != nullptr && *same_site != 0) ? same_site : "Lax";
     // Only allow the three valid SameSite tokens; anything else falls back to Lax.
-    if (strcmp(ss, "Strict") != 0 && strcmp(ss, "Lax") != 0 && strcmp(ss, "None") != 0) {
+    if (aiml::rt::str_compare(ss, "Strict") != 0 && aiml::rt::str_compare(ss, "Lax") != 0 && aiml::rt::str_compare(ss, "None") != 0) {
         ss = "Lax";
     }
 
@@ -2896,7 +2896,7 @@ extern "C" void* aiml_http_req_body_bytes(void* req) {
     if (b == nullptr) { return nullptr; }
     b->data = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(len) + 1));
     if (b->data == nullptr) { aiml::rt::mem_release(b); return nullptr; }
-    if (len > 0) { memcpy(b->data, spooled.empty() ? r->body : spooled.data(), static_cast<size_t>(len)); }
+    if (len > 0) { aiml::rt::mem_copy(b->data, spooled.empty() ? r->body : spooled.data(), static_cast<size_t>(len)); }
     b->data[len] = '\0';
     b->sz   = static_cast<int32_t>(len);
     b->cap  = static_cast<int32_t>(len);

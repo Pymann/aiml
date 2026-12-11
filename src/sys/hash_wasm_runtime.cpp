@@ -21,7 +21,7 @@ extern "C" {
 // algo the browser client asks for); any other algo returns "" rather than a
 // silently mismatched digest.
 char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
-    if (algo && strcmp(algo, "sha256") != 0) { char* e = (char*)aiml::rt::mem_alloc(1); if (e) e[0] = '\0'; return e; }
+    if (algo && aiml::rt::str_compare(algo, "sha256") != 0) { char* e = (char*)aiml::rt::mem_alloc(1); if (e) e[0] = '\0'; return e; }
     return aiml_sha256_hex(data, len);
 }
 

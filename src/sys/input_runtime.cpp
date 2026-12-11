@@ -8,6 +8,7 @@
  */
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "input_runtime.h"
 #include "engine_runtime.h"     /* aiml_engine_glfw_window, aiml_engine_register_input_update */
 
@@ -249,7 +250,7 @@ static int32_t key_name_to_glfw(const char* name) {
     }
     lower[len] = '\0';
     for (int32_t i = 0; table[i].n != nullptr; i++) {
-        if (strcmp(lower, table[i].n) == 0) { return table[i].k; }
+        if (aiml::rt::str_compare(lower, table[i].n) == 0) { return table[i].k; }
     }
     return -1;
 }
@@ -330,13 +331,13 @@ static const char* glfw_key_to_name(int32_t key) {
 namespace {
 static bool curr_key_active(const char* name) {
     if (g_input == nullptr) { return false; }
-    if (strcmp(name,"Shift")==0) {
+    if (aiml::rt::str_compare(name,"Shift")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_SHIFT] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_SHIFT] != 0;
     }
-    if (strcmp(name,"Ctrl")==0) {
+    if (aiml::rt::str_compare(name,"Ctrl")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_CONTROL] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_CONTROL] != 0;
     }
-    if (strcmp(name,"Alt")==0) {
+    if (aiml::rt::str_compare(name,"Alt")==0) {
         return g_input->curr_keys[GLFW_KEY_LEFT_ALT] != 0 || g_input->curr_keys[GLFW_KEY_RIGHT_ALT] != 0;
     }
     const int32_t k = key_name_to_glfw(name);
@@ -349,9 +350,9 @@ static bool curr_key_active(const char* name) {
 namespace {
 static bool key_latched(const char* name, const uint8_t* latch) {
     if (g_input == nullptr) { return false; }
-    if (strcmp(name,"Shift")==0) { return latch[GLFW_KEY_LEFT_SHIFT] != 0   || latch[GLFW_KEY_RIGHT_SHIFT] != 0; }
-    if (strcmp(name,"Ctrl")==0)  { return latch[GLFW_KEY_LEFT_CONTROL] != 0 || latch[GLFW_KEY_RIGHT_CONTROL] != 0; }
-    if (strcmp(name,"Alt")==0)   { return latch[GLFW_KEY_LEFT_ALT] != 0     || latch[GLFW_KEY_RIGHT_ALT] != 0; }
+    if (aiml::rt::str_compare(name,"Shift")==0) { return latch[GLFW_KEY_LEFT_SHIFT] != 0   || latch[GLFW_KEY_RIGHT_SHIFT] != 0; }
+    if (aiml::rt::str_compare(name,"Ctrl")==0)  { return latch[GLFW_KEY_LEFT_CONTROL] != 0 || latch[GLFW_KEY_RIGHT_CONTROL] != 0; }
+    if (aiml::rt::str_compare(name,"Alt")==0)   { return latch[GLFW_KEY_LEFT_ALT] != 0     || latch[GLFW_KEY_RIGHT_ALT] != 0; }
     const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return false; }
     return latch[k] != 0;
@@ -703,16 +704,16 @@ void aiml_input_update(void) {
         g_input->events.clear();
 
         /* 1. Save prev state */
-        memcpy(g_input->prev_keys,  g_input->curr_keys,  AIML_MAX_KEYS);
-        memcpy(g_input->prev_mouse, g_input->curr_mouse, AIML_MAX_MOUSE);
-        memset(g_input->press_latch,   0, AIML_MAX_MOUSE);
-        memset(g_input->release_latch, 0, AIML_MAX_MOUSE);
-        memset(g_input->cancel_latch,  0, AIML_MAX_MOUSE);
-        memset(g_input->key_press_latch,   0, AIML_MAX_KEYS);
-        memset(g_input->key_release_latch, 0, AIML_MAX_KEYS);
+        aiml::rt::mem_copy(g_input->prev_keys,  g_input->curr_keys,  AIML_MAX_KEYS);
+        aiml::rt::mem_copy(g_input->prev_mouse, g_input->curr_mouse, AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->press_latch,   0, AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->release_latch, 0, AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->cancel_latch,  0, AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->key_press_latch,   0, AIML_MAX_KEYS);
+        aiml::rt::mem_fill(g_input->key_release_latch, 0, AIML_MAX_KEYS);
         /* New frame → rising-edge consumption for key_pressed_once resets, so the
          * first _once read this frame sees the edge (subsequent reads get 0). */
-        memset(g_input->consumed_press, 0, AIML_MAX_KEYS);
+        aiml::rt::mem_fill(g_input->consumed_press, 0, AIML_MAX_KEYS);
         for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
             g_input->prev_gamepad[i] = g_input->curr_gamepad[i];
         }
@@ -721,11 +722,11 @@ void aiml_input_update(void) {
         for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
             if (glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + i) != 0) {
                 if (glfwGetGamepadState(GLFW_JOYSTICK_1 + i, &g_input->curr_gamepad[i]) == GLFW_FALSE) {
-                    memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));   // disconnected meanwhile
+                    aiml::rt::mem_fill(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));   // disconnected meanwhile
                 }
             }
             else {
-                memset(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));
+                aiml::rt::mem_fill(&g_input->curr_gamepad[i], 0, sizeof(GLFWgamepadstate));
             }
         }
 
@@ -783,7 +784,7 @@ void aiml_input_set_cursor(const char* shape) {
                                    GLFW_HAND_CURSOR, GLFW_HRESIZE_CURSOR, GLFW_VRESIZE_CURSOR};
     static int32_t current = -1;
     int32_t want = -1;
-    for (int32_t i = 0; i < 6; ++i) { if (std::strcmp(shape, names[i]) == 0) { want = i; break; } }
+    for (int32_t i = 0; i < 6; ++i) { if (aiml::rt::str_compare(shape, names[i]) == 0) { want = i; break; } }
     if (want < 0) { return; }            /* an unknown name leaves the pointer alone */
     if (want == current) { return; }     /* setting the same shape every frame is a no-op */
     if (cache[want] == nullptr) { cache[want] = glfwCreateStandardCursor(codes[want]); }
@@ -824,9 +825,9 @@ extern "C" void aiml_input_clipboard_set(const char* s) {
 namespace {
 static int32_t consume_slot_for(const char* name) {
     if (name == nullptr) { return -1; }
-    if (strcmp(name,"Shift")==0) { return GLFW_KEY_LEFT_SHIFT; }
-    if (strcmp(name,"Ctrl")==0)  { return GLFW_KEY_LEFT_CONTROL; }
-    if (strcmp(name,"Alt")==0)   { return GLFW_KEY_LEFT_ALT; }
+    if (aiml::rt::str_compare(name,"Shift")==0) { return GLFW_KEY_LEFT_SHIFT; }
+    if (aiml::rt::str_compare(name,"Ctrl")==0)  { return GLFW_KEY_LEFT_CONTROL; }
+    if (aiml::rt::str_compare(name,"Alt")==0)   { return GLFW_KEY_LEFT_ALT; }
     const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) { return -1; }
     return k;
@@ -938,7 +939,7 @@ int32_t aiml_input_has_event(void) {
 void* aiml_input_next_event(void) {
     void* ret_val{};
     if (g_input == nullptr || g_input->events.empty()) {
-        memset(&g_current_event, 0, sizeof(g_current_event));
+        aiml::rt::mem_fill(&g_current_event, 0, sizeof(g_current_event));
         g_current_event.type = "";
         g_current_event.key  = "";
         ret_val = &g_current_event;
@@ -975,7 +976,7 @@ void aiml_input_map_axis_mouse(const char* name, const char* comp, float32_t sca
         AimlInputState::AxisEntry e;
         e.name      = name;
         e.src       = AimlInputState::SRC_MOUSE;
-        e.component = (strcmp(comp, "y") == 0) ? 1 : 0;
+        e.component = (aiml::rt::str_compare(comp, "y") == 0) ? 1 : 0;
         e.scale     = scale;
         g_input->axes.push_back(e);
     }
@@ -1481,9 +1482,9 @@ static EM_BOOL bin_touchcancel(int /*type*/, const EmscriptenTouchEvent* /*e*/, 
 static EM_BOOL bin_blur(int /*type*/, const EmscriptenFocusEvent* e, void* /*ud*/) {
     if (e && e->nodeName[0]) {
         const char* n = e->nodeName;
-        if (strcmp(n, "INPUT")    == 0 || strcmp(n, "TEXTAREA") == 0 ||
-            strcmp(n, "SELECT")   == 0 || strcmp(n, "BUTTON")   == 0 ||
-            strcmp(n, "CANVAS")   == 0 || strcmp(n, "A")        == 0)
+        if (aiml::rt::str_compare(n, "INPUT")    == 0 || aiml::rt::str_compare(n, "TEXTAREA") == 0 ||
+            aiml::rt::str_compare(n, "SELECT")   == 0 || aiml::rt::str_compare(n, "BUTTON")   == 0 ||
+            aiml::rt::str_compare(n, "CANVAS")   == 0 || aiml::rt::str_compare(n, "A")        == 0)
             return EM_FALSE;   /* element focus, not window focus */
     }
     for (int b = 0; b < AIML_MAX_MOUSE; b++) bin_cancel_press(b);
@@ -1599,13 +1600,13 @@ static const char* bin_key_canon(const char* k) {
         if (k[0] == ' ') return "Space";
         return k;
     }
-    if (strcmp(k, "ArrowUp")    == 0) return "Up";
-    if (strcmp(k, "ArrowDown")  == 0) return "Down";
-    if (strcmp(k, "ArrowLeft")  == 0) return "Left";
-    if (strcmp(k, "ArrowRight") == 0) return "Right";
-    if (strcmp(k, "Control")    == 0) return "LCtrl";
-    if (strcmp(k, "Shift")      == 0) return "LShift";
-    if (strcmp(k, "Alt")        == 0) return "LAlt";
+    if (aiml::rt::str_compare(k, "ArrowUp")    == 0) return "Up";
+    if (aiml::rt::str_compare(k, "ArrowDown")  == 0) return "Down";
+    if (aiml::rt::str_compare(k, "ArrowLeft")  == 0) return "Left";
+    if (aiml::rt::str_compare(k, "ArrowRight") == 0) return "Right";
+    if (aiml::rt::str_compare(k, "Control")    == 0) return "LCtrl";
+    if (aiml::rt::str_compare(k, "Shift")      == 0) return "LShift";
+    if (aiml::rt::str_compare(k, "Alt")        == 0) return "LAlt";
     return k;
 }
 
@@ -1686,7 +1687,7 @@ static EM_BOOL bin_keydown(int /*type*/, const EmscriptenKeyboardEvent* e, void*
     /* Swallow Backspace/Tab so the browser doesn't navigate or change focus
      * while the user types.  Also swallow Arrow keys / PageUp/PageDown /
      * Space so the page doesn't scroll while the user navigates a graph. */
-    if (strcmp(e->key, " ") == 0) {
+    if (aiml::rt::str_compare(e->key, " ") == 0) {
         /* Space is special: it is BOTH a printable char (text_input) AND a
          * page-scroll trigger we must preventDefault (EM_TRUE below).  But
          * preventDefault() on keydown suppresses the browser's follow-up
@@ -1703,10 +1704,10 @@ static EM_BOOL bin_keydown(int /*type*/, const EmscriptenKeyboardEvent* e, void*
         g_b->events.push_back(tev);
         return EM_TRUE;
     }
-    if (strcmp(e->key, "Backspace") == 0 || strcmp(e->key, "Tab") == 0 ||
-        strcmp(e->key, "ArrowUp")  == 0 || strcmp(e->key, "ArrowDown") == 0 ||
-        strcmp(e->key, "ArrowLeft")== 0 || strcmp(e->key, "ArrowRight")== 0 ||
-        strcmp(e->key, "PageUp")   == 0 || strcmp(e->key, "PageDown")  == 0)
+    if (aiml::rt::str_compare(e->key, "Backspace") == 0 || aiml::rt::str_compare(e->key, "Tab") == 0 ||
+        aiml::rt::str_compare(e->key, "ArrowUp")  == 0 || aiml::rt::str_compare(e->key, "ArrowDown") == 0 ||
+        aiml::rt::str_compare(e->key, "ArrowLeft")== 0 || aiml::rt::str_compare(e->key, "ArrowRight")== 0 ||
+        aiml::rt::str_compare(e->key, "PageUp")   == 0 || aiml::rt::str_compare(e->key, "PageDown")  == 0)
         return EM_TRUE;
     return EM_FALSE;
 }
@@ -1880,7 +1881,7 @@ EM_JS(void, aiml_web_kbd_close, (), {
 void aiml_input_init(void* /*win*/) {
     if (g_b) { delete g_b; g_b = nullptr; }
     g_b = new BrowserInputState();
-    memset(g_b, 0, sizeof(*g_b));
+    aiml::rt::mem_fill(g_b, 0, sizeof(*g_b));
     g_b->drag_threshold = 5.0f;
     /* Bind to the window so releases outside the canvas still end the drag.
      * Earlier we double-bound mouseup (canvas + window), which made the
@@ -1933,21 +1934,21 @@ void aiml_input_init(void* /*win*/) {
 
 void aiml_input_update(void) {
     if (!g_b) return;
-    memcpy(g_b->prev_mouse, g_b->curr_mouse, AIML_MAX_MOUSE);
-    memcpy(g_b->curr_mouse, g_b->raw_mouse, AIML_MAX_MOUSE);
-    memcpy(g_b->frame_press, g_b->pend_press, AIML_MAX_MOUSE);
-    memcpy(g_b->frame_release, g_b->pend_release, AIML_MAX_MOUSE);
-    memcpy(g_b->frame_cancel, g_b->pend_cancel, AIML_MAX_MOUSE);
-    memset(g_b->pend_cancel, 0, AIML_MAX_MOUSE);
-    memset(g_b->pend_press, 0, AIML_MAX_MOUSE);
-    memset(g_b->pend_release, 0, AIML_MAX_MOUSE);
-    memcpy(g_b->prev_keys,  g_b->curr_keys,  AIML_MAX_KEYS);
-    memcpy(g_b->curr_keys, g_b->raw_keys, AIML_MAX_KEYS);
-    memcpy(g_b->frame_kpress, g_b->pend_kpress, AIML_MAX_KEYS);
-    memcpy(g_b->frame_krelease, g_b->pend_krelease, AIML_MAX_KEYS);
-    memset(g_b->pend_kpress, 0, AIML_MAX_KEYS);
-    memset(g_b->pend_krelease, 0, AIML_MAX_KEYS);
-    memset(g_b->consumed_press, 0, AIML_MAX_KEYS);  // new frame → reset _once edges
+    aiml::rt::mem_copy(g_b->prev_mouse, g_b->curr_mouse, AIML_MAX_MOUSE);
+    aiml::rt::mem_copy(g_b->curr_mouse, g_b->raw_mouse, AIML_MAX_MOUSE);
+    aiml::rt::mem_copy(g_b->frame_press, g_b->pend_press, AIML_MAX_MOUSE);
+    aiml::rt::mem_copy(g_b->frame_release, g_b->pend_release, AIML_MAX_MOUSE);
+    aiml::rt::mem_copy(g_b->frame_cancel, g_b->pend_cancel, AIML_MAX_MOUSE);
+    aiml::rt::mem_fill(g_b->pend_cancel, 0, AIML_MAX_MOUSE);
+    aiml::rt::mem_fill(g_b->pend_press, 0, AIML_MAX_MOUSE);
+    aiml::rt::mem_fill(g_b->pend_release, 0, AIML_MAX_MOUSE);
+    aiml::rt::mem_copy(g_b->prev_keys,  g_b->curr_keys,  AIML_MAX_KEYS);
+    aiml::rt::mem_copy(g_b->curr_keys, g_b->raw_keys, AIML_MAX_KEYS);
+    aiml::rt::mem_copy(g_b->frame_kpress, g_b->pend_kpress, AIML_MAX_KEYS);
+    aiml::rt::mem_copy(g_b->frame_krelease, g_b->pend_krelease, AIML_MAX_KEYS);
+    aiml::rt::mem_fill(g_b->pend_kpress, 0, AIML_MAX_KEYS);
+    aiml::rt::mem_fill(g_b->pend_krelease, 0, AIML_MAX_KEYS);
+    aiml::rt::mem_fill(g_b->consumed_press, 0, AIML_MAX_KEYS);  // new frame → reset _once edges
     g_b->delta_x = (float)(g_b->curr_pos_x - g_b->prev_pos_x);
     g_b->delta_y = (float)(g_b->curr_pos_y - g_b->prev_pos_y);
     g_b->prev_pos_x = g_b->curr_pos_x;
@@ -1989,16 +1990,16 @@ static int32_t name_to_slot(const char* k) {
 
     /* Step 1: JS aliases → AIML canonical. */
     const char* in = k;
-    if      (strcmp(k, "ArrowUp")    == 0) in = "up";
-    else if (strcmp(k, "ArrowDown")  == 0) in = "down";
-    else if (strcmp(k, "ArrowLeft")  == 0) in = "left";
-    else if (strcmp(k, "ArrowRight") == 0) in = "right";
-    else if (strcmp(k, " ")          == 0) in = "space";
-    else if (strcmp(k, "+")          == 0) in = "plus";
-    else if (strcmp(k, "-")          == 0) in = "minus";
-    else if (strcmp(k, "=")          == 0) in = "equal";
-    else if (strcmp(k, "PageUp")     == 0) in = "pageup";
-    else if (strcmp(k, "PageDown")   == 0) in = "pagedown";
+    if      (aiml::rt::str_compare(k, "ArrowUp")    == 0) in = "up";
+    else if (aiml::rt::str_compare(k, "ArrowDown")  == 0) in = "down";
+    else if (aiml::rt::str_compare(k, "ArrowLeft")  == 0) in = "left";
+    else if (aiml::rt::str_compare(k, "ArrowRight") == 0) in = "right";
+    else if (aiml::rt::str_compare(k, " ")          == 0) in = "space";
+    else if (aiml::rt::str_compare(k, "+")          == 0) in = "plus";
+    else if (aiml::rt::str_compare(k, "-")          == 0) in = "minus";
+    else if (aiml::rt::str_compare(k, "=")          == 0) in = "equal";
+    else if (aiml::rt::str_compare(k, "PageUp")     == 0) in = "pageup";
+    else if (aiml::rt::str_compare(k, "PageDown")   == 0) in = "pagedown";
 
     /* Step 2: copy + lowercase. */
     char canon[32];
@@ -2272,7 +2273,7 @@ int32_t aiml_input_has_event(void) {
 void*   aiml_input_next_event(void) {
     void* ret_val{};
     if (!g_b || g_b->events.empty()) {
-        memset(&g_current_event, 0, sizeof(g_current_event));
+        aiml::rt::mem_fill(&g_current_event, 0, sizeof(g_current_event));
         g_current_event.type = ""; g_current_event.key = "";
         ret_val = &g_current_event;
     } else {
@@ -2438,7 +2439,7 @@ int32_t aiml_input_gamepad_pressed  (int32_t, int32_t) { return 0; }
 
 int32_t aiml_input_has_event  (void) { return 0; }
 void*   aiml_input_next_event (void) {
-    memset(&g_current_event, 0, sizeof(g_current_event));
+    aiml::rt::mem_fill(&g_current_event, 0, sizeof(g_current_event));
     g_current_event.type = ""; g_current_event.key = "";
     return &g_current_event;
 }

@@ -147,10 +147,10 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
     int32_t given = -1;                            // field collecting the names of the fields set (F23-64)
     for (int32_t fi = 0; fi < num_fields; fi++) {
         const int32_t is_list = types[fi] == ARG_LIST_HANDLE || types[fi] == ARG_LIST_INLINE;
-        if (is_list != 0 && strcmp(names[fi], "positional") == 0) {
+        if (is_list != 0 && aiml::rt::str_compare(names[fi], "positional") == 0) {
             positional = fi;
         }
-        if (is_list != 0 && real_names != nullptr && real_names[fi] != nullptr && strcmp(real_names[fi], "given") == 0) {
+        if (is_list != 0 && real_names != nullptr && real_names[fi] != nullptr && aiml::rt::str_compare(real_names[fi], "given") == 0) {
             given = fi;
         }
     }
@@ -159,19 +159,19 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
     for (int32_t argi = 1; argi < argc; argi++) {
         const char* const arg = argv[argi];
         if (arg == nullptr) { continue; }
-        if (flags_done == 0 && strcmp(arg, "--") == 0) { flags_done = 1; continue; }
+        if (flags_done == 0 && aiml::rt::str_compare(arg, "--") == 0) { flags_done = 1; continue; }
         if (flags_done != 0 || is_flag(arg) == 0) {
             if (positional >= 0) {
                 char* const field = &static_cast<char*>(struct_ptr)[offsets[positional]];
                 void* const list = list_of(field, types[positional]);
-                if (list != nullptr) { aiml_list_push_str_copy(list, arg, strlen(arg)); }
+                if (list != nullptr) { aiml_list_push_str_copy(list, arg, aiml::rt::str_length(arg)); }
             }
             continue;
         }
         const char* inline_value = nullptr;
         split_flag(arg, name, static_cast<int>(sizeof(name)), &inline_value);
         int32_t fi = 0;
-        while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || strcmp(name, names[fi]) != 0)) { fi++; }
+        while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || aiml::rt::str_compare(name, names[fi]) != 0)) { fi++; }
         if (fi == num_fields) {
             fprintf(stderr, "UnknownArgumentException: unknown flag '%s'", arg);
             if (struct_name != nullptr && struct_name[0] != 0) { fprintf(stderr, " (expected fields of %s)", struct_name); }
@@ -186,13 +186,13 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         // error, never a silent 1 or "" (F23-61), so a forgotten number cannot slip through.
         const char* value = inline_value;
         // "--" is never a value: it ends the flags, so a flag right before it lacks its value
-        if (value == nullptr && code != ARG_BOOL && next != nullptr && strcmp(next, "--") != 0 && is_flag(next) == 0) { value = next; argi++; }
+        if (value == nullptr && code != ARG_BOOL && next != nullptr && aiml::rt::str_compare(next, "--") != 0 && is_flag(next) == 0) { value = next; argi++; }
         switch (code) {
             case ARG_BOOL: {
                 int32_t on = 1;
                 if (value != nullptr) {
-                    if (strcmp(value, "1") == 0 || strcmp(value, "true") == 0) { on = 1; }
-                    else if (strcmp(value, "0") == 0 || strcmp(value, "false") == 0) { on = 0; }
+                    if (aiml::rt::str_compare(value, "1") == 0 || aiml::rt::str_compare(value, "true") == 0) { on = 1; }
+                    else if (aiml::rt::str_compare(value, "0") == 0 || aiml::rt::str_compare(value, "false") == 0) { on = 0; }
                     else { fail_value(arg, "0, 1, true or false", value); }
                 }
                 set_int(field, code, on);
@@ -241,7 +241,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             case ARG_LIST_HANDLE: case ARG_LIST_INLINE: {
                 if (value == nullptr) { fail_value(arg, "a value", nullptr); }
                 void* const list = list_of(field, code);           // --name v repeats: each v is appended
-                if (list != nullptr) { aiml_list_push_str_copy(list, value, strlen(value)); }
+                if (list != nullptr) { aiml_list_push_str_copy(list, value, aiml::rt::str_length(value)); }
                 break;
             }
             default: break;
@@ -252,7 +252,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             char* const gfield = &static_cast<char*>(struct_ptr)[offsets[given]];
             void* const glist = list_of(gfield, types[given]);
             const char* const real = (real_names != nullptr && real_names[fi] != nullptr) ? real_names[fi] : names[fi];
-            if (glist != nullptr) { aiml_list_push_str_copy(glist, real, strlen(real)); }
+            if (glist != nullptr) { aiml_list_push_str_copy(glist, real, aiml::rt::str_length(real)); }
         }
     }
     aiml::rt::mem_release(recorded);

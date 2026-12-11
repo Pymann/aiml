@@ -488,11 +488,11 @@ static void cell_advance(float32_t item_w, float32_t item_h, float32_t* out_x, f
         cell.same_line = false;
     } else {
         /* Alignment */
-        if (strcmp(cell.align_h, "center") == 0)      { x = cell.x + (cell.w - item_w) * 0.5F; }
-        else if (strcmp(cell.align_h, "right") == 0)  { x = cell.x + cell.w - item_w; }
+        if (aiml::rt::str_compare(cell.align_h, "center") == 0)      { x = cell.x + (cell.w - item_w) * 0.5F; }
+        else if (aiml::rt::str_compare(cell.align_h, "right") == 0)  { x = cell.x + cell.w - item_w; }
         else                                           { x = cell.x; }
-        if (strcmp(cell.align_v, "middle") == 0)      { y = cell.y + (cell.h - item_h) * 0.5F; }
-        else if (strcmp(cell.align_v, "bottom") == 0) { y = cell.y + cell.h - item_h; }
+        if (aiml::rt::str_compare(cell.align_v, "middle") == 0)      { y = cell.y + (cell.h - item_h) * 0.5F; }
+        else if (aiml::rt::str_compare(cell.align_v, "bottom") == 0) { y = cell.y + cell.h - item_h; }
         else                                           { y = cell.y + cell.cursor_y; }
         cell.cursor_y += item_h + lp(2.0F);
     }
@@ -510,7 +510,7 @@ static void push_scissor_cmd(const int32_t scissor[4]) {
         UiDrawCmd c = g_ui->cmds.back();
         c.offset = static_cast<int>(g_ui->verts.size());
         c.count  = 0;
-        memcpy(c.scissor, scissor, sizeof(c.scissor));
+        aiml::rt::mem_copy(c.scissor, scissor, sizeof(c.scissor));
         g_ui->cmds.push_back(c);
     }
 }
@@ -659,7 +659,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
     f->ttf_data      = static_cast<unsigned char*>(aiml_xmalloc(ttf_size));
     f->ttf_size      = ttf_size;
     f->baked_size_px = size_px;
-    memcpy(f->ttf_data, ttf_data, ttf_size);
+    aiml::rt::mem_copy(f->ttf_data, ttf_data, ttf_size);
     // Not a usable TrueType font: the metrics below would read garbage (callers handle nullptr).
     AimlUIFont* ret_val{};
     if (stbtt_InitFont(&f->info, f->ttf_data, stbtt_GetFontOffsetForIndex(f->ttf_data, 0)) == 0) {
@@ -679,7 +679,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
             if (r > 0 || f->atlas_h >= 2048) { break; }
             f->atlas_h *= 2;
             bitmap = static_cast<unsigned char*>(aiml_xrealloc(bitmap, f->atlas_w * f->atlas_h));
-            memset(bitmap, 0, f->atlas_w * f->atlas_h);
+            aiml::rt::mem_fill(bitmap, 0, f->atlas_w * f->atlas_h);
         }
 
         glGenTextures(1, &f->atlas_tex);
@@ -835,8 +835,8 @@ void main(){
         g_ui->style_stack.push_back(default_style());
         g_ui->next_gap_h = 4.0F;
         g_ui->next_gap_v = 4.0F;
-        memcpy(g_ui->next_align_h, "left", sizeof("left"));
-        memcpy(g_ui->next_align_v, "top", sizeof("top"));
+        aiml::rt::mem_copy(g_ui->next_align_h, "left", sizeof("left"));
+        aiml::rt::mem_copy(g_ui->next_align_v, "top", sizeof("top"));
         g_ui->hot = 0; g_ui->active_w = 0; g_ui->focused = 0;
         g_ui->default_font = nullptr;
         g_ui->initialized  = true;
@@ -886,12 +886,12 @@ void aiml_ui_begin(void* win) {
             void* const ev = aiml_input_next_event();
             const char* const type = aiml_input_event_type(ev);
             if (type == nullptr) { continue; }
-            if (strcmp(type, "text") == 0) {
+            if (aiml::rt::str_compare(type, "text") == 0) {
                 const char* const ch = aiml_input_event_char_(ev);
                 if (ch != nullptr) { g_ui->text_bufs[g_ui->focused] += ch; }
-            } else if (strcmp(type, "key_down") == 0) {
+            } else if (aiml::rt::str_compare(type, "key_down") == 0) {
                 const char* const key = aiml_input_event_key(ev);
-                if (key != nullptr && strcmp(key, "Backspace") == 0) {
+                if (key != nullptr && aiml::rt::str_compare(key, "Backspace") == 0) {
                     auto it = g_ui->text_bufs.find(g_ui->focused);
                     if (it != g_ui->text_bufs.end() && !it->second.empty()) {
                         it->second.pop_back();
@@ -1138,8 +1138,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
             uint32_t sid = static_cast<uint32_t>((g_ui->grid_stack.size() * 1000 + row * 64 + col));
             sid = sid * 2654435761U;  /* Knuth multiplicative hash */
             cs.scroll_id = sid;
-            cs.scroll_x = (strchr(g_ui->pending_scroll, 'x') != nullptr);
-            cs.scroll_y = (strchr(g_ui->pending_scroll, 'y') != nullptr);
+            cs.scroll_x = (aiml::rt::str_find_char(g_ui->pending_scroll, 'x') != nullptr);
+            cs.scroll_y = (aiml::rt::str_find_char(g_ui->pending_scroll, 'y') != nullptr);
             g_ui->pending_scroll[0] = '\0';
 
             /* Lookup or create scroll state */
@@ -1157,8 +1157,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
         }
 
         /* Reset alignment for next cell */
-        memcpy(g_ui->next_align_h, "left", sizeof("left"));
-        memcpy(g_ui->next_align_v, "top", sizeof("top"));
+        aiml::rt::mem_copy(g_ui->next_align_h, "left", sizeof("left"));
+        aiml::rt::mem_copy(g_ui->next_align_v, "top", sizeof("top"));
 
         g_ui->cell_stack.push_back(cs);
 
@@ -1715,11 +1715,11 @@ const char* aiml_ui_text_area(const char* id, const char* buf, void* preset) {
  * Returns pointer into a static buffer — valid until next call. */
 static const char* display_label(const char* label) {
     static char buf[256];
-    const char* const sep = strstr(label, "##");
+    const char* const sep = aiml::rt::str_find(label, "##");
     if (sep == nullptr) { return label; }
     int32_t n = static_cast<int>((sep - label));
     if (n >= static_cast<int>(sizeof(buf))) { n = static_cast<int>(sizeof(buf)) - 1; }
-    memcpy(buf, label, n);
+    aiml::rt::mem_copy(buf, label, n);
     buf[n] = '\0';
     return buf;
 }

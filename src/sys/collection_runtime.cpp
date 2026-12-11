@@ -51,7 +51,7 @@ extern "C" void aiml_list_sort(void* listPtr, int32_t kind, int32_t descending) 
         case AIML_SORT_F64: sort_numbers<double>(list->data, list->size, desc); break;
         case AIML_SORT_STRING: {
             char** const first = static_cast<char**>(list->data);
-            auto less = [](const char* a, const char* b) { return std::strcmp(a != nullptr ? a : "", b != nullptr ? b : "") < 0; };
+            auto less = [](const char* a, const char* b) { return aiml::rt::str_compare(a != nullptr ? a : "", b != nullptr ? b : "") < 0; };
             if (desc) { std::stable_sort(first, &first[list->size], [&](const char* a, const char* b) { return less(b, a); }); }
             else      { std::stable_sort(first, &first[list->size], less); }
             break;
@@ -82,8 +82,8 @@ extern "C" int32_t aiml_map_keys_fill(void* mapPtr, void* out) {
             if (slots[i] != nullptr) { keys.push_back(slots[i]); }
         }
     }
-    std::sort(keys.begin(), keys.end(), [](const char* a, const char* b) { return std::strcmp(a, b) < 0; });
-    for (const char* k : keys) { aiml_list_push_str_copy(out, k, std::strlen(k)); }
+    std::sort(keys.begin(), keys.end(), [](const char* a, const char* b) { return aiml::rt::str_compare(a, b) < 0; });
+    for (const char* k : keys) { aiml_list_push_str_copy(out, k, aiml::rt::str_length(k)); }
     return static_cast<int32_t>(keys.size());
 }
 
@@ -151,7 +151,7 @@ extern "C" char* aiml_capacity_message(int32_t new_len, const void* c) {
 
 // spec/71 §2: string.len / .byte_len — bytes of the UTF-8 text; a null string has length 0.
 extern "C" int32_t aiml_str_len_safe(const char* s) {
-    return s != nullptr ? static_cast<int32_t>(std::strlen(s)) : 0;
+    return s != nullptr ? static_cast<int32_t>(aiml::rt::str_length(s)) : 0;
 }
 
 // spec/71 §6: a dyn_array<T> knows its length.  new_array allocates a 16-byte header in front

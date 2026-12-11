@@ -10,6 +10,7 @@
 // as a null dereference somewhere in generated code.
 
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "zim_runtime.h"
 
 #include <array>
@@ -54,17 +55,17 @@ const AimlZimApi* module_api() {
     void* handle = nullptr;
     Dl_info info;
     if (dladdr(reinterpret_cast<void*>(&module_api), &info) != 0 && info.dli_fname != nullptr) {
-        const char* slash = strrchr(info.dli_fname, '/');
+        const char* slash = aiml::rt::str_find_last_char(info.dli_fname, '/');
         if (slash != nullptr) {
             size_t dir = static_cast<size_t>((slash - info.dli_fname)) + 1;
             static const std::array<const char*, 2> rel = { "libaiml_zim.so",
                                                           "../libaiml_zim/libaiml_zim.so" };
             for (size_t i = 0; i < rel.size() && handle == nullptr; i++) {
                 char path[4096]{};
-                size_t n = strlen(rel[i]) + 1;
+                size_t n = aiml::rt::str_length(rel[i]) + 1;
                 if (dir + n > sizeof(path)) { continue; }
-                memcpy(path, info.dli_fname, dir);
-                memcpy(&path[dir], rel[i], n);
+                aiml::rt::mem_copy(path, info.dli_fname, dir);
+                aiml::rt::mem_copy(&path[dir], rel[i], n);
                 handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
             }
         }
@@ -161,7 +162,7 @@ extern "C" void aiml_zim_by_path(void* handle, const char* path, AimlZimEntry* o
     if (api != nullptr) { api->by_path(handle, path, out); return; }
     // No module: report it rather than letting a caller read an uninitialised entry as "found".
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
-    if (out != nullptr) { memset(out, 0, sizeof(*out)); }
+    if (out != nullptr) { aiml::rt::mem_fill(out, 0, sizeof(*out)); }
     if (out != nullptr) { out->position = -1; }
 }
 
@@ -170,14 +171,14 @@ extern "C" void aiml_zim_by_title(void* handle, const char* title, AimlZimEntry*
     const AimlZimApi* const api = module_api();
     if (api != nullptr) { api->by_title(handle, title, out); return; }
     stub_fail(AIML_ZIM_E_OPEN, g_load_error);
-    if (out != nullptr) { memset(out, 0, sizeof(*out)); }
+    if (out != nullptr) { aiml::rt::mem_fill(out, 0, sizeof(*out)); }
     if (out != nullptr) { out->position = -1; }
 }
 
 extern "C" int32_t aiml_zim_resolve(void* handle, const AimlZimEntry* in, AimlZimEntry* out) {
     const AimlZimApi* const api = api_or_fail(AIML_ZIM_E_OPEN);
     if (api == nullptr) {
-        if (out != nullptr) { memset(out, 0, sizeof(*out)); out->position = -1; }
+        if (out != nullptr) { aiml::rt::mem_fill(out, 0, sizeof(*out)); out->position = -1; }
         return g_stub_code;
     }
     return api->resolve(handle, in, out);
