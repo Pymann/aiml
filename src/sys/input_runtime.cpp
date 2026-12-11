@@ -1313,12 +1313,14 @@ struct BrowserInputState {
     uint8_t curr_keys[AIML_MAX_KEYS];  // per-frame snapshot (spec/44), indexed by name_to_slot
     uint8_t prev_keys[AIML_MAX_KEYS];
     uint8_t raw_keys[AIML_MAX_KEYS];        // live state, written by the DOM handlers
-    /* A touch/mouse press the frame loop has not processed yet.  Set by the
-     * press handlers, cleared in aiml_input_update.  The release handler only
-     * raises the soft keyboard once the press was processed, i.e. once the
-     * prefab runtime has applied the focus change it causes (see
+    /* Frames until the prefab runtime has applied the focus change of the
+     * latest touch/mouse press.  Set to 2 by the press handlers, counted down
+     * in aiml_input_update: the web frame runs update → render → input_update,
+     * so the end of frame N only latches the press (2→1), the prefab update
+     * of frame N+1 sees it and moves the focus, and its end brings it to 0.
+     * The release handler raises the soft keyboard only at 0 (see
      * bin_kbd_raise_in_gesture). */
-    bool    kbd_press_unseen;
+    uint8_t kbd_press_frames;
     uint8_t pend_kpress[AIML_MAX_KEYS];     // edges since the last snapshot
     uint8_t pend_krelease[AIML_MAX_KEYS];
     uint8_t frame_kpress[AIML_MAX_KEYS];    // edges visible this frame
@@ -1410,7 +1412,7 @@ EM_JS(void, aiml_web_kbd_gesture_mark, (int on), {
 static bool g_bin_is_apple = false;
 
 static void bin_kbd_raise_in_gesture(void) {
-    if (!g_b || g_b->kbd_press_unseen) return;   /* focus for this press not decided yet */
+    if (!g_b || g_b->kbd_press_frames != 0) return;   /* focus for this press not decided yet */
     const int32_t kind = aiml_prefab_focused_text_input_kind();
     if (kind <= 0) return;
     /* Only Apple needs the forced re-focus; Android shows the keyboard from
@@ -1449,7 +1451,7 @@ static EM_BOOL bin_mousedown(int /*type*/, const EmscriptenMouseEvent* e, void* 
     int b = dom_btn_to_aiml(e->button);
     if (b < 0 || b >= AIML_MAX_MOUSE) return EM_TRUE;
     g_b->raw_mouse[b] = 1; g_b->pend_press[b] = 1;
-    g_b->kbd_press_unseen = true;
+    g_b->kbd_press_frames = 2;
     double mx, my; bin_event_xy(e->clientX, e->clientY, &mx, &my);
     g_b->curr_pos_x = mx; g_b->curr_pos_y = my;
     auto& ds = g_b->drag[b];
@@ -1580,7 +1582,7 @@ static EM_BOOL bin_touchstart(int /*type*/, const EmscriptenTouchEvent* e, void*
     double mx, my; bin_event_xy(e->touches[0].clientX, e->touches[0].clientY, &mx, &my);
     g_b->curr_pos_x = mx; g_b->curr_pos_y = my;
     g_b->raw_mouse[0] = 1; g_b->pend_press[0] = 1;
-    g_b->kbd_press_unseen = true;
+    g_b->kbd_press_frames = 2;
     auto& ds = g_b->drag[0];
     ds.held = true; ds.active = false;
     /* started/ended + pend_* stay — see bin_mousedown (spec/44_0 §2.3). */
@@ -2028,7 +2030,7 @@ void aiml_input_init(void* /*win*/) {
 
 void aiml_input_update(void) {
     if (!g_b) return;
-    g_b->kbd_press_unseen = false;   /* this frame's prefab update applies the press */
+    if (g_b->kbd_press_frames > 0) g_b->kbd_press_frames--;   /* see BrowserInputState */
     memcpy(g_b->prev_mouse, g_b->curr_mouse, AIML_MAX_MOUSE);
     memcpy(g_b->curr_mouse, g_b->raw_mouse, AIML_MAX_MOUSE);
     memcpy(g_b->frame_press, g_b->pend_press, AIML_MAX_MOUSE);
