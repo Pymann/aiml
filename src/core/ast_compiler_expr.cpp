@@ -1,4 +1,5 @@
 #include "../sys/float_types.h"
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "llvm_compat.h"
 #include "clearance.h"
 #include "ast_compiler.h"
@@ -369,7 +370,7 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
                 bool asset_ext = false;
                 if (dot != std::string::npos && dot + 1 < s.size()) {
                     std::string ext = s.substr(dot + 1);
-                    for (char& c : ext) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+                    for (char& c : ext) { c = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(c))); }
                     static const std::set<std::string> kAssetExts = {
                         "png","jpg","jpeg","webp","svg",
                         "ogg","wav","mp3","flac",

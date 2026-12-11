@@ -1,5 +1,6 @@
 // build.cpp — see build.h (spec/68 §7).
 #include "build.h"
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "venv.h"
 
 #include <array>
@@ -422,7 +423,7 @@ bool parseVersion(std::string text, std::vector<unsigned long>& out) {
             if (seg.empty() || seg.size() > 9) { return false; }
             out.push_back(std::stoul(seg));
             seg.clear();
-        } else if (std::isdigit(static_cast<unsigned char>(text[i])) != 0) {
+        } else if (aiml::ascii_isdigit(static_cast<unsigned char>(text[i])) != 0) {
             seg += text[i];
         } else {
             return false;
@@ -533,9 +534,9 @@ std::string firstLine(const fs::path& file) {
     std::string line;
     std::string ret_val = "";
     if (in && std::getline(in, line)) {
-        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
+        while (!line.empty() && aiml::ascii_isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
         size_t at = 0;
-        while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at])) != 0) { ++at; }
+        while (at < line.size() && aiml::ascii_isspace(static_cast<unsigned char>(line[at])) != 0) { ++at; }
         ret_val = line.substr(at);
     }
     return ret_val;
@@ -783,7 +784,7 @@ Config load(const std::string& file) {
 
 std::string safeName(const std::string& name) {
     std::string out;
-    for (char ch : name) { out += (std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '-' || ch == '_' || ch == '.') ? ch : '_'; }
+    for (char ch : name) { out += (aiml::ascii_isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '-' || ch == '_' || ch == '.') ? ch : '_'; }
     return out.empty() ? "project" : out;
 }
 
@@ -965,9 +966,9 @@ void repairLinks(const std::vector<fs::path>& payloads) {
 // ── §7.3: git packages ────────────────────────────────────────────────────
 
 std::string trim(std::string s) {
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back())) != 0) { s.pop_back(); }
+    while (!s.empty() && aiml::ascii_isspace(static_cast<unsigned char>(s.back())) != 0) { s.pop_back(); }
     size_t i = 0;
-    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i])) != 0) { ++i; }
+    while (i < s.size() && aiml::ascii_isspace(static_cast<unsigned char>(s[i])) != 0) { ++i; }
     return s.substr(i);
 }
 
@@ -1106,11 +1107,11 @@ std::string rpathEntry(const std::string& dir) {
 // The first x.y.z in a text, "" when there is none.
 std::string firstVersion(const std::string& text) {
     for (size_t i = 0; i < text.size(); ++i) {
-        if (std::isdigit(static_cast<unsigned char>(text[i])) == 0) { continue; }
-        if (i > 0 && (std::isalnum(static_cast<unsigned char>(text[i - 1])) != 0 || text[i - 1] == '.')) { continue; }
+        if (aiml::ascii_isdigit(static_cast<unsigned char>(text[i])) == 0) { continue; }
+        if (i > 0 && (aiml::ascii_isalnum(static_cast<unsigned char>(text[i - 1])) != 0 || text[i - 1] == '.')) { continue; }
         size_t j = i;
         int32_t dots = 0;
-        while (j < text.size() && (std::isdigit(static_cast<unsigned char>(text[j])) != 0 || text[j] == '.')) {
+        while (j < text.size() && (aiml::ascii_isdigit(static_cast<unsigned char>(text[j])) != 0 || text[j] == '.')) {
             if (text[j] == '.') { ++dots; }
             ++j;
         }

@@ -1,4 +1,5 @@
 #include "src/sys/float_types.h"
+#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "src/sys/log_runtime.h"
 #include "compiler.h"
 #include "src/core/clearance_flow.h"
@@ -213,7 +214,7 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
                 size_t i = pos + 5;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
-                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
+                while (i < line.size() && (aiml::ascii_isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
                     name += line[i]; ++i;
                 }
                 if (!name.empty()) { out.push_back({name, pendingKind}); }
@@ -245,7 +246,7 @@ bool fileDeclaresMain(const std::string& path) {
                 size_t i = pos + 5;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
-                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
+                while (i < line.size() && (aiml::ascii_isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_')) {
                     name += line[i]; ++i;
                 }
                 if (name == "main") { return true; }
@@ -281,7 +282,7 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
                 // Read a (possibly fully qualified) class name: `Holder` or
                 // `demo.lib.Holder`.  Classes are declared by their short name, so
                 // a qualified instantiation is recorded under its last segment.
-                while (i < line.size() && (std::isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_' || line[i] == '.')) {
+                while (i < line.size() && (aiml::ascii_isalnum(static_cast<unsigned char>(line[i])) != 0 || line[i] == '_' || line[i] == '.')) {
                     name += line[i]; ++i;
                 }
                 while (!name.empty() && name.back() == '.') { name.pop_back(); }
@@ -547,7 +548,7 @@ static void printPrefabReport(const std::vector<std::string>& rawLines,
     // Case-insensitive substring match (empty filter matches everything).
     auto icontains = [](const std::string& hay, const std::string& needle) -> bool {
         if (needle.empty()) { return true; }
-        auto lower = [](std::string s) { for (char& c : s) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); } return s; };
+        auto lower = [](std::string s) { for (char& c : s) { c = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(c))); } return s; };
         return lower(hay).find(lower(needle)) != std::string::npos;
     };
     struct Child { std::string name; std::string type; std::string spawnTgt; std::string channel; std::string attrs; };
@@ -1005,7 +1006,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
         {
             std::string sanitized;
             for (char c : path) {
-                sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
+                sanitized += (aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
             }
             std::string libInitName = "__aiml_lib_init_" + sanitized;
             // A context (spec/29_2 §14a) initialises an import once, in the bundle that
@@ -1102,7 +1103,7 @@ std::shared_ptr<std::vector<std::string>> AIMLCompiler::installImportResolver(
                                 symName = "__lib_" + d->varName;
                             } else {
                                 std::string importSuffix;
-                                for (char c : path) { importSuffix += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_'); }
+                                for (char c : path) { importSuffix += (aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_'); }
                                 symName = "__lib_" + importSuffix + "_" + d->varName;
                             }
                             llvm::GlobalVariable* gv = ctx.module().getGlobalVariable(symName);
@@ -4224,7 +4225,7 @@ static std::string keyedObjectPath(const std::string& cacheDir,
                                    const std::string& cacheKey) {
     std::string sanitized;
     for (char c : sourcePath) {
-        sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
+        sanitized += (aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
     }
     return cacheDir + "/" + sanitized + "__" + cacheKey.substr(0, 32) + ".o";
 }
@@ -4289,7 +4290,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     if (noCache) {
         std::string sanitized;
         for (char c : path) {
-            sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
+            sanitized += (aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
         }
         objPath = outDir + "/" + sanitized + importExt;
     } else {

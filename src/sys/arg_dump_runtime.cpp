@@ -1,4 +1,5 @@
 #include "float_types.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "string_runtime.h"
 #include "arg_dump_runtime.h"
 #include <stdio.h>
@@ -27,11 +28,11 @@ static int32_t is_flag(const char* s) {
     } else {
         const char* p = &s[1];
         if (*p == '-') { p++; }
-        if (!(isalpha(static_cast<unsigned char>(*p)) != 0 || *p == '_')) {
+        if (!(aiml::ascii_isalpha(static_cast<unsigned char>(*p)) != 0 || *p == '_')) {
             ret_val = 0;
         } else {
             for (p++; *p != 0 && *p != '='; p++) {
-                if (!(isalnum(static_cast<unsigned char>(*p)) != 0 || *p == '_' || *p == '-')) { ret_val = 0; ret_found = true; break; }
+                if (!(aiml::ascii_isalnum(static_cast<unsigned char>(*p)) != 0 || *p == '_' || *p == '-')) { ret_val = 0; ret_found = true; break; }
             }
             if (!ret_found) {
                 ret_val = 1;
@@ -56,7 +57,7 @@ static void fail_value(const char* arg, const char* what, const char* got) {
 // The whole token must be a number: "12" yes; "12abc", "", " 12" and "abc" no.
 static long long parse_int_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
-    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "an integer", value); }
+    if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "an integer", value); }
     errno = 0;   // right before the call: any library call in between may set errno
     const long long v = strtoll(value, &end, 10);
     if (errno == ERANGE || *end != 0) { fail_value(arg, "an integer", value); }
@@ -66,7 +67,7 @@ static long long parse_int_or_fail(const char* arg, const char* value) {
 // Unsigned: no sign, the full u64 range.
 static unsigned long long parse_uint_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
-    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') { fail_value(arg, "a non-negative integer", value); }
+    if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') { fail_value(arg, "a non-negative integer", value); }
     errno = 0;
     const unsigned long long v = strtoull(value, &end, 10);
     if (errno == ERANGE || *end != 0) { fail_value(arg, "a non-negative integer", value); }
@@ -76,7 +77,7 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
 // A real: overflow is an error, underflow to a subnormal or 0 is a valid value.
 static float64_t parse_real_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
-    if (*value == 0 || isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "a number", value); }
+    if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "a number", value); }
     errno = 0;
     const float64_t v = strtod(value, &end);
     if ((errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL)) || *end != 0) { fail_value(arg, "a number", value); }

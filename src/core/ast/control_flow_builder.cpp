@@ -1,4 +1,5 @@
 #include "../../../logger.h"
+#include "../../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../ast_builder.h"
 #include "control_flow_builder.h"
 #include "expression_builder.h"
@@ -66,7 +67,7 @@ bool ControlFlowBuilder::OnScalar(const std::string& value, const std::string& t
              if (tag == "!") {
                  if (value.find("${") != std::string::npos) { condition = parseInterpolatedString(value); }
                  else { condition = std::make_unique<LiteralExpr>(value, "string"); }
-             } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
+             } else if (value == "true" || value == "false" || aiml::ascii_isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
                  condition = std::make_unique<LiteralExpr>(value, "unknown");
              } else {
                  condition = std::make_unique<VariableExpr>(value);

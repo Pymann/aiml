@@ -1,4 +1,5 @@
 #include "float_types.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "ai_runtime.h"
 #include <cstring>
 #include <cstdlib>
@@ -203,13 +204,13 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
         if (texts[i] == nullptr) { continue; }
         std::string text(texts[i]);
         // Lowercase
-        for (auto& c : text) { c = std::tolower(static_cast<unsigned char>(c)); }
+        for (auto& c : text) { c = aiml::ascii_tolower(static_cast<unsigned char>(c)); }
         // Split on whitespace
         size_t pos = 0;
         while (pos < text.size()) {
-            while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])) != 0) { pos++; }
+            while (pos < text.size() && aiml::ascii_isspace(static_cast<unsigned char>(text[pos])) != 0) { pos++; }
             const size_t start = pos;
-            while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])) == 0) { pos++; }
+            while (pos < text.size() && aiml::ascii_isspace(static_cast<unsigned char>(text[pos])) == 0) { pos++; }
             if (pos > start) {
                 std::string word = text.substr(start, pos - start);
                 if (word.size() <= 48) {

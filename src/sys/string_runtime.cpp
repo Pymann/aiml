@@ -1,4 +1,5 @@
 #include "unaligned_load.h"
+#include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "float_types.h"
 #include "model_runtime.h"
 #include "string_runtime.h"
@@ -642,7 +643,7 @@ extern "C" void* aiml_map_handle_copy(void* src, int64_t keyStride, int64_t valS
 extern "C" char* aiml_str_lower(const char* s) {
     if (s == nullptr) { return aiml_str_alloc(0); }
     char* const out = aiml_str_dup(s);
-    for (char* p = out; *p != 0; ++p) { *p = static_cast<char>(tolower(static_cast<unsigned char>(*p))); }
+    for (char* p = out; *p != 0; ++p) { *p = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(*p))); }
     return out;
 }
 
@@ -650,7 +651,7 @@ extern "C" char* aiml_str_lower(const char* s) {
 extern "C" char* aiml_str_upper(const char* s) {
     if (s == nullptr) { return aiml_str_alloc(0); }
     char* const out = aiml_str_dup(s);
-    for (char* p = out; *p != 0; ++p) { *p = static_cast<char>(toupper(static_cast<unsigned char>(*p))); }
+    for (char* p = out; *p != 0; ++p) { *p = static_cast<char>(aiml::ascii_toupper(static_cast<unsigned char>(*p))); }
     return out;
 }
 
@@ -670,13 +671,13 @@ extern "C" char* aiml_str_title(const char* s) {
     bool at_word_start = true;
     for (char* p = out; *p != 0; ++p) {
         const unsigned char c = static_cast<unsigned char>(*p);
-        if (isspace(c) != 0) {
+        if (aiml::ascii_isspace(c) != 0) {
             at_word_start = true;
         } else if (at_word_start) {
-            *p = static_cast<char>(toupper(c));
+            *p = static_cast<char>(aiml::ascii_toupper(c));
             at_word_start = false;
         } else {
-            *p = static_cast<char>(tolower(c));
+            *p = static_cast<char>(aiml::ascii_tolower(c));
         }
     }
     return out;
@@ -686,11 +687,11 @@ extern "C" char* aiml_str_title(const char* s) {
 extern "C" char* aiml_str_trim(const char* s) {
     if (s == nullptr) { return aiml_str_alloc(0); }
     // skip leading whitespace
-    while (*s != 0 && isspace(static_cast<unsigned char>(*s)) != 0) { ++s; }
+    while (*s != 0 && aiml::ascii_isspace(static_cast<unsigned char>(*s)) != 0) { ++s; }
     if (*s == '\0') { return aiml_str_alloc(0); }
     // find last non-whitespace
     const char* end = s + strlen(s) - 1;
-    while (end > s && isspace(static_cast<unsigned char>(*end)) != 0) { --end; }
+    while (end > s && aiml::ascii_isspace(static_cast<unsigned char>(*end)) != 0) { --end; }
     const size_t len = static_cast<size_t>((end - s + 1));
     return aiml_str_ndup(s, len);
 }

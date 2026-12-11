@@ -1,4 +1,5 @@
 #include "../clearance.h"
+#include "../../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../../../logger.h"
 #include "../ast_builder.h"
 #include "class_builder.h"
@@ -140,7 +141,7 @@ bool ClassBuilder::OnScalar(const std::string& value, const std::string& tag) {
                  } else if (value == "null") {
                      // `null` default: pointer/handle zero-init, not a variable lookup.
                      currentInitValue = std::make_unique<LiteralExpr>(value, "null");
-                 } else if (value == "true" || value == "false" || isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
+                 } else if (value == "true" || value == "false" || aiml::ascii_isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
                      currentInitValue = std::make_unique<LiteralExpr>(value, "unknown");
                  } else {
                      currentInitValue = std::make_unique<VariableExpr>(value);

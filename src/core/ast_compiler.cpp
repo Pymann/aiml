@@ -1,4 +1,5 @@
 #include "llvm_compat.h"
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "serialize_impl.h"
 #include <deque>
 #include <cctype>   // std::isdigit (classgroup constructor literals)
@@ -1853,7 +1854,7 @@ void Compiler::compile(Program* prog) {
         // Deterministic init function name from source file path.
         std::string sanitized;
         for (char c : ctx.currentSourceFile) {
-            sanitized += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
+            sanitized += (aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
         }
         std::string initName = "__aiml_lib_init_" + sanitized;
 
@@ -1885,7 +1886,7 @@ void Compiler::compile(Program* prog) {
         std::string filePrefix;
         if (!ctx.currentSourceFile.empty()) {
             for (char c : ctx.currentSourceFile) {
-                filePrefix += (std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
+                filePrefix += (aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_');
             }
             filePrefix += "_";
         }
@@ -3419,7 +3420,7 @@ void Compiler::synthesizeServices(Program* prog) {
                                httpName + "'.");
 
                 std::string verb = ep.verb;
-                for (auto& ch : verb) { ch = static_cast<char>(toupper(static_cast<unsigned char>(ch))); }
+                for (auto& ch : verb) { ch = static_cast<char>(aiml::ascii_toupper(static_cast<unsigned char>(ch))); }
                 restRoutes += "            - call: [server.route, " + q(verb) + ", " +
                               q(sv->base + ep.path) + ", " + httpName + "]\n";
             }
@@ -3705,7 +3706,7 @@ void Compiler::checkServices(Program* prog) {
 
             if (ep.verb.empty() && ep.path.empty()) { continue; }
             std::string verb = ep.verb;
-            for (auto& ch : verb) { ch = static_cast<char>(toupper(static_cast<unsigned char>(ch))); }
+            for (auto& ch : verb) { ch = static_cast<char>(aiml::ascii_toupper(static_cast<unsigned char>(ch))); }
             const std::string full = sv->base + ep.path;
 
             // §5.1b — one owner per route, across every service of this build.
@@ -4377,7 +4378,7 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                         size_t i = (s[0] == '-' || s[0] == '+') ? 1 : 0;
                         if (i >= s.size()) { return false; }
                         for (; i < s.size(); ++i) {
-                            if (std::isdigit(static_cast<unsigned char>(s[i])) == 0) { return false; }
+                            if (aiml::ascii_isdigit(static_cast<unsigned char>(s[i])) == 0) { return false; }
                         }
                         return true;
                     };
@@ -4957,7 +4958,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
         } else if (inner.size()>7 && inner.substr(0,7)=="buffer<") {
             // Target-ABI SerBuffer size (64-bit 24, wasm32 20).
             esz = aiml::serBufferHeaderSize(ctx.context, dl);
-        } else if (!inner.empty() && std::isupper(static_cast<unsigned char>(inner[0])) != 0) {
+        } else if (!inner.empty() && aiml::ascii_isupper(static_cast<unsigned char>(inner[0])) != 0) {
             // Unregistered user-defined type during Phase-A — use placeholder.
             // The model depending on this list<T> should also have been deferred,
             // so this branch is a last-resort safety net.  Pointer-sized per §5.7:
@@ -5121,7 +5122,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
     // If the type name looks like a user-defined struct but is not yet registered
     // (e.g. a sibling type not yet processed), use a placeholder size without
     // triggering a spurious error in getLLVMType.
-    if (!typeName.empty() && std::isupper(static_cast<unsigned char>(typeName[0])) != 0 &&
+    if (!typeName.empty() && aiml::ascii_isupper(static_cast<unsigned char>(typeName[0])) != 0 &&
         ctx.classes.count(typeName) == 0 && ctx.enums.count(typeName) == 0) {
         // Unknown user type during type registration phase — treat as opaque.
         res.push_back({AIML_TD_RAWBYTES, 8, 0, offset, 0, 0});
@@ -5944,7 +5945,7 @@ void Compiler::registerTypeDecl(Node* node) {
         // registered yet, defer to the next fixed-point iteration.
         {
             auto userTypeReady = [&](const std::string& tn) -> bool {
-                if (tn.empty() || std::isupper(static_cast<unsigned char>(tn[0])) == 0) { return true; }
+                if (tn.empty() || aiml::ascii_isupper(static_cast<unsigned char>(tn[0])) == 0) { return true; }
                 return ctx.classes.count(tn) > 0 || ctx.enums.count(tn) > 0;
             };
             for (const auto& astMember : mod->fields) {
@@ -6924,7 +6925,7 @@ void Compiler::visitTopLevel(Node* node) {
             bool cap = true;
             for (char c : n) {
                 if (c == '_') { out += ' '; cap = true; }
-                else if (cap) { out += static_cast<char>(toupper(static_cast<unsigned char>(c))); cap = false; }
+                else if (cap) { out += static_cast<char>(aiml::ascii_toupper(static_cast<unsigned char>(c))); cap = false; }
                 else          { out += c; }
             }
             return out;

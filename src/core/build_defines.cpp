@@ -1,5 +1,6 @@
 // build_defines.cpp — spec/72: defines, compile-time `if:`, `when:`.
 #include "build_defines.h"
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "ast_nodes.h"
 #include "../../logger.h"
 
@@ -68,7 +69,7 @@ bool validName(const std::string& n) {
 
 bool mentions(const std::string& text, const std::string& name) {
     size_t at = 0;
-    auto isId = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+    auto isId = [](char c) { return aiml::ascii_isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
     while ((at = text.find(name, at)) != std::string::npos) {
         const bool before = at == 0 || !isId(text[at - 1]);
         const bool after = at + name.size() >= text.size() || !isId(text[at + name.size()]);
