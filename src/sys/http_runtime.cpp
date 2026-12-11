@@ -560,7 +560,8 @@ static bool choose_proxy(const HttpTarget& t, const char* setting, ProxyChoice& 
     if (spec.empty()) {
         spec = t.tls ? env_first("HTTPS_PROXY", "https_proxy") : env_first("HTTP_PROXY", "http_proxy");
         if (spec.empty()) { spec = env_first("ALL_PROXY", "all_proxy"); }
-        if (spec.empty() || no_proxy_matches(env_first("NO_PROXY", "no_proxy"), t.host, t.port)) { return true; }
+        if (spec.empty()) { return true; }
+        if (no_proxy_matches(env_first("NO_PROXY", "no_proxy"), t.host, t.port)) { return true; }
     }
     if (spec.find("://") == std::string::npos) { spec = "http://" + spec; }
     HttpTarget p;
@@ -629,9 +630,11 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     // Without the system CA store the server certificate fails to verify below.
     static_cast<void>(SSL_CTX_set_default_verify_paths(c.ctx));
     const char* const https_ca = getenv("AIML_WSS_CA");           // shared client-TLS CA bundle
-    if (https_ca != nullptr && *https_ca != 0 && SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr) != 1) {
-        client_fail(t.host + ": TLS: cannot load the CA bundle " + https_ca + " (AIML_WSS_CA)");
-        return false;
+    if (https_ca != nullptr && *https_ca != 0) {
+        if (SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr) != 1) {
+            client_fail(t.host + ": TLS: cannot load the CA bundle " + https_ca + " (AIML_WSS_CA)");
+            return false;
+        }
     }
     // Verify the server cert (chain + hostname) by default → defeats active MITM.
     // Shares the client-TLS insecure toggle with the wss client
@@ -640,7 +643,8 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     SSL_CTX_set_verify(c.ctx, insecure ? SSL_VERIFY_NONE : SSL_VERIFY_PEER, nullptr);
     c.ssl = SSL_new(c.ctx);
     if (c.ssl == nullptr) { client_fail(t.host + ": TLS: cannot create a session"); return false; }
-    bool ready = SSL_set_fd(c.ssl, c.fd) == 1 && SSL_set_tlsext_host_name(c.ssl, t.host.c_str()) == 1;
+    bool ready = SSL_set_fd(c.ssl, c.fd) == 1;
+    if (ready) { ready = SSL_set_tlsext_host_name(c.ssl, t.host.c_str()) == 1; }
     // A failed SSL_set1_host would leave the host name unchecked: give up instead.
     if (ready && !insecure) {
         SSL_set_hostflags(c.ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
@@ -688,7 +692,9 @@ static bool open_conn(const HttpTarget& t, const ProxyChoice& px, int32_t timeou
             return false;
         }
     }
-    return !t.tls || start_tls(t, c);
+    bool ok = true;
+    if (t.tls) { ok = start_tls(t, c); }
+    return ok;
 }
 
 // Where a response body goes: memory, or a file (download_to, 2xx only).
@@ -775,7 +781,9 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
         body_fp = aiml::rt::file_open(rq.body_file, "rb");
         if (body_fp == nullptr) { client_fail(std::string("cannot read the body file ") + rq.body_file); return false; }
         if (aiml::rt::file_seek(body_fp, 0, SEEK_END) == 0) { file_len = aiml::rt::file_tell(body_fp); }
-        if ((file_len < 0) || (aiml::rt::file_seek(body_fp, 0, SEEK_SET) != 0)) {
+        bool rewound = false;
+        if (file_len >= 0) { rewound = aiml::rt::file_seek(body_fp, 0, SEEK_SET) == 0; }
+        if (!rewound) {
             static_cast<void>(aiml::rt::file_close(body_fp));
             client_fail(std::string("cannot get the size of the body file ") + rq.body_file);
             return false;
@@ -825,7 +833,9 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     const bool complete = read_body(c, r->headers, sink);
     if (sink.fp != nullptr) {
         const bool closed = aiml::rt::file_close(sink.fp) == 0;
-        if (complete && closed && aiml::rt::file_rename(part.c_str(), rq.download_to) == 0) {
+        bool moved = false;
+        if (complete && closed) { moved = aiml::rt::file_rename(part.c_str(), rq.download_to) == 0; }
+        if (moved) {
             r->raw_len = sink.written;
             return true;
         }
@@ -869,7 +879,9 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
     const bool followed = is_redirect(r->status) && rq.max_redirects > 0
                     && aiml_http_map_get(r->headers, "location") != nullptr;
     const bool bodiless = rq.method == "HEAD" || r->status < 200 || r->status == 204 || r->status == 304;
-    if (!followed && !bodiless && !receive_body(c, t, rq, r)) {
+    bool received = true;
+    if (!followed && !bodiless) { received = receive_body(c, t, rq, r); }
+    if (!received) {
         aiml_http_resp_free(r);
         return nullptr;
     }
@@ -880,8 +892,10 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
 static HttpTarget resolve_location(const HttpTarget& from, const std::string& loc) {
     HttpTarget next;
     if (parse_absolute(loc, next)) { return next; }
-    if (loc.rfind("//", 0) == 0 && parse_absolute((from.tls ? "https:" : "http:") + loc, next)) {
-        return next;                                        // scheme-relative
+    if (loc.rfind("//", 0) == 0) {
+        if (parse_absolute((from.tls ? "https:" : "http:") + loc, next)) {
+            return next;                                    // scheme-relative
+        }
     }
     next = from;
     std::string path = loc.substr(0, loc.find('#'));
@@ -1395,8 +1409,8 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             if (n == 0) { break; }
         }
     } else if (content_length > 0) {
-        if (spooling && content_length > spool_threshold && !sink.spill()) {
-            sink.discard(); req->reject_status = 507; return req;
+        if (spooling && content_length > spool_threshold) {
+            if (!sink.spill()) { sink.discard(); req->reject_status = 507; return req; }
         }
         if (!recv_into_sink(fd, ssl, sink, content_length, deadline)) {
             sink.discard(); req->reject_status = sink.failed ? 507 : 400; return req;
@@ -1510,7 +1524,9 @@ static void send_response(AimlHttpResponse* resp) {
             if (f != nullptr) {
                 // ftell gives -1 on failure; a short read must not send zero bytes as content.
                 const intptr_t sz = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
-                if (sz > 0 && aiml::rt::file_seek(f, 0, SEEK_SET) == 0) {
+                bool rewound = false;
+                if (sz > 0) { rewound = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+                if (rewound) {
                     file_body.resize(static_cast<size_t>(sz));
                     file_body.resize(aiml::rt::file_read(&file_body[0], 1, static_cast<size_t>(sz), f));
                 }
@@ -1812,7 +1828,9 @@ static std::string resolve_under(const std::string& root,
     if (!candidate.empty() && candidate.back() != '/') { candidate += '/'; }
     candidate += rel_path;
     // Directory request → append index file
-    if (rel_path.empty() || (rel_path.back() == '/') || is_directory(candidate)) {
+    bool directory_request = rel_path.empty() || (rel_path.back() == '/');
+    if (!directory_request) { directory_request = is_directory(candidate); }
+    if (directory_request) {
         if (!candidate.empty() && candidate.back() != '/') { candidate += '/'; }
         candidate += index_file;
     }
@@ -2006,7 +2024,8 @@ static void serve_file(AimlHttpResponse* resp,
         if (ssl != nullptr) {
             char buf[64 * 1024]{};
             // A failed seek would send the wrong bytes: send nothing, the client sees a short body.
-            const bool at_offset = (body_off == 0) || (::lseek(ffd, static_cast<off_t>(body_off), SEEK_SET) >= 0);
+            bool at_offset = true;
+            if (body_off != 0) { at_offset = ::lseek(ffd, static_cast<off_t>(body_off), SEEK_SET) >= 0; }
             size_t remaining = at_offset ? body_len : 0;
             while (remaining > 0) {
                 const ssize_t r = ::read(ffd, buf,
@@ -2120,7 +2139,8 @@ static bool tls_accept_deadline(SSL* ssl, int32_t fd, int32_t timeout_ms) {
         const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(
             end - std::chrono::steady_clock::now()).count();
         struct pollfd pfd = { fd, ev, 0 };
-        if (rem <= 0 || ::poll(&pfd, 1, static_cast<int>(rem)) <= 0) { break; }
+        if (rem <= 0) { break; }
+        if (::poll(&pfd, 1, static_cast<int>(rem)) <= 0) { break; }
     }
     static_cast<void>(fcntl(fd, F_SETFL, fl));
     return ok;
@@ -2144,7 +2164,10 @@ static void* handle_connection(void* arg) {
     // TLS handshake here, not on the accept loop: a silent client only stalls its own thread.
     if (srv->ssl_ctx != nullptr) {
         ssl = SSL_new(srv->ssl_ctx);
-        if ((ssl == nullptr) || (SSL_set_fd(ssl, fd) != 1) || !tls_accept_deadline(ssl, fd, to_secs * 1000)) {
+        bool accepted = ssl != nullptr;
+        if (accepted) { accepted = SSL_set_fd(ssl, fd) == 1; }
+        if (accepted) { accepted = tls_accept_deadline(ssl, fd, to_secs * 1000); }
+        if (!accepted) {
             SSL_free(ssl); static_cast<void>(::close(fd));
             return nullptr;
         }
@@ -2160,7 +2183,9 @@ static void* handle_connection(void* arg) {
     // The client certificate, only when the handshake verified it against the
     // server's client CA (spec/32_2 §3.11).  Without a client CA configured
     // OpenSSL does not ask for one, so there is nothing here.
-    if (ssl != nullptr && SSL_get_verify_result(ssl) == X509_V_OK) {
+    bool peer_verified = false;
+    if (ssl != nullptr) { peer_verified = SSL_get_verify_result(ssl) == X509_V_OK; }
+    if (peer_verified) {
         X509* const pc = SSL_get1_peer_certificate(ssl);
         if (pc != nullptr) {
             req->peer_cert_pem = aiml_x509_pem_of(pc);
@@ -2433,8 +2458,9 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
             a6.sin6_port   = htons(static_cast<uint16_t>(port));
-            if (::bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) < 0 ||
-                ::listen(fd, 128) < 0) { static_cast<void>(::close(fd)); fd = -1; }
+            bool listening = ::bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) >= 0;
+            if (listening) { listening = ::listen(fd, 128) >= 0; }
+            if (!listening) { static_cast<void>(::close(fd)); fd = -1; }
         }
     }
     if (fd < 0) {
@@ -2450,7 +2476,9 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
             if (cand < 0) { continue; }
             int32_t yes = 1;
             static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
-            if (::bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && ::listen(cand, 128) == 0) { fd = cand; }
+            bool listening = ::bind(cand, ai->ai_addr, ai->ai_addrlen) == 0;
+            if (listening) { listening = ::listen(cand, 128) == 0; }
+            if (listening) { fd = cand; }
             else { static_cast<void>(::close(cand)); }
         }
         freeaddrinfo(res);
@@ -2476,8 +2504,9 @@ extern "C" void* aiml_http_server_tls(const char* host, int32_t port,
     // Hardened server defaults shared with the WSS server (see tls_runtime.cpp):
     // min TLS 1.2, no SSLv2/3/TLS1.0/1.1, no compression, server cipher preference.
     aiml_tls_harden_server_ctx(ctx);
-    if (SSL_CTX_use_certificate_chain_file(ctx, cert_path) <= 0 ||
-        SSL_CTX_use_PrivateKey_file(ctx, key_path, SSL_FILETYPE_PEM) <= 0) {
+    bool loaded = SSL_CTX_use_certificate_chain_file(ctx, cert_path) > 0;
+    if (loaded) { loaded = SSL_CTX_use_PrivateKey_file(ctx, key_path, SSL_FILETYPE_PEM) > 0; }
+    if (!loaded) {
         SSL_CTX_free(ctx); delete srv; return nullptr;
     }
     srv->ssl_ctx = ctx;
