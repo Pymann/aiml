@@ -277,7 +277,7 @@ int32_t open_parent(int32_t root, const std::vector<std::string>& parts) {
     int32_t fd = dup(root);
     for (size_t i = 0; fd >= 0 && i + 1 < parts.size(); ++i) {
         int32_t next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (next < 0 && errno == ENOENT && mkdirat(fd, parts[i].c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) == 0) {
+        if (next < 0 && aiml::rt::last_error() == ENOENT && mkdirat(fd, parts[i].c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) == 0) {
             next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         }
         static_cast<void>(close(fd));
@@ -428,7 +428,7 @@ private:
         switch (type) {
             case '0': case '\0': case '7': rc = file(parent, leaf, size, padded, mode, mtime); break;
             case '5':
-                if (mkdirat(parent, leaf, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0 && errno != EEXIST) { rc = kWrite; }
+                if (mkdirat(parent, leaf, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0 && aiml::rt::last_error() != EEXIST) { rc = kWrite; }
                 else {
                     struct stat st;
                     if (fstatat(parent, leaf, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(st.st_mode)) { rc = kUnsafe; }

@@ -95,7 +95,7 @@ extern "C" int32_t aiml_io_lock(const char* p) {
     const int32_t fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (fd < 0) { return -1; }
     int32_t rc{};
-    do { rc = flock(fd, LOCK_EX); } while (rc != 0 && errno == EINTR);
+    do { rc = flock(fd, LOCK_EX); } while (rc != 0 && aiml::rt::last_error() == EINTR);
     if (rc != 0) { static_cast<void>(close(fd)); return -1; }
     std::lock_guard<std::mutex> guard(g_lock_mtx);
     g_locks.insert(fd);

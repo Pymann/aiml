@@ -66,7 +66,7 @@ void reap_orphans() {
     for (size_t i = 0; i < g_orphans.size();) {
         int32_t st{};
         const pid_t r = waitpid(g_orphans[i], &st, WNOHANG);
-        if (r == g_orphans[i] || (r < 0 && errno == ECHILD)) { g_orphans.erase(g_orphans.begin() + i); }
+        if (r == g_orphans[i] || (r < 0 && aiml::rt::last_error() == ECHILD)) { g_orphans.erase(g_orphans.begin() + i); }
         else { ++i; }
     }
 }
@@ -193,7 +193,7 @@ void drain(ProcessHandle* h, int32_t wait_ms) {
             char buf[8192]{};
             const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
             if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
-            else if (got == 0 || errno != EINTR) { static_cast<void>(close(h->fds[idx[k]])); h->fds[idx[k]] = -1; } else {
+            else if (got == 0 || aiml::rt::last_error() != EINTR) { static_cast<void>(close(h->fds[idx[k]])); h->fds[idx[k]] = -1; } else {
                 // No other case.
             }
         }
@@ -217,7 +217,7 @@ bool attached_status(ProcessHandle* h) {   // status file present → finished
 }
 
 bool pid_alive(pid_t pid) {
-    return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
+    return pid > 0 && (kill(pid, 0) == 0 || aiml::rt::last_error() == EPERM);
 }
 
 void enforce_timeout(ProcessHandle* h) {
@@ -256,7 +256,7 @@ bool step(ProcessHandle* h) {
         h->child = -1;
         return false;
     }
-    if (r < 0 && errno == ECHILD) { h->finished = true; h->child = -1; return false; }
+    if (r < 0 && aiml::rt::last_error() == ECHILD) { h->finished = true; h->child = -1; return false; }
     return true;
 }
 
@@ -315,7 +315,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         for (;;) {
             const pid_t r = waitpid(job, &st, timeout >= 0 ? WNOHANG : 0);
             if (r == job) { break; }
-            if (r < 0 && errno != EINTR) { st = 0; break; }
+            if (r < 0 && aiml::rt::last_error() != EINTR) { st = 0; break; }
             if (timeout >= 0) {
                 struct timespec now; static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &now));
                 const intptr_t ms = now.tv_sec * 1000 + now.tv_nsec / 1000000;
@@ -337,7 +337,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     static_cast<void>(close(report[1]));
     intptr_t job_pid = -1;
     ssize_t got{};
-    do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && errno == EINTR);
+    do { got = read(report[0], &job_pid, sizeof(job_pid)); } while (got < 0 && aiml::rt::last_error() == EINTR);
     static_cast<void>(close(report[0]));
     if (got != static_cast<ssize_t>(sizeof(job_pid)) || job_pid <= 0) {
         int32_t st{}; static_cast<void>(waitpid(monitor, &st, 0));   // reap the monitor; the spawn failed anyway
@@ -493,7 +493,7 @@ extern "C" int32_t process_wait(void* handle) {
         if (!h->attached && h->deadline < 0 && h->fds[0] < 0 && h->fds[1] < 0) {
             int32_t st{};   // nothing to drain or enforce: block in waitpid
             pid_t r{};
-            do { r = waitpid(h->child, &st, 0); } while (r < 0 && errno == EINTR);
+            do { r = waitpid(h->child, &st, 0); } while (r < 0 && aiml::rt::last_error() == EINTR);
             h->finished = true;
             h->returncode = r == h->child ? decode_status(st) : -1;
             aiml_step_forget_child(static_cast<int64_t>(h->child));   // F62-40
@@ -679,7 +679,7 @@ extern "C" int32_t aiml_sys_wait_any(void* listPtr, int32_t timeout_ms) {
             wait = static_cast<int>(std::min<int64_t>(left, 1U << 30));
         }
         if (need_ticks && (wait < 0 || wait > 20)) { wait = 20; }
-        if (poll(fds.data(), static_cast<nfds_t>(fds.size()), wait) < 0 && errno == EINTR
+        if (poll(fds.data(), static_cast<nfds_t>(fds.size()), wait) < 0 && aiml::rt::last_error() == EINTR
             && g_signal_count.load() != signals_before) { return -1; }
     }
 }

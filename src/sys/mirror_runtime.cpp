@@ -386,8 +386,8 @@ static void tcp_flush(AimlMirrorPeer* peer) {
     while (peer->tx_off < peer->tx.size()) {
         const ssize_t n = send(fd, &peer->tx.data()[peer->tx_off], peer->tx.size() - peer->tx_off, MSG_NOSIGNAL);
         if (n > 0) { peer->tx_off += static_cast<size_t>(n); continue; }
-        if (n < 0 && errno == EINTR) { continue; }
-        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) { break; }
+        if (n < 0 && aiml::rt::last_error() == EINTR) { continue; }
+        if (n < 0 && (aiml::rt::last_error() == EAGAIN || aiml::rt::last_error() == EWOULDBLOCK)) { break; }
         mirror_mark_dead(peer, "send failed");
         return;
     }
@@ -411,8 +411,8 @@ static void mirror_send(AimlMirrorPeer* peer, const void* buf, size_t len) {
             while (done < len) {
                 const ssize_t n = send(peer->transport.tcp_fd, &p[done], len - done, MSG_NOSIGNAL);
                 if (n > 0) { done += static_cast<size_t>(n); continue; }
-                if (n < 0 && errno == EINTR) { continue; }
-                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) { break; }
+                if (n < 0 && aiml::rt::last_error() == EINTR) { continue; }
+                if (n < 0 && (aiml::rt::last_error() == EAGAIN || aiml::rt::last_error() == EWOULDBLOCK)) { break; }
                 mirror_mark_dead(peer, "send failed");
                 return;
             }
@@ -1030,10 +1030,10 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                     continue;
                 }
                 if (n == 0) { mirror_mark_dead(peer, "peer closed"); closed = true; break; }
-                if (errno == EINTR) { continue; }             /* signal, not loss */
-                if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                if (aiml::rt::last_error() == EINTR) { continue; }             /* signal, not loss */
+                if (aiml::rt::last_error() != EAGAIN && aiml::rt::last_error() != EWOULDBLOCK) {
                     char why[96]{};
-                    aiml::rt::text_format(why, sizeof(why), "recv failed: %s", strerror(errno));
+                    aiml::rt::text_format(why, sizeof(why), "recv failed: %s", strerror(aiml::rt::last_error()));
                     mirror_mark_dead(peer, why);          /* only the message, printed immediately */
                     closed = true;
                 }
@@ -1267,7 +1267,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
             const int32_t cand = socket(ai->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
             if (cand < 0) { continue; }
             if (tcp_set_nonblocking(cand) != 0) { static_cast<void>(close(cand)); continue; }
-            if (connect(cand, ai->ai_addr, ai->ai_addrlen) != 0 && errno != EINPROGRESS) {
+            if (connect(cand, ai->ai_addr, ai->ai_addrlen) != 0 && aiml::rt::last_error() != EINPROGRESS) {
                 static_cast<void>(close(cand)); continue;
             }
             fd_set wfds; FD_ZERO(&wfds); FD_SET(cand, &wfds);
@@ -1276,7 +1276,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
             tv.tv_usec = (per_ms % 1000) * 1000;
             if (select(cand + 1, nullptr, &wfds, nullptr, &tv) <= 0) { static_cast<void>(close(cand)); continue; }
             int32_t err = 0; socklen_t errlen = sizeof(err);
-            if (getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen) != 0) { err = errno; }
+            if (getsockopt(cand, SOL_SOCKET, SO_ERROR, &err, &errlen) != 0) { err = aiml::rt::last_error(); }
             if (err != 0) { static_cast<void>(close(cand)); continue; }
             fd = cand;
         }

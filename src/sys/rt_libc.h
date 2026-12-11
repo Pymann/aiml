@@ -18,6 +18,7 @@
  */
 #pragma once
 
+#include <cerrno>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
@@ -130,6 +131,12 @@ inline int text_scan(const char* text, const char* format, ...) {
     va_end(args);
     return matched;
 }
+
+/* ── errno ──────────────────────────────────────────────────────────────── */
+
+/* The calling thread's errno, as the last C library call left it. */
+inline int last_error() { return errno; }
+inline void set_last_error(int code) { errno = code; }
 
 }  // namespace rt
 }  // namespace aiml

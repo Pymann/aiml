@@ -147,10 +147,10 @@ void* aiml_wss_connect(const char* host, int32_t port, const char* path) {
     return aiml_wss_connect_to(host, port, path, 10000);
 }
 
-void* aiml_ws_server(const char*, int32_t)                                  { errno = ENOTSUP; return nullptr; }
-void* aiml_wss_server(const char*, int32_t, const char*, const char*)       { errno = ENOTSUP; return nullptr; }
-void* aiml_ws_accept(void*)                                                 { errno = ENOTSUP; return nullptr; }
-int32_t aiml_ws_set_timeout(void*, int32_t)                                 { errno = ENOTSUP; return -1; }
+void* aiml_ws_server(const char*, int32_t)                                  { aiml::rt::set_last_error(ENOTSUP); return nullptr; }
+void* aiml_wss_server(const char*, int32_t, const char*, const char*)       { aiml::rt::set_last_error(ENOTSUP); return nullptr; }
+void* aiml_ws_accept(void*)                                                 { aiml::rt::set_last_error(ENOTSUP); return nullptr; }
+int32_t aiml_ws_set_timeout(void*, int32_t)                                 { aiml::rt::set_last_error(ENOTSUP); return -1; }
 const char* aiml_ws_peer_ip(void*)                                          { return ""; }
 const char* aiml_ws_last_error(void* h)                                     { return (h && static_cast<AimlWs*>(h)->is_closed) ? "peer closed" : "connection lost"; }
 void aiml_ws_set_client_insecure(int32_t)                                   { /* browser TLS is enforced by the browser */ }
@@ -261,7 +261,7 @@ int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
 
 // No mmap'd KV in the browser — the media server (which owns the store) is
 // native only.  Present for ABI symmetry; always fails in WASM.
-int32_t aiml_ws_send_kv_blob(void*, void*, const char*) { errno = ENOTSUP; return -1; }
+int32_t aiml_ws_send_kv_blob(void*, void*, const char*) { aiml::rt::set_last_error(ENOTSUP); return -1; }
 
 int aiml_ws_ping(void*) {
     // Browser WebSocket API does not expose client-initiated ping; runtime handles keepalive.
@@ -296,7 +296,7 @@ int aiml_ws_poll(void* h, int32_t timeout_ms) {
     return -1;
 }
 
-int aiml_ws_poll_listener(void*, int32_t) { errno = ENOTSUP; return -1; }
+int aiml_ws_poll_listener(void*, int32_t) { aiml::rt::set_last_error(ENOTSUP); return -1; }
 
 } // extern "C"
 
@@ -505,7 +505,7 @@ namespace {
 static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
     int32_t done = 0;
     while (done < n) {
-        errno = 0;
+        aiml::rt::set_last_error(0);
         const int32_t r = (ws->ssl != nullptr)
             ? SSL_read(ws->ssl, &static_cast<char*>(buf)[done], n - done)
             : static_cast<int>(::recv(ws->fd, &static_cast<char*>(buf)[done], n - done, 0));
@@ -516,16 +516,16 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
             // "SO_RCVTIMEO has expired" -- whoever
             // retries that spins forever (tests/test_ws_accept_stall.aiml
             // then hangs in conn.set_timeout(300)).
-            if (e == SSL_ERROR_SYSCALL && errno == EINTR) { continue; }
+            if (e == SSL_ERROR_SYSCALL && aiml::rt::last_error() == EINTR) { continue; }
             if (e == SSL_ERROR_ZERO_RETURN) { ws_err(ws, "peer closed (TLS)", 0); }
             else if (e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE) { ws_err(ws, "TLS read timed out", 0); }
-            else if (e == SSL_ERROR_SYSCALL && errno) { ws_err(ws, "TLS read failed", errno); }
+            else if (e == SSL_ERROR_SYSCALL && aiml::rt::last_error()) { ws_err(ws, "TLS read failed", aiml::rt::last_error()); }
             else { ws_err(ws, "TLS read failed", 0); }
             return -1;
         }
         if (r == 0) { ws_err(ws, "peer closed", 0); return -1; }
-        if (errno == EINTR) { continue; }              // signal, not loss
-        ws_err(ws, "recv failed", errno);
+        if (aiml::rt::last_error() == EINTR) { continue; }              // signal, not loss
+        ws_err(ws, "recv failed", aiml::rt::last_error());
         return -1;
     }
     return done;
@@ -688,7 +688,7 @@ static int32_t hs_blocked(WsHs* h, int32_t r, bool wr) {
         if (e == SSL_ERROR_WANT_WRITE) { h->ev = POLLOUT; return 0; }
         return -1;
     }
-    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+    if (r < 0 && (aiml::rt::last_error() == EAGAIN || aiml::rt::last_error() == EWOULDBLOCK || aiml::rt::last_error() == EINTR)) {
         h->ev = wr ? POLLOUT : POLLIN;
         return 0;
     }
@@ -836,7 +836,7 @@ static int32_t ws_listener_wait(AimlWs* srv, int32_t timeout_ms) {
                 wait = std::min(wait, std::max<int64_t>(h->deadline - now, 0));
             }
         }
-        if (::poll(fds.data(), fds.size(), static_cast<int>(std::min<int64_t>(wait, INT32_MAX))) < 0 && errno != EINTR) {
+        if (::poll(fds.data(), fds.size(), static_cast<int>(std::min<int64_t>(wait, INT32_MAX))) < 0 && aiml::rt::last_error() != EINTR) {
             return -1;
         }
     }
@@ -975,7 +975,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
 
     if (rc == 0) {
         /* Immediate success (unlikely but possible for loopback) */
-    } else if (errno != EINPROGRESS) {
+    } else if (aiml::rt::last_error() != EINPROGRESS) {
         static_cast<void>(::close(fd)); return -1;
     } else {
         /* Wait for writable (connection complete) up to timeout_ms */
@@ -990,7 +990,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
             static_cast<void>(::close(fd)); return -1;
         }
         int32_t err = 0; socklen_t elen = sizeof(err);
-        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen) != 0) { err = errno; }
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen) != 0) { err = aiml::rt::last_error(); }
         if (err != 0) { static_cast<void>(::close(fd)); return -1; }
     }
 
@@ -1447,11 +1447,11 @@ extern "C" int32_t aiml_ws_poll(void* p, int32_t timeout_ms) {
     int32_t rest = timeout_ms;
     for (;;) {
         struct pollfd pfd = { ws->fd, POLLIN, 0 };
-        errno = 0;
+        aiml::rt::set_last_error(0);
         const int32_t r = ::poll(&pfd, 1, rest);
         if (r > 0) { return 1; }
         if (r == 0) { return 0; }
-        if (errno != EINTR) { ws_err(ws, "poll failed", errno); return -1; }
+        if (aiml::rt::last_error() != EINTR) { ws_err(ws, "poll failed", aiml::rt::last_error()); return -1; }
         if (timeout_ms > 0) {                     // signal, not loss
             struct timespec t1;
             static_cast<void>(clock_gettime(CLOCK_MONOTONIC, &t1));
