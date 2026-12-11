@@ -4303,11 +4303,12 @@ void aiml_prefab_destroy(void* p) {
     {
         auto& cs = g_scene->connectors;
         for (auto* c : cs) { if (c->from == inst || c->to == inst) { c->visible = false; } }
-        cs.erase(std::remove_if(cs.begin(), cs.end(),
-            [&](AimlConnector* c){
-                if (c->from == inst || c->to == inst) { delete c; return true; }
-                return false;
-            }), cs.end());
+        size_t keep = 0;   // compact in place, order kept (as remove_if did)
+        for (size_t i = 0; i < cs.size(); ++i) {
+            AimlConnector* const c = cs[i];
+            if (c->from == inst || c->to == inst) { delete c; } else { cs[keep] = c; ++keep; }
+        }
+        cs.resize(keep);
     }
 
     auto& v = g_scene->instances;

@@ -3612,8 +3612,8 @@ namespace {
 struct IndexKey {
     void* parent_kv;
     std::string field_name;
-    bool operator==(const IndexKey& o) const noexcept {
-        return parent_kv == o.parent_kv && field_name == o.field_name;
+    friend bool operator==(const IndexKey& a, const IndexKey& b) noexcept {
+        return a.parent_kv == b.parent_kv && a.field_name == b.field_name;
     }
 };
 struct IndexKeyHash {

@@ -101,7 +101,7 @@ public:
     // cannot be included here (cycle) — the reader casts to
     // CompilerContext*.  Read only: whoever changes it changes the
     // context behind its owner's back.
-    void* contextState() const { return compiler_ctx_; }
+    void* contextState() { return compiler_ctx_; }
 
     // Convenience: compileFromString + generateEntryPoint + jitRun.
     int32_t compileAndRun(const std::string& yaml_source);

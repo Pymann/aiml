@@ -932,8 +932,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
                         vPtr = v->getType()->isPointerTy() ? v : GL_STORE_TMP(v, sTy); \
                     } \
                 } \
-                ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p, p, p}), \
-                    {base, nameArg, vPtr}); \
+                static_cast<void>(ctx.builder.CreateCall(ctx.getFunction(cName, ctx.builder.getVoidTy(), {p, p, p}), \
+                    {base, nameArg, vPtr})); \
                 return nullptr; \
             };
 #define GL_NS_VOID0(name, cName) \
