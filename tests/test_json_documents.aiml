@@ -1,0 +1,136 @@
+# SPEC?: 76_json   # derived from the file name, to be confirmed
+# Chapter 76 — JSON Documents API (read side, yyjson-backed; mirrors the yaml API).
+# Expected exit code: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      # ── Parse an object holding a string, a number, a float, a bool and an array. ──
+      - decl: [source, string, "{\"name\": \"Ada\", \"age\": 36, \"score\": 9.5, \"active\": true, \"items\": [10, 20, 30]}"]
+      - decl: [document, ptr<json_doc>, { call: [json.parse, source] }]
+      - decl: [parse_error, string, { call: [json.error, document] }]
+      - if:
+          condition: { neq: [parse_error, ""] }
+          then:
+            - print: ["FAIL json.parse error=${parse_error}"]
+            - call: [sys.exit, 1]
+
+      - decl: [root, ref<json_node>, { call: [json.root, document] }]
+      - decl: [root_kind, i32, { call: [json.kind, root] }]
+      - if:
+          condition: { neq: [root_kind, json.object] }
+          then:
+            - print: ["FAIL root kind=${root_kind} exp json.object"]
+            - call: [sys.exit, 1]
+      - decl: [root_size, i32, { call: [json.len, root] }]
+      - if:
+          condition: { neq: [root_size, 5] }
+          then:
+            - print: ["FAIL root size=${root_size} exp 5"]
+            - call: [sys.exit, 1]
+
+      # ── String member via get + scalar. ──
+      - decl: [name_node, ref<json_node>, { call: [json.get, root, "name"] }]
+      - decl: [name_value, string, { call: [json.scalar, name_node] }]
+      - if:
+          condition: { neq: [name_value, "Ada"] }
+          then:
+            - print: ["FAIL name=${name_value} exp Ada"]
+            - call: [sys.exit, 1]
+
+      # ── Integer member: kind + typed read. ──
+      - decl: [age_node, ref<json_node>, { call: [json.get, root, "age"] }]
+      - decl: [age_kind, i32, { call: [json.kind, age_node] }]
+      - if:
+          condition: { neq: [age_kind, json.int] }
+          then:
+            - print: ["FAIL age kind=${age_kind} exp json.int"]
+            - call: [sys.exit, 1]
+      - decl: [age_value, i64, { call: [json.as_int, age_node] }]
+      - if:
+          condition: { neq: [age_value, 36] }
+          then:
+            - print: ["FAIL age=${age_value} exp 36"]
+            - call: [sys.exit, 1]
+
+      # ── Float member: kind + typed read. ──
+      - decl: [score_node, ref<json_node>, { call: [json.get, root, "score"] }]
+      - decl: [score_kind, i32, { call: [json.kind, score_node] }]
+      - if:
+          condition: { neq: [score_kind, json.float] }
+          then:
+            - print: ["FAIL score kind=${score_kind} exp json.float"]
+            - call: [sys.exit, 1]
+      - decl: [score_value, f64, { call: [json.as_float, score_node] }]
+      - if:
+          condition: { lt: [score_value, 9.0] }
+          then:
+            - print: ["FAIL score=${score_value} exp ~9.5"]
+            - call: [sys.exit, 1]
+
+      # ── Bool member: kind + typed read. ──
+      - decl: [active_node, ref<json_node>, { call: [json.get, root, "active"] }]
+      - decl: [active_kind, i32, { call: [json.kind, active_node] }]
+      - if:
+          condition: { neq: [active_kind, json.bool] }
+          then:
+            - print: ["FAIL active kind=${active_kind} exp json.bool"]
+            - call: [sys.exit, 1]
+      - decl: [active_value, i32, { call: [json.as_bool, active_node] }]
+      - if:
+          condition: { neq: [active_value, 1] }
+          then:
+            - print: ["FAIL active=${active_value} exp 1"]
+            - call: [sys.exit, 1]
+
+      # ── Ordered object key iteration. ──
+      - decl: [first_key, string, { call: [json.key, root, 0] }]
+      - if:
+          condition: { neq: [first_key, "name"] }
+          then:
+            - print: ["FAIL key 0=${first_key} exp name"]
+            - call: [sys.exit, 1]
+
+      # ── Array member: kind, length, element access. ──
+      - decl: [items_node, ref<json_node>, { call: [json.get, root, "items"] }]
+      - decl: [items_kind, i32, { call: [json.kind, items_node] }]
+      - if:
+          condition: { neq: [items_kind, json.array] }
+          then:
+            - print: ["FAIL items kind=${items_kind} exp json.array"]
+            - call: [sys.exit, 1]
+      - decl: [items_size, i32, { call: [json.len, items_node] }]
+      - if:
+          condition: { neq: [items_size, 3] }
+          then:
+            - print: ["FAIL items size=${items_size} exp 3"]
+            - call: [sys.exit, 1]
+      - decl: [second_item, ref<json_node>, { call: [json.item, items_node, 1] }]
+      - decl: [second_value, i64, { call: [json.as_int, second_item] }]
+      - if:
+          condition: { neq: [second_value, 20] }
+          then:
+            - print: ["FAIL items[1]=${second_value} exp 20"]
+            - call: [sys.exit, 1]
+
+      # ── Missing key returns a null view (kind null). ──
+      - decl: [missing, ref<json_node>, { call: [json.get, root, "nope"] }]
+      - decl: [missing_kind, i32, { call: [json.kind, missing] }]
+      - if:
+          condition: { neq: [missing_kind, json.null] }
+          then:
+            - print: ["FAIL missing kind=${missing_kind} exp json.null"]
+            - call: [sys.exit, 1]
+
+      # ── Malformed input surfaces a non-empty error (no crash). ──
+      - decl: [bad, ptr<json_doc>, { call: [json.parse, "{ not valid"] }]
+      - decl: [bad_error, string, { call: [json.error, bad] }]
+      - if:
+          condition: { eq: [bad_error, ""] }
+          then:
+            - print: ["FAIL malformed json reported no error"]
+            - call: [sys.exit, 1]
+
+      - print: ["OK json documents"]
+      - return: 0

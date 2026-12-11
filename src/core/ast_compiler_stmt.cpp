@@ -2196,6 +2196,23 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 }
             }
         }
+        // spec/61 Class 4 / spec/76 §1.2: an owned json_doc (json.parse / json.parse_file or a user
+        // call returning ptr<json_doc>) is released at owner drop on every exit (kind 24). A move
+        // (return/push/store) erases the drop via consumeLocalDrop, exactly as for yaml_doc.
+        if (decl->typeName == "ptr<json_doc>" && decl->lifetime != "persistent" && ctx.lifetimeDropsEnabled
+            && !ctx.cleanupStack.empty() && !sym.is_global) {
+            if (auto* const jc = dynamic_cast<CallExpr*>(decl->initialValue.get()); jc != nullptr) {
+                CompilerContext::FunctionInfo* const jfi = resolveCallTarget(jc->functionName);
+                if (jc->functionName == "json.parse" || jc->functionName == "json.parse_file"
+                    || (jfi != nullptr && jfi->returnTypeName == "ptr<json_doc>")) {
+                    CompilerContext::ScopeDrop sd;
+                    sd.addr = unwrappedAlloca;
+                    sd.kind = 24;
+                    sd.debugName = decl->varName; sd.debugType = decl->typeName;
+                    ctx.cleanupStack.back().push_back(sd);
+                }
+            }
+        }
         // spec/61 Class 4 / spec/43_1 §6: an owned gltf_image (tex.image(), scene.image_at() or a user call returning
         // gltf_image) is released at owner drop (kind 16); a move (return/push/store) erases the drop.
         if (decl->typeName == "gltf_image" && decl->lifetime != "persistent" && ctx.lifetimeDropsEnabled
@@ -3330,6 +3347,7 @@ bool Compiler::borrowReadInfo(Expr* value, std::string& meth, std::string& recv)
     } else {
         std::string rt;
         if (recv == "yaml") { rt = "yaml"; }   // builtin namespace: yaml.get → node view (borrow)
+        else if (recv == "json") { rt = "json"; }   // spec/76: json.get/item/value → node view (borrow)
         else if (Symbol* const rs = resolveVariable(recv); rs != nullptr) { rt = rs->typeName; }
         // A field path (`bag.notes.get`, `<.index.get`): the container is a member — the
         // read is just as much a borrow (the owning model/instance keeps the only reference).
@@ -3338,7 +3356,7 @@ bool Compiler::borrowReadInfo(Expr* value, std::string& meth, std::string& recv)
         }
         // Scoped to KNOWN borrow-returning receivers so a user method happening to be named
         // `get` is not caught.
-        const bool borrowSource = rt == "yaml"
+        const bool borrowSource = rt == "yaml" || rt == "json"
             || rt.rfind("list<", 0) == 0 || rt.rfind("map<", 0) == 0
             || rt.rfind("cascade<", 0) == 0 || rt.rfind("array<", 0) == 0
             || rt.rfind("Kv<", 0) == 0 || rt.rfind("Store<", 0) == 0
@@ -5577,7 +5595,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                     emitScopeDrop(ctx, *it);
                     continue;
                 }
-                if (it->kind == 10 || it->kind == 11 || it->kind == 13 || it->kind == 14 || it->kind == 15 || it->kind == 16 || it->kind == 17 || it->kind == 18 || it->kind == 19 || it->kind == 20 || it->kind == 21 || it->kind == 22 || it->kind == 23) { emitScopeDrop(ctx, *it); continue; }   // null-safe single release
+                if (it->kind == 10 || it->kind == 11 || it->kind == 13 || it->kind == 14 || it->kind == 15 || it->kind == 16 || it->kind == 17 || it->kind == 18 || it->kind == 19 || it->kind == 20 || it->kind == 21 || it->kind == 22 || it->kind == 23 || it->kind == 24) { emitScopeDrop(ctx, *it); continue; }   // null-safe single release
                 // spec/61 §8: a parameter's own call reference (the returned container slot is moved above)
                 if ((it->paramRef || it->ownedParamBox) && !(retContainerSlot != nullptr && it->addr == retContainerSlot)) { emitScopeDrop(ctx, *it); continue; }
                 // spec/61 §5 (memV3): the returned container handle is MOVED to the caller → skip its
@@ -6348,6 +6366,11 @@ static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop
         llvm::Value* const doc = ctx.builder.CreateLoad(i8p, it.addr, "drop_yamldoc");
         static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_yaml_free", ctx.builder.getVoidTy(), {i8p}), { doc }));
         static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), it.addr));
+    } else if (it.kind == 24) {
+        // spec/61 Class 4 / spec/76 §1.2: owned json_doc — aiml_json_free is null-safe; null the slot.
+        llvm::Value* const doc = ctx.builder.CreateLoad(i8p, it.addr, "drop_jsondoc");
+        static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_json_free", ctx.builder.getVoidTy(), {i8p}), { doc }));
+        static_cast<void>(ctx.builder.CreateStore(llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), it.addr));
     } else if (it.kind == 16) {
         // spec/61 Class 4 gltf_image (spec/43_1 §6): free the handle block; null-safe; null the slot.
         llvm::Value* const img = ctx.builder.CreateLoad(i8p, it.addr, "drop_gltf_image");
@@ -6403,7 +6426,7 @@ static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop
 }
 // spec/61 §9.3: drops released on every exit regardless of the ownership plan (order-independent).
 static bool unconditionalDrop(const CompilerContext::ScopeDrop& d) {
-    return d.paramRef || d.ownedParamBox || d.kind == 7 || d.kind == 13 || d.kind == 14 || d.kind == 15 || d.kind == 16 || d.kind == 17 || d.kind == 18 || d.kind == 19 || d.kind == 20 || d.kind == 21 || d.kind == 22 || d.kind == 23 || d.kind == 10 || d.kind == 11 || d.kind == 12
+    return d.paramRef || d.ownedParamBox || d.kind == 7 || d.kind == 13 || d.kind == 14 || d.kind == 15 || d.kind == 16 || d.kind == 17 || d.kind == 18 || d.kind == 19 || d.kind == 20 || d.kind == 21 || d.kind == 22 || d.kind == 23 || d.kind == 24 || d.kind == 10 || d.kind == 11 || d.kind == 12
         || (d.isListHandle && (d.kind == 2 || d.kind == 3 || d.kind == 8));
 }
 
