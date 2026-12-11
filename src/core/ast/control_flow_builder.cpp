@@ -1,5 +1,5 @@
 #include "../../../logger.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../ast_builder.h"
 #include "control_flow_builder.h"
 #include "expression_builder.h"

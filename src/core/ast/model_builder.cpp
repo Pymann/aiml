@@ -1,5 +1,5 @@
 #include "../clearance.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../../../logger.h"
 #include "../ast_builder.h"
 #include "model_builder.h"

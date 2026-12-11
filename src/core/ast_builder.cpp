@@ -1,5 +1,5 @@
 #include "ast_builder.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include <array>
 #include <cstring>
 #include "ast/root_state.h"

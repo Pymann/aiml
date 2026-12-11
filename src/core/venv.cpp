@@ -1,6 +1,6 @@
 // venv.cpp — see venv.h (spec/68).
 #include "../sys/untar_runtime.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../sys/sha256.h"
 #include "../sys/http_runtime.h"
 #include "venv.h"

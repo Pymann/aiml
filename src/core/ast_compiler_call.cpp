@@ -1,5 +1,5 @@
 #include "../sys/float_types.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "collection_vocab.h"
 #include "clearance_builtins.h"
 #include "clearance_exports.h"

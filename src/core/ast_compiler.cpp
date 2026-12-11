@@ -1,5 +1,5 @@
 #include "llvm_compat.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "serialize_impl.h"
 #include <deque>
 #include <cctype>   // std::isdigit (classgroup constructor literals)

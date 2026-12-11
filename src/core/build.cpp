@@ -1,6 +1,6 @@
 // build.cpp — see build.h (spec/68 §7).
 #include "build.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "venv.h"
 
 #include <array>

@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "prefab_meta.h"
 #include "clearance.h"
 #include <llvm/IR/LLVMContext.h>

@@ -1,6 +1,6 @@
 // build_defines.cpp — spec/72: defines, compile-time `if:`, `when:`.
 #include "build_defines.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "ast_nodes.h"
 #include "../../logger.h"
 

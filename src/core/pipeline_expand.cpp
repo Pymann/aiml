@@ -11,7 +11,7 @@
 // check F62-7 demands (F62-110) — without a second check pass that
 // could disagree with the first.
 #include "pipeline_expand.h"
-#include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "yaml_dump.h"
 #include "../../logger.h"
 
