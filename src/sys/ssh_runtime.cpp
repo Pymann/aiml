@@ -145,10 +145,10 @@ void relay_command(ssh_channel chan, const char* cmd) {
     if (chan != nullptr && cmd != nullptr) {
         std::array<int32_t, 2> in_p{};
         std::array<int32_t, 2> out_p{};
-        int32_t err_p[2]{};
+        std::array<int32_t, 2> err_p{};
         bool piped = pipe(in_p.data()) == 0;
         if (piped) { piped = pipe(out_p.data()) == 0; }
-        if (piped) { piped = pipe(err_p) == 0; }
+        if (piped) { piped = pipe(err_p.data()) == 0; }
         if (piped) {
 
             const pid_t pid = fork();
@@ -166,7 +166,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
                 bool child_in_open = true;
                 bool reaped = false;
                 int32_t  st = 0;
-                char buf[16384]{};
+                std::array<char, 16384> buf{};
                 for (;;) {
                     /* Kanal → Kind */
                     const int32_t cin = ssh_channel_poll_timeout(chan, 20, 0);
@@ -174,7 +174,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
                         if (child_in_open) { static_cast<void>(close(in_p[1])); child_in_open = false; }
                     } else if (cin > 0) {
                         const int32_t want = cin > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : cin;
-                        const int32_t got = ssh_channel_read(chan, buf, static_cast<uint32_t>(want), 0);
+                        const int32_t got = ssh_channel_read(chan, buf.data(), static_cast<uint32_t>(want), 0);
                         if (got > 0 && child_in_open) {
                             ssize_t off = 0;
                             while (off < got) {
@@ -188,17 +188,17 @@ void relay_command(ssh_channel chan, const char* cmd) {
                     }
 
                     /* Kind → Kanal */
-                    struct pollfd pfd[2] = {{out_p[0], POLLIN, 0}, {err_p[0], POLLIN, 0}};
-                    const int32_t pr = poll(pfd, 2, 20);
+                    std::array<struct pollfd, 2> pfd = {{{out_p[0], POLLIN, 0}, {err_p[0], POLLIN, 0}}};
+                    const int32_t pr = poll(pfd.data(), 2, 20);
                     bool any = false;
                     if (pr > 0) {
                         for (int32_t i = 0; i < 2; i++) {
                             if (!((pfd[i].revents & (POLLIN | POLLHUP)) != 0)) { continue; }
-                            const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
+                            const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf.data(), sizeof buf);
                             if (n > 0) {
                                 any = true;
-                                const int32_t w = (i == 0) ? ssh_channel_write(chan, buf, static_cast<uint32_t>(n))
-                                                 : ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n));
+                                const int32_t w = (i == 0) ? ssh_channel_write(chan, buf.data(), static_cast<uint32_t>(n))
+                                                 : ssh_channel_write_stderr(chan, buf.data(), static_cast<uint32_t>(n));
                                 if (trace_on()) {
                                     aiml::rt::err_print("[ssh-srv] relay %s %zd bytes (write rc=%d)\n",
                                             i == 0 ? "stdout" : "stderr", static_cast<ssize_t>(n), w);
@@ -224,12 +224,12 @@ void relay_command(ssh_channel chan, const char* cmd) {
                         /* Fetch the remainder before the status goes out — otherwise the last line is missing. */
                         for (int32_t i = 0; i < 2; i++) {
                             for (;;) {
-                                const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
+                                const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf.data(), sizeof buf);
                                 if (n <= 0) { break; }
                                 if (i == 0) {
-                                    if (ssh_channel_write(chan, buf, static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
+                                    if (ssh_channel_write(chan, buf.data(), static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
                                 }
-                                else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
+                                else        { static_cast<void>(ssh_channel_write_stderr(chan, buf.data(), static_cast<uint32_t>(n))); }
                             }
                         }
                         const int32_t code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;

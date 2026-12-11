@@ -35,7 +35,7 @@ struct AimlInputEvent {
     float32_t pos_y;
     float32_t scroll_x;
     float32_t scroll_y;
-    char        char_buf[8];    /* UTF-8 char for "text" events (NUL-terminated) */
+    std::array<char, 8> char_buf;    /* UTF-8 char for "text" events (NUL-terminated) */
 };
 
 /* Static "current event" buffer — returned by aiml_input_next_event() */
@@ -51,7 +51,7 @@ float32_t       aiml_input_event_pos_x   (void* ev) { return ev != nullptr ? (st
 float32_t       aiml_input_event_pos_y   (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->pos_y    : 0.F;}
 float32_t       aiml_input_event_scroll_x(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F;}
 float32_t       aiml_input_event_scroll_y(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F;}
-const char* aiml_input_event_char_   (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->char_buf : ""; }
+const char* aiml_input_event_char_   (void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->char_buf.data() : ""; }
 float32_t aiml_input_event_delta_x(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_x : 0.F; }
 float32_t aiml_input_event_delta_y(void* ev) { return ev != nullptr ? (static_cast<AimlInputEvent*>(ev))->scroll_y : 0.F; }
 
@@ -77,22 +77,22 @@ struct AimlInputState {
     GLFWwindow* window;
 
     /* Keyboard (updated by GLFW callbacks + glfwGetKey in update) */
-    uint8_t curr_keys[AIML_MAX_KEYS];
-    uint8_t prev_keys[AIML_MAX_KEYS];
+    std::array<uint8_t, AIML_MAX_KEYS> curr_keys;
+    std::array<uint8_t, AIML_MAX_KEYS> prev_keys;
     /* Per-frame "rising edge already consumed" flags for key_pressed_once.
      * Cleared each frame in aiml_input_update; set on first _once read. */
-    uint8_t consumed_press[AIML_MAX_KEYS];
+    std::array<uint8_t, AIML_MAX_KEYS> consumed_press;
     /* spec/44: latched key edges since the last frame (press+release inside one poll is not lost) */
-    uint8_t key_press_latch[AIML_MAX_KEYS];
-    uint8_t key_release_latch[AIML_MAX_KEYS];
+    std::array<uint8_t, AIML_MAX_KEYS> key_press_latch;
+    std::array<uint8_t, AIML_MAX_KEYS> key_release_latch;
 
     /* Mouse buttons */
-    uint8_t curr_mouse[AIML_MAX_MOUSE];
-    uint8_t prev_mouse[AIML_MAX_MOUSE];
+    std::array<uint8_t, AIML_MAX_MOUSE> curr_mouse;
+    std::array<uint8_t, AIML_MAX_MOUSE> prev_mouse;
     /* spec/44: latched edges since the last frame (a press+release inside one poll is not lost) */
-    uint8_t press_latch[AIML_MAX_MOUSE];
-    uint8_t release_latch[AIML_MAX_MOUSE];
-    uint8_t cancel_latch[AIML_MAX_MOUSE];   /* spec/44_0 §2.2: aborted press, NOT a release */
+    std::array<uint8_t, AIML_MAX_MOUSE> press_latch;
+    std::array<uint8_t, AIML_MAX_MOUSE> release_latch;
+    std::array<uint8_t, AIML_MAX_MOUSE> cancel_latch;   /* spec/44_0 §2.2: aborted press, NOT a release */
 
     /* Mouse position and delta */
     float64_t curr_pos_x;
@@ -109,8 +109,8 @@ struct AimlInputState {
     float32_t scroll_this_y;
 
     /* Gamepad (polled each frame) */
-    GLFWgamepadstate curr_gamepad[AIML_MAX_GAMEPADS];
-    GLFWgamepadstate prev_gamepad[AIML_MAX_GAMEPADS];
+    std::array<GLFWgamepadstate, AIML_MAX_GAMEPADS> curr_gamepad;
+    std::array<GLFWgamepadstate, AIML_MAX_GAMEPADS> prev_gamepad;
 
     /* Cursor capture (FPS-look mode) */
     bool captured;
@@ -158,7 +158,7 @@ struct AimlInputState {
         float32_t acc_x;
         float32_t acc_y;       /* total delta from origin */
     };
-    ButtonDragState drag[AIML_MAX_MOUSE] = {};
+    std::array<ButtonDragState, AIML_MAX_MOUSE> drag = {};
     void*  drag_payload   = nullptr;
     float32_t  drag_threshold = 5.0F;
 };
@@ -396,7 +396,7 @@ static void glfw_char_cb(GLFWwindow*, unsigned int cp) {
         AimlInputEvent ev = {};
         ev.type = "text";
         /* Encode codepoint as UTF-8 in char_buf */
-        char* b = ev.char_buf;
+        char* b = ev.char_buf.data();
         if      (cp < 0x80)     { b[0]=static_cast<char>(cp); }
         else if (cp < 0x800)    { b[0]=static_cast<char>((0xC0|(cp>>6))); b[1]=static_cast<char>((0x80|(cp&0x3F))); }
         else if (cp < 0x10000)  { b[0]=static_cast<char>((0xE0|(cp>>12))); b[1]=static_cast<char>((0x80|((cp>>6)&0x3F))); b[2]=static_cast<char>((0x80|(cp&0x3F))); }
@@ -702,16 +702,16 @@ void aiml_input_update(void) {
         g_input->events.clear();
 
         /* 1. Save prev state */
-        aiml::rt::mem_copy(g_input->prev_keys,  g_input->curr_keys,  AIML_MAX_KEYS);
-        aiml::rt::mem_copy(g_input->prev_mouse, g_input->curr_mouse, AIML_MAX_MOUSE);
-        aiml::rt::mem_fill(g_input->press_latch,   0, AIML_MAX_MOUSE);
-        aiml::rt::mem_fill(g_input->release_latch, 0, AIML_MAX_MOUSE);
-        aiml::rt::mem_fill(g_input->cancel_latch,  0, AIML_MAX_MOUSE);
-        aiml::rt::mem_fill(g_input->key_press_latch,   0, AIML_MAX_KEYS);
-        aiml::rt::mem_fill(g_input->key_release_latch, 0, AIML_MAX_KEYS);
+        aiml::rt::mem_copy(g_input->prev_keys.data(),  g_input->curr_keys.data(),  AIML_MAX_KEYS);
+        aiml::rt::mem_copy(g_input->prev_mouse.data(), g_input->curr_mouse.data(), AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->press_latch.data(),   0, AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->release_latch.data(), 0, AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->cancel_latch.data(),  0, AIML_MAX_MOUSE);
+        aiml::rt::mem_fill(g_input->key_press_latch.data(),   0, AIML_MAX_KEYS);
+        aiml::rt::mem_fill(g_input->key_release_latch.data(), 0, AIML_MAX_KEYS);
         /* New frame → rising-edge consumption for key_pressed_once resets, so the
          * first _once read this frame sees the edge (subsequent reads get 0). */
-        aiml::rt::mem_fill(g_input->consumed_press, 0, AIML_MAX_KEYS);
+        aiml::rt::mem_fill(g_input->consumed_press.data(), 0, AIML_MAX_KEYS);
         for (int32_t i = 0; i < AIML_MAX_GAMEPADS; i++) {
             g_input->prev_gamepad[i] = g_input->curr_gamepad[i];
         }
@@ -804,8 +804,8 @@ void aiml_input_set_capture(int32_t on) {
 /* ── Raw polling: keyboard ───────────────────────────────────────────────── */
 
 int32_t aiml_input_key_down    (const char* k) { return curr_key_active(k) ? 1 : 0; }
-int32_t aiml_input_key_pressed (const char* k) { return (g_input != nullptr && key_latched(k, g_input->key_press_latch)) ? 1 : 0; }
-int32_t aiml_input_key_released(const char* k) { return (g_input != nullptr && key_latched(k, g_input->key_release_latch)) ? 1 : 0; }
+int32_t aiml_input_key_pressed (const char* k) { return (g_input != nullptr && key_latched(k, g_input->key_press_latch.data())) ? 1 : 0; }
+int32_t aiml_input_key_released(const char* k) { return (g_input != nullptr && key_latched(k, g_input->key_release_latch.data())) ? 1 : 0; }
 
 /* System clipboard (text_input copy/paste).  Backed by the GLFW window; empty
  * string when no window/clipboard is available. */
@@ -837,7 +837,7 @@ static int32_t consume_slot_for(const char* name) {
  * (skip, toggles); key_pressed stays idempotent for queries. */
 int32_t aiml_input_key_pressed_once(const char* k) {
     if (g_input == nullptr) { return 0; }
-    if (!key_latched(k, g_input->key_press_latch)) { return 0; }      /* not a rising edge */
+    if (!key_latched(k, g_input->key_press_latch.data())) { return 0; }      /* not a rising edge */
     const int32_t slot = consume_slot_for(k);
     if (slot < 0) { return 1; }                       /* edge but unmappable → report, no dedup */
     if (g_input->consumed_press[slot] != 0) { return 0; }  /* already consumed this frame */

@@ -4,6 +4,7 @@
 
 #define YYJSON_DISABLE_READER 0
 #define YYJSON_DISABLE_WRITER 0
+#include <array>
 #include "../sys/float_types.h"
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "yyjson_third_party.h"
@@ -23,7 +24,7 @@ struct aiml_jw_t {
     yyjson_mut_doc* doc;
     // Stack of current containers: objects or arrays
     static const int32_t MAX_DEPTH = 64;
-    yyjson_mut_val* stack[MAX_DEPTH];
+    std::array<yyjson_mut_val*, MAX_DEPTH> stack;
     int32_t depth;  // index of current top of stack
 
     yyjson_mut_val* top() { return stack[depth]; }

@@ -7,6 +7,7 @@
  *   default        → Desktop (GLFW 3.x)
  */
 
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "engine_runtime.h"
@@ -62,7 +63,7 @@ struct AimlWindow {
     int32_t     dt_reset;          /* next swap reports dt=0 */
 
     /* FPS tracking — rolling average of last 60 frame durations */
-    float32_t   fps_samples[60];
+    std::array<float32_t, 60> fps_samples;
     int32_t     fps_idx;
     float32_t   fps_cached;
 };

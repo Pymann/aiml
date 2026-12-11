@@ -102,7 +102,7 @@ struct AimlUIFont {
     unsigned char* ttf_data;   /* malloc'd copy */
     int32_t     ttf_size;          /* byte length of ttf_data */
     GLuint  atlas_tex;
-    stbtt_bakedchar cdata[224]; /* codepoints 32..255 (ASCII + Latin-1 Supplement) */
+    std::array<stbtt_bakedchar, 224> cdata; /* codepoints 32..255 (ASCII + Latin-1 Supplement) */
     float32_t   line_height;
     float32_t   ascent_px;
     float32_t   scale;
@@ -294,7 +294,7 @@ enum class MaterialUniformKind : int32_t {
 
 struct MaterialUniform {
     MaterialUniformKind kind;
-    float32_t    floats[4]  = {0,0,0,0};   /* float/vec2/vec3/vec4 storage */
+    std::array<float32_t, 4> floats = {0,0,0,0};   /* float/vec2/vec3/vec4 storage */
     int32_t  integer    = 0;            /* int storage */
     GLuint   texture    = 0;            /* sampler2D: resolved texture id */
     std::string tex_path;               /* sampler2D: source path */
@@ -669,7 +669,7 @@ struct PrefabScene {
     GLuint quad_vbo;
     GLuint shader;
     GLuint white_tex;          /* 1×1 white pixel for rects */
-    float32_t  proj[16];           /* orthographic projection matrix */
+    std::array<float32_t, 16> proj;           /* orthographic projection matrix */
     int32_t screen_w;
     int32_t screen_h;
     int32_t design_w;
@@ -1096,7 +1096,7 @@ static void flush_batch(DrawBatch& batch) {
         }
 
         glUseProgram(prog);
-        glUniformMatrix4fv(glGetUniformLocation(prog, "u_proj"), 1, GL_FALSE, s->proj);
+        glUniformMatrix4fv(glGetUniformLocation(prog, "u_proj"), 1, GL_FALSE, s->proj.data());
         glUniform1i(glGetUniformLocation(prog, "u_mode"), batch.mode);
         const GLint loc_time = glGetUniformLocation(prog, "u_time");
         if (loc_time >= 0) glUniform1f(loc_time, s->u_time);
@@ -4010,7 +4010,7 @@ void aiml_prefab_scene_resize(int32_t screen_w, int32_t screen_h) {
     if (g_scene != nullptr) {
         g_scene->screen_w = screen_w;
         g_scene->screen_h = screen_h;
-        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
     }
 }
 
@@ -4019,7 +4019,7 @@ void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
         /* Re-init: just update projection */
         g_scene->screen_w = screen_w;
         g_scene->screen_h = screen_h;
-        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
     } else {
 
         g_scene = new PrefabScene();
@@ -4030,7 +4030,7 @@ void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
         g_scene->dragged = nullptr;
         g_scene->font = nullptr;
 
-        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
         g_scene->shader = create_prefab_shader();
         setup_quad_vao(g_scene);
         g_scene->white_tex = create_white_texture();
@@ -5984,7 +5984,7 @@ static void scene_frame_prologue(void) {
     if (vp[2] != g_scene->screen_w || vp[3] != g_scene->screen_h) {
         g_scene->screen_w = vp[2];
         g_scene->screen_h = vp[3];
-        ortho(g_scene->proj, 0, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0);
     }
 
     /* Update u_time uniform source — seconds since first frame. Material
@@ -7933,9 +7933,9 @@ static void material_apply_uniforms(Material* m, GLuint prog) {
             MaterialUniform& u = kv.second;
             switch (u.kind) {
                 case MaterialUniformKind::MU_FLOAT: glUniform1f(loc, u.floats[0]); break;
-                case MaterialUniformKind::MU_VEC2:  glUniform2fv(loc, 1, u.floats); break;
-                case MaterialUniformKind::MU_VEC3:  glUniform3fv(loc, 1, u.floats); break;
-                case MaterialUniformKind::MU_VEC4:  glUniform4fv(loc, 1, u.floats); break;
+                case MaterialUniformKind::MU_VEC2:  glUniform2fv(loc, 1, u.floats.data()); break;
+                case MaterialUniformKind::MU_VEC3:  glUniform3fv(loc, 1, u.floats.data()); break;
+                case MaterialUniformKind::MU_VEC4:  glUniform4fv(loc, 1, u.floats.data()); break;
                 case MaterialUniformKind::MU_INT:   glUniform1i(loc, u.integer); break;
                 case MaterialUniformKind::MU_TEXTURE: {
                     if (u.texture == 0 && !u.tex_path.empty()) {

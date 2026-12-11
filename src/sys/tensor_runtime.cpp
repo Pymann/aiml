@@ -61,7 +61,7 @@ enum class OpType : int32_t {
 
 struct GradNode {
     OpType       op;
-    AimlTensor*  inputs[5];  // fused_mha needs 5: x, wq, wk, wv, wo
+    std::array<AimlTensor*, 5> inputs;  // fused_mha needs 5: x, wq, wk, wv, wo
     int32_t          n_inputs;
     AimlTensor*  output;
     float32_t        scalar_arg;   // mul_scalar: the scalar
@@ -2120,7 +2120,7 @@ void aiml_tensor_backward(void* lv) {
 
     // Backward dispatch table — indexed by OpType, O(1) lookup
     using BackwardFn = void(*)(GradNode&);
-    static const BackwardFn dispatch[static_cast<size_t>(OpType::OP_COUNT)] = {
+    static const std::array<BackwardFn, static_cast<size_t>(OpType::OP_COUNT)> dispatch = {
         backward_add,              // OP_ADD
         backward_sub,              // OP_SUB
         backward_mul,              // OP_MUL
@@ -2683,13 +2683,13 @@ static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len)
 }
 
 static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
-    unsigned char b[4]{};
+    std::array<unsigned char, 4> b{};
     const uint32_t bits = static_cast<uint32_t>(v);
     b[0] = static_cast<unsigned char>((bits & 0xFFU));
     b[1] = static_cast<unsigned char>(((bits >> 8) & 0xFFU));
     b[2] = static_cast<unsigned char>(((bits >> 16) & 0xFFU));
     b[3] = static_cast<unsigned char>(((bits >> 24) & 0xFFU));
-    return EVP_DigestUpdate(ctx, b, sizeof(b)) == 1;
+    return EVP_DigestUpdate(ctx, b.data(), sizeof(b)) == 1;
 }
 }  // namespace
 
@@ -2719,12 +2719,12 @@ char* aiml_tensor_sha256(void* tv) {
             }
         }
 
-        unsigned char digest[EVP_MAX_MD_SIZE]{};
+        std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
         uint32_t dlen = 0;
-        if (ok) { ok = EVP_DigestFinal_ex(ctx, digest, &dlen) == 1; }
+        if (ok) { ok = EVP_DigestFinal_ex(ctx, digest.data(), &dlen) == 1; }
         EVP_MD_CTX_free(ctx);
         if (ok) {
-            ret_val = aiml_tensor_digest_to_hex(digest, dlen);
+            ret_val = aiml_tensor_digest_to_hex(digest.data(), dlen);
         }
     }
     return ret_val;

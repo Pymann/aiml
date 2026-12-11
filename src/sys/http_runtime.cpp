@@ -2348,27 +2348,27 @@ static void send_raw_status(int32_t fd, int32_t code, const char* reason) {
  * delivers IPv4 peers V4-MAPPED (::ffff:a.b.c.d); unwrap those so a rate-limit
  * key or client_ip() reads the same whichever stack the client arrived on. */
 static std::string http_render_peer_ip(const struct sockaddr* sa) {
-    char buf[INET6_ADDRSTRLEN] = {0};
+    std::array<char, INET6_ADDRSTRLEN> buf = {0};
     std::string ret_val{};
     if (sa == nullptr) {
         ret_val = std::string();
     } else {
         if (sa->sa_family == AF_INET) {
             const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
+            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf.data(), sizeof(buf)));
         } else if (sa->sa_family == AF_INET6) {
             const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
             if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
                 struct in_addr v4{};
                 aiml::rt::mem_copy(&v4, &reinterpret_cast<const uint8_t*>(&a6->sin6_addr)[12], 4);
-                static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET, &v4, buf.data(), sizeof(buf)));
             } else {
-                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf.data(), sizeof(buf)));
             }
         } else {
             // No other case.
         }
-        ret_val = std::string(buf);
+        ret_val = std::string(buf.data());
     }
     return ret_val;
 }

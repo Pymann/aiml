@@ -43,9 +43,9 @@ struct ProcessHandle {
     bool attached = false;
     bool finished = false;
     int32_t returncode = -1;
-    int32_t fds[2] = {-1, -1};   // capture pipes (stdout, stderr), read ends
-    std::string bufs[2];     // captured, not yet consumed
-    char* cached[2] = {nullptr, nullptr};   // rc strings handed out by stdout_buffer/stderr_buffer
+    std::array<int32_t, 2> fds = {-1, -1};   // capture pipes (stdout, stderr), read ends
+    std::array<std::string, 2> bufs;     // captured, not yet consumed
+    std::array<char*, 2> cached = {nullptr, nullptr};   // rc strings handed out by stdout_buffer/stderr_buffer
     int32_t pidfd = -1;          // readable once `child` ends (sys.wait_any); -1 = not opened / unsupported
     int64_t deadline = -1;   // monotonic ms, parent-enforced timeout (non-detached)
     int64_t term_sent = -1;

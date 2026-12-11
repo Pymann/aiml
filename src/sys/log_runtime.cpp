@@ -148,7 +148,7 @@ struct TraceEvent {
     uintptr_t a;        /* op-specific (e.g. magic)                         */
     uintptr_t b;        /* op-specific (e.g. refcount)                      */
     uintptr_t seq;      /* monotonic order                                 */
-    char          note[24]; /* short inline note (copied)                      */
+    std::array<char, 24> note; /* short inline note (copied)                      */
 };
 
 constexpr int32_t TRACE_RING = 1024;
@@ -185,7 +185,7 @@ extern "C" void aiml_trace_record(const char* op, const void* ptr,
     e.a   = a;
     e.b   = b;
     e.seq = ++g_trace_seq;
-    if (note != nullptr) { aiml::rt::str_copy_n(e.note, note, sizeof(e.note) - 1); e.note[sizeof(e.note) - 1] = '\0'; }
+    if (note != nullptr) { aiml::rt::str_copy_n(e.note.data(), note, sizeof(e.note) - 1); e.note[sizeof(e.note) - 1] = '\0'; }
     else      { e.note[0] = '\0'; }
     ++g_trace_next;
 }
@@ -205,10 +205,10 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
         if (ptr != nullptr && e.ptr != ptr) { continue; }
         aiml::rt::err_print("  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
-                e.seq, e.op, e.ptr, e.a, e.b, e.note);
+                e.seq, e.op, e.ptr, e.a, e.b, e.note.data());
         if (g_log_file != nullptr) {
             static_cast<void>(aiml::rt::file_print(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
-                    e.seq, e.op, e.ptr, e.a, e.b, e.note));
+                    e.seq, e.op, e.ptr, e.a, e.b, e.note.data()));
         }
     }
     aiml::rt::err_print("==== end dump ====\n\n");

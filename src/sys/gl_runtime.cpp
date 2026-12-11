@@ -140,8 +140,8 @@ struct AimlGLMesh {
     GLuint vbo_weight; /* 0 if not skinned (attrib 5) */
     GLuint ibo;
     int32_t index_count;
-    GLuint vbo_extra[4];      /* set_attribute VBOs (locations 6..15), 0 = unused */
-    int32_t extra_loc[4];
+    std::array<GLuint, 4> vbo_extra;      /* set_attribute VBOs (locations 6..15), 0 = unused */
+    std::array<int32_t, 4> extra_loc;
 };
 
 /* ── Hilfsfunktionen ────────────────────────────────────────────────────── */

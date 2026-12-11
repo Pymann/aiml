@@ -80,7 +80,7 @@ struct AimlUIFont {
     unsigned char* ttf_data;   /* malloc'd copy */
     int32_t     ttf_size;          /* byte length of ttf_data */
     GLuint  atlas_tex;
-    stbtt_bakedchar cdata[224]; /* codepoints 32..255 (ASCII + Latin-1 Supplement) */
+    std::array<stbtt_bakedchar, 224> cdata; /* codepoints 32..255 (ASCII + Latin-1 Supplement) */
     float32_t   line_height;
     float32_t   ascent_px;  /* pixels from top-of-line-box to baseline */
     float32_t   scale;
@@ -107,7 +107,7 @@ struct UiDrawCmd {
     int32_t    offset;
     int32_t    count;
     int32_t    image_mode; /* 1 = full RGBA sample (images), 0 = .r only (font/solid) */
-    int32_t    scissor[4]; /* x, y, w, h in physical pixels (y=0 at BOTTOM for GL); all 0 = disabled */
+    std::array<int32_t, 4> scissor; /* x, y, w, h in physical pixels (y=0 at BOTTOM for GL); all 0 = disabled */
 };
 
 /* Raw buffer layout: {i32 size, i32 capacity, i32 read_idx, i32 write_idx, u8* data} */
@@ -161,10 +161,10 @@ struct UiGridState {
     float32_t y;
     float32_t w;
     float32_t h;
-    float32_t col_offsets[64];
-    float32_t row_offsets[64];
-    float32_t col_sizes[64];
-    float32_t row_sizes[64];
+    std::array<float32_t, 64> col_offsets;
+    std::array<float32_t, 64> row_offsets;
+    std::array<float32_t, 64> col_sizes;
+    std::array<float32_t, 64> row_sizes;
     int32_t   num_cols;
     int32_t   num_rows;
     float32_t gap_h;
@@ -188,8 +188,8 @@ struct UiCellState {
     float32_t cursor_y;
     float32_t prev_item_h;
     bool  same_line;
-    char  align_h[16];
-    char  align_v[16];
+    std::array<char, 16> align_h;
+    std::array<char, 16> align_v;
     /* Scroll support */
     uint32_t scroll_id   = 0;    /* non-zero if scrollable */
     bool     scroll_x    = false;
@@ -238,8 +238,8 @@ struct AimlUIState {
     float32_t next_gap_v;
 
     /* Pending alignment for next begin_cell */
-    char next_align_h[16];
-    char next_align_v[16];
+    std::array<char, 16> next_align_h;
+    std::array<char, 16> next_align_v;
 
     /* Widget state */
     std::unordered_map<uint32_t, WidgetState> widget_states;
@@ -260,7 +260,7 @@ struct AimlUIState {
     /* Scroll state — persistent across frames, keyed by cell hash */
     std::unordered_map<uint32_t, ScrollState> scroll_states;
     /* Pending scroll axis for next begin_cell ("", "x", "y", "xy") */
-    char pending_scroll[4] = {0};
+    std::array<char, 4> pending_scroll = {0};
 
     /* Deferred spinbox popup — drawn last in ui_end() so it overlays all widgets */
     struct PendingPopup {
@@ -489,11 +489,11 @@ static void cell_advance(float32_t item_w, float32_t item_h, float32_t* out_x, f
         cell.same_line = false;
     } else {
         /* Alignment */
-        if (aiml::rt::str_compare(cell.align_h, "center") == 0)      { x = cell.x + (cell.w - item_w) * 0.5F; }
-        else if (aiml::rt::str_compare(cell.align_h, "right") == 0)  { x = cell.x + cell.w - item_w; }
+        if (aiml::rt::str_compare(cell.align_h.data(), "center") == 0)      { x = cell.x + (cell.w - item_w) * 0.5F; }
+        else if (aiml::rt::str_compare(cell.align_h.data(), "right") == 0)  { x = cell.x + cell.w - item_w; }
         else                                           { x = cell.x; }
-        if (aiml::rt::str_compare(cell.align_v, "middle") == 0)      { y = cell.y + (cell.h - item_h) * 0.5F; }
-        else if (aiml::rt::str_compare(cell.align_v, "bottom") == 0) { y = cell.y + cell.h - item_h; }
+        if (aiml::rt::str_compare(cell.align_v.data(), "middle") == 0)      { y = cell.y + (cell.h - item_h) * 0.5F; }
+        else if (aiml::rt::str_compare(cell.align_v.data(), "bottom") == 0) { y = cell.y + cell.h - item_h; }
         else                                           { y = cell.y + cell.cursor_y; }
         cell.cursor_y += item_h + lp(2.0F);
     }
@@ -511,7 +511,7 @@ static void push_scissor_cmd(const int32_t scissor[4]) {
         UiDrawCmd c = g_ui->cmds.back();
         c.offset = static_cast<int>(g_ui->verts.size());
         c.count  = 0;
-        aiml::rt::mem_copy(c.scissor, scissor, sizeof(c.scissor));
+        aiml::rt::mem_copy(c.scissor.data(), scissor, sizeof(c.scissor));
         g_ui->cmds.push_back(c);
     }
 }
@@ -676,7 +676,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
         while (true) {
             const int32_t r = stbtt_BakeFontBitmap(f->ttf_data, 0, size_px,
                                          bitmap, f->atlas_w, f->atlas_h,
-                                         32, 224, f->cdata);
+                                         32, 224, f->cdata.data());
             if (r > 0 || f->atlas_h >= 2048) { break; }
             f->atlas_h *= 2;
             bitmap = static_cast<unsigned char*>(aiml_xrealloc(bitmap, f->atlas_w * f->atlas_h));
@@ -836,8 +836,8 @@ void main(){
         g_ui->style_stack.push_back(default_style());
         g_ui->next_gap_h = 4.0F;
         g_ui->next_gap_v = 4.0F;
-        aiml::rt::mem_copy(g_ui->next_align_h, "left", sizeof("left"));
-        aiml::rt::mem_copy(g_ui->next_align_v, "top", sizeof("top"));
+        aiml::rt::mem_copy(g_ui->next_align_h.data(), "left", sizeof("left"));
+        aiml::rt::mem_copy(g_ui->next_align_v.data(), "top", sizeof("top"));
         g_ui->hot = 0; g_ui->active_w = 0; g_ui->focused = 0;
         g_ui->default_font = nullptr;
         g_ui->initialized  = true;
@@ -1056,7 +1056,7 @@ static void draw_widget_rect(float32_t x, float32_t y, float32_t w, float32_t h,
 void aiml_ui_set_scroll(const char* axis) {
     if (g_ui == nullptr) { aiml_ui_init(); }
     if (axis != nullptr) {
-        aiml::rt::str_copy_n(g_ui->pending_scroll, axis, 3);
+        aiml::rt::str_copy_n(g_ui->pending_scroll.data(), axis, 3);
         g_ui->pending_scroll[3] = '\0';
     } else {
         g_ui->pending_scroll[0] = '\0';
@@ -1081,9 +1081,9 @@ void aiml_ui_begin_grid(void* cols_buf, void* rows_buf) {
     gs.gap_v = lp(g_ui->next_gap_v);
 
     compute_sizes(static_cast<AimlGLRawBuf*>(cols_buf), gs.w, gs.gap_h,
-                  &gs.num_cols, gs.col_offsets, gs.col_sizes);
+                  &gs.num_cols, gs.col_offsets.data(), gs.col_sizes.data());
     compute_sizes(static_cast<AimlGLRawBuf*>(rows_buf), gs.h, gs.gap_v,
-                  &gs.num_rows, gs.row_offsets, gs.row_sizes);
+                  &gs.num_rows, gs.row_offsets.data(), gs.row_sizes.data());
 
     /* Offset by grid origin */
     for (int32_t i = 0; i < gs.num_cols; i++) { gs.col_offsets[i] += gs.x; }
@@ -1125,8 +1125,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
         cs.cursor_y   = lp(6.0F);  /* initial top padding within cell */
         cs.prev_item_h= 0;
         cs.same_line  = false;
-        aiml::rt::str_copy_n(cs.align_h, g_ui->next_align_h, 15);
-        aiml::rt::str_copy_n(cs.align_v, g_ui->next_align_v, 15);
+        aiml::rt::str_copy_n(cs.align_h.data(), g_ui->next_align_h.data(), 15);
+        aiml::rt::str_copy_n(cs.align_v.data(), g_ui->next_align_v.data(), 15);
 
         /* Scroll setup — consume pending_scroll */
         cs.scroll_id = 0;
@@ -1139,8 +1139,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
             uint32_t sid = static_cast<uint32_t>((g_ui->grid_stack.size() * 1000 + row * 64 + col));
             sid = sid * 2654435761U;  /* Knuth multiplicative hash */
             cs.scroll_id = sid;
-            cs.scroll_x = (aiml::rt::str_find_char(g_ui->pending_scroll, 'x') != nullptr);
-            cs.scroll_y = (aiml::rt::str_find_char(g_ui->pending_scroll, 'y') != nullptr);
+            cs.scroll_x = (aiml::rt::str_find_char(g_ui->pending_scroll.data(), 'x') != nullptr);
+            cs.scroll_y = (aiml::rt::str_find_char(g_ui->pending_scroll.data(), 'y') != nullptr);
             g_ui->pending_scroll[0] = '\0';
 
             /* Lookup or create scroll state */
@@ -1158,8 +1158,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
         }
 
         /* Reset alignment for next cell */
-        aiml::rt::mem_copy(g_ui->next_align_h, "left", sizeof("left"));
-        aiml::rt::mem_copy(g_ui->next_align_v, "top", sizeof("top"));
+        aiml::rt::mem_copy(g_ui->next_align_h.data(), "left", sizeof("left"));
+        aiml::rt::mem_copy(g_ui->next_align_v.data(), "top", sizeof("top"));
 
         g_ui->cell_stack.push_back(cs);
 
@@ -1328,8 +1328,8 @@ int32_t aiml_ui_grid_cell_rect(int32_t col, int32_t row, int32_t colspan, int32_
 
 void aiml_ui_set_align(const char* h, const char* v) {
     if (g_ui == nullptr) { aiml_ui_init(); }
-    if (h != nullptr) { aiml::rt::str_copy_n(g_ui->next_align_h, h, 15); }
-    if (v != nullptr) { aiml::rt::str_copy_n(g_ui->next_align_v, v, 15); }
+    if (h != nullptr) { aiml::rt::str_copy_n(g_ui->next_align_h.data(), h, 15); }
+    if (v != nullptr) { aiml::rt::str_copy_n(g_ui->next_align_v.data(), v, 15); }
 }
 
 /* ── Internal widget rendering helpers ───────────────────────────────────── */

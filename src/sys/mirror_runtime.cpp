@@ -169,7 +169,7 @@ struct AimlMirrorPeer {
     int32_t rpc_version = 0;   /* from the peer's HELLO: 0 = none/v2, 3 = RPC v3 */
     std::deque<std::vector<uint8_t>> held_deltas;   /* AIML_MIRROR_TEST_HOLD_DELTA */
     bool    dead        = false;   /* invalid frame / overload / send error → disconnect */
-    char    dead_reason[96] = {0};   /* a copy, not a pointer: the reason may come from a stack buffer */
+    std::array<char, 96> dead_reason = {0};   /* a copy, not a pointer: the reason may come from a stack buffer */
 };
 
 namespace {
@@ -373,8 +373,8 @@ static int32_t read_i32_le(const uint8_t* p)    { return static_cast<int32_t>(re
 static void mirror_mark_dead(AimlMirrorPeer* peer, const char* why) {
     if (peer != nullptr && !peer->dead) {
         peer->dead = true;
-        aiml::rt::text_write(peer->dead_reason, sizeof(peer->dead_reason), "%s", why != nullptr ? why : "connection lost");
-        aiml::rt::err_print("[mirror] peer %d: %s — disconnecting\n", peer->id, peer->dead_reason);
+        aiml::rt::text_write(peer->dead_reason.data(), sizeof(peer->dead_reason), "%s", why != nullptr ? why : "connection lost");
+        aiml::rt::err_print("[mirror] peer %d: %s — disconnecting\n", peer->id, peer->dead_reason.data());
     }
 }
 
@@ -886,27 +886,27 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
  * rate-limit keys stay comparable with the dotted form stored elsewhere. */
 namespace {
 static std::string mirror_peer_ip(const struct sockaddr* sa) {
-    char buf[INET6_ADDRSTRLEN] = {0};
+    std::array<char, INET6_ADDRSTRLEN> buf = {0};
     std::string ret_val{};
     if (sa == nullptr) {
         ret_val = std::string();
     } else {
         if (sa->sa_family == AF_INET) {
             const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
+            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf.data(), sizeof(buf)));
         } else if (sa->sa_family == AF_INET6) {
             const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
             if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
                 struct in_addr v4{};
                 aiml::rt::mem_copy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
-                static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET, &v4, buf.data(), sizeof(buf)));
             } else {
-                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf.data(), sizeof(buf)));
             }
         } else {
             // No other case.
         }
-        ret_val = std::string(buf);
+        ret_val = std::string(buf.data());
     }
     return ret_val;
 }
