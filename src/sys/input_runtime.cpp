@@ -654,7 +654,7 @@ extern "C" void aiml_input_post_text(const char* s) {
             cp = (cp << 6) | (p[i] & 0x3F);
         }
         glfw_char_cb(nullptr, cp);
-        p += len;
+        p = &p[len];
     }
 }
 

@@ -212,7 +212,7 @@ char* aiml_bytes_text(const uint8_t* data, int32_t size, int64_t off, int64_t n)
         ret_val = managed_str("", 0);
     } else {
         const void* const nul = memchr(&data[off], 0, static_cast<size_t>(n));
-        if (nul != nullptr) { n = static_cast<const uint8_t*>(nul) - (data + off); }
+        if (nul != nullptr) { n = static_cast<const uint8_t*>(nul) - (&data[off]); }
         ret_val = managed_str(reinterpret_cast<const char*>(&data[off]), static_cast<size_t>(n));
     }
     return ret_val;

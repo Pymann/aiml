@@ -467,7 +467,7 @@ static bool mirror_parse_rpc(const uint8_t* d, size_t len, RpcFields& f) {
         if (len < 7) { return false; }
         f.version = 2;
         f.method_len = d[6];
-        f.method = reinterpret_cast<const char*>((d + 7));
+        f.method = reinterpret_cast<const char*>((&d[7]));
         o = 7 + f.method_len;
     } else {
         if (len < 30 || d[5] != 3 || read_u32_le(&d[6]) != len) { return false; }
@@ -476,7 +476,7 @@ static bool mirror_parse_rpc(const uint8_t* d, size_t len, RpcFields& f) {
         if (f.kind > 3 || d[11] != 0) { return false; }
         f.request_id = read_u64_le(&d[12]);
         f.method_len = d[20];
-        f.method = reinterpret_cast<const char*>((d + 21));
+        f.method = reinterpret_cast<const char*>((&d[21]));
         o = 21 + f.method_len;
     }
     if (f.method_len == 0 || memchr(f.method, 0, f.method_len) != nullptr) { return false; }

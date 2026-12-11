@@ -347,7 +347,7 @@ extern "C" int32_t aiml_tls_send(void* sock, void* buf_ptr) {
     while (remaining > 0) {
         const int32_t n = SSL_write(s->ssl, ptr, remaining);
         if (n <= 0) { return -1; }
-        ptr       += n;
+        ptr       = &ptr[n];
         total     += n;
         remaining -= n;
     }
@@ -379,7 +379,7 @@ extern "C" int32_t aiml_tls_send_string(void* sock, const char* str) {
     while (remaining > 0) {
         const int32_t n = SSL_write(s->ssl, ptr, remaining);
         if (n <= 0) { return -1; }
-        ptr       += n;
+        ptr       = &ptr[n];
         total     += n;
         remaining -= n;
     }

@@ -1459,7 +1459,7 @@ static std::string parse_json_string(const char*& p) {
         p++;
         std::string s;
         while (*p != 0 && *p != '"') {
-            if (*p == '\\' && *(p+1) != 0) { s += *(p+1); p += 2; }
+            if (*p == '\\' && p[1] != 0) { s += p[1]; p = &p[2]; }
             else { s += *p; p++; }
         }
         if (*p == '"') { p++; }
@@ -5013,7 +5013,7 @@ void aiml_prefab_register_cascade(const char* name, const char* nodes_json,
                 else if (c == '"')  { s += '"'; }
                 else if (c == '\\') { s += '\\'; }
                 else                { s += c; }
-                p += 2;
+                p = &p[2];
             } else { s += *p; ++p; }
         }
         if (*p == '"') { p++; }

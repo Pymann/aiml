@@ -727,7 +727,7 @@ void* aiml_gl_load_texture(const char* path) {
             const int32_t stride = w * 4;
             for (int32_t y = 0; y < h / 2; ++y) {
                 uint8_t* const a = &px[static_cast<size_t>(y) * stride];
-                uint8_t* const b = px + static_cast<size_t>((h - 1 - y)) * stride;
+                uint8_t* const b = &px[static_cast<size_t>((h - 1 - y)) * stride];
                 for (int32_t x = 0; x < stride; ++x) { const uint8_t tmp = a[x]; a[x] = b[x]; b[x] = tmp; }
             }
         }
@@ -1616,8 +1616,8 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
             glPixelStorei(GL_PACK_ALIGNMENT, pack);
             for (int32_t r = 0; r < h / 2; ++r) {
                 memcpy(tmp, &px[static_cast<size_t>(r) * row], row);
-                memcpy(&px[static_cast<size_t>(r) * row], px + static_cast<size_t>((h - 1 - r)) * row, row);
-                memcpy(px + static_cast<size_t>((h - 1 - r)) * row, tmp, row);
+                memcpy(&px[static_cast<size_t>(r) * row], &px[static_cast<size_t>((h - 1 - r)) * row], row);
+                memcpy(&px[static_cast<size_t>((h - 1 - r)) * row], tmp, row);
             }
             free(tmp);
             out->data = px; out->size = static_cast<int32_t>(n); out->capacity = static_cast<int32_t>(n); out->write_idx = static_cast<int32_t>(n);

@@ -1785,7 +1785,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
     const size_t keys_at = arr_at + static_cast<size_t>(count) * sizeof(AimlKvIdxEntry);
     if (keys_at > msize) { return verwerfen(); }
 
-    const AimlKvIdxEntry* const ents = reinterpret_cast<const AimlKvIdxEntry*>((static_cast<const char*>(m) + arr_at));
+    const AimlKvIdxEntry* const ents = reinterpret_cast<const AimlKvIdxEntry*>((&static_cast<const char*>(m)[arr_at]));
     const char* const keys = &static_cast<const char*>(m)[keys_at];
     const size_t keys_len = msize - keys_at;
     // Every key must lie in the block, every value in the WAL.
@@ -3745,8 +3745,8 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
     const size_t str_at = keys_at + static_cast<size_t>(h->key_count) * sizeof(AimlSidxKey);
     if (str_at > msize) { return verwerfen(); }
 
-    const AimlSidxVal* const vals = reinterpret_cast<const AimlSidxVal*>((static_cast<const char*>(m) + vals_at));
-    const AimlSidxKey* const keys = reinterpret_cast<const AimlSidxKey*>((static_cast<const char*>(m) + keys_at));
+    const AimlSidxVal* const vals = reinterpret_cast<const AimlSidxVal*>((&static_cast<const char*>(m)[vals_at]));
+    const AimlSidxKey* const keys = reinterpret_cast<const AimlSidxKey*>((&static_cast<const char*>(m)[keys_at]));
     // Every string must lie in the string block, with its terminating 0;
     // every key window in the key array.  Too large a count would read
     // beyond the end of the file.

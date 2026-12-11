@@ -105,7 +105,7 @@ extern "C" void* aiml_model_adopt(void* oldObj, size_t structSize) {
 
 extern "C" void aiml_model_incref(void* obj) {
     if (obj == nullptr || reinterpret_cast<uintptr_t>(obj) < sizeof(AimlModelHeader)) { return; }
-    AimlModelHeader* const hdr = reinterpret_cast<AimlModelHeader*>((static_cast<char*>(obj) - sizeof(AimlModelHeader)));
+    AimlModelHeader* const hdr = reinterpret_cast<AimlModelHeader*>((&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]));
     if (hdr->magic == AIML_MODEL_MAGIC) {
         hdr->refcount++;
         aiml_trace_record("incref", obj, AIML_MODEL_MAGIC, hdr->refcount, nullptr);
@@ -123,7 +123,7 @@ extern "C" void aiml_model_incref(void* obj) {
 namespace {
 static int32_t model_dec_common(void* obj, const char* op) {
     if (obj == nullptr || reinterpret_cast<uintptr_t>(obj) < sizeof(AimlModelHeader)) { return 0; }
-    AimlModelHeader* const hdr = reinterpret_cast<AimlModelHeader*>((static_cast<char*>(obj) - sizeof(AimlModelHeader)));
+    AimlModelHeader* const hdr = reinterpret_cast<AimlModelHeader*>((&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]));
     if (hdr->magic == AIML_MODEL_FREED_MAGIC) { report_uaf(op, obj, hdr); return 0; }
     if (hdr->magic != AIML_MODEL_MAGIC) {       // stack model / borrowed view — not freed here
         aiml_trace_record("decref?", obj, hdr->magic, 0, "non-MODL");
@@ -163,12 +163,12 @@ extern "C" void aiml_model_decref(void* obj, const void* nodes, int32_t n_nodes)
     aiml_memdiff_forget(obj);
     if (quarantine_shell(obj)) { return; }           // level >= 2: keep poisoned shell
     if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(obj)); } // level 1: drop the size record
-    free(static_cast<char*>(obj) - sizeof(AimlModelHeader));
+    free(&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]);
 }
 
 extern "C" uint32_t aiml_model_refcount(const void* obj) {
     if (obj == nullptr || reinterpret_cast<uintptr_t>(obj) < sizeof(AimlModelHeader)) { return 0; }
-    const AimlModelHeader* const hdr = reinterpret_cast<const AimlModelHeader*>((static_cast<const char*>(obj) - sizeof(AimlModelHeader)));
+    const AimlModelHeader* const hdr = reinterpret_cast<const AimlModelHeader*>((&static_cast<const char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]));
     if (hdr->magic != AIML_MODEL_MAGIC) { return 0; }
     return hdr->refcount;
 }
@@ -184,5 +184,5 @@ extern "C" void aiml_model_free_shell(void* obj) {
     aiml_memdiff_forget(obj);
     if (quarantine_shell(obj)) { return; }           // level >= 2: keep poisoned shell
     if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(obj)); } // level 1: drop the size record
-    free(static_cast<char*>(obj) - sizeof(AimlModelHeader));
+    free(&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]);
 }

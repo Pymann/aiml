@@ -77,7 +77,7 @@ static void art_flip_rows(uint8_t* px, int32_t w, int32_t h) {
         if (row != nullptr) {
             for (int32_t y = 0; y < h / 2; ++y) {
                 uint8_t* const a = &px[static_cast<size_t>(y) * stride];
-                uint8_t* const b = px + static_cast<size_t>((h - 1 - y)) * stride;
+                uint8_t* const b = &px[static_cast<size_t>((h - 1 - y)) * stride];
                 memcpy(row, a, stride); memcpy(a, b, stride); memcpy(b, row, stride);
             }
             free(row);

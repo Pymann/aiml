@@ -1936,7 +1936,7 @@ static void serve_file(AimlHttpResponse* resp,
     if (range_header != nullptr && total > 0) {
         const char* p = strstr(range_header, "bytes=");
         if (p != nullptr && strchr(range_header, ',') == nullptr) {
-            p += 6;
+            p = &p[6];
             long long s = -1;
             long long e = -1;
             char* endp = nullptr;
