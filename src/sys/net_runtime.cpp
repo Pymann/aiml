@@ -109,7 +109,7 @@ extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) 
         static_cast<void>(::fcntl(fd, F_SETFL, flags)); // Connected immediately — restore blocking
         return 0;
     }
-    if (errno != EINPROGRESS) {
+    if (aiml::rt::last_error() != EINPROGRESS) {
         static_cast<void>(::fcntl(fd, F_SETFL, flags));
         return -1;
     }

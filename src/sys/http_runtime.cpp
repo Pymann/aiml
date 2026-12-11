@@ -329,7 +329,7 @@ static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
             if (timeout_ms > 0) {
                 // non-blocking connect with timeout
                 static_cast<void>(fcntl(fd, F_SETFL, O_NONBLOCK));
-                if ((::connect(fd, p->ai_addr, p->ai_addrlen) != 0) && (errno != EINPROGRESS)) {
+                if ((::connect(fd, p->ai_addr, p->ai_addrlen) != 0) && (aiml::rt::last_error() != EINPROGRESS)) {
                     static_cast<void>(::close(fd)); fd = -1; continue;
                 }
                 struct timeval tv;
@@ -1308,11 +1308,11 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             aiml_http_map_put(req->req_headers, lk.c_str(), v);
             if (lk == "content-length") {
                 // Validate: a single, well-formed, non-negative integer within cap.
-                errno = 0;
+                aiml::rt::set_last_error(0);
                 char* endp = nullptr;
                 const long long cl = strtoll(v, &endp, 10);
                 while (endp != nullptr && (*endp == ' ' || *endp == '\t')) { ++endp; }
-                if (errno != 0 || endp == nullptr || *endp != '\0' || cl < 0 || have_cl) {
+                if (aiml::rt::last_error() != 0 || endp == nullptr || *endp != '\0' || cl < 0 || have_cl) {
                     req->reject_status = 400;          // Bad Request (malformed / repeated length)
                     return req;
                 }
@@ -2011,7 +2011,7 @@ static void serve_file(AimlHttpResponse* resp,
             while (remaining > 0) {
                 const ssize_t r = ::read(ffd, buf,
                     remaining < sizeof(buf) ? remaining : sizeof(buf));
-                if (r <= 0) { if (r < 0 && errno == EINTR) { continue; } break; }
+                if (r <= 0) { if (r < 0 && aiml::rt::last_error() == EINTR) { continue; } break; }
                 if (send_all_fd(fd, ssl, buf, static_cast<int>(r)) < 0) { break; }
                 remaining -= static_cast<size_t>(r);
             }
@@ -2021,12 +2021,12 @@ static void serve_file(AimlHttpResponse* resp,
             while (remaining > 0) {
                 const ssize_t n = ::sendfile(fd, ffd, &off, remaining);
                 if (n < 0) {
-                    if (errno == EINTR || errno == EAGAIN) { continue; }
+                    if (aiml::rt::last_error() == EINTR || aiml::rt::last_error() == EAGAIN) { continue; }
                     // EPIPE / ECONNRESET / etc. — peer closed mid-stream.
                     aiml::rt::file_print(stderr,
                         "[http] serve_file: sendfile aborted at %zu/%zu "
                         "errno=%d (%s) path=%s\n",
-                        body_len - remaining, body_len, errno, strerror(errno),
+                        body_len - remaining, body_len, aiml::rt::last_error(), strerror(aiml::rt::last_error()),
                         file_path.c_str());
                     break;
                 }

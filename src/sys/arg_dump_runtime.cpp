@@ -58,9 +58,9 @@ static void fail_value(const char* arg, const char* what, const char* got) {
 static long long parse_int_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
     if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "an integer", value); }
-    errno = 0;   // right before the call: any library call in between may set errno
+    aiml::rt::set_last_error(0);   // right before the call: any library call in between may set errno
     const long long v = strtoll(value, &end, 10);
-    if (errno == ERANGE || *end != 0) { fail_value(arg, "an integer", value); }
+    if (aiml::rt::last_error() == ERANGE || *end != 0) { fail_value(arg, "an integer", value); }
     return v;
 }
 
@@ -68,9 +68,9 @@ static long long parse_int_or_fail(const char* arg, const char* value) {
 static unsigned long long parse_uint_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
     if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') { fail_value(arg, "a non-negative integer", value); }
-    errno = 0;
+    aiml::rt::set_last_error(0);
     const unsigned long long v = strtoull(value, &end, 10);
-    if (errno == ERANGE || *end != 0) { fail_value(arg, "a non-negative integer", value); }
+    if (aiml::rt::last_error() == ERANGE || *end != 0) { fail_value(arg, "a non-negative integer", value); }
     return v;
 }
 
@@ -78,9 +78,9 @@ static unsigned long long parse_uint_or_fail(const char* arg, const char* value)
 static float64_t parse_real_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
     if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "a number", value); }
-    errno = 0;
+    aiml::rt::set_last_error(0);
     const float64_t v = strtod(value, &end);
-    if ((errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL)) || *end != 0) { fail_value(arg, "a number", value); }
+    if ((aiml::rt::last_error() == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL)) || *end != 0) { fail_value(arg, "a number", value); }
     return v;
 }
 

@@ -335,7 +335,7 @@ static bool wal_write_all(int32_t fd, const void* data, size_t n) {
     bool ret_found = false;
     while (n > 0) {
         const ssize_t w = write(fd, p, n);
-        if (w < 0 && errno == EINTR) { continue; }
+        if (w < 0 && aiml::rt::last_error() == EINTR) { continue; }
         if (w <= 0) { ret_val = false; ret_found = true; break; }
         p = &p[w];
         n -= static_cast<size_t>(w);
@@ -356,7 +356,7 @@ static bool wal_append_record(int32_t fd, const std::string& rec, const char* wh
         if (wal_write_all(fd, rec.data(), rec.size())) { written = true; }
     }
     if (!written) {
-        const int32_t err = errno;
+        const int32_t err = aiml::rt::last_error();
         if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
         aiml::rt::file_print(stderr, "[db] %s: cannot write the log record: %s\n", what, strerror(err));
     }
@@ -545,7 +545,7 @@ static void db_mkdir_p(const std::string& dir) {
             if (!acc.empty() && acc.back() != '/') { acc += "/"; }
             acc += part;
             // EEXIST is fine; any other failure stops here, and the open that follows reports it.
-            if ((mkdir(acc.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0) && (errno != EEXIST)) { return; }
+            if ((mkdir(acc.c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) != 0) && (aiml::rt::last_error() != EEXIST)) { return; }
         }
         if (sl == std::string::npos) { break; }
         i = sl + 1;
@@ -1222,7 +1222,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
     if (fstat(kv->wal_fd, &st) != 0) {
         aiml::rt::file_print(stderr,
             "[AionDB] FATAL: fstat failed for '%s' (errno=%d)\n",
-            kv->wal_path.c_str(), errno);
+            kv->wal_path.c_str(), aiml::rt::last_error());
         return false;
     }
     // Desired reserve: keep the existing file size (grown store) or
@@ -1272,7 +1272,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
         "[AionDB] FATAL: mmap failed for '%s' at all candidate sizes "
         "(target=%zu bytes; min=%zu bytes; errno=%d) — likely RLIMIT_AS or "
         "virt-fragmentation. Aborting to avoid silent data loss.\n",
-        kv->wal_path.c_str(), target, hdr_aligned, errno);
+        kv->wal_path.c_str(), target, hdr_aligned, aiml::rt::last_error());
     _exit(1);  // strict: no silent skip — the caller would otherwise ignore nullptr
 }
 
@@ -2102,7 +2102,7 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
             "[AionDB] ERROR: cannot open persistent KV WAL '%s' (errno=%d) — "
             "check file ownership/permissions (owned by another user?). This KV is "
             "UNAVAILABLE (reads empty, writes refused); the server continues.\n",
-            kv->wal_path.c_str(), errno);
+            kv->wal_path.c_str(), aiml::rt::last_error());
     } else {
         kv->wal_fd = fd;
         if (!kv_mmap_attach(kv)) {
@@ -2161,7 +2161,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     if (temp_fd < 0) {
         aiml::rt::file_print(stderr,
             "[AionDB] FATAL: kv_checkpoint: cannot create temp '%s' (errno=%d)\n",
-            temp_path.c_str(), errno);
+            temp_path.c_str(), aiml::rt::last_error());
         _exit(1);
     }
     if (!kv_wal_init_header(temp_fd, typed, kv->val_size)) {
@@ -2174,7 +2174,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     if (ftruncate(temp_fd, static_cast<off_t>(KV_MMAP_RESERVE_INITIAL)) != 0) {
         static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         aiml::rt::file_print(stderr,
-            "[AionDB] FATAL: kv_checkpoint: ftruncate(temp) failed (errno=%d)\n", errno);
+            "[AionDB] FATAL: kv_checkpoint: ftruncate(temp) failed (errno=%d)\n", aiml::rt::last_error());
         _exit(1);
     }
     void* const temp_mmap = mmap(nullptr, KV_MMAP_RESERVE_INITIAL,
@@ -2184,7 +2184,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     if (temp_mmap == MAP_FAILED) {
         static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
         aiml::rt::file_print(stderr,
-            "[AionDB] FATAL: kv_checkpoint: mmap(temp) failed (errno=%d)\n", errno);
+            "[AionDB] FATAL: kv_checkpoint: mmap(temp) failed (errno=%d)\n", aiml::rt::last_error());
         _exit(1);
     }
 
@@ -2263,7 +2263,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
         // may not be on disk.
         aiml::rt::file_print(stderr,
             "[AionDB] FATAL: kv_checkpoint: fsync '%s' failed (errno=%d)\n",
-            temp_path.c_str(), errno);
+            temp_path.c_str(), aiml::rt::last_error());
         _exit(1);
     }
 
@@ -2275,7 +2275,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     if (rename(temp_path.c_str(), kv->wal_path.c_str()) != 0) {
         aiml::rt::file_print(stderr,
             "[AionDB] FATAL: kv_checkpoint: rename '%s' → '%s' failed (errno=%d)\n",
-            temp_path.c_str(), kv->wal_path.c_str(), errno);
+            temp_path.c_str(), kv->wal_path.c_str(), aiml::rt::last_error());
         _exit(1);
     }
     // 8. Release the old dump (its offsets point into the file that was just
@@ -3182,7 +3182,7 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     }
     if (ftruncate(vs->wal_fd, 0) != 0 || lseek(vs->wal_fd, 0, SEEK_SET) != 0 ||
         !wal_write_all(vs->wal_fd, all.data(), all.size()) || fsync(vs->wal_fd) != 0) {
-        aiml::rt::file_print(stderr, "[db] vector store: checkpoint failed: %s\n", strerror(errno));
+        aiml::rt::file_print(stderr, "[db] vector store: checkpoint failed: %s\n", strerror(aiml::rt::last_error()));
         return -1;
     }
     return 0;

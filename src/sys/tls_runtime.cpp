@@ -250,12 +250,12 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
             const int32_t flags = ::fcntl(fd, F_GETFL, 0);
             static_cast<void>(::fcntl(fd, F_SETFL, flags | O_NONBLOCK));
             tcp_rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
-            if (tcp_rc != 0 && errno == EINPROGRESS) {
+            if (tcp_rc != 0 && aiml::rt::last_error() == EINPROGRESS) {
                 struct pollfd pfd{ fd, POLLOUT, 0 };
                 const int32_t ready = ::poll(&pfd, 1, per);
                 if (ready > 0) {
                     int32_t err = 0; socklen_t len = sizeof(err);
-                    if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { err = errno; }
+                    if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { err = aiml::rt::last_error(); }
                     tcp_rc = (err == 0) ? 0 : -1;
                 } else {
                     tcp_rc = -1;
