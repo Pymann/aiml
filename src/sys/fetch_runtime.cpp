@@ -13,6 +13,7 @@
 // REST API — any method, "Name: value" header lines, a text body; the body
 // comes back whatever the status, the status from fetch_status().
 #include "fetch_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "string_runtime.h"   // aiml_str_dup — refcounted result
 #include <cstdlib>
@@ -91,7 +92,7 @@ extern "C" char* aiml_fetch_text(const char* url) {
     char* raw = js_fetch_text(url);          // JS-malloc'd
     if (!raw) return aiml_str_dup("");
     char* out = aiml_str_dup(raw);           // refcounted copy for AIML
-    free(raw);
+    aiml::rt::mem_release(raw);
     return out;
 }
 
@@ -129,11 +130,11 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
     char* raw = js_fetch_full(m.c_str(), url, headers ? headers : "", body ? body : "");
     if (!raw) return aiml_str_dup("");
     char* nl = strchr(raw, '\n');
-    if (!nl) { free(raw); return aiml_str_dup(""); }
+    if (!nl) { aiml::rt::mem_release(raw); return aiml_str_dup(""); }
     *nl = '\0';
     g_fetch_status = (int32_t)atoi(raw);
     char* out = aiml_str_dup(nl + 1);
-    free(raw);
+    aiml::rt::mem_release(raw);
     return out;
 }
 

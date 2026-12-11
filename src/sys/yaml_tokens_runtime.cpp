@@ -7,6 +7,7 @@
 // does its pipeline highlighting with it and the client otherwise does not link with
 // `undefined symbol: aiml_yaml_tokens` (measured 2026-10-12).
 #include "yaml_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
 #include <array>
@@ -29,7 +30,7 @@ void tok_push(AimlI32ListRaw* l, int32_t v) {
     if (l == nullptr) { return; }
     if (l->size >= l->capacity) {
         const int32_t cap = l->capacity > 0 ? l->capacity * 2 : 16;
-        int32_t* const nd = static_cast<int32_t*>(realloc(l->data, static_cast<size_t>(cap) * sizeof(int32_t)));
+        int32_t* const nd = static_cast<int32_t*>(aiml::rt::mem_resize(l->data, static_cast<size_t>(cap) * sizeof(int32_t)));
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = cap;
     }

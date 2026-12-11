@@ -20,6 +20,7 @@
  * eviction semantics, native users get the file.
  */
 #include "storage_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 
 #include <string>
 #include <unordered_map>
@@ -96,7 +97,7 @@ extern "C" const char* aiml_storage_get(const char* key) {
     if (!key) return nullptr;
     auto& cache = g_emjs_cache();
     auto it = cache.find(key);
-    if (it != cache.end()) { free(it->second); cache.erase(it); }
+    if (it != cache.end()) { aiml::rt::mem_release(it->second); cache.erase(it); }
     char* p = js_storage_get(key);
     if (!p) return nullptr;
     cache[key] = p;
@@ -107,7 +108,7 @@ extern "C" void aiml_storage_set(const char* key, const char* value) {
     if (!key) return;
     auto& cache = g_emjs_cache();
     auto it = cache.find(key);
-    if (it != cache.end()) { free(it->second); cache.erase(it); }
+    if (it != cache.end()) { aiml::rt::mem_release(it->second); cache.erase(it); }
     js_storage_set(key, value ? value : "");
 }
 
@@ -116,7 +117,7 @@ extern "C" int32_t aiml_storage_delete(const char* key) {
     if (!key) return 0;
     auto& cache = g_emjs_cache();
     auto it = cache.find(key);
-    if (it != cache.end()) { free(it->second); cache.erase(it); }
+    if (it != cache.end()) { aiml::rt::mem_release(it->second); cache.erase(it); }
     int32_t had = js_storage_has(key) ? 1 : 0;
     js_storage_remove(key);
     return had;
@@ -128,14 +129,14 @@ extern "C" int32_t aiml_storage_has(const char* key) {
 
 extern "C" void aiml_storage_clear(void) {
     auto& cache = g_emjs_cache();
-    for (auto& kv : cache) free(kv.second);
+    for (auto& kv : cache) aiml::rt::mem_release(kv.second);
     cache.clear();
     js_storage_clear();
 }
 
 extern "C" const char* aiml_storage_host(void) {
     static char* last = nullptr;
-    if (last) { free(last); last = nullptr; }
+    if (last) { aiml::rt::mem_release(last); last = nullptr; }
     last = js_storage_host();
     return last ? last : "localhost";
 }
@@ -191,7 +192,7 @@ extern "C" const char* aiml_storage_session_get(const char* key) {
     if (!key) return nullptr;
     auto& cache = g_session_cache();
     auto it = cache.find(key);
-    if (it != cache.end()) { free(it->second); cache.erase(it); }
+    if (it != cache.end()) { aiml::rt::mem_release(it->second); cache.erase(it); }
     char* p = js_session_get(key);
     if (!p) return nullptr;
     cache[key] = p;
@@ -207,17 +208,17 @@ extern "C" int32_t aiml_storage_session_delete(const char* key) {
     if (!key) return 0;
     auto& cache = g_session_cache();
     auto it = cache.find(key);
-    if (it != cache.end()) { free(it->second); cache.erase(it); }
+    if (it != cache.end()) { aiml::rt::mem_release(it->second); cache.erase(it); }
     char* p = js_session_get(key);
     int32_t had = p ? 1 : 0;
-    free(p);
+    aiml::rt::mem_release(p);
     js_session_remove(key);
     return had;
 }
 
 extern "C" const char* aiml_storage_hash(void) {
     static char* last = nullptr;
-    if (last) { free(last); last = nullptr; }
+    if (last) { aiml::rt::mem_release(last); last = nullptr; }
     last = js_location_hash();
     return last ? last : "";
 }

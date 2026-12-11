@@ -27,6 +27,7 @@
 // covers backtrace()'s first-call internal allocation).
 
 #include "mem_diff_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include <cstdlib>
 #include <cstdio>
 #include <cstdint>
@@ -276,7 +277,7 @@ extern "C" long long aiml_memdiff_dump(void) {
             for (int32_t i = 0; i < s.n_frames && i < kPrintFrames; ++i) {
                 txt += "        "; txt += syms[i]; txt += "\n";
             }
-            free(syms);
+            aiml::rt::mem_release(syms);
         }
 #else
         // Print the captured textual callstack, one frame per line (already newline-separated),

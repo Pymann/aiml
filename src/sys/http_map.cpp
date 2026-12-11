@@ -9,6 +9,7 @@
 // runtime (explicit source list in exodus-wasm-runtime.json).
 
 #include "http_runtime.h"   // AimlHttpMap + aiml_http_map_* declarations
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
@@ -22,18 +23,18 @@ extern "C" AimlHttpMap* aiml_http_map_new(void) {
     AimlHttpMap* const m = static_cast<AimlHttpMap*>(aiml_xcalloc(1, sizeof(AimlHttpMap)));
     const int32_t init_cap = 8;
     m->capacity = init_cap;
-    m->occupied = static_cast<int8_t*>(calloc(init_cap, 1));
-    m->keys     = static_cast<char**>(calloc(init_cap, sizeof(char*)));
-    m->values   = static_cast<char**>(calloc(init_cap, sizeof(char*)));
+    m->occupied = static_cast<int8_t*>(aiml::rt::mem_alloc_zeroed(init_cap, 1));
+    m->keys     = static_cast<char**>(aiml::rt::mem_alloc_zeroed(init_cap, sizeof(char*)));
+    m->values   = static_cast<char**>(aiml::rt::mem_alloc_zeroed(init_cap, sizeof(char*)));
     return m;
 }
 
 namespace {
 static void map_grow(AimlHttpMap* m) {
     const int32_t new_cap = m->capacity * 2;
-    m->occupied = static_cast<int8_t*>(realloc(m->occupied, new_cap));
-    m->keys     = static_cast<char**>(realloc(m->keys, new_cap * sizeof(char*)));
-    m->values   = static_cast<char**>(realloc(m->values, new_cap * sizeof(char*)));
+    m->occupied = static_cast<int8_t*>(aiml::rt::mem_resize(m->occupied, new_cap));
+    m->keys     = static_cast<char**>(aiml::rt::mem_resize(m->keys, new_cap * sizeof(char*)));
+    m->values   = static_cast<char**>(aiml::rt::mem_resize(m->values, new_cap * sizeof(char*)));
     memset(&m->occupied[m->capacity], 0, new_cap - m->capacity);
     m->capacity = new_cap;
 }
@@ -44,7 +45,7 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
     // Update existing
     for (int32_t i = 0; i < m->capacity; ++i) {
         if (m->occupied[i] != 0 && m->keys[i] != nullptr && strcmp(m->keys[i], key) == 0) {
-            free(m->values[i]);
+            aiml::rt::mem_release(m->values[i]);
             m->values[i] = map_strdup(val);
             return;
         }
@@ -79,7 +80,7 @@ extern "C" int32_t aiml_http_map_len(const AimlHttpMap* m) {
 extern "C" void aiml_http_map_free(AimlHttpMap* m) {
     if (m == nullptr) { return; }
     for (int32_t i = 0; i < m->capacity; ++i) {
-        if (m->occupied[i] != 0) { free(m->keys[i]); free(m->values[i]); }
+        if (m->occupied[i] != 0) { aiml::rt::mem_release(m->keys[i]); aiml::rt::mem_release(m->values[i]); }
     }
-    free(m->occupied); free(m->keys); free(m->values); free(m);
+    aiml::rt::mem_release(m->occupied); aiml::rt::mem_release(m->keys); aiml::rt::mem_release(m->values); aiml::rt::mem_release(m);
 }

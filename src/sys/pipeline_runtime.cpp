@@ -12,6 +12,7 @@
 //     (use_arg, F62-86) — otherwise one loses reuse across the
 //     axes that are not used.
 #include "pipeline_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 #include "../../logger.h"
 #include "../../exec_impl.h"
@@ -765,7 +766,7 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
     for (const auto& one : it->second) {
         if (list->size >= list->capacity) {
             const int32_t cap = list->capacity > 0 ? list->capacity * 2 : 8;
-            void** const nd = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(cap) * sizeof(void*)));
+            void** const nd = static_cast<void**>(aiml::rt::mem_resize(list->data, static_cast<size_t>(cap) * sizeof(void*)));
             if (nd == nullptr) { break; }
             list->data = nd;
             list->capacity = cap;

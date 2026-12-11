@@ -5,6 +5,7 @@
 // strict about the alphabet and lenient about padding and whitespace (line
 // breaks are common in PEM bodies and SAML POST values).
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "identity_runtime.h"
 
 #include <cstdlib>
@@ -105,10 +106,10 @@ extern "C" char* aiml_b64_encode_str(const char* s, int32_t url) {
 extern "C" void* aiml_b64_decode_buf(const char* s, int32_t url) {
     std::string bytes;
     if (!decode(s, url != 0, bytes)) { bytes.clear(); }
-    BufHeader* const b = static_cast<BufHeader*>(calloc(1, sizeof(BufHeader)));
+    BufHeader* const b = static_cast<BufHeader*>(aiml::rt::mem_alloc_zeroed(1, sizeof(BufHeader)));
     if (b == nullptr) { return nullptr; }
-    b->data = static_cast<char*>(malloc(bytes.size() + 1));
-    if (b->data == nullptr) { free(b); return nullptr; }
+    b->data = static_cast<char*>(aiml::rt::mem_alloc(bytes.size() + 1));
+    if (b->data == nullptr) { aiml::rt::mem_release(b); return nullptr; }
     if (!bytes.empty()) { memcpy(b->data, bytes.data(), bytes.size()); }
     b->data[bytes.size()] = '\0';
     b->wIdx = static_cast<int32_t>(bytes.size()); b->cap = b->wIdx; b->size = b->cap;

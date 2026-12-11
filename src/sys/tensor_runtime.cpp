@@ -4,6 +4,7 @@
 // Schicht 3: Autograd (Compute-Graph + Backward) — added in Chunk 2
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "db_runtime.h"
 #include "tensor_runtime.h"
 #include <cblas.h>
@@ -207,7 +208,7 @@ struct AimlStructPool {
     AimlStructPool(AimlStructPool&&) = delete;
     AimlStructPool& operator=(AimlStructPool&&) = delete;
     std::vector<AimlTensor*> pool;
-    ~AimlStructPool() { for (auto* p : pool) { free(p); } pool.clear(); }
+    ~AimlStructPool() { for (auto* p : pool) { aiml::rt::mem_release(p); } pool.clear(); }
 };
 static thread_local AimlStructPool g_struct_pool_holder;
 
@@ -219,7 +220,7 @@ static AimlTensor* struct_alloc() {
         g_struct_pool.pop_back();
         ret_val = t;
     } else {
-        ret_val = static_cast<AimlTensor*>(malloc(sizeof(AimlTensor)));
+        ret_val = static_cast<AimlTensor*>(aiml::rt::mem_alloc(sizeof(AimlTensor)));
     }
     return ret_val;
 }
@@ -230,7 +231,7 @@ static void struct_free(AimlTensor* t) {
     if (static_cast<int>(g_struct_pool.size()) < STRUCT_POOL_MAX) {
         g_struct_pool.push_back(t);
     } else {
-        free(t);
+        aiml::rt::mem_release(t);
     }
 }
 }  // namespace
@@ -263,14 +264,14 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
     if (t == nullptr) { fprintf(stderr, "[AIML] FATAL: alloc_tensor: struct alloc failed\n"); return nullptr; }
     t->keep = 0;               // spec/50 §14.1: opt-in, set by tensor.keep
     t->ndim = ndim;
-    t->shape = static_cast<int*>(malloc(ndim * sizeof(int)));
+    t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
     memcpy(t->shape, shape, ndim * sizeof(int));
     t->size = compute_size(shape, ndim);
     if (t->size <= 0) {
         fprintf(stderr, "[AIML] FATAL: alloc_tensor: invalid size %d (shape=[", t->size);
         for (int32_t i = 0; i < ndim; i++) { fprintf(stderr, "%s%d", i != 0?",":"", shape[i]); }
         fprintf(stderr, "])\n");
-        free(t->shape);
+        aiml::rt::mem_release(t->shape);
         struct_free(t);
         return nullptr;
     }
@@ -285,16 +286,16 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
     } else {
         // Persistent tensor or arena full: use malloc
         if (zero) {
-            t->data = static_cast<float*>(calloc(n, sizeof(float)));
+            t->data = static_cast<float*>(aiml::rt::mem_alloc_zeroed(n, sizeof(float)));
         }
         else {
-            t->data = static_cast<float*>(malloc(n * sizeof(float)));
+            t->data = static_cast<float*>(aiml::rt::mem_alloc(n * sizeof(float)));
         }
         t->owns_data = 1;
         if (t->data == nullptr) {
             fprintf(stderr, "[AIML] FATAL: alloc_tensor: malloc failed for %d floats (%zu bytes)\n",
                     t->size, static_cast<size_t>(t->size) * sizeof(float));
-            free(t->shape);
+            aiml::rt::mem_release(t->shape);
             struct_free(t);
             return nullptr;
         }
@@ -347,7 +348,7 @@ static void record_node(OpType op, AimlTensor* out, AimlTensor* a, AimlTensor* b
 
 static void ensure_grad(AimlTensor* t) {
     if (t->grad == nullptr) {
-        t->grad = static_cast<float*>(calloc(t->size, sizeof(float)));
+        t->grad = static_cast<float*>(aiml::rt::mem_alloc_zeroed(t->size, sizeof(float)));
     }
 }
 
@@ -469,12 +470,12 @@ extern "C" void* aiml_tensor_grad_view(void* tv) {
     v->data          = t->data;                              // shared, no memcpy
     v->ndim          = t->ndim;
     v->size          = t->size;
-    v->shape         = static_cast<int*>(malloc(t->ndim * sizeof(int))); // own shape copy
+    v->shape         = static_cast<int*>(aiml::rt::mem_alloc(t->ndim * sizeof(int))); // own shape copy
     memcpy(v->shape, t->shape, t->ndim * sizeof(int));
     v->owns_data     = 0;                                    // do NOT free data
     v->requires_grad = 1;
     v->is_param      = 1;                                    // survives begin_graph
-    v->grad          = static_cast<float*>(calloc(t->size, sizeof(float)));
+    v->grad          = static_cast<float*>(aiml::rt::mem_alloc_zeroed(t->size, sizeof(float)));
     v->grad_node_id  = -1;
     v->alloc_epoch   = g_graph_epoch;
     g_all_tensors.insert(v);
@@ -486,9 +487,9 @@ void aiml_tensor_free(void* tv) {
         auto* const t = static_cast<AimlTensor*>(tv);
         g_all_tensors.erase(t);
         // Arena data is freed in bulk by arena_reset — don't free individually
-        if (t->owns_data != 0 && t->data != nullptr && !arena_owns(t->data)) { free(t->data); }
-        if (t->shape != nullptr) { free(t->shape); }
-        if (t->grad != nullptr && !arena_owns(t->grad)) { free(t->grad); }
+        if (t->owns_data != 0 && t->data != nullptr && !arena_owns(t->data)) { aiml::rt::mem_release(t->data); }
+        if (t->shape != nullptr) { aiml::rt::mem_release(t->shape); }
+        if (t->grad != nullptr && !arena_owns(t->grad)) { aiml::rt::mem_release(t->grad); }
         struct_free(t);
     }
 }
@@ -556,7 +557,7 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
         auto* const t = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
         t->data = src->data;  // shared!
         t->ndim = ndim;
-        t->shape = static_cast<int*>(malloc(ndim * sizeof(int)));
+        t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
         memcpy(t->shape, shape, ndim * sizeof(int));
         t->size = new_size;
         t->requires_grad = src->requires_grad;
@@ -1186,7 +1187,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
                 out->requires_grad = 1;
                 record_node(OpType::OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, total, int_ids);
             } else {
-                free(int_ids);
+                aiml::rt::mem_release(int_ids);
             }
             ret_val = out;
         } else {
@@ -1209,7 +1210,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
                 out->requires_grad = 1;
                 record_node(OpType::OP_EMBEDDING_LOOKUP, out, w, nullptr, 0.0F, seq_len, int_ids);
             } else {
-                free(int_ids);
+                aiml::rt::mem_release(int_ids);
             }
             ret_val = out;
         }
@@ -1260,7 +1261,7 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
             out->requires_grad = 1;
             record_node(OpType::OP_CROSS_ENTROPY, out, logits, nullptr, 0.0F, batch_size, int_targets);
         } else {
-            free(int_targets);
+            aiml::rt::mem_release(int_targets);
         }
         ret_val = out;
     }
@@ -1310,7 +1311,7 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
             out->requires_grad = 1;
             record_node(OpType::OP_WEIGHTED_CROSS_ENTROPY, out, logits, wt, 0.0F, batch_size, int_targets);
         } else {
-            free(int_targets);
+            aiml::rt::mem_release(int_targets);
         }
         ret_val = out;
     }
@@ -1421,7 +1422,7 @@ void* aiml_tensor_grad(void* tv) {
         auto* const g = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
         g->data = t->grad;
         g->ndim = t->ndim;
-        g->shape = static_cast<int*>(malloc(t->ndim * sizeof(int)));
+        g->shape = static_cast<int*>(aiml::rt::mem_alloc(t->ndim * sizeof(int)));
         memcpy(g->shape, t->shape, t->ndim * sizeof(int));
         g->size = t->size;
         g->requires_grad = 0;
@@ -1500,7 +1501,7 @@ void aiml_tensor_begin_graph(void) {
 
     // 5. Free graph metadata (int_data copies).
     for (auto& n : g_graph) {
-        if (n.int_data != nullptr) { free(n.int_data); n.int_data = nullptr; }
+        if (n.int_data != nullptr) { aiml::rt::mem_release(n.int_data); n.int_data = nullptr; }
     }
     g_graph.clear();
 }
@@ -1511,7 +1512,7 @@ void aiml_tensor_begin_graph(void) {
 void aiml_tensor_thread_cleanup(void) {
     // Free g_graph int_data
     for (auto& n : g_graph) {
-        if (n.int_data != nullptr) { free(n.int_data); n.int_data = nullptr; }
+        if (n.int_data != nullptr) { aiml::rt::mem_release(n.int_data); n.int_data = nullptr; }
     }
     g_graph.clear();
     g_pending_free.clear();
@@ -1520,9 +1521,9 @@ void aiml_tensor_thread_cleanup(void) {
     std::vector<AimlTensor*> all(g_all_tensors.begin(), g_all_tensors.end());
     g_all_tensors.clear();
     for (auto* t : all) {
-        if (t->owns_data != 0 && t->data != nullptr && !arena_owns(t->data)) { free(t->data); }
-        if (t->shape != nullptr)                                          { free(t->shape); }
-        if (t->grad != nullptr  && !arena_owns(t->grad))                  { free(t->grad); }
+        if (t->owns_data != 0 && t->data != nullptr && !arena_owns(t->data)) { aiml::rt::mem_release(t->data); }
+        if (t->shape != nullptr)                                          { aiml::rt::mem_release(t->shape); }
+        if (t->grad != nullptr  && !arena_owns(t->grad))                  { aiml::rt::mem_release(t->grad); }
         struct_free(t);
     }
 
@@ -1534,18 +1535,18 @@ void aiml_tensor_thread_cleanup(void) {
     // allocated with malloc, they must be freed explicitly — the vector destructor
     // only destroys the vector, not the pointed-to objects. (The holder's destructor
     // does the same at thread exit; this explicit drain covers thread-reuse resets.)
-    for (auto* t : g_struct_pool_holder.pool) { free(t); }
+    for (auto* t : g_struct_pool_holder.pool) { aiml::rt::mem_release(t); }
     g_struct_pool_holder.pool.clear();
 
     // Free MHA scratch buffers. These are plain float* (no destructor) so they
     // would otherwise be leaked on thread-reuse (glibc re-initialises TLS to nullptr,
     // losing the pointer without freeing the malloc'd block).
-    if (g_mha_Q != nullptr)      { free(g_mha_Q);      g_mha_Q      = nullptr; }
-    if (g_mha_K != nullptr)      { free(g_mha_K);      g_mha_K      = nullptr; }
-    if (g_mha_V != nullptr)      { free(g_mha_V);      g_mha_V      = nullptr; }
-    if (g_mha_scores != nullptr) { free(g_mha_scores); g_mha_scores = nullptr; }
-    if (g_mha_attn != nullptr)   { free(g_mha_attn);   g_mha_attn   = nullptr; }
-    if (g_mha_cat != nullptr)    { free(g_mha_cat);    g_mha_cat    = nullptr; }
+    if (g_mha_Q != nullptr)      { aiml::rt::mem_release(g_mha_Q);      g_mha_Q      = nullptr; }
+    if (g_mha_K != nullptr)      { aiml::rt::mem_release(g_mha_K);      g_mha_K      = nullptr; }
+    if (g_mha_V != nullptr)      { aiml::rt::mem_release(g_mha_V);      g_mha_V      = nullptr; }
+    if (g_mha_scores != nullptr) { aiml::rt::mem_release(g_mha_scores); g_mha_scores = nullptr; }
+    if (g_mha_attn != nullptr)   { aiml::rt::mem_release(g_mha_attn);   g_mha_attn   = nullptr; }
+    if (g_mha_cat != nullptr)    { aiml::rt::mem_release(g_mha_cat);    g_mha_cat    = nullptr; }
     g_mha_max_seq   = 0;
     g_mha_max_embed = 0;
 }
@@ -2359,12 +2360,12 @@ static void mha_ensure_scratch(int32_t seq, int32_t embed) {
     if (!(seq <= g_mha_max_seq && embed <= g_mha_max_embed)) {
         const int32_t S = seq > g_mha_max_seq ? seq : g_mha_max_seq;
         const int32_t E = embed > g_mha_max_embed ? embed : g_mha_max_embed;
-        g_mha_Q = static_cast<float*>(realloc(g_mha_Q, S * E * sizeof(float)));
-        g_mha_K = static_cast<float*>(realloc(g_mha_K, S * E * sizeof(float)));
-        g_mha_V = static_cast<float*>(realloc(g_mha_V, S * E * sizeof(float)));
-        g_mha_scores = static_cast<float*>(realloc(g_mha_scores, S * S * sizeof(float)));
-        g_mha_attn = static_cast<float*>(realloc(g_mha_attn, S * S * sizeof(float)));
-        g_mha_cat = static_cast<float*>(realloc(g_mha_cat, S * E * sizeof(float)));
+        g_mha_Q = static_cast<float*>(aiml::rt::mem_resize(g_mha_Q, S * E * sizeof(float)));
+        g_mha_K = static_cast<float*>(aiml::rt::mem_resize(g_mha_K, S * E * sizeof(float)));
+        g_mha_V = static_cast<float*>(aiml::rt::mem_resize(g_mha_V, S * E * sizeof(float)));
+        g_mha_scores = static_cast<float*>(aiml::rt::mem_resize(g_mha_scores, S * S * sizeof(float)));
+        g_mha_attn = static_cast<float*>(aiml::rt::mem_resize(g_mha_attn, S * S * sizeof(float)));
+        g_mha_cat = static_cast<float*>(aiml::rt::mem_resize(g_mha_cat, S * E * sizeof(float)));
         g_mha_max_seq = S;
         g_mha_max_embed = E;
     }
@@ -2586,7 +2587,7 @@ static void mha_backward_single(
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                     S, E, E, 1.0F, d_V, E, wv->data, E, 1.0F, d_x_row, E);
     }
-    free(d_cat); free(d_Q); free(d_K); free(d_V);
+    aiml::rt::mem_release(d_cat); aiml::rt::mem_release(d_Q); aiml::rt::mem_release(d_K); aiml::rt::mem_release(d_V);
 }
 
 static void backward_fused_mha(GradNode& node) {
@@ -2667,7 +2668,7 @@ void aiml_tensor_fill(void* tv, float32_t val) {
 
 namespace {
 static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len) {
-    char* const s = static_cast<char*>(malloc(static_cast<size_t>(len) * 2 + 1));
+    char* const s = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(len) * 2 + 1));
     char* ret_val = nullptr;
     if (s != nullptr) {
         static const char hex[] = "0123456789abcdef";
@@ -2785,13 +2786,13 @@ void aiml_tensor_save(void* tv, const char* store_name, const char* key) {
     const int32_t header_bytes = (1 + t->ndim) * static_cast<int>(sizeof(int32_t));
     const int32_t data_bytes = t->size * static_cast<int>(sizeof(float));
     const int32_t total = header_bytes + data_bytes;
-    char* const blob = static_cast<char*>(malloc(total));
+    char* const blob = static_cast<char*>(aiml::rt::mem_alloc(total));
     if (blob == nullptr) { return; }
     memcpy(blob, &t->ndim, sizeof(int32_t));
     memcpy(&blob[sizeof(int32_t)], t->shape, t->ndim * sizeof(int32_t));
     memcpy(&blob[header_bytes], t->data, data_bytes);
     aiml_db_kv_set_blob(kv, key, blob, total);
-    free(blob);
+    aiml::rt::mem_release(blob);
 }
 
 void* aiml_tensor_load(const char* store_name, const char* key) {
@@ -2850,14 +2851,14 @@ void* aiml_tensor_bind(const char* store_name, const char* key,
 
     if (existing == nullptr || blob_size < total) {
         // Create new blob: [ndim][shape...][zeroed float data]
-        char* const blob = static_cast<char*>(calloc(1, total));
+        char* const blob = static_cast<char*>(aiml::rt::mem_alloc_zeroed(1, total));
         if (blob == nullptr) { return nullptr; }
         int32_t nd = ndim;
         memcpy(blob, &nd, sizeof(int32_t));
         memcpy(&blob[sizeof(int32_t)], shape, ndim * sizeof(int32_t));
         // float data is already zeroed by calloc
         aiml_db_kv_set_blob(kv, key, blob, total);
-        free(blob);
+        aiml::rt::mem_release(blob);
         // Re-fetch to get stable pointer into DB storage
         existing = aiml_db_kv_get_blob(kv, key, &blob_size);
         if (existing == nullptr) { return nullptr; }
@@ -2867,7 +2868,7 @@ void* aiml_tensor_bind(const char* store_name, const char* key,
     auto* const t = struct_alloc();
     if (t == nullptr) { return nullptr; }
     t->ndim = ndim;
-    t->shape = static_cast<int*>(malloc(ndim * sizeof(int)));
+    t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
     memcpy(t->shape, shape, ndim * sizeof(int));
     t->size = size;
     // Point data directly into DB blob (after header)

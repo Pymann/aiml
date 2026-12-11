@@ -20,6 +20,7 @@
 //     ECDSA).  SHA-1 and XSLT are rejected.
 //   * Encrypted assertions are not supported and rejected explicitly.
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "identity_runtime.h"
 
@@ -105,8 +106,8 @@ void* to_handle(const Result& r) {
         if (n == 0) {
             ret_val = handle;
         } else {
-            m->keys = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
-            m->values = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
+            m->keys = static_cast<char**>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(n), sizeof(char*)));
+            m->values = static_cast<char**>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(n), sizeof(char*)));
             m->occupied = nullptr;
             m->capacity = n;
             if (m->keys == nullptr || m->values == nullptr) {

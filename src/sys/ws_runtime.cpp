@@ -1,4 +1,5 @@
 #include "db_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ws_runtime.h"
 #include "string_runtime.h"
 #include "checked_alloc.h"
@@ -35,10 +36,10 @@ struct AimlWs {
 };
 
 static void rx_push(AimlWs* ws, const void* data, int32_t len) {
-    auto* n = (WsRxNode*)malloc(sizeof(WsRxNode));
+    auto* n = (WsRxNode*)aiml::rt::mem_alloc(sizeof(WsRxNode));
     if (!n) return;
-    n->data = (uint8_t*)malloc((size_t)len);
-    if (!n->data) { free(n); return; }
+    n->data = (uint8_t*)aiml::rt::mem_alloc((size_t)len);
+    if (!n->data) { aiml::rt::mem_release(n); return; }
     memcpy(n->data, data, (size_t)len);
     n->len  = len;
     n->next = nullptr;
@@ -90,7 +91,7 @@ static AimlWs* ws_connect_url(const char* url, int32_t timeout_ms = 10000) {
             fprintf(stderr, "[ws] emscripten_websocket_new(%s) failed: %d\n", url, (int)s);
             ret_val = nullptr;
         } else {
-            auto* ws = (AimlWs*)calloc(1, sizeof(AimlWs));
+            auto* ws = (AimlWs*)aiml::rt::mem_alloc_zeroed(1, sizeof(AimlWs));
             ws->sock = s;
             emscripten_websocket_set_onopen_callback(s, ws, ws_on_open);
             emscripten_websocket_set_onmessage_callback(s, ws, ws_on_message);
@@ -103,7 +104,7 @@ static AimlWs* ws_connect_url(const char* url, int32_t timeout_ms = 10000) {
                     fprintf(stderr, "[ws] connect to %s timed out after %d ms\n", url, (int)timeout_ms);
                     emscripten_websocket_close(s, 1000, "connect-timeout");
                     emscripten_websocket_delete(s);
-                    free(ws);
+                    aiml::rt::mem_release(ws);
                     ret_val = nullptr;
                     ret_found = true;
                     break;
@@ -114,7 +115,7 @@ static AimlWs* ws_connect_url(const char* url, int32_t timeout_ms = 10000) {
                 if (ws->is_closed) {
                     emscripten_websocket_close(s, 1000, "open-failed");
                     emscripten_websocket_delete(s);
-                    free(ws);
+                    aiml::rt::mem_release(ws);
                     ret_val = nullptr;
                 } else {
                     ret_val = ws;
@@ -192,8 +193,8 @@ char* aiml_ws_recv(void* h) {
     if (!n) return nullptr;
     char* out = aiml_str_alloc((size_t)n->len);
     memcpy(out, n->data, (size_t)n->len);
-    free(n->data);
-    free(n);
+    aiml::rt::mem_release(n->data);
+    aiml::rt::mem_release(n);
     return out;
 }
 
@@ -210,11 +211,11 @@ void* aiml_ws_recv_raw(void* h, int32_t* out_len) {
             if (out_len) *out_len = 0;
             ret_val = nullptr;
         } else {
-            void* p = malloc((size_t)n->len);
+            void* p = aiml::rt::mem_alloc((size_t)n->len);
             memcpy(p, n->data, (size_t)n->len);
             if (out_len) *out_len = n->len;
-            free(n->data);
-            free(n);
+            aiml::rt::mem_release(n->data);
+            aiml::rt::mem_release(n);
             ret_val = p;
         }
     }
@@ -233,7 +234,7 @@ int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
     int32_t n = len, rc = len;
     if (n > dst->cap) { n = dst->cap; rc = -2; }
     memcpy(dst->data, payload, (size_t)n);
-    free(payload);
+    aiml::rt::mem_release(payload);
     dst->size = n; dst->wIdx = n; dst->rIdx = 0;
     return rc;
 }
@@ -252,7 +253,7 @@ int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     int32_t n = len, rc = len;
     if (pos + n > dst->cap) { n = dst->cap - pos; rc = -2; }
     if (n > 0) memcpy(dst->data + pos, payload, (size_t)n);
-    free(payload);
+    aiml::rt::mem_release(payload);
     dst->wIdx = pos + n;
     dst->size = dst->wIdx;
     return rc;
@@ -272,8 +273,8 @@ int aiml_ws_close(void* h) {
     auto* ws = static_cast<AimlWs*>(h);
     emscripten_websocket_close(ws->sock, 1000, "client-close");
     emscripten_websocket_delete(ws->sock);
-    while (WsRxNode* n = rx_pop(ws)) { free(n->data); free(n); }
-    free(ws);
+    while (WsRxNode* n = rx_pop(ws)) { aiml::rt::mem_release(n->data); aiml::rt::mem_release(n); }
+    aiml::rt::mem_release(ws);
     return 0;
 }
 
@@ -432,7 +433,7 @@ static void ws_accept_key(const char* client_key, char out[29]) {
     memcpy(&cat[klen], WS_GUID, glen);
     uint8_t hash[20]{};
     sha1(cat, klen + glen, hash);
-    free(cat);
+    aiml::rt::mem_release(cat);
     b64_encode(hash, 20, out);
 }
 
@@ -557,7 +558,7 @@ static char* read_http_head(AimlWs* ws) {
     int32_t pos = 0;
     while (pos < 8192) {
         char c{};
-        if (ws_read_n(ws, &c, 1) < 0) { free(buf); return nullptr; }
+        if (ws_read_n(ws, &c, 1) < 0) { aiml::rt::mem_release(buf); return nullptr; }
         buf[pos] = c; ++pos;
         if (pos >= 4 && buf[pos-4]=='\r' && buf[pos-3]=='\n'
                      && buf[pos-2]=='\r' && buf[pos-1]=='\n') {
@@ -565,7 +566,7 @@ static char* read_http_head(AimlWs* ws) {
             return buf;
         }
     }
-    free(buf);
+    aiml::rt::mem_release(buf);
     return nullptr;
 }
 
@@ -642,7 +643,7 @@ static int32_t ws_client_handshake(AimlWs* ws, const char* host, int32_t port, c
     ws_set_rcv_timeout(ws->fd, 0);   /* back to blocking for normal traffic */
     if (resp == nullptr) { return -1; }
     const bool ok = strncmp(resp, "HTTP/1.1 101", 12) == 0;
-    free(resp);
+    aiml::rt::mem_release(resp);
     return ok ? 0 : -1;
 }
 
@@ -718,7 +719,7 @@ static int32_t hs_step(WsHs* h) {
         if (key == nullptr) { return -1; }
         char accept[29]{};
         ws_accept_key(key, accept);
-        free(key);
+        aiml::rt::mem_release(key);
         h->out = std::string("HTTP/1.1 101 Switching Protocols\r\n"
                              "Upgrade: websocket\r\n"
                              "Connection: Upgrade\r\n"
@@ -938,11 +939,11 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
         if (ws_read_n(ws, mk, 4) < 0) { return nullptr; }
     }
 
-    char* const payload = static_cast<char*>(malloc(plen + 1));
+    char* const payload = static_cast<char*>(aiml::rt::mem_alloc(plen + 1));
     if (payload == nullptr) { return nullptr; }
 
     if (plen > 0 && ws_read_n(ws, payload, static_cast<int>(plen)) < 0) {
-        free(payload); return nullptr;
+        aiml::rt::mem_release(payload); return nullptr;
     }
 
     if (masked) {
@@ -1291,19 +1292,19 @@ extern "C" char* aiml_ws_recv(void* p) {
             case 0x2: {  // binary — refcounted AIML string, like the wasm path
                 char* const out = aiml_str_alloc(len);
                 memcpy(out, payload, len);
-                free(payload);
+                aiml::rt::mem_release(payload);
                 return out;
             }
             case 0x8:  // close — echo close frame, return null
                 static_cast<void>(ws_send_frame(ws, 0x8, "", 0, ws->is_client_side));
-                free(payload); return nullptr;
+                aiml::rt::mem_release(payload); return nullptr;
             case 0x9:  // ping → auto-pong
                 static_cast<void>(ws_send_frame(ws, 0xA, payload, len, ws->is_client_side));
-                free(payload); continue;
+                aiml::rt::mem_release(payload); continue;
             case 0xA:  // pong — discard
-                free(payload); continue;
+                aiml::rt::mem_release(payload); continue;
             default:
-                free(payload); return nullptr;
+                aiml::rt::mem_release(payload); return nullptr;
         }
     }
 }
@@ -1333,15 +1334,15 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
             case 0x8:  // close
                 static_cast<void>(ws_send_frame(ws, 0x8, "", 0, ws->is_client_side));
                 ws_err(ws, "peer sent close", 0);
-                free(payload); return nullptr;
+                aiml::rt::mem_release(payload); return nullptr;
             case 0x9:  // ping → auto-pong
                 static_cast<void>(ws_send_frame(ws, 0xA, payload, len, ws->is_client_side));
-                free(payload); continue;
+                aiml::rt::mem_release(payload); continue;
             case 0xA:  // pong — discard
-                free(payload); continue;
+                aiml::rt::mem_release(payload); continue;
             default:
                 ws_err(ws, "unknown websocket opcode", 0);
-                free(payload); return nullptr;
+                aiml::rt::mem_release(payload); return nullptr;
         }
     }
 }
@@ -1364,7 +1365,7 @@ extern "C" int32_t aiml_ws_recv_binary(void* conn, void* dst_buf) {
     int32_t rc = len;
     if (n > dst->cap) { n = dst->cap; rc = -2; }
     memcpy(dst->data, payload, static_cast<size_t>(n));
-    free(payload);
+    aiml::rt::mem_release(payload);
     dst->size = n; dst->wIdx = n; dst->rIdx = 0;
     return rc;
 }
@@ -1387,7 +1388,7 @@ extern "C" int32_t aiml_ws_recv_append(void* conn, void* dst_buf) {
     int32_t rc = len;
     if (pos + n > dst->cap) { n = dst->cap - pos; rc = -2; }
     if (n > 0) { memcpy(&dst->data[pos], payload, static_cast<size_t>(n)); }
-    free(payload);
+    aiml::rt::mem_release(payload);
     dst->wIdx = pos + n;
     dst->size = dst->wIdx;
     return rc;

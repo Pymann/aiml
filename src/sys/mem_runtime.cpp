@@ -1,4 +1,5 @@
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "mem_runtime.h"
 #include "http_runtime.h"  // AimlHttpMap + aiml_http_map_new/put (map<K:V> layout shim)
 #include <cstdio>
@@ -38,8 +39,8 @@ void* aiml_sys_env(void) {
     int32_t n = 0;
     for (char** e = environ; *e != nullptr; ++e) { ++n; }
     if (n == 0) { return handle; }
-    m->keys     = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
-    m->values   = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
+    m->keys     = static_cast<char**>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(n), sizeof(char*)));
+    m->values   = static_cast<char**>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(n), sizeof(char*)));
     m->occupied = nullptr;                       // dense store; occ bitmap is vestigial
     m->capacity = n;
     if (m->keys == nullptr || m->values == nullptr) { m->size = 0; return handle; }

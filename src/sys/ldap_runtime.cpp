@@ -12,6 +12,7 @@
 //   * search filters and DNs built from user input must go through
 //     escape_filter / escape_dn (RFC 4515 / RFC 4514).
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "identity_runtime.h"
 
 #define LDAP_DEPRECATED 0
@@ -37,7 +38,7 @@ bool push_managed(void* list_ptr, char* s) {
     if (list == nullptr || s == nullptr) { return false; }
     if (list->size >= list->capacity) {
         const int32_t newCap = list->capacity > 0 ? list->capacity * 2 : 8;
-        void** const nd = static_cast<void**>(realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
+        void** const nd = static_cast<void**>(aiml::rt::mem_resize(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
         if (nd == nullptr) { return false; }
         list->data = nd;
         list->capacity = newCap;

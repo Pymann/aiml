@@ -20,6 +20,7 @@
 #endif
 
 #include "unaligned_load.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "float_types.h"
 #include "vocab_runtime.h"
@@ -4978,7 +4979,7 @@ void aiml_cascade_persist_row(void* outer_ptr, int32_t bound_index,
     const int32_t need = 1 + n_values;
     if (need > inner->capacity) {
         const int32_t newcap = need < 4 ? 4 : need;
-        void* const nd = realloc(inner->data, static_cast<size_t>(newcap) * sizeof(int32_t));
+        void* const nd = aiml::rt::mem_resize(inner->data, static_cast<size_t>(newcap) * sizeof(int32_t));
         if (nd == nullptr) { return; }
         inner->data     = nd;
         inner->capacity = newcap;
@@ -5438,7 +5439,7 @@ struct AimlI32ListRaw { int32_t size; int32_t capacity; int32_t* data; };
 static void aiml_i32list_push(AimlI32ListRaw* l, int32_t v) {
     if (l->size >= l->capacity) {
         const int32_t newCap = l->capacity > 0 ? l->capacity * 2 : 4;
-        int32_t* const nd = static_cast<int32_t*>(std::realloc(l->data, static_cast<size_t>(newCap) * sizeof(int32_t)));
+        int32_t* const nd = static_cast<int32_t*>(aiml::rt::mem_resize(l->data, static_cast<size_t>(newCap) * sizeof(int32_t)));
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = newCap;
     }
@@ -5646,7 +5647,7 @@ struct AimlStrListRaw { int32_t size; int32_t capacity; void** data; };
 static void casc_strlist_push(AimlStrListRaw* l, const std::string& s) {
     if (l->size >= l->capacity) {
         const int32_t nc = l->capacity > 0 ? l->capacity * 2 : 8;
-        void** const nd = static_cast<void**>(std::realloc(l->data, static_cast<size_t>(nc) * sizeof(void*)));
+        void** const nd = static_cast<void**>(aiml::rt::mem_resize(l->data, static_cast<size_t>(nc) * sizeof(void*)));
         if (nd == nullptr) { return; }
         l->data = nd; l->capacity = nc;
     }

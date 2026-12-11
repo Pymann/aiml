@@ -5,6 +5,7 @@
 // not earlier: with the compiler its engines die, and with them
 // all addresses from this context point into nothing.
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ctx_runtime.h"
 #include "../../compiler.h"
 #include "../core/context.h"
@@ -65,7 +66,7 @@ static void list_push(AimlListRaw* list, const std::string& text) {
     if (list->size >= list->capacity) {
         const int32_t newCap = list->capacity > 0 ? list->capacity * 2 : 8;
         void** const grown = static_cast<void**>(
-            std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
+            aiml::rt::mem_resize(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
         if (grown == nullptr) { return; }
         list->data     = grown;
         list->capacity = newCap;
