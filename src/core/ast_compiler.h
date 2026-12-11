@@ -188,6 +188,13 @@ private:
     // scalar literals, and variable/field references. `at`, operators and empty/ambiguous
     // literals are deliberately left to `decl`.
     std::string inferLetType(Expr* e);
+    // spec/03a `let`: fill in the inferred typeName of every `let` decl in a function body
+    // BEFORE the ownership plan is built (buildOwnershipPlan runs before body codegen, and a
+    // type-less decl is classified as a non-owner → its scope-drop is gated off → leak). Only
+    // the syntactically-decidable cases resolve here (new/literal/free-call/copy-clone); a let
+    // whose type depends on a not-yet-declared local stays empty and is inferred in visitDeclStmt
+    // (those are non-owning values in practice, so the plan missing them is harmless).
+    void inferLetTypesInBlock(BlockStmt* block);
     IRValue* visitListLiteralValue(BufferLiteralExpr* lit);
     // spec/13 §6: a numeric argument converted to its parameter's type (integer resize,
     // integer→float, float↔float).  A real for an integer parameter is a compile error
