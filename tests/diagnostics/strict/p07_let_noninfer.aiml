@@ -1,0 +1,9 @@
+# SPEC: 03a_let
+# EXPECT: cannot infer a type for let binding
+# `null` carries no type, so `let` cannot infer one; spec/03a §3 points the user at `decl`.
+- def:
+    name: main
+    return: i32
+    body:
+      - let: [x, null]              # <<HERE
+      - return: 0

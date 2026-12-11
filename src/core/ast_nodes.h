@@ -187,6 +187,11 @@ public:
     std::string typeName;
     std::unique_ptr<Expr> initialValue;
     bool is_const = false;
+    // spec/03a `let`: this decl came from a `let: [name, init]` — immutable (is_const)
+    // and its typeName is left empty for the compiler to infer from the initializer
+    // (visitDeclStmt, inferLetType). Carried so inference and diagnostics can tell a
+    // type-less let from a malformed decl.
+    bool is_let = false;
     // spec/21 §6.2 F21-S1: declared anchor of a callback — no
     // globals warning, instead the check from F21-S2.
     bool is_singleton = false;

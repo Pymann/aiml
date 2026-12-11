@@ -8645,6 +8645,55 @@ std::string Compiler::declaredTypeOfExpr(Expr* e) {
     return curType;
 }
 
+// spec/03a `let`: infer the static type of a let initializer. "" = cannot decide; the
+// caller then errors and points the user at `decl: [name, type, value]`. No IR is emitted.
+std::string Compiler::inferLetType(Expr* e) {
+    if (e == nullptr) { return ""; }
+    // { new: T } → ptr<T> (scope-owned, like decl: [h, ptr<T>, { new: T }]).
+    if (auto* const ne = dynamic_cast<NewExpr*>(e); ne != nullptr) {
+        return ctx.classes.count(ne->typeName) != 0 ? ("ptr<" + ne->typeName + ">") : std::string();
+    }
+    // An interpolated string `"... ${x} ..."` is a string.
+    if (dynamic_cast<StringInterpolationExpr*>(e) != nullptr) { return "string"; }
+    // Scalar literal. A typed literal carries its own type; an untyped numeric/bool literal
+    // (parseScalarExpr tags these "unknown") is classified from its text per spec/03a §3:
+    // true/false→bool, a dot or exponent→f64, otherwise an integer→i32. `null` stays
+    // unresolved on purpose — the user writes decl for that.
+    if (auto* const lit = dynamic_cast<LiteralExpr*>(e); lit != nullptr) {
+        if (lit->type == "i32" || lit->type == "i64" || lit->type == "f32" || lit->type == "f64"
+            || lit->type == "bool" || lit->type == "string") {
+            return lit->type;
+        }
+        if (lit->type == "unknown") {
+            const std::string& v = lit->value;
+            if (v == "true" || v == "false") { return "bool"; }
+            if (v.find('.') != std::string::npos || v.find('e') != std::string::npos
+                || v.find('E') != std::string::npos) { return "f64"; }
+            return "i32";
+        }
+        return "";
+    }
+    // Call / method: the declared return type (free fn, recv.method and <.method all go
+    // through resolveCallSignature). { copy|clone: x } carry the type of their operand.
+    if (auto* const ce = dynamic_cast<CallExpr*>(e); ce != nullptr) {
+        if (ce->functionName == "sys.copy" || ce->functionName == "sys.clone") {
+            return ce->args.empty() ? std::string() : inferLetType(ce->args[0].get());
+        }
+        const ResolvedCallSignature sig = resolveCallSignature(ce->functionName);
+        if (sig.valid && !sig.returnType.empty() && sig.returnType != "void") {
+            return sig.returnType;
+        }
+        return "";
+    }
+    // Variable or dotted field reference → its declared type (the §4 container-alias guard
+    // in visitDeclStmt runs before this, so a bare container name never reaches here).
+    if (dynamic_cast<VariableExpr*>(e) != nullptr) {
+        return declaredTypeOfExpr(e);
+    }
+    // `at`, operators and everything else: left to `decl` in this version.
+    return "";
+}
+
 // buildInterfaceUpcast — emit fat-pointer struct {obj_ptr, vtable_ptr} for
 // passing a `ptr<ConcreteClass>` into a slot that expects `ptr<Interface>`.
 //

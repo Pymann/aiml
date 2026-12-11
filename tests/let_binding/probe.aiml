@@ -1,0 +1,39 @@
+# spec/03a `let` — positive: type inference from the initializer, binding immutability
+# (the object is still mutable), and ptr<T> scope ownership (no free). Run by
+# tests/let_binding/run.sh, which interprets this directly.
+
+- def:
+    name: triple
+    args: [[x, i32]]
+    return: i32
+    body:
+      - return: { "*": [x, 3] }
+
+- class:
+    name: Counter
+    members:
+      - [n, i32, 0]
+    methods:
+      - def:
+          name: bump
+          args: [[by, i32]]
+          return: i32
+          body:
+            - set: [<.n, { "+": [<.n, by] }]
+            - return: <.n
+
+- def:
+    name: main
+    return: i32
+    body:
+      - let: [c, { new: Counter }]            # ptr<Counter>: scope-owned, no free needed
+      - let: [n0, 5]                           # i32 from an integer literal
+      - let: [got, { call: [triple, n0] }]     # i32 from a free call's return type
+      - let: [flag, true]                      # bool from a literal (compile-time only)
+      - let: [msg, "n0=${n0}"]                 # string from interpolation
+      - call: [c.bump, got]                     # mutate the object through a let-bound ptr (allowed)
+      - let: [total, { call: [c.bump, 1] }]     # i32 from a method's return type
+      - print: ["got=${got}"]
+      - print: ["total=${total}"]
+      - print: ["msg=${msg}"]
+      - return: 0

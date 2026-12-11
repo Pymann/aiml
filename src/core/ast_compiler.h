@@ -182,6 +182,12 @@ private:
     // Declared type of an expression WITHOUT emitting IR (variable, dotted
     // member access incl. classgroup instances, `{new: C}`).  "" = unresolvable.
     std::string declaredTypeOfExpr(Expr* e);
+    // spec/03a `let`: the inferred static type of a let initializer, "" when it cannot be
+    // decided (then the caller errors and points at `decl`). Handles `{new:T}`→ptr<T>,
+    // calls/methods (resolveCallSignature return type), `{copy|clone: x}` (type of x),
+    // scalar literals, and variable/field references. `at`, operators and empty/ambiguous
+    // literals are deliberately left to `decl`.
+    std::string inferLetType(Expr* e);
     IRValue* visitListLiteralValue(BufferLiteralExpr* lit);
     // spec/13 §6: a numeric argument converted to its parameter's type (integer resize,
     // integer→float, float↔float).  A real for an integer parameter is a compile error
