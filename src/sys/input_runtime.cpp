@@ -1313,6 +1313,12 @@ struct BrowserInputState {
     uint8_t curr_keys[AIML_MAX_KEYS];  // per-frame snapshot (spec/44), indexed by name_to_slot
     uint8_t prev_keys[AIML_MAX_KEYS];
     uint8_t raw_keys[AIML_MAX_KEYS];        // live state, written by the DOM handlers
+    /* A touch/mouse press the frame loop has not processed yet.  Set by the
+     * press handlers, cleared in aiml_input_update.  The release handler only
+     * raises the soft keyboard once the press was processed, i.e. once the
+     * prefab runtime has applied the focus change it causes (see
+     * bin_kbd_raise_in_gesture). */
+    bool    kbd_press_unseen;
     uint8_t pend_kpress[AIML_MAX_KEYS];     // edges since the last snapshot
     uint8_t pend_krelease[AIML_MAX_KEYS];
     uint8_t frame_kpress[AIML_MAX_KEYS];    // edges visible this frame
@@ -1372,6 +1378,51 @@ static inline int dom_btn_to_aiml(int dom_btn) {
     }
 }
 
+/* ── iOS soft keyboard: focus inside the user gesture ────────────────────────
+ * iOS Safari (and every browser on iOS/iPadOS, they all use WebKit) shows the
+ * on-screen keyboard ONLY when an <input> is focused synchronously inside a
+ * user gesture (touchend / mouseup / click).  The prefab runtime decides the
+ * focus in the frame loop (requestAnimationFrame) and calls aiml_web_kbd_open
+ * from there — outside any gesture.  Android accepts that, iOS silently
+ * ignores the focus(): the text_input looks focused on the canvas, but no
+ * keyboard appears and no character ever arrives, so on an iPhone/iPad the
+ * inputs could not be used at all.
+ *
+ * Fix: the press (touchstart) is handled by the frame loop, which applies the
+ * focus change; the release (touchend) still runs inside the gesture, and
+ * there we ask the prefab runtime whether a text_input now has focus and, if
+ * so, focus the hidden DOM field right away.  The later call from the frame
+ * loop finds the field already focused and is a no-op. */
+extern "C" void    aiml_web_kbd_open(int is_secret, int is_numeric, int is_email);
+extern "C" int32_t aiml_prefab_focused_text_input_kind(void);   /* prefab_runtime.cpp */
+
+/* Tells aiml_web_kbd_open that the call runs inside a user gesture.  Then it
+ * focuses even a field that is already the activeElement anew (blur+focus):
+ * WebKit may have accepted the earlier focus() from the frame loop without
+ * showing the keyboard, and only a focus inside the gesture brings it up. */
+EM_JS(void, aiml_web_kbd_gesture_mark, (int on), {
+    Module.__aimlKbdInGesture = !!on;
+});
+
+/* macOS / iOS: the shortcut modifier is Cmd (metaKey), not Ctrl.  Cmd is
+ * reported as Ctrl to the aiml side there, so Cmd+C/X/V/A work in
+ * text_inputs like Ctrl+… elsewhere.  Set once in aiml_input_init. */
+static bool g_bin_is_apple = false;
+
+static void bin_kbd_raise_in_gesture(void) {
+    if (!g_b || g_b->kbd_press_unseen) return;   /* focus for this press not decided yet */
+    const int32_t kind = aiml_prefab_focused_text_input_kind();
+    if (kind <= 0) return;
+    /* Only Apple needs the forced re-focus; Android shows the keyboard from
+     * the frame loop already, a blur+focus there would only make it flicker. */
+    if (g_bin_is_apple) aiml_web_kbd_gesture_mark(1);
+    aiml_web_kbd_open(kind == 2 ? 1 : 0, 0, 0);
+    if (g_bin_is_apple) aiml_web_kbd_gesture_mark(0);
+}
+static inline bool bin_cmd_held(const EmscriptenKeyboardEvent* e) {
+    return e->ctrlKey || (g_bin_is_apple && e->metaKey);
+}
+
 static EM_BOOL bin_mousemove(int /*type*/, const EmscriptenMouseEvent* e, void* /*ud*/) {
     if (!g_b) return EM_FALSE;
     double mx, my; bin_event_xy(e->clientX, e->clientY, &mx, &my);
@@ -1398,6 +1449,7 @@ static EM_BOOL bin_mousedown(int /*type*/, const EmscriptenMouseEvent* e, void* 
     int b = dom_btn_to_aiml(e->button);
     if (b < 0 || b >= AIML_MAX_MOUSE) return EM_TRUE;
     g_b->raw_mouse[b] = 1; g_b->pend_press[b] = 1;
+    g_b->kbd_press_unseen = true;
     double mx, my; bin_event_xy(e->clientX, e->clientY, &mx, &my);
     g_b->curr_pos_x = mx; g_b->curr_pos_y = my;
     auto& ds = g_b->drag[b];
@@ -1436,6 +1488,7 @@ static EM_BOOL bin_mouseup(int /*type*/, const EmscriptenMouseEvent* e, void* /*
         ds.pend_end_y = (float)uy;
     }
     ds.held = false; ds.active = false;
+    if (b == 0) bin_kbd_raise_in_gesture();   /* iPad with mouse/trackpad */
     return EM_TRUE;
 }
 static void bin_cancel_press(int btn);   /* defined with the touch handlers below */
@@ -1527,6 +1580,7 @@ static EM_BOOL bin_touchstart(int /*type*/, const EmscriptenTouchEvent* e, void*
     double mx, my; bin_event_xy(e->touches[0].clientX, e->touches[0].clientY, &mx, &my);
     g_b->curr_pos_x = mx; g_b->curr_pos_y = my;
     g_b->raw_mouse[0] = 1; g_b->pend_press[0] = 1;
+    g_b->kbd_press_unseen = true;
     auto& ds = g_b->drag[0];
     ds.held = true; ds.active = false;
     /* started/ended + pend_* stay — see bin_mousedown (spec/44_0 §2.3). */
@@ -1566,6 +1620,7 @@ static EM_BOOL bin_touchend(int /*type*/, const EmscriptenTouchEvent* /*e*/, voi
         ds.pend_end_y = (float)g_b->curr_pos_y;
     }
     ds.held = false; ds.active = false;
+    bin_kbd_raise_in_gesture();   /* iOS: keyboard only from inside the gesture */
     return EM_TRUE;
 }
 
@@ -1615,7 +1670,8 @@ static const char* bin_key_canon(const char* k) {
 static void bin_sync_mods(const EmscriptenKeyboardEvent* e) {
     if (!g_b) return;
     const char* names[6] = {"lctrl", "rctrl", "lshift", "rshift", "lalt", "ralt"};
-    bool on[6] = { (bool)e->ctrlKey,  (bool)e->ctrlKey,
+    const bool cmd = bin_cmd_held(e);
+    bool on[6] = { cmd,               cmd,
                    (bool)e->shiftKey, (bool)e->shiftKey,
                    (bool)e->altKey,   (bool)e->altKey };
     for (int i = 0; i < 6; ++i) {
@@ -1641,7 +1697,7 @@ static EM_BOOL bin_keydown(int /*type*/, const EmscriptenKeyboardEvent* e, void*
      * the frame loop — Firefox requires a running user interaction for writeText,
      * and so does execCommand('copy').  For that we read the
      * current selection state of the focused widget. */
-    if (e->ctrlKey && single && (canon[0] == 'C' || canon[0] == 'X')) {
+    if (bin_cmd_held(e) && single && (canon[0] == 'C' || canon[0] == 'X')) {
         const char* sel = aiml_focused_copy_text();
         if (sel && *sel) {
             aiml_input_clipboard_set(sel);
@@ -1662,7 +1718,7 @@ static EM_BOOL bin_keydown(int /*type*/, const EmscriptenKeyboardEvent* e, void*
     /* Ctrl+V: do NOT queue.  The browser only delivers the content in the
      * subsequent 'paste' event; a "V" queued now would paste the
      * OLD clipboard content.  The paste handler supplies the "V" afterwards. */
-    if (e->ctrlKey && single && canon[0] == 'V') {
+    if (bin_cmd_held(e) && single && canon[0] == 'V') {
         int vslot = name_to_slot(canon);
         if (vslot >= 0) { if (!g_b->raw_keys[vslot]) g_b->pend_kpress[vslot] = 1; g_b->raw_keys[vslot] = 1; }
         return EM_FALSE;
@@ -1713,6 +1769,22 @@ static EM_BOOL bin_keydown(int /*type*/, const EmscriptenKeyboardEvent* e, void*
 
 static EM_BOOL bin_keyup(int /*type*/, const EmscriptenKeyboardEvent* e, void* /*ud*/) {
     if (!g_b) return EM_FALSE;
+    /* macOS: while Cmd is held the browser sends NO keyup for the other keys
+     * (Cmd+C → keydown C, never keyup C).  Release them together with Cmd,
+     * otherwise "C" stays held for the rest of the session. */
+    if (g_bin_is_apple && strcmp(e->key, "Meta") == 0) {
+        const int32_t mods[6] = { name_to_slot("lctrl"),  name_to_slot("rctrl"),
+                                  name_to_slot("lshift"), name_to_slot("rshift"),
+                                  name_to_slot("lalt"),   name_to_slot("ralt") };
+        for (int k = 0; k < AIML_MAX_KEYS; k++) {
+            if (!g_b->raw_keys[k]) continue;
+            bool is_mod = false;
+            for (int m = 0; m < 6; ++m) if (mods[m] == k) is_mod = true;
+            if (is_mod) continue;
+            g_b->raw_keys[k] = 0;
+            g_b->pend_krelease[k] = 1;
+        }
+    }
     bin_sync_mods(e);
     const char* canon = bin_key_canon(e->key);
     AimlInputEvent ev = {};
@@ -1809,8 +1881,13 @@ EM_JS(void, aiml_web_kbd_open, (int is_secret, int is_numeric, int is_email), {
         el.setAttribute('spellcheck', 'false');
         /* Tiny, transparent, parked off-canvas — but NOT display:none, so it
          * stays focusable (that is what raises the keyboard). */
-        el.style.cssText = 'position:fixed;left:-2000px;top:0;width:1px;height:1px;' +
-                           'opacity:0;border:0;padding:0;margin:0;z-index:-1;';
+        /* iOS: font-size >= 16px, otherwise Safari zooms the page into the
+         * focused field and the canvas no longer lines up with the touches.
+         * Parked INSIDE the viewport (behind the canvas): a far off-screen
+         * field makes iOS scroll the page to bring it into view. */
+        el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;' +
+                           'opacity:0;border:0;padding:0;margin:0;z-index:-1;' +
+                           'font-size:16px;caret-color:transparent;pointer-events:none;';
         document.body.appendChild(el);
         var pushText = Module.cwrap('aiml_input_web_text', null, ['string']);
         var pushKey  = Module.cwrap('aiml_input_web_key',  null, ['string']);
@@ -1834,6 +1911,8 @@ EM_JS(void, aiml_web_kbd_open, (int is_secret, int is_numeric, int is_email), {
             el._hwkey = (e.key && e.key !== 'Unidentified' && e.key !== 'Process' && !e.isComposing);
         });
         el.addEventListener('keyup', function () { el._hwkey = false; });
+        el._viaGesture = false;
+        el.addEventListener('blur', function () { el._viaGesture = false; });
         el.addEventListener('compositionstart', function () { el._composing = true; });
         el.addEventListener('compositionend', function (e) {
             el._composing = false;
@@ -1864,11 +1943,20 @@ EM_JS(void, aiml_web_kbd_open, (int is_secret, int is_numeric, int is_email), {
             reset();
         });
     }
-    el.type = is_secret ? 'password' : (is_email ? 'email' : 'text');
+    var want = is_secret ? 'password' : (is_email ? 'email' : 'text');
+    var gesture = !!Module.__aimlKbdInGesture;
+    /* Already focused for this field: leave it alone (re-typing or refocusing
+     * the field makes the iOS keyboard flicker) — unless this call runs in a
+     * user gesture and the current focus did NOT come from one: on iOS that
+     * focus raised no keyboard, so focus again, now inside the gesture. */
+    if (document.activeElement === el && el.type === want && (el._viaGesture || !gesture)) return;
+    if (gesture && document.activeElement === el) el.blur();
+    if (el.type !== want) el.type = want;
     if (is_numeric) el.setAttribute('inputmode', 'numeric'); else el.removeAttribute('inputmode');
     el.value = String.fromCharCode(0x200b);
     try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
     try { el.setSelectionRange(1, 1); } catch (e) {}
+    el._viaGesture = gesture && document.activeElement === el;
 });
 
 /* Blur the hidden input → mobile keyboard hides. */
@@ -1882,6 +1970,13 @@ void aiml_input_init(void* /*win*/) {
     g_b = new BrowserInputState();
     memset(g_b, 0, sizeof(*g_b));
     g_b->drag_threshold = 5.0f;
+    /* Apple platform (macOS, iOS, iPadOS — iPadOS reports itself as "MacIntel")? */
+    g_bin_is_apple = EM_ASM_INT({
+        if (typeof navigator === 'undefined') return 0;
+        var p = (navigator.userAgentData && navigator.userAgentData.platform) ||
+                navigator.platform || navigator.userAgent || '';
+        return /Mac|iPhone|iPad|iPod/i.test(p) ? 1 : 0;
+    }) != 0;
     /* Bind to the window so releases outside the canvas still end the drag.
      * Earlier we double-bound mouseup (canvas + window), which made the
      * handler fire twice per release — harmless for curr_mouse[] but messed
@@ -1933,6 +2028,7 @@ void aiml_input_init(void* /*win*/) {
 
 void aiml_input_update(void) {
     if (!g_b) return;
+    g_b->kbd_press_unseen = false;   /* this frame's prefab update applies the press */
     memcpy(g_b->prev_mouse, g_b->curr_mouse, AIML_MAX_MOUSE);
     memcpy(g_b->curr_mouse, g_b->raw_mouse, AIML_MAX_MOUSE);
     memcpy(g_b->frame_press, g_b->pend_press, AIML_MAX_MOUSE);
