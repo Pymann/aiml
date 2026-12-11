@@ -1,4 +1,5 @@
 #include "src/sys/float_types.h"
+#include "src/sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "src/sys/log_runtime.h"
 #include "compiler.h"
@@ -2380,8 +2381,8 @@ void AIMLCompiler::generateEntryPoint() {
     // AIML_MEM_DIFF_FILE / AIML_MEM_DIFF_INTERVAL (compile-time), so the running app needs no env.
     {
         const char* const md = getenv("AIML_MEM_DIFF");
-        const bool md_on = md != nullptr && *md != 0 && strcmp(md, "0") != 0 && strcmp(md, "off") != 0 && strcmp(md, "OFF") != 0
-                     && strcmp(md, "false") != 0 && strcmp(md, "FALSE") != 0;
+        const bool md_on = md != nullptr && *md != 0 && aiml::rt::str_compare(md, "0") != 0 && aiml::rt::str_compare(md, "off") != 0 && aiml::rt::str_compare(md, "OFF") != 0
+                     && aiml::rt::str_compare(md, "false") != 0 && aiml::rt::str_compare(md, "FALSE") != 0;
         if (md_on) {
             // Copied at once: a later getenv may overwrite the string an earlier one returned.
             const char* env = getenv("AIML_MEM_DIFF_FILE");
@@ -2775,12 +2776,19 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     }
     
     // Explicitly add malloc/free
+    // oculus-ignore OC-0162, OC-0366: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("malloc", jitSymbolAddress(&malloc));
+    // oculus-ignore OC-0162, OC-0366: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("free", jitSymbolAddress(&free));
+    // oculus-ignore OC-0364: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("strlen", jitSymbolAddress(&strlen));
+    // oculus-ignore OC-0364: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("strcpy", jitSymbolAddress(&strcpy));
+    // oculus-ignore OC-0364: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("strcat", jitSymbolAddress(&strcat));
+    // oculus-ignore OC-0167: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("sprintf", jitSymbolAddress(&sprintf));
+    // oculus-ignore OC-0364: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("strcmp", jitSymbolAddress(&strcmp));
     llvm::sys::DynamicLibrary::AddSymbol("atoi",   jitSymbolAddress(&atoi));
     llvm::sys::DynamicLibrary::AddSymbol("fdopen", jitSymbolAddress(&fdopen));
@@ -3963,6 +3971,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     LOG_DEBUG("Found main. Running...");
 
     // Explicitly add printf
+    // oculus-ignore OC-0167: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("printf", jitSymbolAddress(&printf));
 
     LOG_DEBUG("Running main...");
@@ -3993,7 +4002,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     } catch (...) {
         aiml_set_active_context(nullptr, nullptr);
         const char* const thrown = aiml_last_thrown_message();
-        std::fprintf(stderr, "Unhandled AIML exception: %s\n",
+        aiml::rt::err_print("Unhandled AIML exception: %s\n",
                      thrown != nullptr ? thrown : "(no message)");
         return 2;
     }
@@ -4110,7 +4119,7 @@ static std::string compilerBinaryRev(const std::string& compilerPath) {
 static std::string cacheBaseDir() {
     const char* const envCache = std::getenv("AIML_CACHE");
     std::string ret_val{};
-    if (envCache != nullptr && std::strlen(envCache) > 0) {
+    if (envCache != nullptr && aiml::rt::str_length(envCache) > 0) {
         ret_val = std::string(envCache);
     } else {
         ret_val = "__aiml_cache";

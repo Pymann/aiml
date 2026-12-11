@@ -1,5 +1,6 @@
 // build.cpp — see build.h (spec/68 §7).
 #include "build.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "venv.h"
 
@@ -278,7 +279,7 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
         static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    while (waitpid(pid, &status, 0) < 0 && aiml::rt::last_error() == EINTR) {}
     if (WIFEXITED(status)) { return WEXITSTATUS(status); }
     return 128;
 }

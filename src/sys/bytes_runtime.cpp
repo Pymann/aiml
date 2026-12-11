@@ -676,7 +676,7 @@ int64_t aiml_bytes_gunzip_file(const char* src, const char* dst) {
                 if (zs.avail_in == 0) {
                     const int32_t c = aiml::rt::file_get_char(in);
                     if (c == EOF) { done = true; break; }
-                    static_cast<void>(ungetc(c, in));
+                    static_cast<void>(aiml::rt::file_unget_char(c, in));
                 }
                 if (inflateReset(&zs) != Z_OK) { bad = true; break; }   // another member follows
             }

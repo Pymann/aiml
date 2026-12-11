@@ -714,7 +714,7 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
         char line[1024]{};
         while (true) {
             if (recv_line(c.fd, c.ssl, line, sizeof(line)) <= 0) { return false; }
-            long long size = strtoll(line, nullptr, 16);
+            long long size = aiml::rt::text_to_long_long(line, nullptr, 16);
             if (size <= 0) {
                 while (recv_line(c.fd, c.ssl, line, sizeof(line)) > 2) {}   // trailers
                 return true;
@@ -733,7 +733,7 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
         }
     }
     if (cl != nullptr) {
-        long long left = strtoll(cl, nullptr, 10);
+        long long left = aiml::rt::text_to_long_long(cl, nullptr, 10);
         while (left > 0) {
             const int32_t want = static_cast<int>(std::min<long long>(left, static_cast<long long>(buf.size())));
             const int32_t got = recv_n(c.fd, c.ssl, buf.data(), want);
@@ -825,11 +825,11 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     const bool complete = read_body(c, r->headers, sink);
     if (sink.fp != nullptr) {
         const bool closed = aiml::rt::file_close(sink.fp) == 0;
-        if (complete && closed && std::rename(part.c_str(), rq.download_to) == 0) {
+        if (complete && closed && aiml::rt::file_rename(part.c_str(), rq.download_to) == 0) {
             r->raw_len = sink.written;
             return true;
         }
-        static_cast<void>(std::remove(part.c_str()));
+        static_cast<void>(aiml::rt::file_remove(part.c_str()));
         client_fail(host_header(t) + ": the download into " + rq.download_to + " broke off");
         return false;
     }
@@ -1042,8 +1042,8 @@ extern "C" int32_t aiml_http_resp_save_to(void* resp, const char* path) {
         ok = aiml::rt::file_write(r->raw_body, 1, static_cast<size_t>(r->raw_len), fp) == static_cast<size_t>(r->raw_len);
     }
     if (aiml::rt::file_close(fp) != 0) { ok = false; }
-    if (!ok) { static_cast<void>(std::remove(stage.c_str())); return -1; }
-    if (std::rename(stage.c_str(), path) != 0) { static_cast<void>(std::remove(stage.c_str())); return -1; }
+    if (!ok) { static_cast<void>(aiml::rt::file_remove(stage.c_str())); return -1; }
+    if (aiml::rt::file_rename(stage.c_str(), path) != 0) { static_cast<void>(aiml::rt::file_remove(stage.c_str())); return -1; }
     return 0;
 }
 
@@ -1310,7 +1310,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
                 // Validate: a single, well-formed, non-negative integer within cap.
                 aiml::rt::set_last_error(0);
                 char* endp = nullptr;
-                const long long cl = strtoll(v, &endp, 10);
+                const long long cl = aiml::rt::text_to_long_long(v, &endp, 10);
                 while (endp != nullptr && (*endp == ' ' || *endp == '\t')) { ++endp; }
                 if (aiml::rt::last_error() != 0 || endp == nullptr || *endp != '\0' || cl < 0 || have_cl) {
                     req->reject_status = 400;          // Bad Request (malformed / repeated length)
@@ -1942,8 +1942,8 @@ static void serve_file(AimlHttpResponse* resp,
             long long s = -1;
             long long e = -1;
             char* endp = nullptr;
-            if (*p != '-') { s = strtoll(p, &endp, 10); p = endp; }
-            if (*p == '-') { p++; if (*p != 0 && *p != ' ') { e = strtoll(p, &endp, 10); } }
+            if (*p != '-') { s = aiml::rt::text_to_long_long(p, &endp, 10); p = endp; }
+            if (*p == '-') { p++; if (*p != 0 && *p != ' ') { e = aiml::rt::text_to_long_long(p, &endp, 10); } }
             if (s < 0 && e >= 0) {                       // suffix: last e bytes
                 const long long len = e > static_cast<long long>(total) ? static_cast<long long>(total) : e;
                 range_start = total - static_cast<size_t>(len); range_end = total - 1;
@@ -2026,7 +2026,7 @@ static void serve_file(AimlHttpResponse* resp,
                     aiml::rt::err_print(
                         "[http] serve_file: sendfile aborted at %zu/%zu "
                         "errno=%d (%s) path=%s\n",
-                        body_len - remaining, body_len, aiml::rt::last_error(), strerror(aiml::rt::last_error()),
+                        body_len - remaining, body_len, aiml::rt::last_error(), aiml::rt::error_text(aiml::rt::last_error()),
                         file_path.c_str());
                     break;
                 }

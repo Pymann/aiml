@@ -424,7 +424,7 @@ static void fill_ustar_header(char hdr[USTAR_BLOCK], const char* name,
                                mode_t mode, uint64_t size,
                                time_t mtime, char type) {
     aiml::rt::mem_fill(hdr, 0, USTAR_BLOCK);
-    strncpy(hdr,          name, 99);
+    aiml::rt::str_copy_n(hdr,          name, 99);
     aiml::rt::text_write(&hdr[100],  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
     aiml::rt::text_write(&hdr[108],  8,  "%07o",    0U);  /* uid */
     aiml::rt::text_write(&hdr[116],  8,  "%07o",    0U);  /* gid */
@@ -888,8 +888,8 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
 
         char name[101] = {};
         aiml::rt::mem_copy(name, hdr, 100);
-        const uint64_t sz   = static_cast<uint64_t>(strtoull(&hdr[124], nullptr, 8));
-        const uint32_t mode = static_cast<uint32_t>(strtoull(&hdr[100], nullptr, 8));
+        const uint64_t sz   = static_cast<uint64_t>(aiml::rt::text_to_ulong_long(&hdr[124], nullptr, 8));
+        const uint32_t mode = static_cast<uint32_t>(aiml::rt::text_to_ulong_long(&hdr[100], nullptr, 8));
         const char     type = hdr[156];
 
         AimlTarEntry* const e = static_cast<AimlTarEntry*>(aiml::rt::mem_alloc(sizeof(AimlTarEntry)));

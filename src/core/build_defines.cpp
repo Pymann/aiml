@@ -1,5 +1,6 @@
 // build_defines.cpp — spec/72: defines, compile-time `if:`, `when:`.
 #include "build_defines.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "ast_nodes.h"
 #include "../../logger.h"
@@ -119,7 +120,7 @@ std::string literalFor(const YAML::Node& v, const std::string& type, std::string
     }
     if (intRange(type, r)) {
         if (k != Kind::Int) { why = kindName(k) + std::string(" is no whole number"); return ""; }
-        const long double n = std::strtold(v.Scalar().c_str(), nullptr);
+        const long double n = aiml::rt::text_to_long_double(v.Scalar().c_str(), nullptr);
         if (n < r.lo || n > r.hi) { why = v.Scalar() + " is out of the range of " + type; return ""; }
         std::string s = v.Scalar();
         if (!s.empty() && s[0] == '+') { s.erase(0, 1); }
@@ -217,7 +218,7 @@ bool sameValue(const CVal& a, const CVal& b, bool& comparable) {
     const bool nb = b.kind == Kind::Int || b.kind == Kind::Float;
     bool ret_val{};
     if (na && nb) {
-        ret_val = std::strtold(a.text.c_str(), nullptr) == std::strtold(b.text.c_str(), nullptr);
+        ret_val = aiml::rt::text_to_long_double(a.text.c_str(), nullptr) == aiml::rt::text_to_long_double(b.text.c_str(), nullptr);
     } else {
         if (a.kind != b.kind) {
             comparable = false;

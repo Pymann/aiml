@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "src/sys/rt_libc.h"  // C library access goes through aiml::rt
 #include <iostream>
 #include <string>
 #include <mutex>
@@ -60,7 +61,7 @@ public:
             std::ostringstream os; os << msg;
             std::string org;
             if (file != nullptr) {
-                const char* base = std::strrchr(file, '/');
+                const char* base = aiml::rt::str_find_last_char(file, '/');
                 org = (base != nullptr ? &base[1] : file);
                 org += ":" + std::to_string(line);
             }

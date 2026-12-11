@@ -1,4 +1,5 @@
 #include "../sys/float_types.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "collection_vocab.h"
 #include "clearance_builtins.h"
@@ -5274,7 +5275,7 @@ static std::string fnv1a_hex(const std::string& s) {
     uint32_t h = 2166136261U;
     for (unsigned char c : s) { h ^= c; h *= 16777619U; }
     char buf[9]{};
-    std::snprintf(buf, sizeof(buf), "%08x", h);
+    aiml::rt::text_write(buf, sizeof(buf), "%08x", h);
     return std::string(buf);
 }
 

@@ -10,6 +10,7 @@
 //   3. Execute start_call via fptable_current (or engine lookup fallback)
 
 #include "exec_impl.h"
+#include "src/sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "src/core/yaml_dump.h"
 #include "compiler.h"                  // AIMLCompiler (for aiml_isolated_exec)
 #include "src/sys/ctx_runtime.h"      // spec/29_2 §14a: context handles
@@ -127,7 +128,7 @@ extern "C" int32_t aiml_fptable_find(const char* name) {
     cache_fptable_globals();
     if (g_func_names == nullptr || name == nullptr) { return -1; }
     for (int32_t i = 0; i < g_func_count; i++) {
-        if (g_func_names[i] != nullptr && strcmp(g_func_names[i], name) == 0) {
+        if (g_func_names[i] != nullptr && aiml::rt::str_compare(g_func_names[i], name) == 0) {
             return i;
         }
     }

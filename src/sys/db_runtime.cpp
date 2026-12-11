@@ -358,7 +358,7 @@ static bool wal_append_record(int32_t fd, const std::string& rec, const char* wh
     if (!written) {
         const int32_t err = aiml::rt::last_error();
         if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
-        aiml::rt::err_print("[db] %s: cannot write the log record: %s\n", what, strerror(err));
+        aiml::rt::err_print("[db] %s: cannot write the log record: %s\n", what, aiml::rt::error_text(err));
     }
     return written;
 }
@@ -1920,7 +1920,7 @@ static bool kv_idx_write_items(
     static_cast<void>(close(fd));
     // Link in atomically, as the checkpoint does with the WAL: a half-written
     // dump must never stand under the name.
-    if (rename(tmp.c_str(), kv->idx_path.c_str()) != 0) {
+    if (aiml::rt::file_rename(tmp.c_str(), kv->idx_path.c_str()) != 0) {
         static_cast<void>(unlink(tmp.c_str()));
         return false;
     }
@@ -2272,7 +2272,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     if (old_fd >= 0) { static_cast<void>(close(old_fd)); }
 
     // 7. Atomic rename temp → real path
-    if (rename(temp_path.c_str(), kv->wal_path.c_str()) != 0) {
+    if (aiml::rt::file_rename(temp_path.c_str(), kv->wal_path.c_str()) != 0) {
         aiml::rt::err_print(
             "[AionDB] FATAL: kv_checkpoint: rename '%s' → '%s' failed (errno=%d)\n",
             temp_path.c_str(), kv->wal_path.c_str(), aiml::rt::last_error());
@@ -3182,7 +3182,7 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     }
     if (ftruncate(vs->wal_fd, 0) != 0 || lseek(vs->wal_fd, 0, SEEK_SET) != 0 ||
         !wal_write_all(vs->wal_fd, all.data(), all.size()) || fsync(vs->wal_fd) != 0) {
-        aiml::rt::err_print("[db] vector store: checkpoint failed: %s\n", strerror(aiml::rt::last_error()));
+        aiml::rt::err_print("[db] vector store: checkpoint failed: %s\n", aiml::rt::error_text(aiml::rt::last_error()));
         return -1;
     }
     return 0;
@@ -3967,7 +3967,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         static_cast<void>(close(fd));
         // Link in atomically: a half-written dump must never stand under the
         // name.
-        if (rename(tmp.c_str(), pfad.c_str()) != 0) { static_cast<void>(unlink(tmp.c_str())); }
+        if (aiml::rt::file_rename(tmp.c_str(), pfad.c_str()) != 0) { static_cast<void>(unlink(tmp.c_str())); }
     }
 }
 

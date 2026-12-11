@@ -84,7 +84,7 @@ int32_t read_quota(int32_t logical) {
         const int32_t got = aiml::rt::file_scan(f, "%63s %ld", quota, &period);
         static_cast<void>(aiml::rt::file_close(f));
         if (got == 2 && period > 0 && aiml::rt::str_compare(quota, "max") != 0) {
-            const intptr_t q = strtol(quota, nullptr, 10);
+            const intptr_t q = aiml::rt::text_to_long(quota, nullptr, 10);
             if (q > 0) {
                 const intptr_t threads = q / period;     // round down, but never below 1
                 const int32_t n = at_least_one(threads);

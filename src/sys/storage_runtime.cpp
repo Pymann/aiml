@@ -296,7 +296,7 @@ static void persist_locked_unsafe() {
         static_cast<void>(unlink(tmp.c_str()));
         return;
     }
-    if (rename(tmp.c_str(), p.c_str()) != 0) {
+    if (aiml::rt::file_rename(tmp.c_str(), p.c_str()) != 0) {
         aiml::rt::err_print("[storage] cannot replace %s\n", p.c_str());
     }
 }

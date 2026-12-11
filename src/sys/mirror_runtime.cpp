@@ -1033,7 +1033,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 if (aiml::rt::last_error() == EINTR) { continue; }             /* signal, not loss */
                 if (aiml::rt::last_error() != EAGAIN && aiml::rt::last_error() != EWOULDBLOCK) {
                     char why[96]{};
-                    aiml::rt::text_write(why, sizeof(why), "recv failed: %s", strerror(aiml::rt::last_error()));
+                    aiml::rt::text_write(why, sizeof(why), "recv failed: %s", aiml::rt::error_text(aiml::rt::last_error()));
                     mirror_mark_dead(peer, why);          /* only the message, printed immediately */
                     closed = true;
                 }

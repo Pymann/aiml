@@ -327,7 +327,7 @@ void pax_records(const std::string& data, std::string& path, std::string& link, 
     while (at < data.size()) {
         const size_t space = data.find(' ', at);
         if (space == std::string::npos) { break; }
-        const size_t len = static_cast<size_t>(strtoull(&data.c_str()[at], nullptr, 10));
+        const size_t len = static_cast<size_t>(aiml::rt::text_to_ulong_long(&data.c_str()[at], nullptr, 10));
         if (len == 0 || at + len > data.size()) { break; }
         std::string rec = data.substr(space + 1, at + len - space - 2);   // without the "\n"
         const size_t eq = rec.find('=');
@@ -336,7 +336,7 @@ void pax_records(const std::string& data, std::string& path, std::string& link, 
             std::string value = rec.substr(eq + 1);
             if (key == "path") { path = value; }
             else if (key == "linkpath") { link = value; }
-            else if (key == "size") { size = strtoull(value.c_str(), nullptr, 10); has_size = true; } else {
+            else if (key == "size") { size = aiml::rt::text_to_ulong_long(value.c_str(), nullptr, 10); has_size = true; } else {
                 // No other case.
             }
         }
@@ -552,12 +552,12 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
     unsigned char h[60]{};
     while (rc == kOk && in.read_full(h, 60)) {
         if (h[58] != '`' || h[59] != '\n') { rc = kCorrupt; break; }
-        const uint64_t size = strtoull(std::string(&reinterpret_cast<const char*>(h)[48], 10).c_str(), nullptr, 10);   // decimal
+        const uint64_t size = aiml::rt::text_to_ulong_long(std::string(&reinterpret_cast<const char*>(h)[48], 10).c_str(), nullptr, 10);   // decimal
         std::string name = text(h, 16);
         while (!name.empty() && name.back() == ' ') { name.pop_back(); }
         uint64_t body = size;
         if (name.rfind("#1/", 0) == 0) {                      // BSD: the name opens the data
-            const size_t n = static_cast<size_t>(strtoull(&name.c_str()[3], nullptr, 10));
+            const size_t n = static_cast<size_t>(aiml::rt::text_to_ulong_long(&name.c_str()[3], nullptr, 10));
             std::string real(n, '\0');
             if (n > body || !in.read_full(reinterpret_cast<unsigned char*>(&real[0]), n)) { rc = kCorrupt; break; }
             body -= n;
@@ -575,7 +575,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             if (!in.skip(size + (size & 1))) { rc = kCorrupt; }
             continue;
         } else if (name.size() > 1 && name[0] == '/') {      // GNU "/123" → long name
-            const size_t at = static_cast<size_t>(strtoull(&name.c_str()[1], nullptr, 10));
+            const size_t at = static_cast<size_t>(aiml::rt::text_to_ulong_long(&name.c_str()[1], nullptr, 10));
             if (at >= long_names.size()) { rc = kCorrupt; break; }
             const size_t end = long_names.find('\n', at);
             name = long_names.substr(at, end == std::string::npos ? std::string::npos : end - at);
@@ -586,7 +586,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
         if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) { rc = kUnsafe; break; }
         clear_slot(root, name.c_str());
         const int32_t fd = openat(root, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-                        static_cast<mode_t>((strtoull(std::string(&reinterpret_cast<const char*>(h)[40], 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO))));
+                        static_cast<mode_t>((aiml::rt::text_to_ulong_long(std::string(&reinterpret_cast<const char*>(h)[40], 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO))));
         if (fd < 0) { rc = kWrite; break; }
         std::vector<unsigned char> buf(1U << 16);
         uint64_t left = body;

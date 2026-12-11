@@ -1,4 +1,5 @@
 #include "ast_builder.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include <array>
 #include <cstring>
@@ -79,7 +80,7 @@ std::string bareOperatorKey(const std::string& text) {
         const size_t a = text.find_first_not_of(" \t", i + 1);
         if (a == std::string::npos) { break; }
         for (const char* op : kReserved) {
-            const size_t n = std::strlen(op);
+            const size_t n = aiml::rt::str_length(op);
             if (text.compare(a, n, op) != 0) { continue; }
             const size_t b = text.find_first_not_of(" \t", a + n);
             if (b != std::string::npos && text[b] == ':') { return op; }

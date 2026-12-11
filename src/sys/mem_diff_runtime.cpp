@@ -169,7 +169,7 @@ extern "C" void aiml_memdiff_record(void* ptr, size_t size) {
         }
 #else
         if (s.stack_text[0] == 0 && stkbuf[0] != 0) {
-            strncpy(s.stack_text, stkbuf, sizeof(s.stack_text) - 1);
+            aiml::rt::str_copy_n(s.stack_text, stkbuf, sizeof(s.stack_text) - 1);
             s.stack_text[sizeof(s.stack_text) - 1] = 0;
         }
 #endif

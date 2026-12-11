@@ -185,7 +185,7 @@ extern "C" void aiml_trace_record(const char* op, const void* ptr,
     e.a   = a;
     e.b   = b;
     e.seq = ++g_trace_seq;
-    if (note != nullptr) { strncpy(e.note, note, sizeof(e.note) - 1); e.note[sizeof(e.note) - 1] = '\0'; }
+    if (note != nullptr) { aiml::rt::str_copy_n(e.note, note, sizeof(e.note) - 1); e.note[sizeof(e.note) - 1] = '\0'; }
     else      { e.note[0] = '\0'; }
     ++g_trace_next;
 }

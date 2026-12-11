@@ -96,6 +96,27 @@ inline char* str_find(char* text, const char* needle) { return std::strstr(text,
 /* POSIX strdup: a mem_alloc'd copy, released with mem_release. */
 // oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
 inline char* str_duplicate(const char* text) { return ::strdup(text); }
+/* strcpy/strncpy hand dst back only; the strto* parsers keep the C signatures. */
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline void str_copy(char* dst, const char* src) { static_cast<void>(std::strcpy(dst, src)); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline void str_copy_n(char* dst, const char* src, std::size_t count) { static_cast<void>(std::strncpy(dst, src, count)); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline const char* error_text(int code) { return std::strerror(code); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline float text_to_float(const char* text, char** end) { return std::strtof(text, end); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline double text_to_double(const char* text, char** end) { return std::strtod(text, end); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline long double text_to_long_double(const char* text, char** end) { return std::strtold(text, end); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline long text_to_long(const char* text, char** end, int base) { return std::strtol(text, end, base); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline long long text_to_long_long(const char* text, char** end, int base) { return std::strtoll(text, end, base); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline unsigned long text_to_ulong(const char* text, char** end, int base) { return std::strtoul(text, end, base); }
+// oculus-ignore OC-0373, OC-0364, OC-0248: the one door to the C byte and string functions, see the top of this file
+inline unsigned long long text_to_ulong_long(const char* text, char** end, int base) { return std::strtoull(text, end, base); }
 
 /* ── stdio streams ──────────────────────────────────────────────────────── */
 
@@ -131,6 +152,12 @@ inline char* file_get_text(char* dst, int count, std::FILE* stream) { return std
 inline int file_get_char(std::FILE* stream) { return std::fgetc(stream); }
 // oculus-ignore OC-0167, OC-0120, OC-0351, OC-0248: the one stdio door, see the top of this file
 inline int file_put_text(const char* text, std::FILE* stream) { return std::fputs(text, stream); }
+// oculus-ignore OC-0167, OC-0120, OC-0351, OC-0248: the one stdio door, see the top of this file
+inline int file_unget_char(int value, std::FILE* stream) { return std::ungetc(value, stream); }
+// oculus-ignore OC-0167, OC-0120, OC-0351, OC-0248: the one stdio door, see the top of this file
+inline int file_rename(const char* from, const char* to) { return std::rename(from, to); }
+// oculus-ignore OC-0167, OC-0120, OC-0351, OC-0248: the one stdio door, see the top of this file
+inline int file_remove(const char* path) { return std::remove(path); }
 
 // oculus-ignore OC-0167, OC-0120, OC-0351, OC-0248: the one stdio door, see the top of this file
 inline int file_vprint(std::FILE* stream, const char* format, std::va_list args) AIML_RT_PRINTF_FORMAT(2, 0);
@@ -234,6 +261,9 @@ inline int text_scan(const char* text, const char* format, ...) {
 inline int last_error() { return errno; }
 // oculus-ignore OC-0325, OC-0370, OC-0248: the one errno door, see the top of this file
 inline void set_last_error(int code) { errno = code; }
+/* The calling thread's errno object, for code that only needs a per-thread address. */
+// oculus-ignore OC-0325, OC-0370, OC-0248: the one errno door, see the top of this file
+inline const void* last_error_address() { return &errno; }
 
 }  // namespace rt
 }  // namespace aiml
