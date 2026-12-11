@@ -4,7 +4,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include "compiler.h"
 #include "src/core/asset_scanner.h"   // AssetScanner::all_stores() → write asset deps into the .d
@@ -28,7 +28,9 @@ int main(int argc, char** argv) {
         std::filesystem::path stamp = exe.parent_path().parent_path() / "lib" / "aiml.version";
         std::ifstream in(stamp);
         std::string v;
-        if (!ec && in && std::getline(in, v) && !v.empty()) {
+        bool have_version = false;
+        if (!ec && in) { have_version = std::getline(in, v) && !v.empty(); }
+        if (have_version) {
             while (!v.empty() && aiml::ascii_isspace(static_cast<unsigned char>(v.back())) != 0) { v.pop_back(); }
             std::cout << "aiml " << v << std::endl;
         } else {

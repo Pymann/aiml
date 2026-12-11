@@ -23,8 +23,7 @@
 #include "art_runtime.h"
 #include "img_runtime.h"
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cstdio>
 
 // Layout mirrors AimlImgBuf in img_runtime.cpp and the buffer runtime: the AIML
@@ -365,7 +364,10 @@ static AimlArtBuf* art_read_file(const char* path) {
     } else {
         const intptr_t sz = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
         // 64 MiB cap
-        if (sz <= 0 || aiml::rt::file_seek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) {
+        bool usable = sz > 0;
+        if (usable) { usable = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+        if (usable) { usable = sz <= 64 * 1024 * 1024; }
+        if (!usable) {
             static_cast<void>(aiml::rt::file_close(f));
             ret_val = nullptr;
         } else {

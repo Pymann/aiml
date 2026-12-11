@@ -1,3 +1,4 @@
+#include <array>
 #include "llvm_compat.h"
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "serialize_impl.h"
@@ -5189,7 +5190,7 @@ static void serEmitGlobal(
     llvm::StructType* const nodeTy = llvm::StructType::get(lctx, {i32,i32,i32,i32,i32,i32});
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
-        llvm::Constant* f[6] = {
+        std::array<llvm::Constant*, 6> f = {
             llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.kind)),
             llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.param1)),
             llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.param2)),
@@ -5336,7 +5337,7 @@ void Compiler::emitContainerCloneDeep(llvm::Value* dstSlot, llvm::Value* srcSlot
     llvm::StructType* const nodeTy = llvm::StructType::get(ctx.context, {i32,i32,i32,i32,i32,i32});
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
-        llvm::Constant* f[6] = {
+        std::array<llvm::Constant*, 6> f = {
             llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.kind)),  llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.param1)),
             llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.param2)), llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.offset)),
             llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.elem_size)), llvm::ConstantInt::get(i32,0) };
@@ -5374,7 +5375,7 @@ static llvm::GlobalVariable* getFieldSerNodesGlobal(CompilerContext& ctx, const 
     if (gv == nullptr) {
         std::vector<llvm::Constant*> elems;
         for (auto& n : nodes) {
-            llvm::Constant* f[6] = {
+            std::array<llvm::Constant*, 6> f = {
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)),
@@ -5413,7 +5414,7 @@ static llvm::GlobalVariable* getElemHandleSerNodesGlobal(CompilerContext& ctx, c
     if (gv == nullptr) {
         std::vector<llvm::Constant*> elems;
         for (auto& n : nodes) {
-            llvm::Constant* f[6] = {
+            std::array<llvm::Constant*, 6> f = {
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),  llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)), llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.offset)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.elem_size)), llvm::ConstantInt::get(i32Ty, 0) };
@@ -7286,8 +7287,10 @@ void Compiler::visitFunction(FunctionDecl* func) {
     }
 
     // Set Personality Function for exception handling — only on definitions, not declarations
-    if (!ctx.headerOnlyMode && ctx.ir_gen->getPersonalityFunction() != nullptr) {
-        ctx.ir_gen->setPersonalityFunction(funcVal, ctx.ir_gen->getPersonalityFunction());
+    if (!ctx.headerOnlyMode) {
+        if (ctx.ir_gen->getPersonalityFunction() != nullptr) {
+            ctx.ir_gen->setPersonalityFunction(funcVal, ctx.ir_gen->getPersonalityFunction());
+        }
     }
 
     // Register Function Info
@@ -7375,7 +7378,9 @@ void Compiler::visitFunction(FunctionDecl* func) {
         }
         IRValue* const argAlloca = ctx.ir_gen->createAlloca(argTypes[i], argNames[i]);
         IRValue* const argVal = ctx.ir_gen->getFunctionArg(funcVal, i);
-        if (argVal == nullptr || ctx.ir_gen->unwrap(argVal) == nullptr) {
+        bool arg_missing = argVal == nullptr;
+        if (!arg_missing) { arg_missing = ctx.ir_gen->unwrap(argVal) == nullptr; }
+        if (arg_missing) {
             LOG_ERROR(ctx.fmtLoc() + "visitFunction: getFunctionArg returned null for arg #"
                       + std::to_string(i) + " '" + argNames[i] + "' in '" + func->name + "'");
             ctx.symbol_table = savedSymbols;
@@ -7517,7 +7522,9 @@ void Compiler::visitFunction(FunctionDecl* func) {
             for (auto& fa : func->args) { if (fa.first == argNames[i]) { ptn = fa.second; break; } }
             CompilerContext::ScopeDrop sd;
             llvm::Value* const pslot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argAlloca));
-            if (ctx.isMemV3ContainerHandle(ptn) && makeHandleDrop(ptn, pslot, sd)) {
+            bool handle_drop = ctx.isMemV3ContainerHandle(ptn);
+            if (handle_drop) { handle_drop = makeHandleDrop(ptn, pslot, sd); }
+            if (handle_drop) {
                 {
                     std::string kind = (sd.kind == 3) ? "map" : (sd.kind == 8) ? "buffer" : "list";
                     auto* const i8p = llvm::PointerType::get(ctx.context, 0);
@@ -8896,7 +8903,7 @@ IRValue* Compiler::visitSysCloneCall(CallExpr* call) {
     llvm::StructType* const nodeTy = llvm::StructType::get(lctx, {i32Ty, i32Ty, i32Ty, i32Ty, i32Ty, i32Ty});
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
-        llvm::Constant* f[6] = {
+        std::array<llvm::Constant*, 6> f = {
             llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),
             llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
             llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)),

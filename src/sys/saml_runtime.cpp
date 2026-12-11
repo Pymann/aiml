@@ -19,6 +19,7 @@
 //     C14N without comments; digests and signatures to SHA-256/384/512 (RSA,
 //     ECDSA).  SHA-1 and XSLT are rejected.
 //   * Encrypted assertions are not supported and rejected explicitly.
+#include <array>
 #include "string_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -49,8 +50,7 @@
 #include <zlib.h>
 
 #include <atomic>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <ctime>
 #include <map>
 #include <mutex>
@@ -161,7 +161,9 @@ std::string attr(xmlNodePtr n, const char* name) {
 }
 
 bool has_attr(xmlNodePtr n, const char* name) {
-    return n != nullptr && xmlHasNsProp(n, reinterpret_cast<const xmlChar*>(name), nullptr) != nullptr;
+    bool present = false;
+    if (n != nullptr) { present = xmlHasNsProp(n, reinterpret_cast<const xmlChar*>(name), nullptr) != nullptr; }
+    return present;
 }
 
 // Text of an element: ALL text children concatenated (comments are rejected
@@ -229,7 +231,9 @@ long long parse_time(const std::string& s) {
     int32_t h{};
     int32_t m{};
     int32_t sec{};
-    if (s.size() < 19 || aiml::rt::text_scan(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) != 6) {
+    bool parsed = s.size() >= 19;
+    if (parsed) { parsed = aiml::rt::text_scan(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) == 6; }
+    if (!parsed) {
         return -1;
     }
     struct tm t;
@@ -254,10 +258,10 @@ long long parse_time(const std::string& s) {
 }
 
 std::string b64_decode_lenient(const char* in) {
-    static int8_t rev[256];
+    static std::array<int8_t, 256> rev;
     static std::once_flag once;
     std::call_once(once, [] {
-        aiml::rt::mem_fill(rev, -1, sizeof(rev));
+        aiml::rt::mem_fill(rev.data(), -1, sizeof(rev));
         const char* a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         for (int32_t i = 0; i < 64; ++i) { rev[static_cast<unsigned char>(a[i])] = static_cast<int8_t>(i); }
     });
@@ -319,8 +323,8 @@ std::string xml_escape(const char* s) {
 }
 
 std::string random_id() {
-    unsigned char raw[20]{};
-    if (RAND_bytes(raw, sizeof(raw)) != 1) {
+    std::array<unsigned char, 20> raw{};
+    if (RAND_bytes(raw.data(), sizeof(raw)) != 1) {
         std::random_device rd;
         for (auto& b : raw) { b = static_cast<unsigned char>(rd() & 0xFFU); }
     }
@@ -333,11 +337,11 @@ std::string random_id() {
 std::string now_iso() {
     const time_t t = time(nullptr);
     struct tm g{};
-    char buf[32]{};
+    std::array<char, 32> buf{};
     if (gmtime_r(&t, &g) != nullptr) {
-        static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+        static_cast<void>(strftime(buf.data(), sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
     }
-    return buf;
+    return buf.data();
 }
 
 // Verifies the <ds:Signature> that is a DIRECT child of `signed_el`.
@@ -361,12 +365,16 @@ std::string verify_enveloped(xmlDocPtr doc, xmlNodePtr signed_el, xmlNodePtr sig
                                  xmlSecTransformInclC14NId, xmlSecTransformSha256Id,
                                  xmlSecTransformSha384Id, xmlSecTransformSha512Id };
     bool transforms_ok = true;
-    for (auto t : refT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableReferenceTransform(ctx, t) == 0); }
+    for (auto t : refT) {
+        if (transforms_ok) { transforms_ok = xmlSecDSigCtxEnableReferenceTransform(ctx, t) == 0; }
+    }
     xmlSecTransformId sigT[] = { xmlSecTransformExclC14NId, xmlSecTransformInclC14NId,
                                  xmlSecTransformRsaSha256Id, xmlSecTransformRsaSha384Id,
                                  xmlSecTransformRsaSha512Id, xmlSecTransformEcdsaSha256Id,
                                  xmlSecTransformEcdsaSha384Id, xmlSecTransformEcdsaSha512Id };
-    for (auto t : sigT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableSignatureTransform(ctx, t) == 0); }
+    for (auto t : sigT) {
+        if (transforms_ok) { transforms_ok = xmlSecDSigCtxEnableSignatureTransform(ctx, t) == 0; }
+    }
 
     std::string why;
     if (!transforms_ok) {
@@ -499,11 +507,15 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     if (attr(code, "Value") != "urn:oasis:names:tc:SAML:2.0:status:Success") {
         return fail("IdP status is not Success");
     }
-    if (has_attr(resp, "Destination") && attr(resp, "Destination") != acs) {
+    bool wrong_destination = false;
+    if (has_attr(resp, "Destination")) { wrong_destination = attr(resp, "Destination") != acs; }
+    if (wrong_destination) {
         return fail("Destination does not match the ACS URL");
     }
     std::string respIRT = attr(resp, "InResponseTo");
-    if (!want_req.empty() && has_attr(resp, "InResponseTo") && respIRT != want_req) {
+    bool wrong_request = false;
+    if (!want_req.empty()) { wrong_request = has_attr(resp, "InResponseTo") && respIRT != want_req; }
+    if (wrong_request) {
         return fail("InResponseTo does not match the request");
     }
 

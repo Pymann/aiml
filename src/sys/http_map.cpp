@@ -10,8 +10,6 @@
 
 #include "http_runtime.h"   // AimlHttpMap + aiml_http_map_* declarations
 #include "rt_libc.h"  // C library access goes through aiml::rt
-#include <cstdlib>
-#include <cstring>
 #include <cstdint>
 #include "checked_alloc.h"
 

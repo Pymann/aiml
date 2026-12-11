@@ -8,7 +8,7 @@
 #include <openssl/rand.h>
 #include <openssl/crypto.h>   // CRYPTO_memcmp (constant-time)
 #include "string_runtime.h"   // aiml_str_alloc: refcounted result (no leak)
-#include <stdlib.h>
+#include <cstddef>
 #include <string.h>
 #include <stdint.h>
 #include "checked_alloc.h"
@@ -57,9 +57,9 @@ static uint32_t evp_digest(const EVP_MD* md, const void* data, size_t len, uint8
     uint32_t ret_val = 0;
     if (ctx != nullptr) {
         uint32_t dlen = 0;
-        const bool ok = EVP_DigestInit_ex(ctx, md, nullptr) == 1 &&
-                        (len == 0 || EVP_DigestUpdate(ctx, data, len) == 1) &&
-                        EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
+        bool ok = EVP_DigestInit_ex(ctx, md, nullptr) == 1;
+        if (ok && len != 0) { ok = EVP_DigestUpdate(ctx, data, len) == 1; }
+        if (ok) { ok = EVP_DigestFinal_ex(ctx, digest, &dlen) == 1; }
         EVP_MD_CTX_free(ctx);
         ret_val = ok ? dlen : 0;
     }
@@ -67,45 +67,45 @@ static uint32_t evp_digest(const EVP_MD* md, const void* data, size_t len, uint8
 }
 
 static char* evp_hex(const EVP_MD* md, const char* s) {
-    uint8_t digest[EVP_MAX_MD_SIZE]{};
-    const uint32_t dlen = evp_digest(md, s, aiml::rt::str_length(s), digest);
-    return to_hex(digest, dlen);
+    std::array<uint8_t, EVP_MAX_MD_SIZE> digest{};
+    const uint32_t dlen = evp_digest(md, s, aiml::rt::str_length(s), digest.data());
+    return to_hex(digest.data(), dlen);
 }
 
 /* Run OpenSSL EVP digest → raw AimlHashBuffer */
 static void* evp_raw(const EVP_MD* md, const char* s) {
-    uint8_t digest[EVP_MAX_MD_SIZE]{};
-    const uint32_t dlen = evp_digest(md, s, aiml::rt::str_length(s), digest);
-    return make_hash_buffer(digest, static_cast<int32_t>(dlen));
+    std::array<uint8_t, EVP_MAX_MD_SIZE> digest{};
+    const uint32_t dlen = evp_digest(md, s, aiml::rt::str_length(s), digest.data());
+    return make_hash_buffer(digest.data(), static_cast<int32_t>(dlen));
 }
 
 /* HMAC helper → hex string */
 static char* hmac_hex(const EVP_MD* md, const char* key, const char* msg) {
-    uint8_t digest[EVP_MAX_MD_SIZE]{};
+    std::array<uint8_t, EVP_MAX_MD_SIZE> digest{};
     uint32_t dlen = 0;
     // Same convention as evp_digest: on failure the digest is empty.
     if (HMAC(md,
              static_cast<const void*>(key), static_cast<int>(aiml::rt::str_length(key)),
              reinterpret_cast<const unsigned char*>(msg), static_cast<int>(aiml::rt::str_length(msg)),
-             digest, &dlen) == nullptr) { dlen = 0; }
-    return to_hex(digest, dlen);
+             digest.data(), &dlen) == nullptr) { dlen = 0; }
+    return to_hex(digest.data(), dlen);
 }
 
 /* HMAC helper → raw buffer */
 static void* hmac_raw(const EVP_MD* md, const char* key, const char* msg) {
-    uint8_t digest[EVP_MAX_MD_SIZE]{};
+    std::array<uint8_t, EVP_MAX_MD_SIZE> digest{};
     uint32_t dlen = 0;
     // Same convention as evp_digest: on failure the digest is empty.
     if (HMAC(md,
              static_cast<const void*>(key), static_cast<int>(aiml::rt::str_length(key)),
              reinterpret_cast<const unsigned char*>(msg), static_cast<int>(aiml::rt::str_length(msg)),
-             digest, &dlen) == nullptr) { dlen = 0; }
-    return make_hash_buffer(digest, static_cast<int32_t>(dlen));
+             digest.data(), &dlen) == nullptr) { dlen = 0; }
+    return make_hash_buffer(digest.data(), static_cast<int32_t>(dlen));
 }
 
 /* ── CRC32 (handrolled — no zlib dependency) ─────────────────────────── */
 
-static uint32_t s_crc32_table[256];
+static std::array<uint32_t, 256> s_crc32_table;
 static int32_t      s_crc32_initialized = 0;
 
 static void crc32_init(void) {
@@ -183,28 +183,28 @@ static inline uint32_t rmd_fr(int32_t r, uint32_t x, uint32_t y, uint32_t z) {
 
 static void rmd160_compress(uint32_t* h, const uint32_t* w) {
     /* Message selection (RL, RR), rotation amounts (SL, SR) and round constants (KL, KR), left and right parallel lines */
-    static const int32_t kRmdRL[80] = {
+    static const std::array<int32_t, 80> kRmdRL = {
         0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
         7,4,13,1,10,6,15,3,12,0,9,5,2,14,11,8,
         3,10,14,4,9,15,8,1,2,7,0,6,13,11,5,12,
         1,9,11,10,0,8,12,4,13,3,7,15,14,5,6,2,
         4,0,5,9,7,12,2,10,14,1,3,8,11,6,15,13
     };
-    static const int32_t kRmdRR[80] = {
+    static const std::array<int32_t, 80> kRmdRR = {
         5,14,7,0,9,2,11,4,13,6,15,8,1,10,3,12,
         6,11,3,7,0,13,5,10,14,15,8,12,4,9,1,2,
         15,5,1,3,7,14,6,9,11,8,12,2,10,0,4,13,
         8,6,4,1,3,11,15,0,5,12,2,13,9,7,10,14,
         12,15,10,4,1,5,8,7,6,2,13,14,0,3,9,11
     };
-    static const int32_t kRmdSL[80] = {
+    static const std::array<int32_t, 80> kRmdSL = {
         11,14,15,12,5,8,7,9,11,13,14,15,6,7,9,8,
         7,6,8,13,11,9,7,15,7,12,15,9,11,7,13,12,
         11,13,6,7,14,9,13,15,14,8,13,6,5,12,7,5,
         11,12,14,15,14,15,9,8,9,14,5,6,8,6,5,12,
         9,15,5,11,6,8,13,12,5,12,13,14,11,8,5,6
     };
-    static const int32_t kRmdSR[80] = {
+    static const std::array<int32_t, 80> kRmdSR = {
         8,9,9,11,13,15,15,5,7,7,8,11,14,14,12,6,
         9,13,15,7,12,8,9,11,7,7,12,7,6,15,13,11,
         9,7,15,11,8,6,6,14,12,13,5,14,13,13,7,5,
@@ -239,7 +239,7 @@ static void rmd160_compress(uint32_t* h, const uint32_t* w) {
 }
 
 static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
-    uint32_t h[5] = {0x67452301U,0xEFCDAB89U,0x98BADCFEU,0x10325476U,0xC3D2E1F0U};
+    std::array<uint32_t, 5> h = {0x67452301U,0xEFCDAB89U,0x98BADCFEU,0x10325476U,0xC3D2E1F0U};
     /* MD-padding: same as MD4/MD5 */
     const size_t padlen = ((len + 8) / 64 + 1) * 64;
     uint8_t* const buf = static_cast<uint8_t*>(aiml_xcalloc(padlen, 1));
@@ -248,25 +248,25 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
     uint64_t bits = static_cast<uint64_t>(len) * 8;
     aiml::rt::mem_copy(buf + padlen - 8, &bits, 8); /* little-endian on LE host */
     for (size_t i = 0; i < padlen; i += 64) {
-        uint32_t w[16]{};
-        aiml::rt::mem_copy(w, &buf[i], 64);
-        rmd160_compress(h, w);
+        std::array<uint32_t, 16> w{};
+        aiml::rt::mem_copy(w.data(), &buf[i], 64);
+        rmd160_compress(h.data(), w.data());
     }
     aiml::rt::mem_release(buf);
-    aiml::rt::mem_copy(out, h, 20);
+    aiml::rt::mem_copy(out, h.data(), 20);
 }
 }  // namespace
 
 char* aiml_hash_ripemd160(const char* s) {
-    uint8_t digest[20]{};
-    rmd160_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest);
-    return to_hex(digest, 20);
+    std::array<uint8_t, 20> digest{};
+    rmd160_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest.data());
+    return to_hex(digest.data(), 20);
 }
 
 void* aiml_hash_ripemd160_raw(const char* s) {
-    uint8_t digest[20]{};
-    rmd160_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest);
-    return make_hash_buffer(digest, 20);
+    std::array<uint8_t, 20> digest{};
+    rmd160_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest.data());
+    return make_hash_buffer(digest.data(), 20);
 }
 
 /* ── Keccak-256 (handrolled — Ethereum-compatible, NOT NIST SHA-3) ────── */
@@ -282,7 +282,7 @@ static void keccak_f1600(uint64_t st[25]) {
     /* piln / rotc cycle: starting from lane[1], traces the 24 non-trivial π destinations */
     static const std::array<int32_t, 24> kKeccakPiln = {10,7,11,17,18,3,5,16,8,21,24,4,15,23,19,13,12,2,20,14,22,9,6,1};
     static const std::array<int32_t, 24> kKeccakRotc = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,25,43,62,18,39,61,20,44};
-    static const uint64_t kKeccakRC[24] = {
+    static const std::array<uint64_t, 24> kKeccakRC = {
         0x0000000000000001ULL,0x0000000000008082ULL,0x800000000000808AULL,0x8000000080008000ULL,
         0x000000000000808BULL,0x0000000080000001ULL,0x8000000080008081ULL,0x8000000000008009ULL,
         0x000000000000008AULL,0x0000000000000088ULL,0x0000000080008009ULL,0x000000008000000AULL,
@@ -294,7 +294,7 @@ static void keccak_f1600(uint64_t st[25]) {
     int32_t j{};
     int32_t r{};
     uint64_t t{};
-    uint64_t bc[5]{};
+    std::array<uint64_t, 5> bc{};
     for (r = 0; r < 24; r++) {
         /* θ */
         for (i = 0; i < 5; i++) {
@@ -324,8 +324,8 @@ static void keccak_f1600(uint64_t st[25]) {
 
 static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
     const size_t rate = 136; /* 1088 bits */
-    uint64_t A[25]{};
-    aiml::rt::mem_fill(A, 0, sizeof(A));
+    std::array<uint64_t, 25> A{};
+    aiml::rt::mem_fill(A.data(), 0, sizeof(A));
     /* Absorb */
     size_t off = 0;
     while (off + rate <= len) {
@@ -333,35 +333,35 @@ static void keccak256_hash(const uint8_t* data, size_t len, uint8_t out[32]) {
             uint64_t w{}; aiml::rt::mem_copy(&w, &data[off + i*8], 8);
             A[i] ^= w;
         }
-        keccak_f1600(A);
+        keccak_f1600(A.data());
         off += rate;
     }
     /* Pad (Keccak: 0x01, NOT 0x06 as in SHA-3) */
-    uint8_t last[136]{};
+    std::array<uint8_t, 136> last{};
     const size_t rem = len - off;
-    aiml::rt::mem_fill(last, 0, rate);
-    aiml::rt::mem_copy(last, &data[off], rem);
+    aiml::rt::mem_fill(last.data(), 0, rate);
+    aiml::rt::mem_copy(last.data(), &data[off], rem);
     last[rem] ^= 0x01;
     last[rate - 1] ^= 0x80;
     for (size_t i = 0; i < rate/8; i++) {
         uint64_t w{}; aiml::rt::mem_copy(&w, &last[i*8], 8);
         A[i] ^= w;
     }
-    keccak_f1600(A);
-    aiml::rt::mem_copy(out, A, 32);
+    keccak_f1600(A.data());
+    aiml::rt::mem_copy(out, A.data(), 32);
 }
 }  // namespace
 
 char* aiml_hash_keccak256(const char* s) {
-    uint8_t digest[32]{};
-    keccak256_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest);
-    return to_hex(digest, 32);
+    std::array<uint8_t, 32> digest{};
+    keccak256_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest.data());
+    return to_hex(digest.data(), 32);
 }
 
 void* aiml_hash_keccak256_raw(const char* s) {
-    uint8_t digest[32]{};
-    keccak256_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest);
-    return make_hash_buffer(digest, 32);
+    std::array<uint8_t, 32> digest{};
+    keccak256_hash(reinterpret_cast<const uint8_t*>(s), aiml::rt::str_length(s), digest.data());
+    return make_hash_buffer(digest.data(), 32);
 }
 
 /* ── OpenSSL-backed functions ────────────────────────────────────────── */
@@ -394,10 +394,10 @@ char* aiml_hash_hex_buf(const char* algo, const void* data, int32_t len) {
         else if (aiml::rt::str_compare(algo, "sha1")     == 0) { md = EVP_sha1(); } else {
             // No other case.
         }
-        uint8_t digest[EVP_MAX_MD_SIZE]{};
+        std::array<uint8_t, EVP_MAX_MD_SIZE> digest{};
         const size_t n = (data != nullptr && len > 0) ? static_cast<size_t>(len) : 0;
-        const uint32_t dlen = evp_digest(md, data, n, digest);
-        ret_val = to_hex(digest, dlen);
+        const uint32_t dlen = evp_digest(md, data, n, digest.data());
+        ret_val = to_hex(digest.data(), dlen);
     }
     return ret_val;
 }
@@ -433,15 +433,15 @@ char* aiml_hash_pbkdf2(const char* password, const char* salt, int32_t iteration
     if (password == nullptr) { password = ""; }
     if (salt == nullptr)     { salt     = ""; }
     if (iterations < 1) { iterations = 100000; }    // sane floor if caller passes 0
-    uint8_t out[32]{};
+    std::array<uint8_t, 32> out{};
     const int32_t ok = PKCS5_PBKDF2_HMAC(password, static_cast<int>(aiml::rt::str_length(password)),
                                reinterpret_cast<const unsigned char*>(salt), static_cast<int>(aiml::rt::str_length(salt)),
-                               iterations, EVP_sha256(), static_cast<int>(sizeof(out)), out);
+                               iterations, EVP_sha256(), static_cast<int>(sizeof(out)), out.data());
     char* ret_val{};
     if (ok != 1) {
         ret_val = aiml_str_alloc(0);
     } else {
-        ret_val = to_hex_rc(out, sizeof(out));
+        ret_val = to_hex_rc(out.data(), sizeof(out));
     }
     return ret_val;
 }

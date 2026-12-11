@@ -163,8 +163,12 @@ void seedExeOptionDecls(YAML::Node node) {
     if (!node.IsMap()) { return; }
     for (auto it = node.begin(); it != node.end(); ++it) {
         YAML::Node val = it->second;
-        if (it->first.Scalar() == "decl" && val.IsSequence() && val.size() == 2 &&
-            val[1].IsScalar() && val[1].Scalar() == "ExeOptions") {
+        bool exe_options = it->first.Scalar() == "decl" && val.IsSequence() && val.size() == 2;
+        if (exe_options) {
+            const YAML::Node second = val[1];
+            exe_options = second.IsScalar() && second.Scalar() == "ExeOptions";
+        }
+        if (exe_options) {
             val.push_back("__exec_defaults");
             continue;
         }

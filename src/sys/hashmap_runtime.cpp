@@ -16,8 +16,7 @@
 #include "collection_runtime.h"
 #include <atomic>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>

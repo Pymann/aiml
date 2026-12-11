@@ -16,13 +16,12 @@
  * (engine.window_pos_x/y).  This conversion deliberately stays with the
  * caller: only the caller knows which window an area refers to. */
 
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "os_input_runtime.h"
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
 #include <map>
 #include <vector>
 
@@ -165,8 +164,8 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
     } else {
         return 0;
     }
-    KeySym both[2] = {ks, ks};
-    static_cast<void>(XChangeKeyboardMapping(g_dpy, use, 2, both, 1));
+    std::array<KeySym, 2> both = {ks, ks};
+    static_cast<void>(XChangeKeyboardMapping(g_dpy, use, 2, both.data(), 1));
     static_cast<void>(XSync(g_dpy, False));
     g_borrowed.push_back({use, ks});
     return use;
@@ -210,7 +209,9 @@ extern "C" int32_t aiml_os_input_available(void) { return ensure_display() ? 1 :
 /* spec/44_0 §8.5: `s` typed through the X server, Unicode included.  Returns the number of
  * characters sent (a character no keycode could be made for is left out and reported). */
 extern "C" int32_t aiml_os_text(const char* s) {
-    if (s == nullptr || !ensure_display()) { return 0; }
+    bool ready = s != nullptr;
+    if (ready) { ready = ensure_display(); }
+    if (!ready) { return 0; }
     const KeyCode shiftKc = XKeysymToKeycode(g_dpy, XK_Shift_L);
     int32_t sent = 0;
     for (uint32_t cp : code_points(s)) {

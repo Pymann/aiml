@@ -61,12 +61,12 @@ const AimlZimApi* module_api() {
             static const std::array<const char*, 2> rel = { "libaiml_zim.so",
                                                           "../libaiml_zim/libaiml_zim.so" };
             for (size_t i = 0; i < rel.size() && handle == nullptr; i++) {
-                char path[4096]{};
+                std::array<char, 4096> path{};
                 size_t n = aiml::rt::str_length(rel[i]) + 1;
                 if (dir + n > sizeof(path)) { continue; }
-                aiml::rt::mem_copy(path, info.dli_fname, dir);
+                aiml::rt::mem_copy(path.data(), info.dli_fname, dir);
                 aiml::rt::mem_copy(&path[dir], rel[i], n);
-                handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+                handle = dlopen(path.data(), RTLD_NOW | RTLD_LOCAL);
             }
         }
     }

@@ -3,6 +3,7 @@
 // Schicht 2: Elementwise, Matmul (OpenBLAS), Reduction, Activations, Composite
 // Schicht 3: Autograd (Compute-Graph + Backward) — added in Chunk 2
 
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "db_runtime.h"
@@ -10,8 +11,7 @@
 #include <cblas.h>
 #include <cstdlib>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
+#include <cstddef>
 #include <cmath>
 #include <cfloat>
 #include <cassert>
@@ -61,7 +61,7 @@ enum class OpType : int32_t {
 
 struct GradNode {
     OpType       op;
-    AimlTensor*  inputs[5];  // fused_mha needs 5: x, wq, wk, wv, wo
+    std::array<AimlTensor*, 5> inputs;  // fused_mha needs 5: x, wq, wk, wv, wo
     int32_t          n_inputs;
     AimlTensor*  output;
     float32_t        scalar_arg;   // mul_scalar: the scalar
@@ -791,8 +791,8 @@ void* aiml_tensor_matmul(void* av, void* bv) {
             aiml::rt::err_print("[AIML] FATAL: tensor.matmul: null data a=%p b=%p\n", static_cast<void*>(a->data), static_cast<void*>(b->data));
             return nullptr;
         }
-        int32_t out_shape[2] = {M, N};
-        auto* const out = alloc_tensor(out_shape, 2, false);
+        std::array<int32_t, 2> out_shape = {M, N};
+        auto* const out = alloc_tensor(out_shape.data(), 2, false);
         if (out == nullptr || out->data == nullptr) {
             aiml::rt::err_print("[AIML] FATAL: tensor.matmul: output alloc failed for [%d,%d]\n", M, N);
             return nullptr;
@@ -813,8 +813,8 @@ void* aiml_tensor_matmul(void* av, void* bv) {
 
     // 1D dot product: [K] @ [K] -> scalar [1]
     if (a->ndim == 1 && b->ndim == 1 && a->size == b->size) {
-        int32_t out_shape[1] = {1};
-        auto* const out = alloc_tensor(out_shape, 1, false);
+        std::array<int32_t, 1> out_shape = {1};
+        auto* const out = alloc_tensor(out_shape.data(), 1, false);
         out->data[0] = cblas_sdot(a->size, a->data, 1, b->data, 1);
         if (needs_grad(a, b)) {
             out->requires_grad = 1;
@@ -834,8 +834,8 @@ void* aiml_tensor_matmul(void* av, void* bv) {
                     batch, M, K, N, static_cast<void*>(a->data), static_cast<void*>(b->data));
             return nullptr;
         }
-        int32_t out_shape[3] = {batch, M, N};
-        auto* const out = alloc_tensor(out_shape, 3, false);
+        std::array<int32_t, 3> out_shape = {batch, M, N};
+        auto* const out = alloc_tensor(out_shape.data(), 3, false);
         if (out == nullptr || out->data == nullptr) { return nullptr; }
         for (int32_t bi = 0; bi < batch; bi++) {
             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
@@ -863,8 +863,8 @@ void* aiml_tensor_matmul(void* av, void* bv) {
                     B, M, K, b->shape[0], N);
             return nullptr;
         }
-        int32_t out_shape[3] = {B, M, N};
-        auto* const out = alloc_tensor(out_shape, 3, false);
+        std::array<int32_t, 3> out_shape = {B, M, N};
+        auto* const out = alloc_tensor(out_shape.data(), 3, false);
         if (out == nullptr || out->data == nullptr) { return nullptr; }
         for (int32_t bi = 0; bi < B; bi++) {
             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
@@ -895,8 +895,8 @@ void* aiml_tensor_sum(void* tv, int32_t dim) {
     void* ret_val{};
     if (dim == -1) {
         // Sum all elements → scalar [1]
-        int32_t out_shape[1] = {1};
-        auto* const out = alloc_tensor(out_shape, 1, false);
+        std::array<int32_t, 1> out_shape = {1};
+        auto* const out = alloc_tensor(out_shape.data(), 1, false);
         float32_t s = 0;
         for (int32_t i = 0; i < t->size; i++) { s += t->data[i]; }
         out->data[0] = s;
@@ -948,8 +948,8 @@ void* aiml_tensor_mean(void* tv, int32_t dim) {
 
     void* ret_val{};
     if (dim == -1) {
-        int32_t out_shape[1] = {1};
-        auto* const out = alloc_tensor(out_shape, 1, false);
+        std::array<int32_t, 1> out_shape = {1};
+        auto* const out = alloc_tensor(out_shape.data(), 1, false);
         float32_t s = 0;
         for (int32_t i = 0; i < t->size; i++) { s += t->data[i]; }
         out->data[0] = s / static_cast<float>(t->size);
@@ -1169,8 +1169,8 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
         if (ids_t->ndim == 2) {
             const int32_t B = ids_t->shape[0];
             const int32_t S = ids_t->shape[1];
-            int32_t out_shape[3] = {B, S, dim};
-            auto* const out = alloc_tensor(out_shape, 3, false);
+            std::array<int32_t, 3> out_shape = {B, S, dim};
+            auto* const out = alloc_tensor(out_shape.data(), 3, false);
             const int32_t total = B * S;
             int32_t* const int_ids = static_cast<int*>(aiml_xmalloc(total * sizeof(int)));
             for (int32_t i = 0; i < total; i++) { int_ids[i] = static_cast<int>(ids_t->data[i]); }
@@ -1193,8 +1193,8 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
         } else {
 
             // 1D case: ids_t is [S] → output [S, E]
-            int32_t out_shape[2] = {seq_len, dim};
-            auto* const out = alloc_tensor(out_shape, 2, false);
+            std::array<int32_t, 2> out_shape = {seq_len, dim};
+            auto* const out = alloc_tensor(out_shape.data(), 2, false);
             int32_t* const int_ids = static_cast<int*>(aiml_xmalloc(seq_len * sizeof(int)));
             for (int32_t s = 0; s < seq_len; s++) { int_ids[s] = static_cast<int>(ids_t->data[s]); }
             for (int32_t s = 0; s < seq_len; s++) {
@@ -1227,12 +1227,12 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
     void* ret_val{};
     if (logits->ndim != 2) {
         aiml::rt::err_print("tensor.cross_entropy: logits must be 2D\n");
-        int32_t s[1] = {1};
-        ret_val = aiml_tensor_zeros(s, 1);
+        std::array<int32_t, 1> s = {1};
+        ret_val = aiml_tensor_zeros(s.data(), 1);
     } else {
         const int32_t classes = logits->shape[1];
-        int32_t out_shape[1] = {1};
-        auto* const out = alloc_tensor(out_shape, 1, false);
+        std::array<int32_t, 1> out_shape = {1};
+        auto* const out = alloc_tensor(out_shape.data(), 1, false);
 
         // Build int targets from float tensor data
         int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
@@ -1278,12 +1278,12 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
     void* ret_val{};
     if (logits->ndim != 2) {
         aiml::rt::err_print("tensor.weighted_cross_entropy: logits must be 2D\n");
-        int32_t s[1] = {1};
-        ret_val = aiml_tensor_zeros(s, 1);
+        std::array<int32_t, 1> s = {1};
+        ret_val = aiml_tensor_zeros(s.data(), 1);
     } else {
         const int32_t classes = logits->shape[1];
-        int32_t out_shape[1] = {1};
-        auto* const out = alloc_tensor(out_shape, 1, false);
+        std::array<int32_t, 1> out_shape = {1};
+        auto* const out = alloc_tensor(out_shape.data(), 1, false);
 
         int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
         for (int32_t b = 0; b < batch_size; b++) {
@@ -1368,8 +1368,8 @@ int32_t aiml_tensor_argmax_scalar(void* tv) {
 void* aiml_tensor_argmax(void* tv, int32_t dim) {
     auto* const t = static_cast<AimlTensor*>(tv);
     if (dim == -1) {
-        int32_t s[1] = {1};
-        auto* const out = alloc_tensor(s, 1, false);
+        std::array<int32_t, 1> s = {1};
+        auto* const out = alloc_tensor(s.data(), 1, false);
         out->data[0] = static_cast<float>(aiml_tensor_argmax_scalar(tv));
         return out;
     }
@@ -2120,7 +2120,7 @@ void aiml_tensor_backward(void* lv) {
 
     // Backward dispatch table — indexed by OpType, O(1) lookup
     using BackwardFn = void(*)(GradNode&);
-    static const BackwardFn dispatch[static_cast<size_t>(OpType::OP_COUNT)] = {
+    static const std::array<BackwardFn, static_cast<size_t>(OpType::OP_COUNT)> dispatch = {
         backward_add,              // OP_ADD
         backward_sub,              // OP_SUB
         backward_mul,              // OP_MUL
@@ -2229,7 +2229,7 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
     if (dim < 0 || dim >= a->ndim) { return nullptr; }
 
     // Build output shape: same as a except dim is a->shape[dim] + b->shape[dim]
-    int32_t out_shape[8]{};
+    std::array<int32_t, 8> out_shape{};
     for (int32_t i = 0; i < a->ndim; i++) {
         if (i == dim) { out_shape[i] = a->shape[i] + b->shape[i]; }
         else {
@@ -2237,7 +2237,7 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
             out_shape[i] = a->shape[i];
         }
     }
-    auto* const out = alloc_tensor(out_shape, a->ndim, false);
+    auto* const out = alloc_tensor(out_shape.data(), a->ndim, false);
 
     // Copy data: iterate in row-major order
     // For 2D [rows, cols] concat on dim=1: row i has a_cols + b_cols elements
@@ -2316,8 +2316,8 @@ void* aiml_tensor_causal_mask(int32_t seq_len) {
         ret_val = it->second;
     } else {
         // First call for this seq_len: build and cache
-        int32_t shape[2] = {seq_len, seq_len};
-        AimlTensor* const t = alloc_tensor(shape, 2, false, /*is_param_hint=*/1);
+        std::array<int32_t, 2> shape = {seq_len, seq_len};
+        AimlTensor* const t = alloc_tensor(shape.data(), 2, false, /*is_param_hint=*/1);
         for (int32_t i = 0; i < seq_len; i++) {
             for (int32_t j = 0; j < seq_len; j++) {
                 t->data[i * seq_len + j] = (j > i) ? -1e9F : 0.0F;
@@ -2331,16 +2331,16 @@ void* aiml_tensor_causal_mask(int32_t seq_len) {
 
 // Bulk convert int list to float tensor — replaces element-by-element ids_to_tensor loop
 void* aiml_tensor_from_int_list(const int32_t* ids, int32_t count) {
-    int32_t shape[1] = {count};
-    auto* const t = alloc_tensor(shape, 1, false);  // ephemeral by default
+    std::array<int32_t, 1> shape = {count};
+    auto* const t = alloc_tensor(shape.data(), 1, false);  // ephemeral by default
     for (int32_t i = 0; i < count; i++) { t->data[i] = static_cast<float>(ids[i]); }
     return t;
 }
 
 // Bulk convert flat int array to 2D [batch x seq] float tensor for batched embedding lookup
 void* aiml_tensor_from_int_list_batch(const int32_t* ids, int32_t batch, int32_t seq) {
-    int32_t shape[2] = {batch, seq};
-    auto* const t = alloc_tensor(shape, 2, false);
+    std::array<int32_t, 2> shape = {batch, seq};
+    auto* const t = alloc_tensor(shape.data(), 2, false);
     for (int32_t i = 0; i < batch * seq; i++) { t->data[i] = static_cast<float>(ids[i]); }
     return t;
 }
@@ -2438,8 +2438,8 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
         const int32_t B = x->shape[0];
         const int32_t S = x->shape[1];
         mha_ensure_scratch(S, E);
-        int32_t out_shape[3] = {B, S, E};
-        auto* const out = alloc_tensor(out_shape, 3, false);
+        std::array<int32_t, 3> out_shape = {B, S, E};
+        auto* const out = alloc_tensor(out_shape.data(), 3, false);
         if (out == nullptr) { return nullptr; }
         for (int32_t bi = 0; bi < B; bi++) {
             mha_forward_single(&x->data[bi * S * E], &out->data[bi * S * E],
@@ -2463,8 +2463,8 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
     // Single sequence: x is [S, E]
     const int32_t S = x->shape[0];
     mha_ensure_scratch(S, E);
-    int32_t out_shape[2] = {S, E};
-    auto* const out = alloc_tensor(out_shape, 2, false);
+    std::array<int32_t, 2> out_shape = {S, E};
+    auto* const out = alloc_tensor(out_shape.data(), 2, false);
     if (out == nullptr) { return nullptr; }
     mha_forward_single(x->data, out->data, wq->data, wk->data, wv->data, wo->data, S, E, n_heads);
 
@@ -2683,13 +2683,13 @@ static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len)
 }
 
 static bool aiml_tensor_digest_i32(EVP_MD_CTX* ctx, int32_t v) {
-    unsigned char b[4]{};
+    std::array<unsigned char, 4> b{};
     const uint32_t bits = static_cast<uint32_t>(v);
     b[0] = static_cast<unsigned char>((bits & 0xFFU));
     b[1] = static_cast<unsigned char>(((bits >> 8) & 0xFFU));
     b[2] = static_cast<unsigned char>(((bits >> 16) & 0xFFU));
     b[3] = static_cast<unsigned char>(((bits >> 24) & 0xFFU));
-    return EVP_DigestUpdate(ctx, b, sizeof(b)) == 1;
+    return EVP_DigestUpdate(ctx, b.data(), sizeof(b)) == 1;
 }
 }  // namespace
 
@@ -2704,27 +2704,27 @@ char* aiml_tensor_sha256(void* tv) {
         bool ok = EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) == 1;
 
         const char magic[] = "AIML_TENSOR_SHA256_V1";
-        ok = ok && EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1) == 1;
+        if (ok) { ok = EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1) == 1; }
 
         if (t == nullptr) {
-            ok = ok && aiml_tensor_digest_i32(ctx, -1);
+            if (ok) { ok = aiml_tensor_digest_i32(ctx, -1); }
         } else {
-            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim));
-            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size));
+            if (ok) { ok = aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim)); }
+            if (ok) { ok = aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size)); }
             for (int32_t i = 0; i < t->ndim; ++i) {
-                ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i]));
+                if (ok) { ok = aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i])); }
             }
-            if (t->data != nullptr && t->size > 0) {
-                ok = ok && EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float)) == 1;
+            if (ok && t->data != nullptr && t->size > 0) {
+                ok = EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float)) == 1;
             }
         }
 
-        unsigned char digest[EVP_MAX_MD_SIZE]{};
+        std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
         uint32_t dlen = 0;
-        ok = ok && EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
+        if (ok) { ok = EVP_DigestFinal_ex(ctx, digest.data(), &dlen) == 1; }
         EVP_MD_CTX_free(ctx);
         if (ok) {
-            ret_val = aiml_tensor_digest_to_hex(digest, dlen);
+            ret_val = aiml_tensor_digest_to_hex(digest.data(), dlen);
         }
     }
     return ret_val;
@@ -2809,10 +2809,10 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
     if (ndim <= 0 || ndim > 8) { return nullptr; }
     const int32_t header_bytes = (1 + ndim) * static_cast<int>(sizeof(int32_t));
     if (blob_size < header_bytes) { return nullptr; }
-    int32_t shape[8]{};
-    aiml::rt::mem_copy(shape, p, ndim * sizeof(int32_t));
+    std::array<int32_t, 8> shape{};
+    aiml::rt::mem_copy(shape.data(), p, ndim * sizeof(int32_t));
     p = &p[ndim * sizeof(int32_t)];
-    auto* const t = alloc_tensor(shape, ndim, false, /*is_param_hint=*/1);
+    auto* const t = alloc_tensor(shape.data(), ndim, false, /*is_param_hint=*/1);
     const int32_t data_bytes = t->size * static_cast<int>(sizeof(float));
     if (blob_size >= header_bytes + data_bytes) {
         aiml::rt::mem_copy(t->data, p, data_bytes);

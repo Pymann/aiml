@@ -12,8 +12,7 @@
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "img_runtime.h"
 #include <cstdint>
-#include <cstring>
-#include <cstdlib>
+#include <cstddef>
 #ifndef __EMSCRIPTEN__
 #include <stb/stb_image.h>          // declarations only (impl in gltf_runtime.cpp)
 #include <zlib.h>

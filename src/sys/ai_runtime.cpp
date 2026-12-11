@@ -2,8 +2,7 @@
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "ai_runtime.h"
-#include <cstring>
-#include <cstdlib>
+#include <cstddef>
 #include <cmath>
 #include <string>
 #include <vector>

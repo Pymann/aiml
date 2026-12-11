@@ -1,5 +1,6 @@
 // spec/23 §5: sys.exe / process — spawn options, capture, timeout, detach (durable monitor),
 // sys.process_attach. process is a Class-4 resource (spec/61): aiml_process_release at drop.
+#include <array>
 #include "string_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "process_runtime.h"
@@ -19,7 +20,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -42,9 +43,9 @@ struct ProcessHandle {
     bool attached = false;
     bool finished = false;
     int32_t returncode = -1;
-    int32_t fds[2] = {-1, -1};   // capture pipes (stdout, stderr), read ends
-    std::string bufs[2];     // captured, not yet consumed
-    char* cached[2] = {nullptr, nullptr};   // rc strings handed out by stdout_buffer/stderr_buffer
+    std::array<int32_t, 2> fds = {-1, -1};   // capture pipes (stdout, stderr), read ends
+    std::array<std::string, 2> bufs;     // captured, not yet consumed
+    std::array<char*, 2> cached = {nullptr, nullptr};   // rc strings handed out by stdout_buffer/stderr_buffer
     int32_t pidfd = -1;          // readable once `child` ends (sys.wait_any); -1 = not opened / unsupported
     int64_t deadline = -1;   // monotonic ms, parent-enforced timeout (non-detached)
     int64_t term_sent = -1;
@@ -122,11 +123,11 @@ std::string absolute(const std::string& p) {
     if (p.empty() || p[0] == '/') {
         ret_val = p;
     } else {
-        char cwd[4096]{};
-        if (getcwd(cwd, sizeof(cwd)) == nullptr) {
+        std::array<char, 4096> cwd{};
+        if (getcwd(cwd.data(), sizeof(cwd)) == nullptr) {
             ret_val = p;
         } else {
-            ret_val = std::string(cwd) + "/" + p;
+            ret_val = std::string(cwd.data()) + "/" + p;
         }
     }
     return ret_val;
@@ -170,29 +171,29 @@ void default_signals_in_child() {   // async-signal-safe
 }
 
 void write_int(int32_t fd, intptr_t v) {   // async-signal-safe decimal + "\n"
-    char buf[24]{}; int32_t n = 0; const bool neg = v < 0; uintptr_t u = neg ? -v : v;
-    char tmp[24]{}; int32_t t = 0;
+    std::array<char, 24> buf{}; int32_t n = 0; const bool neg = v < 0; uintptr_t u = neg ? -v : v;
+    std::array<char, 24> tmp{}; int32_t t = 0;
     do { tmp[t] = static_cast<char>(('0' + u % 10)); ++t; u /= 10; } while (u != 0);
     if (neg) { buf[n] = '-'; ++n; }
     while (t != 0) { --t; buf[n] = tmp[t]; ++n; }
     buf[n] = '\n'; ++n;
-    const ssize_t w = write(fd, buf, n); (void)w;
+    const ssize_t w = write(fd, buf.data(), n); (void)w;
 }
 
 // Read whatever is available on the open capture pipes (block up to wait_ms on the first poll).
 void drain(ProcessHandle* h, int32_t wait_ms) {
     for (;;) {
-        struct pollfd pf[2]; int32_t idx[2]{}; int32_t n = 0;
+        std::array<struct pollfd, 2> pf; int32_t idx[2]{}; int32_t n = 0;
         for (int32_t i = 0; i < 2; ++i) { if (h->fds[i] >= 0) { pf[n].fd = h->fds[i]; pf[n].events = POLLIN; pf[n].revents = 0; idx[n] = i; ++n; } }
         if (n == 0) { return; }
-        const int32_t r = poll(pf, n, wait_ms);
+        const int32_t r = poll(pf.data(), n, wait_ms);
         if (r <= 0) { return; }
         wait_ms = 0;
         for (int32_t k = 0; k < n; ++k) {
             if (!((pf[k].revents & (POLLIN | POLLHUP | POLLERR)) != 0)) { continue; }
-            char buf[8192]{};
-            const ssize_t got = read(pf[k].fd, buf, sizeof(buf));
-            if (got > 0) { h->bufs[idx[k]].append(buf, static_cast<size_t>(got)); }
+            std::array<char, 8192> buf{};
+            const ssize_t got = read(pf[k].fd, buf.data(), sizeof(buf));
+            if (got > 0) { h->bufs[idx[k]].append(buf.data(), static_cast<size_t>(got)); }
             else if (got == 0 || aiml::rt::last_error() != EINTR) { static_cast<void>(close(h->fds[idx[k]])); h->fds[idx[k]] = -1; } else {
                 // No other case.
             }
@@ -217,7 +218,9 @@ bool attached_status(ProcessHandle* h) {   // status file present → finished
 }
 
 bool pid_alive(pid_t pid) {
-    return pid > 0 && (kill(pid, 0) == 0 || aiml::rt::last_error() == EPERM);
+    bool alive = false;
+    if (pid > 0) { alive = kill(pid, 0) == 0 || aiml::rt::last_error() == EPERM; }
+    return alive;
 }
 
 void enforce_timeout(ProcessHandle* h) {
@@ -273,8 +276,8 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
     std::string err_abs = absolute(err_path);
     std::string st_abs = absolute(status_file);
     std::string st_tmp = st_abs.empty() ? "" : st_abs + ".tmp";
-    int32_t report[2]{};
-    if (pipe2(report, O_CLOEXEC) != 0) { return nullptr; }
+    std::array<int32_t, 2> report{};
+    if (pipe2(report.data(), O_CLOEXEC) != 0) { return nullptr; }
 
     const pid_t monitor = fork();
     if (monitor < 0) { static_cast<void>(close(report[0])); static_cast<void>(close(report[1])); return nullptr; }
@@ -367,7 +370,7 @@ ProcessHandle* spawn_attached(std::vector<std::string>& argv, const std::string&
     setup |= posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
 
     int32_t pipes[2][2] = {{-1, -1}, {-1, -1}};
-    bool redirect[2] = {!out_path.empty(), !err_path.empty()};
+    std::array<bool, 2> redirect = {!out_path.empty(), !err_path.empty()};
     for (int32_t i = 0; i < 2; ++i) {
         if (redirect[i] || !capture) { continue; }
         if (pipe2(pipes[i], O_CLOEXEC) != 0) { pipes[i][0] = -1; pipes[i][1] = -1; continue; }
@@ -726,13 +729,13 @@ static long rt_tool_version(const std::string& tool) {
     if (pipe == nullptr) {
         ret_val = -1;
     } else {
-        char line[512] = {0};
-        char* const got = aiml::rt::file_get_text(line, sizeof(line), pipe);
+        std::array<char, 512> line = {0};
+        char* const got = aiml::rt::file_get_text(line.data(), sizeof(line), pipe);
         static_cast<void>(pclose(pipe));
         if (got == nullptr) {
             ret_val = -1;
         } else {
-            for (const char* p = line; *p != 0; ++p) {
+            for (const char* p = line.data(); *p != 0; ++p) {
                 if (*p >= '0' && *p <= '9') { ret_val = aiml::rt::text_to_long(p, nullptr, 10); ret_found = true; break; }
             }
             if (!ret_found) {

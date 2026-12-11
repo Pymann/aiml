@@ -3,7 +3,6 @@
 #include "../ast_builder.h"
 #include "prefab_builder.h"
 #include "../asset_scanner.h"
-#include <cstdlib>
 
 namespace {
 // Spec/22 + backlog 2026-06-07: prefab texture/shader/font fields are STRICT

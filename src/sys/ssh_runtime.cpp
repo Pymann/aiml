@@ -14,13 +14,14 @@
  *     (cosmos doc/spec/94 §94.3 S3), so it has to go over the channel.
  */
 
+#include <array>
 #include "ssh_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
@@ -31,7 +32,6 @@
 #include <pthread.h>
 #include <poll.h>
 #include <unistd.h>
-#include <signal.h>
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <fcntl.h>
@@ -99,16 +99,16 @@ void note_err(AimlSshSession* sess) {
 /* Reads what is available right now into the buffers.  timeout_ms applies per stream. */
 void pump(AimlSshChannel* ch, int32_t timeout_ms) {
     if (ch != nullptr && !(ch->c == nullptr)) {
-        char buf[16384]{};
+        std::array<char, 16384> buf{};
         for (int32_t stream = 0; stream < 2; stream++) {
             for (;;) {
                 const int32_t avail = ssh_channel_poll_timeout(ch->c, stream == 0 ? timeout_ms : 0, stream);
                 if (avail == SSH_EOF) { ch->eof_seen = true; break; }
                 if (avail <= 0) { break; }
                 const int32_t want = avail > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : avail;
-                const int32_t got = ssh_channel_read(ch->c, buf, static_cast<uint32_t>(want), stream);
+                const int32_t got = ssh_channel_read(ch->c, buf.data(), static_cast<uint32_t>(want), stream);
                 if (got <= 0) { break; }
-                (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, static_cast<size_t>(got));
+                (stream == 0 ? ch->out_buf : ch->err_buf).append(buf.data(), static_cast<size_t>(got));
                 if (trace_on()) {
                     aiml::rt::err_print("[ssh-cli] pump stream=%d got=%d\n", stream, got);
                 }
@@ -129,21 +129,32 @@ std::string take(std::string& from, int32_t max_bytes) {
     return ret_val;
 }
 
+/* The child's stdin, stdout and stderr onto the pipes; false when a dup2 fails. */
+bool redirect_std(int32_t in_fd, int32_t out_fd, int32_t err_fd) {
+    bool ok = dup2(in_fd, 0) >= 0;
+    if (ok) { ok = dup2(out_fd, 1) >= 0; }
+    if (ok) { ok = dup2(err_fd, 2) >= 0; }
+    return ok;
+}
+
 /* ── Test server: run a command and relay it ─────────────────────────────────
  * Separate pipes for stdout/stderr (the separation is a promise of the
  * interface), and the channel input is passed on to the child's stdin
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
     if (chan != nullptr && cmd != nullptr) {
-        int32_t in_p[2]{};
-        int32_t out_p[2]{};
-        int32_t err_p[2]{};
-        if (pipe(in_p) == 0 && pipe(out_p) == 0 && pipe(err_p) == 0) {
+        std::array<int32_t, 2> in_p{};
+        std::array<int32_t, 2> out_p{};
+        std::array<int32_t, 2> err_p{};
+        bool piped = pipe(in_p.data()) == 0;
+        if (piped) { piped = pipe(out_p.data()) == 0; }
+        if (piped) { piped = pipe(err_p.data()) == 0; }
+        if (piped) {
 
             const pid_t pid = fork();
             if (!(pid < 0)) {
                 if (pid == 0) {
-                    if (dup2(in_p[0], 0) < 0 || dup2(out_p[1], 1) < 0 || dup2(err_p[1], 2) < 0) { _exit(127); }
+                    if (!redirect_std(in_p[0], out_p[1], err_p[1])) { _exit(127); }
                     static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
                     static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
                     static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
@@ -155,7 +166,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
                 bool child_in_open = true;
                 bool reaped = false;
                 int32_t  st = 0;
-                char buf[16384]{};
+                std::array<char, 16384> buf{};
                 for (;;) {
                     /* Kanal → Kind */
                     const int32_t cin = ssh_channel_poll_timeout(chan, 20, 0);
@@ -163,7 +174,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
                         if (child_in_open) { static_cast<void>(close(in_p[1])); child_in_open = false; }
                     } else if (cin > 0) {
                         const int32_t want = cin > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : cin;
-                        const int32_t got = ssh_channel_read(chan, buf, static_cast<uint32_t>(want), 0);
+                        const int32_t got = ssh_channel_read(chan, buf.data(), static_cast<uint32_t>(want), 0);
                         if (got > 0 && child_in_open) {
                             ssize_t off = 0;
                             while (off < got) {
@@ -177,17 +188,17 @@ void relay_command(ssh_channel chan, const char* cmd) {
                     }
 
                     /* Kind → Kanal */
-                    struct pollfd pfd[2] = {{out_p[0], POLLIN, 0}, {err_p[0], POLLIN, 0}};
-                    const int32_t pr = poll(pfd, 2, 20);
+                    std::array<struct pollfd, 2> pfd = {{{out_p[0], POLLIN, 0}, {err_p[0], POLLIN, 0}}};
+                    const int32_t pr = poll(pfd.data(), 2, 20);
                     bool any = false;
                     if (pr > 0) {
                         for (int32_t i = 0; i < 2; i++) {
                             if (!((pfd[i].revents & (POLLIN | POLLHUP)) != 0)) { continue; }
-                            const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
+                            const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf.data(), sizeof buf);
                             if (n > 0) {
                                 any = true;
-                                const int32_t w = (i == 0) ? ssh_channel_write(chan, buf, static_cast<uint32_t>(n))
-                                                 : ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n));
+                                const int32_t w = (i == 0) ? ssh_channel_write(chan, buf.data(), static_cast<uint32_t>(n))
+                                                 : ssh_channel_write_stderr(chan, buf.data(), static_cast<uint32_t>(n));
                                 if (trace_on()) {
                                     aiml::rt::err_print("[ssh-srv] relay %s %zd bytes (write rc=%d)\n",
                                             i == 0 ? "stdout" : "stderr", static_cast<ssize_t>(n), w);
@@ -213,12 +224,12 @@ void relay_command(ssh_channel chan, const char* cmd) {
                         /* Fetch the remainder before the status goes out — otherwise the last line is missing. */
                         for (int32_t i = 0; i < 2; i++) {
                             for (;;) {
-                                const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf, sizeof buf);
+                                const ssize_t n = read(i == 0 ? out_p[0] : err_p[0], buf.data(), sizeof buf);
                                 if (n <= 0) { break; }
                                 if (i == 0) {
-                                    if (ssh_channel_write(chan, buf, static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
+                                    if (ssh_channel_write(chan, buf.data(), static_cast<uint32_t>(n)) < 0) { break; }   // channel gone: stop draining
                                 }
-                                else        { static_cast<void>(ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n))); }
+                                else        { static_cast<void>(ssh_channel_write_stderr(chan, buf.data(), static_cast<uint32_t>(n))); }
                             }
                         }
                         const int32_t code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;
@@ -361,12 +372,14 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
     if (tmo < 1) { tmo = 1; }
     // A rejected option (a host or user libssh cannot parse) must not leave a
     // default in place: the session would connect somewhere else, or as someone else.
-    const bool options_ok = ssh_options_set(sess->s, SSH_OPTIONS_HOST, host) == SSH_OK &&
-                            ssh_options_set(sess->s, SSH_OPTIONS_PORT, &p) == SSH_OK &&
-                            ssh_options_set(sess->s, SSH_OPTIONS_USER, user) == SSH_OK &&
-                            ssh_options_set(sess->s, SSH_OPTIONS_TIMEOUT, &tmo) == SSH_OK;
+    // Each step runs only while the ones before it succeeded.
+    bool connected = ssh_options_set(sess->s, SSH_OPTIONS_HOST, host) == SSH_OK;
+    if (connected) { connected = ssh_options_set(sess->s, SSH_OPTIONS_PORT, &p) == SSH_OK; }
+    if (connected) { connected = ssh_options_set(sess->s, SSH_OPTIONS_USER, user) == SSH_OK; }
+    if (connected) { connected = ssh_options_set(sess->s, SSH_OPTIONS_TIMEOUT, &tmo) == SSH_OK; }
 
-    if (!options_ok || ssh_connect(sess->s) != SSH_OK) {
+    if (connected) { connected = ssh_connect(sess->s) == SSH_OK; }
+    if (!connected) {
         note_err(sess);
         aiml::rt::err_print("[ssh] connect %s:%d failed: %s\n", host, p, sess->err.c_str());
         ssh_free(sess->s);
@@ -547,9 +560,10 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
      * that could be left behind.  The bind takes over ownership. */
     const char* const addr = "127.0.0.1";
     int32_t p = port;
-    if ((ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr) != SSH_OK) ||
-        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p) != SSH_OK) ||
-        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK)) {
+    bool configured = ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr) == SSH_OK;
+    if (configured) { configured = ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p) == SSH_OK; }
+    if (configured) { configured = ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) == SSH_OK; }
+    if (!configured) {
         ssh_key_free(host_key);
         ssh_bind_free(srv->b); delete srv; return nullptr;
     }

@@ -17,7 +17,7 @@
 #include <llvm/IR/IRBuilder.h>
 #include <set>
 #include <algorithm>
-#include <cstdlib>
+#include <cstddef>
 
 namespace SerializeImpl {
 

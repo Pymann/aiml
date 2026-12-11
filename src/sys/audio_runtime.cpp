@@ -11,9 +11,6 @@
 #include "../vendor/miniaudio_third_party.h"
 
 #include "audio_runtime.h"
-#include <cstdlib>
-#include <cstring>
-#include <cstdio>
 #include <cmath>
 
 /* ── Internal structs ─────────────────────────────────────────────────────── */

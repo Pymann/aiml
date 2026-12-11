@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
-#include <cstring>
+#include <cstddef>
 #include <set>
 #include <string>
 #include <utility>
@@ -259,7 +259,9 @@ bool advance(AimlGlobber& g) {
 // The next batch: up to max_per_step matches of one directory.  0 = finished.
 extern "C" int32_t aiml_glob_next_fill(void* handle, void* list) {
     AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
-    if (g == nullptr || g->done != 0 || !advance(*g)) { return 0; }
+    bool more = g != nullptr && g->done == 0;
+    if (more) { more = advance(*g); }
+    if (!more) { return 0; }
     int32_t n = 0;
     while (g->ready_at < g->ready.size() && n < g->max_per_step) {
         const std::string& hit = g->ready[g->ready_at++];

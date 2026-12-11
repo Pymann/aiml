@@ -77,7 +77,11 @@ std::vector<std::string> strings(const YAML::Node& n) {
 bool isVenvRoot(const fs::path& root) {
     std::ifstream in(root / "env");
     std::string first;
-    return in && std::getline(in, first) && first.rfind("# aiml venv", 0) == 0;
+    bool venv = false;
+    if (in) {
+        if (std::getline(in, first)) { venv = first.rfind("# aiml venv", 0) == 0; }
+    }
+    return venv;
 }
 
 std::string which(const std::string& prog) {
@@ -247,9 +251,9 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     posix_spawn_file_actions_t fa;
     if (posix_spawn_file_actions_init(&fa) != 0) { return 127; }
     int32_t setup = 0;   // the first failed file action; posix_spawn then is not called
-    int32_t fds[2] = {-1, -1};
+    std::array<int32_t, 2> fds = {-1, -1};
     if (out != nullptr) {
-        if (pipe(fds) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
+        if (pipe(fds.data()) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
         setup |= posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
         setup |= posix_spawn_file_actions_addclose(&fa, fds[0]);
         setup |= posix_spawn_file_actions_addclose(&fa, fds[1]);
@@ -265,7 +269,7 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     }
     pid_t pid = 0;
     const int32_t rc = setup != 0 ? setup : posix_spawn(&pid, prog.c_str(), &fa, nullptr, argv.data(), envp.data());
-    if (!oldCwd.empty() && chdir(oldCwd.c_str()) != 0) {}
+    if (!oldCwd.empty()) { static_cast<void>(chdir(oldCwd.c_str())); }
     static_cast<void>(posix_spawn_file_actions_destroy(&fa));
     if (out != nullptr) { static_cast<void>(close(fds[1])); }
     if (rc != 0) {
@@ -273,9 +277,9 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
         return 127;
     }
     if (out != nullptr) {
-        char buf[4096]{};
+        std::array<char, 4096> buf{};
         ssize_t n{};
-        for (n = read(fds[0], buf, sizeof buf); n > 0; n = read(fds[0], buf, sizeof buf)) { out->append(buf, static_cast<size_t>(n)); }
+        for (n = read(fds[0], buf.data(), sizeof buf); n > 0; n = read(fds[0], buf.data(), sizeof buf)) { out->append(buf.data(), static_cast<size_t>(n)); }
         static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
@@ -535,7 +539,9 @@ std::string firstLine(const fs::path& file) {
     std::ifstream in(file);
     std::string line;
     std::string ret_val = "";
-    if (in && std::getline(in, line)) {
+    bool have_line = false;
+    if (in) { have_line = static_cast<bool>(std::getline(in, line)); }
+    if (have_line) {
         while (!line.empty() && aiml::ascii_isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
         size_t at = 0;
         while (at < line.size() && aiml::ascii_isspace(static_cast<unsigned char>(line[at])) != 0) { ++at; }
@@ -644,8 +650,9 @@ Config load(const std::string& file) {
     }
 
     // §7.2 / §7.3: the packages, read here and fetched before anything is built.
-    if (d["apt_packages"] && d["apt_packages"].IsSequence()) {
-        for (const auto& p : d["apt_packages"]) {
+    const YAML::Node aptNode = d["apt_packages"];
+    if (aptNode && aptNode.IsSequence()) {
+        for (const auto& p : aptNode) {
             AptPkg a;
             a.name = scalar(p["name"]);
             a.version = scalar(p["version"]);
@@ -658,8 +665,9 @@ Config load(const std::string& file) {
             c.apt.push_back(a);
         }
     }
-    if (d["git_packages"] && d["git_packages"].IsSequence()) {
-        for (const auto& p : d["git_packages"]) {
+    const YAML::Node gitNode = d["git_packages"];
+    if (gitNode && gitNode.IsSequence()) {
+        for (const auto& p : gitNode) {
             GitPkg g;
             g.name = scalar(p["name"]);
             g.repo = scalar(p["repo"]);
@@ -735,20 +743,26 @@ Config load(const std::string& file) {
     c.optimization = scalar(d["optimization"], "0");
     c.debug = flag(d["debug"], true);
     c.werror = flag(d["werror"], false);
-    if (d["warnings"] && d["warnings"].IsSequence()) { c.warnings = strings(d["warnings"]); }
+    const YAML::Node warningsNode = d["warnings"];
+    if (warningsNode && warningsNode.IsSequence()) { c.warnings = strings(warningsNode); }
     else { c.warnings = {"all", "extra"}; }
-    if (d["jobs"] && d["jobs"].IsScalar()) {
-        try { c.jobs = d["jobs"].as<int>(); } catch (const std::exception&) {}
+    const YAML::Node jobsNode = d["jobs"];
+    if (jobsNode && jobsNode.IsScalar()) {
+        try { c.jobs = jobsNode.as<int>(); } catch (const std::exception&) {}
     }
     // F68-114: the pins.  compiler.version for the compiler, version of a dependency for
     // a neighbour; the rest of `dependencies` is not the build's.  A key that is absent
     // or explicitly null is no pin (F68-115): exodus writes compiler.version: null when
     // the compiler is unpinned, and yaml-cpp reports that null node as defined.
-    if (comp && comp["version"] && !comp["version"].IsNull()) {
-        c.pins.push_back(readPin(comp["version"], file, "compiler", "aiml"));
+    if (comp) {
+        const YAML::Node compVersion = comp["version"];
+        if (compVersion && !compVersion.IsNull()) {
+            c.pins.push_back(readPin(compVersion, file, "compiler", "aiml"));
+        }
     }
-    if (d["dependencies"] && d["dependencies"].IsSequence()) {
-        for (const auto& dep : d["dependencies"]) {
+    const YAML::Node depsNode = d["dependencies"];
+    if (depsNode && depsNode.IsSequence()) {
+        for (const auto& dep : depsNode) {
             if (!dep.IsMap() || !dep["version"] || dep["version"].IsNull()) { continue; }
             std::string dn = scalar(dep["name"]);
             if (dn.empty()) { refuse(file + ": a dependency with a version pin has no \"name\""); }
@@ -781,8 +795,9 @@ Config load(const std::string& file) {
     for (const std::string& p : assetDirs) { c.assets.push_back(expand(p)); }
     const std::vector<std::string> searchPaths = strings(d["search_paths"]);
     for (const std::string& p : searchPaths) { c.includes.push_back("-I" + expand(p)); }
-    if (d["defines"] && d["defines"].IsMap()) {
-        for (const auto& kv : d["defines"]) {
+    const YAML::Node definesNode = d["defines"];
+    if (definesNode && definesNode.IsMap()) {
+        for (const auto& kv : definesNode) {
             std::string k = kv.first.as<std::string>();
             std::string v = scalar(kv.second);
             c.defines.push_back(v.empty() ? "-D" + k : "-D" + k + "=" + v);
@@ -790,8 +805,9 @@ Config load(const std::string& file) {
         }
     }
     c.inCwd = flag(d["artifact_in_cwd"], false);
-    if (d["env"] && d["env"].IsMap()) {
-        for (const auto& kv : d["env"]) {
+    const YAML::Node envNode = d["env"];
+    if (envNode && envNode.IsMap()) {
+        for (const auto& kv : envNode) {
             c.env.push_back(kv.first.as<std::string>() + "=" + expand(scalar(kv.second)));
         }
     }
@@ -1027,8 +1043,8 @@ bool ensureGit(const GitPkg& g, const fs::path& cache) {
         if (!g.digest.empty() && head != g.digest) {
             std::vector<std::string> fetch = {"git", "-C", tmp.string(), "fetch", "--depth", "1", "origin", g.digest};
             say(show(fetch));
-            const bool ok = spawnWait(fetch, {}, "", false) == 0 &&
-                      spawnWait({"git", "-C", tmp.string(), "checkout", "-q", "--detach", g.digest}, {}, "", false) == 0;
+            bool ok = spawnWait(fetch, {}, "", false) == 0;
+            if (ok) { ok = spawnWait({"git", "-C", tmp.string(), "checkout", "-q", "--detach", g.digest}, {}, "", false) == 0; }
             head = gitHead(tmp);
             if (!ok || head != g.digest) {
                 fs::remove_all(tmp, ec);
@@ -1556,7 +1572,8 @@ bool isProjectFile(const fs::path& file) {
     try {
         YAML::Node d = YAML::LoadFile(file.string());
         // F68-136: an abstract configuration exists to be extended, --all leaves it out.
-        return d.IsMap() && scalar(d["$schema"]).rfind(kSchema, 0) == 0 && !isAbstract(d);
+        const YAML::Node& doc = d;
+        return doc.IsMap() && scalar(doc["$schema"]).rfind(kSchema, 0) == 0 && !isAbstract(doc);
     } catch (const std::exception&) {
         return false;
     }
@@ -1656,8 +1673,8 @@ int32_t command(int32_t argc, char** argv) {
         std::error_code ec;
         std::vector<std::string> found;
         for (const auto& ent : fs::directory_iterator(fs::current_path(), ec)) {
-            if (ent.path().extension() == ".json" && isProjectFile(ent.path())) {
-                found.push_back(ent.path().filename().string());
+            if (ent.path().extension() == ".json") {
+                if (isProjectFile(ent.path())) { found.push_back(ent.path().filename().string()); }
             }
         }
         std::sort(found.begin(), found.end());

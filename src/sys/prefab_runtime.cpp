@@ -102,7 +102,7 @@ struct AimlUIFont {
     unsigned char* ttf_data;   /* malloc'd copy */
     int32_t     ttf_size;          /* byte length of ttf_data */
     GLuint  atlas_tex;
-    stbtt_bakedchar cdata[224]; /* codepoints 32..255 (ASCII + Latin-1 Supplement) */
+    std::array<stbtt_bakedchar, 224> cdata; /* codepoints 32..255 (ASCII + Latin-1 Supplement) */
     float32_t   line_height;
     float32_t   ascent_px;
     float32_t   scale;
@@ -294,7 +294,7 @@ enum class MaterialUniformKind : int32_t {
 
 struct MaterialUniform {
     MaterialUniformKind kind;
-    float32_t    floats[4]  = {0,0,0,0};   /* float/vec2/vec3/vec4 storage */
+    std::array<float32_t, 4> floats = {0,0,0,0};   /* float/vec2/vec3/vec4 storage */
     int32_t  integer    = 0;            /* int storage */
     GLuint   texture    = 0;            /* sampler2D: resolved texture id */
     std::string tex_path;               /* sampler2D: source path */
@@ -669,7 +669,7 @@ struct PrefabScene {
     GLuint quad_vbo;
     GLuint shader;
     GLuint white_tex;          /* 1×1 white pixel for rects */
-    float32_t  proj[16];           /* orthographic projection matrix */
+    std::array<float32_t, 16> proj;           /* orthographic projection matrix */
     int32_t screen_w;
     int32_t screen_h;
     int32_t design_w;
@@ -867,8 +867,8 @@ static GLuint compile_shader_src(GLenum type, const char* src) {
     glCompileShader(s);
     GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
-        char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
-        aiml::rt::err_print("[prefab] shader error: %s\n", buf);
+        std::array<char, 512> buf{}; glGetShaderInfoLog(s, 512, nullptr, buf.data());
+        aiml::rt::err_print("[prefab] shader error: %s\n", buf.data());
     }
     return s;
 }
@@ -950,8 +950,8 @@ void main(){
     glLinkProgram(p);
     GLint ok{}; glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (ok == 0) {
-        char buf[512]{}; glGetProgramInfoLog(p, 512, nullptr, buf);
-        aiml::rt::err_print("[prefab] link error: %s\n", buf);
+        std::array<char, 512> buf{}; glGetProgramInfoLog(p, 512, nullptr, buf.data());
+        aiml::rt::err_print("[prefab] link error: %s\n", buf.data());
     }
     glDeleteShader(v);
     glDeleteShader(f);
@@ -1017,8 +1017,8 @@ static GLuint create_white_texture() {
     GLuint tex{};
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    uint8_t white[4] = {255, 255, 255, 255};
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+    std::array<uint8_t, 4> white = {255, 255, 255, 255};
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -1096,7 +1096,7 @@ static void flush_batch(DrawBatch& batch) {
         }
 
         glUseProgram(prog);
-        glUniformMatrix4fv(glGetUniformLocation(prog, "u_proj"), 1, GL_FALSE, s->proj);
+        glUniformMatrix4fv(glGetUniformLocation(prog, "u_proj"), 1, GL_FALSE, s->proj.data());
         glUniform1i(glGetUniformLocation(prog, "u_mode"), batch.mode);
         const GLint loc_time = glGetUniformLocation(prog, "u_time");
         if (loc_time >= 0) glUniform1f(loc_time, s->u_time);
@@ -2115,8 +2115,8 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                         // No other case.
                     }
                 } else if (w2.type == CHILD_TEXT_INPUT) {
-                    char buf[16]{}; aiml::rt::text_write(buf, sizeof(buf), "%d", static_cast<int>(sv));
-                    w2.text = buf;
+                    std::array<char, 16> buf{}; aiml::rt::text_write(buf.data(), sizeof(buf), "%d", static_cast<int>(sv));
+                    w2.text = buf.data();
                 } else {
                     // No other case.
                 }
@@ -2825,12 +2825,12 @@ static void render_instance(AimlPrefabInstance* inst) {
                          * base_deg   = tile rotation at that position (the tile at
                          * top-left starts as a "left-edge" tile, ends as a "top-edge"
                          * tile, so it rotates from 270° down to 0°). */
-                        Corner corners[4] = {
+                        std::array<Corner, 4> corners = {{
                             { cx + R,          cy + R,          pi_f,           270.0F },
                             { cx + cw - R,     cy + R,          -pi_f * 0.5F,     0.0F },
                             { cx + cw - R,     cy + ch_h - R,   0.0F,            90.0F },
                             { cx + R,          cy + ch_h - R,   pi_f * 0.5F,    180.0F },
-                        };
+                        }};
                         for (const auto& c : corners) {
                             for (int32_t k = 0; k < corner_n; ++k) {
                                 const float32_t t   = (static_cast<float>(k) + 0.5F) / static_cast<float>(corner_n);   /* 0..1 */
@@ -2922,8 +2922,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                             ch.ti_multiline = multiline;   /* read by the input pass */
 
                             const GLboolean prev_sc = glIsEnabled(GL_SCISSOR_TEST);
-                            GLint prev_box[4] = {0,0,0,0};
-                            glGetIntegerv(GL_SCISSOR_BOX, prev_box);
+                            std::array<GLint, 4> prev_box = {0,0,0,0};
+                            glGetIntegerv(GL_SCISSOR_BOX, prev_box.data());
                             const int32_t sxp = static_cast<int>(ceilf(text_start));
                             const int32_t syp = static_cast<int>(ceilf(static_cast<float>(g_scene->screen_h) - (cy + ch_h)));
                             int32_t swp = static_cast<int>(floorf(inner_w));
@@ -3018,9 +3018,9 @@ static void render_instance(AimlPrefabInstance* inst) {
                                 if (ch.gutter) {
                                     int32_t src_total = 1;
                                     for (char dc : display) { if (dc == '\n') { ++src_total; } }
-                                    char wbuf[16]{};
-                                    aiml::rt::text_write(wbuf, sizeof(wbuf), "%d ", src_total);
-                                    cgut = text_width_font(lf, wbuf) + 8.0F * sx;
+                                    std::array<char, 16> wbuf{};
+                                    aiml::rt::text_write(wbuf.data(), sizeof(wbuf), "%d ", src_total);
+                                    cgut = text_width_font(lf, wbuf.data()) + 8.0F * sx;
                                 }
                                 /* Cursor stops per line, RELATIVE to the start of the text — one
                                  * source for the cursor position and the click mapping. */
@@ -3142,11 +3142,11 @@ static void render_instance(AimlPrefabInstance* inst) {
                                                  display[static_cast<size_t>(sb) - 1] == '\n');
                                             if (starts_src && li > 0) { ++src_line; }
                                             if (ch.gutter && starts_src) {
-                                                char nbuf[16]{};
-                                                aiml::rt::text_write(nbuf, sizeof(nbuf), "%d", src_line);
-                                                const float32_t nw = text_width_font(lf, nbuf);
+                                                std::array<char, 16> nbuf{};
+                                                aiml::rt::text_write(nbuf.data(), sizeof(nbuf), "%d", src_line);
+                                                const float32_t nw = text_width_font(lf, nbuf.data());
                                                 DrawBatch gb; gb.tex = lf->atlas_tex; gb.mode = 2;
-                                                push_text_batch(gb, lf, nbuf,
+                                                push_text_batch(gb, lf, nbuf.data(),
                                                                 text_start + gut_w - 8.0F * sx - nw,
                                                                 ly, 1.0e9F, rgba32_to_gl(0x667788FF, alpha), "left");
                                                 rotate_batch_verts(gb, 0, rot_cx, rot_cy, rot);
@@ -3318,8 +3318,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                      * would otherwise stick out over the frame and overwrite what lies
                      * next to it.  With wrapping it changes nothing (everything fits there). */
                     const GLboolean tb_prev_sc = glIsEnabled(GL_SCISSOR_TEST);
-                    GLint tb_prev_box[4] = {0,0,0,0};
-                    glGetIntegerv(GL_SCISSOR_BOX, tb_prev_box);
+                    std::array<GLint, 4> tb_prev_box = {0,0,0,0};
+                    glGetIntegerv(GL_SCISSOR_BOX, tb_prev_box.data());
                     {
                         /* The INTERIOR, not the whole frame: otherwise the
                          * text runs right onto the frame line (reported 2026-10-22).
@@ -3508,8 +3508,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                             const float32_t ay = (row->y - ch.y) + (rh - side) * 0.5F;
                             const bool open = tree_is_open(ch, tr.key);
                             /* one triangle: ▸ when closed, ▾ when open */
-                            float32_t px[3]{};
-                            float32_t py[3]{};
+                            std::array<float32_t, 3> px{};
+                            std::array<float32_t, 3> py{};
                             if (open) { px[0] = ax; py[0] = ay + side * 0.2F;
                                         px[1] = ax + side; py[1] = ay + side * 0.2F;
                                         px[2] = ax + side * 0.5F; py[2] = ay + side * 0.85F; }
@@ -3918,10 +3918,10 @@ static void render_instance(AimlPrefabInstance* inst) {
 
                 const bool clipping = inst->clip_children;
                 GLboolean prev_scissor = GL_FALSE;
-                GLint prev_box[4] = {0,0,0,0};
+                std::array<GLint, 4> prev_box = {0,0,0,0};
                 if (clipping) {
                     prev_scissor = glIsEnabled(GL_SCISSOR_TEST);
-                    glGetIntegerv(GL_SCISSOR_BOX, prev_box);
+                    glGetIntegerv(GL_SCISSOR_BOX, prev_box.data());
                     const float32_t cw = inst->def->width * wsx;
                     const float32_t ch = inst->def->height * wsy;
                     /* GL scissor origin is bottom-left; our coords are top-left.
@@ -4010,7 +4010,7 @@ void aiml_prefab_scene_resize(int32_t screen_w, int32_t screen_h) {
     if (g_scene != nullptr) {
         g_scene->screen_w = screen_w;
         g_scene->screen_h = screen_h;
-        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
     }
 }
 
@@ -4019,7 +4019,7 @@ void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
         /* Re-init: just update projection */
         g_scene->screen_w = screen_w;
         g_scene->screen_h = screen_h;
-        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
     } else {
 
         g_scene = new PrefabScene();
@@ -4030,7 +4030,7 @@ void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
         g_scene->dragged = nullptr;
         g_scene->font = nullptr;
 
-        ortho(g_scene->proj, 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(screen_w), static_cast<float>(screen_h), 0);
         g_scene->shader = create_prefab_shader();
         setup_quad_vao(g_scene);
         g_scene->white_tex = create_white_texture();
@@ -4276,7 +4276,7 @@ static void scene_forget_instance(const AimlPrefabInstance* inst) {
 }  // namespace
 
 void aiml_prefab_destroy(void* p) {
-    AimlPrefabInstance* inst = static_cast<AimlPrefabInstance*>(p);
+    AimlPrefabInstance* const inst = static_cast<AimlPrefabInstance*>(p);
     if (inst == nullptr || g_scene == nullptr) { return; }
 
     scene_forget_instance(inst);
@@ -4537,16 +4537,16 @@ static PrefabChild* find_child(void* p, const char* child_name) {
     for (auto& kv : inst->child_index) { if (!avail.empty()) { avail += ", "; } avail += kv.first; }
     const char* const pf = (inst->def != nullptr && !inst->def->name.empty()) ? inst->def->name.c_str() : "<unknown>";
     static const bool lenient = (getenv("AIML_PREFAB_LENIENT") != nullptr);
-    char msg[512]{};
-    aiml::rt::text_write(msg, sizeof(msg),
+    std::array<char, 512> msg{};
+    aiml::rt::text_write(msg.data(), sizeof(msg),
              "prefab widget child '%s' not found in prefab '%s' — valid children: %s",
              child_name, pf, avail.c_str());
-    aiml::rt::err_print("[prefab-%s] %s\n", lenient ? "WARN" : "EXCEPTION", msg);
+    aiml::rt::err_print("[prefab-%s] %s\n", lenient ? "WARN" : "EXCEPTION", msg.data());
     if (lenient) { return nullptr; }
     // A real exception: propagates through the AIML C++ EH (personality functions);
     // catchable with AIML try/catch (catch-all), otherwise → terminate with a clear
     // "what()" message + crash-handler backtrace to the call site.
-    throw std::runtime_error(msg);
+    throw std::runtime_error(msg.data());
 }
 }  // namespace
 
@@ -5979,12 +5979,12 @@ static void render_one_connector(const AimlConnector* c) {
  * reshuffle what the earlier part already rendered. */
 static void scene_frame_prologue(void) {
     /* Update projection to match current GL viewport (handles window resize) */
-    GLint vp[4]{};
-    glGetIntegerv(GL_VIEWPORT, vp);
+    std::array<GLint, 4> vp{};
+    glGetIntegerv(GL_VIEWPORT, vp.data());
     if (vp[2] != g_scene->screen_w || vp[3] != g_scene->screen_h) {
         g_scene->screen_w = vp[2];
         g_scene->screen_h = vp[3];
-        ortho(g_scene->proj, 0, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0);
+        ortho(g_scene->proj.data(), 0, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0);
     }
 
     /* Update u_time uniform source — seconds since first frame. Material
@@ -6331,7 +6331,7 @@ static std::array<int32_t, 3> s_mouse_btn_pressed = {0, 0, 0};
  * in its own overlay would no longer have been operable. */
 static int32_t effective_z(const AimlPrefabInstance* inst) {
     int32_t guard = 0;
-    while (inst != nullptr && inst->parent != nullptr && ++guard < 64) { inst = inst->parent; }
+    while (inst != nullptr && inst->parent != nullptr && guard < 63) { ++guard; inst = inst->parent; }
     return inst != nullptr ? inst->z_order : 0;
 }
 
@@ -6358,7 +6358,8 @@ static bool claim_allows(const AimlPrefabInstance* inst) {
             ret_val = false;
         } else {
             int32_t guard = 0;
-            for (const AimlPrefabInstance* q = inst; q != nullptr && ++guard < 64; q = q->parent) {
+            for (const AimlPrefabInstance* q = inst; q != nullptr && guard < 63; q = q->parent) {
+                ++guard;
                 if (q == g_scene->input_owner) { ret_val = true; ret_found = true; break; }
             }
             if (!ret_found) {
@@ -6872,24 +6873,24 @@ void aiml_prefab_update_hover(float32_t mx, float32_t my) {
                 child_screen_bbox(inst, ch, bx, by, bw, bh);
                 if (s_press_x < bx || s_press_x >= bx + bw
                  || s_press_y < by || s_press_y >= by + bh) { continue; }
-                char addr[224]{};
-                aiml::rt::text_write(addr, sizeof addr, "%s[%zu]/%s",
+                std::array<char, 224> addr{};
+                aiml::rt::text_write(addr.data(), sizeof addr, "%s[%zu]/%s",
                     inst->def != nullptr ? inst->def->name.c_str() : "?", ii, ch.name.c_str());
                 if (!g_last_hits.empty()) { g_last_hits += "|"; }
-                g_last_hits += addr;
+                g_last_hits += addr.data();
                 if (g_trace_hits) {
-                    char tbuf[320]{};
-                    aiml::rt::text_write(tbuf, sizeof tbuf, "[prefab] hit %s at (%.1f,%.1f) kind=%d",
-                             addr, s_press_x, s_press_y, static_cast<int>(ch.type));
-                    aiml_log_info(tbuf, "prefab_runtime.cpp");
+                    std::array<char, 320> tbuf{};
+                    aiml::rt::text_write(tbuf.data(), sizeof tbuf, "[prefab] hit %s at (%.1f,%.1f) kind=%d",
+                             addr.data(), s_press_x, s_press_y, static_cast<int>(ch.type));
+                    aiml_log_info(tbuf.data(), "prefab_runtime.cpp");
                 }
             }
         }
         if (g_trace_hits && g_last_hits.empty()) {
-            char tbuf[128]{};
-            aiml::rt::text_write(tbuf, sizeof tbuf, "[prefab] miss at (%.1f,%.1f)",
+            std::array<char, 128> tbuf{};
+            aiml::rt::text_write(tbuf.data(), sizeof tbuf, "[prefab] miss at (%.1f,%.1f)",
                      s_press_x, s_press_y);
-            aiml_log_info(tbuf, "prefab_runtime.cpp");
+            aiml_log_info(tbuf.data(), "prefab_runtime.cpp");
         }
     } else {
         // No other case.
@@ -7699,7 +7700,9 @@ static std::string read_text_file(const char* path) {
             const intptr_t n = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
             std::string s;
             // ftell gives -1 on failure, which resize would take as a huge size.
-            if (n > 0 && aiml::rt::file_seek(f, 0, SEEK_SET) == 0) {
+            bool rewound = false;
+            if (n > 0) { rewound = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+            if (rewound) {
                 s.resize(static_cast<size_t>(n));
                 s.resize(aiml::rt::file_read(&s[0], 1, static_cast<size_t>(n), f));
             }
@@ -7758,8 +7761,8 @@ static GLuint material_get_or_compile(const char* shader_path) {
     glDeleteShader(v);
     glDeleteShader(f);
     if (ok == 0) {
-        char buf[512]{}; glGetProgramInfoLog(p, 512, nullptr, buf);
-        aiml::rt::err_print("[material] link error for '%s': %s\n", shader_path, buf);
+        std::array<char, 512> buf{}; glGetProgramInfoLog(p, 512, nullptr, buf.data());
+        aiml::rt::err_print("[material] link error for '%s': %s\n", shader_path, buf.data());
         /* A linked-but-failed program must NOT be used — glUseProgram on it
          * renders garbage/nothing and can wreck an unrelated widget that shares
          * the batch.  Drop it and cache the failure (0) so the batch falls back
@@ -7930,9 +7933,9 @@ static void material_apply_uniforms(Material* m, GLuint prog) {
             MaterialUniform& u = kv.second;
             switch (u.kind) {
                 case MaterialUniformKind::MU_FLOAT: glUniform1f(loc, u.floats[0]); break;
-                case MaterialUniformKind::MU_VEC2:  glUniform2fv(loc, 1, u.floats); break;
-                case MaterialUniformKind::MU_VEC3:  glUniform3fv(loc, 1, u.floats); break;
-                case MaterialUniformKind::MU_VEC4:  glUniform4fv(loc, 1, u.floats); break;
+                case MaterialUniformKind::MU_VEC2:  glUniform2fv(loc, 1, u.floats.data()); break;
+                case MaterialUniformKind::MU_VEC3:  glUniform3fv(loc, 1, u.floats.data()); break;
+                case MaterialUniformKind::MU_VEC4:  glUniform4fv(loc, 1, u.floats.data()); break;
                 case MaterialUniformKind::MU_INT:   glUniform1i(loc, u.integer); break;
                 case MaterialUniformKind::MU_TEXTURE: {
                     if (u.texture == 0 && !u.tex_path.empty()) {

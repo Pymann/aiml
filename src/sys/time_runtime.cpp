@@ -3,7 +3,6 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <ctime>
-#include <cstdio>
 #include <iostream>
 
 #ifdef __EMSCRIPTEN__
@@ -31,7 +30,9 @@ extern "C" char* time_format_utc(int64_t ms) {
     struct tm tmv{};
     char buf[32]{};
     // "YYYY-MM-DD HH:MM" (UTC) — stabil in nativem + WASM-Build (gmtime_r/strftime).
-    if ((gmtime_r(&secs, &tmv) == nullptr) || (strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tmv) == 0)) { buf[0] = '\0'; }
+    bool formatted = gmtime_r(&secs, &tmv) != nullptr;
+    if (formatted) { formatted = strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tmv) != 0; }
+    if (!formatted) { buf[0] = '\0'; }
     return aiml_str_dup(buf);
 }
 
