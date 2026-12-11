@@ -39,12 +39,12 @@ AimlCompressBuffer* aiml_compress_zstd_decompress (const AimlCompressBuffer* in)
 AimlCompressBuffer* aiml_compress_lz4_decompress  (const AimlCompressBuffer* in);
 
 /* ── Decompress to UTF-8 string: AimlCompressBuffer* → char* ────────────── */
-char* aiml_compress_gunzip_str           (AimlCompressBuffer* in);
-char* aiml_compress_inflate_str          (AimlCompressBuffer* in);
-char* aiml_compress_zlib_decompress_str  (AimlCompressBuffer* in);
-char* aiml_compress_brotli_decompress_str(AimlCompressBuffer* in);
-char* aiml_compress_zstd_decompress_str  (AimlCompressBuffer* in);
-char* aiml_compress_lz4_decompress_str   (AimlCompressBuffer* in);
+char* aiml_compress_gunzip_str           (const AimlCompressBuffer* in);
+char* aiml_compress_inflate_str          (const AimlCompressBuffer* in);
+char* aiml_compress_zlib_decompress_str  (const AimlCompressBuffer* in);
+char* aiml_compress_brotli_decompress_str(const AimlCompressBuffer* in);
+char* aiml_compress_zstd_decompress_str  (const AimlCompressBuffer* in);
+char* aiml_compress_lz4_decompress_str   (const AimlCompressBuffer* in);
 
 /* ── Archive operations (filesystem): 0 = ok, negative = error ─────────── */
 int32_t aiml_compress_tar_gz  (const char* src, const char* dst);

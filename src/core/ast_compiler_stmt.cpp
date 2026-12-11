@@ -440,7 +440,7 @@ void Compiler::finishCallArguments(CallExpr* call, const std::vector<IRValue*>& 
     }
 }
 
-void Compiler::consumeStringTemp(llvm::Value* v) {
+void Compiler::consumeStringTemp(const llvm::Value* v) {
     if (v != nullptr) {
         static_cast<void>(consumeStatementTemp(ctx, v, false));
         for (auto& frame : ctx.stmtTempStack) {

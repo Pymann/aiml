@@ -114,15 +114,15 @@ std::string bodyBlock(const YAML::Node& seq, const std::string& pad) {
 }
 
 // spec/62 §5.4 (F62-27): the fields of ExeOptions — spec/23 §5.1's options, no more.
-std::array<const char*, 10> kExeFields = {
-    "cwd", "env", "shell", "timeout", "capture", "stdin", "stdout", "stderr", "detach", "status_file",
-};
 
 // F62-61/F62-58: `exec_defaults` field by field, pipeline → stage → step, innermost
 // wins.  The values stay source text (a name like `workspace`, or a literal).
 void mergeExecDefaults(const YAML::Node& node, std::vector<std::pair<std::string, std::string>>& into,
                        const std::string& where, const std::string& pname, const std::string& level,
                        bool& ok) {
+    static constexpr std::array<const char*, 10> kExeFields = {
+        "cwd", "env", "shell", "timeout", "capture", "stdin", "stdout", "stderr", "detach", "status_file",
+    };
     if (!node) { return; }
     if (!node.IsMap()) {
         LOG_ERROR(where + ": pipeline '" + pname + "': `exec_defaults:` on the " + level +
