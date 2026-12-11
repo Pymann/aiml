@@ -2,7 +2,6 @@
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "serialize_impl.h"
 #include <deque>
-#include <cctype>   // std::isdigit (classgroup constructor literals)
 #include "ast_compiler.h"
 #include "asset_use_check.h"   // spec/74: validate `decorator: [{ uses_assets: [...] }]`
 #include "obfuscate.h"         // spec/73: opaque-branch pass for `decorator: [obfuscate]`

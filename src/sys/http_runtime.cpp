@@ -14,8 +14,6 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
-#include <cstdarg>
-#include <cctype>
 #include <cassert>
 #include <string>
 #include <vector>

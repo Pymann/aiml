@@ -10,7 +10,6 @@
 #include "ser_runtime.h"        // aiml_ser_free_decoded, aiml_ser_retain
 #include <cstring>
 #include <cstdlib>
-#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <type_traits>
