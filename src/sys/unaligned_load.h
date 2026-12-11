@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstring>
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include <type_traits>
 
 namespace aiml {
@@ -17,7 +18,7 @@ template <typename T>
 inline T load_unaligned(const void* src) {
     static_assert(std::is_trivially_copyable<T>::value, "load_unaligned needs a trivially copyable type");
     T value{};
-    std::memcpy(&value, src, sizeof(T));
+    aiml::rt::mem_copy(&value, src, sizeof(T));
     return value;
 }
 

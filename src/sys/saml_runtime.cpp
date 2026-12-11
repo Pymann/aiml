@@ -135,8 +135,8 @@ void* fail(const std::string& why) {
 
 bool is_el(xmlNodePtr n, const char* ns, const char* name) {
     return n != nullptr && n->type == XML_ELEMENT_NODE && n->ns != nullptr && n->ns->href != nullptr &&
-           strcmp(reinterpret_cast<const char*>(n->ns->href), ns) == 0 &&
-           strcmp(reinterpret_cast<const char*>(n->name), name) == 0;
+           aiml::rt::str_compare(reinterpret_cast<const char*>(n->ns->href), ns) == 0 &&
+           aiml::rt::str_compare(reinterpret_cast<const char*>(n->name), name) == 0;
 }
 
 xmlNodePtr child(xmlNodePtr parent, const char* ns, const char* name) {
@@ -233,7 +233,7 @@ long long parse_time(const std::string& s) {
         return -1;
     }
     struct tm t;
-    memset(&t, 0, sizeof(t));
+    aiml::rt::mem_fill(&t, 0, sizeof(t));
     t.tm_year = Y - 1900; t.tm_mon = M - 1; t.tm_mday = D;
     t.tm_hour = h; t.tm_min = m; t.tm_sec = sec;
     long long epoch = static_cast<long long>(timegm(&t));
@@ -257,7 +257,7 @@ std::string b64_decode_lenient(const char* in) {
     static int8_t rev[256];
     static std::once_flag once;
     std::call_once(once, [] {
-        memset(rev, -1, sizeof(rev));
+        aiml::rt::mem_fill(rev, -1, sizeof(rev));
         const char* a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         for (int32_t i = 0; i < 64; ++i) { rev[static_cast<unsigned char>(a[i])] = static_cast<int8_t>(i); }
     });
@@ -347,7 +347,7 @@ std::string verify_enveloped(xmlDocPtr doc, xmlNodePtr signed_el, xmlNodePtr sig
     if (id.empty()) { return "signed element has no ID"; }
 
     const xmlSecKeyPtr key = xmlSecCryptoAppKeyLoadMemory(
-        reinterpret_cast<const xmlSecByte*>(cert_pem), static_cast<xmlSecSize>(strlen(cert_pem)),
+        reinterpret_cast<const xmlSecByte*>(cert_pem), static_cast<xmlSecSize>(aiml::rt::str_length(cert_pem)),
         xmlSecKeyDataFormatCertPem, nullptr, nullptr, nullptr);
     if (key == nullptr) { return "IdP certificate could not be loaded (PEM X.509 expected)"; }
 
@@ -419,7 +419,7 @@ extern "C" char* aiml_saml_authn_request_url(const char* idp_sso_url, const char
 
     // HTTP-Redirect binding: raw DEFLATE (no zlib header), base64, URL-encode.
     z_stream zs;
-    memset(&zs, 0, sizeof(zs));
+    aiml::rt::mem_fill(&zs, 0, sizeof(zs));
     if (deflateInit2(&zs, Z_BEST_COMPRESSION, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         return aiml_str_alloc(0);
     }

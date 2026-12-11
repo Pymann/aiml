@@ -16,7 +16,7 @@
 #include "checked_alloc.h"
 
 namespace {
-static char* map_strdup(const char* s) { return s != nullptr ? strdup(s) : nullptr; }
+static char* map_strdup(const char* s) { return s != nullptr ? aiml::rt::str_duplicate(s) : nullptr; }
 }  // namespace
 
 extern "C" AimlHttpMap* aiml_http_map_new(void) {
@@ -35,7 +35,7 @@ static void map_grow(AimlHttpMap* m) {
     m->occupied = static_cast<int8_t*>(aiml::rt::mem_resize(m->occupied, new_cap));
     m->keys     = static_cast<char**>(aiml::rt::mem_resize(m->keys, new_cap * sizeof(char*)));
     m->values   = static_cast<char**>(aiml::rt::mem_resize(m->values, new_cap * sizeof(char*)));
-    memset(&m->occupied[m->capacity], 0, new_cap - m->capacity);
+    aiml::rt::mem_fill(&m->occupied[m->capacity], 0, new_cap - m->capacity);
     m->capacity = new_cap;
 }
 }  // namespace
@@ -44,7 +44,7 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
     if (m == nullptr || key == nullptr) { return; }
     // Update existing
     for (int32_t i = 0; i < m->capacity; ++i) {
-        if (m->occupied[i] != 0 && m->keys[i] != nullptr && strcmp(m->keys[i], key) == 0) {
+        if (m->occupied[i] != 0 && m->keys[i] != nullptr && aiml::rt::str_compare(m->keys[i], key) == 0) {
             aiml::rt::mem_release(m->values[i]);
             m->values[i] = map_strdup(val);
             return;
@@ -66,7 +66,7 @@ extern "C" void aiml_http_map_put(AimlHttpMap* m, const char* key, const char* v
 extern "C" char* aiml_http_map_get(const AimlHttpMap* m, const char* key) {
     if (m == nullptr || key == nullptr) { return nullptr; }
     for (int32_t i = 0; i < m->capacity; ++i) {
-        if (m->occupied[i] != 0 && m->keys[i] != nullptr && strcmp(m->keys[i], key) == 0) {
+        if (m->occupied[i] != 0 && m->keys[i] != nullptr && aiml::rt::str_compare(m->keys[i], key) == 0) {
             return m->values[i];
         }
     }

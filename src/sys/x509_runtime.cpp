@@ -164,7 +164,7 @@ bool safe_text(const char* s, size_t max_len) {
     if (s == nullptr) {
         ret_val = false;
     } else {
-        const size_t n = strlen(s);
+        const size_t n = aiml::rt::str_length(s);
         if (n > max_len) {
             ret_val = false;
         } else {
@@ -486,5 +486,5 @@ extern "C" void* aiml_x509_peer_map(const char* pem) {
 extern "C" char* aiml_x509_pem_of(void* x509) {
     if (x509 == nullptr) { return nullptr; }
     const std::string pem = cert_pem(static_cast<X509*>(x509));
-    return pem.empty() ? nullptr : strdup(pem.c_str());
+    return pem.empty() ? nullptr : aiml::rt::str_duplicate(pem.c_str());
 }

@@ -7,6 +7,7 @@
 // place.  The text is matched by UTF-8 code point.
 
 #include "regex_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
 #include <algorithm>
@@ -656,7 +657,7 @@ extern "C" int32_t aiml_regex_match(const char* pattern, const char* text) {
     if (!prog) { return 0; }
     const char* const t = text != nullptr ? text : "";
     std::vector<int> caps;
-    return Vm(*prog, t, strlen(t)).run(0, true, caps) ? 1 : 0;
+    return Vm(*prog, t, aiml::rt::str_length(t)).run(0, true, caps) ? 1 : 0;
 }
 
 extern "C" int32_t aiml_regex_search(const char* pattern, const char* text) {
@@ -664,7 +665,7 @@ extern "C" int32_t aiml_regex_search(const char* pattern, const char* text) {
     if (!prog) { return -1; }
     const char* const t = text != nullptr ? text : "";
     std::vector<int> caps;
-    return Vm(*prog, t, strlen(t)).run(0, false, caps) ? caps[0] : -1;
+    return Vm(*prog, t, aiml::rt::str_length(t)).run(0, false, caps) ? caps[0] : -1;
 }
 
 extern "C" int32_t aiml_regex_find_fill(const char* pattern, const char* text, void* list) {
@@ -672,7 +673,7 @@ extern "C" int32_t aiml_regex_find_fill(const char* pattern, const char* text, v
     if (!prog) { return 0; }
     const char* const t = text != nullptr ? text : "";
     std::vector<int> caps;
-    if (!Vm(*prog, t, strlen(t)).run(0, false, caps)) { return 0; }
+    if (!Vm(*prog, t, aiml::rt::str_length(t)).run(0, false, caps)) { return 0; }
     for (int32_t g = 0; g < prog->groups; ++g) {
         std::string part = group_text(t, caps, g);
         aiml_list_push_str_copy(list, part.data(), part.size());
@@ -685,7 +686,7 @@ extern "C" int32_t aiml_regex_find_all_fill(const char* pattern, const char* tex
     if (!prog) { return 0; }
     const char* t = text != nullptr ? text : "";
     int32_t count = 0;
-    each_match(*prog, t, strlen(t), [&](const std::vector<int>& caps) {
+    each_match(*prog, t, aiml::rt::str_length(t), [&](const std::vector<int>& caps) {
         aiml_list_push_str_copy(list, &t[caps[0]], static_cast<size_t>((caps[1] - caps[0])));
         ++count;
         return true;
@@ -700,7 +701,7 @@ extern "C" char* aiml_regex_replace(const char* pattern, const char* text, const
     const char* w = with != nullptr ? with : "";
     std::string out;
     size_t copied = 0;
-    each_match(*prog, t, strlen(t), [&](const std::vector<int>& caps) {
+    each_match(*prog, t, aiml::rt::str_length(t), [&](const std::vector<int>& caps) {
         out.append(&t[copied], static_cast<size_t>(caps[0]) - copied);
         for (const char* r = w; *r != 0; ++r) {
             if (*r == '$' && r[1] == '$') { out += '$'; ++r; continue; }
@@ -716,7 +717,7 @@ extern "C" char* aiml_regex_replace(const char* pattern, const char* text, const
 
 extern "C" int32_t aiml_regex_split_fill(const char* pattern, const char* text, void* list) {
     const char* t = text != nullptr ? text : "";
-    const size_t len = strlen(t);
+    const size_t len = aiml::rt::str_length(t);
     auto prog = compile(pattern);
     if (!prog) { aiml_list_push_str_copy(list, t, len); return 1; }
     int32_t count = 0;

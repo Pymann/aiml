@@ -301,7 +301,7 @@ static void w_u8(std::vector<uint8_t>& b, uint8_t v) {
 
 static void w_i32(std::vector<uint8_t>& b, int32_t v) {
     uint32_t u{};
-    memcpy(&u, &v, 4);
+    aiml::rt::mem_copy(&u, &v, 4);
     b.push_back(static_cast<uint8_t>(( u        & 0xFF)));
     b.push_back(static_cast<uint8_t>(((u >>  8) & 0xFF)));
     b.push_back(static_cast<uint8_t>(((u >> 16) & 0xFF)));
@@ -322,7 +322,7 @@ static int32_t r_i32(const uint8_t* blob, int32_t& pos, int32_t end) {
               | (static_cast<uint32_t>(blob[pos+2]) << 16)
               | (static_cast<uint32_t>(blob[pos+3]) << 24);
     pos += 4;
-    int32_t v{}; memcpy(&v, &u, 4); return v;
+    int32_t v{}; aiml::rt::mem_copy(&v, &u, 4); return v;
 }
 
 // ── Key stride helper ─────────────────────────────────────────────────────────
@@ -441,8 +441,8 @@ static void enc(std::vector<uint8_t>& buf,
 
     case AIML_TD_STRING: {
         const char* str = nullptr;
-        memcpy(&str, data, sizeof(char*));
-        const int32_t len = str != nullptr ? static_cast<int32_t>(strlen(str)) : 0;
+        aiml::rt::mem_copy(&str, data, sizeof(char*));
+        const int32_t len = str != nullptr ? static_cast<int32_t>(aiml::rt::str_length(str)) : 0;
         w_i32(buf, len);
         if (len > 0) { w_raw(buf, str, static_cast<size_t>(len)); }
         break;
@@ -532,7 +532,7 @@ static void enc(std::vector<uint8_t>& buf,
         // null, write a 0 marker; else write 1 + the inner struct bytes.
         // (MODEL shares the wire format with PTR_STRUCT — only alloc/free differ on decode.)
         const void* obj = nullptr;
-        memcpy(&obj, data, sizeof(void*));
+        aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (obj == nullptr) {
             w_u8(buf, 0);
         } else {
@@ -548,7 +548,7 @@ static void enc(std::vector<uint8_t>& buf,
         // spec/61 §5 Option B (memV3): the slot holds a POINTER to a list/map/buffer handle.
         // Follow it; 0 marker = null, else 1 + the inner container payload.
         const void* obj = nullptr;
-        memcpy(&obj, data, sizeof(void*));
+        aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (obj == nullptr) { w_u8(buf, 0); }
         else { w_u8(buf, 1); enc(buf, n.param1, ns, nn, static_cast<const uint8_t*>(obj)); }
         break;
@@ -556,7 +556,7 @@ static void enc(std::vector<uint8_t>& buf,
 
     case AIML_TD_PTR_REF: {
         // spec/61 §5.1 (memV3): recursive ptr<T> — follow via the type registry.
-        const void* obj = nullptr; memcpy(&obj, data, sizeof(void*));
+        const void* obj = nullptr; aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (obj == nullptr) { w_u8(buf, 0); }
         else {
             w_u8(buf, 1);
@@ -610,8 +610,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         void* handle = nullptr;
         if (end - pos >= static_cast<int>((sizeof(void*) + sizeof(uint64_t)))) {
             uint64_t stamp = 0;
-            memcpy(&handle, &blob[pos], sizeof(handle)); pos += sizeof(handle);
-            memcpy(&stamp, &blob[pos], sizeof(stamp));   pos += sizeof(stamp);
+            aiml::rt::mem_copy(&handle, &blob[pos], sizeof(handle)); pos += sizeof(handle);
+            aiml::rt::mem_copy(&stamp, &blob[pos], sizeof(stamp));   pos += sizeof(stamp);
             if (stamp != aiml_proc_stamp()) {
                 fprintf(stderr, "[ser-ERROR] handle from another process (idx=%d off=%d) — decoded as null\n",
                         idx, n.offset);
@@ -624,7 +624,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
                 // No other case.
             }
         } else { g_dec_error = true; }
-        memcpy(out, &handle, sizeof(handle));
+        aiml::rt::mem_copy(out, &handle, sizeof(handle));
         break;
     }
 
@@ -635,15 +635,15 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         break;
 
     case AIML_TD_I16:
-        if (end - pos >= 2) { memcpy(out, &blob[pos], 2); pos += 2; } else { g_dec_error = true; }
+        if (end - pos >= 2) { aiml::rt::mem_copy(out, &blob[pos], 2); pos += 2; } else { g_dec_error = true; }
         break;
 
     case AIML_TD_I32:
-        if (end - pos >= 4) { memcpy(out, &blob[pos], 4); pos += 4; } else { g_dec_error = true; }
+        if (end - pos >= 4) { aiml::rt::mem_copy(out, &blob[pos], 4); pos += 4; } else { g_dec_error = true; }
         break;
 
     case AIML_TD_I64:
-        if (end - pos >= 8) { memcpy(out, &blob[pos], 8); pos += 8; } else { g_dec_error = true; }
+        if (end - pos >= 8) { aiml::rt::mem_copy(out, &blob[pos], 8); pos += 8; } else { g_dec_error = true; }
         break;
 
     case AIML_TD_STRING: {
@@ -658,7 +658,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             // this slot, it uses aiml_str_decref; if the user has aliased
             // the pointer to a local variable (incref'd), the string survives.
             str = aiml_str_alloc(len);
-            memcpy(str, &blob[pos], static_cast<size_t>(len));
+            aiml::rt::mem_copy(str, &blob[pos], static_cast<size_t>(len));
             pos += len;
         } else {
             // len==0 is a VALID empty string (no error).  len<0 or a length that runs
@@ -667,7 +667,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             if (len != 0) { g_dec_error = true; }
             str = aiml_str_alloc(0);
         }
-        memcpy(out, &str, sizeof(char*));
+        aiml::rt::mem_copy(out, &str, sizeof(char*));
         break;
     }
 
@@ -713,7 +713,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         list->capacity = count > 0 ? count : 4;
         const size_t alloc = static_cast<size_t>((list->capacity)) * esz;
         list->data = aiml::rt::mem_alloc(alloc > 0 ? alloc : 1);
-        memset(list->data, 0, alloc > 0 ? alloc : 1);
+        aiml::rt::mem_fill(list->data, 0, alloc > 0 ? alloc : 1);
         uint8_t* const base = static_cast<uint8_t*>(list->data);
         for (int32_t i = 0; i < count; i++) {
             // Abort on a prior decode error so a corrupt count/element can't drive
@@ -760,7 +760,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         const int32_t sz = r_i32(blob, pos, end);
         // out points directly to the inline SerBuffer struct
         SerBuffer* const b = reinterpret_cast<SerBuffer*>(out);
-        memset(b, 0, sizeof(SerBuffer));
+        aiml::rt::mem_fill(b, 0, sizeof(SerBuffer));
         const int32_t esz = n.elem_size > 0 ? n.elem_size : 1;
         // Validate BEFORE allocating (P0.2): non-negative size, and the payload must
         // fit in the remaining bytes.  Overflow-safe: compare via division instead of
@@ -778,7 +778,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         b->data = aiml::rt::mem_alloc_zeroed(1, alloc > 0 ? alloc : 1);
         if (sz > 0) {
             const size_t bytes = static_cast<size_t>(sz) * static_cast<size_t>(esz);   // no overflow: bounded above
-            memcpy(b->data, &blob[pos], bytes);
+            aiml::rt::mem_copy(b->data, &blob[pos], bytes);
             pos += static_cast<int>(bytes);
         }
         break;
@@ -787,7 +787,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
     case AIML_TD_RAWBYTES:
         // Overflow-safe remaining-length check; truncated fixed-bytes field = error (P0.2).
         if (n.param1 >= 0 && n.param1 <= end - pos) {
-            memcpy(out, &blob[pos], static_cast<size_t>(n.param1));
+            aiml::rt::mem_copy(out, &blob[pos], static_cast<size_t>(n.param1));
             pos += n.param1;
         } else {
             g_dec_error = true;
@@ -813,7 +813,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
                 dec(blob, pos, end, n.param1, ns, nn, static_cast<uint8_t*>(obj));
             }
         }
-        memcpy(out, &obj, sizeof(void*));
+        aiml::rt::mem_copy(out, &obj, sizeof(void*));
         break;
     }
 
@@ -834,7 +834,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             : (n.kind == AIML_TD_BUFFER_PTR) ? aiml_buffer_handle_new()
             : aiml_list_handle_new();
         if (obj != nullptr && marker != 0) { dec(blob, pos, end, n.param1, ns, nn, static_cast<uint8_t*>(obj)); }
-        memcpy(out, &obj, sizeof(void*));
+        aiml::rt::mem_copy(out, &obj, sizeof(void*));
         break;
     }
 
@@ -851,7 +851,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
                 if (obj != nullptr) { dec(blob, pos, end, 0, r->nodes, r->n, static_cast<uint8_t*>(obj)); }
             }
         }
-        memcpy(out, &obj, sizeof(void*));
+        aiml::rt::mem_copy(out, &obj, sizeof(void*));
         break;
     }
     }
@@ -867,14 +867,14 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
 
     case AIML_TD_STRING: {
         char* str = nullptr;
-        memcpy(&str, data, sizeof(char*));
+        aiml::rt::mem_copy(&str, data, sizeof(char*));
         if (str != nullptr) {
             // Refcount release — only actually frees when no aliased user var
             // is still holding a reference.  Was `free(str)` until the UAF
             // repro (tests/test_mirror_close_string_uaf.aiml).
             aiml_str_decref(str);
             str = nullptr;
-            memcpy(data, &str, sizeof(char*));
+            aiml::rt::mem_copy(data, &str, sizeof(char*));
         }
         break;
     }
@@ -973,7 +973,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         // Free the inner struct's heap allocations + the struct allocation
         // itself.  data is the pointer slot.
         void* obj = nullptr;
-        memcpy(&obj, data, sizeof(void*));
+        aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (ser_fre_guard() && ser_ptr_bad(obj)) {
             fprintf(stderr, "[SER_FRE_GUARD] corrupt PTR_STRUCT handle node idx=%d offset=%d obj=%p — skipping free\n",
                     idx, n.offset, obj);
@@ -987,7 +987,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
                 aiml::rt::mem_release(obj);
             }
             obj = nullptr;
-            memcpy(data, &obj, sizeof(void*));
+            aiml::rt::mem_copy(data, &obj, sizeof(void*));
         }
         break;
     }
@@ -998,7 +998,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         // used here) and the shell. A shared reference (refcount>1) is just decremented. The slot is
         // nulled so a second free is a null no-op.
         void* obj = nullptr;
-        memcpy(&obj, data, sizeof(void*));
+        aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (ser_fre_guard() && ser_ptr_bad(obj)) {
             fprintf(stderr, "[SER_FRE_GUARD] corrupt MODEL handle node idx=%d offset=%d obj=%p — skipping free\n",
                     idx, n.offset, obj);
@@ -1009,7 +1009,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             aiml_model_free_shell(obj);
         }
         obj = nullptr;
-        memcpy(data, &obj, sizeof(void*));
+        aiml::rt::mem_copy(data, &obj, sizeof(void*));
         break;
     }
 
@@ -1019,7 +1019,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         // spec/61 §5 Option B (memV3): list/map/buffer handle behind a pointer. Decref via the rc
         // header; at rc 0 free the container's arrays/elements (fre at the inner node) and block.
         void* obj = nullptr;
-        memcpy(&obj, data, sizeof(void*));
+        aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (ser_fre_guard() && ser_ptr_bad(obj)) {
             fprintf(stderr, "[SER_FRE_GUARD] corrupt CONTAINER_PTR handle node idx=%d offset=%d kind=%d obj=%p — skipping free\n",
                     idx, n.offset, static_cast<int>(n.kind), obj);
@@ -1035,14 +1035,14 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             }
         }
         obj = nullptr;
-        memcpy(data, &obj, sizeof(void*));
+        aiml::rt::mem_copy(data, &obj, sizeof(void*));
         break;
     }
 
     case AIML_TD_PTR_REF: {
         // spec/61 §5.1 (memV3): recursive ptr<T>/shared<T> — free/decref via the type registry.
         void* obj = nullptr;
-        memcpy(&obj, data, sizeof(void*));
+        aiml::rt::mem_copy(&obj, data, sizeof(void*));
         if (obj != nullptr) {
             const AimlTypeReg* const r = aiml_ser_lookup_type(n.param1);
             if (n.param2 != 0) {                         // refcount MODEL: decref, free inner+shell at 0
@@ -1060,7 +1060,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             }
         }
         obj = nullptr;
-        memcpy(data, &obj, sizeof(void*));
+        aiml::rt::mem_copy(data, &obj, sizeof(void*));
         break;
     }
 
@@ -1070,86 +1070,86 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
     case AIML_TD_WEAK_REF:
         break;   // weak edge — not owned, nothing to free
     case AIML_TD_TENSOR: {
-        void* t = nullptr; memcpy(&t, data, sizeof(t));
+        void* t = nullptr; aiml::rt::mem_copy(&t, data, sizeof(t));
         if (t != nullptr) { aiml_tensor_free(t); }
-        t = nullptr; memcpy(data, &t, sizeof(t));
+        t = nullptr; aiml::rt::mem_copy(data, &t, sizeof(t));
         break;
     }
     case AIML_TD_CHAN: {
-        void* c = nullptr; memcpy(&c, data, sizeof(c));
+        void* c = nullptr; aiml::rt::mem_copy(&c, data, sizeof(c));
         aiml_chan_release(c);
-        c = nullptr; memcpy(data, &c, sizeof(c));
+        c = nullptr; aiml::rt::mem_copy(data, &c, sizeof(c));
         break;
     }
     case AIML_TD_HASHMAP: {
-        void* h = nullptr; memcpy(&h, data, sizeof(h));
+        void* h = nullptr; aiml::rt::mem_copy(&h, data, sizeof(h));
         aiml_hashmap_release(h);
-        h = nullptr; memcpy(data, &h, sizeof(h));
+        h = nullptr; aiml::rt::mem_copy(data, &h, sizeof(h));
         break;
     }
     case AIML_TD_THREAD: {
-        void* t = nullptr; memcpy(&t, data, sizeof(t));
+        void* t = nullptr; aiml::rt::mem_copy(&t, data, sizeof(t));
         aiml_thread_handle_drop(t);
-        t = nullptr; memcpy(data, &t, sizeof(t));
+        t = nullptr; aiml::rt::mem_copy(data, &t, sizeof(t));
         break;
     }
     case AIML_TD_GLTEX: {
-        void* t = nullptr; memcpy(&t, data, sizeof(t));
+        void* t = nullptr; aiml::rt::mem_copy(&t, data, sizeof(t));
         aiml_gl_texture_release(t);
-        t = nullptr; memcpy(data, &t, sizeof(t));
+        t = nullptr; aiml::rt::mem_copy(data, &t, sizeof(t));
         break;
     }
     case AIML_TD_PROCESS: {
-        void* p = nullptr; memcpy(&p, data, sizeof(p));
+        void* p = nullptr; aiml::rt::mem_copy(&p, data, sizeof(p));
 #ifndef __EMSCRIPTEN__   // no process runtime in wasm
         aiml_process_release(p);
 #endif
-        p = nullptr; memcpy(data, &p, sizeof(p));
+        p = nullptr; aiml::rt::mem_copy(data, &p, sizeof(p));
         break;
     }
     case AIML_TD_ZIM: {
         // spec/33_2 §6.1: the handle is released at scope end too, not only by zim.close.
-        void* z = nullptr; memcpy(&z, data, sizeof(z));
+        void* z = nullptr; aiml::rt::mem_copy(&z, data, sizeof(z));
 #ifndef __EMSCRIPTEN__   // no libzim in wasm
         aiml_zim_close(z);
 #endif
-        z = nullptr; memcpy(data, &z, sizeof(z));
+        z = nullptr; aiml::rt::mem_copy(data, &z, sizeof(z));
         break;
     }
     case AIML_TD_IFACE: {
         // An owning interface box: the concrete type frees itself through the free slot
         // its vtable carries (a classgroup container runs its __dtor there).
         void* obj = nullptr; void* vtbl = nullptr;
-        memcpy(&obj, data, sizeof(obj));
-        memcpy(&vtbl, &data[sizeof(void*)], sizeof(vtbl));
+        aiml::rt::mem_copy(&obj, data, sizeof(obj));
+        aiml::rt::mem_copy(&vtbl, &data[sizeof(void*)], sizeof(vtbl));
         if (obj != nullptr && vtbl != nullptr) {
             typedef void (*FreeSlot)(void*);
             const FreeSlot fn = (static_cast<FreeSlot*>(vtbl))[n.param1];
             if (fn != nullptr) { fn(obj); }
         }
         obj = nullptr; vtbl = nullptr;
-        memcpy(data, &obj, sizeof(obj));
-        memcpy(&data[sizeof(void*)], &vtbl, sizeof(vtbl));
+        aiml::rt::mem_copy(data, &obj, sizeof(obj));
+        aiml::rt::mem_copy(&data[sizeof(void*)], &vtbl, sizeof(vtbl));
         break;
     }
     case AIML_TD_GLBUFFER:
     case AIML_TD_GLVAO: {
-        void* h = nullptr; memcpy(&h, data, sizeof(h));
+        void* h = nullptr; aiml::rt::mem_copy(&h, data, sizeof(h));
         if (n.kind == AIML_TD_GLBUFFER) { aiml_gl_buffer_delete(h); }
         else { aiml_gl_vao_delete(h); }
-        h = nullptr; memcpy(data, &h, sizeof(h));
+        h = nullptr; aiml::rt::mem_copy(data, &h, sizeof(h));
         break;
     }
     case AIML_TD_GLQUERY: {
-        void* q = nullptr; memcpy(&q, data, sizeof(q));
+        void* q = nullptr; aiml::rt::mem_copy(&q, data, sizeof(q));
         aiml_gl_timer_query_release(q);
-        q = nullptr; memcpy(data, &q, sizeof(q));
+        q = nullptr; aiml::rt::mem_copy(data, &q, sizeof(q));
         break;
     }
     case AIML_TD_GLCUBE: {
-        void* c = nullptr; memcpy(&c, data, sizeof(c));
+        void* c = nullptr; aiml::rt::mem_copy(&c, data, sizeof(c));
         aiml_gl_cubemap_release(c);
-        c = nullptr; memcpy(data, &c, sizeof(c));
+        c = nullptr; aiml::rt::mem_copy(data, &c, sizeof(c));
         break;
     }
 
@@ -1173,7 +1173,7 @@ static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         const AimlTypeNode& n = ns[idx];
         switch (static_cast<AimlTDKind>(n.kind)) {
         case AIML_TD_STRING: {
-            char* str = nullptr; memcpy(&str, data, sizeof(char*));
+            char* str = nullptr; aiml::rt::mem_copy(&str, data, sizeof(char*));
             if (str != nullptr) { aiml_str_incref(str); }
             break;
         }
@@ -1183,27 +1183,27 @@ static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             for (int32_t i = 0; i < nf; i++) { ret(fi + i, ns, nn, &data[ns[fi + i].offset]); }
             break;
         }
-        case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_list_handle_incref(o); }   break; }
-        case AIML_TD_MAP_PTR:    { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_map_handle_incref(o); }    break; }
-        case AIML_TD_BUFFER_PTR: { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_buffer_handle_incref(o); } break; }
+        case AIML_TD_LIST_PTR:   { void* o=nullptr; aiml::rt::mem_copy(&o,data,sizeof(o)); if(o != nullptr) { aiml_list_handle_incref(o); }   break; }
+        case AIML_TD_MAP_PTR:    { void* o=nullptr; aiml::rt::mem_copy(&o,data,sizeof(o)); if(o != nullptr) { aiml_map_handle_incref(o); }    break; }
+        case AIML_TD_BUFFER_PTR: { void* o=nullptr; aiml::rt::mem_copy(&o,data,sizeof(o)); if(o != nullptr) { aiml_buffer_handle_incref(o); } break; }
         case AIML_TD_MODEL: {   // refcounted %M* reference — co-own by one incref
-            void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_model_incref(o); }
+            void* o=nullptr; aiml::rt::mem_copy(&o,data,sizeof(o)); if(o != nullptr) { aiml_model_incref(o); }
             break;
         }
         case AIML_TD_PTR_REF: {  // recursive: only a refcount MODEL/shared (param2!=0) is shareable
-            void* o=nullptr; memcpy(&o,data,sizeof(o));
+            void* o=nullptr; aiml::rt::mem_copy(&o,data,sizeof(o));
             if (o != nullptr && n.param2 != 0) { aiml_model_incref(o); }
             // param2==0 = a unique ptr<T> box: move-only, §7 forbids sharing it — no incref (a value
             // model carrying one is not copyable; this path should not be reached for a share).
             break;
         }
         case AIML_TD_CHAN: {
-            void* c = nullptr; memcpy(&c, data, sizeof(c));
+            void* c = nullptr; aiml::rt::mem_copy(&c, data, sizeof(c));
             aiml_chan_retain(c);
             break;
         }
         case AIML_TD_HASHMAP: {
-            void* h = nullptr; memcpy(&h, data, sizeof(h));
+            void* h = nullptr; aiml::rt::mem_copy(&h, data, sizeof(h));
             aiml_hashmap_retain(h);
             break;
         }
@@ -1245,22 +1245,22 @@ namespace {
 static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, int32_t nn, int32_t depth) {
     if (data != nullptr && !(idx < 0) && !(idx >= nn) && !(depth > 10)) {
         const AimlTypeNode& n = ns[idx];
-        char ind[24]{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } memset(ind, ' ', ni); ind[ni] = 0;
+        char ind[24]{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } aiml::rt::mem_fill(ind, ' ', ni); ind[ni] = 0;
         switch (n.kind) {
-        case AIML_TD_I8:  { int8_t  v{}; memcpy(&v, data, 1); fprintf(stderr, "%si8=%d\n",  ind, static_cast<int>(v)); break; }
-        case AIML_TD_I16: { int16_t v{}; memcpy(&v, data, 2); fprintf(stderr, "%si16=%d\n", ind, static_cast<int>(v)); break; }
-        case AIML_TD_I32: { int32_t v{}; memcpy(&v, data, 4); fprintf(stderr, "%si32=%d\n", ind, v); break; }
-        case AIML_TD_I64: { int64_t v{}; memcpy(&v, data, 8); fprintf(stderr, "%si64=%lld\n", ind, static_cast<long long>(v)); break; }
+        case AIML_TD_I8:  { int8_t  v{}; aiml::rt::mem_copy(&v, data, 1); fprintf(stderr, "%si8=%d\n",  ind, static_cast<int>(v)); break; }
+        case AIML_TD_I16: { int16_t v{}; aiml::rt::mem_copy(&v, data, 2); fprintf(stderr, "%si16=%d\n", ind, static_cast<int>(v)); break; }
+        case AIML_TD_I32: { int32_t v{}; aiml::rt::mem_copy(&v, data, 4); fprintf(stderr, "%si32=%d\n", ind, v); break; }
+        case AIML_TD_I64: { int64_t v{}; aiml::rt::mem_copy(&v, data, 8); fprintf(stderr, "%si64=%lld\n", ind, static_cast<long long>(v)); break; }
         case AIML_TD_STRING: {
-            char* str = nullptr; memcpy(&str, data, sizeof(char*));
+            char* str = nullptr; aiml::rt::mem_copy(&str, data, sizeof(char*));
             if (str == nullptr) { fprintf(stderr, "%sstr=NULL\n", ind); break; }
-            uint32_t magic = 0; memcpy(&magic, &str[-8], 4);  // AimlStrHeader {u32 magic; u32 refcount}
+            uint32_t magic = 0; aiml::rt::mem_copy(&magic, &str[-8], 4);  // AimlStrHeader {u32 magic; u32 refcount}
             if (magic != AIML_DUMP_STR_MAGIC) {
                 fprintf(stderr, "%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
                         ind, static_cast<const void*>(str), magic);
             }
             else {
-                const size_t l = strlen(str);
+                const size_t l = aiml::rt::str_length(str);
                 fprintf(stderr, "%sstr len=%zu \"%.48s\"%s\n", ind, l, str, l > 48 ? "..." : "");
             }
             break;
@@ -1295,7 +1295,7 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
         case AIML_TD_RAWBYTES: fprintf(stderr, "%sraw %d bytes\n", ind, n.param1); break;
         case AIML_TD_PTR_STRUCT:
         case AIML_TD_MODEL: {
-            const void* obj = nullptr; memcpy(&obj, data, sizeof(void*));
+            const void* obj = nullptr; aiml::rt::mem_copy(&obj, data, sizeof(void*));
             if (obj == nullptr) { fprintf(stderr, "%sptr=NULL\n", ind); break; }
             fprintf(stderr, "%s%s-> ", ind, n.kind == AIML_TD_MODEL ? "model" : "ptr");
             dump_walk(static_cast<const uint8_t*>(obj), n.param1, ns, nn, depth + 1);
@@ -1337,9 +1337,9 @@ extern "C" char* aiml_ser_encode(const void*         obj,
         blob[1] = static_cast<char>(((utotal >>  8) & 0xFFU));
         blob[2] = static_cast<char>(((utotal >> 16) & 0xFFU));
         blob[3] = static_cast<char>(((utotal >> 24) & 0xFFU));
-        memcpy(&blob[4], g_ser_rpc ? &AIML_RPC_MAGIC : &AIML_SER_MAGIC, 4);   // [MAGIC]
-        memcpy(&blob[8], &fp,             4);   // [schema_fp]
-        if (data_len > 0) { memcpy(&blob[12], payload.data(), static_cast<size_t>(data_len)); }
+        aiml::rt::mem_copy(&blob[4], g_ser_rpc ? &AIML_RPC_MAGIC : &AIML_SER_MAGIC, 4);   // [MAGIC]
+        aiml::rt::mem_copy(&blob[8], &fp,             4);   // [schema_fp]
+        if (data_len > 0) { aiml::rt::mem_copy(&blob[12], payload.data(), static_cast<size_t>(data_len)); }
         return blob;
     }
     // Un-guarded (WS/other): original [len(4)][payload].
@@ -1349,7 +1349,7 @@ extern "C" char* aiml_ser_encode(const void*         obj,
     blob[1] = static_cast<char>(((ulen >>  8) & 0xFFU));
     blob[2] = static_cast<char>(((ulen >> 16) & 0xFFU));
     blob[3] = static_cast<char>(((ulen >> 24) & 0xFFU));
-    if (data_len > 0) { memcpy(&blob[4], payload.data(), static_cast<size_t>(data_len)); }
+    if (data_len > 0) { aiml::rt::mem_copy(&blob[4], payload.data(), static_cast<size_t>(data_len)); }
     return blob;
 }
 
@@ -1417,7 +1417,7 @@ static void finishWeakCloneRefs(CloneContext& context) {
         // Internal target → redirect to its clone; external target → keep the original pointer.
         const void* target = (found != context.relocated.end()) ? found->second : fixup.originalTarget;
         // A weak ref never increfs and is not freed through — just store the (possibly redirected) ptr.
-        memcpy(fixup.destinationSlot, &target, sizeof(target));
+        aiml::rt::mem_copy(fixup.destinationSlot, &target, sizeof(target));
     }
 }
 
@@ -1429,16 +1429,16 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
     switch (static_cast<AimlTDKind>(n.kind)) {
 
     case AIML_TD_I8:  *dst = *src; break;
-    case AIML_TD_I16: memcpy(dst, src, 2); break;
-    case AIML_TD_I32: memcpy(dst, src, 4); break;
-    case AIML_TD_I64: memcpy(dst, src, 8); break;
+    case AIML_TD_I16: aiml::rt::mem_copy(dst, src, 2); break;
+    case AIML_TD_I32: aiml::rt::mem_copy(dst, src, 4); break;
+    case AIML_TD_I64: aiml::rt::mem_copy(dst, src, 8); break;
 
     case AIML_TD_STRING: {
         // Immutable RC handle (§4): share by incref, store the same pointer.
         char* s = nullptr;
-        memcpy(&s, src, sizeof(char*));
+        aiml::rt::mem_copy(&s, src, sizeof(char*));
         if (s != nullptr) { aiml_str_incref(s); }
-        memcpy(dst, &s, sizeof(char*));
+        aiml::rt::mem_copy(dst, &s, sizeof(char*));
         break;
     }
 
@@ -1461,7 +1461,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         d->capacity = count > 0 ? count : 4;
         const size_t alloc = static_cast<size_t>(d->capacity) * static_cast<size_t>(esz);
         d->data = aiml::rt::mem_alloc(alloc > 0 ? alloc : 1);
-        memset(d->data, 0, alloc > 0 ? alloc : 1);
+        aiml::rt::mem_fill(d->data, 0, alloc > 0 ? alloc : 1);
         if (count > 0 && s->data != nullptr) {
             const uint8_t* const sb = static_cast<const uint8_t*>(s->data);
             uint8_t* const db = static_cast<uint8_t*>(d->data);
@@ -1505,19 +1505,19 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         d->write_idx = s->write_idx;
         const size_t alloc = static_cast<size_t>(d->capacity) * static_cast<size_t>(esz);
         d->data = aiml::rt::mem_alloc_zeroed(1, alloc > 0 ? alloc : 1);
-        if (sz > 0 && s->data != nullptr) { memcpy(d->data, s->data, static_cast<size_t>(sz) * static_cast<size_t>(esz)); }
+        if (sz > 0 && s->data != nullptr) { aiml::rt::mem_copy(d->data, s->data, static_cast<size_t>(sz) * static_cast<size_t>(esz)); }
         break;
     }
 
     case AIML_TD_RAWBYTES:
-        memcpy(dst, src, static_cast<size_t>(n.param1));
+        aiml::rt::mem_copy(dst, src, static_cast<size_t>(n.param1));
         break;
 
     case AIML_TD_PTR_STRUCT: {
         // Unique owner (ptr<T>): clone independently. No owning-memo (a unique owner is not shared),
         // but record the address in `relocated` so an internal weak ref to it can be redirected.
         const void* obj = nullptr;
-        memcpy(&obj, src, sizeof(void*));
+        aiml::rt::mem_copy(&obj, src, sizeof(void*));
         void* nobj = nullptr;
         if (obj != nullptr) {
             const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : static_cast<int32_t>(sizeof(void*))));
@@ -1527,7 +1527,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 clw(n.param1, ns, nn, static_cast<const uint8_t*>(obj), static_cast<uint8_t*>(nobj));
             }
         }
-        memcpy(dst, &nobj, sizeof(void*));
+        aiml::rt::mem_copy(dst, &nobj, sizeof(void*));
         break;
     }
 
@@ -1535,7 +1535,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         // shared<T>/refcount reference: MEMOIZE by source pointer so the DAG is
         // preserved and cycles terminate.
         const void* obj = nullptr;
-        memcpy(&obj, src, sizeof(void*));
+        aiml::rt::mem_copy(&obj, src, sizeof(void*));
         void* nobj = nullptr;
         if (obj != nullptr) {
             auto it = g_clone_ctx->ownedMemo.find(obj);
@@ -1553,7 +1553,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 }
             }
         }
-        memcpy(dst, &nobj, sizeof(void*));
+        aiml::rt::mem_copy(dst, &nobj, sizeof(void*));
         break;
     }
 
@@ -1565,7 +1565,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         // cloned handle and incref its CONTAINER refcount (not the model rc — different runtime
         // contract). New handle → record in the memo BEFORE recursing (cycle-safe).
         const void* obj = nullptr;
-        memcpy(&obj, src, sizeof(void*));
+        aiml::rt::mem_copy(&obj, src, sizeof(void*));
         void* nobj = nullptr;
         if (obj != nullptr) {
             auto it = g_clone_ctx->ownedMemo.find(obj);
@@ -1585,14 +1585,14 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 }
             }
         }
-        memcpy(dst, &nobj, sizeof(void*));
+        aiml::rt::mem_copy(dst, &nobj, sizeof(void*));
         break;
     }
 
     case AIML_TD_PTR_REF: {
         // spec/61 §5.1 (memV3): recursive ptr<T>/shared<T> — deep-clone via the type registry,
         // MEMOIZED by source pointer (DAG-preserving, cycle-terminating).
-        const void* obj = nullptr; memcpy(&obj, src, sizeof(void*));
+        const void* obj = nullptr; aiml::rt::mem_copy(&obj, src, sizeof(void*));
         void* nobj = nullptr;
         if (obj != nullptr) {
             auto it = g_clone_ctx->ownedMemo.find(obj);
@@ -1612,7 +1612,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 }
             }
         }
-        memcpy(dst, &nobj, sizeof(void*));
+        aiml::rt::mem_copy(dst, &nobj, sizeof(void*));
         break;
     }
 
@@ -1621,22 +1621,22 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         // is an INTERNAL object (cloned elsewhere in this walk) it is redirected to the clone in the
         // second phase. No incref (weak), never freed through.
         const void* target = nullptr;
-        memcpy(&target, src, sizeof(target));
-        memcpy(dst, &target, sizeof(target));
+        aiml::rt::mem_copy(&target, src, sizeof(target));
+        aiml::rt::mem_copy(dst, &target, sizeof(target));
         if (target != nullptr && g_clone_ctx != nullptr) { g_clone_ctx->weakFixups.push_back({dst, target}); }
         break;
     }
 
     case AIML_TD_CHAN: {   // Class 5: a clone co-owns the channel
-        void* c = nullptr; memcpy(&c, src, sizeof(c));
+        void* c = nullptr; aiml::rt::mem_copy(&c, src, sizeof(c));
         aiml_chan_retain(c);
-        memcpy(dst, &c, sizeof(c));
+        aiml::rt::mem_copy(dst, &c, sizeof(c));
         break;
     }
     case AIML_TD_HASHMAP: {   // spec/69: a clone gets its own independent table
-        void* h = nullptr; memcpy(&h, src, sizeof(h));
+        void* h = nullptr; aiml::rt::mem_copy(&h, src, sizeof(h));
         void* cp = aiml_hashmap_clone(h);
-        memcpy(dst, &cp, sizeof(cp));
+        aiml::rt::mem_copy(dst, &cp, sizeof(cp));
         break;
     }
     case AIML_TD_GLTEX:      // Class 4, move-only: the clone has no texture
@@ -1648,22 +1648,22 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
     case AIML_TD_ZIM:
     case AIML_TD_THREAD: {   // Class 4, move-only: the clone has no thread
         void* t = nullptr;
-        memcpy(dst, &t, sizeof(t));
+        aiml::rt::mem_copy(dst, &t, sizeof(t));
         break;
     }
     case AIML_TD_IFACE: {    // move-only owning interface box: the clone holds none
         void* t = nullptr;
-        memcpy(dst, &t, sizeof(t));
-        memcpy(&dst[sizeof(void*)], &t, sizeof(t));
+        aiml::rt::mem_copy(dst, &t, sizeof(t));
+        aiml::rt::mem_copy(&dst[sizeof(void*)], &t, sizeof(t));
         break;
     }
     case AIML_TD_TENSOR: {
         // round4 §3: an owned `tensor` handle — deep-clone via the tensor runtime (data/views/meta),
         // never a shared alias. Record the clone in `relocated` so an internal weak ref<tensor> can
         // point at the new handle.
-        void* orig = nullptr; memcpy(&orig, src, sizeof(orig));
+        void* orig = nullptr; aiml::rt::mem_copy(&orig, src, sizeof(orig));
         void* cloned = orig != nullptr ? aiml_tensor_clone(orig) : nullptr;
-        memcpy(dst, &cloned, sizeof(cloned));
+        aiml::rt::mem_copy(dst, &cloned, sizeof(cloned));
         if (orig != nullptr && cloned != nullptr && g_clone_ctx != nullptr) { g_clone_ctx->relocated.emplace(orig, cloned); }
         break;
     }
@@ -1749,7 +1749,7 @@ extern "C" int32_t aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, 
         return rc;
     }
     if (release_old != 0) { aiml_ser_free_decoded(out, nodes, n_nodes); }
-    memcpy(out, tmp, out_size);
+    aiml::rt::mem_copy(out, tmp, out_size);
     aiml::rt::mem_release(tmp);
     return 0;
 }
@@ -1881,12 +1881,12 @@ static void initEmptyContainers(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         case AIML_TD_MAP_PTR:
         case AIML_TD_BUFFER_PTR: {
             void* cur = nullptr;
-            memcpy(&cur, data, sizeof(void*));
+            aiml::rt::mem_copy(&cur, data, sizeof(void*));
             if (cur == nullptr) {
                 void* h = (n.kind == AIML_TD_MAP_PTR) ? aiml_map_handle_new()
                     : (n.kind == AIML_TD_BUFFER_PTR) ? aiml_buffer_handle_new()
                     : aiml_list_handle_new();
-                memcpy(data, &h, sizeof(void*));
+                aiml::rt::mem_copy(data, &h, sizeof(void*));
             }
             break;
         }

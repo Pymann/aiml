@@ -129,7 +129,7 @@ static AimlGltfBuffer* accessor_to_float_buf(const cgltf_accessor* acc) {
 
         for (cgltf_size i = 0; i < acc->count; ++i) {
             if (!cgltf_accessor_read_float(acc, i, dst, static_cast<cgltf_size>(num_components))) {
-                memset(dst, 0, static_cast<size_t>(num_components) * sizeof(float));   // unreadable element: zeros
+                aiml::rt::mem_fill(dst, 0, static_cast<size_t>(num_components) * sizeof(float));   // unreadable element: zeros
             }
             dst = &dst[num_components];
         }
@@ -174,7 +174,7 @@ static AimlGltfBuffer* accessor_to_u16_buf(const cgltf_accessor* acc) {
         for (cgltf_size i = 0; i < acc->count; ++i) {
             /* Read as uint (cgltf normalises) then truncate to u16 */
             uint32_t tmp[4] = {};
-            if (!cgltf_accessor_read_uint(acc, i, tmp, static_cast<cgltf_size>(num_comp))) { memset(tmp, 0, sizeof(tmp)); }
+            if (!cgltf_accessor_read_uint(acc, i, tmp, static_cast<cgltf_size>(num_comp))) { aiml::rt::mem_fill(tmp, 0, sizeof(tmp)); }
             for (int32_t c = 0; c < num_comp; ++c) {
                 dst[i * num_comp + c] = static_cast<uint16_t>(tmp[c]);
             }
@@ -222,13 +222,13 @@ static const char* filter_str(int32_t f) {
 /* ── Node world matrix (TRS → 4x4 column-major) ─────────────────────────── */
 
 static void mat4_identity(float32_t* m) {
-    memset(m, 0, 16 * sizeof(float));
+    aiml::rt::mem_fill(m, 0, 16 * sizeof(float));
     m[0] = 1.F; m[5] = 1.F; m[10] = 1.F; m[15] = 1.F;
 }
 
 static void node_local_matrix(const cgltf_node* n, float32_t* m) {
     if (n->has_matrix) {
-        memcpy(m, n->matrix, 16 * sizeof(float));
+        aiml::rt::mem_copy(m, n->matrix, 16 * sizeof(float));
     } else {
         mat4_identity(m);
         /* Translation */
@@ -288,14 +288,14 @@ void* aiml_gltf_load(const char* path) {
     if (rc != cgltf_result_success) {
         char buf[256]{};
         snprintf(buf, sizeof(buf), "cgltf_parse_file failed: %d", static_cast<int>(rc));
-        s->error_msg = strdup(buf);
+        s->error_msg = aiml::rt::str_duplicate(buf);
         ret_val = s;
     } else {
         rc = cgltf_load_buffers(&opts, s->data, path);
         if (rc != cgltf_result_success) {
             char buf[256]{};
             snprintf(buf, sizeof(buf), "cgltf_load_buffers failed: %d", static_cast<int>(rc));
-            s->error_msg = strdup(buf);
+            s->error_msg = aiml::rt::str_duplicate(buf);
             cgltf_free(s->data);
             s->data = nullptr;
             ret_val = s;
@@ -699,11 +699,11 @@ static const cgltf_texture_view* mat_slot(void* mat, const char* slot) {
     const cgltf_texture_view* ret_val = nullptr;
     if (m != nullptr && slot != nullptr) {
         const cgltf_texture_view* v = nullptr;
-        if      (strcmp(slot, "base_color") == 0)         { v = &m->pbr_metallic_roughness.base_color_texture; }
-        else if (strcmp(slot, "metallic_roughness") == 0) { v = &m->pbr_metallic_roughness.metallic_roughness_texture; }
-        else if (strcmp(slot, "normal") == 0)             { v = &m->normal_texture; }
-        else if (strcmp(slot, "occlusion") == 0)          { v = &m->occlusion_texture; }
-        else if (strcmp(slot, "emissive") == 0)           { v = &m->emissive_texture; }
+        if      (aiml::rt::str_compare(slot, "base_color") == 0)         { v = &m->pbr_metallic_roughness.base_color_texture; }
+        else if (aiml::rt::str_compare(slot, "metallic_roughness") == 0) { v = &m->pbr_metallic_roughness.metallic_roughness_texture; }
+        else if (aiml::rt::str_compare(slot, "normal") == 0)             { v = &m->normal_texture; }
+        else if (aiml::rt::str_compare(slot, "occlusion") == 0)          { v = &m->occlusion_texture; }
+        else if (aiml::rt::str_compare(slot, "emissive") == 0)           { v = &m->emissive_texture; }
         else { fprintf(stderr, "gltf_material: unknown texture slot '%s'\n", slot); }
         ret_val = (v != nullptr && v->texture != nullptr) ? v : nullptr;
     }
@@ -817,7 +817,7 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
         if (px == nullptr) { return make_empty_buffer(); }
         const uint32_t sz = static_cast<uint32_t>((w * h * 4));
         AimlGltfBuffer* const b = make_buffer(sz);
-        memcpy(b->data, px, sz);
+        aiml::rt::mem_copy(b->data, px, sz);
         stbi_image_free(px);
         return b;
     }
@@ -832,7 +832,7 @@ void* aiml_gltf_img_pixels_rgba(void* img) {
         if (px == nullptr) { return make_empty_buffer(); }
         const uint32_t sz = static_cast<uint32_t>((w * h * 4));
         AimlGltfBuffer* const b = make_buffer(sz);
-        memcpy(b->data, px, sz);
+        aiml::rt::mem_copy(b->data, px, sz);
         stbi_image_free(px);
         return b;
     }
@@ -980,7 +980,7 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     if (cnt == 0) { return false; }
     auto read_key = [&](cgltf_size k, float* dst) {
         if (!cgltf_accessor_read_float(s->output, cubic ? 3 * k + 1 : k, dst, static_cast<cgltf_size>(nc))) {
-            memset(dst, 0, static_cast<size_t>(nc) * sizeof(float));
+            aiml::rt::mem_fill(dst, 0, static_cast<size_t>(nc) * sizeof(float));
         }
     };
     float32_t t0 = 0.F;
@@ -1004,7 +1004,7 @@ static bool anim_sample_vec(const cgltf_animation* a, const cgltf_node* n,
     read_key(seg, va);
     read_key(seg + 1, vb);
     if (s->interpolation == cgltf_interpolation_type_step) {
-        memcpy(out, va, sizeof(float) * static_cast<size_t>(nc));
+        aiml::rt::mem_copy(out, va, sizeof(float) * static_cast<size_t>(nc));
         return true;
     }
     const float32_t f = (tb > ta) ? (t - ta) / (tb - ta) : 0.F;
@@ -1035,13 +1035,13 @@ static void node_rest_vec(const cgltf_node* n, cgltf_animation_path_type path, f
     float32_t zero[4] = {0.F, 0.F, 0.F, 1.F};
     float32_t one[3] = {1.F, 1.F, 1.F};
     if (path == cgltf_animation_path_type_translation) {
-        memcpy(out, n != nullptr && n->has_translation ? n->translation : zero, 3 * sizeof(float));
+        aiml::rt::mem_copy(out, n != nullptr && n->has_translation ? n->translation : zero, 3 * sizeof(float));
     }
     else if (path == cgltf_animation_path_type_rotation) {
-        memcpy(out, n != nullptr && n->has_rotation ? n->rotation : zero, 4 * sizeof(float));
+        aiml::rt::mem_copy(out, n != nullptr && n->has_rotation ? n->rotation : zero, 4 * sizeof(float));
     }
     else {
-        memcpy(out, n != nullptr && n->has_scale ? n->scale : one, 3 * sizeof(float));
+        aiml::rt::mem_copy(out, n != nullptr && n->has_scale ? n->scale : one, 3 * sizeof(float));
     }
 }
 
@@ -1090,7 +1090,7 @@ void* aiml_gltf_anim_sample_local_matrix(void* anim, void* node, float32_t t) {
             for (int32_t k = 0; k < 3; ++k) {
                 float32_t v[4] = {0.F, 0.F, 0.F, 1.F};
                 if (a == nullptr || !anim_sample_vec(a, n, paths[k], t, v)) { node_rest_vec(n, paths[k], v); }
-                memcpy(dst[k], v, (k == 1 ? 4 : 3) * sizeof(float));
+                aiml::rt::mem_copy(dst[k], v, (k == 1 ? 4 : 3) * sizeof(float));
             }
             tmp.has_translation = 1; tmp.has_rotation = 1; tmp.has_scale = 1;
         }

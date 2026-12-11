@@ -47,7 +47,7 @@ void* aiml_sys_env(void) {
     int32_t idx = 0;
     for (char** e = environ; *e != nullptr; ++e) {
         const char* const entry = *e;
-        const char* const eq = strchr(entry, '=');
+        const char* const eq = aiml::rt::str_find_char(entry, '=');
         if (eq == nullptr) { continue; }                       // skip malformed entries
         std::string key(entry, static_cast<size_t>((eq - entry)));
         m->keys[idx]   = aiml_str_dup(key.c_str());

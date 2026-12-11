@@ -79,7 +79,7 @@ static void art_flip_rows(uint8_t* px, int32_t w, int32_t h) {
             for (int32_t y = 0; y < h / 2; ++y) {
                 uint8_t* const a = &px[static_cast<size_t>(y) * stride];
                 uint8_t* const b = &px[static_cast<size_t>((h - 1 - y)) * stride];
-                memcpy(row, a, stride); memcpy(a, b, stride); memcpy(b, row, stride);
+                aiml::rt::mem_copy(row, a, stride); aiml::rt::mem_copy(a, b, stride); aiml::rt::mem_copy(b, row, stride);
             }
             aiml::rt::mem_release(row);
         }
@@ -348,7 +348,7 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
         char* const line = fgets(out, static_cast<int>(out_cap), p);
         static_cast<void>(pclose(p));
         if (line != nullptr) {
-            size_t n = strlen(out);
+            size_t n = aiml::rt::str_length(out);
             while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) { --n; out[n] = '\0'; }
             ret_val = n > 0 ? 1 : 0;
         }

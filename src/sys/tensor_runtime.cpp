@@ -154,7 +154,7 @@ static float32_t* arena_alloc(size_t n_floats, bool zero) {
                 float* const ptr = &g_arena.base[g_arena.offset];
                 g_arena.offset += aligned;
                 if (g_arena.offset > g_arena.peak) { g_arena.peak = g_arena.offset; }
-                if (zero) { memset(ptr, 0, n_floats * sizeof(float)); }
+                if (zero) { aiml::rt::mem_fill(ptr, 0, n_floats * sizeof(float)); }
                 ret_val = ptr;
             }
         }
@@ -265,7 +265,7 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
     t->keep = 0;               // spec/50 §14.1: opt-in, set by tensor.keep
     t->ndim = ndim;
     t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
-    memcpy(t->shape, shape, ndim * sizeof(int));
+    aiml::rt::mem_copy(t->shape, shape, ndim * sizeof(int));
     t->size = compute_size(shape, ndim);
     if (t->size <= 0) {
         fprintf(stderr, "[AIML] FATAL: alloc_tensor: invalid size %d (shape=[", t->size);
@@ -427,14 +427,14 @@ void* aiml_tensor_randn(const int32_t* shape, int32_t ndim, float32_t mean, floa
 
 void* aiml_tensor_from_data(const float32_t* data, const int32_t* shape, int32_t ndim) {
     auto* const t = alloc_tensor(shape, ndim, false, /*is_param_hint=*/1);
-    memcpy(t->data, data, t->size * sizeof(float));
+    aiml::rt::mem_copy(t->data, data, t->size * sizeof(float));
     return t;
 }
 
 void* aiml_tensor_clone(void* tv) {
     auto* const t = static_cast<AimlTensor*>(tv);
     auto* const c = alloc_tensor(t->shape, t->ndim, false, /*is_param_hint=*/t->is_param);
-    memcpy(c->data, t->data, t->size * sizeof(float));
+    aiml::rt::mem_copy(c->data, t->data, t->size * sizeof(float));
     c->requires_grad = t->requires_grad;
     return c;
 }
@@ -466,12 +466,12 @@ void aiml_tensor_fma_abs_inplace(void* tv, void* sv, float32_t scale) {
 extern "C" void* aiml_tensor_grad_view(void* tv) {
     auto* const t = static_cast<AimlTensor*>(tv);
     auto* const v = struct_alloc();
-    memset(v, 0, sizeof(AimlTensor));
+    aiml::rt::mem_fill(v, 0, sizeof(AimlTensor));
     v->data          = t->data;                              // shared, no memcpy
     v->ndim          = t->ndim;
     v->size          = t->size;
     v->shape         = static_cast<int*>(aiml::rt::mem_alloc(t->ndim * sizeof(int))); // own shape copy
-    memcpy(v->shape, t->shape, t->ndim * sizeof(int));
+    aiml::rt::mem_copy(v->shape, t->shape, t->ndim * sizeof(int));
     v->owns_data     = 0;                                    // do NOT free data
     v->requires_grad = 1;
     v->is_param      = 1;                                    // survives begin_graph
@@ -558,7 +558,7 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
         t->data = src->data;  // shared!
         t->ndim = ndim;
         t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
-        memcpy(t->shape, shape, ndim * sizeof(int));
+        aiml::rt::mem_copy(t->shape, shape, ndim * sizeof(int));
         t->size = new_size;
         t->requires_grad = src->requires_grad;
         t->grad = nullptr;
@@ -668,7 +668,7 @@ void* aiml_tensor_slice(void* tv, int32_t dim, int32_t start, int32_t end) {
 
         for (int32_t o = 0; o < outer; o++) {
             for (int32_t s = 0; s < slice_len; s++) {
-                memcpy(&out->data[(o * slice_len + s) * inner],
+                aiml::rt::mem_copy(&out->data[(o * slice_len + s) * inner],
                        &src->data[(o * src->shape[dim] + start + s) * inner],
                        inner * sizeof(float));
             }
@@ -1177,10 +1177,10 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
             for (int32_t i = 0; i < total; i++) {
                 const int32_t idx = int_ids[i];
                 if (idx >= 0 && idx < w->shape[0]) {
-                    memcpy(&out->data[i * dim], &w->data[idx * dim], dim * sizeof(float));
+                    aiml::rt::mem_copy(&out->data[i * dim], &w->data[idx * dim], dim * sizeof(float));
                 }
                 else {
-                    memset(&out->data[i * dim], 0, dim * sizeof(float));
+                    aiml::rt::mem_fill(&out->data[i * dim], 0, dim * sizeof(float));
                 }
             }
             if (needs_grad(w)) {
@@ -1200,10 +1200,10 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
             for (int32_t s = 0; s < seq_len; s++) {
                 const int32_t idx = int_ids[s];
                 if (idx >= 0 && idx < w->shape[0]) {
-                    memcpy(&out->data[s * dim], &w->data[idx * dim], dim * sizeof(float));
+                    aiml::rt::mem_copy(&out->data[s * dim], &w->data[idx * dim], dim * sizeof(float));
                 }
                 else {
-                    memset(&out->data[s * dim], 0, dim * sizeof(float));
+                    aiml::rt::mem_fill(&out->data[s * dim], 0, dim * sizeof(float));
                 }
             }
             if (needs_grad(w)) {
@@ -1423,7 +1423,7 @@ void* aiml_tensor_grad(void* tv) {
         g->data = t->grad;
         g->ndim = t->ndim;
         g->shape = static_cast<int*>(aiml::rt::mem_alloc(t->ndim * sizeof(int)));
-        memcpy(g->shape, t->shape, t->ndim * sizeof(int));
+        aiml::rt::mem_copy(g->shape, t->shape, t->ndim * sizeof(int));
         g->size = t->size;
         g->requires_grad = 0;
         g->grad = nullptr;
@@ -1438,7 +1438,7 @@ void* aiml_tensor_grad(void* tv) {
 
 void aiml_tensor_zero_grad(void* tv) {
     auto* const t = static_cast<AimlTensor*>(tv);
-    if (t->grad != nullptr) { memset(t->grad, 0, t->size * sizeof(float)); }
+    if (t->grad != nullptr) { aiml::rt::mem_fill(t->grad, 0, t->size * sizeof(float)); }
 }
 
 void aiml_tensor_begin_graph(void) {
@@ -2247,24 +2247,24 @@ void* aiml_tensor_concat(void* av, void* bv, int32_t dim) {
             const int32_t a_cols = a->shape[1];
             const int32_t b_cols = b->shape[1];
             for (int32_t r = 0; r < rows; r++) {
-                memcpy(&out->data[r * (a_cols + b_cols)],
+                aiml::rt::mem_copy(&out->data[r * (a_cols + b_cols)],
                        &a->data[r * a_cols], a_cols * sizeof(float));
-                memcpy(&out->data[r * (a_cols + b_cols) + a_cols],
+                aiml::rt::mem_copy(&out->data[r * (a_cols + b_cols) + a_cols],
                        &b->data[r * b_cols], b_cols * sizeof(float));
             }
         } else { // dim == 0
-            memcpy(out->data, a->data, a->size * sizeof(float));
-            memcpy(&out->data[a->size], b->data, b->size * sizeof(float));
+            aiml::rt::mem_copy(out->data, a->data, a->size * sizeof(float));
+            aiml::rt::mem_copy(&out->data[a->size], b->data, b->size * sizeof(float));
         }
     } else if (a->ndim == 1) {
-        memcpy(out->data, a->data, a->size * sizeof(float));
-        memcpy(&out->data[a->size], b->data, b->size * sizeof(float));
+        aiml::rt::mem_copy(out->data, a->data, a->size * sizeof(float));
+        aiml::rt::mem_copy(&out->data[a->size], b->data, b->size * sizeof(float));
     } else {
         // Generic N-D: compute strides and copy blocks
         // For now, use simple flat copy for dim=0 case
         if (dim == 0) {
-            memcpy(out->data, a->data, a->size * sizeof(float));
-            memcpy(&out->data[a->size], b->data, b->size * sizeof(float));
+            aiml::rt::mem_copy(out->data, a->data, a->size * sizeof(float));
+            aiml::rt::mem_copy(&out->data[a->size], b->data, b->size * sizeof(float));
         } else {
             // Fallback: element-by-element (slow but correct)
             // TODO: optimize for common 3D cases
@@ -2391,9 +2391,9 @@ static void mha_forward_single(const float32_t* x_row, float32_t* out_row,
     for (int32_t h = 0; h < n_heads; h++) {
         const int32_t off = h * D;
         for (int32_t s = 0; s < S; s++) {
-            memcpy(&qh[s * D], &g_mha_Q[s * E + off], D * sizeof(float));
-            memcpy(&kh[s * D], &g_mha_K[s * E + off], D * sizeof(float));
-            memcpy(&vh[s * D], &g_mha_V[s * E + off], D * sizeof(float));
+            aiml::rt::mem_copy(&qh[s * D], &g_mha_Q[s * E + off], D * sizeof(float));
+            aiml::rt::mem_copy(&kh[s * D], &g_mha_K[s * E + off], D * sizeof(float));
+            aiml::rt::mem_copy(&vh[s * D], &g_mha_V[s * E + off], D * sizeof(float));
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                     S, S, D, scale, qh, D, kh, D, 0.0F, g_mha_scores, S);
@@ -2414,7 +2414,7 @@ static void mha_forward_single(const float32_t* x_row, float32_t* out_row,
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                     S, D, S, 1.0F, g_mha_attn, S, vh, D, 0.0F, oh, D);
         for (int32_t s = 0; s < S; s++) {
-            memcpy(&g_mha_cat[s * E + off], &oh[s * D], D * sizeof(float));
+            aiml::rt::mem_copy(&g_mha_cat[s * E + off], &oh[s * D], D * sizeof(float));
         }
     }
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
@@ -2526,10 +2526,10 @@ static void mha_backward_single(
     for (int32_t h = 0; h < n_heads; h++) {
         const int32_t off = h * D;
         for (int32_t s = 0; s < S; s++) {
-            memcpy(&qh[s * D], &g_mha_Q[s * E + off], D * sizeof(float));
-            memcpy(&kh[s * D], &g_mha_K[s * E + off], D * sizeof(float));
-            memcpy(&vh[s * D], &g_mha_V[s * E + off], D * sizeof(float));
-            memcpy(&d_oh[s * D], &d_cat[s * E + off], D * sizeof(float));
+            aiml::rt::mem_copy(&qh[s * D], &g_mha_Q[s * E + off], D * sizeof(float));
+            aiml::rt::mem_copy(&kh[s * D], &g_mha_K[s * E + off], D * sizeof(float));
+            aiml::rt::mem_copy(&vh[s * D], &g_mha_V[s * E + off], D * sizeof(float));
+            aiml::rt::mem_copy(&d_oh[s * D], &d_cat[s * E + off], D * sizeof(float));
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                     S, S, D, scale, qh, D, kh, D, 0.0F, g_mha_scores, S);
@@ -2546,7 +2546,7 @@ static void mha_backward_single(
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                     S, D, S, 1.0F, g_mha_attn, S, vh, D, 0.0F, oh_tmp, D);
         for (int32_t s = 0; s < S; s++) {
-            memcpy(&g_mha_cat[s * E + off], &oh_tmp[s * D], D * sizeof(float));
+            aiml::rt::mem_copy(&g_mha_cat[s * E + off], &oh_tmp[s * D], D * sizeof(float));
         }
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                     S, S, D, 1.0F, d_oh, D, vh, D, 0.0F, d_attn, S);
@@ -2788,9 +2788,9 @@ void aiml_tensor_save(void* tv, const char* store_name, const char* key) {
     const int32_t total = header_bytes + data_bytes;
     char* const blob = static_cast<char*>(aiml::rt::mem_alloc(total));
     if (blob == nullptr) { return; }
-    memcpy(blob, &t->ndim, sizeof(int32_t));
-    memcpy(&blob[sizeof(int32_t)], t->shape, t->ndim * sizeof(int32_t));
-    memcpy(&blob[header_bytes], t->data, data_bytes);
+    aiml::rt::mem_copy(blob, &t->ndim, sizeof(int32_t));
+    aiml::rt::mem_copy(&blob[sizeof(int32_t)], t->shape, t->ndim * sizeof(int32_t));
+    aiml::rt::mem_copy(&blob[header_bytes], t->data, data_bytes);
     aiml_db_kv_set_blob(kv, key, blob, total);
     aiml::rt::mem_release(blob);
 }
@@ -2804,18 +2804,18 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
     if (blob == nullptr || blob_size < static_cast<int>(sizeof(int32_t))) { return nullptr; }
     const char* p = static_cast<const char*>(blob);
     int32_t ndim{};
-    memcpy(&ndim, p, sizeof(int32_t));
+    aiml::rt::mem_copy(&ndim, p, sizeof(int32_t));
     p = &p[sizeof(int32_t)];
     if (ndim <= 0 || ndim > 8) { return nullptr; }
     const int32_t header_bytes = (1 + ndim) * static_cast<int>(sizeof(int32_t));
     if (blob_size < header_bytes) { return nullptr; }
     int32_t shape[8]{};
-    memcpy(shape, p, ndim * sizeof(int32_t));
+    aiml::rt::mem_copy(shape, p, ndim * sizeof(int32_t));
     p = &p[ndim * sizeof(int32_t)];
     auto* const t = alloc_tensor(shape, ndim, false, /*is_param_hint=*/1);
     const int32_t data_bytes = t->size * static_cast<int>(sizeof(float));
     if (blob_size >= header_bytes + data_bytes) {
-        memcpy(t->data, p, data_bytes);
+        aiml::rt::mem_copy(t->data, p, data_bytes);
     }
     return t;
 }
@@ -2854,8 +2854,8 @@ void* aiml_tensor_bind(const char* store_name, const char* key,
         char* const blob = static_cast<char*>(aiml::rt::mem_alloc_zeroed(1, total));
         if (blob == nullptr) { return nullptr; }
         int32_t nd = ndim;
-        memcpy(blob, &nd, sizeof(int32_t));
-        memcpy(&blob[sizeof(int32_t)], shape, ndim * sizeof(int32_t));
+        aiml::rt::mem_copy(blob, &nd, sizeof(int32_t));
+        aiml::rt::mem_copy(&blob[sizeof(int32_t)], shape, ndim * sizeof(int32_t));
         // float data is already zeroed by calloc
         aiml_db_kv_set_blob(kv, key, blob, total);
         aiml::rt::mem_release(blob);
@@ -2869,7 +2869,7 @@ void* aiml_tensor_bind(const char* store_name, const char* key,
     if (t == nullptr) { return nullptr; }
     t->ndim = ndim;
     t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
-    memcpy(t->shape, shape, ndim * sizeof(int));
+    aiml::rt::mem_copy(t->shape, shape, ndim * sizeof(int));
     t->size = size;
     // Point data directly into DB blob (after header)
     t->data = reinterpret_cast<float*>((&static_cast<char*>(existing)[header_bytes]));

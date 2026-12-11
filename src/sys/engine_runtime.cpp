@@ -8,6 +8,7 @@
  */
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "engine_runtime.h"
 #include "input_runtime.h"
 #include "prefab_runtime.h"  /* aiml_prefab_scene_init for the resize callback */
@@ -118,7 +119,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 #if defined(__EMSCRIPTEN__)
     (void)title;
     AimlWindow* win = new AimlWindow();
-    memset(win, 0, sizeof(*win));
+    aiml::rt::mem_fill(win, 0, sizeof(*win));
     snprintf(win->canvas_id, sizeof(win->canvas_id), "#canvas");
 
     /* Honor the actual canvas backing store size — shell.html sizes the canvas
@@ -174,7 +175,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 #elif defined(__ANDROID__)
     /* stub — Android window arrives via GameActivity callback */
     AimlWindow* win = new AimlWindow();
-    memset(win, 0, sizeof(*win));
+    aiml::rt::mem_fill(win, 0, sizeof(*win));
     win->width  = w;
     win->height = h;
     win->start_time = 0;
@@ -240,7 +241,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
     }));
 
     AimlWindow* const win = new AimlWindow();
-    memset(win, 0, sizeof(*win));
+    aiml::rt::mem_fill(win, 0, sizeof(*win));
     win->glfw        = glfw;
     win->width       = w;
     win->height      = h;
@@ -276,7 +277,7 @@ void* aiml_engine_create_window_fullscreen(const char* title) {
     }
 
     AimlWindow* const win = new AimlWindow();
-    memset(win, 0, sizeof(*win));
+    aiml::rt::mem_fill(win, 0, sizeof(*win));
     win->glfw       = glfw;
     win->width      = vm->width;
     win->height     = vm->height;

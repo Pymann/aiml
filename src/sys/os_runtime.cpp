@@ -1,6 +1,7 @@
 // Working directory, environment and file helpers (spec/23 §5.8).
 
 #include "os_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
 #include <errno.h>
@@ -23,12 +24,12 @@ extern "C" int32_t aiml_sys_chdir(const char* dir) {
 }
 
 extern "C" int32_t aiml_sys_setenv(const char* name, const char* value) {
-    if (name == nullptr || *name == 0 || strchr(name, '=') != nullptr) { return -1; }
+    if (name == nullptr || *name == 0 || aiml::rt::str_find_char(name, '=') != nullptr) { return -1; }
     return setenv(name, value != nullptr ? value : "", 1) == 0 ? 0 : -1;
 }
 
 extern "C" int32_t aiml_sys_unsetenv(const char* name) {
-    if (name == nullptr || *name == 0 || strchr(name, '=') != nullptr) { return -1; }
+    if (name == nullptr || *name == 0 || aiml::rt::str_find_char(name, '=') != nullptr) { return -1; }
     return unsetenv(name) == 0 ? 0 : -1;
 }
 

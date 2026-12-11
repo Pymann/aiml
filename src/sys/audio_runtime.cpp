@@ -282,8 +282,8 @@ void aiml_audio_sound_set_attenuation(void* p, const char* model, float32_t min_
     if (snd_ok(p)) {
         ma_attenuation_model m = ma_attenuation_model_linear;
         if (model != nullptr) {
-            if (strcmp(model, "inverse")     == 0) { m = ma_attenuation_model_inverse; }
-            else if (strcmp(model, "exponential") == 0) { m = ma_attenuation_model_exponential; } else {
+            if (aiml::rt::str_compare(model, "inverse")     == 0) { m = ma_attenuation_model_inverse; }
+            else if (aiml::rt::str_compare(model, "exponential") == 0) { m = ma_attenuation_model_exponential; } else {
                 // No other case.
             }
             /* "linear" is default */

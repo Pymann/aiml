@@ -87,7 +87,7 @@ bool decode(const char* s, bool url, std::string& out) {
 
 char* managed(const std::string& s) {
     char* const d = aiml_str_alloc(s.size());
-    if (d != nullptr && !s.empty()) { memcpy(d, s.data(), s.size()); }
+    if (d != nullptr && !s.empty()) { aiml::rt::mem_copy(d, s.data(), s.size()); }
     return d;
 }
 
@@ -100,7 +100,7 @@ extern "C" char* aiml_b64_encode(const void* data, int32_t len, int32_t url) {
 
 extern "C" char* aiml_b64_encode_str(const char* s, int32_t url) {
     if (s == nullptr) { return aiml_str_alloc(0); }
-    return managed(encode(reinterpret_cast<const unsigned char*>(s), strlen(s), url != 0));
+    return managed(encode(reinterpret_cast<const unsigned char*>(s), aiml::rt::str_length(s), url != 0));
 }
 
 extern "C" void* aiml_b64_decode_buf(const char* s, int32_t url) {
@@ -110,7 +110,7 @@ extern "C" void* aiml_b64_decode_buf(const char* s, int32_t url) {
     if (b == nullptr) { return nullptr; }
     b->data = static_cast<char*>(aiml::rt::mem_alloc(bytes.size() + 1));
     if (b->data == nullptr) { aiml::rt::mem_release(b); return nullptr; }
-    if (!bytes.empty()) { memcpy(b->data, bytes.data(), bytes.size()); }
+    if (!bytes.empty()) { aiml::rt::mem_copy(b->data, bytes.data(), bytes.size()); }
     b->data[bytes.size()] = '\0';
     b->wIdx = static_cast<int32_t>(bytes.size()); b->cap = b->wIdx; b->size = b->cap;
     return b;

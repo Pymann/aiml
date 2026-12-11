@@ -1,6 +1,7 @@
 // spec/23 §5: sys.exe / process — spawn options, capture, timeout, detach (durable monitor),
 // sys.process_attach. process is a Class-4 resource (spec/61): aiml_process_release at drop.
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "process_runtime.h"
 #include "pipeline_runtime.h"
 #include "../../logger.h"
@@ -160,7 +161,7 @@ std::vector<char*> cvec(std::vector<std::string>& v) {
 
 void default_signals_in_child() {   // async-signal-safe
     struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
+    aiml::rt::mem_fill(&sa, 0, sizeof(sa));
     sa.sa_handler = SIG_DFL;
     for (int32_t s = 1; s < NSIG; ++s) { if (s != SIGKILL && s != SIGSTOP) { static_cast<void>(sigaction(s, &sa, nullptr)); } }
     sigset_t none;
@@ -632,7 +633,7 @@ extern "C" int32_t aiml_sys_catch_signals(const char* names) {
         start = comma + 1;
     }
     struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
+    aiml::rt::mem_fill(&sa, 0, sizeof(sa));
     sa.sa_handler = &record_signal;
     sa.sa_flags = SA_RESTART;          // blocking reads go on; poll(2) still returns EINTR
     static_cast<void>(sigemptyset(&sa.sa_mask));

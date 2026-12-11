@@ -1,4 +1,5 @@
 #include "tls_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
 #include <openssl/ssl.h>
@@ -163,9 +164,9 @@ extern "C" int32_t aiml_tls_set_verify(void* sock, const char* mode) {
     if (sock == nullptr || mode == nullptr) { return -1; }
     AimlTlsSocket* const s = to_tls(sock);
     int32_t flags = SSL_VERIFY_NONE;
-    if (std::strcmp(mode, "peer") == 0) {
+    if (aiml::rt::str_compare(mode, "peer") == 0) {
         flags = SSL_VERIFY_PEER;
-    } else if (std::strcmp(mode, "require") == 0) {
+    } else if (aiml::rt::str_compare(mode, "require") == 0) {
         flags = SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
     } else {
         // No other case.
@@ -293,7 +294,7 @@ extern "C" int32_t aiml_tls_bind(void* sock, const char* host, int32_t port) {
     addr.sin_family = AF_INET;
     addr.sin_port   = htons(static_cast<uint16_t>(port));
 
-    if (host == nullptr || std::strcmp(host, "0.0.0.0") == 0 || host[0] == '\0') {
+    if (host == nullptr || aiml::rt::str_compare(host, "0.0.0.0") == 0 || host[0] == '\0') {
         addr.sin_addr.s_addr = INADDR_ANY;
     } else {
         if (::inet_pton(AF_INET, host, &addr.sin_addr) <= 0) { return -1; }
@@ -371,7 +372,7 @@ extern "C" int32_t aiml_tls_send_string(void* sock, const char* str) {
     if (sock == nullptr || str == nullptr) { return -1; }
     AimlTlsSocket* const s = to_tls(sock);
     if (s->ssl == nullptr) { return -1; }
-    const int32_t len = static_cast<int>(std::strlen(str));
+    const int32_t len = static_cast<int>(aiml::rt::str_length(str));
     if (len == 0) { return 0; }
     int32_t total = 0;
     int32_t remaining = len;

@@ -1,4 +1,5 @@
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ui_runtime.h"
 #include "gl_runtime.h"
 #include "audio_runtime.h"
@@ -169,7 +170,7 @@ extern "C" const char* aiml_asset_read_data(const char* stem) {
     ss << ifs.rdbuf();
     std::string s = ss.str();
     char* const buf = static_cast<char*>(aiml_xmalloc(s.size() + 1));
-    memcpy(buf, s.data(), s.size());
+    aiml::rt::mem_copy(buf, s.data(), s.size());
     buf[s.size()] = '\0';
     return buf;
 }

@@ -6,6 +6,7 @@
 // within a process, category 2 = callable from any thread).  A
 // quota does NOT shrink the affinity mask — that is why it is a value of its own.
 #include "cpu_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include <thread>
 #include <set>
 #include <string>
@@ -82,7 +83,7 @@ int32_t read_quota(int32_t logical) {
         intptr_t period = 0;
         const int32_t got = fscanf(f, "%63s %ld", quota, &period);
         static_cast<void>(fclose(f));
-        if (got == 2 && period > 0 && strcmp(quota, "max") != 0) {
+        if (got == 2 && period > 0 && aiml::rt::str_compare(quota, "max") != 0) {
             const intptr_t q = strtol(quota, nullptr, 10);
             if (q > 0) {
                 const intptr_t threads = q / period;     // round down, but never below 1

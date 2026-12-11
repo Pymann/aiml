@@ -129,7 +129,7 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
     std::string m = fetch_upper(method);
     char* raw = js_fetch_full(m.c_str(), url, headers ? headers : "", body ? body : "");
     if (!raw) return aiml_str_dup("");
-    char* nl = strchr(raw, '\n');
+    char* nl = aiml::rt::str_find_char(raw, '\n');
     if (!nl) { aiml::rt::mem_release(raw); return aiml_str_dup(""); }
     *nl = '\0';
     g_fetch_status = (int32_t)atoi(raw);

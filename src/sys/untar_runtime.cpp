@@ -7,6 +7,7 @@
 // `dst_dir`, whatever the archive says.
 
 #include "untar_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 
 #include <fcntl.h>
 #include <lzma.h>
@@ -112,7 +113,7 @@ public:
     GzipInput(GzipInput&&) = delete;
     GzipInput& operator=(GzipInput&&) = delete;
     explicit GzipInput(std::unique_ptr<Input> raw) : Decoder(std::move(raw)) {
-        memset(&z_, 0, sizeof(z_));
+        aiml::rt::mem_fill(&z_, 0, sizeof(z_));
         ok_ = inflateInit2(&z_, 16 + MAX_WBITS) == Z_OK;
     }
     ~GzipInput() override { static_cast<void>(inflateEnd(&z_)); }
@@ -224,7 +225,7 @@ public:
     long read(unsigned char* buf, size_t n) override {
         if (at_ < head_.size()) {
             size_t k = std::min(n, head_.size() - at_);
-            memcpy(buf, &head_.data()[at_], k);
+            aiml::rt::mem_copy(buf, &head_.data()[at_], k);
             at_ += k;
             return static_cast<long>(k);
         }
@@ -245,7 +246,7 @@ std::unique_ptr<Input> open_any(const char* path) {
     if (n < 0) { return nullptr; }
     std::unique_ptr<Input> file = std::make_unique<Rewound>(std::move(raw), magic, static_cast<size_t>(n));
     if (n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b) { return std::make_unique<GzipInput>(std::move(file)); }
-    if (n >= 6 && memcmp(magic, "\xFD" "7zXZ\0", 6) == 0) { return std::make_unique<XzInput>(std::move(file)); }
+    if (n >= 6 && aiml::rt::mem_compare(magic, "\xFD" "7zXZ\0", 6) == 0) { return std::make_unique<XzInput>(std::move(file)); }
     if (n >= 4 && magic[0] == 0x28 && magic[1] == 0xB5 && magic[2] == 0x2F && magic[3] == 0xFD) {
         return std::make_unique<ZstdInput>(std::move(file));
     }
@@ -400,7 +401,7 @@ private:
             return kOk;                                     // 'g' (global) is skipped
         }
         std::string name = text(h, 100);
-        if (memcmp(&h[257], "ustar", 5) == 0) {
+        if (aiml::rt::mem_compare(&h[257], "ustar", 5) == 0) {
             std::string prefix = text(&h[345], 155);
             if (!prefix.empty()) { name = prefix + "/" + name; }
         }
@@ -543,7 +544,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
     if (f == nullptr) { return kOpen; }
     FileInput in(f);
     unsigned char magic[8]{};
-    if (!in.read_full(magic, 8) || memcmp(magic, "!<arch>\n", 8) != 0) { return kCorrupt; }
+    if (!in.read_full(magic, 8) || aiml::rt::mem_compare(magic, "!<arch>\n", 8) != 0) { return kCorrupt; }
     const int32_t root = open_target(dst_dir);
     if (root < 0) { return kWrite; }
     std::string long_names;                                  // GNU "//" member

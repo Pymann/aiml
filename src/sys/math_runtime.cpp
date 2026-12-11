@@ -273,7 +273,7 @@ inline float32_t mat_at(const AimlMat4* mp, int32_t r, int32_t c) { return mp->m
 }  // namespace
 
 void aiml_math_mat4_identity(AimlMat4* o) {
-    memset(o, 0, sizeof(AimlMat4));
+    aiml::rt::mem_fill(o, 0, sizeof(AimlMat4));
     mat_at(o,0,0) = 1.0F; mat_at(o,1,1) = 1.0F; mat_at(o,2,2) = 1.0F; mat_at(o,3,3) = 1.0F;
 }
 
@@ -332,7 +332,7 @@ void aiml_math_mat4_scale(const AimlVec3* v, AimlMat4* o) {
 }
 
 void aiml_math_mat4_perspective(float32_t fov, float32_t aspect, float32_t nearZ, float32_t farZ, AimlMat4* o) {
-    memset(o, 0, sizeof(AimlMat4));
+    aiml::rt::mem_fill(o, 0, sizeof(AimlMat4));
     const float32_t f = 1.0F / tanf(fov * 0.5F);
     mat_at(o,0,0) = f / aspect;
     mat_at(o,1,1) = f;
@@ -342,7 +342,7 @@ void aiml_math_mat4_perspective(float32_t fov, float32_t aspect, float32_t nearZ
 }
 
 void aiml_math_mat4_ortho(float32_t l, float32_t r, float32_t b, float32_t t, float32_t nearZ, float32_t farZ, AimlMat4* o) {
-    memset(o, 0, sizeof(AimlMat4));
+    aiml::rt::mem_fill(o, 0, sizeof(AimlMat4));
     mat_at(o,0,0) =  2.0F/(r-l);
     mat_at(o,1,1) =  2.0F/(t-b);
     mat_at(o,2,2) = -2.0F/(farZ-nearZ);
@@ -363,7 +363,7 @@ void aiml_math_mat4_lookat(const AimlVec3* eye, const AimlVec3* center, const Ai
     aiml_math_vec3_normalize(&s, &s);
     aiml_math_vec3_cross(&s, &f, &u);
 
-    memset(o, 0, sizeof(AimlMat4));
+    aiml::rt::mem_fill(o, 0, sizeof(AimlMat4));
     mat_at(o,0,0)= s.x; mat_at(o,0,1)= s.y; mat_at(o,0,2)= s.z;
     mat_at(o,1,0)= u.x; mat_at(o,1,1)= u.y; mat_at(o,1,2)= u.z;
     mat_at(o,2,0)=-f.x; mat_at(o,2,1)=-f.y; mat_at(o,2,2)=-f.z;
@@ -401,7 +401,7 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
     inv[11] = -s[0]*s[5]*s[11] +s[0]*s[7]*s[9]  +s[4]*s[1]*s[11]-s[4]*s[3]*s[9] -s[8]*s[1]*s[7]  +s[8]*s[3]*s[5];
     inv[15] =  s[0]*s[5]*s[10] -s[0]*s[6]*s[9]  -s[4]*s[1]*s[10]+s[4]*s[2]*s[9] +s[8]*s[1]*s[6]  -s[8]*s[2]*s[5];
     float32_t det = s[0]*inv[0]+s[1]*inv[4]+s[2]*inv[8]+s[3]*inv[12];
-    if (det == 0.0F) { memcpy(o, m, sizeof(AimlMat4)); return; }
+    if (det == 0.0F) { aiml::rt::mem_copy(o, m, sizeof(AimlMat4)); return; }
     det = 1.0F/det;
     for (int32_t i=0; i<16; i++) { o->m[i] = inv[i]*det; }
 }
@@ -413,7 +413,7 @@ void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
     buf->read_idx  = 0;
     buf->write_idx = 16 * static_cast<int>(sizeof(float));
     buf->data      = static_cast<float*>(aiml::rt::mem_alloc(16 * sizeof(float)));
-    memcpy(buf->data, m->m, 16 * sizeof(float));
+    aiml::rt::mem_copy(buf->data, m->m, 16 * sizeof(float));
     return static_cast<void*>(buf);
 }
 

@@ -693,7 +693,7 @@ char* aiml_step_arg(const char* axis) {
             auto it = g_cur.bindings.find(name);
             const std::string val = (it != g_cur.bindings.end()) ? it->second : std::string();
             char* const out = aiml_str_alloc(val.size());
-            if (!val.empty()) { memcpy(out, val.data(), val.size()); }
+            if (!val.empty()) { aiml::rt::mem_copy(out, val.data(), val.size()); }
             ret_val = out;
         }
     }
@@ -735,7 +735,7 @@ char* aiml_step_need_result(const char* name) {
                 ret_val = aiml_str_alloc(0);
             } else {
                 char* const out = aiml_str_alloc(it->second.size());
-                if (!it->second.empty()) { memcpy(out, it->second.data(), it->second.size()); }
+                if (!it->second.empty()) { aiml::rt::mem_copy(out, it->second.data(), it->second.size()); }
                 ret_val = out;
             }
         }
@@ -772,7 +772,7 @@ int32_t aiml_step_need_results_fill(const char* name, void* list_ptr) {
             list->capacity = cap;
         }
         char* const s = aiml_str_alloc(one.size());
-        if (!one.empty()) { memcpy(s, one.data(), one.size()); }
+        if (!one.empty()) { aiml::rt::mem_copy(s, one.data(), one.size()); }
         list->data[list->size] = s; ++list->size;
         ++n;
     }
@@ -811,7 +811,7 @@ char* aiml_step_workspace(void) {
         ret_val = aiml_str_alloc(0);
     } else {
         char* const out = aiml_str_alloc(g_cur.workspace.size());
-        if (!g_cur.workspace.empty()) { memcpy(out, g_cur.workspace.data(), g_cur.workspace.size()); }
+        if (!g_cur.workspace.empty()) { aiml::rt::mem_copy(out, g_cur.workspace.data(), g_cur.workspace.size()); }
         ret_val = out;
     }
     return ret_val;
@@ -826,7 +826,7 @@ char* aiml_step_host(const char* name) {
         auto it = g_cur.host.find(name != nullptr ? name : "");
         const std::string val = (it != g_cur.host.end()) ? it->second : std::string();
         char* const out = aiml_str_alloc(val.size());
-        if (!val.empty()) { memcpy(out, val.data(), val.size()); }
+        if (!val.empty()) { aiml::rt::mem_copy(out, val.data(), val.size()); }
         ret_val = out;
     }
     return ret_val;
@@ -1525,7 +1525,7 @@ static int32_t* stage_num(PStage* g, const std::string& key) {
 
 static char* str_out(const std::string& val) {
     char* const out = aiml_str_alloc(val.size());
-    if (!val.empty()) { memcpy(out, val.data(), val.size()); }
+    if (!val.empty()) { aiml::rt::mem_copy(out, val.data(), val.size()); }
     return out;
 }
 
