@@ -4652,7 +4652,9 @@ void registerBuiltins(CompilerContext& ctx) {
             if (args.size() < 2) { return ctx.ir_gen->getInt32(-1); }
             llvm::Value* p = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
             llvm::Value* c = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]));
-            if (c != nullptr && c->getType() == ctx.getLLVMType("buffer")) {
+            bool is_buffer = false;
+            if (c != nullptr) { is_buffer = c->getType() == ctx.getLLVMType("buffer"); }
+            if (is_buffer) {
                 llvm::Value* dataP = ctx.builder.CreateExtractValue(c, {4}, "wf_buf_data");
                 llvm::Value* lenV  = ctx.builder.CreateExtractValue(c, {0}, "wf_buf_len");
                 llvm::Function* fb = ctx.getFunction("aiml_io_write_file_buf", i32, {i8p, i8p, i32});
@@ -5346,7 +5348,9 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Value* p = ctx.builder.CreateLoad(i8p, baseAlloca);
             if (call->args.empty()) { return ctx.ir_gen->getInt32(0); }
             llvm::Value* bufv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
-            if (bufv == nullptr || bufv->getType() != ctx.getLLVMType("buffer")) {
+            bool is_buffer = false;
+            if (bufv != nullptr) { is_buffer = bufv->getType() == ctx.getLLVMType("buffer"); }
+            if (!is_buffer) {
                 LOG_ERROR(ctx.fmtLoc() + "ssh_channel.write_buffer expects a buffer<u8> (spec/32_6 §5)");
                 return ctx.ir_gen->getInt32(0);
             }
@@ -5689,7 +5693,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 llvm::Type* i32 = ctx.builder.getInt32Ty();
                 if (args.empty()) { return trackStr(ctx, ctx.builder.CreateCall(ctx.getFunction("aiml_str_dup", i8p, {i8p}), {ctx.builder.CreateGlobalString("")})); }
                 llvm::Value* a = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
-                if (a != nullptr && a->getType() == ctx.getLLVMType("buffer")) {
+                bool is_buffer = false;
+                if (a != nullptr) { is_buffer = a->getType() == ctx.getLLVMType("buffer"); }
+                if (is_buffer) {
                     // generic entry (style guideline §1): buffer<u8> → pointer + length
                     llvm::Value* dataP = ctx.builder.CreateExtractValue(a, {4}, "b64_buf_data");
                     llvm::Value* lenV  = ctx.builder.CreateExtractValue(a, {0}, "b64_buf_len");
@@ -8932,7 +8938,9 @@ void registerBuiltins(CompilerContext& ctx) {
             auto* p = llvm::PointerType::get(ctx.context, 0);
             llvm::Value* a = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]))
                                              : llvm::Constant::getNullValue(p);
-            if (a != nullptr && a->getType() == ctx.getLLVMType("buffer")) {
+            bool is_buffer = false;
+            if (a != nullptr) { is_buffer = a->getType() == ctx.getLLVMType("buffer"); }
+            if (is_buffer) {
                 auto* i64t = ctx.builder.getInt64Ty();
                 auto* i8p  = ctx.builder.getInt8Ty()->getPointerTo();
                 llvm::Value* dataP = ctx.builder.CreateExtractValue(a, {4}, "crc_buf_data");
@@ -14495,7 +14503,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (call->args.size() < 2) { return ctx.ir_gen->getInt32(-1); }
                 llvm::Value* evPtr = rpcEventArg(ctx, call->args[0].get());
                 RpcModelArg m;
-                if (evPtr == nullptr || !rpcModelArg(ctx, call->args[1].get(), m)) {
+                bool usable = evPtr != nullptr;
+                if (usable) { usable = rpcModelArg(ctx, call->args[1].get(), m); }
+                if (!usable) {
                     LOG_ERROR(ctx.fmtLoc() + "decode_rpc: expected (rpc_event variable, serializable model variable)");
                     return ctx.ir_gen->getInt32(-1);
                 }

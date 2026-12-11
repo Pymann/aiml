@@ -44,8 +44,9 @@ static void commitFunc(ExternBlock* block, ExternFuncDecl& f) {
     // restricted session may therefore only declare names that the host has
     // explicitly offered — the export table (spec/65 §5a).  Without a table
     // the permissible set is empty (fail closed), with a table the level decides.
-    if (!f.name.empty() && aiml::clearance::restricted() &&
-        !aiml::clearance::exportReachable(f.name)) {
+    bool unreachable = !f.name.empty() && aiml::clearance::restricted();
+    if (unreachable) { unreachable = !aiml::clearance::exportReachable(f.name); }
+    if (unreachable) {
         const int32_t lvl = aiml::clearance::exportedLevel(f.name);
         if (lvl == aiml::clearance::kAbsent) {
             // The host does not offer the name: that is the `extern` admission (F65-13).

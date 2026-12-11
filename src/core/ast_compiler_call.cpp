@@ -327,7 +327,9 @@ IRValue* Compiler::visitCall(CallExpr* call) {
     bool isUserFqnCall = false;
     if (dotPos != std::string::npos) {
         std::string fqBase = funcName.substr(0, dotPos);
-        if (ctx.namespaces.count(fqBase) == 0 && resolveVariable(fqBase) == nullptr) {
+        bool unknown_base = ctx.namespaces.count(fqBase) == 0;
+        if (unknown_base) { unknown_base = resolveVariable(fqBase) == nullptr; }
+        if (unknown_base) {
             CompilerContext::FunctionInfo* const fqInfo = resolveFunction(funcName);
             isUserFqnCall = fqInfo != nullptr && fqInfo->func != nullptr;
         }
@@ -665,7 +667,9 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 if (at == "ExeOptions" || at == "ptr<ExeOptions>" || at == "ref<ExeOptions>") { modelArg = a; }
             }
             std::unique_ptr<VariableExpr> defaultsVar;
-            if (modelArg == nullptr && ctx.classes.count("ExeOptions") != 0 && resolveVariable("__exec_defaults") != nullptr) {
+            bool use_defaults = modelArg == nullptr && ctx.classes.count("ExeOptions") != 0;
+            if (use_defaults) { use_defaults = resolveVariable("__exec_defaults") != nullptr; }
+            if (use_defaults) {
                 defaultsVar = std::make_unique<VariableExpr>("__exec_defaults");
                 modelArg = defaultsVar.get();
             }
@@ -5033,7 +5037,9 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
         }
 
         // Validate serializability
-        if (!argType.empty() && !SerializeImpl::isSerializable(ctx, argType)) {
+        bool unserializable = false;
+        if (!argType.empty()) { unserializable = !SerializeImpl::isSerializable(ctx, argType); }
+        if (unserializable) {
             LOG_ERROR(ctx.fmtLoc() + "sys.serialize: type '" + argType + "' is not serialisable");
             return ctx.ir_gen->wrap(ctx.builder.CreateGlobalString("(error)"));
         }

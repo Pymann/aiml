@@ -143,8 +143,16 @@ inline void popSessionPolicy(const Policy& before) {
 
 // May this session write into the host's table?  `restricted()` first: without
 // a session there is no boundary and therefore nothing to check (F65-1).
-inline bool mayCreate()  { return !restricted() || sessionClearance() <= createLevel(); }
-inline bool mayReplace() { return !restricted() || sessionClearance() <= replaceLevel(); }
+inline bool mayCreate() {
+    bool may = !restricted();
+    if (!may) { may = sessionClearance() <= createLevel(); }
+    return may;
+}
+inline bool mayReplace() {
+    bool may = !restricted();
+    if (!may) { may = sessionClearance() <= replaceLevel(); }
+    return may;
+}
 
 // Pure SYNTAX check: integer 0..255, without any session policy.
 //

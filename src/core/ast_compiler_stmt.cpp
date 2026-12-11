@@ -365,7 +365,9 @@ void Compiler::trackCallArgument(Expr* expression, IRValue* value) {
         return;
     }
     auto type = ownedContainerCallType(expression);
-    if (!type.empty() && makeHandleDrop(type, nullptr, drop)) {
+    bool handle_drop = !type.empty();
+    if (handle_drop) { handle_drop = makeHandleDrop(type, nullptr, drop); }
+    if (handle_drop) {
         registerStatementTemp(ctx, raw, raw, drop);
         return;
     }
@@ -4787,7 +4789,9 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                         // keep its scope-drop with no double-free (was the 9rooms create_bundle
                         // crash) AND no leak.  For an owned-local source (Move) the shallow memcpy
                         // is correct: consumeLocalDrop(value) has already transferred ownership.
-                        if (memberDeepCopy && emitContainerFieldDeepCopy(dstPtr, srcPtr, finalTypeName)) {
+                        bool deep_copied = false;
+                        if (memberDeepCopy) { deep_copied = emitContainerFieldDeepCopy(dstPtr, srcPtr, finalTypeName); }
+                        if (deep_copied) {
                             return;
                         }
                         // MOVE case (owned-local source, shallow struct memcpy). The member's prior

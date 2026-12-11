@@ -7286,8 +7286,10 @@ void Compiler::visitFunction(FunctionDecl* func) {
     }
 
     // Set Personality Function for exception handling — only on definitions, not declarations
-    if (!ctx.headerOnlyMode && ctx.ir_gen->getPersonalityFunction() != nullptr) {
-        ctx.ir_gen->setPersonalityFunction(funcVal, ctx.ir_gen->getPersonalityFunction());
+    if (!ctx.headerOnlyMode) {
+        if (ctx.ir_gen->getPersonalityFunction() != nullptr) {
+            ctx.ir_gen->setPersonalityFunction(funcVal, ctx.ir_gen->getPersonalityFunction());
+        }
     }
 
     // Register Function Info
@@ -7375,7 +7377,9 @@ void Compiler::visitFunction(FunctionDecl* func) {
         }
         IRValue* const argAlloca = ctx.ir_gen->createAlloca(argTypes[i], argNames[i]);
         IRValue* const argVal = ctx.ir_gen->getFunctionArg(funcVal, i);
-        if (argVal == nullptr || ctx.ir_gen->unwrap(argVal) == nullptr) {
+        bool arg_missing = argVal == nullptr;
+        if (!arg_missing) { arg_missing = ctx.ir_gen->unwrap(argVal) == nullptr; }
+        if (arg_missing) {
             LOG_ERROR(ctx.fmtLoc() + "visitFunction: getFunctionArg returned null for arg #"
                       + std::to_string(i) + " '" + argNames[i] + "' in '" + func->name + "'");
             ctx.symbol_table = savedSymbols;
@@ -7517,7 +7521,9 @@ void Compiler::visitFunction(FunctionDecl* func) {
             for (auto& fa : func->args) { if (fa.first == argNames[i]) { ptn = fa.second; break; } }
             CompilerContext::ScopeDrop sd;
             llvm::Value* const pslot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argAlloca));
-            if (ctx.isMemV3ContainerHandle(ptn) && makeHandleDrop(ptn, pslot, sd)) {
+            bool handle_drop = ctx.isMemV3ContainerHandle(ptn);
+            if (handle_drop) { handle_drop = makeHandleDrop(ptn, pslot, sd); }
+            if (handle_drop) {
                 {
                     std::string kind = (sd.kind == 3) ? "map" : (sd.kind == 8) ? "buffer" : "list";
                     auto* const i8p = llvm::PointerType::get(ctx.context, 0);

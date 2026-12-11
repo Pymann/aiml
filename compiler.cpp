@@ -499,7 +499,9 @@ AIMLCompiler::AIMLCompiler() {
 
     // Initialize Target
     // Both return true on failure; lookupTarget below then fails with its own message.
-    if (llvm::InitializeNativeTarget() || llvm::InitializeNativeTargetAsmPrinter()) {
+    bool init_failed = llvm::InitializeNativeTarget();
+    if (!init_failed) { init_failed = llvm::InitializeNativeTargetAsmPrinter(); }
+    if (init_failed) {
         LOG_ERROR("LLVM: the native target could not be initialised");
     }
     
@@ -4308,7 +4310,9 @@ void AIMLCompiler::resolveImport(const std::string& path) {
 
     // Per-instance guard: skip if this exact key was already compiled in
     // this run (e.g. diamond imports A→B, A→C, B→D, C→D).
-    if (!noCache && !compiledKeys->insert(cacheKey).second) {
+    bool already_compiled = false;
+    if (!noCache) { already_compiled = !compiledKeys->insert(cacheKey).second; }
+    if (already_compiled) {
         linkedObjects.push_back(objPath);
         return;
     }

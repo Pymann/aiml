@@ -49,7 +49,11 @@ namespace {
 bool isVenv(const fs::path& root) {
     std::ifstream in(root / "env");
     std::string first;
-    return in && std::getline(in, first) && first.rfind(kMarker, 0) == 0;
+    bool venv = false;
+    if (in) {
+        if (std::getline(in, first)) { venv = first.rfind(kMarker, 0) == 0; }
+    }
+    return venv;
 }
 
 // The file this code was loaded from: the aiml binary or libaiml.so.
@@ -349,7 +353,7 @@ bool configsUseVenv(const fs::path& root, std::string& err) {
         if (base.rfind("exodus", 0) != 0) { continue; }
         try {
             YAML::Node doc = YAML::LoadFile(file.string());
-            YAML::Node comp = doc["compiler"];
+            const YAML::Node comp = doc["compiler"];
             if (!comp || !comp["name"]) { continue; }
             std::string name = comp["name"].as<std::string>();
             if (name.find("$AIML") != std::string::npos) { continue; }
@@ -1095,7 +1099,9 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
                 if (me != recs.end()) {
                     mine = std::find(me->second.files.begin(), me->second.files.end(), rel) != me->second.files.end();
                 }
-                if (!mine && sha256File(to.string()) != sha256File(w.second.string())) {
+                bool foreign_bytes = false;
+                if (!mine) { foreign_bytes = sha256File(to.string()) != sha256File(w.second.string()); }
+                if (foreign_bytes) {
                     if (!owner.empty()) {
                         return fail(rel + " was placed by '" + owner + "' with other bytes than " + name +
                                     " needs from " + w.second.string() + " (spec/68 F68-58a)");
@@ -1179,7 +1185,7 @@ std::string jsonField(const fs::path& file, const char* key) {
 // The `message` kontor puts in a JSON error, else the body as it came.
 std::string kontorMessage(const std::string& body) {
     try {
-        YAML::Node doc = YAML::Load(body);
+        const YAML::Node doc = YAML::Load(body);
         if (doc.IsMap() && doc["error"]) {
             if (doc["error"].IsScalar()) { return doc["error"].as<std::string>(); }
         }
@@ -1814,7 +1820,9 @@ std::string firstLine(const fs::path& file) {
     std::ifstream in(file);
     std::string line;
     std::string ret_val = "";
-    if (in && std::getline(in, line)) {
+    bool have_line = false;
+    if (in) { have_line = static_cast<bool>(std::getline(in, line)); }
+    if (have_line) {
         while (!line.empty() && aiml::ascii_isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
         ret_val = std::move(line);
     }
@@ -2319,7 +2327,9 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
     std::vector<long> curV;
     const bool released = parseVersion(current, curV);
     std::vector<long> wantV;
-    if (!wantVersion.empty() && !parseVersion(wantVersion, wantV)) {
+    bool want_ok = true;
+    if (!wantVersion.empty()) { want_ok = parseVersion(wantVersion, wantV); }
+    if (!want_ok) {
         return fail("'" + wantVersion + "' is no version (F68-116)");
     }
     if (!released && wantVersion.empty()) {
@@ -2582,7 +2592,9 @@ int32_t createVenv(const fs::path& root, const std::string& runtimeArg) {
     }
     // F68-117: the version of a release comes along, next to the runtime it describes.
     fs::path stamp = runtime.parent_path() / "aiml.version";
-    if (fs::is_regular_file(stamp, ec) && !installFile(stamp, root / "lib" / "aiml.version", data, err)) {
+    bool stamp_ok = true;
+    if (fs::is_regular_file(stamp, ec)) { stamp_ok = installFile(stamp, root / "lib" / "aiml.version", data, err); }
+    if (!stamp_ok) {
         return fail(err);
     }
     fs::path table = tableFile(root);
@@ -2690,8 +2702,9 @@ static bool fetchPinnedDeb(const fs::path& cache, const std::string& name,
 
     if (fs::is_directory(payload, ec)) {
         fs::path deb = firstDebIn(dl);
-        if (!deb.empty() &&
-            (digest.empty() || sha256File(deb.string()) == digest)) {
+        bool cached = !deb.empty();
+        if (cached && !digest.empty()) { cached = sha256File(deb.string()) == digest; }
+        if (cached) {
             how = "cached";
             return true;
         }
