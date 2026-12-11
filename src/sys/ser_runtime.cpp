@@ -494,8 +494,8 @@ static void enc(std::vector<uint8_t>& buf,
             const int32_t ksz = key_stride(n.param1, ns, nn);
             const int32_t vsz = n.elem_size;
             for (int32_t i = 0; i < count; i++) {
-                enc(buf, n.param1, ns, nn, static_cast<const uint8_t*>(map->keys)  + i * ksz);
-                enc(buf, n.param2, ns, nn, static_cast<const uint8_t*>(map->values) + i * vsz);
+                enc(buf, n.param1, ns, nn, &static_cast<const uint8_t*>(map->keys)[i * ksz]);
+                enc(buf, n.param2, ns, nn, &static_cast<const uint8_t*>(map->values)[i * vsz]);
             }
         }
         break;
@@ -747,8 +747,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             // break).  Also abort if a sub-decode already failed (P0.2).
             if (pos >= end || g_dec_error) { g_dec_error = true; break; }
             map->occupied[i] = 1;
-            dec(blob, pos, end, n.param1, ns, nn, static_cast<uint8_t*>(map->keys)  + i * ksz);
-            dec(blob, pos, end, n.param2, ns, nn, static_cast<uint8_t*>(map->values) + i * vsz);
+            dec(blob, pos, end, n.param1, ns, nn, &static_cast<uint8_t*>(map->keys)[i * ksz]);
+            dec(blob, pos, end, n.param2, ns, nn, &static_cast<uint8_t*>(map->values)[i * vsz]);
         }
         break;
     }
@@ -930,8 +930,8 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
                         static_cast<int>(ns[n.param2].elem_size), static_cast<int>(ns[n.param2].param1));
             }
             for (int32_t i = 0; i < map->size; i++) {
-                fre(n.param1, ns, nn, static_cast<uint8_t*>(map->keys)  + i * ksz);
-                fre(n.param2, ns, nn, static_cast<uint8_t*>(map->values) + i * vsz);
+                fre(n.param1, ns, nn, &static_cast<uint8_t*>(map->keys)[i * ksz]);
+                fre(n.param2, ns, nn, &static_cast<uint8_t*>(map->values)[i * vsz]);
             }
         }
         if (map->occupied != nullptr) { free(map->occupied); map->occupied = nullptr; }
@@ -1177,7 +1177,7 @@ static void ret(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         case AIML_TD_STRUCT: {
             const int32_t nf = n.param1;
             const int32_t fi = n.param2;
-            for (int32_t i = 0; i < nf; i++) { ret(fi + i, ns, nn, data + ns[fi + i].offset); }
+            for (int32_t i = 0; i < nf; i++) { ret(fi + i, ns, nn, &data[ns[fi + i].offset]); }
             break;
         }
         case AIML_TD_LIST_PTR:   { void* o=nullptr; memcpy(&o,data,sizeof(o)); if(o != nullptr) { aiml_list_handle_incref(o); }   break; }
@@ -1281,7 +1281,7 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
             const int32_t lim = (list->size < 16) ? list->size : 16;
             for (int32_t i = 0; i < lim; i++) {
                 fprintf(stderr, "%s  <%d> ", ind, i);
-                dump_walk(static_cast<const uint8_t*>(list->data) + static_cast<size_t>(i) * esz, n.param1, ns, nn, depth + 1);
+                dump_walk(&static_cast<const uint8_t*>(list->data)[static_cast<size_t>(i) * esz], n.param1, ns, nn, depth + 1);
             }
             if (list->size > lim) { fprintf(stderr, "%s  ...(%d more)\n", ind, list->size - lim); }
             fprintf(stderr, "%s]\n", ind);
@@ -1484,8 +1484,8 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         if (count > 0 && s->keys != nullptr && s->values != nullptr) {
             for (int32_t i = 0; i < count; i++) {
                 d->occupied[i] = 1;
-                clw(n.param1, ns, nn, static_cast<const uint8_t*>(s->keys)   + i * ksz, static_cast<uint8_t*>(d->keys)   + i * ksz);
-                clw(n.param2, ns, nn, static_cast<const uint8_t*>(s->values) + i * vsz, static_cast<uint8_t*>(d->values) + i * vsz);
+                clw(n.param1, ns, nn, &static_cast<const uint8_t*>(s->keys)[i * ksz], &static_cast<uint8_t*>(d->keys)[i * ksz]);
+                clw(n.param2, ns, nn, &static_cast<const uint8_t*>(s->values)[i * vsz], &static_cast<uint8_t*>(d->values)[i * vsz]);
             }
         }
         break;

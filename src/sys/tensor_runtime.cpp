@@ -187,7 +187,7 @@ namespace {
 static bool arena_owns(const float32_t* ptr) {
     bool ret_val = false;
     if (g_arena.active && ptr != nullptr) {
-        ret_val = ptr >= g_arena.base && ptr < g_arena.base + g_arena.capacity;
+        ret_val = ptr >= g_arena.base && ptr < &g_arena.base[g_arena.capacity];
     }
     return ret_val;
 }
@@ -2615,7 +2615,7 @@ static void backward_fused_mha(GradNode& node) {
         int32_t S = x->shape[1];
         for (int32_t bi = 0; bi < B; bi++) {
             mha_backward_single(&x->data[bi * S * E], &dout[bi * S * E],
-                                need_dx ? x->grad + bi * S * E : nullptr,
+                                need_dx ? &x->grad[bi * S * E] : nullptr,
                                 wq, wk, wv, wo, S, E, n_heads,
                                 need_dx, need_dwq, need_dwk, need_dwv, need_dwo);
         }

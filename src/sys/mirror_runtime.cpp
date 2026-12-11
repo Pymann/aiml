@@ -383,7 +383,7 @@ static void tcp_flush(AimlMirrorPeer* peer) {
     if (peer == nullptr || peer->dead || peer->transport.type != MT_TCP) { return; }
     const int32_t fd = peer->transport.tcp_fd;
     while (peer->tx_off < peer->tx.size()) {
-        const ssize_t n = send(fd, peer->tx.data() + peer->tx_off, peer->tx.size() - peer->tx_off, MSG_NOSIGNAL);
+        const ssize_t n = send(fd, &peer->tx.data()[peer->tx_off], peer->tx.size() - peer->tx_off, MSG_NOSIGNAL);
         if (n > 0) { peer->tx_off += static_cast<size_t>(n); continue; }
         if (n < 0 && errno == EINTR) { continue; }
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) { break; }
@@ -485,7 +485,7 @@ static bool mirror_parse_rpc(const uint8_t* d, size_t len, RpcFields& f) {
     f.arg_i32  = read_i32_le(&d[o + 1]);
     f.blob_len = read_u32_le(&d[o + 5]);
     if (f.blob_len != len - o - 9) { return false; }
-    f.blob = f.blob_len != 0 ? d + o + 9 : nullptr;
+    f.blob = f.blob_len != 0 ? &d[o + 9] : nullptr;
     if (f.arg_kind > 1) { return false; }
     if (f.arg_kind == 0 && f.blob_len != 0) { return false; }
     if (f.arg_kind == 1) {
@@ -625,7 +625,7 @@ static std::vector<uint8_t> make_delta_packet(int32_t net_id, uint8_t format, co
     std::vector<uint8_t> pkt(6 + len);
     write_u32_le(pkt.data(), static_cast<uint32_t>(net_id));
     pkt[4] = PKT_DELTA; pkt[5] = format;
-    if (len != 0) { memcpy(pkt.data() + 6, body, len); }
+    if (len != 0) { memcpy(&pkt.data()[6], body, len); }
     return pkt;
 }
 
@@ -993,10 +993,10 @@ static void tcp_consume(AimlMirrorSession* s, AimlMirrorPeer* peer) {
     while (!peer->dead) {
         const size_t avail = peer->rx.size() - peer->rx_off;
         size_t total = 0;
-        const PktParse r = mirror_packet_length(s, peer->rx.data() + peer->rx_off, avail, false, &total);
+        const PktParse r = mirror_packet_length(s, &peer->rx.data()[peer->rx_off], avail, false, &total);
         if (r == PKT_NEED_MORE) { break; }
         if (r == PKT_INVALID) { mirror_mark_dead(peer, "invalid frame"); break; }
-        process_packet(s, peer, peer->rx.data() + peer->rx_off, static_cast<int>(total));
+        process_packet(s, peer, &peer->rx.data()[peer->rx_off], static_cast<int>(total));
         peer->rx_off += total;
     }
     if (peer->rx_off == peer->rx.size()) { peer->rx.clear(); peer->rx_off = 0; }
@@ -1022,7 +1022,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 const size_t kChunk = 65536;
                 const size_t have = peer->rx.size();
                 peer->rx.resize(have + kChunk);
-                const ssize_t n = recv(peer->transport.tcp_fd, peer->rx.data() + have, kChunk, 0);
+                const ssize_t n = recv(peer->transport.tcp_fd, &peer->rx.data()[have], kChunk, 0);
                 peer->rx.resize(have + (n > 0 ? static_cast<size_t>(n) : 0));
                 if (n > 0) {
                     tcp_consume(s, peer);
@@ -1493,7 +1493,7 @@ void aiml_mirror_session_register_id(void* session, void* obj, int64_t obj_size,
         std::vector<uint8_t> dpkt(6 + static_cast<size_t>(obj_size));
         write_u32_le(dpkt.data(), static_cast<uint32_t>(id));
         dpkt[4] = PKT_DELTA; dpkt[5] = 0;
-        memcpy(dpkt.data() + 6, obj, static_cast<size_t>(obj_size));
+        memcpy(&dpkt.data()[6], obj, static_cast<size_t>(obj_size));
         mirror_send(peer, dpkt.data(), dpkt.size());
     }
 }
@@ -1933,12 +1933,12 @@ static std::vector<uint8_t> rpc_build_v2(int32_t target, const char* method, uin
     write_u32_le(pkt.data(), static_cast<uint32_t>(target));
     pkt[4] = PKT_RPC; pkt[5] = 0;
     pkt[6] = static_cast<uint8_t>(mlen);
-    memcpy(pkt.data() + 7, method, mlen);
+    memcpy(&pkt.data()[7], method, mlen);
     const size_t o = 7 + mlen;
     pkt[o] = arg_kind;
-    write_i32_le(pkt.data() + o + 1, arg_i32);
-    write_u32_le(pkt.data() + o + 5, blob_len);
-    if (blob_len != 0 && blob != nullptr) { memcpy(pkt.data() + o + 9, blob, blob_len); }
+    write_i32_le(&pkt.data()[o + 1], arg_i32);
+    write_u32_le(&pkt.data()[o + 5], blob_len);
+    if (blob_len != 0 && blob != nullptr) { memcpy(&pkt.data()[o + 9], blob, blob_len); }
     return pkt;
 }
 
@@ -1950,16 +1950,16 @@ static std::vector<uint8_t> rpc_build_v3(int32_t object_id, uint8_t kind, uint64
     std::vector<uint8_t> pkt(total);
     write_u32_le(pkt.data(), static_cast<uint32_t>(object_id));
     pkt[4] = PKT_RPC_V3; pkt[5] = 3;
-    write_u32_le(pkt.data() + 6, static_cast<uint32_t>(total));
+    write_u32_le(&pkt.data()[6], static_cast<uint32_t>(total));
     pkt[10] = kind; pkt[11] = 0;
-    write_u64_le(pkt.data() + 12, request_id);
+    write_u64_le(&pkt.data()[12], request_id);
     pkt[20] = static_cast<uint8_t>(mlen);
-    memcpy(pkt.data() + 21, method, mlen);
+    memcpy(&pkt.data()[21], method, mlen);
     const size_t o = 21 + mlen;
     pkt[o] = arg_kind;
-    write_i32_le(pkt.data() + o + 1, arg_i32);
-    write_u32_le(pkt.data() + o + 5, blob_len);
-    if (blob_len != 0 && blob != nullptr) { memcpy(pkt.data() + o + 9, blob, blob_len); }
+    write_i32_le(&pkt.data()[o + 1], arg_i32);
+    write_u32_le(&pkt.data()[o + 5], blob_len);
+    if (blob_len != 0 && blob != nullptr) { memcpy(&pkt.data()[o + 9], blob, blob_len); }
     return pkt;
 }
 }  // namespace

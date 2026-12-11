@@ -66,7 +66,7 @@ extern "C" int32_t aiml_io_copy(const char* src, const char* dst) {
         if (got == 0) { break; }
         if (got < 0) { ok = false; break; }
         for (ssize_t off = 0; off < got;) {
-            const ssize_t put = write(out, buf.data() + off, static_cast<size_t>((got - off)));
+            const ssize_t put = write(out, &buf.data()[off], static_cast<size_t>((got - off)));
             if (put <= 0) { ok = false; break; }
             off += put;
         }

@@ -699,7 +699,7 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
 
     if (S_ISREG(src_stat.st_mode)) {
         const char* const base = strrchr(src, '/');
-        const char* const name = base != nullptr ? base + 1 : src;
+        const char* const name = base != nullptr ? &base[1] : src;
         zip_source_t* const zs = zip_source_file(za, src, 0, -1);
         if (zs == nullptr) { zip_discard(za); return -6; }
         if (zip_file_add(za, name, zs, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE) < 0) {
@@ -710,7 +710,7 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
 
     } else if (S_ISDIR(src_stat.st_mode)) {
         const char* const slash    = strrchr(src, '/');
-        const char* const arc_base = (slash != nullptr && slash[1] != '\0') ? slash + 1 : src;
+        const char* const arc_base = (slash != nullptr && slash[1] != '\0') ? &slash[1] : src;
 
         char base_root[4096]{};
         if (slash != nullptr && slash[1] != '\0') {

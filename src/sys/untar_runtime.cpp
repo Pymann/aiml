@@ -112,7 +112,7 @@ public:
             if (pos_ >= len_) {
                 if (!refill()) { return -1; } // truncated
             }
-            z_.next_in = in_.data() + pos_;
+            z_.next_in = &in_.data()[pos_];
             z_.avail_in = static_cast<uInt>((len_ - pos_));
             int32_t rc = inflate(&z_, Z_NO_FLUSH);
             pos_ = len_ - z_.avail_in;
@@ -152,7 +152,7 @@ public:
             if (pos_ >= len_) {
                 if (!refill()) { action = LZMA_FINISH; }
             }
-            s_.next_in = in_.data() + pos_;
+            s_.next_in = &in_.data()[pos_];
             s_.avail_in = action == LZMA_FINISH ? 0 : len_ - pos_;
             lzma_ret rc = lzma_code(&s_, action);
             pos_ = len_ - s_.avail_in;
@@ -183,7 +183,7 @@ public:
             if (pos_ >= len_) {
                 if (!refill()) { return last_ == 0 ? 0 : -1; } // mid-frame end = truncated
             }
-            ZSTD_inBuffer in = {in_.data() + pos_, len_ - pos_, 0};
+            ZSTD_inBuffer in = {&in_.data()[pos_], len_ - pos_, 0};
             last_ = ZSTD_decompressStream(d_, &out, &in);
             pos_ += in.pos;
             if (ZSTD_isError(last_) != 0) { return -1; }
@@ -203,7 +203,7 @@ public:
     long read(unsigned char* buf, size_t n) override {
         if (at_ < head_.size()) {
             size_t k = std::min(n, head_.size() - at_);
-            memcpy(buf, head_.data() + at_, k);
+            memcpy(buf, &head_.data()[at_], k);
             at_ += k;
             return static_cast<long>(k);
         }
@@ -293,7 +293,7 @@ std::string text(const unsigned char* field, size_t len) {
 }
 
 bool checksum_ok(const unsigned char* h) {
-    const uint64_t want = number(h + 148, 8);
+    const uint64_t want = number(&h[148], 8);
     uint64_t sum = 0;
     for (int32_t i = 0; i < 512; ++i) { sum += (i >= 148 && i < 156) ? ' ' : h[i]; }
     return sum == want;
@@ -305,7 +305,7 @@ void pax_records(const std::string& data, std::string& path, std::string& link, 
     while (at < data.size()) {
         const size_t space = data.find(' ', at);
         if (space == std::string::npos) { break; }
-        const size_t len = static_cast<size_t>(strtoull(data.c_str() + at, nullptr, 10));
+        const size_t len = static_cast<size_t>(strtoull(&data.c_str()[at], nullptr, 10));
         if (len == 0 || at + len > data.size()) { break; }
         std::string rec = data.substr(space + 1, at + len - space - 2);   // without the "\n"
         const size_t eq = rec.find('=');
@@ -459,7 +459,7 @@ private:
             const size_t want = left < buf.size() ? static_cast<size_t>(left) : buf.size();
             if (!in_.read_full(buf.data(), want)) { rc = kCorrupt; break; }
             for (size_t off = 0; off < want;) {
-                const ssize_t put = write(fd, buf.data() + off, want - off);
+                const ssize_t put = write(fd, &buf.data()[off], want - off);
                 if (put <= 0) { rc = kWrite; break; }
                 off += static_cast<size_t>(put);
             }
@@ -530,12 +530,12 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
     unsigned char h[60]{};
     while (rc == kOk && in.read_full(h, 60)) {
         if (h[58] != '`' || h[59] != '\n') { rc = kCorrupt; break; }
-        const uint64_t size = strtoull(std::string(reinterpret_cast<const char*>(h) + 48, 10).c_str(), nullptr, 10);   // decimal
+        const uint64_t size = strtoull(std::string(&reinterpret_cast<const char*>(h)[48], 10).c_str(), nullptr, 10);   // decimal
         std::string name = text(h, 16);
         while (!name.empty() && name.back() == ' ') { name.pop_back(); }
         uint64_t body = size;
         if (name.rfind("#1/", 0) == 0) {                      // BSD: the name opens the data
-            const size_t n = static_cast<size_t>(strtoull(name.c_str() + 3, nullptr, 10));
+            const size_t n = static_cast<size_t>(strtoull(&name.c_str()[3], nullptr, 10));
             std::string real(n, '\0');
             if (n > body || !in.read_full(reinterpret_cast<unsigned char*>(&real[0]), n)) { rc = kCorrupt; break; }
             body -= n;
@@ -553,7 +553,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
             if (!in.skip(size + (size & 1))) { rc = kCorrupt; }
             continue;
         } else if (name.size() > 1 && name[0] == '/') {      // GNU "/123" → long name
-            const size_t at = static_cast<size_t>(strtoull(name.c_str() + 1, nullptr, 10));
+            const size_t at = static_cast<size_t>(strtoull(&name.c_str()[1], nullptr, 10));
             if (at >= long_names.size()) { rc = kCorrupt; break; }
             const size_t end = long_names.find('\n', at);
             name = long_names.substr(at, end == std::string::npos ? std::string::npos : end - at);
@@ -564,7 +564,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
         if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) { rc = kUnsafe; break; }
         clear_slot(root, name.c_str());
         const int32_t fd = openat(root, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-                        static_cast<mode_t>((strtoull(std::string(reinterpret_cast<const char*>(h) + 40, 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO))));
+                        static_cast<mode_t>((strtoull(std::string(&reinterpret_cast<const char*>(h)[40], 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO))));
         if (fd < 0) { rc = kWrite; break; }
         std::vector<unsigned char> buf(1U << 16);
         uint64_t left = body;

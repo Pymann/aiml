@@ -332,7 +332,7 @@ int32_t aiml_gl_buffer_update_range(void* buf, int32_t offset, void* data_buf) {
         ok = glGetError() == GL_NO_ERROR;
     }
     if (ok && b->target == GL_ELEMENT_ARRAY_BUFFER) {
-        memcpy(b->indices.data() + offset, src->data, src->size);
+        memcpy(&b->indices.data()[offset], src->data, src->size);
     }
     return ok;
 }
@@ -695,7 +695,7 @@ void* aiml_gl_load_texture(const char* path) {
 
     const bool is_webp = (flen >= 12 &&
         memcmp(bytes.data(), "RIFF", 4) == 0 &&
-        memcmp(bytes.data() + 8, "WEBP", 4) == 0);
+        memcmp(&bytes.data()[8], "WEBP", 4) == 0);
 
 #ifdef __EMSCRIPTEN__
     // Web: decode via the browser (createImageBitmap; PNG/JPG/WebP) — the same
@@ -726,7 +726,7 @@ void* aiml_gl_load_texture(const char* path) {
         if (px != nullptr) {  // flip to bottom-up (engine convention like stbi flip-on-load)
             const int32_t stride = w * 4;
             for (int32_t y = 0; y < h / 2; ++y) {
-                uint8_t* const a = px + static_cast<size_t>(y) * stride;
+                uint8_t* const a = &px[static_cast<size_t>(y) * stride];
                 uint8_t* const b = px + static_cast<size_t>((h - 1 - y)) * stride;
                 for (int32_t x = 0; x < stride; ++x) { const uint8_t tmp = a[x]; a[x] = b[x]; b[x] = tmp; }
             }
@@ -866,7 +866,7 @@ int32_t aiml_gl_draw_elements_instanced(void* vao, int32_t count, int32_t instan
     uint32_t maximum = 0;
     for (int32_t i = 0; i < count; ++i) {
         uint32_t index{};
-        memcpy(&index, ib->indices.data() + static_cast<size_t>(i) * 4, 4);
+        memcpy(&index, &ib->indices.data()[static_cast<size_t>(i) * 4], 4);
         maximum = std::max(maximum, index);
     }
     for (const auto& a : v->attributes) {
@@ -1615,8 +1615,8 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
             glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
             glPixelStorei(GL_PACK_ALIGNMENT, pack);
             for (int32_t r = 0; r < h / 2; ++r) {
-                memcpy(tmp, px + static_cast<size_t>(r) * row, row);
-                memcpy(px + static_cast<size_t>(r) * row, px + static_cast<size_t>((h - 1 - r)) * row, row);
+                memcpy(tmp, &px[static_cast<size_t>(r) * row], row);
+                memcpy(&px[static_cast<size_t>(r) * row], px + static_cast<size_t>((h - 1 - r)) * row, row);
                 memcpy(px + static_cast<size_t>((h - 1 - r)) * row, tmp, row);
             }
             free(tmp);

@@ -161,7 +161,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         if (flags_done == 0 && strcmp(arg, "--") == 0) { flags_done = 1; continue; }
         if (flags_done != 0 || is_flag(arg) == 0) {
             if (positional >= 0) {
-                char* const field = static_cast<char*>(struct_ptr) + offsets[positional];
+                char* const field = &static_cast<char*>(struct_ptr)[offsets[positional]];
                 void* const list = list_of(field, types[positional]);
                 if (list != nullptr) { aiml_list_push_str_copy(list, arg, strlen(arg)); }
             }
@@ -177,7 +177,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             fprintf(stderr, "\n");
             exit(1);
         }
-        char* const field = static_cast<char*>(struct_ptr) + offsets[fi];
+        char* const field = &static_cast<char*>(struct_ptr)[offsets[fi]];
         const int32_t code = types[fi];
         const char* const next = (argi + 1 < argc) ? argv[argi + 1] : nullptr;
         // the value: "=v", else the next token (consumed) unless the field is a switch.
@@ -248,7 +248,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         // F23-64: the field was set from the command line (a malformed value exited above)
         if (given >= 0 && recorded != nullptr && recorded[fi] == 0) {
             recorded[fi] = 1;
-            char* const gfield = static_cast<char*>(struct_ptr) + offsets[given];
+            char* const gfield = &static_cast<char*>(struct_ptr)[offsets[given]];
             void* const glist = list_of(gfield, types[given]);
             const char* const real = (real_names != nullptr && real_names[fi] != nullptr) ? real_names[fi] : names[fi];
             if (glist != nullptr) { aiml_list_push_str_copy(glist, real, strlen(real)); }

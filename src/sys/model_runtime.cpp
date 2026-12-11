@@ -78,7 +78,7 @@ extern "C" void* aiml_model_alloc(size_t structSize) {
     AimlModelHeader* const hdr = static_cast<AimlModelHeader*>(mem);
     hdr->magic    = AIML_MODEL_MAGIC;
     hdr->refcount = 1;
-    void* const obj = static_cast<char*>(mem) + sizeof(AimlModelHeader);
+    void* const obj = &static_cast<char*>(mem)[sizeof(AimlModelHeader)];
     memset(obj, 0, structSize);   // aiml_ser_* precondition: heap pointer fields NULL
     aiml_memdiff_record(obj, sizeof(AimlModelHeader) + structSize);
     if (aiml_trace_level() != 0) {

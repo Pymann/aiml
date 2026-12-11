@@ -509,11 +509,11 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
     if (e[0] == '[') {                                      // [v6] or [v6]:port
         const size_t close = e.find(']');
         if (close == std::string::npos) { return false; }
-        if (close + 1 < e.size() && e[close + 1] == ':' && atoi(e.c_str() + close + 2) != port) { return false; }
+        if (close + 1 < e.size() && e[close + 1] == ':' && atoi(&e.c_str()[close + 2]) != port) { return false; }
         e = e.substr(1, close - 1);
     } else if (std::count(e.begin(), e.end(), ':') == 1) {  // host:port (a bare v6 has more colons)
         const size_t colon = e.find(':');
-        if (atoi(e.c_str() + colon + 1) != port) { return false; }
+        if (atoi(&e.c_str()[colon + 1]) != port) { return false; }
         e = e.substr(0, colon);
     } else {
         // No other case.
@@ -525,7 +525,7 @@ static bool no_proxy_entry_matches(const std::string& raw, const std::string& ho
         struct in_addr ip{};
         if (inet_pton(AF_INET, e.substr(0, slash).c_str(), &net) != 1) { return false; }
         if (inet_pton(AF_INET, h.c_str(), &ip) != 1) { return false; }
-        const int32_t bits = std::min(32, std::max(0, atoi(e.c_str() + slash + 1)));
+        const int32_t bits = std::min(32, std::max(0, atoi(&e.c_str()[slash + 1])));
         const uint32_t mask = bits == 0 ? 0U : ~0U << (32 - bits);
         return (ntohl(net.s_addr) & mask) == (ntohl(ip.s_addr) & mask);
     }
@@ -2325,7 +2325,7 @@ static std::string http_render_peer_ip(const struct sockaddr* sa) {
             const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
             if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
                 struct in_addr v4{};
-                memcpy(&v4, reinterpret_cast<const uint8_t*>(&a6->sin6_addr) + 12, 4);
+                memcpy(&v4, &reinterpret_cast<const uint8_t*>(&a6->sin6_addr)[12], 4);
                 static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
             } else {
                 static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));

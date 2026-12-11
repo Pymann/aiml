@@ -61,7 +61,7 @@ public:
             std::string org;
             if (file != nullptr) {
                 const char* base = std::strrchr(file, '/');
-                org = (base != nullptr ? base + 1 : file);
+                org = (base != nullptr ? &base[1] : file);
                 org += ":" + std::to_string(line);
             }
             diags_.push_back({level == LogLevel::ERROR ? "error" : "warning", os.str(), org});

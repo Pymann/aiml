@@ -53,7 +53,7 @@ int64_t aiml_img_decode(void* dst_buf, const void* src_data, int32_t src_len) {
     uint8_t* rgba = nullptr;
     const bool is_webp = (src_len >= 12 &&
         memcmp(src_data, "RIFF", 4) == 0 &&
-        memcmp(static_cast<const char*>(src_data) + 8, "WEBP", 4) == 0);
+        memcmp(&static_cast<const char*>(src_data)[8], "WEBP", 4) == 0);
     if (is_webp) {
         rgba = WebPDecodeRGBA(static_cast<const uint8_t*>(src_data), static_cast<size_t>(src_len), &w, &h);
     } else {
@@ -122,7 +122,7 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
     std::vector<uint8_t> raw(static_cast<size_t>(raw_len));
     for (int32_t y = 0; y < height; ++y) {
         raw[static_cast<size_t>((y * (row + 1)))] = 0;
-        memcpy(&raw[static_cast<size_t>((y * (row + 1) + 1))], static_cast<const uint8_t*>(src_data) + y * row, static_cast<size_t>(row));
+        memcpy(&raw[static_cast<size_t>((y * (row + 1) + 1))], &static_cast<const uint8_t*>(src_data)[y * row], static_cast<size_t>(row));
     }
     uLongf zlen = compressBound(static_cast<uLong>(raw_len));
     std::vector<uint8_t> z(zlen);
