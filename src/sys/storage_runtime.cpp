@@ -279,7 +279,7 @@ static void persist_locked_unsafe() {
     std::string tmp = p + ".tmp";
     FILE* const f = aiml::rt::file_open(tmp.c_str(), "w");
     if (f == nullptr) {
-        aiml::rt::file_print(stderr, "[storage] cannot open %s for write\n", tmp.c_str());
+        aiml::rt::err_print("[storage] cannot open %s for write\n", tmp.c_str());
         return;
     }
     for (auto& kv : g_storage_map()) {
@@ -292,12 +292,12 @@ static void persist_locked_unsafe() {
     // (full disk) the old contents stay instead of a truncated copy.
     const bool write_failed = aiml::rt::file_error(f) != 0;
     if (aiml::rt::file_close(f) != 0 || write_failed) {
-        aiml::rt::file_print(stderr, "[storage] cannot write %s; keeping %s\n", tmp.c_str(), p.c_str());
+        aiml::rt::err_print("[storage] cannot write %s; keeping %s\n", tmp.c_str(), p.c_str());
         static_cast<void>(unlink(tmp.c_str()));
         return;
     }
     if (rename(tmp.c_str(), p.c_str()) != 0) {
-        aiml::rt::file_print(stderr, "[storage] cannot replace %s\n", p.c_str());
+        aiml::rt::err_print("[storage] cannot replace %s\n", p.c_str());
     }
 }
 }  // namespace

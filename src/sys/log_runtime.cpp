@@ -81,9 +81,9 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
     /* stderr — with optional color */
     if (stderr_is_tty()) {
         const char* const c = level_color(lvl);
-        aiml::rt::file_print(stderr, "%s %s[%-10s]\x1b" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
+        aiml::rt::err_print("%s %s[%-10s]\x1b" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     } else {
-        aiml::rt::file_print(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
+        aiml::rt::err_print("%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     }
 
     /* file mirror — never colored */
@@ -193,7 +193,7 @@ extern "C" void aiml_trace_record(const char* op, const void* ptr,
 extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
     if (aiml_trace_level() == 0) { return; }
     std::lock_guard<std::mutex> lock(g_trace_mutex);
-    aiml::rt::file_print(stderr, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
+    aiml::rt::err_print("\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
             reason != nullptr ? reason : "?", ptr);
     if (g_log_file != nullptr) {
         static_cast<void>(aiml::rt::file_print(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
@@ -204,14 +204,14 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
     for (uintptr_t i = 0; i < total; ++i) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
         if (ptr != nullptr && e.ptr != ptr) { continue; }
-        aiml::rt::file_print(stderr, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
+        aiml::rt::err_print("  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                 e.seq, e.op, e.ptr, e.a, e.b, e.note);
         if (g_log_file != nullptr) {
             static_cast<void>(aiml::rt::file_print(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                     e.seq, e.op, e.ptr, e.a, e.b, e.note));
         }
     }
-    aiml::rt::file_print(stderr, "==== end dump ====\n\n");
+    aiml::rt::err_print("==== end dump ====\n\n");
     if (g_log_file != nullptr) { static_cast<void>(aiml::rt::file_print(g_log_file, "==== end dump ====\n\n")); static_cast<void>(aiml::rt::file_flush(g_log_file)); }
 }
 

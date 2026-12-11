@@ -60,7 +60,7 @@ public:
     }
 
     void log(const char* fname, const char* dir, const char* args) const {
-        aiml::rt::file_print(stderr, "[TRACE] %s %s(%s)\n", dir, fname, args != nullptr ? args : "");
+        aiml::rt::err_print("[TRACE] %s %s(%s)\n", dir, fname, args != nullptr ? args : "");
     }
 };
 
@@ -86,10 +86,10 @@ void aiml_trace(const char* fname, const char* dir, const char* args) {
 }
 
 void aiml_trace_format(const char* fname, const char* format, ...) {
-    aiml::rt::file_print(stderr, "[TRACE] => %s(", fname != nullptr ? fname : "?");
+    aiml::rt::err_print("[TRACE] => %s(", fname != nullptr ? fname : "?");
     va_list args;
     va_start(args, format);
-    aiml::rt::file_vprint(stderr, format != nullptr ? format : "", args);
+    aiml::rt::err_vprint(format != nullptr ? format : "", args);
     va_end(args);
     static_cast<void>(aiml::rt::file_put_text(")\n", stderr));
 }
@@ -99,7 +99,7 @@ void aiml_trace_format(const char* fname, const char* format, ...) {
 // functions, so this just formats one line.
 void aiml_sizetrace(const char* fname, const char* sym, const char* type,
                     long long size, const void* addr) {
-    aiml::rt::file_print(stderr, "[SIZETRACE] %s | %-18s : %-22s size=%-6lld addr=%p\n",
+    aiml::rt::err_print("[SIZETRACE] %s | %-18s : %-22s size=%-6lld addr=%p\n",
             fname != nullptr ? fname : "?", sym != nullptr ? sym : "?", type != nullptr ? type : "?", size, addr);
 }
 

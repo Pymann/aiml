@@ -65,7 +65,7 @@ size_t take_alloc_size(const void* obj) {
 // recent lifetime history so the premature decref that freed it is visible.
 void report_uaf(const char* op, void* obj, const AimlModelHeader* hdr) {
     char buf[96]{};
-    aiml::rt::text_format(buf, sizeof(buf), "v2 model use-after-free: %s on freed shell (magic=FREE, rc=%u)",
+    aiml::rt::text_write(buf, sizeof(buf), "v2 model use-after-free: %s on freed shell (magic=FREE, rc=%u)",
              op, hdr->refcount);
     aiml_log_error(buf, "model_runtime");
     aiml_trace_record("UAF", obj, hdr->magic, hdr->refcount, op);

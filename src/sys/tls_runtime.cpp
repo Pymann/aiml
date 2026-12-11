@@ -207,7 +207,7 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
     // descriptor tls.fd reported stays valid; the options tls.socket and
     // tls.set_timeout set are applied to it again.
     char port_str[16]{};
-    aiml::rt::text_format(port_str, sizeof(port_str), "%d", port);
+    aiml::rt::text_write(port_str, sizeof(port_str), "%d", port);
 
     struct addrinfo hints{};
     hints.ai_family   = AF_UNSPEC;

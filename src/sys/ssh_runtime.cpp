@@ -110,7 +110,7 @@ void pump(AimlSshChannel* ch, int32_t timeout_ms) {
                 if (got <= 0) { break; }
                 (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, static_cast<size_t>(got));
                 if (trace_on()) {
-                    aiml::rt::file_print(stderr, "[ssh-cli] pump stream=%d got=%d\n", stream, got);
+                    aiml::rt::err_print("[ssh-cli] pump stream=%d got=%d\n", stream, got);
                 }
             }
         }
@@ -189,7 +189,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
                                 const int32_t w = (i == 0) ? ssh_channel_write(chan, buf, static_cast<uint32_t>(n))
                                                  : ssh_channel_write_stderr(chan, buf, static_cast<uint32_t>(n));
                                 if (trace_on()) {
-                                    aiml::rt::file_print(stderr, "[ssh-srv] relay %s %zd bytes (write rc=%d)\n",
+                                    aiml::rt::err_print("[ssh-srv] relay %s %zd bytes (write rc=%d)\n",
                                             i == 0 ? "stdout" : "stderr", static_cast<ssize_t>(n), w);
                                 }
                             }
@@ -224,7 +224,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
                         const int32_t code = (st >= 0 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;
                         const int32_t sx = ssh_channel_request_send_exit_status(chan, code);
                         if (trace_on()) {
-                            aiml::rt::file_print(stderr, "[ssh-srv] exit status %d sent (rc=%d)\n", code, sx);
+                            aiml::rt::err_print("[ssh-srv] exit status %d sent (rc=%d)\n", code, sx);
                         }
                         break;
                     }
@@ -253,7 +253,7 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
      * and the loop checks `running`. */
     intptr_t tmo_usec = 100000;
     if (ssh_options_set(s, SSH_OPTIONS_TIMEOUT_USEC, &tmo_usec) != SSH_OK) {
-        aiml::rt::file_print(stderr, "[ssh-srv] could not set the session timeout; stop() waits for the client\n");
+        aiml::rt::err_print("[ssh-srv] could not set the session timeout; stop() waits for the client\n");
     }
     for (;;) {
         if (srv->running == 0) { break; }
@@ -268,7 +268,7 @@ void serve_session(AimlSshTestServer* srv, ssh_session s) {
         const int32_t type = ssh_message_type(m);
         const int32_t sub  = ssh_message_subtype(m);
         if (trace_on()) {
-            aiml::rt::file_print(stderr, "[ssh-srv] msg type=%d sub=%d authed=%d chan=%p\n",
+            aiml::rt::err_print("[ssh-srv] msg type=%d sub=%d authed=%d chan=%p\n",
                     type, sub, static_cast<int>(authed), static_cast<void*>(chan));
         }
 
@@ -337,7 +337,7 @@ void* serve_loop(void* arg) {
         int32_t cfd = ssh_get_fd(s);
         if (cfd >= 0) { static_cast<void>(fcntl(cfd, F_SETFD, fcntl(cfd, F_GETFD) | FD_CLOEXEC)); }
         if (ssh_handle_key_exchange(s) == SSH_OK) { serve_session(srv, s); }
-        else { aiml::rt::file_print(stderr, "[ssh] test server: key exchange failed: %s\n", ssh_get_error(s)); }
+        else { aiml::rt::err_print("[ssh] test server: key exchange failed: %s\n", ssh_get_error(s)); }
         ssh_disconnect(s);
         ssh_free(s);
     }
@@ -368,7 +368,7 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
 
     if (!options_ok || ssh_connect(sess->s) != SSH_OK) {
         note_err(sess);
-        aiml::rt::file_print(stderr, "[ssh] connect %s:%d failed: %s\n", host, p, sess->err.c_str());
+        aiml::rt::err_print("[ssh] connect %s:%d failed: %s\n", host, p, sess->err.c_str());
         ssh_free(sess->s);
         delete sess;
         return nullptr;
@@ -405,7 +405,7 @@ extern "C" int32_t aiml_ssh_accept_host(void* s, const char* expected) {
     }
     sess->verified = (sess->fp == expected);
     if (!sess->verified) {
-        aiml::rt::file_print(stderr, "[ssh] host key mismatch: have %s\n", sess->fp.c_str());
+        aiml::rt::err_print("[ssh] host key mismatch: have %s\n", sess->fp.c_str());
     }
     return sess->verified ? 1 : 0;
 }
@@ -498,7 +498,7 @@ extern "C" int32_t aiml_ssh_ch_exit_code(void* c) {
         pump(ch, 20);
         const int32_t st = ssh_channel_get_exit_status(ch->c);
         if (trace_on() && (i % 25) == 0) {
-            aiml::rt::file_print(stderr, "[ssh-cli] exit_code try %d: st=%d eof=%d\n", i, st, static_cast<int>(ch->eof_seen));
+            aiml::rt::err_print("[ssh-cli] exit_code try %d: st=%d eof=%d\n", i, st, static_cast<int>(ch->eof_seen));
         }
         if (st != -1) { ch->status = st; break; }
     }
@@ -563,7 +563,7 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
     }
 
     if (ssh_bind_listen(srv->b) != SSH_OK) {
-        aiml::rt::file_print(stderr, "[ssh] test_listen on 127.0.0.1:%d failed: %s\n",
+        aiml::rt::err_print("[ssh] test_listen on 127.0.0.1:%d failed: %s\n",
                 port, ssh_get_error(srv->b));
         ssh_bind_free(srv->b); delete srv; return nullptr;
     }

@@ -186,7 +186,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 #else
     /* Desktop: GLFW */
     if (glfwInit() == 0) {
-        aiml::rt::file_print(stderr, "[engine] glfwInit failed\n");
+        aiml::rt::err_print("[engine] glfwInit failed\n");
         return nullptr;
     }
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -198,7 +198,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 
     GLFWwindow* const glfw = glfwCreateWindow(w, h, title != nullptr ? title : "", nullptr, nullptr);
     if (glfw == nullptr) {
-        aiml::rt::file_print(stderr, "[engine] glfwCreateWindow failed\n");
+        aiml::rt::err_print("[engine] glfwCreateWindow failed\n");
         glfwTerminate();
         return nullptr;
     }
@@ -207,7 +207,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
     /* GLEW */
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) {
-        aiml::rt::file_print(stderr, "[engine] glewInit failed\n");
+        aiml::rt::err_print("[engine] glewInit failed\n");
         glfwDestroyWindow(glfw);
         glfwTerminate();
         return nullptr;
@@ -270,7 +270,7 @@ void* aiml_engine_create_window_fullscreen(const char* title) {
     glfwMakeContextCurrent(glfw);
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) {   // same handling as the windowed path
-        aiml::rt::file_print(stderr, "[engine] glewInit failed\n");
+        aiml::rt::err_print("[engine] glewInit failed\n");
         glfwDestroyWindow(glfw);
         glfwTerminate();
         return nullptr;
@@ -659,7 +659,7 @@ int32_t aiml_engine_framebuffer_size_y(void* win_ptr) {
 int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
     if (win_ptr == nullptr) { return 0; }
     if (timeout_ms < 0 || timeout_ms > 1000) {
-        aiml::rt::file_print(stderr, "[engine] wait_events: timeout %d outside 0..1000\n", timeout_ms);
+        aiml::rt::err_print("[engine] wait_events: timeout %d outside 0..1000\n", timeout_ms);
         timeout_ms = timeout_ms < 0 ? 0 : 1000;
     }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)

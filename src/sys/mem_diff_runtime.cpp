@@ -246,7 +246,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     }
     std::string txt; txt.reserve(4096);
     char line[512]{};
-    aiml::rt::text_format(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"
+    aiml::rt::text_write(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"
              " (top %d by growth since last dump)\n",
              ts, total, g_total_live_count, snapshot.size(), kTopSites);
     txt += line;
@@ -258,7 +258,7 @@ extern "C" long long aiml_memdiff_dump(void) {
         intptr_t rss_kb = 0;
         FILE* const sf = aiml::rt::file_open("/proc/self/statm", "r");
         if (sf != nullptr) { intptr_t tot = 0; intptr_t res = 0; if (aiml::rt::file_scan(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(aiml::rt::file_close(sf)); }
-        aiml::rt::text_format(line, sizeof(line),
+        aiml::rt::text_write(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
                  static_cast<size_t>(mi.uordblks), static_cast<size_t>(mi.arena), static_cast<size_t>(mi.hblkhd), static_cast<size_t>(mi.fordblks), rss_kb);
         txt += line;
@@ -268,7 +268,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
         const long long delta = static_cast<long long>(s.live_bytes) - static_cast<long long>(s.last_dump_bytes);
-        aiml::rt::text_format(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
+        aiml::rt::text_write(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
                  delta, s.live_bytes, s.live_count, s.total_count);
         txt += line;
 #ifndef __EMSCRIPTEN__

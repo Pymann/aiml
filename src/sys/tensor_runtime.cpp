@@ -119,7 +119,7 @@ static void arena_init(size_t megabytes) {
     void* const p = mmap(nullptr, mmap_bytes, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED) {
-        aiml::rt::file_print(stderr, "[ARENA] FATAL: mmap failed for %zuMB arena\n", megabytes);
+        aiml::rt::err_print("[ARENA] FATAL: mmap failed for %zuMB arena\n", megabytes);
         g_arena.base = nullptr;
         g_arena.active = false;
     } else {
@@ -129,7 +129,7 @@ static void arena_init(size_t megabytes) {
         g_arena.peak = 0;
         g_arena.mmap_bytes = mmap_bytes;
         g_arena.active = true;
-        aiml::rt::file_print(stderr, "[ARENA] initialized: %zuMB (%zu floats, mmap=%zu bytes)\n",
+        aiml::rt::err_print("[ARENA] initialized: %zuMB (%zu floats, mmap=%zu bytes)\n",
                 megabytes, n_floats, mmap_bytes);
     }
 }
@@ -239,7 +239,7 @@ static void struct_free(AimlTensor* t) {
 // Null-check macro for tensor inputs — prints diagnostic and returns fallback
 #define TENSOR_NULL_CHECK(ptr, fname, argname, fallback) \
     if (!(ptr)) { \
-        aiml::rt::file_print(stderr, "[AIML] FATAL: %s: %s is NULL\n", (fname), (argname)); \
+        aiml::rt::err_print("[AIML] FATAL: %s: %s is NULL\n", (fname), (argname)); \
         return (fallback); \
     }
 
@@ -261,16 +261,16 @@ static int32_t compute_size(const int32_t* shape, int32_t ndim) {
 // is_param_hint: 0 = ephemeral (try arena), 1 = persistent (always malloc)
 static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = true, int32_t is_param_hint = 0) {
     auto* const t = struct_alloc();
-    if (t == nullptr) { aiml::rt::file_print(stderr, "[AIML] FATAL: alloc_tensor: struct alloc failed\n"); return nullptr; }
+    if (t == nullptr) { aiml::rt::err_print("[AIML] FATAL: alloc_tensor: struct alloc failed\n"); return nullptr; }
     t->keep = 0;               // spec/50 §14.1: opt-in, set by tensor.keep
     t->ndim = ndim;
     t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
     aiml::rt::mem_copy(t->shape, shape, ndim * sizeof(int));
     t->size = compute_size(shape, ndim);
     if (t->size <= 0) {
-        aiml::rt::file_print(stderr, "[AIML] FATAL: alloc_tensor: invalid size %d (shape=[", t->size);
-        for (int32_t i = 0; i < ndim; i++) { aiml::rt::file_print(stderr, "%s%d", i != 0?",":"", shape[i]); }
-        aiml::rt::file_print(stderr, "])\n");
+        aiml::rt::err_print("[AIML] FATAL: alloc_tensor: invalid size %d (shape=[", t->size);
+        for (int32_t i = 0; i < ndim; i++) { aiml::rt::err_print("%s%d", i != 0?",":"", shape[i]); }
+        aiml::rt::err_print("])\n");
         aiml::rt::mem_release(t->shape);
         struct_free(t);
         return nullptr;
@@ -293,7 +293,7 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
         }
         t->owns_data = 1;
         if (t->data == nullptr) {
-            aiml::rt::file_print(stderr, "[AIML] FATAL: alloc_tensor: malloc failed for %d floats (%zu bytes)\n",
+            aiml::rt::err_print("[AIML] FATAL: alloc_tensor: malloc failed for %d floats (%zu bytes)\n",
                     t->size, static_cast<size_t>(t->size) * sizeof(float));
             aiml::rt::mem_release(t->shape);
             struct_free(t);
@@ -551,7 +551,7 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
     const int32_t new_size = compute_size(shape, ndim);
     void* ret_val{};
     if (new_size != src->size) {
-        aiml::rt::file_print(stderr, "tensor.reshape: size mismatch %d vs %d\n", src->size, new_size);
+        aiml::rt::err_print("tensor.reshape: size mismatch %d vs %d\n", src->size, new_size);
         ret_val = tv;
     } else {
         auto* const t = static_cast<AimlTensor*>(aiml_xmalloc(sizeof(AimlTensor)));
@@ -779,22 +779,22 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         const int32_t K = a->shape[1];
         const int32_t N = b->shape[1];
         if (K != b->shape[0]) {
-            aiml::rt::file_print(stderr, "tensor.matmul: shape mismatch [%d,%d] @ [%d,%d]\n",
+            aiml::rt::err_print("tensor.matmul: shape mismatch [%d,%d] @ [%d,%d]\n",
                     a->shape[0], a->shape[1], b->shape[0], b->shape[1]);
             return aiml_tensor_zeros(a->shape, 2);
         }
         if (M <= 0 || K <= 0 || N <= 0) {
-            aiml::rt::file_print(stderr, "[AIML] FATAL: tensor.matmul: zero dim M=%d K=%d N=%d\n", M, K, N);
+            aiml::rt::err_print("[AIML] FATAL: tensor.matmul: zero dim M=%d K=%d N=%d\n", M, K, N);
             return nullptr;
         }
         if (a->data == nullptr || b->data == nullptr) {
-            aiml::rt::file_print(stderr, "[AIML] FATAL: tensor.matmul: null data a=%p b=%p\n", static_cast<void*>(a->data), static_cast<void*>(b->data));
+            aiml::rt::err_print("[AIML] FATAL: tensor.matmul: null data a=%p b=%p\n", static_cast<void*>(a->data), static_cast<void*>(b->data));
             return nullptr;
         }
         int32_t out_shape[2] = {M, N};
         auto* const out = alloc_tensor(out_shape, 2, false);
         if (out == nullptr || out->data == nullptr) {
-            aiml::rt::file_print(stderr, "[AIML] FATAL: tensor.matmul: output alloc failed for [%d,%d]\n", M, N);
+            aiml::rt::err_print("[AIML] FATAL: tensor.matmul: output alloc failed for [%d,%d]\n", M, N);
             return nullptr;
         }
         // C = alpha * A * B + beta * C
@@ -830,7 +830,7 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         const int32_t K = a->shape[2];
         const int32_t N = b->shape[2];
         if (batch <= 0 || M <= 0 || K <= 0 || N <= 0 || a->data == nullptr || b->data == nullptr) {
-            aiml::rt::file_print(stderr, "[AIML] FATAL: tensor.matmul 3D: invalid batch=%d M=%d K=%d N=%d a=%p b=%p\n",
+            aiml::rt::err_print("[AIML] FATAL: tensor.matmul 3D: invalid batch=%d M=%d K=%d N=%d a=%p b=%p\n",
                     batch, M, K, N, static_cast<void*>(a->data), static_cast<void*>(b->data));
             return nullptr;
         }
@@ -859,7 +859,7 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         const int32_t K = a->shape[2];
         const int32_t N = b->shape[1];
         if (K != b->shape[0]) {
-            aiml::rt::file_print(stderr, "tensor.matmul: shape mismatch [%d,%d,%d] @ [%d,%d]\n",
+            aiml::rt::err_print("tensor.matmul: shape mismatch [%d,%d,%d] @ [%d,%d]\n",
                     B, M, K, b->shape[0], N);
             return nullptr;
         }
@@ -881,7 +881,7 @@ void* aiml_tensor_matmul(void* av, void* bv) {
         return out;
     }
 
-    aiml::rt::file_print(stderr, "tensor.matmul: unsupported ndim combo %d @ %d\n", a->ndim, b->ndim);
+    aiml::rt::err_print("tensor.matmul: unsupported ndim combo %d @ %d\n", a->ndim, b->ndim);
     return aiml_tensor_zeros(a->shape, a->ndim);
 }
 
@@ -1160,7 +1160,7 @@ void* aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len) {
     auto* const ids_t = static_cast<AimlTensor*>(id_tensor);
     void* ret_val{};
     if (w->ndim != 2) {
-        aiml::rt::file_print(stderr, "tensor.embedding_lookup: weight must be 2D\n");
+        aiml::rt::err_print("tensor.embedding_lookup: weight must be 2D\n");
         ret_val = wv;
     } else {
         const int32_t dim = w->shape[1];
@@ -1226,7 +1226,7 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
     // logits: [batch x num_classes], tgt_t: 1D float tensor with float-encoded target IDs
     void* ret_val{};
     if (logits->ndim != 2) {
-        aiml::rt::file_print(stderr, "tensor.cross_entropy: logits must be 2D\n");
+        aiml::rt::err_print("tensor.cross_entropy: logits must be 2D\n");
         int32_t s[1] = {1};
         ret_val = aiml_tensor_zeros(s, 1);
     } else {
@@ -1277,7 +1277,7 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
     auto* const wt = static_cast<AimlTensor*>(weight_tensor);
     void* ret_val{};
     if (logits->ndim != 2) {
-        aiml::rt::file_print(stderr, "tensor.weighted_cross_entropy: logits must be 2D\n");
+        aiml::rt::err_print("tensor.weighted_cross_entropy: logits must be 2D\n");
         int32_t s[1] = {1};
         ret_val = aiml_tensor_zeros(s, 1);
     } else {
@@ -1489,7 +1489,7 @@ void aiml_tensor_begin_graph(void) {
     bg_call++;
     if (false) {
         const size_t arena_kb = g_arena.active ? (g_arena.peak * sizeof(float)) / 1024 : 0;
-        aiml::rt::file_print(stderr, "[GC] #%d freed=%d(%.1fMB) collected=%d(stale=%d) live=%zu params=%zu arena_peak=%zuKB\n",
+        aiml::rt::err_print("[GC] #%d freed=%d(%.1fMB) collected=%d(stale=%d) live=%zu params=%zu arena_peak=%zuKB\n",
                 bg_call, freed_count, static_cast<double>(freed_bytes) / (1024.0*1024.0), collected, stale,
                 g_all_tensors.size(), g_all_tensors.size() - collected, arena_kb);
     }
@@ -2112,7 +2112,7 @@ static void backward_abs(GradNode& n) {
 }  // namespace
 
 void aiml_tensor_backward(void* lv) {
-    if (lv == nullptr) { aiml::rt::file_print(stderr, "[AIML] FATAL: tensor.backward: loss is NULL\n"); return; }
+    if (lv == nullptr) { aiml::rt::err_print("[AIML] FATAL: tensor.backward: loss is NULL\n"); return; }
     auto* const loss = static_cast<AimlTensor*>(lv);
     // Initialize loss gradient to 1.0
     ensure_grad(loss);

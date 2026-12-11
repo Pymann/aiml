@@ -32,7 +32,7 @@ thread_local char    g_stub_msg[512];
 
 void stub_fail(int32_t code, const char* msg) {
     g_stub_code = code;
-    aiml::rt::text_format(g_stub_msg, sizeof(g_stub_msg), "%s", msg != nullptr ? msg : "");
+    aiml::rt::text_write(g_stub_msg, sizeof(g_stub_msg), "%s", msg != nullptr ? msg : "");
 }
 
 const char* g_load_error = nullptr;
@@ -209,7 +209,7 @@ extern "C" void aiml_zim_cache(int64_t clusters) {
     // is loaded: the module reads the same environment variable when it opens one.
     if (clusters < 1) { clusters = 1; }
     char buf[32]{};
-    aiml::rt::text_format(buf, sizeof(buf), "%lld", static_cast<long long>(clusters));
+    aiml::rt::text_write(buf, sizeof(buf), "%lld", static_cast<long long>(clusters));
 #if !defined(__wasm__) && !defined(__EMSCRIPTEN__)
     static_cast<void>(setenv("ZIM_CLUSTERCACHE", buf, 1));   // a cache size hint only
 #endif

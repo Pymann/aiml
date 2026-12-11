@@ -358,7 +358,7 @@ static bool wal_append_record(int32_t fd, const std::string& rec, const char* wh
     if (!written) {
         const int32_t err = aiml::rt::last_error();
         if (start >= 0) { static_cast<void>(ftruncate(fd, start)); }
-        aiml::rt::file_print(stderr, "[db] %s: cannot write the log record: %s\n", what, strerror(err));
+        aiml::rt::err_print("[db] %s: cannot write the log record: %s\n", what, strerror(err));
     }
     return written;
 }
@@ -1166,7 +1166,7 @@ static void kv_guard_reopen(const AimlKv* kv, const std::string& nm, int64_t val
 
     const char* const env = getenv("AIML_DB_ALLOW_RETYPE");
     const bool erlaubt = env != nullptr && *env != 0 && aiml::rt::str_compare(env, "0") != 0;
-    aiml::rt::file_print(stderr,
+    aiml::rt::err_print(
         "[AionDB] %s: KV store '%s' was first opened as %s (val_size=%lld, schema_fp=0x%08x, "
         "n_nodes=%d) and is now opened as %s (val_size=%lld, schema_fp=0x%08x, n_nodes=%d).\n"
         "[AionDB] %s: a store's value type is fixed by its FIRST open — every further open must "
@@ -1220,7 +1220,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
     if (kv->wal_fd < 0) { return false; }
     struct stat st;
     if (fstat(kv->wal_fd, &st) != 0) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: fstat failed for '%s' (errno=%d)\n",
             kv->wal_path.c_str(), aiml::rt::last_error());
         return false;
@@ -1268,7 +1268,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
             static_cast<void>(ftruncate(kv->wal_fd, st.st_size));
         }
     }
-    aiml::rt::file_print(stderr,
+    aiml::rt::err_print(
         "[AionDB] FATAL: mmap failed for '%s' at all candidate sizes "
         "(target=%zu bytes; min=%zu bytes; errno=%d) — likely RLIMIT_AS or "
         "virt-fragmentation. Aborting to avoid silent data loss.\n",
@@ -1345,7 +1345,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
         kv->wal_mmap_size = cand;
         return true;
     }
-    aiml::rt::file_print(stderr,
+    aiml::rt::err_print(
         "[AionDB] FATAL: kv_mmap_grow exhausted all strategies for '%s' "
         "(cur=%zu, need=%zu) — virt-fragmentation or RLIMIT_AS reached. "
         "Workaround: reduce n_workers or increase the AS limit.\n",
@@ -1599,7 +1599,7 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
     if (lseek(fd, 0, SEEK_SET) < 0) { return false; }
     const ssize_t n = read(fd, &hdr, sizeof(hdr));
     if (n != static_cast<ssize_t>(sizeof(hdr))) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: KV file '%s' too short for header (got %zd bytes).\n"
             "[AionDB] FATAL: Likely an old-format file. Delete it and re-create:\n"
             "[AionDB] FATAL:   rm '%s'\n",
@@ -1607,7 +1607,7 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
         _exit(1);
     }
     if (aiml::rt::mem_compare(hdr.magic, KV_WAL_MAGIC, 8) != 0) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: KV file '%s' has invalid magic (expected 'AIMLKVWL').\n"
             "[AionDB] FATAL: This is an old-format file. Delete it and re-create:\n"
             "[AionDB] FATAL:   rm '%s'\n",
@@ -1615,7 +1615,7 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
         _exit(1);
     }
     if (hdr.version != KV_WAL_VERSION) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: KV file '%s' has unsupported version %u (this build supports %u).\n"
             "[AionDB] FATAL:   rm '%s'\n",
             path.c_str(), hdr.version, KV_WAL_VERSION, path.c_str());
@@ -1629,7 +1629,7 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
     // as soon as the same store is opened twice in the same process.
     const bool have_typed = (hdr.flags & KV_WAL_FLAG_TYPED) != 0;
     if (have_typed != want_typed || hdr.val_size != want_val_size) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] WARN: KV file '%s' was created %s with val_size=%lld, now opened %s with "
             "val_size=%lld (spec/31 §6.10).  An appended field changes val_size legitimately; a "
             "different value TYPE does not -- check the declared Kv<K:V> against this store name.\n",
@@ -2098,7 +2098,7 @@ static void* kv_open_persist_impl(const char* name, int64_t val_size,
         // Instead: name the offending file, and return the KV in a crippled (wal_fd<0)
         // state — reads are empty, writes are refused by aiml_db_kv_set with a loud
         // diagnostic (see there).  The server keeps running; ops fixes the ownership.
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] ERROR: cannot open persistent KV WAL '%s' (errno=%d) — "
             "check file ownership/permissions (owned by another user?). This KV is "
             "UNAVAILABLE (reads empty, writes refused); the server continues.\n",
@@ -2159,21 +2159,21 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     // 2. Open temp file, write header, ftruncate to initial reserve, mmap
     const int32_t temp_fd = open(temp_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (temp_fd < 0) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: kv_checkpoint: cannot create temp '%s' (errno=%d)\n",
             temp_path.c_str(), aiml::rt::last_error());
         _exit(1);
     }
     if (!kv_wal_init_header(temp_fd, typed, kv->val_size)) {
         static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: kv_checkpoint: header write failed for '%s'\n",
             temp_path.c_str());
         _exit(1);
     }
     if (ftruncate(temp_fd, static_cast<off_t>(KV_MMAP_RESERVE_INITIAL)) != 0) {
         static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: kv_checkpoint: ftruncate(temp) failed (errno=%d)\n", aiml::rt::last_error());
         _exit(1);
     }
@@ -2183,7 +2183,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
                            temp_fd, 0);
     if (temp_mmap == MAP_FAILED) {
         static_cast<void>(close(temp_fd)); static_cast<void>(unlink(temp_path.c_str()));
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: kv_checkpoint: mmap(temp) failed (errno=%d)\n", aiml::rt::last_error());
         _exit(1);
     }
@@ -2261,7 +2261,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     if (fsync(temp_fd) != 0) {
         // The old log is still complete; it must not be replaced by a copy that
         // may not be on disk.
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: kv_checkpoint: fsync '%s' failed (errno=%d)\n",
             temp_path.c_str(), aiml::rt::last_error());
         _exit(1);
@@ -2273,7 +2273,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
 
     // 7. Atomic rename temp → real path
     if (rename(temp_path.c_str(), kv->wal_path.c_str()) != 0) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: kv_checkpoint: rename '%s' → '%s' failed (errno=%d)\n",
             temp_path.c_str(), kv->wal_path.c_str(), aiml::rt::last_error());
         _exit(1);
@@ -2313,7 +2313,7 @@ extern "C" void aiml_db_kv_reload(void* kv_ptr) {
     const bool typed = (kv->ser_nodes != nullptr);
     kv->wal_fd = kv_wal_open_with_header(kv->wal_path, typed, kv->val_size);
     if (kv->wal_fd < 0) {
-        aiml::rt::file_print(stderr,
+        aiml::rt::err_print(
             "[AionDB] FATAL: kv_reload: cannot reopen '%s'\n",
             kv->wal_path.c_str());
         _exit(1);
@@ -2424,7 +2424,7 @@ extern "C" void aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, i
         static thread_local bool warned_crippled = false;
         if (!warned_crippled) {
             warned_crippled = true;
-            aiml::rt::file_print(stderr, "[AionDB] ERROR: write to UNAVAILABLE KV '%s' refused "
+            aiml::rt::err_print("[AionDB] ERROR: write to UNAVAILABLE KV '%s' refused "
                     "(its WAL could not be opened — check file ownership/permissions).\n",
                     kv->wal_path.c_str());
         }
@@ -2828,7 +2828,7 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
         kv_mmap_detach(kv);
         const bool typed = (kv->ser_nodes != nullptr);
         if (ftruncate(kv->wal_fd, 0) != 0 || !kv_wal_init_header(kv->wal_fd, typed, kv->val_size)) {
-            aiml::rt::file_print(stderr,
+            aiml::rt::err_print(
                 "[AionDB] FATAL: kv_clear: cannot rewrite header for '%s'\n",
                 kv->wal_path.c_str());
             _exit(1);
@@ -3182,7 +3182,7 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     }
     if (ftruncate(vs->wal_fd, 0) != 0 || lseek(vs->wal_fd, 0, SEEK_SET) != 0 ||
         !wal_write_all(vs->wal_fd, all.data(), all.size()) || fsync(vs->wal_fd) != 0) {
-        aiml::rt::file_print(stderr, "[db] vector store: checkpoint failed: %s\n", strerror(aiml::rt::last_error()));
+        aiml::rt::err_print("[db] vector store: checkpoint failed: %s\n", strerror(aiml::rt::last_error()));
         return -1;
     }
     return 0;
@@ -4166,14 +4166,14 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
             case AIML_IDX_FT_I32: {
                 int32_t v = *reinterpret_cast<const int32_t*>(field);
                 char buf[16]{};
-                aiml::rt::text_format(buf, sizeof(buf), "%d", v);
+                aiml::rt::text_write(buf, sizeof(buf), "%d", v);
                 aiml_db_index_add(idx, buf, key.c_str());
                 break;
             }
             case AIML_IDX_FT_I64: {
                 int64_t v = aiml::load_unaligned<int64_t>(field);
                 char buf[32]{};
-                aiml::rt::text_format(buf, sizeof(buf), "%lld", static_cast<long long>(v));
+                aiml::rt::text_write(buf, sizeof(buf), "%lld", static_cast<long long>(v));
                 aiml_db_index_add(idx, buf, key.c_str());
                 break;
             }

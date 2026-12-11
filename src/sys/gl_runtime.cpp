@@ -238,7 +238,7 @@ static GLuint compile_stage(GLenum type, const char* src) {
     if (ok == 0) {
         char log[1024]{}; GLsizei len = 0;
         glGetShaderInfoLog(sh, sizeof(log), &len, log);
-        aiml::rt::file_print(stderr, "[aiml_gl] shader compile error: %.*s\n", static_cast<int>(len), log);
+        aiml::rt::err_print("[aiml_gl] shader compile error: %.*s\n", static_cast<int>(len), log);
         glDeleteShader(sh);
         return 0;
     }
@@ -255,7 +255,7 @@ void aiml_gl_init(void) {
     glewExperimental = GL_TRUE;
     const GLenum err = glewInit();
     if (err != GLEW_OK) {
-        aiml::rt::file_print(stderr, "[aiml_gl] glewInit failed: %s\n", glewGetErrorString(err));
+        aiml::rt::err_print("[aiml_gl] glewInit failed: %s\n", glewGetErrorString(err));
     }
     /* Consume spurious GL_INVALID_ENUM that GLEW generates on some drivers */
     static_cast<void>(glGetError());
@@ -561,7 +561,7 @@ void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src) {
         if (ok == 0) {
             char log[1024]{}; GLsizei len = 0;
             glGetProgramInfoLog(prog, sizeof(log), &len, log);
-            aiml::rt::file_print(stderr, "[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log);
+            aiml::rt::err_print("[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log);
             glDeleteProgram(prog);
             ret_val = nullptr;
         } else {
@@ -580,7 +580,7 @@ void* aiml_gl_load_shader(const char* vert_path, const char* frag_path) {
     void* ret_val{};
     if (vs == nullptr || fs == nullptr) {
         aiml::rt::mem_release(vs); aiml::rt::mem_release(fs);
-        aiml::rt::file_print(stderr, "[aiml_gl] load_shader: cannot open %s or %s\n", vert_path, frag_path);
+        aiml::rt::err_print("[aiml_gl] load_shader: cannot open %s or %s\n", vert_path, frag_path);
         ret_val = nullptr;
     } else {
         void* const sh = aiml_gl_compile_shader(vs, fs);
@@ -658,7 +658,7 @@ void aiml_gl_shader_uniform_mat4_array(void* shader, const char* name,
     if (shader == nullptr || count == 0) { return; }
     AimlGLRawBuf* const b = static_cast<AimlGLRawBuf*>(buf);
     if (count < 0 || b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 16 * static_cast<int64_t>(sizeof(float))) {
-        aiml::rt::file_print(stderr, "[aiml_gl] uniform_mat4_array '%s': buffer too short for %d\n", name != nullptr ? name : "", count);
+        aiml::rt::err_print("[aiml_gl] uniform_mat4_array '%s': buffer too short for %d\n", name != nullptr ? name : "", count);
         return;
     }
     glUniformMatrix4fv((static_cast<AimlGLShader*>(shader))->location(name),
@@ -690,13 +690,13 @@ void* aiml_gl_load_texture(const char* path) {
     // Read the whole file into memory — that way EVERY codec can decode the same bytes
     // (stb cannot do WebP; hence format-detecting instead of stbi_load(path)).
     FILE* const fp = aiml::rt::file_open(path, "rb");
-    if (fp == nullptr) { aiml::rt::file_print(stderr, "[aiml_gl] load_texture: cannot open %s\n", path); return nullptr; }
+    if (fp == nullptr) { aiml::rt::err_print("[aiml_gl] load_texture: cannot open %s\n", path); return nullptr; }
     const intptr_t flen = (aiml::rt::file_seek(fp, 0, SEEK_END) == 0) ? aiml::rt::file_tell(fp) : -1;
-    if (flen <= 0 || aiml::rt::file_seek(fp, 0, SEEK_SET) != 0) { static_cast<void>(aiml::rt::file_close(fp)); aiml::rt::file_print(stderr, "[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
+    if (flen <= 0 || aiml::rt::file_seek(fp, 0, SEEK_SET) != 0) { static_cast<void>(aiml::rt::file_close(fp)); aiml::rt::err_print("[aiml_gl] load_texture: empty %s\n", path); return nullptr; }
     std::vector<uint8_t> bytes(static_cast<size_t>(flen));
     const size_t rd = aiml::rt::file_read(bytes.data(), 1, static_cast<size_t>(flen), fp);
     static_cast<void>(aiml::rt::file_close(fp));
-    if (rd != static_cast<size_t>(flen)) { aiml::rt::file_print(stderr, "[aiml_gl] load_texture: read failed %s\n", path); return nullptr; }
+    if (rd != static_cast<size_t>(flen)) { aiml::rt::err_print("[aiml_gl] load_texture: read failed %s\n", path); return nullptr; }
 
     const bool is_webp = (flen >= 12 &&
         aiml::rt::mem_compare(bytes.data(), "RIFF", 4) == 0 &&
@@ -750,7 +750,7 @@ void* aiml_gl_load_texture(const char* path) {
         px = stbi_load_from_memory(bytes.data(), static_cast<int>(flen), &w, &h, &ch, 4);
         stbi_set_flip_vertically_on_load(0);
     }
-    if (px == nullptr) { aiml::rt::file_print(stderr, "[aiml_gl] load_texture: cannot decode %s\n", path); return nullptr; }
+    if (px == nullptr) { aiml::rt::err_print("[aiml_gl] load_texture: cannot decode %s\n", path); return nullptr; }
     AimlGLTexture* const t = new AimlGLTexture();
     if (aiml_gl_has_context()) {
         glGenTextures(1, &t->id);
@@ -932,7 +932,7 @@ void* aiml_gl_create_framebuffer(int32_t w, int32_t h) {
 
     const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
-        aiml::rt::file_print(stderr, "[aiml_gl] framebuffer incomplete: 0x%x\n", status);
+        aiml::rt::err_print("[aiml_gl] framebuffer incomplete: 0x%x\n", status);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     return fb;
@@ -1190,12 +1190,12 @@ static int32_t mip_levels(int32_t w, int32_t h) {
 static bool tex_input_ok(const char* fn, int32_t w, int32_t h, const AimlGLRawBuf* b, int32_t comp) {
     bool ret_val{};
     if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) {
-        aiml::rt::file_print(stderr, "[aiml_gl] %s: invalid size %dx%d\n", fn, w, h);
+        aiml::rt::err_print("[aiml_gl] %s: invalid size %dx%d\n", fn, w, h);
         ret_val = false;
     } else {
         const int64_t need = static_cast<int64_t>(w) * h * 4 * comp;
         if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) != need) {
-            aiml::rt::file_print(stderr, "[aiml_gl] %s: expected %lld bytes, got %d\n", fn,
+            aiml::rt::err_print("[aiml_gl] %s: expected %lld bytes, got %d\n", fn,
                     static_cast<long long>(need), b != nullptr ? b->size : -1);
             ret_val = false;
         } else {
@@ -1224,7 +1224,7 @@ static AimlGLTexture* tex_alloc(int32_t w, int32_t h, GLenum ifmt, GLenum type,
     const GLenum err = glGetError();
     glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev));
     if (err != GL_NO_ERROR) {
-        aiml::rt::file_print(stderr, "[aiml_gl] texture upload failed: GL error 0x%x\n", err);
+        aiml::rt::err_print("[aiml_gl] texture upload failed: GL error 0x%x\n", err);
         glDeleteTextures(1, &id);
         return nullptr;
     }
@@ -1238,7 +1238,7 @@ static AimlGLTexture* tex_alloc(int32_t w, int32_t h, GLenum ifmt, GLenum type,
 void* aiml_gl_create_texture_format(int32_t w, int32_t h, void* px_buf, int32_t format, int32_t mipmaps) {
     void* ret_val{};
     if (format != GL_RGBA8 && format != GL_SRGB8_ALPHA8) {
-        aiml::rt::file_print(stderr, "[aiml_gl] create_texture_format: unsupported format 0x%x\n", format);
+        aiml::rt::err_print("[aiml_gl] create_texture_format: unsupported format 0x%x\n", format);
         ret_val = nullptr;
     } else {
         auto* const b = static_cast<AimlGLRawBuf*>(px_buf);
@@ -1262,7 +1262,7 @@ void* aiml_gl_create_texture_f32(int32_t w, int32_t h, void* px_buf, int32_t mip
         const int64_t n = static_cast<int64_t>(w) * h * 4;
         for (int64_t i = 0; i < n; ++i) {
             if (!std::isfinite(f[i])) {
-                aiml::rt::file_print(stderr, "[aiml_gl] create_texture_f32: non-finite component %lld\n", static_cast<long long>(i));
+                aiml::rt::err_print("[aiml_gl] create_texture_f32: non-finite component %lld\n", static_cast<long long>(i));
                 ret_val = nullptr;
                 ret_found = true;
                 break;
@@ -1343,7 +1343,7 @@ static bool fb_build(AimlGLFramebuffer* fb, int32_t w, int32_t h) {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
         const GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         if (st != GL_FRAMEBUFFER_COMPLETE) {
-            aiml::rt::file_print(stderr, "[aiml_gl] framebuffer incomplete: 0x%x\n", st);
+            aiml::rt::err_print("[aiml_gl] framebuffer incomplete: 0x%x\n", st);
             ok = false;
         }
     }
@@ -1364,11 +1364,11 @@ static bool fb_build(AimlGLFramebuffer* fb, int32_t w, int32_t h) {
 void* aiml_gl_create_framebuffer_format(int32_t w, int32_t h, int32_t format, int32_t depth) {
     void* ret_val{};
     if (format != GL_RGBA8 && format != GL_RGBA16F) {
-        aiml::rt::file_print(stderr, "[aiml_gl] create_framebuffer_format: unsupported format 0x%x\n", format);
+        aiml::rt::err_print("[aiml_gl] create_framebuffer_format: unsupported format 0x%x\n", format);
         ret_val = nullptr;
     } else {
         if (w <= 0 || h <= 0 || w > gl_max_texture_size() || h > gl_max_texture_size()) {
-            aiml::rt::file_print(stderr, "[aiml_gl] create_framebuffer_format: invalid size %dx%d\n", w, h);
+            aiml::rt::err_print("[aiml_gl] create_framebuffer_format: invalid size %dx%d\n", w, h);
             ret_val = nullptr;
         } else {
             GlBindSave save;
@@ -1394,11 +1394,11 @@ void aiml_gl_framebuffer_bind_color_texture(void* fbo, int32_t unit) {
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
     if (static_cast<GLuint>(draw) == fb->fbo) {
-        aiml::rt::file_print(stderr, "[aiml_gl] bind_color_texture: framebuffer is the current draw target\n");
+        aiml::rt::err_print("[aiml_gl] bind_color_texture: framebuffer is the current draw target\n");
         return;
     }
     if (unit < 0 || unit >= units) {
-        aiml::rt::file_print(stderr, "[aiml_gl] bind_color_texture: unit %d out of range\n", unit);
+        aiml::rt::err_print("[aiml_gl] bind_color_texture: unit %d out of range\n", unit);
         return;
     }
     glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(unit));
@@ -1437,14 +1437,14 @@ int32_t aiml_gl_framebuffer_format(void* fbo) { return fbo != nullptr ? static_c
 void aiml_gl_depth_write(int32_t on) { glDepthMask(on != 0 ? GL_TRUE : GL_FALSE); }
 void aiml_gl_depth_func(int32_t mode) {
     if (mode != GL_LESS && mode != GL_LEQUAL) {
-        aiml::rt::file_print(stderr, "[aiml_gl] depth_func: unsupported mode 0x%x\n", mode);
+        aiml::rt::err_print("[aiml_gl] depth_func: unsupported mode 0x%x\n", mode);
     } else {
         glDepthFunc(static_cast<GLenum>(mode));
     }
 }
 void aiml_gl_front_face(int32_t mode) {
     if (mode != GL_CW && mode != GL_CCW) {
-        aiml::rt::file_print(stderr, "[aiml_gl] front_face: unsupported mode 0x%x\n", mode);
+        aiml::rt::err_print("[aiml_gl] front_face: unsupported mode 0x%x\n", mode);
     } else {
         glFrontFace(static_cast<GLenum>(mode));
     }
@@ -1457,7 +1457,7 @@ static bool blend_factor_ok(int32_t f) {
 void aiml_gl_blend_func_separate(int32_t src_rgb, int32_t dst_rgb, int32_t src_a, int32_t dst_a) {
     if (!blend_factor_ok(src_rgb) || !blend_factor_ok(dst_rgb) ||
         !blend_factor_ok(src_a) || !blend_factor_ok(dst_a)) {
-        aiml::rt::file_print(stderr, "[aiml_gl] blend_func_separate: unsupported factor\n");
+        aiml::rt::err_print("[aiml_gl] blend_func_separate: unsupported factor\n");
         return;
     }
     glBlendFuncSeparate(static_cast<GLenum>(src_rgb), static_cast<GLenum>(dst_rgb), static_cast<GLenum>(src_a), static_cast<GLenum>(dst_a));
@@ -1474,7 +1474,7 @@ int32_t aiml_gl_framebuffer_srgb(int32_t on) {
 int32_t aiml_gl_shader_uniform_vec3_array(void* shader, const char* name, void* buf, int32_t count) {
     int32_t ret_val{};
     if (shader == nullptr || name == nullptr || count < 0) {
-        aiml::rt::file_print(stderr, "[aiml_gl] uniform_vec3_array: invalid arguments\n");
+        aiml::rt::err_print("[aiml_gl] uniform_vec3_array: invalid arguments\n");
         ret_val = 0;
     } else {
         if (count == 0) {
@@ -1482,7 +1482,7 @@ int32_t aiml_gl_shader_uniform_vec3_array(void* shader, const char* name, void* 
         } else {
             auto* const b = static_cast<AimlGLRawBuf*>(buf);
             if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) < static_cast<int64_t>(count) * 3 * static_cast<int64_t>(sizeof(float))) {
-                aiml::rt::file_print(stderr, "[aiml_gl] uniform_vec3_array '%s': buffer too short for %d\n", name, count);
+                aiml::rt::err_print("[aiml_gl] uniform_vec3_array '%s': buffer too short for %d\n", name, count);
                 ret_val = 0;
             } else {
                 const GLint loc = (static_cast<AimlGLShader*>(shader))->location(name);
@@ -1543,7 +1543,7 @@ int32_t aiml_gl_supports(const char* feature) {
     if (aiml::rt::str_compare(feature, "cubemap_float") == 0)      { return 1; }
     if (aiml::rt::str_compare(feature, "timer_query") == 0)        { return desktop ? 1 : 0; }   // WebGL disjoint-timer path not implemented
     if (aiml::rt::str_compare(feature, "framebuffer_srgb") == 0)   { return desktop ? 1 : 0; }
-    aiml::rt::file_print(stderr, "[aiml_gl] supports: unknown feature '%s'\n", feature);
+    aiml::rt::err_print("[aiml_gl] supports: unknown feature '%s'\n", feature);
     return 0;
 }
 
@@ -1555,7 +1555,7 @@ int32_t aiml_gl_limit(const char* name) {
         else if (aiml::rt::str_compare(name, "max_cube_size") == 0)               { glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &v); }
         else if (aiml::rt::str_compare(name, "max_fragment_texture_units") == 0)  { glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &v); }
         else if (aiml::rt::str_compare(name, "max_vertex_uniform_components") == 0) { glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v); }
-        else { aiml::rt::file_print(stderr, "[aiml_gl] limit: unknown name '%s'\n", name); }
+        else { aiml::rt::err_print("[aiml_gl] limit: unknown name '%s'\n", name); }
         ret_val = v;
     }
     return ret_val;
@@ -1607,7 +1607,7 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
     read_target_size(&lim_w, &lim_h);
     void* ret_val{};
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || static_cast<int64_t>(x) + w > lim_w || static_cast<int64_t>(y) + h > lim_h) {
-        aiml::rt::file_print(stderr, "[aiml_gl] read_rgba8: rectangle %d,%d %dx%d outside %dx%d\n", x, y, w, h, lim_w, lim_h);
+        aiml::rt::err_print("[aiml_gl] read_rgba8: rectangle %d,%d %dx%d outside %dx%d\n", x, y, w, h, lim_w, lim_h);
         ret_val = out;
     } else {
         const size_t row = static_cast<size_t>(w) * 4;
@@ -1662,7 +1662,7 @@ void* aiml_gl_create_cubemap(int32_t size, int32_t levels) {
     GLint max_cube = 0;
     glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &max_cube);
     if (size <= 0 || size > max_cube || levels < 1 || levels > mip_levels(size, size)) {
-        aiml::rt::file_print(stderr, "[aiml_gl] create_cubemap: invalid size %d / levels %d\n", size, levels);
+        aiml::rt::err_print("[aiml_gl] create_cubemap: invalid size %d / levels %d\n", size, levels);
         return nullptr;
     }
     GLint prev = 0;
@@ -1691,7 +1691,7 @@ void* aiml_gl_create_cubemap(int32_t size, int32_t levels) {
     const GLenum err = glGetError();
     glBindTexture(GL_TEXTURE_CUBE_MAP, static_cast<GLuint>(prev));
     if (err != GL_NO_ERROR) {
-        aiml::rt::file_print(stderr, "[aiml_gl] create_cubemap failed: GL error 0x%x\n", err);
+        aiml::rt::err_print("[aiml_gl] create_cubemap failed: GL error 0x%x\n", err);
         glDeleteTextures(1, &id);
         return nullptr;
     }
@@ -1704,19 +1704,19 @@ int32_t aiml_gl_cubemap_upload_face(void* cube, int32_t face, int32_t level, voi
     auto* const c = static_cast<AimlGLCubemap*>(cube);
     const GLenum target = cube_face_target(face);
     if (c == nullptr || target == 0 || level < 0 || level >= c->levels) {
-        aiml::rt::file_print(stderr, "[aiml_gl] upload_face: invalid face %d / level %d\n", face, level);
+        aiml::rt::err_print("[aiml_gl] upload_face: invalid face %d / level %d\n", face, level);
         return 0;
     }
     int32_t dim = c->size >> level; if (dim < 1) { dim = 1; }
     auto* const b = static_cast<AimlGLRawBuf*>(px_buf);
     const int64_t need = static_cast<int64_t>(dim) * dim * 4 * static_cast<int64_t>(sizeof(float));
     if (b == nullptr || b->data == nullptr || static_cast<int64_t>(b->size) != need) {
-        aiml::rt::file_print(stderr, "[aiml_gl] upload_face: expected %lld bytes, got %d\n", static_cast<long long>(need), b != nullptr ? b->size : -1);
+        aiml::rt::err_print("[aiml_gl] upload_face: expected %lld bytes, got %d\n", static_cast<long long>(need), b != nullptr ? b->size : -1);
         return 0;
     }
     const float* const f = reinterpret_cast<const float*>(b->data);
     for (int64_t i = 0; i < static_cast<int64_t>(dim) * dim * 4; ++i) {
-        if (!std::isfinite(f[i])) { aiml::rt::file_print(stderr, "[aiml_gl] upload_face: non-finite value\n"); return 0; }
+        if (!std::isfinite(f[i])) { aiml::rt::err_print("[aiml_gl] upload_face: non-finite value\n"); return 0; }
     }
     GLint prev = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &prev);
@@ -1734,7 +1734,7 @@ void aiml_gl_bind_cubemap(void* cube, int32_t unit) {
     GLint units = 0;
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
     if (unit < 0 || unit >= units) {
-        aiml::rt::file_print(stderr, "[aiml_gl] bind_cubemap: unit %d out of range\n", unit);
+        aiml::rt::err_print("[aiml_gl] bind_cubemap: unit %d out of range\n", unit);
         return;
     }
     glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(unit));
