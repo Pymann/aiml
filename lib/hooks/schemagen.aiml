@@ -55,6 +55,7 @@
 - def:
     name: scalar_type
     args: [[jtype, string]]
+    static_off: ["str_cmp"]
     return: string
     body:
       - if: { condition: { eq: [jtype, "string"] },  then: [{ return: "string" }] }
@@ -68,6 +69,7 @@
 - def:
     name: field_type
     args: [[prop, ref<json_node>]]
+    static_off: ["str_cmp"]
     return: string
     body:
       - decl: [tnode, ref<json_node>, { call: [json.get, prop, "type"] }]
@@ -96,7 +98,8 @@
 # Generate one model file from one schema file.
 - def:
     name: gen_one
-    args: [[file, string], [type_override, string], [out_override, string], [out_dir, path]]
+    args: [[file, string], [type_override, string], [out_override, string], [odir, path]]
+    static_off: ["str_cmp"]
     return: i32
     body:
       - decl: [spath, path, { call: [path.from_string, file] }]
@@ -157,8 +160,8 @@
       - decl: [content, string, "${body}\n"]
       # output path: out_override wins, else <out_dir>/<stem>.aiml
       - decl: [stem, string, { call: [stem_of, file] }]
-      - call: [io.mkdir_all, out_dir]
-      - decl: [outp, path, { call: [out_dir.join, "${stem}.aiml"] }]
+      - call: [io.mkdir_all, odir]
+      - decl: [outp, path, { call: [odir.join, "${stem}.aiml"] }]
       - if:
           condition: { neq: [out_override, ""] }
           then:
