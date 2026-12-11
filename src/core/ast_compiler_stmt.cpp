@@ -4789,8 +4789,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                         // keep its scope-drop with no double-free (was the 9rooms create_bundle
                         // crash) AND no leak.  For an owned-local source (Move) the shallow memcpy
                         // is correct: consumeLocalDrop(value) has already transferred ownership.
-                        bool deep_copied = false;
-                        if (memberDeepCopy) { deep_copied = emitContainerFieldDeepCopy(dstPtr, srcPtr, finalTypeName); }
+                        const bool deep_copied = memberDeepCopy ? emitContainerFieldDeepCopy(dstPtr, srcPtr, finalTypeName) : false;
                         if (deep_copied) {
                             return;
                         }

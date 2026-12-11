@@ -128,6 +128,14 @@ std::string take(std::string& from, int32_t max_bytes) {
     return ret_val;
 }
 
+/* The child's stdin, stdout and stderr onto the pipes; false when a dup2 fails. */
+bool redirect_std(int32_t in_fd, int32_t out_fd, int32_t err_fd) {
+    bool ok = dup2(in_fd, 0) >= 0;
+    if (ok) { ok = dup2(out_fd, 1) >= 0; }
+    if (ok) { ok = dup2(err_fd, 2) >= 0; }
+    return ok;
+}
+
 /* ── Test server: run a command and relay it ─────────────────────────────────
  * Separate pipes for stdout/stderr (the separation is a promise of the
  * interface), and the channel input is passed on to the child's stdin
@@ -145,10 +153,7 @@ void relay_command(ssh_channel chan, const char* cmd) {
             const pid_t pid = fork();
             if (!(pid < 0)) {
                 if (pid == 0) {
-                    bool redirected = dup2(in_p[0], 0) >= 0;
-                    if (redirected) { redirected = dup2(out_p[1], 1) >= 0; }
-                    if (redirected) { redirected = dup2(err_p[1], 2) >= 0; }
-                    if (!redirected) { _exit(127); }
+                    if (!redirect_std(in_p[0], out_p[1], err_p[1])) { _exit(127); }
                     static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
                     static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
                     static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
