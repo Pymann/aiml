@@ -113,6 +113,35 @@ static void limit_frame(AimlWindow* win) {
 }
 }  // namespace
 
+#if defined(__EMSCRIPTEN__)
+/* Keep the canvas backing store in step with its CSS size when the viewport changes —
+ * crucially on device orientation change (portrait<->landscape), which the browser delivers
+ * as a window 'resize' event. The per-frame loop only syncs glViewport to the backing store;
+ * without this nothing resizes the backing store on rotation, so the view stays locked to the
+ * old orientation (the mobile WASM blocker). The host page must give the canvas a
+ * viewport-filling CSS size (e.g. width/height: 100%) for the new orientation to be tracked. */
+static EM_BOOL aiml_engine_on_web_resize(int /*type*/, const EmscriptenUiEvent* /*ev*/, void* /*ud*/) {
+    double css_w = 0.0;
+    double css_h = 0.0;
+    emscripten_get_element_css_size("#canvas", &css_w, &css_h);
+    double dpr = emscripten_get_device_pixel_ratio();
+    if (dpr <= 0.0) { dpr = 1.0; }
+    const int32_t bw = static_cast<int32_t>((css_w * dpr) + 0.5);
+    const int32_t bh = static_cast<int32_t>((css_h * dpr) + 0.5);
+    if (bw <= 0 || bh <= 0) { return EM_TRUE; }
+    int32_t cur_w = 0;
+    int32_t cur_h = 0;
+    emscripten_get_canvas_element_size("#canvas", &cur_w, &cur_h);
+    if (bw == cur_w && bh == cur_h) { return EM_TRUE; }   /* nothing changed */
+    emscripten_set_canvas_element_size("#canvas", bw, bh);
+    glViewport(0, 0, bw, bh);
+    aiml_prefab_scene_resize(bw, bh);
+    if (g_win != nullptr) { g_win->width = bw; g_win->height = bh; }
+    aiml_engine_note_event(2);   /* spec/43_5 §8: resize/expose */
+    return EM_TRUE;
+}
+#endif
+
 /* ── Window creation ─────────────────────────────────────────────────────── */
 
 void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
@@ -170,6 +199,16 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
     win->start_time = now_sec();
     win->last_time  = win->start_time;
     g_win = win;
+
+    /* Follow viewport/orientation changes: the browser fires 'resize' on the window when the
+     * phone rotates. Capture it on the window target (not the canvas) so a device rotation that
+     * changes window.innerWidth/Height reaches us even when the canvas element itself has no
+     * resize event. The per-frame loop then draws at the new backing-store size. */
+    static_cast<void>(emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, EM_TRUE,
+                                                     aiml_engine_on_web_resize));
+    /* Align the backing store to the current CSS size once, in case the page already laid the
+     * canvas out at a different size/orientation than the caller's requested w×h. */
+    static_cast<void>(aiml_engine_on_web_resize(0, nullptr, nullptr));
     return win;
 
 #elif defined(__ANDROID__)
