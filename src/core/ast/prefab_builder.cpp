@@ -1,5 +1,5 @@
 #include "../../../logger.h"
-#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
+#include "../../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../ast_builder.h"
 #include "prefab_builder.h"
 #include "../asset_scanner.h"
