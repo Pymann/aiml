@@ -40,7 +40,7 @@
     return: string
     body:
       - decl: [parts, list<string>, { call: [name.split, "/"] }]
-      - decl: [base, string, { call: [parts.get, { -: [parts.len, 1] }] }]
+      - decl: [base, string, { at: [parts, { -: [parts.len, 1] }] }]
       - if:
           condition: { eq: [{ call: [base.ends_with, ".json"] }, 1] }
           then:
