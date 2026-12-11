@@ -16,7 +16,7 @@
             - print: ["FAIL json.parse error=${parse_error}"]
             - call: [sys.exit, 1]
 
-      - decl: [root, ptr<json_node>, { call: [json.root, document] }]
+      - decl: [root, ref<json_node>, { call: [json.root, document] }]
       - decl: [root_kind, i32, { call: [json.kind, root] }]
       - if:
           condition: { neq: [root_kind, json.object] }
@@ -40,7 +40,7 @@
             - call: [sys.exit, 1]
 
       # ── Integer member: kind + typed read. ──
-      - decl: [age_node, ptr<json_node>, { call: [json.get, root, "age"] }]
+      - decl: [age_node, ref<json_node>, { call: [json.get, root, "age"] }]
       - decl: [age_kind, i32, { call: [json.kind, age_node] }]
       - if:
           condition: { neq: [age_kind, json.int] }
@@ -55,7 +55,7 @@
             - call: [sys.exit, 1]
 
       # ── Float member: kind + typed read. ──
-      - decl: [score_node, ptr<json_node>, { call: [json.get, root, "score"] }]
+      - decl: [score_node, ref<json_node>, { call: [json.get, root, "score"] }]
       - decl: [score_kind, i32, { call: [json.kind, score_node] }]
       - if:
           condition: { neq: [score_kind, json.float] }
@@ -70,7 +70,7 @@
             - call: [sys.exit, 1]
 
       # ── Bool member: kind + typed read. ──
-      - decl: [active_node, ptr<json_node>, { call: [json.get, root, "active"] }]
+      - decl: [active_node, ref<json_node>, { call: [json.get, root, "active"] }]
       - decl: [active_kind, i32, { call: [json.kind, active_node] }]
       - if:
           condition: { neq: [active_kind, json.bool] }
@@ -93,7 +93,7 @@
             - call: [sys.exit, 1]
 
       # ── Array member: kind, length, element access. ──
-      - decl: [items_node, ptr<json_node>, { call: [json.get, root, "items"] }]
+      - decl: [items_node, ref<json_node>, { call: [json.get, root, "items"] }]
       - decl: [items_kind, i32, { call: [json.kind, items_node] }]
       - if:
           condition: { neq: [items_kind, json.array] }
@@ -106,7 +106,7 @@
           then:
             - print: ["FAIL items size=${items_size} exp 3"]
             - call: [sys.exit, 1]
-      - decl: [second_item, ptr<json_node>, { call: [json.item, items_node, 1] }]
+      - decl: [second_item, ref<json_node>, { call: [json.item, items_node, 1] }]
       - decl: [second_value, i64, { call: [json.as_int, second_item] }]
       - if:
           condition: { neq: [second_value, 20] }
@@ -115,7 +115,7 @@
             - call: [sys.exit, 1]
 
       # ── Missing key returns a null view (kind null). ──
-      - decl: [missing, ptr<json_node>, { call: [json.get, root, "nope"] }]
+      - decl: [missing, ref<json_node>, { call: [json.get, root, "nope"] }]
       - decl: [missing_kind, i32, { call: [json.kind, missing] }]
       - if:
           condition: { neq: [missing_kind, json.null] }

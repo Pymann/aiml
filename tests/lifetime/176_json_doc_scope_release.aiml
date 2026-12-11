@@ -15,8 +15,8 @@
     return: string
     body:
       - decl: [document, ptr<json_doc>, { call: [json.parse, source] }]
-      - decl: [root, ptr<json_node>, { call: [json.root, document] }]
-      - decl: [field, ptr<json_node>, { call: [json.get, root, "name"] }]
+      - decl: [root, ref<json_node>, { call: [json.root, document] }]
+      - decl: [field, ref<json_node>, { call: [json.get, root, "name"] }]
       - if: {condition: {eq: [early, 1]}, then: [{return: "early"}]}
       - if: {condition: {eq: [early, 2]}, then: [{throw: {new: Exception, message: "x"}}]}
       - return: { call: [json.scalar, field] }

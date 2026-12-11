@@ -25,10 +25,10 @@ Writing JSON is a separate, later slice.
 - decl: [node, ref<json_node>]
 ```
 
-`json.root`, `json.get`, `json.item` and `json.value` return borrowed node views;
-binding them to `ptr<json_node>` is accepted for symmetry with `yaml`, but a view is
-never a second owner (spec/61 §5.4) — only the `ptr<json_doc>` from `json.parse`
-owns, and only it is released.
+`json.root`, `json.get`, `json.item` and `json.value` return borrowed node views, so
+they are bound as `ref<json_node>`.  A view is never a second owner (spec/61 §5.4):
+binding a `json.get` read to `ptr<json_node>` is a compile error, since only the
+`ptr<json_doc>` from `json.parse` owns, and only it is released.
 
 Nodes have one of these kinds:
 
