@@ -868,7 +868,7 @@ static GLuint compile_shader_src(GLenum type, const char* src) {
     GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
         char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
-        fprintf(stderr, "[prefab] shader error: %s\n", buf);
+        aiml::rt::file_print(stderr, "[prefab] shader error: %s\n", buf);
     }
     return s;
 }
@@ -951,7 +951,7 @@ void main(){
     GLint ok{}; glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (ok == 0) {
         char buf[512]{}; glGetProgramInfoLog(p, 512, nullptr, buf);
-        fprintf(stderr, "[prefab] link error: %s\n", buf);
+        aiml::rt::file_print(stderr, "[prefab] link error: %s\n", buf);
     }
     glDeleteShader(v);
     glDeleteShader(f);
@@ -1087,7 +1087,7 @@ static void flush_batch(DrawBatch& batch) {
                  * silently render the default (which would look like the material
                  * “did nothing”). */
                 if (!batch.material->fallback_warned) {
-                    fprintf(stderr,
+                    aiml::rt::file_print(stderr,
                         "[material] '%s' has no program → falling back to default shader\n",
                         batch.material->shader_path.c_str());
                     batch.material->fallback_warned = true;
@@ -1420,7 +1420,7 @@ static GLuint load_texture_cached(const char* path) {
         t = aiml_gl_load_texture(path);
     }
     if (t == nullptr) {
-        fprintf(stderr, "[prefab] failed to load texture: %s\n", path);
+        aiml::rt::file_print(stderr, "[prefab] failed to load texture: %s\n", path);
         s_texture_cache[path] = 0;
         return 0;
     }
@@ -1695,7 +1695,7 @@ static void container_sync(AimlPrefabInstance* inst) {
              * rows and log once rather than crash the whole client. */
             static const int32_t kPrefabMaxSpawn = 100000;
             if (desired > kPrefabMaxSpawn) {
-                fprintf(stderr, "[prefab] ERROR: container '%s' bind_list size=%d exceeds cap %d "
+                aiml::rt::file_print(stderr, "[prefab] ERROR: container '%s' bind_list size=%d exceeds cap %d "
                         "(dangling/garbage bound_list — freed without rebind?) — spawning 0 rows\n",
                         ch.name.c_str(), desired, kPrefabMaxSpawn);
                 desired = 0;
@@ -1934,16 +1934,16 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
              * this only fires ON CHANGE, not every frame.                   */
             ListHdr* const outer2 = static_cast<ListHdr*>(row->bound_list);
             if (outer2 != nullptr) {
-                fprintf(stderr, "[cascade] model=[");
+                aiml::rt::file_print(stderr, "[cascade] model=[");
                 for (int32_t r = 0; r < outer2->size; ++r) {
                     ListHdr* const inner = static_cast<ListHdr*>(cascade_row_handle(outer2->data, r));
-                    fprintf(stderr, r != 0 ? ", [" : "[");
+                    aiml::rt::file_print(stderr, r != 0 ? ", [" : "[");
                     for (int32_t k = 0; inner != nullptr && k < inner->size; ++k) {
-                        fprintf(stderr, k != 0 ? ",%d" : "%d", (static_cast<int32_t*>(inner->data))[k]);
+                        aiml::rt::file_print(stderr, k != 0 ? ",%d" : "%d", (static_cast<int32_t*>(inner->data))[k]);
                     }
-                    fprintf(stderr, "]");
+                    aiml::rt::file_print(stderr, "]");
                 }
-                fprintf(stderr, "]\n");
+                aiml::rt::file_print(stderr, "]\n");
             }
         }
 
@@ -2115,7 +2115,7 @@ static void cascade_payload_sync(AimlPrefabInstance* inst) {
                         // No other case.
                     }
                 } else if (w2.type == CHILD_TEXT_INPUT) {
-                    char buf[16]{}; snprintf(buf, sizeof(buf), "%d", static_cast<int>(sv));
+                    char buf[16]{}; aiml::rt::text_format(buf, sizeof(buf), "%d", static_cast<int>(sv));
                     w2.text = buf;
                 } else {
                     // No other case.
@@ -3019,7 +3019,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                                     int32_t src_total = 1;
                                     for (char dc : display) { if (dc == '\n') { ++src_total; } }
                                     char wbuf[16]{};
-                                    snprintf(wbuf, sizeof(wbuf), "%d ", src_total);
+                                    aiml::rt::text_format(wbuf, sizeof(wbuf), "%d ", src_total);
                                     cgut = text_width_font(lf, wbuf) + 8.0F * sx;
                                 }
                                 /* Cursor stops per line, RELATIVE to the start of the text — one
@@ -3143,7 +3143,7 @@ static void render_instance(AimlPrefabInstance* inst) {
                                             if (starts_src && li > 0) { ++src_line; }
                                             if (ch.gutter && starts_src) {
                                                 char nbuf[16]{};
-                                                snprintf(nbuf, sizeof(nbuf), "%d", src_line);
+                                                aiml::rt::text_format(nbuf, sizeof(nbuf), "%d", src_line);
                                                 const float32_t nw = text_width_font(lf, nbuf);
                                                 DrawBatch gb; gb.tex = lf->atlas_tex; gb.mode = 2;
                                                 push_text_batch(gb, lf, nbuf,
@@ -4035,7 +4035,7 @@ void aiml_prefab_scene_init(int32_t screen_w, int32_t screen_h) {
         setup_quad_vao(g_scene);
         g_scene->white_tex = create_white_texture();
 
-        fprintf(stderr, "[prefab] scene init %dx%d\n", screen_w, screen_h);
+        aiml::rt::file_print(stderr, "[prefab] scene init %dx%d\n", screen_w, screen_h);
 
         // Flush any prefabs that were registered before scene_init
         for (auto& p : g_pending_prefabs) {
@@ -4069,7 +4069,7 @@ static void register_prefab_def(const char* name, float32_t width, float32_t hei
     def->children = parse_children_json(children_json);
 
     g_scene->defs[def->name] = def;
-    fprintf(stderr, "[prefab] registered '%s' (%gx%g, %zu children)\n",
+    aiml::rt::file_print(stderr, "[prefab] registered '%s' (%gx%g, %zu children)\n",
             def->name.c_str(), width, height, def->children.size());
 }
 }  // namespace
@@ -4096,7 +4096,7 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
 
     auto it = g_scene->defs.find(prefab_name);
     if (it == g_scene->defs.end()) {
-        fprintf(stderr, "[prefab] ERROR: unknown prefab '%s'\n", prefab_name);
+        aiml::rt::file_print(stderr, "[prefab] ERROR: unknown prefab '%s'\n", prefab_name);
         return nullptr;
     }
 
@@ -4538,10 +4538,10 @@ static PrefabChild* find_child(void* p, const char* child_name) {
     const char* const pf = (inst->def != nullptr && !inst->def->name.empty()) ? inst->def->name.c_str() : "<unknown>";
     static const bool lenient = (getenv("AIML_PREFAB_LENIENT") != nullptr);
     char msg[512]{};
-    snprintf(msg, sizeof(msg),
+    aiml::rt::text_format(msg, sizeof(msg),
              "prefab widget child '%s' not found in prefab '%s' — valid children: %s",
              child_name, pf, avail.c_str());
-    fprintf(stderr, "[prefab-%s] %s\n", lenient ? "WARN" : "EXCEPTION", msg);
+    aiml::rt::file_print(stderr, "[prefab-%s] %s\n", lenient ? "WARN" : "EXCEPTION", msg);
     if (lenient) { return nullptr; }
     // A real exception: propagates through the AIML C++ EH (personality functions);
     // catchable with AIML try/catch (catch-all), otherwise → terminate with a clear
@@ -6861,13 +6861,13 @@ void aiml_prefab_update_hover(float32_t mx, float32_t my) {
                 if (s_press_x < bx || s_press_x >= bx + bw
                  || s_press_y < by || s_press_y >= by + bh) { continue; }
                 char addr[224]{};
-                snprintf(addr, sizeof addr, "%s[%zu]/%s",
+                aiml::rt::text_format(addr, sizeof addr, "%s[%zu]/%s",
                     inst->def != nullptr ? inst->def->name.c_str() : "?", ii, ch.name.c_str());
                 if (!g_last_hits.empty()) { g_last_hits += "|"; }
                 g_last_hits += addr;
                 if (g_trace_hits) {
                     char tbuf[320]{};
-                    snprintf(tbuf, sizeof tbuf, "[prefab] hit %s at (%.1f,%.1f) kind=%d",
+                    aiml::rt::text_format(tbuf, sizeof tbuf, "[prefab] hit %s at (%.1f,%.1f) kind=%d",
                              addr, s_press_x, s_press_y, static_cast<int>(ch.type));
                     aiml_log_info(tbuf, "prefab_runtime.cpp");
                 }
@@ -6875,7 +6875,7 @@ void aiml_prefab_update_hover(float32_t mx, float32_t my) {
         }
         if (g_trace_hits && g_last_hits.empty()) {
             char tbuf[128]{};
-            snprintf(tbuf, sizeof tbuf, "[prefab] miss at (%.1f,%.1f)",
+            aiml::rt::text_format(tbuf, sizeof tbuf, "[prefab] miss at (%.1f,%.1f)",
                      s_press_x, s_press_y);
             aiml_log_info(tbuf, "prefab_runtime.cpp");
         }
@@ -7679,20 +7679,20 @@ static std::string read_text_file(const char* path) {
     if (path == nullptr) {
         ret_val = "";
     } else {
-        FILE* const f = fopen(path, "rb");
+        FILE* const f = aiml::rt::file_open(path, "rb");
         if (f == nullptr) {
-            fprintf(stderr, "[material] cannot open shader file '%s'\n", path);
+            aiml::rt::file_print(stderr, "[material] cannot open shader file '%s'\n", path);
             ret_val = "";
         } else {
-            const intptr_t n = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+            const intptr_t n = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
             std::string s;
             // ftell gives -1 on failure, which resize would take as a huge size.
-            if (n > 0 && fseek(f, 0, SEEK_SET) == 0) {
+            if (n > 0 && aiml::rt::file_seek(f, 0, SEEK_SET) == 0) {
                 s.resize(static_cast<size_t>(n));
-                s.resize(fread(&s[0], 1, static_cast<size_t>(n), f));
+                s.resize(aiml::rt::file_read(&s[0], 1, static_cast<size_t>(n), f));
             }
-            if (n < 0) { fprintf(stderr, "[material] cannot read shader file '%s'\n", path); }
-            static_cast<void>(fclose(f));
+            if (n < 0) { aiml::rt::file_print(stderr, "[material] cannot read shader file '%s'\n", path); }
+            static_cast<void>(aiml::rt::file_close(f));
             ret_val = s;
         }
     }
@@ -7747,7 +7747,7 @@ static GLuint material_get_or_compile(const char* shader_path) {
     glDeleteShader(f);
     if (ok == 0) {
         char buf[512]{}; glGetProgramInfoLog(p, 512, nullptr, buf);
-        fprintf(stderr, "[material] link error for '%s': %s\n", shader_path, buf);
+        aiml::rt::file_print(stderr, "[material] link error for '%s': %s\n", shader_path, buf);
         /* A linked-but-failed program must NOT be used — glUseProgram on it
          * renders garbage/nothing and can wreck an unrelated widget that shares
          * the batch.  Drop it and cache the failure (0) so the batch falls back
@@ -7956,7 +7956,7 @@ namespace {
 static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstance* inst) {
     auto it = g_callbacks.find(fn_name);
     if (it == g_callbacks.end()) {
-        fprintf(stderr, "[prefab] callback '%s' not registered\n", fn_name.c_str());
+        aiml::rt::file_print(stderr, "[prefab] callback '%s' not registered\n", fn_name.c_str());
     } else {
         using cb_t = void(*)(void*);
         (reinterpret_cast<cb_t>(it->second))(static_cast<void*>(inst));

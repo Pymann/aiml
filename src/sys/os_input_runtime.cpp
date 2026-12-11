@@ -50,7 +50,7 @@ bool ensure_display() {
         g_probed = true;
         g_dpy = XOpenDisplay(nullptr);
         if (g_dpy == nullptr) {
-            fprintf(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
+            aiml::rt::file_print(stderr, "[os_input] XOpenDisplay failed — no DISPLAY?\n");
             ret_val = false;
         } else {
             int32_t ev = 0;
@@ -58,7 +58,7 @@ bool ensure_display() {
             int32_t major = 0;
             int32_t minor = 0;
             if (!XTestQueryExtension(g_dpy, &ev, &err, &major, &minor)) {
-                fprintf(stderr, "[os_input] XTEST extension not present\n");
+                aiml::rt::file_print(stderr, "[os_input] XTEST extension not present\n");
                 static_cast<void>(XCloseDisplay(g_dpy));
                 g_dpy = nullptr;
                 ret_val = false;
@@ -216,7 +216,7 @@ extern "C" int32_t aiml_os_text(const char* s) {
     for (uint32_t cp : code_points(s)) {
         bool shift = false;
         const KeyCode kc = keycode_for(keysym_of(cp), shift);
-        if (kc == 0) { fprintf(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
+        if (kc == 0) { aiml::rt::file_print(stderr, "[os_input] os_text: no keycode for U+%04X\n", cp); continue; }
         if (shift && shiftKc != '\0') { static_cast<void>(XTestFakeKeyEvent(g_dpy, shiftKc, True, 0)); }
         static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, True, 0));
         static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, False, 0));
@@ -273,9 +273,9 @@ extern "C" void aiml_os_mouse_up(int32_t btn) {
 extern "C" void aiml_os_key_down(const char* name) {
     if (!ensure_display()) { return; }
     const KeySym ks = keysym_for(name);
-    if (ks == NoSymbol) { fprintf(stderr, "[os_input] unknown key '%s'\n", name != nullptr ? name : "(null)"); return; }
+    if (ks == NoSymbol) { aiml::rt::file_print(stderr, "[os_input] unknown key '%s'\n", name != nullptr ? name : "(null)"); return; }
     const KeyCode kc = XKeysymToKeycode(g_dpy, ks);
-    if (kc == 0) { fprintf(stderr, "[os_input] no keycode mapping for '%s'\n", name); return; }
+    if (kc == 0) { aiml::rt::file_print(stderr, "[os_input] no keycode mapping for '%s'\n", name); return; }
     static_cast<void>(XTestFakeKeyEvent(g_dpy, kc, True, 0));
     static_cast<void>(XFlush(g_dpy));
 }

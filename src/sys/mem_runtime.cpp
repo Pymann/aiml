@@ -65,7 +65,7 @@ void aiml_sys_mem_limit(int64_t bytes) {
         // Remove limit — restore to original hard limit
         struct rlimit cur;
         if (getrlimit(RLIMIT_AS, &cur) != 0) {
-            fprintf(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            aiml::rt::file_print(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
             return;
         }
         rl.rlim_cur = cur.rlim_max;
@@ -74,38 +74,38 @@ void aiml_sys_mem_limit(int64_t bytes) {
         // Set soft limit only — keeps hard limit unchanged so we can restore later
         struct rlimit cur;
         if (getrlimit(RLIMIT_AS, &cur) != 0) {
-            fprintf(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
+            aiml::rt::file_print(stderr, "[AIML] Warning: sys.mem_limit could not read the current limit\n");
             return;
         }
         rl.rlim_cur = static_cast<rlim_t>(bytes);
         rl.rlim_max = cur.rlim_max;  // preserve original hard limit
     }
     if (setrlimit(RLIMIT_AS, &rl) != 0) {
-        fprintf(stderr, "[AIML] Warning: sys.mem_limit failed to set limit\n");
+        aiml::rt::file_print(stderr, "[AIML] Warning: sys.mem_limit failed to set limit\n");
     } else if (bytes > 0) {
-        fprintf(stderr, "[AIML] Memory limit set: %ld MB\n",
+        aiml::rt::file_print(stderr, "[AIML] Memory limit set: %ld MB\n",
                 static_cast<long>((bytes / (1024 * 1024))));
     } else {
         // No other case.
     }
 #else
     (void)bytes;
-    fprintf(stderr, "[AIML] Warning: sys.mem_limit not supported on this platform\n");
+    aiml::rt::file_print(stderr, "[AIML] Warning: sys.mem_limit not supported on this platform\n");
 #endif
 }
 
 int64_t aiml_sys_mem_usage(void) {
 #ifdef __linux__
     // Read RSS from /proc/self/statm (field 1, in pages)
-    FILE* const f = fopen("/proc/self/statm", "r");
+    FILE* const f = aiml::rt::file_open("/proc/self/statm", "r");
     if (f == nullptr) { return 0; }
     intptr_t pages_total = 0;
     intptr_t pages_rss = 0;
-    if (fscanf(f, "%ld %ld", &pages_total, &pages_rss) < 2) {
-        static_cast<void>(fclose(f));
+    if (aiml::rt::file_scan(f, "%ld %ld", &pages_total, &pages_rss) < 2) {
+        static_cast<void>(aiml::rt::file_close(f));
         return 0;
     }
-    static_cast<void>(fclose(f));
+    static_cast<void>(aiml::rt::file_close(f));
     return static_cast<int64_t>(pages_rss) * static_cast<int64_t>(getpagesize());
 #elif defined(__EMSCRIPTEN__)
     // WASM: there is no /proc.  mallinfo().uordblks = currently allocated bytes in the

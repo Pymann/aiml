@@ -647,7 +647,7 @@ static GLuint compile_shader(GLenum type, const char* src) {
     GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
         char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
-        fprintf(stderr, "[ui] shader error: %s\n", buf);
+        aiml::rt::file_print(stderr, "[ui] shader error: %s\n", buf);
     }
     return s;
 }
@@ -663,7 +663,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
     // Not a usable TrueType font: the metrics below would read garbage (callers handle nullptr).
     AimlUIFont* ret_val{};
     if (stbtt_InitFont(&f->info, f->ttf_data, stbtt_GetFontOffsetForIndex(f->ttf_data, 0)) == 0) {
-        fprintf(stderr, "[ui] bake_font: not a usable TrueType font\n");
+        aiml::rt::file_print(stderr, "[ui] bake_font: not a usable TrueType font\n");
         aiml::rt::mem_release(f->ttf_data);
         delete f;
         ret_val = nullptr;
@@ -1855,7 +1855,7 @@ int32_t aiml_ui_radio(const char* id, int32_t option, int32_t current, void* pre
     if (id != nullptr && !g_ui->cell_stack.empty()) {
         AimlUIButtonStyle* const st = static_cast<AimlUIButtonStyle*>(preset);
         if (st != nullptr) { g_ui->style_stack.push_back(st->base); }
-        char wid_str[64]{}; snprintf(wid_str, 64, "%s_%d", id, option);
+        char wid_str[64]{}; aiml::rt::text_format(wid_str, 64, "%s_%d", id, option);
         const uint32_t wid = fnv1a(wid_str);
         const float32_t sz = lp(cur_style().font_size);
         float32_t ix{};
@@ -2180,7 +2180,7 @@ float32_t aiml_ui_drag_f32(const char* id, float32_t value, float32_t speed, voi
         if (scissor[2] > 0) { push_scissor_cmd(scissor); }
         const int32_t bg = (g_ui->active_w == wid) ? cur_style().active_color : cur_style().bg_color;
         draw_filled_rect(x, y, w, h, bg);
-        char buf[64]{}; snprintf(buf, 64, "%.3f", value);
+        char buf[64]{}; aiml::rt::text_format(buf, 64, "%.3f", value);
         draw_label_in_rect(buf, x, y, w, h, cur_style().color);
         if (scissor[2] > 0) {
             int32_t clear[4] = {0,0,0,0};
@@ -2476,18 +2476,18 @@ void aiml_ui_copy_current_style(void* out) {
 void* aiml_ui_load_font(void* path_ptr, float32_t size) {
     if (path_ptr == nullptr) { return nullptr; }
     const char* const path = static_cast<const char*>(path_ptr);
-    FILE* const f = fopen(path, "rb");
-    if (f == nullptr) { fprintf(stderr, "[ui] load_font: cannot open %s\n", path); return nullptr; }
-    const intptr_t len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-    if (len <= 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) {
-        static_cast<void>(fclose(f)); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
+    FILE* const f = aiml::rt::file_open(path, "rb");
+    if (f == nullptr) { aiml::rt::file_print(stderr, "[ui] load_font: cannot open %s\n", path); return nullptr; }
+    const intptr_t len = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
+    if (len <= 0 || len > INT32_MAX || aiml::rt::file_seek(f, 0, SEEK_SET) != 0) {
+        static_cast<void>(aiml::rt::file_close(f)); aiml::rt::file_print(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
     }
     const int32_t sz = static_cast<int32_t>(len);
     unsigned char* const data = static_cast<unsigned char*>(aiml::rt::mem_alloc(static_cast<size_t>(sz)));
-    if (data == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
-    const size_t got = fread(data, 1, static_cast<size_t>(sz), f); static_cast<void>(fclose(f));
+    if (data == nullptr) { static_cast<void>(aiml::rt::file_close(f)); return nullptr; }
+    const size_t got = aiml::rt::file_read(data, 1, static_cast<size_t>(sz), f); static_cast<void>(aiml::rt::file_close(f));
     if (got != static_cast<size_t>(sz)) {
-        aiml::rt::mem_release(data); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
+        aiml::rt::mem_release(data); aiml::rt::file_print(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
     }
     AimlUIFont* const font = bake_font(data, sz, size * cur_dpi());
     aiml::rt::mem_release(data);
@@ -2508,20 +2508,20 @@ void* aiml_ui_load_font_default(float32_t size) {
     void* ret_val{};
     bool ret_found = false;
     for (int32_t i = 0; candidates[i] != nullptr; i++) {
-        FILE* const f = fopen(candidates[i], "rb");
+        FILE* const f = aiml::rt::file_open(candidates[i], "rb");
         if (f == nullptr) { continue; }
-        const intptr_t len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-        if (len <= 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); continue; }
+        const intptr_t len = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
+        if (len <= 0 || len > INT32_MAX || aiml::rt::file_seek(f, 0, SEEK_SET) != 0) { static_cast<void>(aiml::rt::file_close(f)); continue; }
         const int32_t sz = static_cast<int32_t>(len);
         unsigned char* const data = static_cast<unsigned char*>(aiml_xmalloc(static_cast<size_t>(sz)));
-        const size_t got = fread(data, 1, static_cast<size_t>(sz), f); static_cast<void>(fclose(f));
+        const size_t got = aiml::rt::file_read(data, 1, static_cast<size_t>(sz), f); static_cast<void>(aiml::rt::file_close(f));
         if (got != static_cast<size_t>(sz)) { aiml::rt::mem_release(data); continue; }
         AimlUIFont* const font = bake_font(data, sz, size);
         aiml::rt::mem_release(data);
         if (font != nullptr) { ret_val = font; ret_found = true; break; }
     }
     if (!ret_found) {
-        fprintf(stderr, "[ui] load_font_default: no system font found\n");
+        aiml::rt::file_print(stderr, "[ui] load_font_default: no system font found\n");
         ret_val = nullptr;
     }
     return ret_val;

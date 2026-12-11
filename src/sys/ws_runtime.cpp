@@ -82,13 +82,13 @@ static AimlWs* ws_connect_url(const char* url, int32_t timeout_ms = 10000) {
     AimlWs* ret_val{};
     bool ret_found = false;
     if (!emscripten_websocket_is_supported()) {
-        fprintf(stderr, "[ws] WebSocket API not supported in this environment\n");
+        aiml::rt::file_print(stderr, "[ws] WebSocket API not supported in this environment\n");
         ret_val = nullptr;
     } else {
         EmscriptenWebSocketCreateAttributes attrs = {url, nullptr, EM_TRUE};
         EMSCRIPTEN_WEBSOCKET_T s = emscripten_websocket_new(&attrs);
         if (s <= 0) {
-            fprintf(stderr, "[ws] emscripten_websocket_new(%s) failed: %d\n", url, (int)s);
+            aiml::rt::file_print(stderr, "[ws] emscripten_websocket_new(%s) failed: %d\n", url, (int)s);
             ret_val = nullptr;
         } else {
             auto* ws = (AimlWs*)aiml::rt::mem_alloc_zeroed(1, sizeof(AimlWs));
@@ -101,7 +101,7 @@ static AimlWs* ws_connect_url(const char* url, int32_t timeout_ms = 10000) {
             const double deadline = emscripten_get_now() + (double)timeout_ms;
             while (!ws->is_open && !ws->is_closed) {
                 if (emscripten_get_now() >= deadline) {
-                    fprintf(stderr, "[ws] connect to %s timed out after %d ms\n", url, (int)timeout_ms);
+                    aiml::rt::file_print(stderr, "[ws] connect to %s timed out after %d ms\n", url, (int)timeout_ms);
                     emscripten_websocket_close(s, 1000, "connect-timeout");
                     emscripten_websocket_delete(s);
                     aiml::rt::mem_release(ws);
@@ -130,13 +130,13 @@ extern "C" {
 
 void* aiml_ws_connect_to(const char* host, int32_t port, const char* path, int32_t timeout_ms) {
     char url[512];
-    snprintf(url, sizeof(url), "ws://%s:%d%s",
+    aiml::rt::text_format(url, sizeof(url), "ws://%s:%d%s",
              host ? host : "localhost", port, path ? path : "/");
     return ws_connect_url(url, timeout_ms);
 }
 void* aiml_wss_connect_to(const char* host, int32_t port, const char* path, int32_t timeout_ms) {
     char url[512];
-    snprintf(url, sizeof(url), "wss://%s:%d%s",
+    aiml::rt::text_format(url, sizeof(url), "wss://%s:%d%s",
              host ? host : "localhost", port, path ? path : "/");
     return ws_connect_url(url, timeout_ms);
 }
@@ -440,9 +440,9 @@ static void ws_accept_key(const char* client_key, char out[29]) {
 // Generate a random 16-byte client key, base64-encoded
 static void ws_gen_key(char out[25]) {
     uint8_t raw[16]{};
-    FILE* const f = fopen("/dev/urandom", "rb");
+    FILE* const f = aiml::rt::file_open("/dev/urandom", "rb");
     size_t got = 0;
-    if (f != nullptr) { got = fread(raw, 1, 16, f); static_cast<void>(fclose(f)); }
+    if (f != nullptr) { got = aiml::rt::file_read(raw, 1, 16, f); static_cast<void>(aiml::rt::file_close(f)); }
     if (got != 16) {
         std::random_device rd;
         for (int32_t i = 0; i < 16; i++) { raw[i] = static_cast<uint8_t>(rd() & 0xFFU); }
@@ -481,8 +481,8 @@ static AimlWs* to_ws(void* p) { return static_cast<AimlWs*>(p); }
 // peer_disconnected reason (spec/44_5 §8: no silent abort).
 static void ws_err(AimlWs* ws, const char* what, int32_t err) {
     if (ws != nullptr) {
-        if (err != 0) { snprintf(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
-        else     { snprintf(ws->last_err, sizeof(ws->last_err), "%s", what); }
+        if (err != 0) { aiml::rt::text_format(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
+        else     { aiml::rt::text_format(ws->last_err, sizeof(ws->last_err), "%s", what); }
     }
 }
 }  // namespace
@@ -627,7 +627,7 @@ static int32_t ws_client_handshake(AimlWs* ws, const char* host, int32_t port, c
     ws_gen_key(key);
 
     char req[1024]{};
-    snprintf(req, sizeof(req),
+    aiml::rt::text_format(req, sizeof(req),
         "GET %s HTTP/1.1\r\n"
         "Host: %s:%d\r\n"
         "Upgrade: websocket\r\n"
@@ -1011,7 +1011,7 @@ static int32_t tcp_connect_addr(const struct addrinfo* ai, int32_t timeout_ms) {
  */
 static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms = 5000) {
     char ps[16]{};
-    snprintf(ps, sizeof(ps), "%d", port);
+    aiml::rt::text_format(ps, sizeof(ps), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
@@ -1080,7 +1080,7 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
     }
 
     char ps[16]{};
-    snprintf(ps, sizeof(ps), "%d", port);
+    aiml::rt::text_format(ps, sizeof(ps), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res = nullptr;
     hints.ai_family   = AF_UNSPEC;
@@ -1158,7 +1158,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
     if (wss_ca != nullptr && *wss_ca != 0 && SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr) != 1) {
-        fprintf(stderr, "[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
+        aiml::rt::file_print(stderr, "[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
         SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     // Verify the server certificate by default (chain + hostname via SSL_set1_host
@@ -1167,7 +1167,7 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     const bool insecure = ws_client_insecure();
     if (insecure) {
         SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, nullptr);
-        fprintf(stderr, "[wss] WARNING: TLS certificate verification DISABLED (AIML_WSS_INSECURE=1)\n");
+        aiml::rt::file_print(stderr, "[wss] WARNING: TLS certificate verification DISABLED (AIML_WSS_INSECURE=1)\n");
     } else {
         SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
     }

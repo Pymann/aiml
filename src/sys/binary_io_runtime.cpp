@@ -14,19 +14,19 @@ extern "C" void* aiml_io_open(const char* path, const char* mode) {
     if (path == nullptr || mode == nullptr) { return nullptr; }
     char m[16]{};
     size_t n = aiml::rt::str_length(mode);
-    if (n > sizeof(m) - 2) { return fopen(path, mode); }
+    if (n > sizeof(m) - 2) { return aiml::rt::file_open(path, mode); }
     aiml::rt::mem_copy(m, mode, n);
     if (aiml::rt::mem_find_byte(mode, 'e', n) == nullptr) { m[n] = 'e'; ++n; }
     m[n] = '\0';
-    return fopen(path, m);
+    return aiml::rt::file_open(path, m);
 }
 
 extern "C" void* aiml_io_open_binary(const char* path) {
-    return fopen(path, "rbe");   // e: close-on-exec (spec/23 §5.1)
+    return aiml::rt::file_open(path, "rbe");   // e: close-on-exec (spec/23 §5.1)
 }
 
 extern "C" void aiml_io_close(void* f) {
-    if (f != nullptr) { static_cast<void>(fclose(static_cast<FILE*>(f))); }
+    if (f != nullptr) { static_cast<void>(aiml::rt::file_close(static_cast<FILE*>(f))); }
 }
 
 /* ── zeilenweise lesen ────────────────────────────────────────────────────── */
@@ -52,20 +52,20 @@ extern "C" char* aiml_io_read_line(void* f) {
 
 extern "C" int64_t aiml_io_tell(void* f) {
     if (f == nullptr) { return -1; }
-    return static_cast<int64_t>(ftell(static_cast<FILE*>(f)));
+    return static_cast<int64_t>(aiml::rt::file_tell(static_cast<FILE*>(f)));
 }
 
 extern "C" void aiml_io_seek(void* f, int64_t pos) {
-    if (f != nullptr) { static_cast<void>(fseek(static_cast<FILE*>(f), static_cast<long>(pos), SEEK_SET)); }
+    if (f != nullptr) { static_cast<void>(aiml::rt::file_seek(static_cast<FILE*>(f), static_cast<long>(pos), SEEK_SET)); }
 }
 
 extern "C" void aiml_io_skip(void* f, int64_t delta) {
-    if (f != nullptr) { static_cast<void>(fseek(static_cast<FILE*>(f), static_cast<long>(delta), SEEK_CUR)); }
+    if (f != nullptr) { static_cast<void>(aiml::rt::file_seek(static_cast<FILE*>(f), static_cast<long>(delta), SEEK_CUR)); }
 }
 
 extern "C" int32_t aiml_io_eof(void* f) {
     if (f == nullptr) { return 1; }
-    return feof(static_cast<FILE*>(f)) != 0 ? 1 : 0;
+    return aiml::rt::file_at_end(static_cast<FILE*>(f)) != 0 ? 1 : 0;
 }
 
 /* ── scalar little-endian reads ──────────────────────────────────────────── */
@@ -76,7 +76,7 @@ extern "C" int32_t aiml_io_eof(void* f) {
 extern "C" int32_t aiml_io_read_u8(void* f) {
     if (f == nullptr) { return 0; }
     uint8_t v = 0;
-    static_cast<void>(fread(&v, 1, 1, static_cast<FILE*>(f)));
+    static_cast<void>(aiml::rt::file_read(&v, 1, 1, static_cast<FILE*>(f)));
     return static_cast<int32_t>(v);
 }
 
@@ -87,35 +87,35 @@ extern "C" int32_t aiml_io_read_bool(void* f) {
 extern "C" int32_t aiml_io_read_i32_le(void* f) {
     if (f == nullptr) { return 0; }
     int32_t v = 0;
-    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
+    static_cast<void>(aiml::rt::file_read(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" int64_t aiml_io_read_u32_le(void* f) {
     if (f == nullptr) { return 0; }
     uint32_t v = 0;
-    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
+    static_cast<void>(aiml::rt::file_read(&v, 4, 1, static_cast<FILE*>(f)));
     return static_cast<int64_t>(v);
 }
 
 extern "C" int64_t aiml_io_read_i64_le(void* f) {
     if (f == nullptr) { return 0; }
     int64_t v = 0;
-    static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
+    static_cast<void>(aiml::rt::file_read(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" float32_t aiml_io_read_f32_le(void* f) {
     if (f == nullptr) { return 0.0F; }
     float32_t v = 0.0F;
-    static_cast<void>(fread(&v, 4, 1, static_cast<FILE*>(f)));
+    static_cast<void>(aiml::rt::file_read(&v, 4, 1, static_cast<FILE*>(f)));
     return v;
 }
 
 extern "C" float64_t aiml_io_read_f64_le(void* f) {
     if (f == nullptr) { return 0.0; }
     float64_t v = 0.0;
-    static_cast<void>(fread(&v, 8, 1, static_cast<FILE*>(f)));
+    static_cast<void>(aiml::rt::file_read(&v, 8, 1, static_cast<FILE*>(f)));
     return v;
 }
 
@@ -127,7 +127,7 @@ extern "C" char* aiml_io_read_cstring(void* f) {
     char buf[4096]{};
     int32_t len = 0;
     int32_t c{};
-    while (len < static_cast<int>(sizeof(buf)) - 1 && (c = fgetc(static_cast<FILE*>(f))) != EOF && c != '\0') {
+    while (len < static_cast<int>(sizeof(buf)) - 1 && (c = aiml::rt::file_get_char(static_cast<FILE*>(f))) != EOF && c != '\0') {
         buf[len] = static_cast<char>(c); ++len;
     }
     buf[len] = '\0';
@@ -171,7 +171,7 @@ extern "C" AimlBinBuffer* aiml_io_read_bytes(void* f, int32_t n) {
     AimlBinBuffer* const b = aiml_binbuf_alloc(n);
     if (b == nullptr) { return nullptr; }
     if (f != nullptr && n > 0) {
-        const size_t got = fread(b->data, 1, static_cast<size_t>(n), static_cast<FILE*>(f));
+        const size_t got = aiml::rt::file_read(b->data, 1, static_cast<size_t>(n), static_cast<FILE*>(f));
         b->size      = static_cast<int32_t>(got);
         b->write_idx = static_cast<int32_t>(got);
     }
@@ -196,7 +196,7 @@ extern "C" void aiml_io_read_f32_array_fill(void* f, int32_t n, void* list_ptr) 
         list->capacity = n;
     }
     if (f != nullptr && list->data != nullptr) {
-        const size_t got = fread(list->data, sizeof(float), static_cast<size_t>(n), static_cast<FILE*>(f));
+        const size_t got = aiml::rt::file_read(list->data, sizeof(float), static_cast<size_t>(n), static_cast<FILE*>(f));
         list->size = static_cast<int32_t>(got);
     }
 }
@@ -207,12 +207,12 @@ extern "C" AimlBinBuffer* aiml_io_read_at(void* f, int64_t offset, int32_t n) {
     if (b == nullptr) { return nullptr; }
     if (f != nullptr && n > 0) {
         FILE* const fp = static_cast<FILE*>(f);
-        const int64_t saved = static_cast<int64_t>(ftell(fp));
+        const int64_t saved = static_cast<int64_t>(aiml::rt::file_tell(fp));
         // No position to return to, or no seek to the offset: an empty buffer, the cursor stays.
-        if ((saved >= 0) && (fseek(fp, static_cast<long>(offset), SEEK_SET) == 0)) {
-            const size_t got = fread(b->data, 1, static_cast<size_t>(n), fp);
-            if (fseek(fp, static_cast<long>(saved), SEEK_SET) != 0) {
-                fprintf(stderr, "[io] read_at: the file position could not be restored\n");
+        if ((saved >= 0) && (aiml::rt::file_seek(fp, static_cast<long>(offset), SEEK_SET) == 0)) {
+            const size_t got = aiml::rt::file_read(b->data, 1, static_cast<size_t>(n), fp);
+            if (aiml::rt::file_seek(fp, static_cast<long>(saved), SEEK_SET) != 0) {
+                aiml::rt::file_print(stderr, "[io] read_at: the file position could not be restored\n");
             }
             b->size      = static_cast<int32_t>(got);
             b->write_idx = static_cast<int32_t>(got);
@@ -228,9 +228,9 @@ extern "C" int32_t aiml_buffer_write_to(const void* buf, void* f) {
     const AimlBinBuffer* const view = static_cast<const AimlBinBuffer*>(buf);
     if (view->size < 0 || (view->size > 0 && view->data == nullptr)) { return -1; }
     const size_t want = static_cast<size_t>(view->size);
-    const size_t done = want != 0 ? fwrite(view->data, 1, want, static_cast<FILE*>(f)) : 0;
+    const size_t done = want != 0 ? aiml::rt::file_write(view->data, 1, want, static_cast<FILE*>(f)) : 0;
     if (done != want) { return -1; }
-    if (fflush(static_cast<FILE*>(f)) != 0) { return -1; }
+    if (aiml::rt::file_flush(static_cast<FILE*>(f)) != 0) { return -1; }
     return view->size;
 }
 

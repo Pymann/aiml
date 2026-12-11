@@ -229,7 +229,7 @@ long long parse_time(const std::string& s) {
     int32_t h{};
     int32_t m{};
     int32_t sec{};
-    if (s.size() < 19 || sscanf(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) != 6) {
+    if (s.size() < 19 || aiml::rt::text_scan(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) != 6) {
         return -1;
     }
     struct tm t;
@@ -242,7 +242,7 @@ long long parse_time(const std::string& s) {
     if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
         int32_t oh = 0;
         int32_t om = 0;
-        if (sscanf(&s.c_str()[p + 1], "%2d:%2d", &oh, &om) != 2) { return -1; }
+        if (aiml::rt::text_scan(&s.c_str()[p + 1], "%2d:%2d", &oh, &om) != 2) { return -1; }
         const long long off = (oh * 3600LL + om * 60LL) * (s[p] == '+' ? 1 : -1);
         epoch -= off;
     } else if (p < s.size() && s[p] != 'Z') {

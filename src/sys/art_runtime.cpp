@@ -345,7 +345,7 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
     FILE* const p = popen(cmd, "r");
     int32_t ret_val = 0;
     if (p != nullptr) {
-        char* const line = fgets(out, static_cast<int>(out_cap), p);
+        char* const line = aiml::rt::file_get_text(out, static_cast<int>(out_cap), p);
         static_cast<void>(pclose(p));
         if (line != nullptr) {
             size_t n = aiml::rt::str_length(out);
@@ -358,24 +358,24 @@ static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
 
 // Read a whole file into a scratch buffer (caller frees).  nullptr on error.
 static AimlArtBuf* art_read_file(const char* path) {
-    FILE* const f = fopen(path, "rb");
+    FILE* const f = aiml::rt::file_open(path, "rb");
     AimlArtBuf* ret_val{};
     if (f == nullptr) {
         ret_val = nullptr;
     } else {
-        const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+        const intptr_t sz = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
         // 64 MiB cap
-        if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) {
-            static_cast<void>(fclose(f));
+        if (sz <= 0 || aiml::rt::file_seek(f, 0, SEEK_SET) != 0 || sz > 64 * 1024 * 1024) {
+            static_cast<void>(aiml::rt::file_close(f));
             ret_val = nullptr;
         } else {
             AimlArtBuf* const b = art_scratch(static_cast<int32_t>(sz));
             if (b == nullptr) {
-                static_cast<void>(fclose(f));
+                static_cast<void>(aiml::rt::file_close(f));
                 ret_val = nullptr;
             } else {
-                const size_t rd = fread(b->data, 1, static_cast<size_t>(sz), f);
-                static_cast<void>(fclose(f));
+                const size_t rd = aiml::rt::file_read(b->data, 1, static_cast<size_t>(sz), f);
+                static_cast<void>(aiml::rt::file_close(f));
                 if (rd != static_cast<size_t>(sz)) {
                     art_scratch_free(b);
                     ret_val = nullptr;

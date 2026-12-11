@@ -82,7 +82,7 @@ extern "C" int32_t aiml_net_connect(void* sock, const char* host, int32_t port) 
     const int32_t fd = s->fd;
 
     char port_str[16]{};
-    std::snprintf(port_str, sizeof(port_str), "%d", port);
+    aiml::rt::text_format(port_str, sizeof(port_str), "%d", port);
 
     struct addrinfo hints{};
     hints.ai_family   = AF_UNSPEC;

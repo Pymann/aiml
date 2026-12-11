@@ -46,10 +46,10 @@ static int32_t is_flag(const char* s) {
 namespace {
 static void fail_value(const char* arg, const char* what, const char* got) {
     if (got != nullptr) {
-        fprintf(stderr, "InvalidArgumentException: flag '%s' expects %s, got '%s'\n", arg, what, got);
+        aiml::rt::file_print(stderr, "InvalidArgumentException: flag '%s' expects %s, got '%s'\n", arg, what, got);
     }
     else {
-        fprintf(stderr, "InvalidArgumentException: flag '%s' expects %s\n", arg, what);
+        aiml::rt::file_print(stderr, "InvalidArgumentException: flag '%s' expects %s\n", arg, what);
     }
     exit(1);
 }
@@ -173,9 +173,9 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
         int32_t fi = 0;
         while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || aiml::rt::str_compare(name, names[fi]) != 0)) { fi++; }
         if (fi == num_fields) {
-            fprintf(stderr, "UnknownArgumentException: unknown flag '%s'", arg);
-            if (struct_name != nullptr && struct_name[0] != 0) { fprintf(stderr, " (expected fields of %s)", struct_name); }
-            fprintf(stderr, "\n");
+            aiml::rt::file_print(stderr, "UnknownArgumentException: unknown flag '%s'", arg);
+            if (struct_name != nullptr && struct_name[0] != 0) { aiml::rt::file_print(stderr, " (expected fields of %s)", struct_name); }
+            aiml::rt::file_print(stderr, "\n");
             exit(1);
         }
         char* const field = &static_cast<char*>(struct_ptr)[offsets[fi]];

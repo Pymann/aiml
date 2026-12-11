@@ -43,7 +43,7 @@ static void aiml_audio_ensure_init() {
     ma_engine_config cfg = ma_engine_config_init();
     const ma_result r = ma_engine_init(&cfg, &g_audio.engine);
     if (r != MA_SUCCESS) {
-        fprintf(stderr, "[audio] ma_engine_init failed: %d\n", static_cast<int>(r));
+        aiml::rt::file_print(stderr, "[audio] ma_engine_init failed: %d\n", static_cast<int>(r));
         return;
     }
     g_audio.initialized = true;
@@ -84,7 +84,7 @@ void* aiml_audio_load(const char* path) {
                                                   MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION,
                                                   nullptr, nullptr, &s->sound);
             if (r != MA_SUCCESS) {
-                fprintf(stderr, "[audio] load('%s') failed: %d\n", path, static_cast<int>(r));
+                aiml::rt::file_print(stderr, "[audio] load('%s') failed: %d\n", path, static_cast<int>(r));
                 aiml::rt::mem_release(s);
                 ret_val = nullptr;
             } else {
@@ -111,7 +111,7 @@ void* aiml_audio_load_stream(const char* path) {
                                                   MA_SOUND_FLAG_NO_SPATIALIZATION,
                                                   nullptr, nullptr, &s->sound);
             if (r != MA_SUCCESS) {
-                fprintf(stderr, "[audio] load_stream('%s') failed: %d\n", path, static_cast<int>(r));
+                aiml::rt::file_print(stderr, "[audio] load_stream('%s') failed: %d\n", path, static_cast<int>(r));
                 aiml::rt::mem_release(s);
                 ret_val = nullptr;
             } else {
@@ -134,7 +134,7 @@ void* aiml_audio_create_group(void) {
     } else {
         const ma_result r = ma_sound_group_init(&g_audio.engine, 0, nullptr, &g->group);
         if (r != MA_SUCCESS) {
-            fprintf(stderr, "[audio] create_group failed: %d\n", static_cast<int>(r));
+            aiml::rt::file_print(stderr, "[audio] create_group failed: %d\n", static_cast<int>(r));
             aiml::rt::mem_release(g);
             ret_val = nullptr;
         } else {

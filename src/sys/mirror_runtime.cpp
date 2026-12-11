@@ -89,20 +89,20 @@ static void aiml_rpc_stall_trace(const char* tag, const char* method, int32_t wa
     char buf[4096];
     int flags = EM_LOG_C_STACK | EM_LOG_JS_STACK | EM_LOG_DEMANGLE | EM_LOG_NO_PATHS;
     emscripten_get_callstack(flags, buf, (int)sizeof(buf));
-    fprintf(stderr, "\n=== AIML RPC %s: method='%s' waited=%dms ===\n%s\n",
+    aiml::rt::file_print(stderr, "\n=== AIML RPC %s: method='%s' waited=%dms ===\n%s\n",
             tag, method != nullptr ? method : "?", waited_ms, buf);
 #else
-    fprintf(stderr, "[rpc] %s: method='%s' waited=%dms\n",
+    aiml::rt::file_print(stderr, "[rpc] %s: method='%s' waited=%dms\n",
             tag, method != nullptr ? method : "?", waited_ms);
 #endif
-    static_cast<void>(fflush(stderr));
+    static_cast<void>(aiml::rt::file_flush(stderr));
 }
 
 /* ── Debug logging (AIML_DEBUG=1 env var) ─────────────────────────────────── */
 
 static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 }  // namespace
-#define AIML_DBG(fmt, ...) do { if (g_aiml_debug != 0) fprintf(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while (false)
+#define AIML_DBG(fmt, ...) do { if (g_aiml_debug != 0) aiml::rt::file_print(stderr, "[mirror] " fmt "\n", ##__VA_ARGS__); } while (false)
 
 /* ── Crash handler (auto-installed via constructor) ──────────────────────── */
 
@@ -110,13 +110,13 @@ static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 namespace {
 static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
     char msg[256]{};
-    int32_t n = snprintf(msg, sizeof(msg),
+    int32_t n = aiml::rt::text_format(msg, sizeof(msg),
         "\n=== AIML CRASH (signal %d at addr=%p tid=%ld) ===\n",
         sig, info != nullptr ? info->si_addr : nullptr, static_cast<long>(syscall(SYS_gettid)));
     (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
     void* bt[64]{};
     int32_t cnt = backtrace(bt, 64);
-    n = snprintf(msg, sizeof(msg), "backtrace: %d frames\n", cnt);
+    n = aiml::rt::text_format(msg, sizeof(msg), "backtrace: %d frames\n", cnt);
     (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
     /* Flush stderr BEFORE backtrace_symbols_fd, so we get at least frame count
      * even if symbol resolution itself faults. */
@@ -373,8 +373,8 @@ static int32_t read_i32_le(const uint8_t* p)    { return static_cast<int32_t>(re
 static void mirror_mark_dead(AimlMirrorPeer* peer, const char* why) {
     if (peer != nullptr && !peer->dead) {
         peer->dead = true;
-        snprintf(peer->dead_reason, sizeof(peer->dead_reason), "%s", why != nullptr ? why : "connection lost");
-        fprintf(stderr, "[mirror] peer %d: %s — disconnecting\n", peer->id, peer->dead_reason);
+        aiml::rt::text_format(peer->dead_reason, sizeof(peer->dead_reason), "%s", why != nullptr ? why : "connection lost");
+        aiml::rt::file_print(stderr, "[mirror] peer %d: %s — disconnecting\n", peer->id, peer->dead_reason);
     }
 }
 
@@ -611,7 +611,7 @@ static char* encode_delta_blob(const AimlMirrorRegistered* reg, size_t* blob_len
     } else {
         const size_t len = static_cast<size_t>(read_u32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
         if (len < 12 || len - 4 > kMaxRpcFrame) {
-            fprintf(stderr, "[mirror] DELTA net_id=%d too large (%zu bytes), not sent\n", reg->net_id, len);
+            aiml::rt::file_print(stderr, "[mirror] DELTA net_id=%d too large (%zu bytes), not sent\n", reg->net_id, len);
             aiml::rt::mem_release(blob);
             ret_val = nullptr;
         } else {
@@ -747,7 +747,7 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
                         // No other case.
                     }
                     if (!accepted) {
-                        fprintf(stderr, "[mirror] DELTA rejected net_id=%d rc=%d\n", net_id, reg->last_decode_error);
+                        aiml::rt::file_print(stderr, "[mirror] DELTA rejected net_id=%d rc=%d\n", net_id, reg->last_decode_error);
                     }
                 } else if (reserved == 0) {
                     /* legacy C API raw object */
@@ -1033,7 +1033,7 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 if (errno == EINTR) { continue; }             /* signal, not loss */
                 if (errno != EAGAIN && errno != EWOULDBLOCK) {
                     char why[96]{};
-                    snprintf(why, sizeof(why), "recv failed: %s", strerror(errno));
+                    aiml::rt::text_format(why, sizeof(why), "recv failed: %s", strerror(errno));
                     mirror_mark_dead(peer, why);          /* only the message, printed immediately */
                     closed = true;
                 }
@@ -1118,11 +1118,11 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                                 const char* cert, const char* key) {
     ParsedUrl pu = mirror_parse_url(url);
     if (!pu.ok) {
-        fprintf(stderr, "[mirror] invalid url: %s\n", url != nullptr ? url : "(null)");
+        aiml::rt::file_print(stderr, "[mirror] invalid url: %s\n", url != nullptr ? url : "(null)");
         return nullptr;
     }
     if (pu.type == MirrorTransportType::MT_WSS && (cert == nullptr || *cert == 0 || key == nullptr || *key == 0)) {
-        fprintf(stderr, "[mirror] wss:// requires a cert and key — use mirror.listen_tls(url, cert, key)\n");
+        aiml::rt::file_print(stderr, "[mirror] wss:// requires a cert and key — use mirror.listen_tls(url, cert, key)\n");
         return nullptr;
     }
 
@@ -1234,7 +1234,7 @@ void* aiml_mirror_connect(const char* url) {
 void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
     ParsedUrl pu = mirror_parse_url(url);
     if (!pu.ok) {
-        fprintf(stderr, "[mirror] invalid url: %s\n", url != nullptr ? url : "(null)");
+        aiml::rt::file_print(stderr, "[mirror] invalid url: %s\n", url != nullptr ? url : "(null)");
         return nullptr;
     }
 
@@ -1297,7 +1297,7 @@ void* aiml_mirror_connect_timeout(const char* url, int32_t ms) {
             ws_client = aiml_wss_connect_to(pu.host.c_str(), pu.port, "/", ms);
         }
         if (ws_client == nullptr) {
-            fprintf(stderr, "[mirror] WS connect to %s:%d failed\n", pu.host.c_str(), pu.port);
+            aiml::rt::file_print(stderr, "[mirror] WS connect to %s:%d failed\n", pu.host.c_str(), pu.port);
             delete peer; delete s; return nullptr;
         }
         peer->transport.type   = pu.type;
@@ -1518,7 +1518,7 @@ namespace {
 static bool typed_syncable(const AimlTypeNode* nodes, int32_t n_nodes) {
     bool ret_val = true;
     if (aiml_ser_wire_syncable(nodes, n_nodes) == 0) {
-        fprintf(stderr, "[mirror] register: model has a recursive or resource field and cannot be synchronized\n");
+        aiml::rt::file_print(stderr, "[mirror] register: model has a recursive or resource field and cannot be synchronized\n");
         ret_val = false;
     }
     return ret_val;
@@ -1569,7 +1569,7 @@ void aiml_mirror_session_register_id_typed(void* session, void* obj, int64_t obj
                     existing->last_decode_error = -2;
                 }
                 if (rc != 0) {
-                    fprintf(stderr, "[mirror] initial DELTA rejected net_id=%d rc=%d\n", id, rc);
+                    aiml::rt::file_print(stderr, "[mirror] initial DELTA rejected net_id=%d rc=%d\n", id, rc);
                 }
                 aiml::rt::mem_release(existing->pending_blob);
                 existing->pending_blob     = nullptr;
@@ -1775,7 +1775,7 @@ void aiml_mirror_session_set_rpc_table(void* session, void* obj, const void* tab
         std::lock_guard<std::mutex> lk(g_rpc_obj_mu);
         auto g = g_rpc_obj_session.find(obj);
         if (g != g_rpc_obj_session.end() && g->second != s) {
-            fprintf(stderr, "[mirror] rpc: object %p is already registered in another session — rpc routing refused\n", obj);
+            aiml::rt::file_print(stderr, "[mirror] rpc: object %p is already registered in another session — rpc routing refused\n", obj);
             return;
         }
         g_rpc_obj_session[obj] = s;
@@ -1805,12 +1805,12 @@ void aiml_mirror_session_set_rpc_target(void* session, void* obj, const char* me
     if (s == nullptr || obj == nullptr || method == nullptr || target == nullptr) { return; }
     auto it = s->by_ptr.find(obj);
     if (it == s->by_ptr.end()) {
-        fprintf(stderr, "[mirror] set_rpc_target: object is not registered in this session\n");
+        aiml::rt::file_print(stderr, "[mirror] set_rpc_target: object is not registered in this session\n");
         return;
     }
     auto* const m = rpc_find_method(it->second, method);
     if (m == nullptr) {
-        fprintf(stderr, "[mirror] set_rpc_target: '%s' is not an rpc method of this object\n", method);
+        aiml::rt::file_print(stderr, "[mirror] set_rpc_target: '%s' is not an rpc method of this object\n", method);
         return;
     }
     int32_t t = -1;
@@ -1821,7 +1821,7 @@ void aiml_mirror_session_set_rpc_target(void* session, void* obj, const char* me
         // No other case.
     }
     if (t < 0) {
-        fprintf(stderr, "[mirror] set_rpc_target: unknown target '%s' (owner|server|all|others)\n", target);
+        aiml::rt::file_print(stderr, "[mirror] set_rpc_target: unknown target '%s' (owner|server|all|others)\n", target);
         return;
     }
     m->target = t;
@@ -1875,7 +1875,7 @@ static bool rpc_enqueue(AimlMirrorSession* s, AimlMirrorPeer* from, AimlRpcEvent
     const size_t b = rpc_ev_bytes(ev);
     bool ret_val{};
     if (cnt + 1 > kMaxQueuedPerPeer || byt + b > kMaxQueuedBytesPerPeer) {
-        fprintf(stderr, "[mirror] rpc queue overload from peer %d (%zu events, %zu bytes)\n",
+        aiml::rt::file_print(stderr, "[mirror] rpc queue overload from peer %d (%zu events, %zu bytes)\n",
                 ev->peer_id, cnt, byt);
         mirror_mark_dead(from, "rpc queue overload");
         aiml_free_rpc_event(ev);
@@ -1976,15 +1976,15 @@ static int32_t mirror_send_rpc_any(AimlMirrorSession* s, int32_t target, uint8_t
     if (s == nullptr || method == nullptr) { return 0; }
     const size_t mlen = aiml::rt::str_length(method);
     if (mlen == 0 || mlen > 255) {   /* spec/44_5 §10: refuse instead of truncating */
-        fprintf(stderr, "[mirror] send_rpc: method name length %zu not in 1..255 — not sent\n", mlen);
+        aiml::rt::file_print(stderr, "[mirror] send_rpc: method name length %zu not in 1..255 — not sent\n", mlen);
         return 0;
     }
     if (target < 0) {
-        fprintf(stderr, "[mirror] send_rpc: negative target %d — not sent\n", target);
+        aiml::rt::file_print(stderr, "[mirror] send_rpc: negative target %d — not sent\n", target);
         return 0;
     }
     if (blob_len > kMaxRpcFrame) {
-        fprintf(stderr, "[mirror] send_rpc: payload %u bytes over the 8 MiB frame limit — not sent\n", blob_len);
+        aiml::rt::file_print(stderr, "[mirror] send_rpc: payload %u bytes over the 8 MiB frame limit — not sent\n", blob_len);
         return 0;
     }
     std::vector<uint8_t> v2;
@@ -2046,7 +2046,7 @@ static void rpc_execute(const AimlMirrorRegistered* reg, AimlMirrorRegistered::R
         m->thunk(reg->obj_ptr, args);
     }
     else {
-        fprintf(stderr, "[mirror] object call '%s': undecodable arguments — not executed\n", m->name.c_str());
+        aiml::rt::file_print(stderr, "[mirror] object call '%s': undecodable arguments — not executed\n", m->name.c_str());
     }
     aiml_ser_free_decoded(args, m->nodes, m->n_nodes);
     aiml::rt::mem_release(args);
@@ -2058,7 +2058,7 @@ static void rpc_receive_object_call(AimlMirrorSession* s, const AimlMirrorPeer* 
     std::string method(f.method, f.method_len);
     AimlMirrorRegistered::RpcMethod* const m = (it != s->by_net_id.end()) ? rpc_find_method(it->second, method.c_str()) : nullptr;
     if (m == nullptr || f.arg_kind != 1) {
-        fprintf(stderr, "[mirror] object call '%s' on object %d: not a registered rpc method — dropped\n",
+        aiml::rt::file_print(stderr, "[mirror] object call '%s' on object %d: not a registered rpc method — dropped\n",
                 method.c_str(), net_id);
     } else {
         AimlMirrorRegistered* const reg = it->second;
@@ -2205,7 +2205,7 @@ int32_t aiml_mirror_session_take_response(void* session, int64_t id, const char*
         rc = 1;
     }
     else {
-        fprintf(stderr, "[mirror] take_response id=%lld: response '%s' is not the expected '%s' payload\n",
+        aiml::rt::file_print(stderr, "[mirror] take_response id=%lld: response '%s' is not the expected '%s' payload\n",
                 static_cast<long long>(id), ev->method != nullptr ? ev->method : "?", expect_method != nullptr ? expect_method : "");
     }
     aiml_free_rpc_event(ev);
@@ -2333,7 +2333,7 @@ int32_t aiml_mirror_session_send_and_await(
         time_sleep_ms(tick_ms);
     }
     if (peer == nullptr || peer->rpc_version < 3) {
-        fprintf(stderr, "[mirror] send_and_await '%s': peer does not support RPC v3 request/response\n", method);
+        aiml::rt::file_print(stderr, "[mirror] send_and_await '%s': peer does not support RPC v3 request/response\n", method);
         g_rt_rpc_phase = prev_phase;
         return 0;
     }
@@ -2362,7 +2362,7 @@ int32_t aiml_mirror_session_send_and_await(
                 ok = 1;
             }
             else {
-                fprintf(stderr, "[mirror] send_and_await '%s': response is not the expected '%s' payload\n",
+                aiml::rt::file_print(stderr, "[mirror] send_and_await '%s': response is not the expected '%s' payload\n",
                         method, expect_method != nullptr ? expect_method : "");
             }
             aiml_free_rpc_event(ev);

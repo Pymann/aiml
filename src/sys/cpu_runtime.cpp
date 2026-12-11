@@ -49,19 +49,19 @@ int32_t read_physical(int32_t logical) {
         char path[160]{};
         intptr_t pkg = 0;
         intptr_t core = -1;
-        snprintf(path, sizeof(path),
+        aiml::rt::text_format(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
-        FILE* f = fopen(path, "r");
+        FILE* f = aiml::rt::file_open(path, "r");
         if (f == nullptr) { continue; }                      // CPU does not exist (or no sysfs)
-        if (fscanf(f, "%ld", &core) != 1) { core = -1; }
-        static_cast<void>(fclose(f));
+        if (aiml::rt::file_scan(f, "%ld", &core) != 1) { core = -1; }
+        static_cast<void>(aiml::rt::file_close(f));
         if (core < 0) { continue; }
-        snprintf(path, sizeof(path),
+        aiml::rt::text_format(path, sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
-        f = fopen(path, "r");
+        f = aiml::rt::file_open(path, "r");
         if (f != nullptr) {
-            if (fscanf(f, "%ld", &pkg) != 1) { pkg = 0; }
-            static_cast<void>(fclose(f));
+            if (aiml::rt::file_scan(f, "%ld", &pkg) != 1) { pkg = 0; }
+            static_cast<void>(aiml::rt::file_close(f));
         }
         cores.insert({pkg, core});
     }
@@ -78,11 +78,11 @@ int32_t read_physical(int32_t logical) {
 // Return: whole threads, rounded down, min 1; without a quota → logical.
 int32_t read_quota(int32_t logical) {
 #ifdef __linux__
-    if (FILE* const f = fopen("/sys/fs/cgroup/cpu.max", "r"); f != nullptr) {
+    if (FILE* const f = aiml::rt::file_open("/sys/fs/cgroup/cpu.max", "r"); f != nullptr) {
         char quota[64] = {0};
         intptr_t period = 0;
-        const int32_t got = fscanf(f, "%63s %ld", quota, &period);
-        static_cast<void>(fclose(f));
+        const int32_t got = aiml::rt::file_scan(f, "%63s %ld", quota, &period);
+        static_cast<void>(aiml::rt::file_close(f));
         if (got == 2 && period > 0 && aiml::rt::str_compare(quota, "max") != 0) {
             const intptr_t q = strtol(quota, nullptr, 10);
             if (q > 0) {
@@ -94,13 +94,13 @@ int32_t read_quota(int32_t logical) {
     }
     intptr_t v1_quota = -1;
     intptr_t v1_period = 0;
-    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r"); f != nullptr) {
-        if (fscanf(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
-        static_cast<void>(fclose(f));
+    if (FILE* const f = aiml::rt::file_open("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "r"); f != nullptr) {
+        if (aiml::rt::file_scan(f, "%ld", &v1_quota) != 1) { v1_quota = -1; }
+        static_cast<void>(aiml::rt::file_close(f));
     }
-    if (FILE* const f = fopen("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r"); f != nullptr) {
-        if (fscanf(f, "%ld", &v1_period) != 1) { v1_period = 0; }
-        static_cast<void>(fclose(f));
+    if (FILE* const f = aiml::rt::file_open("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "r"); f != nullptr) {
+        if (aiml::rt::file_scan(f, "%ld", &v1_period) != 1) { v1_period = 0; }
+        static_cast<void>(aiml::rt::file_close(f));
     }
     if (v1_quota > 0 && v1_period > 0) {
         const int32_t n = at_least_one(v1_quota / v1_period);
