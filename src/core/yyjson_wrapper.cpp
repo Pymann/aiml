@@ -534,7 +534,7 @@ static yyjson_val* jr_get(const aiml_jr_t* r, const char* key) {
 // Number conversions with type check: `where` names the value for the error.
 static bool jr_absent(const yyjson_val* v) { return v == nullptr || yyjson_is_null(v); }
 
-static int64_t jr_as_i64(yyjson_val* v, int64_t def, const std::string& where) {
+static int64_t jr_as_i64(const yyjson_val* v, int64_t def, const std::string& where) {
     int64_t ret_val{};
     if (jr_absent(v)) {
         ret_val = def;
@@ -557,7 +557,7 @@ static int64_t jr_as_i64(yyjson_val* v, int64_t def, const std::string& where) {
     return ret_val;
 }
 
-static float64_t jr_as_f64(yyjson_val* v, float64_t def, const std::string& where) {
+static float64_t jr_as_f64(const yyjson_val* v, float64_t def, const std::string& where) {
     float64_t ret_val{};
     if (jr_absent(v)) {
         ret_val = def;
@@ -572,7 +572,7 @@ static float64_t jr_as_f64(yyjson_val* v, float64_t def, const std::string& wher
     return ret_val;
 }
 
-static int32_t jr_as_bool(yyjson_val* v, int32_t def, const std::string& where) {
+static int32_t jr_as_bool(const yyjson_val* v, int32_t def, const std::string& where) {
     int32_t ret_val{};
     if (jr_absent(v)) {
         ret_val = def;
@@ -587,7 +587,7 @@ static int32_t jr_as_bool(yyjson_val* v, int32_t def, const std::string& where) 
     return ret_val;
 }
 
-static char* jr_as_str(yyjson_val* v, const char* def, const std::string& where) {
+static char* jr_as_str(const yyjson_val* v, const char* def, const std::string& where) {
     char* ret_val{};
     if (jr_absent(v)) {
         ret_val = aiml_str_dup(def != nullptr ? def : "");

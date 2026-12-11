@@ -519,7 +519,7 @@ static int32_t ws_read_n(AimlWs* ws, void* buf, int32_t n) {
             if (e == SSL_ERROR_SYSCALL && aiml::rt::last_error() == EINTR) { continue; }
             if (e == SSL_ERROR_ZERO_RETURN) { ws_err(ws, "peer closed (TLS)", 0); }
             else if (e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE) { ws_err(ws, "TLS read timed out", 0); }
-            else if (e == SSL_ERROR_SYSCALL && aiml::rt::last_error()) { ws_err(ws, "TLS read failed", aiml::rt::last_error()); }
+            else if (e == SSL_ERROR_SYSCALL && aiml::rt::last_error() != 0) { ws_err(ws, "TLS read failed", aiml::rt::last_error()); }
             else { ws_err(ws, "TLS read failed", 0); }
             return -1;
         }

@@ -218,7 +218,6 @@ static std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
              return std::make_unique<BinaryExpr>(op, nodeToExpr(argsNode[0]), nodeToExpr(argsNode[1]));
         }
         if (argsNode.IsSequence() && argsNode.size() > 2 && isKnownBinaryOperator(op)) {
-            const size_t line = node.Mark().line + 1;
             if (isVariadicFoldBinaryOperator(op)) {
                 auto acc = std::make_unique<BinaryExpr>(op, nodeToExpr(argsNode[0]), nodeToExpr(argsNode[1]));
                 for (size_t i = 2; i < argsNode.size(); ++i) {

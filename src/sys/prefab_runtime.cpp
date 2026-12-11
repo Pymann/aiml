@@ -4276,7 +4276,7 @@ static void scene_forget_instance(const AimlPrefabInstance* inst) {
 }  // namespace
 
 void aiml_prefab_destroy(void* p) {
-    AimlPrefabInstance* inst = static_cast<AimlPrefabInstance*>(p);
+    AimlPrefabInstance* const inst = static_cast<AimlPrefabInstance*>(p);
     if (inst == nullptr || g_scene == nullptr) { return; }
 
     scene_forget_instance(inst);

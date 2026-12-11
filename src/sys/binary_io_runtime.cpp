@@ -126,8 +126,9 @@ extern "C" char* aiml_io_read_cstring(void* f) {
     if (f == nullptr) { return aiml::rt::str_duplicate(""); }
     char buf[4096]{};
     int32_t len = 0;
-    int32_t c{};
-    while (len < static_cast<int>(sizeof(buf)) - 1 && (c = aiml::rt::file_get_char(static_cast<FILE*>(f))) != EOF && c != '\0') {
+    while (len < static_cast<int>(sizeof(buf)) - 1) {
+        const int32_t c = aiml::rt::file_get_char(static_cast<FILE*>(f));
+        if (c == EOF || c == '\0') { break; }
         buf[len] = static_cast<char>(c); ++len;
     }
     buf[len] = '\0';

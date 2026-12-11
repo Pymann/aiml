@@ -275,8 +275,8 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') { line.pop_back(); }
-            size_t pos = 0;
-            while ((pos = line.find("new:", pos)) != std::string::npos) {
+            size_t pos = line.find("new:");
+            while (pos != std::string::npos) {
                 size_t i = pos + 4;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
@@ -290,7 +290,7 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
                 const size_t lastDot = name.rfind('.');
                 if (lastDot != std::string::npos) { name = name.substr(lastDot + 1); }
                 if (!name.empty()) { out.insert(name); }
-                pos += 4;
+                pos = line.find("new:", pos + 4);
             }
         }
         ret_val = std::move(out);
