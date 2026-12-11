@@ -271,10 +271,11 @@ extern "C" int32_t aiml_tls_connect(void* sock, const char* host, int32_t port) 
 
     // Attach the socket, send SNI and require the certificate to match the host.
     // If any of these fails the connection would be unverified: give up.
-    if (SSL_set_fd(ssl, fd) != 1 ||
-        SSL_set_tlsext_host_name(ssl, host) != 1 ||
-        SSL_set1_host(ssl, host) != 1 ||
-        SSL_connect(ssl) != 1) {
+    bool connected = SSL_set_fd(ssl, fd) == 1;
+    if (connected) { connected = SSL_set_tlsext_host_name(ssl, host) == 1; }
+    if (connected) { connected = SSL_set1_host(ssl, host) == 1; }
+    if (connected) { connected = SSL_connect(ssl) == 1; }
+    if (!connected) {
         SSL_free(ssl);
         return -1;
     }
@@ -320,7 +321,9 @@ extern "C" void* aiml_tls_accept(void* sock) {
     SSL* const ssl = SSL_new(srv->ctx);
     if (ssl == nullptr) { static_cast<void>(::close(client_fd)); return nullptr; }
 
-    if (SSL_set_fd(ssl, client_fd) != 1 || SSL_accept(ssl) != 1) {
+    bool accepted = SSL_set_fd(ssl, client_fd) == 1;
+    if (accepted) { accepted = SSL_accept(ssl) == 1; }
+    if (!accepted) {
         SSL_free(ssl);
         static_cast<void>(::close(client_fd));
         return nullptr;

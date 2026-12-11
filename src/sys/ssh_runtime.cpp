@@ -137,12 +137,18 @@ void relay_command(ssh_channel chan, const char* cmd) {
         int32_t in_p[2]{};
         int32_t out_p[2]{};
         int32_t err_p[2]{};
-        if (pipe(in_p) == 0 && pipe(out_p) == 0 && pipe(err_p) == 0) {
+        bool piped = pipe(in_p) == 0;
+        if (piped) { piped = pipe(out_p) == 0; }
+        if (piped) { piped = pipe(err_p) == 0; }
+        if (piped) {
 
             const pid_t pid = fork();
             if (!(pid < 0)) {
                 if (pid == 0) {
-                    if (dup2(in_p[0], 0) < 0 || dup2(out_p[1], 1) < 0 || dup2(err_p[1], 2) < 0) { _exit(127); }
+                    bool redirected = dup2(in_p[0], 0) >= 0;
+                    if (redirected) { redirected = dup2(out_p[1], 1) >= 0; }
+                    if (redirected) { redirected = dup2(err_p[1], 2) >= 0; }
+                    if (!redirected) { _exit(127); }
                     static_cast<void>(close(in_p[0])); static_cast<void>(close(in_p[1]));
                     static_cast<void>(close(out_p[0])); static_cast<void>(close(out_p[1]));
                     static_cast<void>(close(err_p[0])); static_cast<void>(close(err_p[1]));
@@ -360,12 +366,14 @@ extern "C" void* aiml_ssh_connect(const char* host, int32_t port,
     if (tmo < 1) { tmo = 1; }
     // A rejected option (a host or user libssh cannot parse) must not leave a
     // default in place: the session would connect somewhere else, or as someone else.
-    const bool options_ok = ssh_options_set(sess->s, SSH_OPTIONS_HOST, host) == SSH_OK &&
-                            ssh_options_set(sess->s, SSH_OPTIONS_PORT, &p) == SSH_OK &&
-                            ssh_options_set(sess->s, SSH_OPTIONS_USER, user) == SSH_OK &&
-                            ssh_options_set(sess->s, SSH_OPTIONS_TIMEOUT, &tmo) == SSH_OK;
+    // Each step runs only while the ones before it succeeded.
+    bool connected = ssh_options_set(sess->s, SSH_OPTIONS_HOST, host) == SSH_OK;
+    if (connected) { connected = ssh_options_set(sess->s, SSH_OPTIONS_PORT, &p) == SSH_OK; }
+    if (connected) { connected = ssh_options_set(sess->s, SSH_OPTIONS_USER, user) == SSH_OK; }
+    if (connected) { connected = ssh_options_set(sess->s, SSH_OPTIONS_TIMEOUT, &tmo) == SSH_OK; }
 
-    if (!options_ok || ssh_connect(sess->s) != SSH_OK) {
+    if (connected) { connected = ssh_connect(sess->s) == SSH_OK; }
+    if (!connected) {
         note_err(sess);
         aiml::rt::err_print("[ssh] connect %s:%d failed: %s\n", host, p, sess->err.c_str());
         ssh_free(sess->s);
@@ -546,9 +554,10 @@ extern "C" void* aiml_ssh_test_listen(int32_t port, const char* user, const char
      * that could be left behind.  The bind takes over ownership. */
     const char* const addr = "127.0.0.1";
     int32_t p = port;
-    if ((ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr) != SSH_OK) ||
-        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p) != SSH_OK) ||
-        (ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) != SSH_OK)) {
+    bool configured = ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDADDR, addr) == SSH_OK;
+    if (configured) { configured = ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_BINDPORT, &p) == SSH_OK; }
+    if (configured) { configured = ssh_bind_options_set(srv->b, SSH_BIND_OPTIONS_IMPORT_KEY, host_key) == SSH_OK; }
+    if (!configured) {
         ssh_key_free(host_key);
         ssh_bind_free(srv->b); delete srv; return nullptr;
     }

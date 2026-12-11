@@ -1147,7 +1147,9 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 a6.sin6_family = AF_INET6;
                 a6.sin6_addr   = in6addr_any;
                 a6.sin6_port   = htons(static_cast<uint16_t>(pu.port));
-                if (bind(srv, reinterpret_cast<struct sockaddr*>(&a6), sizeof(a6)) < 0 || listen(srv, 16) < 0) {
+                bool listening = bind(srv, reinterpret_cast<struct sockaddr*>(&a6), sizeof(a6)) >= 0;
+                if (listening) { listening = listen(srv, 16) >= 0; }
+                if (!listening) {
                     static_cast<void>(close(srv)); srv = -1;   /* no IPv6 here → IPv4 candidate below */
                 }
             }
@@ -1167,7 +1169,9 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 if (cand < 0) { continue; }
                 int32_t opt = 1;
                 static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)));
-                if (bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && listen(cand, 16) == 0) { srv = cand; }
+                bool listening = bind(cand, ai->ai_addr, ai->ai_addrlen) == 0;
+                if (listening) { listening = listen(cand, 16) == 0; }
+                if (listening) { srv = cand; }
                 else { static_cast<void>(close(cand)); }
             }
             freeaddrinfo(res);
@@ -2197,10 +2201,13 @@ int32_t aiml_mirror_session_take_response(void* session, int64_t id, const char*
     if (ev == nullptr) { return 0; }
     s->outstanding.erase(rid);
     int32_t rc = -1;
-    if (ev->method != nullptr && (expect_method == nullptr || *expect_method == 0 || aiml::rt::str_compare(ev->method, expect_method) == 0)
-        && ev->arg_kind == 1 && ev->arg_blob != nullptr
-        && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
-                                    out, static_cast<size_t>(out_size), nodes, n_nodes, 1) == 0) {
+    bool decoded = ev->method != nullptr && (expect_method == nullptr || *expect_method == 0 || aiml::rt::str_compare(ev->method, expect_method) == 0)
+        && ev->arg_kind == 1 && ev->arg_blob != nullptr;
+    if (decoded) {
+        decoded = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
+                                           out, static_cast<size_t>(out_size), nodes, n_nodes, 1) == 0;
+    }
+    if (decoded) {
         rc = 1;
     }
     else {
@@ -2354,10 +2361,13 @@ int32_t aiml_mirror_session_send_and_await(
         if (ev != nullptr) {
             s->outstanding.erase(rid);
             int32_t ok = 0;
-            if (ev->method != nullptr && (expect_method == nullptr || aiml::rt::str_compare(ev->method, expect_method) == 0)
-                && ev->arg_kind == 1 && ev->arg_blob != nullptr
-                && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
-                                            out_obj, static_cast<size_t>(out_size), out_nodes, out_n_nodes, 1) == 0) {
+            bool decoded = ev->method != nullptr && (expect_method == nullptr || aiml::rt::str_compare(ev->method, expect_method) == 0)
+                && ev->arg_kind == 1 && ev->arg_blob != nullptr;
+            if (decoded) {
+                decoded = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
+                                                   out_obj, static_cast<size_t>(out_size), out_nodes, out_n_nodes, 1) == 0;
+            }
+            if (decoded) {
                 ok = 1;
             }
             else {

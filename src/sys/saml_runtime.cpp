@@ -160,7 +160,9 @@ std::string attr(xmlNodePtr n, const char* name) {
 }
 
 bool has_attr(xmlNodePtr n, const char* name) {
-    return n != nullptr && xmlHasNsProp(n, reinterpret_cast<const xmlChar*>(name), nullptr) != nullptr;
+    bool present = false;
+    if (n != nullptr) { present = xmlHasNsProp(n, reinterpret_cast<const xmlChar*>(name), nullptr) != nullptr; }
+    return present;
 }
 
 // Text of an element: ALL text children concatenated (comments are rejected
@@ -228,7 +230,9 @@ long long parse_time(const std::string& s) {
     int32_t h{};
     int32_t m{};
     int32_t sec{};
-    if (s.size() < 19 || aiml::rt::text_scan(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) != 6) {
+    bool parsed = s.size() >= 19;
+    if (parsed) { parsed = aiml::rt::text_scan(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &Y, &M, &D, &h, &m, &sec) == 6; }
+    if (!parsed) {
         return -1;
     }
     struct tm t;
@@ -360,12 +364,16 @@ std::string verify_enveloped(xmlDocPtr doc, xmlNodePtr signed_el, xmlNodePtr sig
                                  xmlSecTransformInclC14NId, xmlSecTransformSha256Id,
                                  xmlSecTransformSha384Id, xmlSecTransformSha512Id };
     bool transforms_ok = true;
-    for (auto t : refT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableReferenceTransform(ctx, t) == 0); }
+    for (auto t : refT) {
+        if (transforms_ok) { transforms_ok = xmlSecDSigCtxEnableReferenceTransform(ctx, t) == 0; }
+    }
     xmlSecTransformId sigT[] = { xmlSecTransformExclC14NId, xmlSecTransformInclC14NId,
                                  xmlSecTransformRsaSha256Id, xmlSecTransformRsaSha384Id,
                                  xmlSecTransformRsaSha512Id, xmlSecTransformEcdsaSha256Id,
                                  xmlSecTransformEcdsaSha384Id, xmlSecTransformEcdsaSha512Id };
-    for (auto t : sigT) { transforms_ok = transforms_ok && (xmlSecDSigCtxEnableSignatureTransform(ctx, t) == 0); }
+    for (auto t : sigT) {
+        if (transforms_ok) { transforms_ok = xmlSecDSigCtxEnableSignatureTransform(ctx, t) == 0; }
+    }
 
     std::string why;
     if (!transforms_ok) {
@@ -498,11 +506,15 @@ extern "C" void* aiml_saml_verify_response(const char* saml_response_b64, const 
     if (attr(code, "Value") != "urn:oasis:names:tc:SAML:2.0:status:Success") {
         return fail("IdP status is not Success");
     }
-    if (has_attr(resp, "Destination") && attr(resp, "Destination") != acs) {
+    bool wrong_destination = false;
+    if (has_attr(resp, "Destination")) { wrong_destination = attr(resp, "Destination") != acs; }
+    if (wrong_destination) {
         return fail("Destination does not match the ACS URL");
     }
     std::string respIRT = attr(resp, "InResponseTo");
-    if (!want_req.empty() && has_attr(resp, "InResponseTo") && respIRT != want_req) {
+    bool wrong_request = false;
+    if (!want_req.empty()) { wrong_request = has_attr(resp, "InResponseTo") && respIRT != want_req; }
+    if (wrong_request) {
         return fail("InResponseTo does not match the request");
     }
 

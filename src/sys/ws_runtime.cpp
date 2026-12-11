@@ -795,7 +795,9 @@ static void ws_pump(const AimlWs* srv, WsPending* p) {
         ws_render_peer_ip(reinterpret_cast<const struct sockaddr*>(&addr), c->ip, sizeof(c->ip));
         if (srv->ctx != nullptr) {
             c->ssl = SSL_new(srv->ctx);
-            if (c->ssl == nullptr || SSL_set_fd(c->ssl, cfd) != 1) {
+            bool attached = c->ssl != nullptr;
+            if (attached) { attached = SSL_set_fd(c->ssl, cfd) == 1; }
+            if (!attached) {
                 if (c->ssl != nullptr) { SSL_free(c->ssl); }
                 static_cast<void>(::close(cfd)); delete c; continue;
             }
@@ -942,7 +944,9 @@ static char* ws_recv_frame_raw(AimlWs* ws, uint8_t* out_opcode, size_t* out_len)
     char* const payload = static_cast<char*>(aiml::rt::mem_alloc(plen + 1));
     if (payload == nullptr) { return nullptr; }
 
-    if (plen > 0 && ws_read_n(ws, payload, static_cast<int>(plen)) < 0) {
+    bool read_failed = false;
+    if (plen > 0) { read_failed = ws_read_n(ws, payload, static_cast<int>(plen)) < 0; }
+    if (read_failed) {
         aiml::rt::mem_release(payload); return nullptr;
     }
 
@@ -1071,7 +1075,9 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
             a6.sin6_port   = htons(static_cast<uint16_t>(port));
-            if (bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) == 0 && listen(fd, 128) == 0) {
+            bool listening = bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) == 0;
+            if (listening) { listening = listen(fd, 128) == 0; }
+            if (listening) {
                 return fd;
             }
             static_cast<void>(::close(fd));
@@ -1093,7 +1099,9 @@ static int32_t tcp_server_fd(const char* host, int32_t port) {
         if (sfd < 0) { continue; }
         int32_t yes = 1;
         static_cast<void>(setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
-        if (bind(sfd, ai->ai_addr, ai->ai_addrlen) == 0 && listen(sfd, 128) == 0) { fd = sfd; }
+        bool listening = bind(sfd, ai->ai_addr, ai->ai_addrlen) == 0;
+        if (listening) { listening = listen(sfd, 128) == 0; }
+        if (listening) { fd = sfd; }
         else { static_cast<void>(::close(sfd)); }
     }
     freeaddrinfo(res);
@@ -1157,7 +1165,9 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     static_cast<void>(SSL_CTX_set_default_verify_paths(ctx));
     // Optional private/self-signed CA bundle (e.g. a dev or internal CA).
     const char* const wss_ca = getenv("AIML_WSS_CA");
-    if (wss_ca != nullptr && *wss_ca != 0 && SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr) != 1) {
+    bool ca_failed = false;
+    if (wss_ca != nullptr && *wss_ca != 0) { ca_failed = SSL_CTX_load_verify_locations(ctx, wss_ca, nullptr) != 1; }
+    if (ca_failed) {
         aiml::rt::err_print("[wss] cannot load the CA bundle %s (AIML_WSS_CA)\n", wss_ca);
         SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
@@ -1175,7 +1185,8 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
     if (ssl == nullptr) {
         SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
-    bool ready = SSL_set_fd(ssl, fd) == 1 && SSL_set_tlsext_host_name(ssl, host) == 1;
+    bool ready = SSL_set_fd(ssl, fd) == 1;
+    if (ready) { ready = SSL_set_tlsext_host_name(ssl, host) == 1; }
     // Enforce hostname match against the cert (SAN/CN) under SSL_VERIFY_PEER.
     // A failed SSL_set1_host would leave the name unchecked: give up instead.
     if (ready && !insecure) {
@@ -1183,7 +1194,8 @@ extern "C" void* aiml_wss_connect_to(const char* host, int32_t port, const char*
         ready = SSL_set1_host(ssl, host) == 1;
     }
 
-    if (!ready || SSL_connect(ssl) != 1) {
+    if (ready) { ready = SSL_connect(ssl) == 1; }
+    if (!ready) {
         SSL_free(ssl); SSL_CTX_free(ctx); static_cast<void>(::close(fd)); return nullptr;
     }
     // ctx is no longer needed after connect; free it to save memory
@@ -1218,8 +1230,9 @@ extern "C" void* aiml_wss_server(const char* host, int32_t port,
     aiml_tls_harden_server_ctx(ctx);
     // Fail loudly if the cert/key cannot be loaded — otherwise the listener
     // would come up with no usable certificate and every handshake would fail.
-    if (SSL_CTX_use_certificate_chain_file(ctx, cert) <= 0 ||
-        SSL_CTX_use_PrivateKey_file(ctx, key, SSL_FILETYPE_PEM) <= 0) {
+    bool loaded = SSL_CTX_use_certificate_chain_file(ctx, cert) > 0;
+    if (loaded) { loaded = SSL_CTX_use_PrivateKey_file(ctx, key, SSL_FILETYPE_PEM) > 0; }
+    if (!loaded) {
         SSL_CTX_free(ctx); return nullptr;
     }
 

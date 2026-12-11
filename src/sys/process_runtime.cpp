@@ -217,7 +217,9 @@ bool attached_status(ProcessHandle* h) {   // status file present → finished
 }
 
 bool pid_alive(pid_t pid) {
-    return pid > 0 && (kill(pid, 0) == 0 || aiml::rt::last_error() == EPERM);
+    bool alive = false;
+    if (pid > 0) { alive = kill(pid, 0) == 0 || aiml::rt::last_error() == EPERM; }
+    return alive;
 }
 
 void enforce_timeout(ProcessHandle* h) {

@@ -145,7 +145,9 @@ static inline bool header_readable(const char* s) {
 }  // namespace
 
 extern "C" void aiml_str_incref(char* s) {
-    if (s == nullptr || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return; }
+    bool readable = s != nullptr && reinterpret_cast<uintptr_t>(s) >= sizeof(AimlStrHeader);
+    if (readable) { readable = header_readable(s); }
+    if (!readable) { return; }
     AimlStrHeader* const hdr = reinterpret_cast<AimlStrHeader*>((&static_cast<char*>(s)[-static_cast<std::ptrdiff_t>(sizeof(AimlStrHeader))]));
     if (hdr->magic != AIML_STR_MAGIC) { return; }
     if (hdr->refcount == AIML_STR_IMMORTAL) { return; }   // immortal "" default — never counted
@@ -153,7 +155,9 @@ extern "C" void aiml_str_incref(char* s) {
 }
 
 extern "C" void aiml_str_decref(char* s) {
-    if (s == nullptr || reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader) || !header_readable(s)) { return; }
+    bool readable = s != nullptr && reinterpret_cast<uintptr_t>(s) >= sizeof(AimlStrHeader);
+    if (readable) { readable = header_readable(s); }
+    if (!readable) { return; }
     AimlStrHeader* const hdr = reinterpret_cast<AimlStrHeader*>((&static_cast<char*>(s)[-static_cast<std::ptrdiff_t>(sizeof(AimlStrHeader))]));
     if (hdr->magic != AIML_STR_MAGIC) { return; }
     if (hdr->refcount == AIML_STR_IMMORTAL) { return; }   // immortal "" default — never freed
@@ -202,7 +206,9 @@ extern "C" void aiml_str_assign_move(char** dst, char* next) {
 namespace {
 static inline bool str_is_managed(const char* s) {
     bool ret_val = false;
-    if (s != nullptr && !(reinterpret_cast<uintptr_t>(s) < sizeof(AimlStrHeader)) && header_readable(s)) {
+    bool readable = s != nullptr && reinterpret_cast<uintptr_t>(s) >= sizeof(AimlStrHeader);
+    if (readable) { readable = header_readable(s); }
+    if (readable) {
         const AimlStrHeader* const hdr = reinterpret_cast<const AimlStrHeader*>((&s[-static_cast<std::ptrdiff_t>(sizeof(AimlStrHeader))]));
         ret_val = hdr->magic == AIML_STR_MAGIC;
     }
@@ -330,8 +336,10 @@ extern "C" void aiml_list_free(void* list_ptr, int32_t elemKind,
     } else {
         // No other case.
     }
-    if (lst->data != nullptr && aiml_trace_fre()) {
-        aiml::rt::err_print("[FRE] %-10s h=%p rc=%d  (elemKind=%d size=%d)\n", "LDATA", lst->data, elemKind, elemKind, lst->size);
+    if (lst->data != nullptr) {
+        if (aiml_trace_fre()) {
+            aiml::rt::err_print("[FRE] %-10s h=%p rc=%d  (elemKind=%d size=%d)\n", "LDATA", lst->data, elemKind, elemKind, lst->size);
+        }
     }
     aiml::rt::mem_release(lst->data);
     lst->data = nullptr;

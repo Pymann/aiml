@@ -131,7 +131,9 @@ public:
             pos_ = len_ - z_.avail_in;
             if (rc == Z_STREAM_END) {
                 // another gzip member may follow (concatenated gzip)
-                if (pos_ < len_ || refill()) {
+                bool more = pos_ < len_;
+                if (!more) { more = refill(); }
+                if (more) {
                     if (inflateReset(&z_) != Z_OK) { return -1; }
                 }
                 else { done_ = true; }
@@ -276,7 +278,11 @@ int32_t open_parent(int32_t root, const std::vector<std::string>& parts) {
     int32_t fd = dup(root);
     for (size_t i = 0; fd >= 0 && i + 1 < parts.size(); ++i) {
         int32_t next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (next < 0 && aiml::rt::last_error() == ENOENT && mkdirat(fd, parts[i].c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) == 0) {
+        bool created = false;
+        if (next < 0 && aiml::rt::last_error() == ENOENT) {
+            created = mkdirat(fd, parts[i].c_str(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)) == 0;
+        }
+        if (created) {
             next = openat(fd, parts[i].c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         }
         static_cast<void>(close(fd));
@@ -558,7 +564,9 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
         if (name.rfind("#1/", 0) == 0) {                      // BSD: the name opens the data
             const size_t n = static_cast<size_t>(aiml::rt::text_to_ulong_long(&name.c_str()[3], nullptr, 10));
             std::string real(n, '\0');
-            if (n > body || !in.read_full(reinterpret_cast<unsigned char*>(&real[0]), n)) { rc = kCorrupt; break; }
+            bool name_read = n <= body;
+            if (name_read) { name_read = in.read_full(reinterpret_cast<unsigned char*>(&real[0]), n); }
+            if (!name_read) { rc = kCorrupt; break; }
             body -= n;
             name = text(reinterpret_cast<const unsigned char*>(real.data()), n);
         } else if (name == "//") {                            // GNU long-name table

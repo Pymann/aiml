@@ -210,7 +210,9 @@ extern "C" AimlBinBuffer* aiml_io_read_at(void* f, int64_t offset, int32_t n) {
         FILE* const fp = static_cast<FILE*>(f);
         const int64_t saved = static_cast<int64_t>(aiml::rt::file_tell(fp));
         // No position to return to, or no seek to the offset: an empty buffer, the cursor stays.
-        if ((saved >= 0) && (aiml::rt::file_seek(fp, static_cast<long>(offset), SEEK_SET) == 0)) {
+        bool positioned = false;
+        if (saved >= 0) { positioned = aiml::rt::file_seek(fp, static_cast<long>(offset), SEEK_SET) == 0; }
+        if (positioned) {
             const size_t got = aiml::rt::file_read(b->data, 1, static_cast<size_t>(n), fp);
             if (aiml::rt::file_seek(fp, static_cast<long>(saved), SEEK_SET) != 0) {
                 aiml::rt::err_print("[io] read_at: the file position could not be restored\n");

@@ -208,7 +208,9 @@ extern "C" int32_t aiml_os_input_available(void) { return ensure_display() ? 1 :
 /* spec/44_0 §8.5: `s` typed through the X server, Unicode included.  Returns the number of
  * characters sent (a character no keycode could be made for is left out and reported). */
 extern "C" int32_t aiml_os_text(const char* s) {
-    if (s == nullptr || !ensure_display()) { return 0; }
+    bool ready = s != nullptr;
+    if (ready) { ready = ensure_display(); }
+    if (!ready) { return 0; }
     const KeyCode shiftKc = XKeysymToKeycode(g_dpy, XK_Shift_L);
     int32_t sent = 0;
     for (uint32_t cp : code_points(s)) {

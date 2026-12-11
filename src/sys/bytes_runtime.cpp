@@ -224,9 +224,15 @@ void* aiml_bytes_read_file(const char* path) {
     if (f == nullptr) { return make_hdr(nullptr, 0); }
     if (aiml::rt::file_seek(f, 0, SEEK_END) != 0) { static_cast<void>(aiml::rt::file_close(f)); return make_hdr(nullptr, 0); }
     const intptr_t len = aiml::rt::file_tell(f);
-    if (len < 0 || len > INT32_MAX || aiml::rt::file_seek(f, 0, SEEK_SET) != 0) { static_cast<void>(aiml::rt::file_close(f)); return make_hdr(nullptr, 0); }
+    bool rewound = len >= 0 && len <= INT32_MAX;
+    if (rewound) { rewound = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+    if (!rewound) { static_cast<void>(aiml::rt::file_close(f)); return make_hdr(nullptr, 0); }
     BufHdr* const h = make_hdr(nullptr, len);
-    if (h != nullptr && h->data != nullptr && len > 0 && aiml::rt::file_read(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
+    bool short_read = false;
+    if (h != nullptr && h->data != nullptr && len > 0) {
+        short_read = aiml::rt::file_read(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len);
+    }
+    if (short_read) {
         aiml::rt::mem_release(h->data); h->data = nullptr; h->size = 0; h->capacity = 0; h->write_idx = 0;
     }
     static_cast<void>(aiml::rt::file_close(f));
@@ -333,7 +339,9 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
     };
     int64_t src_size = 0;
     int64_t dst_size = 0;
-    if (!varint(src_size) || !varint(dst_size)) { return make_hdr(nullptr, 0); }
+    bool sizes_read = varint(src_size);
+    if (sizes_read) { sizes_read = varint(dst_size); }
+    if (!sizes_read) { return make_hdr(nullptr, 0); }
     if (src_size != base_len || dst_size < 0 || dst_size > INT32_MAX) { return make_hdr(nullptr, 0); }
     uint8_t* const out = static_cast<uint8_t*>(aiml::rt::mem_alloc(dst_size != 0 ? static_cast<size_t>(dst_size) : 1));
     if (out == nullptr) { return make_hdr(nullptr, 0); }
@@ -587,7 +595,11 @@ int64_t aiml_bytes_copy_range(const char* src, int64_t off, int64_t len, const c
         size_t want = chunk.size();
         if (len >= 0 && static_cast<int64_t>(want) > len - done) { want = static_cast<size_t>(len - done); }
         const size_t got = aiml::rt::file_read(chunk.data(), 1, want, in);
-        if (got == 0) { if (aiml::rt::file_error(in) != 0 || len >= 0) { bad = (len >= 0 && done < len) || aiml::rt::file_error(in) != 0; } break; }
+        if (got == 0) {
+            const bool read_error = aiml::rt::file_error(in) != 0;
+            if (read_error || len >= 0) { bad = (len >= 0 && done < len) || read_error; }
+            break;
+        }
         if (aiml::rt::file_write(chunk.data(), 1, got, out) != got) { bad = true; break; }
         done += static_cast<int64_t>(got);
     }

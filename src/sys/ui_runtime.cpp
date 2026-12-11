@@ -2479,7 +2479,9 @@ void* aiml_ui_load_font(void* path_ptr, float32_t size) {
     FILE* const f = aiml::rt::file_open(path, "rb");
     if (f == nullptr) { aiml::rt::err_print("[ui] load_font: cannot open %s\n", path); return nullptr; }
     const intptr_t len = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
-    if (len <= 0 || len > INT32_MAX || aiml::rt::file_seek(f, 0, SEEK_SET) != 0) {
+    bool rewound = len > 0 && len <= INT32_MAX;
+    if (rewound) { rewound = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+    if (!rewound) {
         static_cast<void>(aiml::rt::file_close(f)); aiml::rt::err_print("[ui] load_font: cannot read %s\n", path); return nullptr;
     }
     const int32_t sz = static_cast<int32_t>(len);
@@ -2511,7 +2513,9 @@ void* aiml_ui_load_font_default(float32_t size) {
         FILE* const f = aiml::rt::file_open(candidates[i], "rb");
         if (f == nullptr) { continue; }
         const intptr_t len = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
-        if (len <= 0 || len > INT32_MAX || aiml::rt::file_seek(f, 0, SEEK_SET) != 0) { static_cast<void>(aiml::rt::file_close(f)); continue; }
+        bool rewound = len > 0 && len <= INT32_MAX;
+        if (rewound) { rewound = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+        if (!rewound) { static_cast<void>(aiml::rt::file_close(f)); continue; }
         const int32_t sz = static_cast<int32_t>(len);
         unsigned char* const data = static_cast<unsigned char*>(aiml_xmalloc(static_cast<size_t>(sz)));
         const size_t got = aiml::rt::file_read(data, 1, static_cast<size_t>(sz), f); static_cast<void>(aiml::rt::file_close(f));

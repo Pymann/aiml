@@ -2703,24 +2703,24 @@ char* aiml_tensor_sha256(void* tv) {
         bool ok = EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) == 1;
 
         const char magic[] = "AIML_TENSOR_SHA256_V1";
-        ok = ok && EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1) == 1;
+        if (ok) { ok = EVP_DigestUpdate(ctx, magic, sizeof(magic) - 1) == 1; }
 
         if (t == nullptr) {
-            ok = ok && aiml_tensor_digest_i32(ctx, -1);
+            if (ok) { ok = aiml_tensor_digest_i32(ctx, -1); }
         } else {
-            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim));
-            ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size));
+            if (ok) { ok = aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->ndim)); }
+            if (ok) { ok = aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->size)); }
             for (int32_t i = 0; i < t->ndim; ++i) {
-                ok = ok && aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i]));
+                if (ok) { ok = aiml_tensor_digest_i32(ctx, static_cast<int32_t>(t->shape[i])); }
             }
-            if (t->data != nullptr && t->size > 0) {
-                ok = ok && EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float)) == 1;
+            if (ok && t->data != nullptr && t->size > 0) {
+                ok = EVP_DigestUpdate(ctx, t->data, static_cast<size_t>(t->size) * sizeof(float)) == 1;
             }
         }
 
         unsigned char digest[EVP_MAX_MD_SIZE]{};
         uint32_t dlen = 0;
-        ok = ok && EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
+        if (ok) { ok = EVP_DigestFinal_ex(ctx, digest, &dlen) == 1; }
         EVP_MD_CTX_free(ctx);
         if (ok) {
             ret_val = aiml_tensor_digest_to_hex(digest, dlen);

@@ -57,9 +57,9 @@ static uint32_t evp_digest(const EVP_MD* md, const void* data, size_t len, uint8
     uint32_t ret_val = 0;
     if (ctx != nullptr) {
         uint32_t dlen = 0;
-        const bool ok = EVP_DigestInit_ex(ctx, md, nullptr) == 1 &&
-                        (len == 0 || EVP_DigestUpdate(ctx, data, len) == 1) &&
-                        EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
+        bool ok = EVP_DigestInit_ex(ctx, md, nullptr) == 1;
+        if (ok && len != 0) { ok = EVP_DigestUpdate(ctx, data, len) == 1; }
+        if (ok) { ok = EVP_DigestFinal_ex(ctx, digest, &dlen) == 1; }
         EVP_MD_CTX_free(ctx);
         ret_val = ok ? dlen : 0;
     }

@@ -266,8 +266,11 @@ int32_t store_load(const std::string& root, const std::string& key, PPipeline::C
     std::string magic;
     std::string rcLine;
     std::string lenLine;
-    if (!std::getline(in, magic) || (magic != "aiml-step-entry-1" && magic != "aiml-step-entry-2") ||
-        !std::getline(in, rcLine) || !std::getline(in, lenLine)) {
+    bool header_ok = static_cast<bool>(std::getline(in, magic));
+    if (header_ok) { header_ok = (magic == "aiml-step-entry-1") || (magic == "aiml-step-entry-2"); }
+    if (header_ok) { header_ok = static_cast<bool>(std::getline(in, rcLine)); }
+    if (header_ok) { header_ok = static_cast<bool>(std::getline(in, lenLine)); }
+    if (!header_ok) {
         return -1;
     }
     try {
@@ -281,7 +284,9 @@ int32_t store_load(const std::string& root, const std::string& key, PPipeline::C
         if (magic == "aiml-step-entry-2") {          // F62-168: the manifest follows
             std::string nl;
             std::string olen;
-            if (!std::getline(in, nl) || !std::getline(in, olen)) { return -1; }
+            bool manifest_ok = static_cast<bool>(std::getline(in, nl));
+            if (manifest_ok) { manifest_ok = static_cast<bool>(std::getline(in, olen)); }
+            if (!manifest_ok) { return -1; }
             const size_t on = static_cast<size_t>(std::stoull(olen));
             std::string man(on, '\0');
             if (on != 0) { in.read(&man[0], static_cast<std::streamsize>(on)); }
@@ -898,7 +903,9 @@ int32_t aiml_pipeline_run_observed(void* p, void* observer_raw) {
             // body is a bundle); aborting a run because a
             // CHECK is missing would make the pipeline hostage to a setting that
             // the author may have deliberately left out.
-            if (st.cache == 2 && aiml_code_is_pure(st.body) == 0) {
+            bool unchecked_pure = false;
+            if (st.cache == 2) { unchecked_pure = aiml_code_is_pure(st.body) == 0; }
+            if (unchecked_pure) {
                 LOG_WARNING("pipeline '" + pp->name + "': step '" + st.name +
                             "' is 'pure', but its body was not checked with "
                             "sys.bundle(..., pure: true) — 'pure' holds here "

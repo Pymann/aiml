@@ -6331,7 +6331,7 @@ static std::array<int32_t, 3> s_mouse_btn_pressed = {0, 0, 0};
  * in its own overlay would no longer have been operable. */
 static int32_t effective_z(const AimlPrefabInstance* inst) {
     int32_t guard = 0;
-    while (inst != nullptr && inst->parent != nullptr && ++guard < 64) { inst = inst->parent; }
+    while (inst != nullptr && inst->parent != nullptr && guard < 63) { ++guard; inst = inst->parent; }
     return inst != nullptr ? inst->z_order : 0;
 }
 
@@ -6358,7 +6358,8 @@ static bool claim_allows(const AimlPrefabInstance* inst) {
             ret_val = false;
         } else {
             int32_t guard = 0;
-            for (const AimlPrefabInstance* q = inst; q != nullptr && ++guard < 64; q = q->parent) {
+            for (const AimlPrefabInstance* q = inst; q != nullptr && guard < 63; q = q->parent) {
+                ++guard;
                 if (q == g_scene->input_owner) { ret_val = true; ret_found = true; break; }
             }
             if (!ret_found) {
@@ -7699,7 +7700,9 @@ static std::string read_text_file(const char* path) {
             const intptr_t n = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
             std::string s;
             // ftell gives -1 on failure, which resize would take as a huge size.
-            if (n > 0 && aiml::rt::file_seek(f, 0, SEEK_SET) == 0) {
+            bool rewound = false;
+            if (n > 0) { rewound = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+            if (rewound) {
                 s.resize(static_cast<size_t>(n));
                 s.resize(aiml::rt::file_read(&s[0], 1, static_cast<size_t>(n), f));
             }
