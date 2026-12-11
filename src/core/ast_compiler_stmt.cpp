@@ -1,4 +1,5 @@
 #include "ast_compiler.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "llvm_compat.h"
 #include "list_impl.h"
 #include "collection_vocab.h"
@@ -102,7 +103,7 @@ static void emitSizeTrace(CompilerContext& ctx, const std::string& symName) {
 // The bare type name behind a declared type: `ref<T>` / `ptr<T>` / `shared<T>` → `T`.
 static std::string bareTypeName(const std::string& tn) {
     for (const char* w : {"ref<", "ptr<", "shared<"}) {
-        const size_t n = strlen(w);
+        const size_t n = aiml::rt::str_length(w);
         if (tn.size() > n + 1 && tn.rfind(w, 0) == 0 && tn.back() == '>') {
             return tn.substr(n, tn.size() - n - 1);
         }
@@ -3373,7 +3374,7 @@ bool Compiler::isRuntimeStructMemberRead(Expr* value) {
             } else {
                 std::string tn = sym->typeName;
                 for (const char* wrap : {"ref<", "ptr<"}) {
-                    if (tn.rfind(wrap, 0) == 0 && tn.back() == '>') { tn = tn.substr(std::strlen(wrap), tn.size() - std::strlen(wrap) - 1); }
+                    if (tn.rfind(wrap, 0) == 0 && tn.back() == '>') { tn = tn.substr(aiml::rt::str_length(wrap), tn.size() - aiml::rt::str_length(wrap) - 1); }
                 }
                 ret_val = kRuntimeStructs.count(tn) > 0;
             }

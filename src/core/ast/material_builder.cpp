@@ -1,4 +1,5 @@
 #include "../../../logger.h"
+#include "../../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../ast_builder.h"
 #include "material_builder.h"
 #include <cstdlib>
@@ -60,7 +61,7 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
     /* Inside a vec-list (e.g. `u_tint: [0.4, 0.7, 1.0, 1.0]`), each element
      * arrives as a scalar here. Collect them until OnSequenceEnd. */
     if (insideVecSeq) {
-        currentVec.push_back(strtof(value.c_str(), nullptr));
+        currentVec.push_back(aiml::rt::text_to_float(value.c_str(), nullptr));
         return true;
     }
     if (insideUniforms) {
@@ -72,13 +73,13 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
             /* tag-map value */
             if (tagMapKey == "int") {
                 currentUniform.kind    = MaterialUniformInfo::K_INT;
-                currentUniform.integer = static_cast<int32_t>(strtol(value.c_str(), nullptr, 10));
+                currentUniform.integer = static_cast<int32_t>(aiml::rt::text_to_long(value.c_str(), nullptr, 10));
             } else if (tagMapKey == "tex") {
                 currentUniform.kind     = MaterialUniformInfo::K_TEX;
                 currentUniform.tex_path = value;
             } else if (tagMapKey == "float" || tagMapKey == "f") {
                 currentUniform.kind   = MaterialUniformInfo::K_FLOAT;
-                currentUniform.scalar = strtof(value.c_str(), nullptr);
+                currentUniform.scalar = aiml::rt::text_to_float(value.c_str(), nullptr);
             } else {
                 // No other case.
             }
@@ -93,7 +94,7 @@ bool MaterialBuilder::OnScalar(const std::string& value, const std::string& tag)
         /* Bare scalar → float */
         MaterialUniformInfo u;
         u.kind   = MaterialUniformInfo::K_FLOAT;
-        u.scalar = strtof(value.c_str(), nullptr);
+        u.scalar = aiml::rt::text_to_float(value.c_str(), nullptr);
         matNode->uniforms.emplace_back(uniformKey, u);
         uniformKey.clear();
         uniformExpectingKey = true;

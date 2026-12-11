@@ -1,5 +1,6 @@
 // venv.cpp — see venv.h (spec/68).
 #include "../sys/untar_runtime.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "../sys/sha256.h"
 #include "../sys/http_runtime.h"
@@ -227,7 +228,7 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
         static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    while (waitpid(pid, &status, 0) < 0 && aiml::rt::last_error() == EINTR) {}
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128;
 }
 
@@ -1925,7 +1926,7 @@ int64_t fixedMtime() {
     int64_t ret_val = 0;
     if (raw != nullptr && !(*raw == 0)) {
         char* end = nullptr;
-        const long long v = std::strtoll(raw, &end, 10);
+        const long long v = aiml::rt::text_to_long_long(raw, &end, 10);
         ret_val = (end != nullptr && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
     }
     return ret_val;
@@ -1936,7 +1937,7 @@ void tarOctal(char* field, size_t width, uint64_t value) {
     do { digits.insert(digits.begin(), static_cast<char>('0' + (value & 7))); value >>= 3; } while (value != 0);
     if (digits.size() > width - 1) { digits = std::string(width - 1, '7'); }   // only pax can say more
     std::string padded = std::string(width - 1 - digits.size(), '0') + digits;
-    std::memcpy(field, padded.data(), width - 1);
+    aiml::rt::mem_copy(field, padded.data(), width - 1);
     field[width - 1] = '\0';
 }
 
@@ -1951,22 +1952,22 @@ bool tarWrite(std::ofstream& out, const char* data, size_t len) {
 void tarHeader(char* h, const std::string& name, char type, uint32_t mode, uint64_t size,
                int64_t mtime, const std::string& link) {
     std::memset(h, 0, 512);
-    std::memcpy(h, name.data(), std::min<size_t>(name.size(), 100));
+    aiml::rt::mem_copy(h, name.data(), std::min<size_t>(name.size(), 100));
     tarOctal(&h[100], 8, mode);
     tarOctal(&h[108], 8, 0);
     tarOctal(&h[116], 8, 0);
     tarOctal(&h[124], 12, size);
     tarOctal(&h[136], 12, static_cast<uint64_t>(mtime));
     h[156] = type;
-    std::memcpy(&h[157], link.data(), std::min<size_t>(link.size(), 100));
-    std::memcpy(&h[257], "ustar", 6);
-    std::memcpy(&h[263], "00", 2);
+    aiml::rt::mem_copy(&h[157], link.data(), std::min<size_t>(link.size(), 100));
+    aiml::rt::mem_copy(&h[257], "ustar", 6);
+    aiml::rt::mem_copy(&h[263], "00", 2);
     std::memset(&h[148], ' ', 8);
     uint32_t sum = 0;
     for (int32_t i = 0; i < 512; ++i) { sum += static_cast<unsigned char>(h[i]); }
     char chk[8]{};
-    std::snprintf(chk, sizeof chk, "%06o", sum);
-    std::memcpy(&h[148], chk, 7);
+    aiml::rt::text_write(chk, sizeof chk, "%06o", sum);
+    aiml::rt::mem_copy(&h[148], chk, 7);
     h[155] = ' ';
 }
 

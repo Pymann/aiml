@@ -1,4 +1,5 @@
 #include <vector>
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "path_runtime.h"
 #include "../sys/string_runtime.h"
 #include <filesystem>
@@ -47,7 +48,7 @@ static const char* intern_str(const std::string& norm) {
             ret_val = it->second;
         } else {
             char* const copy = new char[norm.size() + 1];
-            std::memcpy(copy, norm.c_str(), norm.size() + 1);
+            aiml::rt::mem_copy(copy, norm.c_str(), norm.size() + 1);
             intern_table()[norm] = copy;
             ret_val = copy;
         }
@@ -332,13 +333,13 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
             const size_t ncap = cap * 2;
             char* const nbuf = aiml_str_alloc(ncap);
             if (nbuf == nullptr) { aiml_str_decref(buf); return nullptr; }
-            std::memcpy(nbuf, buf, len);
+            aiml::rt::mem_copy(nbuf, buf, len);
             aiml_str_decref(buf);
             buf = nbuf;
             cap = ncap;
             room = cap - len;
         }
-        const size_t rd = std::fread(&buf[len], 1, room, f);
+        const size_t rd = aiml::rt::file_read(&buf[len], 1, room, f);
         len += rd;
         if (rd < room) { break; }          // EOF or error
     }
@@ -349,43 +350,43 @@ static char* aiml_io_read_stream(FILE* f, size_t hint) {
 
 extern "C" char* aiml_io_read_file(const char* p) {
     if (p == nullptr || p[0] == '\0') { return aiml_str_dup(""); }
-    FILE* const f = std::fopen(p, "rb");
+    FILE* const f = aiml::rt::file_open(p, "rb");
     if (f == nullptr) { return aiml_str_dup(""); }
     intptr_t sz = 0;
-    if (std::fseek(f, 0, SEEK_END) == 0) {
-        sz = std::ftell(f);
-        std::rewind(f);
+    if (aiml::rt::file_seek(f, 0, SEEK_END) == 0) {
+        sz = aiml::rt::file_tell(f);
+        aiml::rt::file_rewind(f);
     }
     if (sz < 0) { sz = 0; }
     char* const buf = aiml_io_read_stream(f, static_cast<size_t>(sz));
-    static_cast<void>(std::fclose(f));
+    static_cast<void>(aiml::rt::file_close(f));
     if (buf == nullptr) { return aiml_str_dup(""); }
     return buf;
 }
 
 extern "C" int32_t aiml_io_write_file(const char* p, const char* content) {
     if (p == nullptr || p[0] == '\0') { return -1; }
-    FILE* const f = std::fopen(p, "wb");
+    FILE* const f = aiml::rt::file_open(p, "wb");
     if (f == nullptr) { return -1; }
-    const size_t len = content != nullptr ? std::strlen(content) : 0;
+    const size_t len = content != nullptr ? aiml::rt::str_length(content) : 0;
     if (len > 0) {
-        const size_t written = std::fwrite(content, 1, len, f);
+        const size_t written = aiml::rt::file_write(content, 1, len, f);
         // fclose flushes the buffer: a full disk shows up here, not in fwrite.
-        const bool closed = std::fclose(f) == 0;
+        const bool closed = aiml::rt::file_close(f) == 0;
         return (written == len && closed) ? 0 : -1;
     }
-    return std::fclose(f) == 0 ? 0 : -1;
+    return aiml::rt::file_close(f) == 0 ? 0 : -1;
 }
 
 // Binary-safe variant used when io.write_file receives a buffer<u8>:
 // writes exactly `len` bytes (embedded NULs included).
 extern "C" int32_t aiml_io_write_file_buf(const char* p, const void* data, int32_t len) {
     if (p == nullptr || p[0] == '\0' || len < 0) { return -1; }
-    FILE* const f = std::fopen(p, "wb");
+    FILE* const f = aiml::rt::file_open(p, "wb");
     if (f == nullptr) { return -1; }
     const size_t n = static_cast<size_t>(len);
-    const size_t written = (n > 0 && data != nullptr) ? std::fwrite(data, 1, n, f) : 0;
-    const int32_t rc = std::fclose(f);
+    const size_t written = (n > 0 && data != nullptr) ? aiml::rt::file_write(data, 1, n, f) : 0;
+    const int32_t rc = aiml::rt::file_close(f);
     if (n > 0 && data == nullptr) { return -1; }
     return (written == n && rc == 0) ? 0 : -1;
 }
@@ -395,30 +396,30 @@ extern "C" int32_t aiml_io_write_file_buf(const char* p, const void* data, int32
 // independent of the file size.  Returns the number of bytes appended, or -1.
 extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     if (dst == nullptr || src == nullptr || dst[0] == '\0' || src[0] == '\0') { return -1; }
-    if (std::strcmp(dst, src) == 0) { return -1; }      // would read what it writes
-    FILE* const in = std::fopen(src, "rb");
+    if (aiml::rt::str_compare(dst, src) == 0) { return -1; }      // would read what it writes
+    FILE* const in = aiml::rt::file_open(src, "rb");
     if (in == nullptr) { return -1; }
-    FILE* const out = std::fopen(dst, "ab");
-    if (out == nullptr) { static_cast<void>(std::fclose(in)); return -1; }
+    FILE* const out = aiml::rt::file_open(dst, "ab");
+    if (out == nullptr) { static_cast<void>(aiml::rt::file_close(in)); return -1; }
     struct stat in_st {};
     struct stat out_st {};
     if (::fstat(::fileno(in), &in_st) == 0 && ::fstat(::fileno(out), &out_st) == 0 &&
         in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino) {
-        static_cast<void>(std::fclose(in)); static_cast<void>(std::fclose(out)); return -1;  // same file via another path
+        static_cast<void>(aiml::rt::file_close(in)); static_cast<void>(aiml::rt::file_close(out)); return -1;  // same file via another path
     }
     std::vector<char> buf(1U << 20);
     int64_t total = 0;
     bool ok = true;
     while (true) {
-        const size_t got = std::fread(buf.data(), 1, buf.size(), in);
+        const size_t got = aiml::rt::file_read(buf.data(), 1, buf.size(), in);
         if (got > 0) {
-            if (std::fwrite(buf.data(), 1, got, out) != got) { ok = false; break; }
+            if (aiml::rt::file_write(buf.data(), 1, got, out) != got) { ok = false; break; }
         }
         total += static_cast<int64_t>(got);
-        if (got < buf.size()) { if (std::ferror(in) != 0) { ok = false; } break; }
+        if (got < buf.size()) { if (aiml::rt::file_error(in) != 0) { ok = false; } break; }
     }
-    static_cast<void>(std::fclose(in));
-    if (std::fclose(out) != 0) { ok = false; }
+    static_cast<void>(aiml::rt::file_close(in));
+    if (aiml::rt::file_close(out) != 0) { ok = false; }
     return ok ? total : -1;
 }
 
@@ -441,7 +442,7 @@ extern "C" int32_t aiml_io_list_dir_fill(const char* p, void* list_ptr) {
             // Grow data array if needed
             if (list->size >= list->capacity) {
                 const int32_t newCap = list->capacity * 2;
-                void** const newData = static_cast<void**>(std::realloc(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
+                void** const newData = static_cast<void**>(aiml::rt::mem_resize(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
                 if (newData == nullptr) { return count; }
                 list->data = newData;
                 list->capacity = newCap;

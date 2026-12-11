@@ -1,4 +1,5 @@
 #include "builtin_registry.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "ast_nodes.h"
 #include "buffer_impl.h"
 #include "map_impl.h"
@@ -259,7 +260,7 @@ static bool rpcModelArg(CompilerContext& ctx, AIML::AST::Expr* expr, RpcModelArg
             std::string tn = sym->typeName;
             bool indirect = false;
             for (const char* w : {"ptr<", "ref<", "shared<"}) {
-                const size_t wl = strlen(w);
+                const size_t wl = aiml::rt::str_length(w);
                 if (tn.size() > wl && tn.compare(0, wl, w) == 0 && tn.back() == '>') {
                     tn = tn.substr(wl, tn.size() - wl - 1); indirect = true; break;
                 }
@@ -302,7 +303,7 @@ static void emitRpcTableRegistration(CompilerContext& ctx, llvm::Value* sess, ll
     std::set<std::string> names;
     std::string c = className;
     for (const char* w : {"ptr<", "ref<", "shared<"}) {
-        const size_t wl = strlen(w);
+        const size_t wl = aiml::rt::str_length(w);
         if (c.size() > wl && c.compare(0, wl, w) == 0 && c.back() == '>') { c = c.substr(wl, c.size() - wl - 1); break; }
     }
     for (int32_t guard = 0; !c.empty() && guard < 32; ++guard) {
@@ -354,7 +355,7 @@ static bool mirrorIsPtrLike(const std::string& t) {
 }
 static std::string mirrorInnerType(const std::string& t) {
     for (const char* w : {"ptr<", "ref<", "shared<"}) {
-        const size_t wl = strlen(w);
+        const size_t wl = aiml::rt::str_length(w);
         if (t.size() > wl && t.compare(0, wl, w) == 0 && t.back() == '>') { return t.substr(wl, t.size() - wl - 1); }
     }
     return t;

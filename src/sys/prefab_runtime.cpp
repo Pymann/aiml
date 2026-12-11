@@ -1473,7 +1473,7 @@ static std::string parse_json_string(const char*& p) {
 static float64_t parse_json_number(const char*& p) {
     skip_ws(p);
     char* end = nullptr;
-    const float64_t v = strtod(p, &end);
+    const float64_t v = aiml::rt::text_to_double(p, &end);
     p = end;
     return v;
 }
@@ -5116,7 +5116,7 @@ void aiml_prefab_register_enum(const char* name, const char* labels_pipe,
         const char* p = values_pipe;
         while (*p != 0) {
             char* end = nullptr;
-            intptr_t v = strtol(p, &end, 10);
+            intptr_t v = aiml::rt::text_to_long(p, &end, 10);
             if (end == p) { break; }          /* no digits — stop */
             vals.push_back(static_cast<int>(v));
             p = end;
@@ -5525,7 +5525,7 @@ static int64_t casc_type_domain(const std::string& type,
 static int32_t casc_field_repr(const CascadeFieldMeta& f) {
     if (!f.default_value.empty()) {
         char* end = nullptr;
-        const intptr_t v = strtol(f.default_value.c_str(), &end, 10);
+        const intptr_t v = aiml::rt::text_to_long(f.default_value.c_str(), &end, 10);
         if (end != f.default_value.c_str()) { return static_cast<int32_t>(v); }
     }
     return 1;

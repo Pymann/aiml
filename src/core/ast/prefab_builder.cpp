@@ -1,4 +1,5 @@
 #include "../../../logger.h"
+#include "../../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../ast_builder.h"
 #include "prefab_builder.h"
 #include "../asset_scanner.h"
@@ -76,9 +77,9 @@ bool PrefabBuilder::OnMapEnd() {
 static uint32_t parse_color(const std::string& s) {
     uint32_t ret_val{};
     if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-        ret_val = static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 16));
+        ret_val = static_cast<uint32_t>(aiml::rt::text_to_ulong(s.c_str(), nullptr, 16));
     } else {
-        ret_val = static_cast<uint32_t>(strtoul(s.c_str(), nullptr, 10));
+        ret_val = static_cast<uint32_t>(aiml::rt::text_to_ulong(s.c_str(), nullptr, 10));
     }
     return ret_val;
 }
@@ -100,11 +101,11 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
             else if (childKey == "valign")  { currentChild.valign = value; }
             // `x`/`y` are legacy; accept `pos_x`/`pos_y` as aliases so YAML
             // prefab children comply with the AIML ≥3-char naming-lint.
-            else if (childKey == "x" || childKey == "pos_x") { currentChild.x = strtof(value.c_str(), nullptr); }
-            else if (childKey == "y" || childKey == "pos_y") { currentChild.y = strtof(value.c_str(), nullptr); }
-            else if (childKey == "width")     { currentChild.width = strtof(value.c_str(), nullptr); }
-            else if (childKey == "height")    { currentChild.height = strtof(value.c_str(), nullptr); }
-            else if (childKey == "font_size") { currentChild.font_size = strtof(value.c_str(), nullptr); }
+            else if (childKey == "x" || childKey == "pos_x") { currentChild.x = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (childKey == "y" || childKey == "pos_y") { currentChild.y = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (childKey == "width")     { currentChild.width = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (childKey == "height")    { currentChild.height = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (childKey == "font_size") { currentChild.font_size = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "gutter")    { currentChild.gutter = (value == "true" || value == "1"); }
             else if (childKey == "font") {
                 // Stem-only like texture (spec/22): a typo is a
@@ -116,30 +117,30 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
             /* UI-widget style fields */
             else if (childKey == "bg_color")      { currentChild.bg_color = parse_color(value); }
             else if (childKey == "border_color")  { currentChild.border_color = parse_color(value); }
-            else if (childKey == "border_width")  { currentChild.border_width = strtof(value.c_str(), nullptr); }
-            else if (childKey == "corner_radius") { currentChild.corner_radius = strtof(value.c_str(), nullptr); }
+            else if (childKey == "border_width")  { currentChild.border_width = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (childKey == "corner_radius") { currentChild.corner_radius = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "hover_color")   { currentChild.hover_color = parse_color(value); }
             else if (childKey == "active_color")  { currentChild.active_color = parse_color(value); }
             else if (childKey == "outline_color") { currentChild.outline_color = parse_color(value); }
-            else if (childKey == "outline_px")    { currentChild.outline_px = strtof(value.c_str(), nullptr); }
+            else if (childKey == "outline_px")    { currentChild.outline_px = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "bg_texture")    { currentChild.bg_texture = value; }
-            else if (childKey == "tile_size")     { currentChild.tile_size = strtof(value.c_str(), nullptr); }
+            else if (childKey == "tile_size")     { currentChild.tile_size = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "track_texture")        { currentChild.track_texture = value; }
             else if (childKey == "handle_texture")       { currentChild.handle_texture = value; }
             else if (childKey == "handle_gem_texture")   { currentChild.handle_gem_texture = value; }
             else if (childKey == "frame_border_texture") { currentChild.frame_border_texture = value; }
-            else if (childKey == "frame_border_size")    { currentChild.frame_border_size = strtof(value.c_str(), nullptr); }
+            else if (childKey == "frame_border_size")    { currentChild.frame_border_size = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "flip_h")             { currentChild.flip_h = (value == "true" || value == "1"); }
-            else if (childKey == "snap")               { currentChild.slider_snap = strtof(value.c_str(), nullptr); }
-            else if (childKey == "min")                { currentChild.slider_min = strtof(value.c_str(), nullptr); }
+            else if (childKey == "snap")               { currentChild.slider_snap = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (childKey == "min")                { currentChild.slider_min = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "visible")            { currentChild.is_visible = (value == "true" || value == "1"); }
             else if (childKey == "scrollable")         { currentChild.scrollable = (value == "true" || value == "1"); }
             else if (childKey == "tail")               { currentChild.tail = (value == "true" || value == "1"); }
             else if (childKey == "wrap")               { currentChild.wrap = (value == "true" || value == "1"); }
             else if (childKey == "label")         { currentChild.label = value; }
             else if (childKey == "secret")        { currentChild.is_secret = (value == "true" || value == "1"); }
-            else if (childKey == "value")         { currentChild.bar_value = strtof(value.c_str(), nullptr); }
-            else if (childKey == "max")           { currentChild.bar_max = strtof(value.c_str(), nullptr); }
+            else if (childKey == "value")         { currentChild.bar_value = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (childKey == "max")           { currentChild.bar_max = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "fill_color")    { currentChild.fill_color = parse_color(value); }
             else if (childKey == "on_click")      { currentChild.on_click = value; }
             else if (childKey == "on_change")     { currentChild.on_change = value; }
@@ -151,10 +152,10 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
             else if (childKey == "bind_list")     { currentChild.bind_list = value; }
             else if (childKey == "spawn")         { currentChild.spawn = value; }
             else if (childKey == "layout")        { currentChild.layout = value; }
-            else if (childKey == "gap")           { currentChild.gap = strtof(value.c_str(), nullptr); }
+            else if (childKey == "gap")           { currentChild.gap = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "compact")       { currentChild.compact = (value == "true" || value == "1"); }
             else if (childKey == "tree")          { currentChild.tree = (value == "true" || value == "1"); }
-            else if (childKey == "indent")        { currentChild.indent = strtof(value.c_str(), nullptr); }
+            else if (childKey == "indent")        { currentChild.indent = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (childKey == "cascade_type")  { currentChild.cascade_type = value; }
             else if (childKey == "payload_spawn") { currentChild.payload_spawn = value; }
             /* spec/44_6 §5h: cascade_flow and payload_scroll were only
@@ -189,8 +190,8 @@ bool PrefabBuilder::OnScalar(const std::string& value, const std::string& tag) {
         } else {
 
             if (currentKey == "name")      { prefabNode->name = value; }
-            else if (currentKey == "width")  { prefabNode->width = strtof(value.c_str(), nullptr); }
-            else if (currentKey == "height") { prefabNode->height = strtof(value.c_str(), nullptr); }
+            else if (currentKey == "width")  { prefabNode->width = aiml::rt::text_to_float(value.c_str(), nullptr); }
+            else if (currentKey == "height") { prefabNode->height = aiml::rt::text_to_float(value.c_str(), nullptr); }
             else if (currentKey == "texture") { prefabNode->texture = value; }
             else if (currentKey == "input_transparent") {
                 prefabNode->inputTransparent = (value == "true" || value == "1");

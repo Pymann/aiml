@@ -1819,7 +1819,7 @@ static EM_BOOL bin_keypress(int /*type*/, const EmscriptenKeyboardEvent* e, void
     AimlInputEvent ev = {};
     ev.type = "text";
     /* Copy into char_buf — accessor reads from there */
-    strncpy(ev.char_buf, e->key, sizeof(ev.char_buf) - 1);
+    aiml::rt::str_copy_n(ev.char_buf, e->key, sizeof(ev.char_buf) - 1);
     ev.char_buf[sizeof(ev.char_buf) - 1] = '\0';
     g_b->events.push_back(ev);
     return EM_TRUE;

@@ -13,6 +13,7 @@
 //     → on x86-64: offsets 0, 8, 16, 24, 32 (sizeof = 40 with 7 bytes padding)
 
 #include "code_runtime.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include <string>
 #include <set>
 #include <mutex>
@@ -45,14 +46,14 @@ static AimlList* aiml_list_new(int32_t capacity) {
     AimlList* const l = static_cast<AimlList*>(aiml_xmalloc(sizeof(AimlList)));
     l->size = 0;
     l->capacity = capacity < 4 ? 4 : capacity;
-    l->data = static_cast<char**>(malloc(sizeof(char*) * l->capacity));
+    l->data = static_cast<char**>(aiml::rt::mem_alloc(sizeof(char*) * l->capacity));
     return l;
 }
 
 static void aiml_list_push_borrow(AimlList* l, char* s) {
     if (l->size >= l->capacity) {
         l->capacity *= 2;
-        l->data = static_cast<char**>(realloc(l->data, sizeof(char*) * l->capacity));
+        l->data = static_cast<char**>(aiml::rt::mem_resize(l->data, sizeof(char*) * l->capacity));
     }
     l->data[l->size] = s; ++l->size;  // borrowed pointer; caller keeps ownership
 }
@@ -82,7 +83,7 @@ int32_t aiml_code_contains(void* raw, const char* needle) {
     AimlList* const cc = c->code_chunks;
     if (cc != nullptr) {
         for (int32_t i = 0; i < cc->size; i++) {
-            if (cc->data[i] != nullptr && strstr(cc->data[i], needle) != nullptr) { return 1; }
+            if (cc->data[i] != nullptr && aiml::rt::str_find(cc->data[i], needle) != nullptr) { return 1; }
         }
     }
     return 0;
@@ -167,9 +168,9 @@ char* aiml_code_tostring(void* raw) {
     std::string code_seq = chunks_as_sequence(c->code_chunks);
     std::string data_seq = chunks_as_sequence(c->data_chunks);
     char* const code_str = aiml_str_alloc(code_seq.size());
-    memcpy(code_str, code_seq.data(), code_seq.size());
+    aiml::rt::mem_copy(code_str, code_seq.data(), code_seq.size());
     char* const data_str = aiml_str_alloc(data_seq.size());
-    memcpy(data_str, data_seq.data(), data_seq.size());
+    aiml::rt::mem_copy(data_str, data_seq.data(), data_seq.size());
 
     const bool code_empty = (code_str[0] == '\0');
     const bool data_empty = (data_str[0] == '\0');
@@ -178,11 +179,11 @@ char* aiml_code_tostring(void* raw) {
     if (data_empty)               { aiml_str_decref(data_str); return code_str; }
     if (code_empty)               { aiml_str_decref(code_str); return data_str; }
 
-    const size_t clen = strlen(code_str);
-    const size_t dlen = strlen(data_str);
+    const size_t clen = aiml::rt::str_length(code_str);
+    const size_t dlen = aiml::rt::str_length(data_str);
     char* const result = aiml_str_alloc(clen + dlen);
-    memcpy(result, code_str, clen);
-    memcpy(&result[clen], data_str, dlen);
+    aiml::rt::mem_copy(result, code_str, clen);
+    aiml::rt::mem_copy(&result[clen], data_str, dlen);
     aiml_str_decref(code_str);
     aiml_str_decref(data_str);
     return result;

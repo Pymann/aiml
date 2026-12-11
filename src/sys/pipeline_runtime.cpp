@@ -409,7 +409,7 @@ bool restore_outputs(const std::string& manifest, const std::string& ws, const s
         if (a == std::string::npos || b == std::string::npos) { return false; }
         const std::string sum = line.substr(0, a);
         const std::string rel = line.substr(b + 1);
-        const uint32_t mode = static_cast<unsigned>(std::strtoul(line.substr(a + 1, b - a - 1).c_str(), nullptr, 8));
+        const uint32_t mode = static_cast<unsigned>(aiml::rt::text_to_ulong(line.substr(a + 1, b - a - 1).c_str(), nullptr, 8));
         if (!fs::is_regular_file(store + "/blobs/" + sum, ec)) { return false; }
         todo.emplace_back(sum, mode, rel);
     }

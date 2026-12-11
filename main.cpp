@@ -1,4 +1,5 @@
 #include "src/sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
+#include "src/sys/rt_libc.h"  // C library access goes through aiml::rt
 #include <iostream>
 #include <fstream>
 #include <string>
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
             // --prefab-report=<scene> — focus on one scene: case-insensitive
             // substring matched against source path / owner class / action class.
             reportPrefabs = true;
-            reportFilter = arg.substr(strlen("--prefab-report="));
+            reportFilter = arg.substr(aiml::rt::str_length("--prefab-report="));
         } else if (arg == "--target" && i + 1 < argc) {
             ++i; targetTriple = argv[i];
             if (targetTriple == "wasm32") { targetTriple = "wasm32-unknown-emscripten"; }
@@ -109,7 +110,7 @@ int main(int argc, char** argv) {
                 if (i + 1 >= argc) { std::cerr << "--define wants <name>=<value>" << std::endl; return 1; }
                 ++i; spec = argv[i];
             } else {
-                spec = arg.substr(strlen("--define="));
+                spec = arg.substr(aiml::rt::str_length("--define="));
             }
             std::string err;
             if (!aiml::definesAdd(spec, err)) { std::cerr << err << std::endl; return 1; }
@@ -118,14 +119,14 @@ int main(int argc, char** argv) {
             ++i; obfuscateLevel = std::atoi(argv[i]);
         } else if (arg == "--obfuscate-seed" && i + 1 < argc) {
             // spec/73 F73-4: hex seed for reproducible, diverse builds.
-            ++i; obfuscateSeed = std::strtoull(argv[i], nullptr, 16);
+            ++i; obfuscateSeed = aiml::rt::text_to_ulong_long(argv[i], nullptr, 16);
         } else if (arg == "--obfuscate-density" && i + 1 < argc) {
             std::string d = argv[++i];
             obfuscateDensity = (d == "low") ? 1 : (d == "high") ? 3 : 2;  // default medium
         } else if (arg.rfind("--asset-roots=", 0) == 0) {
             // Asset Registry (spec/22, backlog 2026-06-07): scan these roots
             // (dirs or single files) at compile-start, register stems by kind.
-            assetRoots = arg.substr(strlen("--asset-roots="));
+            assetRoots = arg.substr(aiml::rt::str_length("--asset-roots="));
         } else if (arg[0] == '-') {
             std::cerr << "Unknown option: " << arg << std::endl;
             return 1;

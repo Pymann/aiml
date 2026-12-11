@@ -722,7 +722,7 @@ extern "C" char* aiml_str_replace(const char* s, const char* old_str, const char
     while (*p != 0) {
         const char* const hit = aiml::rt::str_find(p, old_str);
         if (hit == nullptr) {
-            strcpy(dst, p);
+            aiml::rt::str_copy(dst, p);
             break;
         }
         const size_t chunk = static_cast<size_t>((hit - p));
@@ -810,13 +810,13 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
 // ── string.parse_i32 ────────────────────────────────────────────────────────
 extern "C" int32_t aiml_str_parse_i32(const char* s) {
     if (s == nullptr || *s == 0) { return 0; }
-    return static_cast<int32_t>(strtol(s, nullptr, 10));
+    return static_cast<int32_t>(aiml::rt::text_to_long(s, nullptr, 10));
 }
 
 // ── string.parse_f32 ────────────────────────────────────────────────────────
 extern "C" float32_t aiml_str_parse_f32(const char* s) {
     if (s == nullptr || *s == 0) { return 0.0F; }
-    return strtof(s, nullptr);
+    return aiml::rt::text_to_float(s, nullptr);
 }
 
 // ── sys.format_fixed(value, decimals) → string ──────────────────────────────
@@ -846,5 +846,5 @@ extern "C" char* aiml_sys_format_fixed(float64_t value, int32_t decimals) {
 // the widening; strtod reads them all.
 extern "C" float64_t aiml_str_parse_f64(const char* s) {
     if (s == nullptr || *s == 0) { return 0.0; }
-    return strtod(s, nullptr);
+    return aiml::rt::text_to_double(s, nullptr);
 }

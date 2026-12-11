@@ -1055,7 +1055,7 @@ static void draw_widget_rect(float32_t x, float32_t y, float32_t w, float32_t h,
 void aiml_ui_set_scroll(const char* axis) {
     if (g_ui == nullptr) { aiml_ui_init(); }
     if (axis != nullptr) {
-        strncpy(g_ui->pending_scroll, axis, 3);
+        aiml::rt::str_copy_n(g_ui->pending_scroll, axis, 3);
         g_ui->pending_scroll[3] = '\0';
     } else {
         g_ui->pending_scroll[0] = '\0';
@@ -1124,8 +1124,8 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
         cs.cursor_y   = lp(6.0F);  /* initial top padding within cell */
         cs.prev_item_h= 0;
         cs.same_line  = false;
-        strncpy(cs.align_h, g_ui->next_align_h, 15);
-        strncpy(cs.align_v, g_ui->next_align_v, 15);
+        aiml::rt::str_copy_n(cs.align_h, g_ui->next_align_h, 15);
+        aiml::rt::str_copy_n(cs.align_v, g_ui->next_align_v, 15);
 
         /* Scroll setup — consume pending_scroll */
         cs.scroll_id = 0;
@@ -1327,8 +1327,8 @@ int32_t aiml_ui_grid_cell_rect(int32_t col, int32_t row, int32_t colspan, int32_
 
 void aiml_ui_set_align(const char* h, const char* v) {
     if (g_ui == nullptr) { aiml_ui_init(); }
-    if (h != nullptr) { strncpy(g_ui->next_align_h, h, 15); }
-    if (v != nullptr) { strncpy(g_ui->next_align_v, v, 15); }
+    if (h != nullptr) { aiml::rt::str_copy_n(g_ui->next_align_h, h, 15); }
+    if (v != nullptr) { aiml::rt::str_copy_n(g_ui->next_align_v, v, 15); }
 }
 
 /* ── Internal widget rendering helpers ───────────────────────────────────── */

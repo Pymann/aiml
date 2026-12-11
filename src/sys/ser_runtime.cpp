@@ -68,7 +68,7 @@ extern "C" void aiml_thread_handle_drop(void* h) {
 namespace {
 static uint64_t aiml_proc_stamp() {
     static const uint64_t stamp = [] {
-        uint64_t mix = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&errno));                 // ASLR
+        uint64_t mix = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(aiml::rt::last_error_address()));                 // ASLR
         mix ^= static_cast<uint64_t>(getpid()) * 0x9E3779B97F4A7C15ULL;          // Prozess
         mix ^= static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
         return mix != 0 ? mix : 0x5BAD5EEDULL;                           // never 0

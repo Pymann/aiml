@@ -330,7 +330,7 @@ ProcessHandle* spawn_detached(std::vector<std::string>& argv, const std::string&
         const int32_t code = timed_out ? 124 : (WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 255);
         if (!st_tmp.empty()) {
             const int32_t sfd = open(st_tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
-            if (sfd >= 0) { write_int(sfd, code); static_cast<void>(fsync(sfd)); static_cast<void>(close(sfd)); static_cast<void>(rename(st_tmp.c_str(), st_abs.c_str())); }
+            if (sfd >= 0) { write_int(sfd, code); static_cast<void>(fsync(sfd)); static_cast<void>(close(sfd)); static_cast<void>(aiml::rt::file_rename(st_tmp.c_str(), st_abs.c_str())); }
         }
         _exit(code & 0xff);
     }
@@ -733,7 +733,7 @@ static long rt_tool_version(const std::string& tool) {
             ret_val = -1;
         } else {
             for (const char* p = line; *p != 0; ++p) {
-                if (*p >= '0' && *p <= '9') { ret_val = strtol(p, nullptr, 10); ret_found = true; break; }
+                if (*p >= '0' && *p <= '9') { ret_val = aiml::rt::text_to_long(p, nullptr, 10); ret_found = true; break; }
             }
             if (!ret_found) {
                 ret_val = -1;
@@ -779,7 +779,7 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
         std::string want = one.substr(ge + 2);
         if (!rt_tool_in_path(tool)) { missing += " " + one; continue; }
         const intptr_t have = rt_tool_version(tool);
-        const intptr_t need = strtol(want.c_str(), nullptr, 10);
+        const intptr_t need = aiml::rt::text_to_long(want.c_str(), nullptr, 10);
         if (have < 0) {
             missing += " " + one + "(hat ?)";                  /* F23-42 */
         } else if (have < need) {

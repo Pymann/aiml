@@ -8,6 +8,7 @@
 //   ptr<T>              → handled by caller (auto-deref on serialize, auto-malloc on deser)
 //   any/chan/lock/...   → caller must call isSerializable() and emit a compiler error
 #include "../sys/float_types.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "serialize_impl.h"
 #include "ast_nodes.h"
 #include "string_utils.h"
@@ -657,10 +658,10 @@ static bool parseLiteralNumber(const std::string& text, float64_t& out){
     if(text.empty()) { return false; }
     char* end=nullptr;
     if(text.size()>2 && text[0]=='0' && (text[1]=='x'||text[1]=='X')){
-        out = static_cast<double>(std::strtoull(text.c_str(), &end, 16));
+        out = static_cast<double>(aiml::rt::text_to_ulong_long(text.c_str(), &end, 16));
         return end != nullptr && *end==0;
     }
-    out = std::strtod(text.c_str(), &end);
+    out = aiml::rt::text_to_double(text.c_str(), &end);
     return end != nullptr && *end==0;
 }
 

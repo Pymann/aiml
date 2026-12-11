@@ -5,6 +5,7 @@
 #define YYJSON_DISABLE_READER 0
 #define YYJSON_DISABLE_WRITER 0
 #include "../sys/float_types.h"
+#include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "yyjson_third_party.h"
 #include "yyjson_wrapper.h"
 #include "../sys/string_runtime.h"
@@ -68,7 +69,7 @@ static char* aiml_strdup_cpp(const std::string& s) {
     char* const out = aiml_str_alloc(s.size());
     char* ret_val = nullptr;
     if (out != nullptr) {
-        memcpy(out, s.c_str(), s.size());
+        aiml::rt::mem_copy(out, s.c_str(), s.size());
         ret_val = out;
     }
     return ret_val;
@@ -285,14 +286,14 @@ char* aiml_jw_done(void* wv) {
     // string and free the yyjson buffer exactly once.
     char* const json = yyjson_mut_write(w->doc, YYJSON_WRITE_NOFLAG, &len);
     yyjson_mut_doc_free(w->doc);
-    free(w);
+    aiml::rt::mem_release(w);
     char* ret_val{};
     if (json == nullptr) {
         ret_val = aiml_str_alloc(0);
     } else {
         char* const rc = aiml_str_alloc(len);      // rc-header + NUL, refcount=1
-        if (rc != nullptr) { memcpy(rc, json, len); }       // aiml_str_alloc already NUL-terminates at [len]
-        free(json);                          // release the raw yyjson buffer once
+        if (rc != nullptr) { aiml::rt::mem_copy(rc, json, len); }       // aiml_str_alloc already NUL-terminates at [len]
+        aiml::rt::mem_release(json);                          // release the raw yyjson buffer once
         ret_val = rc;
     }
     return ret_val;
@@ -326,7 +327,7 @@ static void aiml_strip_type_keys(yyjson_mut_doc* doc, yyjson_mut_val* node) {
 }
 
 static std::string aiml_json_bare_cpp(const char* json) {
-    yyjson_doc* const in = yyjson_read(json, strlen(json), YYJSON_READ_NOFLAG);
+    yyjson_doc* const in = yyjson_read(json, aiml::rt::str_length(json), YYJSON_READ_NOFLAG);
     std::string ret_val{};
     // unlesbar → unveraendert
     if (in == nullptr) {
@@ -340,7 +341,7 @@ static std::string aiml_json_bare_cpp(const char* json) {
             aiml_strip_type_keys(doc, yyjson_mut_doc_get_root(doc));
             char* const out = yyjson_mut_write(doc, YYJSON_WRITE_NOFLAG, nullptr);
             std::string res = out != nullptr ? std::string(out) : std::string(json);
-            if (out != nullptr) { free(out); }
+            if (out != nullptr) { aiml::rt::mem_release(out); }
             yyjson_mut_doc_free(doc);
             ret_val = std::move(res);
         }
@@ -416,7 +417,7 @@ static void aiml_strip_empty(yyjson_mut_val* node) {
 }
 
 static std::string aiml_json_lean_cpp(const char* json) {
-    yyjson_doc* const in = yyjson_read(json, strlen(json), YYJSON_READ_NOFLAG);
+    yyjson_doc* const in = yyjson_read(json, aiml::rt::str_length(json), YYJSON_READ_NOFLAG);
     std::string ret_val{};
     if (in == nullptr) {
         ret_val = std::string(json);
@@ -429,7 +430,7 @@ static std::string aiml_json_lean_cpp(const char* json) {
             aiml_strip_empty(yyjson_mut_doc_get_root(doc));   // the ROOT stays
             char* const out = yyjson_mut_write(doc, YYJSON_WRITE_NOFLAG, nullptr);
             std::string res = out != nullptr ? std::string(out) : std::string(json);
-            if (out != nullptr) { free(out); }
+            if (out != nullptr) { aiml::rt::mem_release(out); }
             yyjson_mut_doc_free(doc);
             ret_val = std::move(res);
         }
@@ -521,8 +522,8 @@ static aiml_jr_t* jr_new(yyjson_val* v, std::string path) {
 static yyjson_val* jr_get(const aiml_jr_t* r, const char* key) {
     if (r == nullptr || r->val == nullptr || key == nullptr) { return nullptr; }
     if (r->owns_doc) {
-        if (yyjson_is_arr(r->val) && strcmp(key, "values") == 0) { return r->val; }
-        if (yyjson_is_obj(r->val) && strcmp(key, "entries") == 0
+        if (yyjson_is_arr(r->val) && aiml::rt::str_compare(key, "values") == 0) { return r->val; }
+        if (yyjson_is_obj(r->val) && aiml::rt::str_compare(key, "entries") == 0
             && yyjson_obj_get(r->val, "entries") == nullptr && yyjson_obj_get(r->val, "__type") == nullptr) {
             return r->val;
         }
@@ -613,7 +614,7 @@ void* aiml_jr_parse(const char* json) {
         auto* const r = new aiml_jr_t;
         r->owns_doc = true;
         yyjson_read_err err;
-        r->doc = yyjson_read_opts(const_cast<char*>(json), strlen(json), YYJSON_READ_NOFLAG, nullptr, &err);
+        r->doc = yyjson_read_opts(const_cast<char*>(json), aiml::rt::str_length(json), YYJSON_READ_NOFLAG, nullptr, &err);
         r->val = r->doc != nullptr ? yyjson_doc_get_root(r->doc) : nullptr;
         if (r->doc == nullptr) {
             // line/column of the byte yyjson stopped at (1-based)

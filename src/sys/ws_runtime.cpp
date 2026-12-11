@@ -481,7 +481,7 @@ static AimlWs* to_ws(void* p) { return static_cast<AimlWs*>(p); }
 // peer_disconnected reason (spec/44_5 §8: no silent abort).
 static void ws_err(AimlWs* ws, const char* what, int32_t err) {
     if (ws != nullptr) {
-        if (err != 0) { aiml::rt::text_write(ws->last_err, sizeof(ws->last_err), "%s: %s", what, strerror(err)); }
+        if (err != 0) { aiml::rt::text_write(ws->last_err, sizeof(ws->last_err), "%s: %s", what, aiml::rt::error_text(err)); }
         else     { aiml::rt::text_write(ws->last_err, sizeof(ws->last_err), "%s", what); }
     }
 }

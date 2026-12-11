@@ -12,6 +12,7 @@
  */
 
 #include "vocab_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 
 #include <cstdio>
 #include <cstdlib>
@@ -57,7 +58,7 @@ std::string parse_string(const char*& p) {
                 case 'u': {
                     if (p[2] != 0 && p[3] != 0 && p[4] != 0 && p[5] != 0) {
                         char hex[5] = { p[2], p[3], p[4], p[5], 0 };
-                        const uint32_t code = static_cast<unsigned>(std::strtoul(hex, nullptr, 16));
+                        const uint32_t code = static_cast<unsigned>(aiml::rt::text_to_ulong(hex, nullptr, 16));
                         /* UTF-8 encode (BMP only, no surrogate pairs) */
                         if (code < 0x80) {
                             out += static_cast<char>(code);
@@ -172,7 +173,7 @@ int32_t aiml_vocab_load(const char* languages_json, const char* vocab_json) {
             skip_ws(p);
             std::string val = parse_string(p);
             char* end = nullptr;
-            const intptr_t ki = std::strtol(key.c_str(), &end, 10);
+            const intptr_t ki = aiml::rt::text_to_long(key.c_str(), &end, 10);
             if (end == key.c_str()) { continue; }
             lang_entries.push_back({ static_cast<int32_t>(ki), std::move(val) });
             skip_ws(p);
