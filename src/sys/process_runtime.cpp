@@ -203,11 +203,11 @@ void drain(ProcessHandle* h, int32_t wait_ms) {
 bool attached_status(ProcessHandle* h) {   // status file present → finished
     bool ret_val = false;
     if (!h->status_file.empty()) {
-        FILE* const f = fopen(h->status_file.c_str(), "re");
+        FILE* const f = aiml::rt::file_open(h->status_file.c_str(), "re");
         if (f != nullptr) {
             int32_t code = -1;
-            if (fscanf(f, "%d", &code) != 1) { code = -1; }
-            static_cast<void>(fclose(f));
+            if (aiml::rt::file_scan(f, "%d", &code) != 1) { code = -1; }
+            static_cast<void>(aiml::rt::file_close(f));
             h->returncode = code;
             h->finished = true;
             ret_val = true;
@@ -727,7 +727,7 @@ static long rt_tool_version(const std::string& tool) {
         ret_val = -1;
     } else {
         char line[512] = {0};
-        char* const got = fgets(line, sizeof(line), pipe);
+        char* const got = aiml::rt::file_get_text(line, sizeof(line), pipe);
         static_cast<void>(pclose(pipe));
         if (got == nullptr) {
             ret_val = -1;

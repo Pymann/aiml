@@ -138,22 +138,22 @@ char* aiml_sha256_file(const char* path) {
     if (path == nullptr || *path == 0) {
         ret_val = hex(nullptr, 0);
     } else {
-        FILE* const fobj = fopen(path, "rbe");       // e: close-on-exec, like io.open
+        FILE* const fobj = aiml::rt::file_open(path, "rbe");       // e: close-on-exec, like io.open
         if (fobj == nullptr) {
             ret_val = hex(nullptr, 0);
         } else {
             const size_t chunk = 1U << 20;         // 1 MiB
             uint8_t* const buf = static_cast<uint8_t*>(aiml::rt::mem_alloc(chunk));
             if (buf == nullptr) {
-                static_cast<void>(fclose(fobj));
+                static_cast<void>(aiml::rt::file_close(fobj));
                 ret_val = hex(nullptr, 0);
             } else {
                 Ctx c; init(&c);
                 size_t got{};
-                for (got = fread(buf, 1, chunk, fobj); got > 0; got = fread(buf, 1, chunk, fobj)) { update(&c, buf, got); }
-                const bool failed = ferror(fobj) != 0;
+                for (got = aiml::rt::file_read(buf, 1, chunk, fobj); got > 0; got = aiml::rt::file_read(buf, 1, chunk, fobj)) { update(&c, buf, got); }
+                const bool failed = aiml::rt::file_error(fobj) != 0;
                 aiml::rt::mem_release(buf);
-                static_cast<void>(fclose(fobj));
+                static_cast<void>(aiml::rt::file_close(fobj));
                 if (failed) {
                     ret_val = hex(nullptr, 0);
                 } else {

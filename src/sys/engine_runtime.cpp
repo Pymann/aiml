@@ -120,7 +120,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
     (void)title;
     AimlWindow* win = new AimlWindow();
     aiml::rt::mem_fill(win, 0, sizeof(*win));
-    snprintf(win->canvas_id, sizeof(win->canvas_id), "#canvas");
+    aiml::rt::text_format(win->canvas_id, sizeof(win->canvas_id), "#canvas");
 
     /* Honor the actual canvas backing store size — shell.html sizes the canvas
      * to fill the viewport, and JS sets its width/height to clientWidth × dpr.
@@ -159,7 +159,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE gl =
         emscripten_webgl_create_context(win->canvas_id, &attrs);
     if (gl <= 0) {
-        fprintf(stderr, "[engine] emscripten_webgl_create_context failed: %d\n", (int)gl);
+        aiml::rt::file_print(stderr, "[engine] emscripten_webgl_create_context failed: %d\n", (int)gl);
         delete win;
         return nullptr;
     }
@@ -186,7 +186,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 #else
     /* Desktop: GLFW */
     if (glfwInit() == 0) {
-        fprintf(stderr, "[engine] glfwInit failed\n");
+        aiml::rt::file_print(stderr, "[engine] glfwInit failed\n");
         return nullptr;
     }
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -198,7 +198,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
 
     GLFWwindow* const glfw = glfwCreateWindow(w, h, title != nullptr ? title : "", nullptr, nullptr);
     if (glfw == nullptr) {
-        fprintf(stderr, "[engine] glfwCreateWindow failed\n");
+        aiml::rt::file_print(stderr, "[engine] glfwCreateWindow failed\n");
         glfwTerminate();
         return nullptr;
     }
@@ -207,7 +207,7 @@ void* aiml_engine_create_window(int32_t w, int32_t h, const char* title) {
     /* GLEW */
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) {
-        fprintf(stderr, "[engine] glewInit failed\n");
+        aiml::rt::file_print(stderr, "[engine] glewInit failed\n");
         glfwDestroyWindow(glfw);
         glfwTerminate();
         return nullptr;
@@ -270,7 +270,7 @@ void* aiml_engine_create_window_fullscreen(const char* title) {
     glfwMakeContextCurrent(glfw);
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) {   // same handling as the windowed path
-        fprintf(stderr, "[engine] glewInit failed\n");
+        aiml::rt::file_print(stderr, "[engine] glewInit failed\n");
         glfwDestroyWindow(glfw);
         glfwTerminate();
         return nullptr;
@@ -491,13 +491,13 @@ static void web_loop_tick(void* user) {
         c->render();
         if (g_input_update) g_input_update();
     } catch (const std::exception& e) {
-        fprintf(stderr, "\n=== AIML FRAME EXCEPTION (loop would die): phase='%s' what='%s' ===\n",
+        aiml::rt::file_print(stderr, "\n=== AIML FRAME EXCEPTION (loop would die): phase='%s' what='%s' ===\n",
                 aiml_rt_rpc_phase(), e.what());
-        fflush(stderr);
+        aiml::rt::file_flush(stderr);
     } catch (...) {
-        fprintf(stderr, "\n=== AIML FRAME EXCEPTION (loop would die): phase='%s' (non-std) ===\n",
+        aiml::rt::file_print(stderr, "\n=== AIML FRAME EXCEPTION (loop would die): phase='%s' (non-std) ===\n",
                 aiml_rt_rpc_phase());
-        fflush(stderr);
+        aiml::rt::file_flush(stderr);
     }
     /* WebGL implicitly swaps at end of callback — no explicit swap. */
 }
@@ -659,7 +659,7 @@ int32_t aiml_engine_framebuffer_size_y(void* win_ptr) {
 int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
     if (win_ptr == nullptr) { return 0; }
     if (timeout_ms < 0 || timeout_ms > 1000) {
-        fprintf(stderr, "[engine] wait_events: timeout %d outside 0..1000\n", timeout_ms);
+        aiml::rt::file_print(stderr, "[engine] wait_events: timeout %d outside 0..1000\n", timeout_ms);
         timeout_ms = timeout_ms < 0 ? 0 : 1000;
     }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
@@ -672,7 +672,7 @@ int32_t aiml_engine_wait_events(void* win_ptr, int32_t timeout_ms) {
     return g_evt_flags.exchange(0);
 #else
     static int warned = 0;
-    if (!warned) { fprintf(stderr, "[engine] wait_events: unsupported on this platform\n"); warned = 1; }
+    if (!warned) { aiml::rt::file_print(stderr, "[engine] wait_events: unsupported on this platform\n"); warned = 1; }
     return g_evt_flags.exchange(0);
 #endif
 }

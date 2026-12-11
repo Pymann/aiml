@@ -56,7 +56,7 @@ static std::string url_decode(const std::string& s) {
     for (size_t i = 0; i < s.size(); ++i) {
         if (s[i] == '%' && i + 2 < s.size()) {
             uint32_t v = 0;
-            if (sscanf(s.substr(i+1,2).c_str(), "%2x", &v) == 1) {
+            if (aiml::rt::text_scan(s.substr(i+1,2).c_str(), "%2x", &v) == 1) {
                 out += static_cast<char>(v);
                 i += 2;
             } else {
@@ -315,7 +315,7 @@ extern "C" char*    aiml_url_cred_pass(const AimlUrlCredential* c) { return c !=
 namespace {
 static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
     char port_str[16]{};
-    snprintf(port_str, sizeof(port_str), "%d", port);
+    aiml::rt::text_format(port_str, sizeof(port_str), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res{};
     hints.ai_family   = AF_UNSPEC;
@@ -600,7 +600,7 @@ static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
     int32_t ret_val = 0;
     if (!(recv_line(fd, ssl, line, sizeof(line)) <= 0)) {
         int32_t status = 0;
-        if (sscanf(line, "HTTP/%*s %d", &status) != 1) { status = 0; }
+        if (aiml::rt::text_scan(line, "HTTP/%*s %d", &status) != 1) { status = 0; }
         while (true) {
             int32_t n = recv_line(fd, ssl, line, sizeof(line));
             if (n <= 0) { break; }
@@ -698,7 +698,7 @@ struct ClientBody {
     int64_t     written = 0;
     bool put(const char* data, size_t n) {
         if (fp == nullptr) { mem.append(data, n); return true; }
-        if (fwrite(data, 1, n, fp) != n) { return false; }
+        if (aiml::rt::file_write(data, 1, n, fp) != n) { return false; }
         written += static_cast<int64_t>(n);
         return true;
     }
@@ -772,11 +772,11 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     FILE* body_fp = nullptr;
     long long file_len = -1;
     if (rq.body_file != nullptr && *rq.body_file != 0) {
-        body_fp = std::fopen(rq.body_file, "rb");
+        body_fp = aiml::rt::file_open(rq.body_file, "rb");
         if (body_fp == nullptr) { client_fail(std::string("cannot read the body file ") + rq.body_file); return false; }
-        if (std::fseek(body_fp, 0, SEEK_END) == 0) { file_len = std::ftell(body_fp); }
-        if ((file_len < 0) || (std::fseek(body_fp, 0, SEEK_SET) != 0)) {
-            static_cast<void>(std::fclose(body_fp));
+        if (aiml::rt::file_seek(body_fp, 0, SEEK_END) == 0) { file_len = aiml::rt::file_tell(body_fp); }
+        if ((file_len < 0) || (aiml::rt::file_seek(body_fp, 0, SEEK_SET) != 0)) {
+            static_cast<void>(aiml::rt::file_close(body_fp));
             client_fail(std::string("cannot get the size of the body file ") + rq.body_file);
             return false;
         }
@@ -803,11 +803,11 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     if (body_fp != nullptr) {
         std::vector<char> chunk(1U << 20);
         while (sent) {
-            const size_t got = std::fread(chunk.data(), 1, chunk.size(), body_fp);
+            const size_t got = aiml::rt::file_read(chunk.data(), 1, chunk.size(), body_fp);
             if (got > 0) { sent = send_all_fd(c.fd, c.ssl, chunk.data(), static_cast<int>(got)) >= 0; }
             if (got < chunk.size()) { break; }
         }
-        static_cast<void>(std::fclose(body_fp));
+        static_cast<void>(aiml::rt::file_close(body_fp));
     }
     if (!sent) { client_fail(host_header(t) + ": the request could not be sent"); }
     return sent;
@@ -819,12 +819,12 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     std::string part;
     if (r->ok != 0 && rq.download_to != nullptr && *rq.download_to != 0) {
         part = std::string(rq.download_to) + ".part";
-        sink.fp = std::fopen(part.c_str(), "wb");
+        sink.fp = aiml::rt::file_open(part.c_str(), "wb");
         if (sink.fp == nullptr) { client_fail("cannot write " + part); return false; }
     }
     const bool complete = read_body(c, r->headers, sink);
     if (sink.fp != nullptr) {
-        const bool closed = std::fclose(sink.fp) == 0;
+        const bool closed = aiml::rt::file_close(sink.fp) == 0;
         if (complete && closed && std::rename(part.c_str(), rq.download_to) == 0) {
             r->raw_len = sink.written;
             return true;
@@ -1035,13 +1035,13 @@ extern "C" int32_t aiml_http_resp_save_to(void* resp, const char* path) {
     if (resp == nullptr || path == nullptr || *path == 0) { return -1; }
     AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp);
     std::string stage = std::string(path) + ".part";
-    FILE* const fp = std::fopen(stage.c_str(), "wb");
+    FILE* const fp = aiml::rt::file_open(stage.c_str(), "wb");
     if (fp == nullptr) { return -1; }
     bool ok = true;
     if (r->raw_body != nullptr && r->raw_len > 0) {
-        ok = std::fwrite(r->raw_body, 1, static_cast<size_t>(r->raw_len), fp) == static_cast<size_t>(r->raw_len);
+        ok = aiml::rt::file_write(r->raw_body, 1, static_cast<size_t>(r->raw_len), fp) == static_cast<size_t>(r->raw_len);
     }
-    if (std::fclose(fp) != 0) { ok = false; }
+    if (aiml::rt::file_close(fp) != 0) { ok = false; }
     if (!ok) { static_cast<void>(std::remove(stage.c_str())); return -1; }
     if (std::rename(stage.c_str(), path) != 0) { static_cast<void>(std::remove(stage.c_str())); return -1; }
     return 0;
@@ -1155,7 +1155,7 @@ struct BodySink {
         if (file == nullptr) { static_cast<void>(::close(tfd)); static_cast<void>(unlink(buf.data())); failed = true; return false; }
         path = buf.data();
         if (!mem.empty()) {
-            if (fwrite(mem.data(), 1, mem.size(), file) != mem.size()) { failed = true; return false; }
+            if (aiml::rt::file_write(mem.data(), 1, mem.size(), file) != mem.size()) { failed = true; return false; }
         }
         mem.clear(); mem.shrink_to_fit();
         return true;
@@ -1165,13 +1165,13 @@ struct BodySink {
         if (file == nullptr && threshold > 0 && total + static_cast<long long>(n) > threshold) {
             if (!spill()) { return false; }
         }
-        if (file != nullptr) { if (fwrite(data, 1, n, file) != n) { failed = true; return false; } }
+        if (file != nullptr) { if (aiml::rt::file_write(data, 1, n, file) != n) { failed = true; return false; } }
         else { mem.append(data, n); }
         total += static_cast<long long>(n);
         return true;
     }
     void discard() {
-        if (file != nullptr) { static_cast<void>(fclose(file)); file = nullptr; }
+        if (file != nullptr) { static_cast<void>(aiml::rt::file_close(file)); file = nullptr; }
         if (!path.empty()) { static_cast<void>(unlink(path.c_str())); path.clear(); }
     }
 };
@@ -1235,7 +1235,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
 
     char method[16] = {};
     char path_buf[4096] = {};
-    if (sscanf(line, "%15s %4095s", method, path_buf) != 2) {   // no "METHOD PATH": malformed request line
+    if (aiml::rt::text_scan(line, "%15s %4095s", method, path_buf) != 2) {   // no "METHOD PATH": malformed request line
         req->method = xstrdup("GET"); req->path = xstrdup("/");
         req->reject_status = 400;                      // Bad Request
         return req;
@@ -1406,7 +1406,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
     }
 
     if (sink.file != nullptr) {
-        if (fclose(sink.file) != 0) { sink.file = nullptr; sink.discard(); req->reject_status = 507; return req; }
+        if (aiml::rt::file_close(sink.file) != 0) { sink.file = nullptr; sink.discard(); req->reject_status = 507; return req; }
         sink.file = nullptr;
         req->body_path = xstrdup(sink.path.c_str());
         req->body_len  = sink.total;
@@ -1506,15 +1506,15 @@ static void send_response(AimlHttpResponse* resp) {
         // body_file: read and serve
         std::string file_body;
         if (resp->body_file != nullptr && resp->body == nullptr && resp->head_only == 0) {
-            FILE* const f = fopen(resp->body_file, "rb");
+            FILE* const f = aiml::rt::file_open(resp->body_file, "rb");
             if (f != nullptr) {
                 // ftell gives -1 on failure; a short read must not send zero bytes as content.
-                const intptr_t sz = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-                if (sz > 0 && fseek(f, 0, SEEK_SET) == 0) {
+                const intptr_t sz = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
+                if (sz > 0 && aiml::rt::file_seek(f, 0, SEEK_SET) == 0) {
                     file_body.resize(static_cast<size_t>(sz));
-                    file_body.resize(fread(&file_body[0], 1, static_cast<size_t>(sz), f));
+                    file_body.resize(aiml::rt::file_read(&file_body[0], 1, static_cast<size_t>(sz), f));
                 }
-                static_cast<void>(fclose(f));
+                static_cast<void>(aiml::rt::file_close(f));
             }
         }
         const char* const body_ptr  = !file_body.empty() ? file_body.c_str() : resp->body;
@@ -1522,7 +1522,7 @@ static void send_response(AimlHttpResponse* resp) {
         if (!file_body.empty()) { body_size = file_body.size(); }
 
         char cl[32]{};
-        snprintf(cl, sizeof(cl), "%zu", body_size);
+        aiml::rt::text_format(cl, sizeof(cl), "%zu", body_size);
         aiml_http_map_put(resp->headers, "content-length", cl);
         // The server closes every connection after one response (no keep-alive);
         // say so, or HTTP/1.1 clients (Go's net/http) send the next request on
@@ -1584,7 +1584,7 @@ extern "C" void aiml_http_resp_set_body_file(void* resp_ptr, const char* file_pa
 // One chunk of a chunked response: size line, data, CRLF; stops at the first failed send.
 namespace {
 static void send_chunk(const AimlHttpResponse* r, const char* data, size_t len) {
-    char sz[16]{}; snprintf(sz, sizeof(sz), "%zx\r\n", len);
+    char sz[16]{}; aiml::rt::text_format(sz, sizeof(sz), "%zx\r\n", len);
     if (!(send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(aiml::rt::str_length(sz))) < 0)) {
         if (!(send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0)) {
             static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
@@ -1891,7 +1891,7 @@ static void serve_file(AimlHttpResponse* resp,
     // browsers also use it for If-None-Match / If-Modified-Since revalidation.
     {
         char etag[80]{};
-        snprintf(etag, sizeof(etag), "\"%llx-%llx\"",
+        aiml::rt::text_format(etag, sizeof(etag), "\"%llx-%llx\"",
                  static_cast<unsigned long long>(st.st_size),
                  static_cast<unsigned long long>(st.st_mtime));
         aiml_http_map_put(resp->headers, "etag", etag);
@@ -1909,7 +1909,7 @@ static void serve_file(AimlHttpResponse* resp,
     }
     if (route.fs_cache_max_age > 0) {
         char cache_val[64]{};
-        snprintf(cache_val, sizeof(cache_val),
+        aiml::rt::text_format(cache_val, sizeof(cache_val),
                  "max-age=%d", route.fs_cache_max_age);
         aiml_http_map_put(resp->headers, "cache-control", cache_val);
     } else {
@@ -1966,19 +1966,19 @@ static void serve_file(AimlHttpResponse* resp,
 
     if (unsatisfiable) {
         resp->status = 416;
-        char cr[64]{}; snprintf(cr, sizeof(cr), "bytes */%zu", total);
+        char cr[64]{}; aiml::rt::text_format(cr, sizeof(cr), "bytes */%zu", total);
         aiml_http_map_put(resp->headers, "content-range", cr);
         aiml_http_map_put(resp->headers, "content-length", "0");
     } else {
         resp->status = is_range ? 206 : 200;
         if (is_range) {
             char cr[96]{};
-            snprintf(cr, sizeof(cr), "bytes %zu-%zu/%zu",
+            aiml::rt::text_format(cr, sizeof(cr), "bytes %zu-%zu/%zu",
                      range_start, range_end, total);
             aiml_http_map_put(resp->headers, "content-range", cr);
         }
         const size_t body_len = is_range ? (range_end - range_start + 1) : total;
-        snprintf(cl_buf, sizeof(cl_buf), "%zu", body_len);
+        aiml::rt::text_format(cl_buf, sizeof(cl_buf), "%zu", body_len);
         aiml_http_map_put(resp->headers, "content-length", cl_buf);
     }
 
@@ -2023,7 +2023,7 @@ static void serve_file(AimlHttpResponse* resp,
                 if (n < 0) {
                     if (errno == EINTR || errno == EAGAIN) { continue; }
                     // EPIPE / ECONNRESET / etc. — peer closed mid-stream.
-                    fprintf(stderr,
+                    aiml::rt::file_print(stderr,
                         "[http] serve_file: sendfile aborted at %zu/%zu "
                         "errno=%d (%s) path=%s\n",
                         body_len - remaining, body_len, errno, strerror(errno),
@@ -2031,7 +2031,7 @@ static void serve_file(AimlHttpResponse* resp,
                     break;
                 }
                 if (n == 0) {
-                    fprintf(stderr,
+                    aiml::rt::file_print(stderr,
                         "[http] serve_file: sendfile returned 0 at %zu/%zu "
                         "path=%s\n", body_len - remaining, body_len,
                         file_path.c_str());
@@ -2310,7 +2310,7 @@ static void* handle_connection(void* arg) {
 // HTTP only — on a TLS listener the client speaks TLS first, so we just close).
 static void send_raw_status(int32_t fd, int32_t code, const char* reason) {
     char buf[160]{};
-    const int32_t n = snprintf(buf, sizeof(buf),
+    const int32_t n = aiml::rt::text_format(buf, sizeof(buf),
         "HTTP/1.1 %d %s\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", code, reason);
     // Best effort: the connection is closed right after, a lost status line changes nothing.
     if (n > 0) { static_cast<void>(::send(fd, buf, static_cast<size_t>(n), MSG_NOSIGNAL)); }
@@ -2382,7 +2382,7 @@ static void* accept_loop(void* arg) {
         if (!rate_allow(srv, peer_ip)) {
             if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 429, "Too Many Requests"); }
             static_cast<void>(::close(cfd));
-            fprintf(stderr, "[http] rate-limit: rejected %s (>%d/%ds)\n",
+            aiml::rt::file_print(stderr, "[http] rate-limit: rejected %s (>%d/%ds)\n",
                     peer_ip.c_str(), srv->rate_max, srv->rate_window_secs);
             continue;
         }
@@ -2391,7 +2391,7 @@ static void* accept_loop(void* arg) {
             srv->active_conns.load(std::memory_order_relaxed) >= srv->max_conns) {
             if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 503, "Service Unavailable"); }
             static_cast<void>(::close(cfd));
-            fprintf(stderr, "[http] conn-cap: rejected %s (active=%d max=%d)\n",
+            aiml::rt::file_print(stderr, "[http] conn-cap: rejected %s (active=%d max=%d)\n",
                     peer_ip.c_str(),
                     srv->active_conns.load(std::memory_order_relaxed), srv->max_conns);
             continue;
@@ -2438,7 +2438,7 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
         }
     }
     if (fd < 0) {
-        char ps[16]{}; snprintf(ps, sizeof(ps), "%d", port);
+        char ps[16]{}; aiml::rt::text_format(ps, sizeof(ps), "%d", port);
         struct addrinfo hints{};
         struct addrinfo *res = nullptr;
         hints.ai_family   = AF_UNSPEC;
@@ -2625,7 +2625,7 @@ extern "C" void* aiml_http_server_start_async(void* srv_ptr) {
     if (pthread_create(&tid, nullptr, &accept_loop, s) != 0) {
         // No thread: the handle counts as detached, so a join raises
         // InvalidThreadStateException instead of joining thread id 0.
-        static_cast<void>(fprintf(stderr, "[aiml] http: cannot start the server thread\n"));
+        static_cast<void>(aiml::rt::file_print(stderr, "[aiml] http: cannot start the server thread\n"));
         s->running = 0;
         h->detached = 1;
         return h;
@@ -2882,11 +2882,11 @@ extern "C" void* aiml_http_req_body_bytes(void* req) {
     // Spooled body: load the file (the caller asked for bytes in memory).
     std::string spooled;
     if (r != nullptr && r->body == nullptr && r->body_path != nullptr && r->body_len > 0 && r->body_len < INT32_MAX - 1) {
-        FILE* const f = fopen(r->body_path, "rb");
+        FILE* const f = aiml::rt::file_open(r->body_path, "rb");
         if (f != nullptr) {
             spooled.resize(static_cast<size_t>(r->body_len));
-            const size_t got = fread(&spooled[0], 1, spooled.size(), f);
-            static_cast<void>(fclose(f));
+            const size_t got = aiml::rt::file_read(&spooled[0], 1, spooled.size(), f);
+            static_cast<void>(aiml::rt::file_close(f));
             spooled.resize(got);
             len = static_cast<int64_t>(got);
         }

@@ -142,14 +142,14 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
         set_error("cred_from_file: no path");
         ret_val = 0;
     } else {
-        FILE* const f = fopen(path, "r");
+        FILE* const f = aiml::rt::file_open(path, "r");
         if (f == nullptr) {
             set_error(std::string("cred_from_file: not readable: ") + path);
             ret_val = 0;
         } else {
             Cred c;
             char line[1024]{};
-            while (fgets(line, sizeof(line), f) != nullptr) {
+            while (aiml::rt::file_get_text(line, sizeof(line), f) != nullptr) {
                 std::string s(line);
                 while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) { s.pop_back(); }
                 const size_t eq = s.find('=');
@@ -160,7 +160,7 @@ int32_t aiml_netfs_cred_from_file(const char* path) {
                 else if (k == "password")                { c.pass   = v; }
                 else if (k == "domain" || k == "workgroup") { c.domain = v; } else { /* no other case */ }
             }
-            static_cast<void>(fclose(f));
+            static_cast<void>(aiml::rt::file_close(f));
             if (c.user.empty()) {
                 set_error("cred_from_file: no user= in the file");
                 ret_val = 0;

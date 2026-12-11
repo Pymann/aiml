@@ -1,4 +1,5 @@
 #include "yaml_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
 #include <yaml-cpp/yaml.h>
@@ -30,7 +31,7 @@ static std::mutex g_yamlMtx;
 static std::unordered_set<const void*> g_liveDocs;
 static std::unordered_set<const void*> g_liveNodes;
 static void invalidHandle(const char* what, const void* raw) {
-    fprintf(stderr, "[aiml] yaml: invalid or freed %s handle %p\n", what, raw);
+    aiml::rt::file_print(stderr, "[aiml] yaml: invalid or freed %s handle %p\n", what, raw);
 }
 static YamlDocument* asDocument(void* raw) {
     YamlDocument* ret_val{};

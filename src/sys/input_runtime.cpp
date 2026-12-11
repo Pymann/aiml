@@ -613,7 +613,7 @@ extern "C" void aiml_input_post_key_down(const char* name) {
     if (g_input == nullptr || name == nullptr) { return; }
     const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
-        fprintf(stderr, "[input] post_key_down: unknown key name '%s'\n", name);
+        aiml::rt::file_print(stderr, "[input] post_key_down: unknown key name '%s'\n", name);
         return;
     }
     glfw_key_cb(nullptr, k, 0, GLFW_PRESS, 0);
@@ -622,7 +622,7 @@ extern "C" void aiml_input_post_key_repeat(const char* name) {
     if (g_input == nullptr || name == nullptr) { return; }
     const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
-        fprintf(stderr, "[input] post_key_repeat: unknown key name '%s'\n", name);
+        aiml::rt::file_print(stderr, "[input] post_key_repeat: unknown key name '%s'\n", name);
         return;
     }
     glfw_key_cb(nullptr, k, 0, GLFW_REPEAT, 0);
@@ -631,7 +631,7 @@ extern "C" void aiml_input_post_key_up(const char* name) {
     if (g_input == nullptr || name == nullptr) { return; }
     const int32_t k = key_name_to_glfw(name);
     if (k < 0 || k >= AIML_MAX_KEYS) {
-        fprintf(stderr, "[input] post_key_up: unknown key name '%s'\n", name);
+        aiml::rt::file_print(stderr, "[input] post_key_up: unknown key name '%s'\n", name);
         return;
     }
     glfw_key_cb(nullptr, k, 0, GLFW_RELEASE, 0);
@@ -664,7 +664,7 @@ extern "C" void aiml_input_post_text(const char* s) {
 void aiml_input_init(void* win_handle) {
     GLFWwindow* const glfw = static_cast<GLFWwindow*>(aiml_engine_glfw_window(win_handle));
     if (glfw == nullptr) {
-        fprintf(stderr, "[input] aiml_input_init: no GLFWwindow available\n");
+        aiml::rt::file_print(stderr, "[input] aiml_input_init: no GLFWwindow available\n");
         return;
     }
     if (g_input != nullptr) { delete g_input; }

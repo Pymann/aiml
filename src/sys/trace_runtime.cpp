@@ -1,4 +1,5 @@
 #include "trace_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include <cstdlib>
 #include <cstdio>
 #include <cstdarg>
@@ -59,7 +60,7 @@ public:
     }
 
     void log(const char* fname, const char* dir, const char* args) const {
-        fprintf(stderr, "[TRACE] %s %s(%s)\n", dir, fname, args != nullptr ? args : "");
+        aiml::rt::file_print(stderr, "[TRACE] %s %s(%s)\n", dir, fname, args != nullptr ? args : "");
     }
 };
 
@@ -85,12 +86,12 @@ void aiml_trace(const char* fname, const char* dir, const char* args) {
 }
 
 void aiml_trace_format(const char* fname, const char* format, ...) {
-    fprintf(stderr, "[TRACE] => %s(", fname != nullptr ? fname : "?");
+    aiml::rt::file_print(stderr, "[TRACE] => %s(", fname != nullptr ? fname : "?");
     va_list args;
     va_start(args, format);
-    vfprintf(stderr, format != nullptr ? format : "", args);
+    aiml::rt::file_vprint(stderr, format != nullptr ? format : "", args);
     va_end(args);
-    static_cast<void>(fputs(")\n", stderr));
+    static_cast<void>(aiml::rt::file_put_text(")\n", stderr));
 }
 
 // ── AIML_SIZETRACE emit ───────────────────────────────────────────────────────
@@ -98,7 +99,7 @@ void aiml_trace_format(const char* fname, const char* format, ...) {
 // functions, so this just formats one line.
 void aiml_sizetrace(const char* fname, const char* sym, const char* type,
                     long long size, const void* addr) {
-    fprintf(stderr, "[SIZETRACE] %s | %-18s : %-22s size=%-6lld addr=%p\n",
+    aiml::rt::file_print(stderr, "[SIZETRACE] %s | %-18s : %-22s size=%-6lld addr=%p\n",
             fname != nullptr ? fname : "?", sym != nullptr ? sym : "?", type != nullptr ? type : "?", size, addr);
 }
 

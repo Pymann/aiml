@@ -415,7 +415,7 @@ static void compute_tar_checksum(char hdr[USTAR_BLOCK]) {
     for (int32_t i = 0; i < USTAR_BLOCK; i++) {
         sum += static_cast<unsigned char>(hdr[i]);
     }
-    snprintf(&hdr[148], 7, "%06o", sum);
+    aiml::rt::text_format(&hdr[148], 7, "%06o", sum);
     hdr[154] = '\0';
     hdr[155] = ' ';
 }
@@ -425,11 +425,11 @@ static void fill_ustar_header(char hdr[USTAR_BLOCK], const char* name,
                                time_t mtime, char type) {
     aiml::rt::mem_fill(hdr, 0, USTAR_BLOCK);
     strncpy(hdr,          name, 99);
-    snprintf(&hdr[100],  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
-    snprintf(&hdr[108],  8,  "%07o",    0U);  /* uid */
-    snprintf(&hdr[116],  8,  "%07o",    0U);  /* gid */
-    snprintf(&hdr[124],  12, "%011llo",  static_cast<unsigned long long>(size));
-    snprintf(&hdr[136],  12, "%011llo",  static_cast<unsigned long long>(static_cast<unsigned long>(mtime)));
+    aiml::rt::text_format(&hdr[100],  8,  "%07o",    static_cast<unsigned>((mode & 0xFFF)));
+    aiml::rt::text_format(&hdr[108],  8,  "%07o",    0U);  /* uid */
+    aiml::rt::text_format(&hdr[116],  8,  "%07o",    0U);  /* gid */
+    aiml::rt::text_format(&hdr[124],  12, "%011llo",  static_cast<unsigned long long>(size));
+    aiml::rt::text_format(&hdr[136],  12, "%011llo",  static_cast<unsigned long long>(static_cast<unsigned long>(mtime)));
     hdr[156] = type;
     aiml::rt::mem_copy(&hdr[257], "ustar", 5);
     hdr[263] = '0'; hdr[264] = '0';
@@ -458,10 +458,10 @@ static void collect_entries(const char* base_root, const char* rel,
                              StrVec* dirs, StrVec* files) {
     char full[4096]{};
     if (rel != nullptr && rel[0] != 0) {
-        snprintf(full, sizeof(full), "%s/%s", base_root, rel);
+        aiml::rt::text_format(full, sizeof(full), "%s/%s", base_root, rel);
     }
     else {
-        snprintf(full, sizeof(full), "%s", base_root);
+        aiml::rt::text_format(full, sizeof(full), "%s", base_root);
     }
 
     struct stat st;
@@ -476,10 +476,10 @@ static void collect_entries(const char* base_root, const char* rel,
             if (aiml::rt::str_compare(ent->d_name, ".") == 0 || aiml::rt::str_compare(ent->d_name, "..") == 0) { continue; }
             char child[4096]{};
             if (rel != nullptr && rel[0] != 0) {
-                snprintf(child, sizeof(child), "%s/%s", rel, ent->d_name);
+                aiml::rt::text_format(child, sizeof(child), "%s/%s", rel, ent->d_name);
             }
             else {
-                snprintf(child, sizeof(child), "%s", ent->d_name);
+                aiml::rt::text_format(child, sizeof(child), "%s", ent->d_name);
             }
             collect_entries(base_root, child, dirs, files);
         }
@@ -494,7 +494,7 @@ static void collect_entries(const char* base_root, const char* rel,
 /* mkdir -p implementation */
 static void mkdir_p(const char* path) {
     char tmp[4096]{};
-    snprintf(tmp, sizeof(tmp), "%s", path);
+    aiml::rt::text_format(tmp, sizeof(tmp), "%s", path);
     size_t len = aiml::rt::str_length(tmp);
     if (len > 0 && tmp[len - 1] == '/') { --len; tmp[len] = '\0'; }
     for (char* p = &tmp[1]; *p != 0; p++) {
@@ -523,10 +523,10 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
         const size_t plen = static_cast<size_t>((slash - src));
         aiml::rt::mem_copy(base_root, src, plen);
         base_root[plen] = '\0';
-        snprintf(arc_name, sizeof(arc_name), "%s", &slash[1]);
+        aiml::rt::text_format(arc_name, sizeof(arc_name), "%s", &slash[1]);
     } else {
-        snprintf(base_root, sizeof(base_root), ".");
-        snprintf(arc_name,  sizeof(arc_name),  "%s", src);
+        aiml::rt::text_format(base_root, sizeof(base_root), ".");
+        aiml::rt::text_format(arc_name,  sizeof(arc_name),  "%s", src);
     }
 
     const gzFile gz = gzopen(dst, "wb");
@@ -549,16 +549,16 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
                           static_cast<uint64_t>(src_stat.st_size), src_stat.st_mtime, '0');
         put(hdr, USTAR_BLOCK);
 
-        FILE* const f = fopen(src, "rb");
+        FILE* const f = aiml::rt::file_open(src, "rb");
         if (f == nullptr) { static_cast<void>(gzclose(gz)); return -4; }
         char buf[65536]{};
         size_t total = 0;
         size_t n{};
-        for (n = fread(buf, 1, sizeof(buf), f); n > 0; n = fread(buf, 1, sizeof(buf), f)) {
+        for (n = aiml::rt::file_read(buf, 1, sizeof(buf), f); n > 0; n = aiml::rt::file_read(buf, 1, sizeof(buf), f)) {
             put(buf, n);
             total += n;
         }
-        static_cast<void>(fclose(f));
+        static_cast<void>(aiml::rt::file_close(f));
         if (total != static_cast<uint64_t>(src_stat.st_size)) { failed = true; }
         const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
         if (pad > 0) { put(zero_block, pad); }
@@ -570,40 +570,40 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
 
         /* Root directory entry */
         char dname[260]{};
-        snprintf(dname, sizeof(dname), "%s/", arc_name);
+        aiml::rt::text_format(dname, sizeof(dname), "%s/", arc_name);
         fill_ustar_header(hdr, dname, src_stat.st_mode, 0, src_stat.st_mtime, '5');
         put(hdr, USTAR_BLOCK);
 
         for (int32_t i = 0; i < dirs.n; i++) {
             char full[4096]{};
-            snprintf(full, sizeof(full), "%s/%s", base_root, dirs.items[i]);
+            aiml::rt::text_format(full, sizeof(full), "%s/%s", base_root, dirs.items[i]);
             struct stat st{};
             if (lstat(full, &st) != 0) { failed = true; break; }
-            snprintf(dname, sizeof(dname), "%s/", dirs.items[i]);
+            aiml::rt::text_format(dname, sizeof(dname), "%s/", dirs.items[i]);
             fill_ustar_header(hdr, dname, st.st_mode, 0, st.st_mtime, '5');
             put(hdr, USTAR_BLOCK);
         }
 
         for (int32_t i = 0; i < files.n; i++) {
             char full[4096]{};
-            snprintf(full, sizeof(full), "%s/%s", base_root, files.items[i]);
+            aiml::rt::text_format(full, sizeof(full), "%s/%s", base_root, files.items[i]);
             struct stat st{};
             if (lstat(full, &st) != 0) { failed = true; break; }
             fill_ustar_header(hdr, files.items[i], st.st_mode,
                               static_cast<uint64_t>(st.st_size), st.st_mtime, '0');
             put(hdr, USTAR_BLOCK);
-            FILE* const f = fopen(full, "rb");
+            FILE* const f = aiml::rt::file_open(full, "rb");
             // The header above announced st_size bytes: a member that cannot be
             // read would leave the archive out of step.
             if (f == nullptr) { failed = true; break; }
             char buf[65536]{};
             size_t total = 0;
             size_t n{};
-            for (n = fread(buf, 1, sizeof(buf), f); n > 0; n = fread(buf, 1, sizeof(buf), f)) {
+            for (n = aiml::rt::file_read(buf, 1, sizeof(buf), f); n > 0; n = aiml::rt::file_read(buf, 1, sizeof(buf), f)) {
                 put(buf, n);
                 total += n;
             }
-            static_cast<void>(fclose(f));
+            static_cast<void>(aiml::rt::file_close(f));
             if (total != static_cast<uint64_t>(st.st_size)) { failed = true; }
             const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
             if (pad > 0) { put(zero_block, pad); }
@@ -639,10 +639,10 @@ namespace {
 static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir) {
     char full[4096]{};
     if (rel_dir != nullptr && rel_dir[0] != 0) {
-        snprintf(full, sizeof(full), "%s/%s", base_root, rel_dir);
+        aiml::rt::text_format(full, sizeof(full), "%s/%s", base_root, rel_dir);
     }
     else {
-        snprintf(full, sizeof(full), "%s", base_root);
+        aiml::rt::text_format(full, sizeof(full), "%s", base_root);
     }
 
     DIR* const d = opendir(full);
@@ -654,21 +654,21 @@ static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir
 
             char child_rel[4096]{};
             if (rel_dir != nullptr && rel_dir[0] != 0) {
-                snprintf(child_rel, sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
+                aiml::rt::text_format(child_rel, sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
             }
             else {
-                snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
+                aiml::rt::text_format(child_rel, sizeof(child_rel), "%s", ent->d_name);
             }
 
             char child_full[4096]{};
-            snprintf(child_full, sizeof(child_full), "%s/%s", full, ent->d_name);
+            aiml::rt::text_format(child_full, sizeof(child_full), "%s/%s", full, ent->d_name);
 
             struct stat st;
             if (lstat(child_full, &st) != 0) { continue; }
 
             if (S_ISDIR(st.st_mode)) {
                 char dir_entry[4096]{};
-                snprintf(dir_entry, sizeof(dir_entry), "%s/", child_rel);
+                aiml::rt::text_format(dir_entry, sizeof(dir_entry), "%s/", child_rel);
                 // A directory entry only records the empty directory; its files follow anyway.
                 static_cast<void>(zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8));
                 add_dir_to_zip(za, base_root, child_rel);
@@ -718,11 +718,11 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
             aiml::rt::mem_copy(base_root, src, plen);
             base_root[plen] = '\0';
         } else {
-            snprintf(base_root, sizeof(base_root), ".");
+            aiml::rt::text_format(base_root, sizeof(base_root), ".");
         }
 
         char dir_entry[512]{};
-        snprintf(dir_entry, sizeof(dir_entry), "%s/", arc_base);
+        aiml::rt::text_format(dir_entry, sizeof(dir_entry), "%s/", arc_base);
         static_cast<void>(zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8));
         add_dir_to_zip(za, base_root, arc_base);
     } else {
@@ -757,7 +757,7 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
                 if (aiml::rt::str_find(st.name, "..") != nullptr) { continue; }
 
                 char out_path[4096]{};
-                snprintf(out_path, sizeof(out_path), "%s/%s", dst_dir, st.name);
+                aiml::rt::text_format(out_path, sizeof(out_path), "%s/%s", dst_dir, st.name);
 
                 const size_t name_len = aiml::rt::str_length(st.name);
                 if (name_len > 0 && st.name[name_len - 1] == '/') {
@@ -765,24 +765,24 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
                 } else {
                     /* Create parent directories */
                     char parent[4096]{};
-                    snprintf(parent, sizeof(parent), "%s", out_path);
+                    aiml::rt::text_format(parent, sizeof(parent), "%s", out_path);
                     char* const sl = aiml::rt::str_find_last_char(parent, '/');
                     if (sl != nullptr) { *sl = '\0'; mkdir_p(parent); }
 
                     zip_file_t* const zf = zip_fopen_index(za, static_cast<zip_uint64_t>(i), 0);
                     if (zf == nullptr) { continue; }
 
-                    FILE* const f = fopen(out_path, "wb");
+                    FILE* const f = aiml::rt::file_open(out_path, "wb");
                     if (f == nullptr) {
                         write_failed = true;
                     } else {
                         char buf[65536]{};
                         zip_int64_t n{};
                         for (n = zip_fread(zf, buf, sizeof(buf)); n > 0; n = zip_fread(zf, buf, sizeof(buf))) {
-                            if (fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
+                            if (aiml::rt::file_write(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
                         }
                         if (n < 0) { write_failed = true; }
-                        if (fclose(f) != 0) { write_failed = true; }
+                        if (aiml::rt::file_close(f) != 0) { write_failed = true; }
                     }
                     static_cast<void>(zip_fclose(zf));
                 }

@@ -81,15 +81,15 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
     /* stderr — with optional color */
     if (stderr_is_tty()) {
         const char* const c = level_color(lvl);
-        fprintf(stderr, "%s %s[%-10s]\x1b" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
+        aiml::rt::file_print(stderr, "%s %s[%-10s]\x1b" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     } else {
-        fprintf(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
+        aiml::rt::file_print(stderr, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     }
 
     /* file mirror — never colored */
     if (g_log_file != nullptr) {
-        static_cast<void>(fprintf(g_log_file, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?"));
-        static_cast<void>(fflush(g_log_file));
+        static_cast<void>(aiml::rt::file_print(g_log_file, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?"));
+        static_cast<void>(aiml::rt::file_flush(g_log_file));
     }
 }
 
@@ -132,9 +132,9 @@ extern "C" void aiml_log_set_level(const char* level) {
 
 extern "C" void aiml_log_set_file(const char* path) {
     std::lock_guard<std::mutex> lock(g_log_mutex);
-    if (g_log_file != nullptr) { static_cast<void>(fclose(g_log_file)); g_log_file = nullptr; }
+    if (g_log_file != nullptr) { static_cast<void>(aiml::rt::file_close(g_log_file)); g_log_file = nullptr; }
     if (path != nullptr && path[0] != '\0') {
-        g_log_file = fopen(path, "ae");   // e: close-on-exec (spec/23 §5.1)
+        g_log_file = aiml::rt::file_open(path, "ae");   // e: close-on-exec (spec/23 §5.1)
     }
 }
 
@@ -193,10 +193,10 @@ extern "C" void aiml_trace_record(const char* op, const void* ptr,
 extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
     if (aiml_trace_level() == 0) { return; }
     std::lock_guard<std::mutex> lock(g_trace_mutex);
-    fprintf(stderr, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
+    aiml::rt::file_print(stderr, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
             reason != nullptr ? reason : "?", ptr);
     if (g_log_file != nullptr) {
-        static_cast<void>(fprintf(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
+        static_cast<void>(aiml::rt::file_print(g_log_file, "\n==== AIML_MODEL_TRACE dump: %s  (ptr=%p) ====\n",
                 reason != nullptr ? reason : "?", ptr));
     }
     const uintptr_t total = g_trace_next < static_cast<uintptr_t>(TRACE_RING) ? g_trace_next : static_cast<uintptr_t>(TRACE_RING);
@@ -204,15 +204,15 @@ extern "C" void aiml_trace_dump(const void* ptr, const char* reason) {
     for (uintptr_t i = 0; i < total; ++i) {
         const TraceEvent& e = g_trace_ring[(start + i) % TRACE_RING];
         if (ptr != nullptr && e.ptr != ptr) { continue; }
-        fprintf(stderr, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
+        aiml::rt::file_print(stderr, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                 e.seq, e.op, e.ptr, e.a, e.b, e.note);
         if (g_log_file != nullptr) {
-            static_cast<void>(fprintf(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
+            static_cast<void>(aiml::rt::file_print(g_log_file, "  #%lu  %-14s ptr=%p a=0x%lx b=%lu %s\n",
                     e.seq, e.op, e.ptr, e.a, e.b, e.note));
         }
     }
-    fprintf(stderr, "==== end dump ====\n\n");
-    if (g_log_file != nullptr) { static_cast<void>(fprintf(g_log_file, "==== end dump ====\n\n")); static_cast<void>(fflush(g_log_file)); }
+    aiml::rt::file_print(stderr, "==== end dump ====\n\n");
+    if (g_log_file != nullptr) { static_cast<void>(aiml::rt::file_print(g_log_file, "==== end dump ====\n\n")); static_cast<void>(aiml::rt::file_flush(g_log_file)); }
 }
 
 /* ── spec/22: Nachricht des letzten Wurfs ────────────────────────────────── */

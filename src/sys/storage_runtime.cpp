@@ -257,10 +257,10 @@ static std::string storage_file_path() {
 static void load_locked_unsafe() {
     if (!g_loaded) {
         g_loaded = true;
-        FILE* const f = fopen(storage_file_path().c_str(), "r");
+        FILE* const f = aiml::rt::file_open(storage_file_path().c_str(), "r");
         if (f != nullptr) {
             char line[8192]{};
-            while (fgets(line, sizeof(line), f) != nullptr) {
+            while (aiml::rt::file_get_text(line, sizeof(line), f) != nullptr) {
                 char* const tab = aiml::rt::str_find_char(line, '\t');
                 if (tab == nullptr) { continue; }
                 *tab = '\0';
@@ -269,7 +269,7 @@ static void load_locked_unsafe() {
                 if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
                 g_storage_map()[line] = val;
             }
-            static_cast<void>(fclose(f));
+            static_cast<void>(aiml::rt::file_close(f));
         }
     }
 }
@@ -277,27 +277,27 @@ static void load_locked_unsafe() {
 static void persist_locked_unsafe() {
     std::string p = storage_file_path();
     std::string tmp = p + ".tmp";
-    FILE* const f = fopen(tmp.c_str(), "w");
+    FILE* const f = aiml::rt::file_open(tmp.c_str(), "w");
     if (f == nullptr) {
-        fprintf(stderr, "[storage] cannot open %s for write\n", tmp.c_str());
+        aiml::rt::file_print(stderr, "[storage] cannot open %s for write\n", tmp.c_str());
         return;
     }
     for (auto& kv : g_storage_map()) {
         /* Skip entries with tabs/newlines in key — they would corrupt the file. */
         if (kv.first.find('\t') != std::string::npos ||
             kv.first.find('\n') != std::string::npos) { continue; }
-        static_cast<void>(fprintf(f, "%s\t%s\n", kv.first.c_str(), kv.second.c_str()));
+        static_cast<void>(aiml::rt::file_print(f, "%s\t%s\n", kv.first.c_str(), kv.second.c_str()));
     }
     // Only a completely written file replaces the old one: after a failed write
     // (full disk) the old contents stay instead of a truncated copy.
-    const bool write_failed = ferror(f) != 0;
-    if (fclose(f) != 0 || write_failed) {
-        fprintf(stderr, "[storage] cannot write %s; keeping %s\n", tmp.c_str(), p.c_str());
+    const bool write_failed = aiml::rt::file_error(f) != 0;
+    if (aiml::rt::file_close(f) != 0 || write_failed) {
+        aiml::rt::file_print(stderr, "[storage] cannot write %s; keeping %s\n", tmp.c_str(), p.c_str());
         static_cast<void>(unlink(tmp.c_str()));
         return;
     }
     if (rename(tmp.c_str(), p.c_str()) != 0) {
-        fprintf(stderr, "[storage] cannot replace %s\n", p.c_str());
+        aiml::rt::file_print(stderr, "[storage] cannot replace %s\n", p.c_str());
     }
 }
 }  // namespace

@@ -246,7 +246,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     }
     std::string txt; txt.reserve(4096);
     char line[512]{};
-    snprintf(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"
+    aiml::rt::text_format(line, sizeof(line), "[mem-diff %s] total live: %lld bytes in %zu blocks across %zu sites"
              " (top %d by growth since last dump)\n",
              ts, total, g_total_live_count, snapshot.size(), kTopSites);
     txt += line;
@@ -256,9 +256,9 @@ extern "C" long long aiml_memdiff_dump(void) {
         // malloc leak; if uordblks is flat while RSS climbs → glibc arena fragmentation, not a leak.
         struct mallinfo2 mi = mallinfo2();
         intptr_t rss_kb = 0;
-        FILE* const sf = fopen("/proc/self/statm", "r");
-        if (sf != nullptr) { intptr_t tot = 0; intptr_t res = 0; if (fscanf(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(fclose(sf)); }
-        snprintf(line, sizeof(line),
+        FILE* const sf = aiml::rt::file_open("/proc/self/statm", "r");
+        if (sf != nullptr) { intptr_t tot = 0; intptr_t res = 0; if (aiml::rt::file_scan(sf, "%ld %ld", &tot, &res) == 2) { rss_kb = res * (sysconf(_SC_PAGESIZE) / 1024); } static_cast<void>(aiml::rt::file_close(sf)); }
+        aiml::rt::text_format(line, sizeof(line),
                  "  [malloc] uordblks(in-use)=%zu arena(brk)=%zu hblkhd(mmap)=%zu fordblks(free)=%zu | RSS=%ld KB\n",
                  static_cast<size_t>(mi.uordblks), static_cast<size_t>(mi.arena), static_cast<size_t>(mi.hblkhd), static_cast<size_t>(mi.fordblks), rss_kb);
         txt += line;
@@ -268,7 +268,7 @@ extern "C" long long aiml_memdiff_dump(void) {
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
         const long long delta = static_cast<long long>(s.live_bytes) - static_cast<long long>(s.last_dump_bytes);
-        snprintf(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
+        aiml::rt::text_format(line, sizeof(line), "  [%+lld B]  live %zu B / %zu blocks (ever %zu)\n",
                  delta, s.live_bytes, s.live_count, s.total_count);
         txt += line;
 #ifndef __EMSCRIPTEN__
@@ -322,16 +322,16 @@ extern "C" long long aiml_memdiff_dump(void) {
 #else
         // Native with an endpoint configured but no emscripten fetch: fall back to the local file so
         // data is never silently lost. (Native servers normally configure a file, not an endpoint.)
-        if (g_file != nullptr) { FILE* const f = fopen(g_file, "a"); if (f != nullptr) { static_cast<void>(fwrite(txt.data(), 1, txt.size(), f)); static_cast<void>(fclose(f)); } }
+        if (g_file != nullptr) { FILE* const f = aiml::rt::file_open(g_file, "a"); if (f != nullptr) { static_cast<void>(aiml::rt::file_write(txt.data(), 1, txt.size(), f)); static_cast<void>(aiml::rt::file_close(f)); } }
 #endif
     } else {
         const char* const path = out_file_cached();
-        FILE* out = path != nullptr ? fopen(path, "a") : stderr;
+        FILE* out = path != nullptr ? aiml::rt::file_open(path, "a") : stderr;
         if (out == nullptr) { out = stderr; }
         // A diagnostic dump: nothing to report a short write to.
-        static_cast<void>(fwrite(txt.data(), 1, txt.size(), out));
-        static_cast<void>(fflush(out));
-        if (out != stderr) { static_cast<void>(fclose(out)); }
+        static_cast<void>(aiml::rt::file_write(txt.data(), 1, txt.size(), out));
+        static_cast<void>(aiml::rt::file_flush(out));
+        if (out != stderr) { static_cast<void>(aiml::rt::file_close(out)); }
     }
     g_last_dump = now;
     return total;

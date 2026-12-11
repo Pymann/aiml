@@ -73,11 +73,11 @@ public:
     FileInput(FileInput&&) = delete;
     FileInput& operator=(FileInput&&) = delete;
     explicit FileInput(FILE* f) : f_(f) {}
-    ~FileInput() override { if (f_ != nullptr) { static_cast<void>(fclose(f_)); } }
+    ~FileInput() override { if (f_ != nullptr) { static_cast<void>(aiml::rt::file_close(f_)); } }
     long read(unsigned char* buf, size_t n) override {
-        size_t got = fread(buf, 1, n, f_);
+        size_t got = aiml::rt::file_read(buf, 1, n, f_);
         if (got == 0) {
-            if (ferror(f_) != 0) { return -1; }
+            if (aiml::rt::file_error(f_) != 0) { return -1; }
         }
         return static_cast<long>(got);
     }
@@ -238,7 +238,7 @@ private:
 };
 
 std::unique_ptr<Input> open_any(const char* path) {
-    FILE* const f = fopen(path, "rbe");
+    FILE* const f = aiml::rt::file_open(path, "rbe");
     if (f == nullptr) { return nullptr; }
     std::unique_ptr<Input> raw = std::make_unique<FileInput>(f);
     unsigned char magic[6] = {0};
@@ -540,7 +540,7 @@ extern "C" int32_t aiml_compress_untar(const char* src, const char* dst_dir) {
 
 extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
     if (src == nullptr || dst_dir == nullptr || *src == 0 || *dst_dir == 0) { return kArgs; }
-    FILE* const f = fopen(src, "rbe");
+    FILE* const f = aiml::rt::file_open(src, "rbe");
     if (f == nullptr) { return kOpen; }
     FileInput in(f);
     unsigned char magic[8]{};

@@ -287,14 +287,14 @@ void* aiml_gltf_load(const char* path) {
     void* ret_val{};
     if (rc != cgltf_result_success) {
         char buf[256]{};
-        snprintf(buf, sizeof(buf), "cgltf_parse_file failed: %d", static_cast<int>(rc));
+        aiml::rt::text_format(buf, sizeof(buf), "cgltf_parse_file failed: %d", static_cast<int>(rc));
         s->error_msg = aiml::rt::str_duplicate(buf);
         ret_val = s;
     } else {
         rc = cgltf_load_buffers(&opts, s->data, path);
         if (rc != cgltf_result_success) {
             char buf[256]{};
-            snprintf(buf, sizeof(buf), "cgltf_load_buffers failed: %d", static_cast<int>(rc));
+            aiml::rt::text_format(buf, sizeof(buf), "cgltf_load_buffers failed: %d", static_cast<int>(rc));
             s->error_msg = aiml::rt::str_duplicate(buf);
             cgltf_free(s->data);
             s->data = nullptr;
@@ -704,7 +704,7 @@ static const cgltf_texture_view* mat_slot(void* mat, const char* slot) {
         else if (aiml::rt::str_compare(slot, "normal") == 0)             { v = &m->normal_texture; }
         else if (aiml::rt::str_compare(slot, "occlusion") == 0)          { v = &m->occlusion_texture; }
         else if (aiml::rt::str_compare(slot, "emissive") == 0)           { v = &m->emissive_texture; }
-        else { fprintf(stderr, "gltf_material: unknown texture slot '%s'\n", slot); }
+        else { aiml::rt::file_print(stderr, "gltf_material: unknown texture slot '%s'\n", slot); }
         ret_val = (v != nullptr && v->texture != nullptr) ? v : nullptr;
     }
     return ret_val;
