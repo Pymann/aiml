@@ -745,6 +745,26 @@ static long rt_tool_version(const std::string& tool) {
     }
     return ret_val;
 }
+
+/* One "tool>=N" entry (ge = position of ">="): a missing tool or a too old one is
+   appended to missing. */
+void rt_require_tool_version(const std::string& one, size_t ge, std::string& missing) {
+    const std::string tool = one.substr(0, ge);
+    const std::string want = one.substr(ge + 2);
+    if (!rt_tool_in_path(tool)) {
+        missing += " " + one;
+    } else {
+        const intptr_t have = rt_tool_version(tool);
+        const intptr_t need = aiml::rt::text_to_long(want.c_str(), nullptr, 10);
+        if (have < 0) {
+            missing += " " + one + "(hat ?)";                  /* F23-42 */
+        } else if (have < need) {
+            missing += " " + one + "(hat " + std::to_string(have) + ")";
+        } else {
+            // No other case.
+        }
+    }
+}
 }  // namespace
 
 extern "C" char* aiml_sys_require_tools(const char* spec) {
@@ -760,35 +780,19 @@ extern "C" char* aiml_sys_require_tools(const char* spec) {
         /* trimmen */
         while (!one.empty() && (one.front() == ' ' || one.front() == '\t')) { one.erase(one.begin()); }
         while (!one.empty() && (one.back() == ' ' || one.back() == '\t' || one.back() == '\n')) { one.pop_back(); }
-        if (one.empty()) { continue; }
-
-        if (one.rfind("lib:", 0) == 0) {
-            std::string lib = one.substr(4);
-            if (!havePkgConfig) {
-                missing += " " + one + "(pkg-config missing)";   /* F23-41 */
-                continue;
-            }
-            std::string cmd = "pkg-config --exists " + lib + " 2>/dev/null";
+        const bool is_lib = one.rfind("lib:", 0) == 0;
+        const size_t ge = is_lib ? std::string::npos : one.find(">=");
+        if (one.empty()) {
+            // An empty entry asks for nothing.
+        } else if (is_lib && !havePkgConfig) {
+            missing += " " + one + "(pkg-config missing)";   /* F23-41 */
+        } else if (is_lib) {
+            const std::string cmd = "pkg-config --exists " + one.substr(4) + " 2>/dev/null";
             if (system(cmd.c_str()) != 0) { missing += " " + one; }
-            continue;
-        }
-
-        const size_t ge = one.find(">=");
-        if (ge == std::string::npos) {
+        } else if (ge == std::string::npos) {
             if (!rt_tool_in_path(one)) { missing += " " + one; }
-            continue;
-        }
-        std::string tool = one.substr(0, ge);
-        std::string want = one.substr(ge + 2);
-        if (!rt_tool_in_path(tool)) { missing += " " + one; continue; }
-        const intptr_t have = rt_tool_version(tool);
-        const intptr_t need = aiml::rt::text_to_long(want.c_str(), nullptr, 10);
-        if (have < 0) {
-            missing += " " + one + "(hat ?)";                  /* F23-42 */
-        } else if (have < need) {
-            missing += " " + one + "(hat " + std::to_string(have) + ")";
         } else {
-            // No other case.
+            rt_require_tool_version(one, ge, missing);
         }
     }
     return aiml_str_dup(missing.c_str());

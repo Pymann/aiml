@@ -1063,19 +1063,22 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
                 std::istringstream lines(out);
                 std::string line;
                 while (std::getline(lines, line)) {
+                    // Only "so => /abs/path (addr)" lines that resolve into the cache count.
                     const size_t arrow = line.find(" => ");
-                    if (arrow == std::string::npos) { continue; }
-                    std::string so = line.substr(0, arrow);
-                    so.erase(0, so.find_first_not_of(" \t"));
-                    std::string rest = line.substr(arrow + 4);
-                    const size_t paren = rest.find(" (");
-                    std::string path = paren == std::string::npos ? rest : rest.substr(0, paren);
-                    if (path.empty() || path[0] != '/' || never(so)) { continue; }
-                    fs::path real = fs::weakly_canonical(path, ec);
-                    if (ec) { continue; }
-                    fs::path rel = real.lexically_relative(cache);
-                    if (rel.empty() || *rel.begin() == "..") { continue; }
-                    wanted.emplace(so, real);
+                    std::string so;
+                    std::string path;
+                    if (arrow != std::string::npos) {
+                        so = line.substr(0, arrow);
+                        so.erase(0, so.find_first_not_of(" \t"));
+                        const std::string rest = line.substr(arrow + 4);
+                        const size_t paren = rest.find(" (");
+                        path = paren == std::string::npos ? rest : rest.substr(0, paren);
+                    }
+                    const bool candidate = !path.empty() && path[0] == '/' && !never(so);
+                    fs::path real;
+                    if (candidate) { real = fs::weakly_canonical(path, ec); }
+                    const fs::path rel = (candidate && !ec) ? real.lexically_relative(cache) : fs::path();
+                    if (!rel.empty() && *rel.begin() != "..") { wanted.emplace(so, real); }
                 }
             }
         }
@@ -1213,17 +1216,18 @@ bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::
         if (end == std::string::npos) { end = out.size(); }
         std::string rel = out.substr(at, end - at);
         at = end + 1;
-        if (rel.empty()) { continue; }
-        fs::path from = repo / rel;
-        fs::path to = stage / rel;
-        fs::file_status st = fs::symlink_status(from, ec);
-        if (!fs::exists(st)) { continue; }            // deleted in the tree, not yet in git
-        fs::create_directories(to.parent_path(), ec);
-        if (fs::is_symlink(st)) { fs::copy_symlink(from, to, ec); }
-        else if (fs::is_regular_file(st)) { fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec); }
-        else { continue; }                            // a submodule: not ours to pack
-        if (ec) { err = "cannot stage " + rel + ": " + ec.message(); return false; }
-        files.push_back(rel);
+        const fs::path from = repo / rel;
+        const fs::path to = stage / rel;
+        // An empty entry names nothing; a missing one is deleted in the tree, not yet in git.
+        const fs::file_status st = rel.empty() ? fs::file_status() : fs::symlink_status(from, ec);
+        // Anything else that exists is a submodule: not ours to pack.
+        if (fs::is_symlink(st) || fs::is_regular_file(st)) {
+            fs::create_directories(to.parent_path(), ec);
+            if (fs::is_symlink(st)) { fs::copy_symlink(from, to, ec); }
+            else { fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec); }
+            if (ec) { err = "cannot stage " + rel + ": " + ec.message(); return false; }
+            files.push_back(rel);
+        }
     }
     return true;
 }

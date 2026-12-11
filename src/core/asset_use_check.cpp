@@ -48,11 +48,10 @@ void checkUsesAssets(const FunctionDecl& func) {
             std::string line;
             while (std::getline(mf, line)) {
                 const size_t a = line.find_first_not_of(" \t\r\n");
-                if (a == std::string::npos) { continue; }
                 const size_t b = line.find_last_not_of(" \t\r\n");
-                std::string stem = line.substr(a, b - a + 1);
-                if (stem.empty() || stem[0] == '#') { continue; }   // blank / comment line
-                if (!sc.has_stem(kind, stem))
+                const std::string stem = (a == std::string::npos) ? std::string() : line.substr(a, b - a + 1);
+                // A blank or comment line names no stem.
+                if (!stem.empty() && stem[0] != '#' && !sc.has_stem(kind, stem))
                     LOG_ERROR(where + "manifest '" + u.path + "' names '" + stem +
                               "', not in the " + AssetScanner::kind_name(kind) +
                               " store (spec/74 F74-10)");

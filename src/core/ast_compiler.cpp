@@ -876,9 +876,10 @@ void Compiler::checkFrameBlocking(Program* prog) {
     std::vector<std::string> work(frameRoots.begin(), frameRoots.end());
     while (!work.empty()) {
         std::string id = work.back(); work.pop_back();
-        if (!frameSet.insert(id).second) { continue; }
-        auto it = edges.find(id);
-        if (it != edges.end()) { for (const auto& c : it->second) { if (frameSet.count(c) == 0) { work.push_back(c); } } }
+        if (frameSet.insert(id).second) {
+            auto it = edges.find(id);
+            if (it != edges.end()) { for (const auto& c : it->second) { if (frameSet.count(c) == 0) { work.push_back(c); } } }
+        }
     }
 
     // Report: every blocking-primitive call site inside a frame-context def

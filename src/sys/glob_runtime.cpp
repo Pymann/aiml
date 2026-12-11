@@ -74,14 +74,13 @@ bool match_segment(const std::string& pat, const std::string& name) {
     size_t star_p = std::string::npos;
     size_t star_n = 0;
     while (n < name.size()) {
-        if (p < pat.size() && pat[p] == '*') {
-            star_p = p; ++p;
-            star_n = n;
-            continue;
-        }
         bool advanced = false;
         if (p < pat.size()) {
-            if (pat[p] == '?') { ++p; ++n; advanced = true; }
+            if (pat[p] == '*') {
+                star_p = p; ++p;
+                star_n = n;
+                advanced = true;
+            } else if (pat[p] == '?') { ++p; ++n; advanced = true; }
             else if (pat[p] == '[') {
                 bool hit = false;
                 const size_t after = match_class(pat, p, name[n], hit);
@@ -97,10 +96,11 @@ bool match_segment(const std::string& pat, const std::string& name) {
                 if (want == name[n]) { p += width; ++n; advanced = true; }
             }
         }
-        if (advanced) { continue; }
-        if (star_p == std::string::npos) { return false; }
-        p = star_p + 1;                    // let the last * take one more character
-        ++star_n; n = star_n;
+        if (!advanced) {
+            if (star_p == std::string::npos) { return false; }
+            p = star_p + 1;                    // let the last * take one more character
+            ++star_n; n = star_n;
+        }
     }
     while (p < pat.size() && pat[p] == '*') { ++p; }
     return p == pat.size();
@@ -247,9 +247,10 @@ bool advance(AimlGlobber& g) {
         if (g.stack.empty()) { g.done = 1; return false; }
         auto top = g.stack.back();
         g.stack.pop_back();
-        if (!g.seen.insert(top).second) { continue; }    // reached again via another ** route
-        g.location = top.first.empty() ? "." : top.first;
-        visit(g, top.first, top.second);
+        if (g.seen.insert(top).second) {                 // not reached again via another ** route
+            g.location = top.first.empty() ? "." : top.first;
+            visit(g, top.first, top.second);
+        }
     }
     return true;
 }
