@@ -6465,6 +6465,18 @@ static void prefab_invoke_callback(const std::string& fn_name, AimlPrefabInstanc
  * keyboard appears/dismisses. */
 extern "C" void aiml_web_kbd_open(int is_secret, int is_numeric, int is_email);
 extern "C" void aiml_web_kbd_close(void);
+/* 0 = no text_input focused, 1 = text_input, 2 = secret (password) text_input.
+ * Called from the DOM touchend/mouseup handler (input_runtime.cpp) so iOS can
+ * get its keyboard inside the user gesture. */
+extern "C" int32_t aiml_prefab_focused_text_input_kind(void) {
+    AimlPrefabInstance* cur   = g_scene ? g_scene->focused_input_inst      : nullptr;
+    int32_t             child = g_scene ? g_scene->focused_input_child_idx : -1;
+    if (cur && child >= 0 && child < (int32_t)cur->children.size() &&
+        cur->children[child].type == CHILD_TEXT_INPUT) {
+        return cur->children[child].is_secret ? 2 : 1;
+    }
+    return 0;
+}
 static void prefab_web_kbd_sync() {
     static AimlPrefabInstance* prev_inst  = nullptr;
     static int32_t             prev_child = -1;
