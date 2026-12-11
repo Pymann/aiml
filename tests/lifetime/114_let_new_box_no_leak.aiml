@@ -1,0 +1,33 @@
+# SPEC: 03a_let
+# static-check: off
+# TIER: T0
+# spec/03a §1 / spec/61 §6.1 step 3 / §9.1: a `let`-bound ptr<T> from { new: T } is the SAME
+# scope-owned box as `decl: [h, ptr<T>, { new: T }]` — released at scope exit with NO `free:`,
+# including the recursive field-free when T owns a heap field. `let` adds immutability of the
+# BINDING, not a new ownership model; field writes on the bound object stay legal. Mirrors
+# 64_local_new_box_no_leak with `let` so the leak gate proves the no-free claim under valgrind.
+- model: { name: PodBox,  fields: [[count, i32]] }
+- model: { name: HeapBox, fields: [[label, string]] }
+
+- def:
+    name: tick
+    body:
+      - let: [pod, { new: PodBox }]           # ptr<PodBox>, scope-owned, no free
+      - set: [pod.count, 5]                     # field write on the bound object: allowed
+      - if: { condition: { neq: [pod.count, 5] }, then: [{ call: [sys.exit, 11] }] }
+      - let: [hep, { new: HeapBox }]           # ptr<HeapBox> with a heap (string) field
+      - set: [hep.label, "abc:body"]
+      - if: { condition: { neq: [hep.label.len, 8] }, then: [{ call: [sys.exit, 12] }] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 200] }
+          body:
+            - call: [tick]
+            - set: [idx, { +: [idx, 1] }]
+      - print: ["PASS let new box no leak"]
+      - return: 0

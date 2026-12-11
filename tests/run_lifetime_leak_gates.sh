@@ -170,6 +170,8 @@ GREEN=(
   tests/_inline_model_red/57_at_elem_into_field_no_leak.aiml
   # Clean since 2026-11-24 (rc=0, 0/0 in CI under valgrind); was RED.
   tests/_inline_model_red/50_share_semantics.aiml
+  # spec/03a: a `let`-bound ptr<T> from { new: T } is scope-owned, dropped with NO free.
+  tests/lifetime/114_let_new_box_no_leak.aiml
 )
 # RED: known open findings (documented) — run + report, but do NOT fail the gate yet.
 RED=(
