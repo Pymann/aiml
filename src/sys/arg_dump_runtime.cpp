@@ -241,7 +241,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
                 break;
             case ARG_LIST_HANDLE: case ARG_LIST_INLINE: {
                 if (value == nullptr) { fail_value(arg, "a value", nullptr); }
-                void* const list = list_of(field, code);           // --name.data() v repeats: each v is appended
+                void* const list = list_of(field, code);           // --name v repeats: each v is appended
                 if (list != nullptr) { aiml_list_push_str_copy(list, value, aiml::rt::str_length(value)); }
                 break;
             }

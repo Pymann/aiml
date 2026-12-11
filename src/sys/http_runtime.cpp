@@ -1914,7 +1914,7 @@ static void serve_file(AimlHttpResponse* resp,
         aiml::rt::text_write(etag.data(), sizeof(etag), "\"%llx-%llx\"",
                  static_cast<unsigned long long>(st.st_size),
                  static_cast<unsigned long long>(st.st_mtime));
-        aiml_http_map_put(resp->headers, "etag.data()", etag.data());
+        aiml_http_map_put(resp->headers, "etag", etag.data());
         // F32-2-66: a matching If-None-Match (the tag itself, one of a comma
         // list, a weak W/ form of it, or `*`) gets 304 with no body.
         if (resp->req_inm != nullptr && etag_matches(resp->req_inm, etag.data())) {
