@@ -11,11 +11,21 @@ namespace AIML {
     // Opaque wrappers to isolate LLVM from the rest of the compiler
     struct IRType;
     struct IRValue { 
+        IRValue() = default;
+        IRValue(const IRValue&) = delete;
+        IRValue& operator=(const IRValue&) = delete;
+        IRValue(IRValue&&) = delete;
+        IRValue& operator=(IRValue&&) = delete;
         virtual ~IRValue() = default; 
         virtual void* getRawPtr() = 0; 
         virtual IRType* getType() = 0;
     };
     struct IRType { 
+        IRType() = default;
+        IRType(const IRType&) = delete;
+        IRType& operator=(const IRType&) = delete;
+        IRType(IRType&&) = delete;
+        IRType& operator=(IRType&&) = delete;
         virtual ~IRType() = default; 
         virtual void* getRawPtr() = 0; 
         virtual bool isPointer() = 0;
@@ -23,12 +33,22 @@ namespace AIML {
         virtual bool isStruct() = 0;
     };
     struct IRBlock { 
+        IRBlock() = default;
+        IRBlock(const IRBlock&) = delete;
+        IRBlock& operator=(const IRBlock&) = delete;
+        IRBlock(IRBlock&&) = delete;
+        IRBlock& operator=(IRBlock&&) = delete;
         virtual ~IRBlock() = default; 
         virtual void* getRawPtr() = 0; 
     };
 
     class IRGenerator {
     public:
+         IRGenerator() = default;
+         IRGenerator(const IRGenerator&) = delete;
+         IRGenerator& operator=(const IRGenerator&) = delete;
+         IRGenerator(IRGenerator&&) = delete;
+         IRGenerator& operator=(IRGenerator&&) = delete;
          virtual ~IRGenerator() = default;
          
          // --- Types ---

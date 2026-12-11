@@ -34,6 +34,11 @@ enum Rc : int32_t { kOk = 0, kArgs = -1, kOpen = -2, kCorrupt = -3, kUnsafe = -4
 
 class Input {
 public:
+    Input() = default;
+    Input(const Input&) = delete;
+    Input& operator=(const Input&) = delete;
+    Input(Input&&) = delete;
+    Input& operator=(Input&&) = delete;
     virtual ~Input() = default;
     // Up to n bytes into buf; 0 = end, -1 = error.
     virtual long read(unsigned char* buf, size_t n) = 0;
@@ -62,6 +67,10 @@ public:
 // The raw file with the first bytes already peeked.
 class FileInput : public Input {
 public:
+    FileInput(const FileInput&) = delete;
+    FileInput& operator=(const FileInput&) = delete;
+    FileInput(FileInput&&) = delete;
+    FileInput& operator=(FileInput&&) = delete;
     explicit FileInput(FILE* f) : f_(f) {}
     ~FileInput() override { if (f_ != nullptr) { static_cast<void>(fclose(f_)); } }
     long read(unsigned char* buf, size_t n) override {
@@ -98,6 +107,10 @@ protected:
 
 class GzipInput : public Decoder {
 public:
+    GzipInput(const GzipInput&) = delete;
+    GzipInput& operator=(const GzipInput&) = delete;
+    GzipInput(GzipInput&&) = delete;
+    GzipInput& operator=(GzipInput&&) = delete;
     explicit GzipInput(std::unique_ptr<Input> raw) : Decoder(std::move(raw)) {
         memset(&z_, 0, sizeof(z_));
         ok_ = inflateInit2(&z_, 16 + MAX_WBITS) == Z_OK;
@@ -138,6 +151,10 @@ private:
 
 class XzInput : public Decoder {
 public:
+    XzInput(const XzInput&) = delete;
+    XzInput& operator=(const XzInput&) = delete;
+    XzInput(XzInput&&) = delete;
+    XzInput& operator=(XzInput&&) = delete;
     explicit XzInput(std::unique_ptr<Input> raw) : Decoder(std::move(raw)) {
         ok_ = lzma_stream_decoder(&s_, UINT64_MAX, LZMA_CONCATENATED) == LZMA_OK;
     }
@@ -172,6 +189,10 @@ private:
 
 class ZstdInput : public Decoder {
 public:
+    ZstdInput(const ZstdInput&) = delete;
+    ZstdInput& operator=(const ZstdInput&) = delete;
+    ZstdInput(ZstdInput&&) = delete;
+    ZstdInput& operator=(ZstdInput&&) = delete;
     explicit ZstdInput(std::unique_ptr<Input> raw) : Decoder(std::move(raw)), d_(ZSTD_createDStream()) {
         if (d_ != nullptr) { static_cast<void>(ZSTD_initDStream(d_)); }
     }

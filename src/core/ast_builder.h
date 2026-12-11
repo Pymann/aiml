@@ -38,6 +38,10 @@ class StateHandler {
 protected:
     Builder* builder;
 public:
+    StateHandler(const StateHandler&) = delete;
+    StateHandler& operator=(const StateHandler&) = delete;
+    StateHandler(StateHandler&&) = delete;
+    StateHandler& operator=(StateHandler&&) = delete;
     StateHandler(Builder* b) : builder(b) {}
     virtual ~StateHandler() = default;
 

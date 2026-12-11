@@ -1215,6 +1215,10 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     // defines no file named are reported.
     static thread_local int32_t compileDepth = 0;
     struct DefinesGuard {
+        DefinesGuard(const DefinesGuard&) = delete;
+        DefinesGuard& operator=(const DefinesGuard&) = delete;
+        DefinesGuard(DefinesGuard&&) = delete;
+        DefinesGuard& operator=(DefinesGuard&&) = delete;
         int32_t& depth;
         explicit DefinesGuard(int& d) : depth(d) { ++depth; }
         ~DefinesGuard() { if (--depth == 0) { aiml::definesReportUnread(); } }
@@ -1223,6 +1227,11 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     // phase (clearance flow, diagnostics, imports via sub-compilers).
     // As a guard, so that EVERY return path counts -- compile() has many.
     struct TotalGuard {
+        TotalGuard() = default;
+        TotalGuard(const TotalGuard&) = delete;
+        TotalGuard& operator=(const TotalGuard&) = delete;
+        TotalGuard(TotalGuard&&) = delete;
+        TotalGuard& operator=(TotalGuard&&) = delete;
         float64_t started; float64_t& acc;
         ~TotalGuard() { acc += phaseNowMs() - started; }
     } totalGuard{phaseNowMs(), phaseTotalMs};
@@ -1303,6 +1312,11 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     const std::string prevParseFile = AIML::AST::currentParseFile();
     AIML::AST::setCurrentParseFile(filename);
     struct ParseFileGuard {
+        ParseFileGuard() = default;
+        ParseFileGuard(const ParseFileGuard&) = delete;
+        ParseFileGuard& operator=(const ParseFileGuard&) = delete;
+        ParseFileGuard(ParseFileGuard&&) = delete;
+        ParseFileGuard& operator=(ParseFileGuard&&) = delete;
         std::string prev;
         ~ParseFileGuard() { AIML::AST::setCurrentParseFile(prev); }
     } parseFileGuard{prevParseFile};
@@ -2567,6 +2581,11 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
     // the object path reports a total that is smaller than its emit phase
     // (measured: total=33, emit=55).
     struct TotalGuard {
+        TotalGuard() = default;
+        TotalGuard(const TotalGuard&) = delete;
+        TotalGuard& operator=(const TotalGuard&) = delete;
+        TotalGuard(TotalGuard&&) = delete;
+        TotalGuard& operator=(TotalGuard&&) = delete;
         float64_t started; float64_t& acc;
         ~TotalGuard() { acc += phaseNowMs() - started; }
     } totalGuard{phaseNowMs(), phaseTotalMs};

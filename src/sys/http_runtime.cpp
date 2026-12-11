@@ -585,6 +585,8 @@ struct HttpConn {
     HttpConn() = default;
     HttpConn(const HttpConn&) = delete;
     HttpConn& operator=(const HttpConn&) = delete;
+    HttpConn(HttpConn&&) = delete;
+    HttpConn& operator=(HttpConn&&) = delete;
     ~HttpConn() {
         if (ssl != nullptr) { static_cast<void>(SSL_shutdown(ssl)); SSL_free(ssl); }
         if (ctx != nullptr) { SSL_CTX_free(ctx); }
@@ -2093,6 +2095,11 @@ struct ConnCtx {
 
 // Decrements the live-connection counter on scope exit (both handler return paths).
 struct ConnGuard {
+    ConnGuard() = default;
+    ConnGuard(const ConnGuard&) = delete;
+    ConnGuard& operator=(const ConnGuard&) = delete;
+    ConnGuard(ConnGuard&&) = delete;
+    ConnGuard& operator=(ConnGuard&&) = delete;
     AimlHttpServer* srv;
     ~ConnGuard() { srv->active_conns.fetch_sub(1, std::memory_order_relaxed); }
 };

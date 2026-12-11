@@ -35,6 +35,10 @@ namespace llvm {
 
 class AIMLCompiler {
 public:
+    AIMLCompiler(const AIMLCompiler&) = delete;
+    AIMLCompiler& operator=(const AIMLCompiler&) = delete;
+    AIMLCompiler(AIMLCompiler&&) = delete;
+    AIMLCompiler& operator=(AIMLCompiler&&) = delete;
     AIMLCompiler();
     ~AIMLCompiler();
 

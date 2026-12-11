@@ -265,6 +265,10 @@ IRValue* Compiler::visitCall(CallExpr* call) {
     // into an f64 constant.  A literal argument of an f64 parameter is rebuilt from its source
     // text in convertNumericArg instead.
     struct LitTyGuard {
+        LitTyGuard(const LitTyGuard&) = delete;
+        LitTyGuard& operator=(const LitTyGuard&) = delete;
+        LitTyGuard(LitTyGuard&&) = delete;
+        LitTyGuard& operator=(LitTyGuard&&) = delete;
         CompilerContext& ctxRef; llvm::Type* saved;
         explicit LitTyGuard(CompilerContext& c) : ctxRef(c), saved(c.floatLitTy) { c.floatLitTy = nullptr; }
         ~LitTyGuard() { ctxRef.floatLitTy = saved; }
