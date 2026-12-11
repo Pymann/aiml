@@ -1,4 +1,5 @@
 #include "zim_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ser_runtime.h"
 #include "gl_runtime.h"       // aiml_gl_*_release / _delete (resource handles)
 #include "process_runtime.h"  // aiml_process_release
@@ -44,8 +45,8 @@ extern "C" void aiml_chan_release(void* ch) {
     static_cast<void>(pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_put)));
     static_cast<void>(pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_get)));
     static_cast<void>(pthread_cond_destroy(reinterpret_cast<pthread_cond_t*>(c->cond_taken)));
-    free(c->buffer);
-    free(c);
+    aiml::rt::mem_release(c->buffer);
+    aiml::rt::mem_release(c);
 }
 // spec/61 Class 4: thread_handle {i64 tid, i8 joined, i8 detached} — an unjoined thread is detached.
 namespace {
@@ -55,7 +56,7 @@ extern "C" void aiml_thread_handle_drop(void* h) {
     if (h == nullptr) { return; }
     auto* const t = static_cast<AimlThreadHandle*>(h);
     if (t->joined == 0 && t->detached == 0) { static_cast<void>(pthread_detach(static_cast<pthread_t>(t->tid))); }
-    free(t);
+    aiml::rt::mem_release(t);
 }
 
 // spec/29 §5.4.1: `chan`/`hashmap` are IN-PROCESS handles — the wire form is the
@@ -711,7 +712,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         list->size     = count;
         list->capacity = count > 0 ? count : 4;
         const size_t alloc = static_cast<size_t>((list->capacity)) * esz;
-        list->data = malloc(alloc > 0 ? alloc : 1);
+        list->data = aiml::rt::mem_alloc(alloc > 0 ? alloc : 1);
         memset(list->data, 0, alloc > 0 ? alloc : 1);
         uint8_t* const base = static_cast<uint8_t*>(list->data);
         for (int32_t i = 0; i < count; i++) {
@@ -741,9 +742,9 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         if (!dec_budget(static_cast<size_t>(cap) * static_cast<size_t>((1 + (ksz > 0 ? ksz : 1) + (vsz > 0 ? vsz : 1))))) { count = 0; cap = 4; pos = end; }
         map->size     = count;
         map->capacity = cap;
-        map->occupied = static_cast<int8_t*>(calloc(static_cast<size_t>(cap), 1));
-        map->keys     = calloc(static_cast<size_t>(cap), static_cast<size_t>(ksz) > 0 ? static_cast<size_t>(ksz) : 1);
-        map->values   = calloc(static_cast<size_t>(cap), static_cast<size_t>(vsz) > 0 ? static_cast<size_t>(vsz) : 1);
+        map->occupied = static_cast<int8_t*>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(cap), 1));
+        map->keys     = aiml::rt::mem_alloc_zeroed(static_cast<size_t>(cap), static_cast<size_t>(ksz) > 0 ? static_cast<size_t>(ksz) : 1);
+        map->values   = aiml::rt::mem_alloc_zeroed(static_cast<size_t>(cap), static_cast<size_t>(vsz) > 0 ? static_cast<size_t>(vsz) : 1);
         for (int32_t i = 0; i < count; i++) {
             // Fewer bytes than announced entries = truncation → flag it (was a silent
             // break).  Also abort if a sub-decode already failed (P0.2).
@@ -768,13 +769,13 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             || !dec_budget(static_cast<size_t>((sz > 0 ? sz : 4)) * static_cast<size_t>(esz))) {
             g_dec_error = true;
             b->size = 0; b->capacity = 4;
-            b->data = calloc(static_cast<size_t>(b->capacity), static_cast<size_t>(esz));
+            b->data = aiml::rt::mem_alloc_zeroed(static_cast<size_t>(b->capacity), static_cast<size_t>(esz));
             break;
         }
         b->size     = sz;
         b->capacity = sz > 0 ? sz : 4;
         const size_t alloc = static_cast<size_t>(b->capacity) * static_cast<size_t>(esz);
-        b->data = calloc(1, alloc > 0 ? alloc : 1);
+        b->data = aiml::rt::mem_alloc_zeroed(1, alloc > 0 ? alloc : 1);
         if (sz > 0) {
             const size_t bytes = static_cast<size_t>(sz) * static_cast<size_t>(esz);   // no overflow: bounded above
             memcpy(b->data, &blob[pos], bytes);
@@ -806,7 +807,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         if (marker != 0) {
             const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : static_cast<int32_t>(sizeof(void*))));
             if (dec_budget(inner_sz)) {
-                obj = (n.kind == AIML_TD_MODEL) ? aiml_model_alloc(inner_sz) : calloc(1, inner_sz);
+                obj = (n.kind == AIML_TD_MODEL) ? aiml_model_alloc(inner_sz) : aiml::rt::mem_alloc_zeroed(1, inner_sz);
             }
             if (obj != nullptr) {
                 dec(blob, pos, end, n.param1, ns, nn, static_cast<uint8_t*>(obj));
@@ -846,7 +847,7 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
             const AimlTypeReg* const r = aiml_ser_lookup_type(n.param1);
             if (r != nullptr) {
                 const size_t sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : r->size));
-                obj = (n.param2 != 0) ? aiml_model_alloc(sz) : calloc(1, sz > 0 ? sz : 1);
+                obj = (n.param2 != 0) ? aiml_model_alloc(sz) : aiml::rt::mem_alloc_zeroed(1, sz > 0 ? sz : 1);
                 if (obj != nullptr) { dec(blob, pos, end, 0, r->nodes, r->n, static_cast<uint8_t*>(obj)); }
             }
         }
@@ -902,10 +903,10 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             for (int32_t i = 0; i < list->size; i++) {
                 fre(n.param1, ns, nn, &base[i * esz]);
             }
-            free(list->data);
+            aiml::rt::mem_release(list->data);
             list->data = nullptr;
         } else if (list->data != nullptr) {
-            free(list->data);
+            aiml::rt::mem_release(list->data);
             list->data = nullptr;
         } else {
             // No other case.
@@ -936,9 +937,9 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
                 fre(n.param2, ns, nn, &static_cast<uint8_t*>(map->values)[i * vsz]);
             }
         }
-        if (map->occupied != nullptr) { free(map->occupied); map->occupied = nullptr; }
-        if (map->keys != nullptr)     { free(map->keys);     map->keys     = nullptr; }
-        if (map->values != nullptr)   { free(map->values);   map->values   = nullptr; }
+        if (map->occupied != nullptr) { aiml::rt::mem_release(map->occupied); map->occupied = nullptr; }
+        if (map->keys != nullptr)     { aiml::rt::mem_release(map->keys);     map->keys     = nullptr; }
+        if (map->values != nullptr)   { aiml::rt::mem_release(map->values);   map->values   = nullptr; }
         map->size = 0; map->capacity = 0;
         // do NOT free map itself — it is inline in the parent struct
         break;
@@ -958,9 +959,9 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             for (int32_t i = 0; i < b->size; i++) {
                 fre(n.param1, ns, nn, &base[i * esz]);
             }
-            free(b->data);
+            aiml::rt::mem_release(b->data);
         } else if (b->data != nullptr) {
-            free(b->data);
+            aiml::rt::mem_release(b->data);
         } else {
             // No other case.
         }
@@ -983,7 +984,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             // recursive-ptr cycle) — otherwise the follow re-enters and double-frees / overflows.
             if (g_fre_seen == nullptr || g_fre_seen->insert(obj).second) {
                 fre(n.param1, ns, nn, static_cast<uint8_t*>(obj));
-                free(obj);
+                aiml::rt::mem_release(obj);
             }
             obj = nullptr;
             memcpy(data, &obj, sizeof(void*));
@@ -1030,7 +1031,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             if (--(*rc) <= 0) {
                 aiml_trace_fre_log("FRE_FREE", obj, *rc);
                 fre(n.param1, ns, nn, static_cast<uint8_t*>(obj));   // frees arrays + per-element heap
-                free(&static_cast<char*>(obj)[-8]);                    // free the handle block
+                aiml::rt::mem_release(&static_cast<char*>(obj)[-8]);                    // free the handle block
             }
         }
         obj = nullptr;
@@ -1054,7 +1055,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
                 // points at a box already being freed — free each unique box at most once.
                 if (g_fre_seen == nullptr || g_fre_seen->insert(obj).second) {
                     if (r != nullptr) { fre(0, r->nodes, r->n, static_cast<uint8_t*>(obj)); }
-                    free(obj);
+                    aiml::rt::mem_release(obj);
                 }
             }
         }
@@ -1317,7 +1318,7 @@ extern "C" char* aiml_ser_encode(const void*         obj,
                                   const AimlTypeNode* nodes,
                                   int32_t             n_nodes) {
     if (obj == nullptr || nodes == nullptr || n_nodes <= 0) {
-        char* const b = static_cast<char*>(calloc(4, 1));  // [i32 0] = empty blob
+        char* const b = static_cast<char*>(aiml::rt::mem_alloc_zeroed(4, 1));  // [i32 0] = empty blob
         return b;
     }
     std::vector<uint8_t> payload;
@@ -1368,7 +1369,7 @@ extern "C" void aiml_ser_deep_copy(void*               dst,
     if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {   // a blob encoded just now must decode
         fprintf(stderr, "[ser] deep_copy: decoding the copy failed\n");
     }
-    free(blob);
+    aiml::rt::mem_release(blob);
 }
 
 // spec/61 §4.4.5: deep-copy src into an ALREADY-INITIALISED dst (a model FIELD or a reassigned local
@@ -1390,7 +1391,7 @@ extern "C" void aiml_ser_deep_copy_replace(void*               dst,
     if (aiml_ser_decode(blob, dst, nodes, n_nodes) != 0) {
         fprintf(stderr, "[ser] deep_copy_replace: decoding the copy failed\n");
     }
-    free(blob);
+    aiml::rt::mem_release(blob);
 }
 
 // ── spec/61 §5.1 / round4 §2 memoized deep-clone ──────────────────────────────
@@ -1459,7 +1460,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         d->size     = count;
         d->capacity = count > 0 ? count : 4;
         const size_t alloc = static_cast<size_t>(d->capacity) * static_cast<size_t>(esz);
-        d->data = malloc(alloc > 0 ? alloc : 1);
+        d->data = aiml::rt::mem_alloc(alloc > 0 ? alloc : 1);
         memset(d->data, 0, alloc > 0 ? alloc : 1);
         if (count > 0 && s->data != nullptr) {
             const uint8_t* const sb = static_cast<const uint8_t*>(s->data);
@@ -1480,9 +1481,9 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         const int32_t vsz = n.elem_size;
         d->size     = count;
         d->capacity = cap;
-        d->occupied = static_cast<int8_t*>(calloc(static_cast<size_t>(cap), 1));
-        d->keys     = calloc(static_cast<size_t>(cap), static_cast<size_t>(ksz) > 0 ? static_cast<size_t>(ksz) : 1);
-        d->values   = calloc(static_cast<size_t>(cap), static_cast<size_t>(vsz) > 0 ? static_cast<size_t>(vsz) : 1);
+        d->occupied = static_cast<int8_t*>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(cap), 1));
+        d->keys     = aiml::rt::mem_alloc_zeroed(static_cast<size_t>(cap), static_cast<size_t>(ksz) > 0 ? static_cast<size_t>(ksz) : 1);
+        d->values   = aiml::rt::mem_alloc_zeroed(static_cast<size_t>(cap), static_cast<size_t>(vsz) > 0 ? static_cast<size_t>(vsz) : 1);
         if (count > 0 && s->keys != nullptr && s->values != nullptr) {
             for (int32_t i = 0; i < count; i++) {
                 d->occupied[i] = 1;
@@ -1503,7 +1504,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         d->read_idx = s->read_idx;
         d->write_idx = s->write_idx;
         const size_t alloc = static_cast<size_t>(d->capacity) * static_cast<size_t>(esz);
-        d->data = calloc(1, alloc > 0 ? alloc : 1);
+        d->data = aiml::rt::mem_alloc_zeroed(1, alloc > 0 ? alloc : 1);
         if (sz > 0 && s->data != nullptr) { memcpy(d->data, s->data, static_cast<size_t>(sz) * static_cast<size_t>(esz)); }
         break;
     }
@@ -1520,7 +1521,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         void* nobj = nullptr;
         if (obj != nullptr) {
             const size_t inner_sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : static_cast<int32_t>(sizeof(void*))));
-            nobj = calloc(1, inner_sz);
+            nobj = aiml::rt::mem_alloc_zeroed(1, inner_sz);
             if (nobj != nullptr) {
                 if (g_clone_ctx != nullptr) { g_clone_ctx->relocated.emplace(obj, nobj); }  // before recursion (weak redirect)
                 clw(n.param1, ns, nn, static_cast<const uint8_t*>(obj), static_cast<uint8_t*>(nobj));
@@ -1602,7 +1603,7 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
                 const AimlTypeReg* const r = aiml_ser_lookup_type(n.param1);
                 if (r != nullptr) {
                     const size_t sz = static_cast<size_t>((n.elem_size > 0 ? n.elem_size : r->size));
-                    nobj = (n.param2 != 0) ? aiml_model_alloc(sz) : calloc(1, sz > 0 ? sz : 1);
+                    nobj = (n.param2 != 0) ? aiml_model_alloc(sz) : aiml::rt::mem_alloc_zeroed(1, sz > 0 ? sz : 1);
                     if (nobj != nullptr) {
                         g_clone_ctx->ownedMemo[obj] = nobj;       // record BEFORE recursing (cycle-safe)
                         g_clone_ctx->relocated.emplace(obj, nobj); // weak-redirect target
@@ -1739,17 +1740,17 @@ extern "C" int32_t aiml_ser_decode_sized(const char* blob, size_t blob_size, voi
 extern "C" int32_t aiml_ser_decode_sized_tx(const char* blob, size_t blob_size, void* out, size_t out_size,
                                         const AimlTypeNode* nodes, int32_t n_nodes, int32_t release_old) {
     if (out == nullptr || out_size == 0) { return -1; }
-    void* const tmp = calloc(1, out_size);
+    void* const tmp = aiml::rt::mem_alloc_zeroed(1, out_size);
     if (tmp == nullptr) { return -1; }
     const int32_t rc = aiml_ser_decode_sized(blob, blob_size, tmp, nodes, n_nodes);
     if (rc != 0) {
         aiml_ser_free_decoded(tmp, nodes, n_nodes);
-        free(tmp);
+        aiml::rt::mem_release(tmp);
         return rc;
     }
     if (release_old != 0) { aiml_ser_free_decoded(out, nodes, n_nodes); }
     memcpy(out, tmp, out_size);
-    free(tmp);
+    aiml::rt::mem_release(tmp);
     return 0;
 }
 

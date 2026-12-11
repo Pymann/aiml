@@ -15,6 +15,7 @@
  */
 
 #include "ssh_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 #include <cstdint>
 #include <cstdio>
@@ -583,7 +584,7 @@ extern "C" void* aiml_ssh_test_serve_async(void* s) {
     AimlSshTestServer* const srv = static_cast<AimlSshTestServer*>(s);
     if (srv == nullptr) { return nullptr; }
     srv->running = 1;
-    ThreadHandle* const h = static_cast<ThreadHandle*>(calloc(1, sizeof(ThreadHandle)));
+    ThreadHandle* const h = static_cast<ThreadHandle*>(aiml::rt::mem_alloc_zeroed(1, sizeof(ThreadHandle)));
     if (pthread_create(&srv->tid, nullptr, &serve_loop, srv) != 0) {
         // No thread: the handle counts as detached, so a join raises
         // InvalidThreadStateException instead of joining thread id 0.

@@ -1,4 +1,5 @@
 #include "hash_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "sha256.h"         // aiml_sha256_hex — shared portable sha256 (native + WASM)
 #include "math_runtime.h"   // aiml_math_random_hex decl (C linkage); impl here (OpenSSL)
 #include <array>
@@ -251,7 +252,7 @@ static void rmd160_hash(const uint8_t* data, size_t len, uint8_t out[20]) {
         memcpy(w, &buf[i], 64);
         rmd160_compress(h, w);
     }
-    free(buf);
+    aiml::rt::mem_release(buf);
     memcpy(out, h, 20);
 }
 }  // namespace
@@ -472,17 +473,17 @@ int32_t aiml_hash_const_time_eq(const char* a, const char* b) {
 char* aiml_math_random_hex(int32_t nbytes) {
     if (nbytes < 1)    { nbytes = 16; }
     if (nbytes > 1024) { nbytes = 1024; }           // clamp: for salts/nonces/tokens
-    uint8_t* const buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(nbytes)));
+    uint8_t* const buf = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>(nbytes)));
     char* ret_val{};
     if (buf == nullptr) {
         ret_val = aiml_str_alloc(0);
     } else {
         if (RAND_bytes(buf, nbytes) != 1) {
-            free(buf);
+            aiml::rt::mem_release(buf);
             ret_val = aiml_str_alloc(0);
         } else {
             char* const hex = to_hex_rc(buf, static_cast<size_t>(nbytes));
-            free(buf);
+            aiml::rt::mem_release(buf);
             ret_val = hex;
         }
     }

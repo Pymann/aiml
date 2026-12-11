@@ -1,4 +1,5 @@
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "math_runtime.h"
 #include <math.h>
 #include <string.h>
@@ -411,7 +412,7 @@ void* aiml_math_mat4_to_buffer(const AimlMat4* m) {
     buf->capacity  = 16 * static_cast<int>(sizeof(float));
     buf->read_idx  = 0;
     buf->write_idx = 16 * static_cast<int>(sizeof(float));
-    buf->data      = static_cast<float*>(malloc(16 * sizeof(float)));
+    buf->data      = static_cast<float*>(aiml::rt::mem_alloc(16 * sizeof(float)));
     memcpy(buf->data, m->m, 16 * sizeof(float));
     return static_cast<void*>(buf);
 }

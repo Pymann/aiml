@@ -7,6 +7,7 @@
 #define MINIAUDIO_IMPLEMENTATION
 #define MA_NO_GENERATION         /* no synthesizers needed */
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "../vendor/miniaudio_third_party.h"
 
 #include "audio_runtime.h"
@@ -75,7 +76,7 @@ void* aiml_audio_load(const char* path) {
     if (path == nullptr) {
         ret_val = nullptr;
     } else {
-        AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
+        AimlAudioSound* const s = static_cast<AimlAudioSound*>(aiml::rt::mem_alloc_zeroed(1, sizeof(AimlAudioSound)));
         if (s == nullptr) {
             ret_val = nullptr;
         } else {
@@ -84,7 +85,7 @@ void* aiml_audio_load(const char* path) {
                                                   nullptr, nullptr, &s->sound);
             if (r != MA_SUCCESS) {
                 fprintf(stderr, "[audio] load('%s') failed: %d\n", path, static_cast<int>(r));
-                free(s);
+                aiml::rt::mem_release(s);
                 ret_val = nullptr;
             } else {
                 s->initialized = true;
@@ -101,7 +102,7 @@ void* aiml_audio_load_stream(const char* path) {
     if (path == nullptr) {
         ret_val = nullptr;
     } else {
-        AimlAudioSound* const s = static_cast<AimlAudioSound*>(calloc(1, sizeof(AimlAudioSound)));
+        AimlAudioSound* const s = static_cast<AimlAudioSound*>(aiml::rt::mem_alloc_zeroed(1, sizeof(AimlAudioSound)));
         if (s == nullptr) {
             ret_val = nullptr;
         } else {
@@ -111,7 +112,7 @@ void* aiml_audio_load_stream(const char* path) {
                                                   nullptr, nullptr, &s->sound);
             if (r != MA_SUCCESS) {
                 fprintf(stderr, "[audio] load_stream('%s') failed: %d\n", path, static_cast<int>(r));
-                free(s);
+                aiml::rt::mem_release(s);
                 ret_val = nullptr;
             } else {
                 s->initialized = true;
@@ -126,7 +127,7 @@ void* aiml_audio_load_stream(const char* path) {
 
 void* aiml_audio_create_group(void) {
     aiml_audio_ensure_init();
-    AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(calloc(1, sizeof(AimlAudioGroup)));
+    AimlAudioGroup* const g = static_cast<AimlAudioGroup*>(aiml::rt::mem_alloc_zeroed(1, sizeof(AimlAudioGroup)));
     void* ret_val{};
     if (g == nullptr) {
         ret_val = nullptr;
@@ -134,7 +135,7 @@ void* aiml_audio_create_group(void) {
         const ma_result r = ma_sound_group_init(&g_audio.engine, 0, nullptr, &g->group);
         if (r != MA_SUCCESS) {
             fprintf(stderr, "[audio] create_group failed: %d\n", static_cast<int>(r));
-            free(g);
+            aiml::rt::mem_release(g);
             ret_val = nullptr;
         } else {
             g->initialized = true;
@@ -207,7 +208,7 @@ void aiml_audio_sound_seek(void* p, float32_t seconds) {
 void aiml_audio_sound_free(void* p) {
     if (snd_ok(p)) {
         ma_sound_uninit(&snd(p)->sound);
-        free(p);
+        aiml::rt::mem_release(p);
     }
 }
 

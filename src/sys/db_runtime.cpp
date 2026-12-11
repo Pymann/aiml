@@ -1,4 +1,5 @@
 #include "unaligned_load.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "float_types.h"
 #include "db_runtime.h"
@@ -385,7 +386,7 @@ static void store_wal_write(const AimlStore* s, uint8_t op, int32_t id, const vo
         if (blob != nullptr) {
             wal_put(rec, &total_blob, 4);
             wal_put(rec, blob, total_blob);
-            free(blob);
+            aiml::rt::mem_release(blob);
         } else {
             wal_put(rec, data, static_cast<size_t>(s->elem_size));
         }
@@ -433,7 +434,7 @@ static bool store_typed_assign_value(AimlStore* s, int32_t idx, const void* elem
         char* const blob = aiml_ser_encode(elem, s->ser_nodes, s->ser_n);
         if (blob != nullptr) {
             const bool ok = store_typed_assign_blob(s, idx, blob);
-            free(blob);
+            aiml::rt::mem_release(blob);
             ret_val = ok;
         }
     }
@@ -2461,7 +2462,7 @@ extern "C" void aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, i
             memcpy(buf.data(), blob, total_blob);
             kv->map[key] = std::move(buf);
         }
-        free(blob);
+        aiml::rt::mem_release(blob);
     } else if (val_size == 0) {
         const char* const str = val != nullptr ? static_cast<const char*>(val) : "";
         const uint32_t slen_with_nul = static_cast<uint32_t>(strlen(str)) + 1;  // include \0
@@ -2477,7 +2478,7 @@ extern "C" void aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, i
             if (old_it != kv->map.end()) {
                 char* old_ptr = nullptr;
                 memcpy(&old_ptr, old_it->second.data(), sizeof(char*));
-                free(old_ptr);
+                aiml::rt::mem_release(old_ptr);
             }
             char* copy = strdup(str);
             std::vector<uint8_t> buf(sizeof(char*));
@@ -2736,7 +2737,7 @@ extern "C" int32_t aiml_db_kv_keys_fill(void* kv_ptr, void* list_ptr) {
     if (need > list->capacity) {
         int32_t cap = list->capacity > 0 ? list->capacity : 8;
         while (cap < need) { cap *= 2; }
-        void* const grown = std::realloc(list->data, static_cast<size_t>(cap) * sizeof(char*));
+        void* const grown = aiml::rt::mem_resize(list->data, static_cast<size_t>(cap) * sizeof(char*));
         if (grown == nullptr) { return list->size; }
         list->data = grown;
         list->capacity = cap;
@@ -2772,7 +2773,7 @@ extern "C" void aiml_db_kv_delete(void* kv_ptr, const char* key) {
     } else if (kv->val_size == 0 && !kv->blob_only) {
         char* ptr = nullptr;
         memcpy(&ptr, it->second.data(), sizeof(char*));
-        free(ptr);
+        aiml::rt::mem_release(ptr);
     } else {
         // No other case.
     }
@@ -2846,7 +2847,7 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
         for (auto& [k, v] : kv->map) {
             char* ptr = nullptr;
             memcpy(&ptr, v.data(), sizeof(char*));
-            free(ptr);
+            aiml::rt::mem_release(ptr);
         }
     }
     kv->index.clear();
@@ -2909,7 +2910,7 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
             for (auto& [k, v] : kv->map) {
                 char* ptr = nullptr;
                 memcpy(&ptr, v.data(), sizeof(char*));
-                free(ptr);
+                aiml::rt::mem_release(ptr);
             }
         }
         kv->index.clear();
@@ -3245,12 +3246,12 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t
         });
 
     if (list->data == nullptr || list->capacity < actual_k) {
-        free(list->data);
-        list->data     = static_cast<void**>(malloc(static_cast<size_t>(actual_k) * sizeof(void*)));
+        aiml::rt::mem_release(list->data);
+        list->data     = static_cast<void**>(aiml::rt::mem_alloc(static_cast<size_t>(actual_k) * sizeof(void*)));
         list->capacity = actual_k;
     }
     for (int32_t i = 0; i < actual_k; i++) {
-        AimlVecResult* const r = static_cast<AimlVecResult*>(malloc(sizeof(AimlVecResult)));
+        AimlVecResult* const r = static_cast<AimlVecResult*>(aiml::rt::mem_alloc(sizeof(AimlVecResult)));
         // strdup instead of c_str() — result must not dangle if the VecStore reallocs
         // spec/61 §4.1: a managed string — the result model's drop releases it, and a
         // program that keeps the id shares it (strdup leaked and could not be shared).
@@ -3371,8 +3372,8 @@ extern "C" void aiml_db_ts_range(void* ts_ptr, int64_t from, int64_t to, void* r
     if (n <= 0) { return; }
 
     if (list->data == nullptr || list->capacity < n) {
-        free(list->data);
-        list->data     = static_cast<void**>(malloc(static_cast<size_t>(n) * sizeof(void*)));
+        aiml::rt::mem_release(list->data);
+        list->data     = static_cast<void**>(aiml::rt::mem_alloc(static_cast<size_t>(n) * sizeof(void*)));
         list->capacity = n;
     }
     const int32_t base_idx = static_cast<int32_t>((begin_it - ts->timestamps.begin()));
@@ -3479,8 +3480,8 @@ extern "C" void aiml_db_store_query(void* store_ptr, void* pred_fn,
     if (n <= 0) { return; }
 
     if (list->data == nullptr || list->capacity < n) {
-        free(list->data);
-        list->data     = static_cast<void**>(malloc(static_cast<size_t>(n) * sizeof(void*)));
+        aiml::rt::mem_release(list->data);
+        list->data     = static_cast<void**>(aiml::rt::mem_alloc(static_cast<size_t>(n) * sizeof(void*)));
         list->capacity = n;
     }
     for (int32_t i = 0; i < n; i++) { list->data[i] = matches[static_cast<size_t>((start + i))]; }
@@ -4110,8 +4111,8 @@ extern "C" void aiml_db_index_findings(void* idx_ptr, const char* field_val, voi
     const int32_t n = static_cast<int32_t>(hits.size());
     if (n == 0) { return; }
     if (out->data == nullptr || out->capacity < n) {
-        free(out->data);
-        out->data     = static_cast<void**>(malloc(static_cast<size_t>(n) * sizeof(void*)));
+        aiml::rt::mem_release(out->data);
+        out->data     = static_cast<void**>(aiml::rt::mem_alloc(static_cast<size_t>(n) * sizeof(void*)));
         out->capacity = n;
     }
     for (int32_t i = 0; i < n; i++) {

@@ -1,4 +1,5 @@
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "string_runtime.h"
 #include "arg_dump_runtime.h"
@@ -153,7 +154,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             given = fi;
         }
     }
-    char* const recorded = static_cast<char*>(calloc(num_fields > 0 ? static_cast<size_t>(num_fields) : 1, 1));
+    char* const recorded = static_cast<char*>(aiml::rt::mem_alloc_zeroed(num_fields > 0 ? static_cast<size_t>(num_fields) : 1, 1));
     int32_t flags_done = 0;
     for (int32_t argi = 1; argi < argc; argi++) {
         const char* const arg = argv[argi];
@@ -254,5 +255,5 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             if (glist != nullptr) { aiml_list_push_str_copy(glist, real, strlen(real)); }
         }
     }
-    free(recorded);
+    aiml::rt::mem_release(recorded);
 }

@@ -16,6 +16,7 @@
 // map<string:string> handles.  A map always carries "ok" ("1"/"0"); on "0" it
 // carries "error" and nothing else.
 #include "identity_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
 #include <openssl/bio.h>
@@ -59,8 +60,8 @@ void* to_handle(const Result& r) {
         if (n == 0) {
             ret_val = handle;
         } else {
-            m->keys = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
-            m->values = static_cast<char**>(calloc(static_cast<size_t>(n), sizeof(char*)));
+            m->keys = static_cast<char**>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(n), sizeof(char*)));
+            m->values = static_cast<char**>(aiml::rt::mem_alloc_zeroed(static_cast<size_t>(n), sizeof(char*)));
             m->occupied = nullptr;
             m->capacity = n;
             if (m->keys == nullptr || m->values == nullptr) {

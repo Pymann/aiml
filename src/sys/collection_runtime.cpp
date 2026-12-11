@@ -1,5 +1,6 @@
 // list / map helpers (spec/10 F10-20..22): sort, join, keys.
 #include "unaligned_load.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "collection_runtime.h"
 #include "string_runtime.h"
 
@@ -158,7 +159,7 @@ extern "C" int32_t aiml_str_len_safe(const char* s) {
 // first element (16-byte aligned), so native code still receives the data pointer unchanged.
 extern "C" void* aiml_darr_new(int64_t count, int64_t elem_size) {
     if (count < 0) { count = 0; }
-    char* const base = static_cast<char*>(std::malloc(16 + static_cast<size_t>(count) * static_cast<size_t>(elem_size)));
+    char* const base = static_cast<char*>(aiml::rt::mem_alloc(16 + static_cast<size_t>(count) * static_cast<size_t>(elem_size)));
     if (base == nullptr) { return nullptr; }
     *reinterpret_cast<int64_t*>(base) = count;
     return &base[16];
@@ -170,5 +171,5 @@ extern "C" int32_t aiml_darr_len(const void* data) {
 }
 
 extern "C" void aiml_darr_free(void* data) {
-    if (data != nullptr) { std::free(&static_cast<char*>(data)[-16]); }
+    if (data != nullptr) { aiml::rt::mem_release(&static_cast<char*>(data)[-16]); }
 }

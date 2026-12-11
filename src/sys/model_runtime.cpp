@@ -1,4 +1,5 @@
 #include "model_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ser_runtime.h"        // aiml_ser_free_decoded + AimlTypeNode
 #include "mem_diff_runtime.h"   // AIML_MEM_DIFF leaf-allocation tracking (no-op when disabled)
 #include "log_runtime.h"        // AIML_MODEL_TRACE diagnostic ring + loud UAF reports
@@ -73,7 +74,7 @@ void report_uaf(const char* op, void* obj, const AimlModelHeader* hdr) {
 } // namespace
 
 extern "C" void* aiml_model_alloc(size_t structSize) {
-    void* const mem = malloc(sizeof(AimlModelHeader) + structSize);
+    void* const mem = aiml::rt::mem_alloc(sizeof(AimlModelHeader) + structSize);
     if (mem == nullptr) { return nullptr; }
     AimlModelHeader* const hdr = static_cast<AimlModelHeader*>(mem);
     hdr->magic    = AIML_MODEL_MAGIC;
@@ -99,7 +100,7 @@ extern "C" void* aiml_model_adopt(void* oldObj, size_t structSize) {
     // header, no member release (members moved). Free it raw at its own base.
     aiml_memdiff_forget(oldObj);
     if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(oldObj)); }
-    free(oldObj);
+    aiml::rt::mem_release(oldObj);
     return obj;
 }
 
@@ -163,7 +164,7 @@ extern "C" void aiml_model_decref(void* obj, const void* nodes, int32_t n_nodes)
     aiml_memdiff_forget(obj);
     if (quarantine_shell(obj)) { return; }           // level >= 2: keep poisoned shell
     if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(obj)); } // level 1: drop the size record
-    free(&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]);
+    aiml::rt::mem_release(&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]);
 }
 
 extern "C" uint32_t aiml_model_refcount(const void* obj) {
@@ -184,5 +185,5 @@ extern "C" void aiml_model_free_shell(void* obj) {
     aiml_memdiff_forget(obj);
     if (quarantine_shell(obj)) { return; }           // level >= 2: keep poisoned shell
     if (aiml_trace_level() != 0) { static_cast<void>(take_alloc_size(obj)); } // level 1: drop the size record
-    free(&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]);
+    aiml::rt::mem_release(&static_cast<char*>(obj)[-static_cast<std::ptrdiff_t>(sizeof(AimlModelHeader))]);
 }

@@ -21,6 +21,7 @@
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include <stb/stb_truetype.h>
 
 #include <stdio.h>
@@ -663,7 +664,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
     AimlUIFont* ret_val{};
     if (stbtt_InitFont(&f->info, f->ttf_data, stbtt_GetFontOffsetForIndex(f->ttf_data, 0)) == 0) {
         fprintf(stderr, "[ui] bake_font: not a usable TrueType font\n");
-        free(f->ttf_data);
+        aiml::rt::mem_release(f->ttf_data);
         delete f;
         ret_val = nullptr;
     } else {
@@ -690,7 +691,7 @@ static AimlUIFont* bake_font(const unsigned char* ttf_data, int32_t ttf_size, fl
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glBindTexture(GL_TEXTURE_2D, 0);
-        free(bitmap);
+        aiml::rt::mem_release(bitmap);
 
         f->scale = stbtt_ScaleForPixelHeight(&f->info, size_px);
 
@@ -2482,14 +2483,14 @@ void* aiml_ui_load_font(void* path_ptr, float32_t size) {
         static_cast<void>(fclose(f)); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
     }
     const int32_t sz = static_cast<int32_t>(len);
-    unsigned char* const data = static_cast<unsigned char*>(malloc(static_cast<size_t>(sz)));
+    unsigned char* const data = static_cast<unsigned char*>(aiml::rt::mem_alloc(static_cast<size_t>(sz)));
     if (data == nullptr) { static_cast<void>(fclose(f)); return nullptr; }
     const size_t got = fread(data, 1, static_cast<size_t>(sz), f); static_cast<void>(fclose(f));
     if (got != static_cast<size_t>(sz)) {
-        free(data); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
+        aiml::rt::mem_release(data); fprintf(stderr, "[ui] load_font: cannot read %s\n", path); return nullptr;
     }
     AimlUIFont* const font = bake_font(data, sz, size * cur_dpi());
-    free(data);
+    aiml::rt::mem_release(data);
     return font;
 }
 
@@ -2514,9 +2515,9 @@ void* aiml_ui_load_font_default(float32_t size) {
         const int32_t sz = static_cast<int32_t>(len);
         unsigned char* const data = static_cast<unsigned char*>(aiml_xmalloc(static_cast<size_t>(sz)));
         const size_t got = fread(data, 1, static_cast<size_t>(sz), f); static_cast<void>(fclose(f));
-        if (got != static_cast<size_t>(sz)) { free(data); continue; }
+        if (got != static_cast<size_t>(sz)) { aiml::rt::mem_release(data); continue; }
         AimlUIFont* const font = bake_font(data, sz, size);
-        free(data);
+        aiml::rt::mem_release(data);
         if (font != nullptr) { ret_val = font; ret_found = true; break; }
     }
     if (!ret_found) {
@@ -2542,7 +2543,7 @@ void* aiml_ui_bake_font_for_size(void* base_font, float32_t size_px) {
 void aiml_ui_free_font(void* font) {
     if (font != nullptr) {
         AimlUIFont* const f = static_cast<AimlUIFont*>(font);
-        if (f->ttf_data != nullptr) { free(f->ttf_data); f->ttf_data = nullptr; }
+        if (f->ttf_data != nullptr) { aiml::rt::mem_release(f->ttf_data); f->ttf_data = nullptr; }
         if (f->atlas_tex != 0) { glDeleteTextures(1, &f->atlas_tex); f->atlas_tex = 0; }
         delete f;
     }

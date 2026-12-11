@@ -11,6 +11,7 @@
 
 #define CGLTF_IMPLEMENTATION
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 #include "../vendor/cgltf_third_party.h"
 
@@ -86,7 +87,7 @@ static int32_t live_index(const T* elem, T* cgltf_data::*arr, cgltf_size cgltf_d
 
 static AimlGltfBuffer* make_buffer(uint32_t byte_count) {
     AimlGltfBuffer* const b = static_cast<AimlGltfBuffer*>(aiml_xmalloc(sizeof(AimlGltfBuffer)));
-    b->data       = byte_count != 0 ? static_cast<uint8_t*>(malloc(byte_count)) : nullptr;
+    b->data       = byte_count != 0 ? static_cast<uint8_t*>(aiml::rt::mem_alloc(byte_count)) : nullptr;
     b->size       = static_cast<int32_t>(byte_count);
     b->capacity   = static_cast<int32_t>(byte_count);
     b->read_idx   = 0;
@@ -102,7 +103,7 @@ static AimlGltfBuffer* make_empty_buffer() {
 static void list_push_ptr(AimlGltfListRaw* lst, void* ptr) {
     if (lst->size >= lst->capacity) {
         const int32_t new_cap = lst->capacity != 0 ? lst->capacity * 2 : 8;
-        lst->data     = static_cast<void**>(realloc(lst->data, static_cast<size_t>(new_cap) * sizeof(void*)));
+        lst->data     = static_cast<void**>(aiml::rt::mem_resize(lst->data, static_cast<size_t>(new_cap) * sizeof(void*)));
         lst->capacity = new_cap;
     }
     lst->data[lst->size] = ptr; ++lst->size;
@@ -320,8 +321,8 @@ void aiml_gltf_scene_free(void* scene) {
     auto* const s = static_cast<AimlGltfScene*>(scene);
     if (s != nullptr) {
         if (s->data != nullptr) { live_remove(s->data); cgltf_free(s->data); }
-        if (s->error_msg != nullptr) { free(s->error_msg); }
-        free(s);
+        if (s->error_msg != nullptr) { aiml::rt::mem_release(s->error_msg); }
+        aiml::rt::mem_release(s);
     }
 }
 
@@ -510,7 +511,7 @@ void* aiml_gltf_scene_image_at(void* scene, int32_t index) {
     auto* const s = static_cast<AimlGltfScene*>(scene);
     void* ret_val = nullptr;
     if (s != nullptr && !(s->data == nullptr) && !(index < 0) && !(static_cast<cgltf_size>(index) >= s->data->images_count)) {
-        AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(malloc(sizeof(AimlGltfImageRef)));
+        AimlGltfImageRef* const ref = static_cast<AimlGltfImageRef*>(aiml::rt::mem_alloc(sizeof(AimlGltfImageRef)));
         if (ref != nullptr) {
             ref->ptr  = &s->data->images[index];
             ref->data = s->data;
@@ -772,7 +773,7 @@ int32_t aiml_gltf_tex_image_index(void* tex) {
 
 /* spec/61 Class 4: the handle block from tex.image() is released at owner drop (null-safe). */
 void aiml_gltf_image_release(void* img) {
-    free(img);
+    aiml::rt::mem_release(img);
 }
 
 const char* aiml_gltf_tex_wrap_s(void* tex) {
@@ -1135,18 +1136,18 @@ void* aiml_gltf_prim_to_gl_mesh(void* prim) {
         void* const mesh = aiml_gl_create_mesh(pos, uvs, norm, idx);
         void* const tan  = aiml_gltf_prim_tangents(prim);
         if (mesh != nullptr && tan != nullptr) { aiml_gl_mesh_set_tangents(mesh, tan); }
-        if (tan != nullptr)  { free((static_cast<AimlGltfBuffer*>(tan))->data);  free(tan); }
+        if (tan != nullptr)  { aiml::rt::mem_release((static_cast<AimlGltfBuffer*>(tan))->data);  aiml::rt::mem_release(tan); }
         void* const jnt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_joints, 0));
         void* const wgt = accessor_to_float_buf(find_attr(static_cast<cgltf_primitive*>(prim), cgltf_attribute_type_weights, 0));
         if (mesh != nullptr && jnt != nullptr && wgt != nullptr) { aiml_gl_mesh_set_skin(mesh, jnt, wgt); }
-        if (jnt != nullptr) { free((static_cast<AimlGltfBuffer*>(jnt))->data); free(jnt); }
-        if (wgt != nullptr) { free((static_cast<AimlGltfBuffer*>(wgt))->data); free(wgt); }
+        if (jnt != nullptr) { aiml::rt::mem_release((static_cast<AimlGltfBuffer*>(jnt))->data); aiml::rt::mem_release(jnt); }
+        if (wgt != nullptr) { aiml::rt::mem_release((static_cast<AimlGltfBuffer*>(wgt))->data); aiml::rt::mem_release(wgt); }
 
         /* Free intermediate heap buffers — gl_create_mesh has already uploaded to GPU */
-        if (pos != nullptr)  { free((static_cast<AimlGltfBuffer*>(pos))->data);  free(pos); }
-        if (uvs != nullptr)  { free((static_cast<AimlGltfBuffer*>(uvs))->data);  free(uvs); }
-        if (norm != nullptr) { free((static_cast<AimlGltfBuffer*>(norm))->data); free(norm); }
-        if (idx != nullptr)  { free((static_cast<AimlGltfBuffer*>(idx))->data);  free(idx); }
+        if (pos != nullptr)  { aiml::rt::mem_release((static_cast<AimlGltfBuffer*>(pos))->data);  aiml::rt::mem_release(pos); }
+        if (uvs != nullptr)  { aiml::rt::mem_release((static_cast<AimlGltfBuffer*>(uvs))->data);  aiml::rt::mem_release(uvs); }
+        if (norm != nullptr) { aiml::rt::mem_release((static_cast<AimlGltfBuffer*>(norm))->data); aiml::rt::mem_release(norm); }
+        if (idx != nullptr)  { aiml::rt::mem_release((static_cast<AimlGltfBuffer*>(idx))->data);  aiml::rt::mem_release(idx); }
 
         ret_val = mesh;
     }

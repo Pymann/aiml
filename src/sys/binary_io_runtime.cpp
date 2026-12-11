@@ -1,4 +1,5 @@
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "binary_io_runtime.h"
 #include "string_runtime.h"
 #include <stdio.h>
@@ -39,11 +40,11 @@ extern "C" char* aiml_io_read_line(void* f) {
     char*  buf = nullptr;
     size_t cap = 0;
     ssize_t got = getline(&buf, &cap, static_cast<FILE*>(f));
-    if (got < 0) { free(buf); return aiml_str_dup(""); }
+    if (got < 0) { aiml::rt::mem_release(buf); return aiml_str_dup(""); }
     /* Cut off \r\n and \n — a line is its content, not its separator. */
     while (got > 0 && (buf[got - 1] == '\n' || buf[got - 1] == '\r')) { --got; buf[got] = '\0'; }
     char* const out = aiml_str_dup(buf);
-    free(buf);
+    aiml::rt::mem_release(buf);
     return out;
 }
 
@@ -137,14 +138,14 @@ extern "C" char* aiml_io_read_cstring(void* f) {
 
 namespace {
 static AimlBinBuffer* aiml_binbuf_alloc(int32_t n) {
-    AimlBinBuffer* const b = static_cast<AimlBinBuffer*>(malloc(sizeof(AimlBinBuffer)));
+    AimlBinBuffer* const b = static_cast<AimlBinBuffer*>(aiml::rt::mem_alloc(sizeof(AimlBinBuffer)));
     AimlBinBuffer* ret_val{};
     if (b == nullptr) {
         ret_val = nullptr;
     } else {
-        b->data = static_cast<uint8_t*>(malloc(static_cast<size_t>((n > 0 ? n : 1))));
+        b->data = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>((n > 0 ? n : 1))));
         if (b->data == nullptr) {
-            free(b);
+            aiml::rt::mem_release(b);
             ret_val = nullptr;
         } else {
             b->size      = 0;
@@ -160,8 +161,8 @@ static AimlBinBuffer* aiml_binbuf_alloc(int32_t n) {
 
 extern "C" void aiml_io_buf_free(AimlBinBuffer* buf) {
     if (buf == nullptr) { return; }
-    free(buf->data);
-    free(buf);
+    aiml::rt::mem_release(buf->data);
+    aiml::rt::mem_release(buf);
 }
 
 /* ── bulk reads ───────────────────────────────────────────────────────────── */
@@ -191,7 +192,7 @@ extern "C" void aiml_io_read_f32_array_fill(void* f, int32_t n, void* list_ptr) 
     AimlListRaw* const list = static_cast<AimlListRaw*>(list_ptr);
     /* Ensure capacity (data was malloc'd by initList, may be too small) */
     if (list->capacity < n) {
-        list->data     = realloc(list->data, static_cast<size_t>(n) * sizeof(float));
+        list->data     = aiml::rt::mem_resize(list->data, static_cast<size_t>(n) * sizeof(float));
         list->capacity = n;
     }
     if (f != nullptr && list->data != nullptr) {

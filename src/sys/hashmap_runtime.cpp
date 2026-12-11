@@ -11,6 +11,7 @@
 //         BORROWS (get) — a binding local increfs them, so they stay valid after a later put/remove.
 // A missing key reads as 0 / 0.0 / "" (immortal empty string), never as null.
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "hashmap_runtime.h"
 #include "collection_runtime.h"
 #include <atomic>
@@ -192,7 +193,7 @@ extern "C" int32_t aiml_hashmap_keys_fill(void* h, void* list_ptr, int32_t elem_
         if (need <= list->capacity) { return true; }
         int32_t cap = list->capacity > 0 ? list->capacity : 8;
         while (cap < need) { cap *= 2; }
-        void* grown = std::realloc(list->data, static_cast<size_t>(cap) * static_cast<size_t>(elem_size));
+        void* grown = aiml::rt::mem_resize(list->data, static_cast<size_t>(cap) * static_cast<size_t>(elem_size));
         if (grown == nullptr) { return false; }
         list->data = grown;
         list->capacity = cap;

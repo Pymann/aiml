@@ -1,4 +1,5 @@
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "ai_runtime.h"
 #include <cstring>
@@ -195,7 +196,7 @@ struct BpeWord {
 
 extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t n_texts,
                                                       int32_t max_merges) {
-    auto* const result = static_cast<AimlBpeMergeResult*>(std::calloc(1, sizeof(AimlBpeMergeResult)));
+    auto* const result = static_cast<AimlBpeMergeResult*>(aiml::rt::mem_alloc_zeroed(1, sizeof(AimlBpeMergeResult)));
 
     // 1. Split all texts into words, count word frequencies
     std::unordered_map<std::string, int32_t> wordFreq;
@@ -340,8 +341,8 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
     // 6. Build result
     result->count = static_cast<int32_t>(merges.size());
     if (result->count > 0) {
-        result->left  = static_cast<char**>(std::malloc(result->count * sizeof(char*)));
-        result->right = static_cast<char**>(std::malloc(result->count * sizeof(char*)));
+        result->left  = static_cast<char**>(aiml::rt::mem_alloc(result->count * sizeof(char*)));
+        result->right = static_cast<char**>(aiml::rt::mem_alloc(result->count * sizeof(char*)));
         for (int32_t i = 0; i < result->count; i++) {
             result->left[i]  = strdup(merges[i].first.c_str());
             result->right[i] = strdup(merges[i].second.c_str());
@@ -354,10 +355,10 @@ extern "C" AimlBpeMergeResult* aiml_bpe_train_merges(const char** texts, int32_t
 extern "C" void aiml_bpe_merge_result_free(AimlBpeMergeResult* r) {
     if (r == nullptr) { return; }
     for (int32_t i = 0; i < r->count; i++) {
-        std::free(r->left[i]);
-        std::free(r->right[i]);
+        aiml::rt::mem_release(r->left[i]);
+        aiml::rt::mem_release(r->right[i]);
     }
-    std::free(r->left);
-    std::free(r->right);
-    std::free(r);
+    aiml::rt::mem_release(r->left);
+    aiml::rt::mem_release(r->right);
+    aiml::rt::mem_release(r);
 }

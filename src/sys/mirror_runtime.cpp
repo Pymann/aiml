@@ -14,6 +14,7 @@
  */
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "mirror_runtime.h"
 #include "ser_runtime.h"
 #include "ws_runtime.h"
@@ -611,7 +612,7 @@ static char* encode_delta_blob(const AimlMirrorRegistered* reg, size_t* blob_len
         const size_t len = static_cast<size_t>(read_u32_le(reinterpret_cast<const uint8_t*>(blob))) + 4;
         if (len < 12 || len - 4 > kMaxRpcFrame) {
             fprintf(stderr, "[mirror] DELTA net_id=%d too large (%zu bytes), not sent\n", reg->net_id, len);
-            free(blob);
+            aiml::rt::mem_release(blob);
             ret_val = nullptr;
         } else {
             *blob_len = len;
@@ -638,7 +639,7 @@ static bool build_delta(const AimlMirrorRegistered* reg, std::vector<uint8_t>& p
         char* const blob = encode_delta_blob(reg, &len);
         if (blob == nullptr) { return false; }
         pkt = make_delta_packet(reg->net_id, 2, blob, len);
-        if (blob_out != nullptr) { *blob_out = blob; *blob_len = len; } else { free(blob); }
+        if (blob_out != nullptr) { *blob_out = blob; *blob_len = len; } else { aiml::rt::mem_release(blob); }
         return true;
     }
     pkt = make_delta_packet(reg->net_id, 0, reg->obj_ptr, static_cast<size_t>(reg->obj_size));
@@ -647,7 +648,7 @@ static bool build_delta(const AimlMirrorRegistered* reg, std::vector<uint8_t>& p
 
 static void remember_sent(AimlMirrorRegistered* reg, char* blob, size_t len) {
     if (blob != nullptr) {
-        free(reg->shadow_blob);
+        aiml::rt::mem_release(reg->shadow_blob);
         reg->shadow_blob = reinterpret_cast<uint8_t*>(blob);
         reg->shadow_blob_len = static_cast<int32_t>(len);
     }
@@ -713,9 +714,9 @@ static void erase_registration(AimlMirrorSession* s, AimlMirrorRegistered* reg) 
         }
         auto nit = s->by_net_id.find(reg->net_id);
         if (nit != s->by_net_id.end() && nit->second == reg) { s->by_net_id.erase(nit); }
-        free(reg->shadow);
-        free(reg->shadow_blob);
-        free(reg->pending_blob);
+        aiml::rt::mem_release(reg->shadow);
+        aiml::rt::mem_release(reg->shadow_blob);
+        aiml::rt::mem_release(reg->pending_blob);
         delete reg;
     }
 }
@@ -764,10 +765,10 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
                 /* register_id not yet called: keep the latest DELTA with its format */
                 const int32_t blob_len = data_len - 6;
                 if (blob_len > 0) {
-                    uint8_t* const copy = static_cast<uint8_t*>(malloc(static_cast<size_t>(blob_len)));
+                    uint8_t* const copy = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>(blob_len)));
                     if (copy != nullptr) {
                         memcpy(copy, &data[6], static_cast<size_t>(blob_len));
-                        free(reg->pending_blob);
+                        aiml::rt::mem_release(reg->pending_blob);
                         reg->pending_blob = copy;
                         reg->pending_blob_len = blob_len;
                         reg->pending_format = reserved;
@@ -801,7 +802,7 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
             reg->net_id  = new_net_id;
             reg->obj_size = new_obj_size;
             reg->is_owner = false;
-            reg->shadow = static_cast<uint8_t*>(calloc(1, static_cast<size_t>((new_obj_size > 0 ? new_obj_size : 1))));
+            reg->shadow = static_cast<uint8_t*>(aiml::rt::mem_alloc_zeroed(1, static_cast<size_t>((new_obj_size > 0 ? new_obj_size : 1))));
             s->by_net_id[new_net_id] = reg;
             /* Event */
             auto* const ev = new AimlMirrorEvent();
@@ -850,7 +851,7 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
         if (method == nullptr) { return; }
         uint8_t* blob = nullptr;
         if (f.blob_len > 0) {
-            blob = static_cast<uint8_t*>(malloc(f.blob_len));
+            blob = static_cast<uint8_t*>(aiml::rt::mem_alloc(f.blob_len));
             if (blob == nullptr) { aiml_str_decref(method); return; }
             memcpy(blob, f.blob, f.blob_len);
         }
@@ -1061,20 +1062,20 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 void* const msg = aiml_ws_recv_raw(peer->transport.ws_ptr, &msg_len);
                 g_rt_rpc_phase = _rr_prev;
                 if (msg == nullptr || msg_len <= 0) {
-                    free(msg);
+                    aiml::rt::mem_release(msg);
                     mirror_mark_dead(peer, aiml_ws_last_error(peer->transport.ws_ptr));
                     disconnected.push_back(peer);
                     break;
                 }
                 size_t total = 0;
                 if (mirror_packet_length(s, static_cast<const uint8_t*>(msg), static_cast<size_t>(msg_len), true, &total) != PktParse::PKT_COMPLETE) {
-                    free(msg);
+                    aiml::rt::mem_release(msg);
                     mirror_mark_dead(peer, "invalid frame");
                     disconnected.push_back(peer);
                     break;
                 }
                 process_packet(s, peer, static_cast<const uint8_t*>(msg), msg_len);
-                free(msg);
+                aiml::rt::mem_release(msg);
                 if (peer->dead) { disconnected.push_back(peer); break; }
             }
         }
@@ -1395,7 +1396,7 @@ void aiml_mirror_session_update(void* session) {
                     for (auto* peer : s->peers) { send_delta_bytes(peer, pkt); }
                     remember_sent(reg, blob, total);
                 } else {
-                    free(blob);
+                    aiml::rt::mem_release(blob);
                 }
             } else {
                 /* Untyped: shallow memcmp on inline struct bytes */
@@ -1466,7 +1467,7 @@ void aiml_mirror_session_register_id(void* session, void* obj, int64_t obj_size,
                 memcpy(obj, existing->shadow, static_cast<size_t>(obj_size));
                 /* shadow already reflects current state — no realloc needed */
             } else {
-                existing->shadow = static_cast<uint8_t*>(calloc(1, static_cast<size_t>(obj_size)));
+                existing->shadow = static_cast<uint8_t*>(aiml::rt::mem_alloc_zeroed(1, static_cast<size_t>(obj_size)));
             }
             s->by_ptr[obj] = existing;
         }
@@ -1478,7 +1479,7 @@ void aiml_mirror_session_register_id(void* session, void* obj, int64_t obj_size,
     reg->obj_size = obj_size;
     reg->net_id   = id;
     reg->is_owner = s->is_host; /* host = owner, client = replica */
-    reg->shadow = static_cast<uint8_t*>(malloc(static_cast<size_t>(obj_size)));
+    reg->shadow = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>(obj_size)));
     memcpy(reg->shadow, obj, static_cast<size_t>(obj_size));
 
     s->by_net_id[id]  = reg;
@@ -1555,8 +1556,8 @@ void aiml_mirror_session_register_id_typed(void* session, void* obj, int64_t obj
             /* Always reallocate shadow with client's obj_size.
              * PKT_REGISTER used server's sizeof — may differ from client's sizeof.
              * memcpy(shadow, obj, obj_size) would overflow a too-small shadow. */
-            if (existing->shadow != nullptr) { free(existing->shadow); }
-            existing->shadow = static_cast<uint8_t*>(malloc(static_cast<size_t>(obj_size)));
+            if (existing->shadow != nullptr) { aiml::rt::mem_release(existing->shadow); }
+            existing->shadow = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>(obj_size)));
             if (existing->shadow != nullptr) { memcpy(existing->shadow, obj, static_cast<size_t>(obj_size)); }
             s->by_ptr[obj] = existing;
             /* A DELTA that arrived before binding: same rules as a live one (spec/44_5 §10) */
@@ -1570,7 +1571,7 @@ void aiml_mirror_session_register_id_typed(void* session, void* obj, int64_t obj
                 if (rc != 0) {
                     fprintf(stderr, "[mirror] initial DELTA rejected net_id=%d rc=%d\n", id, rc);
                 }
-                free(existing->pending_blob);
+                aiml::rt::mem_release(existing->pending_blob);
                 existing->pending_blob     = nullptr;
                 existing->pending_blob_len = 0;
                 existing->pending_format   = 0;
@@ -1586,7 +1587,7 @@ void aiml_mirror_session_register_id_typed(void* session, void* obj, int64_t obj
     reg->is_owner  = s->is_host;
     reg->ser_nodes = nodes;
     reg->ser_n     = n_nodes;
-    reg->shadow = static_cast<uint8_t*>(malloc(static_cast<size_t>(obj_size)));
+    reg->shadow = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>(obj_size)));
     memcpy(reg->shadow, obj, static_cast<size_t>(obj_size));
     /* Initialize shadow_blob for typed dirty tracking (owner side only) */
     if (reg->is_owner && nodes != nullptr && n_nodes > 0) {
@@ -1647,7 +1648,7 @@ static AimlRpcEvent    s_empty_rpc_event    = { "", 0, 0, 0, nullptr, 0, 0, 0, 0
 static void aiml_free_rpc_event(AimlRpcEvent* ev) {
     if (ev != nullptr && !(ev == &s_empty_rpc_event)) {
         if (ev->method != nullptr)   { aiml_str_decref(const_cast<char*>(ev->method)); }   /* the event's reference (§4.1) */
-        if (ev->arg_blob != nullptr) { free(const_cast<uint8_t*>(ev->arg_blob)); }
+        if (ev->arg_blob != nullptr) { aiml::rt::mem_release(const_cast<uint8_t*>(ev->arg_blob)); }
         delete ev;
     }
 }
@@ -2039,7 +2040,7 @@ namespace {
 static void rpc_execute(const AimlMirrorRegistered* reg, AimlMirrorRegistered::RpcMethod* m,
                         const uint8_t* blob, uint32_t len) {
     if (reg->obj_ptr == nullptr || m->thunk == nullptr || m->args_size <= 0) { return; }
-    void* const args = calloc(1, static_cast<size_t>(m->args_size));
+    void* const args = aiml::rt::mem_alloc_zeroed(1, static_cast<size_t>(m->args_size));
     if (args == nullptr) { return; }
     if (aiml_ser_decode_sized(reinterpret_cast<const char*>(blob), len, args, m->nodes, m->n_nodes) == 0) {
         m->thunk(reg->obj_ptr, args);
@@ -2048,7 +2049,7 @@ static void rpc_execute(const AimlMirrorRegistered* reg, AimlMirrorRegistered::R
         fprintf(stderr, "[mirror] object call '%s': undecodable arguments — not executed\n", m->name.c_str());
     }
     aiml_ser_free_decoded(args, m->nodes, m->n_nodes);
-    free(args);
+    aiml::rt::mem_release(args);
 }
 }  // namespace
 
@@ -2106,7 +2107,7 @@ int32_t aiml_mirror_object_call(void* obj, const char* method, void* args) {
         char* const blob = rpc_encode(args, m->nodes, m->n_nodes, &total);
         if (blob != nullptr) {
             rpc_send_object_call(s, reg->net_id, method, local ? 1 : 0, reinterpret_cast<const uint8_t*>(blob), total, -1);
-            free(blob);
+            aiml::rt::mem_release(blob);
         }
     }
     return local ? 0 : 1;
@@ -2132,7 +2133,7 @@ void aiml_mirror_session_send_rpc_model(void* session, int32_t net_id,
     char* const blob = rpc_encode(obj, nodes, n_nodes, &total);
     if (blob == nullptr) { return; }
     static_cast<void>(mirror_send_rpc_any(s, net_id, RPC_PUSH, 0, method, 1, arg_i32, reinterpret_cast<const uint8_t*>(blob), total));
-    free(blob);
+    aiml::rt::mem_release(blob);
 }
 
 /* spec/44_5 §7 session.reply_rpc(ev, method, arg[, model]): answer the request in `ev` — to the
@@ -2152,7 +2153,7 @@ void aiml_mirror_session_reply_rpc(void* session, void* ev_ptr, const char* meth
         char* const blob = rpc_encode(obj, nodes, n_nodes, &total);
         if (blob == nullptr) { return; }
         static_cast<void>(mirror_send_rpc_any(s, target, kind, rid, method, 1, arg_i32, reinterpret_cast<const uint8_t*>(blob), total));
-        free(blob);
+        aiml::rt::mem_release(blob);
     } else {
         static_cast<void>(mirror_send_rpc_any(s, target, kind, rid, method, 0, arg_i32, nullptr, 0));
     }
@@ -2172,7 +2173,7 @@ int64_t aiml_mirror_session_send_request(void* session, int32_t target, const ch
         char* const blob = rpc_encode(obj, nodes, n_nodes, &total);
         if (blob == nullptr) { return 0; }
         sent = mirror_send_rpc_any(s, target, RPC_REQUEST, id, method, 1, arg_i32, reinterpret_cast<const uint8_t*>(blob), total);
-        free(blob);
+        aiml::rt::mem_release(blob);
     } else {
         sent = mirror_send_rpc_any(s, target, RPC_REQUEST, id, method, 0, arg_i32, nullptr, 0);
     }

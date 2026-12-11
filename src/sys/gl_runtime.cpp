@@ -7,6 +7,7 @@
  */
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "gl_runtime.h"
 
 #ifdef __EMSCRIPTEN__
@@ -216,10 +217,10 @@ static char* read_file(const char* path) {
             static_cast<void>(fclose(f));
             ret_val = nullptr;
         } else {
-            char* buf = static_cast<char*>(malloc(static_cast<size_t>(sz) + 1));
+            char* buf = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(sz) + 1));
             if (buf != nullptr) {
                 if (fread(buf, 1, static_cast<size_t>(sz), f) == static_cast<size_t>(sz)) { buf[sz] = '\0'; }
-                else { free(buf); buf = nullptr; }
+                else { aiml::rt::mem_release(buf); buf = nullptr; }
             }
             static_cast<void>(fclose(f));
             ret_val = buf;
@@ -578,12 +579,12 @@ void* aiml_gl_load_shader(const char* vert_path, const char* frag_path) {
     char* const fs = read_file(frag_path);
     void* ret_val{};
     if (vs == nullptr || fs == nullptr) {
-        free(vs); free(fs);
+        aiml::rt::mem_release(vs); aiml::rt::mem_release(fs);
         fprintf(stderr, "[aiml_gl] load_shader: cannot open %s or %s\n", vert_path, frag_path);
         ret_val = nullptr;
     } else {
         void* const sh = aiml_gl_compile_shader(vs, fs);
-        free(vs); free(fs);
+        aiml::rt::mem_release(vs); aiml::rt::mem_release(fs);
         ret_val = sh;
     }
     return ret_val;
@@ -1611,10 +1612,10 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
     } else {
         const size_t row = static_cast<size_t>(w) * 4;
         const size_t n = row * static_cast<size_t>(h);
-        uint8_t* const px = static_cast<uint8_t*>(malloc(n));
-        uint8_t* const tmp = static_cast<uint8_t*>(malloc(row));
+        uint8_t* const px = static_cast<uint8_t*>(aiml::rt::mem_alloc(n));
+        uint8_t* const tmp = static_cast<uint8_t*>(aiml::rt::mem_alloc(row));
         if (px == nullptr || tmp == nullptr) {
-            free(px); free(tmp);
+            aiml::rt::mem_release(px); aiml::rt::mem_release(tmp);
             ret_val = out;
         } else {
             GLint pack = 4;
@@ -1627,7 +1628,7 @@ void* aiml_gl_read_rgba8(int32_t x, int32_t y, int32_t w, int32_t h) {
                 memcpy(&px[static_cast<size_t>(r) * row], &px[static_cast<size_t>((h - 1 - r)) * row], row);
                 memcpy(&px[static_cast<size_t>((h - 1 - r)) * row], tmp, row);
             }
-            free(tmp);
+            aiml::rt::mem_release(tmp);
             out->data = px; out->size = static_cast<int32_t>(n); out->capacity = static_cast<int32_t>(n); out->write_idx = static_cast<int32_t>(n);
             ret_val = out;
         }

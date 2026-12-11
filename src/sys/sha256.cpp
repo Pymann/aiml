@@ -7,6 +7,7 @@
 // duplication, guaranteed-identical digests across web / native / ./media.
 
 #include "sha256.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "hash_runtime.h"     // aiml_hash_sha256 (defined here, declared with the other hash entry points)
 #include "string_runtime.h"   // aiml_str_alloc: refcounted result (rc-header, no Invalid-read/leak)
 #include <array>
@@ -142,7 +143,7 @@ char* aiml_sha256_file(const char* path) {
             ret_val = hex(nullptr, 0);
         } else {
             const size_t chunk = 1U << 20;         // 1 MiB
-            uint8_t* const buf = static_cast<uint8_t*>(malloc(chunk));
+            uint8_t* const buf = static_cast<uint8_t*>(aiml::rt::mem_alloc(chunk));
             if (buf == nullptr) {
                 static_cast<void>(fclose(fobj));
                 ret_val = hex(nullptr, 0);
@@ -151,7 +152,7 @@ char* aiml_sha256_file(const char* path) {
                 size_t got{};
                 for (got = fread(buf, 1, chunk, fobj); got > 0; got = fread(buf, 1, chunk, fobj)) { update(&c, buf, got); }
                 const bool failed = ferror(fobj) != 0;
-                free(buf);
+                aiml::rt::mem_release(buf);
                 static_cast<void>(fclose(fobj));
                 if (failed) {
                     ret_val = hex(nullptr, 0);

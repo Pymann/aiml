@@ -18,6 +18,7 @@
 // Invalid ranges never read out of bounds: they yield an empty buffer / -1.
 
 #include "string_runtime.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "bytes_runtime.h"
 #include <cstdint>
 #include <cstdio>
@@ -40,11 +41,11 @@ namespace {
 struct BufHdr { int32_t size; int32_t capacity; int32_t read_idx; int32_t write_idx; uint8_t* data; };
 
 BufHdr* make_hdr(const uint8_t* src, int64_t len) {
-    BufHdr* const h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
+    BufHdr* const h = static_cast<BufHdr*>(aiml::rt::mem_alloc_zeroed(1, sizeof(BufHdr)));
     if (h == nullptr) { return nullptr; }
     if (len < 0 || len > INT32_MAX) { len = 0; }
     if (len > 0) {
-        h->data = static_cast<uint8_t*>(malloc(static_cast<size_t>(len)));
+        h->data = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>(len)));
         if (h->data == nullptr) { h->size = 0; return h; }
         if (src != nullptr) { memcpy(h->data, src, static_cast<size_t>(len)); }
     }
@@ -54,10 +55,10 @@ BufHdr* make_hdr(const uint8_t* src, int64_t len) {
 
 // Takes ownership of `data` (malloc'd).
 BufHdr* adopt_hdr(uint8_t* data, int64_t len) {
-    BufHdr* const h = static_cast<BufHdr*>(calloc(1, sizeof(BufHdr)));
+    BufHdr* const h = static_cast<BufHdr*>(aiml::rt::mem_alloc_zeroed(1, sizeof(BufHdr)));
     BufHdr* ret_val{};
     if (h == nullptr) {
-        free(data);
+        aiml::rt::mem_release(data);
         ret_val = nullptr;
     } else {
         h->data = data;
@@ -228,7 +229,7 @@ void* aiml_bytes_read_file(const char* path) {
     if (len < 0 || len > INT32_MAX || fseek(f, 0, SEEK_SET) != 0) { static_cast<void>(fclose(f)); return make_hdr(nullptr, 0); }
     BufHdr* const h = make_hdr(nullptr, len);
     if (h != nullptr && h->data != nullptr && len > 0 && fread(h->data, 1, static_cast<size_t>(len), f) != static_cast<size_t>(len)) {
-        free(h->data); h->data = nullptr; h->size = 0; h->capacity = 0; h->write_idx = 0;
+        aiml::rt::mem_release(h->data); h->data = nullptr; h->size = 0; h->capacity = 0; h->write_idx = 0;
     }
     static_cast<void>(fclose(f));
     return h;
@@ -238,14 +239,14 @@ void* aiml_bytes_read_file(const char* path) {
 void* aiml_bytes_zlib(const uint8_t* data, int32_t size, int32_t level) {
     if (size < 0) { size = 0; }
     uLongf bound = compressBound(static_cast<uLong>(size));
-    uint8_t* const out = static_cast<uint8_t*>(malloc(bound != 0 ? bound : 1));
+    uint8_t* const out = static_cast<uint8_t*>(aiml::rt::mem_alloc(bound != 0 ? bound : 1));
     void* ret_val{};
     if (out == nullptr) {
         ret_val = make_hdr(nullptr, 0);
     } else {
         const int32_t lv = (level <= 0 || level > 9) ? Z_DEFAULT_COMPRESSION : level;
         if (compress2(out, &bound, data != nullptr ? data : reinterpret_cast<const uint8_t*>(""), static_cast<uLong>(size), lv) != Z_OK) {
-            free(out);
+            aiml::rt::mem_release(out);
             ret_val = make_hdr(nullptr, 0);
         } else {
             ret_val = adopt_hdr(out, static_cast<int64_t>(bound));
@@ -268,13 +269,13 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
     zs.avail_in = static_cast<uInt>(size - off);
     size_t cap = 4096;
     size_t used = 0;
-    uint8_t* out = static_cast<uint8_t*>(malloc(cap));
+    uint8_t* out = static_cast<uint8_t*>(aiml::rt::mem_alloc(cap));
     int32_t rc = Z_OK;
     while (out != nullptr) {
         if (used == cap) {
-            if (cap > static_cast<size_t>(INT32_MAX) / 2) { free(out); out = nullptr; break; }
-            uint8_t* const grown = static_cast<uint8_t*>(realloc(out, cap * 2));
-            if (grown == nullptr) { free(out); out = nullptr; break; }
+            if (cap > static_cast<size_t>(INT32_MAX) / 2) { aiml::rt::mem_release(out); out = nullptr; break; }
+            uint8_t* const grown = static_cast<uint8_t*>(aiml::rt::mem_resize(out, cap * 2));
+            if (grown == nullptr) { aiml::rt::mem_release(out); out = nullptr; break; }
             out = grown; cap *= 2;
         }
         zs.next_out = &out[used];
@@ -287,7 +288,7 @@ void* aiml_bytes_zlib_at(const uint8_t* data, int32_t size, int64_t off) {
     }
     const int64_t consumed = static_cast<int64_t>(zs.total_in);
     static_cast<void>(inflateEnd(&zs));
-    if (out == nullptr || rc != Z_STREAM_END) { free(out); return make_hdr(nullptr, 0); }
+    if (out == nullptr || rc != Z_STREAM_END) { aiml::rt::mem_release(out); return make_hdr(nullptr, 0); }
     g_zlib_consumed = consumed;
     return adopt_hdr(out, static_cast<int64_t>(used));
 }
@@ -336,7 +337,7 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
     int64_t dst_size = 0;
     if (!varint(src_size) || !varint(dst_size)) { return make_hdr(nullptr, 0); }
     if (src_size != base_len || dst_size < 0 || dst_size > INT32_MAX) { return make_hdr(nullptr, 0); }
-    uint8_t* const out = static_cast<uint8_t*>(malloc(dst_size != 0 ? static_cast<size_t>(dst_size) : 1));
+    uint8_t* const out = static_cast<uint8_t*>(aiml::rt::mem_alloc(dst_size != 0 ? static_cast<size_t>(dst_size) : 1));
     if (out == nullptr) { return make_hdr(nullptr, 0); }
     // Applies the instructions to out; false on a malformed delta.
     const auto apply = [&]() -> bool {
@@ -367,7 +368,7 @@ void* aiml_bytes_delta_apply(const uint8_t* base, int32_t base_len, const uint8_
         return w == dst_size;
     };
     if (apply()) { return adopt_hdr(out, dst_size); }
-    free(out);
+    aiml::rt::mem_release(out);
     return make_hdr(nullptr, 0);
 }
 
@@ -558,7 +559,7 @@ void* aiml_bytes_file_slice(const char* path, int64_t off, int64_t len) {
                 static_cast<void>(fclose(f));
                 ret_val = make_hdr(nullptr, 0);
             } else {
-                uint8_t* const out = static_cast<uint8_t*>(malloc(len != 0 ? static_cast<size_t>(len) : 1));
+                uint8_t* const out = static_cast<uint8_t*>(aiml::rt::mem_alloc(len != 0 ? static_cast<size_t>(len) : 1));
                 if (out == nullptr) {
                     static_cast<void>(fclose(f));
                     ret_val = make_hdr(nullptr, 0);

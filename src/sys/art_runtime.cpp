@@ -18,6 +18,7 @@
 // C++ codecs are stubbed out.
 
 #include "float_types.h"
+#include "rt_libc.h"  // C library access goes through aiml::rt
 #include "gl_runtime.h"
 #include "art_runtime.h"
 #include "img_runtime.h"
@@ -43,13 +44,13 @@ static AimlArtBuf* art_scratch(int32_t cap) {
     if (cap <= 0) {
         ret_val = nullptr;
     } else {
-        AimlArtBuf* const b = static_cast<AimlArtBuf*>(malloc(sizeof(AimlArtBuf)));
+        AimlArtBuf* const b = static_cast<AimlArtBuf*>(aiml::rt::mem_alloc(sizeof(AimlArtBuf)));
         if (b == nullptr) {
             ret_val = nullptr;
         } else {
-            b->data = static_cast<char*>(malloc(static_cast<size_t>(cap)));
+            b->data = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(cap)));
             if (b->data == nullptr) {
-                free(b);
+                aiml::rt::mem_release(b);
                 ret_val = nullptr;
             } else {
                 b->size = 0; b->cap = cap; b->rIdx = 0; b->wIdx = 0;
@@ -61,8 +62,8 @@ static AimlArtBuf* art_scratch(int32_t cap) {
 }
 static void art_scratch_free(AimlArtBuf* b) {
     if (b != nullptr) {
-        if (b->data != nullptr) { free(b->data); }
-        free(b);
+        if (b->data != nullptr) { aiml::rt::mem_release(b->data); }
+        aiml::rt::mem_release(b);
     }
 }
 
@@ -73,14 +74,14 @@ static void art_scratch_free(AimlArtBuf* b) {
 static void art_flip_rows(uint8_t* px, int32_t w, int32_t h) {
     if (px != nullptr && !(w <= 0) && !(h <= 1)) {
         const int32_t stride = w * 4;
-        uint8_t* const row = static_cast<uint8_t*>(malloc(static_cast<size_t>(stride)));
+        uint8_t* const row = static_cast<uint8_t*>(aiml::rt::mem_alloc(static_cast<size_t>(stride)));
         if (row != nullptr) {
             for (int32_t y = 0; y < h / 2; ++y) {
                 uint8_t* const a = &px[static_cast<size_t>(y) * stride];
                 uint8_t* const b = &px[static_cast<size_t>((h - 1 - y)) * stride];
                 memcpy(row, a, stride); memcpy(a, b, stride); memcpy(b, row, stride);
             }
-            free(row);
+            aiml::rt::mem_release(row);
         }
     }
 }
