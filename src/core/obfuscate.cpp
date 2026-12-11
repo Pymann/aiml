@@ -106,7 +106,7 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     intptr_t a = static_cast<intptr_t>((rng() % 9)) - 4;
     const intptr_t be = static_cast<intptr_t>((rng() % 9)) - 4;        // [-4,4]
     if (a == 0 && be == 0) { a = 1; }
-    intptr_t c[5]{};
+    std::array<intptr_t, 5> c{};
     for (int32_t i = 0; i < 5; ++i) { c[i] = a * R1[i] + be * R2[i]; }
     // verify identically zero on every truth-table row
     for (int32_t r = 0; r < 4; ++r) {
@@ -116,7 +116,7 @@ static llvm::Value* linearMbaZero(llvm::IRBuilder<>& b, std::vector<llvm::Value*
     auto* const i64 = llvm::Type::getInt64Ty(b.getContext());
     llvm::Value* const x = polyPick(b, pool, rng);
     llvm::Value* const y = polyPick(b, pool, rng);
-    llvm::Value* e[5] = { x, y, b.CreateAnd(x, y), b.CreateOr(x, y), b.CreateXor(x, y) };
+    std::array<llvm::Value*, 5> e = { x, y, b.CreateAnd(x, y), b.CreateOr(x, y), b.CreateXor(x, y) };
     llvm::Value* acc = llvm::ConstantInt::get(i64, 0);
     for (int32_t i = 0; i < 5; ++i) {
         if (c[i] == 0) { continue; }

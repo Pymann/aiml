@@ -109,9 +109,8 @@ int32_t countFileLines(const std::string& path) {
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
         const size_t first = line.find_first_not_of(" \t");
-        if (first == std::string::npos) { continue; }            // leer
-        if (line[first] == '#') { continue; }                    // reiner Kommentar
-        lines++;
+        // An empty line or a comment alone does not count.
+        if ((first != std::string::npos) && (line[first] != '#')) { lines++; }
     }
     return lines;
 }
@@ -134,9 +133,10 @@ DeclCounts countTopLevelDeclsInFile(const std::string& path) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
         // Top-level YAML list items start at column 0.  Indented items
         // (members, methods within a class) are skipped automatically.
-        if (line.rfind("- model:",     0) == 0) { c.models++;     continue; }
-        if (line.rfind("- class:",     0) == 0) { c.classes++;    continue; }
-        if (line.rfind("- interface:", 0) == 0) { c.interfaces++; continue; }
+        if (line.rfind("- model:",     0) == 0) { c.models++; }
+        else if (line.rfind("- class:",     0) == 0) { c.classes++; }
+        else if (line.rfind("- interface:", 0) == 0) { c.interfaces++; }
+        else { /* not a top-level declaration */ }
     }
     return c;
 }
@@ -158,11 +158,12 @@ static bool fileOptsOutOfStaticChecks(const std::string& path) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
         // Strip leading whitespace.
         const size_t s = line.find_first_not_of(" \t");
-        if (s == std::string::npos) { continue; }
-        std::string rest = line.substr(s);
-        if (rest.rfind("# static-check: off",     0) == 0) { return true; }
-        if (rest.rfind("# static-check: relaxed", 0) == 0) { return true; }
-        if (rest.rfind("# Requires: library",     0) == 0) { return true; }
+        if (s != std::string::npos) {
+            std::string rest = line.substr(s);
+            if (rest.rfind("# static-check: off",     0) == 0) { return true; }
+            if (rest.rfind("# static-check: relaxed", 0) == 0) { return true; }
+            if (rest.rfind("# Requires: library",     0) == 0) { return true; }
+        }
     }
     return false;
 }
@@ -203,13 +204,13 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
     std::string pendingKind;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
-        if (line.rfind("- model:",      0) == 0) { pendingKind = "model";      continue; }
-        if (line.rfind("- class:",      0) == 0) { pendingKind = "class";      continue; }
-        if (line.rfind("- interface:",  0) == 0) { pendingKind = "interface";  continue; }
+        if (line.rfind("- model:",      0) == 0) { pendingKind = "model"; }
+        else if (line.rfind("- class:",      0) == 0) { pendingKind = "class"; }
+        else if (line.rfind("- interface:",  0) == 0) { pendingKind = "interface"; }
         // A classgroup synthesizes a container class of the group's name; a
         // `{new: <Group>}` from another file is external composition (spec/58).
-        if (line.rfind("- classgroup:", 0) == 0) { pendingKind = "classgroup"; continue; }
-        if (!pendingKind.empty()) {
+        else if (line.rfind("- classgroup:", 0) == 0) { pendingKind = "classgroup"; }
+        else if (!pendingKind.empty()) {
             // Look for "name: X" (any indent — usually 4 spaces).
             const auto pos = line.find("name:");
             if (pos != std::string::npos) {
@@ -227,6 +228,8 @@ std::vector<TopLevelDecl> scanTopLevelDecls(const std::string& path) {
             } else {
                 // No other case.
             }
+        } else {
+            // Not a declaration line.
         }
     }
     return out;
@@ -241,8 +244,8 @@ bool fileDeclaresMain(const std::string& path) {
     bool inDef = false;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') { line.pop_back(); }
-        if (line.rfind("- def:", 0) == 0) { inDef = true; continue; }
-        if (inDef) {
+        if (line.rfind("- def:", 0) == 0) { inDef = true; }
+        else if (inDef) {
             const auto pos = line.find("name:");
             if (pos != std::string::npos) {
                 size_t i = pos + 5;
@@ -258,6 +261,8 @@ bool fileDeclaresMain(const std::string& path) {
             } else {
                 // No other case.
             }
+        } else {
+            // Not a declaration line.
         }
     }
     return false;
@@ -276,8 +281,8 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') { line.pop_back(); }
-            size_t pos = 0;
-            while ((pos = line.find("new:", pos)) != std::string::npos) {
+            size_t pos = line.find("new:");
+            while (pos != std::string::npos) {
                 size_t i = pos + 4;
                 while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) { i++; }
                 std::string name;
@@ -291,7 +296,7 @@ std::set<std::string> findNewExprClassNames(const std::string& path) {
                 const size_t lastDot = name.rfind('.');
                 if (lastDot != std::string::npos) { name = name.substr(lastDot + 1); }
                 if (!name.empty()) { out.insert(name); }
-                pos += 4;
+                pos = line.find("new:", pos + 4);
             }
         }
         ret_val = std::move(out);
@@ -430,13 +435,13 @@ int32_t countCodeLinesInRange(const std::string& path, int32_t startLine, int32_
     std::string line;
     while (std::getline(in, line)) {
         ++curLine;
-        if (curLine < startLine) { continue; }
         if (curLine > endLine) { break; }
-        if (!line.empty() && line.back() == '\r') { line.pop_back(); }
-        const size_t first = line.find_first_not_of(" \t");
-        if (first == std::string::npos) { continue; }
-        if (line[first] == '#') { continue; }
-        ++count;
+        if (curLine >= startLine) {
+            if (!line.empty() && line.back() == '\r') { line.pop_back(); }
+            const size_t first = line.find_first_not_of(" \t");
+            // An empty line or a comment alone does not count.
+            if ((first != std::string::npos) && (line[first] != '#')) { ++count; }
+        }
     }
     return count;
 }
@@ -500,7 +505,9 @@ AIMLCompiler::AIMLCompiler() {
 
     // Initialize Target
     // Both return true on failure; lookupTarget below then fails with its own message.
-    if (llvm::InitializeNativeTarget() || llvm::InitializeNativeTargetAsmPrinter()) {
+    bool init_failed = llvm::InitializeNativeTarget();
+    if (!init_failed) { init_failed = llvm::InitializeNativeTargetAsmPrinter(); }
+    if (init_failed) {
         LOG_ERROR("LLVM: the native target could not be initialised");
     }
     
@@ -1822,15 +1829,17 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             while (std::getline(hin, line)) {
                 ++ln;
                 const size_t at = line.find("${");
-                if (at == std::string::npos) { continue; }
-                const size_t brace = line.find('{', at + 2);
-                if (brace == std::string::npos) { continue; }
-                if (line.find_first_not_of(' ', at + 2) != brace) { continue; }   // `${ {`, not `${x}`
-                const size_t end = line.rfind('}');
-                if (end == std::string::npos || end <= brace) { continue; }
-                if (line.find('"', brace) >= end) { continue; }                   // quote outside the block
-                if (!hits.empty()) { hits += ", "; }
-                hits += std::to_string(ln);
+                bool hit = at != std::string::npos;
+                size_t brace = std::string::npos;
+                if (hit) { brace = line.find('{', at + 2); hit = brace != std::string::npos; }
+                if (hit) { hit = line.find_first_not_of(' ', at + 2) == brace; }   // `${ {`, not `${x}`
+                size_t end = std::string::npos;
+                if (hit) { end = line.rfind('}'); hit = end != std::string::npos && end > brace; }
+                if (hit) { hit = line.find('"', brace) < end; }                    // a quote inside the block
+                if (hit) {
+                    if (!hits.empty()) { hits += ", "; }
+                    hits += std::to_string(ln);
+                }
             }
             if (!hits.empty()) {
                 hint = " — line(s) " + hits + " interpolate a nested call with a quoted argument"
@@ -4309,7 +4318,9 @@ void AIMLCompiler::resolveImport(const std::string& path) {
 
     // Per-instance guard: skip if this exact key was already compiled in
     // this run (e.g. diamond imports A→B, A→C, B→D, C→D).
-    if (!noCache && !compiledKeys->insert(cacheKey).second) {
+    bool already_compiled = false;
+    if (!noCache) { already_compiled = !compiledKeys->insert(cacheKey).second; }
+    if (already_compiled) {
         linkedObjects.push_back(objPath);
         return;
     }

@@ -19,6 +19,7 @@
  * code-coupled to the web path: web users get the browser's quota and
  * eviction semantics, native users get the file.
  */
+#include <array>
 #include "storage_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 
@@ -28,7 +29,7 @@
 #include <mutex>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -259,15 +260,15 @@ static void load_locked_unsafe() {
         g_loaded = true;
         FILE* const f = aiml::rt::file_open(storage_file_path().c_str(), "r");
         if (f != nullptr) {
-            char line[8192]{};
-            while (aiml::rt::file_get_text(line, sizeof(line), f) != nullptr) {
-                char* const tab = aiml::rt::str_find_char(line, '\t');
+            std::array<char, 8192> line{};
+            while (aiml::rt::file_get_text(line.data(), sizeof(line), f) != nullptr) {
+                char* const tab = aiml::rt::str_find_char(line.data(), '\t');
                 if (tab == nullptr) { continue; }
                 *tab = '\0';
                 char* const val = &tab[1];
                 const size_t vlen = aiml::rt::str_length(val);
                 if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
-                g_storage_map()[line] = val;
+                g_storage_map()[line.data()] = val;
             }
             static_cast<void>(aiml::rt::file_close(f));
         }

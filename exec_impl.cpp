@@ -23,7 +23,6 @@
 #include <yaml-cpp/yaml.h>
 #include <memory>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <vector>
 
@@ -223,9 +222,9 @@ static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
 static std::string parseStartCallFuncName(const char* sc) {
     if (sc == nullptr || sc[0] == '\0') { return ""; }
     try {
-        YAML::Node n = YAML::Load(std::string(sc));
-        if (n["call"] && n["call"].IsSequence() && n["call"].size() >= 1) {
-            return n["call"][0].as<std::string>();
+        const YAML::Node call = YAML::Load(std::string(sc))["call"];
+        if (call && call.IsSequence() && call.size() >= 1) {
+            return call[0].as<std::string>();
         }
     } catch (...) {}
     return "";
@@ -331,7 +330,7 @@ extern "C" int32_t aiml_isolated_exec(void* raw) {
     // where an earlier run had left the files the tests look for in logs/.
     if (code->start_call != nullptr && code->start_call[0] != '\0') {
         try {
-            YAML::Node sc = YAML::Load(std::string(code->start_call));
+            const YAML::Node sc = YAML::Load(std::string(code->start_call));
             if (sc["call"] && sc["call"].IsSequence() && sc["call"].size() >= 1) {
                 YAML::Node seq = YAML::Load(yaml_source);
                 if (seq.IsSequence()) {

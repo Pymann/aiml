@@ -2,7 +2,7 @@
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include <array>
-#include <cstring>
+#include <cstddef>
 #include "ast/root_state.h"
 #include "ast/statement_builder.h"
 #include "ast/block_builder.h"
@@ -218,7 +218,6 @@ static std::unique_ptr<Expr> nodeToExpr(const YAML::Node& node) {
              return std::make_unique<BinaryExpr>(op, nodeToExpr(argsNode[0]), nodeToExpr(argsNode[1]));
         }
         if (argsNode.IsSequence() && argsNode.size() > 2 && isKnownBinaryOperator(op)) {
-            const size_t line = node.Mark().line + 1;
             if (isVariadicFoldBinaryOperator(op)) {
                 auto acc = std::make_unique<BinaryExpr>(op, nodeToExpr(argsNode[0]), nodeToExpr(argsNode[1]));
                 for (size_t i = 2; i < argsNode.size(); ++i) {

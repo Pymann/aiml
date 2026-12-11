@@ -267,8 +267,7 @@ void AssetScanner::scan(const std::string& comma_separated_roots) {
             // Trim whitespace.
             const size_t a = token.find_first_not_of(" \t");
             const size_t b = token.find_last_not_of(" \t");
-            if (a == std::string::npos) { continue; }
-            scan_root(token.substr(a, b - a + 1));
+            if (a != std::string::npos) { scan_root(token.substr(a, b - a + 1)); }
         }
     }
 }

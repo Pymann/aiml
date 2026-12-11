@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
-#include <cstring>
+#include <cstddef>
 #include <set>
 #include <string>
 #include <utility>
@@ -74,14 +74,13 @@ bool match_segment(const std::string& pat, const std::string& name) {
     size_t star_p = std::string::npos;
     size_t star_n = 0;
     while (n < name.size()) {
-        if (p < pat.size() && pat[p] == '*') {
-            star_p = p; ++p;
-            star_n = n;
-            continue;
-        }
         bool advanced = false;
         if (p < pat.size()) {
-            if (pat[p] == '?') { ++p; ++n; advanced = true; }
+            if (pat[p] == '*') {
+                star_p = p; ++p;
+                star_n = n;
+                advanced = true;
+            } else if (pat[p] == '?') { ++p; ++n; advanced = true; }
             else if (pat[p] == '[') {
                 bool hit = false;
                 const size_t after = match_class(pat, p, name[n], hit);
@@ -97,10 +96,11 @@ bool match_segment(const std::string& pat, const std::string& name) {
                 if (want == name[n]) { p += width; ++n; advanced = true; }
             }
         }
-        if (advanced) { continue; }
-        if (star_p == std::string::npos) { return false; }
-        p = star_p + 1;                    // let the last * take one more character
-        ++star_n; n = star_n;
+        if (!advanced) {
+            if (star_p == std::string::npos) { return false; }
+            p = star_p + 1;                    // let the last * take one more character
+            ++star_n; n = star_n;
+        }
     }
     while (p < pat.size() && pat[p] == '*') { ++p; }
     return p == pat.size();
@@ -247,9 +247,10 @@ bool advance(AimlGlobber& g) {
         if (g.stack.empty()) { g.done = 1; return false; }
         auto top = g.stack.back();
         g.stack.pop_back();
-        if (!g.seen.insert(top).second) { continue; }    // reached again via another ** route
-        g.location = top.first.empty() ? "." : top.first;
-        visit(g, top.first, top.second);
+        if (g.seen.insert(top).second) {                 // not reached again via another ** route
+            g.location = top.first.empty() ? "." : top.first;
+            visit(g, top.first, top.second);
+        }
     }
     return true;
 }
@@ -259,7 +260,9 @@ bool advance(AimlGlobber& g) {
 // The next batch: up to max_per_step matches of one directory.  0 = finished.
 extern "C" int32_t aiml_glob_next_fill(void* handle, void* list) {
     AimlGlobber* const g = static_cast<AimlGlobber*>(handle);
-    if (g == nullptr || g->done != 0 || !advance(*g)) { return 0; }
+    bool more = g != nullptr && g->done == 0;
+    if (more) { more = advance(*g); }
+    if (!more) { return 0; }
     int32_t n = 0;
     while (g->ready_at < g->ready.size() && n < g->max_per_step) {
         const std::string& hit = g->ready[g->ready_at++];

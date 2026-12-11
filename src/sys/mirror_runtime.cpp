@@ -13,6 +13,7 @@
  *   RPC payload:    [method_len:u8][method:N bytes][arg:i32 le]
  */
 
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "mirror_runtime.h"
@@ -23,7 +24,6 @@
 #include "time_runtime.h"
 
 #include <cstdlib>
-#include <cstring>
 #include <cstdio>
 #include <cstddef>
 #include <cstdint>
@@ -109,19 +109,19 @@ static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 #ifndef __EMSCRIPTEN__
 namespace {
 static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
-    char msg[256]{};
-    int32_t n = aiml::rt::text_format(msg, sizeof(msg),
+    std::array<char, 256> msg{};
+    int32_t n = aiml::rt::text_format(msg.data(), sizeof(msg),
         "\n=== AIML CRASH (signal %d at addr=%p tid=%ld) ===\n",
         sig, info != nullptr ? info->si_addr : nullptr, static_cast<long>(syscall(SYS_gettid)));
-    (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
-    void* bt[64]{};
-    int32_t cnt = backtrace(bt, 64);
-    n = aiml::rt::text_format(msg, sizeof(msg), "backtrace: %d frames\n", cnt);
-    (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
+    (void)write(STDERR_FILENO, msg.data(), static_cast<size_t>(n));
+    std::array<void*, 64> bt{};
+    int32_t cnt = backtrace(bt.data(), 64);
+    n = aiml::rt::text_format(msg.data(), sizeof(msg), "backtrace: %d frames\n", cnt);
+    (void)write(STDERR_FILENO, msg.data(), static_cast<size_t>(n));
     /* Flush stderr BEFORE backtrace_symbols_fd, so we get at least frame count
      * even if symbol resolution itself faults. */
     static_cast<void>(fsync(STDERR_FILENO));
-    backtrace_symbols_fd(bt, cnt, STDERR_FILENO);
+    backtrace_symbols_fd(bt.data(), cnt, STDERR_FILENO);
     static_cast<void>(fsync(STDERR_FILENO));
     /* AIML_MODEL_TRACE: dump the whole model-lifetime ring so the alloc/free/UAF
      * history leading to this fault is visible (no-op when tracing is off). Not
@@ -169,7 +169,7 @@ struct AimlMirrorPeer {
     int32_t rpc_version = 0;   /* from the peer's HELLO: 0 = none/v2, 3 = RPC v3 */
     std::deque<std::vector<uint8_t>> held_deltas;   /* AIML_MIRROR_TEST_HOLD_DELTA */
     bool    dead        = false;   /* invalid frame / overload / send error → disconnect */
-    char    dead_reason[96] = {0};   /* a copy, not a pointer: the reason may come from a stack buffer */
+    std::array<char, 96> dead_reason = {0};   /* a copy, not a pointer: the reason may come from a stack buffer */
 };
 
 namespace {
@@ -373,8 +373,8 @@ static int32_t read_i32_le(const uint8_t* p)    { return static_cast<int32_t>(re
 static void mirror_mark_dead(AimlMirrorPeer* peer, const char* why) {
     if (peer != nullptr && !peer->dead) {
         peer->dead = true;
-        aiml::rt::text_write(peer->dead_reason, sizeof(peer->dead_reason), "%s", why != nullptr ? why : "connection lost");
-        aiml::rt::err_print("[mirror] peer %d: %s — disconnecting\n", peer->id, peer->dead_reason);
+        aiml::rt::text_write(peer->dead_reason.data(), sizeof(peer->dead_reason), "%s", why != nullptr ? why : "connection lost");
+        aiml::rt::err_print("[mirror] peer %d: %s — disconnecting\n", peer->id, peer->dead_reason.data());
     }
 }
 
@@ -559,19 +559,19 @@ static void broadcast_pkt(AimlMirrorSession* s, const uint8_t* pkt, size_t pkt_l
 }
 
 static void send_register_pkt(AimlMirrorPeer* peer, int32_t net_id, int32_t obj_size) {
-    uint8_t pkt[14]{};
-    write_u32_le(pkt, static_cast<uint32_t>(net_id));
+    std::array<uint8_t, 14> pkt{};
+    write_u32_le(pkt.data(), static_cast<uint32_t>(net_id));
     pkt[4] = PKT_REGISTER; pkt[5] = 0;
     write_i32_le(&pkt[6], net_id);
     write_i32_le(&pkt[10], obj_size);
-    mirror_send(peer, pkt, 14);
+    mirror_send(peer, pkt.data(), 14);
 }
 
 static void send_unregister_pkt(AimlMirrorSession* s, int32_t net_id, const AimlMirrorPeer* exclude) {
-    uint8_t pkt[6]{};
-    write_u32_le(pkt, static_cast<uint32_t>(net_id));
+    std::array<uint8_t, 6> pkt{};
+    write_u32_le(pkt.data(), static_cast<uint32_t>(net_id));
     pkt[4] = PKT_UNREGISTER; pkt[5] = 0;
-    broadcast_pkt(s, pkt, 6, exclude);
+    broadcast_pkt(s, pkt.data(), 6, exclude);
 }
 }  // namespace
 
@@ -886,35 +886,35 @@ static void process_packet(AimlMirrorSession* s, AimlMirrorPeer* from_peer,
  * rate-limit keys stay comparable with the dotted form stored elsewhere. */
 namespace {
 static std::string mirror_peer_ip(const struct sockaddr* sa) {
-    char buf[INET6_ADDRSTRLEN] = {0};
+    std::array<char, INET6_ADDRSTRLEN> buf = {0};
     std::string ret_val{};
     if (sa == nullptr) {
         ret_val = std::string();
     } else {
         if (sa->sa_family == AF_INET) {
             const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
+            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf.data(), sizeof(buf)));
         } else if (sa->sa_family == AF_INET6) {
             const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
             if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
                 struct in_addr v4{};
                 aiml::rt::mem_copy(&v4, (reinterpret_cast<const uint8_t*>(&a6->sin6_addr)) + 12, 4);
-                static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET, &v4, buf.data(), sizeof(buf)));
             } else {
-                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf.data(), sizeof(buf)));
             }
         } else {
             // No other case.
         }
-        ret_val = std::string(buf);
+        ret_val = std::string(buf.data());
     }
     return ret_val;
 }
 }  // namespace
 
 static void mirror_send_hello(AimlMirrorPeer* peer) {
-    uint8_t pkt[6] = {0, 0, 0, 0, PKT_HELLO, AIML_RPC_VERSION};
-    mirror_send(peer, pkt, 6);
+    std::array<uint8_t, 6> pkt = {0, 0, 0, 0, PKT_HELLO, AIML_RPC_VERSION};
+    mirror_send(peer, pkt.data(), 6);
 }
 
 namespace {
@@ -1032,9 +1032,9 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 if (n == 0) { mirror_mark_dead(peer, "peer closed"); closed = true; break; }
                 if (aiml::rt::last_error() == EINTR) { continue; }             /* signal, not loss */
                 if (aiml::rt::last_error() != EAGAIN && aiml::rt::last_error() != EWOULDBLOCK) {
-                    char why[96]{};
-                    aiml::rt::text_write(why, sizeof(why), "recv failed: %s", aiml::rt::error_text(aiml::rt::last_error()));
-                    mirror_mark_dead(peer, why);          /* only the message, printed immediately */
+                    std::array<char, 96> why{};
+                    aiml::rt::text_write(why.data(), sizeof(why), "recv failed: %s", aiml::rt::error_text(aiml::rt::last_error()));
+                    mirror_mark_dead(peer, why.data());          /* only the message, printed immediately */
                     closed = true;
                 }
                 break;
@@ -1148,7 +1148,9 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 a6.sin6_family = AF_INET6;
                 a6.sin6_addr   = in6addr_any;
                 a6.sin6_port   = htons(static_cast<uint16_t>(pu.port));
-                if (bind(srv, reinterpret_cast<struct sockaddr*>(&a6), sizeof(a6)) < 0 || listen(srv, 16) < 0) {
+                bool listening = bind(srv, reinterpret_cast<struct sockaddr*>(&a6), sizeof(a6)) >= 0;
+                if (listening) { listening = listen(srv, 16) >= 0; }
+                if (!listening) {
                     static_cast<void>(close(srv)); srv = -1;   /* no IPv6 here → IPv4 candidate below */
                 }
             }
@@ -1168,7 +1170,9 @@ static void* mirror_listen_impl(const char* url, int32_t max_peers,
                 if (cand < 0) { continue; }
                 int32_t opt = 1;
                 static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)));
-                if (bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && listen(cand, 16) == 0) { srv = cand; }
+                bool listening = bind(cand, ai->ai_addr, ai->ai_addrlen) == 0;
+                if (listening) { listening = listen(cand, 16) == 0; }
+                if (listening) { srv = cand; }
                 else { static_cast<void>(close(cand)); }
             }
             freeaddrinfo(res);
@@ -2198,10 +2202,13 @@ int32_t aiml_mirror_session_take_response(void* session, int64_t id, const char*
     if (ev == nullptr) { return 0; }
     s->outstanding.erase(rid);
     int32_t rc = -1;
-    if (ev->method != nullptr && (expect_method == nullptr || *expect_method == 0 || aiml::rt::str_compare(ev->method, expect_method) == 0)
-        && ev->arg_kind == 1 && ev->arg_blob != nullptr
-        && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
-                                    out, static_cast<size_t>(out_size), nodes, n_nodes, 1) == 0) {
+    bool decoded = ev->method != nullptr && (expect_method == nullptr || *expect_method == 0 || aiml::rt::str_compare(ev->method, expect_method) == 0)
+        && ev->arg_kind == 1 && ev->arg_blob != nullptr;
+    if (decoded) {
+        decoded = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
+                                           out, static_cast<size_t>(out_size), nodes, n_nodes, 1) == 0;
+    }
+    if (decoded) {
         rc = 1;
     }
     else {
@@ -2355,10 +2362,13 @@ int32_t aiml_mirror_session_send_and_await(
         if (ev != nullptr) {
             s->outstanding.erase(rid);
             int32_t ok = 0;
-            if (ev->method != nullptr && (expect_method == nullptr || aiml::rt::str_compare(ev->method, expect_method) == 0)
-                && ev->arg_kind == 1 && ev->arg_blob != nullptr
-                && aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
-                                            out_obj, static_cast<size_t>(out_size), out_nodes, out_n_nodes, 1) == 0) {
+            bool decoded = ev->method != nullptr && (expect_method == nullptr || aiml::rt::str_compare(ev->method, expect_method) == 0)
+                && ev->arg_kind == 1 && ev->arg_blob != nullptr;
+            if (decoded) {
+                decoded = aiml_ser_decode_sized_tx(reinterpret_cast<const char*>(ev->arg_blob), static_cast<size_t>(ev->arg_blob_len),
+                                                   out_obj, static_cast<size_t>(out_size), out_nodes, out_n_nodes, 1) == 0;
+            }
+            if (decoded) {
                 ok = 1;
             }
             else {

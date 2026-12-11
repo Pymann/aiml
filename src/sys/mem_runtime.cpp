@@ -3,8 +3,7 @@
 #include "mem_runtime.h"
 #include "http_runtime.h"  // AimlHttpMap + aiml_http_map_new/put (map<K:V> layout shim)
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 
 #ifdef __linux__

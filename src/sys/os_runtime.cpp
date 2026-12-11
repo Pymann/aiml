@@ -20,7 +20,11 @@
 #include <vector>
 
 extern "C" int32_t aiml_sys_chdir(const char* dir) {
-    return dir != nullptr && *dir != 0 && chdir(dir) == 0 ? 0 : -1;
+    int32_t rc = -1;
+    if (dir != nullptr && *dir != 0) {
+        if (chdir(dir) == 0) { rc = 0; }
+    }
+    return rc;
 }
 
 extern "C" int32_t aiml_sys_setenv(const char* name, const char* value) {
@@ -39,8 +43,9 @@ extern "C" int32_t aiml_sys_isatty(int32_t fd) {
 
 extern "C" char* aiml_io_realpath(const char* p) {
     char buf[PATH_MAX]{};
-    if (p == nullptr || *p == 0 || realpath(p, buf) == nullptr) { return aiml_str_dup(""); }
-    return aiml_str_dup(buf);
+    bool resolved = false;
+    if (p != nullptr && *p != 0) { resolved = realpath(p, buf) != nullptr; }
+    return aiml_str_dup(resolved ? buf : "");
 }
 
 extern "C" char* aiml_io_mkdtemp(const char* prefix) {

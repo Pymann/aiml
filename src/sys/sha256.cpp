@@ -11,8 +11,7 @@
 #include "hash_runtime.h"     // aiml_hash_sha256 (defined here, declared with the other hash entry points)
 #include "string_runtime.h"   // aiml_str_alloc: refcounted result (rc-header, no Invalid-read/leak)
 #include <array>
-#include <cstring>
-#include <cstdlib>
+#include <cstddef>
 #include <cstdio>   // aiml_sha256_file: block-wise reading
 
 namespace {
@@ -32,7 +31,7 @@ void transform(Ctx* c, const uint8_t* d) {
         0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
         0x748f82ee,0x78a5636f,0x84c87814U,0x8cc70208U,0x90befffaU,0xa4506cebU,0xbef9a3f7U,0xc67178f2U
     };
-    uint32_t m[64]{};
+    std::array<uint32_t, 64> m{};
     for (uint32_t i = 0; i < 16; ++i) {
         const uint32_t j = i * 4;
         m[i] = (static_cast<uint32_t>(d[j]) << 24) | (static_cast<uint32_t>(d[j+1]) << 16) | (static_cast<uint32_t>(d[j+2]) << 8) | d[j+3];

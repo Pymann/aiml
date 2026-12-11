@@ -10,6 +10,7 @@
  */
 
 #define CGLTF_IMPLEMENTATION
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
@@ -21,10 +22,8 @@
 #include "gltf_runtime.h"
 #include "gl_runtime.h"
 
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cmath>
-#include <cstdio>
 #include <mutex>
 #include <vector>
 #include "checked_alloc.h"
@@ -173,8 +172,8 @@ static AimlGltfBuffer* accessor_to_u16_buf(const cgltf_accessor* acc) {
 
         for (cgltf_size i = 0; i < acc->count; ++i) {
             /* Read as uint (cgltf normalises) then truncate to u16 */
-            uint32_t tmp[4] = {};
-            if (!cgltf_accessor_read_uint(acc, i, tmp, static_cast<cgltf_size>(num_comp))) { aiml::rt::mem_fill(tmp, 0, sizeof(tmp)); }
+            std::array<uint32_t, 4> tmp = {};
+            if (!cgltf_accessor_read_uint(acc, i, tmp.data(), static_cast<cgltf_size>(num_comp))) { aiml::rt::mem_fill(tmp.data(), 0, sizeof(tmp)); }
             for (int32_t c = 0; c < num_comp; ++c) {
                 dst[i * num_comp + c] = static_cast<uint16_t>(tmp[c]);
             }
@@ -1049,7 +1048,9 @@ static float32_t anim_component(void* anim, void* node, cgltf_animation_path_typ
                             int32_t comp, float32_t t) {
     float32_t v[4] = {0.F, 0.F, 0.F, 1.F};
     auto* const a = static_cast<cgltf_animation*>(anim); auto* const n = static_cast<cgltf_node*>(node);
-    if (a == nullptr || n == nullptr || !anim_sample_vec(a, n, path, t, v)) { node_rest_vec(n, path, v); }
+    bool sampled = a != nullptr && n != nullptr;
+    if (sampled) { sampled = anim_sample_vec(a, n, path, t, v); }
+    if (!sampled) { node_rest_vec(n, path, v); }
     return v[comp];
 }
 
@@ -1089,7 +1090,9 @@ void* aiml_gltf_anim_sample_local_matrix(void* anim, void* node, float32_t t) {
             float32_t* dst[3] = {tmp.translation, tmp.rotation, tmp.scale};
             for (int32_t k = 0; k < 3; ++k) {
                 float32_t v[4] = {0.F, 0.F, 0.F, 1.F};
-                if (a == nullptr || !anim_sample_vec(a, n, paths[k], t, v)) { node_rest_vec(n, paths[k], v); }
+                bool sampled = a != nullptr;
+                if (sampled) { sampled = anim_sample_vec(a, n, paths[k], t, v); }
+                if (!sampled) { node_rest_vec(n, paths[k], v); }
                 aiml::rt::mem_copy(dst[k], v, (k == 1 ? 4 : 3) * sizeof(float));
             }
             tmp.has_translation = 1; tmp.has_rotation = 1; tmp.has_scale = 1;

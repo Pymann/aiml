@@ -2,7 +2,7 @@
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
-#include "../core/yyjson.h"
+#include "../core/yyjson_third_party.h"
 
 #include <cstdlib>
 #include <cstring>

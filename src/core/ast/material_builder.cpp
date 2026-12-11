@@ -2,7 +2,6 @@
 #include "../../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../ast_builder.h"
 #include "material_builder.h"
-#include <cstdlib>
 
 namespace AIML {
 namespace AST {

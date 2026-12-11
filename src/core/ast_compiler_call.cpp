@@ -327,7 +327,9 @@ IRValue* Compiler::visitCall(CallExpr* call) {
     bool isUserFqnCall = false;
     if (dotPos != std::string::npos) {
         std::string fqBase = funcName.substr(0, dotPos);
-        if (ctx.namespaces.count(fqBase) == 0 && resolveVariable(fqBase) == nullptr) {
+        bool unknown_base = ctx.namespaces.count(fqBase) == 0;
+        if (unknown_base) { unknown_base = resolveVariable(fqBase) == nullptr; }
+        if (unknown_base) {
             CompilerContext::FunctionInfo* const fqInfo = resolveFunction(funcName);
             isUserFqnCall = fqInfo != nullptr && fqInfo->func != nullptr;
         }
@@ -364,7 +366,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 // is a group-interface value — reach the export through its accessor.
                 if (receiverExpr[recvSep] == '.') {
                     std::vector<std::string> segs;
-                    { size_t st = 0; size_t dp{}; while ((dp = receiverPath.find('.', st)) != std::string::npos) { segs.push_back(receiverPath.substr(st, dp - st)); st = dp + 1; } segs.push_back(receiverPath.substr(st)); }
+                    { size_t st = 0; size_t dp = receiverPath.find('.'); while (dp != std::string::npos) { segs.push_back(receiverPath.substr(st, dp - st)); st = dp + 1; dp = receiverPath.find('.', st); } segs.push_back(receiverPath.substr(st)); }
                     // Static walk: which segment's value is a group interface?
                     std::string ty = receiverSym->typeName;
                     int32_t giAt = groupInterfaceOf(ty).empty() ? -2 : -1;   // -1 = the base itself
@@ -665,7 +667,9 @@ IRValue* Compiler::visitCall(CallExpr* call) {
                 if (at == "ExeOptions" || at == "ptr<ExeOptions>" || at == "ref<ExeOptions>") { modelArg = a; }
             }
             std::unique_ptr<VariableExpr> defaultsVar;
-            if (modelArg == nullptr && ctx.classes.count("ExeOptions") != 0 && resolveVariable("__exec_defaults") != nullptr) {
+            bool use_defaults = modelArg == nullptr && ctx.classes.count("ExeOptions") != 0;
+            if (use_defaults) { use_defaults = resolveVariable("__exec_defaults") != nullptr; }
+            if (use_defaults) {
                 defaultsVar = std::make_unique<VariableExpr>("__exec_defaults");
                 modelArg = defaultsVar.get();
             }
@@ -3434,6 +3438,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
              } else if (valVal != nullptr && vTy->isFloatingPointTy() && valVal->getType()->isFloatingPointTy()
                  && valVal->getType() != vTy) {
                  valVal = ctx.builder.CreateFPCast(valVal, vTy, "map_set_vw");
+             } else {
+                 // Already the declared type, or not a scalar: stored as it is.
              }
              {   // spec/71 F71-2: a NEW key past .capacity is refused; overwriting a key is free.
                  llvm::Value* mp = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
@@ -3768,6 +3774,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                 } else if (declVTy != nullptr && spillVal->getType()->isFloatingPointTy() && declVTy->isFloatingPointTy()
                     && spillVal->getType() != declVTy) {
                     spillVal = ctx.builder.CreateFPCast(spillVal, declVTy, "kv_set_vw");
+                } else {
+                    // Already the declared type, or not a scalar: spilled as it is.
                 }
                 llvm::AllocaInst* const tmp = ctx.createEntryAlloca(spillVal->getType(), "kv_val_tmp");
                 static_cast<void>(ctx.builder.CreateStore(spillVal, tmp));
@@ -5029,7 +5037,9 @@ IRValue* Compiler::visitSysSerializeCall(const std::string& method, CallExpr* ca
         }
 
         // Validate serializability
-        if (!argType.empty() && !SerializeImpl::isSerializable(ctx, argType)) {
+        bool unserializable = false;
+        if (!argType.empty()) { unserializable = !SerializeImpl::isSerializable(ctx, argType); }
+        if (unserializable) {
             LOG_ERROR(ctx.fmtLoc() + "sys.serialize: type '" + argType + "' is not serialisable");
             return ctx.ir_gen->wrap(ctx.builder.CreateGlobalString("(error)"));
         }
@@ -5313,9 +5323,9 @@ static void warnIfIncomplete(CompilerContext& ctx, AIML::AST::CallExpr* call,
 static std::string fnv1a_hex(const std::string& s) {
     uint32_t h = 2166136261U;
     for (unsigned char c : s) { h ^= c; h *= 16777619U; }
-    char buf[9]{};
-    aiml::rt::text_write(buf, sizeof(buf), "%08x", h);
-    return std::string(buf);
+    std::array<char, 9> buf{};
+    aiml::rt::text_write(buf.data(), sizeof(buf), "%08x", h);
+    return std::string(buf.data());
 }
 
 } // anonymous namespace
@@ -5523,7 +5533,7 @@ IRValue* Compiler::visitSysExecCall(CallExpr* call) {
         }
         llvm::Type* const i32t = ctx.builder.getInt32Ty();
         static std::array<const char*, 3> kWhich = { "clearance", "create_level", "replace_level" };
-        llvm::Value* pol[3] = { nullptr, nullptr, nullptr };
+        std::array<llvm::Value*, 3> pol = { nullptr, nullptr, nullptr };
         for (size_t i = 1; i < call->args.size(); ++i) {
             IRValue* const v = visitExpression(call->args[i].get());
             if (v == nullptr) {

@@ -1,3 +1,4 @@
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -142,7 +143,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
                          int32_t          argc,
                          char**       argv,
                          const char** real_names) {
-    char name[512]{};
+    std::array<char, 512> name{};
     int32_t positional = -1;                       // field collecting positional tokens
     int32_t given = -1;                            // field collecting the names of the fields set (F23-64)
     for (int32_t fi = 0; fi < num_fields; fi++) {
@@ -169,9 +170,9 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             continue;
         }
         const char* inline_value = nullptr;
-        split_flag(arg, name, static_cast<int>(sizeof(name)), &inline_value);
+        split_flag(arg, name.data(), static_cast<int>(sizeof(name)), &inline_value);
         int32_t fi = 0;
-        while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || aiml::rt::str_compare(name, names[fi]) != 0)) { fi++; }
+        while (fi < num_fields && (types[fi] == ARG_SKIP || fi == positional || fi == given || aiml::rt::str_compare(name.data(), names[fi]) != 0)) { fi++; }
         if (fi == num_fields) {
             aiml::rt::err_print("UnknownArgumentException: unknown flag '%s'", arg);
             if (struct_name != nullptr && struct_name[0] != 0) { aiml::rt::err_print(" (expected fields of %s)", struct_name); }

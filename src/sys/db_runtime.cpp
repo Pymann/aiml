@@ -1,3 +1,4 @@
+#include <array>
 #include "unaligned_load.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -5,7 +6,7 @@
 #include "db_runtime.h"
 #include "string_runtime.h"
 #include <cerrno>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <cstdio>
 #include <string>
@@ -33,13 +34,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 namespace {
 struct AimlDbHeader {
-    char     magic[4];    // "AIML"
+    std::array<char, 4> magic;    // "AIML"
     uint32_t version;     // 1
     int64_t  elem_size;
     int32_t  total;       // slots ever allocated (monotonically grows)
     int32_t  count;       // active slots
     int32_t  capacity;    // pre-allocated slots
-    char     pad[4];
+    std::array<char, 4> pad;
 };
 }  // namespace
 static_assert(sizeof(AimlDbHeader) == 32, "AimlDbHeader must be 32 bytes");
@@ -55,7 +56,7 @@ static const uint8_t WAL_DELETE = 2;
 // All Kv WAL files start with this header. Older format files (pre-mmap
 // refactor) had no header → invalid magic → fatal error on open.
 struct AimlKvWalHeader {
-    char     magic[8];       // "AIMLKVWL"
+    std::array<char, 8> magic;       // "AIMLKVWL"
     uint32_t version;        // KV_WAL_VERSION
     uint32_t flags;          // bit 0: typed (ser_nodes != nullptr at create)
     int64_t  val_size;       // 0 for string/typed, > 0 for fixed-size
@@ -71,7 +72,7 @@ static_assert(sizeof(AimlKvWalHeader) == 32, "AimlKvWalHeader must be 32 bytes")
 // information sorted onto the disk and is USED from there, not loaded.
 namespace {
 struct AimlKvIdxHeader {
-    char     magic[8];      // "AIMLKVIX"
+    std::array<char, 8> magic;      // "AIMLKVIX"
     uint32_t version;
     uint32_t wal_version;   // version of the associated WAL
     int64_t  val_size;      // val_size of the associated WAL
@@ -99,13 +100,13 @@ struct AimlKvIdxEntry {
 static_assert(sizeof(AimlKvIdxEntry) == 24, "AimlKvIdxEntry must be 24 bytes");
 
 namespace {
-static const char     KV_IDX_MAGIC[8] = {'A','I','M','L','K','V','I','X'};
+static const std::array<char, 8> KV_IDX_MAGIC = {'A','I','M','L','K','V','I','X'};
 static const uint32_t KV_IDX_VERSION  = 1;
 // Tombstone in the overflow index: hides a dump entry.  Without it a
 // deleted key would come back from the dump after a restart.
 static const uint64_t KV_IDX_TOMB     = UINT64_MAX;
 
-static const char     KV_WAL_MAGIC[8] = {'A','I','M','L','K','V','W','L'};
+static const std::array<char, 8> KV_WAL_MAGIC = {'A','I','M','L','K','V','W','L'};
 // Version 2 (step 4): strings in the WAL now have a null terminator
 // (val_bytes = strlen+1). Makes zero-copy reads possible.
 static const uint32_t KV_WAL_VERSION  = 2;
@@ -241,7 +242,7 @@ struct AimlVecStore {
 struct AimlVecResult {
     const char* id;
     float32_t       score;
-    char        _pad[4];
+    std::array<char, 4> _pad;
 };
 static_assert(sizeof(AimlVecResult) == 16, "AimlVecResult must be 16 bytes");
 static_assert(offsetof(AimlVecResult, id)    == 0, "id at offset 0");
@@ -456,8 +457,9 @@ static bool store_wal_replay(AimlStore* s) {
                 uint32_t blob_bytes = 0;
                 if (read(s->wal_fd, &blob_bytes, 4) != 4) { break; }
                 std::vector<char> blob(blob_bytes);
-                if (blob_bytes > 0 &&
-                    static_cast<uint32_t>(read(s->wal_fd, blob.data(), blob_bytes)) != blob_bytes) { break; }
+                bool blob_read = true;
+                if (blob_bytes > 0) { blob_read = static_cast<uint32_t>(read(s->wal_fd, blob.data(), blob_bytes)) == blob_bytes; }
+                if (!blob_read) { break; }
                 if (!store_typed_assign_blob(s, idx, blob.data())) { return false; }
                 if (s->mem_active[static_cast<size_t>(idx)] == 0) { s->mem_active[static_cast<size_t>(idx)] = 1; s->count++; }
                 if (id > s->total) { s->total = id; }
@@ -767,7 +769,7 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
         if (pread(s->db_fd, &hdr, hdr_sz, 0) != static_cast<ssize_t>(hdr_sz)) {
             static_cast<void>(close(s->db_fd)); delete s; return nullptr;
         }
-        if (aiml::rt::mem_compare(hdr.magic, "AIML", 4) == 0 && hdr.version == 1 &&
+        if (aiml::rt::mem_compare(hdr.magic.data(), "AIML", 4) == 0 && hdr.version == 1 &&
             hdr.elem_size == elem_size && hdr.capacity > 0) {
             s->total    = hdr.total;
             s->count    = hdr.count;
@@ -788,14 +790,16 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
         const int32_t init_cap = 16;
         const size_t init_sz = hdr_sz + static_cast<size_t>(init_cap) * (static_cast<size_t>(elem_size) + 1);
         // A file that is not init_sz long would make the mapping below fault (SIGBUS).
-        if (ftruncate(s->db_fd, 0) != 0 || ftruncate(s->db_fd, static_cast<off_t>(init_sz)) != 0) {
+        bool sized = ftruncate(s->db_fd, 0) == 0;
+        if (sized) { sized = ftruncate(s->db_fd, static_cast<off_t>(init_sz)) == 0; }
+        if (!sized) {
             static_cast<void>(close(s->db_fd)); delete s; return nullptr;
         }
         void* const ptr = mmap(nullptr, init_sz, PROT_READ | PROT_WRITE, MAP_SHARED, s->db_fd, 0);
         if (ptr == MAP_FAILED) { static_cast<void>(close(s->db_fd)); delete s; return nullptr; }
         aiml::rt::mem_fill(ptr, 0, init_sz);
         AimlDbHeader* const h = static_cast<AimlDbHeader*>(ptr);
-        aiml::rt::mem_copy(h->magic, "AIML", 4);
+        aiml::rt::mem_copy(h->magic.data(), "AIML", 4);
         h->version   = 1;
         h->elem_size = elem_size;
         h->total     = 0;
@@ -811,7 +815,9 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
     s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
-        if ((fstat(s->wal_fd, &ws) != 0) || ((ws.st_size > 0) && !store_wal_replay(s))) {
+        bool replayed = fstat(s->wal_fd, &ws) == 0;
+        if (replayed && (ws.st_size > 0)) { replayed = store_wal_replay(s); }
+        if (!replayed) {
             static_cast<void>(close(s->wal_fd));
             if ((s->mmap_ptr != nullptr) && (s->mmap_ptr != MAP_FAILED)) { static_cast<void>(munmap(s->mmap_ptr, s->mmap_size)); }
             static_cast<void>(close(s->db_fd));
@@ -850,7 +856,9 @@ extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* 
     s->wal_fd = open(wal_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
     if (s->wal_fd >= 0) {
         struct stat ws;
-        if ((fstat(s->wal_fd, &ws) != 0) || (ws.st_size > 0 && !store_wal_replay(s))) {
+        bool replayed = fstat(s->wal_fd, &ws) == 0;
+        if (replayed && (ws.st_size > 0)) { replayed = store_wal_replay(s); }
+        if (!replayed) {
             static_cast<void>(close(s->wal_fd));
             delete s;
             return nullptr;
@@ -1099,7 +1107,9 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     std::lock_guard<std::mutex> lock(s->mtx);
     if (s->typed_persistent && s->ser_nodes != nullptr) {
         if (!s->persistent || s->wal_fd < 0) { return 0; }
-        if (ftruncate(s->wal_fd, 0) != 0 || lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
+        bool reset = ftruncate(s->wal_fd, 0) == 0;
+        if (reset) { reset = lseek(s->wal_fd, 0, SEEK_SET) == 0; }
+        if (!reset) { return -1; }
         for (int32_t slot = 1; slot <= s->total; slot++) {
             const int32_t idx = slot - 1;
             if (idx >= static_cast<int32_t>(s->mem_active.size()) || s->mem_active[static_cast<size_t>(idx)] == 0) { continue; }
@@ -1118,7 +1128,9 @@ extern "C" int32_t aiml_db_store_checkpoint(void* store) {
     // msync the log is still the only durable copy of the recent changes.
     if (msync(s->mmap_ptr, s->mmap_size, MS_SYNC) != 0) { return -1; }
     if (s->wal_fd >= 0) {
-        if (ftruncate(s->wal_fd, 0) != 0 || lseek(s->wal_fd, 0, SEEK_SET) != 0) { return -1; }
+        bool reset = ftruncate(s->wal_fd, 0) == 0;
+        if (reset) { reset = lseek(s->wal_fd, 0, SEEK_SET) == 0; }
+        if (!reset) { return -1; }
     }
     return 0;
 }
@@ -1575,7 +1587,7 @@ static void kv_wal_replay(AimlKv* kv, size_t from = 0);  // forward decl
 namespace {
 static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     AimlKvWalHeader hdr = {};
-    aiml::rt::mem_copy(hdr.magic, KV_WAL_MAGIC, 8);
+    aiml::rt::mem_copy(hdr.magic.data(), KV_WAL_MAGIC.data(), 8);
     hdr.version  = KV_WAL_VERSION;
     hdr.flags    = typed ? KV_WAL_FLAG_TYPED : 0U;
     hdr.val_size = val_size;
@@ -1606,7 +1618,7 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
             path.c_str(), n, path.c_str());
         _exit(1);
     }
-    if (aiml::rt::mem_compare(hdr.magic, KV_WAL_MAGIC, 8) != 0) {
+    if (aiml::rt::mem_compare(hdr.magic.data(), KV_WAL_MAGIC.data(), 8) != 0) {
         aiml::rt::err_print(
             "[AionDB] FATAL: KV file '%s' has invalid magic (expected 'AIMLKVWL').\n"
             "[AionDB] FATAL: This is an old-format file. Delete it and re-create:\n"
@@ -1754,7 +1766,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
     const AimlKvIdxHeader* const h = static_cast<const AimlKvIdxHeader*>(m);
     auto verwerfen = [&](void) -> uint64_t { static_cast<void>(munmap(m, msize)); return 0; };
 
-    if (aiml::rt::mem_compare(h->magic, KV_IDX_MAGIC, 8) != 0)      { return verwerfen(); }
+    if (aiml::rt::mem_compare(h->magic.data(), KV_IDX_MAGIC.data(), 8) != 0)      { return verwerfen(); }
     if (h->version != KV_IDX_VERSION)                { return verwerfen(); }
     if (h->val_size != kv->val_size)                 { return verwerfen(); }
     if (h->wal_used < sizeof(AimlKvWalHeader))       { return verwerfen(); }
@@ -1869,7 +1881,7 @@ static bool kv_idx_write_items(
     if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
 
     AimlKvIdxHeader h{};
-    aiml::rt::mem_copy(h.magic, KV_IDX_MAGIC, 8);
+    aiml::rt::mem_copy(h.magic.data(), KV_IDX_MAGIC.data(), 8);
     h.version     = KV_IDX_VERSION;
     h.wal_version = (static_cast<const AimlKvWalHeader*>(kv->wal_mmap))->version;
     h.val_size    = kv->val_size;
@@ -1916,7 +1928,8 @@ static bool kv_idx_write_items(
         spuel(false);
     }
     spuel(true);
-    if (!ok || fsync(fd) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
+    if (ok) { ok = fsync(fd) == 0; }
+    if (!ok) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
     static_cast<void>(close(fd));
     // Link in atomically, as the checkpoint does with the WAL: a half-written
     // dump must never stand under the name.
@@ -2290,7 +2303,9 @@ static void kv_checkpoint_locked(AimlKv* kv) {
         // before the lock is released -- a store with an empty overflow and
         // without a valid dump would have lost its entire content without
         // a single line missing (spec/31 §6.2.1, fallback).
-        if (!steht || kv_idx_try_load(kv) != kv->wal_used) {
+        bool dump_complete = false;
+        if (steht) { dump_complete = kv_idx_try_load(kv) == kv->wal_used; }
+        if (!dump_complete) {
             for (auto& p : frisch) { kv->index[std::move(p.first)] = p.second; }
         }
     }
@@ -2827,7 +2842,9 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
         // invalidate the mapping), re-init header, re-attach mmap.
         kv_mmap_detach(kv);
         const bool typed = (kv->ser_nodes != nullptr);
-        if (ftruncate(kv->wal_fd, 0) != 0 || !kv_wal_init_header(kv->wal_fd, typed, kv->val_size)) {
+        bool rewritten = ftruncate(kv->wal_fd, 0) == 0;
+        if (rewritten) { rewritten = kv_wal_init_header(kv->wal_fd, typed, kv->val_size); }
+        if (!rewritten) {
             aiml::rt::err_print(
                 "[AionDB] FATAL: kv_clear: cannot rewrite header for '%s'\n",
                 kv->wal_path.c_str());
@@ -3180,8 +3197,12 @@ extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
         wal_put(all, vs->ids[i].data(), id_len);
         wal_put(all, &vs->embeddings[static_cast<size_t>(i) * vs->dims], static_cast<size_t>(vs->dims) * sizeof(float));
     }
-    if (ftruncate(vs->wal_fd, 0) != 0 || lseek(vs->wal_fd, 0, SEEK_SET) != 0 ||
-        !wal_write_all(vs->wal_fd, all.data(), all.size()) || fsync(vs->wal_fd) != 0) {
+    // Each step runs only while the ones before it succeeded.
+    bool written = ftruncate(vs->wal_fd, 0) == 0;
+    if (written) { written = lseek(vs->wal_fd, 0, SEEK_SET) == 0; }
+    if (written) { written = wal_write_all(vs->wal_fd, all.data(), all.size()); }
+    if (written) { written = fsync(vs->wal_fd) == 0; }
+    if (!written) {
         aiml::rt::err_print("[db] vector store: checkpoint failed: %s\n", aiml::rt::error_text(aiml::rt::last_error()));
         return -1;
     }
@@ -3257,7 +3278,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t
         // program that keeps the id shares it (strdup leaked and could not be shared).
         r->id    = aiml_str_dup(vs->ids[scores[i].second].c_str());
         r->score = scores[i].first;
-        aiml::rt::mem_fill(r->_pad, 0, 4);
+        aiml::rt::mem_fill(r->_pad.data(), 0, 4);
         list->data[i] = r;
     }
     list->size = actual_k;
@@ -3562,11 +3583,11 @@ struct AimlIndexBucket {
 // field value -- that is exactly what the query searches by, and writing and searching
 // must use the same order (kv_idx_cmp), otherwise the binary
 // search finds nothing, and does so silently.
-static const char     KV_SIDX_MAGIC[8] = {'A','I','M','L','K','V','S','X'};
+static const std::array<char, 8> KV_SIDX_MAGIC = {'A','I','M','L','K','V','S','X'};
 static const uint32_t KV_SIDX_VERSION  = 1;
 
 struct AimlSidxHeader {     // 64 Byte, natuerlich ausgerichtet
-    char     magic[8];
+    std::array<char, 8> magic;
     uint32_t version;
     uint32_t flags;         // unique / lower -- must match the declaration
     uint64_t wal_dev;
@@ -3719,7 +3740,7 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
     const AimlSidxHeader* const h = static_cast<const AimlSidxHeader*>(m);
     auto verwerfen = [&](void) -> bool { static_cast<void>(munmap(m, msize)); return false; };
 
-    if (aiml::rt::mem_compare(h->magic, KV_SIDX_MAGIC, 8) != 0) { return verwerfen(); }
+    if (aiml::rt::mem_compare(h->magic.data(), KV_SIDX_MAGIC.data(), 8) != 0) { return verwerfen(); }
     if (h->version != KV_SIDX_VERSION)           { return verwerfen(); }
     // `db_indexed: true` was turned into `unique` or "lower": the old
     // dump describes a different order and is unusable.
@@ -3916,7 +3937,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         auto roh = [&](const void* p, size_t n) { buf.append(static_cast<const char*>(p), n); spuel(false); };
 
         AimlSidxHeader h{};
-        aiml::rt::mem_copy(h.magic, KV_SIDX_MAGIC, 8);
+        aiml::rt::mem_copy(h.magic.data(), KV_SIDX_MAGIC.data(), 8);
         h.version   = KV_SIDX_VERSION;
         h.flags     = sidx_flags(idx->unique, idx->mode);
         h.wal_dev   = static_cast<uint64_t>(ws.st_dev);
@@ -3963,7 +3984,8 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
             }
         }
         spuel(true);
-        if (!ok || fsync(fd) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
+        if (ok) { ok = fsync(fd) == 0; }
+        if (!ok) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return; }
         static_cast<void>(close(fd));
         // Link in atomically: a half-written dump must never stand under the
         // name.

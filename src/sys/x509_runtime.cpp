@@ -15,6 +15,7 @@
 // Memory contract (identity_runtime.h): strings are aiml-managed, maps are memV3
 // map<string:string> handles.  A map always carries "ok" ("1"/"0"); on "0" it
 // carries "error" and nothing else.
+#include <array>
 #include "identity_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
@@ -28,8 +29,7 @@
 #include <openssl/x509v3.h>
 
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <ctime>
 #include <string>
 #include <utility>
@@ -182,14 +182,14 @@ bool safe_text(const char* s, size_t max_len) {
 
 // 16 random bytes, top bit cleared so the INTEGER stays positive.
 bool random_serial(X509* c, std::string* hex_out) {
-    unsigned char raw[16] = {};
+    std::array<unsigned char, 16> raw = {};
     bool ret_val{};
-    if (RAND_bytes(raw, static_cast<int>(sizeof(raw))) != 1) {
+    if (RAND_bytes(raw.data(), static_cast<int>(sizeof(raw))) != 1) {
         ret_val = false;
     } else {
         raw[0] = static_cast<unsigned char>(raw[0] & 0x7fU);
         if (raw[0] == 0U) { raw[0] = 0x01U; }
-        BIGNUM* const bn = BN_bin2bn(raw, static_cast<int>(sizeof(raw)), nullptr);
+        BIGNUM* const bn = BN_bin2bn(raw.data(), static_cast<int>(sizeof(raw)), nullptr);
         if (bn == nullptr) {
             ret_val = false;
         } else {
@@ -238,8 +238,10 @@ std::string serial_hex(const X509* c) {
 int64_t asn1_time_unix(const ASN1_TIME* t) {
     struct tm tmv = {};
     int64_t ret_val = 0;
-    if (t != nullptr && !(ASN1_TIME_to_tm(t, &tmv) != 1)) {
-        ret_val = static_cast<int64_t>(timegm(&tmv));
+    if (t != nullptr) {
+        if (ASN1_TIME_to_tm(t, &tmv) == 1) {
+            ret_val = static_cast<int64_t>(timegm(&tmv));
+        }
     }
     return ret_val;
 }
@@ -264,9 +266,9 @@ bool set_cn(X509_NAME* name, const char* cn) {
 }
 
 std::string name_cn(const X509_NAME* name) {
-    char buf[256] = {};
-    const int n = X509_NAME_get_text_by_NID(name, NID_commonName, buf, static_cast<int>(sizeof(buf)));
-    return n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
+    std::array<char, 256> buf = {};
+    const int n = X509_NAME_get_text_by_NID(name, NID_commonName, buf.data(), static_cast<int>(sizeof(buf)));
+    return n > 0 ? std::string(buf.data(), static_cast<size_t>(n)) : std::string();
 }
 
 std::string uris_of(const X509* c) {
@@ -294,10 +296,10 @@ std::string uris_of(const X509* c) {
 }
 
 std::string sha256_hex(const X509* c) {
-    unsigned char md[EVP_MAX_MD_SIZE] = {};
+    std::array<unsigned char, EVP_MAX_MD_SIZE> md = {};
     unsigned int len = 0;
     std::string ret_val{};
-    if (X509_digest(c, EVP_sha256(), md, &len) != 1) {
+    if (X509_digest(c, EVP_sha256(), md.data(), &len) != 1) {
         ret_val = std::string();
     } else {
         static const char* const hexd = "0123456789abcdef";
@@ -339,11 +341,13 @@ extern "C" char* aiml_x509_csr(const char* key, const char* cn) {
     if (k == nullptr) { return aiml_str_dup(""); }
     std::string out;
     X509_REQ* const req = X509_REQ_new();
-    if (req != nullptr
-        && X509_REQ_set_version(req, 0) == 1
-        && set_cn(X509_REQ_get_subject_name(req), cn)
-        && X509_REQ_set_pubkey(req, k) == 1
-        && X509_REQ_sign(req, k, EVP_sha256()) > 0) {
+    // Each step runs only while the ones before it succeeded.
+    bool ok = req != nullptr;
+    if (ok) { ok = X509_REQ_set_version(req, 0) == 1; }
+    if (ok) { ok = set_cn(X509_REQ_get_subject_name(req), cn); }
+    if (ok) { ok = X509_REQ_set_pubkey(req, k) == 1; }
+    if (ok) { ok = X509_REQ_sign(req, k, EVP_sha256()) > 0; }
+    if (ok) {
         BIO* const b = BIO_new(BIO_s_mem());
         if (b != nullptr) {
             if (PEM_write_bio_X509_REQ(b, req) == 1) { out = bio_text(b); }
@@ -362,18 +366,19 @@ extern "C" void* aiml_x509_new_ca(const char* cn, int32_t days) {
     if (k == nullptr) { return fail("key generation failed"); }
     X509* const c = X509_new();
     std::string serial;
-    bool ok = c != nullptr
-        && X509_set_version(c, 2) == 1
-        && random_serial(c, &serial)
-        && set_cn(X509_get_subject_name(c), cn)
-        && X509_set_issuer_name(c, X509_get_subject_name(c)) == 1
-        && X509_gmtime_adj(X509_getm_notBefore(c), -60) != nullptr
-        && X509_gmtime_adj(X509_getm_notAfter(c), static_cast<long>(days) * 86400L) != nullptr
-        && X509_set_pubkey(c, k) == 1;
-    ok = ok && add_ext(c, c, NID_basic_constraints, "critical,CA:TRUE,pathlen:0")
-            && add_ext(c, c, NID_key_usage, "critical,keyCertSign,cRLSign")
-            && add_ext(c, c, NID_subject_key_identifier, "hash")
-            && X509_sign(c, k, EVP_sha256()) > 0;
+    // Each step runs only while the ones before it succeeded.
+    bool ok = c != nullptr;
+    if (ok) { ok = X509_set_version(c, 2) == 1; }
+    if (ok) { ok = random_serial(c, &serial); }
+    if (ok) { ok = set_cn(X509_get_subject_name(c), cn); }
+    if (ok) { ok = X509_set_issuer_name(c, X509_get_subject_name(c)) == 1; }
+    if (ok) { ok = X509_gmtime_adj(X509_getm_notBefore(c), -60) != nullptr; }
+    if (ok) { ok = X509_gmtime_adj(X509_getm_notAfter(c), static_cast<long>(days) * 86400L) != nullptr; }
+    if (ok) { ok = X509_set_pubkey(c, k) == 1; }
+    if (ok) { ok = add_ext(c, c, NID_basic_constraints, "critical,CA:TRUE,pathlen:0"); }
+    if (ok) { ok = add_ext(c, c, NID_key_usage, "critical,keyCertSign,cRLSign"); }
+    if (ok) { ok = add_ext(c, c, NID_subject_key_identifier, "hash"); }
+    if (ok) { ok = X509_sign(c, k, EVP_sha256()) > 0; }
     Result r;
     if (ok) {
         put_info(&r, c);
@@ -398,7 +403,9 @@ extern "C" void* aiml_x509_sign_csr(const char* csr, const char* ca_cert, const 
     if (req == nullptr) { return fail("csr is not a PEM certificate request"); }
     EVP_PKEY* const pub = X509_REQ_get_pubkey(req);
     // Proof of possession: the request is signed with the key it carries.
-    if (pub == nullptr || X509_REQ_verify(req, pub) != 1) {
+    bool verified = false;
+    if (pub != nullptr) { verified = X509_REQ_verify(req, pub) == 1; }
+    if (!verified) {
         EVP_PKEY_free(pub); X509_REQ_free(req);
         return fail("csr signature does not verify");
     }
@@ -412,7 +419,9 @@ extern "C" void* aiml_x509_sign_csr(const char* csr, const char* ca_cert, const 
 
     X509* const ca = read_cert(ca_cert);
     EVP_PKEY* const cak = read_key(ca_key);
-    if (ca == nullptr || cak == nullptr || X509_check_private_key(ca, cak) != 1) {
+    bool matching = false;
+    if (ca != nullptr && cak != nullptr) { matching = X509_check_private_key(ca, cak) == 1; }
+    if (!matching) {
         X509_free(ca); EVP_PKEY_free(cak); EVP_PKEY_free(pub);
         return fail("CA certificate and key unusable or do not match");
     }
@@ -429,24 +438,25 @@ extern "C" void* aiml_x509_sign_csr(const char* csr, const char* ca_cert, const 
 
     X509* const c = X509_new();
     std::string serial;
-    bool ok = c != nullptr
-        && X509_set_version(c, 2) == 1
-        && random_serial(c, &serial)
-        && set_cn(X509_get_subject_name(c), cn)
-        && X509_set_issuer_name(c, X509_get_subject_name(ca)) == 1
-        // 60 s back: a client clock a little ahead of ours must still accept it.
-        && X509_gmtime_adj(X509_getm_notBefore(c), -60) != nullptr
-        && X509_gmtime_adj(X509_getm_notAfter(c), static_cast<long>(ttl)) != nullptr
-        && X509_set_pubkey(c, pub) == 1;
-    ok = ok && add_ext(c, ca, NID_basic_constraints, "critical,CA:FALSE")
-            && add_ext(c, ca, NID_key_usage, "critical,digitalSignature")
-            && add_ext(c, ca, NID_ext_key_usage, "clientAuth")
-            && add_ext(c, ca, NID_authority_key_identifier, "keyid:always");
+    // Each step runs only while the ones before it succeeded.
+    bool ok = c != nullptr;
+    if (ok) { ok = X509_set_version(c, 2) == 1; }
+    if (ok) { ok = random_serial(c, &serial); }
+    if (ok) { ok = set_cn(X509_get_subject_name(c), cn); }
+    if (ok) { ok = X509_set_issuer_name(c, X509_get_subject_name(ca)) == 1; }
+    // 60 s back: a client clock a little ahead of ours must still accept it.
+    if (ok) { ok = X509_gmtime_adj(X509_getm_notBefore(c), -60) != nullptr; }
+    if (ok) { ok = X509_gmtime_adj(X509_getm_notAfter(c), static_cast<long>(ttl)) != nullptr; }
+    if (ok) { ok = X509_set_pubkey(c, pub) == 1; }
+    if (ok) { ok = add_ext(c, ca, NID_basic_constraints, "critical,CA:FALSE"); }
+    if (ok) { ok = add_ext(c, ca, NID_key_usage, "critical,digitalSignature"); }
+    if (ok) { ok = add_ext(c, ca, NID_ext_key_usage, "clientAuth"); }
+    if (ok) { ok = add_ext(c, ca, NID_authority_key_identifier, "keyid:always"); }
     if (ok && uri[0] != 0) {
         const std::string san = std::string("URI:") + uri;
         ok = add_ext(c, ca, NID_subject_alt_name, san.c_str());
     }
-    ok = ok && X509_sign(c, cak, EVP_sha256()) > 0;
+    if (ok) { ok = X509_sign(c, cak, EVP_sha256()) > 0; }
 
     Result r;
     if (ok) {

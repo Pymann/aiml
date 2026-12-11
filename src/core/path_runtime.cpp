@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <unordered_map>
 #include <mutex>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <climits>
 #include <sys/stat.h>
@@ -403,8 +403,10 @@ extern "C" int64_t aiml_io_append_from(const char* dst, const char* src) {
     if (out == nullptr) { static_cast<void>(aiml::rt::file_close(in)); return -1; }
     struct stat in_st {};
     struct stat out_st {};
-    if (::fstat(::fileno(in), &in_st) == 0 && ::fstat(::fileno(out), &out_st) == 0 &&
-        in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino) {
+    bool same_file = ::fstat(::fileno(in), &in_st) == 0;
+    if (same_file) { same_file = ::fstat(::fileno(out), &out_st) == 0; }
+    if (same_file) { same_file = in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino; }
+    if (same_file) {
         static_cast<void>(aiml::rt::file_close(in)); static_cast<void>(aiml::rt::file_close(out)); return -1;  // same file via another path
     }
     std::vector<char> buf(1U << 20);

@@ -17,8 +17,7 @@
 #include <string>
 #include <set>
 #include <mutex>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <cstdint>
 #include "../sys/string_runtime.h"
 #include "../sys/checked_alloc.h"

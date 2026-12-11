@@ -12,7 +12,7 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>

@@ -9,9 +9,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
-#include <cstring>
-#include <cstdlib>
-#include <cstdio>
+#include <cstddef>
 
 // ── Internal structs ─────────────────────────────────────────────────────────
 

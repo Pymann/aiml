@@ -18,8 +18,7 @@
 #define LDAP_DEPRECATED 0
 #include <ldap.h>
 
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
 #include <string>
 
 
@@ -59,7 +58,9 @@ void apply_timeouts(const AimlLdap* h) {
 void set_err(AimlLdap* h, const char* what, int32_t rc) {
     h->err = std::string(what) + ": " + ldap_err2string(rc);
     char* diag = nullptr;
-    if (h->ld != nullptr && ldap_get_option(h->ld, LDAP_OPT_DIAGNOSTIC_MESSAGE, &diag) == LDAP_OPT_SUCCESS && diag != nullptr) {
+    bool have_diag = false;
+    if (h->ld != nullptr) { have_diag = ldap_get_option(h->ld, LDAP_OPT_DIAGNOSTIC_MESSAGE, &diag) == LDAP_OPT_SUCCESS; }
+    if (have_diag && diag != nullptr) {
         if (*diag != 0) { h->err += std::string(" (") + diag + ")"; }
         ldap_memfree(diag);
     }
@@ -75,8 +76,9 @@ extern "C" void* aiml_ldap_open(const char* url) {
     int32_t version = LDAP_VERSION3;
     // LDAPv3 is required for StartTLS and SASL; following referrals would send the
     // bind credentials to whatever server a referral names.
-    if (ldap_set_option(h->ld, LDAP_OPT_PROTOCOL_VERSION, &version) != LDAP_OPT_SUCCESS ||
-        ldap_set_option(h->ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF) != LDAP_OPT_SUCCESS) {
+    bool configured = ldap_set_option(h->ld, LDAP_OPT_PROTOCOL_VERSION, &version) == LDAP_OPT_SUCCESS;
+    if (configured) { configured = ldap_set_option(h->ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF) == LDAP_OPT_SUCCESS; }
+    if (!configured) {
         static_cast<void>(ldap_unbind_ext_s(h->ld, nullptr, nullptr));
         delete h;
         return nullptr;

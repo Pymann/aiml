@@ -1,3 +1,4 @@
+#include <array>
 #include "http_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -12,7 +13,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <cerrno>
-#include <cstring>
+#include <cstddef>
 #include <cstdlib>
 #include <cstdio>
 #include <cassert>
@@ -314,14 +315,14 @@ extern "C" char*    aiml_url_cred_pass(const AimlUrlCredential* c) { return c !=
 
 namespace {
 static int32_t tcp_connect(const char* host, int32_t port, int32_t timeout_ms) {
-    char port_str[16]{};
-    aiml::rt::text_write(port_str, sizeof(port_str), "%d", port);
+    std::array<char, 16> port_str{};
+    aiml::rt::text_write(port_str.data(), sizeof(port_str), "%d", port);
     struct addrinfo hints{};
     struct addrinfo *res{};
     hints.ai_family   = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     int32_t ret_val = -1;
-    if (!(getaddrinfo(host, port_str, &hints, &res) != 0)) {
+    if (!(getaddrinfo(host, port_str.data(), &hints, &res) != 0)) {
         int32_t fd = -1;
         for (struct addrinfo* p = res; p != nullptr; p = p->ai_next) {
             fd = ::socket(p->ai_family, p->ai_socktype | SOCK_CLOEXEC, p->ai_protocol);
@@ -560,7 +561,9 @@ static bool choose_proxy(const HttpTarget& t, const char* setting, ProxyChoice& 
     if (spec.empty()) {
         spec = t.tls ? env_first("HTTPS_PROXY", "https_proxy") : env_first("HTTP_PROXY", "http_proxy");
         if (spec.empty()) { spec = env_first("ALL_PROXY", "all_proxy"); }
-        if (spec.empty() || no_proxy_matches(env_first("NO_PROXY", "no_proxy"), t.host, t.port)) { return true; }
+        bool direct = spec.empty();
+        if (!direct) { direct = no_proxy_matches(env_first("NO_PROXY", "no_proxy"), t.host, t.port); }
+        if (direct) { return true; }
     }
     if (spec.find("://") == std::string::npos) { spec = "http://" + spec; }
     HttpTarget p;
@@ -596,22 +599,22 @@ struct HttpConn {
 
 // Status line and headers (lower-cased keys into `headers`, if given).  0 = no HTTP answer.
 static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
-    char line[8192]{};
+    std::array<char, 8192> line{};
     int32_t ret_val = 0;
-    if (!(recv_line(fd, ssl, line, sizeof(line)) <= 0)) {
+    if (!(recv_line(fd, ssl, line.data(), sizeof(line)) <= 0)) {
         int32_t status = 0;
-        if (aiml::rt::text_scan(line, "HTTP/%*s %d", &status) != 1) { status = 0; }
+        if (aiml::rt::text_scan(line.data(), "HTTP/%*s %d", &status) != 1) { status = 0; }
         while (true) {
-            int32_t n = recv_line(fd, ssl, line, sizeof(line));
+            int32_t n = recv_line(fd, ssl, line.data(), sizeof(line));
             if (n <= 0) { break; }
             while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n')) { --n; line[n] = '\0'; }
             if (n == 0) { break; }                                  // blank line: end of the head
-            char* const colon = aiml::rt::str_find_char(line, ':');
+            char* const colon = aiml::rt::str_find_char(line.data(), ':');
             if (colon == nullptr || headers == nullptr) { continue; }
             *colon = '\0';
             const char* v = &colon[1];
             while (*v == ' ' || *v == '\t') { ++v; }
-            aiml_http_map_put(headers, str_tolower(line).c_str(), v);
+            aiml_http_map_put(headers, str_tolower(line.data()).c_str(), v);
         }
         ret_val = status;
     }
@@ -629,9 +632,11 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     // Without the system CA store the server certificate fails to verify below.
     static_cast<void>(SSL_CTX_set_default_verify_paths(c.ctx));
     const char* const https_ca = getenv("AIML_WSS_CA");           // shared client-TLS CA bundle
-    if (https_ca != nullptr && *https_ca != 0 && SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr) != 1) {
-        client_fail(t.host + ": TLS: cannot load the CA bundle " + https_ca + " (AIML_WSS_CA)");
-        return false;
+    if (https_ca != nullptr && *https_ca != 0) {
+        if (SSL_CTX_load_verify_locations(c.ctx, https_ca, nullptr) != 1) {
+            client_fail(t.host + ": TLS: cannot load the CA bundle " + https_ca + " (AIML_WSS_CA)");
+            return false;
+        }
     }
     // Verify the server cert (chain + hostname) by default → defeats active MITM.
     // Shares the client-TLS insecure toggle with the wss client
@@ -640,7 +645,8 @@ static bool start_tls(const HttpTarget& t, HttpConn& c) {
     SSL_CTX_set_verify(c.ctx, insecure ? SSL_VERIFY_NONE : SSL_VERIFY_PEER, nullptr);
     c.ssl = SSL_new(c.ctx);
     if (c.ssl == nullptr) { client_fail(t.host + ": TLS: cannot create a session"); return false; }
-    bool ready = SSL_set_fd(c.ssl, c.fd) == 1 && SSL_set_tlsext_host_name(c.ssl, t.host.c_str()) == 1;
+    bool ready = SSL_set_fd(c.ssl, c.fd) == 1;
+    if (ready) { ready = SSL_set_tlsext_host_name(c.ssl, t.host.c_str()) == 1; }
     // A failed SSL_set1_host would leave the host name unchecked: give up instead.
     if (ready && !insecure) {
         SSL_set_hostflags(c.ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
@@ -688,7 +694,9 @@ static bool open_conn(const HttpTarget& t, const ProxyChoice& px, int32_t timeou
             return false;
         }
     }
-    return !t.tls || start_tls(t, c);
+    bool ok = true;
+    if (t.tls) { ok = start_tls(t, c); }
+    return ok;
 }
 
 // Where a response body goes: memory, or a file (download_to, 2xx only).
@@ -711,12 +719,12 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
     const char* const cl = aiml_http_map_get(headers, "content-length");
     std::vector<char> buf(1U << 16);
     if (te != nullptr && str_tolower(te).find("chunked") != std::string::npos) {
-        char line[1024]{};
+        std::array<char, 1024> line{};
         while (true) {
-            if (recv_line(c.fd, c.ssl, line, sizeof(line)) <= 0) { return false; }
-            long long size = aiml::rt::text_to_long_long(line, nullptr, 16);
+            if (recv_line(c.fd, c.ssl, line.data(), sizeof(line)) <= 0) { return false; }
+            long long size = aiml::rt::text_to_long_long(line.data(), nullptr, 16);
             if (size <= 0) {
-                while (recv_line(c.fd, c.ssl, line, sizeof(line)) > 2) {}   // trailers
+                while (recv_line(c.fd, c.ssl, line.data(), sizeof(line)) > 2) {}   // trailers
                 return true;
             }
             while (size > 0) {
@@ -728,8 +736,8 @@ static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink)
                 if (got < want) { return false; }
                 size -= got;
             }
-            char crlf[2]{};
-            if (recv_n(c.fd, c.ssl, crlf, 2) != 2) { return false; }
+            std::array<char, 2> crlf{};
+            if (recv_n(c.fd, c.ssl, crlf.data(), 2) != 2) { return false; }
         }
     }
     if (cl != nullptr) {
@@ -775,7 +783,9 @@ static bool send_request(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
         body_fp = aiml::rt::file_open(rq.body_file, "rb");
         if (body_fp == nullptr) { client_fail(std::string("cannot read the body file ") + rq.body_file); return false; }
         if (aiml::rt::file_seek(body_fp, 0, SEEK_END) == 0) { file_len = aiml::rt::file_tell(body_fp); }
-        if ((file_len < 0) || (aiml::rt::file_seek(body_fp, 0, SEEK_SET) != 0)) {
+        bool rewound = false;
+        if (file_len >= 0) { rewound = aiml::rt::file_seek(body_fp, 0, SEEK_SET) == 0; }
+        if (!rewound) {
             static_cast<void>(aiml::rt::file_close(body_fp));
             client_fail(std::string("cannot get the size of the body file ") + rq.body_file);
             return false;
@@ -825,7 +835,9 @@ static bool receive_body(HttpConn& c, const HttpTarget& t, const RequestSpec& rq
     const bool complete = read_body(c, r->headers, sink);
     if (sink.fp != nullptr) {
         const bool closed = aiml::rt::file_close(sink.fp) == 0;
-        if (complete && closed && aiml::rt::file_rename(part.c_str(), rq.download_to) == 0) {
+        bool moved = false;
+        if (complete && closed) { moved = aiml::rt::file_rename(part.c_str(), rq.download_to) == 0; }
+        if (moved) {
             r->raw_len = sink.written;
             return true;
         }
@@ -869,7 +881,9 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
     const bool followed = is_redirect(r->status) && rq.max_redirects > 0
                     && aiml_http_map_get(r->headers, "location") != nullptr;
     const bool bodiless = rq.method == "HEAD" || r->status < 200 || r->status == 204 || r->status == 304;
-    if (!followed && !bodiless && !receive_body(c, t, rq, r)) {
+    bool received = true;
+    if (!followed && !bodiless) { received = receive_body(c, t, rq, r); }
+    if (!received) {
         aiml_http_resp_free(r);
         return nullptr;
     }
@@ -880,8 +894,10 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
 static HttpTarget resolve_location(const HttpTarget& from, const std::string& loc) {
     HttpTarget next;
     if (parse_absolute(loc, next)) { return next; }
-    if (loc.rfind("//", 0) == 0 && parse_absolute((from.tls ? "https:" : "http:") + loc, next)) {
-        return next;                                        // scheme-relative
+    if (loc.rfind("//", 0) == 0) {
+        if (parse_absolute((from.tls ? "https:" : "http:") + loc, next)) {
+            return next;                                    // scheme-relative
+        }
     }
     next = from;
     std::string path = loc.substr(0, loc.find('#'));
@@ -1178,13 +1194,13 @@ struct BodySink {
 
 // Read exactly `n` bytes into the sink in bounded pieces (n may exceed INT_MAX).
 static bool recv_into_sink(int32_t fd, void* ssl, BodySink& sink, long long n, time_t deadline) {
-    char buf[64 * 1024]{};
+    std::array<char, 64 * 1024> buf{};
     while (n > 0) {
         if (time(nullptr) > deadline) { return false; }
         const int32_t want = static_cast<int>((n < static_cast<long long>(sizeof(buf)) ? n : static_cast<long long>(sizeof(buf))));
-        const int32_t got = recv_n(fd, ssl, buf, want);
+        const int32_t got = recv_n(fd, ssl, buf.data(), want);
         if (got <= 0) { return false; }
-        if (!sink.add(buf, static_cast<size_t>(got))) { return false; }
+        if (!sink.add(buf.data(), static_cast<size_t>(got))) { return false; }
         n -= got;
         if (got < want) { return false; }
     }
@@ -1202,7 +1218,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
     // defence — complements the per-recv SO_RCVTIMEO set on the socket).
     const time_t deadline = time(nullptr) + (timeout_secs > 0 ? timeout_secs : 15);
 
-    char line[8192]{};
+    std::array<char, 8192> line{};
     // A TLS ClientHello (record type 0x16) on a plain-HTTP listener: close at
     // once instead of waiting for a request line that never comes.  Clients
     // that probe https first (Go: docker, skopeo, podman) then fall back to
@@ -1216,7 +1232,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         }
     }
     // Request line
-    int32_t n = recv_line(fd, ssl, line, sizeof(line));
+    int32_t n = recv_line(fd, ssl, line.data(), sizeof(line));
     if (n <= 0) {
         // EOF / recv-timeout before any request line (bare connect, dropped peer,
         // slowloris).  Skip dispatch (null method would crash route matching).
@@ -1233,17 +1249,17 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
     }
     while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
 
-    char method[16] = {};
-    char path_buf[4096] = {};
-    if (aiml::rt::text_scan(line, "%15s %4095s", method, path_buf) != 2) {   // no "METHOD PATH": malformed request line
+    std::array<char, 16> method = {};
+    std::array<char, 4096> path_buf = {};
+    if (aiml::rt::text_scan(line.data(), "%15s %4095s", method.data(), path_buf.data()) != 2) {   // no "METHOD PATH": malformed request line
         req->method = xstrdup("GET"); req->path = xstrdup("/");
         req->reject_status = 400;                      // Bad Request
         return req;
     }
-    req->method = xstrdup(method);
+    req->method = xstrdup(method.data());
 
     // Separate path from query
-    std::string full_path(path_buf);
+    std::string full_path(path_buf.data());
     std::string query_str;
     const size_t qpos = full_path.find('?');
     if (qpos != std::string::npos) {
@@ -1287,7 +1303,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
     size_t header_bytes   = 0;
     while (true) {
         if (time(nullptr) > deadline) { req->reject_status = 408; return req; } // Request Timeout
-        n = recv_line(fd, ssl, line, sizeof(line));
+        n = recv_line(fd, ssl, line.data(), sizeof(line));
         // raw recv_line == 0 means EOF/recv-timeout BEFORE the terminating blank
         // line — an incomplete request (slowloris / dropped peer), NOT end-of-headers.
         // A real blank line arrives as "\r\n" (raw >= 1) and strips to 0 below.
@@ -1299,10 +1315,10 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             req->reject_status = 431;                  // Request Header Fields Too Large
             return req;
         }
-        char* const colon = aiml::rt::str_find_char(line, ':');
+        char* const colon = aiml::rt::str_find_char(line.data(), ':');
         if (colon != nullptr) {
             *colon = '\0';
-            const char* const k = line; const char* v = &colon[1];
+            const char* const k = line.data(); const char* v = &colon[1];
             while (*v == ' ') { ++v; }
             std::string lk = str_tolower(k);
             aiml_http_map_put(req->req_headers, lk.c_str(), v);
@@ -1363,14 +1379,14 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
         // chunk = size [;ext] CRLF data CRLF ; last-chunk = 0 CRLF ; trailers ; CRLF
         while (true) {
             if (time(nullptr) > deadline) { sink.discard(); req->reject_status = 408; return req; }
-            n = recv_line(fd, ssl, line, sizeof(line));
+            n = recv_line(fd, ssl, line.data(), sizeof(line));
             if (n <= 0) { sink.discard(); req->reject_status = 400; return req; }
             while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
-            char* const semi = aiml::rt::str_find_char(line, ';');
+            char* const semi = aiml::rt::str_find_char(line.data(), ';');
             if (semi != nullptr) { *semi = '\0'; }
             if (line[0] == 0) { sink.discard(); req->reject_status = 400; return req; }
             long long size = 0;
-            for (const char* q = line; *q != 0; ++q) {
+            for (const char* q = line.data(); *q != 0; ++q) {
                 const int32_t d = (*q >= '0' && *q <= '9') ? *q - '0'
                       : (*q >= 'a' && *q <= 'f') ? *q - 'a' + 10
                       : (*q >= 'A' && *q <= 'F') ? *q - 'A' + 10 : -1;
@@ -1382,21 +1398,21 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             if (!recv_into_sink(fd, ssl, sink, size, deadline)) {
                 sink.discard(); req->reject_status = sink.failed ? 507 : 400; return req;
             }
-            char crlf[2]{};
-            if (recv_n(fd, ssl, crlf, 2) != 2 || crlf[0] != '\r' || crlf[1] != '\n') {
+            std::array<char, 2> crlf{};
+            if (recv_n(fd, ssl, crlf.data(), 2) != 2 || crlf[0] != '\r' || crlf[1] != '\n') {
                 sink.discard(); req->reject_status = 400; return req;
             }
         }
         // Trailer section: header lines up to the terminating blank line (ignored).
         for (int32_t t = 0; ; ++t) {
-            n = recv_line(fd, ssl, line, sizeof(line));
+            n = recv_line(fd, ssl, line.data(), sizeof(line));
             if (n <= 0 || t > MAX_HEADER_COUNT) { sink.discard(); req->reject_status = 400; return req; }
             while (n > 0 && (line[n-1] == '\r' || line[n-1] == '\n')) { --n; line[n] = '\0'; }
             if (n == 0) { break; }
         }
     } else if (content_length > 0) {
-        if (spooling && content_length > spool_threshold && !sink.spill()) {
-            sink.discard(); req->reject_status = 507; return req;
+        if (spooling && content_length > spool_threshold) {
+            if (!sink.spill()) { sink.discard(); req->reject_status = 507; return req; }
         }
         if (!recv_into_sink(fd, ssl, sink, content_length, deadline)) {
             sink.discard(); req->reject_status = sink.failed ? 507 : 400; return req;
@@ -1510,7 +1526,9 @@ static void send_response(AimlHttpResponse* resp) {
             if (f != nullptr) {
                 // ftell gives -1 on failure; a short read must not send zero bytes as content.
                 const intptr_t sz = (aiml::rt::file_seek(f, 0, SEEK_END) == 0) ? aiml::rt::file_tell(f) : -1;
-                if (sz > 0 && aiml::rt::file_seek(f, 0, SEEK_SET) == 0) {
+                bool rewound = false;
+                if (sz > 0) { rewound = aiml::rt::file_seek(f, 0, SEEK_SET) == 0; }
+                if (rewound) {
                     file_body.resize(static_cast<size_t>(sz));
                     file_body.resize(aiml::rt::file_read(&file_body[0], 1, static_cast<size_t>(sz), f));
                 }
@@ -1521,9 +1539,9 @@ static void send_response(AimlHttpResponse* resp) {
         size_t      body_size = body_ptr != nullptr ? aiml::rt::str_length(body_ptr) : 0;
         if (!file_body.empty()) { body_size = file_body.size(); }
 
-        char cl[32]{};
-        aiml::rt::text_write(cl, sizeof(cl), "%zu", body_size);
-        aiml_http_map_put(resp->headers, "content-length", cl);
+        std::array<char, 32> cl{};
+        aiml::rt::text_write(cl.data(), sizeof(cl), "%zu", body_size);
+        aiml_http_map_put(resp->headers, "content-length", cl.data());
         // The server closes every connection after one response (no keep-alive);
         // say so, or HTTP/1.1 clients (Go's net/http) send the next request on
         // this connection and read EOF instead of a response.
@@ -1584,8 +1602,8 @@ extern "C" void aiml_http_resp_set_body_file(void* resp_ptr, const char* file_pa
 // One chunk of a chunked response: size line, data, CRLF; stops at the first failed send.
 namespace {
 static void send_chunk(const AimlHttpResponse* r, const char* data, size_t len) {
-    char sz[16]{}; aiml::rt::text_write(sz, sizeof(sz), "%zx\r\n", len);
-    if (!(send_all_fd(r->conn_fd, r->ssl, sz, static_cast<int>(aiml::rt::str_length(sz))) < 0)) {
+    std::array<char, 16> sz{}; aiml::rt::text_write(sz.data(), sizeof(sz), "%zx\r\n", len);
+    if (!(send_all_fd(r->conn_fd, r->ssl, sz.data(), static_cast<int>(aiml::rt::str_length(sz.data()))) < 0)) {
         if (!(send_all_fd(r->conn_fd, r->ssl, data, static_cast<int>(len)) < 0)) {
             static_cast<void>(send_all_fd(r->conn_fd, r->ssl, "\r\n", 2));
         }
@@ -1812,7 +1830,9 @@ static std::string resolve_under(const std::string& root,
     if (!candidate.empty() && candidate.back() != '/') { candidate += '/'; }
     candidate += rel_path;
     // Directory request → append index file
-    if (rel_path.empty() || (rel_path.back() == '/') || is_directory(candidate)) {
+    bool directory_request = rel_path.empty() || (rel_path.back() == '/');
+    if (!directory_request) { directory_request = is_directory(candidate); }
+    if (directory_request) {
         if (!candidate.empty() && candidate.back() != '/') { candidate += '/'; }
         candidate += index_file;
     }
@@ -1890,28 +1910,28 @@ static void serve_file(AimlHttpResponse* resp,
     // file.  The WASM client caches the big bundle in IndexedDB keyed by this ETag;
     // browsers also use it for If-None-Match / If-Modified-Since revalidation.
     {
-        char etag[80]{};
-        aiml::rt::text_write(etag, sizeof(etag), "\"%llx-%llx\"",
+        std::array<char, 80> etag{};
+        aiml::rt::text_write(etag.data(), sizeof(etag), "\"%llx-%llx\"",
                  static_cast<unsigned long long>(st.st_size),
                  static_cast<unsigned long long>(st.st_mtime));
-        aiml_http_map_put(resp->headers, "etag", etag);
+        aiml_http_map_put(resp->headers, "etag", etag.data());
         // F32-2-66: a matching If-None-Match (the tag itself, one of a comma
         // list, a weak W/ form of it, or `*`) gets 304 with no body.
-        if (resp->req_inm != nullptr && etag_matches(resp->req_inm, etag)) {
+        if (resp->req_inm != nullptr && etag_matches(resp->req_inm, etag.data())) {
             not_modified = true;
         }
-        char lm[48]{}; struct tm gmt;
+        std::array<char, 48> lm{}; struct tm gmt;
         const time_t mt = static_cast<time_t>(st.st_mtime);
         if (gmtime_r(&mt, &gmt) != nullptr) {
-            static_cast<void>(strftime(lm, sizeof(lm), "%a, %d %b %Y %H:%M:%S GMT", &gmt));
-            aiml_http_map_put(resp->headers, "last-modified", lm);
+            static_cast<void>(strftime(lm.data(), sizeof(lm), "%a, %d %b %Y %H:%M:%S GMT", &gmt));
+            aiml_http_map_put(resp->headers, "last-modified", lm.data());
         }
     }
     if (route.fs_cache_max_age > 0) {
-        char cache_val[64]{};
-        aiml::rt::text_write(cache_val, sizeof(cache_val),
+        std::array<char, 64> cache_val{};
+        aiml::rt::text_write(cache_val.data(), sizeof(cache_val),
                  "max-age=%d", route.fs_cache_max_age);
-        aiml_http_map_put(resp->headers, "cache-control", cache_val);
+        aiml_http_map_put(resp->headers, "cache-control", cache_val.data());
     } else {
         // No explicit max-age → force ETag revalidation on every request rather
         // than letting the browser heuristically reuse a stale copy.  Without this,
@@ -1962,24 +1982,24 @@ static void serve_file(AimlHttpResponse* resp,
     resp->resp_sent = 1;
     const int32_t fd = resp->conn_fd;
     void* const ssl = resp->ssl;
-    char cl_buf[32]{};
+    std::array<char, 32> cl_buf{};
 
     if (unsatisfiable) {
         resp->status = 416;
-        char cr[64]{}; aiml::rt::text_write(cr, sizeof(cr), "bytes */%zu", total);
-        aiml_http_map_put(resp->headers, "content-range", cr);
+        std::array<char, 64> cr{}; aiml::rt::text_write(cr.data(), sizeof(cr), "bytes */%zu", total);
+        aiml_http_map_put(resp->headers, "content-range", cr.data());
         aiml_http_map_put(resp->headers, "content-length", "0");
     } else {
         resp->status = is_range ? 206 : 200;
         if (is_range) {
-            char cr[96]{};
-            aiml::rt::text_write(cr, sizeof(cr), "bytes %zu-%zu/%zu",
+            std::array<char, 96> cr{};
+            aiml::rt::text_write(cr.data(), sizeof(cr), "bytes %zu-%zu/%zu",
                      range_start, range_end, total);
-            aiml_http_map_put(resp->headers, "content-range", cr);
+            aiml_http_map_put(resp->headers, "content-range", cr.data());
         }
         const size_t body_len = is_range ? (range_end - range_start + 1) : total;
-        aiml::rt::text_write(cl_buf, sizeof(cl_buf), "%zu", body_len);
-        aiml_http_map_put(resp->headers, "content-length", cl_buf);
+        aiml::rt::text_write(cl_buf.data(), sizeof(cl_buf), "%zu", body_len);
+        aiml_http_map_put(resp->headers, "content-length", cl_buf.data());
     }
 
     // Build + send the status line + headers.
@@ -2004,15 +2024,16 @@ static void serve_file(AimlHttpResponse* resp,
     const size_t body_len = is_range ? (range_end - range_start + 1) : total;
     if (body_len > 0) {
         if (ssl != nullptr) {
-            char buf[64 * 1024]{};
+            std::array<char, 64 * 1024> buf{};
             // A failed seek would send the wrong bytes: send nothing, the client sees a short body.
-            const bool at_offset = (body_off == 0) || (::lseek(ffd, static_cast<off_t>(body_off), SEEK_SET) >= 0);
+            bool at_offset = true;
+            if (body_off != 0) { at_offset = ::lseek(ffd, static_cast<off_t>(body_off), SEEK_SET) >= 0; }
             size_t remaining = at_offset ? body_len : 0;
             while (remaining > 0) {
-                const ssize_t r = ::read(ffd, buf,
+                const ssize_t r = ::read(ffd, buf.data(),
                     remaining < sizeof(buf) ? remaining : sizeof(buf));
                 if (r <= 0) { if (r < 0 && aiml::rt::last_error() == EINTR) { continue; } break; }
-                if (send_all_fd(fd, ssl, buf, static_cast<int>(r)) < 0) { break; }
+                if (send_all_fd(fd, ssl, buf.data(), static_cast<int>(r)) < 0) { break; }
                 remaining -= static_cast<size_t>(r);
             }
         } else {
@@ -2120,7 +2141,9 @@ static bool tls_accept_deadline(SSL* ssl, int32_t fd, int32_t timeout_ms) {
         const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(
             end - std::chrono::steady_clock::now()).count();
         struct pollfd pfd = { fd, ev, 0 };
-        if (rem <= 0 || ::poll(&pfd, 1, static_cast<int>(rem)) <= 0) { break; }
+        bool expired = rem <= 0;
+        if (!expired) { expired = ::poll(&pfd, 1, static_cast<int>(rem)) <= 0; }
+        if (expired) { break; }
     }
     static_cast<void>(fcntl(fd, F_SETFL, fl));
     return ok;
@@ -2144,7 +2167,10 @@ static void* handle_connection(void* arg) {
     // TLS handshake here, not on the accept loop: a silent client only stalls its own thread.
     if (srv->ssl_ctx != nullptr) {
         ssl = SSL_new(srv->ssl_ctx);
-        if ((ssl == nullptr) || (SSL_set_fd(ssl, fd) != 1) || !tls_accept_deadline(ssl, fd, to_secs * 1000)) {
+        bool accepted = ssl != nullptr;
+        if (accepted) { accepted = SSL_set_fd(ssl, fd) == 1; }
+        if (accepted) { accepted = tls_accept_deadline(ssl, fd, to_secs * 1000); }
+        if (!accepted) {
             SSL_free(ssl); static_cast<void>(::close(fd));
             return nullptr;
         }
@@ -2160,7 +2186,9 @@ static void* handle_connection(void* arg) {
     // The client certificate, only when the handshake verified it against the
     // server's client CA (spec/32_2 §3.11).  Without a client CA configured
     // OpenSSL does not ask for one, so there is nothing here.
-    if (ssl != nullptr && SSL_get_verify_result(ssl) == X509_V_OK) {
+    bool peer_verified = false;
+    if (ssl != nullptr) { peer_verified = SSL_get_verify_result(ssl) == X509_V_OK; }
+    if (peer_verified) {
         X509* const pc = SSL_get1_peer_certificate(ssl);
         if (pc != nullptr) {
             req->peer_cert_pem = aiml_x509_pem_of(pc);
@@ -2292,8 +2320,8 @@ static void* handle_connection(void* arg) {
     {
         struct timeval tv = {1, 0};
         static_cast<void>(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)));
-        char drain[256]{};
-        while (::recv(fd, drain, sizeof(drain), 0) > 0) { /* discard */ }
+        std::array<char, 256> drain{};
+        while (::recv(fd, drain.data(), sizeof(drain), 0) > 0) { /* discard */ }
     }
     static_cast<void>(::close(fd));
 
@@ -2309,38 +2337,38 @@ static void* handle_connection(void* arg) {
 // Minimal one-shot status line for connections rejected before dispatch (plain
 // HTTP only — on a TLS listener the client speaks TLS first, so we just close).
 static void send_raw_status(int32_t fd, int32_t code, const char* reason) {
-    char buf[160]{};
-    const int32_t n = aiml::rt::text_format(buf, sizeof(buf),
+    std::array<char, 160> buf{};
+    const int32_t n = aiml::rt::text_format(buf.data(), sizeof(buf),
         "HTTP/1.1 %d %s\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", code, reason);
     // Best effort: the connection is closed right after, a lost status line changes nothing.
-    if (n > 0) { static_cast<void>(::send(fd, buf, static_cast<size_t>(n), MSG_NOSIGNAL)); }
+    if (n > 0) { static_cast<void>(::send(fd, buf.data(), static_cast<size_t>(n), MSG_NOSIGNAL)); }
 }
 
 /* Peer address → string, any family.  A dual-stack listener (spec/32_4 §1.1)
  * delivers IPv4 peers V4-MAPPED (::ffff:a.b.c.d); unwrap those so a rate-limit
  * key or client_ip() reads the same whichever stack the client arrived on. */
 static std::string http_render_peer_ip(const struct sockaddr* sa) {
-    char buf[INET6_ADDRSTRLEN] = {0};
+    std::array<char, INET6_ADDRSTRLEN> buf = {0};
     std::string ret_val{};
     if (sa == nullptr) {
         ret_val = std::string();
     } else {
         if (sa->sa_family == AF_INET) {
             const auto* const a4 = reinterpret_cast<const struct sockaddr_in*>(sa);
-            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf, sizeof(buf)));
+            static_cast<void>(inet_ntop(AF_INET, &a4->sin_addr, buf.data(), sizeof(buf)));
         } else if (sa->sa_family == AF_INET6) {
             const auto* const a6 = reinterpret_cast<const struct sockaddr_in6*>(sa);
             if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
                 struct in_addr v4{};
                 aiml::rt::mem_copy(&v4, &reinterpret_cast<const uint8_t*>(&a6->sin6_addr)[12], 4);
-                static_cast<void>(inet_ntop(AF_INET, &v4, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET, &v4, buf.data(), sizeof(buf)));
             } else {
-                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof(buf)));
+                static_cast<void>(inet_ntop(AF_INET6, &a6->sin6_addr, buf.data(), sizeof(buf)));
             }
         } else {
             // No other case.
         }
-        ret_val = std::string(buf);
+        ret_val = std::string(buf.data());
     }
     return ret_val;
 }
@@ -2433,8 +2461,9 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
             a6.sin6_family = AF_INET6;
             a6.sin6_addr   = in6addr_any;
             a6.sin6_port   = htons(static_cast<uint16_t>(port));
-            if (::bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) < 0 ||
-                ::listen(fd, 128) < 0) { static_cast<void>(::close(fd)); fd = -1; }
+            bool listening = ::bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) >= 0;
+            if (listening) { listening = ::listen(fd, 128) >= 0; }
+            if (!listening) { static_cast<void>(::close(fd)); fd = -1; }
         }
     }
     if (fd < 0) {
@@ -2450,7 +2479,9 @@ extern "C" void* aiml_http_server(const char* host, int32_t port) {
             if (cand < 0) { continue; }
             int32_t yes = 1;
             static_cast<void>(setsockopt(cand, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)));
-            if (::bind(cand, ai->ai_addr, ai->ai_addrlen) == 0 && ::listen(cand, 128) == 0) { fd = cand; }
+            bool listening = ::bind(cand, ai->ai_addr, ai->ai_addrlen) == 0;
+            if (listening) { listening = ::listen(cand, 128) == 0; }
+            if (listening) { fd = cand; }
             else { static_cast<void>(::close(cand)); }
         }
         freeaddrinfo(res);
@@ -2476,8 +2507,9 @@ extern "C" void* aiml_http_server_tls(const char* host, int32_t port,
     // Hardened server defaults shared with the WSS server (see tls_runtime.cpp):
     // min TLS 1.2, no SSLv2/3/TLS1.0/1.1, no compression, server cipher preference.
     aiml_tls_harden_server_ctx(ctx);
-    if (SSL_CTX_use_certificate_chain_file(ctx, cert_path) <= 0 ||
-        SSL_CTX_use_PrivateKey_file(ctx, key_path, SSL_FILETYPE_PEM) <= 0) {
+    bool loaded = SSL_CTX_use_certificate_chain_file(ctx, cert_path) > 0;
+    if (loaded) { loaded = SSL_CTX_use_PrivateKey_file(ctx, key_path, SSL_FILETYPE_PEM) > 0; }
+    if (!loaded) {
         SSL_CTX_free(ctx); delete srv; return nullptr;
     }
     srv->ssl_ctx = ctx;

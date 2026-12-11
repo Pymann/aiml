@@ -26,12 +26,13 @@
 // thread-local guard (those go through global new/malloc, never aiml_str_alloc, but the guard also
 // covers backtrace()'s first-call internal allocation).
 
+#include <array>
 #include "mem_diff_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include <cstdlib>
 #include <cstdio>
 #include <cstdint>
-#include <cstring>
+#include <cstddef>
 #include <ctime>
 #include <mutex>
 #include <unordered_map>
@@ -57,7 +58,7 @@ constexpr int32_t kCaptureFrames = 28;   // frames grabbed per allocation (deep 
 
 struct LiveBlock { size_t size; uint64_t site; };
 struct Site {
-    void*  frames[kCaptureFrames];
+    std::array<void*, kCaptureFrames> frames;
     int32_t    n_frames = 0;
 #ifdef __EMSCRIPTEN__
     char   stack_text[1024] = {0};   // WASM has no backtrace() → a textual callstack per site instead
@@ -272,7 +273,7 @@ extern "C" long long aiml_memdiff_dump(void) {
                  delta, s.live_bytes, s.live_count, s.total_count);
         txt += line;
 #ifndef __EMSCRIPTEN__
-        char** const syms = backtrace_symbols(const_cast<void* const*>(s.frames), s.n_frames);
+        char** const syms = backtrace_symbols(const_cast<void* const*>(s.frames.data()), s.n_frames);
         if (syms != nullptr) {
             for (int32_t i = 0; i < s.n_frames && i < kPrintFrames; ++i) {
                 txt += "        "; txt += syms[i]; txt += "\n";
