@@ -10,6 +10,7 @@
  */
 
 #define CGLTF_IMPLEMENTATION
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
@@ -171,8 +172,8 @@ static AimlGltfBuffer* accessor_to_u16_buf(const cgltf_accessor* acc) {
 
         for (cgltf_size i = 0; i < acc->count; ++i) {
             /* Read as uint (cgltf normalises) then truncate to u16 */
-            uint32_t tmp[4] = {};
-            if (!cgltf_accessor_read_uint(acc, i, tmp, static_cast<cgltf_size>(num_comp))) { aiml::rt::mem_fill(tmp, 0, sizeof(tmp)); }
+            std::array<uint32_t, 4> tmp = {};
+            if (!cgltf_accessor_read_uint(acc, i, tmp.data(), static_cast<cgltf_size>(num_comp))) { aiml::rt::mem_fill(tmp.data(), 0, sizeof(tmp)); }
             for (int32_t c = 0; c < num_comp; ++c) {
                 dst[i * num_comp + c] = static_cast<uint16_t>(tmp[c]);
             }

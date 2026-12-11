@@ -5,6 +5,7 @@
 // All values are read ONCE per process and cached (spec: deterministic
 // within a process, category 2 = callable from any thread).  A
 // quota does NOT shrink the affinity mask — that is why it is a value of its own.
+#include <array>
 #include "cpu_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include <thread>
@@ -44,19 +45,19 @@ int32_t read_physical(int32_t logical) {
     std::set<std::pair<long, long>> cores;
     for (int32_t cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (have_mask && !CPU_ISSET(cpu, &set)) { continue; }
-        char path[160]{};
+        std::array<char, 160> path{};
         intptr_t pkg = 0;
         intptr_t core = -1;
-        aiml::rt::text_write(path, sizeof(path),
+        aiml::rt::text_write(path.data(), sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
-        FILE* f = aiml::rt::file_open(path, "r");
+        FILE* f = aiml::rt::file_open(path.data(), "r");
         if (f == nullptr) { continue; }                      // CPU does not exist (or no sysfs)
         if (aiml::rt::file_scan(f, "%ld", &core) != 1) { core = -1; }
         static_cast<void>(aiml::rt::file_close(f));
         if (core < 0) { continue; }
-        aiml::rt::text_write(path, sizeof(path),
+        aiml::rt::text_write(path.data(), sizeof(path),
                  "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
-        f = aiml::rt::file_open(path, "r");
+        f = aiml::rt::file_open(path.data(), "r");
         if (f != nullptr) {
             if (aiml::rt::file_scan(f, "%ld", &pkg) != 1) { pkg = 0; }
             static_cast<void>(aiml::rt::file_close(f));
@@ -77,12 +78,12 @@ int32_t read_physical(int32_t logical) {
 int32_t read_quota(int32_t logical) {
 #ifdef __linux__
     if (FILE* const f = aiml::rt::file_open("/sys/fs/cgroup/cpu.max", "r"); f != nullptr) {
-        char quota[64] = {0};
+        std::array<char, 64> quota = {0};
         intptr_t period = 0;
-        const int32_t got = aiml::rt::file_scan(f, "%63s %ld", quota, &period);
+        const int32_t got = aiml::rt::file_scan(f, "%63s %ld", quota.data(), &period);
         static_cast<void>(aiml::rt::file_close(f));
-        if (got == 2 && period > 0 && aiml::rt::str_compare(quota, "max") != 0) {
-            const intptr_t q = aiml::rt::text_to_long(quota, nullptr, 10);
+        if (got == 2 && period > 0 && aiml::rt::str_compare(quota.data(), "max") != 0) {
+            const intptr_t q = aiml::rt::text_to_long(quota.data(), nullptr, 10);
             if (q > 0) {
                 const intptr_t threads = q / period;     // round down, but never below 1
                 const int32_t n = at_least_one(threads);

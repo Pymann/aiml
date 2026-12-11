@@ -1,5 +1,6 @@
 /* ── log_runtime.cpp — Spec 46: leveled logging ──────────────────────────── */
 
+#include <array>
 #include "log_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 
@@ -68,9 +69,9 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
     /* Timestamp */
     const time_t now = time(nullptr);
     struct tm tm_buf{};
-    char ts[20]{};
+    std::array<char, 20> ts{};
     if (localtime_r(&now, &tm_buf) != nullptr) {
-        static_cast<void>(strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf));
+        static_cast<void>(strftime(ts.data(), sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf));
     }
 
     const char* const tag = level_tag(lvl);
@@ -80,14 +81,14 @@ static void emit(int32_t lvl, const char* msg, const char* loc) {
     /* stderr — with optional color */
     if (stderr_is_tty()) {
         const char* const c = level_color(lvl);
-        aiml::rt::err_print("%s %s[%-10s]\x1b" "[0m %s  (%s)\n", ts, c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
+        aiml::rt::err_print("%s %s[%-10s]\x1b" "[0m %s  (%s)\n", ts.data(), c, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     } else {
-        aiml::rt::err_print("%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
+        aiml::rt::err_print("%s [%-10s] %s  (%s)\n", ts.data(), tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?");
     }
 
     /* file mirror — never colored */
     if (g_log_file != nullptr) {
-        static_cast<void>(aiml::rt::file_print(g_log_file, "%s [%-10s] %s  (%s)\n", ts, tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?"));
+        static_cast<void>(aiml::rt::file_print(g_log_file, "%s [%-10s] %s  (%s)\n", ts.data(), tag, msg != nullptr ? msg : "", loc != nullptr ? loc : "?"));
         static_cast<void>(aiml::rt::file_flush(g_log_file));
     }
 }
@@ -153,7 +154,7 @@ struct TraceEvent {
 constexpr int32_t TRACE_RING = 1024;
 
 std::mutex               g_trace_mutex;
-TraceEvent               g_trace_ring[TRACE_RING];
+std::array<TraceEvent, TRACE_RING> g_trace_ring;
 uintptr_t            g_trace_next = 0;     /* write cursor (mod TRACE_RING) */
 std::atomic<unsigned long> g_trace_seq{0};
 

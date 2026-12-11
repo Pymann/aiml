@@ -6,6 +6,7 @@
  * stb_image is provided by gltf_runtime.cpp (no STB_IMAGE_IMPLEMENTATION here)
  */
 
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "gl_runtime.h"
@@ -237,9 +238,9 @@ static GLuint compile_stage(GLenum type, const char* src) {
     GLint ok = 0;
     glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
-        char log[1024]{}; GLsizei len = 0;
-        glGetShaderInfoLog(sh, sizeof(log), &len, log);
-        aiml::rt::err_print("[aiml_gl] shader compile error: %.*s\n", static_cast<int>(len), log);
+        std::array<char, 1024> log{}; GLsizei len = 0;
+        glGetShaderInfoLog(sh, sizeof(log), &len, log.data());
+        aiml::rt::err_print("[aiml_gl] shader compile error: %.*s\n", static_cast<int>(len), log.data());
         glDeleteShader(sh);
         return 0;
     }
@@ -560,9 +561,9 @@ void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src) {
         GLint ok = 0;
         glGetProgramiv(prog, GL_LINK_STATUS, &ok);
         if (ok == 0) {
-            char log[1024]{}; GLsizei len = 0;
-            glGetProgramInfoLog(prog, sizeof(log), &len, log);
-            aiml::rt::err_print("[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log);
+            std::array<char, 1024> log{}; GLsizei len = 0;
+            glGetProgramInfoLog(prog, sizeof(log), &len, log.data());
+            aiml::rt::err_print("[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log.data());
             glDeleteProgram(prog);
             ret_val = nullptr;
         } else {
@@ -1611,8 +1612,8 @@ static void read_target_size(int32_t* w, int32_t* h) {
         return;
     }
 #endif
-    GLint vp[4] = {0, 0, 0, 0};
-    glGetIntegerv(GL_VIEWPORT, vp);
+    std::array<GLint, 4> vp = {0, 0, 0, 0};
+    glGetIntegerv(GL_VIEWPORT, vp.data());
     *w = vp[0] + vp[2]; *h = vp[1] + vp[3];
 }
 }  // namespace

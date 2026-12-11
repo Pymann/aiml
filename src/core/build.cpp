@@ -251,9 +251,9 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     posix_spawn_file_actions_t fa;
     if (posix_spawn_file_actions_init(&fa) != 0) { return 127; }
     int32_t setup = 0;   // the first failed file action; posix_spawn then is not called
-    int32_t fds[2] = {-1, -1};
+    std::array<int32_t, 2> fds = {-1, -1};
     if (out != nullptr) {
-        if (pipe(fds) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
+        if (pipe(fds.data()) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
         setup |= posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
         setup |= posix_spawn_file_actions_addclose(&fa, fds[0]);
         setup |= posix_spawn_file_actions_addclose(&fa, fds[1]);
@@ -277,9 +277,9 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
         return 127;
     }
     if (out != nullptr) {
-        char buf[4096]{};
+        std::array<char, 4096> buf{};
         ssize_t n{};
-        for (n = read(fds[0], buf, sizeof buf); n > 0; n = read(fds[0], buf, sizeof buf)) { out->append(buf, static_cast<size_t>(n)); }
+        for (n = read(fds[0], buf.data(), sizeof buf); n > 0; n = read(fds[0], buf.data(), sizeof buf)) { out->append(buf.data(), static_cast<size_t>(n)); }
         static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;

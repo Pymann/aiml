@@ -394,9 +394,9 @@ bool capture_outputs(const std::vector<std::string>& patterns, const std::string
         }
         struct stat sb {};
         const uint32_t mode = ::stat(src.c_str(), &sb) == 0 ? (sb.st_mode & 0xFFF) : (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-        char modeTxt[8]{};
-        aiml::rt::text_write(modeTxt, sizeof modeTxt, "%o", mode);
-        manifest += sum + "\t" + modeTxt + "\t" + rel + "\n";
+        std::array<char, 8> modeTxt{};
+        aiml::rt::text_write(modeTxt.data(), sizeof modeTxt, "%o", mode);
+        manifest += sum + "\t" + modeTxt.data() + "\t" + rel + "\n";
     }
     return true;
 }

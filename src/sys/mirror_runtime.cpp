@@ -13,6 +13,7 @@
  *   RPC payload:    [method_len:u8][method:N bytes][arg:i32 le]
  */
 
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "mirror_runtime.h"
@@ -108,19 +109,19 @@ static int32_t g_aiml_debug = (getenv("AIML_DEBUG") != nullptr) ? 1 : 0;
 #ifndef __EMSCRIPTEN__
 namespace {
 static void aiml_crash_handler(int sig, siginfo_t* info, void*) {
-    char msg[256]{};
-    int32_t n = aiml::rt::text_format(msg, sizeof(msg),
+    std::array<char, 256> msg{};
+    int32_t n = aiml::rt::text_format(msg.data(), sizeof(msg),
         "\n=== AIML CRASH (signal %d at addr=%p tid=%ld) ===\n",
         sig, info != nullptr ? info->si_addr : nullptr, static_cast<long>(syscall(SYS_gettid)));
-    (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
-    void* bt[64]{};
-    int32_t cnt = backtrace(bt, 64);
-    n = aiml::rt::text_format(msg, sizeof(msg), "backtrace: %d frames\n", cnt);
-    (void)write(STDERR_FILENO, msg, static_cast<size_t>(n));
+    (void)write(STDERR_FILENO, msg.data(), static_cast<size_t>(n));
+    std::array<void*, 64> bt{};
+    int32_t cnt = backtrace(bt.data(), 64);
+    n = aiml::rt::text_format(msg.data(), sizeof(msg), "backtrace: %d frames\n", cnt);
+    (void)write(STDERR_FILENO, msg.data(), static_cast<size_t>(n));
     /* Flush stderr BEFORE backtrace_symbols_fd, so we get at least frame count
      * even if symbol resolution itself faults. */
     static_cast<void>(fsync(STDERR_FILENO));
-    backtrace_symbols_fd(bt, cnt, STDERR_FILENO);
+    backtrace_symbols_fd(bt.data(), cnt, STDERR_FILENO);
     static_cast<void>(fsync(STDERR_FILENO));
     /* AIML_MODEL_TRACE: dump the whole model-lifetime ring so the alloc/free/UAF
      * history leading to this fault is visible (no-op when tracing is off). Not
@@ -558,19 +559,19 @@ static void broadcast_pkt(AimlMirrorSession* s, const uint8_t* pkt, size_t pkt_l
 }
 
 static void send_register_pkt(AimlMirrorPeer* peer, int32_t net_id, int32_t obj_size) {
-    uint8_t pkt[14]{};
-    write_u32_le(pkt, static_cast<uint32_t>(net_id));
+    std::array<uint8_t, 14> pkt{};
+    write_u32_le(pkt.data(), static_cast<uint32_t>(net_id));
     pkt[4] = PKT_REGISTER; pkt[5] = 0;
     write_i32_le(&pkt[6], net_id);
     write_i32_le(&pkt[10], obj_size);
-    mirror_send(peer, pkt, 14);
+    mirror_send(peer, pkt.data(), 14);
 }
 
 static void send_unregister_pkt(AimlMirrorSession* s, int32_t net_id, const AimlMirrorPeer* exclude) {
-    uint8_t pkt[6]{};
-    write_u32_le(pkt, static_cast<uint32_t>(net_id));
+    std::array<uint8_t, 6> pkt{};
+    write_u32_le(pkt.data(), static_cast<uint32_t>(net_id));
     pkt[4] = PKT_UNREGISTER; pkt[5] = 0;
-    broadcast_pkt(s, pkt, 6, exclude);
+    broadcast_pkt(s, pkt.data(), 6, exclude);
 }
 }  // namespace
 
@@ -912,8 +913,8 @@ static std::string mirror_peer_ip(const struct sockaddr* sa) {
 }  // namespace
 
 static void mirror_send_hello(AimlMirrorPeer* peer) {
-    uint8_t pkt[6] = {0, 0, 0, 0, PKT_HELLO, AIML_RPC_VERSION};
-    mirror_send(peer, pkt, 6);
+    std::array<uint8_t, 6> pkt = {0, 0, 0, 0, PKT_HELLO, AIML_RPC_VERSION};
+    mirror_send(peer, pkt.data(), 6);
 }
 
 namespace {
@@ -1031,9 +1032,9 @@ static void mirror_recv_from_peers(AimlMirrorSession* s) {
                 if (n == 0) { mirror_mark_dead(peer, "peer closed"); closed = true; break; }
                 if (aiml::rt::last_error() == EINTR) { continue; }             /* signal, not loss */
                 if (aiml::rt::last_error() != EAGAIN && aiml::rt::last_error() != EWOULDBLOCK) {
-                    char why[96]{};
-                    aiml::rt::text_write(why, sizeof(why), "recv failed: %s", aiml::rt::error_text(aiml::rt::last_error()));
-                    mirror_mark_dead(peer, why);          /* only the message, printed immediately */
+                    std::array<char, 96> why{};
+                    aiml::rt::text_write(why.data(), sizeof(why), "recv failed: %s", aiml::rt::error_text(aiml::rt::last_error()));
+                    mirror_mark_dead(peer, why.data());          /* only the message, printed immediately */
                     closed = true;
                 }
                 break;

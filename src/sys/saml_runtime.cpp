@@ -19,6 +19,7 @@
 //     C14N without comments; digests and signatures to SHA-256/384/512 (RSA,
 //     ECDSA).  SHA-1 and XSLT are rejected.
 //   * Encrypted assertions are not supported and rejected explicitly.
+#include <array>
 #include "string_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -257,10 +258,10 @@ long long parse_time(const std::string& s) {
 }
 
 std::string b64_decode_lenient(const char* in) {
-    static int8_t rev[256];
+    static std::array<int8_t, 256> rev;
     static std::once_flag once;
     std::call_once(once, [] {
-        aiml::rt::mem_fill(rev, -1, sizeof(rev));
+        aiml::rt::mem_fill(rev.data(), -1, sizeof(rev));
         const char* a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         for (int32_t i = 0; i < 64; ++i) { rev[static_cast<unsigned char>(a[i])] = static_cast<int8_t>(i); }
     });
@@ -322,8 +323,8 @@ std::string xml_escape(const char* s) {
 }
 
 std::string random_id() {
-    unsigned char raw[20]{};
-    if (RAND_bytes(raw, sizeof(raw)) != 1) {
+    std::array<unsigned char, 20> raw{};
+    if (RAND_bytes(raw.data(), sizeof(raw)) != 1) {
         std::random_device rd;
         for (auto& b : raw) { b = static_cast<unsigned char>(rd() & 0xFFU); }
     }
@@ -336,11 +337,11 @@ std::string random_id() {
 std::string now_iso() {
     const time_t t = time(nullptr);
     struct tm g{};
-    char buf[32]{};
+    std::array<char, 32> buf{};
     if (gmtime_r(&t, &g) != nullptr) {
-        static_cast<void>(strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
+        static_cast<void>(strftime(buf.data(), sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g));
     }
-    return buf;
+    return buf.data();
 }
 
 // Verifies the <ds:Signature> that is a DIRECT child of `signed_el`.

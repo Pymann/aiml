@@ -196,9 +196,9 @@ fs::path cacheRoot() {
 // (F68-53).  Returns the exit code, 127 when the program was not found.
 int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
             const std::vector<std::string>& envAdd, std::string* out) {
-    int32_t fds[2] = {-1, -1};
+    std::array<int32_t, 2> fds = {-1, -1};
     if (out != nullptr) {
-        if (pipe(fds) != 0) { return -1; }
+        if (pipe(fds.data()) != 0) { return -1; }
     }
     const pid_t pid = fork();
     if (pid < 0) {
@@ -226,9 +226,9 @@ int32_t runProg(const std::vector<std::string>& args, const fs::path& cwd,
     }
     if (out != nullptr) {
         static_cast<void>(close(fds[1]));
-        char buf[4096]{};
+        std::array<char, 4096> buf{};
         ssize_t n{};
-        for (n = read(fds[0], buf, sizeof buf); n > 0; n = read(fds[0], buf, sizeof buf)) { out->append(buf, static_cast<size_t>(n)); }
+        for (n = read(fds[0], buf.data(), sizeof buf); n > 0; n = read(fds[0], buf.data(), sizeof buf)) { out->append(buf.data(), static_cast<size_t>(n)); }
         static_cast<void>(close(fds[0]));
     }
     int32_t status = 0;
@@ -1952,8 +1952,8 @@ void tarOctal(char* field, size_t width, uint64_t value) {
 bool tarWrite(std::ofstream& out, const char* data, size_t len) {
     out.write(data, static_cast<std::streamsize>(len));
     const size_t pad = (512 - len % 512) % 512;
-    static const char zeros[512] = {0};
-    if (pad != 0) { out.write(zeros, static_cast<std::streamsize>(pad)); }
+    static const std::array<char, 512> zeros = {0};
+    if (pad != 0) { out.write(zeros.data(), static_cast<std::streamsize>(pad)); }
     return static_cast<bool>(out);
 }
 
@@ -1973,9 +1973,9 @@ void tarHeader(char* h, const std::string& name, char type, uint32_t mode, uint6
     std::memset(&h[148], ' ', 8);
     uint32_t sum = 0;
     for (int32_t i = 0; i < 512; ++i) { sum += static_cast<unsigned char>(h[i]); }
-    char chk[8]{};
-    aiml::rt::text_write(chk, sizeof chk, "%06o", sum);
-    aiml::rt::mem_copy(&h[148], chk, 7);
+    std::array<char, 8> chk{};
+    aiml::rt::text_write(chk.data(), sizeof chk, "%06o", sum);
+    aiml::rt::mem_copy(&h[148], chk.data(), 7);
     h[155] = ' ';
 }
 
@@ -1997,7 +1997,7 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
     std::ofstream out(tarFile, std::ios::binary | std::ios::trunc);
     if (!out) { err = "cannot write " + tarFile.string(); return false; }
     const int64_t mtime = fixedMtime();
-    char h[512]{};
+    std::array<char, 512> h{};
     for (const LayerEntry& e : entries) {
         struct stat st;
         if (lstat(e.src.c_str(), &st) != 0) { err = "cannot stat " + e.src.string(); return false; }
@@ -2018,12 +2018,12 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
         if (link.size() > 100) { pax += paxRecord("linkpath", link); }
         if (size > 0x1FFFFFFFFULL) { pax += paxRecord("size", std::to_string(size)); }
         if (!pax.empty()) {
-            tarHeader(h, "PaxHeaders/entry", 'x', (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH), pax.size(), mtime, "");
-            out.write(h, 512);
+            tarHeader(h.data(), "PaxHeaders/entry", 'x', (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH), pax.size(), mtime, "");
+            out.write(h.data(), 512);
             if (!tarWrite(out, pax.data(), pax.size())) { err = "cannot write the archive"; return false; }
         }
-        tarHeader(h, name, type, static_cast<uint32_t>(st.st_mode & 0xFFF), size, mtime, link);
-        out.write(h, 512);
+        tarHeader(h.data(), name, type, static_cast<uint32_t>(st.st_mode & 0xFFF), size, mtime, link);
+        out.write(h.data(), 512);
         if (type == '0') {
             std::ifstream in(e.src, std::ios::binary);
             if (!in) { err = "cannot read " + e.src.string(); return false; }
@@ -2037,13 +2037,13 @@ bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, s
                 left -= want;
             }
             const size_t pad = (512 - size % 512) % 512;
-            static const char zeros[512] = {0};
-            if (pad != 0) { out.write(zeros, static_cast<std::streamsize>(pad)); }
+            static const std::array<char, 512> zeros = {0};
+            if (pad != 0) { out.write(zeros.data(), static_cast<std::streamsize>(pad)); }
         }
     }
-    std::memset(h, 0, 512);
-    out.write(h, 512);
-    out.write(h, 512);
+    std::memset(h.data(), 0, 512);
+    out.write(h.data(), 512);
+    out.write(h.data(), 512);
     out.close();
     if (!out) { err = "cannot write " + tarFile.string(); return false; }
     return true;
@@ -2085,8 +2085,8 @@ bool gzipFile(const fs::path& src, const fs::path& dst, std::string& err) {
 
 bool isElf(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
-    char magic[4] = {0};
-    in.read(magic, 4);
+    std::array<char, 4> magic = {0};
+    in.read(magic.data(), 4);
     return in.gcount() == 4 && magic[0] == 0x7f && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F';
 }
 

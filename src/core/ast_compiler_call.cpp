@@ -5323,9 +5323,9 @@ static void warnIfIncomplete(CompilerContext& ctx, AIML::AST::CallExpr* call,
 static std::string fnv1a_hex(const std::string& s) {
     uint32_t h = 2166136261U;
     for (unsigned char c : s) { h ^= c; h *= 16777619U; }
-    char buf[9]{};
-    aiml::rt::text_write(buf, sizeof(buf), "%08x", h);
-    return std::string(buf);
+    std::array<char, 9> buf{};
+    aiml::rt::text_write(buf.data(), sizeof(buf), "%08x", h);
+    return std::string(buf.data());
 }
 
 } // anonymous namespace
@@ -5533,7 +5533,7 @@ IRValue* Compiler::visitSysExecCall(CallExpr* call) {
         }
         llvm::Type* const i32t = ctx.builder.getInt32Ty();
         static std::array<const char*, 3> kWhich = { "clearance", "create_level", "replace_level" };
-        llvm::Value* pol[3] = { nullptr, nullptr, nullptr };
+        std::array<llvm::Value*, 3> pol = { nullptr, nullptr, nullptr };
         for (size_t i = 1; i < call->args.size(); ++i) {
             IRValue* const v = visitExpression(call->args[i].get());
             if (v == nullptr) {

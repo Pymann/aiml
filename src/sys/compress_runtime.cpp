@@ -1,3 +1,4 @@
+#include <array>
 #include "compress_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
@@ -455,32 +456,32 @@ static void sv_free(StrVec* v) {
 /* Recursively collect dirs and regular files relative to base_root */
 static void collect_entries(const char* base_root, const char* rel,
                              StrVec* dirs, StrVec* files) {
-    char full[4096]{};
+    std::array<char, 4096> full{};
     if (rel != nullptr && rel[0] != 0) {
-        aiml::rt::text_write(full, sizeof(full), "%s/%s", base_root, rel);
+        aiml::rt::text_write(full.data(), sizeof(full), "%s/%s", base_root, rel);
     }
     else {
-        aiml::rt::text_write(full, sizeof(full), "%s", base_root);
+        aiml::rt::text_write(full.data(), sizeof(full), "%s", base_root);
     }
 
     struct stat st;
-    if (lstat(full, &st) != 0) { return; }
+    if (lstat(full.data(), &st) != 0) { return; }
 
     if (S_ISDIR(st.st_mode)) {
         if (rel != nullptr && rel[0] != 0) { sv_push(dirs, rel); }
-        DIR* const d = opendir(full);
+        DIR* const d = opendir(full.data());
         if (d == nullptr) { return; }
         struct dirent* ent = nullptr;
         for (ent = readdir(d); ent != nullptr; ent = readdir(d)) {
             if (aiml::rt::str_compare(ent->d_name, ".") == 0 || aiml::rt::str_compare(ent->d_name, "..") == 0) { continue; }
-            char child[4096]{};
+            std::array<char, 4096> child{};
             if (rel != nullptr && rel[0] != 0) {
-                aiml::rt::text_write(child, sizeof(child), "%s/%s", rel, ent->d_name);
+                aiml::rt::text_write(child.data(), sizeof(child), "%s/%s", rel, ent->d_name);
             }
             else {
-                aiml::rt::text_write(child, sizeof(child), "%s", ent->d_name);
+                aiml::rt::text_write(child.data(), sizeof(child), "%s", ent->d_name);
             }
-            collect_entries(base_root, child, dirs, files);
+            collect_entries(base_root, child.data(), dirs, files);
         }
         static_cast<void>(closedir(d));
     } else if (S_ISREG(st.st_mode)) {
@@ -492,19 +493,19 @@ static void collect_entries(const char* base_root, const char* rel,
 
 /* mkdir -p implementation */
 static void mkdir_p(const char* path) {
-    char tmp[4096]{};
-    aiml::rt::text_write(tmp, sizeof(tmp), "%s", path);
-    size_t len = aiml::rt::str_length(tmp);
+    std::array<char, 4096> tmp{};
+    aiml::rt::text_write(tmp.data(), sizeof(tmp), "%s", path);
+    size_t len = aiml::rt::str_length(tmp.data());
     if (len > 0 && tmp[len - 1] == '/') { --len; tmp[len] = '\0'; }
     for (char* p = &tmp[1]; *p != 0; p++) {
         if (*p == '/') {
             *p = '\0';
             // EEXIST is the usual answer; a real failure shows when the file is opened.
-            static_cast<void>(mkdir(tmp, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)));
+            static_cast<void>(mkdir(tmp.data(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)));
             *p = '/';
         }
     }
-    static_cast<void>(mkdir(tmp, (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)));
+    static_cast<void>(mkdir(tmp.data(), (S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)));
 }
 }  // namespace
 
@@ -515,25 +516,25 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     if (lstat(src, &src_stat) != 0) { return -2; }
 
     /* Derive base_root (parent dir of src) and arc_name (name in archive) */
-    char base_root[4096]{};
-    char arc_name[256]{};
+    std::array<char, 4096> base_root{};
+    std::array<char, 256> arc_name{};
     const char* const slash = aiml::rt::str_find_last_char(src, '/');
     if (slash != nullptr && slash[1] != '\0') {
         const size_t plen = static_cast<size_t>((slash - src));
-        aiml::rt::mem_copy(base_root, src, plen);
+        aiml::rt::mem_copy(base_root.data(), src, plen);
         base_root[plen] = '\0';
-        aiml::rt::text_write(arc_name, sizeof(arc_name), "%s", &slash[1]);
+        aiml::rt::text_write(arc_name.data(), sizeof(arc_name), "%s", &slash[1]);
     } else {
-        aiml::rt::text_write(base_root, sizeof(base_root), ".");
-        aiml::rt::text_write(arc_name,  sizeof(arc_name),  "%s", src);
+        aiml::rt::text_write(base_root.data(), sizeof(base_root), ".");
+        aiml::rt::text_write(arc_name.data(),  sizeof(arc_name),  "%s", src);
     }
 
     const gzFile gz = gzopen(dst, "wb");
     if (gz == nullptr) { return -3; }
 
-    char hdr[USTAR_BLOCK]{};
-    char zero_block[USTAR_BLOCK]{};
-    aiml::rt::mem_fill(zero_block, 0, USTAR_BLOCK);
+    std::array<char, USTAR_BLOCK> hdr{};
+    std::array<char, USTAR_BLOCK> zero_block{};
+    aiml::rt::mem_fill(zero_block.data(), 0, USTAR_BLOCK);
     // Every write is checked: a short write (full disk) or a member whose size
     // differs from its header leaves an archive that cannot be read back.
     bool failed = false;
@@ -544,68 +545,68 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     };
 
     if (S_ISREG(src_stat.st_mode)) {
-        fill_ustar_header(hdr, arc_name, src_stat.st_mode,
+        fill_ustar_header(hdr.data(), arc_name.data(), src_stat.st_mode,
                           static_cast<uint64_t>(src_stat.st_size), src_stat.st_mtime, '0');
-        put(hdr, USTAR_BLOCK);
+        put(hdr.data(), USTAR_BLOCK);
 
         FILE* const f = aiml::rt::file_open(src, "rb");
         if (f == nullptr) { static_cast<void>(gzclose(gz)); return -4; }
-        char buf[65536]{};
+        std::array<char, 65536> buf{};
         size_t total = 0;
         size_t n{};
-        for (n = aiml::rt::file_read(buf, 1, sizeof(buf), f); n > 0; n = aiml::rt::file_read(buf, 1, sizeof(buf), f)) {
-            put(buf, n);
+        for (n = aiml::rt::file_read(buf.data(), 1, sizeof(buf), f); n > 0; n = aiml::rt::file_read(buf.data(), 1, sizeof(buf), f)) {
+            put(buf.data(), n);
             total += n;
         }
         static_cast<void>(aiml::rt::file_close(f));
         if (total != static_cast<uint64_t>(src_stat.st_size)) { failed = true; }
         const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-        if (pad > 0) { put(zero_block, pad); }
+        if (pad > 0) { put(zero_block.data(), pad); }
 
     } else if (S_ISDIR(src_stat.st_mode)) {
         StrVec dirs = {};
         StrVec files = {};
-        collect_entries(base_root, arc_name, &dirs, &files);
+        collect_entries(base_root.data(), arc_name.data(), &dirs, &files);
 
         /* Root directory entry */
-        char dname[260]{};
-        aiml::rt::text_write(dname, sizeof(dname), "%s/", arc_name);
-        fill_ustar_header(hdr, dname, src_stat.st_mode, 0, src_stat.st_mtime, '5');
-        put(hdr, USTAR_BLOCK);
+        std::array<char, 260> dname{};
+        aiml::rt::text_write(dname.data(), sizeof(dname), "%s/", arc_name.data());
+        fill_ustar_header(hdr.data(), dname.data(), src_stat.st_mode, 0, src_stat.st_mtime, '5');
+        put(hdr.data(), USTAR_BLOCK);
 
         for (int32_t i = 0; i < dirs.n; i++) {
-            char full[4096]{};
-            aiml::rt::text_write(full, sizeof(full), "%s/%s", base_root, dirs.items[i]);
+            std::array<char, 4096> full{};
+            aiml::rt::text_write(full.data(), sizeof(full), "%s/%s", base_root.data(), dirs.items[i]);
             struct stat st{};
-            if (lstat(full, &st) != 0) { failed = true; break; }
-            aiml::rt::text_write(dname, sizeof(dname), "%s/", dirs.items[i]);
-            fill_ustar_header(hdr, dname, st.st_mode, 0, st.st_mtime, '5');
-            put(hdr, USTAR_BLOCK);
+            if (lstat(full.data(), &st) != 0) { failed = true; break; }
+            aiml::rt::text_write(dname.data(), sizeof(dname), "%s/", dirs.items[i]);
+            fill_ustar_header(hdr.data(), dname.data(), st.st_mode, 0, st.st_mtime, '5');
+            put(hdr.data(), USTAR_BLOCK);
         }
 
         for (int32_t i = 0; i < files.n; i++) {
-            char full[4096]{};
-            aiml::rt::text_write(full, sizeof(full), "%s/%s", base_root, files.items[i]);
+            std::array<char, 4096> full{};
+            aiml::rt::text_write(full.data(), sizeof(full), "%s/%s", base_root.data(), files.items[i]);
             struct stat st{};
-            if (lstat(full, &st) != 0) { failed = true; break; }
-            fill_ustar_header(hdr, files.items[i], st.st_mode,
+            if (lstat(full.data(), &st) != 0) { failed = true; break; }
+            fill_ustar_header(hdr.data(), files.items[i], st.st_mode,
                               static_cast<uint64_t>(st.st_size), st.st_mtime, '0');
-            put(hdr, USTAR_BLOCK);
-            FILE* const f = aiml::rt::file_open(full, "rb");
+            put(hdr.data(), USTAR_BLOCK);
+            FILE* const f = aiml::rt::file_open(full.data(), "rb");
             // The header above announced st_size bytes: a member that cannot be
             // read would leave the archive out of step.
             if (f == nullptr) { failed = true; break; }
-            char buf[65536]{};
+            std::array<char, 65536> buf{};
             size_t total = 0;
             size_t n{};
-            for (n = aiml::rt::file_read(buf, 1, sizeof(buf), f); n > 0; n = aiml::rt::file_read(buf, 1, sizeof(buf), f)) {
-                put(buf, n);
+            for (n = aiml::rt::file_read(buf.data(), 1, sizeof(buf), f); n > 0; n = aiml::rt::file_read(buf.data(), 1, sizeof(buf), f)) {
+                put(buf.data(), n);
                 total += n;
             }
             static_cast<void>(aiml::rt::file_close(f));
             if (total != static_cast<uint64_t>(st.st_size)) { failed = true; }
             const size_t pad = (USTAR_BLOCK - (total % USTAR_BLOCK)) % USTAR_BLOCK;
-            if (pad > 0) { put(zero_block, pad); }
+            if (pad > 0) { put(zero_block.data(), pad); }
         }
 
         sv_free(&dirs);
@@ -616,8 +617,8 @@ int32_t aiml_compress_tar_gz(const char* src, const char* dst) {
     }
 
     /* Two zero end-of-archive blocks */
-    put(zero_block, USTAR_BLOCK);
-    put(zero_block, USTAR_BLOCK);
+    put(zero_block.data(), USTAR_BLOCK);
+    put(zero_block.data(), USTAR_BLOCK);
     if (gzclose(gz) != Z_OK) { failed = true; }
     if (failed) { static_cast<void>(unlink(dst)); return -6; }
     return 0;
@@ -636,46 +637,46 @@ int32_t aiml_compress_untar_gz(const char* src, const char* dst_dir) {
 
 namespace {
 static void add_dir_to_zip(zip_t* za, const char* base_root, const char* rel_dir) {
-    char full[4096]{};
+    std::array<char, 4096> full{};
     if (rel_dir != nullptr && rel_dir[0] != 0) {
-        aiml::rt::text_write(full, sizeof(full), "%s/%s", base_root, rel_dir);
+        aiml::rt::text_write(full.data(), sizeof(full), "%s/%s", base_root, rel_dir);
     }
     else {
-        aiml::rt::text_write(full, sizeof(full), "%s", base_root);
+        aiml::rt::text_write(full.data(), sizeof(full), "%s", base_root);
     }
 
-    DIR* const d = opendir(full);
+    DIR* const d = opendir(full.data());
     if (d != nullptr) {
 
         struct dirent* ent = nullptr;
         for (ent = readdir(d); ent != nullptr; ent = readdir(d)) {
             if (aiml::rt::str_compare(ent->d_name, ".") == 0 || aiml::rt::str_compare(ent->d_name, "..") == 0) { continue; }
 
-            char child_rel[4096]{};
+            std::array<char, 4096> child_rel{};
             if (rel_dir != nullptr && rel_dir[0] != 0) {
-                aiml::rt::text_write(child_rel, sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
+                aiml::rt::text_write(child_rel.data(), sizeof(child_rel), "%s/%s", rel_dir, ent->d_name);
             }
             else {
-                aiml::rt::text_write(child_rel, sizeof(child_rel), "%s", ent->d_name);
+                aiml::rt::text_write(child_rel.data(), sizeof(child_rel), "%s", ent->d_name);
             }
 
-            char child_full[4096]{};
-            aiml::rt::text_write(child_full, sizeof(child_full), "%s/%s", full, ent->d_name);
+            std::array<char, 4096> child_full{};
+            aiml::rt::text_write(child_full.data(), sizeof(child_full), "%s/%s", full.data(), ent->d_name);
 
             struct stat st;
-            if (lstat(child_full, &st) != 0) { continue; }
+            if (lstat(child_full.data(), &st) != 0) { continue; }
 
             if (S_ISDIR(st.st_mode)) {
-                char dir_entry[4096]{};
-                aiml::rt::text_write(dir_entry, sizeof(dir_entry), "%s/", child_rel);
+                std::array<char, 4096> dir_entry{};
+                aiml::rt::text_write(dir_entry.data(), sizeof(dir_entry), "%s/", child_rel.data());
                 // A directory entry only records the empty directory; its files follow anyway.
-                static_cast<void>(zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8));
-                add_dir_to_zip(za, base_root, child_rel);
+                static_cast<void>(zip_dir_add(za, dir_entry.data(), ZIP_FL_ENC_UTF_8));
+                add_dir_to_zip(za, base_root, child_rel.data());
             } else if (S_ISREG(st.st_mode)) {
-                zip_source_t* const zs = zip_source_file(za, child_full, 0, -1);
+                zip_source_t* const zs = zip_source_file(za, child_full.data(), 0, -1);
                 if (zs != nullptr) {
                     // On failure the source stays the caller's (libzip).
-                    if (zip_file_add(za, child_rel, zs, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE) < 0) { zip_source_free(zs); }
+                    if (zip_file_add(za, child_rel.data(), zs, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE) < 0) { zip_source_free(zs); }
                 }
             } else {
                 // No other case.
@@ -711,19 +712,19 @@ int32_t aiml_compress_zip(const char* src, const char* dst) {
         const char* const slash    = aiml::rt::str_find_last_char(src, '/');
         const char* const arc_base = (slash != nullptr && slash[1] != '\0') ? &slash[1] : src;
 
-        char base_root[4096]{};
+        std::array<char, 4096> base_root{};
         if (slash != nullptr && slash[1] != '\0') {
             const size_t plen = static_cast<size_t>((slash - src));
-            aiml::rt::mem_copy(base_root, src, plen);
+            aiml::rt::mem_copy(base_root.data(), src, plen);
             base_root[plen] = '\0';
         } else {
-            aiml::rt::text_write(base_root, sizeof(base_root), ".");
+            aiml::rt::text_write(base_root.data(), sizeof(base_root), ".");
         }
 
-        char dir_entry[512]{};
-        aiml::rt::text_write(dir_entry, sizeof(dir_entry), "%s/", arc_base);
-        static_cast<void>(zip_dir_add(za, dir_entry, ZIP_FL_ENC_UTF_8));
-        add_dir_to_zip(za, base_root, arc_base);
+        std::array<char, 512> dir_entry{};
+        aiml::rt::text_write(dir_entry.data(), sizeof(dir_entry), "%s/", arc_base);
+        static_cast<void>(zip_dir_add(za, dir_entry.data(), ZIP_FL_ENC_UTF_8));
+        add_dir_to_zip(za, base_root.data(), arc_base);
     } else {
         zip_discard(za);
         return -4;
@@ -755,30 +756,30 @@ int32_t aiml_compress_unzip(const char* src, const char* dst_dir) {
                 /* Security: block path traversal */
                 if (aiml::rt::str_find(st.name, "..") != nullptr) { continue; }
 
-                char out_path[4096]{};
-                aiml::rt::text_write(out_path, sizeof(out_path), "%s/%s", dst_dir, st.name);
+                std::array<char, 4096> out_path{};
+                aiml::rt::text_write(out_path.data(), sizeof(out_path), "%s/%s", dst_dir, st.name);
 
                 const size_t name_len = aiml::rt::str_length(st.name);
                 if (name_len > 0 && st.name[name_len - 1] == '/') {
-                    mkdir_p(out_path);
+                    mkdir_p(out_path.data());
                 } else {
                     /* Create parent directories */
-                    char parent[4096]{};
-                    aiml::rt::text_write(parent, sizeof(parent), "%s", out_path);
-                    char* const sl = aiml::rt::str_find_last_char(parent, '/');
-                    if (sl != nullptr) { *sl = '\0'; mkdir_p(parent); }
+                    std::array<char, 4096> parent{};
+                    aiml::rt::text_write(parent.data(), sizeof(parent), "%s", out_path.data());
+                    char* const sl = aiml::rt::str_find_last_char(parent.data(), '/');
+                    if (sl != nullptr) { *sl = '\0'; mkdir_p(parent.data()); }
 
                     zip_file_t* const zf = zip_fopen_index(za, static_cast<zip_uint64_t>(i), 0);
                     if (zf == nullptr) { continue; }
 
-                    FILE* const f = aiml::rt::file_open(out_path, "wb");
+                    FILE* const f = aiml::rt::file_open(out_path.data(), "wb");
                     if (f == nullptr) {
                         write_failed = true;
                     } else {
-                        char buf[65536]{};
+                        std::array<char, 65536> buf{};
                         zip_int64_t n{};
-                        for (n = zip_fread(zf, buf, sizeof(buf)); n > 0; n = zip_fread(zf, buf, sizeof(buf))) {
-                            if (aiml::rt::file_write(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
+                        for (n = zip_fread(zf, buf.data(), sizeof(buf)); n > 0; n = zip_fread(zf, buf.data(), sizeof(buf))) {
+                            if (aiml::rt::file_write(buf.data(), 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { write_failed = true; break; }
                         }
                         if (n < 0) { write_failed = true; }
                         if (aiml::rt::file_close(f) != 0) { write_failed = true; }

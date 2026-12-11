@@ -16,6 +16,7 @@
  * (engine.window_pos_x/y).  This conversion deliberately stays with the
  * caller: only the caller knows which window an area refers to. */
 
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "os_input_runtime.h"
@@ -163,8 +164,8 @@ KeyCode keycode_for(KeySym ks, bool& shift) {
     } else {
         return 0;
     }
-    KeySym both[2] = {ks, ks};
-    static_cast<void>(XChangeKeyboardMapping(g_dpy, use, 2, both, 1));
+    std::array<KeySym, 2> both = {ks, ks};
+    static_cast<void>(XChangeKeyboardMapping(g_dpy, use, 2, both.data(), 1));
     static_cast<void>(XSync(g_dpy, False));
     g_borrowed.push_back({use, ks});
     return use;

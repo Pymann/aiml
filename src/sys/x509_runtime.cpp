@@ -15,6 +15,7 @@
 // Memory contract (identity_runtime.h): strings are aiml-managed, maps are memV3
 // map<string:string> handles.  A map always carries "ok" ("1"/"0"); on "0" it
 // carries "error" and nothing else.
+#include <array>
 #include "identity_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
@@ -181,14 +182,14 @@ bool safe_text(const char* s, size_t max_len) {
 
 // 16 random bytes, top bit cleared so the INTEGER stays positive.
 bool random_serial(X509* c, std::string* hex_out) {
-    unsigned char raw[16] = {};
+    std::array<unsigned char, 16> raw = {};
     bool ret_val{};
-    if (RAND_bytes(raw, static_cast<int>(sizeof(raw))) != 1) {
+    if (RAND_bytes(raw.data(), static_cast<int>(sizeof(raw))) != 1) {
         ret_val = false;
     } else {
         raw[0] = static_cast<unsigned char>(raw[0] & 0x7fU);
         if (raw[0] == 0U) { raw[0] = 0x01U; }
-        BIGNUM* const bn = BN_bin2bn(raw, static_cast<int>(sizeof(raw)), nullptr);
+        BIGNUM* const bn = BN_bin2bn(raw.data(), static_cast<int>(sizeof(raw)), nullptr);
         if (bn == nullptr) {
             ret_val = false;
         } else {
@@ -265,9 +266,9 @@ bool set_cn(X509_NAME* name, const char* cn) {
 }
 
 std::string name_cn(const X509_NAME* name) {
-    char buf[256] = {};
-    const int n = X509_NAME_get_text_by_NID(name, NID_commonName, buf, static_cast<int>(sizeof(buf)));
-    return n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
+    std::array<char, 256> buf = {};
+    const int n = X509_NAME_get_text_by_NID(name, NID_commonName, buf.data(), static_cast<int>(sizeof(buf)));
+    return n > 0 ? std::string(buf.data(), static_cast<size_t>(n)) : std::string();
 }
 
 std::string uris_of(const X509* c) {
@@ -295,10 +296,10 @@ std::string uris_of(const X509* c) {
 }
 
 std::string sha256_hex(const X509* c) {
-    unsigned char md[EVP_MAX_MD_SIZE] = {};
+    std::array<unsigned char, EVP_MAX_MD_SIZE> md = {};
     unsigned int len = 0;
     std::string ret_val{};
-    if (X509_digest(c, EVP_sha256(), md, &len) != 1) {
+    if (X509_digest(c, EVP_sha256(), md.data(), &len) != 1) {
         ret_val = std::string();
     } else {
         static const char* const hexd = "0123456789abcdef";

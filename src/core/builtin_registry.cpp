@@ -1,3 +1,4 @@
+#include <array>
 #include "builtin_registry.h"
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "ast_nodes.h"
@@ -11778,7 +11779,7 @@ void registerBuiltins(CompilerContext& ctx) {
             AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
             auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             auto* i32 = ctx.builder.getInt32Ty();
-            llvm::Value* a[5];
+            std::array<llvm::Value*, 5> a;
             for (int32_t j = 0; j < 5; ++j) {
                 a[j] = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[j].get())));
             }

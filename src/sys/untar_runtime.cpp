@@ -6,6 +6,7 @@
 // path through a symbolic link is refused, so nothing is written outside
 // `dst_dir`, whatever the archive says.
 
+#include <array>
 #include "untar_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 
@@ -54,10 +55,10 @@ public:
         return true;
     }
     bool skip(uint64_t n) {
-        unsigned char tmp[65536]{};
+        std::array<unsigned char, 65536> tmp{};
         while (n > 0) {
             const size_t want = n < sizeof(tmp) ? static_cast<size_t>(n) : sizeof(tmp);
-            if (!read_full(tmp, want)) { return false; }
+            if (!read_full(tmp.data(), want)) { return false; }
             n -= want;
         }
         return true;
@@ -242,12 +243,12 @@ std::unique_ptr<Input> open_any(const char* path) {
     FILE* const f = aiml::rt::file_open(path, "rbe");
     if (f == nullptr) { return nullptr; }
     std::unique_ptr<Input> raw = std::make_unique<FileInput>(f);
-    unsigned char magic[6] = {0};
-    const intptr_t n = raw->read(magic, sizeof(magic));
+    std::array<unsigned char, 6> magic = {0};
+    const intptr_t n = raw->read(magic.data(), sizeof(magic));
     if (n < 0) { return nullptr; }
-    std::unique_ptr<Input> file = std::make_unique<Rewound>(std::move(raw), magic, static_cast<size_t>(n));
+    std::unique_ptr<Input> file = std::make_unique<Rewound>(std::move(raw), magic.data(), static_cast<size_t>(n));
     if (n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b) { return std::make_unique<GzipInput>(std::move(file)); }
-    if (n >= 6 && aiml::rt::mem_compare(magic, "\xFD" "7zXZ\0", 6) == 0) { return std::make_unique<XzInput>(std::move(file)); }
+    if (n >= 6 && aiml::rt::mem_compare(magic.data(), "\xFD" "7zXZ\0", 6) == 0) { return std::make_unique<XzInput>(std::move(file)); }
     if (n >= 4 && magic[0] == 0x28 && magic[1] == 0xB5 && magic[2] == 0x2F && magic[3] == 0xFD) {
         return std::make_unique<ZstdInput>(std::move(file));
     }
@@ -356,17 +357,17 @@ public:
     Extractor(Input& in, int root) : in_(in), root_(root) {}
 
     int32_t run() {
-        unsigned char h[512]{};
+        std::array<unsigned char, 512> h{};
         int32_t zeros = 0;
         while (true) {
-            if (!in_.read_full(h, 512)) { return zeros > 0 || seen_ ? finish() : kCorrupt; }
+            if (!in_.read_full(h.data(), 512)) { return zeros > 0 || seen_ ? finish() : kCorrupt; }
             bool empty = true;
             for (int32_t i = 0; i < 512 && empty; ++i) { empty = h[i] == 0; }
             if (empty) { if (++zeros == 2) { return finish(); } continue; }
             zeros = 0;
-            if (!checksum_ok(h)) { return kCorrupt; }
+            if (!checksum_ok(h.data())) { return kCorrupt; }
             seen_ = true;
-            const int32_t rc = entry(h);
+            const int32_t rc = entry(h.data());
             if (rc != kOk) { return rc; }
         }
     }
@@ -447,8 +448,8 @@ private:
                 clear_slot(parent, leaf);
                 if (symlinkat(link.c_str(), parent, leaf) != 0) { rc = kWrite; }
                 else {
-                    struct timespec times[2] = {{0, UTIME_OMIT}, mtime};
-                    static_cast<void>(utimensat(parent, leaf, times, AT_SYMLINK_NOFOLLOW));   // best effort, as tar
+                    std::array<struct timespec, 2> times = {{{0, UTIME_OMIT}, mtime}};
+                    static_cast<void>(utimensat(parent, leaf, times.data(), AT_SYMLINK_NOFOLLOW));   // best effort, as tar
                 }
                 if (rc == kOk) {
                     if (!in_.skip(padded)) { rc = kCorrupt; }
@@ -495,8 +496,8 @@ private:
         if (rc == kOk) {
             // Mode and time are kept where the file system allows it, as tar does.
             static_cast<void>(fchmod(fd, mode));
-            struct timespec times[2] = {{0, UTIME_OMIT}, mtime};
-            static_cast<void>(futimens(fd, times));
+            std::array<struct timespec, 2> times = {{{0, UTIME_OMIT}, mtime}};
+            static_cast<void>(futimens(fd, times.data()));
         }
         if (close(fd) != 0 && rc == kOk) { rc = kWrite; }
         if (rc == kOk) {
@@ -513,8 +514,8 @@ private:
             if (!components(it->path, parts) || parts.empty()) { continue; }
             const int32_t parent = open_parent(root_, parts);
             if (parent < 0) { continue; }
-            struct timespec times[2] = {{0, UTIME_OMIT}, it->mtime};
-            static_cast<void>(utimensat(parent, parts.back().c_str(), times, AT_SYMLINK_NOFOLLOW));
+            std::array<struct timespec, 2> times = {{{0, UTIME_OMIT}, it->mtime}};
+            static_cast<void>(utimensat(parent, parts.back().c_str(), times.data(), AT_SYMLINK_NOFOLLOW));
             static_cast<void>(fchmodat(parent, parts.back().c_str(), it->mode | S_IRWXU, 0));   // we keep access to it
             static_cast<void>(close(parent));
         }

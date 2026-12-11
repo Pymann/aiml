@@ -1,3 +1,4 @@
+#include <array>
 #include "unaligned_load.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -99,13 +100,13 @@ struct AimlKvIdxEntry {
 static_assert(sizeof(AimlKvIdxEntry) == 24, "AimlKvIdxEntry must be 24 bytes");
 
 namespace {
-static const char     KV_IDX_MAGIC[8] = {'A','I','M','L','K','V','I','X'};
+static const std::array<char, 8> KV_IDX_MAGIC = {'A','I','M','L','K','V','I','X'};
 static const uint32_t KV_IDX_VERSION  = 1;
 // Tombstone in the overflow index: hides a dump entry.  Without it a
 // deleted key would come back from the dump after a restart.
 static const uint64_t KV_IDX_TOMB     = UINT64_MAX;
 
-static const char     KV_WAL_MAGIC[8] = {'A','I','M','L','K','V','W','L'};
+static const std::array<char, 8> KV_WAL_MAGIC = {'A','I','M','L','K','V','W','L'};
 // Version 2 (step 4): strings in the WAL now have a null terminator
 // (val_bytes = strlen+1). Makes zero-copy reads possible.
 static const uint32_t KV_WAL_VERSION  = 2;
@@ -1586,7 +1587,7 @@ static void kv_wal_replay(AimlKv* kv, size_t from = 0);  // forward decl
 namespace {
 static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     AimlKvWalHeader hdr = {};
-    aiml::rt::mem_copy(hdr.magic, KV_WAL_MAGIC, 8);
+    aiml::rt::mem_copy(hdr.magic, KV_WAL_MAGIC.data(), 8);
     hdr.version  = KV_WAL_VERSION;
     hdr.flags    = typed ? KV_WAL_FLAG_TYPED : 0U;
     hdr.val_size = val_size;
@@ -1617,7 +1618,7 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
             path.c_str(), n, path.c_str());
         _exit(1);
     }
-    if (aiml::rt::mem_compare(hdr.magic, KV_WAL_MAGIC, 8) != 0) {
+    if (aiml::rt::mem_compare(hdr.magic, KV_WAL_MAGIC.data(), 8) != 0) {
         aiml::rt::err_print(
             "[AionDB] FATAL: KV file '%s' has invalid magic (expected 'AIMLKVWL').\n"
             "[AionDB] FATAL: This is an old-format file. Delete it and re-create:\n"
@@ -1765,7 +1766,7 @@ static uint64_t kv_idx_try_load(AimlKv* kv) {
     const AimlKvIdxHeader* const h = static_cast<const AimlKvIdxHeader*>(m);
     auto verwerfen = [&](void) -> uint64_t { static_cast<void>(munmap(m, msize)); return 0; };
 
-    if (aiml::rt::mem_compare(h->magic, KV_IDX_MAGIC, 8) != 0)      { return verwerfen(); }
+    if (aiml::rt::mem_compare(h->magic, KV_IDX_MAGIC.data(), 8) != 0)      { return verwerfen(); }
     if (h->version != KV_IDX_VERSION)                { return verwerfen(); }
     if (h->val_size != kv->val_size)                 { return verwerfen(); }
     if (h->wal_used < sizeof(AimlKvWalHeader))       { return verwerfen(); }
@@ -1880,7 +1881,7 @@ static bool kv_idx_write_items(
     if (fstat(kv->wal_fd, &ws) != 0) { static_cast<void>(close(fd)); static_cast<void>(unlink(tmp.c_str())); return false; }
 
     AimlKvIdxHeader h{};
-    aiml::rt::mem_copy(h.magic, KV_IDX_MAGIC, 8);
+    aiml::rt::mem_copy(h.magic, KV_IDX_MAGIC.data(), 8);
     h.version     = KV_IDX_VERSION;
     h.wal_version = (static_cast<const AimlKvWalHeader*>(kv->wal_mmap))->version;
     h.val_size    = kv->val_size;
@@ -3582,7 +3583,7 @@ struct AimlIndexBucket {
 // field value -- that is exactly what the query searches by, and writing and searching
 // must use the same order (kv_idx_cmp), otherwise the binary
 // search finds nothing, and does so silently.
-static const char     KV_SIDX_MAGIC[8] = {'A','I','M','L','K','V','S','X'};
+static const std::array<char, 8> KV_SIDX_MAGIC = {'A','I','M','L','K','V','S','X'};
 static const uint32_t KV_SIDX_VERSION  = 1;
 
 struct AimlSidxHeader {     // 64 Byte, natuerlich ausgerichtet
@@ -3739,7 +3740,7 @@ static bool sidx_try_load(AimlKv* kv, AimlIndex* idx, const char* field) {
     const AimlSidxHeader* const h = static_cast<const AimlSidxHeader*>(m);
     auto verwerfen = [&](void) -> bool { static_cast<void>(munmap(m, msize)); return false; };
 
-    if (aiml::rt::mem_compare(h->magic, KV_SIDX_MAGIC, 8) != 0) { return verwerfen(); }
+    if (aiml::rt::mem_compare(h->magic, KV_SIDX_MAGIC.data(), 8) != 0) { return verwerfen(); }
     if (h->version != KV_SIDX_VERSION)           { return verwerfen(); }
     // `db_indexed: true` was turned into `unique` or "lower": the old
     // dump describes a different order and is unusable.
@@ -3936,7 +3937,7 @@ static void sidx_write_one(AimlKv* kv, AimlIndex* idx, const std::string& field)
         auto roh = [&](const void* p, size_t n) { buf.append(static_cast<const char*>(p), n); spuel(false); };
 
         AimlSidxHeader h{};
-        aiml::rt::mem_copy(h.magic, KV_SIDX_MAGIC, 8);
+        aiml::rt::mem_copy(h.magic, KV_SIDX_MAGIC.data(), 8);
         h.version   = KV_SIDX_VERSION;
         h.flags     = sidx_flags(idx->unique, idx->mode);
         h.wal_dev   = static_cast<uint64_t>(ws.st_dev);

@@ -1,3 +1,4 @@
+#include <array>
 #include "model_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ser_runtime.h"        // aiml_ser_free_decoded + AimlTypeNode
@@ -62,12 +63,12 @@ size_t take_alloc_size(const void* obj) {
 // Report a use-after-free on a poisoned (already-freed) shell: dump the object's
 // recent lifetime history so the premature decref that freed it is visible.
 void report_uaf(const char* op, void* obj, const AimlModelHeader* hdr) {
-    char buf[96]{};
-    aiml::rt::text_write(buf, sizeof(buf), "v2 model use-after-free: %s on freed shell (magic=FREE, rc=%u)",
+    std::array<char, 96> buf{};
+    aiml::rt::text_write(buf.data(), sizeof(buf), "v2 model use-after-free: %s on freed shell (magic=FREE, rc=%u)",
              op, hdr->refcount);
-    aiml_log_error(buf, "model_runtime");
+    aiml_log_error(buf.data(), "model_runtime");
     aiml_trace_record("UAF", obj, hdr->magic, hdr->refcount, op);
-    aiml_trace_dump(obj, buf);
+    aiml_trace_dump(obj, buf.data());
 }
 } // namespace
 

@@ -14,6 +14,7 @@
  *     (cosmos doc/spec/94 §94.3 S3), so it has to go over the channel.
  */
 
+#include <array>
 #include "ssh_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
@@ -98,16 +99,16 @@ void note_err(AimlSshSession* sess) {
 /* Reads what is available right now into the buffers.  timeout_ms applies per stream. */
 void pump(AimlSshChannel* ch, int32_t timeout_ms) {
     if (ch != nullptr && !(ch->c == nullptr)) {
-        char buf[16384]{};
+        std::array<char, 16384> buf{};
         for (int32_t stream = 0; stream < 2; stream++) {
             for (;;) {
                 const int32_t avail = ssh_channel_poll_timeout(ch->c, stream == 0 ? timeout_ms : 0, stream);
                 if (avail == SSH_EOF) { ch->eof_seen = true; break; }
                 if (avail <= 0) { break; }
                 const int32_t want = avail > static_cast<int>(sizeof(buf)) ? static_cast<int>(sizeof(buf)) : avail;
-                const int32_t got = ssh_channel_read(ch->c, buf, static_cast<uint32_t>(want), stream);
+                const int32_t got = ssh_channel_read(ch->c, buf.data(), static_cast<uint32_t>(want), stream);
                 if (got <= 0) { break; }
-                (stream == 0 ? ch->out_buf : ch->err_buf).append(buf, static_cast<size_t>(got));
+                (stream == 0 ? ch->out_buf : ch->err_buf).append(buf.data(), static_cast<size_t>(got));
                 if (trace_on()) {
                     aiml::rt::err_print("[ssh-cli] pump stream=%d got=%d\n", stream, got);
                 }
@@ -142,11 +143,11 @@ bool redirect_std(int32_t in_fd, int32_t out_fd, int32_t err_fd) {
  * — otherwise `write`/`send_eof` could not be tested. */
 void relay_command(ssh_channel chan, const char* cmd) {
     if (chan != nullptr && cmd != nullptr) {
-        int32_t in_p[2]{};
-        int32_t out_p[2]{};
+        std::array<int32_t, 2> in_p{};
+        std::array<int32_t, 2> out_p{};
         int32_t err_p[2]{};
-        bool piped = pipe(in_p) == 0;
-        if (piped) { piped = pipe(out_p) == 0; }
+        bool piped = pipe(in_p.data()) == 0;
+        if (piped) { piped = pipe(out_p.data()) == 0; }
         if (piped) { piped = pipe(err_p) == 0; }
         if (piped) {
 

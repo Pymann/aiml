@@ -1,3 +1,4 @@
+#include <array>
 #include "llvm_compat.h"
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "serialize_impl.h"
@@ -5189,7 +5190,7 @@ static void serEmitGlobal(
     llvm::StructType* const nodeTy = llvm::StructType::get(lctx, {i32,i32,i32,i32,i32,i32});
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
-        llvm::Constant* f[6] = {
+        std::array<llvm::Constant*, 6> f = {
             llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.kind)),
             llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.param1)),
             llvm::ConstantInt::get(i32, static_cast<uint64_t>(n.param2)),
@@ -5336,7 +5337,7 @@ void Compiler::emitContainerCloneDeep(llvm::Value* dstSlot, llvm::Value* srcSlot
     llvm::StructType* const nodeTy = llvm::StructType::get(ctx.context, {i32,i32,i32,i32,i32,i32});
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
-        llvm::Constant* f[6] = {
+        std::array<llvm::Constant*, 6> f = {
             llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.kind)),  llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.param1)),
             llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.param2)), llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.offset)),
             llvm::ConstantInt::get(i32,static_cast<uint64_t>(n.elem_size)), llvm::ConstantInt::get(i32,0) };
@@ -5374,7 +5375,7 @@ static llvm::GlobalVariable* getFieldSerNodesGlobal(CompilerContext& ctx, const 
     if (gv == nullptr) {
         std::vector<llvm::Constant*> elems;
         for (auto& n : nodes) {
-            llvm::Constant* f[6] = {
+            std::array<llvm::Constant*, 6> f = {
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)),
@@ -5413,7 +5414,7 @@ static llvm::GlobalVariable* getElemHandleSerNodesGlobal(CompilerContext& ctx, c
     if (gv == nullptr) {
         std::vector<llvm::Constant*> elems;
         for (auto& n : nodes) {
-            llvm::Constant* f[6] = {
+            std::array<llvm::Constant*, 6> f = {
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),  llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)), llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.offset)),
                 llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.elem_size)), llvm::ConstantInt::get(i32Ty, 0) };
@@ -8902,7 +8903,7 @@ IRValue* Compiler::visitSysCloneCall(CallExpr* call) {
     llvm::StructType* const nodeTy = llvm::StructType::get(lctx, {i32Ty, i32Ty, i32Ty, i32Ty, i32Ty, i32Ty});
     std::vector<llvm::Constant*> elems;
     for (auto& n : nodes) {
-        llvm::Constant* f[6] = {
+        std::array<llvm::Constant*, 6> f = {
             llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.kind)),
             llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param1)),
             llvm::ConstantInt::get(i32Ty, static_cast<uint64_t>(n.param2)),

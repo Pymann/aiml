@@ -11,6 +11,7 @@
  *     vocabulary as prefab_runtime.cpp, saves a dependency.
  */
 
+#include <array>
 #include "vocab_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 
@@ -55,8 +56,8 @@ std::string parse_string(const char*& p) {
                 case '/':  out += '/';  break;
                 case 'u': {
                     if (p[2] != 0 && p[3] != 0 && p[4] != 0 && p[5] != 0) {
-                        char hex[5] = { p[2], p[3], p[4], p[5], 0 };
-                        const uint32_t code = static_cast<unsigned>(aiml::rt::text_to_ulong(hex, nullptr, 16));
+                        std::array<char, 5> hex = { p[2], p[3], p[4], p[5], 0 };
+                        const uint32_t code = static_cast<unsigned>(aiml::rt::text_to_ulong(hex.data(), nullptr, 16));
                         /* UTF-8 encode (BMP only, no surrogate pairs) */
                         if (code < 0x80) {
                             out += static_cast<char>(code);

@@ -20,6 +20,7 @@
 #endif
 
 #define STB_TRUETYPE_IMPLEMENTATION
+#include <array>
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include <stb/stb_truetype.h>
@@ -646,8 +647,8 @@ static GLuint compile_shader(GLenum type, const char* src) {
     glCompileShader(s);
     GLint ok{}; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok == 0) {
-        char buf[512]{}; glGetShaderInfoLog(s, 512, nullptr, buf);
-        aiml::rt::err_print("[ui] shader error: %s\n", buf);
+        std::array<char, 512> buf{}; glGetShaderInfoLog(s, 512, nullptr, buf.data());
+        aiml::rt::err_print("[ui] shader error: %s\n", buf.data());
     }
     return s;
 }

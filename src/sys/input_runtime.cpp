@@ -240,7 +240,7 @@ static int32_t key_name_to_glfw(const char* name) {
         {nullptr, -1}
     };
     /* lowercase the input for comparison */
-    char lower[32]{};
+    std::array<char, 32> lower{};
     int32_t len = 0;
     for (; name[len] != 0 && len < 31; len++) {
         lower[len] = (name[len] >= 'A' && name[len] <= 'Z')
@@ -248,7 +248,7 @@ static int32_t key_name_to_glfw(const char* name) {
     }
     lower[len] = '\0';
     for (int32_t i = 0; table[i].n != nullptr; i++) {
-        if (aiml::rt::str_compare(lower, table[i].n) == 0) { return table[i].k; }
+        if (aiml::rt::str_compare(lower.data(), table[i].n) == 0) { return table[i].k; }
     }
     return -1;
 }
@@ -258,14 +258,14 @@ static int32_t key_name_to_glfw(const char* name) {
 namespace {
 static const char* glfw_key_to_name(int32_t key) {
     if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
-        static char single[2] = {};
+        static std::array<char, 2> single = {};
         single[0] = 'A' + (key - GLFW_KEY_A);
-        return single;   /* NOTE: not thread-safe; fine for sequential input */
+        return single.data();   /* NOTE: not thread-safe; fine for sequential input */
     }
     if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9) {
-        static char digit[2] = {};
+        static std::array<char, 2> digit = {};
         digit[0] = '0' + (key - GLFW_KEY_0);
-        return digit;
+        return digit.data();
     }
     switch (key) {
     case GLFW_KEY_SPACE:         return "Space";
@@ -776,7 +776,7 @@ void aiml_input_update(void) {
  * than one that did not change. */
 void aiml_input_set_cursor(const char* shape) {
     if (g_input == nullptr || g_input->window == nullptr || shape == nullptr) { return; }
-    static GLFWcursor* cache[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    static std::array<GLFWcursor*, 6> cache = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     static std::array<const char*, 6> names = {"arrow", "text", "crosshair", "hand", "resize_ew", "resize_ns"};
     static const int32_t   codes[6] = {GLFW_ARROW_CURSOR, GLFW_IBEAM_CURSOR, GLFW_CROSSHAIR_CURSOR,
                                    GLFW_HAND_CURSOR, GLFW_HRESIZE_CURSOR, GLFW_VRESIZE_CURSOR};
