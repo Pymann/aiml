@@ -1130,8 +1130,28 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
     if (bin->op == "+") { return ctx.ir_gen->createAdd(lhs, rhs); }
     if (bin->op == "-") { return ctx.ir_gen->createSub(lhs, rhs); }
     if (bin->op == "*") { return ctx.ir_gen->createMul(lhs, rhs); }
-    if (bin->op == "/") { return ctx.ir_gen->createSDiv(lhs, rhs); }
-    if (bin->op == "%") { return ctx.ir_gen->createSRem(lhs, rhs); }
+    if (bin->op == "/" || bin->op == "%") {
+        llvm::Value* const rv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs));
+        // spec/22: integer divide/modulo by a zero divisor — and the INT_MIN / -1 overflow — would
+        // raise SIGFPE and kill the whole process. Guard both and throw a catchable
+        // DivisionByZeroException instead. (Float division is handled above and yields inf/nan, no
+        // trap; the SDiv/SRem helpers below are what the '/' and '%' operators lower to.)
+        if (rv->getType()->isIntegerTy()) {
+            auto* const ity = llvm::cast<llvm::IntegerType>(rv->getType());
+            llvm::Value* const lv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs));
+            llvm::Value* const isZero = ctx.builder.CreateICmpEQ(rv, llvm::ConstantInt::get(ity, 0), "divzero");
+            llvm::Value* const isMinOvf = ctx.builder.CreateAnd(
+                ctx.builder.CreateICmpEQ(lv, llvm::ConstantInt::get(ity,
+                    llvm::APInt::getSignedMinValue(ity->getBitWidth()))),
+                ctx.builder.CreateICmpEQ(rv, llvm::ConstantInt::getSigned(ity, -1)), "divovf");
+            llvm::Value* const bad = ctx.builder.CreateOr(isZero, isMinOvf, "div_bad");
+            llvm::Value* const msg = ctx.builder.CreateGlobalString(
+                bin->op == "/" ? "integer division by zero" : "integer modulo by zero", "divzero_msg");
+            AIML::AST::aimlEmitThrowIf(ctx, bad, "DivisionByZeroException", msg);
+        }
+        if (bin->op == "/") { return ctx.ir_gen->createSDiv(lhs, rhs); }
+        return ctx.ir_gen->createSRem(lhs, rhs);
+    }
 
     // spec/04_1 §5: bitwise operators on integers (operands already widened to one type above).
     if (bin->op == "band" || bin->op == "bor" || bin->op == "bxor" ||

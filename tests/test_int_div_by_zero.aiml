@@ -1,0 +1,52 @@
+# spec/22: integer divide/modulo by zero throws a catchable DivisionByZeroException instead
+# of raising SIGFPE and killing the process. The divisor is a variable (not a literal) so the
+# check happens at runtime, not by constant folding. Regression for the '/' and '%' operators.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [caught, i32, 0]
+      - decl: [numer, i32, 42]
+      - decl: [denom, i32, 0]
+
+      # division by zero
+      - try:
+          body:
+            - decl: [bad, i32, { "/": [numer, denom] }]
+            - print: ["FAIL: division did not throw, got ${bad}"]
+          catch:
+            - type: DivisionByZeroException
+              body:
+                - set: [caught, 1]
+      - if:
+          condition: { neq: [caught, 1] }
+          then:
+            - print: ["FAIL: DivisionByZeroException not caught on /"]
+            - return: 1
+
+      # modulo by zero
+      - set: [caught, 0]
+      - try:
+          body:
+            - decl: [badm, i32, { "%": [numer, denom] }]
+            - print: ["FAIL: modulo did not throw, got ${badm}"]
+          catch:
+            - type: DivisionByZeroException
+              body:
+                - set: [caught, 1]
+      - if:
+          condition: { neq: [caught, 1] }
+          then:
+            - print: ["FAIL: DivisionByZeroException not caught on %"]
+            - return: 1
+
+      # a normal divisor still works
+      - decl: [quot, i32, { "/": [numer, 6] }]
+      - if:
+          condition: { neq: [quot, 7] }
+          then:
+            - print: ["FAIL: normal division: ${quot} (expected 7)"]
+            - return: 1
+
+      - print: ["PASS int div/mod by zero throws DivisionByZeroException"]
+      - return: 0
