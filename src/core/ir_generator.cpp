@@ -143,15 +143,25 @@ namespace AIML {
             return wrapLocal(ctx.builder.CreateInvoke(func, unwrapLocal(normalBlock), unwrapLocal(unwindBlock), rawArgs, name));
         }
 
-        void createBr(IRBlock* dest) override { static_cast<void>(ctx.builder.CreateBr(unwrapLocal(dest))); }
+        // A terminator needs a block to end: without an insertion point IRBuilder
+        // would create an instruction no block owns, and it would leak.
+        void createBr(IRBlock* dest) override {
+            if (ctx.builder.GetInsertBlock() == nullptr) { return; }
+            static_cast<void>(ctx.builder.CreateBr(unwrapLocal(dest)));
+        }
         void createCondBr(IRValue* cond, IRBlock* trueBlock, IRBlock* falseBlock) override {
+            if (ctx.builder.GetInsertBlock() == nullptr) { return; }
             static_cast<void>(ctx.builder.CreateCondBr(unwrapLocal(cond), unwrapLocal(trueBlock), unwrapLocal(falseBlock)));
         }
         void createRet(IRValue* val) override {
+            if (ctx.builder.GetInsertBlock() == nullptr) { return; }
             if (val != nullptr) { static_cast<void>(ctx.builder.CreateRet(unwrapLocal(val))); }
             else { static_cast<void>(ctx.builder.CreateRetVoid()); }
         }
-        void createUnreachable() override { static_cast<void>(ctx.builder.CreateUnreachable()); }
+        void createUnreachable() override {
+            if (ctx.builder.GetInsertBlock() == nullptr) { return; }
+            static_cast<void>(ctx.builder.CreateUnreachable());
+        }
         
         IRValue* createLandingPad(IRType* type, unsigned numClauses, const std::string& name) override {
             return wrapLocal(ctx.builder.CreateLandingPad(unwrapLocal(type), numClauses, name));

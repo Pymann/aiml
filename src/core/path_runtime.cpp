@@ -441,7 +441,7 @@ extern "C" int32_t aiml_io_list_dir_fill(const char* p, void* list_ptr) {
             const char* const interned = intern_str(entry.path().lexically_normal().string());
             // Grow data array if needed
             if (list->size >= list->capacity) {
-                const int32_t newCap = list->capacity * 2;
+                const int32_t newCap = list->capacity > 0 ? list->capacity * 2 : 8;
                 void** const newData = static_cast<void**>(aiml::rt::mem_resize(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
                 if (newData == nullptr) { return count; }
                 list->data = newData;

@@ -773,7 +773,7 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
         const size_t slen = aiml::rt::str_length(s);
         for (size_t i = 0; i < slen; ++i) {
             if (list->size >= list->capacity) {
-                const int32_t newCap = list->capacity * 2;
+                const int32_t newCap = list->capacity > 0 ? list->capacity * 2 : 8;
                 void** const newData = static_cast<void**>(aiml::rt::mem_resize(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
                 if (newData == nullptr) { return list->size; }
                 list->data = newData;
@@ -792,7 +792,7 @@ extern "C" int32_t aiml_str_split_fill(const char* s, const char* delim, void* l
 
         // Grow if needed
         if (list->size >= list->capacity) {
-            const int32_t newCap = list->capacity * 2;
+            const int32_t newCap = list->capacity > 0 ? list->capacity * 2 : 8;
             void** const newData = static_cast<void**>(aiml::rt::mem_resize(list->data, static_cast<size_t>(newCap) * sizeof(void*)));
             if (newData == nullptr) { return count; }
             list->data = newData;
