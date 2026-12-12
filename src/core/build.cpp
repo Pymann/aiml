@@ -242,10 +242,9 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
                 if (end == std::string::npos) { end = all.size(); }
                 std::string dir = all.substr(at, end - at);
                 at = end + 1;
-                if (!dir.empty()) {                           // an empty entry names no directory
-                    const fs::path cand = fs::path(dir) / prog;
-                    if (access(cand.c_str(), X_OK) == 0) { prog = cand.string(); break; }
-                }
+                // An empty entry names no directory.
+                const fs::path cand = dir.empty() ? fs::path() : fs::path(dir) / prog;
+                if (!cand.empty() && access(cand.c_str(), X_OK) == 0) { prog = cand.string(); break; }
             }
         }
     }
