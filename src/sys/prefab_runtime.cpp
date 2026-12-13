@@ -8103,11 +8103,11 @@ static int32_t child_bbox_or_fail(void* inst_p, const char* child_name,
 }
 }  // namespace
 #define PREFAB_RECT_GETTER(fn, field)                                          \
-    extern "C" float fn(void* inst_p, const char* child_name) {                \
-        float bx = 0.0F;                                                       \
-        float by = 0.0F;                                                       \
-        float bw = 0.0F;                                                       \
-        float bh = 0.0F;                                                       \
+    extern "C" float32_t fn(void* inst_p, const char* child_name) {            \
+        float32_t bx = 0.0F;                                                   \
+        float32_t by = 0.0F;                                                   \
+        float32_t bw = 0.0F;                                                   \
+        float32_t bh = 0.0F;                                                   \
         if (child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh) == 0) return -1.F; \
         return field;                                                          \
     }
@@ -8127,14 +8127,14 @@ PREFAB_RECT_GETTER(aiml_prefab_child_rect_h, bh)
  * the tour speech bubble in 9rooms was noticed (2026-10-25).
  * -1 means, as with child_rect_*, "child does not exist". */
 #define PREFAB_DESIGN_GETTER(fn, field)                                        \
-    extern "C" float fn(void* inst_p, const char* child_name) {                \
-        float bx = 0.0F;                                                       \
-        float by = 0.0F;                                                       \
-        float bw = 0.0F;                                                       \
-        float bh = 0.0F;                                                       \
+    extern "C" float32_t fn(void* inst_p, const char* child_name) {            \
+        float32_t bx = 0.0F;                                                   \
+        float32_t by = 0.0F;                                                   \
+        float32_t bw = 0.0F;                                                   \
+        float32_t bh = 0.0F;                                                   \
         if (child_bbox_or_fail(inst_p, child_name, bx, by, bw, bh) == 0) return -1.F; \
-        float rsx = 0.0F;                                                      \
-        float rsy = 0.0F;                                                      \
+        float32_t rsx = 0.0F;                                                  \
+        float32_t rsy = 0.0F;                                                  \
         get_rel_scale(rsx, rsy);                                               \
         if (rsx <= 0.0F) rsx = 1.0F;                                           \
         if (rsy <= 0.0F) rsy = 1.0F;                                           \

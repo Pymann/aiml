@@ -241,7 +241,7 @@ extern "C" int64_t aiml_json_as_int(void* raw) {
     if (yyjson_is_bool(node->value)) { return yyjson_get_bool(node->value) ? 1 : 0; }
     return 0;
 }
-extern "C" double aiml_json_as_float(void* raw) {
+extern "C" float64_t aiml_json_as_float(void* raw) {
     auto* const node = asNode(raw);
     if (node == nullptr) { return 0.0; }
     if (yyjson_is_real(node->value)) { return yyjson_get_real(node->value); }

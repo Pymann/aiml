@@ -1,5 +1,7 @@
 #pragma once
 
+#include "float_types.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -26,7 +28,7 @@ char* aiml_json_key(void* raw, int32_t index);
 void* aiml_json_value(void* raw, int32_t index);
 void* aiml_json_get(void* raw, const char* key);
 int64_t aiml_json_as_int(void* raw);
-double aiml_json_as_float(void* raw);
+float64_t aiml_json_as_float(void* raw);
 int32_t aiml_json_as_bool(void* raw);
 
 #ifdef __cplusplus
