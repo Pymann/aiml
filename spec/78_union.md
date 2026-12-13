@@ -1,0 +1,144 @@
+# 78 — Union Types (tagged sum types)  [DRAFT]
+
+Status: **Design settled; implementation not started.** This is the data-polymorphism
+counterpart to interfaces (spec/19/36, behavioral): a union is a closed set of **data** types,
+no methods. It is the target of the schema generator's `oneOf`/`anyOf` mapping (spec/77) and is
+useful on its own (result types, AST nodes, events).
+
+## 1. What a union is
+
+A value that is **exactly one** of a fixed, named set of types, with a numeric tag saying which.
+Because the alternatives have different sizes, a union value cannot be stored inline — it is
+**always a pointer to a heap box**:
+
+```
+box = { tag : <type_enum value, i32>, payload : <the active variant> }
+```
+
+A union-typed field or variable is a pointer to that box, carrying the usual ownership flavor
+(spec/61): `ptr<U>` (unique owner — the **default**), `shared<U>` (refcounted), `ref<U>`
+(borrowed, non-owning). The union invents no ownership of its own; it reuses the whole pointer
+model. The only union-specific machinery is a **tag dispatch** at exactly three points: free
+(at unique drop / rc→0), deep copy, and serialization. Inner release of the active variant's
+own heap follows the existing composition rule (spec/61 §7) — a variant that is itself a model
+with owned fields releases them recursively, once.
+
+## 2. The discriminator is a numeric enum — `type_enum`
+
+- **F78-1** Every union has a numeric discriminator enum, named by `type_enum`, with exactly one
+  member per type in `types`. The tag stored in the box is a value of this enum.
+- **F78-2** Declaring a union **without** its `type_enum` is a **static error**. The schema
+  generator (spec/77) creates the enum alongside the union.
+- **F78-3** All type dispatch is numeric (`i32` enum): `type_of`, `is`, the cascade dispatch, the
+  coverage check. **No string comparison of types** anywhere in the compiler or runtime dispatch.
+  The *only* string→enum mapping is at the deserialization boundary (§6), done once via a lookup
+  table — never a per-access string compare.
+
+```yaml
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+```
+
+## 3. Construction
+
+A union is built by assigning a **member type** directly into a union-typed slot; the compiler
+knows the static type being assigned and **sets the tag automatically** to the matching
+`type_enum` member — the programmer never touches the number.
+
+```yaml
+- decl: [shp, ptr<Shape>, { new: Circle, rad: 2.0 }]   # box: tag = ShapeKind.Circle, payload = Circle
+- set:  [shp, { new: Square, side: 3.0 }]              # rebind: drop the old box, new tag = Square
+```
+
+- **F78-4** Assigning a type that is **not** in the union's `types` is a **compile error**
+  (static — the assigned type is known).
+- **F78-5** `let` (spec/03a) cannot *construct* a union from a concrete variant: inference yields
+  the concrete type (`{new: Circle}` → `ptr<Circle>`), not the union, and there is no target type
+  to widen to. `let` *can* bind an initializer that is **already** union-typed (e.g. the result of
+  a function returning `ptr<Shape>`). A union meant to be rebound needs a mutable `decl` (`let` is
+  single-assignment).
+
+## 4. Access — no access without a check
+
+A union never exposes its variant members directly: `shp.rad` on a `ptr<Shape>` is **always** a
+static error, regardless of the active variant. Variant data is reachable only through a checked
+path.
+
+**Query (runtime, numeric):**
+- `shp.type_of` → the active `type_enum` value.
+- `shp.is(Circle)` → `bool`.
+
+**Primary access — a cascade function (spec/57), no `match` keyword.** A union *is* a cascade
+whose nodes are model types and whose discriminator is `type_enum`; access reuses the cascade
+visitor, its numeric dispatch, its coverage check, and — crucially — its **recursive** dispatch,
+so deeply nested / recursive unions get a generated recursive walk with no hand-written recursion:
+
+```yaml
+- class:
+    name: AreaVisitor
+    renders: Shape                 # the union is the cascade schema
+    rules:
+      - { on: Circle, def: { name: circ, args: [[cir, ref<Circle>]], body: [ ... cir.rad ... ] } }
+      - { on: Square, def: { name: sq,   args: [[sqr, ref<Square>]], body: [ ... sqr.side ... ] } }
+```
+
+Each handler receives the **narrowed** `ref<Variant>`; "access without a check" is structurally
+impossible, and coverage (every type handled) is checked statically.
+
+**Lightweight local access** — for a one-off branch without declaring a visitor class:
+```yaml
+- decl: [kind, i32, { call: [shp.type_of] }]
+- if: { condition: { eq: [kind, Circle] }, then: [ ... { call: [shp.get, Circle] } ... ] }
+```
+`shp.get(Circle)` returns the narrowed variant but is **statically allowed only where a matching
+`is`/`type_of` guard dominates it** (the same local rule the cascade handler gives for free, just
+without the keyword).
+
+- **F78-6** There is no `match` keyword. Structured/recursive access is a cascade function;
+  lightweight access is `type_of`/`is` + guarded `get`. A bare member access through a union is a
+  static error.
+
+## 5. Nesting is recursion, not nested dispatch
+
+A union whose variants are themselves unions is a tree of discriminated types. It needs no special
+handling: the data model composes (a union-typed field is just another `ptr<U>` → box → box, and
+ownership/serialization recurse via §7 composition), and access is **recursion**, not syntactically
+nested dispatch — a cascade function dispatches one level and recurses into the sub-union's
+dispatch (spec/57 M5). A recursive union (e.g. a JSON value: `JArr`/`JObj` contain the union
+again) is walked by one recursive cascade function.
+
+## 6. Serialization
+
+- **F78-7** `sys.serialize` (spec/29) writes the active variant with its readable `__type` string
+  (`"__type": "Circle"`). `sys.deserialize` maps that string to the `type_enum` value **once**, via
+  a `map<string:i32>` lookup at the parse boundary, then sets tag + payload; all later dispatch is
+  numeric. The serialized form stays human-readable; the runtime stays string-free.
+
+## 7. Scalar variants — forbidden for now
+
+- **F78-8** A union whose `types` include **scalars** (`oneOf: [string, integer, …]`) is a static
+  error for now, and the generator aborts on such schemas with a clear message. Long-term, because
+  a union value is already a pointer to a box, a scalar can be boxed like a model node and treated
+  almost identically — at which point the restriction lifts. Until then only model/`$ref` variants
+  are supported.
+
+## 8. Relationship to cascades (spec/57)
+
+A union reuses the function-cascade machinery wholesale: the numeric-enum dispatch (the union tag
+plays the cascade's `opcode` role), the coverage/exhaustiveness check (`checkCascadeClassSemantics`),
+and the recursive per-node dispatch (M5). The difference is only the **data shape** inside a
+handler — a typed `ref<Variant>` into the model box, versus a positional `block[idx]`. Keeping the
+tag a numeric enum (§2) is what lets the union share the cascade dispatch without a second dispatch
+representation.
+
+## 9. Generator mapping (spec/77)
+
+Once unions exist, the schema generator maps `oneOf`/`anyOf` of model/`$ref` variants to a `union`
+plus its generated `type_enum` (one member per alternative), each alternative emitted as its own
+model (spec/77 §4). `oneOf` (exactly one) and `anyOf` (at least one) both map to the union; the
+validation nuance (ambiguity for `oneOf`) is deferred. Scalar `oneOf`/`anyOf` still abort (§7).
+
+## Terminology
+
+`types` (the member list in the declaration), `type` (a handler's `on:` / a case), `type_enum`
+(the numeric discriminator enum), `type_of` (the active-type query, returns a `type_enum` value).
