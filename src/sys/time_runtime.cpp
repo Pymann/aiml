@@ -1,5 +1,6 @@
 #include "time_runtime.h"
 #include "string_runtime.h"   // aiml_str_dup
+#include <array>
 #include <sys/time.h>
 #include <unistd.h>
 #include <ctime>
@@ -28,12 +29,12 @@ extern "C" int64_t time_mono_ms() {
 extern "C" char* time_format_utc(int64_t ms) {
     const time_t secs = static_cast<time_t>((ms / 1000));
     struct tm tmv{};
-    char buf[32]{};
+    std::array<char, 32> buf{};
     // "YYYY-MM-DD HH:MM" (UTC) — stabil in nativem + WASM-Build (gmtime_r/strftime).
     bool formatted = gmtime_r(&secs, &tmv) != nullptr;
-    if (formatted) { formatted = strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tmv) != 0; }
+    if (formatted) { formatted = strftime(buf.data(), buf.size(), "%Y-%m-%d %H:%M", &tmv) != 0; }
     if (!formatted) { buf[0] = '\0'; }
-    return aiml_str_dup(buf);
+    return aiml_str_dup(buf.data());
 }
 
 extern "C" void time_sleep_ms(int32_t ms) {

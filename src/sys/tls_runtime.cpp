@@ -2,6 +2,7 @@
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "string_runtime.h"
 
+#include <array>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <openssl/x509.h>
@@ -409,10 +410,10 @@ extern "C" char* aiml_tls_peer_cert_cn(void* sock) {
     X509* const cert = SSL_get_peer_certificate(s->ssl);
     if (cert == nullptr) { return nullptr; }
     X509_NAME* const subj = X509_get_subject_name(cert);
-    char buf[256] = {};
-    if (X509_NAME_get_text_by_NID(subj, NID_commonName, buf, sizeof(buf)) < 0) { buf[0] = '\0'; }
+    std::array<char, 256> buf{};
+    if (X509_NAME_get_text_by_NID(subj, NID_commonName, buf.data(), static_cast<int>(buf.size())) < 0) { buf[0] = '\0'; }
     X509_free(cert);
-    return aiml_str_dup(buf);
+    return aiml_str_dup(buf.data());
 }
 
 extern "C" int32_t aiml_tls_peer_cert_valid(void* sock) {

@@ -16,11 +16,13 @@
 
 namespace {
 
-struct Ctx { uint32_t state[8]; uint64_t bitlen; uint8_t data[64]; uint32_t datalen; };
+using Block  = std::array<uint8_t, 64>;
+using Digest = std::array<uint8_t, 32>;
+struct Ctx { std::array<uint32_t, 8> state; uint64_t bitlen; Block data; uint32_t datalen; };
 
 inline uint32_t rotr(uint32_t x, uint32_t n) { return (x >> n) | (x << (32 - n)); }
 
-void transform(Ctx* c, const uint8_t* d) {
+void transform(Ctx* c, const Block& d) {
     static const std::array<uint32_t, 64> K = {
         0x428a2f98,0x71374491,0xb5c0fbcfU,0xe9b5dba5U,0x3956c25b,0x59f111f1,0x923f82a4U,0xab1c5ed5U,
         0xd807aa98U,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1feU,0x9bdc06a7U,0xc19bf174U,
@@ -75,10 +77,10 @@ void update(Ctx* c, const uint8_t* d, size_t len) {
     }
 }
 
-void final(Ctx* c, uint8_t* hash) {
+void final(Ctx* c, Digest& hash) {
     uint32_t i = c->datalen;
     if (c->datalen < 56) { c->data[i] = 0x80; ++i; while (i < 56) { c->data[i] = 0x00; ++i; } }
-    else { c->data[i] = 0x80; ++i; while (i < 64) { c->data[i] = 0x00; ++i; } transform(c, c->data); aiml::rt::mem_fill(c->data, 0, 56); }
+    else { c->data[i] = 0x80; ++i; while (i < 64) { c->data[i] = 0x00; ++i; } transform(c, c->data); aiml::rt::mem_fill(c->data.data(), 0, 56); }
     c->bitlen += static_cast<uint64_t>(c->datalen) * 8;
     for (int32_t k = 7; k >= 0; --k) { c->data[56 + (7 - k)] = static_cast<uint8_t>((c->bitlen >> (k * 8))); }
     transform(c, c->data);
@@ -113,9 +115,9 @@ extern "C" {
 char* aiml_sha256_hex(const void* data, int32_t len) {
     Ctx c; init(&c);
     if (data != nullptr && len > 0) { update(&c, static_cast<const uint8_t*>(data), static_cast<size_t>(len)); }
-    uint8_t digest[32]{};
+    Digest digest{};
     final(&c, digest);
-    return hex(digest, 32);
+    return hex(digest.data(), digest.size());
 }
 
 // String form of hash.sha256 (used by the REG_HASH1B "sha256" surface for a
@@ -156,9 +158,9 @@ char* aiml_sha256_file(const char* path) {
                 if (failed) {
                     ret_val = hex(nullptr, 0);
                 } else {
-                    uint8_t digest[32]{};
+                    Digest digest{};
                     final(&c, digest);
-                    ret_val = hex(digest, 32);
+                    ret_val = hex(digest.data(), digest.size());
                 }
             }
         }

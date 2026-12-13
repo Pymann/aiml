@@ -506,12 +506,14 @@ static void cell_advance(float32_t item_w, float32_t item_h, float32_t* out_x, f
 
 /* Push a new draw cmd that inherits tex/image_mode from the previous one but
  * sets a new scissor rect.  scissor[2]==0 means "disable scissor". */
-static void push_scissor_cmd(const int32_t scissor[4]) {
+using UiScissor = std::array<int32_t, 4>;   /* x, y, w, h like UiDrawCmd::scissor */
+
+static void push_scissor_cmd(const UiScissor& scissor) {
     if (!g_ui->cmds.empty()) {
         UiDrawCmd c = g_ui->cmds.back();
         c.offset = static_cast<int>(g_ui->verts.size());
         c.count  = 0;
-        aiml::rt::mem_copy(c.scissor.data(), scissor, sizeof(c.scissor));
+        c.scissor = scissor;
         g_ui->cmds.push_back(c);
     }
 }
@@ -525,13 +527,13 @@ struct WidgetRect { float32_t x; float32_t y; float32_t w; float32_t h; };
  * cell_x/y/w = base cell position and width.
  * cell_h_avail = available height (pass 0 when unknown, skips padding_y on height).
  * auto_h       = content-driven height (used when size_h == -1).
- * out_scissor[4] is set to the padded cell rect in physical pixels (GL y=0 at bottom)
+ * out_scissor is set to the padded cell rect in physical pixels (GL y=0 at bottom)
  * if clipping is needed, or all-zeros if no clipping required.
  * Returns the final widget rect {x, y, w, h}. */
 static WidgetRect apply_widget_layout(float32_t cell_x, float32_t cell_y,
                                        float32_t cell_w, float32_t cell_h_avail,
                                        float32_t auto_h,
-                                       int32_t out_scissor[4]) {
+                                       UiScissor& out_scissor) {
     const AimlUIStyle& st = cur_style();
     const float32_t dpi = cur_dpi();
 
@@ -553,20 +555,18 @@ static WidgetRect apply_widget_layout(float32_t cell_x, float32_t cell_y,
 
     /* Scissor: needed only when widget exceeds available area */
     const bool needs_scissor = (ww > avail_w + 0.5F || wh > avail_h + 0.5F);
-    if (out_scissor != nullptr) {
-        if (needs_scissor) {
-            const int32_t win_h = g_ui->win_h;
-            const int32_t sx = static_cast<int>((avail_x));
-            const int32_t sy = static_cast<int>((avail_y));
-            const int32_t sw = static_cast<int>((avail_w + 0.5F));
-            const int32_t sh = static_cast<int>((avail_h + 0.5F));
-            out_scissor[0] = sx;
-            out_scissor[1] = win_h - (sy + sh);   /* flip Y for GL */
-            out_scissor[2] = sw;
-            out_scissor[3] = sh;
-        } else {
-            out_scissor[0] = 0; out_scissor[1] = 0; out_scissor[2] = 0; out_scissor[3] = 0;
-        }
+    if (needs_scissor) {
+        const int32_t win_h = g_ui->win_h;
+        const int32_t sx = static_cast<int>((avail_x));
+        const int32_t sy = static_cast<int>((avail_y));
+        const int32_t sw = static_cast<int>((avail_w + 0.5F));
+        const int32_t sh = static_cast<int>((avail_h + 0.5F));
+        out_scissor[0] = sx;
+        out_scissor[1] = win_h - (sy + sh);   /* flip Y for GL */
+        out_scissor[2] = sw;
+        out_scissor[3] = sh;
+    } else {
+        out_scissor[0] = 0; out_scissor[1] = 0; out_scissor[2] = 0; out_scissor[3] = 0;
     }
 
     return {wx, wy, ww, wh};
@@ -932,7 +932,7 @@ void aiml_ui_end(void) {
 
             /* Enable scissor to clip rows */
             const int32_t win_h = g_ui->win_h;
-            int32_t sc[4]{};
+            UiScissor sc{};
             sc[0] = static_cast<int>((pp.bx));
             sc[1] = win_h - static_cast<int>((popup_y + popup_h));
             sc[2] = static_cast<int>((content_w + 0.5F));
@@ -958,7 +958,7 @@ void aiml_ui_end(void) {
             }
 
             /* Disable scissor */
-            int32_t no_sc[4] = {0, 0, 0, 0};
+            const UiScissor no_sc{};
             push_scissor_cmd(no_sc);
 
             /* Draw scrollbar for popup */
@@ -1186,7 +1186,7 @@ void aiml_ui_begin_cell(int32_t col, int32_t row, int32_t colspan, int32_t rowsp
             const float32_t sy = cs.orig_y;
             const float32_t sw = cs.scroll_y ? cs.w : cs.orig_w;   /* exclude scrollbar track area */
             const float32_t sh = cs.scroll_x ? cs.h : cs.orig_h;
-            int32_t sc[4]{};
+            UiScissor sc{};
             sc[0] = static_cast<int>((sx));
             sc[1] = win_h - static_cast<int>((sy + sh));   /* flip Y for GL */
             sc[2] = static_cast<int>((sw + 0.5F));
@@ -1239,7 +1239,7 @@ void aiml_ui_end_cell(void) {
             }
 
             /* Disable scissor before drawing scrollbar */
-            int32_t no_scissor[4] = {0, 0, 0, 0};
+            const UiScissor no_scissor{};
             push_scissor_cmd(no_scissor);
 
             /* Draw vertical scrollbar */
@@ -1454,7 +1454,7 @@ float32_t aiml_ui_text_height(void* preset) {
 /* Clip free drawing to the current cell's padded rect.  Unlike
  * apply_widget_layout this clips UNCONDITIONALLY: a drawing surface is expected
  * to overflow its cell — that is precisely why it is being clipped. */
-static bool cell_clip_scissor(int32_t out[4]) {
+static bool cell_clip_scissor(UiScissor& out) {
     bool ret_val = false;
     if (g_ui != nullptr && !g_ui->cell_stack.empty()) {
         const AimlUIStyle& st = cur_style();
@@ -1495,11 +1495,11 @@ void aiml_ui_draw_line(float32_t x0, float32_t y0, float32_t x1, float32_t y1,
     const uint32_t rgba = style_rgba(color, cur_style().opacity);
     /* push_scissor_cmd clones the last cmd, so there must be one. */
     ensure_cmd(g_ui->white_tex, 1);
-    int32_t sc[4]{};
+    UiScissor sc{};
     const bool clip = cell_clip_scissor(sc);
     if (clip) { push_scissor_cmd(sc); }
     draw_segment(x0, y0, x1, y1, lp(width) * 0.5F, rgba);
-    if (clip) { int32_t clear[4] = {0,0,0,0}; push_scissor_cmd(clear); }
+    if (clip) { const UiScissor clear{}; push_scissor_cmd(clear); }
 }
 
 void aiml_ui_draw_polyline(void* pts_buf, float32_t width, int32_t color) {
@@ -1513,13 +1513,13 @@ void aiml_ui_draw_polyline(void* pts_buf, float32_t width, int32_t color) {
     const uint32_t rgba = style_rgba(color, cur_style().opacity);
     const float32_t half = lp(width) * 0.5F;
     ensure_cmd(g_ui->white_tex, 1);
-    int32_t sc[4]{};
+    UiScissor sc{};
     const bool clip = cell_clip_scissor(sc);
     if (clip) { push_scissor_cmd(sc); }
     for (int32_t i = 0; i + 1 < pt_count; ++i) {
         draw_segment(p[2*i], p[2*i+1], p[2*i+2], p[2*i+3], half, rgba);
     }
-    if (clip) { int32_t clear[4] = {0,0,0,0}; push_scissor_cmd(clear); }
+    if (clip) { const UiScissor clear{}; push_scissor_cmd(clear); }
 }
 
 /* spec/44_3 §4.6.  ui.rect fills the cell it sits in; this fills the rect it is given.
@@ -1529,11 +1529,11 @@ void aiml_ui_draw_rect(float32_t x, float32_t y, float32_t w, float32_t h, int32
     if (g_ui != nullptr && !(w <= 0.0F) && !(h <= 0.0F)) {
         const uint32_t rgba = style_rgba(color, cur_style().opacity);
         ensure_cmd(g_ui->white_tex, 1);
-        int32_t sc[4]{};
+        UiScissor sc{};
         const bool clip = cell_clip_scissor(sc);
         if (clip) { push_scissor_cmd(sc); }
         push_quad(x, y, w, h, 0, 0, 1, 1, rgba, g_ui->white_tex, 1, 0.0F, 0.0F, 0, false);
-        if (clip) { int32_t clear[4] = {0,0,0,0}; push_scissor_cmd(clear); }
+        if (clip) { const UiScissor clear{}; push_scissor_cmd(clear); }
     }
 }
 
@@ -1544,11 +1544,11 @@ void aiml_ui_draw_image(float32_t x, float32_t y, float32_t w, float32_t h, void
     if (g_ui != nullptr && tex != nullptr && !(w <= 0.0F) && !(h <= 0.0F)) {
         AimlGLTexture* const t = static_cast<AimlGLTexture*>(tex);
         ensure_cmd(t->id, 1);
-        int32_t sc[4]{};
+        UiScissor sc{};
         const bool clip = cell_clip_scissor(sc);
         if (clip) { push_scissor_cmd(sc); }
         push_quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFFU, t->id, 1, 0.0F, 0.0F, 0, false);
-        if (clip) { int32_t clear[4] = {0,0,0,0}; push_scissor_cmd(clear); }
+        if (clip) { const UiScissor clear{}; push_scissor_cmd(clear); }
     }
 }
 
@@ -1564,13 +1564,13 @@ void aiml_ui_draw_text(float32_t x, float32_t y, const char* text, int32_t color
         if (f != nullptr) {
             const uint32_t rgba = style_rgba(color, cur_style().opacity);
             ensure_cmd(f->atlas_tex, 0);
-            int32_t sc[4]{};
+            UiScissor sc{};
             const bool clip = cell_clip_scissor(sc);
             if (clip) { push_scissor_cmd(sc); }
             /* No width limit: clipping is the cell's job (§4.6), and a soft per-glyph
              * limit here would silently shorten a label that the caller sized itself. */
             push_text(f, text, x, y, 1.0e9F, rgba);
-            if (clip) { int32_t clear[4] = {0,0,0,0}; push_scissor_cmd(clear); }
+            if (clip) { const UiScissor clear{}; push_scissor_cmd(clear); }
         }
         if (st != nullptr) { g_ui->style_stack.pop_back(); }
     }
@@ -1585,7 +1585,7 @@ void aiml_ui_label(const char* text, void* preset) {
         const float32_t fw = f != nullptr ? text_width(f, text) : 100.0F;
         UiCellState& cell = cur_cell();
 
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, 0, fh, scissor);
         float32_t ix{};
@@ -1598,7 +1598,7 @@ void aiml_ui_label(const char* text, void* preset) {
         if (scissor[2] > 0) { push_scissor_cmd(scissor); }
         push_text(f, text, wr.x + pad, wr.y, wr.w - pad, rgba);
         if (scissor[2] > 0) {
-            int32_t clear[4] = {0,0,0,0};
+            const UiScissor clear{};
             push_scissor_cmd(clear);
         }
 
@@ -1615,7 +1615,7 @@ void aiml_ui_label_colored(const char* text, int32_t color, void* preset) {
         const float32_t fw = f != nullptr ? text_width(f, text) : 100.0F;
         UiCellState& cell = cur_cell();
 
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, 0, fh, scissor);
         float32_t ix{};
@@ -1628,7 +1628,7 @@ void aiml_ui_label_colored(const char* text, int32_t color, void* preset) {
         if (scissor[2] > 0) { push_scissor_cmd(scissor); }
         push_text(f, text, wr.x + pad, wr.y, wr.w - pad, rgba);
         if (scissor[2] > 0) {
-            int32_t clear[4] = {0,0,0,0};
+            const UiScissor clear{};
             push_scissor_cmd(clear);
         }
 
@@ -1677,7 +1677,7 @@ static const char* text_input_impl(const char* id, const char* buf, void* preset
         UiCellState& cell = cur_cell();
         const float32_t auto_h = lp(cur_style().font_size + cur_style().padding_v * 2);
 
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, 0, auto_h, scissor);
         const float32_t x = wr.x;
@@ -1698,7 +1698,7 @@ static const char* text_input_impl(const char* id, const char* buf, void* preset
         draw_label_in_rect(masked ? aiml_ui_password_mask(it->second.c_str()) : it->second.c_str(),
                            x, y, w, h, cur_style().color);
 
-        if (scissor[2] > 0) { int32_t clear[4]={0,0,0,0}; push_scissor_cmd(clear); }
+        if (scissor[2] > 0) { const UiScissor clear{}; push_scissor_cmd(clear); }
 
         if (st != nullptr) { g_ui->style_stack.pop_back(); }
         ret_val = it->second.c_str();
@@ -1738,7 +1738,7 @@ int32_t aiml_ui_button(const char* label, void* preset) {
     const float32_t auto_h = fh + ph * 2;
     UiCellState& cell = cur_cell();
 
-    int32_t scissor[4]{};
+    UiScissor scissor{};
     WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                          cell.w, 0, auto_h, scissor);
     const float32_t bw = wr.w;
@@ -1786,7 +1786,7 @@ int32_t aiml_ui_button(const char* label, void* preset) {
     draw_label_in_rect(disp, ix, iy, bw, bh, cur_style().color);
 
     if (scissor[2] > 0) {
-        int32_t clear[4] = {0,0,0,0};
+        const UiScissor clear{};
         push_scissor_cmd(clear);
     }
 
@@ -1914,7 +1914,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         const float32_t fh  = f != nullptr ? f->line_height : lp(cur_style().font_size);
         const float32_t ph  = lp(cur_style().padding_v);
         const float32_t auto_h = fh + ph * 2;
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, 0, auto_h, scissor);
         const float32_t bx = wr.x;
@@ -1948,7 +1948,7 @@ int32_t aiml_ui_spinbox(const char* id, void* opts_list, int32_t current, void* 
         const uint32_t fg_rgba = style_rgba(cur_style().color, cur_style().opacity);
         if (f != nullptr) { push_text(f, "v", bx + bw - lp(16.0F),
                          by + (bh - f->line_height) * 0.5F, lp(20.0F), fg_rgba); }
-        if (scissor[2] > 0) { int32_t cl[4]={0,0,0,0}; push_scissor_cmd(cl); }
+        if (scissor[2] > 0) { const UiScissor cl{}; push_scissor_cmd(cl); }
 
         /* Handle popup hit-testing + defer drawing to ui_end() (renders on top of all widgets) */
         if (open && n_opts > 0) {
@@ -2059,7 +2059,7 @@ float32_t aiml_ui_slider(const char* id, float32_t value, float32_t mn, float32_
         UiCellState& cell = cur_cell();
         const float32_t auto_h = lp(cur_style().font_size + cur_style().padding_v * 2);
 
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, auto_h, auto_h, scissor);
         const float32_t x = wr.x;
@@ -2127,7 +2127,7 @@ float32_t aiml_ui_slider(const char* id, float32_t value, float32_t mn, float32_
                              lp(cur_style().border_width), lp(cur_style().corner_radius));
         }
         if (scissor[2] > 0) {
-            int32_t clear[4] = {0,0,0,0};
+            const UiScissor clear{};
             push_scissor_cmd(clear);
         }
         if (st != nullptr) { g_ui->style_stack.pop_back(); }
@@ -2162,7 +2162,7 @@ float32_t aiml_ui_drag_f32(const char* id, float32_t value, float32_t speed, voi
         UiCellState& cell = cur_cell();
         const float32_t auto_h = lp(cur_style().font_size + cur_style().padding_v * 2);
 
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, auto_h, auto_h, scissor);
         const float32_t x = wr.x;
@@ -2185,7 +2185,7 @@ float32_t aiml_ui_drag_f32(const char* id, float32_t value, float32_t speed, voi
         char buf[64]{}; aiml::rt::text_write(buf, 64, "%.3f", value);
         draw_label_in_rect(buf, x, y, w, h, cur_style().color);
         if (scissor[2] > 0) {
-            int32_t clear[4] = {0,0,0,0};
+            const UiScissor clear{};
             push_scissor_cmd(clear);
         }
         if (st != nullptr) { g_ui->style_stack.pop_back(); }
@@ -2207,7 +2207,7 @@ void aiml_ui_progress_bar_colored(float32_t value, int32_t fg, int32_t bg, void*
         UiCellState& cell = cur_cell();
         const float32_t auto_h = lp(cur_style().font_size);
 
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, 0, auto_h, scissor);
         const float32_t pad = lp(4.0F);
@@ -2239,7 +2239,7 @@ void aiml_ui_progress_bar_colored(float32_t value, int32_t fg, int32_t bg, void*
         }
 
         if (scissor[2] > 0) {
-            int32_t clear[4] = {0,0,0,0};
+            const UiScissor clear{};
             push_scissor_cmd(clear);
         }
         if (st != nullptr) { g_ui->style_stack.pop_back(); }
@@ -2293,7 +2293,7 @@ void aiml_ui_rect_rounded(int32_t color, float32_t radius, void* preset) {
         UiCellState& cell = cur_cell();
         const float32_t cell_h_avail = cell.h - cell.cursor_y;
 
-        int32_t scissor[4]{};
+        UiScissor scissor{};
         WidgetRect wr = apply_widget_layout(cell.x, cell.y + cell.cursor_y,
                                              cell.w, cell_h_avail, cell_h_avail, scissor);
         const float32_t r = lp(radius);
@@ -2310,7 +2310,7 @@ void aiml_ui_rect_rounded(int32_t color, float32_t radius, void* preset) {
         }
 
         if (scissor[2] > 0) {
-            int32_t clear[4] = {0,0,0,0};
+            const UiScissor clear{};
             push_scissor_cmd(clear);
         }
 

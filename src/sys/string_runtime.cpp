@@ -9,6 +9,7 @@
 #include "checked_alloc.h"     // aiml_xrealloc / aiml_alloc_failed for aiml_list_push_str_copy
 #include "collection_runtime.h"
 #include "ser_runtime.h"        // aiml_ser_free_decoded, aiml_ser_retain
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <cstdint>
@@ -763,9 +764,9 @@ extern "C" void aiml_list_push_str_copy(void* list_ptr, const char* s, size_t le
 
 // spec/10: the message of an IndexOutOfBoundsException ("index 5 of 1"), managed.
 extern "C" char* aiml_index_message(int32_t index, int32_t len) {
-    char buf[64]{};
-    aiml::rt::text_write(buf, sizeof(buf), "index %d of %d", index, len);
-    return aiml_str_dup(buf);
+    std::array<char, 64> buf{};
+    aiml::rt::text_write(buf.data(), buf.size(), "index %d of %d", index, len);
+    return aiml_str_dup(buf.data());
 }
 
 // ── string.split ─────────────────────────────────────────────────────────────
@@ -834,10 +835,10 @@ extern "C" float32_t aiml_str_parse_f32(const char* s) {
 extern "C" char* aiml_sys_format_fixed(float64_t value, int32_t decimals) {
     if (decimals < 0)  { decimals = 0; }
     if (decimals > 17) { decimals = 17; }
-    char buf[512]{};
-    const int32_t n = aiml::rt::text_format(buf, sizeof(buf), "%.*f", static_cast<int>(decimals), value);
+    std::array<char, 512> buf{};
+    const int32_t n = aiml::rt::text_format(buf.data(), buf.size(), "%.*f", static_cast<int>(decimals), value);
     if (n < 0) { return aiml_str_dup(""); }
-    if (static_cast<size_t>(n) < sizeof(buf)) { return aiml_str_dup(buf); }
+    if (static_cast<size_t>(n) < buf.size()) { return aiml_str_dup(buf.data()); }
     // a huge magnitude needs more room than the stack buffer
     char* const big = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(n) + 1));
     if (big == nullptr) { return aiml_str_dup(""); }
