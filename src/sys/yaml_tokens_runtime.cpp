@@ -70,14 +70,14 @@ bool scalar_is_keyword(const std::string& s) {
     for (const char* k : kw) { if (s == k) { return true; } }
     return false;
 }
-/* A scalar [st, e) of the line, p being the first character after it: a key when
-   it is the line's first scalar and a ':' follows.  An empty one emits nothing. */
-void emit_scalar(AimlI32ListRaw* out, const std::string& src, int32_t st, int32_t e, int32_t p,
-                 int32_t line_end, bool& key_done) {
+/* A scalar [st, e) of the line: a key when it is the line's first scalar and a ':'
+   follows (colon_follows).  An empty one emits nothing. */
+void emit_scalar(AimlI32ListRaw* out, const std::string& src, int32_t st, int32_t e,
+                 bool colon_follows, bool& key_done) {
     if (e > st) {
         const std::string word = src.substr(static_cast<size_t>(st), static_cast<size_t>((e - st)));
         int32_t kind = static_cast<int32_t>(YamlTokKind::kTokText);
-        if (!key_done && p < line_end && src[static_cast<size_t>(p)] == ':') { kind = static_cast<int32_t>(YamlTokKind::kTokKey); }
+        if (!key_done && colon_follows) { kind = static_cast<int32_t>(YamlTokKind::kTokKey); }
         else if (scalar_is_number(word))  { kind = static_cast<int32_t>(YamlTokKind::kTokNumber); }
         else if (scalar_is_keyword(word)) { kind = static_cast<int32_t>(YamlTokKind::kTokKeyword); } else {
             // No other case.
@@ -155,7 +155,8 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
                 while (p < line_end && !is_punct(src[static_cast<size_t>(p)]) && src[static_cast<size_t>(p)] != '#') { ++p; }
                 int32_t e = p;
                 while (e > st && (src[static_cast<size_t>(e)-1] == ' ' || src[static_cast<size_t>(e)-1] == '\t')) { --e; }
-                emit_scalar(out, src, st, e, p, line_end, key_done);
+                const bool colon_follows = p < line_end && src[static_cast<size_t>(p)] == ':';
+                emit_scalar(out, src, st, e, colon_follows, key_done);
             }
         }
         i = line_end + 1;
