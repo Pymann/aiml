@@ -6276,8 +6276,9 @@ void Compiler::registerTypeDecl(Node* node) {
         // If it is not registered yet it may be a forward reference — defer to a
         // later fixed-point pass (mirrors the model/inherits deferral above).
         const std::string enumName = ctx.qualify(uni->typeEnum);
+        std::string enumKey = enumName;
         auto eit = ctx.enums.find(enumName);
-        if (eit == ctx.enums.end()) { eit = ctx.enums.find(uni->typeEnum); }
+        if (eit == ctx.enums.end()) { eit = ctx.enums.find(uni->typeEnum); enumKey = uni->typeEnum; }
         if (eit == ctx.enums.end()) {
             LOG_DEBUG("Deferring union '" + unionName + "': type_enum '" +
                       uni->typeEnum + "' not yet registered");
@@ -6349,6 +6350,15 @@ void Compiler::registerTypeDecl(Node* node) {
                       std::to_string(uni->types.size()) + " type(s) — there must be exactly one "
                       "enum member per type (spec/78 F78-1).");
             shapeError = true;
+        }
+
+        // The type_enum is the union's discriminator: its members ARE used (as
+        // the numeric tags), so count them as referenced — otherwise a union
+        // whose variants are not yet otherwise named would trip the
+        // unused-enumerator warning (spec/49 §18.2a), as `wire:` does.
+        {
+            auto& useSet = ctx.enumUsedMembers[enumKey];
+            for (const auto& kv : eit->second) { useSet.insert(kv.first); }
         }
 
         info.sourceYaml = aiml::dumpPreservingQuotes(uni->sourceNode);
