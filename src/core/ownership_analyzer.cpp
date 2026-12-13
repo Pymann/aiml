@@ -155,6 +155,11 @@ struct Analyzer {
             }
             if (ownedInit) {
                 std::string boxed = t.substr(4, t.size() - 5);
+                // spec/78: an owned `ptr<Union>` box owns its heap box (tag + payload); it gets a
+                // kind-25 tag-dispatch drop at scope exit.  Classify it fresh-owned so mayDrop does
+                // not suppress that drop.  MUST stay in lockstep with the kind-25 registration in
+                // visitDeclStmt.
+                if (ctx.isUnionType(boxed)) { return true; }
                 auto bi = ctx.classes.find(boxed);
                 if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar != nullptr
                     && bi->second.type != nullptr && ctx.classGroupContainers.count(boxed) == 0

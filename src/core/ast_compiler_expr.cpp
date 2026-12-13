@@ -340,6 +340,44 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
             }
         }
         ret_val = rawPtr;
+
+        // ── spec/78: constructing a union member. ──
+        // The target slot is a union (its declared type reached us via
+        // deserializeTargetType).  Wrap the fresh model in a heap box
+        // { tag = type_enum value, payload = model ptr } and return the box —
+        // the union slot holds the box pointer, not the bare model.
+        {
+            std::string inner = ctx.deserializeTargetType;
+            if ((inner.rfind("ptr<", 0) == 0 || inner.rfind("ref<", 0) == 0) && !inner.empty() && inner.back() == '>') {
+                inner = inner.substr(4, inner.size() - 5);
+            } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
+                inner = inner.substr(7, inner.size() - 8);
+            }
+            const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(inner);
+            if (ui != nullptr) {
+                auto bit = ui->byType.find(className);
+                if (bit == ui->byType.end()) {
+                    LOG_ERROR(ctx.fmtLoc(newExpr->sourceNode) + "cannot construct '" + className +
+                              "' into union '" + inner + "': it is not one of the union's member "
+                              "types (spec/78 F78-4).");
+                } else {
+                    llvm::Type* const szTy = ctx.getSizeType();
+                    static_cast<void>(szTy);
+                    llvm::StructType* const boxTy = ctx.getUnionBoxType();
+                    const uint64_t boxSize = ctx.module().getDataLayout().getTypeAllocSize(boxTy);
+                    std::vector<IRValue*> boxArgs;
+                    boxArgs.push_back(ctx.ir_gen->wrap(ctx.getSizeConst(1)));
+                    boxArgs.push_back(ctx.ir_gen->wrap(ctx.getSizeConst(boxSize)));
+                    IRValue* const boxRaw = ctx.ir_gen->createCall("calloc", boxArgs, "union_box_alloc");
+                    llvm::Value* const box = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(boxRaw));
+                    llvm::Value* const tagPtr = ctx.builder.CreateStructGEP(boxTy, box, 0, "union_tag_ptr");
+                    static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(bit->second), tagPtr));
+                    llvm::Value* const payPtr = ctx.builder.CreateStructGEP(boxTy, box, 1, "union_payload_ptr");
+                    static_cast<void>(ctx.builder.CreateStore(rawPtrCast, payPtr));
+                    ret_val = boxRaw;
+                }
+            }
+        }
     } else {
     
         LOG_ERROR(ctx.fmtLoc(newExpr->sourceNode) + "Unknown class for new: " + className);
@@ -800,6 +838,34 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
     llvm::Value* val = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(src));
     llvm::Type* from = val->getType();
     const std::string& to = target->name;
+
+    // ── spec/78: narrow a union to one of its member types. ──
+    // The source is an opaque pointer to the box { i32 tag, i8* payload }; the
+    // cast yields `payload` typed as ref<Variant>.  (Runtime extraction only;
+    // the 1a structural guard — cast allowed only inside the matching `is` —
+    // is a separate static check, added with the cascade-coverage work.)
+    {
+        std::string srcTy = declaredTypeOfExpr(bin->lhs.get());
+        std::string inner = srcTy;
+        if ((inner.rfind("ptr<", 0) == 0 || inner.rfind("ref<", 0) == 0) && !inner.empty() && inner.back() == '>') {
+            inner = inner.substr(4, inner.size() - 5);
+        } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
+            inner = inner.substr(7, inner.size() - 8);
+        }
+        if (ctx.isUnionType(inner)) {
+            const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(inner);
+            if (ui == nullptr || ui->byType.find(to) == ui->byType.end()) {
+                LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "cast: '" + to + "' is not a member type of "
+                          "union '" + inner + "' (spec/78 §4).");
+                return nullptr;
+            }
+            auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            llvm::StructType* const boxTy = ctx.getUnionBoxType();
+            llvm::Value* const payloadPtr = ctx.builder.CreateStructGEP(boxTy, val, 1, "union_payload_ptr");
+            llvm::Value* const payload = ctx.builder.CreateLoad(i8p, payloadPtr, "union_payload");
+            return ctx.ir_gen->wrap(payload);
+        }
+    }
 
     // spec/65 F65-14: a restricted session gets NO pointer cast.
     // With pointer arithmetic, code in the same process reaches every byte, regardless

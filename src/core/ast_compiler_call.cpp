@@ -1563,6 +1563,42 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
         baseAlloca = ctx.ir_gen->wrap(loaded);
     }
 
+    // ── spec/78: union receiver — the numeric tag queries `type_of` and `is`. ──
+    // The slot holds an opaque pointer to the heap box { i32 tag, i8* payload };
+    // load it, then read field 0 (the tag).  All comparison is numeric (F78-3).
+    if (ctx.isUnionType(className)) {
+        const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(className);
+        auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+        llvm::StructType* const boxTy = ctx.getUnionBoxType();
+        llvm::Value* const allocaRaw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(baseAlloca));
+        llvm::Value* const box = ctx.builder.CreateLoad(i8p, allocaRaw, "union_box");
+        if (methodName == "type_of") {
+            llvm::Value* const tagPtr = ctx.builder.CreateStructGEP(boxTy, box, 0, "union_tag_ptr");
+            llvm::Value* const tag = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), tagPtr, "union_tag");
+            return ctx.ir_gen->wrap(tag);
+        }
+        if (methodName == "is") {
+            std::string tn;
+            if (!call->args.empty()) {
+                if (auto* const v = dynamic_cast<VariableExpr*>(call->args[0].get()); v != nullptr) { tn = v->name; }
+            }
+            auto bit = (ui != nullptr) ? ui->byType.find(tn) : std::map<std::string,int>::const_iterator();
+            if (ui == nullptr || bit == ui->byType.end()) {
+                LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "union '" + className + "': `is` names '" +
+                          tn + "', which is not one of its member types (spec/78 §4).");
+                return ctx.ir_gen->getInt32(0);
+            }
+            llvm::Value* const tagPtr = ctx.builder.CreateStructGEP(boxTy, box, 0, "union_tag_ptr");
+            llvm::Value* const tag = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), tagPtr, "union_tag");
+            llvm::Value* const cmp = ctx.builder.CreateICmpEQ(tag, ctx.builder.getInt32(bit->second), "union_is");
+            return ctx.ir_gen->wrap(ctx.builder.CreateZExt(cmp, ctx.builder.getInt32Ty(), "union_is_i32"));
+        }
+        LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "union '" + className + "' has no method '" + methodName +
+                  "' — a union exposes `type_of` and `is`; narrow with a guarded `cast` or a cascade "
+                  "function for its data (spec/78 §4).");
+        return ctx.ir_gen->getInt32(0);
+    }
+
     // Interface virtual dispatch: if sym is ptr<Iface>, lookup method slot,
     // load vtbl from fat pointer, indirect call with obj as `this`.
     {

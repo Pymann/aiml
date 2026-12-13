@@ -726,6 +726,25 @@ namespace AIML {
     bool isUnionType(const std::string& typeName) const {
         return unions.count(typeName) != 0 || unions.count(qualify(typeName)) != 0;
     }
+    // spec/78: the UnionInfo for a (possibly unqualified) union name, or nullptr.
+    const UnionInfo* unionInfoFor(const std::string& typeName) const {
+        auto it = unions.find(typeName);
+        if (it == unions.end()) { it = unions.find(qualify(typeName)); }
+        return it == unions.end() ? nullptr : &it->second;
+    }
+    // spec/78: the heap box every union value points at — { i32 tag, i8* payload }.
+    // A single module-global named struct shared by construction, access and drop,
+    // so all sites agree on the layout without a per-union type.
+    llvm::StructType* getUnionBoxType() {
+        llvm::StructType* t = llvm::StructType::getTypeByName(context, "AimlUnionBox");
+        if (t == nullptr) {
+            t = llvm::StructType::create(
+                context,
+                { llvm::Type::getInt32Ty(context), llvm::PointerType::get(context, 0) },
+                "AimlUnionBox");
+        }
+        return t;
+    }
 
     // Function-cascade method pool (spec/57).  M1a: pool declaration + wiring.
     struct CascadeClassInfo {
@@ -1192,6 +1211,7 @@ namespace AIML {
         if (!(t.size() > 5 && t.rfind("ptr<", 0) == 0 && t.back() == '>')) { return false; }
         std::string b = t.substr(4, t.size() - 5);
         if (interfaces.count(b) != 0U) { return true; }
+        if (isUnionType(b)) { return true; }   // spec/78: ptr<Union> return owns its box
         auto it = classes.find(b);
         return it != classes.end() && !it->second.isBuiltin && it->second.type != nullptr
             && classGroupContainers.count(b) == 0U && cascadeClasses.count(b) == 0U;

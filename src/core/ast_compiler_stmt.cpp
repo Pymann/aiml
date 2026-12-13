@@ -2380,7 +2380,18 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                     sd.debugName = decl->varName; sd.debugType = decl->typeName;
                     ctx.cleanupStack.back().push_back(sd);
                 }
-                if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar != nullptr
+                if (ctx.isUnionType(boxed)) {
+                    // spec/78 §1: an owning ptr<Union> local owns its heap box. Register a
+                    // kind-25 drop that tag-dispatches the free: deep-free the active variant's
+                    // model (its own serNodes, recursive per spec/61 §7) then free the box shell.
+                    // The union name travels in debugType (decl->typeName, e.g. ptr<Shape>).
+                    CompilerContext::ScopeDrop sd;
+                    sd.addr = unwrappedAlloca;
+                    sd.kind = 25;
+                    sd.ownershipId = declOid;
+                    sd.debugName = decl->varName; sd.debugType = decl->typeName;
+                    ctx.cleanupStack.back().push_back(sd);
+                } else if (bi != ctx.classes.end() && bi->second.hasHeapFields && bi->second.serNodesVar != nullptr
                     && bi->second.type != nullptr && ctx.classGroupContainers.count(boxed) == 0
                     // spec/58: cascade_class instances borrow the shared, loaded-once cascade buffer
                     // (every `new` points at the same global rows) → a box-drop double-frees it.
@@ -3620,6 +3631,31 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             const size_t dp = fc->functionName.rfind('.');
             std::string sn = (dp == std::string::npos) ? fc->functionName : fc->functionName.substr(dp + 1);
             freshBox = ctx.ownsReturnMatches(sn, bs != nullptr ? bs->typeName : "");
+        }
+        // spec/78: rebinding an owned union box — secure the new box, then release the old one
+        // via its tag-dispatch drop (kind 25, null-safe), then store.  deserializeTargetType must
+        // name the union so visitNewExpr boxes the fresh variant.
+        if (bslot != nullptr && bs != nullptr && freshBox) {
+            std::string inner = bs->typeName;
+            if ((inner.rfind("ptr<", 0) == 0 || inner.rfind("ref<", 0) == 0) && !inner.empty() && inner.back() == '>') {
+                inner = inner.substr(4, inner.size() - 5);
+            } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
+                inner = inner.substr(7, inner.size() - 8);
+            }
+            if (ctx.isUnionType(inner)) {
+                const CompilerContext::ScopeDrop* unionDrop = nullptr;
+                for (auto& fr : ctx.cleanupStack) { for (auto& d : fr) { if (d.addr == bslot && d.kind == 25) { unionDrop = &d; } } }
+                std::string savedDTT = ctx.deserializeTargetType;
+                ctx.deserializeTargetType = bs->typeName;
+                IRValue* const nv = visitExpression(setStmt->value.get());
+                ctx.deserializeTargetType = savedDTT;
+                llvm::Value* const newP = nv != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(nv)) : nullptr;
+                if (newP != nullptr && newP->getType()->isPointerTy()) {
+                    if (unionDrop != nullptr) { emitScopeDrop(ctx, *unionDrop); }   // frees old box, nulls slot
+                    static_cast<void>(ctx.builder.CreateStore(newP, bslot));
+                    return;
+                }
+            }
         }
         if (boxDrop != nullptr && freshBox) {
             llvm::Value* const bnodes = boxDrop->serNodes; const int32_t bnc = boxDrop->serNodesCount;
@@ -5704,7 +5740,19 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
                 ctx.atAddressWanted = true;
             }
         }
+        // spec/78: returning `{ new: Variant }` from a `ptr<Union>` function must box the fresh
+        // model (visitNewExpr keys the box off deserializeTargetType) — set it to the return type.
+        std::string savedRetDTT = ctx.deserializeTargetType;
+        {
+            std::string ri = ctx.currentFunctionReturnType;
+            if ((ri.rfind("ptr<", 0) == 0 || ri.rfind("ref<", 0) == 0 || ri.rfind("shared<", 0) == 0)
+                && !ri.empty() && ri.back() == '>' && dynamic_cast<NewExpr*>(retStmt->value.get()) != nullptr) {
+                std::string inner = ri.rfind("shared<", 0) == 0 ? ri.substr(7, ri.size() - 8) : ri.substr(4, ri.size() - 5);
+                if (ctx.isUnionType(inner)) { ctx.deserializeTargetType = ctx.currentFunctionReturnType; }
+            }
+        }
         IRValue* val = visitExpression(retStmt->value.get());
+        ctx.deserializeTargetType = savedRetDTT;
         ctx.atAddressWanted = false;
         ctx.listLiteralArgType = savedRetLitArg;
         ctx.floatLitTy = savedRetLitTy;
@@ -6280,6 +6328,60 @@ static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop
         }
         llvm::Function* const fr = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
         static_cast<void>(ctx.builder.CreateCall(fr, { boxptr }));
+    } else if (it.kind == 25) {
+        // spec/78 §1: owned union box.  Load the box; if non-null, read the tag and
+        // tag-dispatch the free of the active variant's model — deep-free its own heap
+        // (its serNodes, recursive per spec/61 §7) then free the model shell — then free
+        // the box shell.  Null the slot (single release across Live|Moved merges).
+        std::string un = it.debugType;
+        if ((un.rfind("ptr<", 0) == 0 || un.rfind("ref<", 0) == 0) && !un.empty() && un.back() == '>') {
+            un = un.substr(4, un.size() - 5);
+        } else if (un.rfind("shared<", 0) == 0 && un.back() == '>') {
+            un = un.substr(7, un.size() - 8);
+        }
+        const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(un);
+        llvm::StructType* const boxTy = ctx.getUnionBoxType();
+        llvm::Value* const box = ctx.builder.CreateLoad(i8p, it.addr, "drop_union_box");
+        llvm::Function* const curFn = ctx.builder.GetInsertBlock()->getParent();
+        auto* const doBB   = llvm::BasicBlock::Create(ctx.context, "uniondrop.do", curFn);
+        auto* const contBB = llvm::BasicBlock::Create(ctx.context, "uniondrop.cont", curFn);
+        static_cast<void>(ctx.builder.CreateCondBr(ctx.builder.CreateIsNotNull(box), doBB, contBB));
+        ctx.builder.SetInsertPoint(doBB);
+        llvm::Value* const tagPtr = ctx.builder.CreateStructGEP(boxTy, box, 0, "union_tag_ptr");
+        llvm::Value* const tag = ctx.builder.CreateLoad(ctx.builder.getInt32Ty(), tagPtr, "union_tag");
+        llvm::Value* const payPtr = ctx.builder.CreateStructGEP(boxTy, box, 1, "union_payload_ptr");
+        llvm::Value* const payload = ctx.builder.CreateLoad(i8p, payPtr, "union_payload");
+        auto* const freeBoxBB = llvm::BasicBlock::Create(ctx.context, "uniondrop.freebox", curFn);
+        if (ui != nullptr) {
+            for (const auto& t : ui->types) {
+                auto bit = ui->byType.find(t);
+                if (bit == ui->byType.end()) { continue; }
+                auto ci = ctx.classes.find(t);
+                auto* const matchBB = llvm::BasicBlock::Create(ctx.context, "uniondrop.v", curFn);
+                auto* const nextBB  = llvm::BasicBlock::Create(ctx.context, "uniondrop.n", curFn);
+                llvm::Value* const cmp = ctx.builder.CreateICmpEQ(tag, ctx.builder.getInt32(bit->second), "union_tagcmp");
+                static_cast<void>(ctx.builder.CreateCondBr(cmp, matchBB, nextBB));
+                ctx.builder.SetInsertPoint(matchBB);
+                if (ci != ctx.classes.end() && ci->second.serNodesVar != nullptr && ci->second.hasHeapFields) {
+                    llvm::Function* const dfn = ctx.getFunction("aiml_ser_free_decoded",
+                        ctx.builder.getVoidTy(), {i8p, i8p, ctx.builder.getInt32Ty()});
+                    static_cast<void>(ctx.builder.CreateCall(dfn,
+                        { payload, ci->second.serNodesVar, ctx.builder.getInt32(ci->second.serNodesCount) }));
+                }
+                static_cast<void>(ctx.builder.CreateBr(freeBoxBB));
+                ctx.builder.SetInsertPoint(nextBB);
+            }
+        }
+        // Unknown / unmatched tag: still free the shells (never leak the box).
+        static_cast<void>(ctx.builder.CreateBr(freeBoxBB));
+        ctx.builder.SetInsertPoint(freeBoxBB);
+        llvm::Function* const fr = ctx.getFunction("free", ctx.builder.getVoidTy(), {i8p});
+        static_cast<void>(ctx.builder.CreateCall(fr, { payload }));   // model shell
+        static_cast<void>(ctx.builder.CreateCall(fr, { box }));       // box shell
+        static_cast<void>(ctx.builder.CreateStore(
+            llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p)), it.addr));
+        static_cast<void>(ctx.builder.CreateBr(contBB));
+        ctx.builder.SetInsertPoint(contBB);
     } else if (it.kind == 5) {
         // owned interface fat-pointer box: it.addr is the AimlFatPtr_<Iface> alloca {obj, vtable}.
         // Load obj (field 0) + vtable (field 1); the vtable's TRAILING slot (index = method count)

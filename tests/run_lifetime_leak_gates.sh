@@ -176,6 +176,9 @@ GREEN=(
   # spec/32_2: the non-blocking fetch CLIENT lifecycle (start/poll/result/header/free) is leak-free:
   # client_free releases the parsed url, and fetch_result/fetch_header_of returns are owned temps.
   tests/lifetime/178_fetch_scope_release.aiml
+  # spec/78: a ptr<Union> box is tag-dispatch freed at scope exit / rebind / moved-out return,
+  # recursively releasing the active variant's own heap (the Square's string).
+  tests/lifetime/177_union_scope_release.aiml
 )
 # RED: known open findings (documented) — run + report, but do NOT fail the gate yet.
 RED=(
