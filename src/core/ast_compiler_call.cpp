@@ -1,3 +1,4 @@
+#include <unordered_set>
 #include "../sys/float_types.h"
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -274,9 +275,21 @@ IRValue* Compiler::visitCall(CallExpr* call) {
         LitTyGuard(LitTyGuard&&) = delete;
         LitTyGuard& operator=(LitTyGuard&&) = delete;
         CompilerContext& ctxRef; llvm::Type* saved;
-        explicit LitTyGuard(CompilerContext& c) : ctxRef(c), saved(c.floatLitTy) { c.floatLitTy = nullptr; }
+        LitTyGuard(CompilerContext& c, llvm::Type* argLitTy) : ctxRef(c), saved(c.floatLitTy) { c.floatLitTy = argLitTy; }
         ~LitTyGuard() { ctxRef.floatLitTy = saved; }
-    } litTyGuard(ctx);
+    };
+    // Exception (spec/43_0 §7.1): the scalar math functions are overloaded on the width the
+    // context asks for.  Where that is f64 they compute in f64, so their literal arguments are
+    // built in f64 too — otherwise `decl: [v, f64, { call: [math.log, 2.718281828459045] }]`
+    // took the logarithm of the f32-rounded 2.71828174591064.
+    static const std::unordered_set<std::string> kWideScalarMath = {
+        "math.sin", "math.cos", "math.tan", "math.asin", "math.acos", "math.sqrt", "math.exp",
+        "math.log", "math.log2", "math.floor", "math.ceil", "math.round", "math.abs",
+        "math.atan2", "math.pow", "math.fmod", "math.to_radians", "math.to_degrees", "math.fract",
+    };
+    const bool wideMathCall = ctx.floatResultTy != nullptr && ctx.floatResultTy->isDoubleTy() &&
+                              kWideScalarMath.count(call->functionName) > 0;
+    LitTyGuard litTyGuard(ctx, wideMathCall ? ctx.floatResultTy : nullptr);
     std::string funcName = call->functionName;
     if (funcName == "gl.draw_elements_instanced" && call->args.size() == 3) {
         auto* const literal = dynamic_cast<LiteralExpr*>(call->args[0].get());

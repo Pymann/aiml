@@ -274,7 +274,8 @@ When passed to functions, a copy is made (analogous to `i32`).
 ### 7.1 Width: a scalar function computes in the width of its argument
 
 `sin`, `cos`, `tan`, `asin`, `acos`, `sqrt`, `exp`, `log`, `log2`, `floor`, `ceil`, `round`,
-`abs`, `atan2`, `pow` and `fmod` are **overloaded on their argument's type**:
+`abs`, `atan2`, `pow`, `fmod`, `to_radians`, `to_degrees` and `fract` are **overloaded on their
+argument's type**:
 
 The width is `f64` when **either** of these holds, and `f32` otherwise:
 
@@ -288,6 +289,13 @@ The context counts because a written-out argument has no type of its own (spec/0
 an `f64` for the result is how you ask for the `f64` computation.  The context is the declared
 type of a `decl`, the destination of a `set:` or the declared return type.  For the two-argument
 functions an `f64` in **either** place is enough; the other side is widened.
+
+Where the context makes the computation `f64`, a **written-out argument is an `f64` too**: it is
+built from its source text in that width, like any literal of an f64 expression (spec/04_1 §7a).
+`decl: [v, f64, { call: [math.log, 2.718281828459045] }]` is 1.0 to the last digit.  (Until
+v2.0.0.18 the literal was rounded to f32 first and widened afterwards: the logarithm above was
+that of 2.71828174591064, `math.log(1.0e-300)` was `-inf`.)  The other scalar functions —
+`sign`, `min`, `max`, `clamp`, `smoothstep`, `lerp`, `random` — compute in `f32`.
 
 ```yaml
 - decl: [one, f64, 1.0]
@@ -305,6 +313,7 @@ reads `math.exp`/`math.log` in f32 carries only ~7 digits, however wide the vari
 
 ```aiml
 - decl: [pi,  f32, math.PI]    # 3.14159265...
+- decl: [pid, f64, math.PI]    # 3.141592653589793 — the constant takes the width of its context (§11.3)
 - decl: [tau, f32, math.TAU]   # 6.28318530... (= 2π)
 - decl: [e,   f32, math.E]     # 2.71828182...
 - decl: [inf, f32, math.INF]   # +infinity
@@ -424,6 +433,21 @@ calls of user methods/functions returning the math type.
 The `ptr` form is intended for FFI scenarios (buffer slices, external float arrays).
 For empty list / `len=0`, `0.0` is returned.
 
+**NaN**: the two-value forms ignore a `NaN` operand in either position, like C's `fmin`/`fmax`:
+`math.min(1.0, math.NAN)` and `math.min(math.NAN, 1.0)` are both `1.0`; only two `NaN`s give
+`NaN`.  (Until v2.0.0.18 the result depended on the order.)
+
+**Edge cases of the other scalar functions**: `math.smoothstep(e, e, x)` with equal edges is a
+step — `0` for `x < e`, `1` from `e` on — not `0/0`.  `math.clamp(x, lo, hi)` with `lo > hi`
+returns `lo` for `x < lo` and `hi` for `x > hi`; the bounds are the caller's to order.
+`math.sign(math.NAN)` is `0`.
+
+**Vectors**: `length` and `normalize` square in double precision, so components beyond 1.8e19
+(whose squares leave the f32 range) still give the right length and unit vector; a vector shorter
+than 1e-8 normalises to zero.  `math.mat4_inverse` of a singular matrix (determinant 0) has no
+result: it prints `[math-ERROR] mat4_inverse: matrix is singular …` and returns the input
+unchanged.  `math.vec2_to_ivec2` floors each component (`-1.5 → -2`).
+
 ---
 
 ## 11. Implementation Notes
@@ -451,5 +475,8 @@ or via LLVM intrinsics (`llvm.sin.f32`) for inlineable optimization.
 
 ### 11.3 math.PI / math.TAU as Constants
 
-`math.PI` etc. are resolved as compile-time `f32` literals — no function call,
-no alloca. In the visitor: `resolveProperty("math", "PI")` → `llvm::ConstantFP::get(3.14159...)`.
+`math.PI`, `math.TAU`, `math.E`, `math.INF` and `math.NAN` are resolved as compile-time
+literals — no function call, no alloca.  Like a written-out literal (spec/04_1 §3) they take the
+width of the context: `f64` in an f64 `decl`, `set:` or `return`, `f32` otherwise.
+`decl: [tau, f64, { "*": [2.0, math.PI] }]` is 6.283185307179586.  (Until v2.0.0.18 the constants
+were always f32: 3.14159274101257 in an f64.)

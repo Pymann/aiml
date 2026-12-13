@@ -70,6 +70,7 @@ void*   aiml_tensor_gelu(void* tv);
 
 // ── Composite ops ───────────────────────────────────────────────────────
 void*   aiml_tensor_softmax(void* tv, int32_t dim);
+void*   aiml_tensor_log_softmax(void* tv, int32_t dim);
 void*   aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float32_t eps);
 void*   aiml_tensor_embedding_lookup(void* wv, void* id_tensor, int32_t seq_len);
 void*   aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_size);

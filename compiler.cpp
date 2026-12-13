@@ -3187,6 +3187,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_relu",             jitSymbolAddress(&aiml_tensor_relu));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_gelu",             jitSymbolAddress(&aiml_tensor_gelu));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_softmax",          jitSymbolAddress(&aiml_tensor_softmax));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_log_softmax",      jitSymbolAddress(&aiml_tensor_log_softmax));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_layer_norm",       jitSymbolAddress(&aiml_tensor_layer_norm));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_embedding_lookup", jitSymbolAddress(&aiml_tensor_embedding_lookup));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_tensor_cross_entropy",    jitSymbolAddress(&aiml_tensor_cross_entropy));

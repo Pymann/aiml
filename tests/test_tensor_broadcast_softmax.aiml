@@ -1,0 +1,172 @@
+# SPEC: 50_tensor_runtime
+# Elementwise shape rule (spec/50 §6), softmax / log_softmax along a dimension
+# (§10), differentiable div (§14.2), double-precision sums (§8) and errors for
+# arguments that do not fit.
+#
+# Observation up to v2.0.0.18 (measured against a float64 NumPy reference):
+#   [2,3] + [2,1]                → 11 22 13 | 24 15 26   (b[i % b.size], no broadcasting)
+#   softmax(zeros [2,2,3], 2)    → 0.0833 everywhere     (normalised over the whole tensor)
+#   softmax(x [4,5]) without dim → 0.05                  (dito)
+#   sum(x / c) backward          → x.grad = 0            (div recorded no node)
+#   sum of 1e6 x 0.1             → 100958                (float32 running sum)
+#   -log(softmax(l))[t], p ~ e^-30 → loss 23.02, grad 0.00093 instead of 30 and 1
+#
+# Expected: the values below.  The finite-difference check of every op is the
+# driver tests/tensor_gradcheck/run.sh.
+# Expected exit code: 0
+
+- decl: [fails, i32, 0]
+- call: [tensor.begin_graph]
+
+# ── A: broadcasting [2,3] + [2,1] and [2,1] - [2,3] ─────────────────────
+- decl: [mat, tensor, { call: [tensor.zeros, 2, 3] }]
+- decl: [pos, i32, 0]
+- while:
+    condition: { lt: [pos, 6] }
+    body:
+      - idx: [mat, pos, { cast: [{ "+": [pos, 1] }, f32] }]
+      - set: [pos, { "+": [pos, 1] }]
+- decl: [col, tensor, { call: [tensor.zeros, 2, 1] }]
+- idx: [col, 0, 10.0]
+- idx: [col, 1, 20.0]
+- decl: [sum_ab, tensor, { call: [tensor.add, mat, col] }]
+- decl: [want_add, list<f32>, [11.0, 12.0, 13.0, 24.0, 25.0, 26.0]]
+- decl: [dif_ba, tensor, { call: [tensor.sub, col, mat] }]
+- decl: [want_sub, list<f32>, [9.0, 8.0, 7.0, 16.0, 15.0, 14.0]]
+- set: [pos, 0]
+- while:
+    condition: { lt: [pos, 6] }
+    body:
+      - decl: [got_add, f32, { at: [sum_ab, pos] }]
+      - decl: [exp_add, f32, { at: [want_add, pos] }]
+      - decl: [got_sub, f32, { at: [dif_ba, pos] }]
+      - decl: [exp_sub, f32, { at: [want_sub, pos] }]
+      - if:
+          condition: { or: [{ neq: [got_add, exp_add] }, { neq: [got_sub, exp_sub] }] }
+          then:
+            - print: ["FAIL A: [${pos}] add=${got_add} (want ${exp_add}) sub=${got_sub} (want ${exp_sub})"]
+            - set: [fails, { "+": [fails, 1] }]
+      - set: [pos, { "+": [pos, 1] }]
+# a stretched operand on the left: [3] * [2,3] has the shape [2,3]
+- decl: [row, tensor, { call: [tensor.zeros, 3] }]
+- call: [tensor.fill, row, 2.0]
+- decl: [prod, tensor, { call: [tensor.mul, row, mat] }]
+- decl: [prod_nd, i32, { call: [prod.ndim] }]
+- decl: [prod_last, f32, { at: [prod, 5] }]
+- if:
+    condition: { or: [{ neq: [prod_nd, 2] }, { neq: [prod_last, 12.0] }] }
+    then:
+      - print: ["FAIL A: [3]*[2,3] ndim=${prod_nd} last=${prod_last}, want 2 and 12"]
+      - set: [fails, { "+": [fails, 1] }]
+- print: ["ok A: broadcasting"]
+
+# ── B: softmax along a dimension; the default is the last one ───────────
+- decl: [cube, tensor, { call: [tensor.zeros, 2, 2, 3] }]
+- decl: [sm_last, tensor, { call: [tensor.softmax, cube, 2] }]
+- decl: [sm_def, tensor, { call: [tensor.softmax, cube] }]
+- decl: [sm_first, tensor, { call: [tensor.softmax, cube, 0] }]
+- decl: [val_last, f32, { at: [sm_last, 0] }]
+- decl: [val_def, f32, { at: [sm_def, 7] }]
+- decl: [val_first, f32, { at: [sm_first, 0] }]
+- decl: [third, f32, { "/": [1.0, 3.0] }]
+- if:
+    condition:
+      or:
+        - { gt: [{ call: [math.abs, { "-": [val_last, third] }] }, 0.000001] }
+        - { gt: [{ call: [math.abs, { "-": [val_def, third] }] }, 0.000001] }
+        - { neq: [val_first, 0.5] }
+    then:
+      - print: ["FAIL B: softmax dim=2 ${val_last}, default ${val_def} (want 0.333333), dim=0 ${val_first} (want 0.5)"]
+      - set: [fails, { "+": [fails, 1] }]
+- print: ["ok B: softmax along a dimension"]
+
+# ── C: log_softmax keeps what log(softmax) loses ────────────────────────
+# logits [[30, 0, -5]], target class 1: loss = 30, d loss / d logits = softmax - onehot = [1, -1, 0]
+- decl: [logits, tensor, { call: [tensor.zeros, 1, 3] }]
+- idx: [logits, 0, 30.0]
+- idx: [logits, 2, -5.0]
+- call: [logits.set_requires_grad, 1]
+- decl: [lsm, tensor, { call: [tensor.log_softmax, logits, 1] }]
+- decl: [picked, tensor, { call: [tensor.slice, lsm, 1, 1, 2] }]
+- decl: [loss_c, tensor, { call: [tensor.neg, { call: [tensor.sum, picked, -1] }] }]
+- call: [tensor.backward, loss_c]
+- decl: [loss_val, f32, { at: [loss_c, 0] }]
+- decl: [grad_c, tensor, { call: [logits.grad] }]
+- decl: [gc0, f32, { at: [grad_c, 0] }]
+- decl: [gc1, f32, { at: [grad_c, 1] }]
+- if:
+    condition:
+      or:
+        - { gt: [{ call: [math.abs, { "-": [loss_val, 30.0] }] }, 0.0001] }
+        - { gt: [{ call: [math.abs, { "-": [gc0, 1.0] }] }, 0.0001] }
+        - { gt: [{ call: [math.abs, { "+": [gc1, 1.0] }] }, 0.0001] }
+    then:
+      - print: ["FAIL C: loss=${loss_val} (want 30) grad=[${gc0}, ${gc1}] (want [1, -1])"]
+      - set: [fails, { "+": [fails, 1] }]
+- print: ["ok C: log_softmax"]
+
+# ── D: div is differentiable: loss = sum(x / c), d/dx = 1/c, d/dc = -x/c² ─
+- call: [tensor.begin_graph]
+- decl: [num, tensor, { call: [tensor.zeros, 2] }]
+- idx: [num, 0, 6.0]
+- idx: [num, 1, 8.0]
+- call: [num.set_requires_grad, 1]
+- decl: [den, tensor, { call: [tensor.zeros, 2] }]
+- call: [tensor.fill, den, 2.0]
+- call: [den.set_requires_grad, 1]
+- decl: [loss_d, tensor, { call: [tensor.sum, { call: [tensor.div, num, den] }, -1] }]
+- call: [tensor.backward, loss_d]
+- decl: [gnum, tensor, { call: [num.grad] }]
+- decl: [gden, tensor, { call: [den.grad] }]
+- if:
+    condition: { or: [{ eq: [gnum, null] }, { eq: [gden, null] }] }
+    then:
+      - print: ["FAIL D: div gave no gradient"]
+      - call: [sys.exit, 1]
+- decl: [gn0, f32, { at: [gnum, 0] }]
+- decl: [gd1, f32, { at: [gden, 1] }]
+- if:
+    condition: { or: [{ neq: [gn0, 0.5] }, { neq: [gd1, -2.0] }] }
+    then:
+      - print: ["FAIL D: d/dx=${gn0} (want 0.5) d/dc[1]=${gd1} (want -2)"]
+      - set: [fails, { "+": [fails, 1] }]
+- print: ["ok D: div gradient"]
+
+# ── E: sums accumulate in double precision ──────────────────────────────
+- decl: [many, tensor, { call: [tensor.zeros, 1000000] }]
+- call: [tensor.fill, many, 0.1]
+- decl: [tot_tn, tensor, { call: [tensor.sum, many, -1] }]
+- decl: [avg_tn, tensor, { call: [tensor.mean, many, -1] }]
+- decl: [tot, f32, { at: [tot_tn, 0] }]
+- decl: [avg, f32, { at: [avg_tn, 0] }]
+- if:
+    condition: { or: [{ gt: [{ call: [math.abs, { "-": [tot, 100000.0] }] }, 0.05] }, { neq: [avg, 0.1] }] }
+    then:
+      - print: ["FAIL E: sum=${tot} (want 100000) mean=${avg} (want 0.1)"]
+      - set: [fails, { "+": [fails, 1] }]
+- print: ["ok E: sum and mean of 1e6 values"]
+
+# ── F: arguments that do not fit are errors (null + diagnostic on stderr) ─
+- decl: [odd, tensor, { call: [tensor.zeros, 2, 2] }]
+- decl: [bad_add, tensor, { call: [tensor.add, mat, odd] }]        # [2,3] + [2,2]
+- decl: [bad_sm, tensor, { call: [tensor.softmax, mat, 2] }]       # no dimension 2
+- decl: [bad_sum, tensor, { call: [tensor.sum, mat, 5] }]
+- decl: [bad_mm, tensor, { call: [tensor.matmul, mat, mat] }]      # [2,3] @ [2,3]
+- if:
+    condition:
+      or:
+        - { neq: [bad_add, null] }
+        - { neq: [bad_sm, null] }
+        - { neq: [bad_sum, null] }
+        - { neq: [bad_mm, null] }
+    then:
+      - print: ["FAIL F: an invalid argument produced a tensor instead of an error"]
+      - set: [fails, { "+": [fails, 1] }]
+- print: ["ok F: invalid arguments are errors"]
+
+- if:
+    condition: { gt: [fails, 0] }
+    then:
+      - print: ["FAILED test_tensor_broadcast_softmax: ${fails}"]
+      - call: [sys.exit, 1]
+- print: ["PASS test_tensor_broadcast_softmax"]

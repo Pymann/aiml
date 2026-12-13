@@ -517,10 +517,13 @@ IRValue* Compiler::visitVariable(VariableExpr* var) {
     std::string baseName = (sepPos != std::string::npos) ? varName.substr(0, sepPos) : varName;
     std::string propName = (sepPos != std::string::npos) ? varName.substr(sepPos + 1) : "";
 
-    // 0. math namespace constants (compile-time f32 literals)
+    // 0. math namespace constants: like a written-out literal they take the width of the
+    //    context (spec/43_0 §11.3) — f64 in an f64 decl/return/store, f32 otherwise.  Always
+    //    f32, `decl: [tau, f64, math.PI]` held 3.14159274101257.
     if (baseName == "math" && !propName.empty()) {
         auto f = [&](double v) -> IRValue* {
-            return ctx.ir_gen->wrap(llvm::ConstantFP::get(ctx.builder.getFloatTy(), v));
+            llvm::Type* const cTy = ctx.floatLitTy != nullptr ? ctx.floatLitTy : ctx.builder.getFloatTy();
+            return ctx.ir_gen->wrap(llvm::ConstantFP::get(cTy, v));
         };
         if (propName == "PI")  { return f(M_PI); }
         if (propName == "TAU") { return f(2.0 * M_PI); }
@@ -1323,6 +1326,11 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         if (bin->op == "-" || bin->op == "sub") { return ctx.ir_gen->wrap(ctx.builder.CreateFSub(lv, rv)); }
         if (bin->op == "*" || bin->op == "mul") { return ctx.ir_gen->wrap(ctx.builder.CreateFMul(lv, rv)); }
         if (bin->op == "/" || bin->op == "div") { return ctx.ir_gen->wrap(ctx.builder.CreateFDiv(lv, rv)); }
+        // spec/04_1 §2: `//` rounds the quotient toward negative infinity.
+        if (bin->op == "//") {
+            return ctx.ir_gen->wrap(ctx.builder.CreateUnaryIntrinsic(llvm::Intrinsic::floor,
+                                                                     ctx.builder.CreateFDiv(lv, rv), nullptr, "floordiv"));
+        }
         if (bin->op == "eq")                         { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOEQ(lv, rv)); }
         if (bin->op == "neq")                        { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpONE(lv, rv)); }
         if (bin->op == "lt")                         { return ctx.ir_gen->wrap(ctx.builder.CreateFCmpOLT(lv, rv)); }
@@ -1336,7 +1344,7 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
     if (bin->op == "+") { return ctx.ir_gen->createAdd(lhs, rhs); }
     if (bin->op == "-") { return ctx.ir_gen->createSub(lhs, rhs); }
     if (bin->op == "*") { return ctx.ir_gen->createMul(lhs, rhs); }
-    if (bin->op == "/" || bin->op == "%") {
+    if (bin->op == "/" || bin->op == "%" || bin->op == "//") {
         llvm::Value* const rv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs));
         // spec/22: integer divide/modulo by a zero divisor — and the INT_MIN / -1 overflow — would
         // raise SIGFPE and kill the whole process. Guard both and throw a catchable
@@ -1351,11 +1359,33 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
                     llvm::APInt::getSignedMinValue(ity->getBitWidth()))),
                 ctx.builder.CreateICmpEQ(rv, llvm::ConstantInt::getSigned(ity, -1)), "divovf");
             llvm::Value* const bad = ctx.builder.CreateOr(isZero, isMinOvf, "div_bad");
-            llvm::Value* const msg = ctx.builder.CreateGlobalString(
-                bin->op == "/" ? "integer division by zero" : "integer modulo by zero", "divzero_msg");
+            // Two causes, two messages: MIN / -1 is an overflow of the quotient, not a zero divisor
+            // (it read "integer division by zero" for a divisor of -1).
+            llvm::Value* const zeroMsg = ctx.builder.CreateGlobalString(
+                bin->op == "%" ? "integer modulo by zero" : "integer division by zero", "divzero_msg");
+            llvm::Value* const ovfMsg = ctx.builder.CreateGlobalString(
+                bin->op == "%" ? "integer overflow in modulo (minimum value % -1)"
+                               : "integer overflow in division (minimum value / -1)", "divovf_msg");
+            llvm::Value* const msg = ctx.builder.CreateSelect(isZero, zeroMsg, ovfMsg, "div_msg");
             AIML::AST::aimlEmitThrowIf(ctx, bad, "DivisionByZeroException", msg);
         }
         if (bin->op == "/") { return ctx.ir_gen->createSDiv(lhs, rhs); }
+        if (bin->op == "//") {
+            // spec/04_1 §2: floor division.  SDiv truncates toward zero; where the remainder is
+            // not zero and its sign differs from the divisor's, the floor lies one below.
+            llvm::Value* const lv = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs));
+            if (!lv->getType()->isIntegerTy() || lv->getType() != rv->getType()) {
+                LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "operator '//' needs two integers of one type or two reals");
+                return nullptr;
+            }
+            llvm::Value* const quot = ctx.builder.CreateSDiv(lv, rv, "fd_q");
+            llvm::Value* const rem  = ctx.builder.CreateSRem(lv, rv, "fd_r");
+            llvm::Value* const zero = llvm::ConstantInt::get(lv->getType(), 0);
+            llvm::Value* const below = ctx.builder.CreateAnd(
+                ctx.builder.CreateICmpNE(rem, zero),
+                ctx.builder.CreateICmpSLT(ctx.builder.CreateXor(rem, rv), zero), "fd_below");
+            return ctx.ir_gen->wrap(ctx.builder.CreateSub(quot, ctx.builder.CreateZExt(below, lv->getType()), "floordiv"));
+        }
         return ctx.ir_gen->createSRem(lhs, rhs);
     }
 

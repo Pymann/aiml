@@ -8230,20 +8230,24 @@ void registerBuiltins(CompilerContext& ctx) {
 
         // ── Scalar math (libm wrappers or LLVM intrinsics) ────────────────
         // to_radians / to_degrees
-        math.builtinFuncs["to_radians"] = [toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
-            llvm::Value* v = args.empty() ? llvm::ConstantFP::get(ctx.builder.getFloatTy(), 0.0)
-                                          : toF32(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])));
-            llvm::Value* pi = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 3.14159265358979323846F);
-            llvm::Value* d180 = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 180.0F);
-            return ctx.ir_gen->wrap(ctx.builder.CreateFMul(v, ctx.builder.CreateFDiv(pi, d180)));
+        // spec/43_0 §7.1: f64 when the argument is f64 or the context asks for f64, f32 otherwise.
+        auto degConv = [&](const char* aimlName, bool toRad) {
+            math.builtinFuncs[aimlName] = [toF32, toRad](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+                llvm::Value* raw = args.empty() ? nullptr : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
+                const bool wide = raw != nullptr && (raw->getType()->isDoubleTy() ||
+                                  (ctx.floatResultTy != nullptr && ctx.floatResultTy->isDoubleTy()));
+                llvm::Type* const fty = wide ? ctx.builder.getDoubleTy() : ctx.builder.getFloatTy();
+                llvm::Value* v = raw == nullptr ? llvm::ConstantFP::get(fty, 0.0)
+                               : !wide ? toF32(ctx, raw)
+                               : raw->getType()->isDoubleTy() ? raw
+                               : raw->getType()->isFloatingPointTy() ? ctx.builder.CreateFPExt(raw, fty)
+                               : ctx.builder.CreateSIToFP(raw, fty);
+                const double factor = toRad ? 3.14159265358979323846 / 180.0 : 180.0 / 3.14159265358979323846;
+                return ctx.ir_gen->wrap(ctx.builder.CreateFMul(v, llvm::ConstantFP::get(fty, factor)));
+            };
         };
-        math.builtinFuncs["to_degrees"] = [toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
-            llvm::Value* v = args.empty() ? llvm::ConstantFP::get(ctx.builder.getFloatTy(), 0.0)
-                                          : toF32(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])));
-            llvm::Value* pi = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 3.14159265358979323846F);
-            llvm::Value* d180 = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 180.0F);
-            return ctx.ir_gen->wrap(ctx.builder.CreateFMul(v, ctx.builder.CreateFDiv(d180, pi)));
-        };
+        degConv("to_radians", true);
+        degConv("to_degrees", false);
 
         // Declare the libm functions once.  spec/43_0 §7: a function is computed in the WIDTH OF
         // ITS ARGUMENT — an f64 argument calls the double libm entry and yields f64, anything else
@@ -8455,14 +8459,22 @@ void registerBuiltins(CompilerContext& ctx) {
             return ctx.ir_gen->wrap(rhres);
         };
 
-        // fract = x - floor(x)
+        // fract = x - floor(x)   (f64 when the argument or the context is, spec/43_0 §7.1)
         math.builtinFuncs["fract"] = [toF32](CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
-            llvm::Value* v = args.empty() ? llvm::ConstantFP::get(ctx.builder.getFloatTy(),0.0)
-                                          : toF32(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])));
-            llvm::Function* flFn = ctx.module().getFunction("floorf");
+            llvm::Value* raw = args.empty() ? nullptr : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0]));
+            const bool wide = raw != nullptr && (raw->getType()->isDoubleTy() ||
+                              (ctx.floatResultTy != nullptr && ctx.floatResultTy->isDoubleTy()));
+            llvm::Type* const fty = wide ? ctx.builder.getDoubleTy() : ctx.builder.getFloatTy();
+            llvm::Value* v = raw == nullptr ? llvm::ConstantFP::get(fty, 0.0)
+                           : !wide ? toF32(ctx, raw)
+                           : raw->getType()->isDoubleTy() ? raw
+                           : raw->getType()->isFloatingPointTy() ? ctx.builder.CreateFPExt(raw, fty)
+                           : ctx.builder.CreateSIToFP(raw, fty);
+            const char* const flName = wide ? "floor" : "floorf";
+            llvm::Function* flFn = ctx.module().getFunction(flName);
             if (flFn == nullptr) { flFn = llvm::Function::Create(
-                llvm::FunctionType::get(ctx.builder.getFloatTy(),{ctx.builder.getFloatTy()},false),
-                llvm::Function::ExternalLinkage,"floorf",ctx.module()); }
+                llvm::FunctionType::get(fty,{fty},false),
+                llvm::Function::ExternalLinkage,flName,ctx.module()); }
             return ctx.ir_gen->wrap(ctx.builder.CreateFSub(v, ctx.builder.CreateCall(flFn,{v})));
         };
 
@@ -8519,7 +8531,10 @@ void registerBuiltins(CompilerContext& ctx) {
             auto g = [&](int i) { return args.size()>static_cast<size_t>(i) ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))) : llvm::ConstantFP::get(ctx.builder.getFloatTy(),0.0); };
             llvm::Value *fa=g(0);
             llvm::Value *fb=g(1);
-            return ctx.ir_gen->wrap(ctx.builder.CreateSelect(ctx.builder.CreateFCmpOLT(fa,fb), fa, fb));
+            // fmin semantics: a NaN operand is ignored in EITHER position (min(1,NaN) was NaN,
+            // min(NaN,1) was 1).  fa wins when it is smaller or fb is NaN.
+            return ctx.ir_gen->wrap(ctx.builder.CreateSelect(
+                ctx.builder.CreateOr(ctx.builder.CreateFCmpOLT(fa,fb), ctx.builder.CreateFCmpUNO(fb,fb)), fa, fb));
         };
         math.builtinFuncs["max"] = [toF32, callListReduce, isListStruct]
             (CompilerContext& ctx, const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
@@ -8542,7 +8557,9 @@ void registerBuiltins(CompilerContext& ctx) {
             auto g = [&](int i) { return args.size()>static_cast<size_t>(i) ? toF32(ctx,static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))) : llvm::ConstantFP::get(ctx.builder.getFloatTy(),0.0); };
             llvm::Value *fa=g(0);
             llvm::Value *fb=g(1);
-            return ctx.ir_gen->wrap(ctx.builder.CreateSelect(ctx.builder.CreateFCmpOGT(fa,fb), fa, fb));
+            // fmax semantics, see min above.
+            return ctx.ir_gen->wrap(ctx.builder.CreateSelect(
+                ctx.builder.CreateOr(ctx.builder.CreateFCmpOGT(fa,fb), ctx.builder.CreateFCmpUNO(fb,fb)), fa, fb));
         };
 
         // clamp(x, lo, hi)
@@ -8569,6 +8586,10 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Value* one  = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 1.0);
             llvm::Value* two  = llvm::ConstantFP::get(ctx.builder.getFloatTy(), 2.0);
             llvm::Value* three= llvm::ConstantFP::get(ctx.builder.getFloatTy(), 3.0);
+            // edge0 == edge1: the ramp has no width — a step at the edge (0 below, 1 from it on),
+            // not 0/0 = NaN.
+            t = ctx.builder.CreateSelect(ctx.builder.CreateFCmpOEQ(range, zero),
+                    ctx.builder.CreateSelect(ctx.builder.CreateFCmpOLT(x, e0), zero, one), t);
             t = ctx.builder.CreateSelect(ctx.builder.CreateFCmpOLT(t,zero),zero,
                 ctx.builder.CreateSelect(ctx.builder.CreateFCmpOGT(t,one),one,t));
             // t*t*(3 - 2*t)
@@ -15587,12 +15608,27 @@ void registerBuiltins(CompilerContext& ctx) {
         REG_REDUCE("sum",  "aiml_tensor_sum");
         REG_REDUCE("mean", "aiml_tensor_mean");
 
-        // tensor.softmax(t, dim) → tensor
+        // tensor.softmax(t, dim) → tensor      along dim; negative counts from the end and the
+        // default -1 is the LAST dimension (spec/50 §10)
         tn.builtinFuncs["softmax"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
             auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
             auto* i32 = ctx.builder.getInt32Ty();
             if (args.empty()) { return ctx.ir_gen->wrap(llvm::Constant::getNullValue(i8p)); }
             llvm::Function* f = ctx.getFunction("aiml_tensor_softmax", i8p, {i8p, i32});
+            llvm::Value* dim = args.size() >= 2
+                ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))
+                : ctx.builder.getInt32(-1);
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {
+                static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), dim}));
+        };
+
+        // tensor.log_softmax(t, dim) → tensor      log of the softmax along dim, computed as
+        // x - logsumexp(x); dim defaults to -1 = last dimension (spec/50 §10)
+        tn.builtinFuncs["log_softmax"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+            auto* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i32 = ctx.builder.getInt32Ty();
+            if (args.empty()) { return ctx.ir_gen->wrap(llvm::Constant::getNullValue(i8p)); }
+            llvm::Function* f = ctx.getFunction("aiml_tensor_log_softmax", i8p, {i8p, i32});
             llvm::Value* dim = args.size() >= 2
                 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]))
                 : ctx.builder.getInt32(-1);

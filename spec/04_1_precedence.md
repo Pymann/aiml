@@ -75,15 +75,21 @@ TWO it is subtraction (level 4).  `/` and `%` exist only in binary form
 ```
 - Integer operands: **integer division** (truncates toward zero)
 - Float operands: **IEEE 754 floating-point division**
-- Division by zero (integer): raises `DivisionByZeroException`
+- Division by zero (integer): raises `DivisionByZeroException` ("integer division by zero")
+- Smallest integer divided by `-1`: the quotient does not fit — raises
+  `DivisionByZeroException` with the message "integer overflow in division (minimum value / -1)"
 - Division by zero (float): returns `Inf` or `NaN` per IEEE 754
 
 ### `//` — Floor Division
 ```yaml
 - set: [res, { //: [a, b] }]
 ```
-- Operands: `i32 | i64 | f32 | f64`
-- Result: always truncates toward negative infinity (unlike `/` which truncates toward zero)
+- Operands: `i32 | i64 | f32 | f64`, both of one type; result of that type
+- Result: the quotient rounded toward negative infinity (unlike `/`, which truncates integers
+  toward zero): `7 // 2 = 3`, `-7 // 2 = -4`, `7 // -2 = -4`, `-7.5 // 2.0 = -4.0`
+- Integer division by zero and smallest-integer `// -1` raise `DivisionByZeroException`, as for `/`
+- Implemented since v2.0.0.19 (before: `Unknown binary operator: //`); test:
+  `tests/test_floor_div_f64_math.aiml`
 
 ### `%` — Modulo
 ```yaml
@@ -91,8 +97,14 @@ TWO it is subtraction (level 4).  `/` and `%` exist only in binary form
 ```
 - Operands: `i32 | i64`
 - Result: `i32 | i64`
-- Division by zero raises `DivisionByZeroException`
+- Division by zero raises `DivisionByZeroException`; so does smallest-integer `% -1`
 - Sign of result matches the **dividend** (left operand)
+
+### Integer overflow
+
+`+`, `-` and `*` on integers **wrap around** in two's complement (`2147483647 + 1` is
+`-2147483648` for an `i32`); no exception is raised.  Use `i64`, or check the operands, where a
+value can leave the range.
 
 ---
 

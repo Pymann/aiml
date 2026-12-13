@@ -24,7 +24,7 @@ inline std::string normalizeOp(const std::string& op) {
 
 bool isKnownBinaryOperator(const std::string& op) {
     static const std::unordered_set<std::string> kBinaryOps = {
-        "+", "-", "*", "/", "%", "add", "sub", "mul", "div",
+        "+", "-", "*", "/", "//", "%", "add", "sub", "mul", "div",
         "eq", "neq", "lt", "gt", "le", "lte", "ge", "gte", "peq", "pneq",
         "and", "&&", "or", "||",
         "band", "bor", "bxor", "shl", "shr", "ushr"

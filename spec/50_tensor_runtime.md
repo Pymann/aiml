@@ -19,7 +19,7 @@ Tensors store `float32` data with up to 8 dimensions.
 | `tensor.randn` | `(d0, d1, ...) -> tensor` | Normal(0,1) random |
 | `tensor.randn_ex` | `(mean, stddev, d0, d1, ...) -> tensor` | Normal(mean,stddev) random |
 | `tensor.from_data` | `(data_ptr, d0, d1, ...) -> tensor` | From float array |
-| `tensor.clone` | `(t) -> tensor` | Deep copy; **not** on the autograd graph (§14.2) |
+| `tensor.clone` | `(t) -> tensor` | Deep copy, detached: **not** on the autograd graph (§14.2). The copy of a parameter keeps `requires_grad`, the copy of a graph intermediate does not |
 | `tensor.free` | `(t) -> void` | Free memory |
 | `tensor.seed` | `(n) -> void` | Fix the start of the random generator (§17.1) |
 
@@ -56,20 +56,48 @@ Elements are read and written like every sequence (spec/71 §1.5); the methods `
 | `tensor.slice` | `(t, dim, start, end) -> tensor` | Slice along dimension (copy) |
 
 All three are differentiable (§14.2).  `transpose` with `d0 == d1` or on a 1-D tensor returns an
-unchanged copy that stays on the graph; dims out of range print an error and do the same.
+unchanged copy that stays on the graph.
+
+Arguments that do not fit are errors (§18.1): `reshape` to another number of elements, `transpose`
+with a dimension the tensor does not have, `slice` along such a dimension or with a range that
+selects nothing (`end` beyond the dimension is clamped, `start` is not).
 
 ## 6. Elementwise Operations
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `tensor.add` | `(a, b) -> tensor` | Addition (broadcast-aware: 1D+2D) |
+| `tensor.add` | `(a, b) -> tensor` | Addition |
 | `tensor.sub` | `(a, b) -> tensor` | Subtraction |
 | `tensor.mul` | `(a, b) -> tensor` | Elementwise multiply |
-| `tensor.div` | `(a, b) -> tensor` | Elementwise divide (`a[i] / b[i]`); no autograd |
+| `tensor.div` | `(a, b) -> tensor` | Elementwise divide; division by zero gives `inf`/`nan` (IEEE 754) |
 | `tensor.mul_scalar` | `(t, s) -> tensor` | Scalar multiply |
 | `tensor.neg` | `(t) -> tensor` | Negate |
 
-**Broadcasting**: `tensor.add` supports 1D+2D broadcasting. A bias tensor `[dim]` added to a matrix `[seq, dim]` broadcasts automatically.
+**Shape rule** — the same for `add`, `sub`, `mul` and `div`, and for either operand:
+
+1. **Same number of elements**: element by element in storage order; the result has the shape of
+   `a`.  (`[n, 1] + [n]` is therefore `[n, 1]`, not the `[n, n]` NumPy would build.)
+2. **Otherwise NumPy broadcasting**: the shapes are aligned at the last dimension; a dimension of
+   size 1, or one that is missing in front, stretches to the other operand's size.  The result has
+   the broadcast shape.
+
+   | `a` | `b` | result |
+   |-----|-----|--------|
+   | `[seq, dim]` | `[dim]` | `[seq, dim]` — a bias added to every row |
+   | `[n, d]` | `[n, 1]` | `[n, d]` — one value per row |
+   | `[dim]` | `[seq, dim]` | `[seq, dim]` — `a` is the stretched operand |
+   | `[b, s, d]` | `[b, 1, d]` | `[b, s, d]` |
+   | `[n, 1]` | `[d]` | `[n, d]` — both stretch |
+   | `[n, d]` | `[1]` | `[n, d]` — a one-element tensor as a scalar |
+3. **Anything else is an error** (§18.1), e.g. `[4, 3] + [2, 3]`.
+
+All four are differentiable; the gradient of a stretched operand is the sum over the positions it
+was stretched to (§14.2).
+
+Until v2.0.0.18 the second operand was read as `b[i % b.size]` and the result always had the
+shape of `a`.  That is right for `[seq, dim] + [dim]` and nothing else: `[2, 3] + [2, 1]` added
+the two values alternately, `[dim] + [seq, dim]` dropped all rows but the first, and shapes that
+fit in no way returned numbers without a diagnostic.
 
 ### In-Place Accumulation
 
@@ -106,6 +134,17 @@ and delta tensors are ephemeral (arena). The delta may be freed by a subsequent
 
 Uses OpenBLAS `cblas_sgemm` for performance.
 
+| `a` | `b` | result |
+|-----|-----|--------|
+| `[M, K]` | `[K, N]` | `[M, N]` |
+| `[K]` | `[K]` | `[1]` — dot product |
+| `[B, M, K]` | `[B, K, N]` | `[B, M, N]` — one product per batch entry |
+| `[B, M, K]` | `[K, N]` | `[B, M, N]` — the same matrix for every batch entry |
+
+Every other combination (2-D @ 1-D, 2-D @ 3-D, four dimensions) and every mismatch of the inner
+or batch size is an error (§18.1).  Until v2.0.0.18 those returned a zero tensor in the shape of
+`a`, and a 3-D product with differing inner sizes returned numbers read past the row.
+
 ## 8. Reduction
 
 | Function | Signature | Description |
@@ -113,13 +152,21 @@ Uses OpenBLAS `cblas_sgemm` for performance.
 | `tensor.sum` | `(t, dim) -> tensor` | Sum along dim (-1 = all) |
 | `tensor.mean` | `(t, dim) -> tensor` | Mean along dim (-1 = all) |
 
+`dim = -1` reduces **all elements** to a `[1]` tensor.  `dim = 0 … ndim-1` reduces along that
+dimension, which disappears from the shape (`[2, 3, 4]` along 1 → `[2, 4]`).  Any other `dim` is
+an error (§18.1) — here `-1` does *not* mean "last dimension", unlike `softmax` (§10).
+
+The running sum is kept in double precision and rounded to f32 once at the end.  (With an f32
+running sum, 10⁶ × 0.1 came out as 100958, and a sum of ones stopped counting at 16 777 216.)
+The same holds for `tensor.l2_norm_sq` and the loss of the cross-entropy functions.
+
 ## 9. Unary Math
 
 | Function | Description |
 |----------|-------------|
 | `tensor.exp` | Exponential |
-| `tensor.log_op` | Natural logarithm |
-| `tensor.tanh_op` | Hyperbolic tangent |
+| `tensor.log` | Natural logarithm, computed as `log(x + 1e-10)` (§18.2) |
+| `tensor.tanh` | Hyperbolic tangent |
 | `tensor.relu` | ReLU activation |
 | `tensor.gelu` | GELU activation |
 
@@ -127,7 +174,8 @@ Uses OpenBLAS `cblas_sgemm` for performance.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `tensor.softmax` | `(t, dim) -> tensor` | Softmax along dimension |
+| `tensor.softmax` | `(t, dim = -1) -> tensor` | Softmax along `dim` |
+| `tensor.log_softmax` | `(t, dim = -1) -> tensor` | Logarithm of the softmax along `dim`, computed as `x - logsumexp(x)` |
 | `tensor.layer_norm` | `(t, gamma, beta, eps) -> tensor` | Layer normalization |
 | `tensor.embedding_lookup` | `(weight, id_tensor, seq_len) -> tensor` | Embedding lookup |
 | `tensor.cross_entropy` | `(logits, target_tensor, batch_size) -> tensor` | Cross-entropy loss |
@@ -136,16 +184,36 @@ Uses OpenBLAS `cblas_sgemm` for performance.
 | `tensor.sign` | `(t) -> tensor` | Element-wise sign: -1/0/+1 (no autograd) |
 | `tensor.step` | `(t) -> tensor` | Heaviside step: 0/0.5/1 (no autograd) |
 
+**softmax / log_softmax — the dimension**: every fibre along `dim` is normalised on its own, for
+any number of dimensions.  A negative `dim` counts from the end; `-1`, also the default when `dim`
+is left out, is the **last** dimension.  A `dim` the tensor does not have is an error (§18.1).
+Until v2.0.0.18 only 1-D tensors and `dim = 1` of a 2-D tensor were normalised per fibre; every
+other call — three dimensions, `dim = 0`, `dim = -1`, no `dim` — normalised over the *whole*
+tensor (`softmax(zeros [2, 2, 3], 2)` gave 1/12 instead of 1/3).
+
+**Use `log_softmax` for a loss, not `log(softmax(x))`**: `tensor.log` computes `log(x + 1e-10)`
+(so that `log(0)` stays finite), which flattens every probability below about 1e-9.  A target
+class at `p = e⁻³⁰` gives a loss of 23.03 instead of 30 and a gradient of 0.0009 instead of 1 —
+the worse the prediction, the weaker the correction.  `log_softmax` (and `cross_entropy`, which
+computes the same internally) is exact:
+
+```yaml
+- decl: [logp, tensor, { call: [tensor.log_softmax, logits, 1] }]      # [batch, classes]
+- decl: [loss, tensor, { call: [tensor.neg, { call: [tensor.sum, { call: [tensor.mul, logp, onehot] }, -1] }] }]
+```
+
 **Token ID convention**: `embedding_lookup`, `cross_entropy` and `weighted_cross_entropy` accept a 1D float tensor where each float is a float-encoded integer ID (e.g., `3.0` means token ID 3). The C runtime casts `float -> int` internally. This avoids needing a separate integer tensor type.
 
-**weighted_cross_entropy**: Like `cross_entropy` but each position's loss is scaled by `weights[b]`. Normalization: `L = Σ_b w[b] * loss[b] / Σ_b w[b]` (only valid positions). Masked positions (target < 0) are skipped regardless of weight. Backward: `grad[b,c] = w[b] * (softmax[b,c] - one_hot[b,c]) / Z`.
+**weighted_cross_entropy**: Like `cross_entropy` but each position's loss is scaled by `weights[b]`. Normalization: `L = Σ_b w[b] * loss[b] / Σ_b w[b]` (only valid positions). Masked positions (target < 0) are skipped regardless of weight. Backward: `grad[b,c] = w[b] * (softmax[b,c] - one_hot[b,c]) / Z`.  The gradient flows to the logits only: `weights` are treated as constants, even if they carry `requires_grad`.
+
+**Argument checks** (§18.1): `cross_entropy` / `weighted_cross_entropy` need 2-D logits and a `batch_size` of at most the number of logit rows, targets and weights; `embedding_lookup` needs 2-D weights and, for 1-D ids, `seq_len` of at most the number of ids; `layer_norm` needs `gamma` and `beta` with exactly as many values as the last dimension of the input; `fused_mha` needs an input whose last dimension is `embed_dim`, `n_heads` dividing `embed_dim`, and four `[embed_dim, embed_dim]` weight matrices.
 
 ## 11. Argmax
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `tensor.argmax_scalar` | `(t) -> i32` | Index of maximum element |
-| `tensor.argmax` | `(t, dim) -> tensor` | Argmax along dimension |
+| `tensor.argmax` | `(t, dim) -> tensor` | Argmax along dimension (-1 = over all elements → `[1]`); any other `dim` the tensor does not have is an error |
 
 ## 12. Concat
 
@@ -153,7 +221,7 @@ Uses OpenBLAS `cblas_sgemm` for performance.
 - decl: [c, tensor, { call: [tensor.concat, a, b, dim] }]
 ```
 
-Concatenates two tensors along `dim`. Used for multi-head attention head concatenation.
+Concatenates two tensors along `dim` (negative counts from the end). Used for multi-head attention head concatenation.  Both need the same number of dimensions and the same sizes outside `dim`; otherwise it is an error (§18.1).
 
 ## 13. Causal Mask
 
@@ -300,13 +368,15 @@ own binding goes away, like any other value.
 ### 14.2 Which operations carry a gradient
 
 **Differentiable** (a graph node and a backward pass):
-`add`, `sub`, `mul`, `mul_scalar`, `neg`, `matmul`, `relu`, `gelu`, `tanh`, `exp`, `log`,
-`softmax`, `layer_norm`, `embedding_lookup`, `cross_entropy`, `weighted_cross_entropy`, `abs`,
+`add`, `sub`, `mul`, `div`, `mul_scalar`, `neg`, `matmul`, `relu`, `gelu`, `tanh`, `exp`, `log`,
+`softmax`, `log_softmax`, `layer_norm`, `embedding_lookup`, `cross_entropy`, `weighted_cross_entropy`, `abs`,
 `sum`, `mean`, `concat`, `fused_mha`, and the view/shape operations `reshape`, `slice` and
 `transpose`.
 
-- `add`, `sub`, `mul` broadcast `b` over `a` (`b[i % b.size]`, e.g. `[seq, dim] + [dim]`); the
-  gradient of `b` is summed over the broadcast positions.
+- `add`, `sub`, `mul`, `div` follow the shape rule of §6; the gradient of a stretched operand —
+  `a` or `b` — is summed over the positions it was stretched to.  `div`: `∂/∂a = 1/b`,
+  `∂/∂b = -a/b²`.
+- `softmax` and `log_softmax` differentiate along the dimension they normalised (§10).
 - `concat` splits the gradient back along any `dim`, for any number of dimensions.
 - `transpose` routes each gradient element back to the position it was read from.  This is what a
   **tied output layer** needs: `logits = h @ tensor.transpose(emb, 0, 1)` gives `emb` the
@@ -318,16 +388,19 @@ reaches the loss *only* through one of these gets no gradient:
 
 | Operation | Why |
 |-----------|-----|
-| `clone` | a deep copy for keeping values (snapshots, `fma_inplace` targets); use `reshape` to the same shape for a differentiable copy |
-| `div` | no backward implemented (merge-only op) |
+| `clone` | a detached deep copy for keeping values (snapshots, `fma_inplace` targets): no gradient flows through it, by design; use `reshape` to the same shape for a differentiable copy |
 | `sign`, `step`, `argmax`, `causal_mask` | piecewise constant or index-valued: the gradient is zero anyway |
 
 Until v2.0.0.17 `transpose` recorded no node (and its output did not even carry
 `requires_grad`), `concat` of three or more dimensions along `dim > 0` split the gradient as if
 along `dim 0`, and `sub`/`mul` gave a broadcast `b` the gradient of the first `b.size` positions
-only.  All three are fixed; `tests/tensor_gradcheck/run.sh` compares every operation above with
-a finite-difference gradient, `tests/test_tensor_transpose_autograd.aiml` checks the tied layer
-with exact values.
+only.  Until v2.0.0.18 `div` recorded no node (a loss behind a division trained nothing), and
+`softmax` differentiated over the whole tensor wherever it normalised over the whole tensor (§10).
+All of these are fixed; `tests/tensor_gradcheck/run.sh` compares every operation above with
+a finite-difference gradient and the forward values with hand-computed references,
+`tests/test_tensor_transpose_autograd.aiml` checks the tied layer and
+`tests/test_tensor_broadcast_softmax.aiml` the shape rule, `log_softmax` and `div` with exact
+values.
 
 ## 15. Optimizer: Adam
 
@@ -344,7 +417,13 @@ with exact values.
 | `beta1` | f32 | First moment decay (typically 0.9) |
 | `beta2` | f32 | Second moment decay (typically 0.999) |
 | `eps` | f32 | Epsilon for numerical stability (typically 1e-8) |
-| `step` | i32 | Current step number (1-indexed, for bias correction) |
+| `step` | i32 | Current step number (**1-indexed**, for bias correction) |
+
+`step < 1` is an error (§18.1) and leaves the parameter unchanged: the bias correction divides by
+`1 - beta^step`, which is 0 for step 0 and turned every parameter into NaN.  `m` and `v` must
+have as many elements as `param`.  With `eps = 0` an element that has never had a gradient is
+left alone (it was 0/0).  The moments are f32: a gradient whose square leaves the f32 range
+(|g| beyond about 1e19, or below 1e-19) no longer updates correctly — clip before the step.
 
 ## 16. Persistence
 
@@ -418,3 +497,37 @@ The hash intentionally ignores autograd metadata such as `requires_grad`, gradie
 - Autograd compute graph is global singleton, reset on `begin_graph`
 - No GPU support (CPU only, suitable for small models)
 - Max 8 dimensions per tensor
+
+### 18.1 Errors
+
+An argument that does not fit — a shape, a dimension, a size — is an error, never a quiet
+fallback: the runtime prints `[AIML] FATAL: tensor.<op>: <what does not fit, with the shapes>` to
+stderr and the operation returns `null`.  A `null` passed on to another tensor operation is
+reported there again (`argument '<name>' is NULL`), so the first FATAL line names the cause.
+Check a result against `null` where a shape comes from data:
+
+```yaml
+- decl: [out, tensor, { call: [tensor.add, lhs, rhs] }]
+- if:
+    condition: { eq: [out, null] }
+    then:
+      - return: 1
+```
+
+Until v2.0.0.18 many of these cases returned a value instead: a clone of the input (`sum`,
+`softmax` with a dimension that does not exist), the input handle (`reshape`), zeros (`matmul`,
+`cross_entropy`), or numbers read past the end of a buffer (`mean`/`argmax` with a wrong `dim`,
+`cross_entropy` with `batch_size` beyond the logits, `embedding_lookup` with `seq_len` beyond the
+ids, `layer_norm` with a short `gamma`, `slice` starting behind the dimension).
+
+### 18.2 Numerical behaviour
+
+- All values are f32.  Sums, means, norms and loss totals accumulate in double precision (§8).
+- `softmax`, `log_softmax` and the cross-entropy functions subtract the maximum first and are
+  stable for logits of any size; `±inf` or `NaN` in the input gives `NaN`.
+- `tensor.log` computes `log(x + 1e-10)`: finite at 0, but inexact below about 1e-9 (§10).
+- `tensor.argmax` returns the first maximum; a `NaN` only wins at index 0.
+- `gelu` uses the tanh approximation; its gradient is 0 or 1 where the tanh saturates.
+- `layer_norm` with `eps = 0` on a constant row divides by zero (`NaN`): keep `eps > 0`.
+- `tensor.randn` and `tensor.seed` are reproducible per thread (§17.1); `ai.sample_logits` draws
+  from its own generator, seeded from the system, and is **not** covered by `tensor.seed`.

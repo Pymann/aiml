@@ -10,7 +10,10 @@
 
 /* ── Helpers ──────────────────────────────────────────────────────────── */
 namespace {
-static inline float32_t v3len(float32_t x, float32_t y, float32_t z) { return sqrtf(x*x + y*y + z*z); }
+// Lengths square in double: in f32 the squares of components beyond ~1.8e19 overflow to inf
+// (and below ~1e-19 vanish), so normalize([3e19,4e19,0]) came out as the zero vector.
+static inline float64_t sq(float32_t v) { return static_cast<float64_t>(v) * static_cast<float64_t>(v); }
+static inline float32_t v3len(float32_t x, float32_t y, float32_t z) { return static_cast<float32_t>(sqrt(sq(x) + sq(y) + sq(z))); }
 }  // namespace
 
 /* ── vec2 ─────────────────────────────────────────────────────────────── */
@@ -21,7 +24,7 @@ void  aiml_math_vec2_scale    (const AimlVec2* a, float32_t s, AimlVec2* o)     
 void  aiml_math_vec2_div      (const AimlVec2* a, float32_t s, AimlVec2* o)            { o->x=a->x/s;    o->y=a->y/s;   }
 void  aiml_math_vec2_neg      (const AimlVec2* a,           AimlVec2* o)            { o->x=-a->x;     o->y=-a->y;    }
 float32_t aiml_math_vec2_dot      (const AimlVec2* a, const AimlVec2* b)               { return a->x*b->x + a->y*b->y; }
-float32_t aiml_math_vec2_length   (const AimlVec2* a)                                   { return sqrtf(a->x*a->x + a->y*a->y); }
+float32_t aiml_math_vec2_length   (const AimlVec2* a)                                   { return static_cast<float32_t>(sqrt(sq(a->x) + sq(a->y))); }
 float32_t aiml_math_vec2_length_sq(const AimlVec2* a)                                   { return a->x*a->x + a->y*a->y; }
 void  aiml_math_vec2_normalize(const AimlVec2* a, AimlVec2* o) {
     const float32_t len = aiml_math_vec2_length(a);
@@ -161,7 +164,7 @@ void aiml_math_quat_mul(const AimlQuat* a, const AimlQuat* b, AimlQuat* o) {
 }
 
 void aiml_math_quat_normalize(const AimlQuat* q, AimlQuat* o) {
-    const float32_t len = sqrtf(q->x*q->x + q->y*q->y + q->z*q->z + q->w*q->w);
+    const float32_t len = static_cast<float32_t>(sqrt(sq(q->x) + sq(q->y) + sq(q->z) + sq(q->w)));
     if (len < 1e-8F) { o->x=0; o->y=0; o->z=0; o->w=1; return; }
     o->x=q->x/len; o->y=q->y/len; o->z=q->z/len; o->w=q->w/len;
 }
@@ -402,7 +405,13 @@ void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
     inv[11] = -s[0]*s[5]*s[11] +s[0]*s[7]*s[9]  +s[4]*s[1]*s[11]-s[4]*s[3]*s[9] -s[8]*s[1]*s[7]  +s[8]*s[3]*s[5];
     inv[15] =  s[0]*s[5]*s[10] -s[0]*s[6]*s[9]  -s[4]*s[1]*s[10]+s[4]*s[2]*s[9] +s[8]*s[1]*s[6]  -s[8]*s[2]*s[5];
     float32_t det = s[0]*inv[0]+s[1]*inv[4]+s[2]*inv[8]+s[3]*inv[12];
-    if (det == 0.0F) { aiml::rt::mem_copy(o, m, sizeof(AimlMat4)); return; }
+    if (det == 0.0F) {
+        // No inverse exists.  The input is returned unchanged (spec/43_0 §6) — said out loud,
+        // because a caller that multiplies on with it gets a wrong transform otherwise.
+        aiml::rt::err_print("[math-ERROR] mat4_inverse: matrix is singular (determinant 0) — input returned unchanged\n");
+        aiml::rt::mem_copy(o, m, sizeof(AimlMat4));
+        return;
+    }
     det = 1.0F/det;
     for (int32_t i=0; i<16; i++) { o->m[i] = inv[i]*det; }
 }
@@ -437,7 +446,7 @@ void aiml_math_ivec2_div    (const AimlIVec2* a, int32_t s, AimlIVec2* o)       
     o->y = (a->y == kIntMin && s == -1) ? kIntMin : a->y / s;
 }
 void aiml_math_ivec2_to_vec2(const AimlIVec2* a, AimlVec2* o)                       { o->x=static_cast<float>(a->x); o->y=static_cast<float>(a->y); }
-void aiml_math_vec2_to_ivec2(const AimlVec2*  a, AimlIVec2* o)                      { o->x=static_cast<int32_t>(a->x); o->y=static_cast<int32_t>(a->y); }
+void aiml_math_vec2_to_ivec2(const AimlVec2*  a, AimlIVec2* o)                      { o->x=static_cast<int32_t>(floorf(a->x)); o->y=static_cast<int32_t>(floorf(a->y)); }   // floor, spec/43_0 §9
 void aiml_math_ivec3_add    (const AimlIVec3* a, const AimlIVec3* b, AimlIVec3* o) { o->x=a->x+b->x; o->y=a->y+b->y; o->z=a->z+b->z; o->_w=0; }
 
 /* ── list / raw-array reductions ──────────────────────────────────────── */
