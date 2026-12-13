@@ -240,38 +240,46 @@ extern "C" void aiml_fetch_free(int32_t id) { js_fetch_free(id); }
 #else
 
 extern "C" char* aiml_fetch_text(const char* url) {
-    if (url == nullptr) { return aiml_str_dup(""); }
-    AimlUrl* const parsed = aiml_url_parse(url);       // aiml_http_get expects AimlUrl*
-    if (parsed == nullptr) { return aiml_str_dup(""); }
-    void* const resp = aiml_http_get(parsed);          // → AimlHttpResponse*
-    if (resp == nullptr) { return aiml_str_dup(""); }
-    AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp);
-    char* const out = aiml_str_dup(r->body != nullptr ? r->body : "");
-    aiml_http_resp_free(resp);
+    AimlUrl* const parsed = (url != nullptr) ? aiml_url_parse(url) : nullptr;   // aiml_http_get expects AimlUrl*
+    void* const resp = (parsed != nullptr) ? aiml_http_get(parsed) : nullptr;   // → AimlHttpResponse*
+    char* out = nullptr;
+    if (resp != nullptr) {
+        const AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp);
+        out = aiml_str_dup(r->body != nullptr ? r->body : "");
+        aiml_http_resp_free(resp);
+    } else {
+        out = aiml_str_dup("");
+    }
     return out;
 }
 
 
 extern "C" char* aiml_fetch(const char* method, const char* url, const char* headers, const char* body) {
     g_fetch_status = 0;
-    if (url == nullptr) { return aiml_str_dup(""); }
-    AimlUrl* const parsed = aiml_url_parse(url);
-    if (parsed == nullptr) { return aiml_str_dup(""); }
-    std::string m = fetch_upper(method);
-    void* const client = aiml_http_client_new(m.c_str(), parsed);
-    if (client == nullptr) { return aiml_str_dup(""); }
-    AimlHttpMap* hmap = static_cast<AimlHttpMap*>(aiml_http_client_get_headers(client));
-    fetch_each_header(headers, [&](const std::string& name, const std::string& value) {
-        if (hmap != nullptr) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
-    });
-    if (body != nullptr && *body != 0) { aiml_http_client_set_body(client, body); }
-    void* const resp = aiml_http_client_send(client);
-    aiml_http_client_free(client);
-    if (resp == nullptr) { return aiml_str_dup(""); }
-    AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp);
-    g_fetch_status = r->status;
-    char* const out = aiml_str_dup(r->body != nullptr ? r->body : "");
-    aiml_http_resp_free(resp);
+    AimlUrl* const parsed = (url != nullptr) ? aiml_url_parse(url) : nullptr;
+    void* resp = nullptr;
+    if (parsed != nullptr) {
+        const std::string m = fetch_upper(method);
+        void* const client = aiml_http_client_new(m.c_str(), parsed);
+        if (client != nullptr) {
+            AimlHttpMap* hmap = static_cast<AimlHttpMap*>(aiml_http_client_get_headers(client));
+            fetch_each_header(headers, [&](const std::string& name, const std::string& value) {
+                if (hmap != nullptr) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
+            });
+            if (body != nullptr && *body != 0) { aiml_http_client_set_body(client, body); }
+            resp = aiml_http_client_send(client);
+            aiml_http_client_free(client);
+        }
+    }
+    char* out = nullptr;
+    if (resp != nullptr) {
+        const AimlHttpResponse* const r = static_cast<AimlHttpResponse*>(resp);
+        g_fetch_status = r->status;
+        out = aiml_str_dup(r->body != nullptr ? r->body : "");
+        aiml_http_resp_free(resp);
+    } else {
+        out = aiml_str_dup("");
+    }
     return out;
 }
 
@@ -284,6 +292,11 @@ struct FetchJob {
     int32_t done = 0;                  // 1 once the thread has finished
     int32_t status = 0;                // 0 = no answer
     AimlHttpResponse* resp = nullptr;  // owned; freed with the job
+    FetchJob() = default;
+    FetchJob(const FetchJob&) = delete;
+    FetchJob(FetchJob&&) = delete;
+    FetchJob& operator=(const FetchJob&) = delete;
+    FetchJob& operator=(FetchJob&&) = delete;
     ~FetchJob() { if (resp != nullptr) { aiml_http_resp_free(resp); } }
 };
 
@@ -291,7 +304,7 @@ std::mutex g_jobs_mu;
 std::map<int32_t, std::shared_ptr<FetchJob>> g_jobs;
 int32_t g_next_job = 1;
 
-std::shared_ptr<FetchJob> fetch_job(int32_t id) {
+std::shared_ptr<FetchJob> find_fetch_job(int32_t id) {
     std::lock_guard<std::mutex> lock(g_jobs_mu);
     auto it = g_jobs.find(id);
     return it == g_jobs.end() ? nullptr : it->second;
@@ -321,51 +334,68 @@ void fetch_run(std::shared_ptr<FetchJob> job, std::string method, std::string ur
 }  // namespace
 
 extern "C" int32_t aiml_fetch_start(const char* method, const char* url, const char* headers, const char* body) {
-    if (url == nullptr || *url == 0) { return 0; }
-    auto job = std::make_shared<FetchJob>();
-    int32_t id = 0;
-    {
-        std::lock_guard<std::mutex> lock(g_jobs_mu);
-        id = g_next_job++;
-        g_jobs[id] = job;
+    int32_t id = 0;                         // 0: no URL, no job
+    if (url != nullptr && *url != 0) {
+        auto job = std::make_shared<FetchJob>();
+        {
+            std::lock_guard<std::mutex> lock(g_jobs_mu);
+            id = g_next_job;
+            ++g_next_job;
+            g_jobs[id] = job;
+        }
+        std::thread(fetch_run, job, fetch_upper(method), std::string(url),
+                    std::string(headers != nullptr ? headers : ""),
+                    std::string(body != nullptr ? body : "")).detach();
     }
-    std::thread(fetch_run, job, fetch_upper(method), std::string(url),
-                std::string(headers != nullptr ? headers : ""),
-                std::string(body != nullptr ? body : "")).detach();
     return id;
 }
 
 extern "C" int32_t aiml_fetch_poll(int32_t id) {
-    auto job = fetch_job(id);
-    if (job == nullptr) { return -1; }
-    std::lock_guard<std::mutex> lock(job->mu);
-    return job->done;
+    int32_t done = -1;                      // -1: unknown job
+    auto job = find_fetch_job(id);
+    if (job != nullptr) {
+        std::lock_guard<std::mutex> lock(job->mu);
+        done = job->done;
+    }
+    return done;
 }
 
 extern "C" int32_t aiml_fetch_status_of(int32_t id) {
-    auto job = fetch_job(id);
-    if (job == nullptr) { return 0; }
-    std::lock_guard<std::mutex> lock(job->mu);
-    return job->status;
+    int32_t status = 0;
+    auto job = find_fetch_job(id);
+    if (job != nullptr) {
+        std::lock_guard<std::mutex> lock(job->mu);
+        status = job->status;
+    }
+    return status;
 }
 
 extern "C" char* aiml_fetch_result(int32_t id) {
-    auto job = fetch_job(id);
-    if (job == nullptr) { return aiml_str_dup(""); }
-    std::lock_guard<std::mutex> lock(job->mu);
-    if (job->resp == nullptr || job->resp->body == nullptr) { return aiml_str_dup(""); }
-    return aiml_str_dup(job->resp->body);
+    char* out = nullptr;
+    auto job = find_fetch_job(id);
+    if (job != nullptr) {
+        std::lock_guard<std::mutex> lock(job->mu);
+        const char* const text = (job->resp != nullptr) ? job->resp->body : nullptr;
+        out = aiml_str_dup(text != nullptr ? text : "");
+    } else {
+        out = aiml_str_dup("");
+    }
+    return out;
 }
 
 extern "C" char* aiml_fetch_header_of(int32_t id, const char* name) {
-    auto job = fetch_job(id);
-    if (job == nullptr || name == nullptr) { return aiml_str_dup(""); }
-    std::string key = name;
-    for (auto& ch : key) { ch = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(ch))); }
-    std::lock_guard<std::mutex> lock(job->mu);
-    if (job->resp == nullptr) { return aiml_str_dup(""); }
-    const char* const value = aiml_http_map_get(job->resp->headers, key.c_str());
-    return aiml_str_dup(value != nullptr ? value : "");
+    char* out = nullptr;
+    auto job = find_fetch_job(id);
+    if (job != nullptr && name != nullptr) {
+        std::string key = name;
+        for (auto& ch : key) { ch = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(ch))); }
+        std::lock_guard<std::mutex> lock(job->mu);
+        const char* const value = (job->resp != nullptr) ? aiml_http_map_get(job->resp->headers, key.c_str()) : nullptr;
+        out = aiml_str_dup(value != nullptr ? value : "");
+    } else {
+        out = aiml_str_dup("");
+    }
+    return out;
 }
 
 // Forgets the job.  A job still running finishes in its thread and is freed then.
