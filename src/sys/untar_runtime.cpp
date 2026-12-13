@@ -549,17 +549,17 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
     FILE* const f = aiml::rt::file_open(src, "rbe");
     if (f == nullptr) { return kOpen; }
     FileInput in(f);
-    unsigned char magic[8]{};
-    if (!in.read_full(magic, 8) || aiml::rt::mem_compare(magic, "!<arch>\n", 8) != 0) { return kCorrupt; }
+    std::array<unsigned char, 8> magic{};
+    if (!in.read_full(magic.data(), 8) || aiml::rt::mem_compare(magic.data(), "!<arch>\n", 8) != 0) { return kCorrupt; }
     const int32_t root = open_target(dst_dir);
     if (root < 0) { return kWrite; }
     std::string long_names;                                  // GNU "//" member
     int32_t rc = kOk;
-    unsigned char h[60]{};
-    while (rc == kOk && in.read_full(h, 60)) {
+    std::array<unsigned char, 60> h{};
+    while (rc == kOk && in.read_full(h.data(), 60)) {
         if (h[58] != '`' || h[59] != '\n') { rc = kCorrupt; break; }
-        const uint64_t size = aiml::rt::text_to_ulong_long(std::string(&reinterpret_cast<const char*>(h)[48], 10).c_str(), nullptr, 10);   // decimal
-        std::string name = text(h, 16);
+        const uint64_t size = aiml::rt::text_to_ulong_long(std::string(&reinterpret_cast<const char*>(h.data())[48], 10).c_str(), nullptr, 10);   // decimal
+        std::string name = text(h.data(), 16);
         while (!name.empty() && name.back() == ' ') { name.pop_back(); }
         uint64_t body = size;
         if (name.rfind("#1/", 0) == 0) {                      // BSD: the name opens the data
@@ -594,7 +594,7 @@ extern "C" int32_t aiml_compress_unar(const char* src, const char* dst_dir) {
         if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) { rc = kUnsafe; break; }
         clear_slot(root, name.c_str());
         const int32_t fd = openat(root, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-                        static_cast<mode_t>((aiml::rt::text_to_ulong_long(std::string(&reinterpret_cast<const char*>(h)[40], 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO))));
+                        static_cast<mode_t>((aiml::rt::text_to_ulong_long(std::string(&reinterpret_cast<const char*>(h.data())[40], 8).c_str(), nullptr, 8) & (S_IRWXU | S_IRWXG | S_IRWXO))));
         if (fd < 0) { rc = kWrite; break; }
         std::vector<unsigned char> buf(1U << 16);
         uint64_t left = body;

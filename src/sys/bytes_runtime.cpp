@@ -20,6 +20,7 @@
 #include "string_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "bytes_runtime.h"
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstddef>
@@ -147,9 +148,9 @@ int64_t aiml_bytes_be32(const uint8_t* data, int32_t size, int64_t off) {
 
 // bytes.from_be32(value) → 4 bytes, big-endian.
 void* aiml_bytes_from_be32(int64_t v) {
-    uint8_t b[4] = { static_cast<uint8_t>(v >> 24), static_cast<uint8_t>(v >> 16),
-                     static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v) };
-    return make_hdr(b, 4);
+    const std::array<uint8_t, 4> b = { static_cast<uint8_t>(v >> 24), static_cast<uint8_t>(v >> 16),
+                                       static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v) };
+    return make_hdr(b.data(), b.size());
 }
 
 // bytes.from_u8(value) → 1 byte.

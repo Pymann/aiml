@@ -11,6 +11,7 @@
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "img_runtime.h"
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #ifndef __EMSCRIPTEN__
@@ -143,11 +144,11 @@ int32_t aiml_img_encode_png(void* dst_buf, const void* src_data, int32_t src_len
         png_put32(&out[pos + 8 + len], static_cast<uint32_t>(crc));
         pos += 12 + len;
     };
-    uint8_t ihdr[13]{};
-    png_put32(ihdr, static_cast<uint32_t>(width));
+    std::array<uint8_t, 13> ihdr{};
+    png_put32(ihdr.data(), static_cast<uint32_t>(width));
     png_put32(&ihdr[4], static_cast<uint32_t>(height));
     ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;   // 8-bit RGBA, no interlace
-    chunk("IHDR", ihdr, 13);
+    chunk("IHDR", ihdr.data(), 13);
     chunk("IDAT", z.data(), static_cast<uint32_t>(zlen));
     chunk("IEND", nullptr, 0);
     dst->size = static_cast<int32_t>(pos); dst->wIdx = static_cast<int32_t>(pos); dst->rIdx = 0;

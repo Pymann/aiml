@@ -886,15 +886,15 @@ extern "C" void aiml_compress_tar_entries_fill(const char* path, void* list_ptr)
         if (all_zero) { if (++zero_count >= 2) { break; } continue; }
         zero_count = 0;
 
-        char name[101] = {};
-        aiml::rt::mem_copy(name, hdr, 100);
+        std::array<char, 101> name{};
+        aiml::rt::mem_copy(name.data(), hdr, 100);
         const uint64_t sz   = static_cast<uint64_t>(aiml::rt::text_to_ulong_long(&hdr[124], nullptr, 8));
         const uint32_t mode = static_cast<uint32_t>(aiml::rt::text_to_ulong_long(&hdr[100], nullptr, 8));
         const char     type = hdr[156];
 
         AimlTarEntry* const e = static_cast<AimlTarEntry*>(aiml::rt::mem_alloc(sizeof(AimlTarEntry)));
         if (e == nullptr) { break; }
-        e->name   = aiml_str_dup(name);   // spec/61 §7: owned rc string
+        e->name   = aiml_str_dup(name.data());   // spec/61 §7: owned rc string
         e->size   = static_cast<int64_t>(sz);
         e->is_dir = (type == '5') ? 1 : 0;
         e->mode   = static_cast<int32_t>(mode);
