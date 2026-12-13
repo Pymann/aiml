@@ -1,8 +1,13 @@
 name: CI
 
 on:
+  # A plain push to masterv2 triggers nothing on purpose: the release path runs
+  # on the v* tag (and PRs validate changes before they land).  masterv2 is no
+  # longer a push trigger, so selfbuild-seed is refreshed by a tag's kontor
+  # upload, not by every merge; a build with no kontor seed falls back to the
+  # newest v2 GitHub release.
   push:
-    branches: [master, masterv2]
+    branches: [master]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -227,6 +232,154 @@ jobs:
           rm -f "$ca"
           echo "seeded $seeded deb(s) into kontor generic/apt/ (content-addressed by sha256)"
 
+      # spec/68: the release artifacts, the kontor publish and the GitHub release
+      # are produced right after the build, BEFORE the test gates below, so a usable
+      # build is available as fast as possible -- the commit-keyed bundle, the moving
+      # pointers (selfbuild-seed, and latest for a tag on master) and the published
+      # release all go out first.  The gates still run afterwards and report; a run
+      # that then goes red leaves an already-published build in place, by design
+      # (availability chosen over publish-after-verify, 2026-12-13).
+      #
+      # The bundle ships without DWARF (spec/68 F68-152, the same `strip --strip-debug`
+      # as `aiml build --strip`): symbols stay, so -rdynamic lookups and backtraces keep
+      # function names.  The valgrind gates below report with line numbers from the debug
+      # info, so the unstripped binaries are backed up here and restored after the
+      # publish, before the gates run.
+      - name: Back up unstripped binaries (the valgrind gates below need the DWARF)
+        run: |
+          cp out/aiml/aiml /tmp/aiml.unstripped
+          cp out/libaiml/libaiml.so /tmp/libaiml.so.unstripped
+
+      - name: Strip the release artifacts
+        run: strip --strip-debug out/aiml/aiml out/libaiml/libaiml.so
+
+      - name: Package
+        id: package
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME}"; else v="git-${GITHUB_SHA::7}"; fi
+          REQUIRE_WASM=1 bash tools/ci/package_release.sh "$v" dist
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: aiml-linux-x86_64
+          path: dist/*
+
+      # For a release, the same bundle into kontor's GENERIC store, as a venv
+      # (bin/ lib/ env) keyed on the COMMIT of the tag and on the tag. Two reasons it is not /exodus/<name>/<version>/package: there
+      # name and version must match the manifest, and aiml carries ONE version across
+      # all commits, so every build would overwrite the last and a second upload of a
+      # version is 409 anyway. Consumers (dc_traincorp, chart) already read exactly
+      # this path, so this closes the loop: until now the store was filled by whoever
+      # happened to need a commit first.
+      #
+      # Best effort on purpose: a missing secret or a reader-only token must not fail
+      # a build that is otherwise green. The release asset above is the primary
+      # artifact; kontor is the cache that saves everyone else the LLVM build.
+      - name: Put the bundle into kontor
+        # Only a release fills kontor (2026-11-30): a v* tag, which always runs in full
+        # (§4.1) — the same condition as the Release step below.  Pushes to a branch,
+        # pull requests and manual runs store nothing.
+        if: always() && steps.package.outcome == 'success' && ((startsWith(github.ref, 'refs/tags/v') && steps.select.outputs.scope == 'full') || github.ref == 'refs/heads/masterv2')
+        continue-on-error: true
+        env:
+          KONTOR_URL: ${{ secrets.KONTOR_URL }}
+          KONTOR_TOKEN: ${{ secrets.KONTOR_TOKEN }}
+          KONTOR_CA: ${{ secrets.KONTOR_CA }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [ -z "${KONTOR_URL:-}" ] || [ -z "${KONTOR_TOKEN:-}" ] || [ -z "${KONTOR_CA:-}" ]; then
+            echo "KONTOR_* secrets missing -- nothing stored, the release asset stands."
+            exit 0
+          fi
+          work="$(mktemp -d)"
+          printf '%s\n' "$KONTOR_CA" > "$work/ca.crt"
+          mkdir -p "$work/venv"
+          # The release tarball carries one wrapper directory; the venv layout does
+          # not, so it is stripped (aiml spec/68 §1).
+          tar -xzf dist/aiml-*-linux-x86_64.tar.gz -C "$work/venv" --strip-components=1
+          # The venv marker of spec/68 §3 F68-20, so `. <venv>/env` works and
+          # `aiml venv <dir>` accepts the directory as a venv rather than refusing it.
+          printf '%s\n' "# aiml venv" > "$work/venv/env"
+          test -x "$work/venv/bin/aiml"
+          test -f "$work/venv/lib/libaiml.so"
+          tar -czf "$work/package.tar.gz" -C "$work/venv" bin lib env
+          summe=$(sha256sum "$work/package.tar.gz" | cut -d' ' -f1)
+          # Keyed on the commit (what consumers pin); a v* tag also files it under
+          # the tag name.  Same bytes, so kontor's content store keeps one blob; a
+          # generic PUT replaces the pointer, so latest/ moves.
+          # latest/ only moves for a tag whose commit is ON master: a tag on another
+          # line (masterv2 -> v2.x, the spec/71 vocabulary) is filed under its name and
+          # its commit, never as latest, so consumers of latest are not switched over.
+          keys=("$GITHUB_SHA")
+          # A masterv2 push also files the bundle under a stable pointer, the seed
+          # the self-build (Phase 2) pulls to build the next compiler with.
+          if [[ "$GITHUB_REF" == refs/heads/masterv2 ]]; then keys+=("selfbuild-seed"); fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            keys+=("$GITHUB_REF_NAME")
+            lage=$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$GITHUB_SHA" --jq .status 2>/dev/null || echo unknown)
+            if [ "$lage" = identical ] || [ "$lage" = behind ]; then
+              keys+=(latest)
+            else
+              echo "tag $GITHUB_REF_NAME is not on master ($lage) -- not filed as latest/"
+            fi
+          fi
+          for key in "${keys[@]}"; do
+            ziel="$KONTOR_URL/generic/aiml/${key}/aiml-x86_64-linux.tar.gz"
+            # No `curl -k`: without certificate checking a man in the middle could
+            # take the write token.
+            curl --silent --show-error --fail-with-body --max-time 1800 \
+                 --cacert "$work/ca.crt" \
+                 -H "Authorization: Bearer $KONTOR_TOKEN" \
+                 -H "X-Checksum-Sha256: $summe" \
+                 -X PUT -T "$work/package.tar.gz" "$ziel"
+            echo "stored: generic/aiml/${key}/ ($(stat -c%s "$work/package.tar.gz") B)"
+          done
+          # The same venv as an OCI image with two layers (spec/68 §11, F68-150):
+          # `libs`, the bundled third-party libraries (LLVM, ICU, ...; ~73 MB, they
+          # change with a pin, not with a commit), and `aiml`, everything else.  The
+          # layers are reproducible and the venv asks kontor with HEAD before each blob,
+          # so a release whose libraries did not change sends only the `aiml` layer.
+          # The compiler just built does it.  The generic file above stays until every
+          # consumer reads the image (cosmos first, `aiml venv update --kontor` too).
+          oci_tags=()
+          for key in "${keys[@]}"; do oci_tags+=(--tag "$key"); done
+          KONTOR_TOKEN="$KONTOR_TOKEN" AIML_WSS_CA="$work/ca.crt" \
+            "$work/venv/bin/aiml" venv "$work/venv" publish --oci --kontor "$KONTOR_URL" "${oci_tags[@]}"
+          rm -rf "$work"
+
+      - name: Release
+        # A tag is always a full run (§4.1); the scope check says so out loud.
+        if: startsWith(github.ref, 'refs/tags/v') && steps.select.outputs.scope == 'full'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          # The tag message becomes the release text; a lightweight tag has
+          # none, so its notes are generated from the commits instead.
+          kind=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.type)
+          if [ "$kind" = tag ]; then notes=(--notes-from-tag); else notes=(--generate-notes); fi
+          # Published, not a draft: the tag run is the release.  A release that
+          # already exists (made by hand, or a draft from before) gets the files
+          # and is published.
+          # Same rule as kontor's latest/: a tag that is not on master (masterv2 -> v2.x)
+          # is published as a PRE-release, so GitHub's "Latest" stays on the master line.
+          lage=$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$GITHUB_SHA" --jq .status 2>/dev/null || echo unknown)
+          if [ "$lage" = identical ] || [ "$lage" = behind ]; then pre=(); else pre=(--prerelease); fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --draft=false "${pre[@]}"
+          else
+            gh release create "$tag" dist/* --verify-tag --title "$tag" "${notes[@]}" "${pre[@]}"
+          fi
+      - name: Restore unstripped binaries before the gates
+        if: always()
+        run: |
+          cp /tmp/aiml.unstripped out/aiml/aiml
+          cp /tmp/libaiml.so.unstripped out/libaiml/libaiml.so
+
+
       # spec/68 F68-89a: the compiler writes LLVM 23 text IR for wasm32; the
       # pinned emsdk's clang must be able to parse it (its LLVM major >= the
       # compiler's).  This compiles the curated wasm tests' .ll with that exact
@@ -353,140 +506,6 @@ jobs:
         if: steps.select.outputs.valgrind == 'true'
         continue-on-error: true
         run: bash tests/lifetime/run_lifetime.sh 2>&1 | tail -n 40
-
-      # Packaging and the release come AFTER the gates on purpose.  They
-      # used to run before the corpus, so a v* tag drafted a release and
-      # uploaded an artifact while the tests had not been asked yet -- the one
-      # build whose verification matters most was the one that published first.
-      # The bundle ships without DWARF: bin/aiml 102 -> 33 MB, libaiml.so 104 -> 35 MB
-      # (spec/68 F68-152, the same `strip --strip-debug` as `aiml build --strip`;
-      # aiml itself is built by the steps above, so the artifacts are stripped in
-      # place here).  Symbols stay, so -rdynamic lookups and backtraces with function
-      # names keep working.  It runs AFTER the gates on purpose: valgrind and the leak
-      # gates above report with line numbers from the debug information.
-      - name: Strip the release artifacts
-        run: strip --strip-debug out/aiml/aiml out/libaiml/libaiml.so
-
-      - name: Package
-        id: package
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME}"; else v="git-${GITHUB_SHA::7}"; fi
-          REQUIRE_WASM=1 bash tools/ci/package_release.sh "$v" dist
-
-      - name: Upload package
-        uses: actions/upload-artifact@v4
-        with:
-          name: aiml-linux-x86_64
-          path: dist/*
-
-      # For a release, the same bundle into kontor's GENERIC store, as a venv
-      # (bin/ lib/ env) keyed on the COMMIT of the tag and on the tag. Two reasons it is not /exodus/<name>/<version>/package: there
-      # name and version must match the manifest, and aiml carries ONE version across
-      # all commits, so every build would overwrite the last and a second upload of a
-      # version is 409 anyway. Consumers (dc_traincorp, chart) already read exactly
-      # this path, so this closes the loop: until now the store was filled by whoever
-      # happened to need a commit first.
-      #
-      # Best effort on purpose: a missing secret or a reader-only token must not fail
-      # a build that is otherwise green. The release asset above is the primary
-      # artifact; kontor is the cache that saves everyone else the LLVM build.
-      - name: Put the bundle into kontor
-        # Only a release fills kontor (2026-11-30): a v* tag, which always runs in full
-        # (§4.1) — the same condition as the Release step below.  Pushes to a branch,
-        # pull requests and manual runs store nothing.
-        if: always() && steps.package.outcome == 'success' && ((startsWith(github.ref, 'refs/tags/v') && steps.select.outputs.scope == 'full') || github.ref == 'refs/heads/masterv2')
-        continue-on-error: true
-        env:
-          KONTOR_URL: ${{ secrets.KONTOR_URL }}
-          KONTOR_TOKEN: ${{ secrets.KONTOR_TOKEN }}
-          KONTOR_CA: ${{ secrets.KONTOR_CA }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          if [ -z "${KONTOR_URL:-}" ] || [ -z "${KONTOR_TOKEN:-}" ] || [ -z "${KONTOR_CA:-}" ]; then
-            echo "KONTOR_* secrets missing -- nothing stored, the release asset stands."
-            exit 0
-          fi
-          work="$(mktemp -d)"
-          printf '%s\n' "$KONTOR_CA" > "$work/ca.crt"
-          mkdir -p "$work/venv"
-          # The release tarball carries one wrapper directory; the venv layout does
-          # not, so it is stripped (aiml spec/68 §1).
-          tar -xzf dist/aiml-*-linux-x86_64.tar.gz -C "$work/venv" --strip-components=1
-          # The venv marker of spec/68 §3 F68-20, so `. <venv>/env` works and
-          # `aiml venv <dir>` accepts the directory as a venv rather than refusing it.
-          printf '%s\n' "# aiml venv" > "$work/venv/env"
-          test -x "$work/venv/bin/aiml"
-          test -f "$work/venv/lib/libaiml.so"
-          tar -czf "$work/package.tar.gz" -C "$work/venv" bin lib env
-          summe=$(sha256sum "$work/package.tar.gz" | cut -d' ' -f1)
-          # Keyed on the commit (what consumers pin); a v* tag also files it under
-          # the tag name.  Same bytes, so kontor's content store keeps one blob; a
-          # generic PUT replaces the pointer, so latest/ moves.
-          # latest/ only moves for a tag whose commit is ON master: a tag on another
-          # line (masterv2 -> v2.x, the spec/71 vocabulary) is filed under its name and
-          # its commit, never as latest, so consumers of latest are not switched over.
-          keys=("$GITHUB_SHA")
-          # A masterv2 push also files the bundle under a stable pointer, the seed
-          # the self-build (Phase 2) pulls to build the next compiler with.
-          if [[ "$GITHUB_REF" == refs/heads/masterv2 ]]; then keys+=("selfbuild-seed"); fi
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            keys+=("$GITHUB_REF_NAME")
-            lage=$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$GITHUB_SHA" --jq .status 2>/dev/null || echo unknown)
-            if [ "$lage" = identical ] || [ "$lage" = behind ]; then
-              keys+=(latest)
-            else
-              echo "tag $GITHUB_REF_NAME is not on master ($lage) -- not filed as latest/"
-            fi
-          fi
-          for key in "${keys[@]}"; do
-            ziel="$KONTOR_URL/generic/aiml/${key}/aiml-x86_64-linux.tar.gz"
-            # No `curl -k`: without certificate checking a man in the middle could
-            # take the write token.
-            curl --silent --show-error --fail-with-body --max-time 1800 \
-                 --cacert "$work/ca.crt" \
-                 -H "Authorization: Bearer $KONTOR_TOKEN" \
-                 -H "X-Checksum-Sha256: $summe" \
-                 -X PUT -T "$work/package.tar.gz" "$ziel"
-            echo "stored: generic/aiml/${key}/ ($(stat -c%s "$work/package.tar.gz") B)"
-          done
-          # The same venv as an OCI image with two layers (spec/68 §11, F68-150):
-          # `libs`, the bundled third-party libraries (LLVM, ICU, ...; ~73 MB, they
-          # change with a pin, not with a commit), and `aiml`, everything else.  The
-          # layers are reproducible and the venv asks kontor with HEAD before each blob,
-          # so a release whose libraries did not change sends only the `aiml` layer.
-          # The compiler just built does it.  The generic file above stays until every
-          # consumer reads the image (cosmos first, `aiml venv update --kontor` too).
-          oci_tags=()
-          for key in "${keys[@]}"; do oci_tags+=(--tag "$key"); done
-          KONTOR_TOKEN="$KONTOR_TOKEN" AIML_WSS_CA="$work/ca.crt" \
-            "$work/venv/bin/aiml" venv "$work/venv" publish --oci --kontor "$KONTOR_URL" "${oci_tags[@]}"
-          rm -rf "$work"
-
-      - name: Release
-        # A tag is always a full run (§4.1); the scope check says so out loud.
-        if: startsWith(github.ref, 'refs/tags/v') && steps.select.outputs.scope == 'full'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="$GITHUB_REF_NAME"
-          # The tag message becomes the release text; a lightweight tag has
-          # none, so its notes are generated from the commits instead.
-          kind=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.type)
-          if [ "$kind" = tag ]; then notes=(--notes-from-tag); else notes=(--generate-notes); fi
-          # Published, not a draft: the tag run is the release.  A release that
-          # already exists (made by hand, or a draft from before) gets the files
-          # and is published.
-          # Same rule as kontor's latest/: a tag that is not on master (masterv2 -> v2.x)
-          # is published as a PRE-release, so GitHub's "Latest" stays on the master line.
-          lage=$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$GITHUB_SHA" --jq .status 2>/dev/null || echo unknown)
-          if [ "$lage" = identical ] || [ "$lage" = behind ]; then pre=(); else pre=(--prerelease); fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/* --clobber
-            gh release edit "$tag" --draft=false "${pre[@]}"
-          else
-            gh release create "$tag" dist/* --verify-tag --title "$tag" "${notes[@]}" "${pre[@]}"
-          fi
 
       - name: Upload results
         if: always()
