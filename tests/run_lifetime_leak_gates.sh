@@ -195,31 +195,56 @@ run_probe() {   # $1 = file ; prints "def/ind" ; returns valgrind rc
   echo "def=${def:-?} ind=${ind:-?}"; rm -rf "$d"; return $rc
 }
 
-echo "── lifetime LEAK gate (hard: 0 definite + 0 indirect) ──"
-fail=0
-for f in "${GREEN[@]}"; do
-  [ -f "$f" ] || { echo "  FAIL [GREEN] $f — missing"; fail=$((fail+1)); continue; }
-  [ -n "$ONLY" ] && [[ "$f" != *"$ONLY"* ]] && continue
+LEAKGATE_JOBS="${LEAKGATE_JOBS:-4}"
+echo "── lifetime LEAK gate (hard: 0 definite + 0 indirect) ── [parallel jobs=${LEAKGATE_JOBS}]"
+
+# Each probe is fully independent (own mktemp build+run dir), so they run in a
+# bounded worker pool. Default 4 workers matches the CI runner's core count;
+# Valgrind peak RSS per probe stays well under the 6 GB ulimit in run_probe.
+# Output and the gating fail-count are reassembled in task order afterwards, so
+# results are byte-for-byte deterministic regardless of completion order.
+export -f run_probe
+export AIML LIB RPATH VG
+export EXODUS_L_STR="${EXODUS_L[*]}"
+
+leak_worker() {            # $1=idx  $2=label  $3=file  $4=resdir
+  read -ra EXODUS_L <<< "${EXODUS_L_STR}"
+  local idx="$1" label="$2" f="$3" res="$4" out rc
+  if [ ! -f "$f" ]; then printf '%s|%s|%s|96|missing\n' "$idx" "$label" "$f" >"$res/$idx.res"; return 0; fi
   out=$(run_probe "$f"); rc=$?
-  if [ $rc -eq 0 ]; then printf "  ok   [GREEN] %-55s %s\n" "$(basename "$f")" "$out"
-  else printf "  FAIL [GREEN] %-55s rc=%d %s\n" "$(basename "$f")" "$rc" "$out"; fail=$((fail+1)); fi
-done
+  printf '%s|%s|%s|%d|%s\n' "$idx" "$label" "$f" "$rc" "$out" >"$res/$idx.res"
+  return 0
+}
+export -f leak_worker
+
 # Newly authored targets are gating, but have not been measured/approved as GREEN.
 source tests/lifetime/call_temporaries/cases.sh
-echo "── call-temporary regressions (required; previously unverified) ──"
-for f in "${CALL_TEMPORARY_PROBES[@]}"; do
-  [ -f "$f" ] || { echo "  FAIL [REGRESSION] $f — missing"; fail=$((fail+1)); continue; }
-  [ -n "$ONLY" ] && [[ "$f" != *"$ONLY"* ]] && continue
-  out=$(run_probe "$f"); rc=$?
-  if [ $rc -eq 0 ]; then printf "  ok   [REGRESSION] %-55s %s\n" "$(basename "$f")" "$out"
-  else printf "  FAIL [REGRESSION] %-55s rc=%d %s\n" "$(basename "$f")" "$rc" "$out"; fail=$((fail+1)); fi
-done
-echo "── known RED targets (reported, not gating until fixed) ──"
-for f in "${RED[@]}"; do
-  [ -f "$f" ] || { echo "  --   [RED]   $f — missing"; continue; }
-  [ -n "$ONLY" ] && [[ "$f" != *"$ONLY"* ]] && continue
-  out=$(run_probe "$f"); rc=$?
-  printf "  red? [RED]   %-55s rc=%d %s\n" "$(basename "$f")" "$rc" "$out"
-done
+
+RESDIR="$(mktemp -d /tmp/leakres-XXXXXX)"; TASKS="$RESDIR/tasks"; : >"$TASKS"; idx=0
+emit(){ { [ -n "$ONLY" ] && [[ "$2" != *"$ONLY"* ]]; } && return 0; printf '%d|%s|%s\n' "$idx" "$1" "$2" >>"$TASKS"; idx=$((idx+1)); }
+for f in "${GREEN[@]}";                 do emit GREEN      "$f"; done
+for f in "${CALL_TEMPORARY_PROBES[@]}"; do emit REGRESSION "$f"; done
+for f in "${RED[@]}";                   do emit RED        "$f"; done
+
+# Fan out: up to $LEAKGATE_JOBS probes build+run concurrently; '|' is a safe
+# field separator (no '|' ever appears in an idx, label or .aiml path).
+xargs -P"${LEAKGATE_JOBS}" -I LINE -a "$TASKS" bash -c '
+  IFS="|" read -r i l f <<< "$1"; leak_worker "$i" "$l" "$f" "$2"' _ LINE "$RESDIR"
+
+# Reassemble in task order → deterministic output + gating fail count
+# (GREEN/REGRESSION are gating; RED is reported but never fails the gate).
+fail=0
+while IFS='|' read -r i label file; do
+  IFS='|' read -r _ _lbl _f rc out < "$RESDIR/$i.res"
+  base="$(basename "$file")"
+  if [ "$label" = RED ]; then
+    printf "  red? [RED]   %-55s rc=%d %s\n" "$base" "$rc" "$out"
+  elif [ "$rc" -eq 0 ]; then
+    printf "  ok   [%s] %-55s %s\n" "$label" "$base" "$out"
+  else
+    printf "  FAIL [%s] %-55s rc=%d %s\n" "$label" "$base" "$rc" "$out"; fail=$((fail+1))
+  fi
+done < "$TASKS"
+rm -rf "$RESDIR"
 echo "── leak-gate: $fail required failure(s) ──"
 [ $fail -eq 0 ]
