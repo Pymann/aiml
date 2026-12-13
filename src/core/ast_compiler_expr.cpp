@@ -352,6 +352,8 @@ IRValue* Compiler::visitNewExpr(NewExpr* newExpr) {
                 inner = inner.substr(4, inner.size() - 5);
             } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
                 inner = inner.substr(7, inner.size() - 8);
+            } else {
+                // No other case.
             }
             const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(inner);
             if (ui != nullptr) {
@@ -953,6 +955,8 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
             inner = inner.substr(4, inner.size() - 5);
         } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
             inner = inner.substr(7, inner.size() - 8);
+        } else {
+            // No other case.
         }
         if (ctx.isUnionType(inner)) {
             const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(inner);

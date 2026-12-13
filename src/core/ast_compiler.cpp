@@ -2482,6 +2482,8 @@ void Compiler::checkCascadeClasses(Program* prog) {
                             LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
                                       "class '" + cls->name + "': handlers disagree on the carrier type '" +
                                       carrierType + "' vs '" + ct + "' (spec/78 §8 / spec/57 §3a).");
+                        } else {
+                            // No other case.
                         }
                     }
                     const std::string rt = r->def->returnType;
@@ -2490,6 +2492,8 @@ void Compiler::checkCascadeClasses(Program* prog) {
                         LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
                                   "class '" + cls->name + "': handlers disagree on the return type '" +
                                   retType + "' vs '" + rt + "' — a visitor folds to one type (spec/78 §4).");
+                    } else {
+                        // No other case.
                     }
                     vis.handlerByType[v] = cls->name + "__" + v;
                 }

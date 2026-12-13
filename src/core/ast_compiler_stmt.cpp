@@ -3641,6 +3641,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                 inner = inner.substr(4, inner.size() - 5);
             } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
                 inner = inner.substr(7, inner.size() - 8);
+            } else {
+                // No other case.
             }
             if (ctx.isUnionType(inner)) {
                 const CompilerContext::ScopeDrop* unionDrop = nullptr;
@@ -6338,6 +6340,8 @@ static void emitScopeDrop(CompilerContext& ctx, const CompilerContext::ScopeDrop
             un = un.substr(4, un.size() - 5);
         } else if (un.rfind("shared<", 0) == 0 && un.back() == '>') {
             un = un.substr(7, un.size() - 8);
+        } else {
+            // No other case.
         }
         const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(un);
         llvm::StructType* const boxTy = ctx.getUnionBoxType();
@@ -6748,6 +6752,8 @@ void Compiler::visitIfStmt(IfStmt* ifStmt) {
                     inner = inner.substr(4, inner.size() - 5);
                 } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
                     inner = inner.substr(7, inner.size() - 8);
+                } else {
+                    // No other case.
                 }
                 if (ctx.isUnionType(inner)) {
                     if (auto* const tv = dynamic_cast<VariableExpr*>(ce->args[0].get()); tv != nullptr) {

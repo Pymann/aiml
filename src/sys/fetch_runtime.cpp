@@ -29,6 +29,10 @@
 #include <string>
 #ifndef __EMSCRIPTEN__
 #include "http_runtime.h"    // aiml_url_parse / aiml_http_get / AimlHttpResponse
+#include <map>                 // non-blocking fetch, native: a detached thread per job
+#include <memory>
+#include <mutex>
+#include <thread>
 #endif
 
 // Status of the last http.fetch on this thread (0 = no answer / none yet).
@@ -273,10 +277,6 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
 
 
 // ── non-blocking fetch, native: a detached thread per job ──────────────────
-#include <map>
-#include <memory>
-#include <mutex>
-#include <thread>
 
 namespace {
 struct FetchJob {

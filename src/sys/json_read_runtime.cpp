@@ -102,6 +102,8 @@ static int32_t kindOf(yyjson_val* value) {
         ret_val = static_cast<int32_t>(JsonKind::kJsonArray);
     } else if (yyjson_is_obj(value)) {
         ret_val = static_cast<int32_t>(JsonKind::kJsonObject);
+    } else {
+        // No other case.
     }
     return ret_val;
 }
