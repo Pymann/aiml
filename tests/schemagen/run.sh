@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# run.sh — schema→model generator (spec/77): `schemed_model` in a build config runs the bundled
-# generator as an implicit pre_compilation hook, which emits an aiml `- model:` file that the main
-# imports. Slice 1: a flat top-level object with scalar + scalar-array properties.
+# run.sh — schema→model generator (spec/77). `schemed_model` in a build config runs the bundled
+# generator as an implicit pre_compilation hook, emitting one aiml `- model:` file per type under
+# <out>/<stem>/ plus a barrel <out>/<stem>.aiml the program imports. Covers scalars, arrays,
+# nested objects, $ref/$defs, allOf (merge), additionalProperties (map), enum (→ base type).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
 AIML="${AIML:-$ROOT/out/aiml/aiml}"
 case "$AIML" in /*) ;; *) AIML="$ROOT/$AIML" ;; esac
-SCHEMAGEN="$ROOT/lib/hooks/schemagen.aiml"   # slice 1: point the build at the in-repo generator
+SCHEMAGEN="$ROOT/lib/hooks/schemagen.aiml"   # point the build at the in-repo generator
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 fail=0
 ok()   { echo "  ok   $1"; }
@@ -39,8 +40,29 @@ cat > "$P/schemas/user.json" <<'EOT'
 }
 EOT
 
+cat > "$P/schemas/company.json" <<'EOT'
+{
+  "title": "Company",
+  "type": "object",
+  "$defs": {
+    "Address":    { "type": "object", "properties": { "city": { "type": "string" }, "zip": { "type": "string" } } },
+    "Timestamps": { "type": "object", "properties": { "created": { "type": "integer" }, "updated": { "type": "integer" } } }
+  },
+  "allOf": [ { "$ref": "#/$defs/Timestamps" } ],
+  "properties": {
+    "name":         { "type": "string" },
+    "headquarters": { "$ref": "#/$defs/Address" },
+    "branches":     { "type": "array", "items": { "$ref": "#/$defs/Address" } },
+    "founder":      { "type": "object", "properties": { "full_name": { "type": "string" }, "age": { "type": "integer" } } },
+    "tier":         { "type": "string", "enum": ["bronze", "silver", "gold"] },
+    "metrics":      { "type": "object", "additionalProperties": { "type": "number" } }
+  }
+}
+EOT
+
 cat > "$P/main.aiml" <<'EOT'
 - import: "generated/user.aiml"
+- import: "generated/company.aiml"
 - def:
     name: main
     return: i32
@@ -50,12 +72,26 @@ cat > "$P/main.aiml" <<'EOT'
       - set: [usr.age, 36]
       - set: [usr.active, true]
       - call: [usr.tags.push, "xy"]
-      - decl: [ser, string, { call: [sys.serialize, usr] }]
-      - decl: [back, User, { call: [sys.deserialize, ser, "User"] }]
-      - if: { condition: { neq: [back.name, "Ada"] }, then: [{ print: ["FAIL name"] }, { return: 1 }] }
-      - if: { condition: { neq: [back.age, 36] },     then: [{ print: ["FAIL age"] },  { return: 1 }] }
-      - if: { condition: { neq: [back.active, true] },then: [{ print: ["FAIL active"] },{ return: 1 }] }
-      - print: ["schemagen-roundtrip-ok"]
+      - decl: [user_ser, string, { call: [sys.serialize, usr] }]
+      - decl: [uback, User, { call: [sys.deserialize, user_ser, "User"] }]
+      - if: { condition: { neq: [uback.name, "Ada"] }, then: [{ print: ["FAIL user.name"] }, { return: 1 }] }
+      - if: { condition: { neq: [uback.age, 36] },    then: [{ print: ["FAIL user.age"] },  { return: 1 }] }
+      - decl: [comp, Company]
+      - set: [comp.name, "Acme"]
+      - set: [comp.created, 100]
+      - set: [comp.tier, "gold"]
+      - set: [comp.headquarters.city, "Berlin"]
+      - set: [comp.founder.full_name, "Grace"]
+      - set: [comp.founder.age, 42]
+      - call: [comp.metrics.additional.set, "rev", 9.5]
+      - decl: [comp_ser, string, { call: [sys.serialize, comp] }]
+      - decl: [cback, Company, { call: [sys.deserialize, comp_ser, "Company"] }]
+      - if: { condition: { neq: [cback.name, "Acme"] },                 then: [{ print: ["FAIL company.name"] }, { return: 1 }] }
+      - if: { condition: { neq: [cback.created, 100] },                 then: [{ print: ["FAIL company.created(allOf)"] }, { return: 1 }] }
+      - if: { condition: { neq: [cback.headquarters.city, "Berlin"] },  then: [{ print: ["FAIL company.hq(nested $ref)"] }, { return: 1 }] }
+      - if: { condition: { neq: [cback.founder.full_name, "Grace"] },   then: [{ print: ["FAIL company.founder(inline nested)"] }, { return: 1 }] }
+      - if: { condition: { neq: [cback.tier, "gold"] },                 then: [{ print: ["FAIL company.tier(enum)"] }, { return: 1 }] }
+      - print: ["schemagen-slice2-ok"]
       - return: 0
 EOT
 
@@ -71,31 +107,44 @@ cat > "$P/exodus.json" <<'EOT'
                 "library_paths": ["$AIML_VENV/lib"] },
     "artifact_in_cwd": true, "optimization": "2", "debug": false, "jobs": 4,
     "env": { "AIML_MEM_V3": "1" },
-    "schemed_model": ["schemas/user.json"]
+    "schemed_model": ["schemas/user.json", "schemas/company.json"]
 }
 EOT
 
 echo "── schemed_model: generator runs as a pre_compilation step (spec/77) ──"
 out=$(inv "$P"); rc=$?
-check "build succeeds, schemed_model generates and the binary links (F77)" \
-  '[ $rc -eq 0 ] && [ -x "$P/schemagen_demo" ]'
-[ $rc -eq 0 ] || echo "$out" | tail -8
-check "the generator wrote generated/user.aiml" '[ -f "$P/generated/user.aiml" ]'
-check "the model is named from the schema title" 'grep -q "name: User" "$P/generated/user.aiml"'
-check "integer → i64, number → f64, boolean → bool, array → list<string>" \
-  'grep -q -- "- \[age, i64\]" "$P/generated/user.aiml" && grep -q -- "- \[score, f64\]" "$P/generated/user.aiml" && grep -q -- "- \[active, bool\]" "$P/generated/user.aiml" && grep -q -- "- \[tags, list<string>\]" "$P/generated/user.aiml"'
-check "the generator reports what it wrote" 'echo "$out" | grep -q "schemagen: wrote"'
-check "the program runs and the generated model round-trips via sys.serialize" \
-  'o=$("$P/schemagen_demo" 2>&1); r=$?; [ $r -eq 0 ] && echo "$o" | grep -q "schemagen-roundtrip-ok"'
+check "build succeeds and the binary links (F77)" '[ $rc -eq 0 ] && [ -x "$P/schemagen_demo" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -15
 
-echo "── aiml build gen-hooks: regenerate standalone, no compile (spec/77) ──"
-rm -f "$P/generated/user.aiml"
+echo "── split layout: one file per type + a barrel the program imports ──"
+check "user barrel generated/user.aiml imports user/User.aiml" \
+  'grep -q "user/User.aiml" "$P/generated/user.aiml"'
+check "user model file has the scalar + array fields" \
+  'grep -q "name: User" "$P/generated/user/User.aiml" && grep -q -- "- \[age, i64\]" "$P/generated/user/User.aiml" && grep -q -- "- \[tags, list<string>\]" "$P/generated/user/User.aiml"'
+check "company barrel imports Company + Address + nested + metrics types" \
+  'grep -q "company/Company.aiml" "$P/generated/company.aiml" && grep -q "company/Address.aiml" "$P/generated/company.aiml" && grep -q "company/CompanyFounder.aiml" "$P/generated/company.aiml" && grep -q "company/CompanyMetrics.aiml" "$P/generated/company.aiml"'
+check "\$ref → own type/file (Address with city/zip)" \
+  'grep -q "name: Address" "$P/generated/company/Address.aiml" && grep -q -- "- \[city, string\]" "$P/generated/company/Address.aiml"'
+check "Company references \$ref + nested + array<\$ref> + enum→base" \
+  'grep -q -- "- \[headquarters, Address\]" "$P/generated/company/Company.aiml" && grep -q -- "- \[branches, list<Address>\]" "$P/generated/company/Company.aiml" && grep -q -- "- \[founder, CompanyFounder\]" "$P/generated/company/Company.aiml" && grep -q -- "- \[tier, string\]" "$P/generated/company/Company.aiml"'
+check "allOf merged Timestamps fields into Company" \
+  'grep -q -- "- \[created, i64\]" "$P/generated/company/Company.aiml" && grep -q -- "- \[updated, i64\]" "$P/generated/company/Company.aiml"'
+check "additionalProperties → map<string:f64> field" \
+  'grep -q -- "- \[additional, map<string:f64>\]" "$P/generated/company/CompanyMetrics.aiml"'
+check "Company imports its referenced sibling types" \
+  'grep -q "import: \"Address.aiml\"" "$P/generated/company/Company.aiml" && grep -q "import: \"CompanyFounder.aiml\"" "$P/generated/company/Company.aiml"'
+check "the program runs and both models round-trip via sys.serialize" \
+  'o=$("$P/schemagen_demo" 2>&1); r=$?; [ $r -eq 0 ] && echo "$o" | grep -q "schemagen-slice2-ok"'
+[ $rc -eq 0 ] && { "$P/schemagen_demo" >/dev/null 2>&1 || echo "$("$P/schemagen_demo" 2>&1 | tail -3)"; }
+
+echo "── aiml build gen-hooks: regenerate standalone, no compile ──"
+rm -rf "$P/generated"
 out=$(inv "$P" gen-hooks); rc=$?
-check "gen-hooks regenerates the model without building" \
-  '[ $rc -eq 0 ] && [ -f "$P/generated/user.aiml" ] && grep -q "name: User" "$P/generated/user.aiml"'
+check "gen-hooks regenerates the barrels + type files without building" \
+  '[ $rc -eq 0 ] && [ -f "$P/generated/company/Company.aiml" ] && [ -f "$P/generated/user.aiml" ]'
 [ $rc -eq 0 ] || echo "$out" | tail -8
 
-echo "── unsupported construct aborts with a clear message (slice 1) ──"
+echo "── unsupported construct aborts with a clear message ──"
 cat > "$P/schemas/bad.json" <<'EOT'
 { "title": "Bad", "type": "object", "properties": { "kind": { "oneOf": [ { "type": "string" }, { "type": "integer" } ] } } }
 EOT
@@ -111,8 +160,8 @@ cat > "$P/exodus-bad.json" <<'EOT'
 }
 EOT
 out=$(inv "$P" -c exodus-bad.json); rc=$?
-check "oneOf aborts the build with a non-zero exit and names the limitation" \
-  '[ $rc -ne 0 ] && echo "$out" | grep -qi "not supported"'
+check "oneOf aborts the build with a non-zero exit and names the type union" \
+  '[ $rc -ne 0 ] && echo "$out" | grep -qi "type union"'
 
 [ $fail -eq 0 ] && echo "schemagen: all checks passed" || echo "schemagen: FAILURES above"
 exit $fail

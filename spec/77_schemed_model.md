@@ -56,28 +56,36 @@ not emit `from_json`/`to_json`. Paths are handled as `path`, never as string-pat
 | `type: integer` | `i64` |
 | `type: number` | `f64` |
 | `type: boolean` | `bool` |
-| `type: array`, scalar `items` | `list<T>` |
-| nested `object`, `$ref`/`$defs`, `allOf`, `additionalProperties`, `enum` | one type (one file) each / merge / `map<string:T>` / aiml `enum` |
+| `type: array`, `items` scalar or `$ref`/object | `list<T>` (element type emitted when a type) |
+| nested `type: object` | its own type + file; the field is that type (by value) |
+| `$ref` / `$defs` (local `#/...`) | the referenced definition becomes its own type + file; the field is that type |
+| `allOf` | each part's properties (a part may be a `$ref`) merged into the one model |
+| `additionalProperties: T` | a field `additional` of `map<string:T>` |
+| `enum` | its base scalar type (string enum → `string`, integer enum → `i64`), value-preserving |
 | `oneOf` / `anyOf` | a type union — a new aiml type kind, designed separately; until it exists these are rejected |
 
 - **F77-6** A model name comes from the entry's `type`, else the schema's `title`
-  (PascalCased), else the file stem. It must satisfy the three-character identifier rule
-  (spec/49 §23). Property names that break aiml's rules are given an `alias` (spec/15) so
-  `sys.deserialize` still reads the foreign key.
-- **F77-7** **One file per type.** A schema that yields several types (nested objects, `$ref`
-  definitions) writes one file per type under `<out_dir>/<stem>/` plus a barrel
-  `<out_dir>/<stem>.aiml` that imports them; the program's import path stays
-  `<out_dir>/<stem>.aiml` whether or not the schema was split.
+  (PascalCased), else the file stem. A nested inline object's type name is the parent name +
+  PascalCased key. Names must satisfy the three-character identifier rule (spec/49 §23); a
+  shorter property key is rejected for now (an `alias`, spec/15, comes with the type union work).
+- **F77-7** **One file per type.** Every type (root, nested, `$ref` definition) is written to
+  `<out_dir>/<stem>/<Type>.aiml`, importing its referenced sibling types; a barrel
+  `<out_dir>/<stem>.aiml` imports them all. The program always imports the barrel at
+  `<out_dir>/<stem>.aiml`. A per-entry `out` override is ignored in this split layout (noted at
+  generation); overriding the whole split location is future work.
 
-## 5. Slice 1 (this version)
+## 5. Status (this version)
 
-Implemented now: a flat top-level object with scalar (`string`/`integer`/`number`/`boolean`)
-and scalar-array properties → a single `<out_dir>/<stem>.aiml` model; the `gen-hooks` CLI; the
-implicit-hook wiring. Not yet: nested objects, `$ref`/`$defs`, `allOf`, `additionalProperties`,
-`enum`, the per-type split/barrel, aliases for short keys, and the type union for
-`oneOf`/`anyOf` — each aborts with a clear message rather than emitting a wrong model. Shipping
-`lib/hooks/schemagen.aiml` inside the release tarball and venv (so F77-4's installed path
-resolves without `$AIML_SCHEMAGEN`) is a packaging follow-up.
+Implemented: the mapping of §4 except the `oneOf`/`anyOf` type union — objects, scalars, arrays,
+nested objects, local `$ref`/`$defs`, `allOf` merge, `additionalProperties`, `enum`→base; the
+per-type split + barrel; the implicit-hook wiring; the `gen-hooks` CLI. `oneOf`/`anyOf` abort
+with a clear message rather than emitting a wrong model.
 
-Tests: `tests/schemagen/run.sh` (schemed_model → generate → import → build → `sys.serialize`
-round-trip; `gen-hooks`; an unsupported `oneOf` aborts cleanly).
+Deferred: the `oneOf`/`anyOf` type union (a new aiml type kind, designed separately); aliases for
+property keys shorter than three characters; a user-facing `out` override for the split location;
+remote/`$id`-based `$ref`; and shipping `lib/hooks/schemagen.aiml` inside the release tarball and
+venv so F77-4's installed path resolves without `$AIML_SCHEMAGEN` (a packaging follow-up).
+
+Tests: `tests/schemagen/run.sh` (two schemas → generate split + barrels → import → build →
+`sys.serialize` round-trip, covering nested objects, `$ref`, `allOf`, `additionalProperties` and
+`enum`; `gen-hooks`; an unsupported `oneOf` aborts cleanly).
