@@ -827,37 +827,61 @@ llvm::Value* coerceFloatToIntegral(CompilerContext& ctx, llvm::Value* v, llvm::T
     return bld.CreateSelect(atHi, hiI, conv, "st_f2i_sat");
 }
 
-IRValue* Compiler::visitUnionDispatch(BinaryExpr* bin) {
-    // spec/78 §4 (2b free form): {dispatch:[Visitor, unionExpr]} — load the union box tag and
-    // switch (numeric, F78-3) to the matching variant handler, called with the narrowed
-    // ref<Variant>; the dispatch's value is the handler's return value.  A recursive union is
-    // walked by a handler that dispatches again (spec/78 §5).
-    auto* const visVar = dynamic_cast<VariableExpr*>(bin->lhs.get());
+IRValue* Compiler::visitUnionDispatch(CallExpr* call) {
+    // spec/78 §4/§8: {dispatch:[Visitor, u]} (2b free form — value-returning) or
+    // {dispatch:[Pool, u, carry]} (2c carrier form — a cascade_class pool bound to the union's
+    // type_enum; handlers thread `carry`, mutate it, return void).  Both lower to the same numeric
+    // tag switch (F78-3): load the box tag, switch to the matching variant handler called with the
+    // narrowed ref<Variant> (and, in 2c, the carrier).  A recursive union is walked by a handler
+    // that dispatches again with the same carrier (spec/78 §5).
+    if (call->args.size() < 2 || call->args.size() > 3) {
+        LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "dispatch: expects [Visitor, union] (2b) or "
+                  "[Pool, union, carrier] (2c) (spec/78 §4/§8).");
+        return nullptr;
+    }
+    auto* const visVar = dynamic_cast<VariableExpr*>(call->args[0].get());
     if (visVar == nullptr) {
-        LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "dispatch: first operand must be a visitor class name (spec/78 §4).");
+        LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "dispatch: first operand must be a visitor/pool name (spec/78 §4).");
         return nullptr;
     }
     auto vit = ctx.unionVisitors.find(visVar->name);
     if (vit == ctx.unionVisitors.end()) {
-        LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "dispatch: '" + visVar->name +
-                  "' is not a union visitor — a class that `renders:` a union (spec/78 §4).");
+        LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "dispatch: '" + visVar->name +
+                  "' is not a union visitor (a class that `renders:` a union) or a union-bound "
+                  "cascade_class pool (spec/78 §4/§8).");
         return nullptr;
     }
     const CompilerContext::UnionVisitorInfo& vis = vit->second;
     const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(vis.unionName);
     if (ui == nullptr) {
-        LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "dispatch: visitor '" + visVar->name +
+        LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "dispatch: '" + visVar->name +
                   "' renders unknown union '" + vis.unionName + "'.");
         return nullptr;
     }
-    if (!vis.carrierType.empty()) {
-        LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "dispatch: carrier-threaded visitors (spec/78 §8 / "
-                  "spec/57) are not yet supported here — use the free `{dispatch:[V, u]}` form.");
+    const bool carrierForm = !vis.carrierType.empty();
+    if (carrierForm && call->args.size() != 3) {
+        LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "dispatch: pool '" + visVar->name + "' threads a "
+                  "carrier of type '" + vis.carrierType + "' — call it as {dispatch:[" + visVar->name +
+                  ", u, carry]} (spec/78 §8).");
         return nullptr;
     }
-    IRValue* const uval = visitExpression(bin->rhs.get());
+    if (!carrierForm && call->args.size() != 2) {
+        LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "dispatch: visitor '" + visVar->name +
+                  "' is carrier-less — call it as {dispatch:[" + visVar->name + ", u]} (spec/78 §4).");
+        return nullptr;
+    }
+
+    IRValue* const uval = visitExpression(call->args[1].get());
     if (uval == nullptr) { return nullptr; }
     llvm::Value* const box = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(uval));
+    // 2c: evaluate the carrier once, before the switch; it is passed into every handler.
+    llvm::Value* carryVal = nullptr;
+    if (carrierForm) {
+        IRValue* const cval = visitExpression(call->args[2].get());
+        if (cval == nullptr) { return nullptr; }
+        carryVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(cval));
+    }
+
     auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
     llvm::StructType* const boxTy = ctx.getUnionBoxType();
     llvm::Value* const tagPtr = ctx.builder.CreateStructGEP(boxTy, box, 0, "union_tag_ptr");
@@ -865,10 +889,15 @@ IRValue* Compiler::visitUnionDispatch(BinaryExpr* bin) {
     llvm::Value* const payPtr = ctx.builder.CreateStructGEP(boxTy, box, 1, "union_payload_ptr");
     llvm::Value* const payload = ctx.builder.CreateLoad(i8p, payPtr, "union_payload");
 
-    const bool hasRet = !(vis.returnType.empty() || vis.returnType == "void");
+    const bool hasRet = !carrierForm && !(vis.returnType.empty() || vis.returnType == "void");
     llvm::Type* const retTy = hasRet
         ? static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(ctx.ir_gen->resolveType(vis.returnType)))
         : static_cast<llvm::Type*>(ctx.builder.getVoidTy());
+    // Handler signature: 2b → (ref<V>)→Ret ; 2c → (ref<Carrier>, ref<V>)→void.
+    std::vector<llvm::Type*> hargs;
+    if (carrierForm) { hargs.push_back(i8p); }   // carrier (opaque ptr)
+    hargs.push_back(i8p);                        // narrowed variant (opaque ptr)
+
     llvm::Function* const curFn = ctx.builder.GetInsertBlock()->getParent();
     auto* const mergeBB = llvm::BasicBlock::Create(ctx.context, "dispatch.merge", curFn);
     auto* const defBB   = llvm::BasicBlock::Create(ctx.context, "dispatch.default", curFn);
@@ -881,16 +910,19 @@ IRValue* Compiler::visitUnionDispatch(BinaryExpr* bin) {
         auto* const cbb = llvm::BasicBlock::Create(ctx.context, "dispatch_" + t, curFn);
         sw->addCase(ctx.builder.getInt32(bit->second), cbb);
         ctx.builder.SetInsertPoint(cbb);
-        llvm::Function* const hfn = ctx.getFunction(hit->second, retTy, { i8p });
-        llvm::Value* const res = ctx.builder.CreateCall(hfn, { payload }, hasRet ? "dispatch_res" : "");
+        llvm::Function* const hfn = ctx.getFunction(hit->second, retTy, hargs);
+        std::vector<llvm::Value*> callArgs;
+        if (carrierForm) { callArgs.push_back(carryVal); }
+        callArgs.push_back(payload);
+        llvm::Value* const res = ctx.builder.CreateCall(hfn, callArgs, hasRet ? "dispatch_res" : "");
         if (hasRet) { incomings.emplace_back(ctx.builder.GetInsertBlock(), res); }
         static_cast<void>(ctx.builder.CreateBr(mergeBB));
     }
-    // Unknown tag — unreachable in a well-formed, exhaustive program; produce a zero value.
     ctx.builder.SetInsertPoint(defBB);
     if (hasRet) { incomings.emplace_back(defBB, llvm::Constant::getNullValue(retTy)); }
     static_cast<void>(ctx.builder.CreateBr(mergeBB));
     ctx.builder.SetInsertPoint(mergeBB);
+    if (carrierForm) { return (carryVal != nullptr) ? ctx.ir_gen->wrap(carryVal) : ctx.ir_gen->getInt32(0); }
     if (!hasRet) { return ctx.ir_gen->getInt32(0); }
     llvm::PHINode* const phi = ctx.builder.CreatePHI(retTy, static_cast<unsigned>(incomings.size()), "dispatch_phi");
     for (const auto& inc : incomings) { phi->addIncoming(inc.second, inc.first); }
@@ -1091,7 +1123,6 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         return ctx.ir_gen->wrap(phi);
     }
     if (bin->op == "cast") { return visitCast(bin); }
-    if (bin->op == "dispatch") { return visitUnionDispatch(bin); }
     IRValue* lhs = visitExpression(bin->lhs.get());
     IRValue* rhs = visitExpression(bin->rhs.get());
     if (lhs == nullptr || rhs == nullptr) { return nullptr; }
