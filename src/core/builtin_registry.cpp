@@ -7070,6 +7070,65 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(), {}, false), llvm::Function::ExternalLinkage, "aiml_fetch_status", ctx.module()); }
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {}));
             };
+            // Non-blocking fetch (spec/32_2 F32-2-67…F32-2-73): fetch_start returns a job
+            // number at once; fetch_poll / fetch_status_of / fetch_result / fetch_header_of
+            // read it, fetch_free forgets it.  WASM: fetch().then() without Asyncify.
+            http.builtinFuncs["fetch_start"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_start");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p, i8p, i8p}, false), llvm::Function::ExternalLinkage, "aiml_fetch_start", ctx.module()); }
+                std::vector<llvm::Value*> call_args;
+                for (size_t i = 0; i < 4; ++i) {
+                    if (i < args.size()) { call_args.push_back(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))); }
+                    else { call_args.push_back(ctx.builder.CreateGlobalString("")); }
+                }
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, call_args));
+            };
+            {
+                // The i32 → i32 readers share one shape.
+                struct JobReader { const char* name; const char* symbol; };
+                for (const JobReader& rd : {JobReader{"fetch_poll", "aiml_fetch_poll"},
+                                            JobReader{"fetch_status_of", "aiml_fetch_status_of"}}) {
+                    const std::string symbol = rd.symbol;
+                    http.builtinFuncs[rd.name] = [symbol](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                        llvm::Type* i32 = ctx.builder.getInt32Ty();
+                        llvm::Function* fn = ctx.module().getFunction(symbol);
+                        if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i32, {i32}, false), llvm::Function::ExternalLinkage, symbol, ctx.module()); }
+                        llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                                       : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                        return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {id}));
+                    };
+                }
+            }
+            http.builtinFuncs["fetch_result"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_result");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i32}, false), llvm::Function::ExternalLinkage, "aiml_fetch_result", ctx.module()); }
+                llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                               : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {id}));
+            };
+            http.builtinFuncs["fetch_header_of"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_header_of");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i32, i8p}, false), llvm::Function::ExternalLinkage, "aiml_fetch_header_of", ctx.module()); }
+                llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                               : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                llvm::Value* name = args.size() < 2 ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString(""))
+                                                    : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]));
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {id, name}));
+            };
+            http.builtinFuncs["fetch_free"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_free");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(), {i32}, false), llvm::Function::ExternalLinkage, "aiml_fetch_free", ctx.module()); }
+                llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                               : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                ctx.builder.CreateCall(fn, {id});
+                return ctx.ir_gen->getInt32(0);
+            };
             // http.get(url) → http_response_handle
             http.builtinFuncs["get"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
                 if (args.empty()) { return ctx.ir_gen->getInt32(0); }
