@@ -23,6 +23,6 @@ inline int32_t ascii_isxdigit(int32_t c) {
 // ' ', '\t', '\n', '\v', '\f', '\r'
 inline int32_t ascii_isspace(int32_t c) { return (c == ' ' || (c >= '\t' && c <= '\r')) ? 1 : 0; }
 inline int32_t ascii_tolower(int32_t c) { return ascii_isupper(c) != 0 ? c + ('a' - 'A') : c; }
-inline int ascii_toupper(int c) { return ascii_islower(c) != 0 ? c - ('a' - 'A') : c; }
+inline int32_t ascii_toupper(int32_t c) { return ascii_islower(c) != 0 ? c - ('a' - 'A') : c; }
 
 }  // namespace aiml

@@ -300,7 +300,7 @@ AimlCompressBuffer* aiml_compress_zstd_decompress(const AimlCompressBuffer* in) 
         ret_val = nullptr;
     } else {
 
-        const unsigned long long orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
+        const uint64_t orig = ZSTD_getFrameContentSize(in->data, static_cast<size_t>(in->size));
         int32_t out_size{};
         if (orig == ZSTD_CONTENTSIZE_UNKNOWN || orig == ZSTD_CONTENTSIZE_ERROR) {
             out_size = in->size * 8 + 4096;

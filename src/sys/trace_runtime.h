@@ -37,5 +37,5 @@ extern "C" {
     // `addr` is the runtime storage (alloca) pointer.  Ideal for spotting
     // struct-size / layout mismatches (e.g. a 16B struct in an 8B slot).
     void aiml_sizetrace(const char* fname, const char* sym, const char* type,
-                        long long size, const void* addr);
+                        int64_t size, const void* addr);
 }

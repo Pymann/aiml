@@ -721,10 +721,10 @@ static bool rt_tool_in_path(const std::string& name) {
 }
 
 /* First number of the first output line of `<tool> --version`; -1 = none. */
-static long rt_tool_version(const std::string& tool) {
+static intptr_t rt_tool_version(const std::string& tool) {
     std::string cmd = tool + " --version 2>/dev/null";
     FILE* const pipe = popen(cmd.c_str(), "r");
-    long ret_val{};
+    intptr_t ret_val{};
     bool ret_found = false;
     if (pipe == nullptr) {
         ret_val = -1;

@@ -56,21 +56,21 @@ static void fail_value(const char* arg, const char* what, const char* got) {
 }
 
 // The whole token must be a number: "12" yes; "12abc", "", " 12" and "abc" no.
-static long long parse_int_or_fail(const char* arg, const char* value) {
+static int64_t parse_int_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
     if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0) { fail_value(arg, "an integer", value); }
     aiml::rt::set_last_error(0);   // right before the call: any library call in between may set errno
-    const long long v = aiml::rt::text_to_long_long(value, &end, 10);
+    const int64_t v = aiml::rt::text_to_long_long(value, &end, 10);
     if (aiml::rt::last_error() == ERANGE || *end != 0) { fail_value(arg, "an integer", value); }
     return v;
 }
 
 // Unsigned: no sign, the full u64 range.
-static unsigned long long parse_uint_or_fail(const char* arg, const char* value) {
+static uint64_t parse_uint_or_fail(const char* arg, const char* value) {
     char* end = nullptr;
     if (*value == 0 || aiml::ascii_isspace(static_cast<unsigned char>(*value)) != 0 || *value == '-') { fail_value(arg, "a non-negative integer", value); }
     aiml::rt::set_last_error(0);
-    const unsigned long long v = aiml::rt::text_to_ulong_long(value, &end, 10);
+    const uint64_t v = aiml::rt::text_to_ulong_long(value, &end, 10);
     if (aiml::rt::last_error() == ERANGE || *end != 0) { fail_value(arg, "a non-negative integer", value); }
     return v;
 }
@@ -100,7 +100,7 @@ static void split_flag(const char* arg, char* buf, int32_t bufsz, const char** v
     buf[i] = '\0';
 }
 
-static void set_int(char* field, int32_t code, long long v) {
+static void set_int(char* field, int32_t code, int64_t v) {
     switch (code) {
         case ARG_I8: case ARG_BOOL: *reinterpret_cast<int8_t*>(field) = static_cast<int8_t>(v); break;
         case ARG_I16: *reinterpret_cast<int16_t*>(field) = static_cast<int16_t>(v); break;
@@ -109,7 +109,7 @@ static void set_int(char* field, int32_t code, long long v) {
     }
 }
 
-static void set_uint(char* field, int32_t code, unsigned long long v) {
+static void set_uint(char* field, int32_t code, uint64_t v) {
     switch (code) {
         case ARG_U8: *reinterpret_cast<uint8_t*>(field) = static_cast<uint8_t>(v); break;
         case ARG_U16: *reinterpret_cast<uint16_t*>(field) = static_cast<uint16_t>(v); break;
@@ -201,7 +201,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             case ARG_I8: case ARG_I16: case ARG_I32: case ARG_I64: {
                 if (value == nullptr) { fail_value(arg, "an integer", nullptr); }
-                const long long v = parse_int_or_fail(arg, value);
+                const int64_t v = parse_int_or_fail(arg, value);
                 if ((code == ARG_I8  && (v < INT8_MIN  || v > INT8_MAX)) ||
                     (code == ARG_I16 && (v < INT16_MIN || v > INT16_MAX)) ||
                     (code == ARG_I32 && (v < INT32_MIN || v > INT32_MAX))) {
@@ -212,7 +212,7 @@ void aiml_arg_dump_impl2(void*        struct_ptr,
             }
             case ARG_U8: case ARG_U16: case ARG_U32: case ARG_U64: {
                 if (value == nullptr) { fail_value(arg, "a non-negative integer", nullptr); }
-                const unsigned long long v = parse_uint_or_fail(arg, value);
+                const uint64_t v = parse_uint_or_fail(arg, value);
                 if ((code == ARG_U8  && v > UINT8_MAX) ||
                     (code == ARG_U16 && v > UINT16_MAX) ||
                     (code == ARG_U32 && v > UINT32_MAX)) {

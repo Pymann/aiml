@@ -42,7 +42,7 @@ public:
     Input& operator=(Input&&) = delete;
     virtual ~Input() = default;
     // Up to n bytes into buf; 0 = end, -1 = error.
-    virtual long read(unsigned char* buf, size_t n) = 0;
+    virtual intptr_t read(unsigned char* buf, size_t n) = 0;
 
     // Exactly n bytes; false = end or error first.
     bool read_full(unsigned char* buf, size_t n) {
@@ -74,7 +74,7 @@ public:
     FileInput& operator=(FileInput&&) = delete;
     explicit FileInput(FILE* f) : f_(f) {}
     ~FileInput() override { if (f_ != nullptr) { static_cast<void>(aiml::rt::file_close(f_)); } }
-    long read(unsigned char* buf, size_t n) override {
+    intptr_t read(unsigned char* buf, size_t n) override {
         size_t got = aiml::rt::file_read(buf, 1, n, f_);
         if (got == 0) {
             if (aiml::rt::file_error(f_) != 0) { return -1; }
@@ -117,7 +117,7 @@ public:
         ok_ = inflateInit2(&z_, 16 + MAX_WBITS) == Z_OK;
     }
     ~GzipInput() override { static_cast<void>(inflateEnd(&z_)); }
-    long read(unsigned char* buf, size_t n) override {
+    intptr_t read(unsigned char* buf, size_t n) override {
         if (!ok_) { return -1; }
         z_.next_out = buf;
         z_.avail_out = static_cast<uInt>(n);
@@ -162,7 +162,7 @@ public:
         ok_ = lzma_stream_decoder(&s_, UINT64_MAX, LZMA_CONCATENATED) == LZMA_OK;
     }
     ~XzInput() override { lzma_end(&s_); }
-    long read(unsigned char* buf, size_t n) override {
+    intptr_t read(unsigned char* buf, size_t n) override {
         if (!ok_) { return -1; }
         s_.next_out = buf;
         s_.avail_out = n;
@@ -200,7 +200,7 @@ public:
         if (d_ != nullptr) { static_cast<void>(ZSTD_initDStream(d_)); }
     }
     ~ZstdInput() override { if (d_ != nullptr) { static_cast<void>(ZSTD_freeDStream(d_)); } }
-    long read(unsigned char* buf, size_t n) override {
+    intptr_t read(unsigned char* buf, size_t n) override {
         if (d_ == nullptr) { return -1; }
         ZSTD_outBuffer out = {buf, n, 0};
         while (out.pos == 0) {
@@ -224,7 +224,7 @@ class Rewound : public Input {
 public:
     Rewound(std::unique_ptr<Input> rest, const unsigned char* head, size_t n)
         : rest_(std::move(rest)), head_(head, &head[n]) {}
-    long read(unsigned char* buf, size_t n) override {
+    intptr_t read(unsigned char* buf, size_t n) override {
         if (at_ < head_.size()) {
             size_t k = std::min(n, head_.size() - at_);
             aiml::rt::mem_copy(buf, &head_.data()[at_], k);

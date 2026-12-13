@@ -98,9 +98,9 @@ void aiml_trace_format(const char* fname, const char* format, ...) {
 // Compile-time gated: the compiler only emits calls to this for instrumented
 // functions, so this just formats one line.
 void aiml_sizetrace(const char* fname, const char* sym, const char* type,
-                    long long size, const void* addr) {
-    aiml::rt::err_print("[SIZETRACE] %s | %-18s : %-22s size=%-6lld addr=%p\n",
-            fname != nullptr ? fname : "?", sym != nullptr ? sym : "?", type != nullptr ? type : "?", size, addr);
+                    int64_t size, const void* addr) {
+    aiml::rt::err_print("[SIZETRACE] %s | %-18s : %-22s size=%-6jd addr=%p\n",
+            fname != nullptr ? fname : "?", sym != nullptr ? sym : "?", type != nullptr ? type : "?", static_cast<intmax_t>(size), addr);
 }
 
 } // extern "C"

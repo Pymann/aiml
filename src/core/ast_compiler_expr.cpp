@@ -431,7 +431,7 @@ IRValue* Compiler::visitLiteral(LiteralExpr* lit) {
             // Parse as 64-bit so integer literals beyond the i32 range (e.g.
             // 3000000000, 2147483648) are valid i64 literals instead of a parse
             // error.  Values within i32 range stay i32 (unchanged behaviour).
-            const long long ll = std::stoll(sv, &pos, 0);
+            const int64_t ll = std::stoll(sv, &pos, 0);
             if (ll >= -2147483648LL && ll <= 2147483647LL) {
                 return ctx.ir_gen->getInt32(static_cast<int32_t>(ll));
             }

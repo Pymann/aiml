@@ -236,7 +236,7 @@ extern "C" int32_t aiml_io_is_file(const char* p) {
     try { return fs::is_regular_file(p) ? 1 : 0; } catch (...) { return 0; }
 }
 
-extern "C" long long aiml_io_file_size(const char* p) {
+extern "C" int64_t aiml_io_file_size(const char* p) {
     if (p == nullptr || p[0] == '\0') { return -1; }
     try { return static_cast<long long>(fs::file_size(p)); }
     catch (...) { return -1; }

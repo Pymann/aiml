@@ -89,7 +89,7 @@ void* fail(const char* why) {
 
 std::string bio_text(BIO* b) {
     char* data = nullptr;
-    const long n = BIO_get_mem_data(b, &data);
+    const intptr_t n = BIO_get_mem_data(b, &data);
     return (n > 0 && data != nullptr) ? std::string(data, static_cast<size_t>(n)) : std::string();
 }
 

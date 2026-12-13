@@ -1938,7 +1938,7 @@ int64_t fixedMtime() {
     int64_t ret_val = 0;
     if (raw != nullptr && !(*raw == 0)) {
         char* end = nullptr;
-        const long long v = aiml::rt::text_to_long_long(raw, &end, 10);
+        const int64_t v = aiml::rt::text_to_long_long(raw, &end, 10);
         ret_val = (end != nullptr && *end == '\0' && v >= 0) ? static_cast<int64_t>(v) : 0;
     }
     return ret_val;

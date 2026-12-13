@@ -382,7 +382,7 @@ void aiml_math_mat4_transpose(const AimlMat4* m, AimlMat4* o) {
 
 void aiml_math_mat4_inverse(const AimlMat4* m, AimlMat4* o) {
     /* Cofactor expansion (correct for 4x4) */
-    const float* const s = m->m;
+    const float32_t* const s = m->m;
     float32_t inv[16]{};
     inv[0]  =  s[5]*s[10]*s[15]-s[5]*s[11]*s[14]-s[9]*s[6]*s[15]+s[9]*s[7]*s[14]+s[13]*s[6]*s[11]-s[13]*s[7]*s[10];
     inv[4]  = -s[4]*s[10]*s[15]+s[4]*s[11]*s[14]+s[8]*s[6]*s[15]-s[8]*s[7]*s[14]-s[12]*s[6]*s[11]+s[12]*s[7]*s[10];
@@ -441,7 +441,7 @@ void aiml_math_ivec3_add    (const AimlIVec3* a, const AimlIVec3* b, AimlIVec3* 
 
 /* ── list / raw-array reductions ──────────────────────────────────────── */
 float32_t aiml_math_fmin_list(const float32_t* d, int32_t n) {
-    float ret_val = 0.0F;
+    float32_t ret_val = 0.0F;
     if (!(n <= 0)) {
         float32_t r = d[0];
         for (int32_t i = 1; i < n; i++) { if (d[i] < r) { r = d[i]; } }
@@ -450,7 +450,7 @@ float32_t aiml_math_fmin_list(const float32_t* d, int32_t n) {
     return ret_val;
 }
 float32_t aiml_math_fmax_list(const float32_t* d, int32_t n) {
-    float ret_val = 0.0F;
+    float32_t ret_val = 0.0F;
     if (!(n <= 0)) {
         float32_t r = d[0];
         for (int32_t i = 1; i < n; i++) { if (d[i] > r) { r = d[i]; } }

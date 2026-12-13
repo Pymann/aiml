@@ -3102,7 +3102,7 @@ static void vec_wal_write_delete(const AimlVecStore* vs, const char* id) {
     }
 }
 
-static long vec_find(const AimlVecStore* vs, const std::string& id) {
+static intptr_t vec_find(const AimlVecStore* vs, const std::string& id) {
     for (size_t i = 0; i < vs->ids.size(); i++) { if (vs->ids[i] == id) { return static_cast<long>(i); } }
     return -1;
 }

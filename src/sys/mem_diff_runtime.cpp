@@ -31,7 +31,6 @@
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include <cstdlib>
 #include <cstdio>
-#include <cinttypes>
 #include <cstdint>
 #include <cstddef>
 #include <ctime>
@@ -248,9 +247,9 @@ extern "C" int64_t aiml_memdiff_dump(void) {
     }
     std::string txt; txt.reserve(4096);
     char line[512]{};
-    aiml::rt::text_write(line, sizeof(line), "[mem-diff %s] total live: %" PRId64 " bytes in %zu blocks across %zu sites"
+    aiml::rt::text_write(line, sizeof(line), "[mem-diff %s] total live: %jd bytes in %zu blocks across %zu sites"
              " (top %d by growth since last dump)\n",
-             ts, total, g_total_live_count, snapshot.size(), kTopSites);
+             ts, static_cast<intmax_t>(total), g_total_live_count, snapshot.size(), kTopSites);
     txt += line;
 #ifndef __EMSCRIPTEN__
     {
@@ -270,8 +269,8 @@ extern "C" int64_t aiml_memdiff_dump(void) {
     for (const auto& s : snapshot) {
         if (shown++ >= kTopSites) { break; }
         const int64_t delta = static_cast<int64_t>(s.live_bytes) - static_cast<int64_t>(s.last_dump_bytes);
-        aiml::rt::text_write(line, sizeof(line), "  [%+" PRId64 " B]  live %zu B / %zu blocks (ever %zu)\n",
-                 delta, s.live_bytes, s.live_count, s.total_count);
+        aiml::rt::text_write(line, sizeof(line), "  [%+jd B]  live %zu B / %zu blocks (ever %zu)\n",
+                 static_cast<intmax_t>(delta), s.live_bytes, s.live_count, s.total_count);
         txt += line;
 #ifndef __EMSCRIPTEN__
         char** const syms = backtrace_symbols(const_cast<void* const*>(s.frames.data()), s.n_frames);

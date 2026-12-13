@@ -55,7 +55,7 @@ const char* aiml_path_config_dir(const char* app_name);  // ~/.config/<app>
 int32_t         aiml_io_exists(const char* p);         // 1 if path exists
 int32_t         aiml_io_is_dir(const char* p);
 int32_t         aiml_io_is_file(const char* p);
-long long   aiml_io_file_size(const char* p);      // -1 on error
+int64_t     aiml_io_file_size(const char* p);      // -1 on error
 int32_t         aiml_io_mkdir(const char* p);          // 0 = ok
 int32_t         aiml_io_mkdir_all(const char* p);      // mkdir -p
 int32_t         aiml_io_remove(const char* p);         // unlink/rmdir
