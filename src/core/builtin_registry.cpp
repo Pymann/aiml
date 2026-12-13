@@ -7710,17 +7710,23 @@ void registerBuiltins(CompilerContext& ctx) {
             ci.builtinMethods["method"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_method");
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "aiml_http_req_method", ctx.module()); }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base});   // aiml_str_dup'd — owned temp (spec/61 §4)
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             ci.builtinMethods["path"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_path");
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "aiml_http_req_path", ctx.module()); }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base});   // owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             ci.builtinMethods["body"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_body");
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "aiml_http_req_body", ctx.module()); }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base});   // owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             ci.builtinMethods["url"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_url");
@@ -7759,7 +7765,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p, i8p}, false), llvm::Function::ExternalLinkage, "aiml_http_req_header", ctx.module()); }
                 llvm::Value* nameArg = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(i8p));
                 if (call != nullptr && !call->args.empty()) { IRValue* a = evalExpr(call->args[0].get()); if (a != nullptr) { nameArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); } }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base, nameArg}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base, nameArg});   // aiml_str_dup'd — owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             // req.cookie(name) — method with arg
             ci.builtinMethods["cookie"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
@@ -7768,7 +7776,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p, i8p}, false), llvm::Function::ExternalLinkage, "aiml_http_req_cookie", ctx.module()); }
                 llvm::Value* nameArg = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(i8p));
                 if (call != nullptr && !call->args.empty()) { IRValue* a = evalExpr(call->args[0].get()); if (a != nullptr) { nameArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); } }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base, nameArg}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base, nameArg});   // aiml_str_dup'd — owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             // req.body_bytes — raw request body as buffer<u8> (binary-safe, spec/32_2)
             ci.builtinMethods["body_bytes"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
