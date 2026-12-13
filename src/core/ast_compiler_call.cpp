@@ -278,7 +278,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
     std::string funcName = call->functionName;
     if (funcName == "gl.draw_elements_instanced" && call->args.size() == 3) {
         auto* const literal = dynamic_cast<LiteralExpr*>(call->args[0].get());
-        if ((literal == nullptr || literal->value != "null") && glOperandType(call->args[0].get()) != "gl_vao") {
+        const bool nullLiteral = literal != nullptr && literal->value == "null";
+        if (nullLiteral ? false : (glOperandType(call->args[0].get()) != "gl_vao")) {
             LOG_ERROR(ctx.fmtLoc() + "gl.draw_elements_instanced: expected gl_vao");
             return nullptr;
         }
@@ -777,8 +778,8 @@ IRValue* Compiler::visitCall(CallExpr* call) {
             // spec/65 F65-35/F65-12: builtins are closed from the ground up.  Only
             // what really IS a builtin namespace is checked — a user's
             // namespace passes through here untouched.
-            if (aiml::clearance::restricted() && ctx.namespaces.count(baseName) != 0 &&
-                !aiml::clearance::builtinReachable(baseName, methodName)) {
+            const bool builtinNs = aiml::clearance::restricted() && ctx.namespaces.count(baseName) != 0;
+            if (builtinNs ? !aiml::clearance::builtinReachable(baseName, methodName) : false) {
                 LOG_ERROR(ctx.fmtLoc(call->sourceNode) +
                           "clearance-builtin: `" + baseName + "." + methodName +
                           "` is not reachable for this session (clearance " +
@@ -954,7 +955,7 @@ IRValue* Compiler::visitCall(CallExpr* call) {
              IRValue* got = i < argVals.size() ? argVals[i] : nullptr;
              const bool isString = argSig.valid
                  ? argSig.returnType == "string"
-                 : (got != nullptr && static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(got->getType()))->isPointerTy());
+                 : ((got != nullptr) ? static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(got->getType()))->isPointerTy() : false);
              if (!isString) {
                  std::string what = argSig.valid ? (argSig.returnType.empty() ? "no value" : "'" + argSig.returnType + "'") : "a non-string value";
                  LOG_ERROR(ctx.fmtLoc(call->sourceNode) + "print: call '" + argCall->functionName + "' returns " + what
@@ -1776,8 +1777,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                     }
                     return value;
                 };
-                if (className == "gl_buffer" && methodName == "update_range" && call->args.size() == 2
-                    && glOperandType(call->args[1].get()) != "buffer<u8>") {
+                const bool updateRange = className == "gl_buffer" && methodName == "update_range" && call->args.size() == 2;
+                if (updateRange ? (glOperandType(call->args[1].get()) != "buffer<u8>") : false) {
                     LOG_ERROR(ctx.fmtLoc() + "gl_buffer.update_range: expected buffer<u8>");
                     return nullptr;
                 }
@@ -2845,7 +2846,8 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                          }
                      }
                  }
-                 if (insVal != nullptr && insVal->getType()->isPointerTy() && !isOwningContainerCall(call->args[1].get(), listElemName)) {
+                 const bool ptrIns = insVal != nullptr && insVal->getType()->isPointerTy();
+                 if (ptrIns ? !isOwningContainerCall(call->args[1].get(), listElemName) : false) {
                      const char* const incF = (listElemName.rfind("map<", 0) == 0) ? "aiml_map_handle_incref"
                          : (listElemName == "buffer" || listElemName.rfind("buffer<", 0) == 0) ? "aiml_buffer_handle_incref"
                          : "aiml_list_handle_incref";

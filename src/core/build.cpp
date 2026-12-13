@@ -1360,7 +1360,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
 // candidates relative to the running compiler (/proc/self/exe): the installed layout
 // (<bin>/../lib/hooks) and the build tree (out/<name>/aiml → repo/lib/hooks).
 std::string schemagenPath() {
-    if (const char* e = std::getenv("AIML_SCHEMAGEN"); e != nullptr && *e != '\0') {
+    if (const char* const e = std::getenv("AIML_SCHEMAGEN"); e != nullptr && *e != '\0') {
         std::error_code ec;
         if (fs::is_regular_file(e, ec)) { return e; }
     }

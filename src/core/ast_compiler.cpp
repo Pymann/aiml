@@ -3777,7 +3777,7 @@ std::string Compiler::groupInterfaceOf(const std::string& typeName) {
 bool Compiler::classImplementsIface(const std::string& cls0, const std::string& ifaceQ) {
     std::string cls = cls0;
     std::set<std::string> seen;
-    while (!cls.empty() && seen.insert(cls).second) {
+    while (!cls.empty() ? seen.insert(cls).second : false) {      // stop at the root or at a cycle
         std::string key = ctx.classes.count(cls) != 0 ? cls : ctx.qualify(cls);
         auto it = ctx.classes.find(key);
         if (it == ctx.classes.end()) { return false; }
@@ -3963,7 +3963,7 @@ void Compiler::checkClassGroups(Program* prog) {
             std::string sub = ctx.classes.count(sub0) != 0 ? sub0 : ctx.qualify(sub0);
             std::string b   = ctx.classes.count(base) != 0  ? base  : ctx.qualify(base);
             std::set<std::string> seen;
-            while (!sub.empty() && seen.insert(sub).second) {
+            while (!sub.empty() ? seen.insert(sub).second : false) {
                 if (sub == b) { return true; }
                 if (ctx.classes.count(sub) == 0) { break; }
                 sub = ctx.classes[sub].parentName;
@@ -7622,9 +7622,10 @@ void Compiler::visitFunction(FunctionDecl* func) {
             for (auto& fa : func->args) { if (fa.first == argNames[i]) { ptn = fa.second; break; } }
             auto pci = ctx.classes.find(ptn);
             llvm::Type* const lt = static_cast<llvm::Type*>(ctx.ir_gen->unwrapType(argTypes[i]));
-            if (pci != ctx.classes.end() && pci->second.hasHeapFields && pci->second.serNodesVar != nullptr && pci->second.type != nullptr
+            const bool heapModel = pci != ctx.classes.end() && pci->second.hasHeapFields && pci->second.serNodesVar != nullptr && pci->second.type != nullptr
                 && !pci->second.isBuiltin && lt != nullptr && lt->isStructTy() && ctx.classGroupContainers.count(ptn) == 0
-                && ctx.cascadeClasses.count(ptn) == 0 && !aimlModelIsMoveOnly(ctx, ptn)) {
+                && ctx.cascadeClasses.count(ptn) == 0;
+            if (heapModel ? !aimlModelIsMoveOnly(ctx, ptn) : false) {
                 auto* const i8p = llvm::PointerType::get(ctx.context, 0);
                 llvm::Value* const pslot = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argAlloca));
                 static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_ser_retain", ctx.builder.getVoidTy(),

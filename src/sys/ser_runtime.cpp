@@ -653,7 +653,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         // and pos+len can signed-overflow, defeating the check → giant aiml_str_alloc /
         // OOB memcpy.  pos<=end holds by construction, so compare against remaining
         // bytes (end-pos, always >=0).
-        if (len > 0 && len <= end - pos && dec_budget(static_cast<size_t>(len))) {
+        const bool fits = len > 0 && len <= end - pos;
+        if (fits ? dec_budget(static_cast<size_t>(len)) : false) {
             // Refcounted alloc — when aiml_ser_free_decoded later releases
             // this slot, it uses aiml_str_decref; if the user has aliased
             // the pointer to a local variable (incref'd), the string survives.
@@ -699,8 +700,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         // a small frame must not drive a huge allocation). That structural bound plus the decode
         // budget are the real guards; there is no arbitrary element cap, so a legitimately large
         // list survives a deep-copy / decode instead of being silently emptied.
-        if (count < 0 || count > end - pos
-            || !dec_budget(static_cast<size_t>((count > 0 ? count : 4)) * static_cast<size_t>((esz > 0 ? esz : 1)))) {
+        const bool bad_count = count < 0 || count > end - pos;
+        if (bad_count ? true : !dec_budget(static_cast<size_t>((count > 0 ? count : 4)) * static_cast<size_t>((esz > 0 ? esz : 1)))) {
             if (count < 0 || count > end - pos) {
                 aiml::rt::err_print("[ser-ERROR] absurd LIST count=%d idx=%d off=%d esz=%d pos=%d end=%d — aborting decode\n",
                         count, idx, n.offset, esz, pos - 4, end);
@@ -768,8 +769,8 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         // Validate BEFORE allocating (P0.2): non-negative size, and the payload must
         // fit in the remaining bytes.  Overflow-safe: compare via division instead of
         // computing sz*esz (which can overflow) or pos+bytes (signed overflow).
-        if (sz < 0 || (sz > 0 && static_cast<size_t>(sz) > static_cast<size_t>((end - pos)) / static_cast<size_t>(esz))
-            || !dec_budget(static_cast<size_t>((sz > 0 ? sz : 4)) * static_cast<size_t>(esz))) {
+        const bool bad_size = sz < 0 || (sz > 0 && static_cast<size_t>(sz) > static_cast<size_t>((end - pos)) / static_cast<size_t>(esz));
+        if (bad_size ? true : !dec_budget(static_cast<size_t>((sz > 0 ? sz : 4)) * static_cast<size_t>(esz))) {
             g_dec_error = true;
             b->size = 0; b->capacity = 4;
             b->data = aiml::rt::mem_alloc_zeroed(static_cast<size_t>(b->capacity), static_cast<size_t>(esz));
@@ -985,7 +986,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         if (obj != nullptr) {
             // Cycle guard: skip a box already freed on this teardown (a back-ref that closes a
             // recursive-ptr cycle) — otherwise the follow re-enters and double-frees / overflows.
-            if (g_fre_seen == nullptr || g_fre_seen->insert(obj).second) {
+            if ((g_fre_seen == nullptr) ? true : g_fre_seen->insert(obj).second) {
                 fre(n.param1, ns, nn, static_cast<uint8_t*>(obj));
                 aiml::rt::mem_release(obj);
             }
@@ -1007,7 +1008,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
                     idx, n.offset, obj);
             break;
         }
-        if (obj != nullptr && aiml_model_dec_hits_zero(obj) != 0) {
+        if ((obj != nullptr) ? (aiml_model_dec_hits_zero(obj) != 0) : false) {
             fre(n.param1, ns, nn, static_cast<uint8_t*>(obj));
             aiml_model_free_shell(obj);
         }
@@ -1056,7 +1057,7 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
             } else {                                     // unique ptr box: free inner heap + the box
                 // Cycle guard (see AIML_TD_PTR_STRUCT): a back-ref closing a recursive-ptr cycle
                 // points at a box already being freed — free each unique box at most once.
-                if (g_fre_seen == nullptr || g_fre_seen->insert(obj).second) {
+                if ((g_fre_seen == nullptr) ? true : g_fre_seen->insert(obj).second) {
                     if (r != nullptr) { fre(0, r->nodes, r->n, static_cast<uint8_t*>(obj)); }
                     aiml::rt::mem_release(obj);
                 }

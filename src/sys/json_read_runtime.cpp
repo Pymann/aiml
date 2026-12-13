@@ -114,7 +114,7 @@ static std::string scalarText(yyjson_val* value) {
     if (value == nullptr) {
         ret_val = "";
     } else if (yyjson_is_str(value)) {
-        const char* s = yyjson_get_str(value);
+        const char* const s = yyjson_get_str(value);
         ret_val = s != nullptr ? std::string(s, yyjson_get_len(value)) : std::string();
     } else if (yyjson_is_bool(value)) {
         ret_val = yyjson_get_bool(value) ? "true" : "false";
@@ -135,7 +135,7 @@ static JsonDocument* parseDocument(const char* source, bool fromFile) {
     if (fromFile) {
         document->doc = yyjson_read_file(source != nullptr ? source : "", 0, nullptr, &err);
     } else {
-        const char* text = source != nullptr ? source : "";
+        const char* const text = source != nullptr ? source : "";
         document->doc = yyjson_read_opts(const_cast<char*>(text), std::strlen(text), 0, nullptr, &err);
     }
     if (document->doc == nullptr) {
@@ -191,7 +191,7 @@ extern "C" char* aiml_json_dump(void* raw) {
     auto* const node = asNode(raw);
     if (node == nullptr || node->value == nullptr) { return copyString(""); }
     size_t len = 0;
-    char* out = yyjson_val_write(node->value, 0, &len);
+    char* const out = yyjson_val_write(node->value, 0, &len);
     if (out == nullptr) { return copyString(""); }
     char* const owned = aiml_str_ndup(out, len);
     std::free(out);
@@ -212,7 +212,7 @@ extern "C" char* aiml_json_key(void* raw, int32_t index) {
     yyjson_val* key = nullptr;
     for (int32_t current = 0; current <= index; ++current) { key = yyjson_obj_iter_next(&iter); }
     if (key == nullptr || !yyjson_is_str(key)) { return copyString(""); }
-    const char* s = yyjson_get_str(key);
+    const char* const s = yyjson_get_str(key);
     return copyString(s != nullptr ? std::string(s, yyjson_get_len(key)) : std::string());
 }
 extern "C" void* aiml_json_value(void* raw, int32_t index) {
