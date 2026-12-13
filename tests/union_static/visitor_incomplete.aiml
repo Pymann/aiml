@@ -1,0 +1,11 @@
+# spec/78 §4: a union visitor must handle every member type (coverage/exhaustiveness).
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, i32]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+- class:
+    name: Partial
+    renders: Shape
+    rules:
+      - { on: Circle, def: { name: circ, args: [[cir, ref<Circle>]], return: i32, body: [ { return: cir.rad } ] } }
+- def: { name: main, return: i32, body: [ { return: 0 } ] }

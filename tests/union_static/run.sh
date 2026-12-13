@@ -22,5 +22,6 @@ want scalar_member.aiml       "scalar"
 want member_not_in_enum.aiml  "no matching member"
 want too_few.aiml             "at least two"
 want enum_count_mismatch.aiml "exactly one"
+want visitor_incomplete.aiml  "no rule for union member"
 if [ "$fails" -ne 0 ]; then echo "union_static FAIL ($fails)"; exit 1; fi
 echo "union_static PASS"

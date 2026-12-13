@@ -722,6 +722,20 @@ namespace AIML {
     std::map<std::string, UnionInfo> unions;         // Union Registry
     std::map<std::string, std::string> unionSources; // union name → YAML source
 
+    // spec/78 §4/§8 (Slice 2): a visitor class `class{renders: <Union>, rules: [{on: V, def}]}`
+    // that dispatches over a union.  handlerByType maps each member type → the emitted handler
+    // function name (`<Visitor>__<Variant>`); returnType is the common handler return type (the
+    // value of a 2b `{dispatch:[Visitor, u]}`).  carrier/carrierType name the 2c carrier-threaded
+    // form (carrier empty ⇒ 2b free dispatch).  Dispatch is a numeric tag switch (F78-3).
+    struct UnionVisitorInfo {
+        std::string name;                            // visitor class name
+        std::string unionName;                       // the union it renders (qualified)
+        std::map<std::string, std::string> handlerByType;   // member type → handler fn name
+        std::string returnType;                      // common handler return type ("" / void = none)
+        std::string carrierType;                     // 2c: carrier type (empty ⇒ 2b free form)
+    };
+    std::map<std::string, UnionVisitorInfo> unionVisitors;   // visitor class name → info
+
     // spec/78: is `typeName` a registered union? (numeric, name-keyed lookup).
     bool isUnionType(const std::string& typeName) const {
         return unions.count(typeName) != 0 || unions.count(qualify(typeName)) != 0;

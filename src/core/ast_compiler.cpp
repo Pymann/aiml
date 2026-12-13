@@ -2433,6 +2433,81 @@ void Compiler::checkCascadeClasses(Program* prog) {
                     LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) + "class '" + cls->name + "': a rule has no `def:` handler.");
             }
             if (cls->renders.empty()) { continue; }
+            // spec/78 §4/§8 (Slice 2): a class may render a UNION — a visitor whose rules handle
+            // the union's member types.  Validate coverage + handler shape and register the
+            // visitor binding (for `{dispatch:[Visitor, u]}`).  Numeric dispatch only (F78-3).
+            if (ctx.isUnionType(cls->renders)) {
+                const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(cls->renders);
+                CompilerContext::UnionVisitorInfo vis;
+                vis.name = cls->name;
+                vis.unionName = (ui != nullptr) ? ui->name : cls->renders;
+                std::set<std::string> handled;
+                std::string retType;
+                std::string carrierType;
+                for (const auto& r : cls->rules) {
+                    if (!r->def) { continue; }
+                    // `on:` must name exactly one concrete member type.
+                    if (r->on.is_wildcard || r->on.options.size() != 1) {
+                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
+                                  "class '" + cls->name + "': a union rule's `on:` must name exactly one "
+                                  "member type of '" + cls->renders + "' (spec/78 §4).");
+                        continue;
+                    }
+                    const std::string& v = r->on.options[0];
+                    if (ui == nullptr || ui->byType.find(v) == ui->byType.end()) {
+                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
+                                  "class '" + cls->name + "': rule `on: " + v + "` is not a member type of "
+                                  "union '" + cls->renders + "' (spec/78 §4).");
+                        continue;
+                    }
+                    if (!handled.insert(v).second) {
+                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
+                                  "class '" + cls->name + "': duplicate rule for variant '" + v +
+                                  "' (one handler per type — spec/78 §4).");
+                    }
+                    // Handler must take the narrowed variant as its LAST arg: ref<V> (2b), optionally
+                    // preceded by a carrier arg (2c).  Record the carrier if present.
+                    const std::string wantRef = "ref<" + v + ">";
+                    const size_t na = r->def->args.size();
+                    bool okArg = na >= 1 && r->def->args[na - 1].second == wantRef;
+                    if (!okArg) {
+                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
+                                  "class '" + cls->name + "': handler for '" + v + "' must take the "
+                                  "narrowed variant as its last argument, " + wantRef + " (spec/78 §4).");
+                    }
+                    if (na >= 2) {                      // 2c carrier form: [carry, <CarrierT>], ref<V>
+                        const std::string& ct = r->def->args[0].second;
+                        if (carrierType.empty()) { carrierType = ct; }
+                        else if (carrierType != ct) {
+                            LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
+                                      "class '" + cls->name + "': handlers disagree on the carrier type '" +
+                                      carrierType + "' vs '" + ct + "' (spec/78 §8 / spec/57 §3a).");
+                        }
+                    }
+                    const std::string rt = r->def->returnType;
+                    if (retType.empty()) { retType = rt; }
+                    else if (!rt.empty() && rt != retType) {
+                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
+                                  "class '" + cls->name + "': handlers disagree on the return type '" +
+                                  retType + "' vs '" + rt + "' — a visitor folds to one type (spec/78 §4).");
+                    }
+                    vis.handlerByType[v] = cls->name + "__" + v;
+                }
+                // Coverage: every member type must have a handler (exhaustiveness, spec/78 §4).
+                if (ui != nullptr) {
+                    for (const auto& t : ui->types) {
+                        if (handled.count(t) == 0) {
+                            LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
+                                      "class '" + cls->name + "': no rule for union member '" + t +
+                                      "' — a union visitor must handle every type (spec/78 §4).");
+                        }
+                    }
+                }
+                vis.returnType = retType;
+                vis.carrierType = carrierType;
+                ctx.unionVisitors[cls->name] = vis;
+                continue;   // a union visitor is not a cascade/enum rule-bundle
+            }
             if (!boundTargetExists(cls->renders, /*wantEnum=*/false) &&
                 !boundTargetExists(cls->renders, /*wantEnum=*/true))
                 LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) + "class '" + cls->name + "': renders '" + cls->renders +
@@ -6689,6 +6764,23 @@ void Compiler::visitTopLevel(Node* node) {
             method->args.erase(it);
             if (insertedMod && !method->argMods.empty()) { method->argMods.erase(method->argMods.begin()); }
             method->name = oldName;
+        }
+
+        // spec/78 §4 (Slice 2): a union-visitor class — emit each rule's handler as a standalone
+        // function named <Visitor>__<Variant> (no `this`), so `{dispatch:[Visitor, u]}` can call
+        // it with the narrowed variant.  The binding was registered in checkCascadeClasses.
+        if (!cls->renders.empty() && ctx.isUnionType(cls->renders)) {
+            for (const auto& r : cls->rules) {
+                if (!r->def || r->on.is_wildcard || r->on.options.size() != 1) { continue; }
+                const std::string& v = r->on.options[0];
+                std::string savedName = r->def->name;
+                r->def->name = cls->name + "__" + v;
+                std::string oldClassName = ctx.currentClassName;
+                ctx.currentClassName.clear();   // free function — no implicit `this`
+                visitFunction(r->def.get());
+                ctx.currentClassName = oldClassName;
+                r->def->name = savedName;
+            }
         }
 
         // VTable emission for each implemented interface.  At this point all
