@@ -1252,61 +1252,61 @@ static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, 
         const AimlTypeNode& n = ns[idx];
         std::array<char, 24> ind{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } aiml::rt::mem_fill(ind.data(), ' ', ni); ind[ni] = 0;
         switch (n.kind) {
-        case AIML_TD_I8:  { int8_t  v{}; aiml::rt::mem_copy(&v, data, 1); aiml::rt::err_print("%si8=%d\n",  ind, static_cast<int>(v)); break; }
-        case AIML_TD_I16: { int16_t v{}; aiml::rt::mem_copy(&v, data, 2); aiml::rt::err_print("%si16=%d\n", ind, static_cast<int>(v)); break; }
-        case AIML_TD_I32: { int32_t v{}; aiml::rt::mem_copy(&v, data, 4); aiml::rt::err_print("%si32=%d\n", ind, v); break; }
-        case AIML_TD_I64: { int64_t v{}; aiml::rt::mem_copy(&v, data, 8); aiml::rt::err_print("%si64=%lld\n", ind, static_cast<long long>(v)); break; }
+        case AIML_TD_I8:  { int8_t  v{}; aiml::rt::mem_copy(&v, data, 1); aiml::rt::err_print("%si8=%d\n",  ind.data(), static_cast<int>(v)); break; }
+        case AIML_TD_I16: { int16_t v{}; aiml::rt::mem_copy(&v, data, 2); aiml::rt::err_print("%si16=%d\n", ind.data(), static_cast<int>(v)); break; }
+        case AIML_TD_I32: { int32_t v{}; aiml::rt::mem_copy(&v, data, 4); aiml::rt::err_print("%si32=%d\n", ind.data(), v); break; }
+        case AIML_TD_I64: { int64_t v{}; aiml::rt::mem_copy(&v, data, 8); aiml::rt::err_print("%si64=%lld\n", ind.data(), static_cast<long long>(v)); break; }
         case AIML_TD_STRING: {
             char* str = nullptr; aiml::rt::mem_copy(&str, data, sizeof(char*));
-            if (str == nullptr) { aiml::rt::err_print("%sstr=NULL\n", ind); break; }
+            if (str == nullptr) { aiml::rt::err_print("%sstr=NULL\n", ind.data()); break; }
             uint32_t magic = 0; aiml::rt::mem_copy(&magic, &str[-8], 4);  // AimlStrHeader {u32 magic; u32 refcount}
             if (magic != AIML_DUMP_STR_MAGIC) {
                 aiml::rt::err_print("%sstr=**INVALID** ptr=%p magic=0x%08x (not an aiml string → corrupt)\n",
-                        ind, static_cast<const void*>(str), magic);
+                        ind.data(), static_cast<const void*>(str), magic);
             }
             else {
                 const size_t l = aiml::rt::str_length(str);
-                aiml::rt::err_print("%sstr len=%zu \"%.48s\"%s\n", ind, l, str, l > 48 ? "..." : "");
+                aiml::rt::err_print("%sstr len=%zu \"%.48s\"%s\n", ind.data(), l, str, l > 48 ? "..." : "");
             }
             break;
         }
         case AIML_TD_STRUCT: {
             const int32_t nf = n.param1;
             const int32_t fi = n.param2;
-            aiml::rt::err_print("%sstruct nf=%d off=%d sz=%d {\n", ind, nf, n.offset, n.elem_size);
+            aiml::rt::err_print("%sstruct nf=%d off=%d sz=%d {\n", ind.data(), nf, n.offset, n.elem_size);
             for (int32_t i = 0; i < nf; i++) {
                 const AimlTypeNode& f = ns[fi + i];
-                aiml::rt::err_print("%s  [%d] off=%d kind=%d: ", ind, i, f.offset, f.kind);
+                aiml::rt::err_print("%s  [%d] off=%d kind=%d: ", ind.data(), i, f.offset, f.kind);
                 dump_walk(&data[f.offset], fi + i, ns, nn, depth + 1);
             }
-            aiml::rt::err_print("%s}\n", ind);
+            aiml::rt::err_print("%s}\n", ind.data());
             break;
         }
         case AIML_TD_LIST: {
             const SerList* const list = reinterpret_cast<const SerList*>(data);
             const int32_t esz = n.elem_size;
-            aiml::rt::err_print("%slist count=%d esz=%d [\n", ind, list->size, esz);
+            aiml::rt::err_print("%slist count=%d esz=%d [\n", ind.data(), list->size, esz);
             const int32_t lim = (list->size < 16) ? list->size : 16;
             for (int32_t i = 0; i < lim; i++) {
-                aiml::rt::err_print("%s  <%d> ", ind, i);
+                aiml::rt::err_print("%s  <%d> ", ind.data(), i);
                 dump_walk(&static_cast<const uint8_t*>(list->data)[static_cast<size_t>(i) * esz], n.param1, ns, nn, depth + 1);
             }
-            if (list->size > lim) { aiml::rt::err_print("%s  ...(%d more)\n", ind, list->size - lim); }
-            aiml::rt::err_print("%s]\n", ind);
+            if (list->size > lim) { aiml::rt::err_print("%s  ...(%d more)\n", ind.data(), list->size - lim); }
+            aiml::rt::err_print("%s]\n", ind.data());
             break;
         }
-        case AIML_TD_MAP:    { const SerMap*    const m = reinterpret_cast<const SerMap*>(data);    aiml::rt::err_print("%smap count=%d\n", ind, m->size); break; }
-        case AIML_TD_BUFFER: { const SerBuffer* const b = reinterpret_cast<const SerBuffer*>(data); aiml::rt::err_print("%sbuffer size=%d\n", ind, b->size); break; }
-        case AIML_TD_RAWBYTES: aiml::rt::err_print("%sraw %d bytes\n", ind, n.param1); break;
+        case AIML_TD_MAP:    { const SerMap*    const m = reinterpret_cast<const SerMap*>(data);    aiml::rt::err_print("%smap count=%d\n", ind.data(), m->size); break; }
+        case AIML_TD_BUFFER: { const SerBuffer* const b = reinterpret_cast<const SerBuffer*>(data); aiml::rt::err_print("%sbuffer size=%d\n", ind.data(), b->size); break; }
+        case AIML_TD_RAWBYTES: aiml::rt::err_print("%sraw %d bytes\n", ind.data(), n.param1); break;
         case AIML_TD_PTR_STRUCT:
         case AIML_TD_MODEL: {
             const void* obj = nullptr; aiml::rt::mem_copy(&obj, data, sizeof(void*));
-            if (obj == nullptr) { aiml::rt::err_print("%sptr=NULL\n", ind); break; }
-            aiml::rt::err_print("%s%s-> ", ind, n.kind == AIML_TD_MODEL ? "model" : "ptr");
+            if (obj == nullptr) { aiml::rt::err_print("%sptr=NULL\n", ind.data()); break; }
+            aiml::rt::err_print("%s%s-> ", ind.data(), n.kind == AIML_TD_MODEL ? "model" : "ptr");
             dump_walk(static_cast<const uint8_t*>(obj), n.param1, ns, nn, depth + 1);
             break;
         }
-        default: aiml::rt::err_print("%skind=%d (unhandled)\n", ind, n.kind); break;
+        default: aiml::rt::err_print("%skind=%d (unhandled)\n", ind.data(), n.kind); break;
         }
     }
 }
