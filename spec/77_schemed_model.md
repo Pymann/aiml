@@ -62,7 +62,7 @@ not emit `from_json`/`to_json`. Paths are handled as `path`, never as string-pat
 | `allOf` | each part's properties (a part may be a `$ref`) merged into the one model |
 | `additionalProperties: T` | a field `additional` of `map<string:T>` |
 | `enum` | its base scalar type (string enum → `string`, integer enum → `i64`), value-preserving |
-| `oneOf` / `anyOf` | a type union — a new aiml type kind, designed separately; until it exists these are rejected |
+| `oneOf` / `anyOf` | a type union (spec/78): each alternative → a variant type (its own file), plus a discriminator enum and a `- union:` in `<Union>.aiml`; the field is `ptr<Union>`. Alternatives must be objects or object `$ref`s — a scalar alternative is rejected (a union member must be a model, spec/78 F78-8) |
 
 - **F77-6** A model name comes from the entry's `type`, else the schema's `title`
   (PascalCased), else the file stem. A nested inline object's type name is the parent name +
@@ -76,10 +76,12 @@ not emit `from_json`/`to_json`. Paths are handled as `path`, never as string-pat
 
 ## 5. Status (this version)
 
-Implemented: the mapping of §4 except the `oneOf`/`anyOf` type union — objects, scalars, arrays,
-nested objects, local `$ref`/`$defs`, `allOf` merge, `additionalProperties`, `enum`→base; the
-per-type split + barrel; the implicit-hook wiring; the `gen-hooks` CLI. `oneOf`/`anyOf` abort
-with a clear message rather than emitting a wrong model.
+Implemented: the full mapping of §4 — objects, scalars, arrays, nested objects, local
+`$ref`/`$defs`, `allOf` merge, `additionalProperties`, `enum`→base, and `oneOf`/`anyOf` → a type
+union (spec/78): one variant type per object/`$ref` alternative, a bare-name discriminator enum
+(one member per variant, F78-1) and a `- union:` in `<Union>.aiml`, with the property typed
+`ptr<Union>`. A scalar `oneOf`/`anyOf` alternative aborts with a clear message (a union member must
+be a model, F78-8). Also the per-type split + barrel; the implicit-hook wiring; the `gen-hooks` CLI.
 
 Consuming generated models: a program that spans three or more AIML files must, by the project
 composition lint (spec/21 §6.2), have `main` instantiate a cross-file **class**. Generated types
@@ -88,11 +90,16 @@ common case once a schema splits into several type files) should mark its entry 
 `# static-check: off`, or wire the models through a classgroup. Making that lint treat generated
 model usage as composition is a candidate follow-up.
 
-Deferred: the `oneOf`/`anyOf` type union (a new aiml type kind, designed separately); aliases for
-property keys shorter than three characters; a user-facing `out` override for the split location;
-remote/`$id`-based `$ref`; and shipping `lib/hooks/schemagen.aiml` inside the release tarball and
-venv so F77-4's installed path resolves without `$AIML_SCHEMAGEN` (a packaging follow-up).
+Deferred: serialising a union-typed field — a generated model whose property is a union
+(`ptr<Union>`) builds and runs (construct, `is`, `type_of`, rebind), but does not yet round-trip
+through `sys.serialize`/`sys.deserialize`, because union (de)serialisation is spec/78 Slice 3 (a
+union is not yet `isSerializable`). Structured read of a union field uses a visitor + `{ dispatch }`
+(spec/78 §4), not a direct `cast`. Also deferred: aliases for property keys shorter than three
+characters; a user-facing `out` override for the split location; remote/`$id`-based `$ref`; and
+shipping `lib/hooks/schemagen.aiml` inside the release tarball and venv so F77-4's installed path
+resolves without `$AIML_SCHEMAGEN` (a packaging follow-up).
 
 Tests: `tests/schemagen/run.sh` (two schemas → generate split + barrels → import → build →
 `sys.serialize` round-trip, covering nested objects, `$ref`, `allOf`, `additionalProperties` and
-`enum`; `gen-hooks`; an unsupported `oneOf` aborts cleanly).
+`enum`; a `oneOf`→union schema that builds and runs — construct / `is` / `type_of` / rebind on the
+union field; `gen-hooks`; a scalar `oneOf` aborts cleanly).

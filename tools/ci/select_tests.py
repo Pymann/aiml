@@ -44,6 +44,14 @@ TOOL_DRIVERS = {
     r"^src/core/(venv|build)\.(cpp|h)$": [r"^tests/venv/", r"^tests/build/"],
 }
 
+# Bundled build hooks under lib/hooks/ are aiml programs the compiler runs during
+# `aiml build` (e.g. the schema→model generator, spec/77).  They are data, not
+# compiler code — no compiled program links them — so each is exercised end-to-end
+# by its own driver (generate → import → build → run), not by the whole corpus.
+HOOK_DRIVERS = {
+    r"^lib/hooks/schemagen\.aiml$": [r"^tests/schemagen/", r"^tests/schemagen_unit/"],
+}
+
 NOTHING = [
     r"\.md$",            # spec, doc, README — after TEST_SUITES.md, which is the register
     r"^LICENSE$",
@@ -76,6 +84,9 @@ def needs(path):
     for rx, drivers in TOOL_DRIVERS.items():
         if re.search(rx, path):
             return False, drivers, False, False, "aiml venv / aiml build: their drivers"
+    for rx, drivers in HOOK_DRIVERS.items():
+        if re.search(rx, path):
+            return False, drivers, False, False, "a bundled build hook (spec/77 generator): its driver(s)"
 
     valgrind = path in VALGRIND_SCRIPTS or path.startswith("tests/lifetime/") or named_in(VALGRIND_SCRIPTS, path)
     aot = path in AOT_SCRIPTS or named_in(AOT_SCRIPTS, path)
