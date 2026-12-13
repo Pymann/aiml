@@ -85,18 +85,22 @@ so deeply nested / recursive unions get a generated recursive walk with no hand-
 Each handler receives the **narrowed** `ref<Variant>`; "access without a check" is structurally
 impossible, and coverage (every type handled) is checked statically.
 
-**Lightweight local access** — for a one-off branch without declaring a visitor class:
+**Lightweight local access** — for a one-off branch without declaring a visitor class, the
+existing `cast` (spec/13) narrows the union to a variant; there is no union-specific `get`:
 ```yaml
-- decl: [kind, i32, { call: [shp.type_of] }]
-- if: { condition: { eq: [kind, Circle] }, then: [ ... { call: [shp.get, Circle] } ... ] }
+- if:
+    condition: { call: [shp.is, Circle] }
+    then:
+      - decl: [cir, ref<Circle>, { cast: [shp, Circle] }]   # ref<Circle>, valid here
+      - ... cir.rad ...
 ```
-`shp.get(Circle)` returns the narrowed variant but is **statically allowed only where a matching
-`is`/`type_of` guard dominates it** (the same local rule the cascade handler gives for free, just
-without the keyword).
-
-- **F78-6** There is no `match` keyword. Structured/recursive access is a cascade function;
-  lightweight access is `type_of`/`is` + guarded `get`. A bare member access through a union is a
-  static error.
+- **F78-6a** A `cast` of a union to one of its variants is **statically allowed only directly
+  inside the then-branch of the matching `if { call: [x.is, T] }`** (rule 1a — a local,
+  flow-insensitive, sound rule; no narrowing analysis). A `cast` outside such a guard is a static
+  error, and the diagnostic **points the programmer at the cascade function** as the proper tool.
+- **F78-6b** There is no `match` keyword and no `get`. Structured/recursive access is a cascade
+  function; lightweight access is `type_of`/`is` + a guarded `cast`. A bare member access through
+  a union (`x.field`) is a static error.
 
 ## 5. Nesting is recursion, not nested dispatch
 

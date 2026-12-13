@@ -22,11 +22,11 @@
       - if: { condition: { eq:  [{ call: [shp.is, Square] }, 1] }, then: [{ print: ["FAIL not Square"] }, { return: 1 }] }
       - if: { condition: { neq: [{ call: [shp.type_of] }, Circle] }, then: [{ print: ["FAIL type_of Circle"] }, { return: 1 }] }
 
-      # narrowed access: get is allowed inside the matching is-guard; cir : ref<Circle>
+      # narrowed access: cast is allowed only inside the matching is-guard (spec/78 1a); cir : ref<Circle>
       - if:
           condition: { call: [shp.is, Circle] }
           then:
-            - decl: [cir, ref<Circle>, { call: [shp.get, Circle] }]
+            - decl: [cir, ref<Circle>, { cast: [shp, Circle] }]
             - if: { condition: { neq: [cir.rad, 2.0] }, then: [{ print: ["FAIL rad"] }, { return: 1 }] }
 
       # rebind to the other variant: drops the old box, new tag = ShapeKind.Square
@@ -35,7 +35,7 @@
       - if:
           condition: { call: [shp.is, Square] }
           then:
-            - decl: [sqr, ref<Square>, { call: [shp.get, Square] }]
+            - decl: [sqr, ref<Square>, { cast: [shp, Square] }]
             - if: { condition: { neq: [sqr.side, 3.0] }, then: [{ print: ["FAIL side"] }, { return: 1 }] }
 
       - print: ["union-basic-ok"]
