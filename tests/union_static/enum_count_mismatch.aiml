@@ -1,3 +1,4 @@
+# Requires: driver
 # F78-1: exactly one enum member per type — here the enum has an extra member.
 - enum:  { name: K, values: [ {A: 1}, {B: 2}, {Extra: 3} ] }
 - model: { name: A, fields: [[x, i32]] }
