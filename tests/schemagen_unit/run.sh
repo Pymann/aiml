@@ -92,11 +92,22 @@ check "barrel imports every emitted type" \
 check "a type referenced twice is emitted once (dedup)" \
   'n=$(grep -c "s/Geo.aiml" "$(f "$D" s.aiml)"); [ "$n" -eq 1 ]'
 
+echo "── oneOf / anyOf → type union (spec/78) ──"
+D="$WORK/union_ok"
+setup "$D" '{"title":"Shape","type":"object","$defs":{"Cir":{"type":"object","properties":{"rad":{"type":"integer"}}},"Box":{"type":"object","properties":{"side":{"type":"integer"}}}},"properties":{"form":{"oneOf":[{"$ref":"#/$defs/Cir"},{"$ref":"#/$defs/Box"}]}}}'
+out=$(gen "$D"); rc=$?
+check "oneOf of objects → exit 0 and a union type file" '[ $rc -eq 0 ] && [ -f "$(f "$D" s/ShapeForm.aiml)" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -6
+check "the union declares a discriminator enum + one member per variant (F78-1)" \
+  'U="$(f "$D" s/ShapeForm.aiml)"; grep -q -- "- enum: { name: ShapeFormKind, values: \[ Cir, Box \] }" "$U" && grep -q -- "- union: { name: ShapeForm, type_enum: ShapeFormKind, types: \[ Cir, Box \] }" "$U"'
+check "each variant is its own type/file and the field is ptr<Union>" \
+  '[ -f "$(f "$D" s/Cir.aiml)" ] && [ -f "$(f "$D" s/Box.aiml)" ] && grep -q -- "- \[form, ptr<ShapeForm>\]" "$(f "$D" s/Shape.aiml)"'
+
 echo "── errors abort with a clear, non-zero message ──"
 D="$WORK/err_oneof"
 setup "$D" '{"title":"Bad","type":"object","properties":{"kind":{"oneOf":[{"type":"string"},{"type":"integer"}]}}}'
 out=$(gen "$D"); rc=$?
-check "oneOf → non-zero exit naming the type union" '[ $rc -ne 0 ] && echo "$out" | grep -qi "type union"'
+check "a scalar oneOf → non-zero exit naming the F78-8 rule" '[ $rc -ne 0 ] && echo "$out" | grep -qi "union members"'
 
 D="$WORK/err_short"
 setup "$D" '{"title":"Shrt","type":"object","properties":{"id":{"type":"string"}}}'
