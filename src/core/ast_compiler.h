@@ -239,6 +239,7 @@ private:
     IRValue* visitStringInterpolation(StringInterpolationExpr* expr);
     IRValue* visitBinary(BinaryExpr* bin);
     IRValue* visitCast(BinaryExpr* bin);
+    IRValue* visitUnionDispatch(CallExpr* call);   // spec/78 §4/§8: {dispatch:[Visitor, union(, carry)]}
     bool rejectPtrBindOfBorrow(Expr* value, const std::string& varName, const std::string& ptrType,
                                const YAML::Node& where);
     // spec/61 §5.4: is `value` a container/store READ (`get`/`at`/`first`/`last` on

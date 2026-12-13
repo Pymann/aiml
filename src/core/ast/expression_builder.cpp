@@ -252,6 +252,14 @@ std::unique_ptr<Node> ExpressionBuilder::finish() {
          }
          return call;
     }
+    // spec/78 §4/§8: {dispatch: [Visitor, union]} (2b) or [Pool, union, carry] (2c) — a union
+    // cascade dispatch.  Emitted as a CallExpr named "dispatch" so 2 and 3 operands are uniform;
+    // visitCall routes it to visitUnionDispatch.
+    if (op == "dispatch" && !args.empty()) {
+        auto call = std::make_unique<CallExpr>("dispatch");
+        for (auto& a : args) { call->args.push_back(std::move(a)); }
+        return call;
+    }
     // tolerance(a, b, eps) → ternary operator, emitted as CallExpr
     if (op == "tolerance" && args.size() == 3) {
          auto call = std::make_unique<CallExpr>("__builtin_tolerance");

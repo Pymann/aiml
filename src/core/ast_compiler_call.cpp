@@ -261,6 +261,8 @@ std::string Compiler::dottedPathType(const std::string& name) {
 }
 
 IRValue* Compiler::visitCall(CallExpr* call) {
+    // spec/78 §4/§8: `{dispatch:[...]}` is a union cascade dispatch, not a function call.
+    if (call->functionName == "dispatch") { return visitUnionDispatch(call); }
     // spec/04_1 §7a: a context type (ctx.floatLitTy) types the real literals of the expression
     // it belongs to — NOT the arguments of a call inside it.  A parameter carries its own type
     // and the math builtins take f32, so an f64 decl must not turn `math.sqrt(2.0)`'s argument

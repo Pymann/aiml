@@ -1,0 +1,35 @@
+# static-check: off
+# SPEC: 78_union
+# Union cascade dispatch, carrier form (spec/78 §8 Slice 2, Gap-2 form 2c): a cascade_class pool
+# binds the union's type_enum (deriving the union — no new binding concept) and threads a carrier.
+# Handlers take [carry, ref<Carrier>] and the narrowed [node, ref<Variant>], mutate the carrier,
+# and return nothing. `{dispatch: [Pool, u, carry]}` runs the matching handler.
+# Expected exit code: 0.
+
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, i32]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+- model: { name: Acc, fields: [[total, i32]] }
+
+- class:
+    name: AreaRules
+    renders: Shape
+    rules:
+      - { on: Circle, def: { name: ac, args: [[acc, ref<Acc>], [cir, ref<Circle>]], body: [ { set: [acc.total, { +: [acc.total, { "*": [cir.rad, cir.rad] }] }] } ] } }
+      - { on: Square, def: { name: aq, args: [[acc, ref<Acc>], [sqr, ref<Square>]], body: [ { set: [acc.total, { +: [acc.total, { "*": [sqr.side, sqr.side] }] }] } ] } }
+
+- cascade_class: { name: AreaPool, binds_enum: ShapeKind, carrier: Acc, taker: Acc, members: [AreaRules] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [acc, ptr<Acc>, { new: Acc, total: 0 }]
+      - decl: [shp, ptr<Shape>, { new: Circle, rad: 3 }]
+      - dispatch: [AreaPool, shp, acc]                       # += 3*3
+      - set: [shp, { new: Square, side: 4 }]
+      - dispatch: [AreaPool, shp, acc]                       # += 4*4
+      - if: { condition: { neq: [acc.total, 25] }, then: [{ print: ["FAIL total=${acc.total}"] }, { return: 1 }] }
+      - print: ["carrier-ok total=${acc.total}"]
+      - return: 0

@@ -1,0 +1,32 @@
+# SPEC: 78_union
+# Union cascade dispatch (spec/78 §4/§8 Slice 2, Gap-2 form 2b): a visitor class renders a union
+# and holds one rule per member type; `{dispatch: [Visitor, u]}` applies it, returning the matching
+# handler's value via a numeric tag switch (F78-3) with the narrowed ref<Variant>.
+# Expected exit code: 0.
+
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, i32]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+
+- class:
+    name: AreaVisitor
+    renders: Shape
+    rules:
+      - { on: Circle, def: { name: circ, args: [[cir, ref<Circle>]], return: i32, body: [ { return: { "*": [cir.rad, cir.rad] } } ] } }
+      - { on: Square, def: { name: sq,   args: [[sqr, ref<Square>]], return: i32, body: [ { return: { "*": [sqr.side, sqr.side] } } ] } }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [shp, ptr<Shape>, { new: Circle, rad: 3 }]
+      - decl: [area1, i32, { dispatch: [AreaVisitor, shp] }]       # Circle → 3*3
+      - if: { condition: { neq: [area1, 9] }, then: [{ print: ["FAIL circle area"] }, { return: 1 }] }
+
+      - set: [shp, { new: Square, side: 4 }]
+      - decl: [area2, i32, { dispatch: [AreaVisitor, shp] }]       # Square → 4*4
+      - if: { condition: { neq: [area2, 16] }, then: [{ print: ["FAIL square area"] }, { return: 1 }] }
+
+      - print: ["dispatch-ok"]
+      - return: 0
