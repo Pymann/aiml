@@ -1,8 +1,13 @@
 name: CI
 
 on:
+  # A plain push to masterv2 triggers nothing on purpose: the release path runs
+  # on the v* tag (and PRs validate changes before they land).  masterv2 is no
+  # longer a push trigger, so selfbuild-seed is refreshed by a tag's kontor
+  # upload, not by every merge; a build with no kontor seed falls back to the
+  # newest v2 GitHub release.
   push:
-    branches: [master, masterv2]
+    branches: [master]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
