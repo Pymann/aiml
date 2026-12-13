@@ -1,0 +1,4 @@
+# F78-8: a union over a scalar variant is a static error (for now).
+- enum:  { name: K, values: [ {A: 1}, {B: 2} ] }
+- model: { name: A, fields: [[x, i32]] }
+- union: { name: U, type_enum: K, types: [A, i32] }

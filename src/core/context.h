@@ -707,6 +707,26 @@ namespace AIML {
     std::map<std::string, CascadeInfo> cascades;     // Cascade Registry
     std::map<std::string, std::string> cascadeSources; // cascade name → YAML source
 
+    // Union registry (spec/78).  A tagged sum type: a closed set of member types
+    // with a numeric discriminator enum (`type_enum`).  All dispatch is numeric
+    // (F78-3): byType maps each member type name → its type_enum integer value,
+    // resolved once at registration from the enum.  No string compare of types
+    // anywhere downstream — this table is the only type-name → number mapping.
+    struct UnionInfo {
+        std::string name;                            // qualified union name ("Shape")
+        std::string typeEnum;                        // qualified discriminator enum ("ShapeKind")
+        std::vector<std::string> types;              // member type names, declaration order
+        std::map<std::string, int> byType;           // member type → its type_enum value (F78-3)
+        std::string sourceYaml;                      // for sys.bundle (spec/29 §3.3)
+    };
+    std::map<std::string, UnionInfo> unions;         // Union Registry
+    std::map<std::string, std::string> unionSources; // union name → YAML source
+
+    // spec/78: is `typeName` a registered union? (numeric, name-keyed lookup).
+    bool isUnionType(const std::string& typeName) const {
+        return unions.count(typeName) != 0 || unions.count(qualify(typeName)) != 0;
+    }
+
     // Function-cascade method pool (spec/57).  M1a: pool declaration + wiring.
     struct CascadeClassInfo {
         std::string name;

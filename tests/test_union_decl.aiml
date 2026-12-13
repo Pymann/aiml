@@ -1,0 +1,17 @@
+# SPEC: 78_union
+# Foundation (spec/78 Slice 1a): a well-formed union DECLARATION parses, registers, and passes
+# the static checks (F78-1 one enum member per type, F78-2 type_enum present, F78-8 no scalars).
+# This slice covers declaration + registry only — construction/access/drop land in the next slice —
+# so the program merely declares the union and returns 0.  Expected exit code: 0.
+
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, f64]] }
+- model: { name: Square, fields: [[side, f64]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - print: ["union-decl-ok"]
+      - return: 0
