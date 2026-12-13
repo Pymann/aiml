@@ -7107,7 +7107,12 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i32}, false), llvm::Function::ExternalLinkage, "aiml_fetch_result", ctx.module()); }
                 llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
                                                : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {id}));
+                // aiml_fetch_result returns a freshly aiml_str_dup'd string the caller owns — track it
+                // as an owned statement temp so the runtime releases it (else it leaks; cf. the http
+                // string builtins). spec/61 §4/§8.
+                llvm::Value* res = ctx.builder.CreateCall(fn, {id});
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, res); }
+                return ctx.ir_gen->wrap(res);
             };
             http.builtinFuncs["fetch_header_of"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
                 llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
@@ -7118,7 +7123,10 @@ void registerBuiltins(CompilerContext& ctx) {
                                                : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
                 llvm::Value* name = args.size() < 2 ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString(""))
                                                     : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]));
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {id, name}));
+                // Owning string return (aiml_str_dup) — track so the runtime releases it. spec/61 §4.
+                llvm::Value* hres = ctx.builder.CreateCall(fn, {id, name});
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, hres); }
+                return ctx.ir_gen->wrap(hres);
             };
             http.builtinFuncs["fetch_free"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
                 llvm::Type* i32 = ctx.builder.getInt32Ty();
