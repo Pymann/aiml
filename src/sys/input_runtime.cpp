@@ -778,7 +778,7 @@ void aiml_input_set_cursor(const char* shape) {
     if (g_input == nullptr || g_input->window == nullptr || shape == nullptr) { return; }
     static std::array<GLFWcursor*, 6> cache = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     static std::array<const char*, 6> names = {"arrow", "text", "crosshair", "hand", "resize_ew", "resize_ns"};
-    static const int32_t   codes[6] = {GLFW_ARROW_CURSOR, GLFW_IBEAM_CURSOR, GLFW_CROSSHAIR_CURSOR,
+    static const std::array<int32_t, 6> codes = {GLFW_ARROW_CURSOR, GLFW_IBEAM_CURSOR, GLFW_CROSSHAIR_CURSOR,
                                    GLFW_HAND_CURSOR, GLFW_HRESIZE_CURSOR, GLFW_VRESIZE_CURSOR};
     static int32_t current = -1;
     int32_t want = -1;

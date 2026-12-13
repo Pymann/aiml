@@ -1368,7 +1368,7 @@ std::string schemagenPath() {
     const fs::path exe = fs::canonical("/proc/self/exe", ec);
     if (!ec) {
         const fs::path d = exe.parent_path();
-        const fs::path cands[] = {
+        const std::array<fs::path, 3> cands = {
             d / ".." / "lib" / "hooks" / "schemagen.aiml",         // installed: bin/aiml → ../lib
             d / ".." / ".." / "lib" / "hooks" / "schemagen.aiml",  // tree: out/aiml/aiml → repo/lib
             d / "lib" / "hooks" / "schemagen.aiml",

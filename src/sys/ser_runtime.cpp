@@ -1,3 +1,4 @@
+#include <array>
 #include "zim_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ser_runtime.h"
@@ -1249,7 +1250,7 @@ namespace {
 static void dump_walk(const uint8_t* data, int32_t idx, const AimlTypeNode* ns, int32_t nn, int32_t depth) {
     if (data != nullptr && !(idx < 0) && !(idx >= nn) && !(depth > 10)) {
         const AimlTypeNode& n = ns[idx];
-        char ind[24]{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } aiml::rt::mem_fill(ind, ' ', ni); ind[ni] = 0;
+        std::array<char, 24> ind{}; int32_t ni = depth * 2; if (ni > 22) { ni = 22; } aiml::rt::mem_fill(ind.data(), ' ', ni); ind[ni] = 0;
         switch (n.kind) {
         case AIML_TD_I8:  { int8_t  v{}; aiml::rt::mem_copy(&v, data, 1); aiml::rt::err_print("%si8=%d\n",  ind, static_cast<int>(v)); break; }
         case AIML_TD_I16: { int16_t v{}; aiml::rt::mem_copy(&v, data, 2); aiml::rt::err_print("%si16=%d\n", ind, static_cast<int>(v)); break; }

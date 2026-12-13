@@ -1046,7 +1046,7 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
         bool askedLdd = false;
         bool haveLdd = true;
         auto never = [](const std::string& so) {
-            static const char* const kSystem[] = {"libc.so", "libm.so", "libpthread.so", "libdl.so",
+            static const std::array<const char*, 9> kSystem = {"libc.so", "libm.so", "libpthread.so", "libdl.so",
                                                   "librt.so", "ld-linux", "linux-vdso", "libresolv.so",
                                                   "libutil.so"};
             for (const char* s : kSystem) {

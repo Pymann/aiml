@@ -1247,7 +1247,7 @@ static bool kv_mmap_attach(AimlKv* kv) {
     if (page <= 0) { page = 4096; }
     const size_t hdr_aligned = (static_cast<size_t>(sizeof(AimlKvWalHeader)) + static_cast<size_t>(page) - 1)
                          & ~(static_cast<size_t>(page) - 1);
-    size_t candidates[] = {
+    const std::array<size_t, 5> candidates = {
         target,
         static_cast<size_t>(4) * 1024 * 1024,
         static_cast<size_t>(1) * 1024 * 1024,
@@ -1301,7 +1301,7 @@ static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
     if (need_size <= cur) { return true; }
 
     // Candidate sizes, from the most optimistic to the most conservative step.
-    size_t candidates[] = {
+    const std::array<size_t, 6> candidates = {
         cur * 2,
         cur + cur / 2,
         cur + cur / 4,
