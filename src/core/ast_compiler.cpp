@@ -2414,6 +2414,81 @@ void Compiler::compile(Program* prog) {
 // Post-registration validation of function-cascade method pools (spec/57).  Runs
 // after all types are registered, so a pool may reference member classes / a bound
 // cascade|enum declared anywhere in the module (forward references are fine).
+// spec/78 §4/§8 (Slice 2): a class may render a UNION — a visitor whose rules handle the
+// union's member types.  Validate coverage + handler shape and register the visitor binding
+// (for `{dispatch:[Visitor, u]}`).  Numeric dispatch only (F78-3).
+static void registerUnionVisitor(CompilerContext& ctx, const ClassDecl& cls) {
+    const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(cls.renders);
+    const std::string where = ctx.fmtLoc(cls.sourceNode, cls.sourceLine, cls.sourceColumn);
+    CompilerContext::UnionVisitorInfo vis;
+    vis.name = cls.name;
+    vis.unionName = (ui != nullptr) ? ui->name : cls.renders;
+    std::set<std::string> handled;
+    std::string retType;
+    std::string carrierType;
+    for (const auto& r : cls.rules) {
+        // `on:` must name exactly one concrete member type.
+        const bool oneType = r->def && !(r->on.is_wildcard || r->on.options.size() != 1);
+        const std::string v = oneType ? r->on.options[0] : std::string();
+        if (!r->def) {
+            // Reported with the other rule-bundle checks.
+        } else if (!oneType) {
+            LOG_ERROR(where + "class '" + cls.name + "': a union rule's `on:` must name exactly one "
+                      "member type of '" + cls.renders + "' (spec/78 §4).");
+        } else if (ui == nullptr || ui->byType.find(v) == ui->byType.end()) {
+            LOG_ERROR(where + "class '" + cls.name + "': rule `on: " + v + "` is not a member type of "
+                      "union '" + cls.renders + "' (spec/78 §4).");
+        } else {
+            if (!handled.insert(v).second) {
+                LOG_ERROR(where + "class '" + cls.name + "': duplicate rule for variant '" + v +
+                          "' (one handler per type — spec/78 §4).");
+            }
+            // Handler must take the narrowed variant as its LAST arg: ref<V> (2b), optionally
+            // preceded by a carrier arg (2c).  Record the carrier if present.
+            const std::string wantRef = "ref<" + v + ">";
+            const size_t na = r->def->args.size();
+            const bool okArg = na >= 1 && r->def->args[na - 1].second == wantRef;
+            if (!okArg) {
+                LOG_ERROR(where + "class '" + cls.name + "': handler for '" + v + "' must take the "
+                          "narrowed variant as its last argument, " + wantRef + " (spec/78 §4).");
+            }
+            // 2c carrier form: [carry, <CarrierT>], ref<V>
+            const std::string ct = (na >= 2) ? r->def->args[0].second : std::string();
+            if (na < 2) {
+                // 2b: no carrier.
+            } else if (carrierType.empty()) {
+                carrierType = ct;
+            } else if (carrierType != ct) {
+                LOG_ERROR(where + "class '" + cls.name + "': handlers disagree on the carrier type '" +
+                          carrierType + "' vs '" + ct + "' (spec/78 §8 / spec/57 §3a).");
+            } else {
+                // No other case.
+            }
+            const std::string rt = r->def->returnType;
+            if (retType.empty()) { retType = rt; }
+            else if (!rt.empty() && rt != retType) {
+                LOG_ERROR(where + "class '" + cls.name + "': handlers disagree on the return type '" +
+                          retType + "' vs '" + rt + "' — a visitor folds to one type (spec/78 §4).");
+            } else {
+                // No other case.
+            }
+            vis.handlerByType[v] = cls.name + "__" + v;
+        }
+    }
+    // Coverage: every member type must have a handler (exhaustiveness, spec/78 §4).
+    if (ui != nullptr) {
+        for (const auto& t : ui->types) {
+            if (handled.count(t) == 0) {
+                LOG_ERROR(where + "class '" + cls.name + "': no rule for union member '" + t +
+                          "' — a union visitor must handle every type (spec/78 §4).");
+            }
+        }
+    }
+    vis.returnType = retType;
+    vis.carrierType = carrierType;
+    ctx.unionVisitors[cls.name] = vis;
+}
+
 void Compiler::checkCascadeClasses(Program* prog) {
     auto boundTargetExists = [&](const std::string& n, bool wantEnum) {
         return wantEnum
@@ -2437,79 +2512,7 @@ void Compiler::checkCascadeClasses(Program* prog) {
             // the union's member types.  Validate coverage + handler shape and register the
             // visitor binding (for `{dispatch:[Visitor, u]}`).  Numeric dispatch only (F78-3).
             if (ctx.isUnionType(cls->renders)) {
-                const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(cls->renders);
-                CompilerContext::UnionVisitorInfo vis;
-                vis.name = cls->name;
-                vis.unionName = (ui != nullptr) ? ui->name : cls->renders;
-                std::set<std::string> handled;
-                std::string retType;
-                std::string carrierType;
-                for (const auto& r : cls->rules) {
-                    if (!r->def) { continue; }
-                    // `on:` must name exactly one concrete member type.
-                    if (r->on.is_wildcard || r->on.options.size() != 1) {
-                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
-                                  "class '" + cls->name + "': a union rule's `on:` must name exactly one "
-                                  "member type of '" + cls->renders + "' (spec/78 §4).");
-                        continue;
-                    }
-                    const std::string& v = r->on.options[0];
-                    if (ui == nullptr || ui->byType.find(v) == ui->byType.end()) {
-                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
-                                  "class '" + cls->name + "': rule `on: " + v + "` is not a member type of "
-                                  "union '" + cls->renders + "' (spec/78 §4).");
-                        continue;
-                    }
-                    if (!handled.insert(v).second) {
-                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
-                                  "class '" + cls->name + "': duplicate rule for variant '" + v +
-                                  "' (one handler per type — spec/78 §4).");
-                    }
-                    // Handler must take the narrowed variant as its LAST arg: ref<V> (2b), optionally
-                    // preceded by a carrier arg (2c).  Record the carrier if present.
-                    const std::string wantRef = "ref<" + v + ">";
-                    const size_t na = r->def->args.size();
-                    bool okArg = na >= 1 && r->def->args[na - 1].second == wantRef;
-                    if (!okArg) {
-                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
-                                  "class '" + cls->name + "': handler for '" + v + "' must take the "
-                                  "narrowed variant as its last argument, " + wantRef + " (spec/78 §4).");
-                    }
-                    if (na >= 2) {                      // 2c carrier form: [carry, <CarrierT>], ref<V>
-                        const std::string& ct = r->def->args[0].second;
-                        if (carrierType.empty()) { carrierType = ct; }
-                        else if (carrierType != ct) {
-                            LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
-                                      "class '" + cls->name + "': handlers disagree on the carrier type '" +
-                                      carrierType + "' vs '" + ct + "' (spec/78 §8 / spec/57 §3a).");
-                        } else {
-                            // No other case.
-                        }
-                    }
-                    const std::string rt = r->def->returnType;
-                    if (retType.empty()) { retType = rt; }
-                    else if (!rt.empty() && rt != retType) {
-                        LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
-                                  "class '" + cls->name + "': handlers disagree on the return type '" +
-                                  retType + "' vs '" + rt + "' — a visitor folds to one type (spec/78 §4).");
-                    } else {
-                        // No other case.
-                    }
-                    vis.handlerByType[v] = cls->name + "__" + v;
-                }
-                // Coverage: every member type must have a handler (exhaustiveness, spec/78 §4).
-                if (ui != nullptr) {
-                    for (const auto& t : ui->types) {
-                        if (handled.count(t) == 0) {
-                            LOG_ERROR(ctx.fmtLoc(cls->sourceNode, cls->sourceLine, cls->sourceColumn) +
-                                      "class '" + cls->name + "': no rule for union member '" + t +
-                                      "' — a union visitor must handle every type (spec/78 §4).");
-                        }
-                    }
-                }
-                vis.returnType = retType;
-                vis.carrierType = carrierType;
-                ctx.unionVisitors[cls->name] = vis;
+                registerUnionVisitor(ctx, *cls);
                 continue;   // a union visitor is not a cascade/enum rule-bundle
             }
             if (!boundTargetExists(cls->renders, /*wantEnum=*/false) &&
@@ -2548,6 +2551,72 @@ void Compiler::checkCascadeClasses(Program* prog) {
 // direct field types; nested cascades are ONE opaque stage in this slice), resolve
 // one rule per stage by context + specificity, then verify the carrier chain is
 // type-continuous (carrier → … → taker).  Nested-cascade recursion is a later slice.
+// spec/78 §8 (2c): a cascade_class that binds a UNION's `type_enum` dispatches over that
+// union, threading the pool's carrier.  The union is DERIVED from the enum (F78-1: one
+// type_enum per union), so no new binding concept is needed.  Register a carrier-form
+// visitor under the pool name; handlers come from the member classes.  A pool bound to a
+// plain enum registers nothing.
+static void registerUnionPool(CompilerContext& ctx, const CompilerContext::CascadeClassInfo& pool,
+                              const std::map<std::string, ClassDecl*>& classByName) {
+    const CompilerContext::UnionInfo* un = nullptr;
+    const std::string qe = ctx.qualify(pool.boundName);
+    for (auto& up : ctx.unions) {
+        if (up.second.typeEnum == pool.boundName || up.second.typeEnum == qe) { un = &up.second; break; }
+    }
+    if (un != nullptr) {
+        CompilerContext::UnionVisitorInfo vis;
+        vis.name = pool.name;
+        vis.unionName = un->name;
+        vis.returnType = "";                 // carrier form: handlers mutate the carrier, return void
+        vis.carrierType = pool.carrier;
+        const std::string refCarrier = ctx.isMemV3ContainerHandle(pool.carrier)
+            ? pool.carrier : "ref<" + pool.carrier + ">";
+        // (member class, rule) for every rule of the pool's member classes.
+        std::vector<std::pair<std::string, const RuleDecl*>> memberRules;
+        for (const auto& m : pool.members) {
+            auto it = classByName.find(m);
+            if (it != classByName.end()) {
+                for (const auto& r : it->second->rules) { memberRules.emplace_back(m, r.get()); }
+            }
+        }
+        std::set<std::string> handled;
+        for (const auto& mr : memberRules) {
+            const std::string& m = mr.first;
+            const RuleDecl* const r = mr.second;
+            const bool oneType = r->def && !(r->on.is_wildcard || r->on.options.size() != 1);
+            const std::string v = oneType ? r->on.options[0] : std::string();
+            if (!oneType) {
+                // Not a single-variant handler: not part of the dispatch.
+            } else if (un->byType.find(v) == un->byType.end()) {
+                LOG_ERROR("cascade_class '" + pool.name + "': member '" + m + "' rule `on: " + v +
+                          "' is not a member type of union '" + un->name + "' (spec/78 §8).");
+            } else {
+                const std::string wantNode = "ref<" + v + ">";
+                const size_t na = r->def->args.size();
+                const bool ok = na == 2 && r->def->args[0].second == refCarrier
+                             && r->def->args[1].second == wantNode;
+                if (!ok) {
+                    LOG_ERROR("cascade_class '" + pool.name + "': handler for '" + v + "' must take "
+                              "[carry, " + refCarrier + "] and [node, " + wantNode + "] — the threaded "
+                              "carrier and the narrowed variant (spec/78 §8).");
+                }
+                if (!handled.insert(v).second) {
+                    LOG_ERROR("cascade_class '" + pool.name + "': duplicate handler for variant '" + v +
+                              "' (one per type — spec/78 §4).");
+                }
+                vis.handlerByType[v] = m + "__" + v;
+            }
+        }
+        for (const auto& t : un->types) {
+            if (handled.count(t) == 0) {
+                LOG_ERROR("cascade_class '" + pool.name + "': no handler for union member '" + t +
+                          "' — a union dispatch must cover every type (spec/78 §4).");
+            }
+        }
+        ctx.unionVisitors[pool.name] = vis;
+    }
+}
+
 void Compiler::checkCascadeClassSemantics(Program* prog) {
     if (prog == nullptr) { return; }
 
@@ -2629,58 +2698,7 @@ void Compiler::checkCascadeClassSemantics(Program* prog) {
     for (auto& kv : ctx.cascadeClasses) {
         auto& pool = kv.second;
         if (pool.bindsEnum) {
-            // spec/78 §8 (2c): a cascade_class that binds a UNION's `type_enum` dispatches over
-            // that union, threading the pool's carrier.  The union is DERIVED from the enum (F78-1:
-            // one type_enum per union), so no new binding concept is needed.  Register a
-            // carrier-form visitor under the pool name; handlers come from the member classes.
-            const CompilerContext::UnionInfo* un = nullptr;
-            const std::string qe = ctx.qualify(pool.boundName);
-            for (auto& up : ctx.unions) {
-                if (up.second.typeEnum == pool.boundName || up.second.typeEnum == qe) { un = &up.second; break; }
-            }
-            if (un == nullptr) { continue; }   // a non-union enum pool: still a later slice
-            CompilerContext::UnionVisitorInfo vis;
-            vis.name = pool.name;
-            vis.unionName = un->name;
-            vis.returnType = "";                 // carrier form: handlers mutate the carrier, return void
-            vis.carrierType = pool.carrier;
-            const std::string refCarrier = ctx.isMemV3ContainerHandle(pool.carrier)
-                ? pool.carrier : "ref<" + pool.carrier + ">";
-            std::set<std::string> handled;
-            for (const auto& m : pool.members) {
-                auto it = classByName.find(m);
-                if (it == classByName.end()) { continue; }
-                for (const auto& r : it->second->rules) {
-                    if (!r->def || r->on.is_wildcard || r->on.options.size() != 1) { continue; }
-                    const std::string& v = r->on.options[0];
-                    if (un->byType.find(v) == un->byType.end()) {
-                        LOG_ERROR("cascade_class '" + pool.name + "': member '" + m + "' rule `on: " + v +
-                                  "' is not a member type of union '" + un->name + "' (spec/78 §8).");
-                        continue;
-                    }
-                    const std::string wantNode = "ref<" + v + ">";
-                    const size_t na = r->def->args.size();
-                    const bool ok = na == 2 && r->def->args[0].second == refCarrier
-                                 && r->def->args[1].second == wantNode;
-                    if (!ok) {
-                        LOG_ERROR("cascade_class '" + pool.name + "': handler for '" + v + "' must take "
-                                  "[carry, " + refCarrier + "] and [node, " + wantNode + "] — the threaded "
-                                  "carrier and the narrowed variant (spec/78 §8).");
-                    }
-                    if (!handled.insert(v).second) {
-                        LOG_ERROR("cascade_class '" + pool.name + "': duplicate handler for variant '" + v +
-                                  "' (one per type — spec/78 §4).");
-                    }
-                    vis.handlerByType[v] = m + "__" + v;
-                }
-            }
-            for (const auto& t : un->types) {
-                if (handled.count(t) == 0) {
-                    LOG_ERROR("cascade_class '" + pool.name + "': no handler for union member '" + t +
-                              "' — a union dispatch must cover every type (spec/78 §4).");
-                }
-            }
-            ctx.unionVisitors[pool.name] = vis;
+            registerUnionPool(ctx, pool, classByName);   // a non-union enum pool: still a later slice
             continue;
         }
 
