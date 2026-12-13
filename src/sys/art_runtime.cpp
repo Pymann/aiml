@@ -22,6 +22,7 @@
 #include "gl_runtime.h"
 #include "art_runtime.h"
 #include "img_runtime.h"
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #include <cstdio>
@@ -340,14 +341,16 @@ extern "C" void* aiml_art_decode_texture(void* webp_buf) {
 // Try one file-dialog command; write the chosen path into `out` (out_cap incl.
 // NUL).  Returns 1 on success (non-empty path), 0 otherwise.
 namespace {
-static int32_t art_run_dialog(const char* cmd, char* out, size_t out_cap) {
+using ArtPath = std::array<char, 4096>;
+
+static int32_t art_run_dialog(const char* cmd, ArtPath& out) {
     FILE* const p = popen(cmd, "r");
     int32_t ret_val = 0;
     if (p != nullptr) {
-        char* const line = aiml::rt::file_get_text(out, static_cast<int>(out_cap), p);
+        char* const line = aiml::rt::file_get_text(out.data(), static_cast<int>(out.size()), p);
         static_cast<void>(pclose(p));
         if (line != nullptr) {
-            size_t n = aiml::rt::str_length(out);
+            size_t n = aiml::rt::str_length(out.data());
             while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) { --n; out[n] = '\0'; }
             ret_val = n > 0 ? 1 : 0;
         }
@@ -398,18 +401,18 @@ extern "C" int32_t aiml_art_pick_webp(void* dst_buf, int32_t dw, int32_t dh, int
     if (dst->data == nullptr || dst->cap <= 0) { return 0; }
 
     // Pick a file via whichever dialog is installed (zenity → kdialog).
-    char path[4096] = {0};
+    ArtPath path{};
     int32_t got = art_run_dialog(
         "zenity --file-selection --title='Card Artwork' "
         "--file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp *.gif' 2>/dev/null",
-        path, sizeof(path));
+        path);
     if (got == 0) {
         got = art_run_dialog("kdialog --getopenfilename . 'image/*' 2>/dev/null",
-                             path, sizeof(path));
+                             path);
     }
     if (got == 0) { return 0; }
 
-    AimlArtBuf* const raw = art_read_file(path);
+    AimlArtBuf* const raw = art_read_file(path.data());
     if (raw == nullptr) { return 0; }
 
     // decode → RGBA (sw×sh)
@@ -450,17 +453,17 @@ static int32_t g_art_src_h = 0;
 // Open a file picker, decode the chosen image, and stash it as the pan source.
 // Returns 1 on success, 0 on cancel/failure.
 extern "C" int32_t aiml_art_pick_source(void) {
-    char path[4096] = {0};
+    ArtPath path{};
     int32_t got = art_run_dialog(
         "zenity --file-selection --title='Card Artwork' "
         "--file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp *.gif' 2>/dev/null",
-        path, sizeof(path));
+        path);
     if (got == 0) {
-        got = art_run_dialog("kdialog --getopenfilename . 'image/*' 2>/dev/null", path, sizeof(path));
+        got = art_run_dialog("kdialog --getopenfilename . 'image/*' 2>/dev/null", path);
     }
     if (got == 0) { return 0; }
 
-    AimlArtBuf* const raw = art_read_file(path);
+    AimlArtBuf* const raw = art_read_file(path.data());
     if (raw == nullptr) { return 0; }
     AimlArtBuf* const rgba = art_scratch(64 * 1024 * 1024);   // up to ~4096² RGBA
     if (rgba == nullptr) { art_scratch_free(raw); return 0; }
