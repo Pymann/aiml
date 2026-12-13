@@ -1,6 +1,8 @@
 # 78 — Union Types (tagged sum types)  [DRAFT]
 
-Status: **Design settled; implementation not started.** This is the data-polymorphism
+Status: **Design settled; implementation in progress** (Slice 1 = declaration + registry + codegen
++ drop; Slice 2 = cascade dispatch 2b + the 1a cast-guard; 2c carrier form, serialize and the
+generator mapping still to come). This is the data-polymorphism
 counterpart to interfaces (spec/19/36, behavioral): a union is a closed set of **data** types,
 no methods. It is the target of the schema generator's `oneOf`/`anyOf` mapping (spec/77) and is
 useful on its own (result types, AST nodes, events).
@@ -144,12 +146,27 @@ again) is walked by one recursive cascade function.
 
 ## 8. Relationship to cascades (spec/57)
 
-A union reuses the function-cascade machinery wholesale: the numeric-enum dispatch (the union tag
-plays the cascade's `opcode` role), the coverage/exhaustiveness check (`checkCascadeClassSemantics`),
-and the recursive per-node dispatch (M5). The difference is only the **data shape** inside a
-handler — a typed `ref<Variant>` into the model box, versus a positional `block[idx]`. Keeping the
-tag a numeric enum (§2) is what lets the union share the cascade dispatch without a second dispatch
-representation.
+A union shares the function-cascade **strategy** — numeric-enum dispatch (the union tag plays the
+cascade's `opcode` role), exhaustiveness over the alternatives, and a recursive per-node walk — but
+it does **not** route through the spec/57 `cascade_class` machinery itself. That machinery is built
+for a different data model and a different job:
+
+- **Data model.** A cascade handler reads a positional bytecode block (`[node_id, field0, …]` as
+  `list<i32>`) via `block[idx]`. A union variant is a **typed model behind a pointer** (the box
+  payload is `ptr<Model>`); its handler takes a named-field `ref<Variant>`. The discriminant also
+  lives elsewhere — `list[0]` for a cascade, the heap-box **tag** for a union.
+- **Pattern vs. case.** `cascade_class` is a term-rewriting system: member-class **pools**, `Mask`
+  rules (`before`/`on`/`after`, wildcards, specificity) matching **sequences** of nodes in context.
+  A union visitor is flat and context-free — one rule per type, no sequences, no specificity.
+- **Carrier vs. value.** spec/57 §3a handlers are carrier-only (return `void`, mutate `ref<Carrier>`,
+  carrier == taker). The union's **2b** form is the opposite — value-returning handlers, no carrier —
+  and has no spec/57 equivalent; the **2c** form (§4) mirrors spec/57's carrier threading.
+
+So the union is implemented as a **dedicated dispatch** that reuses the *approach* (numeric tag
+switch + a coverage check + recursion) with its own data binding (a `ref<Variant>` loaded from the
+box payload) and both invocation forms. Keeping the tag a numeric enum (§2) is what lets it share
+the dispatch strategy without a second dispatch representation. (A future refactor could unify the
+two behind one lowering; today they are separate, aligned paths.)
 
 ## 9. Generator mapping (spec/77)
 
