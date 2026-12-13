@@ -929,6 +929,25 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
                           "union '" + inner + "' (spec/78 §4).");
                 return nullptr;
             }
+            // spec/78 F78-6a (1a): a union cast is legal only directly inside the matching
+            // `if { call: [x.is, T] }` guard.  Require x to be a simple variable and (x, T) to be
+            // an active narrowing; otherwise point the programmer at a visitor cascade.
+            auto* const srcVar = dynamic_cast<VariableExpr*>(bin->lhs.get());
+            bool guarded = false;
+            if (srcVar != nullptr) {
+                for (const auto& g : ctx.unionNarrowings) {
+                    if (g.first == srcVar->name && g.second == to) { guarded = true; break; }
+                }
+            }
+            if (!guarded) {
+                LOG_ERROR(ctx.fmtLoc(bin->sourceNode) + "cast of union '" + inner + "' to '" + to +
+                          "' is only allowed directly inside the matching `if { call: [" +
+                          (srcVar != nullptr ? srcVar->name : std::string("x")) + ".is, " + to +
+                          "] }` guard (spec/78 F78-6a). For structured or recursive access, use a "
+                          "visitor class that `renders:` the union and `{ dispatch: [Visitor, " +
+                          (srcVar != nullptr ? srcVar->name : std::string("x")) + "] }` (spec/78 §4).");
+                return nullptr;
+            }
             auto* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
             llvm::StructType* const boxTy = ctx.getUnionBoxType();
             llvm::Value* const payloadPtr = ctx.builder.CreateStructGEP(boxTy, val, 1, "union_payload_ptr");

@@ -736,6 +736,11 @@ namespace AIML {
     };
     std::map<std::string, UnionVisitorInfo> unionVisitors;   // visitor class name → info
 
+    // spec/78 F78-6a (1a): the active union-narrowing guards.  While compiling the then-branch of
+    // `if { call: [x.is, T] }` (x a union), (x, T) is pushed here; a `{cast: [x, T]}` is a static
+    // error unless the matching pair is present.  A local, flow-insensitive, sound rule.
+    std::vector<std::pair<std::string, std::string>> unionNarrowings;
+
     // spec/78: is `typeName` a registered union? (numeric, name-keyed lookup).
     bool isUnionType(const std::string& typeName) const {
         return unions.count(typeName) != 0 || unions.count(qualify(typeName)) != 0;

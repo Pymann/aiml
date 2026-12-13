@@ -1,0 +1,11 @@
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, i32]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [shp, ptr<Shape>, { new: Circle, rad: 2 }]
+      - decl: [cir, ref<Circle>, { cast: [shp, Circle] }]
+      - return: cir.rad

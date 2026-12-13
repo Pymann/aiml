@@ -6733,11 +6733,38 @@ void Compiler::visitIfStmt(IfStmt* ifStmt) {
     
     ctx.ir_gen->createCondBr(condVal, thenBB, ifStmt->elseBranch ? elseBB : mergeBB);
     
+    // spec/78 F78-6a (1a): if the condition is `{ call: [x.is, T] }` and x is a union, x narrows
+    // to T for the then-branch — a guarded `{ cast: [x, T] }` becomes legal there (checked in
+    // visitCast).  Flow-insensitive and local: push the (x, T) pair, compile the branch, pop.
+    bool pushedNarrow = false;
+    if (auto* const ce = dynamic_cast<CallExpr*>(ifStmt->condition.get()); ce != nullptr) {
+        const size_t dp = ce->functionName.rfind('.');
+        if (dp != std::string::npos && ce->functionName.substr(dp + 1) == "is" && ce->args.size() == 1) {
+            const std::string recv = ce->functionName.substr(0, dp);
+            Symbol* const s = resolveVariable(recv);
+            if (s != nullptr) {
+                std::string inner = s->typeName;
+                if ((inner.rfind("ptr<", 0) == 0 || inner.rfind("ref<", 0) == 0) && !inner.empty() && inner.back() == '>') {
+                    inner = inner.substr(4, inner.size() - 5);
+                } else if (inner.rfind("shared<", 0) == 0 && inner.back() == '>') {
+                    inner = inner.substr(7, inner.size() - 8);
+                }
+                if (ctx.isUnionType(inner)) {
+                    if (auto* const tv = dynamic_cast<VariableExpr*>(ce->args[0].get()); tv != nullptr) {
+                        ctx.unionNarrowings.emplace_back(recv, tv->name);
+                        pushedNarrow = true;
+                    }
+                }
+            }
+        }
+    }
+
     // THEN branch
     ctx.ir_gen->setInsertPoint(thenBB);
     if (ifStmt->thenBranch) {
         visitBlockStmt(ifStmt->thenBranch.get());
     }
+    if (pushedNarrow) { ctx.unionNarrowings.pop_back(); }
     {
         auto* const bb = static_cast<llvm::BasicBlock*>(ctx.ir_gen->unwrapBlock(ctx.ir_gen->getInsertBlock()));
         if (aiml_llvm::terminator(bb) == nullptr) { ctx.ir_gen->createBr(mergeBB); }

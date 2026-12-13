@@ -23,5 +23,7 @@ want member_not_in_enum.aiml  "no matching member"
 want too_few.aiml             "at least two"
 want enum_count_mismatch.aiml "exactly one"
 want visitor_incomplete.aiml  "no rule for union member"
+want cast_unguarded.aiml      "only allowed directly inside"
+want cast_wrong_guard.aiml    "only allowed directly inside"
 if [ "$fails" -ne 0 ]; then echo "union_static FAIL ($fails)"; exit 1; fi
 echo "union_static PASS"
