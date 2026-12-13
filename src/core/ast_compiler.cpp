@@ -4736,7 +4736,11 @@ void Compiler::registerTypes(Program* prog) {
             for (const auto& decl : prog->declarations) {
                 registerTypeDecl(decl.get());
             }
-            const size_t total = ctx.classes.size() + ctx.enums.size();
+            // spec/78: count unions too, so a union that defers until its
+            // type_enum / member models register is retried on the pass after
+            // its dependencies appear (otherwise a union registering would not
+            // register as "progress" and a needed extra pass could be skipped).
+            const size_t total = ctx.classes.size() + ctx.enums.size() + ctx.unions.size();
             if (total == prevTotal) { break; }
             prevTotal = total;
         }
@@ -6244,6 +6248,125 @@ void Compiler::registerTypeDecl(Node* node) {
          * visitTopLevel(CascadeDecl) — that path runs with a valid insertion
          * block (inside the program-init function).  Keeping the emit out
          * of registerTypeDecl avoids the "no active insert block" crash. */
+    } else if (const auto uni = dynamic_cast<UnionDecl*>(node); uni != nullptr) {
+        // spec/78 — register a tagged sum type and run its static checks.
+        const std::string unionName = ctx.qualify(uni->name);
+        static_cast<void>(ctx.validateIdentifier(uni->name, "union", uni->sourceNode));
+        if (ctx.unions.count(unionName) != 0) { return; }   // already registered (idempotent)
+
+        const std::string loc = ctx.fmtLoc(uni->sourceNode, uni->sourceLine, uni->sourceColumn);
+
+        // F78-2: a union MUST name its numeric discriminator enum.  This is a
+        // malformed declaration, not a missing dependency — report immediately.
+        if (uni->typeEnum.empty()) {
+            LOG_ERROR(loc + "union '" + unionName + "' has no `type_enum` — a union's "
+                      "discriminator enum is mandatory (spec/78 F78-2). Declare "
+                      "`type_enum: <Enum>` with one member per type.");
+            return;
+        }
+        // A union needs at least two member types to be a sum.
+        if (uni->types.size() < 2) {
+            LOG_ERROR(loc + "union '" + unionName + "' lists " +
+                      std::to_string(uni->types.size()) + " member type(s) — a union needs at "
+                      "least two (spec/78 §1).");
+            return;
+        }
+
+        // The discriminator enum must be registered to resolve the numeric tags.
+        // If it is not registered yet it may be a forward reference — defer to a
+        // later fixed-point pass (mirrors the model/inherits deferral above).
+        const std::string enumName = ctx.qualify(uni->typeEnum);
+        std::string enumKey = enumName;
+        auto eit = ctx.enums.find(enumName);
+        if (eit == ctx.enums.end()) { eit = ctx.enums.find(uni->typeEnum); enumKey = uni->typeEnum; }
+        if (eit == ctx.enums.end()) {
+            LOG_DEBUG("Deferring union '" + unionName + "': type_enum '" +
+                      uni->typeEnum + "' not yet registered");
+            return;
+        }
+
+        static const std::set<std::string> kScalarPrimitives = {
+            "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64",
+            "f32", "f64", "bool", "string"
+        };
+
+        // Classify each member type.  Defer the whole union only for a genuine
+        // forward reference to a model/class declared later; report scalar and
+        // non-model members (F78-8 / shape) right away.
+        auto resolveMember = [&](const std::string& t) -> std::string {
+            if (ctx.classes.count(t) != 0) { return t; }
+            const std::string q = ctx.qualify(t);
+            if (ctx.classes.count(q) != 0) { return q; }
+            return "";   // not (yet) a registered class/model
+        };
+        bool defer = false;
+        bool shapeError = false;
+        for (const auto& t : uni->types) {
+            if (kScalarPrimitives.count(t) != 0) {
+                // F78-8: scalar variants are forbidden for now.
+                LOG_ERROR(loc + "union '" + unionName + "': member '" + t + "' is a scalar — "
+                          "unions over scalar types are not supported yet (spec/78 F78-8). "
+                          "Only model / $ref variants are allowed.");
+                shapeError = true;
+                continue;
+            }
+            if (ctx.enums.count(t) != 0 || ctx.enums.count(ctx.qualify(t)) != 0 ||
+                ctx.cascades.count(t) != 0 || ctx.cascades.count(ctx.qualify(t)) != 0) {
+                LOG_ERROR(loc + "union '" + unionName + "': member '" + t + "' is not a model — "
+                          "union members must be model types (spec/78 §1).");
+                shapeError = true;
+                continue;
+            }
+            if (resolveMember(t).empty()) { defer = true; }   // forward ref to a model
+        }
+        if (defer && !shapeError) {
+            LOG_DEBUG("Deferring union '" + unionName + "': a member model is not yet registered");
+            return;
+        }
+
+        // Build the numeric type→tag table (F78-3) and check F78-1: exactly one
+        // enum member per type, each member type named in the enum.
+        CompilerContext::UnionInfo info;
+        info.name = unionName;
+        info.typeEnum = (ctx.enums.count(enumName) != 0) ? enumName : uni->typeEnum;
+        info.types = uni->types;
+        const std::map<std::string, int>& enumVals = eit->second;
+        for (const auto& t : uni->types) {
+            if (kScalarPrimitives.count(t) != 0) { continue; }   // already reported
+            auto vit = enumVals.find(t);
+            if (vit == enumVals.end()) {
+                LOG_ERROR(loc + "union '" + unionName + "': member type '" + t + "' has no matching "
+                          "member in type_enum '" + uni->typeEnum + "' — the discriminator must "
+                          "have exactly one member per type, named after it (spec/78 F78-1).");
+                shapeError = true;
+                continue;
+            }
+            info.byType[t] = vit->second;
+        }
+        // F78-1 the other way: no enum member without a corresponding type.
+        if (enumVals.size() != uni->types.size()) {
+            LOG_ERROR(loc + "union '" + unionName + "': type_enum '" + uni->typeEnum + "' has " +
+                      std::to_string(enumVals.size()) + " member(s) but the union lists " +
+                      std::to_string(uni->types.size()) + " type(s) — there must be exactly one "
+                      "enum member per type (spec/78 F78-1).");
+            shapeError = true;
+        }
+
+        // The type_enum is the union's discriminator: its members ARE used (as
+        // the numeric tags), so count them as referenced — otherwise a union
+        // whose variants are not yet otherwise named would trip the
+        // unused-enumerator warning (spec/49 §18.2a), as `wire:` does.
+        {
+            auto& useSet = ctx.enumUsedMembers[enumKey];
+            for (const auto& kv : eit->second) { useSet.insert(kv.first); }
+        }
+
+        info.sourceYaml = aiml::dumpPreservingQuotes(uni->sourceNode);
+        ctx.unions[unionName] = std::move(info);
+        ctx.unionSources[unionName] = aiml::dumpPreservingQuotes(uni->sourceNode);
+        LOG_DEBUG("AST Registered Union: " + unionName + " (" +
+                  std::to_string(uni->types.size()) + " types, type_enum " + uni->typeEnum +
+                  (shapeError ? ", WITH shape errors)" : ")"));
     } else if (const auto al = dynamic_cast<AliasDecl*>(node); al != nullptr) {
         static_cast<void>(ctx.validateIdentifier(al->name, "alias", al->sourceNode));
         CompilerContext::AliasInfo info;
@@ -7020,6 +7143,11 @@ void Compiler::visitTopLevel(Node* node) {
             {nameStr, nodesStr, opcStr}));
         LOG_INFO("visitTopLevel: emitted cascade register for '" + casName + "' (" +
                  std::to_string(info.nodes.size()) + " nodes)");
+    } else if ((dynamic_cast<UnionDecl*>(node)) != nullptr) {
+        // spec/78: a union is a type declaration — it is registered and
+        // statically checked in registerTypeDecl.  No program-init codegen of
+        // its own; the per-use machinery (box construction, tag dispatch, drop)
+        // is emitted at the construction / access / scope-exit sites.
     } else if ((dynamic_cast<CascadeClassDecl*>(node)) != nullptr) {
         // Function-cascade pool (spec/57).  M1a: no codegen yet — the pool is
         // registered in registerTypeDecl and validated in checkCascadeClasses;

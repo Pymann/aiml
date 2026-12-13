@@ -1,0 +1,35 @@
+# SPEC: 78_union,61_memory_management
+# static-check: off
+# spec/78 §1 + spec/61 §7: a ptr<Shape> union owns its boxed variant. Dropping it — at scope exit,
+# on rebind, or at the end of a moved-out owner (make's return) — must tag-dispatch the free and,
+# by the composition rule, recursively release the active variant's own heap (the Square's string).
+# Zero leaks required. (Circle uses i32 to avoid the unrelated f64 field read-back issue; the
+# Square variant owns a heap string, which is what exercises the recursive release.)
+
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, i32]] }
+- model: { name: Square, fields: [[label, string]] }     # a variant that itself owns heap
+
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+
+- def:
+    name: make
+    args: [[which, i32]]
+    return: ptr<Shape>
+    body:
+      - if: { condition: { eq: [which, 0] }, then: [ { return: { new: Circle, rad: 1 } } ] }
+      - return: { new: Square, label: "boxed-string-owns-heap" }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [counter, i32, 0]
+      - while:
+          condition: { lt: [counter, 40] }
+          body:
+            - decl: [first, ptr<Shape>, { new: Circle, rad: 2 }]        # dropped at scope end
+            - set: [first, { new: Square, label: "rebound" }]           # rebind: drop the old Circle box
+            - decl: [moved, ptr<Shape>, { call: [make, { "%": [counter, 2] }] }]  # moved out of make
+            - set: [counter, { +: [counter, 1] }]
+      - return: 0

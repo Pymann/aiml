@@ -1,0 +1,5 @@
+# Requires: driver
+# F78-2: a union without a type_enum is a static error.
+- model: { name: A, fields: [[x, i32]] }
+- model: { name: B, fields: [[y, i32]] }
+- union: { name: U, types: [A, B] }

@@ -1,0 +1,5 @@
+# Requires: driver
+# A union needs at least two member types (spec/78 §1).
+- enum:  { name: K, values: [ {A: 1} ] }
+- model: { name: A, fields: [[x, i32]] }
+- union: { name: U, type_enum: K, types: [A] }

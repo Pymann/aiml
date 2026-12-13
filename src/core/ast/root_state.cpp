@@ -9,6 +9,7 @@
 #include "model_builder.h"
 #include "interface_builder.h"
 #include "enum_builder.h"
+#include "union_builder.h"
 #include "cascade_builder.h"
 #include "cascade_class_builder.h"
 #include "classgroup_builder.h"
@@ -96,6 +97,10 @@ bool RootState::OnScalar(const std::string& value, const std::string& tag) {
         }
         else if (currentKey == "enum") {
              builder->pushState(std::make_unique<EnumBuilder>(builder));
+             return true;
+        }
+        else if (currentKey == "union") {   // spec/78: tagged sum type
+             builder->pushState(std::make_unique<UnionBuilder>(builder));
              return true;
         }
         else if (currentKey == "cascade") {

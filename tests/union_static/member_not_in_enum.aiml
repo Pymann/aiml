@@ -1,0 +1,6 @@
+# Requires: driver
+# F78-1: every member type must be named in the type_enum (C is not).
+- enum:  { name: K, values: [ {A: 1}, {B: 2} ] }
+- model: { name: A, fields: [[x, i32]] }
+- model: { name: C, fields: [[z, i32]] }
+- union: { name: U, type_enum: K, types: [A, C] }

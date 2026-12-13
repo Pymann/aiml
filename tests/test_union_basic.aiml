@@ -1,0 +1,43 @@
+# SPEC: 78_union
+# Union core (spec/78 Slice 1b): construction into a ptr<Union> box with {new: T} (the compiler
+# tags the box from the static type), the numeric type_of / is queries, narrowed access via a cast
+# guarded by an is-check (spec/78 §4), and rebinding to the other variant with set.
+# Fields are i32 here on purpose: f64 model-field read-back is a separate, pre-existing issue
+# unrelated to unions; the union mechanics (tag / payload / cast / drop) are what this exercises.
+# Expected exit code: 0.
+
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, i32]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      # construct: {new: Circle} → box tagged ShapeKind.Circle
+      - decl: [shp, ptr<Shape>, { new: Circle, rad: 2 }]
+
+      # queries are numeric (type_of → a ShapeKind value; is → bool)
+      - if: { condition: { neq: [{ call: [shp.is, Circle] }, 1] }, then: [{ print: ["FAIL is Circle"] }, { return: 1 }] }
+      - if: { condition: { eq:  [{ call: [shp.is, Square] }, 1] }, then: [{ print: ["FAIL not Square"] }, { return: 1 }] }
+      - if: { condition: { neq: [{ call: [shp.type_of] }, ShapeKind.Circle] }, then: [{ print: ["FAIL type_of Circle"] }, { return: 1 }] }
+
+      # narrowed access: cast is allowed inside the matching is-guard (spec/78 1a); cir : ref<Circle>
+      - if:
+          condition: { call: [shp.is, Circle] }
+          then:
+            - decl: [cir, ref<Circle>, { cast: [shp, Circle] }]
+            - if: { condition: { neq: [cir.rad, 2] }, then: [{ print: ["FAIL rad"] }, { return: 1 }] }
+
+      # rebind to the other variant: drops the old box, new tag = ShapeKind.Square
+      - set: [shp, { new: Square, side: 3 }]
+      - if: { condition: { neq: [{ call: [shp.type_of] }, ShapeKind.Square] }, then: [{ print: ["FAIL type_of Square"] }, { return: 1 }] }
+      - if:
+          condition: { call: [shp.is, Square] }
+          then:
+            - decl: [sqr, ref<Square>, { cast: [shp, Square] }]
+            - if: { condition: { neq: [sqr.side, 3] }, then: [{ print: ["FAIL side"] }, { return: 1 }] }
+
+      - print: ["union-basic-ok"]
+      - return: 0

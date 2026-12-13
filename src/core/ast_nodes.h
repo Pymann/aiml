@@ -507,6 +507,23 @@ public:
     std::string toString() const override { return "EnumDecl(" + name + ")"; }
 };
 
+/// A union (tagged sum type, spec/78).  A closed, named set of DATA types with a
+/// numeric discriminator enum.  A union value is always a pointer to a heap box
+/// { tag : <type_enum value>, payload : <active variant> } carrying the usual
+/// ownership flavour (spec/61).  The discriminator MUST be given (`type_enum`);
+/// declaring a union without it is a static error (F78-2).
+class UnionDecl : public Node {
+public:
+    int32_t level = -1;   // spec/65 F65-19: Typform traegt `level:`.  -1 = absent.
+    std::string name;                     // "Shape"
+    std::string typeEnum;                 // "ShapeKind" — the numeric discriminator (F78-1)
+    std::vector<std::string> types;       // member types, in declaration order (e.g. [Circle, Square])
+    // Block source position (spec/49 F49-100), captured by the builder so the
+    // whole-build static checks (F78-1/2/8) can name the union's line/column even
+    // after the YAML Mark is gone across a module fold.
+    std::string toString() const override { return "UnionDecl(" + name + ")"; }
+};
+
 /// A single field within a cascade node.  Field-type may reference another
 /// enum, cascade, model, primitive, or alias.
 struct CascadeField {
