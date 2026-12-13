@@ -217,6 +217,26 @@ extern "C" AimlUrl* aiml_url_parse(const char* raw) {
     return u;
 }
 
+// Frees an AimlUrl and all its heap fields (protocol/host/path/fragment, the query-param map,
+// and the optional credential).  Ownership: aiml_http_client_new / aiml_http_new_request TAKE the
+// url pointer, so aiml_http_client_free releases it through here — callers that parse a url and
+// hand it to a client must NOT free it themselves (single owner).  Null-safe.
+extern "C" void aiml_url_free(AimlUrl* u) {
+    if (u == nullptr) { return; }
+    aiml::rt::mem_release(u->protocol);
+    aiml::rt::mem_release(u->host);
+    aiml::rt::mem_release(u->path);
+    aiml::rt::mem_release(u->fragment);
+    aiml_http_map_free(u->get_param);
+    if (u->credential != nullptr) {
+        AimlUrlCredential* const c = static_cast<AimlUrlCredential*>(u->credential);
+        aiml::rt::mem_release(c->user);
+        aiml::rt::mem_release(c->pass);
+        aiml::rt::mem_release(c);
+    }
+    aiml::rt::mem_release(u);
+}
+
 extern "C" char* aiml_url_to_string(const AimlUrl* u) {
     if (u == nullptr) { return xstrdup(""); }
     std::string s;
@@ -1445,16 +1465,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
 static void free_request(AimlHttpRequest* req) {
     if (req != nullptr) {
         aiml::rt::mem_release(req->method); aiml::rt::mem_release(req->path); aiml::rt::mem_release(req->body);
-        if (req->url != nullptr) {
-            aiml::rt::mem_release(req->url->path); aiml::rt::mem_release(req->url->protocol); aiml::rt::mem_release(req->url->host);
-            aiml::rt::mem_release(req->url->fragment);
-            aiml_http_map_free(req->url->get_param);
-            if (req->url->credential != nullptr) {
-                AimlUrlCredential* const c = static_cast<AimlUrlCredential*>(req->url->credential);
-                aiml::rt::mem_release(c->user); aiml::rt::mem_release(c->pass); aiml::rt::mem_release(c);
-            }
-            aiml::rt::mem_release(req->url);
-        }
+        aiml_url_free(req->url);
         aiml_http_map_free(req->params);
         aiml_http_map_free(req->req_headers);
         aiml_http_map_free(req->cookies);
@@ -2970,6 +2981,7 @@ extern "C" void aiml_http_client_free(void* client) {
     if (client == nullptr) { return; }
     AimlHttpClient* const c = static_cast<AimlHttpClient*>(client);
     aiml_http_map_free(c->headers);
+    aiml_url_free(c->url);   // client_new took ownership of the parsed url (spec/32_2)
     aiml::rt::mem_release(c->body);
     aiml::rt::mem_release(c->method);
     aiml::rt::mem_release(c->body_file);

@@ -115,6 +115,7 @@ typedef struct AimlFsOptions {
  * url API
  * ════════════════════════════════════════════════════════════ */
 AimlUrl*  aiml_url_parse(const char* raw);
+void      aiml_url_free(AimlUrl* u);   /* frees a parsed url + all heap fields (spec/32_2) */
 char*     aiml_url_to_string(const AimlUrl* u);
 int8_t    aiml_url_is_https(const AimlUrl* u);
 /* member reads — return pointers directly (no copy) */

@@ -173,18 +173,13 @@ GREEN=(
   tests/_inline_model_red/50_share_semantics.aiml
   # spec/03a: a `let`-bound ptr<T> from { new: T } is scope-owned, dropped with NO free.
   tests/lifetime/114_let_new_box_no_leak.aiml
+  # spec/32_2: the non-blocking fetch CLIENT lifecycle (start/poll/result/header/free) is leak-free:
+  # client_free releases the parsed url, and fetch_result/fetch_header_of returns are owned temps.
+  tests/lifetime/178_fetch_scope_release.aiml
 )
 # RED: known open findings (documented) — run + report, but do NOT fail the gate yet.
 RED=(
   tests/_inline_model_red/p2_array_field_leak_RED.aiml
-  # spec/32_2: the non-blocking fetch test runs under valgrind here for coverage, but is not
-  # gating yet — the RESIDUAL leaks are PRE-EXISTING http-stack issues, not the fetch feature:
-  # (1) aiml_http_client_free never frees c->url (the parsed AimlUrl) — affects the blocking
-  #     aiml_fetch and http.get/post too; (2) the in-process mock server (http.server + request
-  #     handlers) leaks its own strings/maps. The fetch-client-specific leak (fetch_result /
-  #     fetch_header_of returning an untracked owned string) IS fixed. Move to GREEN once the
-  #     shared http url/server leaks are addressed.
-  tests/test_http_fetch_async.aiml
 )
 
 run_probe() {   # $1 = file ; prints "def/ind" ; returns valgrind rc
