@@ -98,7 +98,7 @@ char* hex(const uint8_t* bytes, size_t len) {
     char* const s = aiml_str_alloc(len * 2);
     char* ret_val = nullptr;
     if (s != nullptr) {
-        static const char hx[] = "0123456789abcdef";
+        static const char* const hx = "0123456789abcdef";
         for (size_t i = 0; i < len; ++i) { s[i*2] = hx[bytes[i] >> 4]; s[i*2+1] = hx[bytes[i] & 0xF]; }
         s[len * 2] = '\0';
         ret_val = s;

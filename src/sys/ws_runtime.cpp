@@ -396,7 +396,7 @@ static void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
 
 // out must be at least ceil(len/3)*4 + 1 bytes
 static void b64_encode(const uint8_t* in, size_t len, char* out) {
-    static const char B64T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static const char* const B64T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     size_t i = 0;
     size_t j = 0;
     for (; i + 2 < len; i += 3) {

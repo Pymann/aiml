@@ -5123,7 +5123,7 @@ void aiml_prefab_register_enum(const char* name, const char* labels_pipe,
     }
 }
 const char* aiml_prefab_enum_labels(const char* name) {
-    static const char kEmpty[] = "";
+    static const char* const kEmpty = "";
     const char* ret_val{};
     if (name == nullptr) {
         ret_val = kEmpty;
@@ -5158,7 +5158,7 @@ int32_t aiml_prefab_enum_value_at(const char* name, int32_t opt_idx) {
 }
 
 const char* aiml_prefab_cascade_options(const char* cascade_name) {
-    static const char kEmpty[] = "";
+    static const char* const kEmpty = "";
     const char* ret_val{};
     if (cascade_name == nullptr) {
         ret_val = kEmpty;
@@ -5229,7 +5229,7 @@ int32_t aiml_prefab_cascade_field_count(const char* cascade_name, int32_t node_i
     return ret_val;
 }
 const char* aiml_prefab_cascade_field_type(const char* cascade_name, int32_t node_id, int32_t field_idx) {
-    static const char kEmpty[] = "";
+    static const char* const kEmpty = "";
     const char* ret_val{};
     if (cascade_name == nullptr) {
         ret_val = kEmpty;
@@ -5254,7 +5254,7 @@ const char* aiml_prefab_cascade_field_type(const char* cascade_name, int32_t nod
     return ret_val;
 }
 const char* aiml_prefab_cascade_field_label(const char* cascade_name, int32_t node_id, int32_t field_idx) {
-    static const char kEmpty[] = "";
+    static const char* const kEmpty = "";
     const char* ret_val{};
     if (cascade_name == nullptr) {
         ret_val = kEmpty;

@@ -29,8 +29,8 @@ int32_t sextet(unsigned char c, bool url) {
 }
 
 std::string encode(const unsigned char* p, size_t n, bool url) {
-    static const char kStd[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    static const char kUrl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    static const char* const kStd = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static const char* const kUrl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     const char* const tbl = url ? kUrl : kStd;
     std::string out;
     out.reserve(((n + 2) / 3) * 4);

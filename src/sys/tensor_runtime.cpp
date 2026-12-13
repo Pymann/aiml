@@ -2671,7 +2671,7 @@ static char* aiml_tensor_digest_to_hex(const unsigned char* bytes, uint32_t len)
     char* const s = static_cast<char*>(aiml::rt::mem_alloc(static_cast<size_t>(len) * 2 + 1));
     char* ret_val = nullptr;
     if (s != nullptr) {
-        static const char hex[] = "0123456789abcdef";
+        static const char* const hex = "0123456789abcdef";
         for (uint32_t i = 0; i < len; ++i) {
             s[i * 2] = hex[bytes[i] >> 4];
             s[i * 2 + 1] = hex[bytes[i] & 0x0F];

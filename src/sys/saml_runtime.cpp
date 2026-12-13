@@ -298,7 +298,7 @@ std::string b64_encode(const unsigned char* p, size_t n) {
 }
 
 std::string url_encode(const std::string& s) {
-    static const char hex[] = "0123456789ABCDEF";
+    static const char* const hex = "0123456789ABCDEF";
     std::string out;
     for (unsigned char c : s) {
         if (aiml::ascii_isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') { out += static_cast<char>(c); }
@@ -328,7 +328,7 @@ std::string random_id() {
         std::random_device rd;
         for (auto& b : raw) { b = static_cast<unsigned char>(rd() & 0xFFU); }
     }
-    static const char hex[] = "0123456789abcdef";
+    static const char* const hex = "0123456789abcdef";
     std::string id = "_";
     for (unsigned char b : raw) { id += hex[b >> 4]; id += hex[b & 15]; }
     return id;
