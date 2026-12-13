@@ -149,6 +149,7 @@ GREEN=(
   tests/lifetime/162_ptr_param_move.aiml
   tests/lifetime/163_yaml_doc_scope_release.aiml
   tests/lifetime/176_json_doc_scope_release.aiml
+  tests/lifetime/177_union_scope_release.aiml
   tests/lifetime/164_forward_signature_ownership.aiml
   tests/lifetime/171_kv_ref_set_self_write.aiml
   tests/lifetime/172_process_drop.aiml

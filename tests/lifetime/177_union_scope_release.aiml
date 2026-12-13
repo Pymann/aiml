@@ -1,0 +1,33 @@
+# SPEC: 78_union,61_memory_management
+# static-check: off
+# TDD contract (spec/78 §1): a ptr<Shape> union owns its boxed variant. Dropping it — at scope
+# exit, on rebind, or at the end of a moved-out owner — must tag-dispatch the free and, by the
+# composition rule (spec/61 §7), recursively release the active variant's own heap (here the
+# Square's string). Zero leaks required; added to the valgrind leak gate when unions land.
+
+- enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
+- model: { name: Circle, fields: [[rad, f64]] }
+- model: { name: Square, fields: [[label, string]] }     # a variant that itself owns heap
+- union: { name: Shape, type_enum: ShapeKind, types: [Circle, Square] }
+
+- def:
+    name: make
+    args: [[which, i32]]
+    return: ptr<Shape>
+    body:
+      - if: { condition: { eq: [which, 0] }, then: [ { return: { new: Circle, rad: 1.0 } } ] }
+      - return: { new: Square, label: "boxed-string-owns-heap" }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [counter, i32, 0]
+      - while:
+          condition: { lt: [counter, 40] }
+          body:
+            - decl: [first, ptr<Shape>, { new: Circle, rad: 2.0 }]   # dropped at scope end
+            - set: [first, { new: Square, label: "rebound" }]        # rebind: drop the old Circle box
+            - decl: [moved, ptr<Shape>, { call: [make, { %: [counter, 2] }] }]  # moved out of make
+            - set: [counter, { +: [counter, 1] }]
+      - return: 0
