@@ -292,7 +292,9 @@ bool evalCond(const YAML::Node& cond, const ConstTable& tab, CVal& out, std::str
             if (args.size() != 2) { err = "`" + op + "` takes two operands"; return false; }
             CVal a;
             CVal b;
-            if (!evalCond(args[0], tab, a, err) || !evalCond(args[1], tab, b, err)) { return false; }
+            bool evaluated = evalCond(args[0], tab, a, err);
+            if (evaluated) { evaluated = evalCond(args[1], tab, b, err); }
+            if (!evaluated) { return false; }
             bool comparable = true;
             const bool same = sameValue(a, b, comparable);
             if (!comparable) { err = std::string("`") + op + "` of " + kindName(a.kind) + " and " +
@@ -617,7 +619,9 @@ bool evalExpr(const Expr* e, const AstTable& tab, CVal& out) {
     if (auto* const bin = dynamic_cast<const BinaryExpr*>(e); bin != nullptr) {
         CVal a;
         CVal b;
-        if (!evalExpr(bin->lhs.get(), tab, a) || !evalExpr(bin->rhs.get(), tab, b)) { return false; }
+        bool evaluated = evalExpr(bin->lhs.get(), tab, a);
+        if (evaluated) { evaluated = evalExpr(bin->rhs.get(), tab, b); }
+        if (!evaluated) { return false; }
         const std::string& op = bin->op;
         if (op == "and" || op == "&&" || op == "or" || op == "||") {
             if (a.kind != Kind::Bool || b.kind != Kind::Bool) { return false; }

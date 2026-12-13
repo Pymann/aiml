@@ -510,9 +510,14 @@ static bool glVfxCall(const char* name) {
         || std::string(name) == "aiml_gl_draw_elements_instanced";
 }
 static bool glVfxArg(CompilerContext& ctx, const llvm::Value* value, char kind, const char* name) {
-    const bool ok = value != nullptr && ((kind == 'i' && value->getType()->isIntegerTy(32))
-        || (kind == 'p' && value->getType()->isPointerTy())
-        || (kind == 'b' && (value->getType()->isPointerTy() || value->getType() == ctx.getLLVMType("buffer"))));
+    bool ok = false;
+    if (value != nullptr) {
+        const llvm::Type* const ty = value->getType();
+        if (kind == 'i') { ok = ty->isIntegerTy(32); }
+        else if (kind == 'p') { ok = ty->isPointerTy(); }
+        else if (kind == 'b') { ok = ty->isPointerTy() ? true : (ty == ctx.getLLVMType("buffer")); }
+        else { ok = false; }
+    }
     if (!ok) LOG_ERROR(ctx.fmtLoc() + std::string(name) + ": invalid argument type (expected "
         + (kind == 'i' ? "i32" : kind == 'b' ? "buffer<u8>" : "gl_vao") + ")");
     return ok;
@@ -546,7 +551,10 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
         std::vector<llvm::Value*> vals{base};
         for (size_t i = 1; i < sig.size(); ++i) {
             IRValue* a = (call != nullptr && call->args.size() >= i) ? evalExpr(call->args[i - 1].get()) : nullptr;
-            if (glVfxCall(cName) && !glVfxArg(ctx, a != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)) : nullptr, sig[i], cName)) { return nullptr; }
+            const bool badArg = glVfxCall(cName)
+                ? !glVfxArg(ctx, a != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)) : nullptr, sig[i], cName)
+                : false;
+            if (badArg) { return nullptr; }
             vals.push_back(a != nullptr ? gl43Arg(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)), sig[i])
                              : gl43Default(ctx, sig[i]));
         }
@@ -632,7 +640,8 @@ static CompilerContext::MethodHandler gl43Method(const char* cName, std::string 
             auto* i32 = ctx.builder.getInt32Ty(); \
             llvm::Value* a = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) \
                                               : llvm::Constant::getNullValue(p); \
-            if (a != nullptr && a->getType() == ctx.getLLVMType("buffer")) { \
+            const bool isBuf = (a != nullptr) ? (a->getType() == ctx.getLLVMType("buffer")) : false; \
+            if (isBuf) { \
                 llvm::Value* dataP = ctx.builder.CreateExtractValue(a, {4}, "hash_buf_data"); \
                 llvm::Value* lenV  = ctx.builder.CreateExtractValue(a, {0}, "hash_buf_len"); \
                 llvm::Function* bf = ctx.module().getFunction("aiml_hash_hex_buf"); \
@@ -8210,8 +8219,10 @@ void registerBuiltins(CompilerContext& ctx) {
             auto rawOf = [&](int i) -> llvm::Value* {
                 return args.size() > static_cast<size_t>(i) ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])) : nullptr;
             };
-            bool wide = (rawOf(0) != nullptr && rawOf(0)->getType()->isDoubleTy()) ||
-                        (rawOf(1) != nullptr && rawOf(1)->getType()->isDoubleTy()) ||
+            const llvm::Value* const raw0 = rawOf(0);
+            const llvm::Value* const raw1 = rawOf(1);
+            bool wide = (raw0 != nullptr && raw0->getType()->isDoubleTy()) ||
+                        (raw1 != nullptr && raw1->getType()->isDoubleTy()) ||
                         (ctx.floatResultTy != nullptr && ctx.floatResultTy->isDoubleTy());   // spec/43_0 §7.1
             if (wide) {
                 llvm::Type* d = ctx.builder.getDoubleTy();
@@ -8243,8 +8254,10 @@ void registerBuiltins(CompilerContext& ctx) {
             auto rawOf = [&](int i) -> llvm::Value* {
                 return args.size() > static_cast<size_t>(i) ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])) : nullptr;
             };
-            bool wide = (rawOf(0) != nullptr && rawOf(0)->getType()->isDoubleTy()) ||
-                        (rawOf(1) != nullptr && rawOf(1)->getType()->isDoubleTy()) ||
+            const llvm::Value* const raw0 = rawOf(0);
+            const llvm::Value* const raw1 = rawOf(1);
+            bool wide = (raw0 != nullptr && raw0->getType()->isDoubleTy()) ||
+                        (raw1 != nullptr && raw1->getType()->isDoubleTy()) ||
                         (ctx.floatResultTy != nullptr && ctx.floatResultTy->isDoubleTy());   // spec/43_0 §7.1
             if (wide) {
                 llvm::Type* d = ctx.builder.getDoubleTy();
@@ -8276,8 +8289,10 @@ void registerBuiltins(CompilerContext& ctx) {
             auto rawOf = [&](int i) -> llvm::Value* {
                 return args.size() > static_cast<size_t>(i) ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i])) : nullptr;
             };
-            bool wide = (rawOf(0) != nullptr && rawOf(0)->getType()->isDoubleTy()) ||
-                        (rawOf(1) != nullptr && rawOf(1)->getType()->isDoubleTy()) ||
+            const llvm::Value* const raw0 = rawOf(0);
+            const llvm::Value* const raw1 = rawOf(1);
+            bool wide = (raw0 != nullptr && raw0->getType()->isDoubleTy()) ||
+                        (raw1 != nullptr && raw1->getType()->isDoubleTy()) ||
                         (ctx.floatResultTy != nullptr && ctx.floatResultTy->isDoubleTy());   // spec/43_0 §7.1
             if (wide) {
                 llvm::Type* d = ctx.builder.getDoubleTy();

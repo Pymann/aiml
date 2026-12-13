@@ -2720,7 +2720,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
         std::ifstream ef(exodusPath);
         if (ef.good()) {
             try {
-                YAML::Node ecfg = YAML::LoadFile(exodusPath);
+                const YAML::Node ecfg = YAML::LoadFile(exodusPath);
 
                 // Collect library_paths for fallback search
                 std::vector<std::string> libPaths;

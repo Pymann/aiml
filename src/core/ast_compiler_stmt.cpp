@@ -1655,7 +1655,8 @@ static bool modelIsMoveOnly(CompilerContext& ctx, const std::string& className,
         // A bare nested value-model field: recurse (a ptr<>/ref<>/shared<> wrapper is not a value
         // nesting — ptr is caught above, ref/shared are borrow/co-own, neither makes the parent
         // move-only through a value copy of this slot).
-        if (ctx.classes.count(t) != 0 && !ctx.classes[t].isBuiltin && modelIsMoveOnly(ctx, t, seen)) {
+        const bool nestedModel = ctx.classes.count(t) != 0 && !ctx.classes[t].isBuiltin;
+        if (nestedModel ? modelIsMoveOnly(ctx, t, seen) : false) {
             return true;
         }
     }
@@ -1742,8 +1743,8 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
     // and freed on drop/reassign (the test_model / db-reopen double-free class). Bind `ref<T>` to
     // borrow, or use `get_copy` for an independent owned copy (which already exists — §5.4). Scoped to
     // KNOWN borrow-returning receivers so a user method happening to be named `get` is not caught.
-    if (ctx.memV3 && decl->initialValue && decl->typeName.rfind("ptr<", 0) == 0
-        && rejectPtrBindOfBorrow(decl->initialValue.get(), decl->varName, decl->typeName, decl->sourceNode)) {
+    const bool ptrBind = ctx.memV3 && decl->initialValue && decl->typeName.rfind("ptr<", 0) == 0;
+    if (ptrBind ? rejectPtrBindOfBorrow(decl->initialValue.get(), decl->varName, decl->typeName, decl->sourceNode) : false) {
         return;
     }
 
@@ -3301,7 +3302,8 @@ static std::string scalarStoreMismatch(CompilerContext& ctx,
 // True if `derived` is `base` or transitively inherits from it (parentName chain).
 static bool modelIsAncestor(CompilerContext& ctx, std::string derived, const std::string& base) {
     int32_t guard = 0;
-    while (!derived.empty() && guard++ < 64) {
+    while (!derived.empty() && guard < 64) {
+        ++guard;
         if (derived == base) { return true; }
         auto it = ctx.classes.find(derived);
         if (it == ctx.classes.end()) { break; }
@@ -3551,8 +3553,8 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     if (ctx.memV3 && setStmt->value && setStmt->target.find('.') == std::string::npos
         && setStmt->target.find('<') == std::string::npos) {
         if (Symbol* const ts = resolveVariable(setStmt->target); ts != nullptr) {
-            if (ts->typeName.rfind("ptr<", 0) == 0 && ts->typeName.back() == '>'
-                && rejectPtrBindOfBorrow(setStmt->value.get(), setStmt->target, ts->typeName, setStmt->sourceNode)) {
+            const bool ptrTarget = ts->typeName.rfind("ptr<", 0) == 0 && ts->typeName.back() == '>';
+            if (ptrTarget ? rejectPtrBindOfBorrow(setStmt->value.get(), setStmt->target, ts->typeName, setStmt->sourceNode) : false) {
                 return;
             }
         }
@@ -3595,8 +3597,10 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             llvm::Value* const slot = rs->ir_alloca_inst != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rs->ir_alloca_inst))
                                                    : static_cast<llvm::Value*>(rs->alloca_inst);
             IRValue* const v = visitExpression(setStmt->value.get());
-            if (v != nullptr && emitResourceStore(rs->typeName, setStmt->value.get(),
-                                       static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v)), slot)) {
+            const bool stored = (v != nullptr)
+                ? emitResourceStore(rs->typeName, setStmt->value.get(), static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v)), slot)
+                : false;
+            if (stored) {
                 return;
             }
         }
@@ -4033,7 +4037,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     // consumeStringTemp clears it — a managed set MOVES an owned temp (assign_move) and COPIES a
     // borrow (assign_copy = dup).
     const bool rhsWasOwnedStringTemp = (val != nullptr)
-        && inStringTempStack(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val)));
+        ? inStringTempStack(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val))) : false;
     // spec/61: a string temp assigned into a target is moved (target owns the char*) →
     // remove it from the statement-temp decref list (idempotent for non-temp values).
     if (val != nullptr) { consumeStringTemp(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val))); }
@@ -4602,10 +4606,12 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                         return;
                     }
                 }
-                if (ctx.memV3 && ctx.lifetimeDropsEnabled
-                    && emitResourceStore(finalTypeName, setStmt->value.get(),
-                                         static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val)),
-                                         static_cast<llvm::Value*>(ctx.ir_gen->unwrap(targetGep)))) {
+                const bool stored = (ctx.memV3 && ctx.lifetimeDropsEnabled)
+                    ? emitResourceStore(finalTypeName, setStmt->value.get(),
+                                        static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val)),
+                                        static_cast<llvm::Value*>(ctx.ir_gen->unwrap(targetGep)))
+                    : false;
+                if (stored) {
                     return;
                 }
                 // AIML v2 P5b: store into a refcount-MODEL field (`set:[parent.model_field, m]`). The
@@ -5705,7 +5711,7 @@ void Compiler::visitRetStmt(RetStmt* retStmt) {
         ctx.floatResultTy = savedRetResTy;
         // An owned statement temp (e.g. a string `at` that already retained the element) is moved
         // out as-is — dup'ing it again would orphan that reference.
-        const bool retWasOwnedTemp = val != nullptr && inStringTempStack(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val)));
+        const bool retWasOwnedTemp = (val != nullptr) ? inStringTempStack(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val))) : false;
         // spec/61: a returned string temp is moved to the caller → not a statement temp.
         if (val != nullptr) { consumeStringTemp(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val))); }
         // spec/61 §4/§8 (producer materialization): dup a BORROWED string returned by a `producer`
@@ -6992,7 +6998,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
 
     // Evaluate the value to store
     IRValue* const valIR = visitExpression(idx->value.get());
-    const bool idxValOwnedTemp = valIR != nullptr && inStringTempStack(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(valIR)));
+    const bool idxValOwnedTemp = (valIR != nullptr) ? inStringTempStack(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(valIR))) : false;
     if (valIR != nullptr) { consumeStringTemp(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(valIR))); } // spec/61: moved into element
     if (valIR == nullptr) { return; }
     llvm::Value* storeVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(valIR));
@@ -7433,8 +7439,8 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
             bool freshModelSrc = false;
             if (modelElem) { if (auto* const fc = dynamic_cast<CallExpr*>(idx->value.get()); fc != nullptr) {
                 const std::string& fn = fc->functionName;
-                freshModelSrc = fn == "sys.clone" || fn == "sys.copy" || fn == "sys.deserialize"
-                    || !ownedModelCallType(fc).empty();
+                const bool copyCall = fn == "sys.clone" || fn == "sys.copy" || fn == "sys.deserialize";
+                freshModelSrc = copyCall ? true : !ownedModelCallType(fc).empty();
             } }
             if (modelElem && freshModelSrc) {
                 llvm::Value* srcAddr = storeVal;

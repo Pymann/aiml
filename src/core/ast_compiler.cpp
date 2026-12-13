@@ -3883,7 +3883,9 @@ void Compiler::checkClassGroups(Program* prog) {
     collectMethods = [&](const std::string& cn0, std::set<std::string>& out,
                          std::set<std::string>& seen) {
         std::string cn = ctx.classes.count(cn0) != 0 ? cn0 : ctx.qualify(cn0);
-        if (ctx.classes.count(cn) == 0 || !seen.insert(cn).second) { return; }
+        // An unknown class, or one already visited, adds nothing.
+        const bool fresh = (ctx.classes.count(cn) != 0) ? seen.insert(cn).second : false;
+        if (!fresh) { return; }
         for (const auto& mn : ctx.classes[cn].methodNames) {
             out.insert(mn);
             auto dot = mn.rfind('.');            // also the unqualified form
@@ -3943,7 +3945,7 @@ void Compiler::checkClassGroups(Program* prog) {
             if (p.first.empty())
                 LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name +
                           "': a `requires` port is missing its name.");
-            else if (instNames.count(p.first) != 0 || !portNames.insert(p.first).second)
+            else if ((instNames.count(p.first) != 0) ? true : !portNames.insert(p.first).second)
                 LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': port '" + p.first +
                           "' clashes with an instance/subgroup/port of the same name.");
             else { /* no other case */ }
@@ -3999,7 +4001,7 @@ void Compiler::checkClassGroups(Program* prog) {
                                   "' binds port '" + b.first + "' (needs '" + portClass + "') to '" +
                                   b.second + "' of incompatible class '" + bc + "'.");
                     else { /* no other case */ }
-                    if (portExists && !bound.insert(b.first).second)
+                    if (portExists ? !bound.insert(b.first).second : false)
                         LOG_ERROR(ctx.fmtLoc(g->sourceNode, g->sourceLine, g->sourceColumn) + "classgroup '" + g->name + "': subgroup '" + sg.first +
                                   "' binds port '" + b.first + "' more than once.");
                 }
@@ -4302,7 +4304,8 @@ void Compiler::synthesizeClassGroups(Program* prog) {
                 cont->interfaces.push_back(gq);
                 const auto& ii = ctx.interfaces[gq];
                 for (const auto& m : ii.methods) {
-                    if (m.name.rfind("__gi_", 0) != 0 || !madeAccessor.insert(m.name).second) { continue; }
+                    const bool newAccessor = (m.name.rfind("__gi_", 0) == 0) ? madeAccessor.insert(m.name).second : false;
+                    if (!newAccessor) { continue; }
                     std::string exp = m.name.substr(5);
                     std::string ifaceQ = m.returnType.substr(4, m.returnType.size() - 5);
                     if (baseOf.count(exp) == 0) { continue; }      // GI-7, reported
