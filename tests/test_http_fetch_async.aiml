@@ -1,0 +1,120 @@
+# SPEC: 32_2_network_http_s
+# http.fetch_start / fetch_poll / fetch_status_of / fetch_result / fetch_header_of /
+# fetch_free (spec/32_2 F32-2-67…F32-2-73), natively, against a server in the
+# same process that answers after 300 ms: the caller keeps running while the
+# request is open; status, body and a response header arrive; no answer is
+# status 0; a freed job is unknown.
+#
+# Expected exit code: 0
+
+# Echoes "<method>|<x-probe header>|<body>" after 300 ms, with a 429 and Retry-After.
+- def:
+    name: handle_slow
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - call: [time.sleep_ms, 300]
+      - decl: [probe, string, { call: [req.header, "x-probe"] }]
+      - if: { condition: { eq: [probe, null] }, then: [{ set: [probe, "-"] }] }
+      - decl: [payload, string, req.body]
+      - if: { condition: { eq: [payload, null] }, then: [{ set: [payload, ""] }] }
+      - call: [resp.headers.set, "Retry-After", "7"]
+      - set: [resp.status, 429]
+      - set: [resp.body, "${req.method}|${probe}|${payload}"]
+      - call: [resp.send]
+
+- class:
+    name: AsyncCheck
+    members:
+      - [fails, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: same
+          args: [[label, string], [got, string], [want, string]]
+          body:
+            - if:
+                condition: { neq: [got, want] }
+                then:
+                  - print: ["FAIL ${label}: got '${got}' want '${want}'"]
+                  - set: [<.fails, { +: [<.fails, 1] }]
+
+      - def:
+          name: number
+          args: [[label, string], [got, i32], [want, i32]]
+          body:
+            - if:
+                condition: { neq: [got, want] }
+                then:
+                  - print: ["FAIL ${label}: got ${got} want ${want}"]
+                  - set: [<.fails, { +: [<.fails, 1] }]
+
+      # Polls every 10 ms until the job is done (at most 5 s); returns the polls.
+      - def:
+          name: wait
+          args: [[job, i32]]
+          return: i32
+          body:
+            - decl: [polls, i32, 0]
+            - while:
+                condition: { and: [{ eq: [{ call: [http.fetch_poll, job] }, 0] }, { lt: [polls, 500] }] }
+                body:
+                  - call: [time.sleep_ms, 10]
+                  - set: [polls, { +: [polls, 1] }]
+            - return: polls
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<AsyncCheck>, { new: AsyncCheck }]
+      - decl: [srv, http_server_handle]
+      - set: [srv, { call: [http.server, "127.0.0.1", 23221] }]
+      - call: [srv.route, "*", "/slow", handle_slow]
+      - decl: [thr, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 300]
+
+      # F32-2-67/68: returns at once, the caller keeps polling while the server waits
+      - decl: [job, i32, { call: [http.fetch_start, "post", "http://127.0.0.1:23221/slow", "X-Probe: one", "{\"a\":1}"] }]
+      - if:
+          condition: { le: [job, 0] }
+          then:
+            - print: ["FAIL fetch_start returned ${job}"]
+            - return: [1]
+      - call: [check.number, "running: poll", { call: [http.fetch_poll, job] }, 0]
+      - call: [check.number, "running: status", { call: [http.fetch_status_of, job] }, 0]
+      - call: [check.same, "running: body", { call: [http.fetch_result, job] }, ""]
+      - decl: [polls, i32, { call: [check.wait, job] }]
+      - if:
+          condition: { lt: [polls, 10] }
+          then:
+            - print: ["FAIL only ${polls} polls during a 300 ms request -- fetch_start blocked"]
+            - set: [check.fails, { +: [check.fails, 1] }]
+
+      # F32-2-69/70: status, body and a header, read twice
+      - call: [check.number, "done: poll", { call: [http.fetch_poll, job] }, 1]
+      - call: [check.number, "done: status", { call: [http.fetch_status_of, job] }, 429]
+      - call: [check.same, "done: body", { call: [http.fetch_result, job] }, "POST|one|{\"a\":1}"]
+      - call: [check.same, "done: body again", { call: [http.fetch_result, job] }, "POST|one|{\"a\":1}"]
+      - call: [check.same, "header any case", { call: [http.fetch_header_of, job, "RETRY-after"] }, "7"]
+      - call: [check.same, "missing header", { call: [http.fetch_header_of, job, "x-nope"] }, ""]
+
+      # F32-2-73: fetch_status() stays untouched
+      - call: [check.number, "fetch_status untouched", { call: [http.fetch_status] }, 0]
+
+      # F32-2-71: freed → unknown
+      - call: [http.fetch_free, job]
+      - call: [check.number, "freed: poll", { call: [http.fetch_poll, job] }, -1]
+
+      # F32-2-67: empty URL → 0; F32-2-68: no answer → done with status 0
+      - call: [check.number, "empty url", { call: [http.fetch_start, "GET", "", "", ""] }, 0]
+      - call: [srv.stop]
+      - call: [time.sleep_ms, 200]
+      - decl: [lost, i32, { call: [http.fetch_start, "GET", "http://127.0.0.1:23222/slow", "", ""] }]
+      - call: [check.wait, lost]
+      - call: [check.number, "no answer: poll", { call: [http.fetch_poll, lost] }, 1]
+      - call: [check.number, "no answer: status", { call: [http.fetch_status_of, lost] }, 0]
+      - call: [check.same, "no answer: body", { call: [http.fetch_result, lost] }, ""]
+      - call: [http.fetch_free, lost]
+
+      - if: { condition: { gt: [check.fails, 0] }, then: [{ return: [1] }] }
+      - print: ["PASS http_fetch_async: non-blocking start, poll, status, body, header, free, no answer"]
+      - return: [0]

@@ -201,6 +201,55 @@ then gives the status of the last `http.fetch` on this thread.
       - decl: [session, ptr<Session>, { call: [sys.deserialize, answer, "Session"] }]
 ```
 
+**Non-blocking fetch: `http.fetch_start` and its readers** (added 2026-12-13 for the
+the_unknown browser client).  `http.fetch` waits for the answer; in the browser it does
+so through Asyncify, and the frame that called it does not end until then: nothing is
+drawn, no input is read.  For a request that takes seconds (a language model, a large
+upload) the frame loop starts the request, keeps running and asks each frame whether
+the answer is there.
+
+| Call | Returns |
+| --- | --- |
+| `http.fetch_start(method, url, headers, body)` | `i32` job number (`> 0`), `0` for an empty URL |
+| `http.fetch_poll(job)` | `0` running, `1` done, `-1` unknown job |
+| `http.fetch_status_of(job)` | HTTP status, `0` while running or when there was no answer |
+| `http.fetch_result(job)` | body as text, `""` while running |
+| `http.fetch_header_of(job, name)` | a response header, `""` when absent |
+| `http.fetch_free(job)` | — forgets the job |
+
+- **F32-2-67** `method`, `headers` and `body` mean what they mean for `http.fetch`
+  (F32-2-60…F32-2-62, F32-2-65).  `fetch_start` returns at once, before any byte is
+  sent.
+- **F32-2-68** `fetch_poll` turns `1` exactly once the request has ended, with an
+  answer or without one (connection refused, DNS, TLS, CORS: status `0`, body `""`).
+  It never blocks.
+- **F32-2-69** `fetch_status_of`, `fetch_result` and `fetch_header_of` read the
+  finished job as often as needed; before `fetch_poll` is `1` they give `0` / `""`.
+- **F32-2-70** `fetch_header_of` matches the name case-insensitively.  In the browser a
+  cross-origin response shows only the CORS-safelisted headers and those the server
+  lists in `Access-Control-Expose-Headers`.
+- **F32-2-71** `fetch_free` releases the job; afterwards `fetch_poll` is `-1`.  A job
+  that is still running when it is freed finishes in the background and its answer is
+  dropped.  Jobs are never freed implicitly.
+- **F32-2-72** Browser (wasm32): `window.fetch(...).then(...)` without Asyncify,
+  `credentials: "omit"`; the answer waits in a JavaScript table until `fetch_free`.
+  The promise settles while the frame loop yields to the browser.  Native: one detached
+  thread per job with the `http_client` of this chapter; the answer waits in a locked
+  table.  Job numbers are process-wide; any thread may poll any job.
+- **F32-2-73** `http.fetch_status()` is not touched by these calls.
+
+```aiml
+- decl: [job, i32, { call: [http.fetch_start, "POST", api_url, header_lines, request_json] }]
+# ... every frame:
+- if:
+    condition: { eq: [{ call: [http.fetch_poll, job] }, 1] }
+    then:
+      - decl: [code, i32, { call: [http.fetch_status_of, job] }]
+      - decl: [text, string, { call: [http.fetch_result, job] }]
+      - decl: [wait_s, string, { call: [http.fetch_header_of, job, "retry-after"] }]
+      - call: [http.fetch_free, job]
+```
+
 > **HTTPS client verification (strict by default):** `http.get` / `http.fetch_text`
 > over `https://` verify the server certificate — chain against the system CA store
 > plus hostname match — so a self-signed, expired, or name-mismatched cert makes the

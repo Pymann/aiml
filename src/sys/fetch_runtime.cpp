@@ -12,6 +12,13 @@
 // (spec/32_2 F32-2-60…F32-2-65): the general form for a browser client of a
 // REST API — any method, "Name: value" header lines, a text body; the body
 // comes back whatever the status, the status from fetch_status().
+
+// http.fetch_start / fetch_poll / fetch_status_of / fetch_result / fetch_header_of /
+// fetch_free (spec/32_2 F32-2-67…F32-2-73): the same request without blocking the
+// caller.  fetch_start returns a job number at once; the frame loop polls it.
+//   - WASM: window.fetch(...).then(...) via EM_JS -- no Asyncify, the frame goes on;
+//     the result waits in a JS table until fetch_free.
+//   - Native: one detached thread per job; the result waits in a locked table.
 #include "fetch_runtime.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
@@ -138,6 +145,94 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
     return out;
 }
 
+// ── non-blocking fetch, browser: fetch().then() fills a JS table ───────────
+// No Asyncify: fetch_start returns at once, the promise settles while the frame
+// loop yields.  Module.aimlFetchJobs[id] = {done, status, body, headers}.
+EM_JS(int32_t, js_fetch_start, (int32_t id, const char* method, const char* url, const char* headers, const char* body), {
+    const jobs = Module.aimlFetchJobs || (Module.aimlFetchJobs = {});
+    const job = { done: 0, status: 0, body: "", headers: null };
+    jobs[id] = job;
+    try {
+        const m = UTF8ToString(method);
+        const h = new Headers();
+        for (const line of UTF8ToString(headers).split("\n")) {
+            const c = line.indexOf(":");
+            if (c <= 0) continue;
+            const name = line.slice(0, c).trim();
+            if (name) h.append(name, line.slice(c + 1).trim());
+        }
+        const init = { method: m, headers: h, credentials: "omit" };
+        const b = UTF8ToString(body);
+        if (b.length > 0 && m !== "GET" && m !== "HEAD") init.body = b;
+        fetch(UTF8ToString(url), init)
+            .then(async (resp) => {
+                job.status = resp.status;
+                job.headers = resp.headers;
+                job.body = await resp.text();
+                job.done = 1;
+            })
+            .catch(() => { job.done = 1; });
+    } catch (e) {
+        job.done = 1;
+    }
+    return id;
+});
+
+EM_JS(int32_t, js_fetch_poll, (int32_t id), {
+    const job = (Module.aimlFetchJobs || {})[id];
+    return job ? job.done : -1;
+});
+
+EM_JS(int32_t, js_fetch_status_of, (int32_t id), {
+    const job = (Module.aimlFetchJobs || {})[id];
+    return job ? job.status : 0;
+});
+
+// Returns a _malloc'd string (caller frees); `name` "" = the body.
+EM_JS(char*, js_fetch_text_of, (int32_t id, const char* name), {
+    const job = (Module.aimlFetchJobs || {})[id];
+    let text = "";
+    if (job) {
+        const n = UTF8ToString(name);
+        if (n.length === 0) text = job.body;
+        else if (job.headers) text = job.headers.get(n) || "";
+    }
+    const len = lengthBytesUTF8(text) + 1;
+    const ptr = _malloc(len);
+    stringToUTF8(text, ptr, len);
+    return ptr;
+});
+
+EM_JS(void, js_fetch_free, (int32_t id), {
+    if (Module.aimlFetchJobs) delete Module.aimlFetchJobs[id];
+});
+
+namespace {
+int32_t g_next_job = 1;
+char* fetch_take(char* raw) {
+    if (raw == nullptr) { return aiml_str_dup(""); }
+    char* out = aiml_str_dup(raw);
+    aiml::rt::mem_release(raw);
+    return out;
+}
+}  // namespace
+
+extern "C" int32_t aiml_fetch_start(const char* method, const char* url, const char* headers, const char* body) {
+    if (url == nullptr || *url == 0) { return 0; }
+    const int32_t id = g_next_job++;
+    std::string m = fetch_upper(method);
+    return js_fetch_start(id, m.c_str(), url, headers != nullptr ? headers : "", body != nullptr ? body : "");
+}
+
+extern "C" int32_t aiml_fetch_poll(int32_t id) { return js_fetch_poll(id); }
+extern "C" int32_t aiml_fetch_status_of(int32_t id) { return js_fetch_status_of(id); }
+extern "C" char* aiml_fetch_result(int32_t id) { return fetch_take(js_fetch_text_of(id, "")); }
+extern "C" char* aiml_fetch_header_of(int32_t id, const char* name) {
+    if (name == nullptr || *name == 0) { return aiml_str_dup(""); }
+    return fetch_take(js_fetch_text_of(id, name));
+}
+extern "C" void aiml_fetch_free(int32_t id) { js_fetch_free(id); }
+
 #else
 
 extern "C" char* aiml_fetch_text(const char* url) {
@@ -174,6 +269,109 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
     char* const out = aiml_str_dup(r->body != nullptr ? r->body : "");
     aiml_http_resp_free(resp);
     return out;
+}
+
+
+// ── non-blocking fetch, native: a detached thread per job ──────────────────
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+
+namespace {
+struct FetchJob {
+    std::mutex mu;
+    int32_t done = 0;                  // 1 once the thread has finished
+    int32_t status = 0;                // 0 = no answer
+    AimlHttpResponse* resp = nullptr;  // owned; freed with the job
+    ~FetchJob() { if (resp != nullptr) { aiml_http_resp_free(resp); } }
+};
+
+std::mutex g_jobs_mu;
+std::map<int32_t, std::shared_ptr<FetchJob>> g_jobs;
+int32_t g_next_job = 1;
+
+std::shared_ptr<FetchJob> fetch_job(int32_t id) {
+    std::lock_guard<std::mutex> lock(g_jobs_mu);
+    auto it = g_jobs.find(id);
+    return it == g_jobs.end() ? nullptr : it->second;
+}
+
+void fetch_run(std::shared_ptr<FetchJob> job, std::string method, std::string url,
+               std::string headers, std::string body) {
+    AimlHttpResponse* r = nullptr;
+    AimlUrl* const parsed = aiml_url_parse(url.c_str());
+    if (parsed != nullptr) {
+        void* const client = aiml_http_client_new(method.c_str(), parsed);
+        if (client != nullptr) {
+            AimlHttpMap* hmap = static_cast<AimlHttpMap*>(aiml_http_client_get_headers(client));
+            fetch_each_header(headers.c_str(), [&](const std::string& name, const std::string& value) {
+                if (hmap != nullptr) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
+            });
+            if (!body.empty()) { aiml_http_client_set_body(client, body.c_str()); }
+            r = static_cast<AimlHttpResponse*>(aiml_http_client_send(client));
+            aiml_http_client_free(client);
+        }
+    }
+    std::lock_guard<std::mutex> lock(job->mu);
+    job->resp = r;
+    job->status = r != nullptr ? r->status : 0;
+    job->done = 1;
+}
+}  // namespace
+
+extern "C" int32_t aiml_fetch_start(const char* method, const char* url, const char* headers, const char* body) {
+    if (url == nullptr || *url == 0) { return 0; }
+    auto job = std::make_shared<FetchJob>();
+    int32_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_jobs_mu);
+        id = g_next_job++;
+        g_jobs[id] = job;
+    }
+    std::thread(fetch_run, job, fetch_upper(method), std::string(url),
+                std::string(headers != nullptr ? headers : ""),
+                std::string(body != nullptr ? body : "")).detach();
+    return id;
+}
+
+extern "C" int32_t aiml_fetch_poll(int32_t id) {
+    auto job = fetch_job(id);
+    if (job == nullptr) { return -1; }
+    std::lock_guard<std::mutex> lock(job->mu);
+    return job->done;
+}
+
+extern "C" int32_t aiml_fetch_status_of(int32_t id) {
+    auto job = fetch_job(id);
+    if (job == nullptr) { return 0; }
+    std::lock_guard<std::mutex> lock(job->mu);
+    return job->status;
+}
+
+extern "C" char* aiml_fetch_result(int32_t id) {
+    auto job = fetch_job(id);
+    if (job == nullptr) { return aiml_str_dup(""); }
+    std::lock_guard<std::mutex> lock(job->mu);
+    if (job->resp == nullptr || job->resp->body == nullptr) { return aiml_str_dup(""); }
+    return aiml_str_dup(job->resp->body);
+}
+
+extern "C" char* aiml_fetch_header_of(int32_t id, const char* name) {
+    auto job = fetch_job(id);
+    if (job == nullptr || name == nullptr) { return aiml_str_dup(""); }
+    std::string key = name;
+    for (auto& ch : key) { ch = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(ch))); }
+    std::lock_guard<std::mutex> lock(job->mu);
+    if (job->resp == nullptr) { return aiml_str_dup(""); }
+    const char* const value = aiml_http_map_get(job->resp->headers, key.c_str());
+    return aiml_str_dup(value != nullptr ? value : "");
+}
+
+// Forgets the job.  A job still running finishes in its thread and is freed then.
+extern "C" void aiml_fetch_free(int32_t id) {
+    std::lock_guard<std::mutex> lock(g_jobs_mu);
+    g_jobs.erase(id);
 }
 
 #endif

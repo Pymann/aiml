@@ -1,0 +1,28 @@
+# SPEC: 32_2_network_http_s,61_memory_management
+# static-check: off
+# spec/32_2 + spec/61: the non-blocking fetch CLIENT lifecycle must not leak. Each iteration starts
+# a job against a refused port (no server needed), polls it to done, reads the (empty) result and a
+# header, then frees the job. Exercises fetch_run (url parse + client + failed send), the owned
+# string returns (fetch_result / fetch_header_of), and fetch_free. Zero leaks required.
+# (The parsed url is freed by aiml_http_client_free; the result strings are tracked owned temps.)
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [counter, i32, 0]
+      - while:
+          condition: { lt: [counter, 20] }
+          body:
+            - decl: [job, i32, { call: [http.fetch_start, "GET", "http://127.0.0.1:1/x", "", ""] }]
+            - decl: [polls, i32, 0]
+            - while:
+                condition: { and: [{ eq: [{ call: [http.fetch_poll, job] }, 0] }, { lt: [polls, 500] }] }
+                body:
+                  - call: [time.sleep_ms, 5]
+                  - set: [polls, { +: [polls, 1] }]
+            - decl: [bodytext, string, { call: [http.fetch_result, job] }]
+            - decl: [hdr, string, { call: [http.fetch_header_of, job, "x-none"] }]
+            - call: [http.fetch_free, job]
+            - set: [counter, { +: [counter, 1] }]
+      - return: 0

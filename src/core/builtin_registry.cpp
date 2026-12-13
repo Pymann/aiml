@@ -7070,6 +7070,73 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(), {}, false), llvm::Function::ExternalLinkage, "aiml_fetch_status", ctx.module()); }
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {}));
             };
+            // Non-blocking fetch (spec/32_2 F32-2-67…F32-2-73): fetch_start returns a job
+            // number at once; fetch_poll / fetch_status_of / fetch_result / fetch_header_of
+            // read it, fetch_free forgets it.  WASM: fetch().then() without Asyncify.
+            http.builtinFuncs["fetch_start"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_start");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt32Ty(), {i8p, i8p, i8p, i8p}, false), llvm::Function::ExternalLinkage, "aiml_fetch_start", ctx.module()); }
+                std::vector<llvm::Value*> call_args;
+                for (size_t i = 0; i < 4; ++i) {
+                    if (i < args.size()) { call_args.push_back(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[i]))); }
+                    else { call_args.push_back(ctx.builder.CreateGlobalString("")); }
+                }
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, call_args));
+            };
+            {
+                // The i32 → i32 readers share one shape.
+                struct JobReader { const char* name; const char* symbol; };
+                for (const JobReader& rd : {JobReader{"fetch_poll", "aiml_fetch_poll"},
+                                            JobReader{"fetch_status_of", "aiml_fetch_status_of"}}) {
+                    const std::string symbol = rd.symbol;
+                    http.builtinFuncs[rd.name] = [symbol](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                        llvm::Type* i32 = ctx.builder.getInt32Ty();
+                        llvm::Function* fn = ctx.module().getFunction(symbol);
+                        if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i32, {i32}, false), llvm::Function::ExternalLinkage, symbol, ctx.module()); }
+                        llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                                       : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                        return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {id}));
+                    };
+                }
+            }
+            http.builtinFuncs["fetch_result"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_result");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i32}, false), llvm::Function::ExternalLinkage, "aiml_fetch_result", ctx.module()); }
+                llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                               : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                // aiml_fetch_result returns a freshly aiml_str_dup'd string the caller owns — track it
+                // as an owned statement temp so the runtime releases it (else it leaks; cf. the http
+                // string builtins). spec/61 §4/§8.
+                llvm::Value* res = ctx.builder.CreateCall(fn, {id});
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, res); }
+                return ctx.ir_gen->wrap(res);
+            };
+            http.builtinFuncs["fetch_header_of"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_header_of");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i32, i8p}, false), llvm::Function::ExternalLinkage, "aiml_fetch_header_of", ctx.module()); }
+                llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                               : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                llvm::Value* name = args.size() < 2 ? static_cast<llvm::Value*>(ctx.builder.CreateGlobalString(""))
+                                                    : static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1]));
+                // Owning string return (aiml_str_dup) — track so the runtime releases it. spec/61 §4.
+                llvm::Value* hres = ctx.builder.CreateCall(fn, {id, name});
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, hres); }
+                return ctx.ir_gen->wrap(hres);
+            };
+            http.builtinFuncs["fetch_free"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
+                llvm::Type* i32 = ctx.builder.getInt32Ty();
+                llvm::Function* fn = ctx.module().getFunction("aiml_fetch_free");
+                if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getVoidTy(), {i32}, false), llvm::Function::ExternalLinkage, "aiml_fetch_free", ctx.module()); }
+                llvm::Value* id = args.empty() ? static_cast<llvm::Value*>(ctx.builder.getInt32(0))
+                                               : ctx.builder.CreateSExtOrTrunc(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])), i32);
+                ctx.builder.CreateCall(fn, {id});
+                return ctx.ir_gen->getInt32(0);
+            };
             // http.get(url) → http_response_handle
             http.builtinFuncs["get"] = [](CompilerContext& ctx, const std::vector<IRValue*>& args) -> IRValue* {
                 if (args.empty()) { return ctx.ir_gen->getInt32(0); }
@@ -7643,17 +7710,23 @@ void registerBuiltins(CompilerContext& ctx) {
             ci.builtinMethods["method"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_method");
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "aiml_http_req_method", ctx.module()); }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base});   // aiml_str_dup'd — owned temp (spec/61 §4)
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             ci.builtinMethods["path"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_path");
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "aiml_http_req_path", ctx.module()); }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base});   // owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             ci.builtinMethods["body"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_body");
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(ctx.builder.getInt8Ty()->getPointerTo(), {ctx.builder.getInt8Ty()->getPointerTo()}, false), llvm::Function::ExternalLinkage, "aiml_http_req_body", ctx.module()); }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base});   // owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             ci.builtinMethods["url"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
                 llvm::Function* fn = ctx.module().getFunction("aiml_http_req_url");
@@ -7692,7 +7765,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p, i8p}, false), llvm::Function::ExternalLinkage, "aiml_http_req_header", ctx.module()); }
                 llvm::Value* nameArg = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(i8p));
                 if (call != nullptr && !call->args.empty()) { IRValue* a = evalExpr(call->args[0].get()); if (a != nullptr) { nameArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); } }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base, nameArg}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base, nameArg});   // aiml_str_dup'd — owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             // req.cookie(name) — method with arg
             ci.builtinMethods["cookie"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
@@ -7701,7 +7776,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 if (fn == nullptr) { fn = llvm::Function::Create(llvm::FunctionType::get(i8p, {i8p, i8p}, false), llvm::Function::ExternalLinkage, "aiml_http_req_cookie", ctx.module()); }
                 llvm::Value* nameArg = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(i8p));
                 if (call != nullptr && !call->args.empty()) { IRValue* a = evalExpr(call->args[0].get()); if (a != nullptr) { nameArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a)); } }
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(fn, {base, nameArg}));
+                llvm::Value* r = ctx.builder.CreateCall(fn, {base, nameArg});   // aiml_str_dup'd — owned temp
+                if (ctx.lifetimeDropsEnabled && !ctx.stmtTempStack.empty()) { AIML::AST::aimlTrackStringTemp(ctx, r); }
+                return ctx.ir_gen->wrap(r);
             };
             // req.body_bytes — raw request body as buffer<u8> (binary-safe, spec/32_2)
             ci.builtinMethods["body_bytes"] = [](CompilerContext& ctx, llvm::Value* base, AIML::AST::CallExpr*, auto) -> IRValue* {
