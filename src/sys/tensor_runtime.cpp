@@ -56,6 +56,7 @@ enum class OpType : int32_t {
     OP_WEIGHTED_CROSS_ENTROPY,
     OP_ABS,
     OP_RESHAPE,
+    OP_TRANSPOSE,
     OP_COUNT  // sentinel — must be last
 };
 
@@ -578,64 +579,92 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
     return ret_val;
 }
 
+// Index map of a transpose that swaps dims d0 and d1: calls fn(src_flat, out_flat)
+// once per element.  Swapping two dims is its own inverse, so backward_transpose
+// walks the same map in the other direction (spec/50 §14.2).
+namespace {
+template <typename Fn>
+static void transpose_for_each(const int32_t* src_shape, int32_t ndim, int32_t d0, int32_t d1, Fn fn) {
+    if (ndim == 2 && d0 != d1) {
+        const int32_t rows = src_shape[0];
+        const int32_t cols = src_shape[1];
+        for (int32_t r = 0; r < rows; r++) {
+            for (int32_t c = 0; c < cols; c++) { fn(r * cols + c, c * rows + r); }
+        }
+    } else {
+        std::vector<int32_t> out_shape(src_shape, src_shape + ndim);
+        out_shape[d0] = src_shape[d1];
+        out_shape[d1] = src_shape[d0];
+        std::vector<int32_t> src_strides(ndim);
+        std::vector<int32_t> out_strides(ndim);
+        src_strides[ndim - 1] = 1;
+        out_strides[ndim - 1] = 1;
+        for (int32_t i = ndim - 2; i >= 0; i--) {
+            src_strides[i] = src_strides[i + 1] * src_shape[i + 1];
+            out_strides[i] = out_strides[i + 1] * out_shape[i + 1];
+        }
+        // Output dim i reads source dim perm[i]; with d0/d1 swapped the source
+        // stride of output dim i is src_strides[perm[i]].
+        std::vector<int32_t> perm(ndim);
+        for (int32_t i = 0; i < ndim; i++) { perm[i] = i; }
+        std::swap(perm[d0], perm[d1]);
+        const int32_t size = compute_size(src_shape, ndim);
+        std::vector<int32_t> idx(ndim);
+        for (int32_t flat = 0; flat < size; flat++) {
+            int32_t remaining = flat;
+            for (int32_t i = 0; i < ndim; i++) {
+                idx[i] = remaining / src_strides[i];
+                remaining %= src_strides[i];
+            }
+            int32_t out_flat = 0;
+            for (int32_t i = 0; i < ndim; i++) { out_flat += idx[perm[i]] * out_strides[i]; }
+            fn(flat, out_flat);
+        }
+    }
+}
+
+// Copy of src that stays on the autograd graph: identity backward (OP_RESHAPE
+// adds the output grad element-wise into src->grad).  Used where transpose has
+// nothing to permute, so the result is never cut off from the graph.
+static AimlTensor* tracked_copy(AimlTensor* src) {
+    auto* const out = alloc_tensor(src->shape, src->ndim, false);
+    out->is_param = 0;
+    aiml::rt::mem_copy(out->data, src->data, src->size * sizeof(float));
+    if (needs_grad(src)) {
+        out->requires_grad = 1;
+        record_node(OpType::OP_RESHAPE, out, src);
+    }
+    return out;
+}
+}  // namespace
+
 void* aiml_tensor_transpose(void* tv, int32_t d0, int32_t d1) {
+    TENSOR_NULL_CHECK(tv != nullptr, "tensor.transpose", "input", nullptr);
     auto* const src = static_cast<AimlTensor*>(tv);
     void* ret_val{};
-    if (src->ndim < 2) {
-        ret_val = aiml_tensor_clone(tv);
+    if (src->ndim >= 1 && (d0 < 0 || d0 >= src->ndim || d1 < 0 || d1 >= src->ndim)) {
+        aiml::rt::err_print("tensor.transpose: dims %d, %d out of range for ndim %d\n", d0, d1, src->ndim);
+        ret_val = tracked_copy(src);
+    } else if (src->ndim < 2 || d0 == d1) {
+        // Nothing to permute: same values, same shape, still on the graph.
+        ret_val = tracked_copy(src);
     } else {
-        if (d0 < 0 || d0 >= src->ndim || d1 < 0 || d1 >= src->ndim) {
-            ret_val = aiml_tensor_clone(tv);
-        } else {
-
-            // For 2D: simple transpose
-            auto* const out = alloc_tensor(src->shape, src->ndim, false);
-            out->is_param = 0;  // transpose output = ephemeral
-            // Swap shape dims
-            out->shape[d0] = src->shape[d1];
-            out->shape[d1] = src->shape[d0];
-
-            if (src->ndim == 2) {
-                const int32_t rows = src->shape[0];
-                const int32_t cols = src->shape[1];
-                for (int32_t r = 0; r < rows; r++) {
-                    for (int32_t c = 0; c < cols; c++) {
-                        out->data[c * rows + r] = src->data[r * cols + c];
-                    }
-                }
-            } else {
-                // General n-dim transpose: compute strides, permute
-                std::vector<int> src_strides(src->ndim);
-                std::vector<int> out_strides(src->ndim);
-                src_strides[src->ndim - 1] = 1;
-                out_strides[src->ndim - 1] = 1;
-                for (int32_t i = src->ndim - 2; i >= 0; i--) {
-                    src_strides[i] = src_strides[i + 1] * src->shape[i + 1];
-                    out_strides[i] = out_strides[i + 1] * out->shape[i + 1];
-                }
-                // Build permutation
-                std::vector<int> perm(src->ndim);
-                for (int32_t i = 0; i < src->ndim; i++) { perm[i] = i; }
-                std::swap(perm[d0], perm[d1]);
-
-                for (int32_t flat = 0; flat < src->size; flat++) {
-                    // Decompose flat index into src multi-index
-                    int32_t remaining = flat;
-                    std::vector<int> idx(src->ndim);
-                    for (int32_t i = 0; i < src->ndim; i++) {
-                        idx[i] = remaining / src_strides[i];
-                        remaining %= src_strides[i];
-                    }
-                    // Compute output flat index
-                    int32_t out_flat = 0;
-                    for (int32_t i = 0; i < src->ndim; i++) {
-                        out_flat += idx[perm[i]] * out_strides[i];
-                    }
-                    out->data[out_flat] = src->data[flat];
-                }
-            }
-            ret_val = out;
+        auto* const out = alloc_tensor(src->shape, src->ndim, false);
+        out->is_param = 0;  // transpose output = ephemeral
+        out->shape[d0] = src->shape[d1];
+        out->shape[d1] = src->shape[d0];
+        const float32_t* const sd = src->data;
+        float32_t* const od = out->data;
+        transpose_for_each(src->shape, src->ndim, d0, d1,
+                           [sd, od](int32_t s, int32_t o) { od[o] = sd[s]; });
+        // Autograd (spec/50 §14.2): without this node a weight that reaches the
+        // loss only through a transpose (tied output layer: logits = h @ embᵀ)
+        // never receives a gradient.
+        if (needs_grad(src)) {
+            out->requires_grad = 1;
+            record_node(OpType::OP_TRANSPOSE, out, src, nullptr, static_cast<float>(d1), d0);
         }
+        ret_val = out;
     }
     return ret_val;
 }
@@ -1583,10 +1612,10 @@ static void backward_sub(GradNode& n) {
     int32_t sz = n.output->size;
     if (n.inputs[0]->requires_grad != 0) { accum_grad(n.inputs[0], og, std::min(sz, n.inputs[0]->size)); }
     if (n.inputs[1]->requires_grad != 0) {
-        ensure_grad(n.inputs[1]);
-        for (int32_t i = 0; i < std::min(sz, n.inputs[1]->size); i++) {
-            n.inputs[1]->grad[i] -= og[i];
-        }
+        // b may be broadcast (b[i % b.size], as in the forward pass): sum-reduce.
+        auto* const b = n.inputs[1];
+        ensure_grad(b);
+        for (int32_t i = 0; i < sz; i++) { b->grad[i % b->size] -= og[i]; }
     }
 }
 
@@ -1602,9 +1631,10 @@ static void backward_mul(GradNode& n) {
         }
     }
     if (b->requires_grad != 0) {
+        // b may be broadcast (b[i % b.size], as in the forward pass): sum-reduce.
         ensure_grad(b);
-        for (int32_t i = 0; i < std::min(sz, b->size); i++) {
-            b->grad[i] += og[i] * a->data[i % a->size];
+        for (int32_t i = 0; i < sz; i++) {
+            b->grad[i % b->size] += og[i] * a->data[i % a->size];
         }
     }
 }
@@ -1643,38 +1673,43 @@ static void backward_reshape(GradNode& n) {
     }
 }
 
-static void backward_concat(GradNode& n) {
-    // Backward of concat: slice the output gradient back to inputs
-    float32_t* og = n.output->grad;
-    int32_t dim = n.int_arg;
-    auto* a = n.inputs[0];
-    auto* b = n.inputs[1];
+// Transpose: route each output grad element back to the source position it
+// was read from (int_arg = d0, scalar_arg = d1).
+static void backward_transpose(GradNode& n) {
+    auto* const src = n.inputs[0];
+    const float32_t* const og = n.output->grad;
+    if (src->requires_grad != 0 && og != nullptr) {
+        ensure_grad(src);
+        float32_t* const sg = src->grad;
+        transpose_for_each(src->shape, src->ndim, n.int_arg, static_cast<int32_t>(n.scalar_arg),
+                           [sg, og](int32_t s, int32_t o) { sg[s] += og[o]; });
+    }
+}
 
-    if (a->ndim == 2 && dim == 1) {
-        int32_t rows = a->shape[0];
-        int32_t a_cols = a->shape[1];
-        int32_t b_cols = b->shape[1];
-        int32_t out_cols = a_cols + b_cols;
+static void backward_concat(GradNode& n) {
+    // Backward of concat: split every output row (along dim) back into its
+    // a-part and b-part.  outer/inner as in the forward pass; covers 1-D, 2-D
+    // and N-D with any dim (the N-D dim > 0 case used to take a flat split).
+    const float32_t* const og = n.output->grad;
+    const int32_t dim = n.int_arg;
+    auto* const a = n.inputs[0];
+    auto* const b = n.inputs[1];
+    int32_t outer = 1;
+    int32_t inner = 1;
+    for (int32_t i = 0; i < dim; i++) { outer *= a->shape[i]; }
+    for (int32_t i = dim + 1; i < a->ndim; i++) { inner *= a->shape[i]; }
+    const int32_t a_blk = a->shape[dim] * inner;
+    const int32_t b_blk = b->shape[dim] * inner;
+    const int32_t o_blk = a_blk + b_blk;
+    if (a->requires_grad != 0) { ensure_grad(a); }
+    if (b->requires_grad != 0) { ensure_grad(b); }
+    for (int32_t o = 0; o < outer; o++) {
         if (a->requires_grad != 0) {
-            ensure_grad(a);
-            for (int32_t r = 0; r < rows; r++) {
-                for (int32_t c = 0; c < a_cols; c++) {
-                    a->grad[r * a_cols + c] += og[r * out_cols + c];
-                }
-            }
+            for (int32_t k = 0; k < a_blk; k++) { a->grad[o * a_blk + k] += og[o * o_blk + k]; }
         }
         if (b->requires_grad != 0) {
-            ensure_grad(b);
-            for (int32_t r = 0; r < rows; r++) {
-                for (int32_t c = 0; c < b_cols; c++) {
-                    b->grad[r * b_cols + c] += og[r * out_cols + a_cols + c];
-                }
-            }
+            for (int32_t k = 0; k < b_blk; k++) { b->grad[o * b_blk + k] += og[o * o_blk + a_blk + k]; }
         }
-    } else {
-        // dim==0 or 1D: first a->size elements go to a, rest to b
-        if (a->requires_grad != 0) { accum_grad(a, og, a->size); }
-        if (b->requires_grad != 0) { accum_grad(b, &og[a->size], b->size); }
     }
 }
 
@@ -2144,6 +2179,7 @@ void aiml_tensor_backward(void* lv) {
         backward_weighted_cross_entropy,   // OP_WEIGHTED_CROSS_ENTROPY
         backward_abs,                      // OP_ABS
         backward_reshape,                  // OP_RESHAPE
+        backward_transpose,                // OP_TRANSPOSE
     };
 
     // Traverse graph in reverse order

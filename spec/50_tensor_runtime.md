@@ -19,7 +19,7 @@ Tensors store `float32` data with up to 8 dimensions.
 | `tensor.randn` | `(d0, d1, ...) -> tensor` | Normal(0,1) random |
 | `tensor.randn_ex` | `(mean, stddev, d0, d1, ...) -> tensor` | Normal(mean,stddev) random |
 | `tensor.from_data` | `(data_ptr, d0, d1, ...) -> tensor` | From float array |
-| `tensor.clone` | `(t) -> tensor` | Deep copy |
+| `tensor.clone` | `(t) -> tensor` | Deep copy; **not** on the autograd graph (§14.2) |
 | `tensor.free` | `(t) -> void` | Free memory |
 | `tensor.seed` | `(n) -> void` | Fix the start of the random generator (§17.1) |
 
@@ -52,8 +52,11 @@ Elements are read and written like every sequence (spec/71 §1.5); the methods `
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `tensor.reshape` | `(t, d0, d1, ...) -> tensor` | Reshape (shared data) |
-| `tensor.transpose` | `(t, d0, d1) -> tensor` | Swap two dimensions |
-| `tensor.slice` | `(t, dim, start, end) -> tensor` | Slice along dimension |
+| `tensor.transpose` | `(t, d0, d1) -> tensor` | Swap two dimensions (copy) |
+| `tensor.slice` | `(t, dim, start, end) -> tensor` | Slice along dimension (copy) |
+
+All three are differentiable (§14.2).  `transpose` with `d0 == d1` or on a 1-D tensor returns an
+unchanged copy that stays on the graph; dims out of range print an error and do the same.
 
 ## 6. Elementwise Operations
 
@@ -184,7 +187,9 @@ The tensor runtime includes a full automatic differentiation engine.
 
 ### Supported Backward Ops
 
-All forward operations that produce tensors track their computation graph when `requires_grad=1`. Backward is supported for: `add`, `sub`, `mul`, `mul_scalar`, `matmul`, `relu`, `gelu`, `tanh`, `softmax`, `exp`, `log`, `layer_norm`, `embedding_lookup`, `cross_entropy`, `weighted_cross_entropy`, `abs`, `sum`, `mean`, `neg`, `concat`.
+Every operation in the list below records a graph node when one of its inputs has
+`requires_grad=1`, and its output then carries `requires_grad=1` itself.  The exact list, and what
+is deliberately left out, is §14.2.
 
 ### Gradient lifecycle (read before writing a training loop)
 
@@ -292,6 +297,38 @@ Mark anything else you intend to keep:
 **across** `begin_graph` calls without being weights.  A tensor marked `keep` is freed when its
 own binding goes away, like any other value.
 
+### 14.2 Which operations carry a gradient
+
+**Differentiable** (a graph node and a backward pass):
+`add`, `sub`, `mul`, `mul_scalar`, `neg`, `matmul`, `relu`, `gelu`, `tanh`, `exp`, `log`,
+`softmax`, `layer_norm`, `embedding_lookup`, `cross_entropy`, `weighted_cross_entropy`, `abs`,
+`sum`, `mean`, `concat`, `fused_mha`, and the view/shape operations `reshape`, `slice` and
+`transpose`.
+
+- `add`, `sub`, `mul` broadcast `b` over `a` (`b[i % b.size]`, e.g. `[seq, dim] + [dim]`); the
+  gradient of `b` is summed over the broadcast positions.
+- `concat` splits the gradient back along any `dim`, for any number of dimensions.
+- `transpose` routes each gradient element back to the position it was read from.  This is what a
+  **tied output layer** needs: `logits = h @ tensor.transpose(emb, 0, 1)` gives `emb` the
+  gradient of the output layer *and* of `embedding_lookup`, so every row of `emb` learns, not only
+  the rows that were looked up.
+
+**Not differentiable** — the output is a plain tensor without a graph node, so a weight that
+reaches the loss *only* through one of these gets no gradient:
+
+| Operation | Why |
+|-----------|-----|
+| `clone` | a deep copy for keeping values (snapshots, `fma_inplace` targets); use `reshape` to the same shape for a differentiable copy |
+| `div` | no backward implemented (merge-only op) |
+| `sign`, `step`, `argmax`, `causal_mask` | piecewise constant or index-valued: the gradient is zero anyway |
+
+Until v2.0.0.17 `transpose` recorded no node (and its output did not even carry
+`requires_grad`), `concat` of three or more dimensions along `dim > 0` split the gradient as if
+along `dim 0`, and `sub`/`mul` gave a broadcast `b` the gradient of the first `b.size` positions
+only.  All three are fixed; `tests/tensor_gradcheck/run.sh` compares every operation above with
+a finite-difference gradient, `tests/test_tensor_transpose_autograd.aiml` checks the tied layer
+with exact values.
+
 ## 15. Optimizer: Adam
 
 ```yaml
@@ -376,7 +413,7 @@ The hash intentionally ignores autograd metadata such as `requires_grad`, gradie
 ## 18. Implementation Notes
 
 - Backend: OpenBLAS for matmul, pure C for everything else
-- Most tensor ops return new tensors (immutable-style); slice/reshape share data
+- Most tensor ops return new tensors (immutable-style); `reshape` shares data, `slice` and `transpose` copy
 - Exception: `fma_inplace`, `fma_sq_inplace`, `fma_abs_inplace` mutate the target tensor in-place (zero allocation)
 - Autograd compute graph is global singleton, reset on `begin_graph`
 - No GPU support (CPU only, suitable for small models)
