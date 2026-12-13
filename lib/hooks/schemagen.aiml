@@ -96,11 +96,13 @@
 
 # Resolve a local "#/.../Name" JSON pointer against the schema root.
 - def:
-    name: resolve_ref
-    args: [[refstr, string], [root, ref<json_node>]]
+    name: ensure_ref
+    args: [[refstr, string], [root, ref<json_node>], [dir, path], [stem, string]]
     static_off: ["str_cmp", "same_arg"]
-    return: ref<json_node>
+    return: string
     body:
+      - decl: [refnm, string, { call: [pascal, { call: [ref_last, refstr] }] }]
+      # resolve the local pointer to a node here (a returning def cannot hand back a borrow)
       - decl: [parts, list<string>, { call: [refstr.split, "/"] }]
       - decl: [node, ref<json_node>, root]
       - decl: [ridx, i32, 0]
@@ -116,7 +118,8 @@
                       then:
                         - set: [node, { call: [json.get, node, seg] }]
             - set: [ridx, { +: [ridx, 1] }]
-      - return: node
+      - decl: [retc, i32, { call: [ensure_type, refnm, node, root, dir, stem] }]
+      - return: refnm
 
 # The import type name for a field type ("" for scalars and scalar lists).
 - def:
@@ -153,9 +156,7 @@
           condition: { eq: [{ call: [json.kind, ref_node] }, json.string] }
           then:
             - decl: [ref_str, string, { call: [json.scalar, ref_node] }]
-            - decl: [ref_nm, string, { call: [pascal, { call: [ref_last, ref_str] }] }]
-            - decl: [ret1, i32, { call: [ensure_type, ref_nm, { call: [resolve_ref, ref_str, root] }, root, dir, stem] }]
-            - return: ref_nm
+            - return: { call: [ensure_ref, ref_str, root, dir, stem] }
       - decl: [itn, ref<json_node>, { call: [json.get, items, "type"] }]
       - if:
           condition: { eq: [{ call: [json.kind, itn] }, json.null] }
@@ -183,9 +184,7 @@
           condition: { eq: [{ call: [json.kind, ref_node] }, json.string] }
           then:
             - decl: [ref_str, string, { call: [json.scalar, ref_node] }]
-            - decl: [ref_nm, string, { call: [pascal, { call: [ref_last, ref_str] }] }]
-            - decl: [ret1, i32, { call: [ensure_type, ref_nm, { call: [resolve_ref, ref_str, root] }, root, dir, stem] }]
-            - return: ref_nm
+            - return: { call: [ensure_ref, ref_str, root, dir, stem] }
       - decl: [tnode, ref<json_node>, { call: [json.get, prop, "type"] }]
       - if:
           condition: { eq: [{ call: [json.kind, tnode] }, json.null] }
@@ -290,7 +289,23 @@
                   - if:
                       condition: { eq: [{ call: [json.kind, pref] }, json.string] }
                       then:
-                        - set: [part, { call: [resolve_ref, { call: [json.scalar, pref] }, root] }]
+                        # resolve the $ref part to its node inline (local ref; no returning borrow)
+                        - decl: [pref_str, string, { call: [json.scalar, pref] }]
+                        - decl: [pparts, list<string>, { call: [pref_str.split, "/"] }]
+                        - set: [part, root]
+                        - decl: [pseg_i, i32, 0]
+                        - while:
+                            condition: { lt: [pseg_i, pparts.len] }
+                            body:
+                              - decl: [pseg, string, { at: [pparts, pseg_i] }]
+                              - if:
+                                  condition: { neq: [pseg, "#"] }
+                                  then:
+                                    - if:
+                                        condition: { neq: [pseg, ""] }
+                                        then:
+                                          - set: [part, { call: [json.get, part, pseg] }]
+                              - set: [pseg_i, { +: [pseg_i, 1] }]
                   - decl: [pprops, ref<json_node>, { call: [json.get, part, "properties"] }]
                   - if:
                       condition: { eq: [{ call: [json.kind, pprops] }, json.object] }
