@@ -85,6 +85,22 @@ so deeply nested / recursive unions get a generated recursive walk with no hand-
 Each handler receives the **narrowed** `ref<Variant>`; "access without a check" is structurally
 impossible, and coverage (every type handled) is checked statically.
 
+**Invocation — two forms, both supported (resolves Gap 2 = 2b + 2c).** A union cascade can be
+driven either way; the compiler accepts both and they share one generated numeric dispatch:
+
+- **2b — free dispatch call (lightweight).** `{ dispatch: [AreaVisitor, shp] }` applies the
+  visitor to the union value and **returns the visitor's result** directly. No carrier is
+  threaded; this is the common "fold a union to a value" case (area of a shape, size of a node).
+  The call site's static type is the visitor's declared return type.
+- **2c — carrier form (spec/57, stateful).** The full function-cascade form with carrier/taker
+  endpoints: the visitor threads a carrier value through the handlers exactly as spec/57 §M
+  describes, so a walk can accumulate or rewrite state. Used when the dispatch is one stage of a
+  larger cascade pipeline, or when handlers must pass context down a recursive union.
+
+Both forms use the same `renders:`/`rules:` declaration above; 2b is the degenerate carrier-less
+case of 2c (empty carrier), so there is a single coverage check and a single recursive dispatch
+for both — no second dispatch representation.
+
 **Lightweight local access** — for a one-off branch without declaring a visitor class, the
 existing `cast` (spec/13) narrows the union to a variant; there is no union-specific `get`:
 ```yaml
