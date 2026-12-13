@@ -2395,37 +2395,25 @@ static bool rate_allow(AimlHttpServer* srv, const std::string& ip) {
     return ret_val;
 }
 
-static void* accept_loop(void* arg) {
-    AimlHttpServer* srv = static_cast<AimlHttpServer*>(arg);
-    while (srv->running != 0) {
-        struct sockaddr_storage addr{};
-        socklen_t len = sizeof(addr);
-        int32_t cfd = ::accept4(srv->listen_fd, reinterpret_cast<sockaddr*>(&addr), &len, SOCK_CLOEXEC);
-        if (cfd < 0) {
-            if (srv->running != 0) { continue; }
-            break;
-        }
-        std::string peer_ip = http_render_peer_ip(reinterpret_cast<const sockaddr*>(&addr));
-
+/* One accepted connection: rejected by the per-IP rate limit or the connection
+   cap, otherwise handed to its own thread. */
+static void accept_one(AimlHttpServer* srv, int32_t cfd, const sockaddr_storage& addr) {
+    const std::string peer_ip = http_render_peer_ip(reinterpret_cast<const sockaddr*>(&addr));
+    if (!rate_allow(srv, peer_ip)) {
         // Per-IP rate limit — reject before spending a thread or TLS handshake.
-        if (!rate_allow(srv, peer_ip)) {
-            if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 429, "Too Many Requests"); }
-            static_cast<void>(::close(cfd));
-            aiml::rt::err_print("[http] rate-limit: rejected %s (>%d/%ds)\n",
-                    peer_ip.c_str(), srv->rate_max, srv->rate_window_secs);
-            continue;
-        }
+        if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 429, "Too Many Requests"); }
+        static_cast<void>(::close(cfd));
+        aiml::rt::err_print("[http] rate-limit: rejected %s (>%d/%ds)\n",
+                peer_ip.c_str(), srv->rate_max, srv->rate_window_secs);
+    } else if (srv->max_conns > 0 &&
+               srv->active_conns.load(std::memory_order_relaxed) >= srv->max_conns) {
         // Concurrent-connection cap — bound thread/resource growth under load.
-        if (srv->max_conns > 0 &&
-            srv->active_conns.load(std::memory_order_relaxed) >= srv->max_conns) {
-            if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 503, "Service Unavailable"); }
-            static_cast<void>(::close(cfd));
-            aiml::rt::err_print("[http] conn-cap: rejected %s (active=%d max=%d)\n",
-                    peer_ip.c_str(),
-                    srv->active_conns.load(std::memory_order_relaxed), srv->max_conns);
-            continue;
-        }
-
+        if (srv->ssl_ctx == nullptr) { send_raw_status(cfd, 503, "Service Unavailable"); }
+        static_cast<void>(::close(cfd));
+        aiml::rt::err_print("[http] conn-cap: rejected %s (active=%d max=%d)\n",
+                peer_ip.c_str(),
+                srv->active_conns.load(std::memory_order_relaxed), srv->max_conns);
+    } else {
         srv->active_conns.fetch_add(1, std::memory_order_relaxed);
         ConnCtx* c = new ConnCtx{cfd, nullptr, srv, peer_ip};
         pthread_t tid{};
@@ -2434,9 +2422,25 @@ static void* accept_loop(void* arg) {
             srv->active_conns.fetch_sub(1, std::memory_order_relaxed);
             static_cast<void>(::close(cfd));
             delete c;
-            continue;
+        } else {
+            static_cast<void>(pthread_detach(tid));
         }
-        static_cast<void>(pthread_detach(tid));
+    }
+}
+
+static void* accept_loop(void* arg) {
+    AimlHttpServer* srv = static_cast<AimlHttpServer*>(arg);
+    while (srv->running != 0) {
+        struct sockaddr_storage addr{};
+        socklen_t len = sizeof(addr);
+        const int32_t cfd = ::accept4(srv->listen_fd, reinterpret_cast<sockaddr*>(&addr), &len, SOCK_CLOEXEC);
+        if (cfd >= 0) {
+            accept_one(srv, cfd, addr);
+        } else if (srv->running == 0) {
+            break;                              // accept failed because the server stops
+        } else {
+            // A failed accept while running: try the next one.
+        }
     }
     return nullptr;
 }
