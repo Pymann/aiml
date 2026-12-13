@@ -97,7 +97,7 @@
 # Resolve a local "#/.../Name" JSON pointer against the schema root.
 - def:
     name: ensure_ref
-    args: [[refstr, string], [root, ref<json_node>], [dir, path], [stem, string]]
+    args: [[refstr, string], [root, ref<json_node>], [dir, path]]
     static_off: ["str_cmp", "same_arg"]
     return: string
     body:
@@ -118,7 +118,7 @@
                       then:
                         - set: [node, { call: [json.get, node, seg] }]
             - set: [ridx, { +: [ridx, 1] }]
-      - decl: [retc, i32, { call: [ensure_type, refnm, node, root, dir, stem] }]
+      - decl: [retc, i32, { call: [ensure_type, refnm, node, root, dir] }]
       - return: refnm
 
 # The import type name for a field type ("" for scalars and scalar lists).
@@ -147,7 +147,7 @@
 # An array's element type (recursing for $ref / inline-object items).
 - def:
     name: elem_type
-    args: [[items, ref<json_node>], [parent, string], [key, string], [root, ref<json_node>], [dir, path], [stem, string]]
+    args: [[items, ref<json_node>], [parent, string], [key, string], [root, ref<json_node>], [dir, path]]
     static_off: ["str_cmp", "same_arg"]
     return: string
     body:
@@ -156,7 +156,7 @@
           condition: { eq: [{ call: [json.kind, ref_node] }, json.string] }
           then:
             - decl: [ref_str, string, { call: [json.scalar, ref_node] }]
-            - return: { call: [ensure_ref, ref_str, root, dir, stem] }
+            - return: { call: [ensure_ref, ref_str, root, dir] }
       - decl: [itn, ref<json_node>, { call: [json.get, items, "type"] }]
       - if:
           condition: { eq: [{ call: [json.kind, itn] }, json.null] }
@@ -168,14 +168,14 @@
           then:
             - decl: [pkey, string, { call: [pascal, key] }]
             - decl: [syn, string, "${parent}${pkey}Item"]
-            - decl: [ret2, i32, { call: [ensure_type, syn, items, root, dir, stem] }]
+            - decl: [ret2, i32, { call: [ensure_type, syn, items, root, dir] }]
             - return: syn
       - return: { call: [scalar_type, item_t] }
 
 # A property schema node → an aiml field type (recursing/emitting referenced types).
 - def:
     name: field_type_of
-    args: [[prop, ref<json_node>], [parent, string], [key, string], [root, ref<json_node>], [dir, path], [stem, string]]
+    args: [[prop, ref<json_node>], [parent, string], [key, string], [root, ref<json_node>], [dir, path]]
     static_off: ["str_cmp", "same_arg"]
     return: string
     body:
@@ -184,7 +184,7 @@
           condition: { eq: [{ call: [json.kind, ref_node] }, json.string] }
           then:
             - decl: [ref_str, string, { call: [json.scalar, ref_node] }]
-            - return: { call: [ensure_ref, ref_str, root, dir, stem] }
+            - return: { call: [ensure_ref, ref_str, root, dir] }
       - decl: [tnode, ref<json_node>, { call: [json.get, prop, "type"] }]
       - if:
           condition: { eq: [{ call: [json.kind, tnode] }, json.null] }
@@ -200,7 +200,7 @@
                 then:
                   - decl: [pkey, string, { call: [pascal, key] }]
                   - decl: [syn, string, "${parent}${pkey}"]
-                  - decl: [ret3, i32, { call: [ensure_type, syn, prop, root, dir, stem] }]
+                  - decl: [ret3, i32, { call: [ensure_type, syn, prop, root, dir] }]
                   - return: syn
             - decl: [oneof_node, ref<json_node>, { call: [json.get, prop, "oneOf"] }]
             - if:
@@ -219,20 +219,20 @@
           then:
             - decl: [pkey2, string, { call: [pascal, key] }]
             - decl: [syn2, string, "${parent}${pkey2}"]
-            - decl: [ret4, i32, { call: [ensure_type, syn2, prop, root, dir, stem] }]
+            - decl: [ret4, i32, { call: [ensure_type, syn2, prop, root, dir] }]
             - return: syn2
       - if:
           condition: { eq: [jtype, "array"] }
           then:
             - decl: [items, ref<json_node>, { call: [json.get, prop, "items"] }]
-            - decl: [elemt, string, { call: [elem_type, items, parent, key, root, dir, stem] }]
+            - decl: [elemt, string, { call: [elem_type, items, parent, key, root, dir] }]
             - return: "list<${elemt}>"
       - return: { call: [scalar_type, jtype] }
 
 # Emit one type (model) file, recursing into referenced types. Deduped via g_emitted.
 - def:
     name: ensure_type
-    args: [[type_nm, string], [node, ref<json_node>], [root, ref<json_node>], [dir, path], [stem, string]]
+    args: [[type_nm, string], [node, ref<json_node>], [root, ref<json_node>], [dir, path]]
     static_off: ["str_cmp", "same_arg"]
     return: i32
     body:
@@ -263,7 +263,7 @@
                       then:
                         - decl: [kerr, i32, { call: [die, "property '${key}' is shorter than 3 chars — alias not supported yet"] }]
                   - decl: [pnode, ref<json_node>, { call: [json.value, props, pidx] }]
-                  - decl: [ftype, string, { call: [field_type_of, pnode, type_nm, key, root, dir, stem] }]
+                  - decl: [ftype, string, { call: [field_type_of, pnode, type_nm, key, root, dir] }]
                   - call: [model_lines.push, "      - [${key}, ${ftype}]"]
                   - decl: [impn, string, { call: [import_of, ftype] }]
                   - if:
@@ -321,7 +321,7 @@
                                   then:
                                     - decl: [akerr, i32, { call: [die, "property '${akey}' is shorter than 3 chars — alias not supported yet"] }]
                               - decl: [anode, ref<json_node>, { call: [json.value, pprops, aidx] }]
-                              - decl: [aftype, string, { call: [field_type_of, anode, type_nm, akey, root, dir, stem] }]
+                              - decl: [aftype, string, { call: [field_type_of, anode, type_nm, akey, root, dir] }]
                               - call: [model_lines.push, "      - [${akey}, ${aftype}]"]
                               - decl: [aimpn, string, { call: [import_of, aftype] }]
                               - if:
@@ -338,7 +338,7 @@
       - if:
           condition: { eq: [{ call: [json.kind, addp] }, json.object] }
           then:
-            - decl: [vtype, string, { call: [field_type_of, addp, type_nm, "additional", root, dir, stem] }]
+            - decl: [vtype, string, { call: [field_type_of, addp, type_nm, "additional", root, dir] }]
             - call: [model_lines.push, "      - [additional, map<string:${vtype}>]"]
             - decl: [impv, string, { call: [import_of, vtype] }]
             - if:
@@ -369,6 +369,10 @@
       - call: [io.mkdir_all, dir]
       - decl: [outp, path, { call: [dir.join, "${type_nm}.aiml"] }]
       - call: [io.write_file, outp, content]
+      # stem = dir's last path segment (dir = <out>/<stem>); keeps the arg count at the 5 max
+      - decl: [dir_str, string, { call: [dir.to_string] }]
+      - decl: [dir_segs, list<string>, { call: [dir_str.split, "/"] }]
+      - decl: [stem, string, { at: [dir_segs, { -: [dir_segs.len, 1] }] }]
       - call: [g_barrel.push, "${stem}/${type_nm}.aiml"]
       - decl: [outs, string, { call: [outp.to_string] }]
       - call: [io.write, io.stdout, "schemagen: wrote ${outs} (model ${type_nm})\n"]
@@ -409,7 +413,7 @@
                 else:
                   - set: [tname, { call: [pascal, stem] }]
       - decl: [dir, path, { call: [odir.join, stem] }]
-      - decl: [top_rc, i32, { call: [ensure_type, tname, sroot, sroot, dir, stem] }]
+      - decl: [top_rc, i32, { call: [ensure_type, tname, sroot, sroot, dir] }]
       # barrel at <out>/<stem>.aiml importing every generated type file
       - decl: [blines, list<string>]
       - call: [blines.push, "# Generated barrel by schemagen (spec/77) — do not edit by hand."]
