@@ -81,6 +81,13 @@ nested objects, local `$ref`/`$defs`, `allOf` merge, `additionalProperties`, `en
 per-type split + barrel; the implicit-hook wiring; the `gen-hooks` CLI. `oneOf`/`anyOf` abort
 with a clear message rather than emitting a wrong model.
 
+Consuming generated models: a program that spans three or more AIML files must, by the project
+composition lint (spec/21 §6.2), have `main` instantiate a cross-file **class**. Generated types
+are data `model`s, not classes, so an entry point that only imports and uses generated models (the
+common case once a schema splits into several type files) should mark its entry file
+`# static-check: off`, or wire the models through a classgroup. Making that lint treat generated
+model usage as composition is a candidate follow-up.
+
 Deferred: the `oneOf`/`anyOf` type union (a new aiml type kind, designed separately); aliases for
 property keys shorter than three characters; a user-facing `out` override for the split location;
 remote/`$id`-based `$ref`; and shipping `lib/hooks/schemagen.aiml` inside the release tarball and

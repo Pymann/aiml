@@ -61,6 +61,9 @@ cat > "$P/schemas/company.json" <<'EOT'
 EOT
 
 cat > "$P/main.aiml" <<'EOT'
+# static-check: off
+# (A project of 3+ files makes `main` instantiate a cross-file class, spec/21 §6.2 — generated
+#  types are data `model`s, not classes, so a model-only entry opts out of that composition lint.)
 - import: "generated/user.aiml"
 - import: "generated/company.aiml"
 - def:
