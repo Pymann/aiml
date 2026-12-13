@@ -1,3 +1,4 @@
+# Requires: driver
 - enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
 - model: { name: Circle, fields: [[rad, i32]] }
 - model: { name: Square, fields: [[side, i32]] }

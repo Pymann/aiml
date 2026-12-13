@@ -1,3 +1,4 @@
+# Requires: driver
 # spec/78 §4: a union visitor must handle every member type (coverage/exhaustiveness).
 - enum:  { name: ShapeKind, values: [ {Circle: 1}, {Square: 2} ] }
 - model: { name: Circle, fields: [[rad, i32]] }
