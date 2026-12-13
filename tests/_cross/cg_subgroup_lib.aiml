@@ -1,0 +1,16 @@
+# SPEC: 58_classgroups
+# Helper for test_classgroup_subgroup_cross_unit.aiml (spec/58 §11): a classgroup DEFINED in its
+# own file, with an exported instance, embedded as a `subgroups:` child by an importing unit.
+# Not run standalone (tests/_*/ is skipped by the runner).
+
+- class:
+    name: Fakten
+    members: [[wert, i32]]
+    methods:
+      - def: { name: get_wert, return: i32, body: [ { return: <.wert } ] }
+
+- classgroup:
+    name: StoryRuntime
+    instances:
+      - { class: Fakten, instance: fakten }
+    export: [fakten]

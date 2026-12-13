@@ -1,0 +1,27 @@
+# SPEC: 58_classgroups
+# spec/58 §11 — an IMPORTED classgroup is usable as a `subgroups:` child in the importing unit, and
+# a local instance may `sees:` an exported instance of that imported subgroup (cross-unit wiring).
+# Before the fix the compiler reported `unknown group 'StoryRuntime'`. Expected exit code: 0.
+
+- import: "tests/_cross/cg_subgroup_lib.aiml"
+
+- class: { name: QuestBuch, members: [[seiten, i32]] }
+
+- classgroup:
+    name: SpielStory
+    subgroups: [[kern, StoryRuntime]]
+    instances:
+      # the sees edge into the imported subgroup's exported instance must resolve (the fix)
+      - { class: QuestBuch, instance: questbuch, sees: [kern.fakten] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [rtm, ptr<SpielStory>, { new: SpielStory }]
+      # reach the imported subgroup's container + its exported instance, cross-unit
+      - set: [rtm.kern.fakten.wert, 42]
+      - decl: [got, i32, rtm.kern.fakten.wert]
+      - if: { condition: { neq: [got, 42] }, then: [{ print: ["FAIL cross-unit subgroup got=${got} want 42"] }, { call: [sys.exit, 1] }] }
+      - print: ["PASS test_classgroup_subgroup_cross_unit"]
+      - return: 0

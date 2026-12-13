@@ -3875,6 +3875,14 @@ void Compiler::checkClassGroups(Program* prog) {
         if (auto* const c = dynamic_cast<ClassDecl*>(d.get()); c != nullptr)       { classByName[c->name] = c; }
         if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
     }
+    // spec/58 §11: a `subgroups:` target may be an IMPORTED classgroup (defined in another unit).
+    // Fall back to the cross-unit registry for any group not defined locally, so subgroup
+    // resolution finds it and the sees-wiring can read its instances/exports.
+    for (auto& kv : ctx.classGroupDecls) {
+        if (kv.second != nullptr && groupByName.find(kv.first) == groupByName.end()) {
+            groupByName[kv.first] = kv.second;
+        }
+    }
 
     // Collect a class's method names, walking `extends`.  Uses ctx.classes (the
     // registered type info) so IMPORTED classes are seen too — the AST classByName
@@ -4107,6 +4115,15 @@ void Compiler::synthesizeClassGroups(Program* prog) {
     std::map<std::string, ClassGroupDecl*> groupByName;
     for (auto& d : prog->declarations) {
         if (auto* const gg = dynamic_cast<ClassGroupDecl*>(d.get()); gg != nullptr) { groupByName[gg->name] = gg; }
+    }
+    // spec/58 §11: add IMPORTED classgroups for LOOKUP only (subgroup.instance resolveSees, the
+    // subgroup container member type).  Synthesis below iterates prog->declarations — local groups
+    // only — so this never re-synthesizes an imported group, it just lets a local group wire a
+    // `sees: [subgroup.instance]` edge into an imported subgroup.
+    for (auto& kv : ctx.classGroupDecls) {
+        if (kv.second != nullptr && groupByName.find(kv.first) == groupByName.end()) {
+            groupByName[kv.first] = kv.second;
+        }
     }
 
     // A group under `- namespace:` synthesizes its classes in that namespace: they
@@ -6261,10 +6278,13 @@ void Compiler::registerTypeDecl(Node* node) {
                       "': `carrier:` and `taker:` are required.");
         ctx.cascadeClasses[cc->name] = std::move(info);
         LOG_DEBUG("AST Registered CascadeClass: " + cc->name);
-    } else if ((dynamic_cast<ClassGroupDecl*>(node)) != nullptr) {
-        // classgroup (spec/58): no-op during the type-registration pass.  The
-        // synthesized subclasses + container are built + registered later in
-        // synthesizeClassGroups (from compile()), once every base class exists.
+    } else if (auto* const cg = dynamic_cast<ClassGroupDecl*>(node); cg != nullptr) {
+        // classgroup (spec/58): no codegen here — the synthesized subclasses + container are
+        // built later in synthesizeClassGroups.  But record the decl by name so a classgroup
+        // DEFINED in another unit can be found as a `subgroups:` target in an importing unit
+        // (spec/58 §11): registerTypeDecl runs per-unit (local AND imported), and the imported
+        // AST is kept alive by the import machinery.  A later re-registration (same name) wins.
+        if (!cg->name.empty()) { ctx.classGroupDecls[cg->name] = cg; }
         return;
     } else if (const auto gm = dynamic_cast<GroupMethodsDecl*>(node); gm != nullptr) {
         // groupmethods (spec/58 §1.1/§11): record for later merge into its target

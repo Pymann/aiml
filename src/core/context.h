@@ -26,6 +26,7 @@ namespace AIML {
         class Expr;
         class CallExpr;
         class GroupMethodsDecl;
+        class ClassGroupDecl;
     }
 }
 
@@ -721,6 +722,10 @@ namespace AIML {
     /// {new: <container>}, visitNewExpr calls the synthesized `<container>___ctor`
     /// to allocate every instance and back-patch the sees pointers.
     std::set<std::string> classGroupContainers;
+    // spec/58 §11: every classgroup declaration seen, by name — populated per-unit in
+    // registerTypeDecl for LOCAL and IMPORTED units alike, so a `subgroups:` target defined in
+    // another file can be resolved cross-unit.  Points at AST kept alive by the import machinery.
+    std::map<std::string, AIML::AST::ClassGroupDecl*> classGroupDecls;
 
     /// External `groupmethods:` blocks (spec/58 §1.1/§11) collected during type
     /// registration, awaiting merge into their target classgroup.  Cross-file:
