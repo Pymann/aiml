@@ -70,6 +70,22 @@ bool scalar_is_keyword(const std::string& s) {
     for (const char* k : kw) { if (s == k) { return true; } }
     return false;
 }
+/* A scalar [st, e) of the line, p being the first character after it: a key when
+   it is the line's first scalar and a ':' follows.  An empty one emits nothing. */
+void emit_scalar(AimlI32ListRaw* out, const std::string& src, int32_t st, int32_t e, int32_t p,
+                 int32_t line_end, bool& key_done) {
+    if (e > st) {
+        const std::string word = src.substr(static_cast<size_t>(st), static_cast<size_t>((e - st)));
+        int32_t kind = static_cast<int32_t>(YamlTokKind::kTokText);
+        if (!key_done && p < line_end && src[static_cast<size_t>(p)] == ':') { kind = static_cast<int32_t>(YamlTokKind::kTokKey); }
+        else if (scalar_is_number(word))  { kind = static_cast<int32_t>(YamlTokKind::kTokNumber); }
+        else if (scalar_is_keyword(word)) { kind = static_cast<int32_t>(YamlTokKind::kTokKeyword); } else {
+            // No other case.
+        }
+        emit(out, st, e - st, kind);
+        key_done = true;
+    }
+}
 } // namespace
 
 extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
@@ -88,71 +104,59 @@ extern "C" int32_t aiml_yaml_tokens(const char* text, void* out_list) {
         /* Directives and document markers apply to the whole line. */
         int32_t ws = p;
         while (ws < line_end && (src[static_cast<size_t>(ws)] == ' ' || src[static_cast<size_t>(ws)] == '\t')) { ++ws; }
-        if (ws < line_end && (src[static_cast<size_t>(ws)] == '%' ||
-                              src.compare(static_cast<size_t>(ws), 3, "---") == 0 ||
-                              src.compare(static_cast<size_t>(ws), 3, "...") == 0)) {
+        const bool directive = ws < line_end && (src[static_cast<size_t>(ws)] == '%' ||
+                                                 src.compare(static_cast<size_t>(ws), 3, "---") == 0 ||
+                                                 src.compare(static_cast<size_t>(ws), 3, "...") == 0);
+        if (directive) {
             emit(out, ws, line_end - ws, static_cast<int32_t>(YamlTokKind::kTokDirective));
-            i = line_end + 1;
-            continue;
         }
 
-        while (p < line_end) {
+        while (!directive && p < line_end) {
             const char c = src[static_cast<size_t>(p)];
-            if (c == ' ' || c == '\t') { ++p; continue; }
-            if (c == '#') { emit(out, p, line_end - p, static_cast<int32_t>(YamlTokKind::kTokComment)); break; }
-            if (c == '\'' || c == '"') {
+            /* A '-' directly before a digit belongs to the number, not to the dash. */
+            const bool neg = c == '-' && p + 1 < line_end &&
+                             src[static_cast<size_t>(p)+1] >= '0' && src[static_cast<size_t>(p)+1] <= '9';
+            if (c == ' ' || c == '\t') {
+                ++p;
+            } else if (c == '#') {
+                emit(out, p, line_end - p, static_cast<int32_t>(YamlTokKind::kTokComment));
+                break;
+            } else if (c == '\'' || c == '"') {
                 const char q = c; const int32_t st = p; ++p;
                 while (p < line_end) {
-                    if (src[static_cast<size_t>(p)] == '\\' && q == '"') { p += 2; continue; }
-                    if (src[static_cast<size_t>(p)] == q) { ++p; break; }
-                    ++p;
+                    if (src[static_cast<size_t>(p)] == '\\' && q == '"') { p += 2; }
+                    else if (src[static_cast<size_t>(p)] == q) { ++p; break; }
+                    else { ++p; }
                 }
                 if (p > line_end) { p = line_end; }   /* an open string ends at the line */
                 emit(out, st, p - st, static_cast<int32_t>(YamlTokKind::kTokString));
                 key_done = true;
-                continue;
-            }
-            if (c == '&' || c == '*') {
+            } else if (c == '&' || c == '*') {
                 const int32_t st = p; ++p;
                 while (p < line_end && !is_punct(src[static_cast<size_t>(p)]) &&
                        src[static_cast<size_t>(p)] != ' ' && src[static_cast<size_t>(p)] != '\t') { ++p; }
                 emit(out, st, p - st, static_cast<int32_t>(YamlTokKind::kTokAnchor));
                 key_done = true;
-                continue;
-            }
-            if (c == '!') {
+            } else if (c == '!') {
                 const int32_t st = p; ++p;
                 while (p < line_end && src[static_cast<size_t>(p)] != ' ' && src[static_cast<size_t>(p)] != '\t' &&
                        !is_punct(src[static_cast<size_t>(p)])) { ++p; }
                 emit(out, st, p - st, static_cast<int32_t>(YamlTokKind::kTokTag));
                 key_done = true;
-                continue;
+            } else if (is_punct(c) && !neg) {
+                emit(out, p, 1, static_cast<int32_t>(YamlTokKind::kTokPunct));
+                ++p;
+            } else {
+                /* Scalar up to the next separator.  The leading '-' of a negative
+                   number is taken along — otherwise the loop stalls (it is punctuation)
+                   and the outer loop reads the same character again forever. */
+                const int32_t st = p;
+                if (neg) { ++p; }
+                while (p < line_end && !is_punct(src[static_cast<size_t>(p)]) && src[static_cast<size_t>(p)] != '#') { ++p; }
+                int32_t e = p;
+                while (e > st && (src[static_cast<size_t>(e)-1] == ' ' || src[static_cast<size_t>(e)-1] == '\t')) { --e; }
+                emit_scalar(out, src, st, e, p, line_end, key_done);
             }
-            /* A '-' directly before a digit belongs to the number, not to the dash. */
-            bool neg = false;
-            if (is_punct(c)) {
-                neg = (c == '-' && p + 1 < line_end &&
-                       src[static_cast<size_t>(p)+1] >= '0' && src[static_cast<size_t>(p)+1] <= '9');
-                if (!neg) { emit(out, p, 1, static_cast<int32_t>(YamlTokKind::kTokPunct)); ++p; continue; }
-            }
-            /* Scalar up to the next separator.  The leading '-' of a negative
-               number is taken along — otherwise the loop stalls (it is punctuation)
-               and the outer loop reads the same character again forever. */
-            const int32_t st = p;
-            if (neg) { ++p; }
-            while (p < line_end && !is_punct(src[static_cast<size_t>(p)]) && src[static_cast<size_t>(p)] != '#') { ++p; }
-            int32_t e = p;
-            while (e > st && (src[static_cast<size_t>(e)-1] == ' ' || src[static_cast<size_t>(e)-1] == '\t')) { --e; }
-            if (e <= st) { continue; }
-            std::string word = src.substr(static_cast<size_t>(st), static_cast<size_t>((e - st)));
-            int32_t kind = static_cast<int32_t>(YamlTokKind::kTokText);
-            if (!key_done && p < line_end && src[static_cast<size_t>(p)] == ':') { kind = static_cast<int32_t>(YamlTokKind::kTokKey); }
-            else if (scalar_is_number(word))  { kind = static_cast<int32_t>(YamlTokKind::kTokNumber); }
-            else if (scalar_is_keyword(word)) { kind = static_cast<int32_t>(YamlTokKind::kTokKeyword); } else {
-                // No other case.
-            }
-            emit(out, st, e - st, kind);
-            key_done = true;
         }
         i = line_end + 1;
     }

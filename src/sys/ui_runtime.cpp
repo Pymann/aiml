@@ -435,20 +435,21 @@ static void push_text(AimlUIFont* font, const char* text,
     const float32_t limit = cx + max_w;
     while (*text != 0) {
         const uint32_t cp = ui_decode_utf8_char(text);
-        if (cp < 32 || cp >= 256) { continue; }
-        stbtt_bakedchar* const bc = &font->cdata[cp - 32];
-        const float32_t x0 = x + bc->xoff;
-        const float32_t y0 = y + bc->yoff;
-        const float32_t x1 = x0 + (bc->x1 - bc->x0);
-        const float32_t y1 = y0 + (bc->y1 - bc->y0);
-        if (x1 > limit) { break; } /* soft clip */
-        const float32_t u0 = static_cast<float>(bc->x0) / static_cast<float>(font->atlas_w);
-        const float32_t v0 = static_cast<float>(bc->y0) / static_cast<float>(font->atlas_h);
-        const float32_t u1 = static_cast<float>(bc->x1) / static_cast<float>(font->atlas_w);
-        const float32_t v1 = static_cast<float>(bc->y1) / static_cast<float>(font->atlas_h);
-        push_quad(x0, y0, x1-x0, y1-y0, u0, v0, u1, v1, rgba, font->atlas_tex,
-                  0, 0.0F, 0.0F, 0, false);  /* use_sdf=false: no SDF for text glyphs */
-        x += bc->xadvance;
+        if (cp >= 32 && cp < 256) {             // other code points have no glyph
+            stbtt_bakedchar* const bc = &font->cdata[cp - 32];
+            const float32_t x0 = x + bc->xoff;
+            const float32_t y0 = y + bc->yoff;
+            const float32_t x1 = x0 + (bc->x1 - bc->x0);
+            const float32_t y1 = y0 + (bc->y1 - bc->y0);
+            if (x1 > limit) { break; } /* soft clip */
+            const float32_t u0 = static_cast<float>(bc->x0) / static_cast<float>(font->atlas_w);
+            const float32_t v0 = static_cast<float>(bc->y0) / static_cast<float>(font->atlas_h);
+            const float32_t u1 = static_cast<float>(bc->x1) / static_cast<float>(font->atlas_w);
+            const float32_t v1 = static_cast<float>(bc->y1) / static_cast<float>(font->atlas_h);
+            push_quad(x0, y0, x1-x0, y1-y0, u0, v0, u1, v1, rgba, font->atlas_tex,
+                      0, 0.0F, 0.0F, 0, false);  /* use_sdf=false: no SDF for text glyphs */
+            x += bc->xadvance;
+        }
     }
 }
 
@@ -458,8 +459,7 @@ static float32_t text_width(const AimlUIFont* font, const char* text) {
         float32_t w = 0;
         while (*text != 0) {
             const uint32_t cp = ui_decode_utf8_char(text);
-            if (cp < 32 || cp >= 256) { continue; }
-            w += font->cdata[cp - 32].xadvance;
+            if (cp >= 32 && cp < 256) { w += font->cdata[cp - 32].xadvance; }   // others have no glyph
         }
         ret_val = w;
     }
@@ -886,8 +886,9 @@ void aiml_ui_begin(void* win) {
         while (aiml_input_has_event() != 0) {
             void* const ev = aiml_input_next_event();
             const char* const type = aiml_input_event_type(ev);
-            if (type == nullptr) { continue; }
-            if (aiml::rt::str_compare(type, "text") == 0) {
+            if (type == nullptr) {
+                // An event without a type carries nothing for the widget.
+            } else if (aiml::rt::str_compare(type, "text") == 0) {
                 const char* const ch = aiml_input_event_char_(ev);
                 if (ch != nullptr) { g_ui->text_bufs[g_ui->focused] += ch; }
             } else if (aiml::rt::str_compare(type, "key_down") == 0) {

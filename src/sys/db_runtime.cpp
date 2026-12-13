@@ -2973,18 +2973,20 @@ static void iter_kv_advance(AimlIterator* it) {
         const std::string key  = it->idx_cur->first;
         const uint64_t    off  = it->idx_cur->second.offset;
         ++it->idx_cur;
-        if (off == KV_IDX_TOMB) { continue; }   // a tombstone is not an entry
-        it->cur_key = key;
-        it->have    = true;
-        return;
+        if (off != KV_IDX_TOMB) {               // a tombstone is not an entry
+            it->cur_key = key;
+            it->have    = true;
+            return;
+        }
     }
     while (it->dump_pos < kv->idx_count) {
         const AimlKvIdxEntry& de = kv->idx_entries[it->dump_pos++];
         std::string key(&kv->idx_keys[de.key_off], de.key_len);
-        if (kv->index.find(key) != kv->index.end()) { continue; }  // Ueberlauf gewinnt
-        it->cur_key = std::move(key);
-        it->have    = true;
-        return;
+        if (kv->index.find(key) == kv->index.end()) {  // otherwise the overflow wins
+            it->cur_key = std::move(key);
+            it->have    = true;
+            return;
+        }
     }
 }
 }  // namespace
@@ -3149,9 +3151,12 @@ static void vec_wal_replay(AimlVecStore* vs) {
             if (id_len > 0) {
                 if (static_cast<uint32_t>(read(vs->wal_fd, id.data(), id_len)) != id_len) { break; }
             }
-            if (del) { static_cast<void>(vec_mem_delete(vs, id)); continue; }
-            if (read(vs->wal_fd, buf.data(), emb_bytes) != static_cast<ssize_t>(emb_bytes)) { break; }
-            vec_mem_set(vs, id, buf.data());
+            if (del) {
+                static_cast<void>(vec_mem_delete(vs, id));
+            } else {
+                if (read(vs->wal_fd, buf.data(), emb_bytes) != static_cast<ssize_t>(emb_bytes)) { break; }
+                vec_mem_set(vs, id, buf.data());
+            }
         }
     }
 }

@@ -263,12 +263,13 @@ static void load_locked_unsafe() {
             std::array<char, 8192> line{};
             while (aiml::rt::file_get_text(line.data(), sizeof(line), f) != nullptr) {
                 char* const tab = aiml::rt::str_find_char(line.data(), '\t');
-                if (tab == nullptr) { continue; }
-                *tab = '\0';
-                char* const val = &tab[1];
-                const size_t vlen = aiml::rt::str_length(val);
-                if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
-                g_storage_map()[line.data()] = val;
+                if (tab != nullptr) {                       // a line without a tab is no entry
+                    *tab = '\0';
+                    char* const val = &tab[1];
+                    const size_t vlen = aiml::rt::str_length(val);
+                    if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
+                    g_storage_map()[line.data()] = val;
+                }
             }
             static_cast<void>(aiml::rt::file_close(f));
         }

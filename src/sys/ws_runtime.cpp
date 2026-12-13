@@ -1314,9 +1314,9 @@ extern "C" char* aiml_ws_recv(void* p) {
                 aiml::rt::mem_release(payload); return nullptr;
             case 0x9:  // ping → auto-pong
                 static_cast<void>(ws_send_frame(ws, 0xA, payload, len, ws->is_client_side));
-                aiml::rt::mem_release(payload); continue;
+                aiml::rt::mem_release(payload); break;   // the frame is handled: read the next one
             case 0xA:  // pong — discard
-                aiml::rt::mem_release(payload); continue;
+                aiml::rt::mem_release(payload); break;   // the frame is handled: read the next one
             default:
                 aiml::rt::mem_release(payload); return nullptr;
         }
@@ -1351,9 +1351,9 @@ extern "C" void* aiml_ws_recv_raw(void* p, int32_t* out_len) {
                 aiml::rt::mem_release(payload); return nullptr;
             case 0x9:  // ping → auto-pong
                 static_cast<void>(ws_send_frame(ws, 0xA, payload, len, ws->is_client_side));
-                aiml::rt::mem_release(payload); continue;
+                aiml::rt::mem_release(payload); break;   // the frame is handled: read the next one
             case 0xA:  // pong — discard
-                aiml::rt::mem_release(payload); continue;
+                aiml::rt::mem_release(payload); break;   // the frame is handled: read the next one
             default:
                 ws_err(ws, "unknown websocket opcode", 0);
                 aiml::rt::mem_release(payload); return nullptr;

@@ -610,11 +610,12 @@ static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
             while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n')) { --n; line[n] = '\0'; }
             if (n == 0) { break; }                                  // blank line: end of the head
             char* const colon = aiml::rt::str_find_char(line.data(), ':');
-            if (colon == nullptr || headers == nullptr) { continue; }
-            *colon = '\0';
-            const char* v = &colon[1];
-            while (*v == ' ' || *v == '\t') { ++v; }
-            aiml_http_map_put(headers, str_tolower(line.data()).c_str(), v);
+            if (colon != nullptr && headers != nullptr) {          // a line without ':' is no header
+                *colon = '\0';
+                const char* v = &colon[1];
+                while (*v == ' ' || *v == '\t') { ++v; }
+                aiml_http_map_put(headers, str_tolower(line.data()).c_str(), v);
+            }
         }
         ret_val = status;
     }
