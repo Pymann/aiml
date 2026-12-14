@@ -154,10 +154,12 @@ location of the generator.  Names from `$ref`s keep their case (`CreateTilesetRe
 `Createtilesetresponse`).  Tested with the official PixelLab OpenAPI document and the JSON Schema
 of the Anthropic SDK's `BetaMessage` in `tests/schemagen/run.sh` (as small stand-ins).
 
-Deferred: a user-facing `out` override for
-the split location; remote/`$id`-based `$ref`; binary `sys.encode`/`sys.clone` of a union field
-(the JSON path is complete); a union whose discriminator is an API's own key (`"type": "text"`)
-rather than `__type`; and a list of unions in `sys.deserialize`.
+A generated union field also deep-copies (`{clone}`) and round-trips through the binary wire /
+aiondb persistence (encode/decode), spec/78 §6 F78-7b.
+
+Deferred: a user-facing `out` override for the split location; remote/`$id`-based `$ref`; a union
+whose discriminator is an API's own key (`"type": "text"`) rather than `__type`; and a list of
+unions in `sys.deserialize`.
 
 Tests: `tests/schemagen/run.sh` (two schemas → generate split + barrels → import → build →
 `sys.serialize` round-trip, covering nested objects, `$ref`, `allOf`, `additionalProperties` and

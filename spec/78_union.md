@@ -1,9 +1,11 @@
 # 78 — Union Types (tagged sum types)  [DRAFT]
 
 Status: **Implemented** (Slice 1 = declaration + registry + codegen + drop; Slice 2 = cascade
-dispatch 2b/2c + the 1a cast-guard; Slice 3 = `sys.serialize`/`sys.deserialize` round-trip + the
-model-field free descriptor; the generator `oneOf`/`anyOf` → union mapping, spec/77). Binary
-`sys.encode`/`sys.clone` of a union field is the remaining gap (the JSON path is complete).
+dispatch 2b/2c + the 1a cast-guard; Slice 3 = `sys.serialize`/`sys.deserialize` round-trip, the
+model-field free descriptor, and binary encode/decode + `{clone}` of a union field; the generator
+`oneOf`/`anyOf` → union mapping, spec/77). A known gap: **re-binding** a union *model field*
+(`set m.u = { new … }`) does not yet drop the old box (the set path), so it leaks the replaced
+variant — a scope-drop / clone / (de)serialize all release it correctly.
 This is the data-polymorphism
 counterpart to interfaces (spec/19/36, behavioral): a union is a closed set of **data** types,
 no methods. It is the target of the schema generator's `oneOf`/`anyOf` mapping (spec/77) and is
@@ -145,8 +147,12 @@ again) is walked by one recursive cascade function.
   model's serNodes descriptor via a dedicated `AIML_TD_UNION` node — it tag-dispatches the deep-free
   of the active variant (its own heap, recursively per §7) then releases payload + box — so a model
   with a union field (e.g. every generated `oneOf`/`anyOf` model, spec/77) is leak-free at drop.
-  The JSON (de)serialisation and this free path are complete; binary `sys.encode`/`sys.clone` of a
-  union field is not yet wired.
+- **F78-7b** The same `AIML_TD_UNION` descriptor drives the binary paths too: `enc`/`dec` (used by
+  the typed-channel/RPC wire and aiondb persistence) write a `0` marker for a null box, else a `1`
+  marker + the `i32` tag + the active variant's encoded payload, and decode rebuilds the box; and
+  `{clone}` (memV3 `aiml_clone_deep`) deep-copies the box, the variant model and its heap. All are
+  leak-free at drop. (A union variant must be a model, so the payload is plain-allocated and these
+  walkers allocate/release it the same way construction does.)
 
 ## 7. Scalar variants — forbidden for now
 

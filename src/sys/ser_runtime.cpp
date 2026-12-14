@@ -566,6 +566,33 @@ static void enc(std::vector<uint8_t>& buf,
         }
         break;
     }
+
+    // spec/78 §6: a ptr<Union> box.  Wire format: 0 marker = null; else 1 + i32 tag + the active
+    // variant's payload (encoded via its struct subtree).  Mirror of the free/decode tag dispatch.
+    case AIML_TD_UNION: {
+        const void* box = nullptr; aiml::rt::mem_copy(&box, data, sizeof(void*));
+        if (box == nullptr) { w_u8(buf, 0); }
+        else {
+            w_u8(buf, 1);
+            int32_t tag = 0; aiml::rt::mem_copy(&tag, box, sizeof(int32_t));
+            w_i32(buf, tag);
+            const void* payload = nullptr;
+            aiml::rt::mem_copy(&payload, &static_cast<const uint8_t*>(box)[sizeof(void*)], sizeof(void*));
+            const int32_t ncases = n.param1;
+            const int32_t first  = n.param2;
+            for (int32_t i = 0; i < ncases; i++) {
+                const int32_t ci = first + i;
+                if (ci < 0 || ci >= nn) { break; }
+                const AimlTypeNode& c = ns[ci];
+                if (c.kind == AIML_TD_UNION_CASE && c.param1 == tag) {
+                    if (payload != nullptr) { enc(buf, c.param2, ns, nn, static_cast<const uint8_t*>(payload)); }
+                    break;
+                }
+            }
+        }
+        break;
+    }
+    case AIML_TD_UNION_CASE: break;   // metadata only
     }
 }
 
@@ -859,6 +886,44 @@ static void dec_node(const uint8_t* blob, int32_t& pos, int32_t end,
         aiml::rt::mem_copy(out, &obj, sizeof(void*));
         break;
     }
+
+    // spec/78 §6: a ptr<Union> box.  0 marker → null; else read the i32 tag, plain-allocate the
+    // matching variant model (its struct subtree carries elem_size), decode into it, then build the
+    // box { tag, payload }.  Plain allocation (not aiml_model_alloc) matches construction / free.
+    case AIML_TD_UNION: {
+        uint8_t marker = 0;
+        if (pos < end) { marker = blob[pos]; ++pos; } else { g_dec_error = true; }
+        void* box = nullptr;
+        if (marker != 0) {
+            const int32_t tag = r_i32(blob, pos, end);
+            const int32_t ncases = n.param1;
+            const int32_t first  = n.param2;
+            void* payload = nullptr;
+            for (int32_t i = 0; i < ncases; i++) {
+                const int32_t ci = first + i;
+                if (ci < 0 || ci >= nn) { break; }
+                const AimlTypeNode& c = ns[ci];
+                if (c.kind == AIML_TD_UNION_CASE && c.param1 == tag) {
+                    const int32_t vidx = c.param2;
+                    const size_t vsz = (vidx >= 0 && vidx < nn && ns[vidx].elem_size > 0)
+                                       ? static_cast<size_t>(ns[vidx].elem_size) : sizeof(void*);
+                    if (dec_budget(vsz)) { payload = aiml::rt::mem_alloc_zeroed(1, vsz); }
+                    if (payload != nullptr) { dec(blob, pos, end, vidx, ns, nn, static_cast<uint8_t*>(payload)); }
+                    break;
+                }
+            }
+            if (dec_budget(2 * sizeof(void*))) { box = aiml::rt::mem_alloc_zeroed(1, 2 * sizeof(void*)); }
+            if (box != nullptr) {
+                aiml::rt::mem_copy(box, &tag, sizeof(int32_t));
+                aiml::rt::mem_copy(&static_cast<uint8_t*>(box)[sizeof(void*)], &payload, sizeof(void*));
+            } else if (payload != nullptr) {
+                aiml::rt::mem_release(payload);   // box alloc failed (budget) — don't leak the variant
+            }
+        }
+        aiml::rt::mem_copy(out, &box, sizeof(void*));
+        break;
+    }
+    case AIML_TD_UNION_CASE: break;   // metadata only
     }
 }
 
@@ -1650,6 +1715,49 @@ static void clw(int32_t idx, const AimlTypeNode* ns, int32_t nn,
         aiml::rt::mem_copy(dst, &nobj, sizeof(void*));
         break;
     }
+
+    // spec/78 §6: deep-clone a ptr<Union> box.  Allocate a fresh box + variant payload, recursively
+    // clone the active variant's own heap (per its subtree), and set tag + payload.  The payload is
+    // plain-allocated (matching construction / free), so the clone is released like the original.
+    case AIML_TD_UNION: {
+        const void* box = nullptr; aiml::rt::mem_copy(&box, src, sizeof(void*));
+        void* nbox = nullptr;
+        if (box != nullptr) {
+            int32_t tag = 0; aiml::rt::mem_copy(&tag, box, sizeof(int32_t));
+            const void* payload = nullptr;
+            aiml::rt::mem_copy(&payload, &static_cast<const uint8_t*>(box)[sizeof(void*)], sizeof(void*));
+            void* npayload = nullptr;
+            const int32_t ncases = n.param1;
+            const int32_t first  = n.param2;
+            for (int32_t i = 0; i < ncases; i++) {
+                const int32_t ci = first + i;
+                if (ci < 0 || ci >= nn) { break; }
+                const AimlTypeNode& c = ns[ci];
+                if (c.kind == AIML_TD_UNION_CASE && c.param1 == tag) {
+                    if (payload != nullptr) {
+                        const int32_t vidx = c.param2;
+                        const size_t vsz = (vidx >= 0 && vidx < nn && ns[vidx].elem_size > 0)
+                                           ? static_cast<size_t>(ns[vidx].elem_size) : sizeof(void*);
+                        npayload = aiml::rt::mem_alloc_zeroed(1, vsz);
+                        if (npayload != nullptr) {
+                            clw(vidx, ns, nn, static_cast<const uint8_t*>(payload), static_cast<uint8_t*>(npayload));
+                        }
+                    }
+                    break;
+                }
+            }
+            nbox = aiml::rt::mem_alloc_zeroed(1, 2 * sizeof(void*));
+            if (nbox != nullptr) {
+                aiml::rt::mem_copy(nbox, &tag, sizeof(int32_t));
+                aiml::rt::mem_copy(&static_cast<uint8_t*>(nbox)[sizeof(void*)], &npayload, sizeof(void*));
+            } else if (npayload != nullptr) {
+                aiml::rt::mem_release(npayload);
+            }
+        }
+        aiml::rt::mem_copy(dst, &nbox, sizeof(void*));
+        break;
+    }
+    case AIML_TD_UNION_CASE: break;   // metadata only
 
     case AIML_TD_WEAK_REF: {
         // round4 §2: a `ref<T>` weak edge. Copy the pointer now; record a fixup so that if the target

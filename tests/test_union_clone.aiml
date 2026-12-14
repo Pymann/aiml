@@ -1,0 +1,27 @@
+# spec/78 §6: {clone} (memV3 aiml_clone_deep) deep-copies a model's ptr<Union> field — a fresh box
+# and a fresh variant model (with its own heap, e.g. the string), independent of the original.  The
+# clone's tag matches and re-serialises to identical JSON.  Binary encode/decode (sys db persist,
+# rpc) share the same AIML_TD_UNION descriptor and are exercised by the aiondb suite.
+# static-check: off
+- enum:  { name: ShapeKind, values: [ Circle, Square ] }
+- model: { name: Circle, fields: [[rad, i32], [note, string]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [ Circle, Square ] }
+- model: { name: Holder, fields: [[label, string], [shp, ptr<Shape>]] }
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [src, Holder]
+      - set: [src.label, "orig"]
+      - set: [src.shp, { new: Circle, rad: 99, note: "variant heap string" }]
+      - decl: [dup, Holder, { clone: src }]
+      # the clone's union box is a distinct allocation (deep copy, not a shared pointer)
+      - if: { condition: { peq: [dup.shp, src.shp] }, then: [{ print: ["FAIL clone shares the union box"] }, { return: 1 }] }
+      - if: { condition: { neq: [{ call: [dup.shp.type_of] }, ShapeKind.Circle] }, then: [{ print: ["FAIL cloned tag"] }, { return: 1 }] }
+      # same content
+      - decl: [jsrc, string, { call: [sys.serialize, src] }]
+      - decl: [jdup, string, { call: [sys.serialize, dup] }]
+      - if: { condition: { neq: [jsrc, jdup] }, then: [{ print: ["FAIL clone content ${jsrc} / ${jdup}"] }, { return: 1 }] }
+      - print: ["union-clone-ok"]
+      - return: 0
