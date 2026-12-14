@@ -306,8 +306,11 @@
           condition: { eq: [ident, key] }
           then:
             - return: "      - [${key}, ${ftype}]"
-      # the modifier map sits in 4th position, after a default that fits the type
-      - decl: [dflt, string, "\"\""]
+      # the modifier map sits in 4th position, after a default that fits the type.  A model
+      # field takes its own type name (`null` is refused there, and a "" would be stored over the
+      # struct and crash sys.serialize).
+      - decl: [dflt, string, ftype]
+      - if: { condition: { eq: [ftype, "string"] }, then: [{ set: [dflt, "\"\""] }] }
       - if: { condition: { eq: [ftype, "i64"] },  then: [{ set: [dflt, "0"] }] }
       - if: { condition: { eq: [ftype, "f64"] },  then: [{ set: [dflt, "0.0"] }] }
       - if: { condition: { eq: [ftype, "bool"] }, then: [{ set: [dflt, "false"] }] }

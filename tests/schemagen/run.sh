@@ -246,7 +246,8 @@ cat > "$A/schemas/api.json" <<'EOT'
       "note":      { "type": ["string", "null"] },
       "params":    { "type": "object", "additionalProperties": true },
       "anything":  { },
-      "extra-key": { "type": "integer" } } },
+      "extra-key": { "type": "integer" },
+      "to":        { "$ref": "#/components/schemas/Corners" } } },
     "TileSet": { "type": "object", "properties": {
       "usage": { "anyOf": [ { "$ref": "#/components/schemas/Usage" }, { "type": "null" } ] },
       "tiles": { "type": "array", "items": { "$ref": "#/components/schemas/Tile" } },
@@ -301,9 +302,11 @@ cat > "$A/main.aiml" <<'EOT'
       - decl: [fresh, Tile]
       - set: [fresh.id_key, "n1"]
       - set: [fresh.extra_key, 5]
+      - set: [fresh.to_key.nw_key, "upper"]
       - decl: [ftxt, string, { call: [sys.serialize, fresh] }]
       - decl: [fback, Tile, { call: [sys.deserialize, ftxt, "Tile"] }]
       - if: { condition: { neq: [fback.extra_key, 5] },          then: [{ print: ["FAIL alias round-trip"] }, { return: 1 }] }
+      - if: { condition: { neq: [fback.to_key.nw_key, "upper"] }, then: [{ print: ["FAIL model alias round-trip"] }, { return: 1 }] }
       - if: { condition: { eq: [{ call: [ftxt.contains, "\"extra-key\":5"] }, 0] }, then: [{ print: ["FAIL alias key written"] }, { return: 1 }] }
       - print: ["foreign-api-ok"]
       - return: 0
