@@ -179,6 +179,9 @@ GREEN=(
   # spec/78: a ptr<Union> box is tag-dispatch freed at scope exit / rebind / moved-out return,
   # recursively releasing the active variant's own heap (the Square's string).
   tests/lifetime/177_union_scope_release.aiml
+  # spec/78 §6: a model's ptr<Union> field (constructed AND deserialized) is released at scope exit
+  # via the AIML_TD_UNION free descriptor, incl. the active variant's own heap (the Circle's string).
+  tests/lifetime/179_union_serialize_release.aiml
 )
 # RED: known open findings (documented) — run + report, but do NOT fail the gate yet.
 RED=(

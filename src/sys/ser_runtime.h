@@ -84,6 +84,13 @@ typedef enum : int32_t {
     AIML_TD_ZIM        = 28, // spec/33_2 §6.1 Class 4: an open ZIM archive handle. Leaf; free =
                              //   aiml_zim_close, move-only (a copy leaves it null). Never wire
                              //   data: an open file is not something to serialise.
+    AIML_TD_UNION      = 29, // spec/78 §6: an OWNING ptr<Union> slot → the heap box { i32 tag,
+                             //   i8* payload }.  param1 = variant count, param2 = index of the
+                             //   first AIML_TD_UNION_CASE node.  Free only: tag-dispatch deep-free
+                             //   of the active variant model, then release payload + box.
+    AIML_TD_UNION_CASE = 30, // spec/78 §6: one variant of a AIML_TD_UNION.  param1 = the type_enum
+                             //   tag value, param2 = index of the variant model's struct subtree.
+                             //   Metadata only — reached via a UNION node's case table, never freed.
 } AimlTDKind;
 
 // spec/61 Class 5 / Class 4 resource handles (ser_runtime.cpp).

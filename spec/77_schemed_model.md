@@ -90,14 +90,16 @@ common case once a schema splits into several type files) should mark its entry 
 `# static-check: off`, or wire the models through a classgroup. Making that lint treat generated
 model usage as composition is a candidate follow-up.
 
-Deferred: serialising a union-typed field — a generated model whose property is a union
-(`ptr<Union>`) builds and runs (construct, `is`, `type_of`, rebind), but does not yet round-trip
-through `sys.serialize`/`sys.deserialize`, because union (de)serialisation is spec/78 Slice 3 (a
-union is not yet `isSerializable`). Structured read of a union field uses a visitor + `{ dispatch }`
-(spec/78 §4), not a direct `cast`. Also deferred: aliases for property keys shorter than three
-characters; a user-facing `out` override for the split location; remote/`$id`-based `$ref`; and
-shipping `lib/hooks/schemagen.aiml` inside the release tarball and venv so F77-4's installed path
-resolves without `$AIML_SCHEMAGEN` (a packaging follow-up).
+A generated model whose property is a union (`ptr<Union>`) round-trips through
+`sys.serialize`/`sys.deserialize` (spec/78 §6): the active variant serialises with a readable
+`"__type"` discriminator and deserialisation rebuilds the box, and the box is released at scope
+exit, incl. the active variant's own heap (spec/78 Slice 3). Structured read of a union field uses
+a visitor + `{ dispatch }` (spec/78 §4), not a direct `cast`.
+
+Deferred: aliases for property keys shorter than three characters; a user-facing `out` override for
+the split location; remote/`$id`-based `$ref`; binary `sys.encode`/`sys.clone` of a union field
+(the JSON path is complete); and shipping `lib/hooks/schemagen.aiml` inside the release tarball and
+venv so F77-4's installed path resolves without `$AIML_SCHEMAGEN` (a packaging follow-up).
 
 Tests: `tests/schemagen/run.sh` (two schemas → generate split + barrels → import → build →
 `sys.serialize` round-trip, covering nested objects, `$ref`, `allOf`, `additionalProperties` and

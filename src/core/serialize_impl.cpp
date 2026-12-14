@@ -160,6 +160,24 @@ static void emitReadValListElements(CompilerContext& ctx, llvm::Value* subReader
 static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
                                   llvm::Value* structPtr, const std::string& typeName,
                                   llvm::Function* parentFn);
+// spec/78 §6: union (de)serialization helpers (defined below isSerializable's
+// neighbours; forward-declared here because the struct field writer/reader call them).
+static void emitWriteUnionBody(CompilerContext& ctx, llvm::Value* writer,
+                               llvm::Value* boxPtr, const std::string& unionName);
+static llvm::Value* emitReadUnionFromReader(CompilerContext& ctx, llvm::Value* reader,
+                                            const std::string& unionName, llvm::Function* pfn);
+
+// If `tn` is a (ptr/ref/shared) handle to a union, return the union's name; else "".
+// A union value is always a pointer to its heap box (spec/78 §1), so a union-typed
+// field is one of ptr<U>/ref<U>/shared<U>.
+static std::string unionInnerOf(CompilerContext& ctx, const std::string& tn){
+    std::string u = tn;
+    if(isPtrType(u)) { u = ptrInner(u); }
+    else if(isRefType(u)) { u = refInner(u); }
+    else if(u.rfind("shared<",0)==0 && !u.empty() && u.back()=='>') { u = u.substr(7,u.size()-8); }
+    else { /* a bare union name is also accepted */ }
+    return ctx.isUnionType(u) ? u : std::string();
+}
 
 // spec/61 §5.7: the stride of a list/map/buffer ELEMENT. A nested CONTAINER element
 // (list<list<T>>, list<map<…>>, list<buffer>) is a refcounted HANDLE → pointer stride
@@ -456,6 +474,27 @@ static void emitWriteField(CompilerContext& ctx, llvm::Value* writer,
         static_cast<void>(ctx.builder.CreateCall(gJwObjBgn(ctx),{writer,fkey}));
         emitWriteStructFields(ctx,writer,fp,tn);
         static_cast<void>(ctx.builder.CreateCall(gJwObjEnd(ctx),{writer}));
+        return;
+    }
+
+    // ── union field (spec/78 §6) ──────────────────────────────────────────────
+    // The field slot holds a ptr to the heap box { tag, payload }.  Write the
+    // active variant inline as {"__type":"Variant", …fields}; a null box (the
+    // field was never set) is omitted so deserialize leaves it null (round-trips).
+    if(const std::string un = unionInnerOf(ctx, tn); !un.empty()){
+        llvm::Value* const fp = ctx.builder.CreateStructGEP(structLLVMTy,structPtr,fm.index,"ufp");
+        llvm::Value* const boxPtr = ctx.builder.CreateLoad(ptrT(ctx), fp, "ubox");
+        llvm::Function* const pfn = ctx.builder.GetInsertBlock()->getParent();
+        llvm::BasicBlock* const wBB = llvm::BasicBlock::Create(ctx.context, fname+"_uw", pfn);
+        llvm::BasicBlock* const cBB = llvm::BasicBlock::Create(ctx.context, fname+"_uc", pfn);
+        llvm::Value* const isNull = ctx.builder.CreateICmpEQ(boxPtr, llvm::Constant::getNullValue(ptrT(ctx)), "unull");
+        static_cast<void>(ctx.builder.CreateCondBr(isNull, cBB, wBB));
+        ctx.builder.SetInsertPoint(wBB);
+        static_cast<void>(ctx.builder.CreateCall(gJwObjBgn(ctx),{writer,fkey}));
+        emitWriteUnionBody(ctx, writer, boxPtr, un);
+        static_cast<void>(ctx.builder.CreateCall(gJwObjEnd(ctx),{writer}));
+        static_cast<void>(ctx.builder.CreateBr(cBB));
+        ctx.builder.SetInsertPoint(cBB);
         return;
     }
 
@@ -1086,6 +1125,21 @@ static void emitDeserStructFields(CompilerContext& ctx, llvm::Value* reader,
             idx->addIncoming(ni,ctx.builder.GetInsertBlock());
             static_cast<void>(ctx.builder.CreateBr(lc));
             ctx.builder.SetInsertPoint(le);
+        } else if(const std::string un = unionInnerOf(ctx, tn); !un.empty()){
+            // union field (spec/78 §6): read the sub-object, map its "__type" to a
+            // tag, deserialize the variant model, and store the box pointer.  A
+            // missing sub-object (null sub-reader) leaves the field null (zero-init).
+            llvm::Value* const sr = ctx.builder.CreateCall(gJrSub(ctx),{reader,fkey},"usr");
+            llvm::BasicBlock* const okBB = llvm::BasicBlock::Create(ctx.context,fname+"_usrok",parentFn);
+            llvm::BasicBlock* const doneBB = llvm::BasicBlock::Create(ctx.context,fname+"_usrdone",parentFn);
+            static_cast<void>(ctx.builder.CreateCondBr(
+                ctx.builder.CreateICmpNE(sr,llvm::Constant::getNullValue(ptrT(ctx))),okBB,doneBB));
+            ctx.builder.SetInsertPoint(okBB);
+            llvm::Value* const box = emitReadUnionFromReader(ctx,sr,un,parentFn);
+            static_cast<void>(ctx.builder.CreateStore(box,fieldPtr));
+            static_cast<void>(ctx.builder.CreateCall(gJrFree(ctx),{sr}));
+            static_cast<void>(ctx.builder.CreateBr(doneBB));
+            ctx.builder.SetInsertPoint(doneBB);
         } else if(ctx.classes.count(tn) != 0 && ctx.classes[tn].type != nullptr){
             // nested struct.  A missing sub-object reads through a NULL reader:
             // every read is null-safe and yields the field's default, so the
@@ -1336,9 +1390,156 @@ static bool isScalarSerializable(CompilerContext& ctx, const std::string& t){
     return isPrimitive(t) || ctx.enums.count(t) > 0;
 }
 
+// ─── Union (spec/78 §6) ───────────────────────────────────────────────────────
+// A union value is a heap box { i32 tag, i8* payload }.  It serialises as the
+// active variant's object with a readable "__type" discriminator (F78-7):
+// {"__type":"Circle","rad":2.0}.  Deserialisation maps that string to the tag
+// once via a strcmp chain at the parse boundary (the only string→type step, F78-3)
+// and rebuilds the box.  Every variant is a model, so each reuses the struct
+// serializer / deserializer.
+
+// Write "__type":"Variant" + the active variant's fields into an already-open
+// writer object.  `boxPtr` must be non-null.
+static void emitWriteUnionBody(CompilerContext& ctx, llvm::Value* writer,
+                               llvm::Value* boxPtr, const std::string& unionName){
+    const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(unionName);
+    if(ui == nullptr) { return; }
+    llvm::StructType* const boxTy = ctx.getUnionBoxType();
+    llvm::Value* const tagPtr = ctx.builder.CreateStructGEP(boxTy, boxPtr, 0, "u_tagp");
+    llvm::Value* const tag = ctx.builder.CreateLoad(i32T(ctx), tagPtr, "u_tag");
+    llvm::Value* const payPtr = ctx.builder.CreateStructGEP(boxTy, boxPtr, 1, "u_payp");
+    llvm::Value* const payload = ctx.builder.CreateLoad(ptrT(ctx), payPtr, "u_pay");
+
+    llvm::Function* const pfn = ctx.builder.GetInsertBlock()->getParent();
+    llvm::BasicBlock* const endBB = llvm::BasicBlock::Create(ctx.context, unionName+"_wu_end", pfn);
+    llvm::BasicBlock* const defBB = llvm::BasicBlock::Create(ctx.context, unionName+"_wu_def", pfn);
+    llvm::SwitchInst* const sw = ctx.builder.CreateSwitch(tag, defBB, static_cast<unsigned>(ui->types.size()));
+    llvm::Value* const typeKey = ctx.builder.CreateGlobalString("__type", "u_tk");
+    for(const std::string& t : ui->types){
+        auto bit = ui->byType.find(t);
+        if(bit == ui->byType.end()) { continue; }
+        llvm::BasicBlock* const cb = llvm::BasicBlock::Create(ctx.context, unionName+"_wu_"+t, pfn);
+        sw->addCase(ctx.builder.getInt32(bit->second), cb);
+        ctx.builder.SetInsertPoint(cb);
+        llvm::Value* const tv = ctx.builder.CreateGlobalString(t, "u_tv_"+t);
+        static_cast<void>(ctx.builder.CreateCall(gJwSetStr(ctx), {writer, typeKey, tv}));
+        emitWriteStructFields(ctx, writer, payload, t);
+        static_cast<void>(ctx.builder.CreateBr(endBB));
+    }
+    ctx.builder.SetInsertPoint(defBB);
+    static_cast<void>(ctx.builder.CreateBr(endBB));
+    ctx.builder.SetInsertPoint(endBB);
+}
+
+// Build a union box from a reader positioned at the union object.  Reads "__type",
+// matches it to a variant (strcmp chain), deserialises that variant model into a
+// refcounted shell, and sets tag + payload.  Unknown "__type" → box stays {0,null}.
+static llvm::Value* emitReadUnionFromReader(CompilerContext& ctx, llvm::Value* reader,
+                                            const std::string& unionName, llvm::Function* pfn){
+    const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(unionName);
+    if(ui == nullptr) { return llvm::Constant::getNullValue(ptrT(ctx)); }
+    llvm::StructType* const boxTy = ctx.getUnionBoxType();
+    const uint64_t boxSize = ctx.module().getDataLayout().getTypeAllocSize(boxTy);
+    llvm::Function* const callocFn = ctx.getFunction("calloc", ptrT(ctx), {szT(ctx), szT(ctx)});
+    llvm::Value* const box = ctx.builder.CreateCall(callocFn,
+        {llvm::ConstantInt::get(szT(ctx),1), llvm::ConstantInt::get(szT(ctx),boxSize)}, "u_box");
+    llvm::Value* const typeKey = ctx.builder.CreateGlobalString("__type", "u_rk");
+    llvm::Value* const def = ctx.builder.CreateGlobalString("", "u_rdef");
+    llvm::Value* const typeStr = ctx.builder.CreateCall(gJrStrd(ctx), {reader, typeKey, def}, "u_ts");
+    llvm::Function* const strcmpFn = ctx.getFunction("strcmp", i32T(ctx), {i8pT(ctx), i8pT(ctx)});
+    llvm::BasicBlock* const doneBB = llvm::BasicBlock::Create(ctx.context, unionName+"_ru_done", pfn);
+    for(const std::string& t : ui->types){
+        auto bit = ui->byType.find(t);
+        if(bit == ui->byType.end() || ctx.classes.count(t)==0 || ctx.classes[t].type==nullptr) { continue; }
+        llvm::BasicBlock* const matchBB = llvm::BasicBlock::Create(ctx.context, unionName+"_ru_"+t, pfn);
+        llvm::BasicBlock* const nextBB  = llvm::BasicBlock::Create(ctx.context, unionName+"_ru_n_"+t, pfn);
+        llvm::Value* const tv = ctx.builder.CreateGlobalString(t, "u_rtv_"+t);
+        llvm::Value* const cmp = ctx.builder.CreateCall(strcmpFn, {typeStr, tv}, "u_cmp");
+        static_cast<void>(ctx.builder.CreateCondBr(
+            ctx.builder.CreateICmpEQ(cmp, ctx.builder.getInt32(0)), matchBB, nextBB));
+        ctx.builder.SetInsertPoint(matchBB);
+        auto& ci = ctx.classes[t];
+        const uint64_t subSz = (ci.padded_size > 0) ? static_cast<uint64_t>(ci.padded_size)
+                                 : ctx.module().getDataLayout().getTypeAllocSize(ci.type);
+        // Plain-allocate the variant model (zeroed), matching union construction (visitNewExpr
+        // calloc's the box payload with no MODL header) so the scope-drop / model-field free
+        // releases it correctly (AIML_TD_UNION → mem_release, not a refcount decref).
+        llvm::Value* const obj = ctx.builder.CreateCall(callocFn,
+            {llvm::ConstantInt::get(szT(ctx),1), llvm::ConstantInt::get(szT(ctx),subSz)}, "u_obj");
+        emitDeserStructFields(ctx, reader, obj, t, pfn);
+        llvm::Value* const tagPtr = ctx.builder.CreateStructGEP(boxTy, box, 0, "u_rtagp");
+        static_cast<void>(ctx.builder.CreateStore(ctx.builder.getInt32(bit->second), tagPtr));
+        llvm::Value* const payPtr = ctx.builder.CreateStructGEP(boxTy, box, 1, "u_rpayp");
+        static_cast<void>(ctx.builder.CreateStore(obj, payPtr));
+        static_cast<void>(ctx.builder.CreateBr(doneBB));
+        ctx.builder.SetInsertPoint(nextBB);
+    }
+    static_cast<void>(ctx.builder.CreateBr(doneBB));
+    ctx.builder.SetInsertPoint(doneBB);
+    if(ctx.lifetimeDropsEnabled){   // __type is an owned strdup from the reader
+        llvm::Function* const dref = ctx.getFunction("aiml_str_decref", ctx.builder.getVoidTy(), {i8pT(ctx)});
+        static_cast<void>(ctx.builder.CreateCall(dref, { typeStr }));
+    }
+    return box;
+}
+
+// Top-level sys.serialize(union): {"__type":…,fields} (or "{}" for a null box).
+static llvm::Function* emitSerializeUnion(CompilerContext& ctx, const std::string& unionName){
+    const std::string fnName = "__aiml_ser_union_"+unionName;
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(ctx.unionInfoFor(unionName) == nullptr) { return nullptr; }
+    auto savedIP = ctx.builder.saveIP();
+    auto* const ft = llvm::FunctionType::get(i8pT(ctx),{ptrT(ctx)},false);
+    auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
+    fn->addFnAttr(llvm::Attribute::NoInline);
+    fn->getArg(0)->setName("box");
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    ctx.builder.SetInsertPoint(entry);
+    llvm::Value* const box = fn->getArg(0);
+    llvm::Value* const writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
+    llvm::BasicBlock* const bodyBB = llvm::BasicBlock::Create(ctx.context,"body",fn);
+    llvm::BasicBlock* const doneBB = llvm::BasicBlock::Create(ctx.context,"done",fn);
+    llvm::Value* const isNull = ctx.builder.CreateICmpEQ(box, llvm::Constant::getNullValue(ptrT(ctx)),"boxnull");
+    static_cast<void>(ctx.builder.CreateCondBr(isNull, doneBB, bodyBB));
+    ctx.builder.SetInsertPoint(bodyBB);
+    emitWriteUnionBody(ctx, writer, box, unionName);
+    static_cast<void>(ctx.builder.CreateBr(doneBB));
+    ctx.builder.SetInsertPoint(doneBB);
+    llvm::Value* const result = ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
+    static_cast<void>(ctx.builder.CreateRet(result));
+    ctx.builder.restoreIP(savedIP);
+    return fn;
+}
+
+// Top-level sys.deserialize(ptr<Union>, json).
+static llvm::Function* emitDeserializeUnion(CompilerContext& ctx, const std::string& unionName){
+    const std::string fnName = "__aiml_deser_union_"+unionName;
+    if(auto* const f=ctx.module().getFunction(fnName); f != nullptr) { return f; }
+    if(ctx.unionInfoFor(unionName) == nullptr) { return nullptr; }
+    auto savedIP = ctx.builder.saveIP();
+    auto* const ft = llvm::FunctionType::get(ptrT(ctx),{i8pT(ctx)},false);
+    auto* fn = llvm::Function::Create(ft,llvm::Function::InternalLinkage,fnName,ctx.module());
+    fn->addFnAttr(llvm::Attribute::NoInline);
+    fn->getArg(0)->setName("json");
+    auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
+    ctx.builder.SetInsertPoint(entry);
+    llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    llvm::Value* const box = emitReadUnionFromReader(ctx, reader, unionName, fn);
+    static_cast<void>(ctx.builder.CreateCall(gJrFree(ctx),{reader}));
+    static_cast<void>(ctx.builder.CreateRet(box));
+    ctx.builder.restoreIP(savedIP);
+    return fn;
+}
+
 bool isSerializable(CompilerContext& ctx, const std::string& typeName){
     if(isPrimitive(typeName)) { return true; }
     if(ctx.enums.count(typeName) != 0) { return true; }
+    if(ctx.isUnionType(typeName)){
+        const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(typeName);
+        if(ui == nullptr) { return false; }
+        for(const std::string& t : ui->types){ if(!isSerializable(ctx, t)) { return false; } }
+        return true;
+    }
     if(typeName=="any"||typeName=="Code"||
        typeName=="lock"||typeName=="thread_handle") { return false; }
     if(typeName.rfind("chan<",0)==0) { return false; }
@@ -1420,6 +1621,12 @@ llvm::Value* serialize(CompilerContext& ctx, llvm::Value* val,
     }
     else if(isMapType(typeName)){
         llvm::Function* const fn=emitSerializeMap(ctx,typeName);
+        if (fn != nullptr) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
+        else { json = ctx.builder.CreateGlobalString("{}"); }
+    }
+    // Union value — val is the heap box pointer (spec/78 §6).
+    else if(const std::string un = unionInnerOf(ctx, typeName); !un.empty()){
+        llvm::Function* const fn=emitSerializeUnion(ctx,un);
         if (fn != nullptr) { json = ctx.builder.CreateCall(fn,{val},"ser_r"); jsonOwned = true; }
         else { json = ctx.builder.CreateGlobalString("{}"); }
     } else {
@@ -1505,6 +1712,12 @@ llvm::Value* deserialize(CompilerContext& ctx, llvm::Value* jsonStr,
     }
     if(isMapType(typeName)){
         llvm::Function* const fn=emitDeserializeMap(ctx,typeName);
+        if(fn == nullptr) { return llvm::Constant::getNullValue(ptrT(ctx)); }
+        return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
+    }
+    // Union — returns the heap box pointer (spec/78 §6).
+    if(const std::string un = unionInnerOf(ctx, typeName); !un.empty()){
+        llvm::Function* const fn=emitDeserializeUnion(ctx,un);
         if(fn == nullptr) { return llvm::Constant::getNullValue(ptrT(ctx)); }
         return ctx.builder.CreateCall(fn,{jsonStr},"deser_r");
     }
