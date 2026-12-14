@@ -306,7 +306,15 @@
           condition: { eq: [ident, key] }
           then:
             - return: "      - [${key}, ${ftype}]"
-      - return: "      - [${ident}, ${ftype}, null, { alias: \"${key}\" }]"
+      # the modifier map sits in 4th position, after a default that fits the type
+      - decl: [dflt, string, "\"\""]
+      - if: { condition: { eq: [ftype, "i64"] },  then: [{ set: [dflt, "0"] }] }
+      - if: { condition: { eq: [ftype, "f64"] },  then: [{ set: [dflt, "0.0"] }] }
+      - if: { condition: { eq: [ftype, "bool"] }, then: [{ set: [dflt, "false"] }] }
+      - decl: [pre4, string, { call: [ftype.substr, 0, 4] }]
+      - if: { condition: { eq: [pre4, "list"] }, then: [{ set: [dflt, "[]"] }] }
+      - if: { condition: { eq: [pre4, "map<"] }, then: [{ set: [dflt, "{}"] }] }
+      - return: "      - [${ident}, ${ftype}, ${dflt}, { alias: \"${key}\" }]"
 
 # The import type name for a field type ("" for scalars and scalar lists/maps).
 - def:

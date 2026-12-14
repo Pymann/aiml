@@ -297,6 +297,14 @@ cat > "$A/main.aiml" <<'EOT'
       - if: { condition: { neq: [blk.text, "Hi"] },              then: [{ print: ["FAIL merged text"] },    { return: 1 }] }
       - decl: [tool, Block, { at: [rep.content, 0] }]
       - if: { condition: { neq: [tool.name, "look"] },           then: [{ print: ["FAIL merged name"] },    { return: 1 }] }
+      # a fresh model with aliased fields: defaults fit each type, serialize writes the keys back
+      - decl: [fresh, Tile]
+      - set: [fresh.id_key, "n1"]
+      - set: [fresh.extra_key, 5]
+      - decl: [ftxt, string, { call: [sys.serialize, fresh] }]
+      - decl: [fback, Tile, { call: [sys.deserialize, ftxt, "Tile"] }]
+      - if: { condition: { neq: [fback.extra_key, 5] },          then: [{ print: ["FAIL alias round-trip"] }, { return: 1 }] }
+      - if: { condition: { eq: [{ call: [ftxt.contains, "\"extra-key\":5"] }, 0] }, then: [{ print: ["FAIL alias key written"] }, { return: 1 }] }
       - print: ["foreign-api-ok"]
       - return: 0
 EOT
@@ -324,7 +332,7 @@ check "pointer: only the named type and what it references are generated" \
 check "nullable anyOf [\$ref, null] → the \$ref type; [string, enum] → string" \
   'grep -q -- "- \[usage, Usage\]" "$A/generated/api/TileSet.aiml" && grep -q -- "- \[model, string\]" "$A/generated/api/TileSet.aiml"'
 check "short / non-identifier keys get a field name + alias (spec/15)" \
-  'grep -q -- "- \[id_key, string, null, { alias: \"id\" }\]" "$A/generated/api/Tile.aiml" && grep -q -- "- \[nw_key, string, null, { alias: \"NW\" }\]" "$A/generated/api/Corners.aiml" && grep -q -- "- \[extra_key, i64, null, { alias: \"extra-key\" }\]" "$A/generated/api/Tile.aiml"'
+  'grep -q -- "- \[id_key, string, \"\", { alias: \"id\" }\]" "$A/generated/api/Tile.aiml" && grep -q -- "- \[nw_key, string, \"\", { alias: \"NW\" }\]" "$A/generated/api/Corners.aiml" && grep -q -- "- \[extra_key, i64, 0, { alias: \"extra-key\" }\]" "$A/generated/api/Tile.aiml"'
 check "type [string, null] → string; free-form values become a comment" \
   'grep -q -- "- \[note, string\]" "$A/generated/api/Tile.aiml" && grep -q "# params: free-form" "$A/generated/api/Tile.aiml" && grep -q "# anything: free-form" "$A/generated/api/Tile.aiml"'
 check "merge: one flat model, discriminator as a field, clashing key left out" \
