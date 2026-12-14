@@ -31,6 +31,24 @@ not emit `from_json`/`to_json`. Paths are handled as `path`, never as string-pat
 - **F77-2** The optional top-level key `schemed_model_out_dir` sets the output directory
   (default `generated/`). Output paths are build-root-relative, so the program imports a
   generated model as `- import: "generated/<stem>.aiml"`.
+- **F77-8** *(2026-12-14)* **Schemas inside a larger document.**  An entry may name root types
+  with `pointer`: one local JSON pointer (`"#/components/schemas/CreateTilesetResponse"`) or a
+  list of them.  Each pointer becomes a root type (named after its last segment, or `type` when
+  there is exactly one pointer); local `$ref`s resolve against the whole document, so an
+  official OpenAPI file can be used as it is and only the named types and what they reference
+  are generated.  `stem` overrides the output stem (default: the file stem), so the program
+  imports `<out_dir>/<stem>.aiml`.
+- **F77-9** *(2026-12-14)* `"union": "merge"` on an entry makes every `oneOf`/`anyOf` of that
+  schema one flat model instead of a type union (§4.2).  The default is `"union": "union"`.
+
+```json
+"schemed_model": [
+  { "file": "schemas/pixellab_openapi.json", "stem": "pixellab",
+    "pointer": ["#/components/schemas/CreateTilesetBackgroundResponse",
+                "#/components/schemas/CreateTilesetResponse"] },
+  { "file": "schemas/anthropic_beta_message.schema.json", "stem": "anthropic", "union": "merge" }
+]
+```
 
 ## 3. Build integration
 
@@ -39,7 +57,9 @@ not emit `from_json`/`to_json`. Paths are handled as `path`, never as string-pat
   compile see the generated files. It is wired automatically; the user does not set
   `pre_compilation`.
 - **F77-4** The generator is located as: `$AIML_SCHEMAGEN` if set, else `lib/hooks/schemagen.aiml`
-  relative to the running compiler (installed `bin/aiml → ../lib`, or the build tree). It runs
+  relative to the running compiler (installed `bin/aiml → ../lib`, or the build tree), else
+  `lib/aiml-builtin/hooks/schemagen.aiml` (the release tarball and a venv ship `lib/hooks/` there,
+  spec/68 F68-139). It runs
   with the standard hook environment; `AIML_BUILD_CONFIG` lets it read the schema list from the
   config itself, and `AIML_SCHEMED_OUT_DIR` carries the output directory. A non-zero exit ends
   the build, naming the stage (as for any hook, spec/68 F68-87). The generator does not change
@@ -60,14 +80,46 @@ not emit `from_json`/`to_json`. Paths are handled as `path`, never as string-pat
 | nested `type: object` | its own type + file; the field is that type (by value) |
 | `$ref` / `$defs` (local `#/...`) | the referenced definition becomes its own type + file; the field is that type |
 | `allOf` | each part's properties (a part may be a `$ref`) merged into the one model |
-| `additionalProperties: T` | a field `additional` of `map<string:T>` |
+| `additionalProperties: T` next to `properties` | a field `additional` of `map<string:T>` |
+| `type: object` with only `additionalProperties: T` | the field is `map<string:T>` itself (reads `{"width": 32}` as it is) |
+| `type: object` with no shape (`additionalProperties: true`), or no `type` at all | not modelled: a comment line instead of a field; `sys.deserialize` skips the key |
+| `oneOf`/`anyOf` with a `{type: null}` alternative, `type: [T, "null"]` | the null alternative only makes the value optional and is dropped; one alternative left → that type |
+| `oneOf`/`anyOf` whose alternatives are all the same scalar (`string` \| string enum) | that scalar |
 | `enum` | its base scalar type (string enum → `string`, integer enum → `i64`), value-preserving |
 | `oneOf` / `anyOf` | a type union (spec/78): each alternative → a variant type (its own file), plus a discriminator enum and a `- union:` in `<Union>.aiml`; the field is `ptr<Union>`. Alternatives must be objects or object `$ref`s — a scalar alternative is rejected (a union member must be a model, spec/78 F78-8) |
 
+### 4.1 Foreign keys
+
+- **F77-10** *(2026-12-14)* A property key that is not an aiml identifier of at least three
+  characters (`id`, `NW`, `extra-key`, `2x`) becomes a field of its own name — separators
+  (`-`, `.`, space, …) turn into `_`, a leading digit gets `num_`, and a name still shorter than
+  three characters is lower-cased with `_key` appended (`id` → `id_key`, `NW` → `nw_key`) — and
+  the field carries the original key as its `alias` (spec/15), so `sys.deserialize` reads the
+  foreign JSON by the original key.  For now this holds for scalar and list fields: a
+  model-typed field under such a key has no default that works (`null` is refused, any other
+  value is stored over the struct and crashes `sys.serialize`), and a map field's alias is
+  ignored by `sys.serialize`/`sys.deserialize` — both are written as a comment, not a field,
+  until the compiler supports them.
+
+### 4.2 `"union": "merge"`
+
+- **F77-11** *(2026-12-14)* With `"union": "merge"` a `oneOf`/`anyOf` whose (non-null)
+  alternatives are all objects becomes **one** model holding the properties of every alternative,
+  in order of first appearance: a discriminated struct whose discriminator (`type`, `kind`, …) is
+  an ordinary field.  It reads foreign JSON whatever the discriminator key is called — the type
+  union of §4 serialises with `__type` (spec/78 F78-7) and cannot read an API's own
+  discriminator.  A key two alternatives declare with different aiml types is left out with a
+  comment (`# content: differs between the merged alternatives`); alternatives of different
+  kinds (an object or a list) are not modelled.  Inline objects are named per alternative, so two
+  alternatives' different inline shapes under one key clash instead of sharing a type.
+- **F77-12** *(2026-12-14)* In the default union mode, an array whose items are a `oneOf`/`anyOf`
+  of objects aborts with a message pointing at `"union": "merge"`: `sys.deserialize` does not
+  rebuild union boxes inside a list yet.
+
 - **F77-6** A model name comes from the entry's `type`, else the schema's `title`
   (PascalCased), else the file stem. A nested inline object's type name is the parent name +
-  PascalCased key. Names must satisfy the three-character identifier rule (spec/49 §23); a
-  shorter property key is rejected for now (an `alias`, spec/15, comes with the type union work).
+  PascalCased key; a `$ref` definition keeps its own name's case. Type names must satisfy the
+  three-character identifier rule (spec/49 §23); a shorter property key gets an alias (F77-10).
 - **F77-7** **One file per type.** Every type (root, nested, `$ref` definition) is written to
   `<out_dir>/<stem>/<Type>.aiml`, importing its referenced sibling types; a barrel
   `<out_dir>/<stem>.aiml` imports them all. The program always imports the barrel at
@@ -96,13 +148,18 @@ A generated model whose property is a union (`ptr<Union>`) round-trips through
 exit, incl. the active variant's own heap (spec/78 Slice 3). Structured read of a union field uses
 a visitor + `{ dispatch }` (spec/78 §4), not a direct `cast`.
 
+Since 2026-12-14 (F77-8 … F77-12): pointers into a larger document, `stem`, nullable
+alternatives, shape-less values, aliases for foreign keys, merge mode, and the release / venv
+location of the generator.  Names from `$ref`s keep their case (`CreateTilesetResponse`, not
+`Createtilesetresponse`).  Tested with the official PixelLab OpenAPI document and the JSON Schema
+of the Anthropic SDK's `BetaMessage` in `tests/schemagen/run.sh` (as small stand-ins).
+
 A generated union field also deep-copies (`{clone}`) and round-trips through the binary wire /
 aiondb persistence (encode/decode), spec/78 §6 F78-7b.
 
-Deferred: aliases for property keys shorter than three characters; a user-facing `out` override for
-the split location; remote/`$id`-based `$ref`; and shipping `lib/hooks/schemagen.aiml` inside the
-release tarball and venv so F77-4's installed path resolves without `$AIML_SCHEMAGEN` (a packaging
-follow-up).
+Deferred: a user-facing `out` override for the split location; remote/`$id`-based `$ref`; a union
+whose discriminator is an API's own key (`"type": "text"`) rather than `__type`; and a list of
+unions in `sys.deserialize`.
 
 Tests: `tests/schemagen/run.sh` (two schemas → generate split + barrels → import → build →
 `sys.serialize` round-trip, covering nested objects, `$ref`, `allOf`, `additionalProperties` and

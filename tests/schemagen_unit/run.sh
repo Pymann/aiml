@@ -109,15 +109,25 @@ setup "$D" '{"title":"Bad","type":"object","properties":{"kind":{"oneOf":[{"type
 out=$(gen "$D"); rc=$?
 check "a scalar oneOf → non-zero exit naming the F78-8 rule" '[ $rc -ne 0 ] && echo "$out" | grep -qi "union members"'
 
-D="$WORK/err_short"
-setup "$D" '{"title":"Shrt","type":"object","properties":{"id":{"type":"string"}}}'
+echo "── foreign keys and shape-less values (F77-10, §4) ──"
+D="$WORK/short_key"
+setup "$D" '{"title":"Shrt","type":"object","properties":{"id":{"type":"string"},"NW":{"type":"integer"},"extra-key":{"type":"boolean"}}}'
 out=$(gen "$D"); rc=$?
-check "a <3-char property key → non-zero exit naming the alias limitation" '[ $rc -ne 0 ] && echo "$out" | grep -qi "3 chars"'
+check "a <3-char / non-identifier key → a field name + alias (spec/15)" \
+  '[ $rc -eq 0 ] && S="$(f "$D" s/Shrt.aiml)" && grep -q -- "- \[id_key, string, \"\", { alias: \"id\" }\]" "$S" && grep -q -- "- \[nw_key, i64, 0, { alias: \"NW\" }\]" "$S" && grep -q -- "- \[extra_key, bool, false, { alias: \"extra-key\" }\]" "$S"'
+[ $rc -eq 0 ] || echo "$out" | tail -6
 
-D="$WORK/err_notype"
-setup "$D" '{"title":"Huh","type":"object","properties":{"what":{"description":"no type here"}}}'
+D="$WORK/notype"
+setup "$D" '{"title":"Huh","type":"object","properties":{"what":{"description":"no type here"},"name":{"type":"string"}}}'
 out=$(gen "$D"); rc=$?
-check "a property with no type/\$ref/enum/allOf → non-zero exit" '[ $rc -ne 0 ]'
+check "a property with no type/\$ref/enum/allOf → a comment, not a field (any JSON value)" \
+  '[ $rc -eq 0 ] && S="$(f "$D" s/Huh.aiml)" && grep -q "# what: free-form" "$S" && grep -q -- "- \[name, string\]" "$S"'
+
+D="$WORK/nullable"
+setup "$D" '{"title":"Opt","type":"object","$defs":{"Geo":{"type":"object","properties":{"lat":{"type":"number"}}}},"properties":{"geo":{"anyOf":[{"$ref":"#/$defs/Geo"},{"type":"null"}]},"note":{"type":["string","null"]},"cnt":{"anyOf":[{"type":"integer"},{"type":"null"}]}}}'
+out=$(gen "$D"); rc=$?
+check "nullable anyOf / type [T, null] → T (the null alternative only makes it optional)" \
+  '[ $rc -eq 0 ] && S="$(f "$D" s/Opt.aiml)" && grep -q -- "- \[geo, Geo\]" "$S" && grep -q -- "- \[note, string\]" "$S" && grep -q -- "- \[cnt, i64\]" "$S"'
 
 [ $fail -eq 0 ] && echo "schemagen_unit: all checks passed" || echo "schemagen_unit: FAILURES above"
 exit $fail

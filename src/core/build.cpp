@@ -1358,7 +1358,8 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
 
 // spec/77: locate the bundled schema→model generator. $AIML_SCHEMAGEN wins; otherwise
 // candidates relative to the running compiler (/proc/self/exe): the installed layout
-// (<bin>/../lib/hooks) and the build tree (out/<name>/aiml → repo/lib/hooks).
+// (<bin>/../lib/hooks), the release tarball / venv (<bin>/../lib/aiml-builtin/hooks) and the
+// build tree (out/<name>/aiml → repo/lib/hooks).
 std::string schemagenPath() {
     if (const char* const e = std::getenv("AIML_SCHEMAGEN"); e != nullptr && *e != '\0') {
         std::error_code ec;
@@ -1368,8 +1369,10 @@ std::string schemagenPath() {
     const fs::path exe = fs::canonical("/proc/self/exe", ec);
     if (!ec) {
         const fs::path d = exe.parent_path();
-        const std::array<fs::path, 3> cands = {
+        const std::array<fs::path, 4> cands = {
             d / ".." / "lib" / "hooks" / "schemagen.aiml",         // installed: bin/aiml → ../lib
+            // release tarball and venv: lib/<name>/ ships as lib/aiml-builtin/<name>/ (F68-139)
+            d / ".." / "lib" / "aiml-builtin" / "hooks" / "schemagen.aiml",
             d / ".." / ".." / "lib" / "hooks" / "schemagen.aiml",  // tree: out/aiml/aiml → repo/lib
             d / "lib" / "hooks" / "schemagen.aiml",
         };
