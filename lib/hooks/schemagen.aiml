@@ -142,6 +142,13 @@
             - if: { condition: { eq: [inner, "f64"] },    then: [{ return: "" }] }
             - if: { condition: { eq: [inner, "bool"] },   then: [{ return: "" }] }
             - return: inner
+      # ptr<Union>: a union field is a boxed pointer; import the union's own file.
+      - decl: [pre4, string, { call: [ftype.substr, 0, 4] }]
+      - if:
+          condition: { eq: [pre4, "ptr<"] }
+          then:
+            - decl: [innp, string, { call: [ftype.substr, 4, { -: [ftype.len, 5] }] }]
+            - return: innp
       - return: ftype
 
 # An array's element type (recursing for $ref / inline-object items).
@@ -202,16 +209,24 @@
                   - decl: [syn, string, "${parent}${pkey}"]
                   - decl: [ret3, i32, { call: [ensure_type, syn, prop, root, dir] }]
                   - return: syn
+            # oneOf / anyOf → a tagged type union (spec/78).  Each alternative becomes a
+            # variant type (its own file), and the union + its discriminator enum go in
+            # <Union>.aiml.  The field holds a ptr<Union> box.
+            - decl: [pkeyu, string, { call: [pascal, key] }]
             - decl: [oneof_node, ref<json_node>, { call: [json.get, prop, "oneOf"] }]
             - if:
                 condition: { neq: [{ call: [json.kind, oneof_node] }, json.null] }
                 then:
-                  - decl: [uerr1, i32, { call: [die, "property '${key}' uses oneOf — needs the aiml type union (not yet)"] }]
+                  - decl: [un1, string, "${parent}${pkeyu}"]
+                  - decl: [ru1, i32, { call: [ensure_union, un1, oneof_node, root, dir] }]
+                  - return: "ptr<${un1}>"
             - decl: [anyof_node, ref<json_node>, { call: [json.get, prop, "anyOf"] }]
             - if:
                 condition: { neq: [{ call: [json.kind, anyof_node] }, json.null] }
                 then:
-                  - decl: [uerr2, i32, { call: [die, "property '${key}' uses anyOf — needs the aiml type union (not yet)"] }]
+                  - decl: [un2, string, "${parent}${pkeyu}"]
+                  - decl: [ru2, i32, { call: [ensure_union, un2, anyof_node, root, dir] }]
+                  - return: "ptr<${un2}>"
             - decl: [nerr, i32, { call: [die, "property '${key}' has no 'type' and no '$ref'/'enum'/'allOf'"] }]
       - decl: [jtype, string, { call: [json.scalar, tnode] }]
       - if:
@@ -376,6 +391,97 @@
       - call: [g_barrel.push, "${stem}/${type_nm}.aiml"]
       - decl: [outs, string, { call: [outp.to_string] }]
       - call: [io.write, io.stdout, "schemagen: wrote ${outs} (model ${type_nm})\n"]
+      - return: 0
+
+# Emit a union type (spec/78) for a oneOf/anyOf: one variant type per alternative (its own
+# file, via ensure_ref / ensure_type), then <Union>.aiml with the variant imports, the
+# discriminator enum (bare-name values, one per variant → F78-1) and the union declaration.
+# Scalars cannot be union members (F78-8), so a scalar alternative is rejected with a clear message.
+- def:
+    name: ensure_union
+    args: [[union_nm, string], [variants, ref<json_node>], [root, ref<json_node>], [dir, path]]
+    static_off: ["str_cmp", "same_arg"]
+    return: i32
+    body:
+      - if: { condition: { eq: [{ call: [g_emitted.has, union_nm] }, 1] }, then: [{ return: 0 }] }
+      - call: [g_emitted.set, union_nm, 1]
+      - if:
+          condition: { lt: [union_nm.len, 3] }
+          then:
+            - decl: [uerrn, i32, { call: [die, "union name '${union_nm}' is shorter than 3 chars (spec/49 §23)"] }]
+      - if:
+          condition: { neq: [{ call: [json.kind, variants] }, json.array] }
+          then:
+            - decl: [uerra, i32, { call: [die, "oneOf/anyOf for '${union_nm}' must be an array"] }]
+      - decl: [vcount, i32, { call: [json.len, variants] }]
+      - if:
+          condition: { lt: [vcount, 2] }
+          then:
+            - decl: [uerrc, i32, { call: [die, "union '${union_nm}' needs at least 2 variants (spec/78)"] }]
+      - decl: [vnames, list<string>]
+      - decl: [vidx, i32, 0]
+      - while:
+          condition: { lt: [vidx, vcount] }
+          body:
+            - decl: [mem, ref<json_node>, { call: [json.item, variants, vidx] }]
+            - decl: [vname, string, ""]
+            - decl: [mref, ref<json_node>, { call: [json.get, mem, "$ref"] }]
+            - if:
+                condition: { eq: [{ call: [json.kind, mref] }, json.string] }
+                then:
+                  - set: [vname, { call: [ensure_ref, { call: [json.scalar, mref] }, root, dir] }]
+                else:
+                  - decl: [mtn, ref<json_node>, { call: [json.get, mem, "type"] }]
+                  - if:
+                      condition: { neq: [{ call: [json.kind, mtn] }, json.string] }
+                      then:
+                        - decl: [uerrt, i32, { call: [die, "union '${union_nm}' variant ${vidx} needs a '$ref' or an object 'type'"] }]
+                  - if:
+                      condition: { neq: [{ call: [json.scalar, mtn] }, "object"] }
+                      then:
+                        - decl: [uerrs, i32, { call: [die, "union '${union_nm}' variant ${vidx} must be an object or $ref — scalars can't be union members (spec/78 F78-8)"] }]
+                  - decl: [vsyn, string, "${union_nm}Case${vidx}"]
+                  - decl: [rvc, i32, { call: [ensure_type, vsyn, mem, root, dir] }]
+                  - set: [vname, vsyn]
+            - call: [vnames.push, vname]
+            - set: [vidx, { +: [vidx, 1] }]
+      # comma-joined variant list — same text for the enum values and the union types.
+      - decl: [tlist, string, ""]
+      - decl: [tidx, i32, 0]
+      - while:
+          condition: { lt: [tidx, vnames.len] }
+          body:
+            - decl: [tnam, string, { at: [vnames, tidx] }]
+            - if:
+                condition: { eq: [tidx, 0] }
+                then:
+                  - set: [tlist, tnam]
+                else:
+                  - set: [tlist, "${tlist}, ${tnam}"]
+            - set: [tidx, { +: [tidx, 1] }]
+      # write <Union>.aiml: variant imports, the discriminator enum, the union.
+      - decl: [ulines, list<string>]
+      - call: [ulines.push, "# Generated by schemagen (spec/77) — do not edit by hand."]
+      - decl: [iidx, i32, 0]
+      - while:
+          condition: { lt: [iidx, vnames.len] }
+          body:
+            - decl: [vnam, string, { at: [vnames, iidx] }]
+            - call: [ulines.push, "- import: \"${vnam}.aiml\""]
+            - set: [iidx, { +: [iidx, 1] }]
+      - call: [ulines.push, "- enum: { name: ${union_nm}Kind, values: [ ${tlist} ] }"]
+      - call: [ulines.push, "- union: { name: ${union_nm}, type_enum: ${union_nm}Kind, types: [ ${tlist} ] }"]
+      - decl: [ujoined, string, { call: [ulines.join, "\n"] }]
+      - decl: [ucontent, string, "${ujoined}\n"]
+      - call: [io.mkdir_all, dir]
+      - decl: [uoutp, path, { call: [dir.join, "${union_nm}.aiml"] }]
+      - call: [io.write_file, uoutp, ucontent]
+      - decl: [udir_str, string, { call: [dir.to_string] }]
+      - decl: [udir_segs, list<string>, { call: [udir_str.split, "/"] }]
+      - decl: [ustem, string, { at: [udir_segs, { -: [udir_segs.len, 1] }] }]
+      - call: [g_barrel.push, "${ustem}/${union_nm}.aiml"]
+      - decl: [uouts, string, { call: [uoutp.to_string] }]
+      - call: [io.write, io.stdout, "schemagen: wrote ${uouts} (union ${union_nm})\n"]
       - return: 0
 
 # Generate all files for one schema: the type tree under <out>/<stem>/, plus the barrel.

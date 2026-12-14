@@ -147,7 +147,68 @@ check "gen-hooks regenerates the barrels + type files without building" \
   '[ $rc -eq 0 ] && [ -f "$P/generated/company/Company.aiml" ] && [ -f "$P/generated/user.aiml" ]'
 [ $rc -eq 0 ] || echo "$out" | tail -8
 
-echo "── unsupported construct aborts with a clear message ──"
+echo "── oneOf / anyOf → type union (spec/78) ──"
+U="$WORK/uproj"; mkdir -p "$U/schemas"
+cat > "$U/schemas/pet.json" <<'EOT'
+{
+  "title": "Pet",
+  "type": "object",
+  "$defs": {
+    "Cat": { "type": "object", "properties": { "meow_volume": { "type": "integer" } } },
+    "Dog": { "type": "object", "properties": { "bark_volume": { "type": "integer" } } }
+  },
+  "properties": {
+    "name":     { "type": "string" },
+    "familiar": { "oneOf": [ { "$ref": "#/$defs/Cat" }, { "$ref": "#/$defs/Dog" } ] }
+  }
+}
+EOT
+cat > "$U/main.aiml" <<'EOT'
+# static-check: off
+- import: "generated/pet.aiml"
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [pet, Pet]
+      - set: [pet.name, "Luna"]
+      # construct the union field with {new: Variant}; the box is tagged from the static type
+      - set: [pet.familiar, { new: Cat, meow_volume: 7 }]
+      - if: { condition: { neq: [{ call: [pet.familiar.is, Cat] }, 1] },                       then: [{ print: ["FAIL is Cat"] },      { return: 1 }] }
+      - if: { condition: { eq:  [{ call: [pet.familiar.is, Dog] }, 1] },                       then: [{ print: ["FAIL not Dog"] },     { return: 1 }] }
+      - if: { condition: { neq: [{ call: [pet.familiar.type_of] }, PetFamiliarKind.Cat] },     then: [{ print: ["FAIL type_of Cat"] }, { return: 1 }] }
+      # rebind to the other variant (drops the old box, re-tags)
+      - set: [pet.familiar, { new: Dog, bark_volume: 9 }]
+      - if: { condition: { neq: [{ call: [pet.familiar.type_of] }, PetFamiliarKind.Dog] },     then: [{ print: ["FAIL type_of Dog"] }, { return: 1 }] }
+      - if: { condition: { neq: [{ call: [pet.familiar.is, Dog] }, 1] },                       then: [{ print: ["FAIL is Dog"] },      { return: 1 }] }
+      - print: ["pet-union-ok"]
+      - return: 0
+EOT
+cat > "$U/exodus.json" <<'EOT'
+{
+    "$schema": "exodus.project.config-1.0",
+    "name": "pet_union", "version": "0.1.0", "output_type": "executable",
+    "sources": ["main.aiml"],
+    "compiler": { "name": "$AIML", "lang_standard": "17", "flags": [] },
+    "linker": { "name": "g++", "flags": ["-Wl,-rpath,$ORIGIN/../lib"],
+                "libraries": ["aiml", "pthread", "dl"], "library_paths": ["$AIML_VENV/lib"] },
+    "artifact_in_cwd": true, "optimization": "2", "debug": false, "jobs": 4,
+    "env": { "AIML_MEM_V3": "1" },
+    "schemed_model": ["schemas/pet.json"]
+}
+EOT
+out=$(inv "$U"); rc=$?
+check "oneOf builds: variant files + discriminator enum + union + ptr<Union> field" \
+  '[ $rc -eq 0 ] && grep -q -- "- union: { name: PetFamiliar, type_enum: PetFamiliarKind, types: \[ Cat, Dog \] }" "$U/generated/pet/PetFamiliar.aiml" && grep -q -- "- \[familiar, ptr<PetFamiliar>\]" "$U/generated/pet/Pet.aiml"'
+[ $rc -eq 0 ] || echo "$out" | tail -12
+check "the discriminator enum lists one bare-name member per variant (F78-1)" \
+  'grep -q -- "- enum: { name: PetFamiliarKind, values: \[ Cat, Dog \] }" "$U/generated/pet/PetFamiliar.aiml"'
+check "each variant becomes its own type/file, imported by the union file" \
+  '[ -f "$U/generated/pet/Cat.aiml" ] && [ -f "$U/generated/pet/Dog.aiml" ] && grep -q "import: \"Cat.aiml\"" "$U/generated/pet/PetFamiliar.aiml"'
+check "the program runs: construct / is / type_of / rebind on the union field" \
+  'o=$("$U/pet_union" 2>&1); r=$?; [ $r -eq 0 ] && echo "$o" | grep -q "pet-union-ok"'
+
+echo "── a scalar oneOf still aborts (scalars can't be union members, F78-8) ──"
 cat > "$P/schemas/bad.json" <<'EOT'
 { "title": "Bad", "type": "object", "properties": { "kind": { "oneOf": [ { "type": "string" }, { "type": "integer" } ] } } }
 EOT
@@ -163,8 +224,8 @@ cat > "$P/exodus-bad.json" <<'EOT'
 }
 EOT
 out=$(inv "$P" -c exodus-bad.json); rc=$?
-check "oneOf aborts the build with a non-zero exit and names the type union" \
-  '[ $rc -ne 0 ] && echo "$out" | grep -qi "type union"'
+check "a scalar oneOf aborts the build with a non-zero exit and names the F78-8 rule" \
+  '[ $rc -ne 0 ] && echo "$out" | grep -qi "union members"'
 
 [ $fail -eq 0 ] && echo "schemagen: all checks passed" || echo "schemagen: FAILURES above"
 exit $fail
