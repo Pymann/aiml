@@ -1158,6 +1158,36 @@ static void fre(int32_t idx, const AimlTypeNode* ns, int32_t nn, uint8_t* data) 
         break;
     }
 
+    // spec/78 §6: an owning ptr<Union> box { i32 tag, i8* payload }.  Tag-dispatch the deep-free of
+    // the active variant model (its own heap, recursively), then release the payload and the box.
+    // The payload is a plain-allocated model (visitNewExpr / deserialize both calloc it, no MODL
+    // header), so it is released like a unique ptr box, not decref'd.  Null the slot afterward.
+    case AIML_TD_UNION: {
+        void* box = nullptr; aiml::rt::mem_copy(&box, data, sizeof(box));
+        if (box != nullptr) {
+            int32_t tag = 0; aiml::rt::mem_copy(&tag, box, sizeof(int32_t));
+            void* payload = nullptr;
+            aiml::rt::mem_copy(&payload, &static_cast<uint8_t*>(box)[sizeof(void*)], sizeof(void*));
+            const int32_t ncases = n.param1;
+            const int32_t first  = n.param2;
+            for (int32_t i = 0; i < ncases; i++) {
+                const int32_t ci = first + i;
+                if (ci < 0 || ci >= nn) { break; }
+                const AimlTypeNode& cnode = ns[ci];
+                if (cnode.kind == AIML_TD_UNION_CASE && cnode.param1 == tag) {
+                    if (payload != nullptr) { fre(cnode.param2, ns, nn, static_cast<uint8_t*>(payload)); }
+                    break;
+                }
+            }
+            if (payload != nullptr) { aiml::rt::mem_release(payload); }
+            aiml::rt::mem_release(box);
+        }
+        box = nullptr; aiml::rt::mem_copy(data, &box, sizeof(box));
+        break;
+    }
+    case AIML_TD_UNION_CASE:
+        break;   // metadata only — reached via a UNION node's case table, never a field leaf
+
     // I8/I16/I32/I64/RAWBYTES — no heap allocations
     default:
         break;

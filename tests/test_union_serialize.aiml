@@ -1,0 +1,42 @@
+# spec/78 §6: a model with a ptr<Union> field round-trips through sys.serialize / sys.deserialize.
+# The active variant serialises with a readable "__type" discriminator (F78-7); deserialisation
+# maps that string back to the tag and rebuilds the box.  A serialize → deserialize → serialize
+# cycle must reproduce the exact JSON, the restored tag must match, and a null union field is
+# omitted (so it round-trips as null).
+# static-check: off
+- enum:  { name: ShapeKind, values: [ Circle, Square ] }
+- model: { name: Circle, fields: [[rad, i32], [note, string]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [ Circle, Square ] }
+- model: { name: Holder, fields: [[label, string], [shp, ptr<Shape>]] }
+- def:
+    name: main
+    return: i32
+    body:
+      # ── variant Circle (with a heap string field) ──
+      - decl: [hci, Holder]
+      - set: [hci.label, "c"]
+      - set: [hci.shp, { new: Circle, rad: 7, note: "deep heap in the variant" }]
+      - decl: [jci, string, { call: [sys.serialize, hci] }]
+      - decl: [bci, Holder, { call: [sys.deserialize, jci, "Holder"] }]
+      - decl: [rci, string, { call: [sys.serialize, bci] }]
+      - if: { condition: { neq: [jci, rci] }, then: [{ print: ["FAIL circle roundtrip ${jci} / ${rci}"] }, { return: 1 }] }
+      - if: { condition: { neq: [{ call: [bci.shp.type_of] }, ShapeKind.Circle] }, then: [{ print: ["FAIL circle tag"] }, { return: 1 }] }
+      # ── variant Square ──
+      - decl: [hsq, Holder]
+      - set: [hsq.label, "s"]
+      - set: [hsq.shp, { new: Square, side: 9 }]
+      - decl: [jsq, string, { call: [sys.serialize, hsq] }]
+      - decl: [bsq, Holder, { call: [sys.deserialize, jsq, "Holder"] }]
+      - decl: [rsq, string, { call: [sys.serialize, bsq] }]
+      - if: { condition: { neq: [jsq, rsq] }, then: [{ print: ["FAIL square roundtrip"] }, { return: 1 }] }
+      - if: { condition: { neq: [{ call: [bsq.shp.type_of] }, ShapeKind.Square] }, then: [{ print: ["FAIL square tag"] }, { return: 1 }] }
+      # ── null union field → omitted, round-trips as null ──
+      - decl: [hem, Holder]
+      - set: [hem.label, "empty"]
+      - decl: [jem, string, { call: [sys.serialize, hem] }]
+      - decl: [bem, Holder, { call: [sys.deserialize, jem, "Holder"] }]
+      - decl: [rem, string, { call: [sys.serialize, bem] }]
+      - if: { condition: { neq: [jem, rem] }, then: [{ print: ["FAIL empty roundtrip ${jem} / ${rem}"] }, { return: 1 }] }
+      - print: ["union-serialize-ok"]
+      - return: 0

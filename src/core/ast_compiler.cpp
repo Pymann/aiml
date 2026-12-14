@@ -4923,6 +4923,8 @@ static AimlTypeNode snShift(AimlTypeNode n, int32_t delta) {
         case AIML_TD_BUFFER_PTR: n.param1 += delta; break;  // param1 = child index (subtree)
         case AIML_TD_MAP:    n.param1 += delta; n.param2 += delta; break;
         case AIML_TD_STRUCT: n.param2 += delta; break; // param1 = n_fields (not an index)
+        case AIML_TD_UNION:      n.param2 += delta; break; // param1 = variant count, param2 = first case idx
+        case AIML_TD_UNION_CASE: n.param2 += delta; break; // param1 = tag value,      param2 = variant subtree idx
         default: break;
     }
     return n;
@@ -5096,6 +5098,25 @@ static std::vector<AimlTypeNode> serBuildSubtree(
             if (iit != ctx.interfaces.end())
                 { res.push_back({AIML_TD_IFACE, static_cast<int32_t>(iit->second.methods.size()), 0, offset,
                                  static_cast<int32_t>((2 * dl.getPointerSize())), 0}); return res; }
+            // An OWNING ptr<Union> field (spec/78 §6): the slot holds the heap box { tag, payload }.
+            // Emit a AIML_TD_UNION root + one AIML_TD_UNION_CASE per variant, each pointing at that
+            // variant model's struct subtree, so the runtime free can tag-dispatch the deep-free.
+            if (const CompilerContext::UnionInfo* const ui = ctx.unionInfoFor(inner); ui != nullptr) {
+                res.push_back({AIML_TD_UNION, static_cast<int32_t>(ui->types.size()), 1, offset, 8, 0});
+                const size_t caseBase = res.size();   // first case node sits at index 1
+                for (size_t i = 0; i < ui->types.size(); ++i) {
+                    res.push_back({AIML_TD_UNION_CASE, 0, 0, 0, 0, 0});   // param1 (tag) / param2 (subtree) set below
+                }
+                for (size_t i = 0; i < ui->types.size(); ++i) {
+                    const std::string& vt = ui->types[i];
+                    auto bit = ui->byType.find(vt);
+                    res[caseBase + i].param1 = (bit != ui->byType.end()) ? bit->second : 0;
+                    res[caseBase + i].param2 = static_cast<int32_t>(res.size());   // variant subtree start
+                    std::vector<AimlTypeNode> vsub = serBuildSubtree(vt, 0, ctx, dl, purpose);
+                    for (auto& nd : vsub) { res.push_back(snShift(nd, res[caseBase + i].param2)); }
+                }
+                return res;
+            }
         }
     }
 

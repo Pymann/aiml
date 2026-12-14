@@ -1,0 +1,23 @@
+# spec/78 §6 leak gate: a model with a ptr<Union> field, both CONSTRUCTED and DESERIALIZED, must
+# release its union box — and the active variant's own heap (the Circle's string) — at scope exit,
+# via the AIML_TD_UNION free descriptor (serNodes).  The deserialized variant model is plain-
+# allocated (like construction), so it is released, not refcount-decref'd.  Expect 0 definite /
+# 0 indirect bytes lost.
+# static-check: off
+- enum:  { name: ShapeKind, values: [ Circle, Square ] }
+- model: { name: Circle, fields: [[rad, i32], [note, string]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [ Circle, Square ] }
+- model: { name: Holder, fields: [[label, string], [shp, ptr<Shape>]] }
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [hdr, Holder]
+      - set: [hdr.label, "root"]
+      - set: [hdr.shp, { new: Circle, rad: 42, note: "a heap string inside the active variant" }]
+      - decl: [jsn, string, { call: [sys.serialize, hdr] }]
+      - decl: [bak, Holder, { call: [sys.deserialize, jsn, "Holder"] }]
+      - if: { condition: { neq: [{ call: [bak.shp.type_of] }, ShapeKind.Circle] }, then: [{ print: ["FAIL tag"] }, { return: 1 }] }
+      - print: ["union-serialize-release ok"]
+      - return: 0
