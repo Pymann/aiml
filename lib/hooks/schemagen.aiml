@@ -306,17 +306,21 @@
           condition: { eq: [ident, key] }
           then:
             - return: "      - [${key}, ${ftype}]"
-      # the modifier map sits in 4th position, after a default that fits the type.  A model
-      # field takes its own type name (`null` is refused there, and a "" would be stored over the
-      # struct and crash sys.serialize).
-      - decl: [dflt, string, ftype]
+      # the modifier map sits in 4th position, after a default that fits the type
+      - decl: [dflt, string, ""]
       - if: { condition: { eq: [ftype, "string"] }, then: [{ set: [dflt, "\"\""] }] }
       - if: { condition: { eq: [ftype, "i64"] },  then: [{ set: [dflt, "0"] }] }
       - if: { condition: { eq: [ftype, "f64"] },  then: [{ set: [dflt, "0.0"] }] }
       - if: { condition: { eq: [ftype, "bool"] }, then: [{ set: [dflt, "false"] }] }
       - decl: [pre4, string, { call: [ftype.substr, 0, 4] }]
       - if: { condition: { eq: [pre4, "list"] }, then: [{ set: [dflt, "[]"] }] }
-      - if: { condition: { eq: [pre4, "map<"] }, then: [{ set: [dflt, "{}"] }] }
+      # A model-typed field cannot carry an alias yet: no default works for it (`null` is refused,
+      # any other value is stored over the struct and crashes sys.serialize).  A map field's alias
+      # is ignored by sys.serialize / sys.deserialize.  Neither is modelled for now.
+      - if:
+          condition: { eq: [dflt, ""] }
+          then:
+            - return: "      # ${key}: a model field under a key that needs an alias — not modelled yet (schemagen)"
       - return: "      - [${ident}, ${ftype}, ${dflt}, { alias: \"${key}\" }]"
 
 # The import type name for a field type ("" for scalars and scalar lists/maps).
@@ -359,8 +363,9 @@
     static_off: ["str_cmp", "same_arg"]
     return: i32
     body:
-      - call: [lines.push, { call: [field_line, key, ftype] }]
-      - if: { condition: { eq: [ftype, ""] }, then: [{ return: 0 }] }
+      - decl: [line, string, { call: [field_line, key, ftype] }]
+      - call: [lines.push, line]
+      - if: { condition: { eq: [{ call: [line.starts_with, "      #"] }, 1] }, then: [{ return: 0 }] }
       - decl: [impn, string, { call: [import_of, ftype] }]
       - if:
           condition: { neq: [impn, ""] }

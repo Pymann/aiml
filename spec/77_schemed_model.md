@@ -95,7 +95,11 @@ not emit `from_json`/`to_json`. Paths are handled as `path`, never as string-pat
   (`-`, `.`, space, …) turn into `_`, a leading digit gets `num_`, and a name still shorter than
   three characters is lower-cased with `_key` appended (`id` → `id_key`, `NW` → `nw_key`) — and
   the field carries the original key as its `alias` (spec/15), so `sys.deserialize` reads the
-  foreign JSON by the original key.
+  foreign JSON by the original key.  For now this holds for scalar and list fields: a
+  model-typed field under such a key has no default that works (`null` is refused, any other
+  value is stored over the struct and crashes `sys.serialize`), and a map field's alias is
+  ignored by `sys.serialize`/`sys.deserialize` — both are written as a comment, not a field,
+  until the compiler supports them.
 
 ### 4.2 `"union": "merge"`
 
