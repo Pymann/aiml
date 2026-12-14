@@ -8,13 +8,20 @@
 #
 # Mapping (spec/77 §4): object→model, string→string, integer→i64, number→f64, boolean→bool,
 # array→list<T>, nested object / $ref / $defs→its own type+file, allOf→merged into one model,
-# additionalProperties:T→a `additional` field of map<string:T>, enum→its base scalar type.
-# oneOf/anyOf need the aiml type union (a separate feature) and abort with a clear message.
+# additionalProperties:T→a `additional` field of map<string:T> (an object that has *only*
+# additionalProperties is the map itself), enum→its base scalar type, oneOf/anyOf→a type union
+# (spec/78) or, with "union": "merge", one flat model.  A `{type: null}` alternative only makes a
+# value optional and is dropped (§4.1).  A property key that is not an aiml identifier gets a
+# field name of its own plus an `alias` with the original key (spec/15).  An entry may point
+# into a larger document (an OpenAPI file) with `pointer` (§2).
 # Paths are `path` throughout — never string-paths (house rule).
 
 # ── shared generator state (reset per schema in gen_one) ─────────────────────
 - decl: [g_emitted, map<string:i32>]   # type names already written this schema (dedup)
 - decl: [g_barrel, list<string>]        # "<stem>/<Type>.aiml" barrel entries this schema
+- decl: [g_opts, map<string:i32>]       # per entry: "merge" = 1 when "union": "merge"
+- decl: [g_ptrs, list<string>]          # per entry: JSON pointers of the root types ("pointer")
+- decl: [g_names, map<string:string>]   # per entry: "stem" override
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -27,17 +34,32 @@
       - call: [sys.exit, 1]
       - return: 1
 
-# PascalCase a name: title-case words, then drop separators.
+# PascalCase a name: upper-case the first letter of each word, drop separators.  The rest of a
+# word keeps its case, so a name that already is PascalCase ("CreateTilesetResponse") stays.
 - def:
     name: pascal
     args: [[raw, string]]
     return: string
     body:
-      - decl: [out, string, { call: [raw.title] }]
-      - set: [out, { call: [out.replace, "_", ""] }]
-      - set: [out, { call: [out.replace, "-", ""] }]
-      - set: [out, { call: [out.replace, ".", ""] }]
-      - set: [out, { call: [out.replace, " ", ""] }]
+      - decl: [spaced, string, raw]
+      - set: [spaced, { call: [spaced.replace, "_", " "] }]
+      - set: [spaced, { call: [spaced.replace, "-", " "] }]
+      - set: [spaced, { call: [spaced.replace, ".", " "] }]
+      - decl: [words, list<string>, { call: [spaced.split, " "] }]
+      - decl: [out, string, ""]
+      - decl: [widx, i32, 0]
+      - while:
+          condition: { lt: [widx, words.len] }
+          body:
+            - decl: [word, string, { at: [words, widx] }]
+            - if:
+                condition: { gt: [word.len, 0] }
+                then:
+                  - decl: [head, string, { call: [word.substr, 0, 1] }]
+                  - decl: [rest, string, { call: [word.substr, 1, { -: [word.len, 1] }] }]
+                  - decl: [uhead, string, { call: [head.upper] }]
+                  - set: [out, "${out}${uhead}${rest}"]
+            - set: [widx, { +: [widx, 1] }]
       - return: out
 
 # Filename stem: last path segment, minus .json / .schema.json suffixes.
@@ -94,7 +116,253 @@
       - decl: [parts, list<string>, { call: [refstr.split, "/"] }]
       - return: { at: [parts, { -: [parts.len, 1] }] }
 
-# Resolve a local "#/.../Name" JSON pointer against the schema root.
+# 1 when a schema node is the null type ({"type": "null"}): it only makes a value optional.
+- def:
+    name: is_null_alt
+    args: [[node, ref<json_node>]]
+    static_off: ["str_cmp", "same_arg"]
+    return: i32
+    body:
+      - decl: [tnode, ref<json_node>, { call: [json.get, node, "type"] }]
+      - if: { condition: { neq: [{ call: [json.kind, tnode] }, json.string] }, then: [{ return: 0 }] }
+      - if: { condition: { eq: [{ call: [json.scalar, tnode] }, "null"] }, then: [{ return: 1 }] }
+      - return: 0
+
+# Number of oneOf/anyOf alternatives that are not the null type.
+- def:
+    name: live_count
+    args: [[alts, ref<json_node>]]
+    static_off: ["same_arg"]
+    return: i32
+    body:
+      - decl: [total, i32, { call: [json.len, alts] }]
+      - decl: [live, i32, 0]
+      - decl: [aidx, i32, 0]
+      - while:
+          condition: { lt: [aidx, total] }
+          body:
+            - if:
+                condition: { eq: [{ call: [is_null_alt, { call: [json.item, alts, aidx] }] }, 0] }
+                then:
+                  - set: [live, { +: [live, 1] }]
+            - set: [aidx, { +: [aidx, 1] }]
+      - return: live
+
+# Index of the first alternative that is not the null type (-1 if none).
+- def:
+    name: first_live
+    args: [[alts, ref<json_node>]]
+    static_off: ["same_arg"]
+    return: i32
+    body:
+      - decl: [total, i32, { call: [json.len, alts] }]
+      - decl: [aidx, i32, 0]
+      - while:
+          condition: { lt: [aidx, total] }
+          body:
+            - if:
+                condition: { eq: [{ call: [is_null_alt, { call: [json.item, alts, aidx] }] }, 0] }
+                then:
+                  - return: aidx
+            - set: [aidx, { +: [aidx, 1] }]
+      - return: -1
+
+# The aiml scalar type of a schema node, or "" when it is not a plain scalar.
+- def:
+    name: alt_scalar
+    args: [[node, ref<json_node>]]
+    static_off: ["str_cmp", "same_arg"]
+    return: string
+    body:
+      - if: { condition: { eq: [{ call: [json.kind, { call: [json.get, node, "$ref"] }] }, json.string] }, then: [{ return: "" }] }
+      - decl: [tnode, ref<json_node>, { call: [json.get, node, "type"] }]
+      - if:
+          condition: { eq: [{ call: [json.kind, tnode] }, json.string] }
+          then:
+            - decl: [jtype, string, { call: [json.scalar, tnode] }]
+            - if: { condition: { eq: [jtype, "object"] }, then: [{ return: "" }] }
+            - if: { condition: { eq: [jtype, "array"] },  then: [{ return: "" }] }
+            - if: { condition: { eq: [jtype, "null"] },   then: [{ return: "" }] }
+            - return: { call: [scalar_type, jtype] }
+      - decl: [enode, ref<json_node>, { call: [json.get, node, "enum"] }]
+      - if: { condition: { eq: [{ call: [json.kind, enode] }, json.array] }, then: [{ return: { call: [enum_base, enode] } }] }
+      - return: ""
+
+# When every non-null alternative is the same aiml scalar (string | enum-of-strings, …), that
+# scalar — the alternatives differ only in their values, not in their shape.  Else "".
+- def:
+    name: common_scalar
+    args: [[alts, ref<json_node>]]
+    static_off: ["str_cmp", "same_arg"]
+    return: string
+    body:
+      - decl: [total, i32, { call: [json.len, alts] }]
+      - decl: [common, string, ""]
+      - decl: [aidx, i32, 0]
+      - while:
+          condition: { lt: [aidx, total] }
+          body:
+            - decl: [alt, ref<json_node>, { call: [json.item, alts, aidx] }]
+            - if:
+                condition: { eq: [{ call: [is_null_alt, alt] }, 0] }
+                then:
+                  - decl: [sct, string, { call: [alt_scalar, alt] }]
+                  - if: { condition: { eq: [sct, ""] }, then: [{ return: "" }] }
+                  - if:
+                      condition: { eq: [common, ""] }
+                      then:
+                        - set: [common, sct]
+                  - if: { condition: { neq: [common, sct] }, then: [{ return: "" }] }
+            - set: [aidx, { +: [aidx, 1] }]
+      - return: common
+
+# 1 when every non-null alternative is an object with properties (inline or via a local $ref):
+# only those can be merged into one flat model ("union": "merge").
+- def:
+    name: all_objects
+    args: [[alts, ref<json_node>], [root, ref<json_node>]]
+    static_off: ["str_cmp", "same_arg"]
+    return: i32
+    body:
+      - decl: [total, i32, { call: [json.len, alts] }]
+      - decl: [aidx, i32, 0]
+      - while:
+          condition: { lt: [aidx, total] }
+          body:
+            - decl: [alt, ref<json_node>, { call: [json.item, alts, aidx] }]
+            - if:
+                condition: { eq: [{ call: [is_null_alt, alt] }, 0] }
+                then:
+                  - decl: [aref, ref<json_node>, { call: [json.get, alt, "$ref"] }]
+                  - if:
+                      condition: { eq: [{ call: [json.kind, aref] }, json.string] }
+                      then:
+                        - decl: [aref_str, string, { call: [json.scalar, aref] }]
+                        - decl: [aparts, list<string>, { call: [aref_str.split, "/"] }]
+                        - set: [alt, root]
+                        - decl: [aseg_i, i32, 0]
+                        - while:
+                            condition: { lt: [aseg_i, aparts.len] }
+                            body:
+                              - decl: [aseg, string, { at: [aparts, aseg_i] }]
+                              - if:
+                                  condition: { neq: [aseg, "#"] }
+                                  then:
+                                    - if:
+                                        condition: { neq: [aseg, ""] }
+                                        then:
+                                          - set: [alt, { call: [json.get, alt, aseg] }]
+                              - set: [aseg_i, { +: [aseg_i, 1] }]
+                  - if:
+                      condition: { neq: [{ call: [json.kind, { call: [json.get, alt, "properties"] }] }, json.object] }
+                      then:
+                        - return: 0
+            - set: [aidx, { +: [aidx, 1] }]
+      - return: 1
+
+# An aiml field name for a JSON property key.  A key that already is an identifier of at least
+# three characters (spec/49 §23) stays as it is; any other key gets a sanitised name, and the
+# field carries the original key as its `alias` (spec/15).
+- def:
+    name: field_ident
+    args: [[key, string]]
+    static_off: ["same_arg"]
+    return: string
+    body:
+      - decl: [ident, string, key]
+      - decl: [seps, list<string>, ["-", ".", " ", "$", "@", ":", "/", "+", "#", "!", "?", "*", "(", ")", "[", "]", ","]]
+      - decl: [sidx, i32, 0]
+      - while:
+          condition: { lt: [sidx, seps.len] }
+          body:
+            - set: [ident, { call: [ident.replace, { at: [seps, sidx] }, "_"] }]
+            - set: [sidx, { +: [sidx, 1] }]
+      - decl: [digits, list<string>, ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]]
+      - decl: [lead, string, { call: [ident.substr, 0, 1] }]
+      - if:
+          condition: { eq: [{ call: [digits.contains, lead] }, 1] }
+          then:
+            - set: [ident, "num_${ident}"]
+      - if:
+          condition: { lt: [ident.len, 3] }
+          then:
+            - decl: [low, string, { call: [ident.lower] }]
+            - set: [ident, "${low}_key"]
+      - return: ident
+
+# The field line for a property ("" ftype = free-form value: a comment, no field).
+- def:
+    name: field_line
+    args: [[key, string], [ftype, string]]
+    static_off: ["str_cmp", "same_arg"]
+    return: string
+    body:
+      - if:
+          condition: { eq: [ftype, ""] }
+          then:
+            - return: "      # ${key}: free-form or mixed-shape value, not modelled (schemagen)"
+      - decl: [ident, string, { call: [field_ident, key] }]
+      - if:
+          condition: { eq: [ident, key] }
+          then:
+            - return: "      - [${key}, ${ftype}]"
+      - return: "      - [${ident}, ${ftype}, null, { alias: \"${key}\" }]"
+
+# The import type name for a field type ("" for scalars and scalar lists/maps).
+- def:
+    name: import_of
+    args: [[ftype, string]]
+    static_off: ["str_cmp", "same_arg"]
+    return: string
+    body:
+      - if: { condition: { eq: [ftype, ""] },       then: [{ return: "" }] }
+      - if: { condition: { eq: [ftype, "string"] }, then: [{ return: "" }] }
+      - if: { condition: { eq: [ftype, "i64"] },    then: [{ return: "" }] }
+      - if: { condition: { eq: [ftype, "f64"] },    then: [{ return: "" }] }
+      - if: { condition: { eq: [ftype, "bool"] },   then: [{ return: "" }] }
+      - decl: [pre5, string, { call: [ftype.substr, 0, 5] }]
+      - if:
+          condition: { eq: [pre5, "list<"] }
+          then:
+            - return: { call: [import_of, { call: [ftype.substr, 5, { -: [ftype.len, 6] }] }] }
+      # map<string:T>: import T's file when T is a type
+      - decl: [pre11, string, { call: [ftype.substr, 0, 11] }]
+      - if:
+          condition: { eq: [pre11, "map<string:"] }
+          then:
+            - return: { call: [import_of, { call: [ftype.substr, 11, { -: [ftype.len, 12] }] }] }
+      # ptr<Union>: a union field is a boxed pointer; import the union's own file.
+      - decl: [pre4, string, { call: [ftype.substr, 0, 4] }]
+      - if:
+          condition: { eq: [pre4, "ptr<"] }
+          then:
+            - decl: [innp, string, { call: [ftype.substr, 4, { -: [ftype.len, 5] }] }]
+            - return: innp
+      - return: ftype
+
+# Append a property's field line to `lines` and its type's import to `imports` (lists are
+# shared handles, spec/61 §3).  Returns 1 when a field was written, 0 for a comment only.
+- def:
+    name: add_field
+    args: [[key, string], [ftype, string], [lines, list<string>], [imports, list<string>]]
+    static_off: ["str_cmp", "same_arg"]
+    return: i32
+    body:
+      - call: [lines.push, { call: [field_line, key, ftype] }]
+      - if: { condition: { eq: [ftype, ""] }, then: [{ return: 0 }] }
+      - decl: [impn, string, { call: [import_of, ftype] }]
+      - if:
+          condition: { neq: [impn, ""] }
+          then:
+            - if:
+                condition: { eq: [{ call: [imports.contains, impn] }, 0] }
+                then:
+                  - call: [imports.push, impn]
+      - return: 1
+
+# Resolve a local "#/.../Name" JSON pointer against the schema root.  A target that is only a
+# map (an object with additionalProperties and nothing else) is that map type, a free-form
+# object is "" (not modelled); anything else becomes its own type + file.
 - def:
     name: ensure_ref
     args: [[refstr, string], [root, ref<json_node>], [dir, path]]
@@ -118,74 +386,85 @@
                       then:
                         - set: [node, { call: [json.get, node, seg] }]
             - set: [ridx, { +: [ridx, 1] }]
+      - if:
+          condition: { eq: [{ call: [json.kind, node] }, json.null] }
+          then:
+            - decl: [rerr, i32, { call: [die, "cannot resolve '${refstr}' (only local '#/...' refs are supported)"] }]
+      - if:
+          condition: { eq: [{ call: [json.kind, { call: [json.get, node, "properties"] }] }, json.null] }
+          then:
+            - if:
+                condition: { eq: [{ call: [json.kind, { call: [json.get, node, "allOf"] }] }, json.null] }
+                then:
+                  # no properties of its own: a scalar, a list, a map, a union or free-form
+                  # (parent = the ref's name, empty key: a union/map built here keeps that name)
+                  - return: { call: [field_type_of, node, refnm, "", root, dir] }
       - decl: [retc, i32, { call: [ensure_type, refnm, node, root, dir] }]
       - return: refnm
 
-# The import type name for a field type ("" for scalars and scalar lists).
-- def:
-    name: import_of
-    args: [[ftype, string]]
-    static_off: ["str_cmp", "same_arg"]
-    return: string
-    body:
-      - if: { condition: { eq: [ftype, "string"] }, then: [{ return: "" }] }
-      - if: { condition: { eq: [ftype, "i64"] },    then: [{ return: "" }] }
-      - if: { condition: { eq: [ftype, "f64"] },    then: [{ return: "" }] }
-      - if: { condition: { eq: [ftype, "bool"] },   then: [{ return: "" }] }
-      - decl: [pre5, string, { call: [ftype.substr, 0, 5] }]
-      - if:
-          condition: { eq: [pre5, "list<"] }
-          then:
-            - decl: [inner, string, { call: [ftype.substr, 5, { -: [ftype.len, 6] }] }]
-            - if: { condition: { eq: [inner, "string"] }, then: [{ return: "" }] }
-            - if: { condition: { eq: [inner, "i64"] },    then: [{ return: "" }] }
-            - if: { condition: { eq: [inner, "f64"] },    then: [{ return: "" }] }
-            - if: { condition: { eq: [inner, "bool"] },   then: [{ return: "" }] }
-            - return: inner
-      # ptr<Union>: a union field is a boxed pointer; import the union's own file.
-      - decl: [pre4, string, { call: [ftype.substr, 0, 4] }]
-      - if:
-          condition: { eq: [pre4, "ptr<"] }
-          then:
-            - decl: [innp, string, { call: [ftype.substr, 4, { -: [ftype.len, 5] }] }]
-            - return: innp
-      - return: ftype
-
-# An array's element type (recursing for $ref / inline-object items).
+# An array's element type (recursing for $ref / inline-object / nested-array items).
 - def:
     name: elem_type
     args: [[items, ref<json_node>], [parent, string], [key, string], [root, ref<json_node>], [dir, path]]
     static_off: ["str_cmp", "same_arg"]
     return: string
     body:
+      - if: { condition: { neq: [{ call: [json.kind, items] }, json.object] }, then: [{ return: "" }] }
       - decl: [ref_node, ref<json_node>, { call: [json.get, items, "$ref"] }]
       - if:
           condition: { eq: [{ call: [json.kind, ref_node] }, json.string] }
           then:
             - decl: [ref_str, string, { call: [json.scalar, ref_node] }]
-            - return: { call: [ensure_ref, ref_str, root, dir] }
+            - decl: [relt, string, { call: [ensure_ref, ref_str, root, dir] }]
+            - decl: [rpre4, string, { call: [relt.substr, 0, 4] }]
+            - if:
+                condition: { eq: [rpre4, "ptr<"] }
+                then:
+                  - decl: [rlerr, i32, { call: [die, "'${parent}.${key}' is a list of unions — sys.deserialize cannot rebuild union boxes inside a list yet (spec/78); use \"union\": \"merge\" for this schema"] }]
+            - return: relt
       - decl: [itn, ref<json_node>, { call: [json.get, items, "type"] }]
       - if:
-          condition: { eq: [{ call: [json.kind, itn] }, json.null] }
+          condition: { eq: [{ call: [json.kind, itn] }, json.string] }
           then:
-            - decl: [berr, i32, { call: [die, "array items need a scalar 'type' or a '$ref'"] }]
-      - decl: [item_t, string, { call: [json.scalar, itn] }]
+            - decl: [item_t, string, { call: [json.scalar, itn] }]
+            - if:
+                condition: { eq: [item_t, "object"] }
+                then:
+                  - if:
+                      condition: { eq: [{ call: [json.kind, { call: [json.get, items, "properties"] }] }, json.null] }
+                      then:
+                        # map-only / free-form element: same rules as a property
+                        - return: { call: [field_type_of, items, parent, "${key}_item", root, dir] }
+                  - decl: [pkey, string, { call: [pascal, key] }]
+                  - decl: [syn, string, "${parent}${pkey}Item"]
+                  - decl: [ret2, i32, { call: [ensure_type, syn, items, root, dir] }]
+                  - return: syn
+            - if:
+                condition: { eq: [item_t, "array"] }
+                then:
+                  - decl: [inner, string, { call: [elem_type, { call: [json.get, items, "items"] }, parent, key, root, dir] }]
+                  - if: { condition: { eq: [inner, ""] }, then: [{ return: "" }] }
+                  - return: "list<${inner}>"
+            - return: { call: [scalar_type, item_t] }
+      # oneOf / anyOf / enum / allOf items: the property rules, under the element's own name
+      - decl: [elt, string, { call: [field_type_of, items, parent, "${key}_item", root, dir] }]
+      - decl: [pre4, string, { call: [elt.substr, 0, 4] }]
       - if:
-          condition: { eq: [item_t, "object"] }
+          condition: { eq: [pre4, "ptr<"] }
           then:
-            - decl: [pkey, string, { call: [pascal, key] }]
-            - decl: [syn, string, "${parent}${pkey}Item"]
-            - decl: [ret2, i32, { call: [ensure_type, syn, items, root, dir] }]
-            - return: syn
-      - return: { call: [scalar_type, item_t] }
+            - decl: [lerr, i32, { call: [die, "'${parent}.${key}' is a list of unions — sys.deserialize cannot rebuild union boxes inside a list yet (spec/78); use \"union\": \"merge\" for this schema"] }]
+      - return: elt
 
 # A property schema node → an aiml field type (recursing/emitting referenced types).
+# "" means a free-form value (no type, or an object of unknown keys): the caller writes a
+# comment instead of a field, and sys.deserialize skips the key.
 - def:
     name: field_type_of
     args: [[prop, ref<json_node>], [parent, string], [key, string], [root, ref<json_node>], [dir, path]]
     static_off: ["str_cmp", "same_arg"]
     return: string
     body:
+      - if: { condition: { neq: [{ call: [json.kind, prop] }, json.object] }, then: [{ return: "" }] }
       - decl: [ref_node, ref<json_node>, { call: [json.get, prop, "$ref"] }]
       - if:
           condition: { eq: [{ call: [json.kind, ref_node] }, json.string] }
@@ -193,8 +472,32 @@
             - decl: [ref_str, string, { call: [json.scalar, ref_node] }]
             - return: { call: [ensure_ref, ref_str, root, dir] }
       - decl: [tnode, ref<json_node>, { call: [json.get, prop, "type"] }]
+      - decl: [jtype, string, ""]
       - if:
-          condition: { eq: [{ call: [json.kind, tnode] }, json.null] }
+          condition: { eq: [{ call: [json.kind, tnode] }, json.string] }
+          then:
+            - set: [jtype, { call: [json.scalar, tnode] }]
+      # "type": ["string", "null"] — the null member only makes the value optional
+      - if:
+          condition: { eq: [{ call: [json.kind, tnode] }, json.array] }
+          then:
+            - decl: [tcount, i32, { call: [json.len, tnode] }]
+            - decl: [tidx, i32, 0]
+            - while:
+                condition: { lt: [tidx, tcount] }
+                body:
+                  - decl: [tname, string, { call: [json.scalar, { call: [json.item, tnode, tidx] }] }]
+                  - if:
+                      condition: { neq: [tname, "null"] }
+                      then:
+                        - if:
+                            condition: { neq: [jtype, ""] }
+                            then:
+                              - decl: [terr, i32, { call: [die, "property '${key}' has several types (${jtype}, ${tname}) — not supported"] }]
+                        - set: [jtype, tname]
+                  - set: [tidx, { +: [tidx, 1] }]
+      - if:
+          condition: { eq: [jtype, ""] }
           then:
             - decl: [enode, ref<json_node>, { call: [json.get, prop, "enum"] }]
             - if:
@@ -205,33 +508,77 @@
             - if:
                 condition: { eq: [{ call: [json.kind, allof_node] }, json.array] }
                 then:
+                  # a single-part allOf is how OpenAPI documents a $ref with siblings
+                  - if:
+                      condition: { eq: [{ call: [json.len, allof_node] }, 1] }
+                      then:
+                        - if:
+                            condition: { eq: [{ call: [json.kind, { call: [json.get, prop, "properties"] }] }, json.null] }
+                            then:
+                              - return: { call: [field_type_of, { call: [json.item, allof_node, 0] }, parent, key, root, dir] }
                   - decl: [pkey, string, { call: [pascal, key] }]
                   - decl: [syn, string, "${parent}${pkey}"]
                   - decl: [ret3, i32, { call: [ensure_type, syn, prop, root, dir] }]
                   - return: syn
-            # oneOf / anyOf → a tagged type union (spec/78).  Each alternative becomes a
-            # variant type (its own file), and the union + its discriminator enum go in
-            # <Union>.aiml.  The field holds a ptr<Union> box.
-            - decl: [pkeyu, string, { call: [pascal, key] }]
-            - decl: [oneof_node, ref<json_node>, { call: [json.get, prop, "oneOf"] }]
+            # oneOf / anyOf.  Null alternatives only make the value optional (dropped); one
+            # alternative left is that type; alternatives that are all the same scalar are that
+            # scalar.  Otherwise a tagged type union (spec/78) — each alternative a variant type
+            # (its own file), the union + its discriminator enum in <Union>.aiml, the field a
+            # ptr<Union> box — or, with "union": "merge", one flat model.
+            - decl: [alt_key, string, ""]
             - if:
-                condition: { neq: [{ call: [json.kind, oneof_node] }, json.null] }
+                condition: { eq: [{ call: [json.kind, { call: [json.get, prop, "oneOf"] }] }, json.array] }
                 then:
-                  - decl: [un1, string, "${parent}${pkeyu}"]
-                  - decl: [ru1, i32, { call: [ensure_union, un1, oneof_node, root, dir] }]
-                  - return: "ptr<${un1}>"
-            - decl: [anyof_node, ref<json_node>, { call: [json.get, prop, "anyOf"] }]
+                  - set: [alt_key, "oneOf"]
+                else:
+                  - if:
+                      condition: { eq: [{ call: [json.kind, { call: [json.get, prop, "anyOf"] }] }, json.array] }
+                      then:
+                        - set: [alt_key, "anyOf"]
             - if:
-                condition: { neq: [{ call: [json.kind, anyof_node] }, json.null] }
+                condition: { neq: [alt_key, ""] }
                 then:
-                  - decl: [un2, string, "${parent}${pkeyu}"]
-                  - decl: [ru2, i32, { call: [ensure_union, un2, anyof_node, root, dir] }]
-                  - return: "ptr<${un2}>"
-            - decl: [nerr, i32, { call: [die, "property '${key}' has no 'type' and no '$ref'/'enum'/'allOf'"] }]
-      - decl: [jtype, string, { call: [json.scalar, tnode] }]
+                  - decl: [alts, ref<json_node>, { call: [json.get, prop, alt_key] }]
+                  - decl: [live, i32, { call: [live_count, alts] }]
+                  - if: { condition: { eq: [live, 0] }, then: [{ return: "" }] }
+                  - if:
+                      condition: { eq: [live, 1] }
+                      then:
+                        - return: { call: [field_type_of, { call: [json.item, alts, { call: [first_live, alts] }] }, parent, key, root, dir] }
+                  - decl: [same, string, { call: [common_scalar, alts] }]
+                  - if: { condition: { neq: [same, ""] }, then: [{ return: same }] }
+                  - decl: [pkeyu, string, { call: [pascal, key] }]
+                  - decl: [unm, string, "${parent}${pkeyu}"]
+                  - if:
+                      condition: { eq: [{ call: [g_opts.get, "merge", 0] }, 1] }
+                      then:
+                        # alternatives of different kinds (an object or a list, …) cannot merge
+                        - if: { condition: { eq: [{ call: [all_objects, alts, root] }, 0] }, then: [{ return: "" }] }
+                        - decl: [rmg, i32, { call: [ensure_merged, unm, alts, root, dir] }]
+                        - return: unm
+                  - decl: [ru1, i32, { call: [ensure_union, unm, alts, root, dir] }]
+                  - return: "ptr<${unm}>"
+            # no type at all: any JSON value
+            - return: ""
       - if:
           condition: { eq: [jtype, "object"] }
           then:
+            - if:
+                condition: { eq: [{ call: [json.kind, { call: [json.get, prop, "properties"] }] }, json.null] }
+                then:
+                  - if:
+                      condition: { eq: [{ call: [json.kind, { call: [json.get, prop, "allOf"] }] }, json.null] }
+                      then:
+                        # only additionalProperties: the object *is* a map of free keys
+                        - decl: [addp, ref<json_node>, { call: [json.get, prop, "additionalProperties"] }]
+                        - if:
+                            condition: { neq: [{ call: [json.kind, addp] }, json.object] }
+                            then:
+                              - return: ""
+                        - decl: [pkeyv, string, { call: [pascal, key] }]
+                        - decl: [vtype, string, { call: [field_type_of, addp, "${parent}${pkeyv}", "value", root, dir] }]
+                        - if: { condition: { eq: [vtype, ""] }, then: [{ return: "" }] }
+                        - return: "map<string:${vtype}>"
             - decl: [pkey2, string, { call: [pascal, key] }]
             - decl: [syn2, string, "${parent}${pkey2}"]
             - decl: [ret4, i32, { call: [ensure_type, syn2, prop, root, dir] }]
@@ -241,8 +588,55 @@
           then:
             - decl: [items, ref<json_node>, { call: [json.get, prop, "items"] }]
             - decl: [elemt, string, { call: [elem_type, items, parent, key, root, dir] }]
+            - if: { condition: { eq: [elemt, ""] }, then: [{ return: "" }] }
             - return: "list<${elemt}>"
+      - if: { condition: { eq: [jtype, "null"] }, then: [{ return: "" }] }
       - return: { call: [scalar_type, jtype] }
+
+# Write one type file: header, sibling imports, then the model block (`fields: []` when no
+# property became a field).  Registers the file in the barrel.
+- def:
+    name: write_model
+    args: [[type_nm, string], [model_lines, list<string>], [imports, list<string>], [nfields, i32], [dir, path]]
+    static_off: ["same_arg"]
+    return: i32
+    body:
+      - decl: [file_lines, list<string>]
+      - call: [file_lines.push, "# Generated by schemagen (spec/77) — do not edit by hand."]
+      - decl: [impi, i32, 0]
+      - while:
+          condition: { lt: [impi, imports.len] }
+          body:
+            - decl: [imp1, string, { at: [imports, impi] }]
+            - call: [file_lines.push, "- import: \"${imp1}.aiml\""]
+            - set: [impi, { +: [impi, 1] }]
+      - call: [file_lines.push, "- model:"]
+      - call: [file_lines.push, "    name: ${type_nm}"]
+      - if:
+          condition: { eq: [nfields, 0] }
+          then:
+            - call: [file_lines.push, "    fields: []"]
+          else:
+            - call: [file_lines.push, "    fields:"]
+      - decl: [mli, i32, 0]
+      - while:
+          condition: { lt: [mli, model_lines.len] }
+          body:
+            - call: [file_lines.push, { at: [model_lines, mli] }]
+            - set: [mli, { +: [mli, 1] }]
+      - decl: [joined, string, { call: [file_lines.join, "\n"] }]
+      - decl: [content, string, "${joined}\n"]
+      - call: [io.mkdir_all, dir]
+      - decl: [outp, path, { call: [dir.join, "${type_nm}.aiml"] }]
+      - call: [io.write_file, outp, content]
+      # stem = dir's last path segment (dir = <out>/<stem>)
+      - decl: [dir_str, string, { call: [dir.to_string] }]
+      - decl: [dir_segs, list<string>, { call: [dir_str.split, "/"] }]
+      - decl: [stem, string, { at: [dir_segs, { -: [dir_segs.len, 1] }] }]
+      - call: [g_barrel.push, "${stem}/${type_nm}.aiml"]
+      - decl: [outs, string, { call: [outp.to_string] }]
+      - call: [io.write, io.stdout, "schemagen: wrote ${outs} (model ${type_nm})\n"]
+      - return: 0
 
 # Emit one type (model) file, recursing into referenced types. Deduped via g_emitted.
 - def:
@@ -259,9 +653,7 @@
             - decl: [serr, i32, { call: [die, "type name '${type_nm}' is shorter than 3 chars (spec/49 §23)"] }]
       - decl: [model_lines, list<string>]
       - decl: [imports, list<string>]
-      - call: [model_lines.push, "- model:"]
-      - call: [model_lines.push, "    name: ${type_nm}"]
-      - call: [model_lines.push, "    fields:"]
+      - decl: [nfields, i32, 0]
       # direct properties
       - decl: [props, ref<json_node>, { call: [json.get, node, "properties"] }]
       - if:
@@ -273,21 +665,9 @@
                 condition: { lt: [pidx, pcount] }
                 body:
                   - decl: [key, string, { call: [json.key, props, pidx] }]
-                  - if:
-                      condition: { lt: [key.len, 3] }
-                      then:
-                        - decl: [kerr, i32, { call: [die, "property '${key}' is shorter than 3 chars — alias not supported yet"] }]
                   - decl: [pnode, ref<json_node>, { call: [json.value, props, pidx] }]
                   - decl: [ftype, string, { call: [field_type_of, pnode, type_nm, key, root, dir] }]
-                  - call: [model_lines.push, "      - [${key}, ${ftype}]"]
-                  - decl: [impn, string, { call: [import_of, ftype] }]
-                  - if:
-                      condition: { neq: [impn, ""] }
-                      then:
-                        - if:
-                            condition: { eq: [{ call: [imports.contains, impn] }, 0] }
-                            then:
-                              - call: [imports.push, impn]
+                  - set: [nfields, { +: [nfields, { call: [add_field, key, ftype, model_lines, imports] }] }]
                   - set: [pidx, { +: [pidx, 1] }]
       # allOf: merge each part's properties into this model
       - decl: [allof_node, ref<json_node>, { call: [json.get, node, "allOf"] }]
@@ -331,71 +711,116 @@
                             condition: { lt: [aidx, acount] }
                             body:
                               - decl: [akey, string, { call: [json.key, pprops, aidx] }]
-                              - if:
-                                  condition: { lt: [akey.len, 3] }
-                                  then:
-                                    - decl: [akerr, i32, { call: [die, "property '${akey}' is shorter than 3 chars — alias not supported yet"] }]
                               - decl: [anode, ref<json_node>, { call: [json.value, pprops, aidx] }]
                               - decl: [aftype, string, { call: [field_type_of, anode, type_nm, akey, root, dir] }]
-                              - call: [model_lines.push, "      - [${akey}, ${aftype}]"]
-                              - decl: [aimpn, string, { call: [import_of, aftype] }]
-                              - if:
-                                  condition: { neq: [aimpn, ""] }
-                                  then:
-                                    - if:
-                                        condition: { eq: [{ call: [imports.contains, aimpn] }, 0] }
-                                        then:
-                                          - call: [imports.push, aimpn]
+                              - set: [nfields, { +: [nfields, { call: [add_field, akey, aftype, model_lines, imports] }] }]
                               - set: [aidx, { +: [aidx, 1] }]
                   - set: [alli, { +: [alli, 1] }]
-      # additionalProperties:T → a map<string:T> field named `additional`
+      # additionalProperties:T next to named properties → a map<string:T> field named `additional`
       - decl: [addp, ref<json_node>, { call: [json.get, node, "additionalProperties"] }]
       - if:
           condition: { eq: [{ call: [json.kind, addp] }, json.object] }
           then:
             - decl: [vtype, string, { call: [field_type_of, addp, type_nm, "additional", root, dir] }]
-            - call: [model_lines.push, "      - [additional, map<string:${vtype}>]"]
-            - decl: [impv, string, { call: [import_of, vtype] }]
             - if:
-                condition: { neq: [impv, ""] }
+                condition: { neq: [vtype, ""] }
                 then:
+                  - set: [nfields, { +: [nfields, { call: [add_field, "additional", "map<string:${vtype}>", model_lines, imports] }] }]
+      - return: { call: [write_model, type_nm, model_lines, imports, nfields, dir] }
+
+# "union": "merge" — a oneOf/anyOf becomes ONE flat model holding the properties of every
+# alternative (a discriminated struct: the discriminator, e.g. `type`, is an ordinary field).
+# It reads foreign JSON as it is, whatever the discriminator key.  A key that two alternatives
+# declare with different aiml types cannot be one field: it is left out, with a comment.
+- def:
+    name: ensure_merged
+    args: [[merged_nm, string], [alts, ref<json_node>], [root, ref<json_node>], [dir, path]]
+    static_off: ["str_cmp", "same_arg"]
+    return: i32
+    body:
+      - if: { condition: { eq: [{ call: [g_emitted.has, merged_nm] }, 1] }, then: [{ return: 0 }] }
+      - call: [g_emitted.set, merged_nm, 1]
+      - decl: [keys, list<string>]
+      - decl: [types, map<string:string>]
+      - decl: [clash, map<string:string>]
+      - decl: [vcount, i32, { call: [json.len, alts] }]
+      - decl: [vidx, i32, 0]
+      - while:
+          condition: { lt: [vidx, vcount] }
+          body:
+            - decl: [mem, ref<json_node>, { call: [json.item, alts, vidx] }]
+            - if:
+                condition: { eq: [{ call: [is_null_alt, mem] }, 0] }
+                then:
+                  # the variant's own name scopes its inline nested types, so two variants'
+                  # different inline shapes under one key clash instead of sharing a type
+                  - decl: [vname, string, "${merged_nm}Case${vidx}"]
+                  - decl: [mref, ref<json_node>, { call: [json.get, mem, "$ref"] }]
                   - if:
-                      condition: { eq: [{ call: [imports.contains, impv] }, 0] }
+                      condition: { eq: [{ call: [json.kind, mref] }, json.string] }
                       then:
-                        - call: [imports.push, impv]
-      # write the type file: sibling imports first, then the model block
-      - decl: [file_lines, list<string>]
-      - call: [file_lines.push, "# Generated by schemagen (spec/77) — do not edit by hand."]
-      - decl: [impi, i32, 0]
+                        - decl: [mref_str, string, { call: [json.scalar, mref] }]
+                        - set: [vname, { call: [pascal, { call: [ref_last, mref_str] }] }]
+                        - decl: [mparts, list<string>, { call: [mref_str.split, "/"] }]
+                        - set: [mem, root]
+                        - decl: [mseg_i, i32, 0]
+                        - while:
+                            condition: { lt: [mseg_i, mparts.len] }
+                            body:
+                              - decl: [mseg, string, { at: [mparts, mseg_i] }]
+                              - if:
+                                  condition: { neq: [mseg, "#"] }
+                                  then:
+                                    - if:
+                                        condition: { neq: [mseg, ""] }
+                                        then:
+                                          - set: [mem, { call: [json.get, mem, mseg] }]
+                              - set: [mseg_i, { +: [mseg_i, 1] }]
+                  - decl: [mprops, ref<json_node>, { call: [json.get, mem, "properties"] }]
+                  - if:
+                      condition: { neq: [{ call: [json.kind, mprops] }, json.object] }
+                      then:
+                        - decl: [merr, i32, { call: [die, "'${merged_nm}' alternative ${vidx} has no properties — \"union\": \"merge\" merges objects only"] }]
+                  - decl: [pcount, i32, { call: [json.len, mprops] }]
+                  - decl: [pidx, i32, 0]
+                  - while:
+                      condition: { lt: [pidx, pcount] }
+                      body:
+                        - decl: [key, string, { call: [json.key, mprops, pidx] }]
+                        - decl: [ftype, string, { call: [field_type_of, { call: [json.value, mprops, pidx] }, vname, key, root, dir] }]
+                        - if:
+                            condition: { eq: [{ call: [types.has, key] }, 0] }
+                            then:
+                              - call: [keys.push, key]
+                              - call: [types.set, key, ftype]
+                            else:
+                              - if:
+                                  condition: { neq: [{ call: [types.get, key, ""] }, ftype] }
+                                  then:
+                                    - call: [clash.set, key, "${vname}"]
+                        - set: [pidx, { +: [pidx, 1] }]
+            - set: [vidx, { +: [vidx, 1] }]
+      - decl: [model_lines, list<string>]
+      - decl: [imports, list<string>]
+      - decl: [nfields, i32, 0]
+      - decl: [kidx, i32, 0]
       - while:
-          condition: { lt: [impi, imports.len] }
+          condition: { lt: [kidx, keys.len] }
           body:
-            - decl: [imp1, string, { at: [imports, impi] }]
-            - call: [file_lines.push, "- import: \"${imp1}.aiml\""]
-            - set: [impi, { +: [impi, 1] }]
-      - decl: [mli, i32, 0]
-      - while:
-          condition: { lt: [mli, model_lines.len] }
-          body:
-            - call: [file_lines.push, { at: [model_lines, mli] }]
-            - set: [mli, { +: [mli, 1] }]
-      - decl: [joined, string, { call: [file_lines.join, "\n"] }]
-      - decl: [content, string, "${joined}\n"]
-      - call: [io.mkdir_all, dir]
-      - decl: [outp, path, { call: [dir.join, "${type_nm}.aiml"] }]
-      - call: [io.write_file, outp, content]
-      # stem = dir's last path segment (dir = <out>/<stem>); keeps the arg count at the 5 max
-      - decl: [dir_str, string, { call: [dir.to_string] }]
-      - decl: [dir_segs, list<string>, { call: [dir_str.split, "/"] }]
-      - decl: [stem, string, { at: [dir_segs, { -: [dir_segs.len, 1] }] }]
-      - call: [g_barrel.push, "${stem}/${type_nm}.aiml"]
-      - decl: [outs, string, { call: [outp.to_string] }]
-      - call: [io.write, io.stdout, "schemagen: wrote ${outs} (model ${type_nm})\n"]
-      - return: 0
+            - decl: [mkey, string, { at: [keys, kidx] }]
+            - if:
+                condition: { eq: [{ call: [clash.has, mkey] }, 1] }
+                then:
+                  - call: [model_lines.push, "      # ${mkey}: differs between the merged alternatives, not modelled (schemagen)"]
+                else:
+                  - set: [nfields, { +: [nfields, { call: [add_field, mkey, { call: [types.get, mkey, ""] }, model_lines, imports] }] }]
+            - set: [kidx, { +: [kidx, 1] }]
+      - return: { call: [write_model, merged_nm, model_lines, imports, nfields, dir] }
 
 # Emit a union type (spec/78) for a oneOf/anyOf: one variant type per alternative (its own
 # file, via ensure_ref / ensure_type), then <Union>.aiml with the variant imports, the
 # discriminator enum (bare-name values, one per variant → F78-1) and the union declaration.
+# Null alternatives are skipped (they only make the field optional — a null box).
 # Scalars cannot be union members (F78-8), so a scalar alternative is rejected with a clear message.
 - def:
     name: ensure_union
@@ -415,7 +840,7 @@
             - decl: [uerra, i32, { call: [die, "oneOf/anyOf for '${union_nm}' must be an array"] }]
       - decl: [vcount, i32, { call: [json.len, variants] }]
       - if:
-          condition: { lt: [vcount, 2] }
+          condition: { lt: [{ call: [live_count, variants] }, 2] }
           then:
             - decl: [uerrc, i32, { call: [die, "union '${union_nm}' needs at least 2 variants (spec/78)"] }]
       - decl: [vnames, list<string>]
@@ -424,26 +849,33 @@
           condition: { lt: [vidx, vcount] }
           body:
             - decl: [mem, ref<json_node>, { call: [json.item, variants, vidx] }]
-            - decl: [vname, string, ""]
-            - decl: [mref, ref<json_node>, { call: [json.get, mem, "$ref"] }]
             - if:
-                condition: { eq: [{ call: [json.kind, mref] }, json.string] }
+                condition: { eq: [{ call: [is_null_alt, mem] }, 0] }
                 then:
-                  - set: [vname, { call: [ensure_ref, { call: [json.scalar, mref] }, root, dir] }]
-                else:
-                  - decl: [mtn, ref<json_node>, { call: [json.get, mem, "type"] }]
+                  - decl: [vname, string, ""]
+                  - decl: [mref, ref<json_node>, { call: [json.get, mem, "$ref"] }]
                   - if:
-                      condition: { neq: [{ call: [json.kind, mtn] }, json.string] }
+                      condition: { eq: [{ call: [json.kind, mref] }, json.string] }
                       then:
-                        - decl: [uerrt, i32, { call: [die, "union '${union_nm}' variant ${vidx} needs a '$ref' or an object 'type'"] }]
-                  - if:
-                      condition: { neq: [{ call: [json.scalar, mtn] }, "object"] }
-                      then:
-                        - decl: [uerrs, i32, { call: [die, "union '${union_nm}' variant ${vidx} must be an object or $ref — scalars can't be union members (spec/78 F78-8)"] }]
-                  - decl: [vsyn, string, "${union_nm}Case${vidx}"]
-                  - decl: [rvc, i32, { call: [ensure_type, vsyn, mem, root, dir] }]
-                  - set: [vname, vsyn]
-            - call: [vnames.push, vname]
+                        - set: [vname, { call: [ensure_ref, { call: [json.scalar, mref] }, root, dir] }]
+                        - if:
+                            condition: { neq: [{ call: [g_emitted.has, vname] }, 1] }
+                            then:
+                              - decl: [uerrm, i32, { call: [die, "union '${union_nm}' variant ${vidx} is not an object type ('${vname}') — union members must be models (spec/78 F78-8)"] }]
+                      else:
+                        - decl: [mtn, ref<json_node>, { call: [json.get, mem, "type"] }]
+                        - if:
+                            condition: { neq: [{ call: [json.kind, mtn] }, json.string] }
+                            then:
+                              - decl: [uerrt, i32, { call: [die, "union '${union_nm}' variant ${vidx} needs a '$ref' or an object 'type'"] }]
+                        - if:
+                            condition: { neq: [{ call: [json.scalar, mtn] }, "object"] }
+                            then:
+                              - decl: [uerrs, i32, { call: [die, "union '${union_nm}' variant ${vidx} must be an object or $ref — scalars can't be union members (spec/78 F78-8)"] }]
+                        - decl: [vsyn, string, "${union_nm}Case${vidx}"]
+                        - decl: [rvc, i32, { call: [ensure_type, vsyn, mem, root, dir] }]
+                        - set: [vname, vsyn]
+                  - call: [vnames.push, vname]
             - set: [vidx, { +: [vidx, 1] }]
       # comma-joined variant list — same text for the enum values and the union types.
       - decl: [tlist, string, ""]
@@ -484,6 +916,39 @@
       - call: [io.write, io.stdout, "schemagen: wrote ${uouts} (union ${union_nm})\n"]
       - return: 0
 
+# The root type of one `pointer` (a "#/.../Name" JSON pointer into the schema document).
+- def:
+    name: gen_pointer
+    args: [[ptr_str, string], [tname, string], [sroot, ref<json_node>], [dir, path]]
+    static_off: ["str_cmp", "same_arg"]
+    return: i32
+    body:
+      - decl: [parts, list<string>, { call: [ptr_str.split, "/"] }]
+      - decl: [node, ref<json_node>, sroot]
+      - decl: [pidx, i32, 0]
+      - while:
+          condition: { lt: [pidx, parts.len] }
+          body:
+            - decl: [seg, string, { at: [parts, pidx] }]
+            - if:
+                condition: { neq: [seg, "#"] }
+                then:
+                  - if:
+                      condition: { neq: [seg, ""] }
+                      then:
+                        - set: [node, { call: [json.get, node, seg] }]
+            - set: [pidx, { +: [pidx, 1] }]
+      - if:
+          condition: { neq: [{ call: [json.kind, node] }, json.object] }
+          then:
+            - decl: [perr, i32, { call: [die, "pointer '${ptr_str}' does not name an object schema"] }]
+      - decl: [name, string, tname]
+      - if:
+          condition: { eq: [name, ""] }
+          then:
+            - set: [name, { call: [pascal, { call: [ref_last, ptr_str] }] }]
+      - return: { call: [ensure_type, name, node, sroot, dir] }
+
 # Generate all files for one schema: the type tree under <out>/<stem>/, plus the barrel.
 - def:
     name: gen_one
@@ -506,20 +971,38 @@
           condition: { neq: [{ call: [json.kind, sroot] }, json.object] }
           then:
             - decl: [err2, i32, { call: [die, "schema '${file}' top level must be an object"] }]
-      - decl: [stem, string, { call: [stem_of, file] }]
-      - decl: [tname, string, type_override]
+      - decl: [stem, string, { call: [g_names.get, "stem", ""] }]
       - if:
-          condition: { eq: [tname, ""] }
+          condition: { eq: [stem, ""] }
           then:
-            - decl: [titlen, ref<json_node>, { call: [json.get, sroot, "title"] }]
-            - if:
-                condition: { eq: [{ call: [json.kind, titlen] }, json.string] }
-                then:
-                  - set: [tname, { call: [pascal, { call: [json.scalar, titlen] }] }]
-                else:
-                  - set: [tname, { call: [pascal, stem] }]
+            - set: [stem, { call: [stem_of, file] }]
       - decl: [dir, path, { call: [odir.join, stem] }]
-      - decl: [top_rc, i32, { call: [ensure_type, tname, sroot, sroot, dir] }]
+      - if:
+          condition: { gt: [g_ptrs.len, 0] }
+          then:
+            # root types named by JSON pointers into the document (an OpenAPI file); `type`
+            # renames the root only when there is exactly one pointer
+            - decl: [one_name, string, ""]
+            - if: { condition: { eq: [g_ptrs.len, 1] }, then: [{ set: [one_name, type_override] }] }
+            - decl: [gidx, i32, 0]
+            - while:
+                condition: { lt: [gidx, g_ptrs.len] }
+                body:
+                  - decl: [grc, i32, { call: [gen_pointer, { at: [g_ptrs, gidx] }, one_name, sroot, dir] }]
+                  - set: [gidx, { +: [gidx, 1] }]
+          else:
+            - decl: [tname, string, type_override]
+            - if:
+                condition: { eq: [tname, ""] }
+                then:
+                  - decl: [titlen, ref<json_node>, { call: [json.get, sroot, "title"] }]
+                  - if:
+                      condition: { eq: [{ call: [json.kind, titlen] }, json.string] }
+                      then:
+                        - set: [tname, { call: [pascal, { call: [json.scalar, titlen] }] }]
+                      else:
+                        - set: [tname, { call: [pascal, stem] }]
+            - decl: [top_rc, i32, { call: [ensure_type, tname, sroot, sroot, dir] }]
       # barrel at <out>/<stem>.aiml importing every generated type file
       - decl: [blines, list<string>]
       - call: [blines.push, "# Generated barrel by schemagen (spec/77) — do not edit by hand."]
@@ -592,6 +1075,9 @@
       - decl: [efile, string, ""]
       - decl: [etype, string, ""]
       - decl: [eout, string, ""]
+      - call: [g_opts.clear]
+      - call: [g_ptrs.clear]
+      - call: [g_names.clear]
       - if:
           condition: { eq: [{ call: [json.kind, entry] }, json.string] }
           then:
@@ -600,6 +1086,36 @@
             - set: [efile, { call: [json.scalar, { call: [json.get, entry, "file"] }] }]
             - set: [etype, { call: [json.scalar, { call: [json.get, entry, "type"] }] }]
             - set: [eout, { call: [json.scalar, { call: [json.get, entry, "out"] }] }]
+            - decl: [estem, string, { call: [json.scalar, { call: [json.get, entry, "stem"] }] }]
+            - if: { condition: { neq: [estem, ""] }, then: [{ call: [g_names.set, "stem", estem] }] }
+            - decl: [eunion, string, { call: [json.scalar, { call: [json.get, entry, "union"] }] }]
+            - if:
+                condition: { eq: [eunion, "merge"] }
+                then:
+                  - call: [g_opts.set, "merge", 1]
+                else:
+                  - if:
+                      condition: { neq: [eunion, ""] }
+                      then:
+                        - if:
+                            condition: { neq: [eunion, "union"] }
+                            then:
+                              - decl: [bailu, i32, { call: [die, "'union' must be \"union\" or \"merge\", not '${eunion}'"] }]
+            - decl: [eptr, ref<json_node>, { call: [json.get, entry, "pointer"] }]
+            - if:
+                condition: { eq: [{ call: [json.kind, eptr] }, json.string] }
+                then:
+                  - call: [g_ptrs.push, { call: [json.scalar, eptr] }]
+            - if:
+                condition: { eq: [{ call: [json.kind, eptr] }, json.array] }
+                then:
+                  - decl: [pcnt, i32, { call: [json.len, eptr] }]
+                  - decl: [pix, i32, 0]
+                  - while:
+                      condition: { lt: [pix, pcnt] }
+                      body:
+                        - call: [g_ptrs.push, { call: [json.scalar, { call: [json.item, eptr, pix] }] }]
+                        - set: [pix, { +: [pix, 1] }]
       - if:
           condition: { eq: [efile, ""] }
           then:
