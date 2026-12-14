@@ -1,0 +1,21 @@
+# spec/78 §6 leak gate: {clone} of a model with a ptr<Union> field (memV3 aiml_clone_deep → the
+# AIML_TD_UNION clone walker) allocates a fresh box + variant model (with its own heap); both the
+# original and the clone release their union box — and the active variant's string — at scope exit.
+# Expect 0 definite / 0 indirect bytes lost.
+# static-check: off
+- enum:  { name: ShapeKind, values: [ Circle, Square ] }
+- model: { name: Circle, fields: [[rad, i32], [note, string]] }
+- model: { name: Square, fields: [[side, i32]] }
+- union: { name: Shape, type_enum: ShapeKind, types: [ Circle, Square ] }
+- model: { name: Holder, fields: [[label, string], [shp, ptr<Shape>]] }
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [src, Holder]
+      - set: [src.label, "orig"]
+      - set: [src.shp, { new: Circle, rad: 99, note: "a heap string inside the cloned variant" }]
+      - decl: [dup, Holder, { clone: src }]
+      - if: { condition: { neq: [{ call: [dup.shp.type_of] }, ShapeKind.Circle] }, then: [{ print: ["FAIL cloned tag"] }, { return: 1 }] }
+      - print: ["union-clone-release ok"]
+      - return: 0
