@@ -54,6 +54,10 @@ run frozen
 run arenaview
 run viewfree
 run xthread
+run saveload
+run saveview
+run loadshort
+run bindshape
 
 # twoloss also checks the numbers: two backward() on one graph must give 15, and
 # the same loss twice must accumulate to 10 (audit T7).
@@ -64,6 +68,20 @@ fi
 if ! printf '%s' "$tl" | grep -q 'grad=10 (expected 10'; then
     echo "FAIL tensor_memcheck/twoloss: repeated-backward accumulation not 10"; printf '%s\n' "$tl"; fails=$((fails+1))
 fi
+
+# Persistence outcomes (audit T6): a round-trip and a saved view must both read 1..6, a
+# truncated blob and a wrong-shape bind must both be refused.
+expect() {  # expect <mode> <grep-pattern> <description> [arg]
+    local mode="$1" pat="$2" desc="$3"; shift 3
+    local out; out="$(ASAN_OPTIONS=detect_leaks=0 "$WORK/memcheck" "$mode" "$@" 2>&1)"
+    if ! printf '%s' "$out" | grep -q "$pat"; then
+        echo "FAIL tensor_memcheck/$mode: $desc"; printf '%s\n' "$out"; fails=$((fails+1))
+    fi
+}
+expect saveload  'saveload: ok=1 r0=1 r5=6'       'save/load round-trip'
+expect saveview  'saveview: wrote=1 r0=1 r5=6'    'save on a view must write the data'
+expect loadshort 'loadshort: r_is_null=1'         'truncated blob must be refused'
+expect bindshape 'bindshape: wrong_is_null=1 b2_0=1 b2_5=6' 'wrong-shape bind refused, true shape reads 1..6'
 
 if [ $fails -ne 0 ]; then echo "OK: $fails failure(s)"; exit 1; fi
 echo "OK: 0 failure(s)"

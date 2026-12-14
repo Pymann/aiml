@@ -60,7 +60,13 @@ unchanged copy that stays on the graph.
 
 Arguments that do not fit are errors (§18.1): `reshape` to another number of elements, `transpose`
 with a dimension the tensor does not have, `slice` along such a dimension or with a range that
-selects nothing (`end` beyond the dimension is clamped, `start` is not).
+selects nothing (`end` beyond the dimension is clamped, `start` is not). `slice` records `start` as
+an integer, so the backward offset stays exact for sequences past 2^24.
+
+**Negative dimension arguments are not uniform across ops** (known inconsistency): `softmax`,
+`log_softmax` and `concat` count a negative `dim` from the back (`-1` = last); `sum`, `mean` and
+`argmax` read `-1` as "over all dimensions"; `transpose` and `slice` do not accept a negative
+`dim` at all. Pass non-negative dimensions unless you have checked the specific op.
 
 ## 6. Elementwise Operations
 
@@ -292,6 +298,19 @@ passes (e.g. micro-batching), simply skip `zero_grad` until you have
 accumulated all the desired contributions, then run `adam_step` + `zero_grad`
 once.
 
+**Multiple `backward` on one graph.** Calling `tensor.backward` more than once before the next
+`begin_graph` — two separate losses over a shared body, or one loss twice — is well-defined: each
+call recomputes the gradients of the graph's **intermediate** nodes from scratch and adds its
+result into the leaf/parameter grads. So `backward(L1); backward(L2)` leaves each parameter with
+`dL1/dp + dL2/dp`, and `backward(L); backward(L)` accumulates `2·dL/dp` (the ordinary accumulation
+rule). This is what lets a multi-head model run one `backward` per head. Earlier the intermediate
+grads from the first pass were left in place and re-propagated, double-counting the shared body
+(tensor-runtime audit, 2026-12).
+
+**`no_grad` nests.** `no_grad_begin`/`no_grad_end` keep a depth count, so an inner
+`no_grad_begin`/`no_grad_end` pair does not re-enable gradients while an outer `no_grad` is still
+open. Gradients resume only when the outermost pair closes.
+
 ### Training Pattern (multi-parameter)
 
 ```yaml
@@ -316,54 +335,38 @@ function (see `tul/train/train_transformer.aiml` for a reference layout).
 
 ### 14.1 What `begin_graph` frees — and `tensor.keep`
 
-`tensor.begin_graph` does more than reset the graph: it also **collects tensors for freeing**,
-in two groups.
+`tensor.begin_graph` does more than reset the graph: it also **collects tensors for freeing** at
+the next `begin_graph`.  The rule is ownership-based.
 
 | Tensor | Collected? |
 |--------|-----------|
-| a graph output, slice or mask (`is_param = 0`) | yes, at the next `begin_graph` |
-| a weight (`requires_grad = 1`) or one with a graph node | no |
-| anything else older than one epoch — **including tensors you allocated yourself** | yes |
+| an **operation output** — a graph intermediate, slice, concat or mask (`is_param = 0`) | yes, at the next `begin_graph`, unless marked `tensor.keep` |
+| anything the **caller allocated** — `zeros`, `ones`, `randn`, `from_data`, `load`, `clone`, `bind`, and every weight (`is_param = 1`) | no, never |
 
-The third row is the trap.  An index or constant tensor built **once before** the loop —
-`tensor.zeros(n)` for a row of ids, say — has `is_param = 1`, no gradient and no graph node, so
-from the second iteration on it is older than one epoch and gets collected.  The loop then reads
-freed memory, and `embedding_lookup` crashes on a nonsense shape.
+What the caller allocates belongs to the caller and is freed only by `tensor.free` or at thread
+teardown; the runtime auto-collects only the intermediates its own operations produce.
 
-Adam state (`m`, `v`) shares the responsibility:
+This replaces an earlier age-based rule that also swept caller tensors "older than one epoch".
+That rule could not tell an abandoned temporary from one the caller still held, and so it silently
+freed frozen weights (`t.set_requires_grad(0)`), index tensors and loaded tensors mid-use — a
+use-after-free, or, with the arena active, foreign values in place of the real ones (tensor-runtime
+audit, 2026-12). An index or constant tensor built once before a loop no longer needs `tensor.keep`
+to survive, though marking it is harmless.
 
-- **After the first step** the state belongs to the runtime: `adam_step` marks the
-  `m`/`v` tensors it touches as `keep`.  That way it also survives a long stretch
-  without a step -- a MEASUREMENT LOOP, for instance, that only computes forward.  Before, `adam_step`
-  only kept the epoch fresh; that carries exactly two passes, after which `begin_graph` freed the
-  state and the next step read freed memory (SIGSEGV in `adam_step`,
-  2026-11-21: 6856 measurement lines between two epochs).
-- **Before the first step** `m` and `v` are ordinary own tensors and fall under
-  the third line above.  Whoever creates them before the loop and only takes the first step after a BATCH
-  marks them themselves:
+Adam state (`m`, `v`) is caller-allocated (`tensor.zeros`, `is_param = 1`), so it now survives on
+its own, through any number of `begin_graph` calls, whether or not a step happens in between.
+`adam_step` still marks the `m`/`v` tensors it touches as `keep` defensively. Test:
+`tests/test_tensor_adam_batched.aiml`.
 
-```yaml
-- decl: [mom, tensor, { call: [tensor.zeros, 4, 3] }]
-- decl: [vel, tensor, { call: [tensor.zeros, 4, 3] }]
-- call: [mom.keep]
-- call: [vel.keep]
-```
-
-Test for both cases: `tests/test_tensor_adam_batched.aiml`.
-
-Mark anything else you intend to keep:
+`tensor.keep` is idempotent, takes no arguments, and is now needed only for a **held intermediate**:
+an operation output you want to outlive the window it was built in (e.g. a cached causal mask, or a
+value carried across `begin_graph`). A tensor marked `keep` is freed when its own binding goes away,
+like any other value.
 
 ```yaml
-- decl: [ids, tensor, { call: [tensor.zeros, 64] }]
-- call: [ids.keep]                      # mine — begin_graph leaves it alone
-
-- loop: ...
-    - call: [tensor.begin_graph]        # `ids` still valid in iteration 2, 3, ...
+- decl: [mask, tensor, { call: [tensor.causal_mask, 128] }]  # an op output
+- call: [mask.keep]                                          # keep it across begin_graph
 ```
-
-`tensor.keep` is idempotent, takes no arguments, and is only needed for tensors that live
-**across** `begin_graph` calls without being weights.  A tensor marked `keep` is freed when its
-own binding goes away, like any other value.
 
 ### 14.2 Which operations carry a gradient
 
@@ -442,6 +445,33 @@ Tensors can be saved to and loaded from AionDB KV stores (persisted to disk via 
 - Stored via `aiml_db_kv_set_blob` / `aiml_db_kv_get_blob` (binary, not string-serialized)
 - Persistence via AionDB WAL (Write-Ahead Log) — survives process restart
 - Store is created in `./aiondb/` directory by default
+
+### 16.1 `tensor.bind` and `tensor.kv_evict`
+
+```yaml
+# Bind: zero-copy — the tensor's data points directly into the DB blob.
+- decl: [w, tensor, { call: [tensor.bind, "store_name", "w_key", [4, 4]] }]
+# Evict: drop the in-memory map for a store (the WAL on disk is kept).
+- call: [tensor.kv_evict, "store_name"]
+```
+
+`tensor.bind` loads a weight in place: reads and writes (including `adam_step`) go straight to the
+DB blob, no copy. If the key is absent it is created zero-filled. The requested shape must match the
+blob's stored `[ndim][shape…]` header, not merely its byte size — a `[2,3]` blob bound as `[6]` is
+refused, because the stored header would be read as data and shift every element.
+
+Edge cases (all report a FATAL and return null rather than hand back wrong data):
+
+- `tensor.load` of a blob whose data section is shorter than the header's shape requires (a
+  truncated or corrupt blob) — it does not return a tensor with uninitialised tail.
+- `tensor.save` of a **view** (`reshape`, `t.grad`) copies the data out normally. Only a
+  `tensor.bind`-bound tensor skips the copy (its data is already the blob); this is tracked by an
+  explicit bound flag, not inferred from the view's non-ownership of its data.
+
+**Lifetime caveat.** A bound tensor's data points into the store's memory-mapped WAL. If the map is
+grown or compacted (`mremap(MREMAP_MAYMOVE)` past the reserve) the mapping can move, leaving every
+previously bound tensor pointing into freed address space. Re-`bind` after any operation that may
+grow the store; do not hold a bound tensor across unrelated large writes to the same store.
 
 ## 17. Utility
 

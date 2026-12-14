@@ -8,11 +8,23 @@
 #include <string>
 #include <thread>
 #include <limits>
+// Minimal in-memory KV so the persistence paths (save/load/bind) actually run under the
+// sanitizers.  get_blob hands back a stable pointer into the stored bytes, which is what
+// tensor.bind needs (it writes through it).
+#include <unordered_map>
+namespace { std::unordered_map<std::string, std::string> g_kv; }
 extern "C" {
-void* aiml_db_kv_open_persist(const char*, int64_t, const char*) { return nullptr; }
+void* aiml_db_kv_open_persist(const char*, int64_t, const char*) { return &g_kv; }
 void  aiml_db_kv_evict(void*) {}
-void  aiml_db_kv_set_blob(void*, const char*, const void*, int32_t) {}
-void* aiml_db_kv_get_blob(void*, const char*, int32_t* s) { if (s) *s = 0; return nullptr; }
+void  aiml_db_kv_set_blob(void*, const char* k, const void* b, int32_t n) {
+    g_kv[k] = std::string(static_cast<const char*>(b), static_cast<size_t>(n));
+}
+void* aiml_db_kv_get_blob(void*, const char* k, int32_t* s) {
+    auto it = g_kv.find(k);
+    if (it == g_kv.end()) { if (s) { *s = 0; } return nullptr; }
+    if (s) { *s = static_cast<int32_t>(it->second.size()); }
+    return it->second.data();
+}
 }
 using Fwd = std::function<void*()>;
 static void* T(std::vector<int> s, std::vector<float> d) { return aiml_tensor_from_data(d.data(), s.data(), (int)s.size()); }
@@ -231,6 +243,42 @@ int main(int argc, char** argv) {
     void* g = aiml_tensor_grad(w);
     for (int i = 0; i < 3; i++) aiml_tensor_begin_graph();
     std::printf("held grad view: %g\n", aiml_tensor_get_flat(g, 0));
+  }
+  else if (t == "saveload") {
+    float d[6] = {1,2,3,4,5,6}; int sh[2]={2,3};
+    void* w = aiml_tensor_from_data(d, sh, 2);
+    aiml_tensor_save(w, "store", "w");
+    void* r = aiml_tensor_load("store", "w");
+    std::printf("saveload: ok=%d r0=%g r5=%g\n", r!=nullptr, r?aiml_tensor_get_flat(r,0):-1, r?aiml_tensor_get_flat(r,5):-1);
+  }
+  else if (t == "saveview") {
+    // save() on a view used to no-op (owns_data=0 mistaken for DB-bound); it must now write (T6).
+    float d[6] = {1,2,3,4,5,6}; int sh[2]={2,3};
+    void* w = aiml_tensor_from_data(d, sh, 2);
+    int s2[1]={6}; void* v = aiml_tensor_reshape(w, s2, 1);
+    aiml_tensor_save(v, "store", "v");
+    void* r = aiml_tensor_load("store", "v");
+    std::printf("saveview: wrote=%d r0=%g r5=%g\n", r!=nullptr, r?aiml_tensor_get_flat(r,0):-1, r?aiml_tensor_get_flat(r,5):-1);
+  }
+  else if (t == "loadshort") {
+    // a blob with a valid [ndim=1, shape=6] header but only 2 of 6 floats: load must refuse.
+    int hdr[2] = {1, 6}; char blob[sizeof(hdr) + 2*sizeof(float)]; std::memset(blob, 0, sizeof(blob));
+    std::memcpy(blob, hdr, sizeof(hdr));
+    void* kv = aiml_db_kv_open_persist("store", 0, nullptr);
+    aiml_db_kv_set_blob(kv, "short", blob, (int)sizeof(blob));
+    void* r = aiml_tensor_load("store", "short");
+    std::printf("loadshort: r_is_null=%d (expect 1)\n", r==nullptr);
+  }
+  else if (t == "bindshape") {
+    // blob stored as [2,3]; binding it as [6] must be refused (size matched but header differs);
+    // binding with the true [2,3] must read 1..6 exactly.
+    float d[6] = {1,2,3,4,5,6}; int sh[2]={2,3};
+    void* w = aiml_tensor_from_data(d, sh, 2);
+    aiml_tensor_save(w, "store", "p");
+    int s6[1]={6}; void* b = aiml_tensor_bind("store", "p", s6, 1);
+    int s23[2]={2,3}; void* b2 = aiml_tensor_bind("store", "p", s23, 2);
+    std::printf("bindshape: wrong_is_null=%d b2_0=%g b2_5=%g\n", b==nullptr,
+                b2?aiml_tensor_get_flat(b2,0):-1, b2?aiml_tensor_get_flat(b2,5):-1);
   }
   return 0;
 }

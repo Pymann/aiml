@@ -42,6 +42,9 @@ struct AimlTensor {
     int32_t    is_param;       // 1 = weight/persistent tensor, survives begin_graph
     int32_t    alloc_epoch;    // g_graph_epoch at allocation time
     int32_t    keep;           // 1 = never collected by begin_graph (spec/50 §14.1, tensor.keep)
+    int32_t    bound;          // 1 = data points into a DB KV blob (tensor.bind); its own flag,
+                               //     not derived from owns_data — a reshape/grad view also has
+                               //     owns_data=0 but must still be saveable (audit T6)
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -70,6 +73,8 @@ struct GradNode {
     AimlTensor*  output;
     float32_t        scalar_arg;   // mul_scalar: the scalar
     int32_t          int_arg;      // sum/mean: dim; embedding: seq_len; cross_entropy: batch
+    int32_t          int_arg2;     // slice: start offset (an int, not scalar_arg — a float loses
+                                   //        the exact value past 2^24, audit T9)
     int32_t*         int_data;     // embedding: ids copy; cross_entropy: targets copy
 };
 
@@ -77,7 +82,9 @@ struct GradNode {
 // This enables parallel training: workers run forward+backward on separate threads
 // without corrupting each other's graphs or leaking intermediates across threads.
 static thread_local std::vector<GradNode> g_graph;
-static thread_local bool g_no_grad = false;
+// no_grad nesting depth, not a bool: an inner no_grad_end used to switch gradients back on while
+// an outer no_grad was still meant to hold (audit T9).  >0 means "inside at least one no_grad".
+static thread_local int32_t g_no_grad = 0;
 
 // ── Per-thread tensor lifecycle tracking ─────────────────────────────────
 static thread_local std::unordered_set<AimlTensor*> g_all_tensors;
@@ -274,6 +281,7 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
     auto* const t = struct_alloc();
     if (t == nullptr) { aiml::rt::err_print("[AIML] FATAL: alloc_tensor: struct alloc failed\n"); return nullptr; }
     t->keep = 0;               // spec/50 §14.1: opt-in, set by tensor.keep
+    t->bound = 0;              // only tensor.bind sets this (struct_alloc does not zero; audit T6)
     t->ndim = ndim;
     t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
     aiml::rt::mem_copy(t->shape, shape, ndim * sizeof(int));
@@ -322,7 +330,7 @@ static AimlTensor* alloc_tensor(const int32_t* shape, int32_t ndim, bool zero = 
 
 static bool needs_grad(const AimlTensor* a, const AimlTensor* b = nullptr) {
     bool ret_val{};
-    if (g_no_grad) {
+    if (g_no_grad > 0) {
         ret_val = false;
     } else {
         if (a != nullptr && a->requires_grad != 0) {
@@ -339,8 +347,9 @@ static bool needs_grad(const AimlTensor* a, const AimlTensor* b = nullptr) {
 }
 
 static void record_node(OpType op, AimlTensor* out, AimlTensor* a, AimlTensor* b = nullptr,
-                         float32_t scalar = 0.0F, int32_t intarg = 0, int32_t* intdata = nullptr) {
-    GradNode node;
+                         float32_t scalar = 0.0F, int32_t intarg = 0, int32_t* intdata = nullptr,
+                         int32_t intarg2 = 0) {
+    GradNode node{};
     node.op = op;
     node.inputs[0] = a;
     node.inputs[1] = b;
@@ -351,6 +360,7 @@ static void record_node(OpType op, AimlTensor* out, AimlTensor* a, AimlTensor* b
     node.output = out;
     node.scalar_arg = scalar;
     node.int_arg = intarg;
+    node.int_arg2 = intarg2;
     node.int_data = intdata;
     out->grad_node_id = static_cast<int>(g_graph.size());
     out->is_param = 0;  // operation output = ephemeral intermediate
@@ -755,11 +765,16 @@ void* aiml_tensor_reshape(void* tv, const int32_t* shape, int32_t ndim) {
         t->shape = static_cast<int*>(aiml::rt::mem_alloc(ndim * sizeof(int)));
         aiml::rt::mem_copy(t->shape, shape, ndim * sizeof(int));
         t->size = new_size;
-        t->requires_grad = src->requires_grad;
+        // Match the node: under no_grad no node is recorded, so the view must not claim
+        // requires_grad=1 either (audit T9) — a view that says it needs grad with no node
+        // behind it misleads every needs_grad check downstream.
+        t->requires_grad = needs_grad(src) ? 1 : 0;
         t->grad = nullptr;
         t->grad_node_id = -1;
         t->owns_data = 0;  // view — does not own data
         t->is_param = 0;   // reshape view = ephemeral
+        t->keep = 0;       // xmalloc'd, not zeroed: without this keep is garbage (audit T6)
+        t->bound = 0;      // a view is not DB-bound (audit T6)
         t->alloc_epoch = g_graph_epoch;
         g_all_tensors.insert(t);
         // Autograd: reshape is a no-op on data; grad flows through unchanged
@@ -902,8 +917,9 @@ void* aiml_tensor_slice(void* tv, int32_t dim, int32_t start, int32_t end) {
                 }
                 if (needs_grad(src)) {
                     out->requires_grad = 1;
-                    // int_arg = dim, scalar_arg = start (to recover offset in backward)
-                    record_node(OpType::OP_SLICE, out, src, nullptr, static_cast<float>(start), dim);
+                    // int_arg = dim, int_arg2 = start (an int: the offset must stay exact past
+                    // 2^24, where a float start rounded in backward — audit T9)
+                    record_node(OpType::OP_SLICE, out, src, nullptr, 0.0F, dim, nullptr, start);
                 }
                 ret_val = out;
             }
@@ -1362,7 +1378,7 @@ void* aiml_tensor_layer_norm(void* tv, void* gv, void* bv, float32_t eps) {
 
     if (needs_grad(t) || needs_grad(gamma, beta)) {
         out->requires_grad = 1;
-        GradNode node;
+        GradNode node{};
         node.op = OpType::OP_LAYER_NORM;
         node.inputs[0] = t;
         node.inputs[1] = gamma;
@@ -1461,14 +1477,33 @@ void* aiml_tensor_cross_entropy(void* lv, void* target_tensor, int32_t batch_siz
                             batch_size, shape_str(logits).c_str(), shape_str(tgt_t).c_str());
     } else {
         const int32_t classes = logits->shape[1];
+
+        // Build int targets from the float tensor, validating each (audit T9).  A plain
+        // (int)cast turned -0.5 into class 0 and 2.7 into class 2 — a mislabelled target
+        // slipped through as a valid class.  Convention: a negative value is ignore_index
+        // (a masked position, skipped); a non-integer or an id >= classes is a bug, not a
+        // mask, so it is a FATAL rather than a silent skip.
+        int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
+        bool label_error = false;
+        for (int32_t b = 0; b < batch_size; b++) {
+            const float32_t f = tgt_t->data[b];
+            if (f < 0.0F) { int_targets[b] = -1; continue; }  // ignore_index
+            const float32_t r = roundf(f);
+            if (fabsf(f - r) > 1e-3F) {
+                aiml::rt::err_print("[AIML] FATAL: tensor.cross_entropy: target %g at position %d is not a whole class id\n", static_cast<double>(f), b);
+                label_error = true; break;
+            }
+            if (static_cast<int32_t>(r) >= classes) {
+                aiml::rt::err_print("[AIML] FATAL: tensor.cross_entropy: target %d at position %d is beyond classes %d\n", static_cast<int>(r), b, classes);
+                label_error = true; break;
+            }
+            int_targets[b] = static_cast<int32_t>(r);
+        }
+        if (label_error) { aiml::rt::mem_release(int_targets); return nullptr; }
+
         std::array<int32_t, 1> out_shape = {1};
         auto* const out = alloc_tensor(out_shape.data(), 1, false);
-
-        // Build int targets from float tensor data
-        int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
-        for (int32_t b = 0; b < batch_size; b++) {
-            int_targets[b] = static_cast<int>(tgt_t->data[b]);
-        }
+        if (out == nullptr) { aiml::rt::mem_release(int_targets); return nullptr; }  // audit T5
 
         float64_t total_loss = 0;
         int32_t valid_count = 0;
@@ -1515,19 +1550,38 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
                             shape_str(tgt_t).c_str(), shape_str(wt).c_str());
     } else {
         const int32_t classes = logits->shape[1];
+
+        // Same label validation as cross_entropy (audit T9): negative = ignore_index, a
+        // non-integer or an id >= classes is a FATAL, not a silent mis-class.
+        int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
+        bool label_error = false;
+        for (int32_t b = 0; b < batch_size; b++) {
+            const float32_t f = tgt_t->data[b];
+            if (f < 0.0F) { int_targets[b] = -1; continue; }
+            const float32_t r = roundf(f);
+            if (fabsf(f - r) > 1e-3F) {
+                aiml::rt::err_print("[AIML] FATAL: tensor.weighted_cross_entropy: target %g at position %d is not a whole class id\n", static_cast<double>(f), b);
+                label_error = true; break;
+            }
+            if (static_cast<int32_t>(r) >= classes) {
+                aiml::rt::err_print("[AIML] FATAL: tensor.weighted_cross_entropy: target %d at position %d is beyond classes %d\n", static_cast<int>(r), b, classes);
+                label_error = true; break;
+            }
+            int_targets[b] = static_cast<int32_t>(r);
+        }
+        if (label_error) { aiml::rt::mem_release(int_targets); return nullptr; }
+
         std::array<int32_t, 1> out_shape = {1};
         auto* const out = alloc_tensor(out_shape.data(), 1, false);
-
-        int32_t* const int_targets = static_cast<int*>(aiml_xmalloc(batch_size * sizeof(int)));
-        for (int32_t b = 0; b < batch_size; b++) {
-            int_targets[b] = static_cast<int>(tgt_t->data[b]);
-        }
+        if (out == nullptr) { aiml::rt::mem_release(int_targets); return nullptr; }  // audit T5
 
         float64_t total_loss = 0;
         float64_t Z = 0;
+        int32_t valid_count = 0;
         for (int32_t b = 0; b < batch_size; b++) {
             const int32_t target = int_targets[b];
             if (target < 0 || target >= classes) { continue; }
+            valid_count++;
             const float32_t w = wt->data[b];
             Z += static_cast<float64_t>(w);
             float32_t* const row = &logits->data[b * classes];
@@ -1537,6 +1591,16 @@ void* aiml_tensor_weighted_cross_entropy(void* lv, void* target_tensor, void* we
             for (int32_t c = 0; c < classes; c++) { log_sum_exp += expf(row[c] - mx); }
             log_sum_exp = mx + logf(fmaxf(log_sum_exp, FLT_MIN));
             total_loss += static_cast<float64_t>(w * (-(row[target] - log_sum_exp)));
+        }
+        // All positions masked (valid_count==0) is a legitimate empty batch → 0, as in
+        // cross_entropy.  But valid positions whose weights sum to <= 0 means the weights
+        // themselves are wrong (all zero or negative); that used to return 0 in silence and
+        // hide the bug (audit T9), so it is reported.
+        if (valid_count > 0 && !(Z > 0)) {
+            aiml::rt::err_print("[AIML] FATAL: tensor.weighted_cross_entropy: the weights over %d valid position(s) sum to %g (must be > 0)\n",
+                                valid_count, static_cast<double>(Z));
+            aiml::rt::mem_release(int_targets);
+            return nullptr;
         }
         out->data[0] = (Z > 0) ? static_cast<float32_t>(total_loss / Z) : 0.0F;
 
@@ -1676,6 +1740,9 @@ void* aiml_tensor_grad(void* tv) {
         g->grad_node_id = -1;
         g->owns_data = 0;  // does NOT own the grad data
         g->is_param = 0;
+        g->keep = 0;                     // xmalloc'd, not zeroed (audit T6): without this keep is
+        g->alloc_epoch = g_graph_epoch;  // garbage and the view is pinned or swept at random
+        g->bound = 0;                    // a grad view is not DB-bound (audit T6)
         g_all_tensors.insert(g);
         ret_val = g;
     }
@@ -2293,7 +2360,7 @@ static void backward_slice(GradNode& n) {
     if (!(src->requires_grad == 0)) {
         ensure_grad(src);
         int32_t dim   = n.int_arg;
-        int32_t start = static_cast<int>(n.scalar_arg);
+        int32_t start = n.int_arg2;
         auto* out = n.output;
         float32_t* og = out->grad;
         int32_t outer = 1;
@@ -2375,7 +2442,11 @@ void aiml_tensor_backward(void* lv) {
     // zeroing node outputs here leaves leaf accumulation intact.  begin_graph() clears g_graph, so
     // in a normal training loop these buffers are freshly null and this loop is a no-op.
     for (auto& node : g_graph) {
-        if (node.output != nullptr && node.output->grad != nullptr) {
+        // Skip a node whose output the caller freed before backward: its struct may be recycled,
+        // so touching it would corrupt a reused tensor (audit T9).  count() only hashes the
+        // pointer, which is safe even on a stale value.
+        if (node.output != nullptr && g_all_tensors.count(node.output) != 0
+                && node.output->grad != nullptr) {
             aiml::rt::mem_fill(node.output->grad, 0, node.output->size * sizeof(float));
         }
     }
@@ -2418,13 +2489,16 @@ void aiml_tensor_backward(void* lv) {
     // Traverse graph in reverse order
     for (int32_t i = static_cast<int>(g_graph.size()) - 1; i >= 0; i--) {
         auto& node = g_graph[i];
+        // An intermediate the caller freed before backward is no longer tracked; its struct may
+        // be recycled.  Skip it rather than read/write a dangling output (audit T9).
+        if (g_all_tensors.count(node.output) == 0) { continue; }
         if (node.output->grad == nullptr) { continue; }
         dispatch[static_cast<size_t>(node.op)](node);
     }
 }
 
-void aiml_tensor_no_grad_begin(void) { g_no_grad = true; }
-void aiml_tensor_no_grad_end(void) { g_no_grad = false; }
+void aiml_tensor_no_grad_begin(void) { g_no_grad++; }
+void aiml_tensor_no_grad_end(void) { if (g_no_grad > 0) { g_no_grad--; } }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Optimizer: Adam
@@ -2780,7 +2854,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
         }
         if (needs_grad(x) || needs_grad(wq) || needs_grad(wk) || needs_grad(wv) || needs_grad(wo)) {
             out->requires_grad = 1;
-            GradNode node;
+            GradNode node{};
             node.op = OpType::OP_FUSED_MHA;
             node.inputs[0] = x; node.inputs[1] = wq; node.inputs[2] = wk;
             node.inputs[3] = wv; node.inputs[4] = wo;
@@ -2803,7 +2877,7 @@ void* aiml_tensor_fused_mha(void* xv, void* wqv, void* wkv, void* wvv, void* wov
 
     if (needs_grad(x) || needs_grad(wq) || needs_grad(wk) || needs_grad(wv) || needs_grad(wo)) {
         out->requires_grad = 1;
-        GradNode node;
+        GradNode node{};
         node.op = OpType::OP_FUSED_MHA;
         node.inputs[0] = x; node.inputs[1] = wq; node.inputs[2] = wk;
         node.inputs[3] = wv; node.inputs[4] = wo;
@@ -3114,10 +3188,10 @@ static void* tensor_get_kv(const char* store_name) {
 void aiml_tensor_save(void* tv, const char* store_name, const char* key) {
     if (tv == nullptr || store_name == nullptr || key == nullptr) { return; }
     auto* const t = static_cast<AimlTensor*>(tv);
-    // If tensor is bound to DB (owns_data=0 and data points into a blob),
-    // the data is already in the DB — no copy needed.
-    if (t->owns_data == 0 && !arena_owns(t->data)) {
-        // Bound tensor — data is already in DB. Just flush WAL if persistent.
+    // A DB-bound tensor already has its data in the store — nothing to copy.  This used to be
+    // inferred from owns_data==0, which also matches a reshape view or w.grad, so saving either
+    // silently did nothing (audit T6).  The dedicated `bound` flag is set only by tensor.bind.
+    if (t->bound != 0) {
         return;
     }
     void* const kv = tensor_get_kv(store_name);
@@ -3152,10 +3226,17 @@ void* aiml_tensor_load(const char* store_name, const char* key) {
     aiml::rt::mem_copy(shape.data(), p, ndim * sizeof(int32_t));
     p = &p[ndim * sizeof(int32_t)];
     auto* const t = alloc_tensor(shape.data(), ndim, false, /*is_param_hint=*/1);
+    if (t == nullptr) { return nullptr; }  // audit T5
     const int32_t data_bytes = t->size * static_cast<int>(sizeof(float));
-    if (blob_size >= header_bytes + data_bytes) {
-        aiml::rt::mem_copy(t->data, p, data_bytes);
+    // A blob whose data section is short used to leave the tail of t->data uninitialised and hand
+    // it back silently (audit T6).  A truncated blob is corruption, not a partial load: refuse it.
+    if (blob_size < header_bytes + data_bytes) {
+        aiml::rt::err_print("[AIML] FATAL: tensor.load: key '%s' blob is %d bytes, need %d for shape data — truncated\n",
+                            key, blob_size, header_bytes + data_bytes);
+        aiml_tensor_free(t);
+        return nullptr;
     }
+    aiml::rt::mem_copy(t->data, p, data_bytes);
     return t;
 }
 
@@ -3203,6 +3284,24 @@ void* aiml_tensor_bind(const char* store_name, const char* key,
         if (existing == nullptr) { return nullptr; }
     }
 
+    // The blob carries its own [ndim][shape...] header.  A size-only check let a blob stored as
+    // [2,3] be bound as [6]: the bytes line up but the stored 3-int header is read as data, so
+    // every element comes out shifted by one int (audit T6).  Verify the stored header matches the
+    // requested shape, and refuse a mismatch rather than hand back misaligned data.
+    const char* ep = static_cast<const char*>(existing);
+    int32_t stored_ndim = 0;
+    aiml::rt::mem_copy(&stored_ndim, ep, sizeof(int32_t));
+    bool header_ok = (stored_ndim == ndim) && (blob_size >= header_bytes);
+    if (header_ok) {
+        std::array<int32_t, 8> stored_shape{};
+        aiml::rt::mem_copy(stored_shape.data(), &ep[sizeof(int32_t)], ndim * sizeof(int32_t));
+        for (int32_t i = 0; i < ndim; i++) { if (stored_shape[i] != shape[i]) { header_ok = false; } }
+    }
+    if (!header_ok) {
+        aiml::rt::err_print("[AIML] FATAL: tensor.bind: key '%s' holds a blob of a different shape than the requested %d-D bind\n", key, ndim);
+        return nullptr;
+    }
+
     // Build tensor struct pointing directly into DB blob
     auto* const t = struct_alloc();
     if (t == nullptr) { return nullptr; }
@@ -3218,6 +3317,8 @@ void* aiml_tensor_bind(const char* store_name, const char* key,
     t->grad_node_id = -1;
     t->is_param = 1;
     t->alloc_epoch = g_graph_epoch;
+    t->keep = 0;    // struct_alloc does not zero (audit T6); is_param=1 already pins it post-T8
+    t->bound = 1;   // data points into the DB blob — tensor.save is a genuine no-op for it
     g_all_tensors.insert(t);
     return t;
 }
