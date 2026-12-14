@@ -96,10 +96,13 @@ A generated model whose property is a union (`ptr<Union>`) round-trips through
 exit, incl. the active variant's own heap (spec/78 Slice 3). Structured read of a union field uses
 a visitor + `{ dispatch }` (spec/78 §4), not a direct `cast`.
 
+A generated union field also deep-copies (`{clone}`) and round-trips through the binary wire /
+aiondb persistence (encode/decode), spec/78 §6 F78-7b.
+
 Deferred: aliases for property keys shorter than three characters; a user-facing `out` override for
-the split location; remote/`$id`-based `$ref`; binary `sys.encode`/`sys.clone` of a union field
-(the JSON path is complete); and shipping `lib/hooks/schemagen.aiml` inside the release tarball and
-venv so F77-4's installed path resolves without `$AIML_SCHEMAGEN` (a packaging follow-up).
+the split location; remote/`$id`-based `$ref`; and shipping `lib/hooks/schemagen.aiml` inside the
+release tarball and venv so F77-4's installed path resolves without `$AIML_SCHEMAGEN` (a packaging
+follow-up).
 
 Tests: `tests/schemagen/run.sh` (two schemas → generate split + barrels → import → build →
 `sys.serialize` round-trip, covering nested objects, `$ref`, `allOf`, `additionalProperties` and

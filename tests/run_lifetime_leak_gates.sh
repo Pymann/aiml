@@ -182,6 +182,9 @@ GREEN=(
   # spec/78 §6: a model's ptr<Union> field (constructed AND deserialized) is released at scope exit
   # via the AIML_TD_UNION free descriptor, incl. the active variant's own heap (the Circle's string).
   tests/lifetime/179_union_serialize_release.aiml
+  # spec/78 §6: {clone} (aiml_clone_deep) of a ptr<Union> field deep-copies box + variant + variant
+  # heap; original and clone both release their box at scope exit (AIML_TD_UNION clone walker).
+  tests/lifetime/180_union_clone_release.aiml
 )
 # RED: known open findings (documented) — run + report, but do NOT fail the gate yet.
 RED=(
