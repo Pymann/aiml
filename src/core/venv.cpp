@@ -170,6 +170,8 @@ struct Manifest {
     std::vector<std::string> programs;
     std::vector<std::string> libraries;
     std::vector<std::string> configs;   // empty: `build --all` (F68-53)
+    // F68-54a: other build outputs, `from` (repository) → `to` (venv)
+    std::vector<std::pair<std::string, std::string>> files;
 };
 
 // What the venv remembers per installed tool (F68-56).
@@ -333,6 +335,24 @@ bool readManifest(const fs::path& root, Manifest& man, std::string& err) {
         man.programs = strList(doc["programs"]);
         man.libraries = strList(doc["libraries"]);
         man.configs = strList(doc["configs"]);
+        // F68-54a: a list of {from, to}, both strings.
+        YAML::Node files = doc["files"];
+        if (files) {
+            if (!files.IsSequence()) {
+                err = file.string() + ": \"files\" is a list of {\"from\", \"to\"} (spec/68 F68-54a)";
+                return false;
+            }
+            for (const auto& item : files) {
+                const bool ok = item.IsMap() && item["from"] && item["from"].IsScalar() && item["to"] &&
+                                item["to"].IsScalar() && !item["from"].as<std::string>().empty() &&
+                                !item["to"].as<std::string>().empty();
+                if (!ok) {
+                    err = file.string() + ": every entry of \"files\" needs \"from\" and \"to\" (spec/68 F68-54a)";
+                    return false;
+                }
+                man.files.emplace_back(item["from"].as<std::string>(), item["to"].as<std::string>());
+            }
+        }
     } catch (const std::exception& e) {
         err = file.string() + ": " + e.what();
         return false;
@@ -598,6 +618,18 @@ void dropFiles(const fs::path& root, const Record& rec, const std::map<std::stri
         fs::path at = root / rel;
         if (fs::is_directory(at, ec)) { fs::remove_all(at, ec); }
         else { fs::remove(at, ec); }
+        // F68-54a: a file placed outside bin/ and lib/ takes the directories it
+        // leaves empty with it, up to the venv root.
+        const fs::path relPath(rel);
+        const std::string first = relPath.empty() ? std::string() : relPath.begin()->string();
+        if (first != "bin" && first != "lib" && first != "assets") {
+            fs::path dir = at.parent_path();
+            while (dir != root && dir.string().size() > root.string().size() &&
+                   fs::is_directory(dir, ec) && fs::is_empty(dir, ec)) {
+                fs::remove(dir, ec);
+                dir = dir.parent_path();
+            }
+        }
     }
 }
 
@@ -958,13 +990,14 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
                     "', not '" + name + "'");
     }
     if (!configsUseVenv(srcDir, err)) { return fail(err); }
-    if (man.programs.empty() && man.libraries.empty() && man.package.empty()) {
+    if (man.programs.empty() && man.libraries.empty() && man.package.empty() && man.files.empty()) {
         return fail("aiml.tool.json in " + srcDir.string() +
-                    " declares neither programs, libraries nor a package — nothing to install");
+                    " declares neither programs, libraries, files nor a package — nothing to install");
     }
 
-    // F68-53: built by the compiler it will live next to.
-    if (!man.programs.empty() || !man.libraries.empty()) {
+    // F68-53: built by the compiler it will live next to.  `files` alone build
+    // only when `configs` names what makes them (F68-54a): static data needs no build.
+    if (!man.programs.empty() || !man.libraries.empty() || (!man.files.empty() && !man.configs.empty())) {
         // §7: the venv's own `aiml build`, as a child of the target venv's
         // compiler — no exodus, no Python (F68-53).
         std::string aimlBin = (root / "bin" / "aiml").string();
@@ -1123,6 +1156,58 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
         }
     }
 
+    // F68-54a: the other build outputs.  Checked as a whole before anything is placed.
+    std::vector<std::pair<fs::path, fs::path>> fileCopies;   // from → to
+    {
+        std::vector<std::string> targets;
+        for (const auto& entry : man.files) {
+            const std::string& fromRel = entry.first;
+            const std::string& toRel = entry.second;
+            fs::path from = srcDir / fromRel;
+            if (fs::path(fromRel).is_absolute() || !fs::is_regular_file(from, ec)) {
+                return fail("aiml.tool.json names the file '" + fromRel + "', but the build left no file " +
+                            from.string() + " (spec/68 F68-54a)");
+            }
+            std::string target = toRel;
+            if (!target.empty() && target.back() == '/') { target += from.filename().string(); }
+            const fs::path norm = fs::path(target).lexically_normal();
+            const std::string first = norm.empty() ? std::string() : norm.begin()->string();
+            bool refused = fs::path(toRel).is_absolute() || norm.empty() || first == ".." || first == "." ||
+                           first == "bin" || first == "lib" || first == "assets" || norm == fs::path("env");
+            for (const auto& part : fs::path(target)) {
+                if (part == "..") { refused = true; }
+            }
+            if (refused) {
+                return fail("aiml.tool.json: \"to\": \"" + toRel + "\" — a file goes inside the venv, outside "
+                            "bin/, lib/, assets/ and env (spec/68 F68-54a)");
+            }
+            const std::string rel = norm.generic_string();
+            if (std::find(targets.begin(), targets.end(), rel) != targets.end()) {
+                return fail("aiml.tool.json places two files at " + rel + " (spec/68 F68-54a)");
+            }
+            targets.push_back(rel);
+            fs::path to = root / rel;
+            if (fs::exists(to, ec) || fs::is_symlink(to, ec)) {
+                std::string owner;
+                for (const auto& r : recs) {
+                    if (std::find(r.second.files.begin(), r.second.files.end(), rel) != r.second.files.end()) {
+                        owner = r.first;
+                    }
+                }
+                if (owner.empty()) {
+                    return fail(rel + " is in the venv already and no install placed it — not overwritten "
+                                "(spec/68 F68-54a)");
+                }
+                if (owner != name) {
+                    return fail(rel + " was placed by '" + owner + "' — " + name + " cannot place it too "
+                                "(spec/68 F68-54a)");
+                }
+            }
+            fileCopies.emplace_back(from, to);
+            placed.push_back(rel);
+        }
+    }
+
     // The old copy goes only now, after the build worked (F68-57).
     auto old = recs.find(name);
     if (old != recs.end()) { dropFiles(root, old->second, recs, name); }
@@ -1140,6 +1225,11 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
                       << " has no $ORIGIN-relative RUNPATH — it will only run where its build "
                          "tree is (spec/68 F68-23)" << std::endl;
         }
+    }
+    for (const auto& cp : fileCopies) {
+        fs::create_directories(cp.second.parent_path(), ec);
+        const bool runnable = (fs::status(cp.first, ec).permissions() & perms::owner_exec) != perms::none;
+        if (!installFile(cp.first, cp.second, runnable ? exec : data, err)) { return fail(err); }
     }
     if (!pkgFrom.empty()) {
         fs::path pkgTo = root / "lib" / "aiml" / name;
