@@ -171,7 +171,8 @@ aiml venv <dir> remove <name>
     "package":   "." }
   ```
 
-  `configs` is F68-53, `programs` go to `<venv>/bin/`, `libraries` to `<venv>/lib/`, and `package` names the directory
+  `configs` is F68-53, `programs` go to `<venv>/bin/`, `libraries` to `<venv>/lib/`, `files` anywhere
+  else in the venv (F68-54a), and `package` names the directory
   of the source tree that becomes the importable package `lib/aiml/<name>/` (spec/21 §3.1), copied
   in and entered in the table with a path relative to `lib/aiml/` (F68-32).  Every key is optional
   except `name`; a tool may be only programs (cosmos) or only a package.  `package` is usually
@@ -184,6 +185,31 @@ aiml venv <dir> remove <name>
   („the repository has no aiml.tool.json"), and nothing is guessed: a venv that installed by
   guessing would not be the same venv as the next one.  The `name` must match the install's
   `<name>`.
+- **F68-54a** **Other build outputs — `files`** (decided 2026-12-15).  What is neither a program
+  nor a library nor the package — a browser client (`client.html`, `.js`, `.wasm`, `.data`),
+  templates, static data — is listed under `files`:
+
+  ```json
+  "files": [
+    { "from": "out/client/client.wasm", "to": "share/9rooms/client/" },
+    { "from": "out/client/client.js",   "to": "share/9rooms/client/client.js" }
+  ]
+  ```
+
+  `from` is a **file** relative to the repository root, as the build leaves it (like `programs`);
+  no globs, no directories — every placed file is named, so the record (F68-56) is exactly the
+  list in the manifest.  `to` is a path relative to the venv: ending in `/` it is a directory and
+  the file keeps its name, otherwise it is the file's full name.  `to` must stay inside the venv
+  and outside what the venv itself owns: no absolute path, no `..`, not `env`, not under `bin/`,
+  `lib/` or `assets/` (those are F68-54's, F68-58a's and §9's).  Two entries with the same
+  target, or a target that another install placed or that the venv has without a record, end the
+  install before anything is placed.  The file is copied with the rename of F68-12, `0755` if the
+  source is executable by its owner, else `0644`; missing directories are created.  The placed
+  paths go into the record (F68-56), so `remove` deletes them — and the directories that became
+  empty by it, up to the venv root — and an update (F68-57) replaces them.  `files` alone is
+  enough for an install (a tool may be only data); without programs or libraries the build runs only
+  when `configs` names what makes the files — static data needs none.  F68-55's RUNPATH check and
+  F68-58a's `ldd` do not apply.
 - **F68-55** **The copies are relocatable.**  A program placed in `bin/` gets
   `RUNPATH $ORIGIN/../lib`, a library in `lib/` gets `RUNPATH $ORIGIN` — as F68-1 does for the
   compiler, and for the same reason: `. <venv>/env` is for people, a binary must run without it.

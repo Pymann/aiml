@@ -262,6 +262,72 @@ out=$("$AIML" venv "$V5" install werkzeug --path "$MANY" 2>&1); rc=$?
 check "a configs entry that is not there is refused, named (F68-53)" \
   '[ $rc -ne 0 ] && echo "$out" | grep -q "exodus-weg.json"'
 
+echo "── files: other build outputs (F68-54a) ──"
+# A tool that is only data: no programs, so no build runs.
+DAT="$WORK/daten"; mkdir -p "$DAT/out/client" "$DAT/data" "$DAT/tools"
+printf 'client v1\n' > "$DAT/out/client/client.js"
+printf 'wasm v1\n' > "$DAT/out/client/client.wasm"
+printf 'lies mich\n' > "$DAT/data/readme.txt"
+printf '#!/bin/sh\necho start\n' > "$DAT/tools/run.sh"; chmod 755 "$DAT/tools/run.sh"
+chmod 600 "$DAT/data/readme.txt"
+cat > "$DAT/aiml.tool.json" <<'EOT'
+{ "name": "daten", "version": "1.0.0",
+  "files": [
+    { "from": "out/client/client.js",   "to": "share/daten/client/" },
+    { "from": "out/client/client.wasm", "to": "share/daten/client/" },
+    { "from": "data/readme.txt",        "to": "share/daten/README" },
+    { "from": "tools/run.sh",           "to": "share/daten/run.sh" }
+  ] }
+EOT
+VF="$WORK/vfiles"; "$AIML" venv "$VF" > /dev/null 2>&1
+out=$("$AIML" venv "$VF" install daten --path "$DAT" 2>&1); rc=$?
+check "files alone are enough for an install (F68-54a)" '[ $rc -eq 0 ]'
+[ $rc -eq 0 ] || echo "$out" | tail -3
+check "a 'to' ending in / keeps the file's name" \
+  'cmp -s "$DAT/out/client/client.js" "$VF/share/daten/client/client.js" && cmp -s "$DAT/out/client/client.wasm" "$VF/share/daten/client/client.wasm"'
+check "any other 'to' is the file's full name" 'cmp -s "$DAT/data/readme.txt" "$VF/share/daten/README"'
+check "an executable source is 0755, any other 0644" \
+  '[ "$(stat -c %a "$VF/share/daten/run.sh")" = 755 ] && [ "$(stat -c %a "$VF/share/daten/README")" = 644 ]'
+check "the record lists every placed file (F68-56)" \
+  'grep -q "share/daten/client/client.js" "$VF/lib/aiml/aiml.installed.json" && grep -q "share/daten/README" "$VF/lib/aiml/aiml.installed.json" && grep -q "share/daten/run.sh" "$VF/lib/aiml/aiml.installed.json"'
+check "no temp files left (F68-12)" '[ -z "$(find "$VF" -name "*.tmp.*")" ]'
+# an update: one file dropped from the manifest, one changed (F68-57)
+printf 'client v2\n' > "$DAT/out/client/client.js"
+sed -i '/readme.txt/d' "$DAT/aiml.tool.json"
+out=$("$AIML" venv "$VF" install daten --path "$DAT" 2>&1); rc=$?
+check "an update replaces the files" '[ $rc -eq 0 ] && grep -q "client v2" "$VF/share/daten/client/client.js"'
+check "and a file no longer listed is gone" '[ ! -e "$VF/share/daten/README" ]'
+out=$("$AIML" venv "$VF" remove daten 2>&1); rc=$?
+check "remove deletes the files and the directories they leave empty" \
+  '[ $rc -eq 0 ] && [ ! -e "$VF/share" ]'
+check "and leaves the venv itself alone" '[ -x "$VF/bin/aiml" ] && [ -f "$VF/env" ]'
+# what `to` may not name, and what `from` must be — each refused before anything is placed
+refuse_files() {   # <what> <files-json> <grep>
+    printf '{ "name": "daten", "files": [ { "from": "tools/run.sh", "to": "share/ok/run.sh" }, %s ] }\n' "$2" > "$DAT/aiml.tool.json"
+    out=$("$AIML" venv "$VF" install daten --path "$DAT" 2>&1); rc=$?
+    want="$3"   # check evals its condition in its own frame, where $3 is not ours
+    check "$1" '[ $rc -ne 0 ] && echo "$out" | grep -q -- "$want" && [ ! -e "$VF/share/ok/run.sh" ]'
+}
+refuse_files "'to' under bin/ is refused" '{ "from": "data/readme.txt", "to": "bin/readme" }' "bin/readme"
+refuse_files "'to' under lib/ is refused" '{ "from": "data/readme.txt", "to": "lib/x/" }' "lib/x/"
+refuse_files "'to' under assets/ is refused" '{ "from": "data/readme.txt", "to": "assets/a" }' "assets/a"
+refuse_files "'to' = env is refused" '{ "from": "data/readme.txt", "to": "env" }' "env"
+refuse_files "'to' with .. is refused" '{ "from": "data/readme.txt", "to": "share/../../x" }' "share/../../x"
+refuse_files "an absolute 'to' is refused" '{ "from": "data/readme.txt", "to": "/tmp/x" }' "/tmp/x"
+refuse_files "a missing 'from' is refused, named" '{ "from": "out/gibtsnicht.js", "to": "share/x/" }' "out/gibtsnicht.js"
+refuse_files "a directory as 'from' is refused" '{ "from": "out/client", "to": "share/x/" }' "out/client"
+refuse_files "two entries with one target are refused" '{ "from": "data/readme.txt", "to": "share/ok/run.sh" }' "share/ok/run.sh"
+refuse_files "an entry without 'to' is refused" '{ "from": "data/readme.txt" }' "to"
+mkdir -p "$VF/share/own"; printf 'mine\n' > "$VF/share/own/x"
+refuse_files "a file the venv has without a record is not overwritten" '{ "from": "data/readme.txt", "to": "share/own/x" }' "share/own/x"
+check "and stays as it was" 'grep -q mine "$VF/share/own/x"'
+rm -rf "$VF/share"
+ANDERE="$WORK/andere"; mkdir -p "$ANDERE"; printf 'andere\n' > "$ANDERE/a.txt"
+printf '{ "name": "andere", "files": [ { "from": "a.txt", "to": "share/geteilt/a.txt" } ] }\n' > "$ANDERE/aiml.tool.json"
+"$AIML" venv "$VF" install andere --path "$ANDERE" > /dev/null 2>&1
+refuse_files "a file another install placed is refused, naming it" '{ "from": "data/readme.txt", "to": "share/geteilt/a.txt" }' "andere"
+check "and the other install's file stays" 'grep -q andere "$VF/share/geteilt/a.txt"'
+
 echo "── refusing (F68-54/53/51/6.1) ──"
 NOMAN="$WORK/noman"; mkdir -p "$NOMAN"; cp "$TOOL/exodus.json" "$TOOL/hallo.aiml" "$NOMAN/"
 out=$("$AIML" venv "$V2" install nomanifest --path "$NOMAN" 2>&1); rc=$?
