@@ -305,7 +305,8 @@ check "and leaves the venv itself alone" '[ -x "$VF/bin/aiml" ] && [ -f "$VF/env
 refuse_files() {   # <what> <files-json> <grep>
     printf '{ "name": "daten", "files": [ { "from": "tools/run.sh", "to": "share/ok/run.sh" }, %s ] }\n' "$2" > "$DAT/aiml.tool.json"
     out=$("$AIML" venv "$VF" install daten --path "$DAT" 2>&1); rc=$?
-    check "$1" '[ $rc -ne 0 ] && echo "$out" | grep -q -- "$3" && [ ! -e "$VF/share/ok/run.sh" ]'
+    want="$3"   # check evals its condition in its own frame, where $3 is not ours
+    check "$1" '[ $rc -ne 0 ] && echo "$out" | grep -q -- "$want" && [ ! -e "$VF/share/ok/run.sh" ]'
 }
 refuse_files "'to' under bin/ is refused" '{ "from": "data/readme.txt", "to": "bin/readme" }' "bin/readme"
 refuse_files "'to' under lib/ is refused" '{ "from": "data/readme.txt", "to": "lib/x/" }' "lib/x/"
