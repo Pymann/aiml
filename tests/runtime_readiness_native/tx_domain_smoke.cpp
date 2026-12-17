@@ -16,6 +16,7 @@ using namespace aiml::db_tx;
 
 static int write_fault = 0;
 static bool sync_fault = false;
+static int fail_sync_call = 0;
 static thread_local int allocation_budget = -1;
 static bool forbid_alloc_after_sync = false;
 extern "C" void* __real__Znwm(size_t);
@@ -35,7 +36,7 @@ extern "C" ssize_t __wrap_write(int fd, const void* src, size_t count) {
     return __real_write(fd, src, count);
 }
 extern "C" int __wrap_fsync(int fd) {
-    if (sync_fault) { errno = EIO; return -1; }
+    if (sync_fault || (fail_sync_call > 0 && --fail_sync_call == 0)) { errno = EIO; return -1; }
     const int result = __real_fsync(fd);
     if (result == 0 && forbid_alloc_after_sync) { allocation_budget = 0; }
     return result;
@@ -227,6 +228,60 @@ int main(int argc, char** argv) {
     large_domain.reset();
     large_domain = Domain::open(large.string());
     assert(large_domain->get("npc", "new", sparse_value) == Status::ok && sparse_value[0] == 1);
+
+    // Atomic checkpoint reduces overwrite history and invalidates old sessions.
+    const auto compact = base / "checkpoint";
+    fs::create_directories(compact);
+    auto compact_domain = Domain::open(compact.string());
+    for (int i=0;i<30;++i) {
+        auto tx = compact_domain->begin();
+        assert(tx->set("inventory","ore",ore) == Status::ok);
+        assert(tx->commit() == Status::ok);
+    }
+    const auto old_size = fs::file_size(compact / wal);
+    auto stale = compact_domain->begin();
+    fail_sync_call = 1; // temp file fsync: previous WAL must remain authoritative
+    assert(compact_domain->checkpoint() == Status::unavailable);
+    assert(fs::file_size(compact / wal) == old_size);
+    assert(compact_domain->checkpoint() == Status::ok);
+    assert(fs::file_size(compact / wal) < old_size);
+    assert(stale->commit() == Status::conflict);
+    assert(!Domain::open(compact.string()));
+    // Directory fsync after atomic rename: outcome uncertain, fail closed.
+    fail_sync_call = 2;
+    assert(compact_domain->checkpoint() == Status::indeterminate);
+    std::vector<uint8_t> checkpoint_value;
+    assert(compact_domain->get("inventory","ore",checkpoint_value) == Status::unavailable);
+    compact_domain.reset();
+    compact_domain=Domain::open(compact.string());
+    assert(compact_domain && compact_domain->get("inventory","ore",checkpoint_value)==Status::ok);
+    assert(checkpoint_value==ore);
+    auto empty=compact_domain->begin();
+    assert(empty->erase("inventory","ore")==Status::ok && empty->commit()==Status::ok);
+    auto empty_stale=compact_domain->begin();
+    assert(compact_domain->checkpoint()==Status::ok && empty_stale->commit()==Status::conflict);
+    compact_domain.reset();
+    compact_domain=Domain::open(compact.string());
+    assert(compact_domain && compact_domain->get("inventory","ore",checkpoint_value)==Status::missing);
+    auto next=compact_domain->begin();
+    assert(next->set("inventory","ore",ore)==Status::ok && next->commit()==Status::ok);
+    compact_domain.reset();
+    compact_domain=Domain::open(compact.string());
+    assert(compact_domain->get("inventory","ore",checkpoint_value)==Status::ok && checkpoint_value==ore);
+    // More than 16 MiB of live state must be checkpointed in multiple frames.
+    const auto multi=base/"multi_frame";
+    fs::create_directories(multi);
+    auto multi_domain=Domain::open(multi.string());
+    const std::vector<uint8_t> blob(9U*1024U*1024U,0x5a);
+    for(const auto* key : {"first","second"}) {
+        auto tx=multi_domain->begin();
+        assert(tx->set("blobs",key,blob)==Status::ok && tx->commit()==Status::ok);
+    }
+    assert(multi_domain->checkpoint()==Status::ok);
+    multi_domain.reset();
+    multi_domain=Domain::open(multi.string());
+    assert(multi_domain && multi_domain->get("blobs","first",checkpoint_value)==Status::ok && checkpoint_value==blob);
+    assert(multi_domain->get("blobs","second",checkpoint_value)==Status::ok && checkpoint_value==blob);
 
     std::cout << "PASS journal-managed KV domain: isolation, conflict, rollback, durability, fail-closed recovery\n";
 }
