@@ -1,5 +1,7 @@
 #include "src/sys/db_runtime.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
@@ -12,9 +14,21 @@
 #include <vector>
 #include <sys/wait.h>
 #include <unistd.h>
+static std::atomic<bool> check_parallel{false}, serialized{false};
+static std::atomic<int> concurrent_hits{0};
 // Isolate the native VecStore implementation from managed-string allocation;
 // ownership is checked manually in this standalone harness.
 extern "C" char* aiml_str_dup(const char* s) {
+    // Search result allocation happens while the read lock is held. Two
+    // independent queries must both reach this point before either returns.
+    if(check_parallel.load()) {
+        ++concurrent_hits;
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        while(concurrent_hits.load()<2 && std::chrono::steady_clock::now()<deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if(concurrent_hits.load()<2) { serialized=true; }
+    }
     auto n = std::strlen(s)+1;
     auto* out = static_cast<char*>(std::malloc(n));
     std::memcpy(out,s,n);
@@ -66,6 +80,12 @@ int main(int argc, char** argv) {
     std::thread writer([&]{for(int i=0;i<1000;++i){aiml_db_vec_set(big,"temp",v,2);aiml_db_vec_delete(big,"temp");}});
     std::thread reader([&]{for(int i=0;i<1000;++i){auto n=aiml_db_vec_len(big);assert(n==500||n==501);List r;aiml_db_vec_search_checked(big,v,2,3,&r);assert(r.size==3);read(r);}});
     writer.join(); reader.join();
+    check_parallel=true;
+    std::thread search_one([&]{ List result; aiml_db_vec_search_checked(big,v,2,1,&result); read(result); });
+    std::thread search_two([&]{ List result; aiml_db_vec_search_checked(big,v,2,1,&result); read(result); });
+    search_one.join(); search_two.join();
+    check_parallel=false;
+    assert(concurrent_hits==2 && !serialized.load());
     // Swap-delete must repair the moved vector's ID-to-slot mapping.
     void* moved=aiml_db_vec_open("moved_vec",2);
     aiml_db_vec_set(moved,"first",v,2);
