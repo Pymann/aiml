@@ -6,13 +6,13 @@ Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pym
 
 - [x] Implement the standalone POSIX decision journal (version, contiguous decision ID, bounded serialized operations, header and frame CRCs, exclusive journal file lock, fsync before acknowledgment, torn-tail recovery). Linux native ASan/UBSan tests cover all byte cuts of the last frame, corruption, write/fsync errors and process exit after commit. This does not yet provide public ACID.
 - [ ] Integrate journal with the transaction coordinator, existing store/index writes, cross-process exclusion and durable applied watermark. Verify actual power-loss and checkpoint/recovery on supported platforms.
-- [x] Opt-in journal-managed native byte KV domain: staging, read-your-writes, serializable optimistic domain-wide revision checking, rollback, durable replay, atomic publication by prepared snapshot swap, fail-closed handling of indeterminate commit. Native acceptance tests pass with ASan/UBSan.
+- [x] Opt-in journal-managed native byte KV domain: staging, read-your-writes, serializable optimistic domain-wide revision checking, rollback, durable replay, atomic publication of prepared staged-key map nodes, fail-closed handling of indeterminate commit. Native acceptance tests pass with ASan/UBSan.
 - [x] Add an explicit opt-in text gateway `db.tx_*` with non-reused opaque tokens, status checks, copying reads and JIT/AOT native symbol registrations. Native ABI tests pass; fresh compiler/AIML gateway and corpus CI pending.
-- [ ] Extend the text gateway to typed model/byte schemas and integrate existing KV/store WALs and secondary indexes only with a tested migration and isolation contract. The native reference currently clones full committed state on commit; optimize before large data sets. Legacy `db.begin/commit/rollback` remain unsupported.
+- [ ] Extend the text gateway to typed model/byte schemas and integrate existing KV/store WALs and secondary indexes only with a tested migration and isolation contract. Sparse publication now avoids cloning untouched data. Legacy `db.begin/commit/rollback` remain non-transactional compatibility stubs returning 0.
 - [ ] Ensure secondary indexes reflect only committed values; atomic unique reservation or compare-and-set. Preserve existing WAL formats or provide a tested migration.
 - [ ] Recovery must be idempotent and tolerate a torn tail and interrupted checkpoint. Coordinate or reject concurrent process writers. Keep per-session ownership and handle lifetimes explicit.
 - [ ] Crash tests before/after each journal write, durable commit and application of the changes, plus simulated write/fsync failures and concurrent conflicting reservation.
-- [x] Public stubs return unsupported (-1); this is a guardrail, not an implementation of ACID. Regression test passed locally with the PR-built compiler; full CI pending.
+- [x] Preserve legacy zero-argument stub behavior (return 0), with new actual AIML regression fixture. Only the opt-in `db.tx_*` API provides atomicity; fresh compiler execution pending.
 - [ ] Enable the future transaction contract test under tests/_proposals after the behavior exists.
 
 ## P1: asset lifetime (spec/44_7)
@@ -26,7 +26,7 @@ Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pym
 ## P1 conditional: RAG search (spec/31)
 
 - [x] Exact top-K contract: correct ID/score order, deterministic ties, k bounds, malformed query lengths and non-finite values. Bound ranking scratch by k, not corpus size. Lock length access. Maintain the old four-argument ABI for callers that supply a valid query buffer. New compiler uses the checked entry point; old binaries do not carry a query length. Native runtime smoke and AIML regression passed locally with the PR-built compiler; full CI pending.
-- [ ] Benchmark exact search with 1k/100k/1M vectors, varying dimensions and simultaneous clients. Record p50/p95/p99 latency, memory and recall.
+- [x] Run exact search with 1k/100k/1M vectors, varying dimensions and simultaneous clients; see initial measurements below.
 - [ ] If required, implement a persistent HNSW/ANN index with update/delete/rebuild, deterministic configuration and exact-search oracle. Keep permissions/scoping in application; never present approximate results as uniqueness proof.
 
 ## P1 conditional: tensor runtime (spec/50 and 51)
@@ -64,4 +64,29 @@ Spec/31 §5.1.2 and the acceptance test were committed before the native domain 
 
 ### AIML text gateway
 
-Spec/31 §5.1.3 and the native and actual AIML acceptance tests were committed before implementation. The packaged prior AIML compiler parsed the test and reported unknown db.tx_* functions (expected red state; no other parser errors). Added a native C ABI, builtin declarations and JIT symbol registration. The C ABI test passed on Linux with ASan/UBSan and strict warnings. A rebuilt AIML compiler must execute `tests/test_db_tx_gateway.aiml` and the full corpus before marking the gateway validated. Existing legacy transactions are intentionally still rejected. Browser/WASM is outside this initial POSIX gateway scope.
+Spec/31 §5.1.3 and the native and actual AIML acceptance tests were committed before implementation. The packaged prior AIML compiler parsed the test and reported unknown db.tx_* functions (expected red state; no other parser errors). Added a native C ABI, builtin declarations and JIT symbol registration. The C ABI test passed on Linux with ASan/UBSan and strict warnings. A rebuilt AIML compiler must execute `tests/test_db_tx_gateway.aiml` and the full corpus before marking the gateway validated. Legacy compatibility stubs retain their original return value (0), without transactional behavior. Browser/WASM is outside this initial POSIX gateway scope.
+
+### Additional implemented slices
+
+- Sparse transaction publication: prepare only changed map nodes before fsync. Native allocation-fault and 4096 unrelated-key regressions passed.
+- Opt-in domain checkpoint: stable directory lock, inode lock, fsync before atomic rename and after rename, bounded frames, old session invalidation, recovery after injected fsync failure, empty and multi-frame snapshots. Native domain test passed with ASan/UBSan. Explicit `db.tx_checkpoint` only; no automatic migration or legacy WAL changes.
+- VecStore: hash-based ID lookup, stable replacement/delete/replay, dimension mismatch rejection, shared reader locking. Native regression tests (including two concurrent readers) passed with ASan/UBSan.
+- Managed assets: explicit `gl.asset_*` leases and eviction, byte accounting, access tracking, owner thread/context checks, headless test and 100 zone transitions. The legacy raw texture API and its material/prefab references remain non-evicting. GPU/WASM and actual AIML compiler integration must pass before release.
+
+Initial shared-reader exact-search benchmark (local isolated native harness; not a production SLA):
+
+| Rows | Dimensions | Clients | p50 ms | p95 ms | p99 ms | Peak RSS KiB | self-hit recall@1 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1000 | 64 | 1 | 0.051 | 0.191 | 0.441 | 1920 | 1 |
+| 100000 | 64 | 1 | 10.544 | 17.858 | 20.23 | 43440 | 1 |
+| 100000 | 256 | 4 | 55.226 | 111.738 | 124.297 | 141792 | 1 |
+| 1000000 | 64 | 1 | 86.725 | 123.303 | 218.382 | 360740 | 1 |
+| 1000000 | 64 | 4 | 90.53 | 288.456 | 331.602 | 360688 | 1 |
+
+Self-hit recall is not a general ANN quality measure; exact full-sort oracle is covered independently. Benchmark was run on the scratch host with possible competing compilation. Exact search alone may not meet the latency target at 1M vectors, particularly for concurrent requests. Scope queries or measure a separate opt-in ANN implementation before promising production throughput.
+
+### Production release gate
+
+- [ ] All existing public APIs and file formats remain compatible; in particular legacy transaction stubs keep return 0. Run unchanged old corpus plus new acceptance tests, AOT and WASM gates on the exact candidate. Verify downstream production consumers against that candidate before tag. No automatic migration or global eviction.
+- [ ] Verify freshly built compiler executes all newly added AIML fixtures. Native sanitizer tests are supplementary, not a substitute.
+- [ ] Remaining legacy typed/index transaction integration, GPU owners, tensor throughput and reusable MCP remain open, not claimed complete.
