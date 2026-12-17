@@ -26,6 +26,8 @@ int main(int argc, char** argv) {
     assert(aiml_db_tx_commit(first) == 0);
     assert(aiml_db_tx_commit(first) == -1);
     assert(aiml_db_tx_commit(second) == -2);
+    const int64_t stale = aiml_db_tx_begin(domain);
+    assert(aiml_db_tx_checkpoint(domain)==0 && aiml_db_tx_commit(stale)==-2);
     const int64_t abandoned = aiml_db_tx_begin(domain);
     assert(aiml_db_tx_set(abandoned, "inventory", "ore", "discard") == 0);
     assert(aiml_db_tx_close(domain) == 0);
