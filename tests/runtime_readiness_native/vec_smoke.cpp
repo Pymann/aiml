@@ -10,6 +10,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <sys/wait.h>
+#include <unistd.h>
 // Isolate the native VecStore implementation from managed-string allocation;
 // ownership is checked manually in this standalone harness.
 extern "C" char* aiml_str_dup(const char* s) {
@@ -29,8 +31,10 @@ static std::vector<std::pair<std::string,float>> read(List& l) {
     }
     std::free(l.data); l={}; return result;
 }
-int main() {
+int main(int argc, char** argv) {
+    assert(argc == 2);
     void* vs=aiml_db_vec_open("native_vec",2);
+    assert(aiml_db_vec_open("native_vec",3)==nullptr);
     float v[]={1,0}, other[]={0,1}, neg[]={-1,0};
     aiml_db_vec_set(vs,"z",v,2); aiml_db_vec_set(vs,"a",v,2);
     aiml_db_vec_set(vs,"m",other,2); aiml_db_vec_set(vs,"n",neg,2);
@@ -62,5 +66,39 @@ int main() {
     std::thread writer([&]{for(int i=0;i<1000;++i){aiml_db_vec_set(big,"temp",v,2);aiml_db_vec_delete(big,"temp");}});
     std::thread reader([&]{for(int i=0;i<1000;++i){auto n=aiml_db_vec_len(big);assert(n==500||n==501);List r;aiml_db_vec_search_checked(big,v,2,3,&r);assert(r.size==3);read(r);}});
     writer.join(); reader.join();
+    // Swap-delete must repair the moved vector's ID-to-slot mapping.
+    void* moved=aiml_db_vec_open("moved_vec",2);
+    aiml_db_vec_set(moved,"first",v,2);
+    aiml_db_vec_set(moved,"middle",other,2);
+    aiml_db_vec_set(moved,"last",neg,2);
+    assert(aiml_db_vec_delete(moved,"middle")==1);
+    aiml_db_vec_set(moved,"last",v,2);
+    aiml_db_vec_search_checked(moved,v,2,2,&l);
+    got=read(l);
+    assert(got.size()==2 && got[0].first=="first" && got[1].first=="last");
+    assert(aiml_db_vec_delete(moved,"last")==1 && aiml_db_vec_len(moved)==1);
+    // Replay the original WAL format in a separate process, including overwrite
+    // and deletion of a non-final slot.
+    const pid_t child=fork();
+    assert(child>=0);
+    if(child==0) {
+        void* durable=aiml_db_vec_open_persist("durable",2,argv[1]);
+        if(!durable) { _exit(1); }
+        aiml_db_vec_set(durable,"a",v,2);
+        aiml_db_vec_set(durable,"b",other,2);
+        aiml_db_vec_set(durable,"c",neg,2);
+        aiml_db_vec_delete(durable,"b");
+        aiml_db_vec_set(durable,"c",v,2);
+        _exit(0);
+    }
+    int status=0;
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+    void* durable=aiml_db_vec_open_persist("durable",2,argv[1]);
+    assert(durable && aiml_db_vec_open_persist("durable",3,argv[1])==nullptr);
+    aiml_db_vec_search_checked(durable,v,2,2,&l);
+    got=read(l);
+    assert(got.size()==2 && got[0].first=="a" && got[1].first=="c");
+    assert(aiml_db_vec_delete(durable,"c")==1 && aiml_db_vec_len(durable)==1);
     std::cout << "PASS: native VecStore top-k, bounds, legacy ABI, exact oracle, concurrent length/search" << std::endl;
 }
+
