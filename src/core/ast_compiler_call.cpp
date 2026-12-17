@@ -4563,8 +4563,15 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             auto [queryPtr, querySz] = getListDataAndSize(queryAlloca);
             llvm::Value* const kVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[1]));
 
-            llvm::StructType* const listTy = ListImpl::getListStructType(ctx);
-            llvm::Value* const listAlloca  = ctx.createEntryAlloca(listTy, "vecres_alloca");
+            // spec/61 §5: memV3 list results must own a real heap handle.
+            // A stack GenericList is mistaken for a handle by the caller's
+            // scope-drop, which reads a bogus refcount and may free the stack.
+            // Keep the legacy alloca path for non-memV3 compilation.
+            llvm::Value* const listAlloca = ctx.memV3
+                ? static_cast<llvm::Value*>(ctx.builder.CreateCall(
+                      ctx.getFunction("aiml_list_handle_new", i8p, {}), {}, "vecres_handle"))
+                : static_cast<llvm::Value*>(ctx.createEntryAlloca(
+                      ListImpl::getListStructType(ctx), "vecres_alloca"));
             ListImpl::initList(ctx, listAlloca, ptrTy, 8);
 
             llvm::Function* const f = ctx.getFunction("aiml_db_vec_search_checked",
