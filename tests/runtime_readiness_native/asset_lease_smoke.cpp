@@ -65,6 +65,22 @@ int main() {
         assert(aiml_asset_lease_cache_bytes()<=1024);
     }
     assert(aiml_asset_lease_cache_close()==0 && live.empty() && loads==destroys);
+    // Independent render-owner pin, even after the caller releases its lease.
+    auto sprite=aiml_asset_lease_acquire_path("generated/sprite.png");
+    auto owner=aiml_asset_lease_retain_texture(sprite);
+    assert(owner && live.count(owner.get())==1);
+    auto copied=owner;
+    assert(aiml_asset_lease_release(sprite)==0);
+    assert(!aiml_asset_lease_retain_texture(sprite));
+    assert(aiml_asset_lease_evict(0,0)==0);
+    assert(aiml_asset_lease_cache_close()==-1);
+    owner.reset();
+    assert(aiml_asset_lease_evict(0,0)==0);
+    // Releasing an internal render pin is CPU-only; no GL context is required.
+    std::thread cleanup([pin=std::move(copied)]() mutable { pin.reset(); });
+    cleanup.join();
+    assert(aiml_asset_lease_evict(0,0)==1);
+    assert(aiml_asset_lease_cache_close()==0 && live.empty() && loads==destroys);
     context_key=0;
     auto headless=aiml_asset_lease_acquire_path("fixture.png");
     assert(headless>c2 && aiml_asset_lease_bind(headless,0)==-1);
