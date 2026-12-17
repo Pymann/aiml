@@ -521,9 +521,9 @@ For queries across multiple stores (ECS archetype intersection), use
 ## 5. Transactions
 
 **Status: planned.** The current compiler accepts the zero-argument transaction
-names but does not implement transactional behavior. They must return a nonzero
-unsupported status (-1), never successful status 0. Check the return value before
-performing writes; a call alone does not protect subsequent mutations. The examples
+names but does not implement transactional behavior. For backward compatibility, these legacy stubs continue returning 0 without
+providing any transactional behavior. Do not interpret that return value as an
+atomicity guarantee. For actual transactions, use the explicit `db.tx_*` API. The examples
 below describe the target API and are not an available atomicity guarantee.
 
 AionDB's target design offers two transaction modes:
@@ -583,7 +583,7 @@ watermark before journal compaction, handle indeterminate outcomes without
 duplicate rewards, and prevent read access to partially recovered state. No
 successful public transaction is promised until these integration requirements,
 schema checks, cross-process exclusion, and crash tests are satisfied. Existing
-`db.begin/commit/rollback` remain unsupported (-1). No new AIML syntax is added.
+`db.begin/commit/rollback` remain no-op compatibility stubs returning 0. No new AIML syntax is added.
 
 #### 5.1.2 Opt-in journal-managed KV domain (native first slice)
 
@@ -643,7 +643,7 @@ invalid or oversized writes are rejected; simulated partial write and
 fsync error poison the domain, and replay determines their outcomes. Test
 real concurrent reservation attempts (at most one succeeds with an
 unchanged revision) and restart after process exit. The public AIML
-`db.begin/commit/rollback` remain unsupported until the gateway is connected
+`db.begin/commit/rollback` remain non-transactional compatibility stubs until a separately versioned API is connected
 to compiler/runtime store calls with complete guards and the AIML tests
 exercise it. The domain is a scoped, native reference implementation rather
 than full ACID for legacy AionDB.
@@ -2042,3 +2042,7 @@ persistent** stores — never contents.
 - **No values.**  A UI that shows KV contents will sooner or later show a secret,
   and the justification "only for diagnostics" holds until the first screenshot in a ticket.
 
+
+### Production compatibility gate
+
+Existing public syntax, return values, native ABI and persisted legacy WAL formats must remain compatible. New transaction and asset lease features are opt-in. The legacy zero-argument transaction stubs remain no-ops (return 0), not ACID. No automatic migration or checkpoint of legacy stores is permitted. Before release, run the full unchanged corpus, AOT and WASM checks, native fault tests, and the new actual AIML acceptance fixtures against the exact release candidate. Any intentional breaking change requires a separately approved migration/version.
