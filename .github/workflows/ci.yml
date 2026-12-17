@@ -434,6 +434,9 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Native database and asset regressions (ASan/UBSan)
+        run: bash tests/runtime_readiness_native/run.sh
+
       - name: Test corpus
         id: corpus
         if: steps.select.outputs.corpus != 'none'
