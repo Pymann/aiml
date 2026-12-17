@@ -28,7 +28,8 @@ Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pym
 
 ## P1 conditional: tensor runtime (spec/50 and 51)
 
-- [ ] Add independent native inference worker tests, non-shared handles, shared-weight ownership contract, BLAS thread count and CPU throughput. Model weights stay immutable during an inference request.
+- [x] Add an independent-worker regression for thread-local no-grad and backward state using non-shared tensor handles (`tests/test_tensor_parallel_inference.aiml`, compiler CI pending).
+- [ ] Verify shared-weight ownership contract, BLAS thread count and CPU throughput. Model weights stay immutable during an inference request.
 - [ ] Reproduce multi-head training with explicit gradient clearing and check finite outputs/gradients using existing gradient-check driver. GPU/ONNX/WASM work conditional on measured need.
 - [ ] Align stale descriptions of thread-local graphs and implemented AI functions with code.
 

@@ -380,8 +380,11 @@ auxiliary score storage and O(N log k) worst-case ranking work in addition to
 O(N × d) similarity work (k is clamped to N). Results are ordered by decreasing
 score, then increasing ID in case of equal scores. A query with a mismatched
 dimension, non-finite query components, or k <= 0 returns an empty list.
-Non-finite computed scores are excluded; zero norms retain the existing zero-score
-convention. The length read uses the store mutex too.
+The checked entry point rejects a non-finite query norm as well. Non-finite computed scores are excluded; zero norms retain the existing zero-score
+convention. The length read uses the store mutex too. The new compiler passes
+the query length to the checked runtime entry point. The legacy four-argument
+native symbol remains available and requires a buffer of the store dimension,
+because legacy callers do not supply a length.
 
 HNSW is a possible future ANN index, not part of this implementation. Add it only
 after recall, latency, memory, update/delete and reopen benchmarks demonstrate a
