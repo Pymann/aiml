@@ -6392,7 +6392,7 @@ void registerBuiltins(CompilerContext& ctx) {
     // db.open("name")      → Store<T>  (reads ctx.deserializeTargetType for elem type)
     // db.open_kv("name")   → Kv<K:V>   (reads ctx.deserializeTargetType for val type)
     // db.open_vec("n", d)  → VecStore
-    // db.begin/commit/rollback/checkpoint → stubs (i32 0)
+    // Legacy db.begin/commit/rollback remain unsupported; opt-in tx_* use dedicated domains.
     {
         // ── netfs: network drives without a mount and without root (spec/63) ─
         // Bound via dlopen (F63-1/§63.2): aiml gets no
@@ -6465,6 +6465,46 @@ void registerBuiltins(CompilerContext& ctx) {
         }
 
         auto& db = ctx.namespaces["db"];
+
+        // spec/31 §5.1.3: opt-in journal-managed text KV gateway (native).
+        // Tokens are opaque i64 values, not legacy Kv handles or raw pointers.
+        auto dbTxCall = [](const char* symbol, const std::string& signature, char result) {
+            return [symbol, signature, result](CompilerContext& ctx,
+                    const std::vector<IRValue*>& args) -> IRValue* {
+                if (args.size() != signature.size()) {
+                    LOG_ERROR(ctx.fmtLoc() + "Wrong number of arguments for transaction gateway");
+                    return nullptr;
+                }
+                llvm::Type* const i8p = ctx.builder.getInt8Ty()->getPointerTo();
+                llvm::Type* const i64 = ctx.builder.getInt64Ty();
+                llvm::Type* const i32 = ctx.builder.getInt32Ty();
+                std::vector<llvm::Type*> types;
+                std::vector<llvm::Value*> values;
+                for (size_t idx = 0; idx < args.size(); ++idx) {
+                    llvm::Type* const expected = signature[idx] == 'h' ? i64 : i8p;
+                    auto* const value = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[idx]));
+                    if (value == nullptr || value->getType() != expected) {
+                        LOG_ERROR(ctx.fmtLoc() + "Transaction gateway expects i64 tokens and strings");
+                        return nullptr;
+                    }
+                    types.push_back(expected);
+                    values.push_back(value);
+                }
+                llvm::Type* const ret = result == 'h' ? i64 : (result == 's' ? i8p : i32);
+                llvm::Value* const value = ctx.builder.CreateCall(ctx.getFunction(symbol, ret, types), values);
+                if (result == 's') { AIML::AST::aimlTrackStringTemp(ctx, value); }
+                return ctx.ir_gen->wrap(value);
+            };
+        };
+        db.builtinFuncs["tx_open"]     = dbTxCall("aiml_db_tx_open", "s", 'h');
+        db.builtinFuncs["tx_close"]    = dbTxCall("aiml_db_tx_close", "h", 'i');
+        db.builtinFuncs["tx_begin"]    = dbTxCall("aiml_db_tx_begin", "h", 'h');
+        db.builtinFuncs["tx_set"]      = dbTxCall("aiml_db_tx_set", "hsss", 'i');
+        db.builtinFuncs["tx_delete"]   = dbTxCall("aiml_db_tx_delete", "hss", 'i');
+        db.builtinFuncs["tx_has"]      = dbTxCall("aiml_db_tx_has", "hss", 'i');
+        db.builtinFuncs["tx_get"]      = dbTxCall("aiml_db_tx_get", "hss", 's');
+        db.builtinFuncs["tx_commit"]   = dbTxCall("aiml_db_tx_commit", "h", 'i');
+        db.builtinFuncs["tx_rollback"] = dbTxCall("aiml_db_tx_rollback", "h", 'i');
 
         // ── Insight into the OPEN stores (cosmos doc/spec/99 §99.2) ──────────
         // Only metrics, never contents (F99-7).  `open_writes` is a counter
