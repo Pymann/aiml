@@ -42,6 +42,9 @@
           condition: { neq: [{ call: [db.tx_commit, reader_id] }, -2] }
           then: [{ return: 9 }]
       - if:
+          condition: { neq: [{ call: [db.tx_checkpoint, domain_id] }, 0] }
+          then: [{ return: 15 }]
+      - if:
           condition: { neq: [{ call: [db.tx_close, domain_id] }, 0] }
           then: [{ return: 10 }]
       - set: [domain_id, { call: [db.tx_open, data_dir] }]
