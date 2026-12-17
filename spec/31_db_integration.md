@@ -378,7 +378,10 @@ VecResult contains an ID and a cosine similarity score (f32, nominally -1 to 1).
 
 The current runtime implements exact cosine top-K search over the flat in-memory
 embedding array, with persistent WAL support. Every search examines up to N vectors
-of dimension d, under the store mutex. The bounded top-K selector uses O(k)
+of dimension d, under a shared reader lock. Mutations and checkpoints hold the
+exclusive lock; simultaneous search/length operations need not serialize with
+one another. All queries observe a consistent vector/index state for their
+duration. The bounded top-K selector uses O(k)
 auxiliary score storage and O(N log k) worst-case ranking work in addition to
 O(N × d) similarity work (k is clamped to N). Results are ordered by decreasing
 score, then increasing ID in case of equal scores. A query with a mismatched
