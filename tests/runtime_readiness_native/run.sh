@@ -9,7 +9,8 @@ flags=(-std=c++17 -O1 -g -fsanitize=address,undefined -ffunction-sections -fdata
 # Process-lifetime registries intentionally retain store and cache entries.
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}"
 "$cxx" "${flags[@]}" "$root/src/sys/db_runtime.cpp" "$root/tests/runtime_readiness_native/vec_smoke.cpp" -Wl,--gc-sections -o "$tmp/vec_smoke"
-"$tmp/vec_smoke"
+mkdir "$tmp/vec_data"
+"$tmp/vec_smoke" "$tmp/vec_data"
 "$cxx" "${flags[@]}" "$root/src/sys/asset_runtime.cpp" "$root/tests/runtime_readiness_native/asset_smoke.cpp" -Wl,--gc-sections -o "$tmp/asset_smoke"
 "$tmp/asset_smoke"
 "$cxx" "${flags[@]}" "$root/src/sys/db_tx_journal.cpp" "$root/tests/runtime_readiness_native/tx_journal_smoke.cpp" -Wl,--wrap=write,--wrap=fsync -o "$tmp/tx_journal_smoke"
