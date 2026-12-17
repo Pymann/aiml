@@ -131,6 +131,9 @@ void  aiml_gl_framebuffer_resize    (void* fbo, int32_t w, int32_t h);
 void  aiml_gl_framebuffer_delete    (void* fbo);
 void  aiml_gl_texture_release(void* tex);   /* spec/43_2 §5.5 owner drop / delete() */
 void  aiml_gl_texture_disown(void* tex);
+uint64_t aiml_gl_cache_context();
+int64_t aiml_gl_cache_texture_bytes(void* tex);
+void aiml_gl_cache_texture_destroy(void* tex);
 
 /* ── spec/43_5 ─────────────────────────────────────────────────────────────── */
 

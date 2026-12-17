@@ -15,6 +15,7 @@
 #include "src/core/jit_symbol.h"
 #include "src/core/venv.h"
 #include "src/sys/asset_runtime.h"
+#include "src/sys/asset_lease_runtime.h"
 #include <array>
 #include <chrono>
 #include <iostream>
@@ -3038,6 +3039,14 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     // Asset Registry (spec/22)
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_texture",     jitSymbolAddress(&aiml_asset_get_texture));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_texture_cache_count", jitSymbolAddress(&aiml_asset_texture_cache_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_acquire", jitSymbolAddress(&aiml_asset_lease_acquire));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_acquire_path", jitSymbolAddress(&aiml_asset_lease_acquire_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_bind", jitSymbolAddress(&aiml_asset_lease_bind));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_release", jitSymbolAddress(&aiml_asset_lease_release));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_evict", jitSymbolAddress(&aiml_asset_lease_evict));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_cache_bytes", jitSymbolAddress(&aiml_asset_lease_cache_bytes));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_cache_entries", jitSymbolAddress(&aiml_asset_lease_cache_entries));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_cache_close", jitSymbolAddress(&aiml_asset_lease_cache_close));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_sfx",         jitSymbolAddress(&aiml_asset_get_sfx));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_music",       jitSymbolAddress(&aiml_asset_get_music));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_read_data",       jitSymbolAddress(&aiml_asset_read_data));

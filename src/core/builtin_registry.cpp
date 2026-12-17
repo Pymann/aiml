@@ -10888,6 +10888,45 @@ void registerBuiltins(CompilerContext& ctx) {
                     ctx.getFunction("aiml_asset_texture_cache_count", i32, {}), {}));
             };
 
+
+            // spec/44_7 opt-in managed texture leases. Never expose a raw texture handle.
+            auto leaseCall = [](const char* symbol, const std::string& signature, bool wideResult) {
+                return [symbol, signature, wideResult](CompilerContext& ctx,
+                        const std::vector<AIML::IRValue*>& args) -> AIML::IRValue* {
+                    if (args.size() != signature.size()) {
+                        LOG_ERROR(ctx.fmtLoc() + "Wrong number of arguments for managed texture cache");
+                        return nullptr;
+                    }
+                    llvm::Type* const i64 = ctx.builder.getInt64Ty();
+                    llvm::Type* const i32 = ctx.builder.getInt32Ty();
+                    llvm::Type* const ptr = ctx.builder.getInt8Ty()->getPointerTo();
+                    std::vector<llvm::Type*> types;
+                    std::vector<llvm::Value*> values;
+                    for (size_t idx = 0; idx < args.size(); ++idx) {
+                        llvm::Type* const expected = signature[idx] == 'h' ? i64
+                            : (signature[idx] == 'i' ? i32 : ptr);
+                        auto* const v = args[idx] != nullptr
+                            ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[idx])) : nullptr;
+                        if (v == nullptr || v->getType() != expected) {
+                            LOG_ERROR(ctx.fmtLoc() + "Invalid managed texture cache argument type");
+                            return nullptr;
+                        }
+                        types.push_back(expected);
+                        values.push_back(v);
+                    }
+                    return ctx.ir_gen->wrap(ctx.builder.CreateCall(
+                        ctx.getFunction(symbol, wideResult ? i64 : i32, types), values));
+                };
+            };
+            gl.builtinFuncs["asset_acquire"]      = leaseCall("aiml_asset_lease_acquire", "s", true);
+            gl.builtinFuncs["asset_acquire_path"] = leaseCall("aiml_asset_lease_acquire_path", "s", true);
+            gl.builtinFuncs["asset_bind"]         = leaseCall("aiml_asset_lease_bind", "hi", false);
+            gl.builtinFuncs["asset_release"]      = leaseCall("aiml_asset_lease_release", "h", false);
+            gl.builtinFuncs["asset_evict"]        = leaseCall("aiml_asset_lease_evict", "hh", false);
+            gl.builtinFuncs["asset_cache_bytes"]  = leaseCall("aiml_asset_lease_cache_bytes", "", true);
+            gl.builtinFuncs["asset_cache_entries"]= leaseCall("aiml_asset_lease_cache_entries", "", false);
+            gl.builtinFuncs["asset_cache_close"]  = leaseCall("aiml_asset_lease_cache_close", "", false);
+
             // gl.decode_texture(webp: buffer) → gl_texture — decode encoded image
             // bytes (WebP/PNG/JPG) in `webp` into a GPU texture.  Native uses the
             // stb/libwebp path; WASM decodes in the browser (createImageBitmap).
