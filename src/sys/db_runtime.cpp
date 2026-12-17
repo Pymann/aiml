@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <shared_mutex>
 // Persistence (WAL + mmap)
 #include <fcntl.h>
 #include <unistd.h>
@@ -236,7 +237,7 @@ struct AimlVecStore {
     bool        persistent = false;
     int32_t         wal_fd     = -1;
     std::string wal_path;
-    std::mutex  mtx;
+    std::shared_mutex mtx;
 };
 }  // namespace
 
@@ -3214,7 +3215,7 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
 extern "C" int32_t aiml_db_vec_checkpoint(void* vs_ptr) {
     if (vs_ptr == nullptr) { return -1; }
     AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
-    std::lock_guard<std::mutex> lock(vs->mtx);
+    std::lock_guard<std::shared_mutex> lock(vs->mtx);
     if (!vs->persistent || vs->wal_fd < 0) { return 0; }
     // Compact: truncate + rewrite all entries
     std::string all;
@@ -3240,7 +3241,7 @@ extern "C" void aiml_db_vec_set(void* vs_ptr, const char* id, const float32_t* e
     if (vs_ptr == nullptr || id == nullptr || emb == nullptr) { return; }
     AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
     if (dims != vs->dims) { return; }
-    std::lock_guard<std::mutex> lock(vs->mtx);
+    std::lock_guard<std::shared_mutex> lock(vs->mtx);
     vec_mem_set(vs, id, emb);
     if (vs->persistent) { vec_wal_write_insert(vs, id, emb); }
 }
@@ -3248,7 +3249,7 @@ extern "C" void aiml_db_vec_set(void* vs_ptr, const char* id, const float32_t* e
 extern "C" int32_t aiml_db_vec_delete(void* vs_ptr, const char* id) {
     if (vs_ptr == nullptr || id == nullptr) { return 0; }
     AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
-    std::lock_guard<std::mutex> lock(vs->mtx);
+    std::lock_guard<std::shared_mutex> lock(vs->mtx);
     const int32_t had = vec_mem_delete(vs, id);
     if (had != 0 && vs->persistent) { vec_wal_write_delete(vs, id); }
     return had;
@@ -3274,7 +3275,7 @@ extern "C" void aiml_db_vec_search_checked(void* vs_ptr, const float32_t* query,
     AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
     AimlListRaw* const list = static_cast<AimlListRaw*>(result_list);
 
-    std::lock_guard<std::mutex> lock(vs->mtx);
+    std::shared_lock<std::shared_mutex> lock(vs->mtx);
     const int32_t n = static_cast<int32_t>(vs->ids.size());
     if (n == 0 || k <= 0 || query_dims != vs->dims) { return; }
 
@@ -3339,7 +3340,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t
 extern "C" int32_t aiml_db_vec_len(void* vs_ptr) {
     if (vs_ptr == nullptr) { return 0; }
     AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
-    std::lock_guard<std::mutex> lock(vs->mtx);
+    std::shared_lock<std::shared_mutex> lock(vs->mtx);
     return static_cast<int32_t>(vs->ids.size());
 }
 
