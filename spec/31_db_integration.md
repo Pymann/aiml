@@ -352,30 +352,65 @@ Concrete use cases:
 - **Recommendation system**: Store item embeddings, suggest similar items.
 
 ```aiml
-# Store 128-dimensional embeddings:
-- decl: [knowledge, VecStore]
-- set:  [knowledge, { call: [db.open_vec, "knowledge_base", {dims: 128}] }]
+# Small executable example; use the actual encoder dimension in production.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [knowledge, VecStore, { call: [db.open_vec, "knowledge_base", 3] }]
+      - decl: [embed, list<f32>]
+      - call: [embed.push, 1.0]
+      - call: [embed.push, 0.0]
+      - call: [embed.push, 0.0]
+      - call: [knowledge.set, "doc_42", embed]
 
-# Insert an embedding (e.g. from an ML model):
-- decl: [embed, list<f32>]   # 128 floats
-# ... fill embedding ...
-- call: [knowledge.set, "doc_42", embed]
-
-# k-nearest-neighbor search (k=5 most similar):
-- decl: [query_vec, list<f32>]
-# ... fill query embedding ...
-- decl: [results, list<VecResult>]
-- set:  [results, { call: [knowledge.search, query_vec, 5] }]
-
-# VecResult contains: id (string), score (f32, similarity 0.0–1.0)
-- decl: [r, VecResult]
-- set:  [r, { at: [results, 0] }]
-- print: ["Most similar document: ${r.id}, Score: ${r.score}"]
+      # The query must use the same encoder and dimension as the stored vectors.
+      - decl: [results, list<ptr<VecResult>>, { call: [knowledge.search, embed, 5] }]
+      - if:
+          condition: { ">": [results.len, 0] }
+          then:
+            - decl: [best, ref<VecResult>, { at: [results, 0] }]
+            - print: ["Most similar document: ${best.id}, Score: ${best.score}"]
+      - return: 0
 ```
 
-Internally `VecStore` uses **HNSW** (Hierarchical Navigable Small World) —
-a graph-based algorithm for approximate nearest-neighbor search.
-It is faster than brute-force (O(log N) vs O(N)) and scales to millions of vectors.
+VecResult contains an ID and a cosine similarity score (f32, nominally -1 to 1).
+
+The current runtime implements exact cosine top-K search over the flat in-memory
+embedding array, with persistent WAL support. Every search examines up to N vectors
+of dimension d, under a shared reader lock. Mutations and checkpoints hold the
+exclusive lock; simultaneous search/length operations need not serialize with
+one another. All queries observe a consistent vector/index state for their
+duration. The bounded top-K selector uses O(k)
+auxiliary score storage and O(N log k) worst-case ranking work in addition to
+O(N × d) similarity work (k is clamped to N). Results are ordered by decreasing
+score, then increasing ID in case of equal scores. A query with a mismatched
+dimension, non-finite query components, or k <= 0 returns an empty list.
+The checked entry point rejects a non-finite query norm as well. Non-finite computed scores are excluded; zero norms retain the existing zero-score
+convention. The length read uses the store mutex too. The new compiler passes
+the query length to the checked runtime entry point. The legacy four-argument
+native symbol remains available and requires a buffer of the store dimension,
+because legacy callers do not supply a length.
+
+Vector updates and deletes must not scan the full ID array. Keep an ID-to-slot
+hash index under the same store lock; new IDs append, existing IDs overwrite
+their slot, and deletion moves the last vector into the vacated slot and repairs
+its index. Ordering of internal slots has no public meaning; top-K ties remain
+ordered by ID. WAL replay uses identical set/delete operations and the same
+legacy format. Reopening an already open handle with incompatible dimensions
+must return null, rather than silently reinterpret it. (The existing WAL has
+no dimension header; across process restarts the caller must supply the original
+dimension until a versioned format migration is available.)
+
+Benchmark exact search separately from ingestion. Report corpus size,
+dimension, k, clients, p50/p95/p99 wall latency, throughput and peak RSS with
+fixed seeds. Exercise 1k/100k/1M vectors where hardware permits and retain
+the exact-sort oracle for correctness. Do not select HNSW solely from corpus
+size; measure against the actual MMO query rate and latency budget.
+
+HNSW is a possible future ANN index, not part of this implementation. Add it only
+after recall, latency, memory, update/delete and reopen benchmarks demonstrate a
+benefit over exact search. See the [MMO runtime backlog](../doc/backlog/mmorpg_runtime_readiness.md).
 
 ### 3.6 Operations — the collection vocabulary (spec/71)
 
@@ -485,7 +520,13 @@ For queries across multiple stores (ECS archetype intersection), use
 
 ## 5. Transactions
 
-AionDB offers two transaction modes:
+**Status: planned.** The current compiler accepts the zero-argument transaction
+names but does not implement transactional behavior. For backward compatibility, these legacy stubs continue returning 0 without
+providing any transactional behavior. Do not interpret that return value as an
+atomicity guarantee. For actual transactions, use the explicit `db.tx_*` API. The examples
+below describe the target API and are not an available atomicity guarantee.
+
+AionDB's target design offers two transaction modes:
 
 ### 5.1 Standard Transaction (ACID)
 
@@ -502,13 +543,206 @@ AionDB offers two transaction modes:
 # - call: [db.rollback]
 ```
 
-Until `db.commit` is called, changes are **only visible to the current session**.
-Other threads/agents see the old data.
+Target semantics: until `db.commit` succeeds, changes are visible only to the
+transaction's session. Other threads see the previously committed state. Success
+means one recoverable commit decision includes all affected keys, stores and index
+updates; commit must not acknowledge before that decision is durable. Rollback
+must restore both values and secondary indexes. A failed operation must not leave
+part of a transaction published. Nested transactions, cross-process access and
+unsupported store types must be explicitly rejected until implemented.
+
+#### 5.1.1 Internal commit decision journal (first implementation slice)
+
+The POSIX native journal in `src/sys/db_tx_journal.{h,cpp}` is the first
+standalone building block. It is not connected to the public transaction calls.
+The root must be an existing AionDB directory and the journal must not be renamed
+or removed while open. Its exclusive advisory file lock coordinates journal
+writers, not yet other writers using legacy store WALs.
+
+Version 1 uses little-endian frames. Each record contains an eight-byte
+`AIMLTXWL` magic, a u32 version, u32 payload length, u64 contiguous decision
+ID starting at one, u32 mutation count and u32 header CRC32. The bounded payload
+(up to 16 MiB and 65,536 operations) contains SET / ERASE operations, each with a
+u8 opcode, u32 store/key/value lengths and corresponding bytes. A trailing CRC32
+over header and payload is the complete-frame commit marker. Store names must be
+canonical, schema-checked identities determined by the future integration layer,
+and values must already be serialized. No raw runtime references are persisted.
+
+A commit is acknowledged by the journal only after the frame is fully written
+and fsynced; the parent directory is synced during open. Invalid requests are
+rejected before writing. Write/fsync errors are indeterminate, disable the writer
+and require recovery — even a complete unacknowledged frame may be present after
+restart. Recovery syncs before visiting verified decisions in order, rejects a
+complete frame with a bad checksum or sequence, and truncates only an incomplete
+final frame. The old WAL formats are unchanged.
+
+The future transaction coordinator must stage changes and prevent both legacy
+and transactional writers from bypassing isolation. It must apply decisions
+idempotently across stores and secondary indexes, maintain a durable applied
+watermark before journal compaction, handle indeterminate outcomes without
+duplicate rewards, and prevent read access to partially recovered state. No
+successful public transaction is promised until these integration requirements,
+schema checks, cross-process exclusion, and crash tests are satisfied. Existing
+`db.begin/commit/rollback` remain no-op compatibility stubs returning 0. No new AIML syntax is added.
+
+#### 5.1.2 Opt-in journal-managed KV domain (native first slice)
+
+A transaction domain is an existing, dedicated directory with one Journal
+owner. Its journal is authoritative; committed state is reconstructed from
+decisions instead of modifying legacy per-store WALs. This avoids replaying
+old decisions over newer non-transactional writes. No existing `.kvwal` is
+migrated or silently enrolled. Integration of legacy WALs, typed models,
+secondary indexes and the public AIML transaction names is a separate step.
+The native domain exposes only copy-in/copy-out byte values and is never
+passed as a legacy `Kv` handle. Schema-checked typed values can be layered
+over this gateway later. No borrowed pointers into committed or staged maps.
+
+- Store ID and key are nonempty strings without NUL. Values are byte vectors,
+  including an empty value, distinguished from a missing key. Store IDs are
+  opaque identifiers, never file paths. SET and ERASE are the only mutations.
+- A session starts with the current committed revision. It reads its own
+  staged mutations (including deletes); all other readers see committed state.
+  A second session may stage concurrently. Before reading committed state or
+  committing, a session verifies its revision is still current; a changed
+  revision marks the session conflicted. A conflicting session must abort
+  and start again. Coarse domain-wide conflict detection is intentionally
+  conservative and gives serializable successful transactions without
+  copying the whole domain at begin.
+- Pending writes coalesce by (store, key); the last operation wins. A
+  validated commit atomically publishes all mutations across store IDs,
+  in increasing journal decision ID order. Read-only transactions validate
+  the revision but do not append a decision. Rollback forgets staged
+  mutations; no journal write. Sessions are single-owner (no concurrent use
+  of the same session); separate sessions/readers may run concurrently.
+- The coordinator prepares an allocation-complete candidate state before
+  appending to the journal. Under its mutex, append must succeed durably
+  before the committed state is swapped and revision advanced. Failure
+  before any write is rejected; indeterminate I/O poisons the domain and
+  blocks reads and writes until reopening and replaying, never reports a
+  successful rollback. No partial state is published. The publication preparation must scale with the transaction's staged keys, not
+  with the full set of committed values. Preallocate replacement map nodes, and
+  prepare a deterministic mutation list before flushing the decision. Publish
+  by erasing old nodes and transferring prepared nodes into the same-allocator
+  committed map under the domain lock. No heap allocation is permitted after
+  a successful journal fsync. A regression with thousands of unrelated keys
+  must prove that a one-key commit avoids a full-store clone, including when
+  large allocations are refused. Crash after fsync but before publication is
+  recovered from the journal.
+- The domain checks operation count and payload limits before committing;
+  oversized/invalid staging is rejected without modifying staged state.
+  Recover the journal using sequential IDs and domain schema validation;
+  never serve a prefix of a corrupt journal. Retain the journal until a
+  durable snapshot/watermark scheme is available. Single-process exclusive
+  journal ownership is mandatory.
+
+Acceptance: independent readers cannot see uncommitted changes; one commit
+across inventory and rewards survives reopening; rollback and stale
+conflicts do not alter durable data; same-key SET/ERASE/SET is deterministic;
+empty and missing values differ; read-only transactions do not grow the log;
+invalid or oversized writes are rejected; simulated partial write and
+fsync error poison the domain, and replay determines their outcomes. Test
+real concurrent reservation attempts (at most one succeeds with an
+unchanged revision) and restart after process exit. The public AIML
+`db.begin/commit/rollback` remain non-transactional compatibility stubs until a separately versioned API is connected
+to compiler/runtime store calls with complete guards and the AIML tests
+exercise it. The domain is a scoped, native reference implementation rather
+than full ACID for legacy AionDB.
+
+#### 5.1.2a Atomic checkpoint of the opt-in domain
+
+The journal-managed domain may checkpoint its entire committed KV state.
+A stable separate lock file `.aiondb_transactions.lock` is held for the life
+of the Journal, in addition to the current WAL inode lock; this prevents a
+new writer from racing an atomic WAL replacement. The checkpoint writes a
+new file in the same directory using an exclusive temporary name, starts
+it with a versioned, checksummed base-ID record (`AIMLTXCP` magic, version,
+u64 first decision ID, CRC32), and streams a sequence of ordinary journal
+frames representing the complete current state. Each frame obeys the
+existing 16 MiB/operation-count limits. IDs start at the prior next ID
+and remain contiguous; checkpoint advances the revision and invalidates
+old write sessions. Only SET operations are needed in the snapshot. An
+empty snapshot still records the prior next ID.
+
+After all frames are written, fsync the temporary file, lock its inode,
+atomically rename it over the original WAL, and fsync the directory.
+Before rename failure leaves the old journal intact; after rename uncertainty
+must poison the writer and require reopening. Never truncate the active
+journal in place. Both old and new WAL represent the same committed data,
+even in the rename/fsync crash window. Recovery validates the base record,
+reconstructs from empty state, then applies subsequent ordinary appended
+frames. Legacy uncheckpointed v1 files without base record remain readable.
+A complete corrupt base record is fatal; a torn base is fatal because a
+checkpoint file is published only after it has been synced. Temporary
+files left by interrupted checkpoints are not authoritative and are cleaned
+by the next exclusive owner. Reopen after a checkpoint must preserve
+all current data, deletes and monotonic next IDs. A checkpoint does not
+make any claim about unchanged legacy WAL formats or secondary indexes.
+
+The native tests must cover repeated checkpoints, an empty checkpoint,
+multi-frame state, stale sessions, failure before rename (original remains),
+failure after rename (indeterminate outcome; reopen), and exclusive writer
+ownership. Expose a checkpoint operation through the explicit domain token
+only, not legacy `db.checkpoint`.
+
+#### 5.1.3 AIML opt-in text KV gateway (first public API)
+
+Within the dedicated journal-managed domain (§5.1.2), expose the following
+ordinary namespace calls, without changing the existing language grammar.
+Domain and session IDs are positive opaque i64 tokens, 0 indicates open/begin
+failure; they are not native pointers and are never reused in a process.
+Open expects an existing dedicated directory (create it with io.mkdir_all).
+Close invalidates every session of that domain; uncommitted changes disappear.
+A session token is consumed by commit/rollback, including conflict or an
+indeterminate result. No successful retry of the same token is possible.
+
+| Call | Return |
+| --- | --- |
+| `db.tx_open(directory)` | i64 domain token or 0 |
+| `db.tx_close(domain)` | i32 status |
+| `db.tx_begin(domain)` | i64 session token or 0 |
+| `db.tx_set(session, store, key, text)` | i32 status |
+| `db.tx_delete(session, store, key)` | i32 status |
+| `db.tx_has(session, store, key)` | 1 present, 0 missing, negative status |
+| `db.tx_get(session, store, key)` | owned string, empty on missing/error |
+| `db.tx_commit(session)` | i32 status |
+| `db.tx_rollback(session)` | i32 status |
+
+Status codes: 0 success, -1 closed/invalid token, -2 conflict, -3 unavailable,
+-4 indeterminate commit (close and reopen, determine outcome before issuing a
+new operation), -5 invalid input, -6 stage limit. Use tx_has before tx_get
+to distinguish empty text and missing keys. tx_get copies the current session
+value; never returns borrowed store memory. The initial text gateway accepts
+NUL-free text only; serialize model values to text or encode binary separately
+until a typed byte gateway exists. It forbids legacy store handles. Opaque
+tokens and session locks are managed at the native boundary. Explicit close
+and rollback are required for normal application lifecycle. This first
+reference serializes gateway calls through one registry mutex; benchmark and
+introduce per-domain locking before high-concurrency deployment. No global
+legacy `db.begin` semantics change and no preexisting `.kvwal` is enrolled.
+
+Example (AIML test required before enabling this API):
+
+```aiml
+- decl: [domain_id, i64, { call: [db.tx_open, "transaction_data"] }]
+- decl: [session_id, i64, { call: [db.tx_begin, domain_id] }]
+- decl: [write_status, i32, { call: [db.tx_set, session_id, "inventory", "ore", "3"] }]
+- decl: [commit_status, i32, { call: [db.tx_commit, session_id] }]
+- decl: [close_status, i32, { call: [db.tx_close, domain_id] }]
+```
+
+Actual callers must check every returned status/token. The namespace hooks
+must register the real C ABI for JIT and AOT. The POSIX gateway is server-side;
+browser/WASM does not provide it. Compiler integration tests must include
+both ordinary execution and reopen, stale session rejection, text ownership,
+and invalid token behavior. The C++ native tests remain the durability and
+I/O fault-injection gate. The legacy transaction acceptance fixture remains
+disabled until legacy stores can safely participate.
 
 ### 5.2 Frame Transaction (for Games)
 
 In game mode, `db.begin_frame` groups all changes of a frame under a
-single timestamp. This is more efficient than many individual commits:
+single timestamp in the proposed design. A shared timestamp by itself does not
+establish ACID durability or isolation. This is more efficient than many individual commits:
 
 ```aiml
 - call: [db.begin_frame, { call: [time.now] }]   # Starts frame N
@@ -1808,3 +2042,11 @@ persistent** stores — never contents.
 - **No values.**  A UI that shows KV contents will sooner or later show a secret,
   and the justification "only for diagnostics" holds until the first screenshot in a ticket.
 
+
+### Production compatibility gate
+
+Existing public syntax, return values, native ABI and persisted legacy WAL formats must remain compatible. New transaction and asset lease features are opt-in. The legacy zero-argument transaction stubs remain no-ops (return 0), not ACID. No automatic migration or checkpoint of legacy stores is permitted. Before release, run the full unchanged corpus, AOT and WASM checks, native fault tests, and the new actual AIML acceptance fixtures against the exact release candidate. Any intentional breaking change requires a separately approved migration/version.
+
+#### Conditional mutations in the opt-in text gateway
+
+`db.tx_insert_if_absent(session, store, key, value) -> i32` stages a SET only when the session-visible key is absent. `db.tx_compare_exchange(session, store, key, expected, replacement) -> i32` stages a SET only when the key exists and its text equals `expected` byte for byte (an existing empty string is distinct from absence). Return 1 when staged, 0 when the predicate does not match, or the existing negative status for errors/conflicts. A staged result is **not committed**; the caller must check `db.tx_commit` and may need to retry the entire transaction. Both operations see earlier staged writes/deletes, enforce the same validation and payload limits, and use the domain revision guard. Competing reservations cannot both commit from the same revision. Legacy APIs are unchanged. Tests must cover absent/existing/empty values, mismatch without mutation, rollback, persistence, invalid handles, competing sessions and actual AIML syntax.

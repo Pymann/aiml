@@ -1,0 +1,47 @@
+# Future spec/31 transaction acceptance test. Not enabled in the active suite
+# until transaction semantics are implemented. Expected exit code then: 0.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [inventory, Kv<string:i32>, { call: [db.open_kv, "tx_inventory"] }]
+      - decl: [rewards, Kv<string:i32>, { call: [db.open_kv, "tx_rewards"] }]
+      - call: [inventory.set, "ore", 5]
+      - call: [rewards.set, "sword", 0]
+      - decl: [tx_status, i32, { call: [db.begin] }]
+      - if:
+          condition: { neq: [tx_status, 0] }
+          then: [{ return: 1 }]
+      - call: [inventory.set, "ore", 3]
+      - call: [rewards.set, "sword", 1]
+      - if:
+          condition: { neq: [{ call: [inventory.get, "ore"] }, 3] }
+          then: [{ return: 2 }]
+      - set: [tx_status, { call: [db.rollback] }]
+      - if:
+          condition: { neq: [tx_status, 0] }
+          then: [{ return: 3 }]
+      - if:
+          condition: { neq: [{ call: [inventory.get, "ore"] }, 5] }
+          then: [{ return: 4 }]
+      - if:
+          condition: { neq: [{ call: [rewards.get, "sword"] }, 0] }
+          then: [{ return: 5 }]
+      - set: [tx_status, { call: [db.begin] }]
+      - if:
+          condition: { neq: [tx_status, 0] }
+          then: [{ return: 6 }]
+      - call: [inventory.set, "ore", 3]
+      - call: [rewards.set, "sword", 1]
+      - set: [tx_status, { call: [db.commit] }]
+      - if:
+          condition: { neq: [tx_status, 0] }
+          then: [{ return: 7 }]
+      - if:
+          condition: { neq: [{ call: [inventory.get, "ore"] }, 3] }
+          then: [{ return: 8 }]
+      - if:
+          condition: { neq: [{ call: [rewards.get, "sword"] }, 1] }
+          then: [{ return: 9 }]
+      - return: 0
+

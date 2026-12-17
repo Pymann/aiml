@@ -287,6 +287,7 @@
         "src/sys/base64_runtime.cpp",
         "src/sys/hash_wasm_runtime.cpp",
         "src/sys/asset_runtime.cpp",
+        "src/sys/asset_lease_runtime.cpp",
         "src/sys/audio_runtime.cpp",
         "src/core/asset_scanner.cpp",
         "src/sys/yaml_tokens_runtime.cpp",

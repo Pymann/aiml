@@ -185,6 +185,71 @@ of a stem loads and caches; every further call returns the same pointer.
 Consequence: identical `gl.tex("hammer")` calls throughout the code share
 exactly one GPU texture.
 
+### Cache observability and planned eviction
+
+`gl.texture_cache_count() -> i32` returns the number of registered texture stems
+(static and dynamic) under the registry mutex. It counts keys, not unique GPU
+objects or bytes, and never loads or frees an asset. Clients can use this as a
+conservative admission signal before requesting another new texture.
+
+The following eviction requirements remain open. Raw texture handles can be held by
+prefabs, materials and application code. A time-to-live alone cannot prove that a
+handle is unused. Introduce a verified ownership/pinning contract before deleting
+cache-owned textures; perform GPU destruction on the owning render context. Retain
+reload metadata or manifest identity, and test replacement, live handles and aliases.
+
+### Managed texture lease cache (opt-in)
+
+The legacy cache cannot safely evict raw texture handles retained by prefab,
+material, UI and application code. Leave its ABI and ownership unchanged.
+The managed cache is separate and creates its own textures from a catalog stem
+or a generated asset's file path; it never adopts raw externally created
+handles. Only opaque positive i64 lease tokens cross the AIML boundary.
+Two exact resolved paths reuse the same texture; a path alias must not double
+free it. If content at a path is replaced, publish a versioned path rather than
+overwriting a live resource. No raw texture handle is returned. Legacy
+`gl.tex` or prefab/material caches do not gain eviction merely from this API.
+
+| AIML call | Result |
+| --- | --- |
+| `gl.asset_acquire(stem)` | i64 lease or 0 |
+| `gl.asset_acquire_path(path)` | i64 lease or 0 |
+| `gl.asset_bind(lease, slot)` | i32 status; updates actual last-use time |
+| `gl.asset_release(lease)` | i32 status; removes only the lease |
+| `gl.asset_evict(max_bytes, idle_ms)` | count evicted, or -1 on invalid context/arguments |
+| `gl.asset_cache_bytes()` | i64 estimated bytes, or -1 on invalid context |
+| `gl.asset_cache_entries()` | i32 number of unique live objects, or -1 |
+| `gl.asset_cache_close()` | i32 status; refuses live leases |
+
+The owning thread and current GL context are captured on first acquisition.
+All calls, including load, bind and destroy, require that owner and context
+to be current. Native headless context zero is supported for tests; actual
+binding without a context fails, and headless destruction releases only the
+CPU texture object. WebGL uses the current context identifier. Explicitly
+close the cache before destroying or replacing its GL context. Tokens are
+never reused even after close. Context mismatch does not mutate the cache.
+The first implementation supports one managed cache per process; applications
+using several render contexts must coordinate or extend it.
+
+A texture remains pinned while any outstanding lease refers to it. Actual
+bind/acquire updates monotonic access time. Evict unpinned least-recently-used
+entries until the estimate fits the requested budget, also removing entries
+whose idle time meets the requested threshold. Estimate file-loaded RGBA
+texture storage including mip levels; this is not exact driver GPU accounting.
+Pinned entries may exceed the budget; callers must defer admission or retry
+once leases are released. Acquiring after eviction reloads from the original
+catalog/path; no hidden reference to deleted GPU objects remains. Eviction
+does not delete source assets. Release alone does not evict, and invalid or
+twice-released tokens never release anything else.
+
+Tests must cover aliases with multiple leases, release before eviction, wrong
+thread/context, monotonic actual-use updates, safe reload and repeated zone
+transitions keeping the unpinned cache within budget. A headless AIML
+acceptance fixture must exercise the actual namespace calls and use a real
+fixture texture. GPU/context tests remain necessary before claiming verified
+GPU lifetime on native or WebGL. The old cache remains intentionally
+non-evicting until every raw owner is migrated.
+
 ### TODO: access timestamps and cache eviction
 
 - [ ] Give runtime asset symbols/cache entries a monotonic
@@ -357,3 +422,18 @@ valid PNG/WAV files for the scanner and loader paths).
 `tests/test_asset_registry_*.aiml` (4 positive) and
 `tests/test_asset_neg_*.aiml` (6 negative) cover all guarantees
 specified here.
+
+
+### Managed texture lease: prefab integration (opt-in)
+
+`prefab_instance.set_texture_lease(child: string, lease: i64) -> i32` installs a managed texture in an existing child slot. The call returns 0 on success and -1 for a null instance, invalid/expired lease, wrong render context or a texture without a GPU ID. A successful call takes an independent owner pin, so the caller may release its own lease immediately. Multiple children or instances using one texture hold independent pins; eviction and cache close must respect all pins. Token 0 explicitly clears the child texture and releases its managed pin. Replacing with another managed texture first acquires the new pin; failure leaves the old slot untouched. The old `set_texture(child, gl_texture)` behaves exactly as before and releases any previous managed pin only when a non-null texture replaces it. Unknown child names retain existing diagnostics.
+
+A prefab child owns its pin via RAII. Destroying the child/instance (including the existing deferred nested destruction) releases its pin exactly once. Ownership copies/moves cannot cause double release. Internal pins never escape as bare AIML texture handles. Their destruction changes only CPU counters and is safe without a current GL context; actual texture deletion remains on the cache owner thread/context. Rendering while pinned cannot race eviction. Retaining/releasing an internal pin updates last touch. External lease operations retain their existing context restrictions. All existing raw prefab, material, texture and registry API paths remain unchanged and non-evicting.
+
+Regression: test retention after external release, cache close rejection while retained, pin copies and release on a different thread, LRU after release, and actual AIML prefab attach, invalid replacement, clear, destroy and reload in a real GL context. Test existing `set_texture` compatibility. GPU driver memory is not inferred solely from estimated byte counters.
+
+### Runtime-generated managed texture paths
+
+`gl.asset_register_path(stem: string, path: string) -> i32` associates a logical managed texture stem with an immutable generated image file. It validates non-empty arguments and returns 0 on success, -1 on invalid input or allocation failure. It does not load or decode the image, mutate the existing `gl.register_texture` store, or touch GL. Re-registering a stem with another path changes future managed acquisitions only; already acquired leases retain their original texture. `gl.asset_unregister_path(stem: string) -> i32` removes only the managed alias, returns 0 if removed, -1 otherwise. Neither operation invalidates live leases or deletes an asset file.
+
+`gl.asset_acquire(stem)` resolves the managed path first, then bundled scanner entries. An alias shadows only that managed API, never legacy APIs. Acquire copies the resolved path before releasing the metadata lock. Relative paths are converted to normalized absolute paths at registration/acquisition, resolving existing symlinks where supported; identical normalized paths share a cache entry. The managed alias map survives eviction and explicit cache close; callers remove obsolete mappings. The game persists the mappings in its own asset database and restores them on startup. Registration does not guarantee successful later loading. Content changes use a new versioned path: overwriting a file while its path is cached is not hot reload. Test duplicate aliases, replacement while a prior lease is pinned, removal, invalid arguments, eviction/reload, and isolation from the legacy registry.

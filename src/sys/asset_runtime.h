@@ -13,6 +13,7 @@ extern "C" {
 void* aiml_asset_get_texture(const char* stem);
 void  aiml_asset_register_texture(const char* stem, void* tex);  // register a decoded texture under a stem (@art:<hash>)
 int32_t aiml_asset_has_texture(const char* stem);                // 1 if a texture is cached under this stem
+int32_t aiml_asset_texture_cache_count(void);  // number of stems, not bytes
 
 // Audio: separate caches per playback role (sfx = one-shot, music = streamed).
 // V1 returns a placeholder handle (i8*); concrete audio engine integration TBD.

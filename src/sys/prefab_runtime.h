@@ -88,6 +88,7 @@ void aiml_engine_layout_stack(void* data_ptr, int32_t count,
 void  aiml_prefab_set_text   (void* inst, const char* child_name, const char* text);
 /* Set texture of a sprite child. tex = AimlGLTexture* (gl_texture). */
 void  aiml_prefab_set_texture(void* inst, const char* child_name, void* tex);
+int32_t aiml_prefab_set_texture_lease(void* inst, const char* child_name, int64_t lease);
 /* Set color of a child (label text color, rect fill color). */
 void  aiml_prefab_set_color  (void* inst, const char* child_name, int32_t color);
 void  aiml_prefab_set_bg_color    (void* inst, const char* child_name, int32_t color);

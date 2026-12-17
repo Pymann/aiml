@@ -158,6 +158,7 @@ int32_t aiml_db_vec_checkpoint(void* vs_ptr);
 void    aiml_db_vec_set(void* vs_ptr, const char* id, const float32_t* emb, int32_t dims);
 int32_t aiml_db_vec_delete(void* vs_ptr, const char* id);
 void    aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t k, void* result_list);
+void    aiml_db_vec_search_checked(void* vs_ptr, const float32_t* query, int32_t query_dims, int32_t k, void* result_list);
 int32_t aiml_db_vec_len(void* vs_ptr);
 
 // ── TimeSeries<T> ─────────────────────────────────────────────────────────────

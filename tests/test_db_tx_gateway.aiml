@@ -1,0 +1,94 @@
+# SPEC?: 31_db_integration
+# Expected exit code: 0
+# POSIX journal-managed text KV gateway; distinct from legacy db.begin.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [temp_root, string, { call: [path.temp_dir] }]
+      - decl: [data_dir, string, "${temp_root}/aiml_tx_gateway_test"]
+      - call: [io.mkdir_all, data_dir]
+      - decl: [domain_id, i64, { call: [db.tx_open, data_dir] }]
+      - if:
+          condition: { eq: [domain_id, 0] }
+          then: [{ return: 1 }]
+      # Reset these test-only keys so a repeated run is deterministic.
+      - decl: [reset_id, i64, { call: [db.tx_begin, domain_id] }]
+      - if:
+          condition: { neq: [{ call: [db.tx_delete, reset_id, "inventory", "ore"] }, 0] }
+          then: [{ return: 2 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_commit, reset_id] }, 0] }
+          then: [{ return: 3 }]
+      - decl: [writer_id, i64, { call: [db.tx_begin, domain_id] }]
+      - decl: [reader_id, i64, { call: [db.tx_begin, domain_id] }]
+      - if:
+          condition: { neq: [{ call: [db.tx_set, writer_id, "inventory", "ore", "3"] }, 0] }
+          then: [{ return: 4 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_set, writer_id, "rewards", "sword", "1"] }, 0] }
+          then: [{ return: 5 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_has, reader_id, "inventory", "ore"] }, 0] }
+          then: [{ return: 6 }]
+      - decl: [own_value, string, { call: [db.tx_get, writer_id, "inventory", "ore"] }]
+      - if:
+          condition: { neq: [own_value, "3"] }
+          then: [{ return: 7 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_commit, writer_id] }, 0] }
+          then: [{ return: 8 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_commit, reader_id] }, -2] }
+          then: [{ return: 9 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_checkpoint, domain_id] }, 0] }
+          then: [{ return: 15 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_close, domain_id] }, 0] }
+          then: [{ return: 10 }]
+      - set: [domain_id, { call: [db.tx_open, data_dir] }]
+      - decl: [verify_id, i64, { call: [db.tx_begin, domain_id] }]
+      - decl: [item_value, string, { call: [db.tx_get, verify_id, "inventory", "ore"] }]
+      - decl: [reward_value, string, { call: [db.tx_get, verify_id, "rewards", "sword"] }]
+      - if:
+          condition: { neq: [item_value, "3"] }
+          then: [{ return: 11 }]
+      - if:
+          condition: { neq: [reward_value, "1"] }
+          then: [{ return: 12 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_rollback, verify_id] }, 0] }
+          then: [{ return: 13 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_close, domain_id] }, 0] }
+          then: [{ return: 14 }]
+      - set: [domain_id, { call: [db.tx_open, data_dir] }]
+      - decl: [reserve_reset, i64, { call: [db.tx_begin, domain_id] }]
+      - call: [db.tx_delete, reserve_reset, "quests", "unique"]
+      - call: [db.tx_commit, reserve_reset]
+      - decl: [reserve_first, i64, { call: [db.tx_begin, domain_id] }]
+      - decl: [reserve_other, i64, { call: [db.tx_begin, domain_id] }]
+      - if:
+          condition: { neq: [{ call: [db.tx_insert_if_absent, reserve_first, "quests", "unique", ""] }, 1] }
+          then: [{ return: 16 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_insert_if_absent, reserve_other, "quests", "unique", "rival"] }, 1] }
+          then: [{ return: 17 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_compare_exchange, reserve_first, "quests", "unique", "wrong", "no"] }, 0] }
+          then: [{ return: 18 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_compare_exchange, reserve_first, "quests", "unique", "", "owner"] }, 1] }
+          then: [{ return: 19 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_commit, reserve_first] }, 0] }
+          then: [{ return: 20 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_commit, reserve_other] }, -2] }
+          then: [{ return: 21 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_close, domain_id] }, 0] }
+          then: [{ return: 22 }]
+      - print: ["PASS transactional text gateway"]
+      - return: 0

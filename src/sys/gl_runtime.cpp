@@ -16,6 +16,7 @@
  * resolved at link time from the emscripten GL library — no glewInit needed. */
 #  include <GLES3/gl3.h>
 #  include <GLES2/gl2ext.h>
+#  include <emscripten/html5_webgl.h>
 #else
 /* GLEW must be included BEFORE all other GL headers */
 #  include <GL/glew.h>
@@ -39,6 +40,7 @@
 #include <vector>
 #include <algorithm>
 #include <new>
+#include <limits>
 
 /* WebP texture decode for gl.tex:
  *   Native — libwebp (WebPDecodeRGBA), like img_runtime; libwebp is linked.
@@ -686,6 +688,45 @@ static inline bool aiml_gl_has_context() { return glfwGetCurrentContext() != nul
 #else
 static inline bool aiml_gl_has_context() { return true; }
 #endif
+
+// Managed asset cache backend: all calls are made only on its owning
+// thread with the captured render context current.
+uint64_t aiml_gl_cache_context() {
+#ifdef __EMSCRIPTEN__
+    return static_cast<uint64_t>(emscripten_webgl_get_current_context());
+#elif !defined(AIML_WASM_BUILD)
+    return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(glfwGetCurrentContext()));
+#else
+    return 0;
+#endif
+}
+
+int64_t aiml_gl_cache_texture_bytes(void* tex) {
+    if (tex == nullptr) { return 0; }
+    const auto* const texture = static_cast<const AimlGLTexture*>(tex);
+    if (texture->width <= 0 || texture->height <= 0) { return 0; }
+    // File loaders upload RGBA8 and may generate the full mip chain.
+    // Count the full chain as a conservative estimate, not driver memory.
+    int64_t width = texture->width;
+    int64_t height = texture->height;
+    int64_t total = 0;
+    while (true) {
+        if (width > (std::numeric_limits<int64_t>::max() - total) / height / 4) { return 0; }
+        total += width * height * 4;
+        if (width == 1 && height == 1) { break; }
+        width = std::max<int64_t>(1, width / 2);
+        height = std::max<int64_t>(1, height / 2);
+    }
+    return total;
+}
+
+void aiml_gl_cache_texture_destroy(void* tex) {
+    if (tex == nullptr) { return; }
+    auto* const texture = static_cast<AimlGLTexture*>(tex);
+    // Headless load creates a CPU-only object with id 0.
+    if (texture->id != 0) { glDeleteTextures(1, &texture->id); }
+    delete texture;
+}
 
 void* aiml_gl_load_texture(const char* path) {
     if (path == nullptr) { return nullptr; }

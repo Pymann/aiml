@@ -194,6 +194,7 @@ Opaque handle (`i8*`) to a live prefab instance.
 |--------|-----------|-------------|
 | `.set_text(child, text)` | `(string, string) -> void` | Set text of a label / button caption / text_input value |
 | `.set_texture(child, tex)` | `(string, gl_texture) -> void` | Set texture of a sprite or textured rect child |
+| `.set_texture_lease(child, lease)` | `(string, i64) -> i32` | Opt-in managed texture (spec/44_7). Holds an independent cache pin until replaced, cleared with token 0, or destroyed. |
 | `.set_color(child, color)` | `(string, i32) -> void` | Set color of a child (label text color, rect fill color) |
 | `.set_child_visible(child, v)` | `(string, i32) -> void` | Visibility of a child |
 | `.child_visible(child)` | `(string) -> i32` | The child's own visibility flag: `1` visible, `0` hidden (2026-11-29). An unknown name raises, as with every child method. |

@@ -59,6 +59,11 @@ extern "C" int32_t aiml_asset_has_texture(const char* stem) {
     return g_tex_cache.count(stem) != 0 ? 1 : 0;
 }
 
+extern "C" int32_t aiml_asset_texture_cache_count(void) {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return static_cast<int32_t>(g_tex_cache.size());
+}
+
 // SFX: full decode + cache.  One-shot playback via audio_sound.play().
 extern "C" void* aiml_asset_get_sfx(const char* stem) {
     if (stem == nullptr) { return nullptr; }

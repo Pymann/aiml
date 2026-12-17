@@ -47,6 +47,7 @@
 #include "ui_runtime.h"
 #include "gl_runtime.h"
 #include "asset_runtime.h"
+#include "asset_lease_runtime.h"
 #include "log_runtime.h"   // F1-Debug: Drag-Pick-Diagnose
 #include "string_runtime.h"
 
@@ -332,6 +333,7 @@ struct PrefabChild {
     float32_t font_size;
     uint32_t color;        /* RGBA packed i32 */
     GLuint texture;        /* 0 = no texture */
+    std::shared_ptr<void> managed_texture; /* opt-in owner pin */
     std::string text;      /* label text */
     std::string font_name; /* "" = scene font (spec/44_6: per-child font) */
     bool gutter = false;   /* line-number column for a multi-line field */
@@ -4604,7 +4606,25 @@ void aiml_prefab_set_texture(void* inst, const char* child_name, void* tex) {
     if (ch != nullptr && tex != nullptr) {
         const GLuint id = (static_cast<AimlGLTexture*>(tex))->id;
         ch->texture = id;
+        ch->managed_texture.reset();
     }
+}
+
+int32_t aiml_prefab_set_texture_lease(void* inst, const char* child_name, int64_t lease) {
+    PrefabChild* const ch = find_child(inst, child_name);
+    if (ch == nullptr) { return -1; }
+    if (lease == 0) {
+        ch->texture = 0;
+        ch->managed_texture.reset();
+        return 0;
+    }
+    auto pin = aiml_asset_lease_retain_texture(lease);
+    if (!pin) { return -1; }
+    const GLuint id = (static_cast<AimlGLTexture*>(pin.get()))->id;
+    if (id == 0) { return -1; }
+    ch->texture = id;
+    ch->managed_texture = std::move(pin);
+    return 0;
 }
 
 int32_t aiml_prefab_dropdown_index(void* inst, const char* child_name) {

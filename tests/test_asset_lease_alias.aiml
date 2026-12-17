@@ -1,0 +1,49 @@
+# SPEC?: 44_7_asset_registry
+# AssetRoots: tests/_asset_fixtures/basic/resources/textures
+# Expected exit code: 0
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [image_path, string, "tests/_asset_fixtures/basic/resources/textures/hammer.png"]
+      - if:
+          condition: { neq: [{ call: [gl.asset_register_path, "@generated:hammer", image_path] }, 0] }
+          then: [{ return: 1 }]
+      - if:
+          condition: { neq: [{ call: [gl.has_texture, "@generated:hammer"] }, 0] }
+          then: [{ return: 2 }]
+      - decl: [generated_lease, i64, { call: [gl.asset_acquire, "@generated:hammer"] }]
+      - decl: [bundled_lease, i64, { call: [gl.asset_acquire, "hammer"] }]
+      - if:
+          condition: { "||": [{ eq: [generated_lease, 0] }, { eq: [bundled_lease, 0] }] }
+          then: [{ return: 3 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_cache_entries] }, 1] }
+          then: [{ return: 4 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_release, generated_lease] }, 0] }
+          then: [{ return: 5 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_release, bundled_lease] }, 0] }
+          then: [{ return: 6 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_cache_close] }, 0] }
+          then: [{ return: 7 }]
+      - decl: [reloaded_lease, i64, { call: [gl.asset_acquire, "@generated:hammer"] }]
+      - if:
+          condition: { eq: [reloaded_lease, 0] }
+          then: [{ return: 8 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_unregister_path, "@generated:hammer"] }, 0] }
+          then: [{ return: 9 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_acquire, "@generated:hammer"] }, 0] }
+          then: [{ return: 10 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_release, reloaded_lease] }, 0] }
+          then: [{ return: 11 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_cache_close] }, 0] }
+          then: [{ return: 12 }]
+      - print: ["PASS runtime-generated asset aliases and reload"]
+      - return: 0

@@ -15,6 +15,7 @@
 #include "src/core/jit_symbol.h"
 #include "src/core/venv.h"
 #include "src/sys/asset_runtime.h"
+#include "src/sys/asset_lease_runtime.h"
 #include <array>
 #include <chrono>
 #include <iostream>
@@ -36,6 +37,7 @@
 #include "src/sys/tls_runtime.h"
 #include "src/sys/ws_runtime.h"
 #include "src/sys/db_runtime.h"
+#include "src/sys/db_tx_runtime.h"
 #include "src/sys/http_runtime.h"
 #include "src/sys/math_runtime.h"
 #include "src/sys/hash_runtime.h"
@@ -3036,6 +3038,17 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_backfill",     jitSymbolAddress(&aiml_db_index_backfill));
     // Asset Registry (spec/22)
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_texture",     jitSymbolAddress(&aiml_asset_get_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_texture_cache_count", jitSymbolAddress(&aiml_asset_texture_cache_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_register_path", jitSymbolAddress(&aiml_asset_lease_register_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_unregister_path", jitSymbolAddress(&aiml_asset_lease_unregister_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_acquire", jitSymbolAddress(&aiml_asset_lease_acquire));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_acquire_path", jitSymbolAddress(&aiml_asset_lease_acquire_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_bind", jitSymbolAddress(&aiml_asset_lease_bind));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_release", jitSymbolAddress(&aiml_asset_lease_release));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_evict", jitSymbolAddress(&aiml_asset_lease_evict));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_cache_bytes", jitSymbolAddress(&aiml_asset_lease_cache_bytes));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_cache_entries", jitSymbolAddress(&aiml_asset_lease_cache_entries));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_cache_close", jitSymbolAddress(&aiml_asset_lease_cache_close));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_sfx",         jitSymbolAddress(&aiml_asset_get_sfx));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_music",       jitSymbolAddress(&aiml_asset_get_music));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_read_data",       jitSymbolAddress(&aiml_asset_read_data));
@@ -3055,6 +3068,19 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_delete",          jitSymbolAddress(&aiml_db_vec_delete));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_keys_fill",        jitSymbolAddress(&aiml_db_kv_keys_fill));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_search",          jitSymbolAddress(&aiml_db_vec_search));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_search_checked",  jitSymbolAddress(&aiml_db_vec_search_checked));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_open", jitSymbolAddress(&aiml_db_tx_open));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_close", jitSymbolAddress(&aiml_db_tx_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_checkpoint", jitSymbolAddress(&aiml_db_tx_checkpoint));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_begin", jitSymbolAddress(&aiml_db_tx_begin));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_set", jitSymbolAddress(&aiml_db_tx_set));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_insert_if_absent", jitSymbolAddress(&aiml_db_tx_insert_if_absent));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_compare_exchange", jitSymbolAddress(&aiml_db_tx_compare_exchange));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_delete", jitSymbolAddress(&aiml_db_tx_delete));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_has", jitSymbolAddress(&aiml_db_tx_has));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_get", jitSymbolAddress(&aiml_db_tx_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_commit", jitSymbolAddress(&aiml_db_tx_commit));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_rollback", jitSymbolAddress(&aiml_db_tx_rollback));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_checkpoint",     jitSymbolAddress(&aiml_db_vec_checkpoint));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_len",             jitSymbolAddress(&aiml_db_vec_len));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_open",             jitSymbolAddress(&aiml_db_ts_open));
@@ -3578,6 +3604,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_height",                 jitSymbolAddress(&aiml_prefab_get_height));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_text",                   jitSymbolAddress(&aiml_prefab_set_text));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_texture",                jitSymbolAddress(&aiml_prefab_set_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_texture_lease",          jitSymbolAddress(&aiml_prefab_set_texture_lease));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_color",                  jitSymbolAddress(&aiml_prefab_set_color));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bg_color",               jitSymbolAddress(&aiml_prefab_set_bg_color));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_border_color",           jitSymbolAddress(&aiml_prefab_set_border_color));

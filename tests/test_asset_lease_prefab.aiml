@@ -1,0 +1,76 @@
+# SPEC?: 44_7_asset_registry
+# AssetRoots: tests/_asset_fixtures/basic/resources/textures
+# Expected exit code: 0
+- prefab:
+    name: CacheSprite
+    width: 32
+    height: 32
+    children:
+      - { name: artwork, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 32 }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [window_id, window_handle, { call: [engine.create_window, 128, 128, "Asset cache test"] }]
+      - if:
+          condition: { eq: [window_id, null] }
+          then: [{ return: 1 }]
+      - call: [ui.init]
+      - call: [engine.prefab_scene_init, 128, 128]
+      - decl: [sprite_one, prefab_instance, { call: [engine.instantiate, "CacheSprite"] }]
+      - decl: [sprite_two, prefab_instance, { call: [engine.instantiate, "CacheSprite"] }]
+      - decl: [asset_token, i64, { call: [gl.asset_acquire, "hammer"] }]
+      - if:
+          condition: { eq: [asset_token, 0] }
+          then: [{ return: 2 }]
+      - if:
+          condition: { neq: [{ call: [sprite_one.set_texture_lease, "artwork", asset_token] }, 0] }
+          then: [{ return: 3 }]
+      - if:
+          condition: { neq: [{ call: [sprite_two.set_texture_lease, "artwork", asset_token] }, 0] }
+          then: [{ return: 4 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_release, asset_token] }, 0] }
+          then: [{ return: 5 }]
+      - decl: [zero_token, i64, 0]
+      - if:
+          condition: { neq: [{ call: [gl.asset_evict, zero_token, zero_token] }, 0] }
+          then: [{ return: 6 }]
+      - if:
+          condition: { neq: [{ call: [sprite_one.set_texture_lease, "artwork", asset_token] }, -1] }
+          then: [{ return: 7 }]
+      - call: [engine.draw_scene]
+      - call: [engine.swap, window_id]
+      - if:
+          condition: { neq: [{ call: [sprite_one.set_texture_lease, "artwork", zero_token] }, 0] }
+          then: [{ return: 8 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_evict, zero_token, zero_token] }, 0] }
+          then: [{ return: 9 }]
+      - call: [engine.destroy, sprite_two]
+      - if:
+          condition: { neq: [{ call: [gl.asset_evict, zero_token, zero_token] }, 1] }
+          then: [{ return: 10 }]
+      - decl: [next_token, i64, { call: [gl.asset_acquire, "hammer"] }]
+      - if:
+          condition: { eq: [next_token, 0] }
+          then: [{ return: 11 }]
+      - if:
+          condition: { neq: [{ call: [sprite_one.set_texture_lease, "artwork", next_token] }, 0] }
+          then: [{ return: 12 }]
+      - call: [gl.asset_release, next_token]
+      - decl: [legacy_texture, gl_texture, { call: [gl.tex, "hammer"] }]
+      - call: [sprite_one.set_texture, "artwork", legacy_texture]
+      - if:
+          condition: { neq: [{ call: [gl.asset_evict, zero_token, zero_token] }, 1] }
+          then: [{ return: 13 }]
+      - call: [engine.draw_scene]
+      - call: [engine.swap, window_id]
+      - call: [engine.destroy, sprite_one]
+      - if:
+          condition: { neq: [{ call: [gl.asset_cache_close] }, 0] }
+          then: [{ return: 14 }]
+      - call: [engine.destroy_window, window_id]
+      - print: ["PASS managed prefab texture lifecycle and legacy texture setter"]
+      - return: 0

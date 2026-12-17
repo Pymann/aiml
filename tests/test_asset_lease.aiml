@@ -1,0 +1,47 @@
+# SPEC?: 44_7_asset_registry
+# AssetRoots: tests/_asset_fixtures/basic/resources/textures
+# Expected exit code: 0
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [lease_one, i64, { call: [gl.asset_acquire, "hammer"] }]
+      - decl: [lease_two, i64, { call: [gl.asset_acquire, "hammer"] }]
+      - if:
+          condition: { "||": [{ eq: [lease_one, 0] }, { eq: [lease_two, 0] }] }
+          then: [{ return: 1 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_cache_entries] }, 1] }
+          then: [{ return: 2 }]
+      - if:
+          condition: { "<=": [{ call: [gl.asset_cache_bytes] }, 0] }
+          then: [{ return: 3 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_release, lease_one] }, 0] }
+          then: [{ return: 4 }]
+      - decl: [byte_limit, i64, 0]
+      - decl: [idle_limit, i64, 0]
+      - if:
+          condition: { neq: [{ call: [gl.asset_evict, byte_limit, idle_limit] }, 0] }
+          then: [{ return: 5 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_release, lease_two] }, 0] }
+          then: [{ return: 6 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_evict, byte_limit, idle_limit] }, 1] }
+          then: [{ return: 7 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_cache_entries] }, 0] }
+          then: [{ return: 8 }]
+      - decl: [lease_new, i64, { call: [gl.asset_acquire, "hammer"] }]
+      - if:
+          condition: { "<=": [lease_new, lease_two] }
+          then: [{ return: 9 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_release, lease_new] }, 0] }
+          then: [{ return: 10 }]
+      - if:
+          condition: { neq: [{ call: [gl.asset_cache_close] }, 0] }
+          then: [{ return: 11 }]
+      - print: ["PASS managed texture lease and reload"]
+      - return: 0

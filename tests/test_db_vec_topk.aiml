@@ -1,0 +1,55 @@
+# SPEC?: 31_db_integration
+# Expected exit code: 0
+# Exact Top-K, deterministic equal scores, query size and k boundaries.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [vectors, VecStore, { call: [db.open_vec, "vec_topk_regression", 2] }]
+      - decl: [query_vector, list<f32>]
+      - call: [query_vector.push, 1.0]
+      - call: [query_vector.push, 0.0]
+      - call: [vectors.set, "z", query_vector]
+      - call: [vectors.set, "a", query_vector]
+      - decl: [other, list<f32>]
+      - call: [other.push, 0.0]
+      - call: [other.push, 1.0]
+      - call: [vectors.set, "m", other]
+      - decl: [one, list<ptr<VecResult>>, { call: [vectors.search, query_vector, 1] }]
+      - if:
+          condition: { neq: [one.len, 1] }
+          then: [{ return: 1 }]
+      - decl: [first, ref<VecResult>, { at: [one, 0] }]
+      - if:
+          condition: { neq: [first.id, "a"] }
+          then: [{ return: 2 }]
+      - decl: [all_results, list<ptr<VecResult>>, { call: [vectors.search, query_vector, 10] }]
+      - if:
+          condition: { neq: [all_results.len, 3] }
+          then: [{ return: 3 }]
+      - decl: [second, ref<VecResult>, { at: [all_results, 1] }]
+      - if:
+          condition: { neq: [second.id, "z"] }
+          then: [{ return: 4 }]
+      - decl: [short_query, list<f32>]
+      - call: [short_query.push, 1.0]
+      - decl: [bad, list<ptr<VecResult>>, { call: [vectors.search, short_query, 2] }]
+      - if:
+          condition: { neq: [bad.len, 0] }
+          then: [{ return: 5 }]
+      - decl: [zero, list<ptr<VecResult>>, { call: [vectors.search, query_vector, 0] }]
+      - if:
+          condition: { neq: [zero.len, 0] }
+          then: [{ return: 6 }]
+      - call: [vectors.delete, "a"]
+      - decl: [after_delete, list<ptr<VecResult>>, { call: [vectors.search, query_vector, 1] }]
+      - decl: [remaining, ref<VecResult>, { at: [after_delete, 0] }]
+      - if:
+          condition: { neq: [remaining.id, "z"] }
+          then: [{ return: 7 }]
+      - if:
+          condition: { neq: [vectors.len, 2] }
+          then: [{ return: 8 }]
+      - print: ["PASS VecStore exact top-k"]
+      - return: 0
+
