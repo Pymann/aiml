@@ -9,7 +9,7 @@ Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pym
 - [ ] Ensure secondary indexes reflect only committed values; atomic unique reservation or compare-and-set. Preserve existing WAL formats or provide a tested migration.
 - [ ] Recovery must be idempotent and tolerate a torn tail and interrupted checkpoint. Coordinate or reject concurrent process writers. Keep per-session ownership and handle lifetimes explicit.
 - [ ] Crash tests before/after each journal write, durable commit and application of the changes, plus simulated write/fsync failures and concurrent conflicting reservation.
-- [x] Public stubs return unsupported (-1); this is a guardrail, not an implementation of ACID. Regression test added; full compiler CI pending.
+- [x] Public stubs return unsupported (-1); this is a guardrail, not an implementation of ACID. Regression test passed locally with the PR-built compiler; full CI pending.
 - [ ] Enable the future transaction contract test under tests/_proposals after the behavior exists.
 
 ## P1: asset lifetime (spec/44_7)
@@ -18,17 +18,17 @@ Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pym
 - [ ] Track last access at actual use, not merely stem lookup; budget by bytes where known; run eviction on the context-owning render thread.
 - [ ] Exclude pinned/visible assets; safely release exactly once, including overwritten and aliased stems. Retain bundled lookup and dynamic manifest reload metadata.
 - [ ] Tests: two aliases of one texture, pinned asset across an eviction pass, unpin/reload, replacement with live handles, repeated zone transitions with plateau in CPU/GPU usage, headless and native/WASM target.
-- [x] Cache count provides an initial measurement/admission hook; it is not an eviction mechanism. Native count smoke tested; full compiler/target CI pending.
+- [x] Cache count provides an initial measurement/admission hook; it is not an eviction mechanism. Native count smoke and both AIML asset tests passed locally with the PR-built compiler; full target CI pending.
 
 ## P1 conditional: RAG search (spec/31)
 
-- [x] Exact top-K contract: correct ID/score order, deterministic ties, k bounds, malformed query lengths and non-finite values. Bound ranking scratch by k, not corpus size. Lock length access. Maintain the old four-argument ABI for callers that supply a valid query buffer. New compiler uses the checked entry point; old binaries do not carry a query length. Native runtime smoke tested; full compiler CI pending.
+- [x] Exact top-K contract: correct ID/score order, deterministic ties, k bounds, malformed query lengths and non-finite values. Bound ranking scratch by k, not corpus size. Lock length access. Maintain the old four-argument ABI for callers that supply a valid query buffer. New compiler uses the checked entry point; old binaries do not carry a query length. Native runtime smoke and AIML regression passed locally with the PR-built compiler; full CI pending.
 - [ ] Benchmark exact search with 1k/100k/1M vectors, varying dimensions and simultaneous clients. Record p50/p95/p99 latency, memory and recall.
 - [ ] If required, implement a persistent HNSW/ANN index with update/delete/rebuild, deterministic configuration and exact-search oracle. Keep permissions/scoping in application; never present approximate results as uniqueness proof.
 
 ## P1 conditional: tensor runtime (spec/50 and 51)
 
-- [x] Add an independent-worker regression for thread-local no-grad and backward state using non-shared tensor handles (`tests/test_tensor_parallel_inference.aiml`, compiler CI pending).
+- [x] Add an independent-worker regression for thread-local no-grad and backward state using non-shared tensor handles (`tests/test_tensor_parallel_inference.aiml`, local PR-built compiler test passed; full CI pending).
 - [ ] Verify shared-weight ownership contract, BLAS thread count and CPU throughput. Model weights stay immutable during an inference request.
 - [ ] Reproduce multi-head training with explicit gradient clearing and check finite outputs/gradients using existing gradient-check driver. GPU/ONNX/WASM work conditional on measured need.
 - [ ] Align stale descriptions of thread-local graphs and implemented AI functions with code.
@@ -44,3 +44,7 @@ Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pym
 ## Validation for the first implementation slice
 
 Run `bash tests/runtime_readiness_native/run.sh` for isolated C++17 ASan/UBSan tests of the real vector and asset registry source (the harnesses substitute only managed-string allocation and GL ownership, respectively). The vector test compares against an exact full-sort oracle and exercises concurrent reads/writes. Leak detection is disabled for process-lifetime registries. The active AIML tests exercise compiler/runtime integration and require the built compiler. The full compiler and target suites remain required before merging.
+
+### AIML compiler verification (2026-12-17)
+
+Used the CI-built Linux compiler package for PR #170 (merge revision 6918476, artifact 17126682234; ZIP and tarball SHA-256 verified). The initial AIML runs exposed spec/49 §23 short variable names. Renamed them and reran all five active tests successfully (exit 0): `test_db_transaction_unsupported`, `test_db_vec_topk`, `test_asset_registry_basic`, `test_asset_register`, `test_tensor_parallel_inference`. The future transaction fixture compiled to LLVM IR with `-o proposal.ll --emit-main` (exit 0); executing it still exits 1 because ACID is unsupported. The updated executable VecStore example in spec/31 returned `doc_42`, score 1. No standalone runtime/compiler change was needed for these syntax fixes. CI on the revised branch remains the full integration gate.

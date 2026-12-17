@@ -5,17 +5,18 @@
     name: main
     return: i32
     body:
-      - decl: [b, i32, { call: [db.begin] }]
-      - decl: [c, i32, { call: [db.commit] }]
-      - decl: [r, i32, { call: [db.rollback] }]
+      - decl: [begin_status, i32, { call: [db.begin] }]
+      - decl: [commit_status, i32, { call: [db.commit] }]
+      - decl: [rollback_status, i32, { call: [db.rollback] }]
       - if:
-          condition: { neq: [b, -1] }
+          condition: { neq: [begin_status, -1] }
           then: [{ return: 1 }]
       - if:
-          condition: { neq: [c, -1] }
+          condition: { neq: [commit_status, -1] }
           then: [{ return: 2 }]
       - if:
-          condition: { neq: [r, -1] }
+          condition: { neq: [rollback_status, -1] }
           then: [{ return: 3 }]
       - print: ["PASS transaction feature explicitly unsupported"]
       - return: 0
+

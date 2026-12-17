@@ -9,7 +9,7 @@
     body:
       - call: [tensor.no_grad_begin]
       - call: [ready_ch.send, 1]
-      - decl: [go, i32, { call: [go_ch.recv] }]
+      - decl: [start_signal, i32, { call: [go_ch.recv] }]
       - decl: [left, tensor, { call: [tensor.ones, 2, 2] }]
       - decl: [right, tensor, { call: [tensor.ones, 2, 2] }]
       - decl: [output, tensor, { call: [tensor.matmul, left, right] }]
@@ -26,7 +26,7 @@
       - decl: [ready_ch, chan<i32>]
       - decl: [go_ch, chan<i32>]
       - decl: [result_ch, chan<i32>]
-      - decl: [th, thread_handle, { spawn: [inference_worker, ready_ch, go_ch, result_ch] }]
+      - decl: [worker_thread, thread_handle, { spawn: [inference_worker, ready_ch, go_ch, result_ch] }]
       - decl: [ready, i32, { call: [ready_ch.recv] }]
       # Other thread is in no-grad mode while this thread builds a graph.
       - call: [tensor.begin_graph]
@@ -39,7 +39,7 @@
       - decl: [gradient_value, f32, { at: [gradient, 0] }]
       - call: [go_ch.send, 1]
       - decl: [worker_ok, i32, { call: [result_ch.recv] }]
-      - call: [th.join]
+      - call: [worker_thread.join]
       - if:
           condition: { neq: [worker_ok, 1] }
           then: [{ return: 1 }]
@@ -47,3 +47,4 @@
           condition: { "&&": [{ ">": [gradient_value, 1.99] }, { "<": [gradient_value, 2.01] }] }
           then: [{ print: ["PASS thread-local no-grad and backward"] }, { return: 0 }]
           else: [{ return: 2 }]
+

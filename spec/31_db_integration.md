@@ -352,26 +352,29 @@ Concrete use cases:
 - **Recommendation system**: Store item embeddings, suggest similar items.
 
 ```aiml
-# Store 128-dimensional embeddings:
-- decl: [knowledge, VecStore]
-- set:  [knowledge, { call: [db.open_vec, "knowledge_base", {dims: 128}] }]
+# Small executable example; use the actual encoder dimension in production.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [knowledge, VecStore, { call: [db.open_vec, "knowledge_base", 3] }]
+      - decl: [embed, list<f32>]
+      - call: [embed.push, 1.0]
+      - call: [embed.push, 0.0]
+      - call: [embed.push, 0.0]
+      - call: [knowledge.set, "doc_42", embed]
 
-# Insert an embedding (e.g. from an ML model):
-- decl: [embed, list<f32>]   # 128 floats
-# ... fill embedding ...
-- call: [knowledge.set, "doc_42", embed]
-
-# k-nearest-neighbor search (k=5 most similar):
-- decl: [query_vec, list<f32>]
-# ... fill query embedding ...
-- decl: [results, list<VecResult>]
-- set:  [results, { call: [knowledge.search, query_vec, 5] }]
-
-# VecResult contains: id (string), score (f32, similarity 0.0–1.0)
-- decl: [r, VecResult]
-- set:  [r, { at: [results, 0] }]
-- print: ["Most similar document: ${r.id}, Score: ${r.score}"]
+      # The query must use the same encoder and dimension as the stored vectors.
+      - decl: [results, list<ptr<VecResult>>, { call: [knowledge.search, embed, 5] }]
+      - if:
+          condition: { ">": [results.len, 0] }
+          then:
+            - decl: [best, ref<VecResult>, { at: [results, 0] }]
+            - print: ["Most similar document: ${best.id}, Score: ${best.score}"]
+      - return: 0
 ```
+
+VecResult contains an ID and a cosine similarity score (f32, nominally -1 to 1).
 
 The current runtime implements exact cosine top-K search over the flat in-memory
 embedding array, with persistent WAL support. Every search examines up to N vectors
