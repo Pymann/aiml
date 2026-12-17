@@ -648,6 +648,42 @@ to compiler/runtime store calls with complete guards and the AIML tests
 exercise it. The domain is a scoped, native reference implementation rather
 than full ACID for legacy AionDB.
 
+#### 5.1.2a Atomic checkpoint of the opt-in domain
+
+The journal-managed domain may checkpoint its entire committed KV state.
+A stable separate lock file `.aiondb_transactions.lock` is held for the life
+of the Journal, in addition to the current WAL inode lock; this prevents a
+new writer from racing an atomic WAL replacement. The checkpoint writes a
+new file in the same directory using an exclusive temporary name, starts
+it with a versioned, checksummed base-ID record (`AIMLTXCP` magic, version,
+u64 first decision ID, CRC32), and streams a sequence of ordinary journal
+frames representing the complete current state. Each frame obeys the
+existing 16 MiB/operation-count limits. IDs start at the prior next ID
+and remain contiguous; checkpoint advances the revision and invalidates
+old write sessions. Only SET operations are needed in the snapshot. An
+empty snapshot still records the prior next ID.
+
+After all frames are written, fsync the temporary file, lock its inode,
+atomically rename it over the original WAL, and fsync the directory.
+Before rename failure leaves the old journal intact; after rename uncertainty
+must poison the writer and require reopening. Never truncate the active
+journal in place. Both old and new WAL represent the same committed data,
+even in the rename/fsync crash window. Recovery validates the base record,
+reconstructs from empty state, then applies subsequent ordinary appended
+frames. Legacy uncheckpointed v1 files without base record remain readable.
+A complete corrupt base record is fatal; a torn base is fatal because a
+checkpoint file is published only after it has been synced. Temporary
+files left by interrupted checkpoints are not authoritative and are cleaned
+by the next exclusive owner. Reopen after a checkpoint must preserve
+all current data, deletes and monotonic next IDs. A checkpoint does not
+make any claim about unchanged legacy WAL formats or secondary indexes.
+
+The native tests must cover repeated checkpoints, an empty checkpoint,
+multi-frame state, stale sessions, failure before rename (original remains),
+failure after rename (indeterminate outcome; reopen), and exclusive writer
+ownership. Expose a checkpoint operation through the explicit domain token
+only, not legacy `db.checkpoint`.
+
 #### 5.1.3 AIML opt-in text KV gateway (first public API)
 
 Within the dedicated journal-managed domain (§5.1.2), expose the following
