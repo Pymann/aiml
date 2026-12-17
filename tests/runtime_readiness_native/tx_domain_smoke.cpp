@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <filesystem>
 #include <iostream>
+#include <new>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -15,6 +16,14 @@ using namespace aiml::db_tx;
 
 static int write_fault = 0;
 static bool sync_fault = false;
+static thread_local int allocation_budget = -1;
+static bool forbid_alloc_after_sync = false;
+extern "C" void* __real__Znwm(size_t);
+extern "C" void* __wrap__Znwm(size_t bytes) {
+    if (allocation_budget == 0) { throw std::bad_alloc(); }
+    if (allocation_budget > 0) { --allocation_budget; }
+    return __real__Znwm(bytes);
+}
 extern "C" ssize_t __real_write(int, const void*, size_t);
 extern "C" int __real_fsync(int);
 extern "C" ssize_t __wrap_write(int fd, const void* src, size_t count) {
@@ -27,7 +36,9 @@ extern "C" ssize_t __wrap_write(int fd, const void* src, size_t count) {
 }
 extern "C" int __wrap_fsync(int fd) {
     if (sync_fault) { errno = EIO; return -1; }
-    return __real_fsync(fd);
+    const int result = __real_fsync(fd);
+    if (result == 0 && forbid_alloc_after_sync) { allocation_budget = 0; }
+    return result;
 }
 
 static const std::vector<uint8_t> ore{3, 0, 0, 0};
@@ -189,6 +200,33 @@ int main(int argc, char** argv) {
         assert(journal.append({2, {{Mutation::set, "inventory", "", ore}}}) == AppendResult::committed);
     }
     assert(!Domain::open(invalid.string()));
+
+    // A one-key commit must not clone the full corpus or allocate after fsync.
+    const auto large = base / "large";
+    fs::create_directories(large);
+    auto large_domain = Domain::open(large.string());
+    auto populate = large_domain->begin();
+    for (int i = 0; i < 4096; ++i) {
+        assert(populate->set("npc", std::to_string(i), {42}) == Status::ok);
+    }
+    assert(populate->commit() == Status::ok);
+    auto sparse = large_domain->begin();
+    assert(sparse->set("npc", "103", {7}) == Status::ok);
+    assert(sparse->erase("npc", "102") == Status::ok);
+    assert(sparse->set("npc", "new", {1}) == Status::ok);
+    allocation_budget = 128;
+    forbid_alloc_after_sync = true;
+    const auto sparse_result = sparse->commit();
+    forbid_alloc_after_sync = false;
+    allocation_budget = -1;
+    assert(sparse_result == Status::ok);
+    std::vector<uint8_t> sparse_value;
+    assert(large_domain->get("npc", "103", sparse_value) == Status::ok && sparse_value[0] == 7);
+    assert(large_domain->get("npc", "102", sparse_value) == Status::missing);
+    assert(large_domain->get("npc", "999", sparse_value) == Status::ok && sparse_value[0] == 42);
+    large_domain.reset();
+    large_domain = Domain::open(large.string());
+    assert(large_domain->get("npc", "new", sparse_value) == Status::ok && sparse_value[0] == 1);
 
     std::cout << "PASS journal-managed KV domain: isolation, conflict, rollback, durability, fail-closed recovery\n";
 }
