@@ -422,3 +422,12 @@ valid PNG/WAV files for the scanner and loader paths).
 `tests/test_asset_registry_*.aiml` (4 positive) and
 `tests/test_asset_neg_*.aiml` (6 negative) cover all guarantees
 specified here.
+
+
+### Managed texture lease: prefab integration (opt-in)
+
+`prefab_instance.set_texture_lease(child: string, lease: i64) -> i32` installs a managed texture in an existing child slot. The call returns 0 on success and -1 for a null instance, invalid/expired lease, wrong render context or a texture without a GPU ID. A successful call takes an independent owner pin, so the caller may release its own lease immediately. Multiple children or instances using one texture hold independent pins; eviction and cache close must respect all pins. Token 0 explicitly clears the child texture and releases its managed pin. Replacing with another managed texture first acquires the new pin; failure leaves the old slot untouched. The old `set_texture(child, gl_texture)` behaves exactly as before and releases any previous managed pin only when a non-null texture replaces it. Unknown child names retain existing diagnostics.
+
+A prefab child owns its pin via RAII. Destroying the child/instance (including the existing deferred nested destruction) releases its pin exactly once. Ownership copies/moves cannot cause double release. Internal pins never escape as bare AIML texture handles. Their destruction changes only CPU counters and is safe without a current GL context; actual texture deletion remains on the cache owner thread/context. Rendering while pinned cannot race eviction. Retaining/releasing an internal pin updates last touch. External lease operations retain their existing context restrictions. All existing raw prefab, material, texture and registry API paths remain unchanged and non-evicting.
+
+Regression: test retention after external release, cache close rejection while retained, pin copies and release on a different thread, LRU after release, and actual AIML prefab attach, invalid replacement, clear, destroy and reload in a real GL context. Test existing `set_texture` compatibility. GPU driver memory is not inferred solely from estimated byte counters.

@@ -90,3 +90,7 @@ Self-hit recall is not a general ANN quality measure; exact full-sort oracle is 
 - [ ] All existing public APIs and file formats remain compatible; in particular legacy transaction stubs keep return 0. Run unchanged old corpus plus new acceptance tests, AOT and WASM gates on the exact candidate. Verify downstream production consumers against that candidate before tag. No automatic migration or global eviction.
 - [ ] Verify freshly built compiler executes all newly added AIML fixtures. Native sanitizer tests are supplementary, not a substitute.
 - [ ] Remaining legacy typed/index transaction integration, GPU owners, tensor throughput and reusable MCP remain open, not claimed complete.
+
+## Current scope (owner clarification)
+
+The required remaining work for this PR is the asset engine and opt-in asset cache, preserving existing APIs. Existing tensor functionality is accepted; no additional tensor validation or reusable MCP implementation is a release prerequisite. Earlier transaction and vector changes already on the branch remain subject to normal regression checks; legacy typed/index migration is not a requirement for this asset work. Unrelated optional items above are deferred, not merge blockers. Prefer additive asset functions, with explicit managed ownership rather than changing behavior of the legacy raw texture API.
