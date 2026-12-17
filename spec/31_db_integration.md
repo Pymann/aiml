@@ -600,9 +600,15 @@ over this gateway later. No borrowed pointers into committed or staged maps.
   before the committed state is swapped and revision advanced. Failure
   before any write is rejected; indeterminate I/O poisons the domain and
   blocks reads and writes until reopening and replaying, never reports a
-  successful rollback. No partial state is published. The initial candidate
-  uses a full copy for a correctness-first reference; measure and replace
-  with a bounded overlay/structural sharing before large MMO datasets.
+  successful rollback. No partial state is published. The publication preparation must scale with the transaction's staged keys, not
+  with the full set of committed values. Preallocate replacement map nodes, and
+  prepare a deterministic mutation list before flushing the decision. Publish
+  by erasing old nodes and transferring prepared nodes into the same-allocator
+  committed map under the domain lock. No heap allocation is permitted after
+  a successful journal fsync. A regression with thousands of unrelated keys
+  must prove that a one-key commit avoids a full-store clone, including when
+  large allocations are refused. Crash after fsync but before publication is
+  recovered from the journal.
 - The domain checks operation count and payload limits before committing;
   oversized/invalid staging is rejected without modifying staged state.
   Recover the journal using sequential IDs and domain schema validation;
