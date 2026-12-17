@@ -5,6 +5,13 @@
 #include <string>
 #include <thread>
 #include <unordered_set>
+#include "src/core/asset_scanner.h"
+
+// Scanner fixture: the real bundled scanner is separately tested by AIML.
+AIML::AssetScanner& AIML::AssetScanner::instance() { static AssetScanner scanner; return scanner; }
+const char* AIML::AssetScanner::lookup_abs_path(AssetKind kind, const std::string& stem) const {
+    return kind == AssetKind::Texture && stem == "bundled" ? "generated/a.png" : nullptr;
+}
 
 struct Texture { std::string path; };
 static uint64_t context_key=77;
@@ -86,5 +93,38 @@ int main() {
     assert(headless>c2 && aiml_asset_lease_bind(headless,0)==-1);
     assert(aiml_asset_lease_release(headless)==0 && aiml_asset_lease_cache_close()==0);
     assert(live.empty() && loads==destroys);
+    // Runtime-generated file mappings survive eviction and cache close.
+    context_key=77;
+    assert(aiml_asset_lease_register_path(nullptr, "generated/a.png")==-1);
+    assert(aiml_asset_lease_register_path("invalid", "")==-1);
+    assert(aiml_asset_lease_register_path("art", "generated/a.png")==0);
+    assert(aiml_asset_lease_register_path("alias", "./generated/a.png")==0);
+    auto mapped=aiml_asset_lease_acquire("art");
+    auto mapped_alias=aiml_asset_lease_acquire("alias");
+    auto bundled=aiml_asset_lease_acquire("bundled");
+    assert(mapped>0 && mapped_alias>mapped && bundled>mapped_alias);
+    assert(aiml_asset_lease_cache_entries()==1);
+    auto old_pin=aiml_asset_lease_retain_texture(mapped);
+    assert(old_pin);
+    assert(aiml_asset_lease_register_path("art", "generated/b.png")==0);
+    auto successor=aiml_asset_lease_acquire("art");
+    assert(successor>bundled && aiml_asset_lease_cache_entries()==2);
+    auto new_pin=aiml_asset_lease_retain_texture(successor);
+    assert(new_pin && old_pin.get()!=new_pin.get());
+    assert(aiml_asset_lease_unregister_path("alias")==0);
+    assert(aiml_asset_lease_acquire("alias")==0);
+    assert(aiml_asset_lease_unregister_path("alias")==-1);
+    assert(aiml_asset_lease_release(mapped)==0);
+    assert(aiml_asset_lease_release(mapped_alias)==0);
+    assert(aiml_asset_lease_release(bundled)==0);
+    assert(aiml_asset_lease_release(successor)==0);
+    new_pin.reset();
+    assert(aiml_asset_lease_evict(0,0)==1 && live.count(old_pin.get())==1);
+    old_pin.reset();
+    assert(aiml_asset_lease_cache_close()==0);
+    auto restored=aiml_asset_lease_acquire("art");
+    assert(restored>successor && aiml_asset_lease_release(restored)==0);
+    assert(aiml_asset_lease_unregister_path("art")==0);
+    assert(aiml_asset_lease_cache_close()==0 && live.empty() && loads==destroys);
     std::cout << "PASS managed texture leases: aliases, context, LRU, reload, bounded zones\n";
 }
