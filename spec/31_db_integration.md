@@ -566,6 +566,63 @@ successful public transaction is promised until these integration requirements,
 schema checks, cross-process exclusion, and crash tests are satisfied. Existing
 `db.begin/commit/rollback` remain unsupported (-1). No new AIML syntax is added.
 
+#### 5.1.2 Opt-in journal-managed KV domain (native first slice)
+
+A transaction domain is an existing, dedicated directory with one Journal
+owner. Its journal is authoritative; committed state is reconstructed from
+decisions instead of modifying legacy per-store WALs. This avoids replaying
+old decisions over newer non-transactional writes. No existing `.kvwal` is
+migrated or silently enrolled. Integration of legacy WALs, typed models,
+secondary indexes and the public AIML transaction names is a separate step.
+The native domain exposes only copy-in/copy-out byte values and is never
+passed as a legacy `Kv` handle. Schema-checked typed values can be layered
+over this gateway later. No borrowed pointers into committed or staged maps.
+
+- Store ID and key are nonempty strings without NUL. Values are byte vectors,
+  including an empty value, distinguished from a missing key. Store IDs are
+  opaque identifiers, never file paths. SET and ERASE are the only mutations.
+- A session starts with the current committed revision. It reads its own
+  staged mutations (including deletes); all other readers see committed state.
+  A second session may stage concurrently. Before reading committed state or
+  committing, a session verifies its revision is still current; a changed
+  revision marks the session conflicted. A conflicting session must abort
+  and start again. Coarse domain-wide conflict detection is intentionally
+  conservative and gives serializable successful transactions without
+  copying the whole domain at begin.
+- Pending writes coalesce by (store, key); the last operation wins. A
+  validated commit atomically publishes all mutations across store IDs,
+  in increasing journal decision ID order. Read-only transactions validate
+  the revision but do not append a decision. Rollback forgets staged
+  mutations; no journal write. Sessions are single-owner (no concurrent use
+  of the same session); separate sessions/readers may run concurrently.
+- The coordinator prepares an allocation-complete candidate state before
+  appending to the journal. Under its mutex, append must succeed durably
+  before the committed state is swapped and revision advanced. Failure
+  before any write is rejected; indeterminate I/O poisons the domain and
+  blocks reads and writes until reopening and replaying, never reports a
+  successful rollback. No partial state is published. The initial candidate
+  uses a full copy for a correctness-first reference; measure and replace
+  with a bounded overlay/structural sharing before large MMO datasets.
+- The domain checks operation count and payload limits before committing;
+  oversized/invalid staging is rejected without modifying staged state.
+  Recover the journal using sequential IDs and domain schema validation;
+  never serve a prefix of a corrupt journal. Retain the journal until a
+  durable snapshot/watermark scheme is available. Single-process exclusive
+  journal ownership is mandatory.
+
+Acceptance: independent readers cannot see uncommitted changes; one commit
+across inventory and rewards survives reopening; rollback and stale
+conflicts do not alter durable data; same-key SET/ERASE/SET is deterministic;
+empty and missing values differ; read-only transactions do not grow the log;
+invalid or oversized writes are rejected; simulated partial write and
+fsync error poison the domain, and replay determines their outcomes. Test
+real concurrent reservation attempts (at most one succeeds with an
+unchanged revision) and restart after process exit. The public AIML
+`db.begin/commit/rollback` remain unsupported until the gateway is connected
+to compiler/runtime store calls with complete guards and the AIML tests
+exercise it. The domain is a scoped, native reference implementation rather
+than full ACID for legacy AionDB.
+
 ### 5.2 Frame Transaction (for Games)
 
 In game mode, `db.begin_frame` groups all changes of a frame under a
