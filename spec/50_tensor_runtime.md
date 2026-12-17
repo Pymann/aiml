@@ -524,7 +524,7 @@ The hash intentionally ignores autograd metadata such as `requires_grad`, gradie
 - Backend: OpenBLAS for matmul, pure C for everything else
 - Most tensor ops return new tensors (immutable-style); `reshape` shares data, `slice` and `transpose` copy
 - Exception: `fma_inplace`, `fma_sq_inplace`, `fma_abs_inplace` mutate the target tensor in-place (zero allocation)
-- Autograd compute graph is global singleton, reset on `begin_graph`
+- Autograd graph, no-grad flag, tensor registry and MHA scratch storage are thread-local; reset the current thread's graph with `begin_graph`. Cross-thread tensor ownership and concurrently shared model weights require a separately verified contract.
 - No GPU support (CPU only, suitable for small models)
 - Max 8 dimensions per tensor
 

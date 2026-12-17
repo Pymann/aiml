@@ -1,0 +1,21 @@
+# SPEC?: 31_db_integration
+# Expected exit code: 0
+# Until ACID is implemented the former stubs must not report success.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [b, i32, { call: [db.begin] }]
+      - decl: [c, i32, { call: [db.commit] }]
+      - decl: [r, i32, { call: [db.rollback] }]
+      - if:
+          condition: { neq: [b, -1] }
+          then: [{ return: 1 }]
+      - if:
+          condition: { neq: [c, -1] }
+          then: [{ return: 2 }]
+      - if:
+          condition: { neq: [r, -1] }
+          then: [{ return: 3 }]
+      - print: ["PASS transaction feature explicitly unsupported"]
+      - return: 0

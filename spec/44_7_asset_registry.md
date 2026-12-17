@@ -185,6 +185,19 @@ of a stem loads and caches; every further call returns the same pointer.
 Consequence: identical `gl.tex("hammer")` calls throughout the code share
 exactly one GPU texture.
 
+### Cache observability and planned eviction
+
+`gl.texture_cache_count() -> i32` returns the number of registered texture stems
+(static and dynamic) under the registry mutex. It counts keys, not unique GPU
+objects or bytes, and never loads or frees an asset. Clients can use this as a
+conservative admission signal before requesting another new texture.
+
+The following eviction requirements remain open. Raw texture handles can be held by
+prefabs, materials and application code. A time-to-live alone cannot prove that a
+handle is unused. Introduce a verified ownership/pinning contract before deleting
+cache-owned textures; perform GPU destruction on the owning render context. Retain
+reload metadata or manifest identity, and test replacement, live handles and aliases.
+
 ### TODO: access timestamps and cache eviction
 
 - [ ] Give runtime asset symbols/cache entries a monotonic

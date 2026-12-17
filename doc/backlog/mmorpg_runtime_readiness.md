@@ -1,0 +1,40 @@
+# MMO runtime readiness backlog
+
+Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pymann/the_unknown/blob/main/doc/agentic_mmorpg_aiml_readiness.md). Gameplay, lore, asset metadata, provider quotas and crafting rules remain in the application. This is a staged implementation plan. Do not treat the roadmap as a report that all features are implemented.
+
+## P0: durable multi-store transactions (spec/31)
+
+- [ ] Define a durable commit journal with versioned records, operation ID, bounds, checksums and commit marker. Do not expose a successful commit until its decision is flushed; verify crash recovery and directory/file durability on supported platforms.
+- [ ] Stage writes for multiple KV keys/stores, provide read-your-writes, and isolate other sessions. Define supported types, nested transactions and errors. Reject unhandled mutation APIs instead of silently bypassing the transaction.
+- [ ] Ensure secondary indexes reflect only committed values; atomic unique reservation or compare-and-set. Preserve existing WAL formats or provide a tested migration.
+- [ ] Recovery must be idempotent and tolerate a torn tail and interrupted checkpoint. Coordinate or reject concurrent process writers. Keep per-session ownership and handle lifetimes explicit.
+- [ ] Crash tests before/after each journal write, durable commit and application of the changes, plus simulated write/fsync failures and concurrent conflicting reservation.
+- [ ] Enable the future transaction contract test under tests/_proposals after the behavior exists. Until then the public stubs must return unsupported (-1); this is a guardrail, not an implementation of ACID.
+
+## P1: asset lifetime (spec/44_7)
+
+- [ ] Inventory every texture owner and alias (render handles, material/prefab caches, runtime registrations, attachments), introduce explicit pins/leases or verified reference ownership. No raw-pointer eviction.
+- [ ] Track last access at actual use, not merely stem lookup; budget by bytes where known; run eviction on the context-owning render thread.
+- [ ] Exclude pinned/visible assets; safely release exactly once, including overwritten and aliased stems. Retain bundled lookup and dynamic manifest reload metadata.
+- [ ] Tests: two aliases of one texture, pinned asset across an eviction pass, unpin/reload, replacement with live handles, repeated zone transitions with plateau in CPU/GPU usage, headless and native/WASM target.
+- [ ] Cache count provides an initial measurement/admission hook; it is not an eviction mechanism.
+
+## P1 conditional: RAG search (spec/31)
+
+- [ ] Exact top-K contract: correct ID/score order, deterministic ties, k bounds, malformed query lengths and non-finite values. Bound ranking scratch by k, not corpus size. Lock length access. Maintain ABI compatibility with old compiled callers via the original search entry point.
+- [ ] Benchmark exact search with 1k/100k/1M vectors, varying dimensions and simultaneous clients. Record p50/p95/p99 latency, memory and recall.
+- [ ] If required, implement a persistent HNSW/ANN index with update/delete/rebuild, deterministic configuration and exact-search oracle. Keep permissions/scoping in application; never present approximate results as uniqueness proof.
+
+## P1 conditional: tensor runtime (spec/50 and 51)
+
+- [ ] Add independent native inference worker tests, non-shared handles, shared-weight ownership contract, BLAS thread count and CPU throughput. Model weights stay immutable during an inference request.
+- [ ] Reproduce multi-head training with explicit gradient clearing and check finite outputs/gradients using existing gradient-check driver. GPU/ONNX/WASM work conditional on measured need.
+- [ ] Align stale descriptions of thread-local graphs and implemented AI functions with code.
+
+## P2: optional language and transport work
+
+- [ ] Function Cascades (spec/57): pool types in signatures, type-transforming carriers and cross-nesting context, tested per real caller.
+- [ ] Channels (spec/27): timeout/nonblocking receive and shutdown only if sentinel protocol is insufficient.
+- [ ] AionDB composite/range indexes and joins (spec/45/31): benchmark before implementing.
+- [ ] Reusable HTTP JSON-RPC/MCP adapter with session initialization, supported SSE responses, correlation IDs, limits and disconnect/error tests. Do not embed PixelLab-specific business rules in AIML.
+- [ ] Asset-use tree-shake and dependency hooks (spec/74), service declarations (spec/66), and additional schema shapes only when needed.

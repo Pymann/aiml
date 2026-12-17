@@ -373,9 +373,19 @@ Concrete use cases:
 - print: ["Most similar document: ${r.id}, Score: ${r.score}"]
 ```
 
-Internally `VecStore` uses **HNSW** (Hierarchical Navigable Small World) —
-a graph-based algorithm for approximate nearest-neighbor search.
-It is faster than brute-force (O(log N) vs O(N)) and scales to millions of vectors.
+The current runtime implements exact cosine top-K search over the flat in-memory
+embedding array, with persistent WAL support. Every search examines up to N vectors
+of dimension d, under the store mutex. The bounded top-K selector uses O(k)
+auxiliary score storage and O(N log k) worst-case ranking work in addition to
+O(N × d) similarity work (k is clamped to N). Results are ordered by decreasing
+score, then increasing ID in case of equal scores. A query with a mismatched
+dimension, non-finite query components, or k <= 0 returns an empty list.
+Non-finite computed scores are excluded; zero norms retain the existing zero-score
+convention. The length read uses the store mutex too.
+
+HNSW is a possible future ANN index, not part of this implementation. Add it only
+after recall, latency, memory, update/delete and reopen benchmarks demonstrate a
+benefit over exact search. See the [MMO runtime backlog](../doc/backlog/mmorpg_runtime_readiness.md).
 
 ### 3.6 Operations — the collection vocabulary (spec/71)
 
@@ -485,7 +495,13 @@ For queries across multiple stores (ECS archetype intersection), use
 
 ## 5. Transactions
 
-AionDB offers two transaction modes:
+**Status: planned.** The current compiler accepts the zero-argument transaction
+names but does not implement transactional behavior. They must return a nonzero
+unsupported status (-1), never successful status 0. Check the return value before
+performing writes; a call alone does not protect subsequent mutations. The examples
+below describe the target API and are not an available atomicity guarantee.
+
+AionDB's target design offers two transaction modes:
 
 ### 5.1 Standard Transaction (ACID)
 
@@ -502,13 +518,19 @@ AionDB offers two transaction modes:
 # - call: [db.rollback]
 ```
 
-Until `db.commit` is called, changes are **only visible to the current session**.
-Other threads/agents see the old data.
+Target semantics: until `db.commit` succeeds, changes are visible only to the
+transaction's session. Other threads see the previously committed state. Success
+means one recoverable commit decision includes all affected keys, stores and index
+updates; commit must not acknowledge before that decision is durable. Rollback
+must restore both values and secondary indexes. A failed operation must not leave
+part of a transaction published. Nested transactions, cross-process access and
+unsupported store types must be explicitly rejected until implemented.
 
 ### 5.2 Frame Transaction (for Games)
 
 In game mode, `db.begin_frame` groups all changes of a frame under a
-single timestamp. This is more efficient than many individual commits:
+single timestamp in the proposed design. A shared timestamp by itself does not
+establish ACID durability or isolation. This is more efficient than many individual commits:
 
 ```aiml
 - call: [db.begin_frame, { call: [time.now] }]   # Starts frame N
