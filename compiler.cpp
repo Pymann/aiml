@@ -3036,6 +3036,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_index_backfill",     jitSymbolAddress(&aiml_db_index_backfill));
     // Asset Registry (spec/22)
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_texture",     jitSymbolAddress(&aiml_asset_get_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_texture_cache_count", jitSymbolAddress(&aiml_asset_texture_cache_count));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_sfx",         jitSymbolAddress(&aiml_asset_get_sfx));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_music",       jitSymbolAddress(&aiml_asset_get_music));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_read_data",       jitSymbolAddress(&aiml_asset_read_data));
@@ -3055,6 +3056,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_delete",          jitSymbolAddress(&aiml_db_vec_delete));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_keys_fill",        jitSymbolAddress(&aiml_db_kv_keys_fill));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_search",          jitSymbolAddress(&aiml_db_vec_search));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_search_checked",  jitSymbolAddress(&aiml_db_vec_search_checked));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_checkpoint",     jitSymbolAddress(&aiml_db_vec_checkpoint));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_len",             jitSymbolAddress(&aiml_db_vec_len));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_ts_open",             jitSymbolAddress(&aiml_db_ts_open));

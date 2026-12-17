@@ -3244,33 +3244,54 @@ static float32_t cosine_sim_prenorm(const float32_t* a, float32_t norm_a,
 }
 }  // namespace
 
-extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t k, void* result_list) {
+// Checked entry point used by newly compiled programs. Keep the old ABI below for
+// binaries already compiled against the four-argument entry point.
+extern "C" void aiml_db_vec_search_checked(void* vs_ptr, const float32_t* query,
+                                            int32_t query_dims, int32_t k, void* result_list) {
     if (vs_ptr == nullptr || query == nullptr || result_list == nullptr) { return; }
-    AimlVecStore* const vs   = static_cast<AimlVecStore*>(vs_ptr);
-    AimlListRaw*  const list = static_cast<AimlListRaw*>(result_list);
+    AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
+    AimlListRaw* const list = static_cast<AimlListRaw*>(result_list);
 
     std::lock_guard<std::mutex> lock(vs->mtx);
-
     const int32_t n = static_cast<int32_t>(vs->ids.size());
-    if (n == 0 || k <= 0) { return; }
+    if (n == 0 || k <= 0 || query_dims != vs->dims) { return; }
 
-    // Compute query norm once
     float32_t qnorm = 0.0F;
-    for (int32_t d = 0; d < vs->dims; d++) { qnorm += query[d] * query[d]; }
+    for (int32_t d = 0; d < vs->dims; d++) {
+        if (!std::isfinite(query[d])) { return; }
+        qnorm += query[d] * query[d];
+    }
     qnorm = sqrtf(qnorm);
+    if (!std::isfinite(qnorm)) { return; }
 
-    std::vector<std::pair<float, int32_t>> scores(n);
+    using Scored = std::pair<float, int32_t>;
+    // "Better" orders descending by score, ascending by ID. With this
+    // comparator the heap root is the worst retained candidate.
+    const auto better = [vs](const Scored& a, const Scored& b) {
+        if (a.first != b.first) { return a.first > b.first; }
+        return vs->ids[a.second] < vs->ids[b.second];
+    };
+    const int32_t limit = std::min(k, n);
+    std::vector<Scored> scores;
+    scores.reserve(static_cast<size_t>(limit));
     for (int32_t i = 0; i < n; i++) {
         const float32_t* const emb = &vs->embeddings.data()[static_cast<size_t>(i) * vs->dims];
-        scores[i] = { cosine_sim_prenorm(query, qnorm, emb, vs->norms[i], vs->dims), i };
+        const float32_t score = cosine_sim_prenorm(query, qnorm, emb, vs->norms[i], vs->dims);
+        if (!std::isfinite(score)) { continue; }
+        const Scored candidate{score, i};
+        if (scores.size() < static_cast<size_t>(limit)) {
+            scores.push_back(candidate);
+            std::push_heap(scores.begin(), scores.end(), better);
+        } else if (better(candidate, scores.front())) {
+            std::pop_heap(scores.begin(), scores.end(), better);
+            scores.back() = candidate;
+            std::push_heap(scores.begin(), scores.end(), better);
+        }
     }
 
-    const int32_t actual_k = k < n ? k : n;
-    std::partial_sort(scores.begin(), scores.begin() + actual_k, scores.end(),
-        [](const std::pair<float,int32_t>& a, const std::pair<float,int32_t>& b) {
-            return a.first > b.first;
-        });
-
+    std::sort_heap(scores.begin(), scores.end(), better);
+    const int32_t actual_k = static_cast<int32_t>(scores.size());
+    if (actual_k == 0) { return; }
     if (list->data == nullptr || list->capacity < actual_k) {
         aiml::rt::mem_release(list->data);
         list->data     = static_cast<void**>(aiml::rt::mem_alloc(static_cast<size_t>(actual_k) * sizeof(void*)));
@@ -3278,10 +3299,7 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t
     }
     for (int32_t i = 0; i < actual_k; i++) {
         AimlVecResult* const r = static_cast<AimlVecResult*>(aiml::rt::mem_alloc(sizeof(AimlVecResult)));
-        // strdup instead of c_str() — result must not dangle if the VecStore reallocs
-        // spec/61 §4.1: a managed string — the result model's drop releases it, and a
-        // program that keeps the id shares it (strdup leaked and could not be shared).
-        r->id    = aiml_str_dup(vs->ids[scores[i].second].c_str());
+        r->id = aiml_str_dup(vs->ids[scores[i].second].c_str());
         r->score = scores[i].first;
         aiml::rt::mem_fill(r->_pad.data(), 0, 4);
         list->data[i] = r;
@@ -3289,9 +3307,18 @@ extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t
     list->size = actual_k;
 }
 
+extern "C" void aiml_db_vec_search(void* vs_ptr, const float32_t* query, int32_t k, void* result_list) {
+    if (vs_ptr == nullptr) { return; }
+    const AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
+    // Legacy callers do not pass a length, and retain the original buffer contract.
+    aiml_db_vec_search_checked(vs_ptr, query, vs->dims, k, result_list);
+}
+
 extern "C" int32_t aiml_db_vec_len(void* vs_ptr) {
     if (vs_ptr == nullptr) { return 0; }
-    return static_cast<int32_t>(static_cast<AimlVecStore*>(vs_ptr)->ids.size());
+    AimlVecStore* const vs = static_cast<AimlVecStore*>(vs_ptr);
+    std::lock_guard<std::mutex> lock(vs->mtx);
+    return static_cast<int32_t>(vs->ids.size());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

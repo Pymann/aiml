@@ -6808,9 +6808,9 @@ void registerBuiltins(CompilerContext& ctx) {
                 {nameVal, ctx.builder.getInt64(elemSize)}));
         };
 
-        // Stubs: begin / commit / rollback → return i32(0)
+        // Unsupported until spec/31 transactions are implemented. Never claim success.
         auto stubFn = [](CompilerContext& ctx, const std::vector<IRValue*>&) -> IRValue* {
-            return ctx.ir_gen->getInt32(0);
+            return ctx.ir_gen->getInt32(-1);
         };
         db.builtinFuncs["begin"]    = stubFn;
         db.builtinFuncs["commit"]   = stubFn;
@@ -10838,6 +10838,14 @@ void registerBuiltins(CompilerContext& ctx) {
                 return ctx.ir_gen->wrap(ctx.builder.CreateCall(
                     ctx.getFunction("aiml_asset_has_texture", i32, {p}),
                     { static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) }));
+            };
+
+            // Number of cached texture keys, not GPU objects or allocated bytes.
+            gl.builtinFuncs["texture_cache_count"] = [](CompilerContext& ctx,
+                const std::vector<AIML::IRValue*>&) -> AIML::IRValue* {
+                auto* i32 = ctx.builder.getInt32Ty();
+                return ctx.ir_gen->wrap(ctx.builder.CreateCall(
+                    ctx.getFunction("aiml_asset_texture_cache_count", i32, {}), {}));
             };
 
             // gl.decode_texture(webp: buffer) → gl_texture — decode encoded image

@@ -4561,16 +4561,15 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
             llvm::Value* const queryAlloca = getArgAlloca(0);
             if (queryAlloca == nullptr) { return ctx.ir_gen->getInt32(-1); }
             auto [queryPtr, querySz] = getListDataAndSize(queryAlloca);
-            (void)querySz;
             llvm::Value* const kVal = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(argVals[1]));
 
             llvm::StructType* const listTy = ListImpl::getListStructType(ctx);
             llvm::Value* const listAlloca  = ctx.createEntryAlloca(listTy, "vecres_alloca");
             ListImpl::initList(ctx, listAlloca, ptrTy, 8);
 
-            llvm::Function* const f = ctx.getFunction("aiml_db_vec_search",
-                ctx.builder.getVoidTy(), {i8p, ptrTy, i32, ptrTy});
-            static_cast<void>(ctx.builder.CreateCall(f, {vsPtr, queryPtr, kVal, listAlloca}));
+            llvm::Function* const f = ctx.getFunction("aiml_db_vec_search_checked",
+                ctx.builder.getVoidTy(), {i8p, ptrTy, i32, i32, ptrTy});
+            static_cast<void>(ctx.builder.CreateCall(f, {vsPtr, queryPtr, querySz, kVal, listAlloca}));
             return ctx.ir_gen->wrap(listAlloca);
 
         } else if (methodName == "len") {
