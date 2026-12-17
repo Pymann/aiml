@@ -389,6 +389,22 @@ the query length to the checked runtime entry point. The legacy four-argument
 native symbol remains available and requires a buffer of the store dimension,
 because legacy callers do not supply a length.
 
+Vector updates and deletes must not scan the full ID array. Keep an ID-to-slot
+hash index under the same store lock; new IDs append, existing IDs overwrite
+their slot, and deletion moves the last vector into the vacated slot and repairs
+its index. Ordering of internal slots has no public meaning; top-K ties remain
+ordered by ID. WAL replay uses identical set/delete operations and the same
+legacy format. Reopening an already open handle with incompatible dimensions
+must return null, rather than silently reinterpret it. (The existing WAL has
+no dimension header; across process restarts the caller must supply the original
+dimension until a versioned format migration is available.)
+
+Benchmark exact search separately from ingestion. Report corpus size,
+dimension, k, clients, p50/p95/p99 wall latency, throughput and peak RSS with
+fixed seeds. Exercise 1k/100k/1M vectors where hardware permits and retain
+the exact-sort oracle for correctness. Do not select HNSW solely from corpus
+size; measure against the actual MMO query rate and latency budget.
+
 HNSW is a possible future ANN index, not part of this implementation. Add it only
 after recall, latency, memory, update/delete and reopen benchmarks demonstrate a
 benefit over exact search. See the [MMO runtime backlog](../doc/backlog/mmorpg_runtime_readiness.md).
