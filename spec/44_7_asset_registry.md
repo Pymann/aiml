@@ -198,6 +198,58 @@ handle is unused. Introduce a verified ownership/pinning contract before deletin
 cache-owned textures; perform GPU destruction on the owning render context. Retain
 reload metadata or manifest identity, and test replacement, live handles and aliases.
 
+### Managed texture lease cache (opt-in)
+
+The legacy cache cannot safely evict raw texture handles retained by prefab,
+material, UI and application code. Leave its ABI and ownership unchanged.
+The managed cache is separate and creates its own textures from a catalog stem
+or a generated asset's file path; it never adopts raw externally created
+handles. Only opaque positive i64 lease tokens cross the AIML boundary.
+Two exact resolved paths reuse the same texture; a path alias must not double
+free it. If content at a path is replaced, publish a versioned path rather than
+overwriting a live resource. No raw texture handle is returned. Legacy
+`gl.tex` or prefab/material caches do not gain eviction merely from this API.
+
+| AIML call | Result |
+| --- | --- |
+| `gl.asset_acquire(stem)` | i64 lease or 0 |
+| `gl.asset_acquire_path(path)` | i64 lease or 0 |
+| `gl.asset_bind(lease, slot)` | i32 status; updates actual last-use time |
+| `gl.asset_release(lease)` | i32 status; removes only the lease |
+| `gl.asset_evict(max_bytes, idle_ms)` | count evicted, or -1 on invalid context/arguments |
+| `gl.asset_cache_bytes()` | i64 estimated bytes, or -1 on invalid context |
+| `gl.asset_cache_entries()` | i32 number of unique live objects, or -1 |
+| `gl.asset_cache_close()` | i32 status; refuses live leases |
+
+The owning thread and current GL context are captured on first acquisition.
+All calls, including load, bind and destroy, require that owner and context
+to be current. Native headless context zero is supported for tests; actual
+binding without a context fails, and headless destruction releases only the
+CPU texture object. WebGL uses the current context identifier. Explicitly
+close the cache before destroying or replacing its GL context. Tokens are
+never reused even after close. Context mismatch does not mutate the cache.
+The first implementation supports one managed cache per process; applications
+using several render contexts must coordinate or extend it.
+
+A texture remains pinned while any outstanding lease refers to it. Actual
+bind/acquire updates monotonic access time. Evict unpinned least-recently-used
+entries until the estimate fits the requested budget, also removing entries
+whose idle time meets the requested threshold. Estimate file-loaded RGBA
+texture storage including mip levels; this is not exact driver GPU accounting.
+Pinned entries may exceed the budget; callers must defer admission or retry
+once leases are released. Acquiring after eviction reloads from the original
+catalog/path; no hidden reference to deleted GPU objects remains. Eviction
+does not delete source assets. Release alone does not evict, and invalid or
+twice-released tokens never release anything else.
+
+Tests must cover aliases with multiple leases, release before eviction, wrong
+thread/context, monotonic actual-use updates, safe reload and repeated zone
+transitions keeping the unpinned cache within budget. A headless AIML
+acceptance fixture must exercise the actual namespace calls and use a real
+fixture texture. GPU/context tests remain necessary before claiming verified
+GPU lifetime on native or WebGL. The old cache remains intentionally
+non-evicting until every raw owner is migrated.
+
 ### TODO: access timestamps and cache eviction
 
 - [ ] Give runtime asset symbols/cache entries a monotonic
