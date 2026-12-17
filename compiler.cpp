@@ -3072,6 +3072,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_checkpoint", jitSymbolAddress(&aiml_db_tx_checkpoint));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_begin", jitSymbolAddress(&aiml_db_tx_begin));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_set", jitSymbolAddress(&aiml_db_tx_set));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_insert_if_absent", jitSymbolAddress(&aiml_db_tx_insert_if_absent));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_compare_exchange", jitSymbolAddress(&aiml_db_tx_compare_exchange));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_delete", jitSymbolAddress(&aiml_db_tx_delete));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_has", jitSymbolAddress(&aiml_db_tx_has));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_get", jitSymbolAddress(&aiml_db_tx_get));

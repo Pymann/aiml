@@ -61,6 +61,36 @@ Status read(Registry& reg, int64_t session, const char* store, const char* key, 
     return status;
 }
 
+// Registry locking serializes calls on a session. The underlying domain
+// revision check also rejects concurrent native commits between get and set.
+int32_t conditional_set(int64_t session, const char* store, const char* key,
+                        const char* expected, const char* replacement, bool absent) {
+    try {
+        auto& reg = registry();
+        std::lock_guard<std::mutex> lock(reg.mutex);
+        const auto it = reg.sessions.find(session);
+        if (it == reg.sessions.end()) { return -1; }
+        if (!store || !key || !replacement || (!absent && !expected)) { return -5; }
+        const size_t size = aiml::rt::str_length(replacement);
+        if (size > aiml::db_tx::Journal::max_payload) { return -6; }
+        Bytes current;
+        const Status status = read(reg, session, store, key, current);
+        if (status != Status::ok && status != Status::missing) { return status_code(status); }
+        if (absent) {
+            if (status != Status::missing) { return 0; }
+        } else {
+            if (status == Status::missing) { return 0; }
+            const auto* start = reinterpret_cast<const uint8_t*>(expected);
+            const size_t expected_size = aiml::rt::str_length(expected);
+            if (current.size() != expected_size
+                || !std::equal(current.begin(), current.end(), start)) { return 0; }
+        }
+        const auto* start = reinterpret_cast<const uint8_t*>(replacement);
+        const Status staged = it->second.session->set(store, key, Bytes(start, start+size));
+        return staged == Status::ok ? 1 : status_code(staged);
+    } catch (...) { return -3; }
+}
+
 int32_t finish(int64_t session, bool commit) {
     try {
         auto& reg = registry();
@@ -140,6 +170,14 @@ extern "C" int32_t aiml_db_tx_set(int64_t session, const char* store, const char
         const auto* start = reinterpret_cast<const uint8_t*>(text);
         return status_code(it->second.session->set(store, key, Bytes(start, start + size)));
     } catch (...) { return -3; }
+}
+
+extern "C" int32_t aiml_db_tx_insert_if_absent(int64_t session, const char* store, const char* key, const char* value) {
+    return conditional_set(session, store, key, nullptr, value, true);
+}
+
+extern "C" int32_t aiml_db_tx_compare_exchange(int64_t session, const char* store, const char* key, const char* expected, const char* replacement) {
+    return conditional_set(session, store, key, expected, replacement, false);
 }
 
 extern "C" int32_t aiml_db_tx_delete(int64_t session, const char* store, const char* key) {

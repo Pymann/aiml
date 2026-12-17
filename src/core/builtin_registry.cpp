@@ -6501,6 +6501,8 @@ void registerBuiltins(CompilerContext& ctx) {
         db.builtinFuncs["tx_checkpoint"] = dbTxCall("aiml_db_tx_checkpoint", "h", 'i');
         db.builtinFuncs["tx_begin"]    = dbTxCall("aiml_db_tx_begin", "h", 'h');
         db.builtinFuncs["tx_set"]      = dbTxCall("aiml_db_tx_set", "hsss", 'i');
+        db.builtinFuncs["tx_insert_if_absent"] = dbTxCall("aiml_db_tx_insert_if_absent", "hsss", 'i');
+        db.builtinFuncs["tx_compare_exchange"] = dbTxCall("aiml_db_tx_compare_exchange", "hssss", 'i');
         db.builtinFuncs["tx_delete"]   = dbTxCall("aiml_db_tx_delete", "hss", 'i');
         db.builtinFuncs["tx_has"]      = dbTxCall("aiml_db_tx_has", "hss", 'i');
         db.builtinFuncs["tx_get"]      = dbTxCall("aiml_db_tx_get", "hss", 's');
