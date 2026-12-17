@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <limits>
 #include <mutex>
 #include <memory>
@@ -32,6 +33,7 @@ struct Cache {
     int64_t bytes = 0;
     uint64_t sequence = 0;
     std::unordered_map<std::string, Entry> entries;
+    std::unordered_map<std::string, std::string> paths;
     std::unordered_map<int64_t, Entry*> leases;
 };
 
@@ -44,6 +46,15 @@ Cache& cache() { return *cache_owner(); }
 bool on_owner(const Cache& state) {
     return !state.owned || (state.thread == std::this_thread::get_id()
         && state.context == aiml_gl_cache_context());
+}
+
+std::string normalized_path(const char* path) {
+    if (!path || !*path) { return {}; }
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(std::filesystem::path(path), error);
+    if (error) { return {}; }
+    const auto canonical = std::filesystem::weakly_canonical(absolute, error);
+    return (error ? absolute.lexically_normal() : canonical).string();
 }
 
 void touch(Cache& state, Entry& entry) {
@@ -72,10 +83,11 @@ extern "C" int64_t aiml_asset_lease_acquire_path(const char* path) {
     std::lock_guard<std::mutex> lock(state.mutex);
     if (!on_owner(state) || state.next == std::numeric_limits<int64_t>::max()) { return 0; }
     try {
-        auto it = state.entries.find(path);
+        const std::string owned_path = normalized_path(path);
+        if (owned_path.empty()) { return 0; }
+        auto it = state.entries.find(owned_path);
         if (it == state.entries.end()) {
-            const std::string owned_path(path);
-            void* const texture = aiml_gl_load_texture(path);
+            void* const texture = aiml_gl_load_texture(owned_path.c_str());
             if (texture == nullptr) { return 0; }
             const int64_t bytes = aiml_gl_cache_texture_bytes(texture);
             if (bytes <= 0 || bytes > std::numeric_limits<int64_t>::max() - state.bytes) {
@@ -104,16 +116,46 @@ extern "C" int64_t aiml_asset_lease_acquire_path(const char* path) {
     } catch (...) { return 0; }
 }
 
-extern "C" int64_t aiml_asset_lease_acquire(const char* stem) {
-    if (stem == nullptr) { return 0; }
-    // Resolve only on the owning render thread, then reuse the canonical path.
-    auto& state = cache();
-    {
+extern "C" int32_t aiml_asset_lease_register_path(const char* stem, const char* path) {
+    if (!stem || !*stem || !path || !*path) { return -1; }
+    try {
+        auto resolved = normalized_path(path);
+        if (resolved.empty()) { return -1; }
+        auto& state = cache();
         std::lock_guard<std::mutex> lock(state.mutex);
-        if (!on_owner(state)) { return 0; }
-    }
-    const char* const path = AIML::AssetScanner::instance().lookup_abs_path(AIML::AssetKind::Texture, stem);
-    return aiml_asset_lease_acquire_path(path);
+        state.paths.insert_or_assign(stem, std::move(resolved));
+        return 0;
+    } catch (...) { return -1; }
+}
+
+extern "C" int32_t aiml_asset_lease_unregister_path(const char* stem) {
+    if (!stem || !*stem) { return -1; }
+    try {
+        auto& state = cache();
+        std::lock_guard<std::mutex> lock(state.mutex);
+        return state.paths.erase(stem) == 1 ? 0 : -1;
+    } catch (...) { return -1; }
+}
+
+extern "C" int64_t aiml_asset_lease_acquire(const char* stem) {
+    if (!stem || !*stem) { return 0; }
+    try {
+        std::string resolved;
+        {
+            auto& state = cache();
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (!on_owner(state)) { return 0; }
+            const auto mapped = state.paths.find(stem);
+            if (mapped != state.paths.end()) { resolved = mapped->second; }
+            else {
+                const char* const path = AIML::AssetScanner::instance().lookup_abs_path(AIML::AssetKind::Texture, stem);
+                if (!path) { return 0; }
+                resolved = path;
+            }
+        }
+        // A later mapping change affects future calls, not this acquisition.
+        return aiml_asset_lease_acquire_path(resolved.c_str());
+    } catch (...) { return 0; }
 }
 
 extern "C" int32_t aiml_asset_lease_bind(int64_t lease, int32_t slot) {

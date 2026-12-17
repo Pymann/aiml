@@ -3039,6 +3039,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     // Asset Registry (spec/22)
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_get_texture",     jitSymbolAddress(&aiml_asset_get_texture));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_texture_cache_count", jitSymbolAddress(&aiml_asset_texture_cache_count));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_register_path", jitSymbolAddress(&aiml_asset_lease_register_path));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_unregister_path", jitSymbolAddress(&aiml_asset_lease_unregister_path));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_acquire", jitSymbolAddress(&aiml_asset_lease_acquire));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_acquire_path", jitSymbolAddress(&aiml_asset_lease_acquire_path));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_lease_bind", jitSymbolAddress(&aiml_asset_lease_bind));

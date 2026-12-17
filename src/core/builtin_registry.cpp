@@ -10922,6 +10922,8 @@ void registerBuiltins(CompilerContext& ctx) {
                         ctx.getFunction(symbol, wideResult ? i64 : i32, types), values));
                 };
             };
+            gl.builtinFuncs["asset_register_path"] = leaseCall("aiml_asset_lease_register_path", "ss", false);
+            gl.builtinFuncs["asset_unregister_path"] = leaseCall("aiml_asset_lease_unregister_path", "s", false);
             gl.builtinFuncs["asset_acquire"]      = leaseCall("aiml_asset_lease_acquire", "s", true);
             gl.builtinFuncs["asset_acquire_path"] = leaseCall("aiml_asset_lease_acquire_path", "s", true);
             gl.builtinFuncs["asset_bind"]         = leaseCall("aiml_asset_lease_bind", "hi", false);

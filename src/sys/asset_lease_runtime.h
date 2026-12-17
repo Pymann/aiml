@@ -3,6 +3,8 @@
 
 // Opt-in managed texture cache, separate from the legacy raw-handle registry.
 extern "C" {
+int32_t aiml_asset_lease_register_path(const char* stem, const char* path);
+int32_t aiml_asset_lease_unregister_path(const char* stem);
 int64_t aiml_asset_lease_acquire(const char* stem);
 int64_t aiml_asset_lease_acquire_path(const char* path);
 int32_t aiml_asset_lease_bind(int64_t lease, int32_t slot);
