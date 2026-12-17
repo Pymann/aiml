@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstdio>
 #include <limits>
 #include <utility>
 #include <fcntl.h>
@@ -21,6 +22,10 @@ constexpr uint32_t version = 1;
 constexpr size_t header_size = 32;
 constexpr size_t trailer_size = 4;
 constexpr size_t operation_header_size = 13;
+constexpr std::array<uint8_t, 8> checkpoint_magic = {'A','I','M','L','T','X','C','P'};
+constexpr size_t checkpoint_header_size = 24;
+constexpr const char* lockname = ".aiondb_transactions.lock";
+constexpr const char* tempname = ".aiondb_transactions.checkpoint.tmp";
 constexpr const char* filename = ".aiondb_transactions.wal";
 
 void put(std::vector<uint8_t>& out, uint64_t number, size_t width) {
@@ -152,6 +157,8 @@ bool sync_fd(int fd) {
 
 Journal::~Journal() {
     if (fd_ >= 0) { static_cast<void>(close(fd_)); }
+    if (lock_fd_ >= 0) { static_cast<void>(close(lock_fd_)); }
+    if (dir_fd_ >= 0) { static_cast<void>(close(dir_fd_)); }
 }
 
 bool Journal::fail(const char* reason) {
@@ -162,21 +169,23 @@ bool Journal::fail(const char* reason) {
 
 bool Journal::recover(const std::string& root,
                       const std::function<bool(const Decision&)>& visitor) {
-    if (fd_ >= 0) { return fail("journal already opened"); }
-    const int dir = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (dir < 0) { return fail("cannot open journal directory"); }
-    fd_ = openat(dir, filename, O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd_ < 0) {
-        static_cast<void>(close(dir));
-        return fail("cannot open decision journal");
+    if (dir_fd_ >= 0) { return fail("journal already opened"); }
+    dir_fd_ = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dir_fd_ < 0) { return fail("cannot open journal directory"); }
+    lock_fd_ = openat(dir_fd_, lockname, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    struct stat lock_status {};
+    if (lock_fd_ < 0 || fstat(lock_fd_, &lock_status) != 0
+        || !S_ISREG(lock_status.st_mode) || flock(lock_fd_, LOCK_EX | LOCK_NB) != 0) {
+        return fail("decision journal already in use or invalid lock");
     }
-    const bool locked = flock(fd_, LOCK_EX | LOCK_NB) == 0;
-    // Flush the parent directory before any commit may be acknowledged,
-    // including the case where a previous process created the file then crashed.
-    const bool synced = locked && sync_fd(dir);
-    static_cast<void>(close(dir));
-    if (!locked) { return fail("decision journal already in use"); }
-    if (!synced) { return fail("cannot sync journal directory"); }
+    fd_ = openat(dir_fd_, filename, O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd_ < 0) { return fail("cannot open decision journal"); }
+    // Continue taking the WAL inode lock, also excluding pre-checkpoint writers.
+    if (flock(fd_, LOCK_EX | LOCK_NB) != 0) { return fail("decision journal already in use"); }
+    if (unlinkat(dir_fd_, tempname, 0) != 0 && errno != ENOENT) {
+        return fail("cannot remove stale checkpoint");
+    }
+    if (!sync_fd(dir_fd_)) { return fail("cannot sync journal directory"); }
     struct stat status {};
     if (fstat(fd_, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size < 0) {
         return fail("invalid journal file");
@@ -185,6 +194,24 @@ bool Journal::recover(const std::string& root,
     // decision. Make the file durable BEFORE any recovery visitor can apply it.
     if (!sync_fd(fd_)) { return fail("cannot sync journal before recovery"); }
     off_t offset = 0;
+    if (status.st_size >= 7) {
+        std::array<uint8_t, checkpoint_header_size> base{};
+        const auto count = static_cast<size_t>(std::min<off_t>(status.st_size, base.size()));
+        if (!read_all(fd_, base.data(), count, 0)) { return fail("cannot read journal base"); }
+        if (std::equal(checkpoint_magic.begin(), checkpoint_magic.begin()+7, base.begin())) {
+            if (count != base.size()
+                || !std::equal(checkpoint_magic.begin(), checkpoint_magic.end(), base.begin())
+                || get(base.data()+8, 4) != version
+                || crc32(base.data(), 20) != get(base.data()+20, 4)) {
+                return fail("invalid checkpoint base");
+            }
+            next_id_ = get(base.data()+12, 8);
+            if (next_id_ == 0 || next_id_ == std::numeric_limits<uint64_t>::max()) {
+                return fail("invalid checkpoint ID");
+            }
+            offset = checkpoint_header_size;
+        }
+    }
     while (offset < status.st_size) {
         const auto remaining = static_cast<uint64_t>(status.st_size - offset);
         if (remaining < header_size) {
@@ -252,6 +279,50 @@ AppendResult Journal::append(const Decision& decision) {
         return AppendResult::indeterminate;
     }
     ++next_id_;
+    error_.clear();
+    return AppendResult::committed;
+}
+
+AppendResult Journal::checkpoint(const std::function<bool(Decision&)>& produce) {
+    if (!ready_) { return AppendResult::indeterminate; }
+    if (next_id_ == std::numeric_limits<uint64_t>::max()) { return AppendResult::rejected; }
+    const int tmp = openat(dir_fd_, tempname, O_RDWR | O_CREAT | O_EXCL | O_APPEND
+                          | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (tmp < 0) { return AppendResult::rejected; }
+    const auto reject = [&]() {
+        static_cast<void>(close(tmp));
+        static_cast<void>(unlinkat(dir_fd_, tempname, 0));
+        return AppendResult::rejected;
+    };
+    uint64_t seq = next_id_;
+    try {
+        if (flock(tmp, LOCK_EX | LOCK_NB) != 0) { return reject(); }
+        std::vector<uint8_t> base(checkpoint_magic.begin(), checkpoint_magic.end());
+        put(base, version, 4);
+        put(base, seq, 8);
+        put(base, crc32(base.data(), base.size()), 4);
+        if (!write_all(tmp, base.data(), base.size())) { return reject(); }
+        for (;;) {
+            Decision decision;
+            if (!produce(decision)) { break; }
+            if (seq >= std::numeric_limits<uint64_t>::max()-1) { return reject(); }
+            decision.id = seq++;
+            std::vector<uint8_t> frame;
+            if (!encode(decision, frame) || !write_all(tmp, frame.data(), frame.size())) {
+                return reject();
+            }
+        }
+        if (!sync_fd(tmp)) { return reject(); }
+    } catch (...) { return reject(); }
+    if (renameat(dir_fd_, tempname, dir_fd_, filename) != 0) { return reject(); }
+    const int old_fd = fd_;
+    fd_ = tmp;
+    static_cast<void>(close(old_fd));
+    if (!sync_fd(dir_fd_)) {
+        ready_ = false;
+        return AppendResult::indeterminate;
+    }
+    next_id_ = seq;
     error_.clear();
     return AppendResult::committed;
 }

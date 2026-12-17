@@ -6498,6 +6498,7 @@ void registerBuiltins(CompilerContext& ctx) {
         };
         db.builtinFuncs["tx_open"]     = dbTxCall("aiml_db_tx_open", "s", 'h');
         db.builtinFuncs["tx_close"]    = dbTxCall("aiml_db_tx_close", "h", 'i');
+        db.builtinFuncs["tx_checkpoint"] = dbTxCall("aiml_db_tx_checkpoint", "h", 'i');
         db.builtinFuncs["tx_begin"]    = dbTxCall("aiml_db_tx_begin", "h", 'h');
         db.builtinFuncs["tx_set"]      = dbTxCall("aiml_db_tx_set", "hsss", 'i');
         db.builtinFuncs["tx_delete"]   = dbTxCall("aiml_db_tx_delete", "hss", 'i');

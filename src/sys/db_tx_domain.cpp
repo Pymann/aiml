@@ -1,6 +1,7 @@
 #include "db_tx_domain.h"
 
 #include <mutex>
+#include <limits>
 #include <new>
 #include <utility>
 
@@ -59,6 +60,7 @@ std::unique_ptr<Domain> Domain::open(const std::string& directory) {
                 state->revision = decision.id;
                 return true;
             })) { return nullptr; }
+        state->revision = state->journal.next_id()-1;
         state->ready = true;
         return std::unique_ptr<Domain>(new Domain(std::move(state)));
     } catch (const std::bad_alloc&) {
@@ -80,6 +82,39 @@ std::unique_ptr<Session> Domain::begin() {
     if (!state_->ready) { return nullptr; }
     try { return std::unique_ptr<Session>(new Session(state_, state_->revision)); }
     catch (const std::bad_alloc&) { return nullptr; }
+}
+
+Status Domain::checkpoint() {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (!state_->ready) { return Status::unavailable; }
+    if (state_->revision == std::numeric_limits<uint64_t>::max()) { return Status::limit; }
+    auto it = state_->committed.begin();
+    const auto end = state_->committed.end();
+    AppendResult outcome;
+    try {
+        outcome = state_->journal.checkpoint([&](Decision& decision) {
+            size_t payload = 0;
+            while (it != end && decision.operations.size() < Journal::max_operations) {
+                const auto& [key, value] = *it;
+                const auto size = operation_size(key, value.size());
+                if (size > Journal::max_payload - payload) { break; }
+                decision.operations.push_back({Mutation::set, key.first, key.second, value});
+                payload += size;
+                ++it;
+            }
+            return !decision.operations.empty();
+        });
+    } catch (...) {
+        state_->ready = false;
+        return Status::indeterminate;
+    }
+    if (outcome == AppendResult::rejected) { return Status::unavailable; }
+    if (outcome == AppendResult::indeterminate) {
+        state_->ready = false;
+        return Status::indeterminate;
+    }
+    ++state_->revision;
+    return Status::ok;
 }
 
 Session::Session(const std::shared_ptr<DomainState>& state, uint64_t revision)
@@ -171,6 +206,8 @@ Status Session::commit() {
         return Status::ok;
     }
 
+    if (state->revision == std::numeric_limits<uint64_t>::max()) { return Status::limit; }
+
     // Prepare only replacement nodes and the redo decision before fsync.
     // std::map node handles transfer without allocating (same allocator).
     // The domain lock excludes all readers until publication is complete.
@@ -207,7 +244,7 @@ Status Session::commit() {
         state->committed.erase(key);
         if (value) { state->committed.insert(replacements.extract(key)); }
     }
-    state->revision = decision.id;
+    ++state->revision;
     closed_ = true;
     clear();
     return Status::ok;

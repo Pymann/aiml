@@ -9,6 +9,7 @@ extern "C" {
 // IDs are process-local opaque tokens, never native pointers.
 int64_t aiml_db_tx_open(const char* root);
 int32_t aiml_db_tx_close(int64_t domain);
+int32_t aiml_db_tx_checkpoint(int64_t domain);
 int64_t aiml_db_tx_begin(int64_t domain);
 int32_t aiml_db_tx_set(int64_t session, const char* store, const char* key, const char* text);
 int32_t aiml_db_tx_delete(int64_t session, const char* store, const char* key);

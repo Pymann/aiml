@@ -44,6 +44,7 @@ public:
     bool recover(const std::string& root,
                  const std::function<bool(const Decision&)>& visitor);
     AppendResult append(const Decision& decision);
+    AppendResult checkpoint(const std::function<bool(Decision&)>& produce);
     uint64_t next_id() const { return next_id_; }
     const std::string& error() const { return error_; }
 
@@ -52,6 +53,8 @@ public:
 
 private:
     int fd_ = -1;
+    int dir_fd_ = -1;
+    int lock_fd_ = -1;
     bool ready_ = false;
     uint64_t next_id_ = 1;
     std::string error_;

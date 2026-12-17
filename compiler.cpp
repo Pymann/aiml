@@ -3069,6 +3069,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_vec_search_checked",  jitSymbolAddress(&aiml_db_vec_search_checked));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_open", jitSymbolAddress(&aiml_db_tx_open));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_close", jitSymbolAddress(&aiml_db_tx_close));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_checkpoint", jitSymbolAddress(&aiml_db_tx_checkpoint));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_begin", jitSymbolAddress(&aiml_db_tx_begin));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_set", jitSymbolAddress(&aiml_db_tx_set));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_tx_delete", jitSymbolAddress(&aiml_db_tx_delete));

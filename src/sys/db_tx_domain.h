@@ -58,6 +58,7 @@ public:
     // Reads always copy. Never return borrowed state that could outlive a commit.
     Status get(const std::string& store, const std::string& key, std::vector<uint8_t>& out);
     std::unique_ptr<Session> begin();
+    Status checkpoint();
 
 private:
     explicit Domain(std::shared_ptr<DomainState> state);

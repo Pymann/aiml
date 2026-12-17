@@ -104,6 +104,16 @@ extern "C" int32_t aiml_db_tx_close(int64_t domain) {
     } catch (...) { return -3; }
 }
 
+extern "C" int32_t aiml_db_tx_checkpoint(int64_t domain) {
+    try {
+        auto& reg = registry();
+        std::lock_guard<std::mutex> lock(reg.mutex);
+        const auto it = reg.domains.find(domain);
+        if (it == reg.domains.end()) { return -1; }
+        return status_code(it->second->checkpoint());
+    } catch (...) { return -3; }
+}
+
 extern "C" int64_t aiml_db_tx_begin(int64_t domain) {
     try {
         auto& reg = registry();
