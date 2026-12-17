@@ -623,6 +623,60 @@ to compiler/runtime store calls with complete guards and the AIML tests
 exercise it. The domain is a scoped, native reference implementation rather
 than full ACID for legacy AionDB.
 
+#### 5.1.3 AIML opt-in text KV gateway (first public API)
+
+Within the dedicated journal-managed domain (§5.1.2), expose the following
+ordinary namespace calls, without changing the existing language grammar.
+Domain and session IDs are positive opaque i64 tokens, 0 indicates open/begin
+failure; they are not native pointers and are never reused in a process.
+Open expects an existing dedicated directory (create it with io.mkdir_all).
+Close invalidates every session of that domain; uncommitted changes disappear.
+A session token is consumed by commit/rollback, including conflict or an
+indeterminate result. No successful retry of the same token is possible.
+
+| Call | Return |
+| --- | --- |
+| `db.tx_open(directory)` | i64 domain token or 0 |
+| `db.tx_close(domain)` | i32 status |
+| `db.tx_begin(domain)` | i64 session token or 0 |
+| `db.tx_set(session, store, key, text)` | i32 status |
+| `db.tx_delete(session, store, key)` | i32 status |
+| `db.tx_has(session, store, key)` | 1 present, 0 missing, negative status |
+| `db.tx_get(session, store, key)` | owned string, empty on missing/error |
+| `db.tx_commit(session)` | i32 status |
+| `db.tx_rollback(session)` | i32 status |
+
+Status codes: 0 success, -1 closed/invalid token, -2 conflict, -3 unavailable,
+-4 indeterminate commit (close and reopen, determine outcome before issuing a
+new operation), -5 invalid input, -6 stage limit. Use tx_has before tx_get
+to distinguish empty text and missing keys. tx_get copies the current session
+value; never returns borrowed store memory. The initial text gateway accepts
+NUL-free text only; serialize model values to text or encode binary separately
+until a typed byte gateway exists. It forbids legacy store handles. Opaque
+tokens and session locks are managed at the native boundary. Explicit close
+and rollback are required for normal application lifecycle. This first
+reference serializes gateway calls through one registry mutex; benchmark and
+introduce per-domain locking before high-concurrency deployment. No global
+legacy `db.begin` semantics change and no preexisting `.kvwal` is enrolled.
+
+Example (AIML test required before enabling this API):
+
+```aiml
+- decl: [domain_id, i64, { call: [db.tx_open, "transaction_data"] }]
+- decl: [session_id, i64, { call: [db.tx_begin, domain_id] }]
+- decl: [write_status, i32, { call: [db.tx_set, session_id, "inventory", "ore", "3"] }]
+- decl: [commit_status, i32, { call: [db.tx_commit, session_id] }]
+- decl: [close_status, i32, { call: [db.tx_close, domain_id] }]
+```
+
+Actual callers must check every returned status/token. The namespace hooks
+must register the real C ABI for JIT and AOT. The POSIX gateway is server-side;
+browser/WASM does not provide it. Compiler integration tests must include
+both ordinary execution and reopen, stale session rejection, text ownership,
+and invalid token behavior. The C++ native tests remain the durability and
+I/O fault-injection gate. The legacy transaction acceptance fixture remains
+disabled until legacy stores can safely participate.
+
 ### 5.2 Frame Transaction (for Games)
 
 In game mode, `db.begin_frame` groups all changes of a frame under a
