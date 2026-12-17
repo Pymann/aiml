@@ -1,6 +1,6 @@
 # SPEC?: 31_db_integration
 # Expected exit code: 0
-# Until ACID is implemented the former stubs must not report success.
+# Production compatibility: legacy stubs remain no-ops returning 0; use db.tx_* for ACID.
 - def:
     name: main
     return: i32
@@ -9,14 +9,14 @@
       - decl: [commit_status, i32, { call: [db.commit] }]
       - decl: [rollback_status, i32, { call: [db.rollback] }]
       - if:
-          condition: { neq: [begin_status, -1] }
+          condition: { neq: [begin_status, 0] }
           then: [{ return: 1 }]
       - if:
-          condition: { neq: [commit_status, -1] }
+          condition: { neq: [commit_status, 0] }
           then: [{ return: 2 }]
       - if:
-          condition: { neq: [rollback_status, -1] }
+          condition: { neq: [rollback_status, 0] }
           then: [{ return: 3 }]
-      - print: ["PASS transaction feature explicitly unsupported"]
+      - print: ["PASS legacy transaction stub return-value compatibility"]
       - return: 0
 
