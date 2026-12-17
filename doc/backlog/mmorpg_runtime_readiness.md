@@ -4,7 +4,8 @@ Scope: reusable AIML primitives required by [The Unknown](https://github.com/Pym
 
 ## P0: durable multi-store transactions (spec/31)
 
-- [ ] Define a durable commit journal with versioned records, operation ID, bounds, checksums and commit marker. Do not expose a successful commit until its decision is flushed; verify crash recovery and directory/file durability on supported platforms.
+- [x] Implement the standalone POSIX decision journal (version, contiguous decision ID, bounded serialized operations, header and frame CRCs, exclusive journal file lock, fsync before acknowledgment, torn-tail recovery). Linux native ASan/UBSan tests cover all byte cuts of the last frame, corruption, write/fsync errors and process exit after commit. This does not yet provide public ACID.
+- [ ] Integrate journal with the transaction coordinator, existing store/index writes, cross-process exclusion and durable applied watermark. Verify actual power-loss and checkpoint/recovery on supported platforms.
 - [ ] Stage writes for multiple KV keys/stores, provide read-your-writes, and isolate other sessions. Define supported types, nested transactions and errors. Reject unhandled mutation APIs instead of silently bypassing the transaction.
 - [ ] Ensure secondary indexes reflect only committed values; atomic unique reservation or compare-and-set. Preserve existing WAL formats or provide a tested migration.
 - [ ] Recovery must be idempotent and tolerate a torn tail and interrupted checkpoint. Coordinate or reject concurrent process writers. Keep per-session ownership and handle lifetimes explicit.
@@ -48,3 +49,9 @@ Run `bash tests/runtime_readiness_native/run.sh` for isolated C++17 ASan/UBSan t
 ### AIML compiler verification (2026-12-17)
 
 Used the CI-built Linux compiler package for PR #170 (merge revision 6918476, artifact 17126682234; ZIP and tarball SHA-256 verified). The initial AIML runs exposed spec/49 §23 short variable names. Renamed them and reran all five active tests successfully (exit 0): `test_db_transaction_unsupported`, `test_db_vec_topk`, `test_asset_registry_basic`, `test_asset_register`, `test_tensor_parallel_inference`. The future transaction fixture compiled to LLVM IR with `-o proposal.ll --emit-main` (exit 0); executing it still exits 1 because ACID is unsupported. The updated executable VecStore example in spec/31 returned `doc_42`, score 1. No standalone runtime/compiler change was needed for these syntax fixes. CI on the revised branch remains the full integration gate.
+
+### Follow-up: VecStore memV3 and transaction journal
+
+The full corpus exposed `free(): invalid pointer` in `test_db_vec_topk.aiml` after correct search results. The old code generated an alloca-backed GenericList and memV3 emitted a heap-handle release on that pointer. Reproduced nine failures in ten runs with MALLOC_PERTURB_=165. Changed VecStore search codegen to construct a proper heap list handle in memV3, preserving the legacy path. The equivalent corrected IR passed 24 runs against the packaged AIML runtime with varying MALLOC_PERTURB_ values (LLVM IR manually adjusted to model the source fix; not a rebuilt compiler). A fresh compiler/CI run remains required.
+
+Added the standalone native POSIX transaction journal and tests in `tests/runtime_readiness_native/tx_journal_smoke.cpp`. Linux g++ C++17 strict warnings and ASan/UBSan passed, including injected partial write and fsync failure via linker wrappers. LeakSanitizer is disabled in this environment because its ptrace-based check fails. No public transaction behavior is enabled. Re-run `bash tests/runtime_readiness_native/run.sh`.

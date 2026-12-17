@@ -532,6 +532,40 @@ must restore both values and secondary indexes. A failed operation must not leav
 part of a transaction published. Nested transactions, cross-process access and
 unsupported store types must be explicitly rejected until implemented.
 
+#### 5.1.1 Internal commit decision journal (first implementation slice)
+
+The POSIX native journal in `src/sys/db_tx_journal.{h,cpp}` is the first
+standalone building block. It is not connected to the public transaction calls.
+The root must be an existing AionDB directory and the journal must not be renamed
+or removed while open. Its exclusive advisory file lock coordinates journal
+writers, not yet other writers using legacy store WALs.
+
+Version 1 uses little-endian frames. Each record contains an eight-byte
+`AIMLTXWL` magic, a u32 version, u32 payload length, u64 contiguous decision
+ID starting at one, u32 mutation count and u32 header CRC32. The bounded payload
+(up to 16 MiB and 65,536 operations) contains SET / ERASE operations, each with a
+u8 opcode, u32 store/key/value lengths and corresponding bytes. A trailing CRC32
+over header and payload is the complete-frame commit marker. Store names must be
+canonical, schema-checked identities determined by the future integration layer,
+and values must already be serialized. No raw runtime references are persisted.
+
+A commit is acknowledged by the journal only after the frame is fully written
+and fsynced; the parent directory is synced during open. Invalid requests are
+rejected before writing. Write/fsync errors are indeterminate, disable the writer
+and require recovery — even a complete unacknowledged frame may be present after
+restart. Recovery syncs before visiting verified decisions in order, rejects a
+complete frame with a bad checksum or sequence, and truncates only an incomplete
+final frame. The old WAL formats are unchanged.
+
+The future transaction coordinator must stage changes and prevent both legacy
+and transactional writers from bypassing isolation. It must apply decisions
+idempotently across stores and secondary indexes, maintain a durable applied
+watermark before journal compaction, handle indeterminate outcomes without
+duplicate rewards, and prevent read access to partially recovered state. No
+successful public transaction is promised until these integration requirements,
+schema checks, cross-process exclusion, and crash tests are satisfied. Existing
+`db.begin/commit/rollback` remain unsupported (-1). No new AIML syntax is added.
+
 ### 5.2 Frame Transaction (for Games)
 
 In game mode, `db.begin_frame` groups all changes of a frame under a
