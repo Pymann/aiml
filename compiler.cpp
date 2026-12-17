@@ -3602,6 +3602,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_get_height",                 jitSymbolAddress(&aiml_prefab_get_height));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_text",                   jitSymbolAddress(&aiml_prefab_set_text));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_texture",                jitSymbolAddress(&aiml_prefab_set_texture));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_texture_lease",          jitSymbolAddress(&aiml_prefab_set_texture_lease));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_color",                  jitSymbolAddress(&aiml_prefab_set_color));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_bg_color",               jitSymbolAddress(&aiml_prefab_set_bg_color));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_prefab_set_border_color",           jitSymbolAddress(&aiml_prefab_set_border_color));

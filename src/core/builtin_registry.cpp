@@ -11963,6 +11963,26 @@ void registerBuiltins(CompilerContext& ctx) {
             return nullptr;
         };
 
+        // Opt-in managed texture. Keep the existing raw set_texture unchanged.
+        ci.builtinMethods["set_texture_lease"] = [](CompilerContext& ctx, llvm::Value* base,
+            AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {
+            if (call->args.size() != 2) {
+                LOG_ERROR(ctx.fmtLoc() + "set_texture_lease expects child name and i64 lease");
+                return nullptr;
+            }
+            auto* p = ctx.builder.getInt8Ty()->getPointerTo();
+            auto* i64 = ctx.builder.getInt64Ty();
+            auto* i32 = ctx.builder.getInt32Ty();
+            auto* name = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[0].get())));
+            auto* lease = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(evalExpr(call->args[1].get())));
+            if (!name || name->getType() != p || !lease || lease->getType() != i64) {
+                LOG_ERROR(ctx.fmtLoc() + "set_texture_lease expects string and i64");
+                return nullptr;
+            }
+            return ctx.ir_gen->wrap(ctx.builder.CreateCall(ctx.getFunction("aiml_prefab_set_texture_lease",
+                i32, {p, p, i64}), {base, name, lease}));
+        };
+
         // set_color(child_name, color)
         ci.builtinMethods["set_color"] = [](CompilerContext& ctx, llvm::Value* base,
             AIML::AST::CallExpr* call, auto evalExpr) -> IRValue* {

@@ -12,3 +12,9 @@ int64_t aiml_asset_lease_cache_bytes();
 int32_t aiml_asset_lease_cache_entries();
 int32_t aiml_asset_lease_cache_close();
 }
+
+// Internal render-owner pin. Never exposed as an AIML raw texture.
+#ifdef __cplusplus
+#include <memory>
+std::shared_ptr<void> aiml_asset_lease_retain_texture(int64_t lease);
+#endif
