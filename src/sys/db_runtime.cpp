@@ -229,6 +229,7 @@ namespace {
 struct AimlVecStore {
     int32_t dims;
     std::vector<std::string> ids;
+    std::unordered_map<std::string, size_t> id_slots; // mutex-protected ID -> dense slot
     std::vector<float>       embeddings;  // flat: ids.size() * dims floats (cache-friendly)
     std::vector<float>       norms;       // precomputed L2 norm per embedding
     // Persist fields
@@ -3067,7 +3068,7 @@ extern "C" void* aiml_db_vec_open(const char* name, int32_t dims) {
     std::string nm = name != nullptr ? name : "vec";
     std::lock_guard<std::mutex> lock(g_db_mutex);
     auto it = non_persist_vecs_by_name().find(nm);
-    if (it != non_persist_vecs_by_name().end()) { return it->second; }
+    if (it != non_persist_vecs_by_name().end()) { return it->second->dims == dims ? it->second : nullptr; }
     AimlVecStore* const vs = new AimlVecStore();
     vs->dims = dims;
     non_persist_vecs_by_name()[nm] = vs;
@@ -3105,8 +3106,8 @@ static void vec_wal_write_delete(const AimlVecStore* vs, const char* id) {
 }
 
 static intptr_t vec_find(const AimlVecStore* vs, const std::string& id) {
-    for (size_t i = 0; i < vs->ids.size(); i++) { if (vs->ids[i] == id) { return static_cast<long>(i); } }
-    return -1;
+    const auto found = vs->id_slots.find(id);
+    return found == vs->id_slots.end() ? -1 : static_cast<intptr_t>(found->second);
 }
 
 // spec/71 §1.4: set(k, vec) — one vector per id; an existing id is overwritten.
@@ -3118,7 +3119,19 @@ static void vec_mem_set(AimlVecStore* vs, const std::string& id, const float32_t
         std::copy(emb, &emb[vs->dims], vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims);
         vs->norms[static_cast<size_t>(at)] = sqrtf(norm);
     } else {
-        vs->ids.push_back(id);
+        // Reserve geometrically and allocate the string/map node before
+        // changing dense arrays, so an allocation failure cannot split them.
+        const size_t slot = vs->ids.size();
+        std::string owned_id = id;
+        const size_t next = slot + 1;
+        if (next > vs->ids.capacity()) { vs->ids.reserve(std::max(next, vs->ids.capacity() * 2)); }
+        if (next > vs->norms.capacity()) { vs->norms.reserve(std::max(next, vs->norms.capacity() * 2)); }
+        const size_t coordinates = next * static_cast<size_t>(vs->dims);
+        if (coordinates > vs->embeddings.capacity()) {
+            vs->embeddings.reserve(std::max(coordinates, vs->embeddings.capacity() * 2));
+        }
+        vs->id_slots.emplace(id, slot);
+        vs->ids.push_back(std::move(owned_id));
         vs->embeddings.insert(vs->embeddings.end(), emb, &emb[vs->dims]);
         vs->norms.push_back(sqrtf(norm));
     }
@@ -3128,10 +3141,19 @@ static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
     const intptr_t at = vec_find(vs, id);
     int32_t ret_val = 0;
     if (!(at < 0)) {
-        vs->ids.erase(vs->ids.begin() + at);
-        auto b = vs->embeddings.begin() + static_cast<size_t>(at) * vs->dims;
-        vs->embeddings.erase(b, b + vs->dims);
-        vs->norms.erase(vs->norms.begin() + at);
+        const size_t slot = static_cast<size_t>(at);
+        const size_t last = vs->ids.size() - 1;
+        vs->id_slots.erase(id);
+        if (slot != last) {
+            vs->id_slots.find(vs->ids[last])->second = slot;
+            vs->ids[slot] = std::move(vs->ids[last]);
+            const auto from = vs->embeddings.begin() + last * vs->dims;
+            std::copy(from, from + vs->dims, vs->embeddings.begin() + slot * vs->dims);
+            vs->norms[slot] = vs->norms[last];
+        }
+        vs->ids.pop_back();
+        vs->norms.pop_back();
+        vs->embeddings.resize(last * vs->dims);
         ret_val = 1;
     }
     return ret_val;
@@ -3171,7 +3193,7 @@ extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
     auto it = persistent_vecs_by_name().find(registry_key);
-    if (it != persistent_vecs_by_name().end()) { return it->second; }
+    if (it != persistent_vecs_by_name().end()) { return it->second->dims == dims ? it->second : nullptr; }
 
     db_mkdir_p(dir);
     AimlVecStore* const vs = new AimlVecStore();
