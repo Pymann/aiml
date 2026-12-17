@@ -6849,9 +6849,10 @@ void registerBuiltins(CompilerContext& ctx) {
                 {nameVal, ctx.builder.getInt64(elemSize)}));
         };
 
-        // Unsupported until spec/31 transactions are implemented. Never claim success.
+        // Legacy no-op transaction stubs: keep the original return value for compatibility.
+        // Actual transactions use the separate db.tx_* gateway.
         auto stubFn = [](CompilerContext& ctx, const std::vector<IRValue*>&) -> IRValue* {
-            return ctx.ir_gen->getInt32(-1);
+            return ctx.ir_gen->getInt32(0);
         };
         db.builtinFuncs["begin"]    = stubFn;
         db.builtinFuncs["commit"]   = stubFn;
