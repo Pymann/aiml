@@ -171,13 +171,12 @@ Status Session::commit() {
         return Status::ok;
     }
 
-    // Prepare everything that might allocate BEFORE writing the commit decision.
-    // The full-map clone is deliberately a correctness-first reference; large
-    // stores need a sparse/persistent structure with a no-throw publish path.
-    State candidate;
+    // Prepare only replacement nodes and the redo decision before fsync.
+    // std::map node handles transfer without allocating (same allocator).
+    // The domain lock excludes all readers until publication is complete.
+    State replacements;
     Decision decision;
     try {
-        candidate = state->committed;
         decision.id = state->journal.next_id();
         decision.operations.reserve(staged_.size());
         for (const auto& [key, value] : staged_) {
@@ -185,8 +184,8 @@ Status Session::commit() {
                 value ? Mutation::set : Mutation::erase, key.first, key.second,
                 value ? *value : Bytes{}
             });
+            if (value) { replacements.emplace(key, *value); }
         }
-        if (!apply_decision(candidate, decision)) { return Status::invalid; }
     } catch (const std::bad_alloc&) { return Status::unavailable; }
 
     AppendResult outcome = AppendResult::indeterminate;
@@ -204,7 +203,10 @@ Status Session::commit() {
     }
     // Committed decision is durable. No allocation or fallible store/index
     // operation may occur between acknowledgment and this atomic publication.
-    state->committed.swap(candidate);
+    for (const auto& [key, value] : staged_) {
+        state->committed.erase(key);
+        if (value) { state->committed.insert(replacements.extract(key)); }
+    }
     state->revision = decision.id;
     closed_ = true;
     clear();
