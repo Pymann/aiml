@@ -17,10 +17,10 @@ Compiler pattern: **`extractvalue` to access struct fields from loaded values �
 | 3 | `ai.dot` | ✅ Done | test_ai_support C1 |
 | 4 | `ai.train_bpe_merges` | ✅ Done | test_ai_support D1 |
 | 5 | `ai.bpe_merge_count/left/right/free` | ✅ Done | test_ai_support D1 |
-| 6 | `ai.encode_dense` | Implemented | test_ai_dense T1 |
-| 7 | `ai.encode_dense_weighted` | Implemented | Runtime and compiler registration; dedicated test pending |
-| 8 | `ai.triplet_loss` | Implemented | test_ai_dense T2–T3 |
-| 9 | `ai.triplet_grad` | Implemented | test_ai_dense T4 |
+| 6 | `ai.encode_dense` | Planned | — |
+| 7 | `ai.encode_dense_weighted` | Planned | — |
+| 8 | `ai.triplet_loss` | Planned | — |
+| 9 | `ai.triplet_grad` | Planned | — |
 
 ---
 
@@ -170,7 +170,7 @@ void aiml_bpe_merge_result_free(AimlBpeMergeResult* r);
 
 ---
 
-## 5. Dense Encoding — `ai.encode_dense`
+## 5. Dense Encoding — `ai.encode_dense` (Planned)
 
 Mean pooling of token embeddings. Replaces N × `table.lookup` + N × `vec_add` + `vec_scale`.
 
@@ -208,7 +208,7 @@ for (int d = 0; d < dim; d++)
 
 ---
 
-## 6. Weighted Dense Encoding — `ai.encode_dense_weighted`
+## 6. Weighted Dense Encoding — `ai.encode_dense_weighted` (Planned)
 
 Positional U-shaped weighting: tokens at start/end of sequence get 1.5× weight.
 
@@ -249,7 +249,7 @@ for (int d = 0; d < dim; d++)
 
 ---
 
-## 7. Triplet Loss + Gradient
+## 7. Triplet Loss + Gradient (Planned)
 
 Combined forward + backward for contrastive embedding training.
 
@@ -292,11 +292,11 @@ ai.bpe_merge_left(result, index) → string
 ai.bpe_merge_right(result, index) → string
 ai.bpe_merge_free(result) → void
 
-# Implemented
+# Planned
 ai.encode_dense(token_ids, emb_flat, dim) → list<f32>
 ai.encode_dense_weighted(token_ids, emb_flat, dim) → list<f32>
 ai.triplet_loss(q, pos, neg, margin, dim) → f32
-ai.triplet_grad(q, pos, neg, margin, dim) → list<f32>
+ai.triplet_grad(q, pos, neg, margin, dim, grad_out) → void
 ```
 
 ---
@@ -323,6 +323,6 @@ ai.triplet_grad(q, pos, neg, margin, dim) → list<f32>
 | P0 | `ai.embedding_update` | ✅ Done | dim × seek/read/write → pointer arithmetic |
 | P0 | `ai.dot` | ✅ Done | AIML loop → C loop |
 | P0 | `ai.train_bpe_merges` | ✅ Done | O(merges × corpus) → O(merges × affected) |
-| P1 | `ai.encode_dense` | Implemented | N vector allocs → zero allocs |
-| P1 | `ai.encode_dense_weighted` | Implemented | N vector allocs → zero allocs |
-| P2 | `ai.triplet_loss/grad` | Implemented | 3 vector allocs per call → zero allocs |
+| P1 | `ai.encode_dense` | Planned | N vector allocs → zero allocs |
+| P1 | `ai.encode_dense_weighted` | Planned | N vector allocs → zero allocs |
+| P2 | `ai.triplet_loss/grad` | Planned | 3 vector allocs per call → zero allocs |
