@@ -63,5 +63,32 @@
       - if:
           condition: { neq: [{ call: [db.tx_close, domain_id] }, 0] }
           then: [{ return: 14 }]
+      - set: [domain_id, { call: [db.tx_open, data_dir] }]
+      - decl: [reserve_reset, i64, { call: [db.tx_begin, domain_id] }]
+      - call: [db.tx_delete, reserve_reset, "quests", "unique"]
+      - call: [db.tx_commit, reserve_reset]
+      - decl: [reserve_first, i64, { call: [db.tx_begin, domain_id] }]
+      - decl: [reserve_other, i64, { call: [db.tx_begin, domain_id] }]
+      - if:
+          condition: { neq: [{ call: [db.tx_insert_if_absent, reserve_first, "quests", "unique", ""] }, 1] }
+          then: [{ return: 16 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_insert_if_absent, reserve_other, "quests", "unique", "rival"] }, 1] }
+          then: [{ return: 17 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_compare_exchange, reserve_first, "quests", "unique", "wrong", "no"] }, 0] }
+          then: [{ return: 18 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_compare_exchange, reserve_first, "quests", "unique", "", "owner"] }, 1] }
+          then: [{ return: 19 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_commit, reserve_first] }, 0] }
+          then: [{ return: 20 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_commit, reserve_other] }, -2] }
+          then: [{ return: 21 }]
+      - if:
+          condition: { neq: [{ call: [db.tx_close, domain_id] }, 0] }
+          then: [{ return: 22 }]
       - print: ["PASS transactional text gateway"]
       - return: 0
