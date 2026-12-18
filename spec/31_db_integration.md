@@ -715,10 +715,23 @@ value; never returns borrowed store memory. The initial text gateway accepts
 NUL-free text only; serialize model values to text or encode binary separately
 until a typed byte gateway exists. It forbids legacy store handles. Opaque
 tokens and session locks are managed at the native boundary. Explicit close
-and rollback are required for normal application lifecycle. This first
-reference serializes gateway calls through one registry mutex; benchmark and
-introduce per-domain locking before high-concurrency deployment. No global
+and rollback are required for normal application lifecycle. No global
 legacy `db.begin` semantics change and no preexisting `.kvwal` is enrolled.
+
+The registry mutex is held only to resolve a token to a shared handle and to
+insert or remove one; it is released before any domain or session operation,
+so the fsync-blocking commit and checkpoint of one domain do not serialize
+operations on another domain or on other sessions. A gateway call takes a
+counted reference to its handle while the registry mutex is held, so a handle
+stays alive for the duration of a call that is already running even if another
+thread closes it meanwhile; the closed token is still invalidated at once and
+never reused, and a later call on it fails with closed/invalid. A commit or
+rollback removes its session from the registry before running, so the consumed
+token cannot be used by a second concurrent call. Operations on one domain are
+serialized by that domain's own lock (§5.1.2), not by the registry. A native
+regression must show that a commit blocked in fsync on one domain does not
+block a read on another domain, and that closing a domain concurrently with an
+in-flight commit is memory-safe and never reuses or double-frees a handle.
 
 Example (AIML test required before enabling this API):
 
