@@ -4827,11 +4827,24 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                      // and the IR verifier failed (fat pointer expected).
                      const std::string srcTy =
                          declaredTypeOfExpr(call->args[i].get());
+                     llvm::Value* const rawArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a));
+                     bool upcast = false;
                      if (!srcTy.empty()) {
-                         llvm::Value* const rawArg = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(a));
                          if (llvm::Value* const fat = buildInterfaceUpcast(rawArg, srcTy, expectedSt); fat != nullptr) {
                              a = ctx.ir_gen->wrap(fat);
+                             upcast = true;
                          }
+                     }
+                     // A bare object pointer where a fat pointer is expected would
+                     // crash at the first interface call; say so at compile time,
+                     // like the free-function path (coerceArgs) does.
+                     if (!upcast && rawArg->getType()->isPointerTy()) {
+                         const std::string iface = expectedSt->getName().str().substr(11);
+                         LOG_ERROR(ctx.fmtLoc() + "argument " + std::to_string(i + 1) +
+                                   " cannot be passed as " + iface +
+                                   (srcTy.empty()
+                                      ? " — the argument's type is not resolvable here; pass a typed local"
+                                      : " — '" + srcTy + "' does not declare `implements: [" + iface + "]`"));
                      }
                  }
              }

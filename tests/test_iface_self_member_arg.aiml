@@ -1,0 +1,61 @@
+# SPEC?: 58_interfaces
+# static-check: off
+# BUG repro (aiml v2.0.0.24, found in the_unknown, AiService/AiLine): a class
+# passes its OWN member `<.prov` (ptr<Concrete>) as a ref<Iface> argument of
+# a method.  declaredTypeOfExpr did not resolve `<.field`, so the method-call
+# path skipped the interface upcast and the callee got a bare object pointer
+# for its {obj, vtable} fat pointer: SIGSEGV (addr=nil) at the first
+# interface call.  `this.prov`, a typed local or a member typed ptr<Iface>
+# worked.
+#
+# Expectation after the fix: the upcast is built, both calls dispatch.
+
+- interface:
+    name: Speaker
+    methods:
+      - [word, [], i32]
+
+- class:
+    name: Loud
+    implements: [Speaker]
+    members:
+      - [base, i32, 40, { access: public }]
+    methods:
+      - def:
+          name: word
+          return: i32
+          body:
+            - return: { +: [<.base, 1] }
+
+- class:
+    name: Owner
+    members:
+      - [prov, ptr<Loud>, null, { access: public }]
+      - [heard, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: listen
+          access: public
+          args: [[who, ref<Speaker>]]
+          body:
+            - set: [<.heard, { +: [<.heard, { call: [who.word] }] }]
+      - def:
+          name: run
+          access: public
+          body:
+            - set: [<.prov, { new: Loud }]
+            - call: [<.listen, <.prov]
+            - set: [<.prov.base, 0]
+            - call: [<.listen, <.prov]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [own, ptr<Owner>, { new: Owner }]
+      - call: [own.run]
+      - if:
+          condition: { eq: [own.heard, 42] }
+          then: [{ print: ["PASS iface_self_member_arg: <.member upcast to ref<Iface>"] }]
+          else: [{ print: ["FAIL heard=${own.heard} want 42"] }]
+      - return: { -: [42, own.heard] }

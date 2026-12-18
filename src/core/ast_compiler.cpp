@@ -8964,7 +8964,12 @@ std::string Compiler::declaredTypeOfExpr(Expr* e) {
 
     auto* const ve = dynamic_cast<VariableExpr*>(e);
     if (ve == nullptr) { return ""; }
-    const std::string& full = ve->name;
+    // `<.field` is the own member, the same as `this.field`.  Without this the
+    // own member of a class (e.g. `<.provider` of type ptr<Concrete>) had no
+    // declared type here, the method-call path skipped the interface upcast
+    // and passed a bare object pointer as a ref<Iface> fat pointer: the
+    // callee read the vtable from garbage and crashed (addr=nil).
+    const std::string full = ve->name.rfind("<.", 0) == 0 ? "this." + ve->name.substr(2) : ve->name;
     const size_t dot = full.find('.');
     if (dot == std::string::npos) {
         Symbol* const s = resolveVariable(full);
