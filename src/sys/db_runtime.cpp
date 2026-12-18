@@ -3146,7 +3146,12 @@ static int32_t vec_mem_delete(AimlVecStore* vs, const std::string& id) {
         const size_t last = vs->ids.size() - 1;
         vs->id_slots.erase(id);
         if (slot != last) {
-            vs->id_slots.find(vs->ids[last])->second = slot;
+            // Repair the moved vector's index entry. The index is a total bijection
+            // with the dense arrays (spec/31 §3.5), so this lookup always finds the
+            // moved ID; guard it anyway so a hypothetical desync is a safe no-op and
+            // never a null dereference.
+            const auto moved = vs->id_slots.find(vs->ids[last]);
+            if (moved != vs->id_slots.end()) { moved->second = slot; }
             vs->ids[slot] = std::move(vs->ids[last]);
             const auto from = vs->embeddings.begin() + last * vs->dims;
             std::copy(from, from + vs->dims, vs->embeddings.begin() + slot * vs->dims);

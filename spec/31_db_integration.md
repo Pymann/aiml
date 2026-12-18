@@ -709,16 +709,36 @@ indeterminate result. No successful retry of the same token is possible.
 
 Status codes: 0 success, -1 closed/invalid token, -2 conflict, -3 unavailable,
 -4 indeterminate commit (close and reopen, determine outcome before issuing a
-new operation), -5 invalid input, -6 stage limit. Use tx_has before tx_get
-to distinguish empty text and missing keys. tx_get copies the current session
-value; never returns borrowed store memory. The initial text gateway accepts
+new operation), -5 invalid input, -6 stage limit. `tx_get` alone is ambiguous:
+it returns the empty string for a present empty value, a missing key, and every
+error alike, so a caller must not branch on its result. `tx_has` is the read
+oracle and returns a distinct code for each outcome — 1 present, 0 missing, and
+a negative status for an error (-1 closed, -2 conflict, -3 unavailable, -5 a
+non-text/invalid value) — so the full outcome is always recoverable from it
+even when `tx_get` cannot express it. Within one session `tx_has` and a
+following `tx_get` observe the same snapshot (a conflict poisons both), so the
+pair is consistent. A native regression pins this matrix. tx_get copies the
+current session value; never returns borrowed store memory. The initial text gateway accepts
 NUL-free text only; serialize model values to text or encode binary separately
 until a typed byte gateway exists. It forbids legacy store handles. Opaque
 tokens and session locks are managed at the native boundary. Explicit close
-and rollback are required for normal application lifecycle. This first
-reference serializes gateway calls through one registry mutex; benchmark and
-introduce per-domain locking before high-concurrency deployment. No global
+and rollback are required for normal application lifecycle. No global
 legacy `db.begin` semantics change and no preexisting `.kvwal` is enrolled.
+
+The registry mutex is held only to resolve a token to a shared handle and to
+insert or remove one; it is released before any domain or session operation,
+so the fsync-blocking commit and checkpoint of one domain do not serialize
+operations on another domain or on other sessions. A gateway call takes a
+counted reference to its handle while the registry mutex is held, so a handle
+stays alive for the duration of a call that is already running even if another
+thread closes it meanwhile; the closed token is still invalidated at once and
+never reused, and a later call on it fails with closed/invalid. A commit or
+rollback removes its session from the registry before running, so the consumed
+token cannot be used by a second concurrent call. Operations on one domain are
+serialized by that domain's own lock (§5.1.2), not by the registry. A native
+regression must show that a commit blocked in fsync on one domain does not
+block a read on another domain, and that closing a domain concurrently with an
+in-flight commit is memory-safe and never reuses or double-frees a handle.
 
 Example (AIML test required before enabling this API):
 
