@@ -709,9 +709,16 @@ indeterminate result. No successful retry of the same token is possible.
 
 Status codes: 0 success, -1 closed/invalid token, -2 conflict, -3 unavailable,
 -4 indeterminate commit (close and reopen, determine outcome before issuing a
-new operation), -5 invalid input, -6 stage limit. Use tx_has before tx_get
-to distinguish empty text and missing keys. tx_get copies the current session
-value; never returns borrowed store memory. The initial text gateway accepts
+new operation), -5 invalid input, -6 stage limit. `tx_get` alone is ambiguous:
+it returns the empty string for a present empty value, a missing key, and every
+error alike, so a caller must not branch on its result. `tx_has` is the read
+oracle and returns a distinct code for each outcome — 1 present, 0 missing, and
+a negative status for an error (-1 closed, -2 conflict, -3 unavailable, -5 a
+non-text/invalid value) — so the full outcome is always recoverable from it
+even when `tx_get` cannot express it. Within one session `tx_has` and a
+following `tx_get` observe the same snapshot (a conflict poisons both), so the
+pair is consistent. A native regression pins this matrix. tx_get copies the
+current session value; never returns borrowed store memory. The initial text gateway accepts
 NUL-free text only; serialize model values to text or encode binary separately
 until a typed byte gateway exists. It forbids legacy store handles. Opaque
 tokens and session locks are managed at the native boundary. Explicit close
