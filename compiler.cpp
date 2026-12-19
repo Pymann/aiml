@@ -1251,7 +1251,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     // a singleton so builtin_registry can validate string-literal lookups and
     // the JIT-runtime can resolve stems via the same in-memory tables.
     // spec/68 F68-121: the venv the compiler belongs to adds its one asset root,
-    // <venv>/assets (the asset packages of `aiml venv <dir> asset install`).
+    // <venv>/assets (the asset packages of `aiml venv asset install`).
     {
         std::string roots = assetRootsStr;
         std::string venvAssets = aiml::venv::ownAssetRoot();
@@ -2727,13 +2727,14 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
                 // Collect library_paths for fallback search
                 std::vector<std::string> libPaths;
                 if (ecfg["linker"] && ecfg["linker"]["library_paths"]) {
-                    // __exodus_cache means $EXODUS_CACHE when set (as in exodus itself).
-                    const char* const exoCache = std::getenv("EXODUS_CACHE");
+                    // __exodus_cache means the cache aiml uses (spec/68 F68-2): the venv's,
+                    // else $EXODUS_CACHE, else ./__exodus_cache.
+                    const std::string exoCache = aiml::venv::exodusCacheDir();
                     const YAML::Node libPathNodes = ecfg["linker"]["library_paths"];
                     for (const auto& lp : libPathNodes) {
                         std::string p = lp.as<std::string>();
-                        if (exoCache != nullptr && *exoCache != 0 && p.rfind("__exodus_cache", 0) == 0) {
-                            p = std::string(exoCache) + p.substr(std::string("__exodus_cache").size());
+                        if (p.rfind("__exodus_cache", 0) == 0) {
+                            p = exoCache + p.substr(std::string("__exodus_cache").size());
                         }
                         libPaths.push_back(p);
                     }
@@ -4154,15 +4155,9 @@ static std::string compilerBinaryRev(const std::string& compilerPath) {
     return ret_val;
 }
 
+// spec/68 F68-2: <venv>/__aiml_cache for an aiml in a venv, else $AIML_CACHE, else __aiml_cache.
 static std::string cacheBaseDir() {
-    const char* const envCache = std::getenv("AIML_CACHE");
-    std::string ret_val{};
-    if (envCache != nullptr && aiml::rt::str_length(envCache) > 0) {
-        ret_val = std::string(envCache);
-    } else {
-        ret_val = "__aiml_cache";
-    }
-    return ret_val;
+    return aiml::venv::aimlCacheDir();
 }
 
 // Removes other revisions' directories and own stale temp files not touched for an

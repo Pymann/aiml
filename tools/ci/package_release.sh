@@ -56,10 +56,11 @@ SKIP='^(ld-linux|libc\.|libm\.|libmvec\.|libdl\.|libpthread\.|librt\.|libresolv\
 # Index the pinned shared libraries by file name.  A NEEDED entry is bundled
 # when the cache has it — whether or not the build host also has a system copy
 # (CI runners ship LLVM, zlib, ... system-wide; a user's machine need not).
+EXO="${EXODUS_CACHE:-${AIML_VENV:+$AIML_VENV/__exodus_cache}}"; [ -d "${EXO:-}" ] || EXO="__exodus_cache"   # exodus' cache (spec/68 F68-2)
 declare -A pinned=()
 while IFS= read -r p; do
     n="${p##*/}"; [ -n "${pinned[$n]:-}" ] || pinned[$n]="$p"
-done < <(find "${EXODUS_CACHE:-__exodus_cache}/apt" -path '*/payload/*' \( -type f -o -type l \) -name 'lib*.so*' 2>/dev/null | sort)
+done < <(find "$EXO/apt" -path '*/payload/*' \( -type f -o -type l \) -name 'lib*.so*' 2>/dev/null | sort)
 
 declare -A seen=()
 queue=("$STAGE/bin/aiml" "$STAGE/lib/libaiml.so")
@@ -119,7 +120,7 @@ PY
     mkdir -p "$STAGE/lib/wasm32"
     cp "$WASM_LIB" "$STAGE/lib/wasm32/libaiml_wasm.a"
     echo "$EMSDK_VERSION" > "$STAGE/lib/wasm32/emsdk.version"
-    EMSDK_ROOT="${EXODUS_CACHE:-__exodus_cache}/git/emsdk/current"
+    EMSDK_ROOT="$EXO/git/emsdk/current"
     # em++, not emcc: aiml's wasm output is C++-ABI and since emsdk 6.0 emcc no
     # longer links C++ implicitly (spec/68 F68-88, matches build.cpp's default).
     EMCC="$EMSDK_ROOT/upstream/emscripten/em++"

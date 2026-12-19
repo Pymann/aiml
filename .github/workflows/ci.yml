@@ -300,7 +300,7 @@ jobs:
           # not, so it is stripped (aiml spec/68 §1).
           tar -xzf dist/aiml-*-linux-x86_64.tar.gz -C "$work/venv" --strip-components=1
           # The venv marker of spec/68 §3 F68-20, so `. <venv>/env` works and
-          # `aiml venv <dir>` accepts the directory as a venv rather than refusing it.
+          # `aiml venv` accepts the directory as a venv rather than refusing it.
           printf '%s\n' "# aiml venv" > "$work/venv/env"
           test -x "$work/venv/bin/aiml"
           test -f "$work/venv/lib/libaiml.so"
@@ -346,7 +346,7 @@ jobs:
           oci_tags=()
           for key in "${keys[@]}"; do oci_tags+=(--tag "$key"); done
           KONTOR_TOKEN="$KONTOR_TOKEN" AIML_WSS_CA="$work/ca.crt" \
-            "$work/venv/bin/aiml" venv "$work/venv" publish --oci --kontor "$KONTOR_URL" "${oci_tags[@]}"
+            AIML_VENV="$work/venv" "$work/venv/bin/aiml" venv publish --oci --kontor "$KONTOR_URL" "${oci_tags[@]}"
           rm -rf "$work"
 
       - name: Release

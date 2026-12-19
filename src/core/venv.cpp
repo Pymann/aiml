@@ -29,7 +29,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "asset_scanner.h"
-#include "build.h"   // spec/68 §13: `aiml venv <dir> cdb` → compile_commands.json
+#include "build.h"   // spec/68 §13: `aiml venv cdb` → compile_commands.json
 
 namespace fs = std::filesystem;
 
@@ -138,20 +138,20 @@ std::string envText(const std::string& root) {
 }
 
 int32_t usage() {
-    std::cerr << "usage: aiml venv <dir> [--runtime <libaiml.so>]\n"
-                 "       aiml venv <dir> install <name> (--git <url> [--ref <r>] | --path <dir>\n"
+    std::cerr << "usage: aiml venv create <dir> [--runtime <libaiml.so>]\n"
+                 "       aiml venv install <name> (--git <url> [--ref <r>] | --path <dir>\n"
                  "                                       | --kontor <url> [--version <v>])\n"
-                 "       aiml venv <dir> install --all --kontor <url>\n"
-                 "       aiml venv <dir> publish [<name>] [--path <dir>] --kontor <url> [--overwrite]\n"
-                 "       aiml venv <dir> publish --oci --kontor <url> [--tag <t>]... [--repo <r>] [--strip]\n"
-                 "       aiml venv <dir> list | remove <name>\n"
-                 "       aiml venv <dir> asset install <name> (--kontor <url> --version <v> | --path <archive.tar.gz>)\n"
-                 "       aiml venv <dir> asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]\n"
-                 "       aiml venv <dir> asset list | asset remove <name>\n"
-                 "       aiml venv <dir> deps fetch [--config <exodus.json>]... [--cache <dir>]\n"
-                 "       aiml venv <dir> cdb [--config <exodus.json>]... [-o compile_commands.json]\n"
-                 "       aiml venv <dir> update [--check] [--version <v>] [--github <owner>/<repo>]\n"
-                 "       aiml venv <dir> update --kontor <url> --version <v>" << std::endl;
+                 "       aiml venv install --all --kontor <url>\n"
+                 "       aiml venv publish [<name>] [--path <dir>] --kontor <url> [--overwrite]\n"
+                 "       aiml venv publish --oci --kontor <url> [--tag <t>]... [--repo <r>] [--strip]\n"
+                 "       aiml venv list | remove <name>\n"
+                 "       aiml venv asset install <name> (--kontor <url> --version <v> | --path <archive.tar.gz>)\n"
+                 "       aiml venv asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]\n"
+                 "       aiml venv asset list | asset remove <name>\n"
+                 "       aiml venv deps fetch [--config <exodus.json>]... [--cache <dir>]\n"
+                 "       aiml venv cdb [--config <exodus.json>]... [-o compile_commands.json]\n"
+                 "       aiml venv update [--check] [--version <v>] [--github <owner>/<repo>]\n"
+                 "       aiml venv update --kontor <url> --version <v>" << std::endl;
     return 1;
 }
 
@@ -182,14 +182,15 @@ struct Record {
     std::vector<std::string> files;   // relative to the venv
 };
 
-// The object cache (spec/29_2 §12): $AIML_CACHE, else ./__aiml_cache.  A venv
-// holds no cache (F68-2), so this is where a clone and its build live.
+// The venv a `aiml venv <verb>` works on (F68-3); empty for `create`.
+fs::path gActiveRoot;
+
+// The object cache (spec/29_2 §12) where a clone and its build live: the
+// venv's own <venv>/__aiml_cache (F68-2), else what aimlCacheDir() names.
 fs::path cacheRoot() {
-    const char* const env = std::getenv("AIML_CACHE");
-    if (env != nullptr && *env != 0) { return fs::absolute(env); }
+    if (!gActiveRoot.empty()) { return gActiveRoot / "__aiml_cache"; }
     std::error_code ec;
-    fs::path cwd = fs::current_path(ec);
-    return (ec ? fs::path(".") : cwd) / "__aiml_cache";
+    return fs::absolute(aimlCacheDir(), ec);
 }
 
 // Run a program — no shell, so nothing in a URL or a name is ever
@@ -1071,10 +1072,8 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
     // F68-58a: what a placed program or library loads from the build cache comes
     // along into lib/, under the name the loader asks for.
     {
-        fs::path cache;
-        const char* const ec_env = std::getenv("EXODUS_CACHE");
-        cache = ec_env != nullptr && *ec_env != 0 ? fs::weakly_canonical(fs::absolute(ec_env), ec)
-                                  : fs::weakly_canonical(srcDir / "__exodus_cache", ec);
+        // The build above ran with this venv's aiml, so its cache is the venv's (F68-2).
+        fs::path cache = fs::weakly_canonical(root / "__exodus_cache", ec);
         std::map<std::string, fs::path> wanted;   // SONAME → real file
         bool askedLdd = false;
         bool haveLdd = true;
@@ -1447,7 +1446,7 @@ int32_t cmdPublish(const std::string& wantName, const std::string& pathArg, cons
     fs::remove_all(work / "stage", ec);
     std::cout << (replacing ? "replaced " : "published ") << man.name << " " << man.version << " (" << files.size()
               << " files, " << size << " bytes, " << digest << ") → " << prefix << "\n"
-              << "  install it with: aiml venv <dir> install " << man.name << " --kontor " << base
+              << "  install it with: aiml venv install " << man.name << " --kontor " << base
               << " --version " << man.version << std::endl;
     return 0;
 }
@@ -1725,7 +1724,7 @@ int32_t cmdAssetPublish(const fs::path& root, const std::string& name, const std
     }
     std::cout << (replacing ? "replaced " : "published ") << name << " " << version << " (" << index.size()
               << " files, " << size << " bytes, sha256:" << hex << ") → " << url << "\n"
-              << "  install it with: aiml venv <dir> asset install " << name << " --kontor " << base
+              << "  install it with: aiml venv asset install " << name << " --kontor " << base
               << " --version " << version << std::endl;
     return 0;
 }
@@ -1799,7 +1798,7 @@ int32_t cmdAssetInstall(const fs::path& root, const std::string& name, const std
     // Into the venv beside the root (not under assets/, where a compile would
     // see it), then renamed into place; the old tree goes after that.
     fs::path pid = std::to_string(getpid());
-    // spec/68 F68-126a: `aiml venv <dir>` makes lib/aiml/, but a venv unpacked from the release
+    // spec/68 F68-126a: `aiml venv create <dir>` makes lib/aiml/, but a venv unpacked from the release
     // tarball has none (it carries lib/aiml.version, lib/aiml-builtin/, lib/wasm32/, not lib/aiml/)
     // -- and that is how CI consumes the compiler.  Create it before staging into it, else the
     // fs::copy below fails with ENOENT on exactly the venv §9 exists for.
@@ -2275,6 +2274,11 @@ int32_t cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::v
     for (auto it = fs::recursive_directory_iterator(root, ec); it != fs::recursive_directory_iterator();
          it.increment(ec)) {
         if (ec) { return fail("cannot walk " + root.string() + ": " + ec.message()); }
+        // F68-2: the venv's caches are this machine's, never part of the image.
+        if (it.depth() == 0 && (it->path().filename() == "__aiml_cache" || it->path().filename() == "__exodus_cache")) {
+            it.disable_recursion_pending();
+            continue;
+        }
         rels.push_back(fs::relative(it->path(), root, ec).generic_string());
     }
     std::sort(rels.begin(), rels.end());
@@ -2644,6 +2648,30 @@ std::string ownAssetRoot() {
 
 namespace {
 
+// F68-2: <venv>/<name> when this aiml lies in a venv, else $<var>, else <name>.
+std::string cacheDir(const char* var, const char* name) {
+    const std::string root = ownRoot();
+    if (!root.empty()) { return (fs::path(root) / name).string(); }
+    const char* const env = std::getenv(var);
+    return env != nullptr && *env != 0 ? std::string(env) : std::string(name);
+}
+
+}  // namespace
+
+std::string aimlCacheDir() { return cacheDir("AIML_CACHE", "__aiml_cache"); }
+std::string exodusCacheDir() {
+    std::string ret_val = cacheDir("EXODUS_CACHE", "__exodus_cache");
+    // An aiml outside a venv (a build tree) with a venv active builds against that
+    // venv's pinned packages, so a checkout carries no __exodus_cache of its own.
+    if (ret_val == "__exodus_cache") {
+        const char* const v = std::getenv("AIML_VENV");
+        if (v != nullptr && *v != 0 && isVenv(v)) { ret_val = (fs::path(v) / "__exodus_cache").string(); }
+    }
+    return ret_val;
+}
+
+namespace {
+
 // §2: create or update (F68-10…14).
 int32_t createVenv(const fs::path& root, const std::string& runtimeArg) {
     std::error_code ec;
@@ -2721,7 +2749,7 @@ std::string sha256File(const std::string& path) {
     return hex != nullptr ? std::string(hex) : std::string();
 }
 
-// ── §12: fetching pinned apt packages — `aiml venv <dir> deps fetch` ────────
+// ── §12: fetching pinned apt packages — `aiml venv deps fetch` ────────
 // F68-154..158.  The build cache (__exodus_cache) pins each apt dependency by name,
 // arch, version and sha256.  The former Python tool downloaded with `apt-get
 // download`, which only sees versions still in the mirror index; Ubuntu drops
@@ -2858,10 +2886,8 @@ static int32_t cmdDepsFetch(const fs::path& root,
     fs::path cache;
     if (!cacheArg.empty()) {
         cache = fs::absolute(cacheArg, ec);
-    } else if (const char* const env = std::getenv("EXODUS_CACHE"); env != nullptr && *env != 0) {
-        cache = fs::absolute(env, ec);
     } else {
-        cache = root / "__exodus_cache";
+        cache = root / "__exodus_cache";      // F68-2: the venv's own, nowhere else
     }
     fs::create_directories(cache, ec);
     if (ec) { return fail("cannot make the cache " + cache.string() + ": " + ec.message()); }
@@ -2996,29 +3022,54 @@ int32_t command(int32_t argc, char** argv) {
         else if (arg == "--cache" && i + 1 < argc) { ++i; cacheArg = argv[i]; }              // §12
         else if ((arg == "-o" || arg == "--output") && i + 1 < argc) { ++i; outputArg = argv[i]; }  // §13
         else if (!arg.empty() && arg[0] != '-') {
-            if (dirArg.empty()) { dirArg = arg; }
-            else if (verb.empty()) { verb = arg; }
+            // F68-3: `create <dir>` is the only form that names a directory.
+            if (verb.empty()) { verb = arg; }
+            else if (verb == "create" && dirArg.empty()) { dirArg = arg; }
             else if ((verb == "asset" || verb == "deps") && sub.empty()) { sub = arg; }   // §9/§12: <verb> <sub> [<name>]
-            else if (name.empty()) { name = arg; }
+            else if (verb != "create" && name.empty()) { name = arg; }
             else { return usage(); }
         }
         else { return usage(); }
     }
-    if (dirArg.empty()) { return usage(); }
+    if (verb.empty()) { return usage(); }
 
     std::error_code ec;
-    fs::path root = fs::weakly_canonical(fs::absolute(dirArg), ec);
-    if (ec) { return fail("cannot resolve " + dirArg + ": " + ec.message()); }
-    if (root.string().find('\'') != std::string::npos) {
-        return fail("a venv path must not contain a single quote: " + root.string());
+    if (verb == "create") {                                  // §2
+        if (dirArg.empty()) { return usage(); }
+        fs::path root = fs::weakly_canonical(fs::absolute(dirArg), ec);
+        if (ec) { return fail("cannot resolve " + dirArg + ": " + ec.message()); }
+        if (root.string().find('\'') != std::string::npos) {
+            return fail("a venv path must not contain a single quote: " + root.string());
+        }
+        return createVenv(root, runtimeArg);
+    }
+    if (!runtimeArg.empty()) { return usage(); }             // --runtime: create only
+    static const std::array<const char*, 7> kVerbs = {"install", "publish", "list", "remove", "asset", "deps", "cdb"};
+    if (verb != "update" && std::find(kVerbs.begin(), kVerbs.end(), verb) == kVerbs.end()) {
+        std::cerr << "aiml venv: unknown subcommand '" << verb << "' — a venv is made with "
+                     "`aiml venv create " << verb << "`" << std::endl;
+        return usage();
     }
 
-    if (verb.empty()) { return createVenv(root, runtimeArg); }
-
-    // §6 works ON a venv, so there has to be one.
-    if (!isVenv(root)) {
-        return fail(root.string() + " is not a venv — create it with `aiml venv " + dirArg + "`");
+    // F68-3: every other subcommand works on the ACTIVE venv: $AIML_VENV, else the
+    // venv this aiml lies in.
+    fs::path root;
+    if (const char* const v = std::getenv("AIML_VENV"); v != nullptr && *v != 0) {
+        root = fs::weakly_canonical(fs::absolute(v), ec);
+        if (ec || !isVenv(root)) {
+            return fail(std::string("AIML_VENV=") + v + " is not a venv — activate one with `. <venv>/env` "
+                        "or create it with `aiml venv create <dir>`");
+        }
+    } else if (!ownRoot().empty()) {
+        root = ownRoot();
+    } else {
+        return fail("no active venv — activate one with `. <venv>/env` "
+                    "(or create it with `aiml venv create <dir>`)");
     }
+    gActiveRoot = root;                                      // F68-2: its caches are its own,
+    // for what runs in this process (cdb) and what it starts, too
+    static_cast<void>(setenv("AIML_CACHE", (root / "__aiml_cache").c_str(), 1));
+    static_cast<void>(setenv("EXODUS_CACHE", (root / "__exodus_cache").c_str(), 1));
     if (verb == "publish" && oci) {                          // §11: the venv itself as OCI layers
         return all || overwrite || !name.empty() || !pathArg.empty() ? usage()
                                                                      : cmdPublishOci(root, kontorUrl, tags, repoArg, strip);

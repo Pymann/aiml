@@ -2,10 +2,12 @@
 //
 //   <venv>/bin/aiml  lib/libaiml.so  lib/aiml/aiml.packages.json  env
 //
-// `aiml venv <dir>` creates or updates one; the compiler reads the package
-// table of the venv it belongs to as the last choice (spec/68 F68-30).
+// `aiml venv create <dir>` creates or updates one; the compiler reads the
+// package table of the venv it belongs to as the last choice (spec/68 F68-30).
+// Every other subcommand works on the ACTIVE venv ($AIML_VENV, else the venv
+// this aiml lies in, F68-3):
 //
-// `aiml venv <dir> install <name> (--git <url> [--ref <r>] | --path <dir>
+// `aiml venv install <name> (--git <url> [--ref <r>] | --path <dir>
 //                                  | --kontor <url> [--version <v>])`
 // fetches a tool, builds it WITH THIS VENV and places its results (§6);
 // `install --all --kontor <url>` takes every tool that kontor holds (§6.1).
@@ -26,11 +28,20 @@ namespace venv {
 // "" when it is in none (F68-31).
 std::string ownRoot();
 
+// F68-2: the two caches.  An aiml that lies in a venv keeps them in that venv,
+// and only there: <venv>/__aiml_cache and <venv>/__exodus_cache ($AIML_CACHE
+// and $EXODUS_CACHE do not move them).  Outside a venv: $AIML_CACHE, else
+// __aiml_cache (relative, i.e. in the working directory); $EXODUS_CACHE, else
+// $AIML_VENV/__exodus_cache when a venv is active, else __exodus_cache.
+std::string aimlCacheDir();
+std::string exodusCacheDir();
+
 // <venv>/assets of that venv when the directory exists, else "" — the asset root
 // every compile of this compiler adds to its --asset-roots (spec/68 F68-121).
 std::string ownAssetRoot();
 
-// `aiml venv <dir> [--runtime <libaiml.so>]` — args after "venv".  Prints
+// `aiml venv create <dir> [--runtime <libaiml.so>]`, `aiml venv <verb> ...` —
+// args after "venv".  Prints
 // what it did or why not; returns the process exit code.
 int32_t command(int32_t argc, char** argv);
 

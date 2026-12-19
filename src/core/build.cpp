@@ -153,12 +153,11 @@ std::string compilerVenvAssets(const std::string& compiler) {
     return ret_val;
 }
 
-// F68-100: exodus' cache — $EXODUS_CACHE, else <working directory>/__exodus_cache.
+// F68-100 / F68-2: exodus' cache — <venv>/__exodus_cache for an aiml in a venv,
+// else $EXODUS_CACHE, else <working directory>/__exodus_cache.
 fs::path cacheRoot() {
-    const char* const env = std::getenv("EXODUS_CACHE");
     std::error_code ec;
-    if (env != nullptr && *env != 0) { return fs::weakly_canonical(fs::absolute(env), ec); }
-    return fs::absolute(fs::current_path() / "__exodus_cache");
+    return fs::weakly_canonical(fs::absolute(aiml::venv::exodusCacheDir()), ec);
 }
 
 // F68-85 / F68-101: __exodus_cache, then $AIML_VENV (it starts with $AIML), then

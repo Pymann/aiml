@@ -21,13 +21,14 @@ fi
 
 # Resolve binaries.
 AIML_BIN="${AIML_BIN:-./out/aiml/aiml}"
-NODE=$(ls __exodus_cache/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
-EMCC=$(ls __exodus_cache/git/emsdk/*/upstream/emscripten/em++ 2>/dev/null | head -1)
+EXO="${EXODUS_CACHE:-${AIML_VENV:+$AIML_VENV/__exodus_cache}}"; [ -d "${EXO:-}" ] || EXO="__exodus_cache"   # exodus' cache (spec/68 F68-2)
+NODE=$(ls "$EXO"/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
+EMCC=$(ls "$EXO"/git/emsdk/*/upstream/emscripten/em++ 2>/dev/null | head -1)
 if [[ ! -x "$AIML_BIN" ]]; then
     echo "ERROR: aiml binary missing at $AIML_BIN" >&2; exit 2
 fi
 if [[ -z "$NODE" || ! -x "$NODE" || -z "$EMCC" || ! -x "$EMCC" ]]; then
-    echo "ERROR: node/emcc not found in __exodus_cache/git/emsdk/" >&2; exit 2
+    echo "ERROR: node/emcc not found in "$EXO"/git/emsdk/" >&2; exit 2
 fi
 
 LOG_DIR=$(mktemp -d -t wasm_mirror_test.XXXXXX)

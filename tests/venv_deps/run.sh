@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh — `aiml venv <dir> deps fetch` (spec/68 §12): fetch the pinned apt
+# run.sh — `aiml venv deps fetch` (spec/68 §12): fetch the pinned apt
 # packages of a venv's exodus configs — mirror first, then Launchpad's
 # permanent +files archive — each verified against its sha256 pin.
 #
@@ -20,9 +20,10 @@ bad() { echo "  FAIL $1"; fail=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 echo "── aiml venv deps fetch (spec/68 §12) ──"
+unset AIML_VENV        # the verbs below name their venv explicitly (F68-3)
 
 VENV="$WORK/v"
-"$AIML" venv "$VENV" >/dev/null 2>&1 \
+"$AIML" venv create "$VENV" >/dev/null 2>&1 \
     || { echo "  FAIL could not create the venv"; exit 1; }
 
 # A fake .deb with a known sha256.
@@ -74,14 +75,14 @@ CDIR="$WORK/cache/apt/libfoo/amd64/1:2.3-4"
 
 # 1) Mirror hit: apt-get finds it, sha256 matches the pin.
 rm -rf "$WORK/cache"
-out=$(APT_MODE=hit PATH="$BIN:$PATH" "$AIML" venv "$VENV" deps fetch \
+out=$(APT_MODE=hit PATH="$BIN:$PATH" AIML_VENV="$VENV" "$AIML" venv deps fetch \
         --config "$CFG" --cache "$WORK/cache" 2>&1); rc=$?
 check "mirror hit: succeeds and extracts into the cache (F68-154/155)" \
     '[ $rc -eq 0 ] && [ -d "$CDIR/payload" ] && ls "$CDIR/_download"/*.deb >/dev/null 2>&1'
 check "mirror hit: reported as a mirror fetch" 'echo "$out" | grep -q "1 mirror"'
 
 # 2) Cache hit: a second run reuses it.
-out=$(APT_MODE=hit PATH="$BIN:$PATH" "$AIML" venv "$VENV" deps fetch \
+out=$(APT_MODE=hit PATH="$BIN:$PATH" AIML_VENV="$VENV" "$AIML" venv deps fetch \
         --config "$CFG" --cache "$WORK/cache" 2>&1); rc=$?
 check "cache hit: second run reuses the cache" \
     '[ $rc -eq 0 ] && echo "$out" | grep -q "1 cached"'
@@ -90,7 +91,7 @@ check "cache hit: second run reuses the cache" \
 #    the epoch is stripped from the filename, sha256 matches.
 rm -rf "$WORK/cache"
 out=$(APT_MODE=miss AIML_LAUNCHPAD_BASE="http://127.0.0.1:$PORT/" \
-        PATH="$BIN:$PATH" "$AIML" venv "$VENV" deps fetch \
+        PATH="$BIN:$PATH" AIML_VENV="$VENV" "$AIML" venv deps fetch \
         --config "$CFG" --cache "$WORK/cache" 2>&1); rc=$?
 check "launchpad fallback: succeeds when the mirror misses (F68-156)" \
     '[ $rc -eq 0 ] && [ -d "$CDIR/payload" ]'
@@ -106,15 +107,21 @@ cat > "$WORK/bad.json" <<EOF
       "digest": "0000000000000000000000000000000000000000000000000000000000000000" }
   ] }
 EOF
-out=$(APT_MODE=hit PATH="$BIN:$PATH" "$AIML" venv "$VENV" deps fetch \
+out=$(APT_MODE=hit PATH="$BIN:$PATH" AIML_VENV="$VENV" "$AIML" venv deps fetch \
         --config "$WORK/bad.json" --cache "$WORK/cache" 2>&1); rc=$?
 check "digest mismatch: fails, names sha256, cache entry removed" \
     '[ $rc -ne 0 ] && echo "$out" | grep -qi "sha256" && [ ! -d "$WORK/cache/apt/libfoo/amd64/2.3-4" ]'
 
+# 4b) Without --cache: the venv's own __exodus_cache, $EXODUS_CACHE notwithstanding (F68-2).
+out=$(APT_MODE=hit PATH="$BIN:$PATH" EXODUS_CACHE="$WORK/elsewhere" AIML_VENV="$VENV" "$AIML" venv deps fetch \
+        --config "$CFG" 2>&1); rc=$?
+check "no --cache: fetched into <venv>/__exodus_cache, nowhere else (F68-2)" \
+    '[ $rc -eq 0 ] && [ -d "$VENV/__exodus_cache/apt/libfoo/amd64/1:2.3-4/payload" ] && [ ! -e "$WORK/elsewhere" ]'
+
 # 5) Grammar: `deps` with no sub, and --config on another verb, are refused.
-"$AIML" venv "$VENV" deps >/dev/null 2>&1; rc=$?
+AIML_VENV="$VENV" "$AIML" venv deps >/dev/null 2>&1; rc=$?
 check "deps with no subcommand is refused" '[ $rc -ne 0 ]'
-"$AIML" venv "$VENV" list --config "$CFG" >/dev/null 2>&1; rc=$?
+AIML_VENV="$VENV" "$AIML" venv list --config "$CFG" >/dev/null 2>&1; rc=$?
 check "--config on a non-deps verb is refused" '[ $rc -ne 0 ]'
 
 exit $fail
