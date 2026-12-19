@@ -2739,9 +2739,13 @@ int32_t runProgram(const std::vector<std::string>& args, const std::string& cwd,
     return runProg(args, cwd.empty() ? fs::path() : fs::path(cwd), env, out);
 }
 
-bool download(const std::string& url, const std::string& toFile, std::string& err) {
-    std::string body;
-    return httpGet(url, fs::path(toFile), body, err);
+bool download(const std::string& url, const std::string& toFile, std::string& err, bool kontorAuth) {
+    int32_t status = 0;
+    std::string answer;
+    // F68-63: KONTOR_TOKEN only when the caller says the URL is kontor's.
+    if (!httpCall("GET", url, {}, fs::path(toFile), status, answer, err, {}, kontorAuth)) { return false; }
+    if (status != 200) { err = url + ": HTTP " + std::to_string(status); return false; }
+    return true;
 }
 
 std::string sha256File(const std::string& path) {

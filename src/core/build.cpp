@@ -921,7 +921,8 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     // falls out of both the mirror index and Launchpad's Ubuntu archive once it is
     // superseded — but a release once fetched it and seeded kontor's generic store
     // with it, a durable, content-addressed copy that every later build can read.
-    // venv::download carries KONTOR_TOKEN and verifies kontor's CA (AIML_WSS_CA).
+    // Only this download carries KONTOR_TOKEN (kontorAuth); the mirror and Launchpad
+    // fetches above never do (F68-63).  It verifies kontor's CA (AIML_WSS_CA).
     // Addressed by the pin's sha256 (content-addressed): URL-safe where a Debian
     // version is not (epoch ':', '~', '+'), and reusable — the same .deb is one
     // blob across releases and configs.  A pin without a digest cannot be looked
@@ -935,7 +936,7 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
             std::string url = base + "/generic/apt/" + p.name + "/" + p.arch + "/" + p.digest + ".deb";
             std::string fname = p.name + "_" + p.arch + ".deb";
             std::string err;
-            if (venv::download(url, (dl / fname).string(), err)) { fromWhere = "kontor " + url; }
+            if (venv::download(url, (dl / fname).string(), err, /*kontorAuth=*/true)) { fromWhere = "kontor " + url; }
             else { fs::remove(dl / fname, ec); tried += ", " + url; }
         }
     }

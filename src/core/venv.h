@@ -54,8 +54,9 @@ int32_t runProgram(const std::vector<std::string>& args, const std::string& cwd,
 
 // GET `url` (redirects, proxy from the environment, TLS) into `toFile`; false with
 // `err` set unless the answer was 200.  Shared with `aiml build`'s apt fetch
-// (spec/68 F68-100a).
-bool download(const std::string& url, const std::string& toFile, std::string& err);
+// (spec/68 F68-100a).  $KONTOR_TOKEN goes along only with `kontorAuth` — a URL
+// the caller knows to be kontor's (F68-63, F68-100e); never to a mirror or Launchpad.
+bool download(const std::string& url, const std::string& toFile, std::string& err, bool kontorAuth = false);
 
 // The sha256 of a file as 64 hex digits, "" when it cannot be read.
 std::string sha256File(const std::string& path);

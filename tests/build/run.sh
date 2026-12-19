@@ -387,7 +387,20 @@ if command -v dpkg-deb >/dev/null && command -v python3 >/dev/null; then
     D_RT=$(sha256sum "$DEBS/libfakez1_2.0-1_amd64.deb" | cut -d' ' -f1)
     D_DV=$(sha256sum "$DEBS/libfakez-dev_2.0-1_amd64.deb" | cut -d' ' -f1)
     PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-    (cd "$DEBS" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 > /dev/null 2>&1) & SRV=$!
+    # The archive server writes every request's Authorization header down: KONTOR_TOKEN must
+    # never reach a host that is not kontor (spec/68 F68-63).
+    cat > "$WORK/hdrsrv.py" <<'PYEOF'
+import http.server, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        with open(sys.argv[2], "a") as f:
+            f.write("%s auth=%s\n" % (self.path, self.headers.get("Authorization", "")))
+        super().do_GET()
+    def log_message(self, *a):
+        pass
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+PYEOF
+    (cd "$DEBS" && exec python3 "$WORK/hdrsrv.py" "$PORT" "$WORK/hdr.log" > /dev/null 2>&1) & SRV=$!
     for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 0.1; done
     printf '#include <stdio.h>\n#include "fakez.h"\nint main(void) { printf("fakez %%d\\n", fakez(40)); return fakez(40); }\n' > "$A/main.c"
     PL='__exodus_cache/apt/libfakez1/amd64/1:2.0-1/payload/usr/lib/x86_64-linux-gnu'
@@ -412,11 +425,13 @@ if command -v dpkg-deb >/dev/null && command -v python3 >/dev/null; then
 EOT
     }
     acfg "$A/exodus.json" aptprobe "$D_RT"
-    ainv() { (cd "$A" && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_DEB_URL="http://127.0.0.1:$PORT" \
+    ainv() { (cd "$A" && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_DEB_URL="http://127.0.0.1:$PORT" KONTOR_TOKEN=leak-probe \
               PATH="$NOPY:$CLEANPATH" AIML_VENV="$VENV" AIML="$VENV/bin/aiml" "$VENV/bin/aiml" build "$@" 2>&1); }
     out=$(ainv); rc=$?
     check "the pinned packages are fetched and the program links against them (F68-100a)" '[ $rc -eq 0 ] && [ -x "$A/aptprobe" ]'
     [ $rc -eq 0 ] || echo "$out" | tail -8
+    check "the archive was asked, and KONTOR_TOKEN did not go along (F68-63)" \
+      '[ -s "$WORK/hdr.log" ] && ! grep -q "leak-probe" "$WORK/hdr.log"'
     check "the venv's aiml keeps exodus' cache in the venv, not in the project (F68-2)" \
       '[ -d "$VENV/__exodus_cache/apt/libfakez1" ] && [ ! -e "$A/__exodus_cache" ]'
     check "exodus' layout: _download/<deb> and payload/ (F68-100)" \
@@ -432,7 +447,7 @@ EOT
     rm -f "$A/aptprobe"
     out=$(ainv); rc=$?
     check "a cached package is not fetched again (F68-100)" '[ $rc -eq 0 ] && [ -x "$A/aptprobe" ]'
-    (cd "$DEBS" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 > /dev/null 2>&1) & SRV=$!
+    (cd "$DEBS" && exec python3 "$WORK/hdrsrv.py" "$PORT" "$WORK/hdr.log" > /dev/null 2>&1) & SRV=$!
     for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 0.1; done
     rm -rf "$VENV/__exodus_cache/apt/libfakez1"
     acfg "$A/exodus-bad.json" aptbad "0000000000000000000000000000000000000000000000000000000000000000"

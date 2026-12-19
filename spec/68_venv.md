@@ -304,7 +304,10 @@ toolbox: the venv, and a URL.
   sets `auth.anonymous: none` (decided 2026-11-26: this stays the instance's configuration, not a
   default of kontor or of `install`).  Where a token is needed, `$KONTOR_TOKEN` becomes an
   `Authorization: Bearer …` header — set in the request, never as an argument, because arguments
-  are readable in `/proc` for anyone on the machine.
+  are readable in `/proc` for anyone on the machine.  The token goes **only to kontor**: a request to any other host — the apt mirror, Launchpad
+  (F68-100a, F68-156), GitHub (§10), `AIML_DEB_URL` — carries none, and a redirect away from
+  kontor's origin drops it (spec/32_2 §2.3a).  Until 2026-12-19 `aiml build` sent it along with
+  its Launchpad fetches; a token that was set during such a build should be rotated.
 - **F68-64** **From there it is §6.**  The unpacked tree needs its `aiml.tool.json` like any other
   (F68-54), is built with `configs` or `--all` (F68-53), and places the same files in the same
   places.  A kontor install and a git install of the same version differ in where the tree came
@@ -578,8 +581,8 @@ the build does itself, before anything is compiled — in the user's own cache, 
   newer snapshot supersedes it.  So after the mirror and the archive, and only for a pin that
   carries a `digest`, the build asks kontor's generic store at `generic/apt/<name>/<arch>/<sha256>.deb`
   when `AIML_KONTOR_URL` (or `KONTOR_URL`) is set: a release once fetched the `.deb` from upstream
-  and seeded kontor with it, a durable copy every later build can read.  The download carries
-  `KONTOR_TOKEN` and verifies kontor's CA (`AIML_WSS_CA`); the sha256 the key names is the pin's
+  and seeded kontor with it, a durable copy every later build can read.  This download — and no
+  other of the build — carries `KONTOR_TOKEN` (F68-63) and verifies kontor's CA (`AIML_WSS_CA`); the sha256 the key names is the pin's
   own digest, so a wrong blob cannot pass F68-100b.  This is what lets `aiml build` provision a
   frozen toolchain with no exodus and no apt.llvm.org.
 - **F68-100d** **Links across packages.**  A `-dev` package's `libfoo.so → libfoo.so.1` points into
