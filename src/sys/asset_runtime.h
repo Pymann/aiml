@@ -50,4 +50,10 @@ void aiml_asset_init_runtime(const char* roots);
 // kind: 0=texture, 1=audio, 2=shader, 3=font, 4=data, 5=mesh.
 void aiml_asset_runtime_register(int32_t kind_int, const char* stem, const char* path);
 
+// The same for a file of the project's asset package in a venv (spec/68 F68-188).  With
+// $AIML_VENV set at the start and <AIML_VENV>/assets/<project>/ there, the file is taken from
+// that venv (`rel` below the package); else from `path`, where the compiler saw it.
+void aiml_asset_runtime_register_venv(int32_t kind_int, const char* stem, const char* project,
+                                      const char* rel, const char* path);
+
 }  // extern "C"

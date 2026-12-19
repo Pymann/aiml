@@ -26,16 +26,16 @@ out=$(sel src/core/venv.cpp)
 check "aiml venv alone: partial, no valgrind, no AOT" \
   '[ "$(val "$out" scope)" = partial ] && [ "$(val "$out" valgrind)" = false ] && [ "$(val "$out" aot)" = false ]'
 re=$(val "$out" corpus)
-check "and the corpus is the venv and build drivers, nothing else" \
-  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/venv/run.sh " ]'
+check "and the corpus is the venv, build and package drivers, nothing else" \
+  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/package/run.sh tests/venv/run.sh " ]'
 out=$(sel src/core/build.h tests/venv/kontor_stub.aiml)
 re=$(val "$out" corpus)
-check "aiml build and a venv fixture: the same two drivers" \
+check "aiml build and a venv fixture: the same drivers" \
   '[ "$(val "$out" scope)" = partial ] && corpus_paths "$re" | grep -x tests/build/run.sh > /dev/null && corpus_paths "$re" | grep -x tests/venv/run.sh > /dev/null'
 out=$(sel compiler.cpp)
 check "a compiler source: everything" '[ "$(val "$out" scope)" = full ] && [ "$(val "$out" corpus)" = all ] && [ "$(val "$out" valgrind)" = true ] && [ "$(val "$out" aot)" = true ]'
 check "and says why" 'grep -q "compiler.cpp" "$WORK/why"'
-for f in src/sys/http_runtime.cpp main.cpp .github/workflows/ci.yml tools/ci/package_release.sh run_all_tests.sh \
+for f in src/sys/http_runtime.cpp main.cpp .github/workflows/ci.yml tools/ci/check_package.aiml run_all_tests.sh \
          tools/check_expected_failures.sh exodus2.json somewhere/new_thing.txt; do
     out=$(sel "$f")
     check "$f: everything" '[ "$(val "$out" scope)" = full ]'
@@ -78,7 +78,7 @@ check "the AOT script: the AOT smoke tests" '[ "$(val "$out" aot)" = true ] && [
 out=$(sel src/core/venv.cpp tests/test_input_cursor.aiml spec/44_0_input.md)
 re=$(val "$out" corpus)
 check "needs add up" \
-  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/test_input_cursor.aiml tests/venv/run.sh " ]'
+  '[ "$(corpus_paths "$re" | tr "\n" " ")" = "tests/build/run.sh tests/package/run.sh tests/test_input_cursor.aiml tests/venv/run.sh " ]'
 out=$(sel tests/venv/run.sh src/core/venv.cpp src/core/ast_compiler.cpp)
 check "one file that needs everything makes it full" '[ "$(val "$out" scope)" = full ] && [ "$(val "$out" corpus)" = all ]'
 out=$(printf '#full a v* tag\n' | python3 tools/ci/select_tests.py 2>/dev/null)

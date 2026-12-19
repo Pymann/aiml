@@ -16,6 +16,9 @@
 
 
 int main(int argc, char** argv) {
+    aiml::venv::enterOwnVenv();                              // spec/68 F68-185
+    // `aiml package` (spec/68 §15) — packs a built project, builds nothing.
+    if (argc > 1 && std::string(argv[1]) == "package") { return aiml::venv::packageCommand(argc - 2, &argv[2]); }
     // `aiml venv` (spec/68) — a subcommand, not an input file.
     if (argc > 1 && std::string(argv[1]) == "venv") { return aiml::venv::command(argc - 2, &argv[2]); }
     // `aiml build` (spec/68 §7) — builds an aiml project without exodus.

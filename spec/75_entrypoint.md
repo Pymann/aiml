@@ -26,8 +26,8 @@ successful build, and that travels inside the published bundle so the program ar
   *(Open question: allow both forms, or a path only?  A path is a real file that `git ls-files` and
   the asset/source machinery already see; an inline string is handy but hides the script from
   tooling.  Draft: accept both, path recommended.)*
-- **F75-2** **It is `sh`, run with the venv active.**  The script runs under `. <venv>/env`
-  (spec/68 §3): `$AIML`, `$AIML_VENV` and `PATH` are set, the runtime's RUNPATH resolves, so the
+- **F75-2** **It is `sh`, run with the venv active.**  The script runs as under `. <venv>/env`
+  (spec/68 §3, F68-185): `$AIML`, `$AIML_VENV` and `PATH` are set, the runtime's RUNPATH resolves, so the
   script can start the built binary (and call `aiml`) without knowing absolute paths.  Its working
   directory and argument forwarding are §2.
 

@@ -1,0 +1,94 @@
+# check_package.aiml — proves a package of aiml that `aiml package` made, before anybody gets it:
+# a program run from the unpacked package, away from the checkout, and a wasm32 program linked
+# against the packaged runtime with the pinned emsdk (spec/68 F68-93).
+#
+#   out/aiml/aiml tools/ci/check_package.aiml -- <aiml-….tar.gz>
+#
+# The emsdk is the one of the build cache: $EXODUS_CACHE, $AIML_VENV/__exodus_cache, ./__exodus_cache.
+
+# Runs argv in `cwd` and answers its output; the exit code must be `want`.
+- def:
+    name: run
+    args: [[what, string], [argv, list<string>], [cwd, string], [want, i32]]
+    return: string
+    body:
+      - decl: [proc, process, { call: [sys.exe, argv, { cwd: cwd, capture: true }] }]
+      - if:
+          condition: { eq: [proc, null] }
+          then:
+            - decl: [program, string, { at: [argv, 0] }]
+            - print: ["FAIL ${what}: cannot start ${program}"]
+            - call: [sys.exit, 1]
+      - call: [proc.wait]
+      - decl: [said, string, { call: [proc.stdout_buffer] }]
+      - decl: [got, i32, proc.returncode]
+      - if:
+          condition: { neq: [got, want] }
+          then:
+            - decl: [errors, string, { call: [proc.stderr_buffer] }]
+            - print: ["${said}${errors}"]
+            - print: ["FAIL ${what}: exit code ${got}, not ${want}"]
+            - call: [sys.exit, 1]
+      - print: ["ok   ${what}"]
+      - return: said
+
+- def:
+    name: main
+    static_off: ["str_cmp"]
+    return: i32
+    body:
+      - decl: [given, string, { call: [sys.get_arg, 1] }]
+      - if:
+          condition: { not: [{ call: [io.is_file, given] }] }
+          then:
+            - print: ["usage: aiml tools/ci/check_package.aiml -- <aiml-….tar.gz>"]
+            - return: 1
+      - decl: [archive, string, { call: [io.realpath, given] }]
+      - decl: [vars, map<string:string>, { call: [sys.env] }]
+      - decl: [cache, string, "__exodus_cache"]
+      - if: { condition: { call: [vars.has, "AIML_VENV"] }, then: [{ decl: [venv, string, { call: [vars.get, "AIML_VENV"] }] }, { set: [cache, "${venv}/__exodus_cache"] }] }
+      - if: { condition: { call: [vars.has, "EXODUS_CACHE"] }, then: [{ set: [cache, { call: [vars.get, "EXODUS_CACHE"] }] }] }
+      - decl: [work, string, "/tmp/aiml-check-${{ call: [math.random_hex, 8] }}"]
+      - call: [io.mkdir_all, work]
+
+      - decl: [untar, list<string>, ["tar", "-xzf", archive, "--strip-components=1", "-C", work]]
+      - call: [run, "unpack", untar, work, 0]
+      - call: [io.copy, "tests/test.aiml", "${work}/test.aiml"]
+      - decl: [aiml, string, "${work}/bin/aiml"]
+      - decl: [libs, list<string>, ["ldd", aiml]]
+      - decl: [found, string, { call: [run, "ldd", libs, work, 0] }]
+      - if:
+          condition: { call: [found.contains, "not found"] }
+          then:
+            - print: ["${found}"]
+            - print: ["FAIL a library is missing in the package"]
+            - return: 1
+      - decl: [native, list<string>, [aiml, "test.aiml"]]
+      - call: [run, "a program run from the package", native, work, 42]
+
+      # em++, not emcc: aiml's wasm output is C++-ABI, and since emsdk 6.0 emcc no longer links
+      # C++ implicitly (F68-88).
+      - decl: [pin, string, { call: [io.read_file, "${work}/lib/wasm32/emsdk.version"] }]
+      - set: [pin, { call: [pin.trim] }]
+      - decl: [emsdk, string, { call: [io.realpath, "${cache}/git/emsdk/current"] }]
+      - decl: [empp, string, "${emsdk}/upstream/emscripten/em++"]
+      - decl: [node, string, ""]
+      - decl: [nodes, list<path>, { call: [io.list_dir, "${emsdk}/node"] }]
+      - if: { condition: { gt: [nodes.len, 0] }, then: [{ set: [node, "${{ at: [nodes, 0] }}/bin/node"] }] }
+      - decl: [asked, list<string>, [empp, "--version"]]
+      - decl: [version, string, { call: [run, "em++ --version", asked, work, 0] }]
+      - if:
+          condition: { not: [{ call: [version.contains, pin] }] }
+          then:
+            - print: ["FAIL the package was built with emsdk ${pin}, the cache has ${version}"]
+            - return: 1
+      - call: [io.write_file, "${work}/exit42.aiml", "- call: [sys.exit, 42]\n"]
+      - decl: [emit, list<string>, [aiml, "exit42.aiml", "--target", "wasm32", "--emit-main", "-o", "exit42.ll"]]
+      - call: [run, "wasm32 code", emit, work, 0]
+      - decl: [link, list<string>, [empp, "exit42.ll", "-o", "exit42.js", "-Llib/wasm32", "-laiml_wasm", "-fexceptions", "-sASYNCIFY=1", "-sALLOW_MEMORY_GROWTH=1", "-sENVIRONMENT=node"]]
+      - call: [run, "linked against the packaged runtime", link, work, 0]
+      - decl: [wasm, list<string>, [node, "exit42.js"]]
+      - call: [run, "the wasm32 program in node", wasm, work, 42]
+      - call: [io.remove_all, work]
+      - print: ["package ok: ${archive}"]
+      - return: 0

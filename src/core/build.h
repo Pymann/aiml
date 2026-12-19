@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <yaml-cpp/yaml.h>
+
 namespace aiml {
 namespace build {
 
@@ -20,6 +22,19 @@ int32_t command(int32_t argc, char** argv);
 // `aiml build` would compile each with, so clangd and friends understand the project.
 // No build.  Returns 0 on success, non-zero (with a message on stderr) on error.
 int32_t compileCommands(const std::vector<std::string>& configs, const std::string& outPath);
+
+// The regular files below `root` that match `pattern` (relative, `**` as in `sources`), as
+// paths starting with `root`, sorted.
+std::vector<std::string> globFiles(const std::string& root, const std::string& pattern);
+
+// What `aiml package` needs from a project file (spec/68 §15): the licence file it names, "" for
+// none, and the unpacked directories of its pinned apt packages, whether they are there or not.
+// false with `err` set when the file cannot be read.
+bool packageInputs(const std::string& config, std::string& licenseFile, std::vector<std::string>& payloads,
+                   std::string& err);
+
+// A YAML node as JSON text.
+std::string jsonText(const YAML::Node& node);
 
 }  // namespace build
 }  // namespace aiml

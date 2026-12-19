@@ -4,6 +4,7 @@
     "name": "aiml_wasm",
     "version": "0.1.0",
     "license": [],
+    "license_file": "LICENSE",
     "dependencies": [],
     "apt_packages": [
         {
@@ -306,6 +307,7 @@
     },
     "pre_compilation": null,
     "pre_linkage": null,
+    "post_linkage": "tools/hooks/emsdk_version.aiml",
     "architecture": {
         "arch": "wasm32",
         "cpu": null,
