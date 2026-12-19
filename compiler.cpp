@@ -2434,6 +2434,9 @@ void AIMLCompiler::generateEntryPoint() {
             builder.getVoidTy(), {i32t, i8p, i8p}, false);
         llvm::FunctionCallee regFn = module_->getOrInsertFunction(
             "aiml_asset_runtime_register", regFt);
+        llvm::FunctionCallee regVenvFn = module_->getOrInsertFunction(
+            "aiml_asset_runtime_register_venv",
+            llvm::FunctionType::get(builder.getVoidTy(), {i32t, i8p, i8p, i8p, i8p}, false));
         std::error_code rec;
         std::filesystem::path cwd = std::filesystem::current_path(rec);
         // spec/68 F68-128: the venv's asset files do not move with the working
@@ -2464,6 +2467,15 @@ void AIMLCompiler::generateEntryPoint() {
                 std::string path_str = (rel_ec || inVenvAssets(entry.abs_path)) ? entry.abs_path : rel.string();
                 llvm::Value* const stemV = builder.CreateGlobalString(stem, "__a_stem");
                 llvm::Value* const pathV = builder.CreateGlobalString(path_str, "__a_path");
+                // spec/68 F68-188: a file of the venv's package is looked up in the venv the
+                // program runs in, so a venv can move.
+                if (inVenvAssets(entry.abs_path)) {
+                    const std::string project = std::filesystem::path(venvAssets).filename().string();
+                    llvm::Value* const projectV = builder.CreateGlobalString(project, "__a_project");
+                    llvm::Value* const relV = builder.CreateGlobalString(entry.abs_path.substr(venvAssets.size() + 1), "__a_rel");
+                    static_cast<void>(builder.CreateCall(regVenvFn, {builder.getInt32(kidx), stemV, projectV, relV, pathV}));
+                    continue;
+                }
                 static_cast<void>(builder.CreateCall(regFn, {builder.getInt32(kidx), stemV, pathV}));
             }
         }
@@ -3057,6 +3069,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_mesh_path",      jitSymbolAddress(&aiml_asset_mesh_path));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_init_runtime",    jitSymbolAddress(&aiml_asset_init_runtime));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_runtime_register",jitSymbolAddress(&aiml_asset_runtime_register));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_asset_runtime_register_venv",jitSymbolAddress(&aiml_asset_runtime_register_venv));
     // Iterator
     llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_create_kv",        jitSymbolAddress(&aiml_iter_create_kv));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_iter_next",             jitSymbolAddress(&aiml_iter_next));

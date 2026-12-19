@@ -16,6 +16,8 @@
 // `list` and `remove` work off the record the install leaves behind.
 // `asset install|publish|list|remove` handles asset packages: blobs in kontor's
 // generic store, placed under <venv>/assets/<name>/ (§9).
+// `activate` starts a shell in the venv (§3.2), `service` sets up the systemd services a tool
+// declares (§16).
 #pragma once
 #include <stdint.h>
 #include <string>
@@ -36,6 +38,10 @@ std::string ownRoot();
 std::string aimlCacheDir();
 std::string exodusCacheDir();
 
+// spec/68 F68-185: an aiml that lies in a venv sets AIML_VENV, AIML and PATH for itself and
+// everything it starts.  Called once, at the start of main().
+void enterOwnVenv();
+
 // The project of the working directory: `name` of aiml.tool.json, else of
 // exodus.json, else "" (spec/68 F68-121).
 std::string projectName();
@@ -52,6 +58,9 @@ std::string ownAssetRoot();
 // args after "venv".  Prints
 // what it did or why not; returns the process exit code.
 int32_t command(int32_t argc, char** argv);
+
+// `aiml package …` (spec/68 §15) — args after "package"; returns the exit code.
+int32_t packageCommand(int32_t argc, char** argv);
 
 // Run a program without a shell (argv as given), in `cwd` when not empty,
 // with `env` ("K=V") added to this process's environment.  `out` captures

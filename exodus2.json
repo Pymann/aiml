@@ -4,6 +4,7 @@
     "name": "libaiml",
     "version": "0.1.0",
     "license": [],
+    "license_file": "LICENSE",
     "dependencies": [],
     "output_type": "shared_lib",
     "optimization": "0",

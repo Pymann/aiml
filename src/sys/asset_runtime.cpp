@@ -7,6 +7,8 @@
 #include "../core/asset_scanner.h"
 #include "../../logger.h"
 
+#include <cstdlib>
+#include <filesystem>
 #include <unordered_map>
 #include <string>
 #include <mutex>
@@ -158,6 +160,21 @@ extern "C" void aiml_asset_runtime_register(int32_t kind_int, const char* stem, 
         default: return;
     }
     AIML::AssetScanner::instance().register_runtime_entry(k, stem, path);
+}
+
+extern "C" void aiml_asset_runtime_register_venv(int32_t kind_int, const char* stem, const char* project,
+                                                 const char* rel, const char* path) {
+    if (stem == nullptr || project == nullptr || rel == nullptr || path == nullptr) { return; }
+    const char* const venv = std::getenv("AIML_VENV");
+    if (venv != nullptr && *venv != 0) {
+        const std::filesystem::path package = std::filesystem::path(venv) / "assets" / project;
+        std::error_code ec;
+        if (std::filesystem::is_directory(package, ec)) {
+            aiml_asset_runtime_register(kind_int, stem, (package / rel).string().c_str());
+            return;
+        }
+    }
+    aiml_asset_runtime_register(kind_int, stem, path);
 }
 
 extern "C" const char* aiml_asset_read_data(const char* stem) {

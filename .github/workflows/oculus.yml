@@ -190,6 +190,10 @@ jobs:
             mkdir -p "$seed/venv"; tar -xzf "$seed/bundle.tgz" -C "$seed/venv" --strip-components=1
           fi
           test -x "$seed/venv/bin/aiml"
+          # An aiml in a venv keeps its build cache there (spec/68 F68-2); the steps below and
+          # the Actions cache know the one of the checkout, so it is the same directory.
+          mkdir -p "$GITHUB_WORKSPACE/__exodus_cache"
+          ln -sfn "$GITHUB_WORKSPACE/__exodus_cache" "$seed/venv/__exodus_cache"
           echo "SEED_AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
           [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
           [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true

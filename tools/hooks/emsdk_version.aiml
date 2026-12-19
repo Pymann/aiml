@@ -1,0 +1,41 @@
+# emsdk_version.aiml — post_linkage hook of exodus-wasm-runtime.json (spec/68 F68-91): writes the
+# emsdk version the wasm32 runtime was built with next to it, out/aiml_wasm/emsdk.version.  The
+# version is the pin itself: `["./emsdk", "install", "<v>"]` of the git package emsdk.
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [vars, map<string:string>, { call: [sys.env] }]
+      - decl: [config, path, { call: [vars.get, "AIML_BUILD_CONFIG"] }]
+      - decl: [out_dir, path, { call: [vars.get, "AIML_BUILD_DIR"] }]
+      - decl: [doc, ptr<json_doc>, { call: [json.parse_file, config] }]
+      - decl: [root, ref<json_node>, { call: [json.root, doc] }]
+      - decl: [packages, ref<json_node>, { call: [json.get, root, "git_packages"] }]
+      - decl: [version, string, ""]
+      - decl: [pidx, i32, 0]
+      - decl: [ptotal, i32, { call: [json.len, packages] }]
+      - while:
+          condition: { lt: [pidx, ptotal] }
+          body:
+            - decl: [pkg, ref<json_node>, { call: [json.item, packages, pidx] }]
+            - decl: [commands, ref<json_node>, { call: [json.get, pkg, "setup_commands"] }]
+            - decl: [cidx, i32, 0]
+            - decl: [ctotal, i32, { call: [json.len, commands] }]
+            - while:
+                condition: { lt: [cidx, ctotal] }
+                body:
+                  - decl: [command, ref<json_node>, { call: [json.item, commands, cidx] }]
+                  - if:
+                      condition: { eq: [{ call: [json.scalar, { call: [json.item, command, 1] }] }, "install"] }
+                      then:
+                        - set: [version, { call: [json.scalar, { call: [json.item, command, 2] }] }]
+                  - set: [cidx, { +: [cidx, 1] }]
+            - set: [pidx, { +: [pidx, 1] }]
+      - if:
+          condition: { eq: [version.len, 0] }
+          then:
+            - print: ["emsdk_version: no `./emsdk install <v>` in ${config}"]
+            - return: 1
+      - call: [io.write_file, "${out_dir}/emsdk.version", "${version}\n"]
+      - print: ["emsdk.version: ${version}"]
+      - return: 0

@@ -169,6 +169,9 @@ jobs:
           fi
           test -x "$seed/venv/bin/aiml"
           echo "AIML_VENV=$seed/venv" >> "$GITHUB_ENV"
+          # The build cache of an aiml in a venv is the venv's (spec/68 F68-2): make it the checkout's.
+          mkdir -p "$EXODUS_CACHE"
+          ln -sfn "$EXODUS_CACHE" "$seed/venv/__exodus_cache"
           echo "AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
           [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
           [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true

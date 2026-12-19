@@ -333,25 +333,91 @@ refuse_files() {   # <what> <files-json> <grep>
     want="$3"   # check evals its condition in its own frame, where $3 is not ours
     check "$1" '[ $rc -ne 0 ] && echo "$out" | grep -q -- "$want" && [ ! -e "$VF/share/ok/run.sh" ]'
 }
-refuse_files "'to' under bin/ is refused" '{ "from": "data/readme.txt", "to": "bin/readme" }' "bin/readme"
-refuse_files "'to' under lib/ is refused" '{ "from": "data/readme.txt", "to": "lib/x/" }' "lib/x/"
-refuse_files "'to' under assets/ is refused" '{ "from": "data/readme.txt", "to": "assets/a" }' "assets/a"
+refuse_files "'to' = kontor.env is refused" '{ "from": "data/readme.txt", "to": "kontor.env" }' "kontor.env"
+refuse_files "a 'from' outside the project is refused" '{ "from": "../daten/data/readme.txt", "to": "share/x/" }' "inside the project"
+refuse_files "a pattern that matches nothing is refused, named" '{ "from": "out/**/*.nix", "to": "share/x" }' 'matches no file'
 refuse_files "'to' = env is refused" '{ "from": "data/readme.txt", "to": "env" }' "env"
 refuse_files "'to' with .. is refused" '{ "from": "data/readme.txt", "to": "share/../../x" }' "share/../../x"
 refuse_files "an absolute 'to' is refused" '{ "from": "data/readme.txt", "to": "/tmp/x" }' "/tmp/x"
 refuse_files "a missing 'from' is refused, named" '{ "from": "out/gibtsnicht.js", "to": "share/x/" }' "out/gibtsnicht.js"
-refuse_files "a directory as 'from' is refused" '{ "from": "out/client", "to": "share/x/" }' "out/client"
 refuse_files "two entries with one target are refused" '{ "from": "data/readme.txt", "to": "share/ok/run.sh" }' "share/ok/run.sh"
-refuse_files "an entry without 'to' is refused" '{ "from": "data/readme.txt" }' "to"
-mkdir -p "$VF/share/own"; printf 'mine\n' > "$VF/share/own/x"
-refuse_files "a file the venv has without a record is not overwritten" '{ "from": "data/readme.txt", "to": "share/own/x" }' "share/own/x"
-check "and stays as it was" 'grep -q mine "$VF/share/own/x"'
+refuse_files "an entry without 'from' is refused" '{ "to": "share/x" }' "from"
+# directories, patterns, no `to`, and anywhere in the venv (F68-54a)
+mkdir -p "$DAT/baum/tief" "$DAT/baum/leer"; printf 'a\n' > "$DAT/baum/a.txt"; printf 'b\n' > "$DAT/baum/tief/b.txt"; printf 'c\n' > "$DAT/baum/tief/c.md"
+files_ok() { printf '{ "name": "daten", "files": [ %s ] }\n' "$1" > "$DAT/aiml.tool.json"
+             out=$(AIML_VENV="$VF" "$AIML" venv install daten --path "$DAT" 2>&1); rc=$?; }
+files_ok '{ "from": "baum", "to": "lib/daten" }, { "from": "baum/**/*.txt", "to": "share/muster" }, { "from": "data/readme.txt" }'
+check "a directory is placed with everything in it, also under lib/" \
+  '[ $rc -eq 0 ] && [ -f "$VF/lib/daten/a.txt" ] && [ -f "$VF/lib/daten/tief/b.txt" ] && [ -f "$VF/lib/daten/tief/c.md" ]'
+[ $rc -eq 0 ] || echo "$out" | tail -3
+check "a pattern keeps the directories from its first wildcard on" \
+  '[ -f "$VF/share/muster/a.txt" ] && [ -f "$VF/share/muster/tief/b.txt" ] && [ ! -e "$VF/share/muster/tief/c.md" ]'
+check "without 'to' the path stays the same" '[ -f "$VF/data/readme.txt" ]'
+check "the record names every single file (F68-56)" \
+  'grep -q "lib/daten/tief/b.txt" "$VF/lib/aiml/aiml.installed.json" && grep -q "share/muster/tief/b.txt" "$VF/lib/aiml/aiml.installed.json"'
+refuse_files "two entries that meet at one target are refused" '{ "from": "baum", "to": "share/z" }, { "from": "baum/*.txt", "to": "share/z" }' "two files at share/z/a.txt"
+AIML_VENV="$VF" "$AIML" venv remove daten > /dev/null 2>&1
+check "remove takes the directories they leave empty, under lib/ too" \
+  '[ ! -e "$VF/lib/daten" ] && [ ! -e "$VF/share" ] && [ ! -e "$VF/data" ] && [ -d "$VF/lib/aiml" ]'
+# what is there already stays; other contents get a warning
+mkdir -p "$VF/share/own"; printf 'mine\n' > "$VF/share/own/x"; cp "$DAT/data/readme.txt" "$VF/share/own/gleich"
+files_ok '{ "from": "data/readme.txt", "to": "share/own/x" }, { "from": "data/readme.txt", "to": "share/own/gleich" }, { "from": "data/readme.txt", "to": "lib/libaiml.so" }, { "from": "tools/run.sh", "to": "share/own/neu" }'
+check "a file the venv has already is not overwritten, with a warning" \
+  '[ $rc -eq 0 ] && grep -q mine "$VF/share/own/x" && echo "$out" | grep -q "warning: share/own/x is in the venv already"'
+check "the runtime cannot be replaced this way" 'cmp -s "$(dirname "$AIML")/../libaiml/libaiml.so" "$VF/lib/libaiml.so"'
+check "the same contents need no warning" '! echo "$out" | grep -q gleich'
+check "the rest of the install is placed" '[ -x "$VF/share/own/neu" ]'
+AIML_VENV="$VF" "$AIML" venv remove daten > /dev/null 2>&1
+check "remove leaves what was there before" '[ -f "$VF/share/own/x" ] && [ -f "$VF/share/own/gleich" ] && [ ! -e "$VF/share/own/neu" ]'
 rm -rf "$VF/share"
 ANDERE="$WORK/andere"; mkdir -p "$ANDERE"; printf 'andere\n' > "$ANDERE/a.txt"
 printf '{ "name": "andere", "files": [ { "from": "a.txt", "to": "share/geteilt/a.txt" } ] }\n' > "$ANDERE/aiml.tool.json"
 AIML_VENV="$VF" "$AIML" venv install andere --path "$ANDERE" > /dev/null 2>&1
-refuse_files "a file another install placed is refused, naming it" '{ "from": "data/readme.txt", "to": "share/geteilt/a.txt" }' "andere"
-check "and the other install's file stays" 'grep -q andere "$VF/share/geteilt/a.txt"'
+files_ok '{ "from": "data/readme.txt", "to": "share/geteilt/a.txt" }'
+check "another install's file stays, the warning names it" \
+  '[ $rc -eq 0 ] && grep -q andere "$VF/share/geteilt/a.txt" && echo "$out" | grep -q "placed by .andere."'
+printf 'andere\n' > "$DAT/data/gleich.txt"
+files_ok '{ "from": "data/gleich.txt", "to": "share/geteilt/a.txt" }'
+AIML_VENV="$VF" "$AIML" venv remove andere > /dev/null 2>&1
+check "the same file of two installs is shared: it goes with the last one" '[ $rc -eq 0 ] && [ -f "$VF/share/geteilt/a.txt" ]'
+AIML_VENV="$VF" "$AIML" venv remove daten > /dev/null 2>&1
+check "and then it is gone" '[ ! -e "$VF/share" ]'
+out=$(AIML_VENV="$VF" "$AIML" venv install aiml --path "$DAT" 2>&1); rc=$?
+printf '{ "name": "aiml", "files": [ { "from": "data/readme.txt" } ] }\n' > "$DAT/aiml.tool.json"
+out=$(AIML_VENV="$VF" "$AIML" venv install aiml --path "$DAT" 2>&1); rc=$?
+check "aiml itself is no tool to install: venv update" '[ $rc -ne 0 ] && echo "$out" | grep -q "venv update"'
+
+echo "── the venv's environment (F68-185/186) ──"
+VE="$WORK/venvenv"; "$AIML" venv create "$VE" > /dev/null 2>&1
+mkdir -p "$WORK/envp"; printf -- '- call: [sys.exit, 42]\n' > "$WORK/envp/p.aiml"
+cat > "$WORK/envp/exodus.json" <<'EOT'
+{ "$schema": "exodus.project.config-1.0", "name": "envp", "version": "0.1.0", "output_type": "executable",
+  "sources": ["p.aiml"], "artifact_in_cwd": true, "compiler": { "name": "$AIML" },
+  "linker": { "name": "cc", "library_paths": ["$AIML_VENV/lib"], "libraries": ["aiml"] },
+  "entrypoint": "echo \"E|$AIML_VENV|$AIML|$(command -v aiml)|\"" }
+EOT
+out=$(cd "$WORK/envp" && env -i HOME="$WORK" PATH=/usr/bin:/bin AIML_MEM_V3=1 "$VE/bin/aiml" build --run 2>&1); rc=$?
+check "<venv>/bin/aiml build works without a loaded env, what it starts finds aiml (F68-185)" \
+  '[ $rc -eq 0 ] && echo "$out" | grep -qF "E|$VE|$VE/bin/aiml|$VE/bin/aiml|"'
+[ $rc -eq 0 ] || echo "$out" | tail -4
+out=$(cd "$WORK/envp" && env -i HOME="$WORK" PATH=/usr/bin:/bin AIML_MEM_V3=1 AIML_VENV="$V2" AIML="$V2/bin/aiml" "$VE/bin/aiml" build --run 2>&1); rc=$?
+check "its own venv wins over another active one, as a whole" '[ $rc -eq 0 ] && echo "$out" | grep -qF "E|$VE|$VE/bin/aiml|$VE/bin/aiml|"'
+out=$(AIML_VENV="$V2" "$VE/bin/aiml" venv list 2>&1)
+check "a venv verb still works on the venv AIML_VENV names (F68-3)" 'echo "$out" | grep -qE "^werkzeug|in $V2\$"'
+cat > "$WORK/zeig.sh" <<'EOT'
+#!/bin/sh
+echo "S|$AIML_VENV|$AIML|$(command -v aiml)|$MEINE|"
+[ -z "$NOCHMAL" ] || NOCHMAL= aiml venv activate
+EOT
+chmod +x "$WORK/zeig.sh"
+out=$(env -i HOME="$WORK" PATH=/usr/bin:/bin SHELL="$WORK/zeig.sh" MEINE=bleibt "$VE/bin/aiml" venv activate 2>&1); rc=$?
+check "activate starts \$SHELL with the venv's variables and the caller's (F68-186)" \
+  '[ $rc -eq 0 ] && echo "$out" | grep -qF "S|$VE|$VE/bin/aiml|$VE/bin/aiml|bleibt|"'
+out=$(env -i HOME="$WORK" PATH=/usr/bin:/bin SHELL="$WORK/zeig.sh" NOCHMAL=1 "$VE/bin/aiml" venv activate 2>&1); rc=$?
+check "activate in its own shell starts no second one" \
+  '[ $rc -eq 0 ] && [ "$(echo "$out" | grep -c "^S|")" = 1 ] && echo "$out" | grep -q "active in this shell already"'
+out=$("$AIML" venv activate 2>&1); rc=$?
+check "activate of an aiml in no venv is refused" '[ $rc -ne 0 ] && echo "$out" | grep -q "lies in no venv"'
 
 echo "── refusing (F68-54/53/51/6.1) ──"
 NOMAN="$WORK/noman"; mkdir -p "$NOMAN"; cp "$TOOL/exodus.json" "$TOOL/hallo.aiml" "$NOMAN/"
@@ -750,6 +816,15 @@ EOT
           '[ $rc -eq 0 ] && echo "$out" | grep -q "balance {\"level\": 7}"'
         check "the object registers the package's files by absolute path (F68-128)" \
           'grep -qaF "$AV/assets/ui_icons/icons/hammer.png" "$WORK/aprog/useassets.o"'
+        # F68-188: in a venv that moved, the files are that venv's
+        mkdir -p "$WORK/umzug/assets"; cp -r "$AV/assets/ui_icons" "$WORK/umzug/assets/"
+        bal=$(find "$WORK/umzug/assets/ui_icons" -name 'balance.*' | head -1); chmod u+w "$bal"; sed -i 's/7/8/' "$bal"
+        out=$(cd "$WORK/elsewhere" && AIML_VENV="$WORK/umzug" "$WORK/aprog/useassets" 2>&1); rc=$?
+        check "with AIML_VENV it takes the files of that venv (F68-188)" \
+          '[ $rc -eq 0 ] && echo "$out" | grep -q "balance {\"level\": 8}"'
+        out=$(cd "$WORK/elsewhere" && AIML_VENV="$WORK/elsewhere" "$WORK/aprog/useassets" 2>&1); rc=$?
+        check "a venv without that package: the path it was compiled with" \
+          '[ $rc -eq 0 ] && echo "$out" | grep -q "balance {\"level\": 7}"'
     else
         bad "compile/link the AOT asset program (rc=$rc)"; echo "$out" | tail -3; head -3 "$WORK/alink.err"
     fi

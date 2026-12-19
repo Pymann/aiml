@@ -3,6 +3,7 @@
     "name": "aiml",
     "version": "0.1.0",
     "license": [],
+    "license_file": "LICENSE",
     "dependencies": [],
     "apt_packages": [
         {
