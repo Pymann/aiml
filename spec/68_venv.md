@@ -673,6 +673,21 @@ directory of tools (one without `aiml.tool.json` skipped), and a tool whose libr
 apt package: the library lands in `<venv>/lib/`, the program runs with the cache deleted, and
 `remove` takes the library out again.
 
+- **F68-162** **aiml's own toolchain is pinned** (decided 2026-12-19).  `compiler.name` and
+  `linker.name` may name a compiler out of an apt package (F68-101), and the configurations the
+  release is built from (`exodus.json`, `exodus2.json`, `exodus-zim.json`) do: g++ 13, binutils,
+  glibc, libstdc++ and the kernel headers of Ubuntu 24.04 are `apt_packages` entries with version
+  and digest.  The compile line gets the headers by `--sysroot` and `-isystem`, the link line the
+  start files by `-B` and the C and C++ libraries by name (`-nodefaultlibs`, `-Wl,-nostdlib`), so
+  neither reads the host's `/usr/include` or `/usr/lib`.  The directories of the pinned glibc,
+  libstdc++ and libgcc are `-L` flags, **not** `library_paths`: those become rpath entries, and a
+  program must load the glibc of the machine it runs on.  gcc's built-in `/usr/bin` paths of `as`
+  and `ld` are replaced by `tools/toolchain/pinned-binutils.specs`, which reads `$AIML_BINUTILS`
+  from the configuration's `env`; that `env` also carries the `LD_LIBRARY_PATH` of the compiler's
+  own libraries.  It cannot hold a directory with `:` in it, so libgmp, libz and libzstd, whose
+  versions have an epoch or which every Ubuntu has, come from the host.  Git packages (F68-106)
+  are still built with the host's `cc`.
+
 ### 7.5 Version pins — `compiler.version` and `dependencies[].version` (decided 2026-11-26)
 
 A tool is built against one aiml and works next to certain versions of its neighbours (ufo,

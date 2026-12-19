@@ -6,6 +6,139 @@
     "dependencies": [],
     "apt_packages": [
         {
+            "name": "g++-13-x86-64-linux-gnu",
+            "version": "13.3.0-6ubuntu2~24.04.2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "cd4b9acb2e97fa3a1e060ad9a0c22163b0872ee8caacc710d3b8fa68eda3df0b"
+        },
+        {
+            "name": "gcc-13-x86-64-linux-gnu",
+            "version": "13.3.0-6ubuntu2~24.04.2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "473138991ceb188c8e2c8f474221d8c60401ea2875a8765847163958b64da60e"
+        },
+        {
+            "name": "cpp-13-x86-64-linux-gnu",
+            "version": "13.3.0-6ubuntu2~24.04.2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "49ed57cca1eec0b6225f97102a2f2de11f2c634357918d8a1c10e8a999fb2cd0"
+        },
+        {
+            "name": "libstdc++-13-dev",
+            "version": "13.3.0-6ubuntu2~24.04.2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "5e1ad07b7381a525c63f02bf0132ca4d57d496f1500812dbf0ef2d16ba584f59"
+        },
+        {
+            "name": "libgcc-13-dev",
+            "version": "13.3.0-6ubuntu2~24.04.2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "577669ab6c521d0b874575d0a680b716cbc8bbdcd03840551c61fe249a4b7b4c"
+        },
+        {
+            "name": "binutils-x86-64-linux-gnu",
+            "version": "2.42-4ubuntu2.12",
+            "arch": "amd64",
+            "required": true,
+            "digest": "bd898cf6c8a202568504ad00b8553c3ccc28fef3a3a3f6bad49c2c616566c79c"
+        },
+        {
+            "name": "libbinutils",
+            "version": "2.42-4ubuntu2.12",
+            "arch": "amd64",
+            "required": true,
+            "digest": "9681352d1e2e9ae04910f27179fcb0a9977dc6aca8100d819edbdfd0c8e51854"
+        },
+        {
+            "name": "libctf0",
+            "version": "2.42-4ubuntu2.12",
+            "arch": "amd64",
+            "required": true,
+            "digest": "87efe5c972579f2b8a973a4c42abc4b45a190b044b5ecb941d12be89a08b48ba"
+        },
+        {
+            "name": "libctf-nobfd0",
+            "version": "2.42-4ubuntu2.12",
+            "arch": "amd64",
+            "required": true,
+            "digest": "d070d870cbcd601f39c1dda72b7ee38721ae03ae24815d1b656d723a176159e9"
+        },
+        {
+            "name": "libsframe1",
+            "version": "2.42-4ubuntu2.12",
+            "arch": "amd64",
+            "required": true,
+            "digest": "78361191154e26b78f83ebe2ca6c9eff1edd12ff1ce1a5ed048b6c6187d83c81"
+        },
+        {
+            "name": "libjansson4",
+            "version": "2.14-2build2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "0cf79113f5d193ce9af2be2ff4b2c3b30dd4e55a0b6c47f7d28f6c849ff3aa60"
+        },
+        {
+            "name": "libisl23",
+            "version": "0.26-3build1.1",
+            "arch": "amd64",
+            "required": true,
+            "digest": "4e040926e50fb961fae9bf95660189d468336a4a17bc321872c434fc8f777e7f"
+        },
+        {
+            "name": "libmpc3",
+            "version": "1.3.1-1build1.1",
+            "arch": "amd64",
+            "required": true,
+            "digest": "cebe6098bb3d66fdacac9dc6fe406a651216d9c00f27c3f9c159d15d96cdf864"
+        },
+        {
+            "name": "libmpfr6",
+            "version": "4.2.1-1build1.1",
+            "arch": "amd64",
+            "required": true,
+            "digest": "aebc1c8b69a1f98bb43dfc268daecd181116dbf40b13ee4e822eb4bdd52b493a"
+        },
+        {
+            "name": "libc6",
+            "version": "2.39-0ubuntu8.7",
+            "arch": "amd64",
+            "required": true,
+            "digest": "955644e8bc2930a9bf8eea5e4c2237c8a118c1e2ac2845b993b6f7f35eefd293"
+        },
+        {
+            "name": "linux-libc-dev",
+            "version": "6.8.0-155.155",
+            "arch": "amd64",
+            "required": true,
+            "digest": "e262d0bc15e79084d4d2b4f56bb208716f2cc4d4361309d9a6ea7d6a01f00a40"
+        },
+        {
+            "name": "libstdc++6",
+            "version": "14.2.0-4ubuntu2~24.04.2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "6bbdae98df0b6ecaa52f552a6c09669f9b36421fa7f1062b364b08eef4caf82d"
+        },
+        {
+            "name": "libgcc-s1",
+            "version": "14.2.0-4ubuntu2~24.04.2",
+            "arch": "amd64",
+            "required": true,
+            "digest": "7f73898296df2842701361260233d9938c7d3b4a8bbdf358db315ad7f156f193"
+        },
+        {
+            "name": "libicu-dev",
+            "version": "74.2-1ubuntu3.1",
+            "arch": "amd64",
+            "required": true,
+            "digest": "612b98f4fcfc6ebc57a1b21c2695174694db5a0b7ff760b5d41032076c792398"
+        },
+        {
             "name": "libyaml-cpp-dev",
             "version": "0.8.0+dfsg-6build1",
             "arch": "amd64",
@@ -1408,6 +1541,7 @@
     "source_root": ".",
     "build_root": "out",
     "search_paths": [
+        "__exodus_cache/apt/libicu-dev/amd64/74.2-1ubuntu3.1/payload/usr/include",
         "__exodus_cache/git/openssl/current/include",
         "__exodus_cache/apt/libyaml-cpp-dev/amd64/0.8.0+dfsg-6build1/payload/usr/include",
         "__exodus_cache/apt/llvm-23-dev/amd64/1:23.1.6~++20261116013850+5b10d2d74929-1~exp1~20261116133903.98/payload/usr/include/llvm-23",
@@ -1463,7 +1597,10 @@
         "src/**/*.cpp"
     ],
     "defines": {},
-    "env": {},
+    "env": {
+        "AIML_BINUTILS": "__exodus_cache/apt/binutils-x86-64-linux-gnu/amd64/2.42-4ubuntu2.12/payload/usr/bin",
+        "LD_LIBRARY_PATH": "__exodus_cache/apt/libisl23/amd64/0.26-3build1.1/payload/usr/lib/x86_64-linux-gnu:__exodus_cache/apt/libmpc3/amd64/1.3.1-1build1.1/payload/usr/lib/x86_64-linux-gnu:__exodus_cache/apt/libmpfr6/amd64/4.2.1-1build1.1/payload/usr/lib/x86_64-linux-gnu:__exodus_cache/apt/libbinutils/amd64/2.42-4ubuntu2.12/payload/usr/lib/x86_64-linux-gnu:__exodus_cache/apt/libctf0/amd64/2.42-4ubuntu2.12/payload/usr/lib/x86_64-linux-gnu:__exodus_cache/apt/libctf-nobfd0/amd64/2.42-4ubuntu2.12/payload/usr/lib/x86_64-linux-gnu:__exodus_cache/apt/libsframe1/amd64/2.42-4ubuntu2.12/payload/usr/lib/x86_64-linux-gnu:__exodus_cache/apt/libjansson4/amd64/2.14-2build2/payload/usr/lib/x86_64-linux-gnu"
+    },
     "pre_compilation": null,
     "pre_linkage": null,
     "architecture": {
@@ -1473,11 +1610,20 @@
         "float_abi": null
     },
     "compiler": {
-        "name": "g++",
+        "name": "__exodus_cache/apt/g++-13-x86-64-linux-gnu/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/bin/x86_64-linux-gnu-g++-13",
         "version": null,
         "path": null,
         "lang_standard": null,
         "flags": [
+            "-specs=tools/toolchain/pinned-binutils.specs",
+            "--sysroot=__exodus_cache/apt/libc6-dev/amd64/2.39-0ubuntu8.7/payload",
+            "-B__exodus_cache/apt/cpp-13-x86-64-linux-gnu/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/libexec/gcc/x86_64-linux-gnu/13/",
+            "-isystem__exodus_cache/apt/libstdc++-13-dev/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/include/c++/13",
+            "-isystem__exodus_cache/apt/libstdc++-13-dev/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/include/x86_64-linux-gnu/c++/13",
+            "-isystem__exodus_cache/apt/libstdc++-13-dev/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/include/c++/13/backward",
+            "-isystem__exodus_cache/apt/libgcc-13-dev/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/lib/gcc/x86_64-linux-gnu/13/include",
+            "-idirafter__exodus_cache/apt/linux-libc-dev/amd64/6.8.0-155.155/payload/usr/include/x86_64-linux-gnu",
+            "-idirafter__exodus_cache/apt/linux-libc-dev/amd64/6.8.0-155.155/payload/usr/include",
             "-std=c++17",
             "-D__STDC_CONSTANT_MACROS",
             "-D__STDC_FORMAT_MACROS",
@@ -1487,11 +1633,23 @@
         "additional_compilers": []
     },
     "linker": {
-        "name": "g++",
+        "name": "__exodus_cache/apt/g++-13-x86-64-linux-gnu/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/bin/x86_64-linux-gnu-g++-13",
         "path": null,
         "script": null,
         "map_file": null,
         "flags": [
+            "-specs=tools/toolchain/pinned-binutils.specs",
+            "-B__exodus_cache/apt/libc6-dev/amd64/2.39-0ubuntu8.7/payload/usr/lib/x86_64-linux-gnu/",
+            "-B__exodus_cache/apt/gcc-13-x86-64-linux-gnu/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/libexec/gcc/x86_64-linux-gnu/13/",
+            "-B__exodus_cache/apt/libgcc-13-dev/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/lib/gcc/x86_64-linux-gnu/13/",
+            "-nodefaultlibs",
+            "-Wl,-nostdlib",
+            "-L__exodus_cache/apt/libc6/amd64/2.39-0ubuntu8.7/payload/usr/lib/x86_64-linux-gnu",
+            "-L__exodus_cache/apt/libc6-dev/amd64/2.39-0ubuntu8.7/payload/usr/lib/x86_64-linux-gnu",
+            "-L__exodus_cache/apt/libstdc++6/amd64/14.2.0-4ubuntu2~24.04.2/payload/usr/lib/x86_64-linux-gnu",
+            "-L__exodus_cache/apt/libgcc-s1/amd64/14.2.0-4ubuntu2~24.04.2/payload/usr/lib/x86_64-linux-gnu",
+            "-L__exodus_cache/apt/libgcc-13-dev/amd64/13.3.0-6ubuntu2~24.04.2/payload/usr/lib/gcc/x86_64-linux-gnu/13",
+            "-Wl,--push-state,--no-as-needed,-l:libgfortran.so.5,-l:libicuuc.so.74,-l:libicudata.so.74,--pop-state",
             "-rdynamic",
             "-Wl,-rpath,$ORIGIN/../lib",
             "-Wl,-rpath,__exodus_cache/apt/libzip4t64/amd64/1.7.3-1.1ubuntu2/payload/usr/lib/x86_64-linux-gnu",
@@ -1522,7 +1680,6 @@
             "webp",
             "sharpyuv",
             "GLEW",
-            "m",
             "dl",
             "openblas",
             "Xtst",
@@ -1535,7 +1692,14 @@
             "xmlsec1-openssl",
             "xmlsec1",
             "xml2",
-            "xslt"
+            "xslt",
+            ":libstdc++.so.6",
+            ":libm.so.6",
+            ":libgcc_s.so.1",
+            "gcc",
+            ":libc.so.6",
+            ":libc_nonshared.a",
+            ":ld-linux-x86-64.so.2"
         ],
         "library_paths": [
             "__exodus_cache/git/openssl/current",

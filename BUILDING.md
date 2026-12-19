@@ -10,17 +10,30 @@ clean machine, it says so.
 
 | Requirement | Version used | Note |
 | --- | --- | --- |
-| OS | Ubuntu 24.04 LTS, x86-64 | the only host the build is verified on |
-| C++ compiler | `g++` (C++17) | `compiler.flags` in `exodus.json` |
+| OS | Ubuntu 24.04 LTS (CI) or 26.04, x86-64 | the hosts the build is verified on |
+| C++ compiler | none from the host: g++ 13.3, binutils 2.42, glibc 2.39 of Ubuntu 24.04 | pinned in `apt_packages` like the libraries, see below |
+| `git`, `cc`, `make`, `perl` | from the host | only to build the git package OpenSSL from source once (section 3) |
 | `curl`, `sha256sum`, `tar` | from the base system | to fetch the seed compiler |
 | Seed compiler | an aiml release from v2.0.0.11 on | `aiml build` is the build tool, see below |
-| System libraries | 171 pinned apt packages | fetched by `aiml build` into `<venv>/__exodus_cache/`, **no root required** |
+| Toolchain and system libraries | 216 pinned apt packages | fetched by `aiml build` into `<venv>/__exodus_cache/`, **no root required** |
 
 The dependency set is large: LLVM 18, yaml-cpp, OpenSSL, zlib/brotli/zstd/lz4/xz,
 libzip, Assimp, OpenGL/GLEW/GLFW, libpng, libwebp, OpenBLAS, X11/Xtst, libssh,
 OpenLDAP, GnuTLS, SASL, xmlsec1, libxml2/libxslt. Every entry is pinned by
 version **and** sha256 digest in the `apt_packages` array of `exodus.json`; see
 [THIRD_PARTY.md](THIRD_PARTY.md) for the licenses.
+
+**The C++ toolchain is pinned, too** (spec/68 F68-162). `exodus.json`,
+`exodus2.json` and `exodus-zim.json` name the compiler by its path in
+`__exodus_cache`, and take the C, C++, kernel and ICU headers, the start files,
+libstdc++ and glibc they link from the same cache; the host's g++ and `/usr/include`
+are not used, so the host's versions do not matter. gcc has `/usr/bin/…-as` and
+`…-ld` built in; `tools/toolchain/pinned-binutils.specs` points it at the pinned
+ones instead (`$AIML_BINUTILS`, set in the configs' `env`). What the pinned
+compiler still loads from the host is glibc, `libgmp.so.10`, `libz.so.1` and
+`libzstd.so.1`, which every Ubuntu has. When you move the toolchain to another
+version, change the pins and every path that contains the version together.
+`exodus-test.json` and `exodus-asan.json` still use the host's `g++`.
 
 macOS and Windows hosts are untested. `wasm32` is a supported *target*, not a
 supported host (section 6).

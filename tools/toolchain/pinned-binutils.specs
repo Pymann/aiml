@@ -1,0 +1,7 @@
+*invoke_as:
+%{!fwpa*:   %{fcompare-debug=*|fdump-final-insns=*:%:compare-debug-dump-opt()}   %{!S:-o %|.s |
+ %:getenv(AIML_BINUTILS /x86_64-linux-gnu-as) %(asm_options) %m.s %A }  }
+
+*linker:
+%:getenv(AIML_BINUTILS /x86_64-linux-gnu-ld.bfd)
+
